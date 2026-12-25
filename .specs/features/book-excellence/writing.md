@@ -27,3 +27,23 @@ chapter's contract", the running designs, the rubric R1 to R10), the sections of
   assert, each "Try it" answer, and each listing dropped with the reason. A later task writes the tests from it.
 - Commit and push after each finished chapter (`docs(book): …`), and tell "main" by SendMessage in one line, so that the user can
   read it at once.
+
+## Where the old chapter 5 lands (from the writer of chapters 1 to 6)
+
+Old chapter 5 ("Values in hardware", `content.html` lines 1534-2110) is split. Chapter 3 (`values`) keeps blinky,
+`emit`, the records, the host box and "A signal starts with a value". The rest is yours to take in:
+
+- **`digital` (8):** `Logic` (the four-state tables of "What a type may hold", "Deciding on a `Logic`", `Peek` and
+  `PeekTop`, the second "Try it"). Chapter 3 teaches the reaction, the commit and the first record's `count=0` once, with
+  blinky: chapter 8 recalls it in a sentence and gives the full rules (`(t, n)`, microsteps, `prev()`, `init()`).
+  `finish()` and `require(name, pass)` are named in chapter 3 and promised to chapter 8.
+- **`mixed` (9):** "Analog code reads values" (`SampleHold`, `to_volts`); the review asks for a run of it.
+- **`simulation` (10):** the rule "a record of a step the solver takes back does not exist" (a row of the old
+  record table); and the 0.04 ns between the run's crossing (693.107 ns) and the formula's (693.147 ns), which
+  chapter 2 promises to chapter 10.
+- **`cheatsheet` (39):** the "eleven concepts" table, and the keyword table of old chapter 2.
+- **`types` (6), mine:** `Repr`, the window monitor, `Option`, the absent input.
+- Chapter 3 ends by promising chapter 8 "the full rules of the reaction, the commit and the event", and chapter 4 "what
+  a connection can carry, and what it holds when two things drive it".
+- **Closing section:** "Where this goes" is the last thing of a chapter, after the mistakes and "Try it".
+

@@ -1,0 +1,370 @@
+<section id="natures" class="chapter">
+<p class="ch-num">Chapter 4</p>
+<h2>Natures and carriers</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> place parts on electrical nodes, write a contribution, and drive a <code>Bit</code> from one module (chapters <a class="ch" href="#welcome">1</a> and <a class="ch" href="#values">3</a>). <strong>By the end of this chapter</strong> you have answered three questions that volts and bits alone cannot: how hot a resistor runs and what that costs in current, how fast a motor turns under a load, and what a line holds when two modules drive it. <strong>It prepares</strong> <a class="ch" href="#modules">chapter 5</a>, where such parts become a hierarchy, and chapters <a class="ch" href="#digital">8</a> and <a class="ch" href="#mixed">9</a>, which build buses and connect the analog and digital sides.</p>
+</div>
+
+<p>Every wire you have used so far was one of two kinds: a circuit node, <code>Electrical</code>, or a logic signal, <code>Bit</code>. The kind of a wire is its <strong>nature</strong>, and the wire itself, anything that exists over time, is a <strong>carrier</strong>. Two natures take you a long way, and then a design asks for a third. This chapter meets three such designs. In each one the circuit comes first and the nature is what it needs.</p>
+
+<h3>How hot does it run?</h3>
+
+<p>Put 10&nbsp;V across a 100&nbsp;Ω resistor. Ohm's law says 100&nbsp;mA and 1&nbsp;W. A small resistor cannot shed a watt without warming up, and a warm resistor has more resistance, so the true current is lower. By how much? The answer needs two things the circuit of <a class="ch" href="#welcome">chapter 1</a> did not have: a temperature, and the heat that flows because of it.</p>
+
+<p>The library has a nature for that, <code>Thermal</code>. A thermal node works like an electrical one with other quantities: where a node of <code>Electrical</code> has a voltage and currents that sum to zero, a node of <code>Thermal</code> has a temperature rise and heat flows, in watts, that sum to zero. Its two probes are <code>temp(t)</code> and <code>pwr(t)</code>, used exactly as <code>v</code> and <code>i</code> are. The resistor gets a third port of that nature:</p>
+
+<pre data-lang="msl">/// A resistor whose value follows the temperature rise on `t`.
+module HotResistor(p: Electrical, n: Electrical, t: Thermal) {
+    r0: f64 where r0 > 0.0;
+    /// Temperature coefficient, per kelvin.
+    tc: f64 = 4m;
+}
+analog for HotResistor {
+    let r = r0 * (1.0 + tc * temp(t));
+    i(p, n) +> v(p, n) / r;
+    pwr(t) +> -v(p, n) * v(p, n) / r;       // the dissipated power flows into `t`
+}
+
+/// A thermal resistance from `t` to ambient.
+module ThermalR(t: Thermal) { rth: f64 where rth > 0.0; }
+analog for ThermalR { pwr(t) +> temp(t) / rth; }</pre>
+
+<p>Read the <code>analog</code> block as two statements about two worlds:</p>
+
+<ul>
+<li><strong><code>let r = r0 * (1.0 + tc * temp(t));</code></strong> reads the thermal side. <code>temp(t)</code> is the rise of the node <code>t</code> above ambient, in kelvin, and the resistance grows by <code>tc</code>, 0.4&nbsp;%, for each kelvin.</li>
+<li><strong><code>i(p, n) +&gt; v(p, n) / r;</code></strong> is Ohm's law with that resistance.</li>
+<li><strong><code>pwr(t) +&gt; -v(p, n) * v(p, n) / r;</code></strong> writes the thermal side. A contribution <code>pwr(t) +&gt; x</code> takes <code>x</code> watts <em>out</em> of the node, as <code>i(a) +&gt; x</code> takes a current out of an electrical node. The resistor puts its power <em>into</em> the node, so the sign is negative.</li>
+<li><strong><code>ThermalR</code></strong> is the path to the air: it takes out <code>temp(t) / rth</code> watts, Ohm's law again with kelvin for volts and watts for amperes. Its <code>rth</code> is the figure a datasheet gives in K/W.</li>
+</ul>
+
+<p>The bench places the three parts. The thermal node is a signal like any other, declared with its nature:</p>
+
+<pre data-lang="msl">/// A constant voltage from `p` to `n`.
+module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+
+/// 10 V across a 100 Ω resistor that sheds its heat through 50 K/W.
+module Heater() {
+    signal supply: Electrical;
+    signal case: Thermal;
+    let v1 = Vsource(supply, gnd) { dc: 10.0 };
+    let r1 = HotResistor(supply, gnd, case) { r0: 100.0 };
+    let sink = ThermalR(case) { rth: 50.0 };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the two listings in one file, <code>hot.msl</code>, and ask for the operating point. <code>--print case</code> keeps the thermal node, and <code>--print 'i(v1)'</code> adds the current through the source:</p>
+<pre data-lang="sh">piperine run hot.msl --analysis op --print case --print 'i(v1)'</pre>
+<pre data-lang="text" data-cli-output="piperine run hot.msl --analysis op --print case --print 'i(v1)'">run hot: op, top Heater
+
+signal        value
+Heater.case   4.270510e1
+i(Heater.v1)  -8.541020e-2</pre>
+</div>
+
+<p>The resistor runs 42.7&nbsp;K above ambient and carries 85.4&nbsp;mA, not 100&nbsp;mA: self-heating costs 15&nbsp;% of the current. The sign of the current is that of the source's branch, from <code>p</code> to <code>n</code>; a source that delivers current has it flowing the other way inside itself.</p>
+
+<p>Check it with a pencil. The power that leaves is <code>T / rth</code> and the power that arrives is <code>V² / (r0 · (1 + tc · T))</code>. Set them equal with the values of the bench and you get <code>T · (1 + 0.004 · T) = 50</code>, whose positive root is 42.705&nbsp;K. At that temperature the resistor is 117.08&nbsp;Ω, and 10&nbsp;V over it is 85.41&nbsp;mA. The solver found the same point without being told that there was an equation to solve: each module wrote what it does to its own nodes, and the balance at <code>case</code> is Kirchhoff's law in watts.</p>
+
+<p>When does self-heating start to matter? Ask for the same operating point at four supply voltages. The flag <code>--sweeps</code> repeats the run once for each value of a param, here the <code>dc</code> of <code>v1</code>, and <code>--jobs 4</code> runs four of them at once; <a class="ch" href="#exploring">chapter 14</a> takes this flag further.</p>
+
+<pre data-lang="sh">piperine run hot.msl --analysis op --print case --sweeps v1.dc=1,5,10,20 --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run hot.msl --analysis op --print case --sweeps v1.dc=1,5,10,20 --jobs 4">run hot: op, top Heater, 4 points, 4 at once
+Heater.v1.dc  signal       value
+1.000000e0    Heater.case  4.990040e-1
+5.000000e0    Heater.case  1.193064e1
+1.000000e1    Heater.case  4.270510e1
+2.000000e1    Heater.case  1.311738e2</pre>
+
+<p>At 1&nbsp;V the rise is half a kelvin and the resistor is 0.2&nbsp;% off its cold value: an ideal resistor is the right model. At 5&nbsp;V it is 4.8&nbsp;% off, and at 20&nbsp;V the part is 131&nbsp;K above ambient and 52&nbsp;% off. The rise does not go with the square of the voltage, as it would in a part of fixed resistance: from 10&nbsp;V to 20&nbsp;V the power of a fixed 100&nbsp;Ω would grow four times, and the rise here grows three times, because the hotter resistor draws less.</p>
+
+<!-- HOST BOX: to be written when the kit of /var/tmp/book-kit has its programs (see natures.notes.md). -->
+
+<h3>What a nature says</h3>
+
+<p>You have now used two continuous natures side by side. These are their declarations in the standard library, with the two others it gives:</p>
+
+<pre data-lang="msl">nature Bit<T: Repr = bool>; impl<T: Repr> Discrete<T> for Bit<T> {}                              // prelude; Bit is Bit<bool>
+nature Electrical;
+impl Potential<Voltage> for Electrical { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }
+impl Flow<Current> for Electrical { const UNITS: str = "A"; const ABSTOL: f64 = 1p; }
+nature Thermal;
+impl Potential<Temperature> for Thermal { const UNITS: str = "K"; const ABSTOL: f64 = 1m; }
+impl Flow<Power> for Thermal { const UNITS: str = "W"; const ABSTOL: f64 = 1n; }
+nature VSignal; impl Potential<Voltage> for VSignal { const UNITS: str = "V"; const ABSTOL: f64 = 1u; }   // signal-flow</pre>
+
+<p>A nature is an ordinary declaration, and its <code>impl</code> lines say what a wire of that nature has:</p>
+
+<ul>
+<li><strong>A potential and a flow.</strong> <code>Electrical</code> implements <code>Potential&lt;Voltage&gt;</code> and <code>Flow&lt;Current&gt;</code>; <code>Thermal</code> implements the same two traits over <code>Temperature</code> and <code>Power</code>. A nature with both is a node in the full sense: every part connected to it adds a flow, and the flows sum to zero. That is why <code>case</code> needed no equation of its own.</li>
+<li><strong>The quantity decides which probe fits.</strong> <code>v(a, b)</code> is a function of the library that takes any nature whose potential is a <code>Voltage</code>, and <code>temp</code> one whose potential is a <code>Temperature</code>. So <code>temp(p)</code> on an electrical port is refused (E0187) instead of reading a voltage as kelvin, and a branch <code>v(p, t)</code> between a node of each nature is refused too (E0240). The check is the reason to give heat a nature of its own and not a second <code>Electrical</code> node with a comment.</li>
+<li><strong><code>ABSTOL</code> is the solver's floor for that quantity.</strong> A voltage counts as settled to about a microvolt, a current to a picoampere, a temperature to a millikelvin. The 42.70510&nbsp;K above is good to that millikelvin. <code>UNITS</code> is a label for people and is never checked.</li>
+<li><strong><code>VSignal</code> has a potential and no flow.</strong> It is the arrow of a block diagram: a voltage with one source and no current, for an ideal amplifier or a control law.</li>
+<li><strong><code>Bit</code> is the discrete nature</strong> you know. It holds a value of a type, <code>bool</code> unless you write another, and it changes at events and not continuously.</li>
+</ul>
+
+<p>There is no inheritance between natures. A high-voltage net that must not touch the 3.3&nbsp;V logic is a second nature over the same quantities, and the two then connect only where a module has a port of each.</p>
+
+<h3>A quantity the library does not have: how fast does the motor turn?</h3>
+
+<p>The second design is a small DC motor on 12&nbsp;V that turns a fan. The question is its speed and its current. The electrical side you can write already. The shaft is new: it has an angular speed, and torques that sum to zero. The library has no nature for it, and it needs none, because the four lines that made <code>Thermal</code> are open to you. Declare a unit struct for each quantity, the nature, and its two <code>impl</code> lines. Then write the probes the way the library writes <code>v</code> and <code>i</code>, as functions bounded by the quantity they read:</p>
+
+<pre data-lang="msl">/// The speed of a shaft and the torque through it: two quantities the library does not have.
+struct AngularSpeed;
+struct Torque;
+
+/// A mechanical node: a shaft that turns.
+nature Shaft;
+impl Potential<AngularSpeed> for Shaft { const UNITS: str = "rad/s"; const ABSTOL: f64 = 1u; }
+impl Flow<Torque> for Shaft { const UNITS: str = "N m"; const ABSTOL: f64 = 1n; }
+
+/// The two probes of a shaft, written as `v` and `i` are.
+fn speed<N: Potential<AngularSpeed>>(a: N, b: Option<N>) -> f64 { potential(a, b) }
+fn torque<N: Flow<Torque>>(a: N, b: Option<N>) -> f64 { flow(a, b) }
+
+/// A DC motor: current gives torque, speed gives a voltage back.
+module Motor(p: Electrical, n: Electrical, shaft: Shaft) {
+    r: f64 = 2.0 where r > 0.0;             // the winding, in ohms
+    k: f64 = 50m where k > 0.0;             // N m per ampere, and V per rad/s
+}
+analog for Motor {
+    v(p, n) +> r * i(p, n) + k * speed(shaft);
+    torque(shaft) +> -k * i(p, n);          // the torque turns the shaft
+}
+
+/// A load that brakes in proportion to its speed.
+module Load(shaft: Shaft) { friction: f64 = 1m where friction > 0.0; }
+analog for Load { torque(shaft) +> friction * speed(shaft); }</pre>
+
+<ul>
+<li><strong><code>struct AngularSpeed;</code> and <code>struct Torque;</code></strong> are the two quantities. They hold nothing; they are names the checker can tell apart.</li>
+<li><strong><code>nature Shaft;</code></strong> with a potential and a flow is a node: speeds are read at it, and torques sum to zero at it.</li>
+<li><strong><code>speed</code> and <code>torque</code></strong> give the two reads every continuous nature has, <code>potential</code> and <code>flow</code>, the names of your field. The second argument is the other end of a branch, and leaving it out means the reference, as with <code>v(a)</code>.</li>
+<li><strong>The motor</strong> is two lines of physics. The voltage across it is the drop in the winding plus the voltage the turning shaft gives back; the torque it puts into the shaft is <code>k</code> times its current. The same <code>k</code> appears in both, which is what makes it a motor and not a heater.</li>
+<li><strong>The load</strong> takes out a torque in proportion to the speed.</li>
+</ul>
+
+<pre data-lang="msl">/// A constant voltage from `p` to `n`.
+module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+
+/// 12 V on the motor, the load on its shaft.
+module Drive() {
+    signal supply: Electrical;
+    signal shaft: Shaft;
+    let v1 = Vsource(supply, gnd) { dc: 12.0 };
+    let m1 = Motor(supply, gnd, shaft);
+    let fan = Load(shaft);
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the two listings as <code>motor.msl</code>:</p>
+<pre data-lang="sh">piperine run motor.msl --analysis op --print shaft --print 'i(v1)'</pre>
+<pre data-lang="text" data-cli-output="piperine run motor.msl --analysis op --print shaft --print 'i(v1)'">run motor: op, top Drive
+
+signal       value
+Drive.shaft  1.333333e2
+i(Drive.v1)  -2.666667e0</pre>
+</div>
+
+<p>The shaft settles at 133.3&nbsp;rad/s, about 1270 turns a minute, and the motor draws 2.67&nbsp;A. With a pencil: at rest the torques balance, <code>k · i = friction · speed</code>, so <code>i = speed / 50</code>. The winding gives <code>12 = r · i + k · speed</code>, which is <code>12 = 0.04 · speed + 0.05 · speed</code>. So the speed is 12 / 0.09, and the current a fiftieth of it.</p>
+
+<p>A heavier fan is one param. With four times the friction the same command with <code>--param fan.friction=4e-3</code> prints a shaft at 57.14&nbsp;rad/s and a current of 4.571&nbsp;A: the motor turns at less than half the speed and draws almost twice the current, which is what a stalled fan does to its supply.</p>
+
+<p>The bound on a probe is a check that works for you. Read the speed of an electrical node by mistake, <code>i(p) +&gt; speed(p);</code> in a module whose <code>p</code> is <code>Electrical</code>, and the design is refused before anything runs:</p>
+
+<pre data-lang="diag">E0187
+
+  × `speed` reads a node whose nature implements `Potential`, and `node of nature Electrical` does not satisfy that bound (§6 rule 10)
+   ╭─[misread.msl:6:30]
+ 5 │ module Misread(p: Electrical) {}
+ 6 │ analog for Misread { i(p) +> speed(p); }
+   ·                              ──┬──
+   ·                                ╰── an unsatisfied bound
+ 7 │ module Top() { signal a: Electrical; let bad = Misread(a); }
+   ╰────</pre>
+
+<p>A wrong unit is an error with a line number and not a wrong number in a table.</p>
+
+<h3>One line, two drivers: what does it hold?</h3>
+
+<p>The third design is digital. Two sensors, a door and a window, share one alarm line to a controller. Try it with what you have, a <code>Bit</code> that both sensors drive:</p>
+
+<pre data-lang="msl">/// Raises the alarm while `req` is high.
+module Sensor(in req: Bit, out alarm: Bit) {
+    alarm = req;
+}
+
+module Alarm() {
+    signal door: Bit = false;
+    signal window: Bit = false;
+    signal alarm: Bit;
+    let d0 = Sensor(door, alarm);
+    let d1 = Sensor(window, alarm);
+}</pre>
+
+<pre data-lang="diag">E0220
+
+  × `alarm` is handed to a second `out` port: a carrier of `Bit` has one drive, since `Bit` has no `impl Resolve` to combine two (§5.2.1)
+    ╭─[twodrivers.msl:11:29]
+ 10 │     let d0 = Sensor(door, alarm);
+ 11 │     let d1 = Sensor(window, alarm);
+    ·                             ──┬──
+    ·                               ╰── a second drive
+ 12 │ }
+    ╰────</pre>
+
+<p>The message is exact about what is missing. A <code>Bit</code> has one owner, like the output of a gate, and two gate outputs tied together are a fault on a board too. A real shared line is built another way: it is active low, each sensor may pull it down and otherwise lets go, and a pull-up holds it high when nobody pulls. Such a line needs a rule that says what it holds for any set of drives. That rule is the one capability the language asks a nature for by name: the trait <code>Resolve</code>, one function from all the drives to one value. So the file declares the nature of the line and gives it that function:</p>
+
+<!-- cli-file: alarm.msl -->
+<pre data-lang="msl">/// The nature of the alarm line: what is driven is a level and a strength.
+pub nature AlarmLine; impl Discrete<Driven> for AlarmLine {}
+
+impl Resolve<Driven> for AlarmLine {
+    /// The strongest drive wins; equal strongest drives that disagree give x.
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {
+        Driven::strongest(drives)
+    }
+}
+
+/// Pulls the line low while `req` is high, and lets go of it otherwise.
+module OpenDrain(in req: Bit, line: AlarmLine) {
+    line = if req { Driven::strong(false) } else { Driven::Z };
+}
+
+/// Reports every change of a line.
+module LineWatch(line: AlarmLine) {}
+digital for LineWatch {
+    on line.changed() {
+        emit("line", t: now(), level: line.v, strength: line.s);
+    }
+}
+
+/// The bench: the line, its drivers, and the two sensors as stimulus.
+module Alarm() {
+    signal door: Bit = false;
+    signal window: Bit = false;
+    signal alarm_n: AlarmLine;
+    let pu = Pullup(alarm_n);
+    let d0 = OpenDrain(door, alarm_n);
+    let d1 = OpenDrain(window, alarm_n);
+    let watch = LineWatch(alarm_n);
+}
+digital for Alarm {
+    on at(1u) { door <- true; }
+    on at(2u) { window <- true; }
+    on at(3u) { door <- false; window <- false; }
+}</pre>
+
+<p>Line by line:</p>
+
+<ul>
+<li><strong><code>line: AlarmLine</code></strong> has no direction. Any module that sees an <code>AlarmLine</code> may drive it, and nobody counts drivers. The <code>impl Resolve</code> above is what allows it.</li>
+<li><strong><code>line = if req { … } else { … };</code></strong> is a <em>definition</em>, the <code>=</code> arrow of <a class="ch" href="#welcome">chapter 1</a>: it is recomputed whenever <code>req</code> changes. What it defines is this module's <strong>drive</strong> of the line, not the line itself.</li>
+<li><strong><code>Driven</code></strong> is what a module drives into a line that resolves by strength: a level <code>v</code>, a <code>Logic</code>, and a strength <code>s</code>. <code>Driven::strong(false)</code> is a hard low; <code>Driven::Z</code> is "not driving". <code>Pullup</code>, from the library, works with any line whose nature implements <code>Resolve&lt;Driven&gt;</code> and drives a high of the weaker strength <code>Pull</code>: <code>Driven::pull(true)</code>.</li>
+<li><strong>The line's value</strong> is the nature's <code>resolve</code> applied to all the drives that are present: the strongest wins, and equal strengths that disagree give <code>x</code>.</li>
+<li><strong><code>line.v</code> and <code>line.s</code></strong> read the two fields of the resolved value, like a struct.</li>
+</ul>
+
+<p>The last block is the stimulus, and it is ordinary MSL: the bench owns the two sensor signals, starts them low, and three timed reactions raise <code>door</code> at 1&nbsp;µs, raise <code>window</code> at 2&nbsp;µs, and drop both at 3&nbsp;µs. Before you run it, say how many records the monitor writes.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the file as <code>alarm.msl</code>. The bench <code>Alarm</code> is its one module without ports, so it is the top:</p>
+<pre data-lang="sh">piperine run alarm.msl --analysis transient --stop 4e-6 --stream line</pre>
+  <p>Count the record lines from <code>Alarm.watch</code>: three, at times 0, 1&nbsp;µs and 3&nbsp;µs, and none at 2&nbsp;µs. The command prints them:</p>
+<pre data-lang="text" data-cli-output="piperine run alarm.msl --analysis transient --stop 4e-6 --stream line" data-cli-lines="1-4">run alarm: transient, top Alarm
+@0.000000e0 Alarm.watch line t=0.000000e0 level=1 strength=Pull
+@1.000000e-6 Alarm.watch line t=1.000000e-6 level=0 strength=Strong
+@3.000000e-6 Alarm.watch line t=3.000000e-6 level=1 strength=Pull
+
+time         Alarm.door  Alarm.window  Alarm.alarm_n
+0.000000e0   false       false         Driven { v: 1, s: Strength::Pull }
+4.000000e-6  false       false         Driven { v: 1, s: Strength::Pull }</pre>
+</div>
+
+<p>Three records, not four. At 2&nbsp;µs the second driver joins, but the resolved value is still a strong low, so the line did not change and <code>changed()</code> did not fire. That is the question a debug print should answer: not "what did I write" but "what does the wire hold". The first record is at time zero: the initial values of a design are themselves a change, so reactions on <code>changed()</code> run once at the start. The table under the records prints the line as the value it holds, a level and a strength.</p>
+
+<p>The library declares no shared net of its own, for one reason: what several drives mean is the model's business. A wired-AND of plain <code>bool</code>s, an open-drain line with strengths, a bus that allows one driver at a time and reports contention are each a nature with a different <code>impl Resolve</code>, and none is a special case of the language. <a class="ch" href="#digital">Chapter 8</a> builds those three.</p>
+
+<h3>The four kinds of wire</h3>
+
+<p>The three designs used every kind of carrier MSL has. A nature answers two questions, <em>what does the wire hold</em> and <em>what happens when several modules drive it</em>, and there are four answers:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th></th><th>discrete</th><th>discrete that implements <code>Resolve</code></th><th>continuous with <code>flow</code></th><th>continuous, no <code>flow</code></th></tr></thead>
+<tbody>
+<tr><td>example</td><td><code>Bit</code></td><td>a nature you declare, such as <code>AlarmLine</code></td><td><code>Electrical</code></td><td><code>VSignal</code></td></tr>
+<tr><td>think of</td><td>a gate output, a register</td><td>an open-drain or tristate bus</td><td>a circuit node</td><td>a block-diagram arrow</td></tr>
+<tr><td>drivers</td><td>exactly one</td><td>any number, combined by its <code>resolve</code> function</td><td>flows sum to zero (KCL)</td><td>exactly one</td></tr>
+<tr><td>written with</td><td><code>=</code>, <code><-</code></td><td><code>=</code>, <code><-</code></td><td><code>+></code></td><td><code>+></code></td></tr>
+<tr><td>port direction</td><td><code>in</code> / <code>out</code></td><td>none</td><td>none</td><td>none</td></tr>
+<tr><td>computed by</td><td>the event engine</td><td>the event engine</td><td>the analog solver</td><td>the analog solver</td></tr>
+</tbody></table></div>
+
+<p>Read the table by column with the designs in mind. The door and window signals are the first column. The alarm line is the second. The nodes <code>supply</code>, <code>case</code> and <code>shaft</code> are the third: no part "drives" them, and Kirchhoff's law settles their value. The fourth is <code>VSignal</code>. To pick a nature for a new wire, ask the two questions in that order.</p>
+
+<h3>The rules of signals and ports</h3>
+
+<p>This section is the part of the chapter to come back to. It gives, in one place, what a declaration of a carrier means in each of the four kinds.</p>
+
+<p>Inside a module, <code>signal</code> declares a carrier. An initial value is optional, and what it means depends on the kind:</p>
+
+<pre data-lang="msl">signal en:    Bit = false;                  // a bool has no default: write its first value
+signal last:  Bit<Option<u8>>;              // starts at None
+signal count: Bit<u8> = 0;                  // starts at 0
+signal level: Bit<f64> = 0.0;               // a real number that changes in steps
+signal lines: [Bit; 8] = [false; 8];        // eight carriers, each with its own events
+signal bus:   Bit<Logic<4>> = logic("10xx");  // four-state, level by level
+signal sda:   Sda;                          // resolved: any number of drivers, no value of its own
+signal mid:   Electrical;                   // an internal node
+signal vout:  Electrical = 0.0;          // where Newton starts; held there as a transient begins</pre>
+
+<p>A discrete signal has a value from the first instant: the one you write, or its type's default when it has one, and a type without a default must be given a first value (<a class="ch" href="#values">chapter 3</a>). That value is committed at the first instant, and the commit is a change, so <code>changed()</code> fires for it, as the alarm's first record showed. Until the signal changes again, <code>prev()</code> is that initial value.</p>
+
+<p>An <em>edge</em> is a change that ends at a level: <code>rise()</code> is a change that ends at true, so a clock that starts high has not risen. A model that wants to act at the start says so with <code>init()</code>. On a node, <code>= 0.0</code> is where the solver begins its search for the operating point, and a transient analysis starts from that value.</p>
+
+<p>A port is a carrier that comes from outside. The port list decides what kind each port is, from its type:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Port</th><th>Written</th><th>Connected to</th></tr></thead>
+<tbody>
+<tr><td>one-driver discrete</td><td><code>in a: Bit&lt;T&gt;</code>, <code>out q: Bit&lt;T&gt; = init</code></td><td>a carrier; an <code>in</code> port also takes an expression</td></tr>
+<tr><td>other natures</td><td><code>p: Electrical</code>, <code>sda: Sda</code></td><td>a carrier (a net)</td></tr>
+<tr><td>bundle</td><td><code>tx: Stream&lt;T&gt;</code>, <code>rx: flip Stream&lt;T&gt;</code></td><td>a bundle carrier or literal</td></tr>
+<tr><td>operand, after the others, of a module that returns a value (<a class="ch" href="#modules">chapter 5</a>)</td><td><code>x: f64</code></td><td>any expression</td></tr>
+</tbody></table></div>
+
+<p>Only a one-driver discrete port has a direction, because only there does "who drives it" have a single answer: the module with the <code>out</code> port. That module also gives the initial value. A port of a nature that implements <code>Resolve</code> takes no direction: any module that sees it may drive it, as both sensors drove <code>line</code>. An <code>in</code> port is read-only for the module. The bundle row is a cable of several carriers; <a class="ch" href="#digital">chapter 8</a> builds one for a handshake.</p>
+
+<p><code>gnd</code> is the reference node of every continuous nature: the ambient of <code>case</code>, the standstill of <code>shaft</code>, the zero volts of <code>supply</code>. It is not a global net you can abuse: a module reaches any other node only through its ports.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table class="codes">
+  <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+  <tbody>
+  <tr><td>E0220</td><td>two instances with an <code>out</code> port on the same <code>Bit</code></td><td>A <code>Bit</code> has one driver. One writer, or declare a nature that implements <code>Resolve</code> for the net.</td></tr>
+  <tr><td>E0222</td><td><code>req &lt;- false;</code> where <code>req</code> is an <code>in</code> port</td><td>A module cannot drive its own input. Drive it from the module that owns it.</td></tr>
+  <tr><td>E0310</td><td><code>module M(clk: Bit)</code></td><td>A one-driver port needs a direction: <code>in clk: Bit</code>. (And an <code>Electrical</code> port takes none.)</td></tr>
+  <tr><td>E0250</td><td><code>Resistor(clk, gnd) { r: 1k }</code> with <code>clk: Bit</code></td><td>Discrete and continuous never connect. Place a <code>D2A</code> between them.</td></tr>
+  <tr><td>E0187</td><td><code>temp(p)</code> with <code>p: Electrical</code></td><td>A probe must be one the nature has the capability for. <code>temp</code> asks <code>Potential&lt;Temperature&gt;</code>, which <code>Electrical</code> does not implement; on it the probes are <code>v</code> and <code>i</code>.</td></tr>
+  <tr><td>E0240</td><td><code>v(p, t)</code> with <code>p: Electrical</code>, <code>t: Thermal</code></td><td>A branch joins two nodes of one nature.</td></tr>
+  <tr><td>E0210</td><td><code>signal y: Bit&lt;u8&gt; = count;</code></td><td>An initial value is a constant; it cannot read a carrier. For "follows <code>count</code>", write a definition: <code>y = count;</code></td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Give the heater a better heat sink, 10&nbsp;K/W, with <code>--param sink.rth=10</code>. Before you run, work out the rise from <code>T · (1 + 0.004 · T) = 10</code>. (9.63&nbsp;K, and the current is back up to 96.3&nbsp;mA.) Then, in the alarm, replace <code>Pullup(alarm_n)</code> with <code>Pulldown(alarm_n)</code> and predict the stream for the same stimulus. (One record at time zero, <code>level = 0</code>, <code>strength = Pull</code>; then at 1&nbsp;µs the strength becomes <code>Strong</code> with the level still low, and at 3&nbsp;µs it returns to <code>Pull</code>. A change of strength is a change.) Last, remove the pull entirely: what are <code>level</code> and <code>strength</code> while nobody drives? (<code>z</code>, and <code>HighZ</code>: <code>Driven::Z</code>.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You can now give a wire the nature its job asks for, and declare one when the library has none. Two things were left open on purpose. The parts of this chapter were placed flat in a bench; <a class="ch" href="#modules">chapter 5</a> builds them into modules that contain modules, with params that pass down. And a <code>Bit</code> never met an <code>Electrical</code> node here: the two never connect directly, and no converter is inserted for you. Inside one module the behavior crosses freely, as the <code>Monitor</code> of <a class="ch" href="#welcome">chapter 1</a> probed a voltage in a reaction; between modules you place a converter from the library. <a class="ch" href="#mixed">Chapter 9</a> is about that crossing.</p>
+</section>

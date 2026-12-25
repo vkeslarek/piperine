@@ -1,0 +1,462 @@
+<section id="welcome" class="chapter">
+<p class="ch-num">Chapter 1</p>
+<h2>Welcome</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You need</strong> no MSL at all: only to know what a resistor and a capacitor do. <strong>By the end of this chapter</strong> you have created a project, run an RC filter, read its step response against the value theory gives, made the bench report the instant its output passes a level, and run the same from a program in Python and in Rust. <strong>It prepares</strong> every "Run it" of this book, and <a class="ch" href="#language">chapter 2</a>, which gives the numbers of this filter to the language.</p>
+</div>
+
+<p>MSL, the Piperine mixed-signal language, is a language for describing circuits that a simulator runs: analog, digital, and both at once. It has two layers: a small, strict language of values and functions for what a model computes, and a handful of constructs for the hardware itself. The difference from a programming language is the second layer: a model describes hardware that exists all the time, not a program that runs once.</p>
+
+<p>This book is for people who want to build a circuit, run it and know whether to trust the result. It teaches the language on the way, through complete examples, and stands on its own. Each chapter of the path sets a question about a circuit, builds the circuit, explains every new construct the first time it appears, runs the example with the <code>piperine</code> command and, where a program is the better tool, from a program of your own, holds the result against a pencil estimate, lists the mistakes you are most likely to make with the error code you will see, and ends with something to try.</p>
+
+<p>The book has six parts. <strong>Part 1, Circuits</strong>, is the path: a filter, a counter, wires of every kind, parts built from parts, then analog, digital and mixed-signal designs, what a simulation does with them, the analyses you can ask for, errors, and projects. Read it in order.</p>
+
+<p><strong>Part 2, From a model to a design</strong>, goes from a model that runs to values you can trust: it takes an amplifier and a converter through sweeps, slopes, a search and parts that are not exact. <strong>Part 3, The SPICE model library</strong>, is the manual of the device models of <code>std::spice</code>, one chapter for each kind of device, each complete on its own: read the chapter of the device you place.</p>
+
+<p><strong>Part 4, Firmware in the loop</strong>, runs the program of a microcontroller against the circuit it controls. <strong>Part 5, Models for others</strong>, is for the day you write a library: types in depth, traits and generics, templates, nets with many drivers, a device written by hand. <strong>Part 6, Reference</strong>, is where you look things up: the cheat sheet, the library, the command line, the host library, the solver's options and the inside of Piperine.</p>
+
+<h3>A first look: one resistor</h3>
+
+<p>Here is a resistor. It is the smallest useful model, and it already shows the two halves every model has.</p>
+
+<pre data-lang="msl">/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    /// Resistance, in ohms.
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}</pre>
+
+<p>Read it line by line:</p>
+
+<ol class="steps">
+<li><strong><code>module Resistor(p: Electrical, n: Electrical)</code></strong> declares a hardware module with two ports. The type of a port says what flows through it. <code>Electrical</code> is a circuit node: it has a voltage, and currents into it sum to zero.</li>
+<li><strong><code>r: f64 where r &gt; 0.0;</code></strong> is a <em>param</em>. It has a name and a type, and here no default, so whoever places a <code>Resistor</code> must give <code>r</code>. The <code>where</code> clause is a check: a zero or negative resistance is refused before anything is simulated.</li>
+<li><strong><code>analog for Resistor { … }</code></strong> is the behavior. The module says what the thing <em>is</em> (ports, params, structure); a separate block, in the same file, says what it <em>does</em> over time.</li>
+<li><strong><code>i(p, n) +&gt; v(p, n) / r;</code></strong> is Ohm's law. <code>v(p, n)</code> reads the voltage from <code>p</code> to <code>n</code>. <code>i(p, n) +&gt; x</code> <em>adds</em> <code>x</code> to the current that flows from <code>p</code> to <code>n</code>. The arrow <code>+&gt;</code> is called a <strong>contribution</strong>.</li>
+</ol>
+
+<p>The <code>///</code> lines are documentation. They stay attached to the module and the param, and tools show them.</p>
+
+<h3>Run it: your first project</h3>
+
+<p>A resistor alone does nothing, and reading is no substitute for running. One command creates a project that runs: an RC low-pass filter, 1&nbsp;kΩ and 1&nbsp;nF, with a bench that measures its step response.</p>
+
+<pre data-lang="sh">piperine new rc
+cd rc</pre>
+
+<pre data-lang="text" data-cli-output="piperine new rc">created rc</pre>
+
+<pre data-lang="text">rc/
+├── Piperine.toml          the manifest: the package and its runs
+├── .gitignore
+├── src/
+│   └── lib.msl            the library: the parts
+└── benches/
+    └── step.msl           a bench: the circuit, its source and a monitor</pre>
+
+<p>The <strong>library</strong> holds the parts. The resistor you read above is the first of three. This is <code>src/lib.msl</code>:</p>
+
+<pre data-lang="msl">/// Ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+/// Ideal capacitor.
+pub module Capacitor(p: Electrical, n: Electrical) {
+    signal q: Charge;
+    c: f64 where c > 0.0;
+}
+
+analog for Capacitor {
+    charge(q) +> c * v(p, n);
+    i(p, n) +> ddt(q);
+}
+
+/// A constant voltage from `p` to `n`.
+pub module Vsource(p: Electrical, n: Electrical) {
+    dc: f64 = 1.0;
+}
+
+analog for Vsource {
+    v(p, n) +> dc;
+}</pre>
+
+<p>The <strong>bench</strong> is the circuit you actually simulate: a module with no ports that places the parts, wires them together and watches them. A bench is written in MSL, like everything else. This is <code>benches/step.msl</code>:</p>
+
+<pre data-lang="msl">use rc::{Capacitor, Resistor, Vsource};
+
+/// Writes a record when `a` rises through `level`.
+module Monitor(a: Electrical) {
+    signal over: Tracked;
+    level: f64 = 0.5;
+}
+
+analog for Monitor {
+    potential(over) +> v(a) - level;
+}
+
+digital for Monitor {
+    on cross(over) {
+        emit("trip", v: v(a));
+        require("crossed_upward", v(a) >= level);
+    }
+}
+
+/// A 1 V source into R and C. `vout` starts at 0 V, so a transient is the step response.
+module Step() {
+    signal vin: Electrical;
+    signal vout: Electrical = 0.0;
+    let v1 = Vsource(vin, gnd) { dc: 1.0 };
+    let r1 = Resistor(vin, vout) { r: 1k };
+    let c1 = Capacitor(vout, gnd) { c: 1n };
+    let mon = Monitor(vout);
+}</pre>
+
+<p>The <strong>manifest</strong>, <code>Piperine.toml</code>, names the package and describes its <strong>runs</strong>. A run is a bench plus an analysis:</p>
+
+<pre data-lang="toml">[package]
+name = "rc"
+version = "0.1.0"
+
+[run.op]
+bench = "benches/step.msl"
+analysis = "op"
+
+[run.step]
+bench = "benches/step.msl"
+analysis = "transient"
+stop = 5e-6
+print_step = 1e-6</pre>
+
+<p>Now run the first one. <code>op</code> is the operating point: the circuit at rest, with every capacitor open.</p>
+
+<pre data-lang="sh">piperine run op</pre>
+
+<pre data-lang="text" data-cli-output="piperine run op" data-cli-project="rc">run op: op, top Step
+
+signal     value
+Step.vin   1.000000e0
+Step.vout  1.000000e0</pre>
+
+<p>The first line says what ran: the run's name, the analysis, the top module. Then comes the result: one row per signal of the bench. At rest no current flows, so the output sits at the source's 1&nbsp;V.</p>
+
+<p>The second run is a transient of 5&nbsp;µs, printed every microsecond:</p>
+
+<pre data-lang="sh">piperine run step</pre>
+
+<pre data-lang="text" data-cli-output="piperine run step" data-cli-project="rc">run step: transient, top Step
+@6.931071e-7 Step.mon trip v=5.000000e-1
+
+time         Step.vin    Step.vout
+0.000000e0   1.000000e0  0.000000e0
+1.000000e-6  1.000000e0  6.320928e-1
+2.000000e-6  1.000000e0  8.646682e-1
+3.000000e-6  1.000000e0  9.502193e-1
+4.000000e-6  1.000000e0  9.816886e-1
+5.000000e-6  1.000000e0  9.932653e-1</pre>
+
+<p>That is a capacitor charging through a resistor: 63&nbsp;% after one time constant <code>r · c</code> = 1&nbsp;µs, 86&nbsp;% after two. The line that starts with <code>@</code> is the bench talking: its monitor saw the output pass 0.5&nbsp;V at 693.1&nbsp;ns. The theory puts it at 1&nbsp;µs&nbsp;·&nbsp;ln&nbsp;2 = 693.147&nbsp;ns; the run is 0.04&nbsp;ns early. A simulation follows the curve to within the solver's tolerance, and <a class="ch" href="#simulation">chapter 10</a> shows that gap closing as the tolerance is tightened. The numbers in the table are the solver's too, so they agree with 1&nbsp;−&nbsp;e<sup>−t/τ</sup> to about four digits, not to the last one. You will learn to write such lines in a moment.</p>
+
+<p>The first time a design runs, the command compiles it, and says so on a separate line that is not part of the result. Later runs of an unchanged design start at once. <a class="ch" href="#cli">Chapter 41</a> is the full reference of the command; from here on, every chapter tells you how to run its example.</p>
+
+<h3>Reading the project</h3>
+
+<p>Go back over the three files. Six things are new.</p>
+
+<p><strong>The capacitor.</strong> <code>q</code> is a signal that holds the charge, <code>c * v(p, n)</code>, and <code>ddt(q)</code> is its time derivative: the capacitor's current. You write the physics; the simulator differentiates and integrates.</p>
+
+<p><strong>The source.</strong> <code>v(p, n) +&gt; dc;</code> contributes to a voltage instead of a current, which makes the branch a voltage source.</p>
+
+<p><strong>SI suffixes.</strong> <code>1k</code> is 10<sup>3</sup> and <code>1n</code> is 10<sup>−9</sup>. A number with an SI suffix is always an <code>f64</code>. A plain <code>1</code> is an integer and never turns into an <code>f64</code> by itself, which is why the defaults read <code>1.0</code>. (The manifest is TOML, not MSL, so there you write <code>5e-6</code>.)</p>
+
+<p><strong>The bench is a netlist.</strong> <code>Step</code> has no ports and no behavior of its own. <code>signal vin: Electrical;</code> declares a node. <code>let r1 = Resistor(vin, vout) { r: 1k };</code> <em>places</em> a resistor: the call connects the ports in order, and the braces bind params by name. <code>gnd</code> is the reference node, available everywhere. Every signal and instance gets a <strong>path</strong> from the top module down, which is what the output shows: <code>Step.vout</code>, <code>Step.mon</code>.</p>
+
+<p><strong>The initial value.</strong> <code>signal vout: Electrical = 0.0;</code> makes a transient start with the output at 0&nbsp;V, a discharged capacitor. An operating point holds nothing, which is why <code>op</code> printed 1&nbsp;V for the same node.</p>
+
+<p><strong>Two crates.</strong> A crate is a set of source files that is checked as one unit and has one name. The library under <code>src/</code> is the package's crate. A bench is a small crate of its own that depends on it, so it imports the parts by the package's name: <code>use rc::{…}</code>, and it sees only what the library marks <code>pub</code>. Stimulus and monitors stay out of the library that other people's designs will use.</p>
+
+<h3>Seeing what your model does: <code>emit</code></h3>
+
+<p>The monitor is seven lines, and it is the most important idea of this chapter:</p>
+
+<pre data-lang="msl">module Monitor(a: Electrical) { level: f64 = 0.5; signal over: Tracked; }
+analog for Monitor { potential(over) +> v(a) - level; }
+digital for Monitor {
+    on cross(over) {
+        emit("trip", v: v(a));
+        require("crossed_upward", v(a) >= level);
+    }
+}</pre>
+
+<p><code>emit</code> is MSL's print. It is the one output function of the language, and you will use it in every chapter of this book as your window into a model. Read the block from the outside in:</p>
+
+<ul>
+<li><strong><code>digital for Monitor { … }</code></strong> is the second kind of behavior block. It holds <strong>reactions</strong>: <code>on event { body }</code> runs the body each time the event fires.</li>
+<li><strong><code>cross(over)</code></strong> is an event that fires when the potential of <code>over</code>, a node or a signal, goes from negative to positive. The solver finds the time of the crossing for you; it is not rounded to a time step.</li>
+<li><strong><code>"trip"</code></strong> is the name of a <strong>stream</strong>: an ordered list of records. It must be a string literal.</li>
+<li><strong><code>v: v(a)</code></strong> is a <strong>field</strong>: a name, <code>:</code>, any value. An <code>emit</code> takes as many as you like. There is no format string. Each field keeps its type.</li>
+<li><strong><code>require(name, pass)</code></strong> is a check. It is a library function that itself calls <code>check</code>, the one writer of the stream <code>checks</code>. A check that passes is not printed unless you ask for it, which is why the run above shows only the <code>trip</code> record.</li>
+</ul>
+
+<p>Each record is printed as one line, the moment it is written:</p>
+
+<pre data-lang="text" data-cli-output="piperine run step --stream trip" data-cli-project="rc" data-cli-lines="2">run step: transient, top Step
+@6.931071e-7 Step.mon trip v=5.000000e-1
+
+time         Step.vin    Step.vout
+0.000000e0   1.000000e0  0.000000e0
+1.000000e-6  1.000000e0  6.320928e-1
+2.000000e-6  1.000000e0  8.646682e-1
+3.000000e-6  1.000000e0  9.502193e-1
+4.000000e-6  1.000000e0  9.816886e-1
+5.000000e-6  1.000000e0  9.932653e-1</pre>
+
+<p>The line has four parts: <code>@</code> and the time, the path of the instance that wrote the record, the stream name, and the fields. You wrote only the last two; where and when come for free. Two monitors on two nodes write to the same stream, <code>trip</code>, and the path tells their records apart.</p>
+
+<p>A design full of checks would bury its own prints under passing checks: a monitor that checks every clock edge writes one record per edge. So the terminal shows a <code>checks</code> record only when it fails. To see the passing ones too, add <code>--all-checks</code>:</p>
+
+<pre data-lang="sh">piperine run step --all-checks</pre>
+
+<pre data-lang="text" data-cli-output="piperine run step --all-checks" data-cli-project="rc" data-cli-lines="2-3">run step: transient, top Step
+@6.931071e-7 Step.mon checks kind="require" name="crossed_upward" pass=true
+@6.931071e-7 Step.mon trip v=5.000000e-1
+
+time         Step.vin    Step.vout
+0.000000e0   1.000000e0  0.000000e0
+1.000000e-6  1.000000e0  6.320928e-1
+2.000000e-6  1.000000e0  8.646682e-1
+3.000000e-6  1.000000e0  9.502193e-1
+4.000000e-6  1.000000e0  9.816886e-1
+5.000000e-6  1.000000e0  9.932653e-1</pre>
+
+<p>Both records belong to the same instant, and they come in the order the solver hands them over, which here puts the check first. The filter is for your eyes only: a records file (<a class="ch" href="#cli">chapter 41</a>) keeps every record, and <code>piperine test</code> counts every check, passing or not.</p>
+
+<p>When a design prints more than you want to read, keep one stream:</p>
+
+<pre data-lang="sh">piperine run step --stream trip</pre>
+
+<p>Three rules make <code>emit</code> a debugging tool you can trust:</p>
+
+<ol class="steps">
+<li><strong>It never changes the simulation.</strong> No construct of the language can read a stream. Adding or removing an <code>emit</code> gives the same waveforms.</li>
+<li><strong>A reaction's record is real.</strong> A solver often tries a time step, rejects it and tries a shorter one. A record written by a reaction during a step that is later rejected does not exist: what you see in the stream happened.</li>
+<li><strong>It goes where behavior goes.</strong> <code>emit</code> is allowed in a reaction and in an <code>analog</code> block, and in a function called from one of them. It is not allowed in a module body.</li>
+</ol>
+
+<p><a class="ch" href="#values">Chapter 3</a> gives every rule of <code>emit</code>, and <a class="ch" href="#analog">chapter 7</a> shows what it does inside <code>analog</code>, where the second rule is different on purpose.</p>
+
+<h3>A second bench: a source that steps</h3>
+
+<p>The first bench got its step for free, from an initial value. A real stimulus changes during the run. Add a second bench to the project, with a source that switches on at 1&nbsp;µs:</p>
+
+<!-- cli-file: rc/benches/delayed.msl -->
+<pre data-lang="msl">// benches/delayed.msl
+use rc::{Capacitor, Resistor};
+
+/// A voltage step on `p`, referred to ground: 0 V until `t0`, then `v1`.
+module StepSource(p: Electrical) {
+    v1: f64 = 1.0;
+    t0: f64 = 1u where t0 >= 0.0;
+    signal fired: Bit = false;
+}
+digital for StepSource { on at(t0) { fired <- true; } }
+analog for StepSource { v(p) +> if fired { v1 } else { 0.0 }; }
+
+/// Writes a record when `a` has made 63.2 % of a step of 1 V.
+module TimeConstant(a: Electrical) { signal over: Tracked; }
+analog for TimeConstant { potential(over) +> v(a) - (1.0 - 1.0 / EULER_NUMBER); }
+digital for TimeConstant {
+    on cross(over) {
+        emit("tau", t: now(), vout: v(a));
+    }
+}
+
+module Delayed() {
+    signal vin: Electrical;
+    signal vout: Electrical;
+    let src = StepSource(vin) { v1: 1.0, t0: 1u };
+    let r1 = Resistor(vin, vout) { r: 1k };
+    let c1 = Capacitor(vout, gnd) { c: 1n };
+    let mon = TimeConstant(vout);
+}</pre>
+
+<p><code>StepSource</code> is a mixed-signal module, and a tiny one. It has a piece of digital state, <code>signal fired: Bit = false</code>: a one-bit register that starts low. Its reaction, <code>on at(t0) { fired &lt;- true; }</code>, means "when time reaches <code>t0</code>, set <code>fired</code>". The arrow <code>&lt;-</code> is a <strong>commit</strong>. Its <code>analog</code> block reads that bit directly: <code>v(p) +&gt; …</code> with one node means "from <code>p</code> to ground", and <code>fired</code> is a <code>bool</code>, so the <code>if</code> takes one branch or the other.</p>
+
+<p>The bench has a monitor of its own this time, on a crossing again, and <code>EULER_NUMBER</code> is the constant <em>e</em>: the record is written when <code>vout</code> rises through 63.2&nbsp;% of the step. A bench outside the manifest runs by its file name, with flags in place of the run table's keys:</p>
+
+<pre data-lang="sh">piperine run benches/delayed.msl --analysis transient --stop 5e-6 --print-step 1e-6</pre>
+
+<pre data-lang="text" data-cli-output="piperine run benches/delayed.msl --analysis transient --stop 5e-6 --print-step 1e-6" data-cli-project="rc">run delayed: transient, top Delayed
+@1.999933e-6 Delayed.mon tau t=1.999933e-6 vout=6.321206e-1
+
+time         Delayed.vin  Delayed.vout
+0.000000e0   0.000000e0   0.000000e0
+1.000000e-6  0.000000e0   0.000000e0
+2.000000e-6  1.000000e0   6.321445e-1
+3.000000e-6  1.000000e0   8.646873e-1
+4.000000e-6  1.000000e0   9.502263e-1
+5.000000e-6  1.000000e0   9.816912e-1</pre>
+
+<p>The first line under the header is the record the bench wrote: one time constant after the step, <code>vout</code> is 1&nbsp;−&nbsp;1/<em>e</em> to the digit, at 0.07&nbsp;ns before 2&nbsp;µs. The table that follows is the benches' table, one row per microsecond. To keep the run, give it a table in <code>Piperine.toml</code>; every flag has a key of the same name:</p>
+
+<pre data-lang="toml">[run.delayed]
+bench = "benches/delayed.msl"
+analysis = "transient"
+stop = 5e-6
+print_step = 1e-6</pre>
+
+<h3>Three ways to write</h3>
+
+<p>You have now seen two of the three arrows. A model changes the world in exactly three ways, and each has its own operator. Learn these three and you can read any MSL file.</p>
+
+<div class="arrows">
+  <div class="arrow-card">
+    <div class="glyph">=</div>
+    <div class="arrow-name">definition</div>
+    <p><code>y = a &amp; b;</code> drives a digital carrier from an expression, recomputed whenever its inputs change. Written in a module body.</p>
+  </div>
+  <div class="arrow-card ana">
+    <div class="glyph">+&gt;</div>
+    <div class="arrow-name">contribution</div>
+    <p><code>i(p, n) +> x;</code> adds <code>x</code> to the current (or voltage) of a branch, at every Newton iteration. Written in <code>analog</code>.</p>
+  </div>
+  <div class="arrow-card dig">
+    <div class="glyph">&lt;-</div>
+    <div class="arrow-name">commit</div>
+    <p><code>q <- d;</code> schedules a new value for a digital carrier at the next microstep. Written in a reaction, <code>on ev { … }</code>.</p>
+  </div>
+</div>
+
+<p>The third one, the definition, is how you write logic with no state. Here is a digital inverter with a propagation delay. It has no behavior block at all: its one line drives the output from the input, <code>tpd</code> seconds later.</p>
+
+<pre data-lang="msl">module Inv(in a: Bit, out y: Bit = false) {
+    tpd: f64 = 10p where tpd > 0.0;
+    y = !a after tpd;
+}</pre>
+
+<p><code>Bit</code> is a logic signal. Digital ports have a direction, <code>in</code> or <code>out</code>; electrical ports have none, because current flows both ways.</p>
+
+<p>Everything else writes nothing. <code>let x = expr;</code> only gives an expression a name. Nets are never "joined" by a statement: you pass the same carrier to two ports, as <code>vout</code> is passed to <code>r1</code> and <code>c1</code> above. Parameters have no assignment at all: models read them, and the host sets them.</p>
+
+<h3>What you get</h3>
+
+<p>One language covers the transistor-level analog model, the RTL-style digital block and the glue between them. A design is built once, before the run: its modules are placed, its params bound and its nets connected, and nothing is added or removed after that. It is then simulated by Piperine's native solver: DC, transient, AC and noise all come from the same source text. Every outcome is a function of the source and of what the host does. There are no races.</p>
+
+<p>A bench, with its sources, its stimulus and its monitors, is written in MSL, as you did above. What stays outside the language is the <em>host</em>: the program that picks the top module, sets parameters, runs analyses and reads the results, streams included. The <code>piperine</code> command is one host. Sweeps over many points, Monte Carlo and optimization are the host's work too: the command and the Python and Rust programs built on the same library run them from keys of a run (<a class="ch" href="#exploring">chapter 14</a>).</p>
+
+<h3>Run it from a program, in Python or in Rust</h3>
+
+<p>The <code>piperine</code> command is the host you will use most, and it is not the only one. The library behind it is open to your own programs, in Python and in Rust, and a program can do what a command line cannot: run a design a hundred times with a hundred values, compare the tables, decide what to run next. This book teaches the three together. Where a chapter runs something in a new way, a box with three tabs shows the shell command, the Python program and the Rust program; choose a tab once and every box of the page follows.</p>
+
+<p>Start with the run you already know. The command printed the table of <code>step</code>; the two programs below run the same <code>step</code> and ask the table three questions: which columns it has, how many rows, and where the output ends.</p>
+
+<p><strong>From Python.</strong> One command prepares the project. Give it in the <code>rc</code> directory:</p>
+
+<pre data-lang="sh">piperine py init --run step</pre>
+
+<p>It creates a virtual environment in <code>.venv</code>, installs the <code>piperine</code> package and <code>pytest</code> into it, and writes a first test, <code>tests/test_piperine.py</code>, that opens the project and runs <code>step</code>. The package comes from the Piperine checkout; a project that lies outside the checkout names it with <code>--source</code> (<a class="ch" href="#host">chapter 42</a>). Now save this beside <code>Piperine.toml</code>, as <code>step.py</code>:</p>
+
+<pre data-lang="python" data-host-run="first" data-host-project="rc">import piperine
+
+with piperine.Session(".", "step") as session:
+    table = session.run()
+
+print(", ".join(table.columns))
+print(len(table), "rows")
+print(f"vout ends at {table['Step.vout'][-1]:.4f} V")</pre>
+
+<ol class="steps">
+<li><strong><code>import piperine</code></strong> loads the host library itself. The program does not call the <code>piperine</code> command, and does not need it installed.</li>
+<li><strong><code>piperine.Session(".", "step")</code></strong> opens a <strong>session</strong>: the project in this directory and its run <code>step</code>, as the manifest describes it. Opening does everything the command does before an analysis starts: it reads the sources, checks them and compiles the design.</li>
+<li><strong><code>with … as session:</code></strong> closes the session when the block ends, whatever happened inside.</li>
+<li><strong><code>session.run()</code></strong> runs the analysis and hands back its <strong>table</strong>. A session runs once; a second <code>run()</code> is refused with a <code>HostError</code> (<code>Failure::Host</code> in Rust), and a second run is a second session.</li>
+<li><strong><code>table.columns</code></strong> is the header you saw on the terminal and <code>len(table)</code> the number of rows. <code>table["Step.vout"]</code> is one column, as a NumPy array of numbers, not of text, so <code>[-1]</code> is its last value.</li>
+</ol>
+
+<p>Run it with the interpreter of the environment:</p>
+
+<pre data-lang="sh">.venv/bin/python step.py</pre>
+
+<p><strong>In Rust.</strong> A host in Rust is an ordinary Cargo package that depends on the <code>piperine</code> crate of the Piperine checkout. Create one inside the project with <code>cargo new host</code>, and name the crate in <code>host/Cargo.toml</code>:</p>
+
+<pre data-lang="toml">[dependencies]
+piperine = { path = "/path/to/piperine" }    # the checkout the command was installed from</pre>
+
+<p>This is <code>host/src/main.rs</code>:</p>
+
+<pre data-lang="rust" data-host-run="first" data-host-project="rc">use std::path::Path;
+
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("step"), &RequestOverrides::default())?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let table = session.run(&mut Verdict::new())?;
+
+    println!("{}", table.columns.join(", "));
+    println!("{} rows", table.rows.len());
+    if let Some(TableCell::Real(vout)) = table.rows.last().and_then(|row| row.last()) {
+        println!("vout ends at {vout:.4} V");
+    }
+    Ok(())
+}</pre>
+
+<p>The program in Rust spells out the steps that Python's one line takes together:</p>
+
+<ol class="steps">
+<li><strong><code>Project::at(Path::new("."))</code></strong> opens the project of this directory.</li>
+<li><strong><code>project.request(Some("step"), …)</code></strong> selects the run by name and gives its description, a <code>RunSpec</code>. <code>RequestOverrides</code> is where a program changes the run, as flags do on the command line; its default changes nothing.</li>
+<li><strong><code>Session::open(…)</code></strong> checks and compiles, like the Python constructor. <code>Settings::from_environment()</code> finds the Rust compiler and the cache of compiled designs the way the command does.</li>
+<li><strong><code>session.run(…)</code></strong> runs the analysis. Its argument is a <strong>sink</strong>: the place the run hands each record to, at the moment it is written. <code>Verdict</code> is the library's own sink, which counts the checks; <a class="ch" href="#values">chapter 3</a> writes another one.</li>
+<li><strong><code>table.columns</code> and <code>table.rows</code></strong> are plain vectors. A cell is a <code>TableCell</code>, an enum with one variant per kind of value, and a real number is <code>TableCell::Real</code>.</li>
+<li><strong><code>?</code></strong> passes any failure on: a missing project, a wrong run name and an error in the sources are all the one type <code>Failure</code>.</li>
+</ol>
+
+<p>Run it from the project directory, where <code>"."</code> is the project:</p>
+
+<pre data-lang="sh">cargo run --manifest-path host/Cargo.toml</pre>
+
+<p>The two programs print the same three lines:</p>
+
+<pre data-lang="text" data-host-output="first">time, Step.vin, Step.vout
+6 rows
+vout ends at 0.9933 V</pre>
+
+<p>That is the table of <code>piperine run step</code>, read by a program: the same three columns, the same six rows, and the 9.932653e-1 of its last line. Neither language is a second simulator. Both call the library the command is built on, so a number is the same number in all three.</p>
+
+<p>From here on a Python listing is a whole program, and a listing in Rust shows the lines of <code>main</code> that are new; the lines around them are the ones above, and its <code>use</code> line grows with the names a listing mentions. <a class="ch" href="#host">Chapter 42</a> is the reference of the host library, with everything these boxes leave out.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table class="codes">
+  <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+  <tbody>
+  <tr><td>E0319</td><td><code>let r1 = Resistor(vin, vout);</code></td><td><code>r</code> has no default, so it is required. Bind it: <code>Resistor(vin, vout) { r: 1k }</code>.</td></tr>
+  <tr><td>E0312</td><td><code>let c1 = Capacitor(vout) { c: 1n };</code></td><td>Every port must be connected. Ground is a node like any other: <code>Capacitor(vout, gnd)</code>.</td></tr>
+  <tr><td>E0317</td><td><code>Resistor(vin, vout) { r: 0.0 }</code></td><td>The param's <code>where r &gt; 0.0</code> is false. The check did its job; give a positive value.</td></tr>
+  <tr><td>E0404</td><td><code>fired &lt;- true;</code> in the module body</td><td>A commit belongs in a reaction. Move it into <code>digital for StepSource { on at(t0) { … } }</code>.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>A param can be set for one run without touching the source: <code>piperine run step --param c1.c=2.2e-9</code>. Before you run it, say at what time the <code>trip</code> record will appear. (The time constant is now 2.2&nbsp;µs, so 2.2&nbsp;µs&nbsp;·&nbsp;ln&nbsp;2 = 1.525&nbsp;µs.) Then add a second <code>Monitor</code> to the bench, <code>let high = Monitor(vout) { level: 0.9 };</code>, and say where its record falls before you look. (At 1&nbsp;µs&nbsp;·&nbsp;ln&nbsp;10 = 2.3026&nbsp;µs; the run prints <code>@2.302383e-6 Step.high trip v=9.000000e-1</code>.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You have a project that runs, a bench that reports, and three ways to ask it a question. Every design of this book, up to a converter with its controller, is built from what this chapter showed: modules with ports and params, behavior in <code>analog</code> and <code>digital</code> blocks, a bench, and records.</p>
+
+<p>The filter left its numbers on the page: a time constant, a level, a logarithm. <a class="ch" href="#language">Chapter 2</a> writes them in MSL, and with them the arithmetic every model uses: numbers and their types, expressions, constants and functions.</p>
+</section>
+

@@ -1,0 +1,413 @@
+<section id="types" class="chapter">
+<p class="ch-num">Chapter 6</p>
+<h2>Just enough types</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> build a clocked design that reports what it does (<a class="ch" href="#values">chapter 3</a>) and put modules together (<a class="ch" href="#modules">chapter 5</a>). <strong>By the end of this chapter</strong> you have built a window monitor whose state is one of three named cases, sent that state down a wire to a second module, kept a voltage and its zone together in one register, and caught an input that nobody drives. <strong>It prepares</strong> the state machines of <a class="ch" href="#digital">chapter 8</a> and the mixed designs of <a class="ch" href="#mixed">chapter 9</a>. It is all the type-writing the path needs; <a class="ch" href="#types-depth">chapter 34</a> has the rest.</p>
+</div>
+
+<p>A supply rail must stay inside a window: above 1&nbsp;V and below 2&nbsp;V. A supervisor samples the rail on a clock and says where it is: under, inside or over. That is three cases. Kept in a <code>u8</code> they would be 0, 1 and 2, and the same wire could carry 3 or 200, which mean nothing. This chapter gives the wire a type that has exactly the values the design has, and then does the same for two more needs: values that belong together, and a value that may not be there.</p>
+
+<h3>A state with three names</h3>
+
+<p>A type with a fixed list of named cases is an <strong>enum</strong>. Here is the whole supervisor: the enum, a function that classifies a voltage, the monitor, and a bench with a ramp of 1&nbsp;V/µs, so that the node walks through all three zones.</p>
+
+<!-- cli-file: monitor.msl -->
+<pre data-lang="msl">#[derive(Repr, PartialEq)]
+enum Zone { Under, Ok, Over }
+
+/// Where `x` lies against the window `lo ..= hi`.
+fn zone_of(x: f64, lo: f64, hi: f64) -> Zone {
+    if x < lo { Zone::Under } else if x > hi { Zone::Over } else { Zone::Ok }
+}
+
+/// Samples node `a` on every rising clock edge and reports its zone.
+module WindowMonitor(a: Electrical, in clk: Bit, out zone: Bit<Zone> = Zone::Ok) {
+    lo: f64 = 1.0;
+    hi: f64 = 2.0 where hi > lo;
+}
+digital for WindowMonitor {
+    on clk.rise() {
+        let z = zone_of(v(a), lo, hi);
+        zone <- z;
+        if z != zone { emit("zone", t: now(), v: v(a), from: zone, to: z); }
+    }
+}
+
+/// A voltage that rises from 0 V at `slope` volts per second.
+module Ramp(p: Electrical) { slope: f64 = 1M; }
+analog for Ramp { v(p) +> slope * now(); }
+
+/// A free-running clock.
+module Osc(out clk: Bit = false) { f: f64 = 1M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+module MonitorTop() {
+    signal x: Electrical;
+    signal clk: Bit;
+    pub signal zone: Bit<Zone>;
+    let src = Ramp(x);
+    let osc = Osc(clk);
+    let mon = WindowMonitor(x, clk, zone);
+}</pre>
+
+<p>What is new here:</p>
+
+<ul>
+<li><strong><code>out zone: Bit&lt;Zone&gt; = Zone::Ok</code>.</strong> A <code>Bit&lt;T&gt;</code> carries any <code>Repr</code> type, so the output of the monitor is the enum itself, not an encoding you have to remember.</li>
+<li><strong><code>let z = zone_of(v(a), lo, hi);</code></strong> A <code>let</code> inside a reaction names a value for the rest of the body. The reaction probes <code>v(a)</code>, calls a pure function and gets a value.</li>
+<li><strong><code>if z != zone { emit(…) }</code></strong> prints only when the zone changes. <code>zone</code> on the right still reads the old value (the commit one line up has not applied yet), which is exactly what makes <code>from: zone, to: z</code> correct.</li>
+<li><strong>A field can be an enum.</strong> Any value type is a field; the record keeps <code>Zone::Under</code> as that, not as a number.</li>
+</ul>
+
+<p>Three more things about the first two lines of the file:</p>
+
+<ul>
+<li><strong>An enum is a type with a fixed list of variants.</strong> A value of <code>Zone</code> is exactly one of <code>Under</code>, <code>Ok</code> and <code>Over</code>. It is the right type for a state, a mode or a classification, where a number would let through values that mean nothing.</li>
+<li><strong>A variant is named through its enum,</strong> <code>Zone::Over</code>. A file that uses the variants often may write <code>use Zone::*;</code> once and then name them bare.</li>
+<li><strong>The line above the enum is an attribute.</strong> <code>#[derive(…)]</code> asks the compiler to write standard behavior for the type that follows: <code>PartialEq</code> gives it <code>==</code> and <code>!=</code>, which the reaction uses, and <code>Repr</code> gives it a layout in bits, which a signal needs to carry it.</li>
+</ul>
+
+<p>Predict the records. The clock rises at 0.5, 1.5 and 2.5&nbsp;µs, and at 1&nbsp;V/µs the ramp is then at 0.5, 1.5 and 2.5&nbsp;V: under, inside, over. The port starts at <code>Zone::Ok</code>, so every edge is a change, and there should be three records: <code>Ok</code> to <code>Under</code>, <code>Under</code> to <code>Ok</code>, <code>Ok</code> to <code>Over</code>.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the file as <code>monitor.msl</code> and keep only the stream you care about:</p>
+<pre data-lang="sh">piperine run monitor.msl --analysis transient --stop 3e-6 --stream zone</pre>
+<pre data-lang="text" data-cli-output="piperine run monitor.msl --analysis transient --stop 3e-6 --stream zone" data-cli-lines="1-4">run monitor: transient, top MonitorTop
+@5.000000e-7 MonitorTop.mon zone t=5.000000e-7 v=5.000000e-1 from=Ok to=Under
+@1.500000e-6 MonitorTop.mon zone t=1.500000e-6 v=1.500000e0 from=Under to=Ok
+@2.500000e-6 MonitorTop.mon zone t=2.500000e-6 v=2.500000e0 from=Ok to=Over
+
+time         MonitorTop.x  MonitorTop.clk  MonitorTop.zone
+0.000000e0   0.000000e0    false           Ok
+3.000000e-9  3.000000e-3   false           Ok
+7.500000e-9  7.500000e-3   false           Ok
+1.425000e-8  1.425000e-2   false           Ok
+2.437500e-8  2.437500e-2   false           Ok
+3.956250e-8  3.956250e-2   false           Ok
+6.234375e-8  6.234375e-2   false           Ok
+9.234375e-8  9.234375e-2   false           Ok
+1.223437e-7  1.223437e-1   false           Ok
+1.523437e-7  1.523438e-1   false           Ok
+1.823438e-7  1.823437e-1   false           Ok
+2.123438e-7  2.123437e-1   false           Ok
+2.423437e-7  2.423437e-1   false           Ok
+2.723438e-7  2.723437e-1   false           Ok
+3.023438e-7  3.023438e-1   false           Ok
+3.323438e-7  3.323438e-1   false           Ok
+3.623438e-7  3.623438e-1   false           Ok
+3.923438e-7  3.923438e-1   false           Ok
+4.223438e-7  4.223438e-1   false           Ok
+4.523438e-7  4.523438e-1   false           Ok
+4.823438e-7  4.823438e-1   false           Ok
+5.000000e-7  5.000000e-1   true            Under
+5.264844e-7  5.264844e-1   true            Under
+5.564844e-7  5.564844e-1   true            Under
+5.864844e-7  5.864844e-1   true            Under
+6.164844e-7  6.164844e-1   true            Under
+6.464844e-7  6.464844e-1   true            Under
+6.764844e-7  6.764844e-1   true            Under
+7.064844e-7  7.064844e-1   true            Under
+7.364844e-7  7.364844e-1   true            Under
+7.664844e-7  7.664844e-1   true            Under
+7.964844e-7  7.964844e-1   true            Under
+8.264844e-7  8.264844e-1   true            Under
+8.564844e-7  8.564844e-1   true            Under
+8.864844e-7  8.864844e-1   true            Under
+9.164844e-7  9.164844e-1   true            Under
+9.464844e-7  9.464844e-1   true            Under
+9.764844e-7  9.764844e-1   true            Under
+1.006484e-6  1.006484e0    false           Under
+1.036484e-6  1.036484e0    false           Under
+1.066484e-6  1.066484e0    false           Under
+1.096484e-6  1.096484e0    false           Under
+1.126484e-6  1.126484e0    false           Under
+1.156484e-6  1.156484e0    false           Under
+1.186484e-6  1.186484e0    false           Under
+1.216484e-6  1.216484e0    false           Under
+1.246484e-6  1.246484e0    false           Under
+1.276484e-6  1.276484e0    false           Under
+1.306484e-6  1.306484e0    false           Under
+1.336484e-6  1.336484e0    false           Under
+1.366484e-6  1.366484e0    false           Under
+1.396484e-6  1.396484e0    false           Under
+1.426484e-6  1.426484e0    false           Under
+1.456484e-6  1.456484e0    false           Under
+1.486484e-6  1.486484e0    false           Under
+1.500000e-6  1.500000e0    true            Ok
+1.520273e-6  1.520273e0    true            Ok
+1.550273e-6  1.550273e0    true            Ok
+1.580273e-6  1.580273e0    true            Ok
+1.610273e-6  1.610273e0    true            Ok
+1.640273e-6  1.640273e0    true            Ok
+1.670273e-6  1.670273e0    true            Ok
+1.700273e-6  1.700273e0    true            Ok
+1.730273e-6  1.730273e0    true            Ok
+1.760273e-6  1.760273e0    true            Ok
+1.790273e-6  1.790273e0    true            Ok
+1.820273e-6  1.820273e0    true            Ok
+1.850273e-6  1.850273e0    true            Ok
+1.880273e-6  1.880273e0    true            Ok
+1.910273e-6  1.910273e0    true            Ok
+1.940273e-6  1.940273e0    true            Ok
+1.970273e-6  1.970273e0    true            Ok
+2.000273e-6  2.000273e0    false           Ok
+2.030273e-6  2.030273e0    false           Ok
+2.060273e-6  2.060273e0    false           Ok
+2.090273e-6  2.090273e0    false           Ok
+2.120273e-6  2.120273e0    false           Ok
+2.150273e-6  2.150273e0    false           Ok
+2.180273e-6  2.180273e0    false           Ok
+2.210273e-6  2.210273e0    false           Ok
+2.240273e-6  2.240273e0    false           Ok
+2.270273e-6  2.270273e0    false           Ok
+2.300273e-6  2.300273e0    false           Ok
+2.330273e-6  2.330273e0    false           Ok
+2.360273e-6  2.360273e0    false           Ok
+2.390273e-6  2.390273e0    false           Ok
+2.420273e-6  2.420273e0    false           Ok
+2.450273e-6  2.450273e0    false           Ok
+2.480273e-6  2.480273e0    false           Ok
+2.500000e-6  2.500000e0    true            Over
+2.529590e-6  2.529590e0    true            Over
+2.559590e-6  2.559590e0    true            Over
+2.589590e-6  2.589590e0    true            Over
+2.619590e-6  2.619590e0    true            Over
+2.649590e-6  2.649590e0    true            Over
+2.679590e-6  2.679590e0    true            Over
+2.709590e-6  2.709590e0    true            Over
+2.739590e-6  2.739590e0    true            Over
+2.769590e-6  2.769590e0    true            Over
+2.799590e-6  2.799590e0    true            Over
+2.829590e-6  2.829590e0    true            Over
+2.859590e-6  2.859590e0    true            Over
+2.889590e-6  2.889590e0    true            Over
+2.919590e-6  2.919590e0    true            Over
+2.949590e-6  2.949590e0    true            Over
+2.979590e-6  2.979590e0    true            Over
+3.000000e-6  3.000000e0    false           Over</pre>
+  <p>Three record lines from <code>MonitorTop.mon</code>, at 0.5, 1.5 and 2.5&nbsp;µs, with the three moves predicted. The command prints an enum field as the name of its variant, so <code>from=Ok to=Under</code> is a move from <code>Ok</code> to <code>Under</code>. The table has a column for <code>zone</code> too, and it holds names, not numbers.</p>
+</div>
+
+<p>What does <code>Repr</code> buy? Take it out of the first line, leaving <code>#[derive(PartialEq)]</code>, and check the file:</p>
+
+<pre data-lang="sh">piperine check monitor.msl</pre>
+<pre data-lang="diag">E0112
+
+  × `enum `Zone`` has no `Repr`: a carrier holds only a type that implements it (part I §2)
+    ╭─[monitor.msl:10:64]
+  9 │ /// Samples node `a` on every rising clock edge and reports its zone.
+ 10 │ module WindowMonitor(a: Electrical, in clk: Bit, out zone: Bit<Zone> = Zone::Ok) {
+    ·                                                                ──┬─
+    ·                                                                  ╰── no `Repr`
+ 11 │     lo: f64 = 1.0;</pre>
+
+<p>A wire carries bits, and <code>Repr</code> is the rule that lays a value out as bits. An enum without it is still a good value for a function or a local; it cannot travel. The command prints the same refusal once more, for the signal <code>zone</code> of the top. Put <code>Repr</code> back.</p>
+
+<h3>Every case, answered: <code>match</code></h3>
+
+<p>The zone leaves the monitor on a wire, so another module can act on it. A front panel has three lamps, numbered 0, 1 and 2, and lights one for each zone. Add this to <code>monitor.msl</code>:</p>
+
+<pre data-lang="msl">/// The lamp a front panel lights for each zone.
+fn lamp(z: Zone) -> u8 {
+    match z {
+        Zone::Ok => 0,
+        Zone::Under => 1,
+        Zone::Over => 2,
+    }
+}
+
+/// Reports the lamp of the zone it is handed, at every change.
+module Panel(in zone: Bit<Zone>) {}
+digital for Panel {
+    on zone.changed() { emit("lamp", lit: lamp(zone)); }
+}
+
+module PanelTop() {
+    signal x: Electrical;
+    signal clk: Bit;
+    signal zone: Bit<Zone>;
+    let src = Ramp(x);
+    let osc = Osc(clk);
+    let mon = WindowMonitor(x, clk, zone);
+    let panel = Panel(zone);
+}</pre>
+
+<p><code>match</code> compares a value against a list of patterns, top to bottom, and runs the first arm that fits. Here each pattern is a variant. The <code>match</code> has no <code>_</code> arm: it lists the three variants, and that is every value a <code>Zone</code> has. <code>Panel</code> knows nothing of voltages. It reads a wire of type <code>Bit&lt;Zone&gt;</code>, and what arrives is a <code>Zone</code>.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>The file now has two modules without ports, so name the top:</p>
+<pre data-lang="sh">piperine run monitor.msl --top PanelTop --analysis transient --stop 3e-6 --stream lamp --print zone --print-step 1e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run monitor.msl --top PanelTop --analysis transient --stop 3e-6 --stream lamp --print zone --print-step 1e-6">run monitor: transient, top PanelTop
+@0.000000e0 PanelTop.panel lamp lit=0
+@5.000000e-7 PanelTop.panel lamp lit=1
+@1.500000e-6 PanelTop.panel lamp lit=0
+@2.500000e-6 PanelTop.panel lamp lit=2
+
+time         PanelTop.zone
+0.000000e0   Ok
+1.000000e-6  Under
+2.000000e-6  Ok
+3.000000e-6  Over</pre>
+  <p>Lamp 1, lamp 0, lamp 2, at the three edges. And one record before them, at time zero: the first value of a signal is itself a change, so <code>zone.changed()</code> fires once for <code>Ok</code>.</p>
+</div>
+
+<p>Now delete the arm <code>Zone::Over =&gt; 2,</code> and check:</p>
+
+<pre data-lang="diag">E0184
+
+  × a `match` over `Zone` is not exhaustive: `Zone::Over` is not covered (§1.8.6)
+    ╭─[monitor.msl:41:5]
+ 40 │     fn lamp(z: Zone) -> u8 {
+ 41 │ ╭─▶     match z {
+ 42 │ │           Zone::Ok => 0,
+ 43 │ │           Zone::Under => 1,
+ 44 │ ├─▶     }
+    · ╰──── not exhaustive
+ 45 │     }</pre>
+
+<p>The arms must cover every value of the type. Add a fourth variant later and this <code>match</code> stops the build until it has an arm for it, so a new case cannot be forgotten silently. An <code>if</code> chain that ends in <code>else</code> gives no such warning: the new case falls into the <code>else</code>.</p>
+
+<p>A variant may also hold values: <code>enum Shape { Dot, Circle(f64) }</code> says which case it is and carries the data of that case, and the arm <code>Shape::Circle(r) =&gt; …</code> names the value inside. You will meet one such enum in this chapter. The others are in <a class="ch" href="#types-depth">chapter 34</a>.</p>
+
+<h3>Two values in one register: a struct</h3>
+
+<p>The monitor keeps the zone. A log of the rail wants the voltage that was seen as well, and the two belong together: a zone without its voltage, or a voltage paired with the zone of another edge, is a wrong record. A <strong>struct</strong> is a type with named fields: several values that travel as one. Add a sampler to the file:</p>
+
+<pre data-lang="msl">/// One sample: the voltage seen and the zone it fell in.
+#[derive(Repr, PartialEq)]
+struct Sample { volts: f64, zone: Zone }
+
+/// Keeps the last sample of node `a`, taken on every rising clock edge.
+module Sampler(a: Electrical, in clk: Bit, out last: Bit<Sample> = Sample { volts: 0.0, zone: Zone::Under }) {}
+digital for Sampler {
+    on clk.rise() {
+        let volts = v(a);
+        last <- Sample { volts, zone: zone_of(volts, 1.0, 2.0) };
+    }
+}
+
+module SampleTop() {
+    signal x: Electrical;
+    signal clk: Bit;
+    pub signal last: Bit<Sample>;
+    let src = Ramp(x);
+    let osc = Osc(clk);
+    let smp = Sampler(x, clk, last);
+}</pre>
+
+<ul>
+<li><strong>Building one.</strong> <code>Sample { volts: 0.0, zone: Zone::Under }</code> names every field once, in any order. A local with the name of the field may stand alone: <code>Sample { volts, zone: … }</code>.</li>
+<li><strong>Reading one.</strong> <code>last.volts</code> is the field.</li>
+<li><strong>Each declaration is a type of its own.</strong> Two structs with the same fields are still different types, so a <code>Sample</code> is never taken for another pair of a number and a zone.</li>
+<li><strong>On a wire.</strong> A struct derives <code>Repr</code> when every field has it, and then <code>Bit&lt;Sample&gt;</code> is one register that holds both fields, committed together.</li>
+</ul>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run monitor.msl --top SampleTop --analysis transient --stop 3e-6 --print last --print-step 1e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run monitor.msl --top SampleTop --analysis transient --stop 3e-6 --print last --print-step 1e-6">run monitor: transient, top SampleTop
+
+time         SampleTop.last
+0.000000e0   Sample { volts: 0.000000e0, zone: Zone::Under }
+1.000000e-6  Sample { volts: 5.000000e-1, zone: Zone::Under }
+2.000000e-6  Sample { volts: 1.500000e0, zone: Zone::Ok }
+3.000000e-6  Sample { volts: 2.500000e0, zone: Zone::Over }</pre>
+  <p>One column, and each cell is the whole struct. The row at 1&nbsp;µs holds the sample taken at 0.5&nbsp;µs: 0.5&nbsp;V, under. No row can show a voltage with the zone of another edge, because there is one commit for both.</p>
+</div>
+
+<h3>A value that may be absent: <code>Option</code></h3>
+
+<p>Some values do not always exist: a limit the user may leave unset, the time of a crossing that may never happen. MSL has no null and does not ask you to reserve a number such as −1 for "nothing". Absence is always an <code>Option</code>, wherever it appears: a parameter, a signal, a result. The type says it: an <code>Option&lt;T&gt;</code> is either <code>Some(x)</code>, holding an <code>x</code> of type <code>T</code>, or <code>None</code>.</p>
+
+<p>An <code>Option&lt;f64&gt;</code> is not an <code>f64</code>, so it cannot be added or compared by accident. You get to the value inside in one of three ways:</p>
+
+<ul>
+<li><strong>With a method.</strong> <code>o.unwrap_or(d)</code> is the value inside, or <code>d</code> when there is none. <code>o.is_some()</code> and <code>o.is_none()</code> are <code>bool</code>. <code>o.unwrap()</code> is the value inside and a fault on <code>None</code>: use it only where a <code>None</code> would be a defect of the model.</li>
+<li><strong>With <code>match</code>.</strong> The arm <code>Some(v) =&gt; …</code> runs when there is a value and names it <code>v</code>; the arm <code>None =&gt; …</code> runs otherwise. Both arms must be there.</li>
+<li><strong>With <code>if let</code>.</strong> <code>if let Some(v) = o { … } else { … }</code> runs its first block when there is a value, with <code>v</code> named inside it, and its <code>else</code> block otherwise.</li>
+</ul>
+
+<p><code>Option&lt;T&gt;</code> is an enum whose variant carries a value: its variants are <code>None</code> and <code>Some(T)</code>, and the <code>match</code> on it is the one you wrote for <code>Zone</code>, with a name for what is inside.</p>
+
+<p>The classic bug: an input nobody drives. This adder says in its port type that <code>b</code> may be absent. It is placed in a top that gives <code>a</code> the constant 3 and takes <code>b</code> from an <code>in</code> port of its own, which nothing drives, so <code>b</code> starts at <code>None</code>. (<code>Osc</code> is the clock of the file.)</p>
+
+<pre data-lang="msl">/// Registers a + b on every clock edge, and says so when b is absent.
+module Adder(in clk: Bit, in a: Bit<u8>, in b: Bit<Option<u8>>, out sum: Bit<u8> = 0) {}
+digital for Adder {
+    on clk.rise() {
+        match b {
+            Some(v) => { sum <- a + v; }
+            None => { emit("absent", t: now(), a: a); }
+        }
+    }
+}
+
+module AdderTop(in b: Bit<Option<u8>>) {
+    signal clk: Bit;
+    pub signal sum: Bit<u8>;
+    let osc = Osc(clk);
+    let add = Adder(clk, 3, b, sum);
+}</pre>
+
+<p>An <code>in</code> port may be connected to an expression, here the literal <code>3</code>. A top-level <code>in</code> port that nothing drives starts at its type's default, here <code>None</code>; for a type with no default, such as <code>Bit&lt;u8&gt;</code>, the run refuses to start and names the port. At each rising edge the <code>match</code> takes exactly one arm. With <code>b</code> absent at all three edges there should be three records and a <code>sum</code> that never moves.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Add the two modules to <code>monitor.msl</code> and name the top. Its <code>in</code> port is left undriven, which is the bug under study.</p>
+<pre data-lang="sh">piperine run monitor.msl --top AdderTop --analysis transient --stop 3e-6 --stream absent</pre>
+<pre data-lang="text" data-cli-output="piperine run monitor.msl --top AdderTop --analysis transient --stop 3e-6 --stream absent">run monitor: transient, top AdderTop
+@5.000000e-7 AdderTop.add absent t=5.000000e-7 a=3
+@1.500000e-6 AdderTop.add absent t=1.500000e-6 a=3
+@2.500000e-6 AdderTop.add absent t=2.500000e-6 a=3
+
+time         AdderTop.b  AdderTop.clk  AdderTop.sum  AdderTop.add.a
+0.000000e0   None        false         0             3
+3.000000e-6  None        false         0             3</pre>
+  <p>One record at each rising edge, three in all, and each names what the adder did have. The table shows <code>b</code> as <code>None</code> and <code>sum</code> still at 0, because no commit was made. The adder did not add 3 to a number that was never there, and it did not stay silent about it.</p>
+</div>
+
+<h3>Reading angle brackets</h3>
+
+<p>You have now read angle brackets in several places: <code>Bit&lt;u8&gt;</code>, <code>Bit&lt;Zone&gt;</code>, <code>Bit&lt;Sample&gt;</code>, <code>Option&lt;u8&gt;</code>, and <code>Ladder::&lt;3&gt;</code> in <a class="ch" href="#modules">chapter 5</a>. They all say one thing: this type, or this module, was declared with a blank, and here is what fills it.</p>
+
+<ul>
+<li><strong>A blank for a type.</strong> <code>Bit&lt;T&gt;</code> is a wire for a value of any type <code>T</code>, and <code>Option&lt;T&gt;</code> is a <code>T</code> or nothing. <code>Bit&lt;Zone&gt;</code> and <code>Bit&lt;u8&gt;</code> are two different types of wire, and connecting one to a port of the other is an error (E0251).</li>
+<li><strong>Blanks nest,</strong> and read from the outside in: <code>Bit&lt;Option&lt;u8&gt;&gt;</code> is a wire that carries an optional byte.</li>
+<li><strong>A blank for a number.</strong> <code>Ladder&lt;const N: usize&gt;</code> has a number in its blank. Where a module is placed the blank is filled after <code>::</code>, as in <code>Ladder::&lt;3&gt;(vin, vout)</code>.</li>
+<li><strong>A blank may have a default.</strong> The library declares <code>Bit&lt;T: Repr = bool&gt;</code>, so <code>Bit</code> alone is <code>Bit&lt;bool&gt;</code>.</li>
+<li><strong>A blank may have a condition.</strong> In that same declaration, <code>T: Repr</code> reads "any <code>T</code> that has <code>Repr</code>". The refusal E0112 above was this condition, not met.</li>
+</ul>
+
+<p>That is enough to read every declaration of the chapters that follow. Declaring types and modules with blanks of your own is <a class="ch" href="#generics">chapter 35</a>.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table class="codes">
+  <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+  <tbody>
+  <tr><td>E0112</td><td><code>out zone: Bit&lt;Zone&gt;</code> with <code>Zone</code> not deriving <code>Repr</code></td><td>A carried type needs a layout. Add <code>#[derive(Repr)]</code> to the enum.</td></tr>
+  <tr><td>E0184</td><td>a <code>match</code> on a <code>Zone</code> with no arm for <code>Zone::Over</code></td><td>The arms cover every value. Add the arm, or a last arm <code>_ =&gt; …</code> for all the rest.</td></tr>
+  <tr><td>E0161</td><td><code>Zone::Mid</code></td><td>The enum has no such variant, so the path does not resolve. Check the declaration.</td></tr>
+  <tr><td>E0180</td><td><code>let limit: Option&lt;f64&gt; = Some(3.3); let x = limit + 1.0;</code></td><td>An <code>Option&lt;f64&gt;</code> is not an <code>f64</code>. Say what <code>None</code> means: <code>limit.unwrap_or(0.0) + 1.0</code>.</td></tr>
+  <tr><td>E0337</td><td><code>Adder(clk, 3, 4, sum)</code>, where the third port is <code>Bit&lt;Option&lt;u8&gt;&gt;</code></td><td>A port takes a value of its own type, and <code>4</code> is not an <code>Option</code>. Write <code>Some(4)</code>.</td></tr>
+  </tbody></table></div>
+  <p>One mistake has no special code because it is a plain type error: <code>r: f64 = 100</code>. An integer literal is never an <code>f64</code>; write <code>100.0</code>.</p>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Widen the window from the command line, <code>--top MonitorTop --param mon.hi=3.5</code>, and predict the <code>zone</code> stream. (Two records, at 0.5 and 1.5&nbsp;µs: at 2.5&nbsp;V the rail is now inside, so the third edge is no change.)</p>
+  <p>Add a fourth variant, <code>Off</code>, to <code>Zone</code> and check the file. Which line is refused? (The <code>match</code> of <code>lamp</code>: E0184, "<code>Zone::Off</code> is not covered". <code>zone_of</code> is accepted as it is, and would never say <code>Off</code>.)</p>
+  <p>Give the adder its second input. Write a top <code>AdderOn</code> with no ports that places <code>Adder(clk, 3, Some(4), sum)</code>, and print <code>sum</code> with <code>--print-step 1e-6</code>. (0 at the start and 7 from the first edge on; the stream <code>absent</code> stays empty.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You can give a wire a type that holds exactly what the design means: one of a few named states, several values at once, or a value that may be missing, and the compiler holds every reader of that wire to it. <a class="ch" href="#digital">Chapter 8</a> builds state machines on enums like <code>Zone</code>, and adds <code>Logic</code>, the type for a level that is unknown or not driven.</p>
+
+<p>First, though, the other half of a circuit. Every part you have placed so far had an inside of one or two lines: a resistor, a capacitor, a source. <a class="ch" href="#analog">Chapter 7</a> writes insides that are not linear, a diode and a clipper around it, and looks at what the solver does to find their voltages.</p>
+</section>

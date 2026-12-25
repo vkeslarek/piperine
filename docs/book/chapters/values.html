@@ -1,0 +1,556 @@
+<section id="values" class="chapter">
+<p class="ch-num">Chapter 3</p>
+<h2>A clock and a counter: state you can watch</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> run a file and read a record (<a class="ch" href="#welcome">chapter 1</a>), and compute with numbers that wrap (<a class="ch" href="#language">chapter 2</a>). <strong>By the end of this chapter</strong> you have built a clock and an 8-bit counter, read every edge of it as a record from the shell, from Python and from Rust, and seen the count go from 255 to 0 at the instant you predicted. <strong>It prepares</strong> the digital designs of <a class="ch" href="#digital">chapter 8</a>, and <code>emit</code>, the statement every later chapter reports with.</p>
+</div>
+
+<p><a class="ch" href="#language">Chapter 2</a> computed at one instant and printed. Its last question was left for hardware: a count of eight bits stands at 255 and gets one more. To watch that happen you need two things no computation has. One is a place where a value <em>stays</em>: a register that holds the count. The other is something that happens again and again: a clock. This chapter builds both, and then asks the model to say what it does, edge by edge.</p>
+
+<h3>Values and hardware</h3>
+
+<p>A <strong>value</strong> is data with no time: a number, a flag. Everything a model computes with is a value. What it <em>connects to</em> is hardware, which exists for the whole simulation and whose parts react to each other.</p>
+
+<p>The two are also passed around in opposite ways, and this is the one split of the language between "by value" and "by reference". A value is copied wherever it is used, so no two names ever share one. A piece of hardware exists once: a signal, a node and an instance each have an identity, and a port is a connection to that one thing, never a copy of it. Two modules joined to one signal see the same signal.</p>
+
+<p>Since that is the only sharing there is, it has a strict rule for change: what a signal holds changes only when a block drives it, with <code>&lt;-</code> in a reaction or <code>+&gt;</code> in an analog block (<a class="ch" href="#analog">chapter 7</a>), at the moment the simulator gives that statement. Reading a signal gives a value, a copy of what it holds at that moment.</p>
+
+<h3>The design</h3>
+
+<p>Here is a complete file with a clock, a counter and a top that connects them. It is the "blinky" of this book.</p>
+
+<!-- cli-file: blinky.msl -->
+<pre data-lang="msl">/// A free-running clock of frequency `f`.
+module Osc(out clk: Bit = false) {
+    f: f64 = 1M where f > 0.0;
+}
+digital for Osc {
+    on clk.changed() { clk <- !clk after 0.5 / f; }
+}
+
+/// Counts rising edges, wrapping at 256.
+module Counter(in clk: Bit, out count: Bit<u8> = 0) {}
+digital for Counter {
+    on clk.rise() {
+        count <- count + 1;
+        emit("edge", t: now(), count: count);
+    }
+}
+
+module Blinky() {
+    signal clk: Bit;
+    pub signal count: Bit<u8>;
+    let osc = Osc(clk) { f: 1M };
+    let ctr = Counter(clk, count);
+}</pre>
+
+<p>Read it with the value language in mind, and note each place where a familiar form means something new:</p>
+
+<ol class="steps">
+<li><strong><code>module</code> declares hardware.</strong> A <code>module</code> is a piece of hardware with ports. It is unrelated to <code>mod</code>, which names a file as a namespace (<a class="ch" href="#packages">chapter 13</a>).</li>
+<li><strong>A port list is not a parameter list.</strong> <code>out clk: Bit = false</code> is a wire this module drives, with the value it starts at. <code>in clk: Bit</code> is a wire it only reads. A port exists for the whole simulation; it is not passed once. The angle brackets name the type a wire carries: <code>Bit</code> alone is a wire for a <code>bool</code>, and <code>Bit&lt;u8&gt;</code> is a wire for a <code>u8</code>.</li>
+<li><strong>A param is declared in the body.</strong> <code>f: f64 = 1M where f &gt; 0.0;</code> has a name, a type, a default and a check. There is no assignment to it anywhere: the placement <code>Osc(clk) { f: 1M }</code> binds it by name.</li>
+<li><strong><code>on event { … }</code> is not an <code>if</code>.</strong> It is a <strong>reaction</strong>: the body runs once each time the event fires, forever. <code>clk.changed()</code> fires whenever <code>clk</code> takes a new value; <code>clk.rise()</code> on a rising edge.</li>
+<li><strong><code>&lt;-</code> is not <code>=</code>.</strong> <code>count &lt;- count + 1;</code> does not change <code>count</code> now. It <em>schedules</em> the new value, and every read in the same reaction still sees the old one. The statement is called a <strong>commit</strong>. With <code>after d</code> the new value arrives <code>d</code> seconds later: the oscillator toggles itself every half period, and each toggle is the change that fires the reaction again.</li>
+<li><strong>A <code>let</code> in a module body places hardware.</strong> <code>let ctr = Counter(clk, count);</code> is an instance named <code>ctr</code>, not a call that returns. A <code>signal</code> is a wire of the module's own, and <code>pub</code> lets a module that places this one reach the signal by its name.</li>
+</ol>
+
+<p>The clock starts at <code>false</code>. That first value is itself a change (from "nothing yet" to low), so the oscillator's reaction fires at time zero and the clock rises for the first time half a period later, at 0.5&nbsp;µs.</p>
+
+<p>Predict before you run. The clock is 1&nbsp;MHz, so one period is 1&nbsp;µs, and the clock toggles every 0.5&nbsp;µs. It rises at 0.5, 1.5 and 2.5&nbsp;µs: edge number <em>n</em> comes at (<em>n</em>&nbsp;−&nbsp;0.5)&nbsp;µs. A run of 3&nbsp;µs should see three rising edges and leave the counter at 3.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the file as <code>blinky.msl</code>, anywhere. A file with no project around it runs by its name; the flags say which analysis. The top is the one module without ports.</p>
+
+<pre data-lang="sh">piperine run blinky.msl --analysis transient --stop 3e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run blinky.msl --analysis transient --stop 3e-6">run blinky: transient, top Blinky
+@5.000000e-7 Blinky.ctr edge t=5.000000e-7 count=0
+@1.500000e-6 Blinky.ctr edge t=1.500000e-6 count=1
+@2.500000e-6 Blinky.ctr edge t=2.500000e-6 count=2
+
+time         Blinky.clk  Blinky.count
+0.000000e0   false       0
+3.000000e-6  false       3</pre>
+  <p>Three lines start with <code>@</code>, at 0.5, 1.5 and 2.5&nbsp;µs: the model wrote them, one at each rising edge, and the command prints each as it is written. The table that follows has a row for the start and one for the stop: the counter has counted three rising edges by 3&nbsp;µs. The design has no analog node and the transient runs to its stop all the same.</p>
+</div>
+
+<p>This is also the scaffold of <a class="ch" href="#language">chapter 2</a>, now readable: <code>module Literals() {}</code> is a piece of hardware with no ports and nothing inside, and <code>on at(1u) { … }</code> is a reaction to the event "the time is 1&nbsp;µs", which fires once.</p>
+
+<h3><code>emit</code>: how a model reports</h3>
+
+<p>The three lines come from one statement of <code>Counter</code>: <code>emit("edge", t: now(), count: count);</code>. <code>emit</code> is the output function of the language. It takes the name of a <strong>stream</strong>, a text known when the design is built (a literal or a <code>const</code>), and then any number of <strong>fields</strong>, each written <code>name: value</code>. Every time it runs, it writes one <strong>record</strong> to that stream. <code>now()</code> is the time of the simulation, in seconds.</p>
+
+<p>Read one line of the output against the statement: <code>@5.000000e-7</code> is the time of the record, <code>Blinky.ctr</code> the instance that wrote it, <code>edge</code> the stream, and <code>t</code> and <code>count</code> the two fields. The model gave only the stream and the fields. The time and the instance are attached to every record.</p>
+
+<p>Now look at the first record again. It says <code>count=0</code>, although the line above the <code>emit</code> committed <code>count + 1</code>. A commit takes effect after the reaction, so the record shows the count <em>before</em> the edge. If you want the new value in the record, emit the expression you committed: <code>count: count + 1</code>.</p>
+
+<p>The table agrees with that reading. With <code>--print-step</code> it has a row every microsecond, each signal holding the value it had after the last instant at or before the row, and <code>--print</code> names the signals to show:</p>
+
+<pre data-lang="sh">piperine run blinky.msl --analysis transient --stop 3e-6 --print-step 1e-6 --print count</pre>
+<pre data-lang="text" data-cli-output="piperine run blinky.msl --analysis transient --stop 3e-6 --print-step 1e-6 --print count">run blinky: transient, top Blinky
+@5.000000e-7 Blinky.ctr edge t=5.000000e-7 count=0
+@1.500000e-6 Blinky.ctr edge t=1.500000e-6 count=1
+@2.500000e-6 Blinky.ctr edge t=2.500000e-6 count=2
+
+time         Blinky.count
+0.000000e0   0
+1.000000e-6  1
+2.000000e-6  2
+3.000000e-6  3</pre>
+
+<p>At 1&nbsp;µs the count is 1: the edge at 0.5&nbsp;µs has been counted, and its record, written during the edge, said 0.</p>
+
+<h3>From 255 to 0</h3>
+
+<p>Now the question of <a class="ch" href="#language">chapter 2</a>. After <em>n</em> edges an 8-bit counter holds <em>n</em> modulo 256, so it holds 255 after edge 255 and 0 after edge 256. Edge 256 comes at 255.5&nbsp;µs. Its record should still say 255, the record of the next edge 0, and a table row at 256&nbsp;µs should hold 0.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Run past the wrap. <code>--from</code> starts the table at 254&nbsp;µs. The records all print, 258 of them; these are the last four and the table.</p>
+<pre data-lang="sh">piperine run blinky.msl --analysis transient --stop 258e-6 --from 254e-6 --print-step 1e-6 --print count</pre>
+<pre data-lang="text" data-cli-output="piperine run blinky.msl --analysis transient --stop 258e-6 --from 254e-6 --print-step 1e-6 --print count" data-cli-lines="256-266">run blinky: transient, top Blinky
+@5.000000e-7 Blinky.ctr edge t=5.000000e-7 count=0
+@1.500000e-6 Blinky.ctr edge t=1.500000e-6 count=1
+@2.500000e-6 Blinky.ctr edge t=2.500000e-6 count=2
+@3.500000e-6 Blinky.ctr edge t=3.500000e-6 count=3
+@4.500000e-6 Blinky.ctr edge t=4.500000e-6 count=4
+@5.500000e-6 Blinky.ctr edge t=5.500000e-6 count=5
+@6.500000e-6 Blinky.ctr edge t=6.500000e-6 count=6
+@7.500000e-6 Blinky.ctr edge t=7.500000e-6 count=7
+@8.500000e-6 Blinky.ctr edge t=8.500000e-6 count=8
+@9.500000e-6 Blinky.ctr edge t=9.500000e-6 count=9
+@1.050000e-5 Blinky.ctr edge t=1.050000e-5 count=10
+@1.150000e-5 Blinky.ctr edge t=1.150000e-5 count=11
+@1.250000e-5 Blinky.ctr edge t=1.250000e-5 count=12
+@1.350000e-5 Blinky.ctr edge t=1.350000e-5 count=13
+@1.450000e-5 Blinky.ctr edge t=1.450000e-5 count=14
+@1.550000e-5 Blinky.ctr edge t=1.550000e-5 count=15
+@1.650000e-5 Blinky.ctr edge t=1.650000e-5 count=16
+@1.750000e-5 Blinky.ctr edge t=1.750000e-5 count=17
+@1.850000e-5 Blinky.ctr edge t=1.850000e-5 count=18
+@1.950000e-5 Blinky.ctr edge t=1.950000e-5 count=19
+@2.050000e-5 Blinky.ctr edge t=2.050000e-5 count=20
+@2.150000e-5 Blinky.ctr edge t=2.150000e-5 count=21
+@2.250000e-5 Blinky.ctr edge t=2.250000e-5 count=22
+@2.350000e-5 Blinky.ctr edge t=2.350000e-5 count=23
+@2.450000e-5 Blinky.ctr edge t=2.450000e-5 count=24
+@2.550000e-5 Blinky.ctr edge t=2.550000e-5 count=25
+@2.650000e-5 Blinky.ctr edge t=2.650000e-5 count=26
+@2.750000e-5 Blinky.ctr edge t=2.750000e-5 count=27
+@2.850000e-5 Blinky.ctr edge t=2.850000e-5 count=28
+@2.950000e-5 Blinky.ctr edge t=2.950000e-5 count=29
+@3.050000e-5 Blinky.ctr edge t=3.050000e-5 count=30
+@3.150000e-5 Blinky.ctr edge t=3.150000e-5 count=31
+@3.250000e-5 Blinky.ctr edge t=3.250000e-5 count=32
+@3.350000e-5 Blinky.ctr edge t=3.350000e-5 count=33
+@3.450000e-5 Blinky.ctr edge t=3.450000e-5 count=34
+@3.550000e-5 Blinky.ctr edge t=3.550000e-5 count=35
+@3.650000e-5 Blinky.ctr edge t=3.650000e-5 count=36
+@3.750000e-5 Blinky.ctr edge t=3.750000e-5 count=37
+@3.850000e-5 Blinky.ctr edge t=3.850000e-5 count=38
+@3.950000e-5 Blinky.ctr edge t=3.950000e-5 count=39
+@4.050000e-5 Blinky.ctr edge t=4.050000e-5 count=40
+@4.150000e-5 Blinky.ctr edge t=4.150000e-5 count=41
+@4.250000e-5 Blinky.ctr edge t=4.250000e-5 count=42
+@4.350000e-5 Blinky.ctr edge t=4.350000e-5 count=43
+@4.450000e-5 Blinky.ctr edge t=4.450000e-5 count=44
+@4.550000e-5 Blinky.ctr edge t=4.550000e-5 count=45
+@4.650000e-5 Blinky.ctr edge t=4.650000e-5 count=46
+@4.750000e-5 Blinky.ctr edge t=4.750000e-5 count=47
+@4.850000e-5 Blinky.ctr edge t=4.850000e-5 count=48
+@4.950000e-5 Blinky.ctr edge t=4.950000e-5 count=49
+@5.050000e-5 Blinky.ctr edge t=5.050000e-5 count=50
+@5.150000e-5 Blinky.ctr edge t=5.150000e-5 count=51
+@5.250000e-5 Blinky.ctr edge t=5.250000e-5 count=52
+@5.350000e-5 Blinky.ctr edge t=5.350000e-5 count=53
+@5.450000e-5 Blinky.ctr edge t=5.450000e-5 count=54
+@5.550000e-5 Blinky.ctr edge t=5.550000e-5 count=55
+@5.650000e-5 Blinky.ctr edge t=5.650000e-5 count=56
+@5.750000e-5 Blinky.ctr edge t=5.750000e-5 count=57
+@5.850000e-5 Blinky.ctr edge t=5.850000e-5 count=58
+@5.950000e-5 Blinky.ctr edge t=5.950000e-5 count=59
+@6.050000e-5 Blinky.ctr edge t=6.050000e-5 count=60
+@6.150000e-5 Blinky.ctr edge t=6.150000e-5 count=61
+@6.250000e-5 Blinky.ctr edge t=6.250000e-5 count=62
+@6.350000e-5 Blinky.ctr edge t=6.350000e-5 count=63
+@6.450000e-5 Blinky.ctr edge t=6.450000e-5 count=64
+@6.550000e-5 Blinky.ctr edge t=6.550000e-5 count=65
+@6.650000e-5 Blinky.ctr edge t=6.650000e-5 count=66
+@6.750000e-5 Blinky.ctr edge t=6.750000e-5 count=67
+@6.850000e-5 Blinky.ctr edge t=6.850000e-5 count=68
+@6.950000e-5 Blinky.ctr edge t=6.950000e-5 count=69
+@7.050000e-5 Blinky.ctr edge t=7.050000e-5 count=70
+@7.150000e-5 Blinky.ctr edge t=7.150000e-5 count=71
+@7.250000e-5 Blinky.ctr edge t=7.250000e-5 count=72
+@7.350000e-5 Blinky.ctr edge t=7.350000e-5 count=73
+@7.450000e-5 Blinky.ctr edge t=7.450000e-5 count=74
+@7.550000e-5 Blinky.ctr edge t=7.550000e-5 count=75
+@7.650000e-5 Blinky.ctr edge t=7.650000e-5 count=76
+@7.750000e-5 Blinky.ctr edge t=7.750000e-5 count=77
+@7.850000e-5 Blinky.ctr edge t=7.850000e-5 count=78
+@7.950000e-5 Blinky.ctr edge t=7.950000e-5 count=79
+@8.050000e-5 Blinky.ctr edge t=8.050000e-5 count=80
+@8.150000e-5 Blinky.ctr edge t=8.150000e-5 count=81
+@8.250000e-5 Blinky.ctr edge t=8.250000e-5 count=82
+@8.350000e-5 Blinky.ctr edge t=8.350000e-5 count=83
+@8.450000e-5 Blinky.ctr edge t=8.450000e-5 count=84
+@8.550000e-5 Blinky.ctr edge t=8.550000e-5 count=85
+@8.650000e-5 Blinky.ctr edge t=8.650000e-5 count=86
+@8.750000e-5 Blinky.ctr edge t=8.750000e-5 count=87
+@8.850000e-5 Blinky.ctr edge t=8.850000e-5 count=88
+@8.950000e-5 Blinky.ctr edge t=8.950000e-5 count=89
+@9.050000e-5 Blinky.ctr edge t=9.050000e-5 count=90
+@9.150000e-5 Blinky.ctr edge t=9.150000e-5 count=91
+@9.250000e-5 Blinky.ctr edge t=9.250000e-5 count=92
+@9.350000e-5 Blinky.ctr edge t=9.350000e-5 count=93
+@9.450000e-5 Blinky.ctr edge t=9.450000e-5 count=94
+@9.550000e-5 Blinky.ctr edge t=9.550000e-5 count=95
+@9.650000e-5 Blinky.ctr edge t=9.650000e-5 count=96
+@9.750000e-5 Blinky.ctr edge t=9.750000e-5 count=97
+@9.850000e-5 Blinky.ctr edge t=9.850000e-5 count=98
+@9.950000e-5 Blinky.ctr edge t=9.950000e-5 count=99
+@1.005000e-4 Blinky.ctr edge t=1.005000e-4 count=100
+@1.015000e-4 Blinky.ctr edge t=1.015000e-4 count=101
+@1.025000e-4 Blinky.ctr edge t=1.025000e-4 count=102
+@1.035000e-4 Blinky.ctr edge t=1.035000e-4 count=103
+@1.045000e-4 Blinky.ctr edge t=1.045000e-4 count=104
+@1.055000e-4 Blinky.ctr edge t=1.055000e-4 count=105
+@1.065000e-4 Blinky.ctr edge t=1.065000e-4 count=106
+@1.075000e-4 Blinky.ctr edge t=1.075000e-4 count=107
+@1.085000e-4 Blinky.ctr edge t=1.085000e-4 count=108
+@1.095000e-4 Blinky.ctr edge t=1.095000e-4 count=109
+@1.105000e-4 Blinky.ctr edge t=1.105000e-4 count=110
+@1.115000e-4 Blinky.ctr edge t=1.115000e-4 count=111
+@1.125000e-4 Blinky.ctr edge t=1.125000e-4 count=112
+@1.135000e-4 Blinky.ctr edge t=1.135000e-4 count=113
+@1.145000e-4 Blinky.ctr edge t=1.145000e-4 count=114
+@1.155000e-4 Blinky.ctr edge t=1.155000e-4 count=115
+@1.165000e-4 Blinky.ctr edge t=1.165000e-4 count=116
+@1.175000e-4 Blinky.ctr edge t=1.175000e-4 count=117
+@1.185000e-4 Blinky.ctr edge t=1.185000e-4 count=118
+@1.195000e-4 Blinky.ctr edge t=1.195000e-4 count=119
+@1.205000e-4 Blinky.ctr edge t=1.205000e-4 count=120
+@1.215000e-4 Blinky.ctr edge t=1.215000e-4 count=121
+@1.225000e-4 Blinky.ctr edge t=1.225000e-4 count=122
+@1.235000e-4 Blinky.ctr edge t=1.235000e-4 count=123
+@1.245000e-4 Blinky.ctr edge t=1.245000e-4 count=124
+@1.255000e-4 Blinky.ctr edge t=1.255000e-4 count=125
+@1.265000e-4 Blinky.ctr edge t=1.265000e-4 count=126
+@1.275000e-4 Blinky.ctr edge t=1.275000e-4 count=127
+@1.285000e-4 Blinky.ctr edge t=1.285000e-4 count=128
+@1.295000e-4 Blinky.ctr edge t=1.295000e-4 count=129
+@1.305000e-4 Blinky.ctr edge t=1.305000e-4 count=130
+@1.315000e-4 Blinky.ctr edge t=1.315000e-4 count=131
+@1.325000e-4 Blinky.ctr edge t=1.325000e-4 count=132
+@1.335000e-4 Blinky.ctr edge t=1.335000e-4 count=133
+@1.345000e-4 Blinky.ctr edge t=1.345000e-4 count=134
+@1.355000e-4 Blinky.ctr edge t=1.355000e-4 count=135
+@1.365000e-4 Blinky.ctr edge t=1.365000e-4 count=136
+@1.375000e-4 Blinky.ctr edge t=1.375000e-4 count=137
+@1.385000e-4 Blinky.ctr edge t=1.385000e-4 count=138
+@1.395000e-4 Blinky.ctr edge t=1.395000e-4 count=139
+@1.405000e-4 Blinky.ctr edge t=1.405000e-4 count=140
+@1.415000e-4 Blinky.ctr edge t=1.415000e-4 count=141
+@1.425000e-4 Blinky.ctr edge t=1.425000e-4 count=142
+@1.435000e-4 Blinky.ctr edge t=1.435000e-4 count=143
+@1.445000e-4 Blinky.ctr edge t=1.445000e-4 count=144
+@1.455000e-4 Blinky.ctr edge t=1.455000e-4 count=145
+@1.465000e-4 Blinky.ctr edge t=1.465000e-4 count=146
+@1.475000e-4 Blinky.ctr edge t=1.475000e-4 count=147
+@1.485000e-4 Blinky.ctr edge t=1.485000e-4 count=148
+@1.495000e-4 Blinky.ctr edge t=1.495000e-4 count=149
+@1.505000e-4 Blinky.ctr edge t=1.505000e-4 count=150
+@1.515000e-4 Blinky.ctr edge t=1.515000e-4 count=151
+@1.525000e-4 Blinky.ctr edge t=1.525000e-4 count=152
+@1.535000e-4 Blinky.ctr edge t=1.535000e-4 count=153
+@1.545000e-4 Blinky.ctr edge t=1.545000e-4 count=154
+@1.555000e-4 Blinky.ctr edge t=1.555000e-4 count=155
+@1.565000e-4 Blinky.ctr edge t=1.565000e-4 count=156
+@1.575000e-4 Blinky.ctr edge t=1.575000e-4 count=157
+@1.585000e-4 Blinky.ctr edge t=1.585000e-4 count=158
+@1.595000e-4 Blinky.ctr edge t=1.595000e-4 count=159
+@1.605000e-4 Blinky.ctr edge t=1.605000e-4 count=160
+@1.615000e-4 Blinky.ctr edge t=1.615000e-4 count=161
+@1.625000e-4 Blinky.ctr edge t=1.625000e-4 count=162
+@1.635000e-4 Blinky.ctr edge t=1.635000e-4 count=163
+@1.645000e-4 Blinky.ctr edge t=1.645000e-4 count=164
+@1.655000e-4 Blinky.ctr edge t=1.655000e-4 count=165
+@1.665000e-4 Blinky.ctr edge t=1.665000e-4 count=166
+@1.675000e-4 Blinky.ctr edge t=1.675000e-4 count=167
+@1.685000e-4 Blinky.ctr edge t=1.685000e-4 count=168
+@1.695000e-4 Blinky.ctr edge t=1.695000e-4 count=169
+@1.705000e-4 Blinky.ctr edge t=1.705000e-4 count=170
+@1.715000e-4 Blinky.ctr edge t=1.715000e-4 count=171
+@1.725000e-4 Blinky.ctr edge t=1.725000e-4 count=172
+@1.735000e-4 Blinky.ctr edge t=1.735000e-4 count=173
+@1.745000e-4 Blinky.ctr edge t=1.745000e-4 count=174
+@1.755000e-4 Blinky.ctr edge t=1.755000e-4 count=175
+@1.765000e-4 Blinky.ctr edge t=1.765000e-4 count=176
+@1.775000e-4 Blinky.ctr edge t=1.775000e-4 count=177
+@1.785000e-4 Blinky.ctr edge t=1.785000e-4 count=178
+@1.795000e-4 Blinky.ctr edge t=1.795000e-4 count=179
+@1.805000e-4 Blinky.ctr edge t=1.805000e-4 count=180
+@1.815000e-4 Blinky.ctr edge t=1.815000e-4 count=181
+@1.825000e-4 Blinky.ctr edge t=1.825000e-4 count=182
+@1.835000e-4 Blinky.ctr edge t=1.835000e-4 count=183
+@1.845000e-4 Blinky.ctr edge t=1.845000e-4 count=184
+@1.855000e-4 Blinky.ctr edge t=1.855000e-4 count=185
+@1.865000e-4 Blinky.ctr edge t=1.865000e-4 count=186
+@1.875000e-4 Blinky.ctr edge t=1.875000e-4 count=187
+@1.885000e-4 Blinky.ctr edge t=1.885000e-4 count=188
+@1.895000e-4 Blinky.ctr edge t=1.895000e-4 count=189
+@1.905000e-4 Blinky.ctr edge t=1.905000e-4 count=190
+@1.915000e-4 Blinky.ctr edge t=1.915000e-4 count=191
+@1.925000e-4 Blinky.ctr edge t=1.925000e-4 count=192
+@1.935000e-4 Blinky.ctr edge t=1.935000e-4 count=193
+@1.945000e-4 Blinky.ctr edge t=1.945000e-4 count=194
+@1.955000e-4 Blinky.ctr edge t=1.955000e-4 count=195
+@1.965000e-4 Blinky.ctr edge t=1.965000e-4 count=196
+@1.975000e-4 Blinky.ctr edge t=1.975000e-4 count=197
+@1.985000e-4 Blinky.ctr edge t=1.985000e-4 count=198
+@1.995000e-4 Blinky.ctr edge t=1.995000e-4 count=199
+@2.005000e-4 Blinky.ctr edge t=2.005000e-4 count=200
+@2.015000e-4 Blinky.ctr edge t=2.015000e-4 count=201
+@2.025000e-4 Blinky.ctr edge t=2.025000e-4 count=202
+@2.035000e-4 Blinky.ctr edge t=2.035000e-4 count=203
+@2.045000e-4 Blinky.ctr edge t=2.045000e-4 count=204
+@2.055000e-4 Blinky.ctr edge t=2.055000e-4 count=205
+@2.065000e-4 Blinky.ctr edge t=2.065000e-4 count=206
+@2.075000e-4 Blinky.ctr edge t=2.075000e-4 count=207
+@2.085000e-4 Blinky.ctr edge t=2.085000e-4 count=208
+@2.095000e-4 Blinky.ctr edge t=2.095000e-4 count=209
+@2.105000e-4 Blinky.ctr edge t=2.105000e-4 count=210
+@2.115000e-4 Blinky.ctr edge t=2.115000e-4 count=211
+@2.125000e-4 Blinky.ctr edge t=2.125000e-4 count=212
+@2.135000e-4 Blinky.ctr edge t=2.135000e-4 count=213
+@2.145000e-4 Blinky.ctr edge t=2.145000e-4 count=214
+@2.155000e-4 Blinky.ctr edge t=2.155000e-4 count=215
+@2.165000e-4 Blinky.ctr edge t=2.165000e-4 count=216
+@2.175000e-4 Blinky.ctr edge t=2.175000e-4 count=217
+@2.185000e-4 Blinky.ctr edge t=2.185000e-4 count=218
+@2.195000e-4 Blinky.ctr edge t=2.195000e-4 count=219
+@2.205000e-4 Blinky.ctr edge t=2.205000e-4 count=220
+@2.215000e-4 Blinky.ctr edge t=2.215000e-4 count=221
+@2.225000e-4 Blinky.ctr edge t=2.225000e-4 count=222
+@2.235000e-4 Blinky.ctr edge t=2.235000e-4 count=223
+@2.245000e-4 Blinky.ctr edge t=2.245000e-4 count=224
+@2.255000e-4 Blinky.ctr edge t=2.255000e-4 count=225
+@2.265000e-4 Blinky.ctr edge t=2.265000e-4 count=226
+@2.275000e-4 Blinky.ctr edge t=2.275000e-4 count=227
+@2.285000e-4 Blinky.ctr edge t=2.285000e-4 count=228
+@2.295000e-4 Blinky.ctr edge t=2.295000e-4 count=229
+@2.305000e-4 Blinky.ctr edge t=2.305000e-4 count=230
+@2.315000e-4 Blinky.ctr edge t=2.315000e-4 count=231
+@2.325000e-4 Blinky.ctr edge t=2.325000e-4 count=232
+@2.335000e-4 Blinky.ctr edge t=2.335000e-4 count=233
+@2.345000e-4 Blinky.ctr edge t=2.345000e-4 count=234
+@2.355000e-4 Blinky.ctr edge t=2.355000e-4 count=235
+@2.365000e-4 Blinky.ctr edge t=2.365000e-4 count=236
+@2.375000e-4 Blinky.ctr edge t=2.375000e-4 count=237
+@2.385000e-4 Blinky.ctr edge t=2.385000e-4 count=238
+@2.395000e-4 Blinky.ctr edge t=2.395000e-4 count=239
+@2.405000e-4 Blinky.ctr edge t=2.405000e-4 count=240
+@2.415000e-4 Blinky.ctr edge t=2.415000e-4 count=241
+@2.425000e-4 Blinky.ctr edge t=2.425000e-4 count=242
+@2.435000e-4 Blinky.ctr edge t=2.435000e-4 count=243
+@2.445000e-4 Blinky.ctr edge t=2.445000e-4 count=244
+@2.455000e-4 Blinky.ctr edge t=2.455000e-4 count=245
+@2.465000e-4 Blinky.ctr edge t=2.465000e-4 count=246
+@2.475000e-4 Blinky.ctr edge t=2.475000e-4 count=247
+@2.485000e-4 Blinky.ctr edge t=2.485000e-4 count=248
+@2.495000e-4 Blinky.ctr edge t=2.495000e-4 count=249
+@2.505000e-4 Blinky.ctr edge t=2.505000e-4 count=250
+@2.515000e-4 Blinky.ctr edge t=2.515000e-4 count=251
+@2.525000e-4 Blinky.ctr edge t=2.525000e-4 count=252
+@2.535000e-4 Blinky.ctr edge t=2.535000e-4 count=253
+@2.545000e-4 Blinky.ctr edge t=2.545000e-4 count=254
+@2.555000e-4 Blinky.ctr edge t=2.555000e-4 count=255
+@2.565000e-4 Blinky.ctr edge t=2.565000e-4 count=0
+@2.575000e-4 Blinky.ctr edge t=2.575000e-4 count=1
+
+time         Blinky.count
+2.540000e-4  254
+2.550000e-4  255
+2.560000e-4  0
+2.570000e-4  1
+2.580000e-4  2</pre>
+  <p>The record at 255.5&nbsp;µs says 255 and the next one says 0. Nothing announces the wrap: no error, no flag. That is the rule of <a class="ch" href="#language">chapter 2</a>, <code>250u8 + 10</code> is 4, seen on a wire. A counter that must stop at its top says so in its reaction, with an <code>if</code>.</p>
+</div>
+
+<h3>One stream, many writers</h3>
+
+<p>A stream belongs to the design, not to the instance that writes it. Put two counters on two clocks and both write <code>edge</code>. Add this top to <code>blinky.msl</code>:</p>
+
+<pre data-lang="msl">/// Two counters on two clocks. Both write the stream `edge`.
+module Pair() {
+    signal fast: Bit;
+    signal slow: Bit;
+    pub signal a: Bit<u8>;
+    pub signal b: Bit<u8>;
+    let osc_fast = Osc(fast) { f: 1M };
+    let osc_slow = Osc(slow) { f: 400k };
+    let ctr_fast = Counter(fast, a);
+    let ctr_slow = Counter(slow, b);
+}</pre>
+
+<p>The slow clock has a period of 2.5&nbsp;µs, so it rises first at 1.25&nbsp;µs. In 3&nbsp;µs you should see three records from the fast counter and one from the slow one, in the order of their times.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>The file now has two modules without ports, so name the top you want:</p>
+<pre data-lang="sh">piperine run blinky.msl --top Pair --analysis transient --stop 3e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run blinky.msl --top Pair --analysis transient --stop 3e-6">run blinky: transient, top Pair
+@5.000000e-7 Pair.ctr_fast edge t=5.000000e-7 count=0
+@1.250000e-6 Pair.ctr_slow edge t=1.250000e-6 count=0
+@1.500000e-6 Pair.ctr_fast edge t=1.500000e-6 count=1
+@2.500000e-6 Pair.ctr_fast edge t=2.500000e-6 count=2
+
+time         Pair.fast  Pair.slow  Pair.a  Pair.b
+0.000000e0   false      false      0       0
+3.000000e-6  false      false      3       1</pre>
+  <p>One stream, four records, in time order, and each line names its writer by path: <code>Pair.ctr_fast</code> or <code>Pair.ctr_slow</code>. One module text, placed twice, gives two instances that share nothing but the stream's name.</p>
+</div>
+
+<p>These are the properties of a record, and of the statement that writes it:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Property</th><th>Rule</th></tr></thead>
+<tbody>
+<tr><td>What you write</td><td>A stream name (a literal or a <code>const</code>) and named fields: <code>name: value</code>.</td></tr>
+<tr><td>Formatting</td><td>None in the model. A field keeps its type, and whoever reads the record formats it.</td></tr>
+<tr><td>Where it goes</td><td>To a stream, one for the whole design under its name, read by the host: the command line or your own program.</td></tr>
+<tr><td>What is attached</td><td>The instance path, the analysis and the instant, on every record.</td></tr>
+<tr><td>When it runs</td><td>When the code around it runs: once per firing in a reaction. An <code>if</code> around it decides whether a record is written.</td></tr>
+<tr><td>Effect on the model</td><td>None: no expression can read a stream.</td></tr>
+<tr><td>Where it is allowed</td><td>In a reaction, in an <code>analog</code> block (<a class="ch" href="#analog">chapter 7</a>), and in a <code>fn</code> called from them.</td></tr>
+</tbody></table></div>
+
+<p>Because fields are typed and named, a record is data, not text. A host can plot <code>count</code> against <code>t</code>, compare two runs field by field, or assert on a value, without parsing anything. A message with values in it is a record with a text field:</p>
+
+<pre data-lang="msl">emit("log", msg: "overrange", vin: v(inp));</pre>
+
+<p>The fields are your choice, with two limits: field names within one <code>emit</code> are distinct, and a field of one name has the same type everywhere a stream is written.</p>
+
+<p>Two stream names are reserved: <code>sim</code> and <code>checks</code>. You do not write to them with <code>emit</code>, which refuses them (E0603). The standard library does it for you: <code>finish()</code> ends the analysis, and <code>require(name, pass)</code> records a check the host judges. <a class="ch" href="#digital">Chapter 8</a> uses both. For a plain message there is <code>log(Severity::Info, "text")</code>, which writes to the instance's <code>log</code> stream.</p>
+
+<div class="callout good">
+  <p class="callout-label">Good to know</p>
+  <p>Every <code>emit</code> in a design is known before the run starts: its stream, its field names and their types. A host lists them and chooses which streams it wants, so you can leave your debug records in a model and decide per run what to look at.</p>
+</div>
+
+<h3>Reading the records from a program</h3>
+
+<p>"A record is data, not text" is a claim you can test. The command line turned the three <code>edge</code> records of <code>blinky.msl</code> into three lines of text. A program gets the records themselves, with <code>count</code> still an integer and the time still a number. The three tabs run the same transient:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run blinky.msl --analysis transient --stop 3e-6</pre>
+<pre data-lang="python" data-host-run="records">import piperine
+
+with piperine.Session("blinky.msl", analysis="transient", stop=3e-6) as session:
+    session.run()
+    for record in session.records:
+        print(f"{record.instance} {record.stream} at {record.time * 1e6:.1f} us: count {record.field('count')}")</pre>
+<pre data-lang="rust" data-host-run="records" data-host-lines="5-28">use std::path::Path;
+
+use piperine::{Project, RecordField, Record, RunSink, RequestOverrides, Session, Settings};
+
+/// A sink that keeps every record the run delivers, in order.
+struct Keep(Vec<Record>);
+
+impl RunSink for Keep {
+    fn record(&mut self, record: &Record) {
+        self.0.push(record.clone());
+    }
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::file(Path::new("blinky.msl"))?;
+    let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), ..RequestOverrides::default() };
+    let spec = project.request(None, &flags)?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let mut kept = Keep(Vec::new());
+    session.run(&mut kept)?;
+
+    for record in &kept.0 {
+        if let Some((_, RecordField::Integer(count))) = record.fields.iter().find(|(name, _)| name == "count") {
+            println!("{} {} at {:.1} us: count {count}", record.instance, record.stream, record.time.expect("a time") * 1e6);
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>Three things are new since <a class="ch" href="#welcome">chapter 1</a>:</p>
+
+<ul>
+<li><strong>A lone file is opened by its path.</strong> Python takes the path where it took the project directory; in Rust it is <code>Project::file</code>, beside <code>Project::at</code>. A lone file has no run to name, so the run's name is left out.</li>
+<li><strong>A flag is a keyword.</strong> <code>--analysis transient --stop 3e-6</code> becomes <code>analysis="transient", stop=3e-6</code> in Python and two fields of <code>RequestOverrides</code> in Rust. The names are the keys of the run table, the same in all three.</li>
+<li><strong>The records are values.</strong> Each has the four parts of the printed line: <code>time</code>, <code>instance</code>, <code>stream</code> and its fields, in the order they were written. In Python <code>session.records</code> holds them once the run is over, and <code>record.field("count")</code> is a Python <code>int</code>. In Rust the run hands every record to the sink at the moment it is written: <code>Keep</code> is a sink of five lines that stores them, and a field is a <code>RecordField</code>, an enum like the table's cell.</li>
+</ul>
+
+<p>The two programs print the same three lines, formatted the way this program wanted them and not the way the terminal does:</p>
+
+<pre data-lang="text" data-host-output="records">Blinky.ctr edge at 0.5 us: count 0
+Blinky.ctr edge at 1.5 us: count 1
+Blinky.ctr edge at 2.5 us: count 2</pre>
+
+<h3>A signal starts with a value</h3>
+
+<p>The counter's port says <code>out count: Bit&lt;u8&gt; = 0</code>, and the clock's <code>= false</code>. Leave the value out and the file is refused:</p>
+
+<pre data-lang="msl">module Gate() {
+    signal en: Bit;
+}</pre>
+
+<pre data-lang="diag">E0187
+
+  × `en` has no initial value and its type `bool` does not implement `Default`: a carrier has a value from (0, 0) on (§3.3.4)
+   ╭─[gate.msl:2:5]
+ 1 │ module Gate() {
+ 2 │     signal en: Bit;
+   ·     ───────┬───────
+   ·            ╰── no initial value
+ 3 │ }
+   ╰────
+  help: write `= value` after the type of `en`, or carry an `Option<bool>`</pre>
+
+<p>Every signal has a value from the first instant, and the source says which. Either you write it, <code>signal en: Bit = false;</code>, or the type has a <strong>default</strong>, a value that means "nothing yet", and the signal starts at it:</p>
+
+<div class="table-wrap"><table class="codes">
+<thead><tr><th>Type</th><th>Starts at, with no <code>= value</code></th></tr></thead>
+<tbody>
+<tr><td><code>Option&lt;T&gt;</code></td><td><code>None</code></td></tr>
+<tr><td><code>Logic&lt;N&gt;</code></td><td><code>x</code> on every level</td></tr>
+<tr><td>a tuple, an array, or a struct deriving <code>Default</code>, whose parts all have a default</td><td>the default of each part</td></tr>
+<tr><td><code>bool</code>, <code>u8</code> and every integer, <code>f64</code> and every float</td><td>no default: the value must be written</td></tr>
+</tbody></table></div>
+
+<p>The last row is a deliberate choice. A register with no reset value has no meaning that a number could express, because zero is a value like any other. So the fix of E0187 is to write the first value. The first two rows are the types that do have a "nothing yet": <code>Option</code>, for a value that may be absent (<a class="ch" href="#types">chapter 6</a>), and <code>Logic</code>, for the undetermined <code>x</code> of digital logic (<a class="ch" href="#digital">chapter 8</a>).</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table class="codes">
+  <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+  <tbody>
+  <tr><td>E0145</td><td><code>emit("edge {}", count + 1);</code></td><td>There is no format string, and a field needs a name: <code>emit("edge", count: count + 1);</code></td></tr>
+  <tr><td>E0604</td><td><code>emit("edge", t: now(), t: count);</code></td><td>A field name is used twice. Rename one.</td></tr>
+  <tr><td>E0601</td><td><code>let x = emit("hello");</code> in a module body</td><td>Output runs when behavior runs. Put it in a reaction: <code>on init() { emit("hello"); }</code>, where <code>init()</code> is the event of the start of a run.</td></tr>
+  <tr><td>E0187</td><td><code>signal en: Bit;</code></td><td>A <code>bool</code> has no default value. Write the first value: <code>signal en: Bit = false;</code>.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>In <code>Counter</code>, move the <code>emit</code> line above the commit. What changes in the stream? (Nothing: both lines read the values from before the edge.) Then add a field <code>half: count &gt;= 128</code> and predict the time of the first record where it is true. (The 129th rising edge, at 128.5&nbsp;µs: the run prints <code>@1.285000e-4 Blinky.ctr edge t=1.285000e-4 count=128 half=true</code>.)</p>
+  <p>Without touching the file, run the clock at 2&nbsp;MHz: <code>--param osc.f=2e6</code>. How many records in 3&nbsp;µs, and when is the first? (Six, the first at 0.25&nbsp;µs; the table ends with <code>count</code> at 6.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You have a design with state, and a way to make it say what it does: every later chapter reports with <code>emit</code>, and every "Run it" from here on reads records and tables like these. The reaction, the commit and the event get their full rules in <a class="ch" href="#digital">chapter 8</a>.</p>
+
+<p>The wires of this chapter were the plainest kind: one driver, one value, a <code>bool</code> or a number. The node of the filter in <a class="ch" href="#welcome">chapter 1</a> was another kind, with a voltage and a current. <a class="ch" href="#natures">Chapter 4</a> is about that difference: what a connection can carry, and what it holds when two things drive it.</p>
+</section>

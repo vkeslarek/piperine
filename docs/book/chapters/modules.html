@@ -1,0 +1,358 @@
+<section id="modules" class="chapter">
+<p class="ch-num">Chapter 5</p>
+<h2>Building from parts</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> place parts flat in a bench, bind their params and choose the nature of a wire (chapters <a class="ch" href="#welcome">1</a> and <a class="ch" href="#natures">4</a>). <strong>By the end of this chapter</strong> you have built an RC ladder of <code>N</code> sections with a loop, named any node and any param inside it by its path, timed a step through each of its taps, and written a low-pass with memory that you call inside an expression. <strong>It prepares</strong> <a class="ch" href="#analog">chapter 7</a>, which writes what goes inside such parts, and every design after it, which is a hierarchy.</p>
+</div>
+
+<p>The filter of <a class="ch" href="#welcome">chapter 1</a> was one resistor and one capacitor. A long trace on a board, a clock line across a chip and a cable are many such sections in a row, and the question about them is always the same: how long does an edge take to reach the far end? Three sections are nine lines you could write by hand. Thirty are not. This chapter builds the ladder the way you would draw it: one section, a row of sections, a bench around the row.</p>
+
+<h3>A section, a row, a bench</h3>
+
+<p>The file has three levels of hierarchy: a section, a ladder of <code>N</code> sections, and a top with a source. The <code>Resistor</code> and the <code>Capacitor</code> are those of <a class="ch" href="#welcome">chapter 1</a>, written on one line each.</p>
+
+<!-- cli-file: ladder.msl -->
+<pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+/// A constant voltage on `p`, referred to ground.
+module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+
+/// One section: a series R from `a` to `b`, and a C from `b` to ground.
+module RcSection(a: Electrical, b: Electrical) {
+    r: f64 = 1k where r > 0.0;
+    c: f64 = 1n where c > 0.0;
+    let r1 = Resistor(a, b) { r: r };
+    let c1 = Capacitor(b, gnd) { c: c };
+}
+
+/// `N` sections in a row, from `a` to `b`.
+module Ladder<const N: usize>(a: Electrical, b: Electrical) where N >= 1 {
+    r: f64 = 1k;
+    c: f64 = 1n;
+    /// tap[0] is the input, tap[N] the output.
+    pub signal tap: [Electrical; N + 1];
+    let head = Short(a, tap[0]);
+    let tail = Short(tap[N], b);
+    for k in 0..N {
+        pub let sec = RcSection(tap[k], tap[k + 1]) { r, c };
+    }
+}
+
+module LadderTop() {
+    signal vin: Electrical;
+    pub signal vout: Electrical;
+    let src = Vdc(vin) { dc: 1.0 };
+    pub let lad = Ladder::<3>(vin, vout) { r: 1k, c: 1n };
+}</pre>
+
+<p>Take the new constructs one at a time.</p>
+
+<ol class="steps">
+<li><strong>Placing an instance.</strong> <code>let r1 = Resistor(a, b) { r: r };</code> has three parts: a name (<code>r1</code>), the connections in port order (<code>a</code>, <code>b</code>), and a param block that binds by name. In <code>{ r: r }</code> the left <code>r</code> is the resistor's param and the right one is the section's. When both names are equal you may write <code>{ r, c }</code>, as the ladder does.</li>
+<li><strong>A const generic.</strong> <code>Ladder&lt;const N: usize&gt;</code> takes the number of sections between angle brackets, as a number fixed when the design is built, and <code>where N &gt;= 1</code> refuses an empty ladder. The top picks it with <code>Ladder::&lt;3&gt;(…)</code>.</li>
+<li><strong>An array of nodes.</strong> <code>signal tap: [Electrical; N + 1];</code> declares four nodes here. <code>tap[k]</code> names one of them.</li>
+<li><strong>Generation.</strong> <code>for k in 0..N { … }</code> in a body is not a loop that runs during simulation. It is unrolled when the design is built, a step called <strong>elaboration</strong>: three sections are placed, each an instance of its own, named <code>sec[0]</code>, <code>sec[1]</code> and <code>sec[2]</code>.</li>
+<li><strong><code>Short</code>.</strong> A library module that makes two nodes one. It joins the ports to the two ends of the array.</li>
+<li><strong><code>pub</code>.</strong> A parent can reach into a child only through what the child marks <code>pub</code>. The ladder publishes its taps and its sections; it keeps <code>head</code> and <code>tail</code> to itself.</li>
+</ol>
+
+<p>A ladder passes DC: with the capacitors charged no current flows, so no resistor drops a voltage. That is a first check of the wiring, and it needs no time at all.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the listing as <code>ladder.msl</code>. An operating point prints the top's own signals; a DC sweep steps a param, named by its path below the top, and prints one row per point.</p>
+<pre data-lang="sh">piperine run ladder.msl --analysis op
+piperine run ladder.msl --analysis dc --sweep src.dc --from 0 --to 1 --step 0.5</pre>
+<pre data-lang="text" data-cli-output="piperine run ladder.msl --analysis op">run ladder: op, top LadderTop
+
+signal          value
+LadderTop.vin   1.000000e0
+LadderTop.vout  1.000000e0</pre>
+  <p>One volt in, one volt out, and the same at every point of the sweep. The loop placed the three sections, and they are connected end to end.</p>
+</div>
+
+<h3>Every part has a path</h3>
+
+<p>Every instance and carrier of the built design has a <strong>path</strong>: the name of the top module, then the names of the instances from the top down, joined by dots. The capacitor of the middle section is <code>LadderTop.lad.sec[1].c1</code>, and its param is <code>LadderTop.lad.sec[1].c1.c</code>. You use these paths on the command line to print a node or set a param, and every record carries the path of the instance that wrote it.</p>
+
+<p>On the command line the name of the top may be left out. Ask for the middle tap, and for the charge on the middle capacitor. With 1&nbsp;V across 1&nbsp;nF it should be 1&nbsp;nC. The quotes keep the shell from reading the brackets:</p>
+
+<pre data-lang="sh">piperine run ladder.msl --analysis op --print 'lad.tap[1]' --print 'lad.sec[1].c1.q'</pre>
+<pre data-lang="text" data-cli-output="piperine run ladder.msl --analysis op --print 'lad.tap[1]' --print 'lad.sec[1].c1.q'">run ladder: op, top LadderTop
+
+signal                     value
+LadderTop.lad.tap[1]       1.000000e0
+LadderTop.lad.sec[1].c1.q  1.000000e-9</pre>
+
+<p><code>q</code> is a signal the capacitor never marked <code>pub</code>, and the command printed it. <code>pub</code> is a rule between modules: it says what a <em>parent module</em> may read in its source. A run may print anything, by its path.</p>
+
+<h3>How long does the edge take?</h3>
+
+<p>Now the question. Put a step of 1&nbsp;V at the input and ask when each tap passes 0.5&nbsp;V. Estimate first. A rule of thumb for an RC ladder says: for each resistor on the way to a tap, multiply it by all the capacitance it has to charge, add the products, and take 0.69 of the sum. The first resistor charges three capacitors, the second two, the third one. With <code>r · c</code> = 1&nbsp;µs the sums are 3, 5 and 6&nbsp;µs for the three taps, so the rule predicts 2.1, 3.5 and 4.2&nbsp;µs after the step.</p>
+
+<p>To measure it, the top watches the taps. Save a copy of the file as <code>ladderstep.msl</code>. Replace <code>Vdc</code> with the source of <a class="ch" href="#welcome">chapter 1</a> that steps, here in one piece:</p>
+
+<pre data-lang="msl">/// A voltage step on `p`, referred to ground: 0 V until `t0`, then `v1`.
+module StepSource(p: Electrical) {
+    v1: f64 = 1.0;
+    t0: f64 = 1u where t0 >= 0.0;
+    signal fired: Bit = false;
+}
+digital for StepSource { on at(t0) { fired <- true; } }
+analog for StepSource { v(p) +> if fired { v1 } else { 0.0 }; }</pre>
+
+<p>Then give the top the new source and four signals to watch with, and add two blocks of behavior to it:</p>
+
+<pre data-lang="msl">module LadderTop() {
+    signal vin: Electrical;
+    pub signal vout: Electrical;
+    signal over: [Tracked; 4];
+    let src = StepSource(vin) { v1: 1.0, t0: 1u };
+    pub let lad = Ladder::<3>(vin, vout) { r: 1k, c: 1n };
+}</pre>
+
+<pre data-lang="msl">// in LadderTop: signal over: [Tracked; 4];
+analog for LadderTop {
+    for k in 0..4 { potential(over[k]) +> v(lad.tap[k]) - 0.5; }
+}
+digital for LadderTop {
+    for k in 1..4 {
+        on cross(over[k]) { emit("half", stage: k, t: now()); }
+    }
+}</pre>
+
+<p>This is the <code>Monitor</code> of <a class="ch" href="#welcome">chapter 1</a>, four times: <code>over[k]</code> is the voltage of tap <code>k</code> less 0.5&nbsp;V, and <code>cross(over[k])</code> fires when it rises through zero. Generation works in a behavior block too: the <code>digital</code> block is three reactions, one per tap. <code>lad.tap[k]</code> goes through the instance <code>lad</code> to its public array. The loop index is an ordinary value, so it can be a field.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run ladderstep.msl --analysis transient --stop 20e-6 --stream half --print vout --print-step 5e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run ladderstep.msl --analysis transient --stop 20e-6 --stream half --print vout --print-step 5e-6">run ladderstep: transient, top LadderTop
+@2.115341e-6 LadderTop half stage=1 t=2.115341e-6
+@4.398639e-6 LadderTop half stage=2 t=4.398639e-6
+@5.502613e-6 LadderTop half stage=3 t=5.502613e-6
+
+time         LadderTop.vout
+0.000000e0   0.000000e0
+5.000000e-6  4.479301e-1
+1.000000e-5  7.946975e-1
+1.500000e-5  9.237429e-1
+2.000000e-5  9.716808e-1</pre>
+  <p>The step comes at 1&nbsp;µs, so the taps pass half 1.115, 3.399 and 4.503&nbsp;µs after it, one after another. The rule said 2.1, 3.5 and 4.2. It is 2&nbsp;% off at the middle tap, 8&nbsp;% early at the end, and almost twice too long at the first tap, which the source charges through one resistor long before the rest of the ladder has moved. A rule of thumb is a place to start, and the run is the number.</p>
+</div>
+
+<p>A param has a path too. Double every resistor without touching the file, and every time should double:</p>
+
+<pre data-lang="sh">piperine run ladderstep.msl --analysis transient --stop 20e-6 --stream half --print vout --print-step 5e-6 --param lad.r=2e3</pre>
+<pre data-lang="text" data-cli-output="piperine run ladderstep.msl --analysis transient --stop 20e-6 --stream half --print vout --print-step 5e-6 --param lad.r=2e3" data-cli-lines="1-4">run ladderstep: transient, top LadderTop
+@3.230683e-6 LadderTop half stage=1 t=3.230683e-6
+@7.797560e-6 LadderTop half stage=2 t=7.797560e-6
+@1.000542e-5 LadderTop half stage=3 t=1.000542e-5
+
+time         LadderTop.vout
+0.000000e0   0.000000e0
+5.000000e-6  1.911435e-1
+1.000000e-5  4.997325e-1
+1.500000e-5  6.949497e-1
+2.000000e-5  8.140785e-1</pre>
+
+<p>2.231, 6.798 and 9.005&nbsp;µs after the step: twice the times above. One value, set at the ladder, reached three resistors, because the ladder hands its <code>r</code> to each section and each section hands it to its resistor. That chain has a consequence. Try to change one capacitor at the bottom of it:</p>
+
+<pre data-lang="sh">piperine run ladderstep.msl --analysis transient --stop 20e-6 --stream half --param 'lad.sec[1].c1.c=2e-9'</pre>
+<pre data-lang="text" data-cli-output="piperine run ladderstep.msl --analysis transient --stop 20e-6 --stream half --param 'lad.sec[1].c1.c=2e-9'">error: E0802: `LadderTop.lad.sec[1].c1.c` is derived from `c` of `LadderTop.lad.sec[1]` by its placement: set that param instead</pre>
+
+<p>The capacitor's <code>c</code> is not free: the section's placement <code>{ c: c }</code> says where it comes from. You set a param where it is decided, and a ladder with one odd section is a different module, with a param for it.</p>
+
+<h3>A module that returns a value</h3>
+
+<p>So far a module was something you wire up. A module may also end its body with a result, declared with <code>-&gt; T</code>, and such a module may take <em>operands</em>: values, written after its carrier ports. Then you call it inside an expression, and every call is an instance with its own state. This is the tool for "a function with memory".</p>
+
+<p>Here is a first-order low-pass you can apply to any expression:</p>
+
+<pre data-lang="msl">/// `x` smoothed with time constant `tau`. A module, because it remembers.
+module lowpass(x: f64, tau: f64) -> f64 {
+    let y = idt((x - y) / tau);
+    y
+}
+
+/// A buffer whose output follows its input through a 1 µs low-pass.
+module SlowBuffer(a: Electrical, b: Electrical) {}
+analog for SlowBuffer { v(b) +> lowpass(v(a), 1u); }</pre>
+
+<p>Three things happen in <code>lowpass</code>:</p>
+
+<ul>
+<li><strong><code>x: f64</code> and <code>tau: f64</code> are operands.</strong> Their type is a plain value and not a nature, which only a module with a result may ask for: one you wire up takes carriers, and an ordinary value reaches it as a param. At each instance they stand for the expressions the caller wrote, here <code>v(a)</code> and <code>1u</code>.</li>
+<li><strong><code>idt(e)</code> is the time integral of <code>e</code>,</strong> itself a library module that returns a value.</li>
+<li><strong><code>y</code> reads itself.</strong> <code>let y = idt((x - y) / tau);</code> is the differential equation <code>dy/dt = (x − y) / tau</code>, written directly. An instance may read its own result when, as here, a state stands between the read and the write.</li>
+</ul>
+
+<p>The last line, <code>y</code> with no semicolon, is the result. Every operator with memory of its own is built this way: <code>idt</code>, <code>slew</code>, <code>idtmod</code>, <code>transition</code>.</p>
+
+<p>The equation of <code>lowpass</code> is the equation of the RC filter of <a class="ch" href="#welcome">chapter 1</a>, with <code>tau</code> in the place of <code>r · c</code>. So a step through <code>SlowBuffer</code> should pass half ln&nbsp;2 time constants later, the 693&nbsp;ns of <a class="ch" href="#welcome">chapter 1</a>, with no resistor and no capacitor in the file. Put the listing in <code>slow.msl</code> with the <code>StepSource</code> above and this bench:</p>
+
+<pre data-lang="msl">/// The bench: a step into the buffer, and a record when the output passes half.
+module SlowTop() {
+    signal vin: Electrical;
+    pub signal vout: Electrical;
+    signal over: Tracked;
+    let src = StepSource(vin) { v1: 1.0, t0: 1u };
+    let buf = SlowBuffer(vin, vout);
+}
+analog for SlowTop { potential(over) +> v(vout) - 0.5; }
+digital for SlowTop { on cross(over) { emit("half", t: now(), vout: v(vout)); } }</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run slow.msl --analysis transient --stop 5e-6 --print-step 1e-6 --print vout</pre>
+<pre data-lang="text" data-cli-output="piperine run slow.msl --analysis transient --stop 5e-6 --print-step 1e-6 --print vout">run slow: transient, top SlowTop
+@1.693111e-6 SlowTop half t=1.693111e-6 vout=5.000000e-1
+
+time         SlowTop.vout
+0.000000e0   0.000000e0
+1.000000e-6  0.000000e0
+2.000000e-6  6.320912e-1
+3.000000e-6  8.646677e-1
+4.000000e-6  9.502191e-1
+5.000000e-6  9.816912e-1</pre>
+  <p>The step is at 1&nbsp;µs and the crossing at 1.693111&nbsp;µs: 693.1&nbsp;ns, the filter of <a class="ch" href="#welcome">chapter 1</a>. One time constant after the step the output stands at 63.2&nbsp;%, as it did there.</p>
+</div>
+
+<div class="callout good">
+  <p class="callout-label">Good to know</p>
+  <p>Every placement is one instance. <code>let acc = idt(v(a));</code> names one integrator, and every read of <code>acc</code> is that same integrator. Two calls with equal arguments are two integrators. When you need one state read in two places, name it with a <code>let</code>.</p>
+</div>
+
+<h3>Structure without behavior</h3>
+
+<p>Many useful modules have no behavior block at all. This one is a switched-capacitor integrator, a circuit that adds a fixed share of its input to its output at every clock period. It is a netlist of smaller parts and nothing else:</p>
+
+<pre data-lang="msl">module RSwitch(a: Electrical, b: Electrical, in ctl: Bit) { ron: f64 = 100.0; roff: f64 = 1G; }
+analog for RSwitch { i(a, b) +> v(a, b) / if ctl { ron } else { roff }; }
+
+module OpAmpIdeal(inp: Electrical, inn: Electrical, vout: Electrical) { a0: f64 = 1e5; }
+analog for OpAmpIdeal { v(vout) +> a0 * v(inp, inn); }
+
+/// Non-overlapping two-phase clock: pure structure.
+module TwoPhase(in clk: Bit, out phi1: Bit = false, out phi2: Bit = false) {
+    gap: f64 = 50p;
+    phi1 = clk after if clk { gap } else { 0.0 };      // rises gap after clk, falls with it
+    phi2 = !clk after if clk { 0.0 } else { gap };     // the mirror
+}
+
+/// Stray-insensitive SC integrator: structure only.
+module ScIntegrator(vin: Electrical, vout: Electrical, in clk: Bit) {
+    cs: f64 = 1p; cf: f64 = 4p;
+    signal phi1: Bit;
+    signal phi2: Bit;
+    signal x: Electrical;
+    signal y: Electrical;
+    signal vg: Electrical;
+    let ck = TwoPhase(clk, phi1, phi2);
+    let s1 = RSwitch(vin, x, phi1);
+    let s2 = RSwitch(x, gnd, phi2);
+    let s3 = RSwitch(y, gnd, phi1);
+    let s4 = RSwitch(y, vg, phi2);
+    let csmp = Capacitor(x, y) { c: cs };
+    let cfb = Capacitor(vg, vout) { c: cf };
+    let amp = OpAmpIdeal(gnd, vg, vout);
+}</pre>
+
+<p><code>TwoPhase</code> turns one clock into two phases that are never high together. Its two lines are definitions with a delay: <code>phi1</code> follows <code>clk</code>, late by <code>gap</code> when the clock rises and at once when it falls. On phase 1 the capacitor <code>cs</code> charges to the input. On phase 2 its charge moves to <code>cf</code>, and the output steps by <code>cs / cf</code> times the input. With 0.1&nbsp;V at the input that is 0.25&nbsp;×&nbsp;0.1&nbsp;V: 25&nbsp;mV at each clock period.</p>
+
+<p>Notice <code>ron: f64 = 100.0</code>, not <code>100</code>: an integer literal never becomes an <code>f64</code>, while an SI literal like <code>1G</code> always is one.</p>
+
+<p>Put the listing in <code>sc.msl</code> with the <code>Capacitor</code> of the ladder, the <code>Vdc</code> of the ladder, the <code>Osc</code> of <a class="ch" href="#values">chapter 3</a> and this bench, which writes the output at every rising edge of the clock:</p>
+
+<pre data-lang="msl">/// The bench: 0.1 V into the integrator, clocked at 1 MHz.
+module ScTop() {
+    signal clk: Bit;
+    signal vin: Electrical;
+    pub signal vout: Electrical;
+    let osc = Osc(clk);
+    let src = Vdc(vin) { dc: 0.1 };
+    let int = ScIntegrator(vin, vout, clk);
+}
+digital for ScTop {
+    on clk.rise() { emit("step", t: now(), vout: v(vout)); }
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run sc.msl --analysis transient --stop 5e-6 --stream step --print vout --print-step 5e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run sc.msl --analysis transient --stop 5e-6 --stream step --print vout --print-step 5e-6">run sc: transient, top ScTop
+@5.000000e-7 ScTop step t=5.000000e-7 vout=1.249984e-2
+@1.500000e-6 ScTop step t=1.500000e-6 vout=3.749949e-2
+@2.500000e-6 ScTop step t=2.500000e-6 vout=6.249907e-2
+@3.500000e-6 ScTop step t=3.500000e-6 vout=8.749859e-2
+@4.500000e-6 ScTop step t=4.500000e-6 vout=1.124980e-1
+
+time         ScTop.vout
+0.000000e0   0.000000e0
+5.000000e-6  1.124980e-1</pre>
+  <p>From one record to the next the output rises by 25.000&nbsp;mV, as computed. But the first record is not zero. It says 12.5&nbsp;mV, half a step, before the input was sampled even once. Where does half a step come from? Look inside, at the node between the two input switches, before anything moves:</p>
+<pre data-lang="sh">piperine run sc.msl --analysis op --print int.x --print int.phi1 --print int.phi2</pre>
+<pre data-lang="text" data-cli-output="piperine run sc.msl --analysis op --print int.x --print int.phi1 --print int.phi2">run sc: op, top ScTop
+
+signal          value
+ScTop.int.x     5.000000e-2
+ScTop.int.phi1  false
+ScTop.int.phi2  false</pre>
+  <p>At the operating point both phases are low, so all four switches are open, and an open switch is 1&nbsp;GΩ. Two of them in series from the input to ground put half of 0.1&nbsp;V on <code>x</code>. The capacitor <code>cs</code> starts with 50&nbsp;mV, and the first phase 2 moves it: 0.25&nbsp;×&nbsp;50&nbsp;mV is 12.5&nbsp;mV. The model did what its equations say, and a path showed where to look.</p>
+</div>
+
+<h3>What a body may hold</h3>
+
+<p>The four designs of this chapter used every kind of item a module body has. A module body is not a sequence of statements. It is a list of things that exist. Items can come in any order, and every name is visible in the whole body and in the module's blocks:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Item</th><th>Example</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td>param</td><td><code>c: f64 = 1p where c > 0.0;</code></td><td>a value the placer binds or the host sets</td></tr>
+<tr><td>signal</td><td><code>signal mid: Electrical;</code></td><td>a carrier owned by this module</td></tr>
+<tr><td>instance</td><td><code>let r1 = Resistor(a, b) { r: 1k };</code></td><td>a placed child module</td></tr>
+<tr><td>named expression</td><td><code>let half = r / 2.0;</code></td><td>a name for an expression, evaluated where it is read</td></tr>
+<tr><td>definition</td><td><code>phi2 = !clk after gap;</code></td><td>a digital carrier driven from an expression</td></tr>
+<tr><td>generation</td><td><code>for k in 0..N { … }</code>, <code>if cond { … }</code></td><td>items repeated or chosen when the design is built</td></tr>
+</tbody></table></div>
+
+<p><strong>Params.</strong> A param without a default is required. One of type <code>Option&lt;T&gt;</code> may be left out (<a class="ch" href="#types">chapter 6</a>). A <code>where</code> clause is a check over this param and earlier ones, for example <code>n: f64 = 1.0 where (0.1..=10.0).contains(n);</code>. A param that decides the <em>shape</em> of the design (a loop bound of generation, an array length, a number between angle brackets) is <em>structural</em>: it is fixed at elaboration, and a host cannot change it during a run.</p>
+
+<p><strong>A body <code>let</code> is not a variable.</strong> <code>let half = r / 2.0;</code> stores nothing. It is a name for the expression, and the expression is evaluated wherever the name is read. That is why a body <code>let</code> cannot be assigned: there is nothing to assign.</p>
+
+<p>A module, then, is ports, params and a netlist of signals and instances, all fixed at elaboration. Its behavior over time lives in separate <code>analog for</code> and <code>digital for</code> blocks, in the same file.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table class="codes">
+  <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+  <tbody>
+  <tr><td>E0320</td><td><code>RcSection(a, b) { res: 1k }</code></td><td>The block names no param of the module. It is called <code>r</code>.</td></tr>
+  <tr><td>E0312</td><td><code>RcSection(a) { r: 1k }</code></td><td>A port is left unconnected. Connections are positional: give both.</td></tr>
+  <tr><td>E0343</td><td><code>v(lad.head.a)</code>, or a tap that is not <code>pub</code></td><td>A parent sees only what the child publishes. Mark the item <code>pub</code> in the child.</td></tr>
+  <tr><td>E0333</td><td><code>let x = r1 * 2.0;</code> where <code>r1</code> is a resistor instance</td><td>An instance without a result is not a value. Read a param or a node, not the instance.</td></tr>
+  <tr><td>E0340</td><td><code>for k in 0..count { … }</code> with <code>count</code> a signal</td><td>Generation runs at elaboration, so its range is a constant expression: a param or a const generic.</td></tr>
+  <tr><td>E0330</td><td>a param <code>c</code> and <code>let c = Capacitor(…)</code></td><td>One name, declared twice in one module. Rename the instance: <code>c1</code>.</td></tr>
+  <tr><td>E0401</td><td><code>analog for RcSection { … }</code> in another file</td><td>A module and all its behavior blocks live in the same file.</td></tr>
+  <tr><td>E0317</td><td><code>Ladder::&lt;0&gt;(vin, vout)</code></td><td>The module's <code>where N &gt;= 1</code> is false. Ask for at least one section.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Change the top of <code>ladderstep.msl</code> to <code>Ladder::&lt;5&gt;</code>. What else must change? (The watchers: <code>[Tracked; 6]</code>, <code>0..6</code> in the <code>analog</code> block and <code>1..6</code> in the <code>digital</code> one.) Estimate the last tap with the rule, 0.69&nbsp;×&nbsp;15&nbsp;µs, then run to 40&nbsp;µs. (10.4&nbsp;µs by the rule; the run prints <code>stage=5 t=1.232321e-5</code>, 11.32&nbsp;µs after the step.)</p>
+  <p>A parent may add behavior of its own on a child's public node. Hang a load of 1&nbsp;nF on the first tap: in <code>LadderTop</code> declare <code>signal qload: Charge;</code>, and in its <code>analog</code> block write <code>charge(qload) +&gt; 1n * v(lad.tap[1]); i(lad.tap[1]) +&gt; ddt(qload);</code>. By how much does each tap slow down? (All three by nearly the same 0.9&nbsp;µs: the records move from 2.115, 4.399 and 5.503&nbsp;µs to 3.001, 5.279 and 6.362&nbsp;µs. The load delays the edge where it enters the ladder, and everything behind it waits.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You can build a design of any size from a few small modules, reach any part of it by name, and give a computation a memory. Every design from here on is a hierarchy like these, and every "Run it" names its nodes and params by path.</p>
+
+<p>The values on the wires were still the plainest: a voltage, a <code>bool</code>, a count. A design often needs to say more with one value: which of three states a monitor is in, or that an input has no value at all. <a class="ch" href="#types">Chapter 6</a> adds the types for that, and no more of them than a design asks for.</p>
+</section>
