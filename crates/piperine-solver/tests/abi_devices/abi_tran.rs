@@ -7,10 +7,8 @@
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::abi_tran::{ChargedCapacitor, FlakyCapacitor};
-use piperine_device_fixtures::circuits::Counting;
 use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
-use std::sync::Arc;
 
 use piperine_abi::raw::RawDeviceType;
 use piperine_solver::device_authoring::{ParamValue, BindPort};
@@ -197,34 +195,6 @@ fn a_rejected_stage_restores_the_term_history() {
         let _ = still.transient(options, AnalysisContext::default()).expect("tran").solve();
     }
     assert_ne!(running.bound().analog.snapshot(), still.bound().analog.snapshot());
-}
-
-#[test]
-fn the_transient_driver_iterates_with_the_plans_strategy() {
-    // Every Newton solve of a run goes through the strategy of the plan the driver was given,
-    // the transient's operating point included (HYG-10 AC 1): one damp_update per iteration, so
-    // the strategy's count is the steps' iterations plus the iterations of the same operating
-    // point solved alone under the same plan.
-    let counting_plan = || {
-        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let plan = piperine_analog_solver::convergence::ConvergencePlan::default().with_newton(Box::new(Counting(Arc::clone(&calls))));
-        (calls, plan)
-    };
-    let (operating_calls, operating_plan) = counting_plan();
-    let mut alone = ChargedCircuit::diode_clamp();
-    let operating = alone.dc(AnalysisContext::default()).expect("dc").with_plan(operating_plan).solve().expect("the operating point");
-    let operating_iterations = operating_calls.load(std::sync::atomic::Ordering::SeqCst);
-    assert!(operating_iterations > 2, "the operating point needs several iterations: {operating_iterations}");
-    assert_eq!(operating_iterations, operating.stats.newton_iterations, "the strategy sees every iteration of a DC solve");
-
-    let (calls, plan) = counting_plan();
-    let mut circuit = ChargedCircuit::diode_clamp();
-    let mut solver = circuit.transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-6), AnalysisContext::default()).expect("tran");
-    solver.set_plan(plan);
-    let result = solver.solve().expect("solve");
-    let seen = calls.load(std::sync::atomic::Ordering::SeqCst);
-    assert!(result.len() > 10, "the run took steps");
-    assert_eq!(seen, operating_iterations + result.stats.newton_iterations, "the strategy saw the steps and the operating point ({operating_iterations} op, {} steps)", result.stats.newton_iterations);
 }
 
 #[test]

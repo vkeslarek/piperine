@@ -90,8 +90,8 @@ mod step_tests {
     }
 }
 
-/// The transient solver: the stage system and its Newton solver, the options and the convergence
-/// plan, the initial conditions and the host's scheduled writes; [`solve`](Self::solve) runs it.
+/// The transient solver: the stage system and its Newton solver, the options and the timestep
+/// controller, the initial conditions and the host's scheduled writes; [`solve`](Self::solve) runs it.
 pub struct TransientSolver<'a> {
     pub system: TransientSystem<'a>,
     pub solver: NewtonRaphsonSolver<AnalogReference, f64>,
@@ -101,11 +101,8 @@ pub struct TransientSolver<'a> {
     /// state reflects them. Milestone-1: a seed (the companion model's
     /// first step may show a transient); full enforced-hold is deferred.
     initial_conditions: Vec<InitialValue<AnalogReference, f64>>,
-    /// Convergence plan owning the timestep strategy. The transient
-    /// driver delegates `propose_time_step`/`reject_time_step` to `plan.stepper()` — the
-    /// plan is the single strategy owner across analyses (Newton +
-    /// Homotopy + Stepper).
-    plan: piperine_analog_solver::convergence::ConvergencePlan,
+    /// The timestep controller: the next step after an accepted or a rejected one.
+    stepper: piperine_analog_solver::convergence::PiController,
     /// Convergence tunables for this analysis (MD-04). Defaults on
     /// construction; hosts override before [`solve`](Self::solve).
     pub policy: piperine_analog_solver::tolerances::Policy,
@@ -127,23 +124,11 @@ pub struct TransientSolver<'a> {
 }
 
 impl<'a> TransientSolver<'a> {
-    /// A transient solver over `circuit` with the default convergence plan.
+    /// A transient solver over `circuit`.
     pub fn new(
         circuit: &'a mut CircuitInstance,
         options: TransientAnalysisOptions,
         context: AnalysisContext,
-    ) -> crate::circuit::result::Result<Self> {
-        Self::with_plan(circuit, options, context, piperine_analog_solver::convergence::ConvergencePlan::default())
-    }
-
-    /// Build a transient solver with an explicit convergence plan:
-    /// the plan's stepper owns the timestep strategy; the driver delegates
-    /// `propose_time_step`/`reject_time_step` to it.
-    pub fn with_plan(
-        circuit: &'a mut CircuitInstance,
-        options: TransientAnalysisOptions,
-        context: AnalysisContext,
-        plan: piperine_analog_solver::convergence::ConvergencePlan,
     ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
@@ -196,7 +181,7 @@ impl<'a> TransientSolver<'a> {
             solver,
             options,
             initial_conditions: Vec::new(),
-            plan,
+            stepper: Default::default(),
             policy,
             sets: Vec::new(),
             net_writes: Vec::new(),
@@ -210,13 +195,6 @@ impl<'a> TransientSolver<'a> {
     /// What the run carries of the derivatives; `None` in a run asked for none.
     pub fn gradients(&self) -> Option<&ForwardSensitivity> {
         self.gradients.as_ref()
-    }
-
-    /// Replace the convergence plan. The host plugs in a plan with a
-    /// custom stepper; the driver delegates rejection/proposal to it.
-    /// Kept for a host that sets the convergence plan of a transient (`tests/stepper_fold.rs`).
-    pub fn set_plan(&mut self, plan: piperine_analog_solver::convergence::ConvergencePlan) {
-        self.plan = plan;
     }
 
     /// The flag that stops this run: the options' own, or else the context's.
@@ -249,12 +227,6 @@ impl<'a> TransientSolver<'a> {
             }
         }
         Ok(())
-    }
-
-    /// Read-only access to the convergence plan (e.g., for tests asserting
-    /// which strategy is wired).
-    pub fn plan(&self) -> &piperine_analog_solver::convergence::ConvergencePlan {
-        &self.plan
     }
 
     /// Start the integration from a previously captured step — analog

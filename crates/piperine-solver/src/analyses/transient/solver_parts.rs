@@ -2,7 +2,7 @@
 //! a run pauses and back into one when it goes on. The two methods here are the only places that list the fields, so one
 //! added later does not compile until it is placed.
 
-use piperine_analog_solver::convergence::ConvergencePlan;
+use piperine_analog_solver::convergence::PiController;
 use piperine_analog_solver::device::JumpPosition;
 use piperine_analog_solver::error::AnalogError;
 use piperine_analog_solver::math::initial_value::InitialValue;
@@ -26,8 +26,8 @@ pub(crate) struct SolverParts {
     pub(crate) options: TransientAnalysisOptions,
     /// The run configuration, its tolerances tightened by the circuit's natures.
     pub(crate) context: AnalysisContext,
-    /// The convergence plan.
-    pub(crate) plan: ConvergencePlan,
+    /// The timestep controller.
+    pub(crate) stepper: PiController,
     /// The convergence tunables.
     pub(crate) policy: Policy,
     /// Whether the terms hold the last accepted solution.
@@ -56,7 +56,7 @@ impl<'a> TransientSolver<'a> {
             solver,
             options,
             context,
-            plan,
+            stepper,
             policy,
             terms_evaluated,
             initial_conditions,
@@ -90,7 +90,7 @@ impl<'a> TransientSolver<'a> {
             solver,
             options,
             initial_conditions,
-            plan,
+            stepper,
             policy,
             sets,
             net_writes,
@@ -108,7 +108,7 @@ impl<'a> TransientSolver<'a> {
             solver,
             options,
             initial_conditions,
-            plan,
+            stepper,
             policy,
             sets,
             net_writes,
@@ -133,7 +133,7 @@ impl<'a> TransientSolver<'a> {
             solver,
             options,
             context,
-            plan,
+            stepper,
             policy,
             terms_evaluated,
             initial_conditions,

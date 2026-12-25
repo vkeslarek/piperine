@@ -371,7 +371,7 @@ pub(crate) struct AnalogResume {
     last_step_accepted: bool,
     restart_pending: bool,
     last_read_jump: bool,
-    stepper: piperine_analog_solver::convergence::StepperMemory,
+    stepper: Option<f64>,
 }
 
 impl AnalogResume {
@@ -384,7 +384,7 @@ impl AnalogResume {
         last_step_accepted: bool,
         restart_pending: bool,
         last_read_jump: bool,
-        stepper: piperine_analog_solver::convergence::StepperMemory,
+        stepper: Option<f64>,
     ) -> Self {
         Self { newton, time_step, prev_time_step, last_time_step, last_step_accepted, restart_pending, last_read_jump, stepper }
     }
@@ -424,9 +424,9 @@ impl AnalogResume {
         self.last_read_jump
     }
 
-    /// The step controller's saved memory.
-    pub(crate) fn stepper(&self) -> &piperine_analog_solver::convergence::StepperMemory {
-        &self.stepper
+    /// The step controller's saved memory ([`PiController::memory`](piperine_analog_solver::convergence::PiController::memory)).
+    pub(crate) fn stepper(&self) -> Option<f64> {
+        self.stepper
     }
 }
 

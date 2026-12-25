@@ -207,6 +207,19 @@ impl Tolerances {
         true
     }
 
+    /// Whether a Newton iteration has converged, moving from `previous` to `guess`: the update test and the current
+    /// residual test (ngspice `NIconvTest`), both. Device limiting is judged apart, by the loop.
+    pub fn newton_converged(
+        &self,
+        previous: Option<ArrayView1<f64>>,
+        guess: &ArrayView1<f64>,
+        netlist: &AnalogNetlist,
+        residual: &[f64],
+        scale: &[f64],
+    ) -> bool {
+        self.has_converged(previous, guess, netlist) && self.residual_test(netlist, residual, scale)
+    }
+
     /// The unknowns that fail the update test of [`has_converged`](Self::has_converged)
     /// or the residual test of [`residual_test`](Self::residual_test), in index
     /// order: what a Newton exhaustion names (§17.1).
@@ -247,8 +260,6 @@ impl Tolerances {
 pub struct Policy {
     /// Maximum Newton iterations per solve.
     pub max_iter: usize,
-    /// Stored direct-current damping tolerance; currently not read by the solver.
-    pub dc_damp_tolerance: f64,
     /// Diagnostic trace toggles. `Default` seeds them from the
     /// `PIPERINE_TRACE_{GMIN,SRC,TRAN}` env vars — the single env read left;
     /// every trace site reads these typed fields.
@@ -259,7 +270,6 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             max_iter: 500,
-            dc_damp_tolerance: 0.5,
             trace: TraceFlags::from_environment(),
         }
     }

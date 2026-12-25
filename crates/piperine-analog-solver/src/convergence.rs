@@ -1,42 +1,12 @@
-//! The DC convergence plan: a composable escalation of homotopy strategies, and
-//! the shared numerical limits every driver honors.
+//! How the analyses reach convergence: the escalation of an operating point (plain Newton, gmin stepping, source
+//! stepping) and the timestep controller of a transient.
 //!
-//! Plain Newton converges most circuits. Stiff coupled-junction operating
-//! points (BJT/MOS) need a homotopy — reshape the problem into an easy one and
-//! track the solution back. Rather than an inline `match … Err => match … Err`
-//! cascade in the DC driver, the escalation is a [`ConvergencePlan`]: a list of
-//! [`HomotopyStrategy`] the driver falls through in order. Each strategy is
-//! stateless; every piece of mutable solve state lives behind the
-//! [`HomotopyDriver`] the plan drives.
-//!
-//! [`PlanLimits`] is the home for numerical caps that used to live as literals
-//! inside drivers (the mixed-signal DC settle cap). One knob for hosts; one place
-//! to look for the solver's hidden constants.
+//! Both are fixed: the escalation is the provided methods of [`HomotopyDriver`], which a driver gets by saying how it
+//! solves, and the controller is [`PiController`]. Their numeric schedules are in [`configuration`](crate::configuration).
 
 use ndarray::Array1;
-use ndarray::{ArrayView1, ArrayViewMut1};
-use crate::netlist::AnalogNetlist;
-use crate::math::circular_array::CircularArrayBuffer2;
-use crate::configuration::{Schedules, StepperGains, TraceFlags};
-use crate::tolerances::{Policy, Tolerances};
+use crate::configuration::{GminSchedule, Schedules, SourceSchedule, StepperGains, TraceFlags};
 use crate::error::{AnalogError, Result};
-
-/// Numerical caps honored across drivers. Replaces the literals that used to
-/// live inline in DC.
-#[derive(Debug, Clone, Copy)]
-pub struct PlanLimits {
-    /// Maximum number of (Newton + digital settle) alternations in DC before
-    /// reporting that the mixed-signal loop did not stabilize.
-    pub max_mixed_signal_iter: usize,
-}
-
-impl Default for PlanLimits {
-    fn default() -> Self {
-        Self {
-            max_mixed_signal_iter: 20,
-        }
-    }
-}
 
 /// The two bounds a transient stepper clamps `dt` into: what it reads of the
 /// analysis options.
@@ -46,168 +16,6 @@ pub struct StepLimits {
     pub min_time_step: f64,
     /// Upper bound on the proposed transient timestep.
     pub max_time_step: f64,
-}
-
-// ── NewtonStrategy ─────────────────────────────────────────────────────────
-
-/// Newton iteration policy: damping, convergence test, iteration cap.
-/// The [`ConvergencePlan`] owns one; `NewtonRaphsonSolver` consults it
-/// instead of calling `NonLinearSystem::converged`/
-/// `residual_converged` directly (MD-05, MD-13 rule 2).
-pub trait NewtonStrategy: Send + Sync {
-    /// Damp the Newton update in-place before the convergence test. `context` says what the
-    /// iteration is: ngspice's node damping reads it, [`NoDamping`] ignores it.
-    fn damp_update(
-        &self,
-        prev: ArrayView1<f64>,
-        update: ArrayViewMut1<f64>,
-        context: &DampContext,
-    );
-
-    /// Converged if: update test passes AND residual test passes.
-    /// Device limiting (`limiting_report()`) is NOT checked here — the driver
-    /// gates on it separately after solve returns. This keeps the strategy
-    /// borrowing only the netlist, not the device vector.
-    fn is_converged(
-        &self,
-        state: &CircularArrayBuffer2<f64>,
-        guess: &ArrayView1<f64>,
-        residual: &[f64],
-        scale: &[f64],
-        netlist: &AnalogNetlist,
-        tolerances: &Tolerances,
-    ) -> bool;
-
-    /// Maximum Newton iterations.
-    fn max_iter(&self, policy: &Policy) -> usize;
-}
-
-/// What a Newton iteration is, as [`NewtonStrategy::damp_update`] sees it.
-#[derive(Debug, Clone, Copy)]
-pub struct DampContext<'a> {
-    /// The solve is an operating point (ngspice `MODEDCOP`/`MODETRANOP`), not a transient step.
-    pub static_solve: bool,
-    /// Zero-based Newton iteration within the solve.
-    pub iteration: usize,
-    /// A device reports an active limit in this iteration (ngspice `CKTnoncon`).
-    pub limiting: bool,
-    /// The unknown indices that are node voltages (branch currents are not damped).
-    pub nodes: &'a [usize],
-}
-
-/// Default Newton strategy: no damping; the update-and-residual convergence test of
-/// `Tolerances` (ngspice's `NIconvTest`). Junction limiting is per device (`LIMIT` inputs).
-pub struct NoDamping;
-
-impl NewtonStrategy for NoDamping {
-    fn damp_update(&self, _prev: ArrayView1<f64>, _update: ArrayViewMut1<f64>, _context: &DampContext) {}
-
-    fn is_converged(
-        &self,
-        state: &CircularArrayBuffer2<f64>,
-        guess: &ArrayView1<f64>,
-        residual: &[f64],
-        scale: &[f64],
-        netlist: &AnalogNetlist,
-        tolerances: &Tolerances,
-    ) -> bool {
-        // Voltage-step test AND current-residual test (ngspice NIconvTest) —
-        // both owned by `Tolerances`, the single home of the convergence math.
-        tolerances.has_converged(state.view(0), guess, netlist)
-            && tolerances.residual_test(netlist, residual, scale)
-    }
-
-    fn max_iter(&self, policy: &Policy) -> usize {
-        policy.max_iter
-    }
-}
-
-/// ngspice's node damping (`niiter.c:297-323`, off by default there): in a static solve, after
-/// the first iteration, while a device limits, when the largest node-voltage step exceeds 10 V,
-/// every node's step is scaled by `max(10/maxΔv, 0.1)`. Opt in with
-/// [`ConvergencePlan::with_newton`]; the convergence test is [`NoDamping`]'s.
-pub struct NodeDamping;
-
-impl NodeDamping {
-    /// The largest node-voltage step ngspice leaves undamped, in volts.
-    const MAX_STEP: f64 = 10.0;
-    /// The smallest factor ngspice scales a step by.
-    const MIN_FACTOR: f64 = 0.1;
-}
-
-impl NewtonStrategy for NodeDamping {
-    fn damp_update(&self, prev: ArrayView1<f64>, mut update: ArrayViewMut1<f64>, context: &DampContext) {
-        if !context.static_solve || context.iteration == 0 || !context.limiting {
-            return;
-        }
-        let max_step = context.nodes.iter().fold(0.0_f64, |m, &i| m.max((update[i] - prev[i]).abs()));
-        if max_step <= Self::MAX_STEP {
-            return;
-        }
-        let factor = (Self::MAX_STEP / max_step).max(Self::MIN_FACTOR);
-        for &i in context.nodes {
-            update[i] = prev[i] + factor * (update[i] - prev[i]);
-        }
-    }
-
-    fn is_converged(
-        &self,
-        state: &CircularArrayBuffer2<f64>,
-        guess: &ArrayView1<f64>,
-        residual: &[f64],
-        scale: &[f64],
-        netlist: &AnalogNetlist,
-        tolerances: &Tolerances,
-    ) -> bool {
-        NoDamping.is_converged(state, guess, residual, scale, netlist, tolerances)
-    }
-
-    fn max_iter(&self, policy: &Policy) -> usize {
-        policy.max_iter
-    }
-}
-
-// ── StepperStrategy ────────────────────────────────────────────────────────
-
-/// What a [`StepperStrategy`] remembers between steps, as numbers: the state a run re-entered from
-/// a captured step resumes with. The strategy owns the encoding; an empty memory is a strategy
-/// with nothing to carry.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct StepperMemory {
-    /// Strategy-defined numerical state for a later resume.
-    pub values: Vec<f64>,
-}
-
-/// Transient timestep policy. The driver computes the global integration
-/// error after each accepted step and hands it here; the strategy proposes
-/// the next `dt` (and a reduced `dt` after a rejection). Stateful strategies
-/// (the PI controller) carry their own memory across steps.
-pub trait StepperStrategy: Send + Sync {
-    /// Propose the next timestep after an accepted step. `lte` is the
-    /// normalized global error from `TrBdf2::state_lte` (~1.0 = at tolerance);
-    /// `dt_actual` is the dt this step used.
-    fn propose_time_step(
-        &mut self,
-        lte: f64,
-        dt_actual: f64,
-        limits: &StepLimits,
-    ) -> f64;
-
-    /// Reduced timestep after a failed (rejected) step.
-    fn reject_time_step(
-        &mut self,
-        failed_dt: f64,
-        limits: &StepLimits,
-    ) -> f64;
-
-    /// The memory a later [`resume`](Self::resume) restores. A strategy with none keeps the
-    /// default: empty.
-    fn memory(&self) -> StepperMemory {
-        StepperMemory::default()
-    }
-
-    /// Restores a memory this strategy's [`memory`](Self::memory) captured. The default is a no-op.
-    fn resume(&mut self, _memory: &StepperMemory) {}
 }
 
 /// Proportional-Integral timestep controller — the default TR-BDF2 stepper.
@@ -230,19 +38,9 @@ pub struct PiController {
 }
 
 impl PiController {
-    /// Build a controller with explicit PI gains (ngspice-lineage defaults are
-    /// `kp = 0.7`, `ki = 0.4`); the remaining stepper gains keep their
-    /// [`StepperGains`] defaults.
-    pub fn new(kp: f64, ki: f64) -> Self {
-        Self {
-            gains: StepperGains { proportional_gain: kp, integral_gain: ki, ..StepperGains::default() },
-            prev_error: None,
-        }
-    }
-}
-
-impl StepperStrategy for PiController {
-    fn propose_time_step(
+    /// The next timestep after an accepted step. `lte` is the normalized global error from `TrBdf2::state_lte`
+    /// (~1.0 = at tolerance); `dt_actual` is the step this one used.
+    pub fn propose_time_step(
         &mut self,
         lte: f64,
         dt_actual: f64,
@@ -286,7 +84,8 @@ impl StepperStrategy for PiController {
         (dt_actual * factor).clamp(limits.min_time_step, limits.max_time_step)
     }
 
-    fn reject_time_step(
+    /// The smaller step to retry a rejected one of `failed_dt` with.
+    pub fn reject_time_step(
         &mut self,
         failed_dt: f64,
         limits: &StepLimits,
@@ -300,19 +99,20 @@ impl StepperStrategy for PiController {
         (failed_dt / self.gains.reject_divisor).max(limits.min_time_step)
     }
 
-    /// The previous error, or nothing before the first accepted step.
-    fn memory(&self) -> StepperMemory {
-        StepperMemory { values: self.prev_error.into_iter().collect() }
+    /// The previous error, or nothing before the first accepted step: what a run re-entered from a captured step
+    /// [`resume`](Self::resume)s with.
+    pub fn memory(&self) -> Option<f64> {
+        self.prev_error
     }
 
-    fn resume(&mut self, memory: &StepperMemory) {
-        self.prev_error = memory.values.first().copied();
+    /// Restores what [`memory`](Self::memory) captured.
+    pub fn resume(&mut self, memory: Option<f64>) {
+        self.prev_error = memory;
     }
 }
 
-/// What a [`HomotopyStrategy`] drives: the plain-Newton solve and the two SPICE
-/// homotopy scales it ramps. The DC solver implements this; a strategy never
-/// reaches into the solver's internals.
+/// The solve of an operating point: a driver gives the plain-Newton solve and the two SPICE homotopy scales, and
+/// gets the escalation over them. The DC solver implements this.
 pub trait HomotopyDriver {
     /// Solve plain Newton from the current warm start, with whatever homotopy
     /// scales are set. `Ok` is the converged solution.
@@ -338,190 +138,13 @@ pub trait HomotopyDriver {
     /// [`checkpoint_devices`](Self::checkpoint_devices) before retrying with
     /// the next homotopy parameter. Default no-op.
     fn restore_devices(&mut self) {}
-}
 
-/// One homotopy: reshapes a hard operating-point problem into an easy one and
-/// tracks the solution back to full strength. Stateless — all mutable state is
-/// behind the `HomotopyDriver`; the numeric schedule it ramps is owned by
-/// the plan and handed in as [`Schedules`].
-pub trait HomotopyStrategy: Send + Sync {
-    /// Short name for diagnostics/tracing.
-    fn name(&self) -> &'static str;
-
-    /// Attempt to converge to the true operating point, or fail so the plan
-    /// falls through to the next strategy. `trace` carries the diagnostic
-    /// toggles (seeded from `Policy::trace` by the driver).
-    fn converge(
-        &self,
-        driver: &mut dyn HomotopyDriver,
-        schedules: &Schedules,
-        trace: TraceFlags,
-    ) -> Result<Array1<f64>>;
-}
-
-/// The DC convergence plan: plain Newton, then each homotopy in order until one
-/// converges. Replaces the hand-inlined homotopy cascade in the DC driver, and
-/// is the seam where an analysis or host selects a different escalation. Owns
-/// the [`Schedules`] every strategy reads its numeric ramp from, and the
-/// [`TraceFlags`] the driver seeds from its [`Policy`].
-///
-/// Completes the strategy composition triad (MD-28): the plan owns the
-/// [`NewtonStrategy`], the [`HomotopyStrategy`] escalation, and the
-/// [`StepperStrategy`] the transient driver delegates `propose_time_step`/`reject_time_step`
-/// to. Every analysis gets a uniform strategy surface — no inline rejection
-/// logic in the driver.
-pub struct ConvergencePlan {
-    newton: Box<dyn NewtonStrategy>,
-    strategies: Vec<Box<dyn HomotopyStrategy>>,
-    stepper: Box<dyn StepperStrategy>,
-    limits: PlanLimits,
-    schedules: Schedules,
-    trace: TraceFlags,
-}
-
-impl Default for ConvergencePlan {
-    /// SPICE's standard escalation: `GminStepping` first (cheap, robust), then
-    /// `SourceStepping` (finds the correct solution branch where gmin stepping
-    /// can settle on the wrong one — BJT/MOS amplifiers). The default stepper
-    /// is the [`PiController`] (TR-BDF2 adaptive timestep, ngspice-lineage
-    /// gains).
-    fn default() -> Self {
-        Self {
-            newton: Box::new(NoDamping),
-            strategies: vec![Box::new(GminStepping), Box::new(SourceStepping)],
-            stepper: Box::new(PiController::default()),
-            limits: PlanLimits::default(),
-            schedules: Schedules::default(),
-            trace: TraceFlags::default(),
-        }
-    }
-}
-
-impl ConvergencePlan {
-    /// Build a plan from an explicit strategy list (escalation order preserved).
-    pub fn new(strategies: Vec<Box<dyn HomotopyStrategy>>) -> Self {
-        Self {
-            newton: Box::new(NoDamping),
-            strategies,
-            stepper: Box::new(PiController::default()),
-            limits: PlanLimits::default(),
-            schedules: Schedules::default(),
-            trace: TraceFlags::default(),
-        }
-    }
-
-    /// Override the Newton strategy.
-    /// Kept for a host that swaps the Newton strategy of a plan.
-    pub fn with_newton(mut self, newton: Box<dyn NewtonStrategy>) -> Self {
-        self.newton = newton;
-        self
-    }
-
-    /// Override the transient timestep strategy. The transient driver
-    /// delegates `propose_time_step`/`reject_time_step` to this strategy through the plan,
-    /// instead of owning one inline.
-    /// Kept for a host that swaps the transient stepper of a plan.
-    pub fn with_stepper(mut self, stepper: Box<dyn StepperStrategy>) -> Self {
-        self.stepper = stepper;
-        self
-    }
-
-    /// The Newton iteration policy.
-    pub fn newton(&self) -> &dyn NewtonStrategy {
-        self.newton.as_ref()
-    }
-
-    /// The transient timestep strategy. Transient drivers delegate
-    /// `propose_time_step`/`reject_time_step` here; the plan is the single owner.
-    pub fn stepper(&self) -> &dyn StepperStrategy {
-        self.stepper.as_ref()
-    }
-
-    /// Mutable access to the stepper — the transient driver advances the
-    /// strategy's internal state across accepted/rejected steps.
-    pub fn stepper_mut(&mut self) -> &mut dyn StepperStrategy {
-        self.stepper.as_mut()
-    }
-
-    /// Numerical caps every driver should honor.
-    pub fn limits(&self) -> PlanLimits {
-        self.limits
-    }
-
-    /// The homotopy schedules owned by this plan.
-    pub fn schedules(&self) -> &Schedules {
-        &self.schedules
-    }
-
-    /// Run the plan: plain Newton, then each homotopy in order. Returns the
-    /// first converged solution (and which strategy found it), else the most
-    /// recent failure. Each attempt is bracketed by a device-state checkpoint: a failed attempt restores device-internal state (limiter)
-    /// before the next strategy retries from the last accepted point.
-    pub fn solve(&self, driver: &mut dyn HomotopyDriver) -> Result<PlanOutcome> {
-        self.solve_traced(driver, self.trace.clone())
-    }
-
-    /// [`solve`](Self::solve) with the diagnostic trace toggles of the moment (a driver seeds them
-    /// from its [`Policy::trace`](crate::tolerances::Policy), which a host sets after the plan).
-    pub fn solve_traced(&self, driver: &mut dyn HomotopyDriver, trace: TraceFlags) -> Result<PlanOutcome> {
-        driver.checkpoint_devices();
-        let mut last = match driver.newton() {
-            Ok(solution) => return Ok(PlanOutcome { solution, strategy: None }),
-            Err(err) => err,
-        };
-        driver.restore_devices();
-        // a cancel is not a failure to converge: no homotopy is tried after it
-        if matches!(last, AnalogError::Cancelled { .. }) {
-            return Err(last);
-        }
-        for strategy in &self.strategies {
-            driver.checkpoint_devices();
-            match strategy.converge(driver, &self.schedules, trace.clone()) {
-                Ok(solution) => {
-                    return Ok(PlanOutcome { solution, strategy: Some(strategy.name()) });
-                }
-                Err(err) => last = err,
-            }
-            // Strategy fell through — restore device state before the next
-            // attempt so its limiter starts clean (ABI-07).
-            driver.restore_devices();
-            if matches!(last, AnalogError::Cancelled { .. }) {
-                break;
-            }
-        }
-        Err(last)
-    }
-}
-
-/// What the plan converged and how — the DC driver copies the strategy name
-/// into the owner's `SolverStats`.
-pub struct PlanOutcome {
-    /// Converged values of the analog unknowns.
-    pub solution: Array1<f64>,
-    /// The homotopy that converged; `None` when plain Newton sufficed.
-    pub strategy: Option<&'static str>,
-}
-
-/// SPICE gmin stepping: converge an easy, diagonally-dominant version of the
-/// circuit (large node-to-ground conductance), then ramp that conductance to 0,
-/// warm-starting each step. The standard homotopy for stiff coupled-junction
-/// operating points that plain Newton oscillates on.
-pub struct GminStepping;
-
-impl HomotopyStrategy for GminStepping {
-    fn name(&self) -> &'static str {
-        "gmin-stepping"
-    }
-
-    fn converge(
-        &self,
-        driver: &mut dyn HomotopyDriver,
-        schedules: &Schedules,
-        trace: TraceFlags,
-    ) -> Result<Array1<f64>> {
-        let schedule = &schedules.gmin;
+    /// SPICE gmin stepping: converge an easy, diagonally-dominant version of the circuit (large node-to-ground
+    /// conductance), then ramp that conductance to 0, warm-starting each step. The standard homotopy for stiff
+    /// coupled-junction operating points that plain Newton oscillates on.
+    fn gmin_stepping(&mut self, schedule: &GminSchedule, trace: &TraceFlags) -> Result<Array1<f64>> {
         // Ramp until the extra conductance is negligible next to the real gmin.
-        let floor = driver.gmin_floor() * schedule.floor_margin;
+        let floor = self.gmin_floor() * schedule.floor_margin;
         // Start very easy (100 mS to ground) and drop a decade per step, with
         // adaptive back-off: a step that won't converge raises the conductance
         // again (smaller decrements) instead of giving up. Bounded so a truly
@@ -530,8 +153,8 @@ impl HomotopyStrategy for GminStepping {
         let mut factor = schedule.decade_factor;
         let mut converged_any = false;
         for _ in 0..schedule.max_steps {
-            driver.set_gmin_extra(g);
-            let result = driver.newton();
+            self.set_gmin_extra(g);
+            let result = self.newton();
             if trace.gmin {
                 trace.sink.write(format!("GMIN step g={g:.3e} -> {}", if result.is_ok() { "ok" } else { "fail" }));
             }
@@ -547,7 +170,7 @@ impl HomotopyStrategy for GminStepping {
                 Err(err) => {
                     if !converged_any {
                         // Couldn't even converge the easiest problem — give up.
-                        driver.set_gmin_extra(0.0);
+                        self.set_gmin_extra(0.0);
                         return Err(err);
                     }
                     factor = (factor * schedule.backoff_growth).min(schedule.backoff_cap); // back off: raise g, shrink step
@@ -557,33 +180,18 @@ impl HomotopyStrategy for GminStepping {
         }
         // Final solve with the extra conductance removed — the true operating
         // point, warm-started from the last stepped solution.
-        driver.set_gmin_extra(0.0);
+        self.set_gmin_extra(0.0);
         if trace.gmin {
             trace.sink.write("GMIN final solve at gmin_extra=0".to_string());
         }
-        driver.newton()
-    }
-}
-
-/// SPICE source stepping: ramp the forced-source scale 0 → 1, warm-starting each
-/// step. At scale 0 every source is off and the circuit converges trivially;
-/// raising it tracks the solution continuously to the true operating point. A
-/// small knee shunt conditions the exponential turn-on where source stepping
-/// alone stalls, then is itself ramped out so the final answer is exact.
-pub struct SourceStepping;
-
-impl HomotopyStrategy for SourceStepping {
-    fn name(&self) -> &'static str {
-        "source-stepping"
+        self.newton()
     }
 
-    fn converge(
-        &self,
-        driver: &mut dyn HomotopyDriver,
-        schedules: &Schedules,
-        trace: TraceFlags,
-    ) -> Result<Array1<f64>> {
-        let schedule = &schedules.source;
+    /// SPICE source stepping: ramp the forced-source scale 0 → 1, warm-starting each step. At scale 0 every source is
+    /// off and the circuit converges trivially; raising it tracks the solution continuously to the true operating
+    /// point. A small knee shunt conditions the exponential turn-on where source stepping alone stalls, then is itself
+    /// ramped out so the final answer is exact.
+    fn source_stepping(&mut self, schedule: &SourceSchedule, trace: &TraceFlags) -> Result<Array1<f64>> {
         // A real shunt conductance (1 µS) conditions the exponential turn-on
         // knee (the BJT/MOS threshold), held through the source ramp then itself
         // ramped to 0 (a nested gmin step) so the final answer is exact.
@@ -591,10 +199,10 @@ impl HomotopyStrategy for SourceStepping {
         let mut scale = 0.0_f64;
         let mut step = schedule.start_step;
         let mut last_ok = 0.0_f64;
-        driver.set_source_scale(0.0);
-        driver.set_gmin_extra(knee_gmin);
+        self.set_source_scale(0.0);
+        self.set_gmin_extra(knee_gmin);
         // Solve the fully-off circuit first (trivial).
-        let mut sol = driver.newton();
+        let mut sol = self.newton();
         for _ in 0..schedule.max_steps {
             if sol.is_ok() {
                 last_ok = scale;
@@ -607,33 +215,71 @@ impl HomotopyStrategy for SourceStepping {
                 // Back off toward the last converged scale.
                 step *= schedule.backoff_factor;
                 if step < schedule.min_step {
-                    driver.set_source_scale(1.0);
-                    driver.set_gmin_extra(0.0);
+                    self.set_source_scale(1.0);
+                    self.set_gmin_extra(0.0);
                     return sol; // give up with the failure
                 }
                 scale = last_ok + step;
             }
-            driver.set_source_scale(scale);
+            self.set_source_scale(scale);
             if trace.source {
                 trace.sink.write(format!("SRC step scale={scale:.4} step={step:.4}"));
             }
-            sol = driver.newton();
+            sol = self.newton();
         }
         // Full source strength reached with the knee shunt still in. Ramp the
         // shunt out (a nested gmin step, warm-started) so the final answer is
         // exact.
-        driver.set_source_scale(1.0);
+        self.set_source_scale(1.0);
         let mut g = knee_gmin;
-        while g > driver.gmin_floor() * schedule.floor_margin {
+        while g > self.gmin_floor() * schedule.floor_margin {
             g *= schedule.knee_decay;
-            driver.set_gmin_extra(g);
-            if driver.newton().is_err() {
+            self.set_gmin_extra(g);
+            if self.newton().is_err() {
                 break;
             }
         }
-        driver.set_gmin_extra(0.0);
-        driver.newton()
+        self.set_gmin_extra(0.0);
+        self.newton()
     }
+
+    /// The operating point: plain Newton, then gmin stepping, then source stepping (which finds the solution branch gmin
+    /// stepping can miss), else the last failure. Each attempt is bracketed by a device-state checkpoint: a failed one
+    /// restores device-internal state (limiter) before the next retries from the last accepted point. A cancel is not a
+    /// failure to converge: nothing is tried after it.
+    fn operating_point(&mut self, trace: &TraceFlags) -> Result<Convergence> {
+        let schedules = Schedules::default();
+        self.checkpoint_devices();
+        let plain = self.newton();
+        let plain = match plain {
+            Ok(solution) => return Ok(Convergence { solution, homotopy: None }),
+            Err(error) => error,
+        };
+        self.restore_devices();
+        if matches!(plain, AnalogError::Cancelled { .. }) {
+            return Err(plain);
+        }
+        self.checkpoint_devices();
+        let stepped = match self.gmin_stepping(&schedules.gmin, trace) {
+            Ok(solution) => return Ok(Convergence { solution, homotopy: Some("gmin-stepping") }),
+            Err(error) => error,
+        };
+        self.restore_devices();
+        if matches!(stepped, AnalogError::Cancelled { .. }) {
+            return Err(stepped);
+        }
+        self.checkpoint_devices();
+        let solution = self.source_stepping(&schedules.source, trace).inspect_err(|_| self.restore_devices())?;
+        Ok(Convergence { solution, homotopy: Some("source-stepping") })
+    }
+}
+
+/// An operating point and how it was reached: the DC driver copies the homotopy's name into the owner's `SolverStats`.
+pub struct Convergence {
+    /// Converged values of the analog unknowns.
+    pub solution: Array1<f64>,
+    /// The homotopy that converged; `None` when plain Newton sufficed.
+    pub homotopy: Option<&'static str>,
 }
 
 #[cfg(test)]
@@ -648,13 +294,13 @@ mod tests {
         let limits = StepLimits { min_time_step: 1e-15, max_time_step: 1e-3 };
         let errors = [0.3, 2.5, 0.7, 1.4, 0.05, 0.9];
         let mut fresh_resumed = PiController::default();
-        fresh_resumed.resume(&PiController::default().memory());
-        assert_eq!(fresh_resumed.memory(), StepperMemory::default(), "no accept yet: nothing to resume");
+        fresh_resumed.resume(PiController::default().memory());
+        assert_eq!(fresh_resumed.memory(), None, "no accept yet: nothing to resume");
         let mut original = PiController::default();
         for (i, lte) in errors.iter().enumerate() {
             original.propose_time_step(*lte, 1e-6 * (i as f64 + 1.0), &limits);
             let mut resumed = PiController::default();
-            resumed.resume(&original.memory());
+            resumed.resume(original.memory());
             let (next_lte, dt) = (errors[(i + 1) % errors.len()] * 1.37, 2.3e-6);
             let (a, b) = (original.propose_time_step(next_lte, dt, &limits), resumed.propose_time_step(next_lte, dt, &limits));
             assert_eq!(a.to_bits(), b.to_bits(), "after {} accepts", i + 1);
@@ -666,57 +312,6 @@ mod tests {
         assert_ne!(warm.propose_time_step(2.0, 1e-6, &limits).to_bits(), cold.propose_time_step(2.0, 1e-6, &limits).to_bits());
     }
 
-    /// A call of the damping strategy.
-    struct DampingStep;
-
-    impl DampingStep {
-        /// A static solve, past the first iteration, with a limit active and a 20 V node step.
-        fn damp(strategy: &dyn NewtonStrategy, context: DampContext, prev: [f64; 3], new: [f64; 3]) -> [f64; 3] {
-            let prev = Array1::from(prev.to_vec());
-            let mut update = Array1::from(new.to_vec());
-            strategy.damp_update(prev.view(), update.view_mut(), &context);
-            [update[0], update[1], update[2]]
-        }
-    }
-
-    /// ngspice `niiter.c:297-323`: each of the four conditions off leaves the update; on, the
-    /// node steps scale by `max(10/maxΔv, 0.1)` (maxΔv 20 V gives 0.5, 200 V the floor 0.1) and the
-    /// branch current (index 2) is untouched.
-    #[test]
-    fn node_damping_follows_ngspice() {
-        let nodes = [0usize, 1];
-        let on = DampContext { static_solve: true, iteration: 1, limiting: true, nodes: &nodes };
-        let (prev, new) = ([1.0, 2.0, 0.5], [21.0, 4.0, 3.0]);
-        for (off, what) in [
-            (DampContext { static_solve: false, ..on }, "a transient step"),
-            (DampContext { iteration: 0, ..on }, "the first iteration"),
-            (DampContext { limiting: false, ..on }, "no limit active"),
-        ] {
-            assert_eq!(DampingStep::damp(&NodeDamping, off, prev, new), new, "{what} leaves the update");
-        }
-        assert_eq!(DampingStep::damp(&NodeDamping, on, prev, [10.9, 4.0, 3.0]), [10.9, 4.0, 3.0], "maxΔv 9.9 V is not above 10 V");
-        let at_20 = DampingStep::damp(&NodeDamping, on, prev, new);
-        assert_eq!(at_20, [11.0, 3.0, 3.0], "maxΔv 20 V: factor 0.5 on the nodes, the branch untouched");
-        let at_200 = DampingStep::damp(&NodeDamping, on, prev, [201.0, 4.0, 3.0]);
-        assert!((at_200[0] - 21.0).abs() < 1e-12 && (at_200[1] - 2.2).abs() < 1e-12, "maxΔv 200 V: factor 0.1, got {at_200:?}");
-        assert_eq!(at_200[2], 3.0);
-    }
-
-    /// The default strategy leaves every update alone, whatever the context.
-    #[test]
-    fn no_damping_leaves_the_update() {
-        let nodes = [0usize, 1];
-        let on = DampContext { static_solve: true, iteration: 5, limiting: true, nodes: &nodes };
-        let new = [201.0, 4.0, 3.0];
-        assert_eq!(DampingStep::damp(&NoDamping, on, [1.0, 2.0, 0.5], new), new);
-        let plan = ConvergencePlan::default();
-        let mut update = Array1::from(new.to_vec());
-        plan.newton().damp_update(Array1::from(vec![1.0, 2.0, 0.5]).view(), update.view_mut(), &on);
-        assert_eq!(update.to_vec(), new.to_vec(), "the default plan damps nothing");
-    }
-
-    /// Scripted homotopy driver: records every `newton()` call as the
-    /// `(source_scale, gmin_extra)` it ran under — the warm-start chain — and
     /// fails when the scripted predicate says so.
     struct ScriptedDriver {
         source_scale: f64,
@@ -759,7 +354,7 @@ mod tests {
         let sink = crate::configuration::TraceSink::memory();
         let trace = TraceFlags { gmin: true, sink: sink.clone(), ..TraceFlags::default() };
         let mut driver = ScriptedDriver::new(|_, _| false);
-        GminStepping.converge(&mut driver, &Schedules::default(), trace).expect("an all-converging driver succeeds");
+        driver.gmin_stepping(&Schedules::default().gmin, &trace).expect("an all-converging driver succeeds");
         let lines = sink.lines();
         assert_eq!(lines.first().map(String::as_str), Some("GMIN step g=1.000e-1 -> ok"));
         assert_eq!(lines.last().map(String::as_str), Some("GMIN final solve at gmin_extra=0"));
@@ -772,7 +367,7 @@ mod tests {
     #[test]
     fn source_stepping_ramp_schedule() {
         let mut driver = ScriptedDriver::new(|_, _| false);
-        SourceStepping.converge(&mut driver, &Schedules::default(), TraceFlags::default()).expect("all-converging driver must succeed");
+        driver.source_stepping(&Schedules::default().source, &TraceFlags::default()).expect("all-converging driver must succeed");
 
         let calls = &driver.calls;
         assert_eq!(calls[0], (0.0, 1e-6), "ramp starts fully off, knee shunt in");
@@ -797,7 +392,7 @@ mod tests {
         // A transient hard region: scales above 0.55 fail for the first 6
         // newton calls, then converge.
         let mut driver = ScriptedDriver::new(|scale, n| scale > 0.55 && n < 6);
-        SourceStepping.converge(&mut driver, &Schedules::default(), TraceFlags::default()).expect("transient hard region must be passable");
+        driver.source_stepping(&Schedules::default().source, &TraceFlags::default()).expect("transient hard region must be passable");
 
         let calls = &driver.calls;
         let first_fail = calls
@@ -817,7 +412,7 @@ mod tests {
     #[test]
     fn source_stepping_gives_up_when_backoff_exhausts() {
         let mut driver = ScriptedDriver::new(|scale, _| scale > 0.5);
-        let result = SourceStepping.converge(&mut driver, &Schedules::default(), TraceFlags::default());
+        let result = driver.source_stepping(&Schedules::default().source, &TraceFlags::default());
         assert!(result.is_err(), "impassable ramp must report non-convergence");
         assert_eq!(driver.source_scale, 1.0, "source scale restored");
         assert_eq!(driver.gmin_extra, 0.0, "shunt removed");
@@ -829,7 +424,7 @@ mod tests {
     #[test]
     fn source_stepping_warm_start_chain() {
         let mut driver = ScriptedDriver::new(|scale, n| scale > 0.55 && n < 6);
-        SourceStepping.converge(&mut driver, &Schedules::default(), TraceFlags::default()).unwrap();
+        driver.source_stepping(&Schedules::default().source, &TraceFlags::default()).unwrap();
         let ramp_ok: Vec<f64> = driver
             .calls
             .iter()

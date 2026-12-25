@@ -45,10 +45,7 @@ pub use piperine_digital_solver::landing::TimePointRule;
 
 // ── Convergence policy (opt-in customization) ──────────────────────────────
 pub use piperine_analog_solver::configuration::{GminSchedule, Schedules, SourceSchedule, StepperGains, TraceFlags};
-pub use piperine_analog_solver::convergence::{
-    ConvergencePlan, DampContext, HomotopyDriver, HomotopyStrategy, NewtonStrategy, NoDamping, NodeDamping, PiController, StepLimits,
-    StepperStrategy,
-};
+pub use piperine_analog_solver::convergence::{HomotopyDriver, PiController, StepLimits};
 
 // ── Results ────────────────────────────────────────────────────────────────
 pub use crate::circuit::result::{

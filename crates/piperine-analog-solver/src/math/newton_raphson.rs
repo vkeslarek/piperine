@@ -1,6 +1,5 @@
 //! The Newton-Raphson engine: the `NonLinearSystem` contract, the
-//! strategy-driven damped iteration loop with predictor seed, and the
-//! solution-history buffer it owns.
+//! iteration loop with predictor seed, and the solution-history buffer it owns.
 use crate::device::LimitState;
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::singular::SingularityReport;
@@ -9,7 +8,6 @@ use crate::math::initial_value::InitialValue;
 use crate::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
 use crate::math::linear::{AsIndex, Stamp};
 use crate::math::number::NumberScalar;
-use crate::convergence::{DampContext, NewtonStrategy};
 use crate::tolerances::{Policy, Tolerances};
 use ndarray::{Array1, ArrayView1};
 use tracing::debug;
@@ -97,17 +95,11 @@ pub trait NonLinearSystem<A: AsIndex, E: NumberScalar> {
     }
 
     /// Whether any device in this system reports active limiting.
-    /// The Newton strategy calls this each iteration as part of convergence:
+    /// The loop calls this each iteration as part of convergence:
     /// a device whose `LIMIT` input is limiting vetoes convergence until the
     /// limited value settles.
     fn any_limiting_report(&self) -> bool {
         !self.limiting_report().is_empty()
-    }
-
-    /// Whether this is an operating-point system (ngspice `MODEDCOP`/`MODETRANOP`), the only kind
-    /// a node-damping strategy acts on. Default: no.
-    fn static_solve(&self) -> bool {
-        false
     }
 
     /// The limits that veto convergence of the iteration just assembled, for
@@ -185,13 +177,11 @@ where
     scale: Vec<f64>,
     /// The stamps of the iteration, refilled by `assemble_into` and kept between iterations.
     stamps: Vec<Stamp<A, E>>,
-    /// The unknowns that are nodes (the ones a damping strategy acts on), listed once.
-    nodes: Vec<usize>,
     last_iterations: usize,
     total_iterations: usize,
     /// Cumulative wall-clock time of assembly + stamping and of the sparse LU solve.
     timer: SolveTimer,
-    /// One-shot predictor ratio for the next `solve_with_strategy` call: seed `x̂ = x₀ + (x₀ − x₁)·r` from the two newest history
+    /// One-shot predictor ratio for the next `solve_to_tolerances` call: seed `x̂ = x₀ + (x₀ − x₁)·r` from the two newest history
     /// rows instead of plain `x₀`. Consumed (taken) by the solve; `None`
     /// seeds from the latest point as before.
     predictor_ratio: Option<f64>,
@@ -216,14 +206,6 @@ where
             Err(cause) => return Err(Self::singular_pattern(system, size, &state, &cause)),
         };
         let linear_system = FaerSparseLinearSystem::new(size);
-        let nodes = system
-            .netlist()
-            .all_references()
-            .iter()
-            .filter(|reference| reference.is_node())
-            .filter_map(|reference| reference.index())
-            .collect();
-
         Ok(Self {
             linear_system,
             symbolic,
@@ -231,7 +213,6 @@ where
             residual: vec![E::zero(); size],
             scale: vec![0.0; size],
             stamps: Vec::new(),
-            nodes,
             last_iterations: 0,
             total_iterations: 0,
             timer: SolveTimer::new(false),
@@ -427,13 +408,13 @@ where
     }
 }
 
-// ── f64-only path: NewtonStrategy integration ──────────────────────────────
+// ── f64-only path: the solve of an operating point or of a transient step ──
 
 impl<A> NewtonRaphsonSolver<A, f64>
 where
     A: AsIndex,
 {
-    /// Iterations taken by the last `solve` / `solve_with_strategy` call.
+    /// Iterations taken by the last `solve` / `solve_to_tolerances` call.
     /// Drivers read this to populate `SolverStats`.
     pub fn last_iterations(&self) -> usize {
         self.last_iterations
@@ -462,7 +443,7 @@ where
         self.timer.solve_nanoseconds
     }
 
-    /// Arm the first-order predictor for the next `solve_with_strategy`
+    /// Arm the first-order predictor for the next `solve_to_tolerances`
     /// call: the Newton seed becomes `x̂ = x₀ + (x₀ − x₁)·ratio` over the two
     /// newest history rows. One-shot — consumed by the solve. The transient
     /// driver arms it per step with `ratio = γ·dt / ((1−γ)·prev_h)` and skips
@@ -487,13 +468,12 @@ where
         self.state = snapshot;
     }
 
-    /// Newton solve with damping and convergence delegated to a
-    /// [`NewtonStrategy`]. The DC and transient drivers call this; AC/Noise/TF
-    /// (Complex) continue to use the generic [`solve`] path.
-    pub fn solve_with_strategy(
+    /// Newton solve to the update-and-residual test of `tolerances` ([`Tolerances::newton_converged`]). Junction
+    /// limiting is per device (`LIMIT` inputs). The DC and transient drivers call this; AC (Complex) uses the generic
+    /// [`solve`](Self::solve) path.
+    pub fn solve_to_tolerances(
         &mut self,
         system: &mut dyn NonLinearSystem<A, f64>,
-        strategy: &dyn NewtonStrategy,
         tolerances: &Tolerances,
         policy: &Policy,
     ) -> crate::error::Result<Array1<f64>> {
@@ -503,29 +483,26 @@ where
 
         system.update_sources(&mut self.state);
 
-        let max_iter = strategy.max_iter(policy);
+        let max_iter = policy.max_iter;
         let mut failing = Vec::new();
 
         for iter in 0..max_iter {
             system.before_iter_callback(&self.state, iter);
             debug!("Newton Iteration {}", iter + 1);
 
-            let mut current_guess = self.iterate_timed(system, iter)?;
+            let current_guess = self.iterate_timed(system, iter)?;
 
             debug!("New guess: {:?}", current_guess);
 
-            self.damp(system, strategy, iter, &mut current_guess);
-
-            // Device limiting gate: the strategy checks update+residual;
+            // Device limiting gate: the tolerances check update+residual;
             // limiting_report is a system-level check done per iteration.
             if !system.any_limiting_report()
-                && strategy.is_converged(
-                    &self.state,
+                && tolerances.newton_converged(
+                    self.state.view(0),
                     &current_guess.view(),
+                    system.netlist(),
                     &self.residual,
                     &self.scale,
-                    system.netlist(),
-                    tolerances,
                 ) {
                 self.commit(&current_guess.view())?;
                 system.convergence_success_callback(&self.state, &current_guess.view());
@@ -545,19 +522,6 @@ where
         Err(self.exhausted_after(system, max_iter, failing))
     }
 
-    /// Damping through the strategy: moves `guess` from the latest row by what the strategy allows at `iter`.
-    fn damp(&self, system: &mut dyn NonLinearSystem<A, f64>, strategy: &dyn NewtonStrategy, iter: usize, guess: &mut Array1<f64>) {
-        if let Some(prev) = self.state.latest() {
-            let context = DampContext {
-                static_solve: system.static_solve(),
-                iteration: iter,
-                limiting: system.any_limiting_report(),
-                nodes: &self.nodes,
-            };
-            strategy.damp_update(prev, guess.view_mut(), &context);
-        }
-    }
-
     /// The unknowns of `guess` that fail the tolerances against the latest row, for the report of an exhausted solve.
     fn failing_unknowns(&self, system: &dyn NonLinearSystem<A, f64>, tolerances: &Tolerances, guess: &Array1<f64>) -> Vec<usize> {
         match self.state.latest() {
@@ -566,7 +530,7 @@ where
         }
     }
 
-    /// The seed of a strategy solve: first-order extrapolation when the driver armed the
+    /// The seed of a solve to tolerances: first-order extrapolation when the driver armed the
     /// predictor and two history rows exist; else the latest
     /// accepted point; else zeros (cold start).
     fn seed_guess(&mut self) -> Array1<f64> {
@@ -614,7 +578,6 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::convergence::NoDamping;
     use crate::netlist::{AnalogReference, AnalogNetlist, NodeIdentifier};
 
     type Solver = NewtonRaphsonSolver<AnalogReference, f64>;
@@ -664,7 +627,7 @@ mod tests {
         let mut system = Diagonal::new(vec![1e-320], |_, _| 1e300);
         let mut solver = Solver::new(&mut system, 1, 3).expect("a pattern");
         let err = solver
-            .solve_with_strategy(&mut system, &NoDamping, &Tolerances::default(), &Policy::default())
+            .solve_to_tolerances(&mut system, &Tolerances::default(), &Policy::default())
             .expect_err("the solution is not finite");
         assert_eq!(err.code(), Some(RunCode::E0503), "{err}");
         assert!(!err.to_string().contains("returned NaN"), "{err}");
@@ -677,7 +640,7 @@ mod tests {
         let mut solver = Solver::new(&mut system, 2, 3).expect("a pattern");
         let policy = Policy { max_iter: 6, ..Policy::default() };
         let err = solver
-            .solve_with_strategy(&mut system, &NoDamping, &Tolerances::default(), &policy)
+            .solve_to_tolerances(&mut system, &Tolerances::default(), &policy)
             .expect_err("unknown 0 never settles");
         let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
         assert_eq!(run.code, RunCode::E0505);
@@ -698,7 +661,7 @@ mod tests {
                 ..Policy::default()
             };
             solver
-                .solve_with_strategy(&mut system, &NoDamping, &Tolerances::default(), &policy)
+                .solve_to_tolerances(&mut system, &Tolerances::default(), &policy)
                 .expect("the system converges");
             solver
         }

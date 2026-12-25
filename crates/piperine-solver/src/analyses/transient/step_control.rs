@@ -198,8 +198,8 @@ impl TransientSolver<'_> {
             let r = TrBdf2::GAMMA * dt / ((1.0 - TrBdf2::GAMMA) * self.system.prev_time_step);
             self.solver.set_predictor_ratio(r);
         }
-        self.solver.solve_with_strategy(
-            &mut self.system, self.plan.newton(), &tolerances, &policy,
+        self.solver.solve_to_tolerances(
+            &mut self.system, &tolerances, &policy,
         )?;
         self.system.take_callback_error()?;
 
@@ -207,8 +207,8 @@ impl TransientSolver<'_> {
         self.system.phase = TrBdf2Phase::Bdf2;
         self.system.time_step = dt;
         self.system.time = origin + t_next;
-        self.solver.solve_with_strategy(
-            &mut self.system, self.plan.newton(), &tolerances, &policy,
+        self.solver.solve_to_tolerances(
+            &mut self.system, &tolerances, &policy,
         )?;
         self.system.take_callback_error()?;
 
@@ -264,7 +264,7 @@ impl TransientSolver<'_> {
             // Normalising `milne` by `trtol` here (tried, reverted) closes the
             // safety band and coarsens the grid enough to break `tran_rc`'s
             // ngspice parity at the steep part of the charging curve.
-            self.plan.stepper_mut().propose_time_step(milne, dt_actual, &self.options.step_limits())
+            self.stepper.propose_time_step(milne, dt_actual, &self.options.step_limits())
         };
         if sets_just_applied {
             dt = (Self::HOST_RESTART_FRACTION * dt_actual).max(self.options.min_time_step);
@@ -358,7 +358,7 @@ impl TransientSolver<'_> {
         // The step that reads a jump is clamped below the controller's proposal (§15.2 rule 6), so
         // its retake is an eighth of the step that failed, or it would be retaken at the same size.
         let failed_from = if prediction.kind.reads_jump() { prediction.time_step_actual } else { prediction.time_step_proposed };
-        st.time_step = self.plan.stepper_mut().reject_time_step(failed_from, &self.options.step_limits());
+        st.time_step = self.stepper.reject_time_step(failed_from, &self.options.step_limits());
         let falls_to_floor = st.time_step <= self.options.min_time_step;
         if falls_to_floor && !at_floor {
             st.time_step = self.options.min_time_step;
