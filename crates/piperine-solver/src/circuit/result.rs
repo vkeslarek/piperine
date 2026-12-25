@@ -10,7 +10,6 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::slice::Iter;
 use std::sync::Arc;
-use crate::analyses::noise::NoiseKind;
 
 pub use piperine_analog_solver::error::Result;
 
@@ -99,11 +98,6 @@ impl DcAnalysisResult {
         }
     }
 
-    /// Replace the default (zeroed) stats with populated values.
-    pub fn set_stats(&mut self, stats: SolverStats) {
-        self.stats = stats;
-    }
-
     /// This point as the one a reaction's `finish` ended the analysis at, when `finished`.
     pub(crate) fn ended_by_finish(mut self, finished: bool) -> Self {
         self.finished = finished;
@@ -162,11 +156,6 @@ impl TransientAnalysisResult {
             stats: SolverStats::default(),
             statistics: StepStatistics::default(),
         }
-    }
-
-    /// Replace the default (zeroed) stats with populated values.
-    pub fn set_stats(&mut self, stats: SolverStats) {
-        self.stats = stats;
     }
 
     /// How the protocol's accepted steps ended: landings by cause, crossings, `max_step`, caps,
@@ -680,8 +669,6 @@ pub struct NoiseContribution {
     pub element: String,
     /// Name of the noise source within the device.
     pub source: String,
-    /// Classification of the noise source.
-    pub kind: NoiseKind,
     /// Integrated squared output contribution over the sweep band.
     pub integrated_squared: f64,
     /// Output power spectral density at each swept frequency.

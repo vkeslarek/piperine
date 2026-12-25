@@ -180,33 +180,6 @@ fn a_discrete_net_an_analog_function_reads_is_flagged() {
 }
 
 #[test]
-fn a_shared_param_net_feeds_every_instance_bound_to_it() {
-    let mut b = CircuitBuilder::new("card");
-    let n = b.node("n");
-    b.session_param("k", ParamValue::Real(1.0));
-    b.param_net("card", ParamValue::Real(5.0e3));
-    for path in ["x1", "x2"] {
-        b.device(
-            BoundProbe::probe(),
-            path,
-            &[("r", ParamValue::Shared("card".into()))],
-            &[BindPort::Node(n.clone()), BindPort::Node(n.clone())],
-        );
-    }
-    b.device(BoundProbe::probe(), "x3", &[("r", ParamValue::Real(9.0e3))], &[BindPort::Node(n.clone()), BindPort::Node(n)]);
-    let circuit = b.build().expect("bind");
-    let bound = circuit.bound();
-    let net = |path: &str| bound.names.params[&(path.to_string(), "r".to_string())];
-
-    assert_eq!(net("x1"), net("x2"), "one net for the model card");
-    assert_ne!(net("x1"), net("x3"));
-    let nets = &bound.digital.plan().nets;
-    assert_eq!(BoundProbe::real(&nets[net("x1").0 as usize].initial_value), 5.0e3);
-    assert_eq!(BoundProbe::real(&nets[net("x3").0 as usize].initial_value), 9.0e3);
-    assert_eq!(bound.names.slots[&net("x1")], bound.names.slots[&net("x2")], "one analog slot for both");
-}
-
-#[test]
 fn bind_creates_each_placement_once_for_both_sides() {
     let module = CreateCounter::module();
     let mut b = CircuitBuilder::new("count");

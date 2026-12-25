@@ -10,7 +10,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 
 use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{
-    AcSweepAnalysisOptions, CircuitBuilder, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, NoiseKind, Tolerances,
+    AcSweepAnalysisOptions, CircuitBuilder, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, Tolerances,
 };
 
 #[test]
@@ -95,11 +95,11 @@ fn test_per_source_noise_reporting_and_conservation() {
     let mut found_thermal = 0;
     let mut found_flicker = 0;
     for c in contribs {
-        if c.source == "thermal" && c.kind == NoiseKind::Thermal {
+        if c.source == "thermal" {
             found_thermal += 1;
             assert_eq!(c.psd.len(), 10);
         }
-        if c.source == "flicker" && c.kind == NoiseKind::Flicker {
+        if c.source == "flicker" {
             found_flicker += 1;
             assert_eq!(c.psd.len(), 10);
         }

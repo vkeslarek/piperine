@@ -94,7 +94,7 @@ session provides for the whole design, which are the **session nets**.
 | --- | --- | --- | --- |
 | `PRIVATE` | 1 | a net of the instance's own, which no other instance and no host write reaches | the three pin tables |
 | `PORT` | 2 | the net of the netlist's connection number `port_position`: a **port**. The netlist may wire a port to a node of its own, as it does for the internal node of an MSL body | the three pin tables |
-| `PARAMETER` | 3 | a net that the host writes under the pin's name, one per instance or one shared by several (a model card): a **parameter** | `discrete_pins` |
+| `PARAMETER` | 3 | a net that the host writes under the pin's name, one per instance: a **parameter** | `discrete_pins` |
 | `TEMPERATURE` | 4 | the run's temperature | `discrete_pins` |
 | `TEMPERATURE_GIVEN` | 5 | whether the run set its temperature | `discrete_pins` |
 | `RESOLUTION` | 6 | the time resolution, in seconds | `discrete_pins` |

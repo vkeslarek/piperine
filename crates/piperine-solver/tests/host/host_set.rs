@@ -179,29 +179,6 @@ fn a_structural_set_keeps_a_held_node() {
     assert!((potential - 2.5).abs() < 1e-12, "the node is held: {potential}");
 }
 
-/// A param net two instances share keeps the value a `set` through one of them, or a `write_net`, gave it: both read it
-/// after the circuit is bound again.
-#[test]
-fn a_structural_set_keeps_a_shared_param() {
-    let mut b = CircuitBuilder::new("shared");
-    let (gnd, top, mid) = (b.ground(), b.node("top"), b.node("mid"));
-    CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
-    b.param_net("card", ParamValue::Real(1.0e3));
-    b.device(circuit::Resistor::module(), "x1", &[("r", ParamValue::Shared("card".into()))], &[BindPort::Node(top), BindPort::Node(mid.clone())]);
-    b.device(circuit::Resistor::module(), "x2", &[("r", ParamValue::Shared("card".into()))], &[BindPort::Node(mid.clone()), BindPort::Node(gnd.clone())]);
-    CircuitBuilding::add_resistor(&mut b, "load", 1.0e3, &mid, &gnd);
-    b.device(GatedInverter::module(), "gate", &[], &[]);
-    let mut circuit = b.build().expect("build");
-
-    // x1 over x2 in parallel with 1 kohm, both of r: v(mid) = 1k / (1k + r + 1k)
-    circuit.set("x1", "r", ParamValue::Real(3.0e3)).expect("set");
-    circuit.set("gate", "gated", ParamValue::Real(0.0)).expect("bound again");
-    assert!((DividerSession::middle_voltage(&mut circuit, &mid) - 0.2).abs() < 1e-12, "both read 3 kohm");
-    circuit.write_net("card", ParamValue::Real(2.0e3)).expect("write");
-    circuit.set("gate", "gated", ParamValue::Real(1.0)).expect("bound again");
-    assert!((DividerSession::middle_voltage(&mut circuit, &mid) - 0.25).abs() < 1e-12, "both read 2 kohm");
-}
-
 /// The circuit the tests of a structural `set` bind again.
 struct BoundAgain;
 

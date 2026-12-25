@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
-use crate::circuit::bind::BindBound;
+use crate::circuit::bind::{BindBound, NetKey};
 use crate::protocol::{AnalogSide, DigitalSide, EventNetId, HostContext, Protocol, RecordGradient, SideObservation, Sink, SinkInterest, StepObserver, StepView, Waiter};
 
 /// The host's one sink where the solver keeps it, behind a cell every run of the solver writes through.
@@ -108,7 +108,7 @@ impl<'s> HostHooks<'s> {
         self.waiters
             .iter()
             .map(|(name, _)| {
-                bound.names.nets.get(&format!("net:{name}")).map(|n| EventNetId(n.0)).ok_or_else(|| {
+                bound.names.nets.get(&NetKey::Wire(name.to_string())).map(|n| EventNetId(n.0)).ok_or_else(|| {
                     AnalogError::simple(SolverDomain::Digital, format!("a host waiter names no event net `{name}`"))
                 })
             })
