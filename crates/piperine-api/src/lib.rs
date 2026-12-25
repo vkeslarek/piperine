@@ -37,6 +37,7 @@
 //!   cell, the wide numbers, one leaf of a composite param.
 //! - [`params`], [`parameters`], [`param_text`], [`held`], [`pins`]: the host's table of params, the session parameters of a
 //!   run, a param given as text, a param no pin holds, and where a written param lands.
+//! - [`port_path`]: what the path of a port of a placed instance reads, the node or the net its placement connects.
 //! - [`csv_table`], [`json_record`], [`render_number`], [`table_file`], [`record_file`]: the layouts of a table as CSV and of a record as
 //!   JSON Lines, the one text of a cell, and the two files a run writes as it goes.
 //! - [`metadata`], [`noise`], [`recorder`], [`prelude`]: what a design declares, what a noise run names, the rows of a transient
