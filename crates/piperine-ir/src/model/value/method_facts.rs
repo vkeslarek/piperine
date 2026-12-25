@@ -52,19 +52,12 @@ pub(crate) struct MethodFacts {
     pub(crate) result: MethodResult,
     /// Whether a run of it can fault for some receiver: a real's method, or an integer's that wraps or saturates, cannot.
     pub(crate) can_fault: bool,
-    /// Whether the printed IR writes it as a call of its name, `exp(x)`, and not as a method, `x.sin()`.
-    pub(crate) called: bool,
 }
 
 impl MethodFacts {
     /// A method that cannot fault and gives a value of the receiver's type.
     const fn total(name: &'static str, arity: usize, operands: MethodOperands) -> MethodFacts {
-        MethodFacts { name, arity, operands, result: MethodResult::Receiver, can_fault: false, called: false }
-    }
-
-    /// The same method, printed as a call of its name.
-    const fn as_a_call(self) -> MethodFacts {
-        MethodFacts { called: true, ..self }
+        MethodFacts { name, arity, operands, result: MethodResult::Receiver, can_fault: false }
     }
 
     /// The same method, one that can fault.
@@ -89,10 +82,10 @@ impl ValueMethod {
             ValueMethod::Min => Row::total("min", 1, Numbers),
             ValueMethod::Max => Row::total("max", 1, Numbers),
             ValueMethod::Clamp => Row::total("clamp", 2, Numbers).faulting(),
-            ValueMethod::Exp => Row::total("exp", 0, Float).as_a_call(),
-            ValueMethod::Ln => Row::total("ln", 0, Float).as_a_call(),
-            ValueMethod::Sqrt => Row::total("sqrt", 0, Float).as_a_call(),
-            ValueMethod::Abs => Row::total("abs", 0, Float).as_a_call(),
+            ValueMethod::Exp => Row::total("exp", 0, Float),
+            ValueMethod::Ln => Row::total("ln", 0, Float),
+            ValueMethod::Sqrt => Row::total("sqrt", 0, Float),
+            ValueMethod::Abs => Row::total("abs", 0, Float),
             ValueMethod::Floor => Row::total("floor", 0, Float),
             ValueMethod::Sin => Row::total("sin", 0, Float),
             ValueMethod::Cos => Row::total("cos", 0, Float),

@@ -18,9 +18,9 @@ body Diode
   local vd: f64
   analog
     let nvt = (n * vt("std::option::Option<T>.unwrap_or::<f64>"(if temperature_given() { ("Option<f64>"::Some(temperature()) : t0) } else { ("Option<f64>"::None() : t0) }, 300.15)))
-    let vcrit = (nvt * ln((nvt / (sqrt(2.0) * is))))
+    let vcrit = (nvt * (nvt / (2.0.sqrt() * is)).ln())
     let vd = limit L0 (probe(a, k), |new, old| pnjlim(new, old, nvt, vcrit), seed vcrit)
-    let id = (is * (exp((vd / nvt)) - 1.0))
+    let id = (is * ((vd / nvt).exp() - 1.0))
     b0.flow +> direct (id + (gmin() * vd)), ddt (cj0 * vd)
 fn "std::option::Option<T>.unwrap_or::<f64>"(self: t0, d: f64) -> f64  // instance of std::option::Option<T>.unwrap_or
   local d: f64
@@ -34,7 +34,7 @@ fn pnjlim(new: f64, old: f64, nvt: f64, vcrit: f64) -> f64
   local nvt: f64
   local old: f64
   local vcrit: f64
-  if ((new > vcrit) && (abs((new - old)) > (2.0 * nvt))) { if (old > 0.0) { let arg = ((new - old) / nvt); if (arg > 0.0) { (old + (nvt * (2.0 + ln((arg - 2.0))))) } else { (old - (nvt * (2.0 + ln((2.0 - arg))))) } } else { (nvt * ln((new / nvt))) } } else { if (new < 0.0) { let arg = if (old > 0.0) { ((-old) - 1.0) } else { ((2.0 * old) - 1.0) }; if (new < arg) { arg } else { new } } else { new } }
+  if ((new > vcrit) && ((new - old).abs() > (2.0 * nvt))) { if (old > 0.0) { let arg = ((new - old) / nvt); if (arg > 0.0) { (old + (nvt * (2.0 + (arg - 2.0).ln()))) } else { (old - (nvt * (2.0 + (2.0 - arg).ln()))) } } else { (nvt * (new / nvt).ln()) } } else { if (new < 0.0) { let arg = if (old > 0.0) { ((-old) - 1.0) } else { ((2.0 * old) - 1.0) }; if (new < arg) { arg } else { new } } else { new } }
 fn vt(t: f64) -> f64
   local t: f64
   ((1.380649e-23 * t) / 1.602176634e-19)

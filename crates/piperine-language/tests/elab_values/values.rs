@@ -501,7 +501,7 @@ fn numeric_rows_lower_to_methods_and_checked_operations_to_pairs() {
         assert!(real_text.contains(call), "`{call}` in:\n{real_text}");
     }
     assert!(read.reach(read.body_of("real")).iter().any(|e| matches!(ir.expression(*e), Expression::Method { method: ValueMethod::Exp, .. })), "`exp` is a method");
-    assert!(real_text.contains("exp(x)"), "`exp` prints as a call:\n{real_text}");
+    assert!(real_text.contains("x.exp()"), "`exp` prints as a method:\n{real_text}");
 
     let whole: Vec<ValueMethod> = methods("whole").into_iter().map(|(m, _)| m).collect();
     let mut want: Vec<ValueMethod> = vec![IntegerAbs, Signum, Pow, RemEuclid, SaturatingAdd, SaturatingSub, SaturatingMul, Pow, RemEuclid, SaturatingAdd];
