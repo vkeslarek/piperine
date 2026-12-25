@@ -521,7 +521,82 @@ time         Switching.g   Switching.d  Switching.m1.id
 
 <p>The on-state row shows the conduction loss: 0.43&nbsp;V at 10&nbsp;A. Switching loss is the integral of drain voltage times drain current over each edge, which a host program computes from the columns of the same run (<a class="ch" href="#host">chapter 42</a>). The model contains what determines it: the plateau, the capacitances and the current.</p>
 
-<!--HOSTBOX: the two edge energies by a program; written when the kit's hosts are built; see spice-mos.notes.md, "Host box". -->
+<p>How many joules does each edge cost? The run has the two columns, and the integral is a loop over its rows. The program below runs the clamped load with no print step, so that every step the solver took is a row, integrates the drain voltage times the drain current over each edge, and turns the sum into watts at 100&nbsp;kHz:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run switching.msl --analysis transient --stop 600e-9 --print d --print m1.id --csv edges.csv</pre>
+<pre data-lang="text" data-cli-output="piperine run switching.msl --analysis transient --stop 600e-9 --print d --print m1.id --csv edges.csv">run switching: transient, top Switching
+
+wrote edges.csv (761 rows)</pre>
+<pre data-lang="python" data-host-run="edges">import piperine
+
+FREQUENCY = 100e3      # the switching frequency the losses are wanted at, in hertz
+
+with piperine.Session("switching.msl", analysis="transient", stop=600e-9, print=["d", "m1.id"]) as session:
+    table = session.run()
+time, volts, amperes = table["time"], table["Switching.d"], table["Switching.m1.id"]
+print(f"{len(time)} rows")
+
+
+def energy(start, end):
+    """The integral of drain voltage times drain current from start to end, by the trapezoid rule."""
+    total = 0.0
+    for k in range(1, len(time)):
+        if start &lt;= time[k - 1] and time[k] &lt;= end:
+            total += 0.5 * (volts[k - 1] * amperes[k - 1] + volts[k] * amperes[k]) * (time[k] - time[k - 1])
+    return total
+
+
+turn_on, on_state, turn_off = energy(50e-9, 150e-9), energy(150e-9, 450e-9), energy(450e-9, 600e-9)
+print(f"turn-on  {turn_on * 1e6:.2f} uJ")
+print(f"turn-off {turn_off * 1e6:.2f} uJ")
+print(f"on-state {on_state / 300e-9:.2f} W while it conducts")
+print(f"switching loss at {FREQUENCY / 1e3:.0f} kHz: {(turn_on + turn_off) * FREQUENCY:.2f} W")</pre>
+<pre data-lang="rust" data-host-run="edges" data-host-lines="6-32">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, TableCell, Verdict};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let frequency = 100e3; // the switching frequency the losses are wanted at, in hertz
+    let project = Project::file(Path::new("switching.msl"))?;
+    let run = RequestOverrides { analysis: Some("transient".into()), stop: Some(600e-9), print: vec!["d".into(), "m1.id".into()], ..RequestOverrides::default() };
+    let mut session = Session::open(&amp;project, &amp;project.request(None, &amp;run)?, &amp;Settings::from_environment()?)?;
+    let table = session.run(&amp;mut Verdict::new())?;
+
+    // each row is the time, the drain voltage and the drain current
+    let mut rows = Vec::new();
+    for row in table.rows.iter() {
+        if let [TableCell::Real(time), TableCell::Real(volts), TableCell::Real(amperes)] = row.as_slice() {
+            rows.push((*time, *volts, *amperes));
+        }
+    }
+    println!("{} rows", rows.len());
+
+    // the integral of drain voltage times drain current from start to end, by the trapezoid rule
+    let energy = |start: f64, end: f64| -&gt; f64 {
+        rows.windows(2)
+            .filter(|pair| start &lt;= pair[0].0 &amp;&amp; pair[1].0 &lt;= end)
+            .map(|pair| 0.5 * (pair[0].1 * pair[0].2 + pair[1].1 * pair[1].2) * (pair[1].0 - pair[0].0))
+            .sum()
+    };
+    let (turn_on, on_state, turn_off) = (energy(50e-9, 150e-9), energy(150e-9, 450e-9), energy(450e-9, 600e-9));
+    println!("turn-on  {:.2} uJ", turn_on * 1e6);
+    println!("turn-off {:.2} uJ", turn_off * 1e6);
+    println!("on-state {:.2} W while it conducts", on_state / 300e-9);
+    println!("switching loss at {:.0} kHz: {:.2} W", frequency / 1e3, (turn_on + turn_off) * frequency);
+    Ok(())
+}</pre>
+</div>
+
+<p>The table of a transient has the column <code>time</code> and one column for each printed name, under its full path. The windows are the ones the figure shows: the turn-on edge lies between 50&nbsp;ns and 150&nbsp;ns, the turn-off edge after 450&nbsp;ns, and the transistor conducts in between. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="edges">761 rows
+turn-on  4.03 uJ
+turn-off 3.94 uJ
+on-state 4.25 W while it conducts
+switching loss at 100 kHz: 0.80 W</pre>
+
+<p>Hold the first number against a pencil. At turn-on the transistor has both voltage and current from 60&nbsp;ns, when the current starts to rise, to 76&nbsp;ns, when the drain is down: 15&nbsp;ns. A triangle of that width under 48&nbsp;V times 10&nbsp;A is half of 480&nbsp;W for 15&nbsp;ns, 3.7&nbsp;µJ, and the run says 4.03&nbsp;µJ. The on-state line is the 0.43&nbsp;V at 10&nbsp;A of the table. The last line is the use of it all: at 100&nbsp;kHz the two edges cost 0.80&nbsp;W, whatever the duty cycle, beside 4.25&nbsp;W times the duty cycle for conduction. Halve the gate resistor and run the program again, and you have the trade a gate driver is chosen by.</p>
 
 <h4>Use case: the buck stage with a real switch</h4>
 

@@ -46,10 +46,11 @@ gets a measured curve and a use case. Runs made with `/var/tmp/round4-check/pipe
 - `piperine run stage.msl --analysis op --print d --print m1.cd --print m1.gm --print m1.gds --param m1.area=2`:
   `8.621023e-1`, `6.275795e-2`, `1.110333e-1`, `1.573220e-2`; the AC gain at 100 MHz is `3.105969e0`.
 
-## Host box (not done)
-Marked `<!--HOSTBOX-->` after the JFET's limits. Planned: sweep the regulator's `r1` over the E12 values from 220 Ω
-to 4.7 kΩ in a program and print the resistor that gives 0.5 mA within 5 %, with the square-law prediction beside
-each row. Waits for the kit's Python and Rust hosts.
+## Host box
+`regulator`, after the JFET's limits: `/var/tmp/book-part3-runs/jfet/host/regulator.py` and `regulator.rs`, run with
+the kit in `/var/tmp/book-part3-runs/jfet`; both print the nineteen lines of `host/regulator.py.out` (seventeen E12
+values with the run and the square law, then `closest to 0.5 mA: 1500 ohm, 0.4919 mA, -1.6 %`). The command-line way
+is `piperine run regulator.msl --analysis op --print j1.id --param r1.r=1500` (4.918779e-4).
 
 ## Findings about the program
 1. `--param r1.r=2k` is refused ("it is not a number") while the same `2k` is a literal in MSL. A reader who has

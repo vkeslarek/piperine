@@ -51,11 +51,12 @@ bridge chapter 19 promised. Runs made with `/var/tmp/round4-check/piperine-r5`, 
 - `piperine run mos1.msl --analysis op --print m1.id --print m1.gm --print m1.vdsat`: `5.500000e-4`, `1.100000e-3`,
   `1.000000e0`.
 
-## Host box (not done)
-Marked `<!--HOSTBOX-->` after the clamped load. The program: run `switching.msl` to 600 ns without `print_step`, and
-integrate `d · m1.id` by the trapezoid rule over each edge. From the CSV of that run (761 rows), integrated with awk
-as a cross-check: 4.03 µJ from 50 ns to 150 ns (turn-on) and 3.96 µJ from 450 ns to the end (turn-off); 8 µJ a period
-is 0.8 W at 100 kHz, beside 4.3 W × duty of conduction. The page should print the two energies and that product.
+## Host box
+`edges`, after the clamped load: `/var/tmp/book-part3-runs/mos/host/edges.py` and `edges.rs`, run with
+`/var/tmp/book-kit/run-python.sh` and `run-rust.sh` in `/var/tmp/book-part3-runs/mos`; both print the five lines of
+`host/edges.py.out` (761 rows; turn-on 4.03 µJ, turn-off 3.94 µJ, on-state 4.25 W, 0.80 W at 100 kHz). The command-line
+way is the same run with `--csv edges.csv`. The pencil's 15 ns is measured from the same table: the current passes
+0.5 A at 60.3 ns and the drain passes 5 V at 75.8 ns.
 
 ## Findings about the program
 1. **A step of a circuit with one `Vdmos` costs about 1.3 ms** (176 000 steps of `buckmos.msl` in 3 min 34 s of CPU),

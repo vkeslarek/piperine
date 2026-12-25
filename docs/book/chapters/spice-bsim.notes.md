@@ -65,4 +65,4 @@ parts of `std::spice`, `Nch` at 52.8 µm by 1 µm (the width the gm/id program c
   print the records alone, so a block of records carries the table and `data-cli-lines`.
 - The ring's `rise` records moved in the sixth digit between two builds (1.315086e-9 with `piperine-r5`,
   1.315065e-9 with the kit); the period is 0.4258 ns in both.
-- A first build of `bsim4_versions.msl` takes several minutes (four BSIM4 modules).
+- A first build of `bsim4_versions.msl` (four BSIM4 modules) is long; the page states no time, by the coordinator's word.
