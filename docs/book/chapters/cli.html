@@ -655,7 +655,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }</pre>
 </div>
 
-<p>The metadata has the seven tables of <code>info</code> as seven lists, <code>params</code>, <code>ports</code>, <code>streams</code>, <code>aliases</code>, <code>operating_point_variables</code>, <code>items</code> and <code>sites</code>, and each entry has the columns as fields. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
+<p>The metadata has the seven tables of <code>info</code> as lists, <code>params</code>, <code>ports</code>, <code>streams</code>, <code>aliases</code>, <code>operating_point_variables</code>, <code>items</code> and <code>sites</code>, and each entry has the columns as fields; <a class="ch" href="#host">chapter 42</a> lists the others it holds. A program uses them to find out what it may set and what it may listen to before it decides on a run. The two programs print the first table's paths, types and conditions:</p>
 
 <pre data-lang="text" data-host-output="metadata">Lowpass.v1.dc: f64, where -
 Lowpass.r1.r: f64, where r > 0.0

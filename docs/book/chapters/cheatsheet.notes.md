@@ -61,3 +61,14 @@ hardware constructs: eleven concepts" of old chapter 5 (lines 1718-1738). Progra
   kin that are rows: `E0458` (a `convolve` kernel that reads the solve), `E0611` (a path of `include_str` that is
   not constant), `E0340` (a generation range that is not constant), `E0442` (`at` over a probe). `E0187` for "no
   first value" and `E0161` are the spec's current codes; chapter rows that still carry older ones were not copied.
+- **Second pass, 2026-12-25: 92 rows.** Read again against every chapter file on `part1a`, `part1b`, `part1c`, `part2`,
+  `part3`, `part5`, `part6b` and this branch. Added from mistakes tables: `E0127`, `E0403` (generics), `E0382`
+  (templates), `E0612` (packages), `E0810` (cli). Added because a chapter names the code in its text or prints it:
+  `E0104`, `E0105`, `E0901` (core-std), `E0172`, `E0176`, `E0614`, `E0705` (packages), `E0251` (types), `E0511`
+  (solver), `P0001`, `P0003`, `P0004` (pom, section `compiler`), `P0013`, `P0014` (simulation). The "Shown in" links of
+  the rows that chapters 40 to 45 and appendix B name were widened (`E0187`, `E0801`, `E0802`, `P0010`, `P0011`,
+  `E0170`, `P0012`, and the rows of chapter 40). A chapter that names a code only in prose makes the first clause of
+  the test above too narrow: assert instead that every code named anywhere in a chapter is a row.
+- Appendix B added `E0183` and `E0315`, and its other codes link to it; `E0380` and `E0381` (an alias of something
+  that is no module, an alias of itself) are named by no chapter now and are not rows. 94 rows.
+
