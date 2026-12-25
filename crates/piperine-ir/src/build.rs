@@ -15,7 +15,7 @@ use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::model::reading::path_index::PathIndexMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
-    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
+    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, TypeConstant, HistorySite, HistorySiteId, HistorySites, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, TypeNames, ValueType,
 };
 
@@ -277,10 +277,7 @@ impl IrBuilder {
             events: Vec::new(),
             reactions: Vec::new(),
             streams: Vec::new(),
-            derivatives: Vec::new(),
-            delays: Vec::new(),
-            convolutions: Vec::new(),
-            last_accepted: Vec::new(),
+            history_sites: HistorySites::default(),
             noise_sources: Vec::new(),
             session_parameters: Vec::new(),
             traces: Vec::new(),
@@ -416,33 +413,9 @@ impl IrBuilder {
         Ok(())
     }
 
-    /// Adds a derivative site to `body`: returns its index, the identity `Expression::Derivative`
-    /// reads it by.
-    pub fn derivative(&mut self, body: BodyId, derivative: Derivative) -> Result<u32, BuildError> {
-        let derivatives = &mut self.body_data(body)?.derivatives;
-        derivatives.push(derivative);
-        Ok(derivatives.len() as u32 - 1)
-    }
-
-    /// Adds a convolution site to `body`: returns its index, the identity `Expression::Convolution` reads it by.
-    pub fn convolution(&mut self, body: BodyId, site: ConvolutionSite) -> Result<u32, BuildError> {
-        let convolutions = &mut self.body_data(body)?.convolutions;
-        convolutions.push(site);
-        Ok(convolutions.len() as u32 - 1)
-    }
-
-    /// Adds a last-accepted site to `body`: returns its index, the identity `Expression::LastAccepted` reads it by.
-    pub fn last_accepted(&mut self, body: BodyId, site: LastAcceptedSite) -> Result<u32, BuildError> {
-        let sites = &mut self.body_data(body)?.last_accepted;
-        sites.push(site);
-        Ok(sites.len() as u32 - 1)
-    }
-
-    /// Adds a delay site to `body`: returns its index, the identity `Expression::Delay` reads it by.
-    pub fn delay(&mut self, body: BodyId, delay: DelaySite) -> Result<u32, BuildError> {
-        let delays = &mut self.body_data(body)?.delays;
-        delays.push(delay);
-        Ok(delays.len() as u32 - 1)
+    /// Adds a history site to `body`: returns its identity, which `Expression::History` reads it by.
+    pub fn history(&mut self, body: BodyId, site: HistorySite) -> Result<HistorySiteId, BuildError> {
+        Ok(self.body_data(body)?.history_sites.add(site))
     }
 
     /// Adds a noise source to `body`: returns its index, the identity `Expression::Noise` reads it by.

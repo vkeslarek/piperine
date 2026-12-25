@@ -5,7 +5,7 @@ use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
 use super::Dependencies;
-use crate::model::ValueEnvironment;
+use crate::model::{HistorySiteId, ValueEnvironment};
 
 /// What a value reads, shared: a clone is a reference, and a join or a write copies the sets only when another value
 /// holds them and the join adds something. The walk clones a value into its memo, its value stack and its locals at
@@ -73,14 +73,8 @@ pub(super) struct SourceSets {
     pub(super) resolve_drives: BTreeSet<u32>,
     /// The events whose `CHANGED` byte this microstep is read (`Expression::Fired`).
     pub(super) fired: BTreeSet<u32>,
-    /// The derivative sites whose rate is read (`Expression::Derivative`).
-    pub(super) derivatives: BTreeSet<u32>,
-    /// The delay sites whose output is read (`Expression::Delay`).
-    pub(super) delays: BTreeSet<u32>,
-    /// The convolution sites whose output is read (`Expression::Convolution`).
-    pub(super) convolutions: BTreeSet<u32>,
-    /// The last-accepted sites whose output is read (`Expression::LastAccepted`).
-    pub(super) last_accepted: BTreeSet<u32>,
+    /// The history sites whose output is read (`Expression::History`).
+    pub(super) histories: BTreeSet<HistorySiteId>,
     /// The noise sources whose value is read (`Expression::Noise`).
     pub(super) noises: BTreeSet<u32>,
     /// The session parameters whose value is read (`Expression::SessionParameter`).
@@ -160,10 +154,7 @@ impl SourceSets {
         others: BTreeSet::new(),
         resolve_drives: BTreeSet::new(),
         fired: BTreeSet::new(),
-        derivatives: BTreeSet::new(),
-        delays: BTreeSet::new(),
-        convolutions: BTreeSet::new(),
-        last_accepted: BTreeSet::new(),
+        histories: BTreeSet::new(),
         noises: BTreeSet::new(),
         session_parameters: BTreeSet::new(),
         param_previous: BTreeSet::new(),
@@ -187,10 +178,7 @@ impl SourceSets {
             && self.others.is_subset(&other.others)
             && self.resolve_drives.is_subset(&other.resolve_drives)
             && self.fired.is_subset(&other.fired)
-            && self.derivatives.is_subset(&other.derivatives)
-            && self.delays.is_subset(&other.delays)
-            && self.convolutions.is_subset(&other.convolutions)
-            && self.last_accepted.is_subset(&other.last_accepted)
+            && self.histories.is_subset(&other.histories)
             && self.noises.is_subset(&other.noises)
             && self.session_parameters.is_subset(&other.session_parameters)
             && self.param_previous.is_subset(&other.param_previous)
@@ -218,10 +206,7 @@ impl SourceSets {
         self.others.extend(&other.others);
         self.resolve_drives.extend(&other.resolve_drives);
         self.fired.extend(&other.fired);
-        self.derivatives.extend(&other.derivatives);
-        self.delays.extend(&other.delays);
-        self.convolutions.extend(&other.convolutions);
-        self.last_accepted.extend(&other.last_accepted);
+        self.histories.extend(&other.histories);
         self.noises.extend(&other.noises);
         self.session_parameters.extend(&other.session_parameters);
         self.param_previous.extend(&other.param_previous);
@@ -242,9 +227,7 @@ impl SourceSets {
             environment: self.environment.iter().copied().collect(),
             limits: self.limits.iter().copied().collect(),
             stimuli: self.stimuli.iter().copied().collect(),
-            delays: self.delays.iter().copied().collect(),
-            convolutions: self.convolutions.iter().copied().collect(),
-            last_accepted: self.last_accepted.iter().copied().collect(),
+            histories: self.histories.iter().copied().collect(),
             noise_sources: self.noises.iter().copied().collect(),
             session_parameters: self.session_parameters.iter().copied().collect(),
         }

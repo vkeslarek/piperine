@@ -15,8 +15,7 @@ use piperine_abi::caller::{CallError, DeviceHandle};
 use piperine_abi::raw::{RawWrite, aspect, discrete_pin_flag, linkage_kind};
 use piperine_device_fixtures::shapes::View;
 use piperine_ir::{
-    Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, Expression, InstanceSpec, IrBuilder, Local, LastAcceptedSite, NodeRef, NodeRole,
-    Operator, IrOrigin, BodyParam, QuantityRole, IrReal, Statement, Terminal, ValueType,
+    Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, Expression, InstanceSpec, IrBuilder, Local, NodeRef, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, IrReal, Statement, Terminal, ValueType, HistoryOperator, HistorySite,
 };
 use piperine_ir_fixtures::circuits::HandCircuits;
 
@@ -134,7 +133,7 @@ impl TermsLaboratory {
         let mut e = ExpressionBuilder::new(&mut b, "remember.msl", 2, 5);
         let probe = e.probe(Terminal::Node(0), Terminal::Ground);
         let half = e.real(0.5);
-        let remembered = b.expression(Expression::LastAccepted(0), ValueType::F64, at.clone());
+        let remembered = b.expression(Expression::History(HistoryOperator::LastAccepted.site(0)), ValueType::F64, at.clone());
         let halved = ExpressionBuilder::new(&mut b, "remember.msl", 2, 5).binary(BinaryOp::Mul, half, remembered);
         let contribution = b.statement(Statement::Contribute {
             branch: 0,
@@ -153,7 +152,7 @@ impl TermsLaboratory {
             analog: Some(vec![contribution]),
             children: vec![],
         });
-        b.last_accepted(body, LastAcceptedSite { name: "last_accepted0".into(), input: probe, origin: at }).expect("a body this builder handed out");
+        b.history(body, HistorySite::new(HistoryOperator::LastAccepted, "last_accepted0", probe, at)).expect("a body this builder handed out");
         let top = Devices::alone(&mut b, body, "R", 1, vec![]);
         CompiledBodies::of(b.finish(top))
     }

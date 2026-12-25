@@ -1,8 +1,10 @@
 //! The memo of a body's dependency walk and the result the walk gives.
 
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use super::Sources;
+use crate::model::{HistoryRole, HistorySiteId};
 
 /// The memo of a body's dependency walk. It is derived data: it never takes part in equality,
 /// cloning or serialization, so an IR compares, clones and round-trips the same whether or not
@@ -34,14 +36,8 @@ pub(crate) struct BodyDependencies {
     pub(super) charge_partials: Vec<Sources>,
     /// Per `limit` site: what flows into its input, the same way.
     pub(super) limit_partials: Vec<Sources>,
-    /// Per derivative site: what flows into its state, the same way.
-    pub(super) derivative_partials: Vec<Sources>,
-    /// Per delay site: what flows into its input, the same way.
-    pub(super) delay_partials: Vec<Sources>,
-    /// Per convolution site: what flows into its input, the same way.
-    pub(super) convolution_partials: Vec<Sources>,
-    /// Per last-accepted site: what flows into its input, the same way.
-    pub(super) last_accepted_partials: Vec<Sources>,
+    /// Per history site: what flows into its input, the same way.
+    pub(super) history_partials: BTreeMap<HistorySiteId, Sources>,
     pub(super) affine: Vec<bool>,
     pub(super) limits: Vec<Sources>,
     pub(super) stimuli: Vec<Sources>,
@@ -55,15 +51,8 @@ pub(crate) struct BodyDependencies {
     pub(super) caps: Vec<Sources>,
     pub(super) ttols: Vec<Sources>,
     pub(super) etols: Vec<Sources>,
-    pub(super) derivative_states: Vec<Sources>,
-    pub(super) derivative_abstols: Vec<Sources>,
-    pub(super) delay_inputs: Vec<Sources>,
-    pub(super) delay_times: Vec<Sources>,
-    pub(super) delay_maxima: Vec<Sources>,
-    /// Per convolution site: its input, second integral, steady gain, response and two tolerances.
-    pub(super) convolutions: Vec<[Sources; 6]>,
-    /// Per last-accepted site: what its input reads.
-    pub(super) last_accepted_inputs: Vec<Sources>,
+    /// Per history site and role of its operator: what the argument reads; nothing for a role the site gives no argument.
+    pub(super) histories: BTreeMap<(HistorySiteId, HistoryRole), Sources>,
     pub(super) noise_densities: Vec<Sources>,
     pub(super) traces: Vec<Sources>,
     /// What the statements that hold a `panic` read.

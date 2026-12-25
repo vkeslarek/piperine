@@ -27,8 +27,8 @@ pub(crate) mod terms_function;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, ExpressionRead, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
-use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget, PlanTerm, PreparedValues};
+use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, ExpressionRead, HistoryRole, HistorySite, HistorySiteId, Ir, Operator, QuantityRole, Statement, StatementId, Terminal, ValueType};
+use piperine_plan::{BodyPlan, FunctionPlan, HistoryNames, PlanMode, PlanSource, PlanTarget, PlanTerm, PreparedValues};
 
 use crate::TranspileError;
 use crate::print::expression::carrier_array::CarrierReadVariables;
@@ -39,7 +39,7 @@ use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
 use open_blocks::OpenBlocks;
 use read_tangent::TangentCall;
 use terms_function::TermsFunction;
-use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, OutputPrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, BodyNames, PrintFacts};
+use crate::print::{ContributionSums, HistoryPrinter, OutputPrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, BodyNames, PrintFacts};
 
 /// Prints the analog functions of one body from its plan.
 #[derive(Debug)]
@@ -138,10 +138,7 @@ impl<'a> AnalogPrinter<'a> {
             stimuli: body.stimuli().iter().map(|s| Text::generated(&format!("{}_stim", s.name))).collect(),
             carriers: body.carriers().iter().map(|c| Text::identifier(&c.name)).collect(),
             flows: (0..body.branches().len() as u32).map(|b| Self::flow_name(b)).collect(),
-            derivatives: (0..body.derivatives().len() as u32).map(Self::derivative_pin).collect(),
-            delays: (0..body.delays().len() as u32).map(|k| Text::generated(&format!("delay{k}_value"))).collect(),
-            convolutions: (0..body.convolutions().len() as u32).map(|k| Text::generated(&format!("convolution{k}_value"))).collect(),
-            last_accepted: (0..body.last_accepted().len() as u32).map(|k| Text::generated(&format!("last_accepted{k}_value"))).collect(),
+            histories: body.history_sites().iter().map(|(site, _)| (site, HistoryPrinter::output_name(site))).collect(),
             noises: (0..body.noise_sources().len() as u32).map(crate::print::NoisePrinter::input_name).collect(),
             session_parameters: (0..body.session_parameters().len() as u32).map(|k| Text::generated(&format!("simparam{k}"))).collect(),
             param_previous: (0..body.params().len() as u32).map(|p| Self::param_part(body, p, "previous")).collect(),
@@ -181,10 +178,7 @@ impl<'a> AnalogPrinter<'a> {
                 self.body.nodes().get(i as usize).map_or_else(|| Text::generated(&format!("node{i}")), |n| Text::identifier(&n.name))
             }
             PlanSource::BranchFlow(b) => Self::flow_name(b),
-            PlanSource::Derivative(k) => Self::derivative_pin(k),
-            PlanSource::Delay(k) => Text::generated(&format!("delay{k}_value")),
-            PlanSource::Convolution(k) => Text::generated(&format!("convolution{k}_value")),
-            PlanSource::LastAccepted(k) => Text::generated(&format!("last_accepted{k}_value")),
+            PlanSource::History(site) => HistoryPrinter::output_name(site),
             PlanSource::KernelLag(_) => Text::generated("kernel_lag"),
             PlanSource::LimitValue(k) => site(self.body.limits(), k, "limit"),
             PlanSource::StimulusValue(k) => site(self.body.stimuli(), k, "stim"),
@@ -238,11 +232,6 @@ impl<'a> AnalogPrinter<'a> {
         Text::generated(&format!("{name}_{part}"))
     }
 
-    /// The variable of derivative site `k`'s rate pin: `d0_rate_`.
-    pub(crate) fn derivative_pin(k: u32) -> String {
-        Text::generated(&format!("d{k}_rate"))
-    }
-
     /// The variable of a part of param `p`'s pin: `tol_previous_`, `tol_changed_`.
     pub(crate) fn param_part(body: Body<'_>, p: u32, part: &str) -> String {
         let name = body.params().get(p as usize).map_or_else(|| format!("param{p}"), |x| x.name.clone());
@@ -265,14 +254,8 @@ impl<'a> AnalogPrinter<'a> {
             PlanTerm::Flow(b) | PlanTerm::Current(b) => format!("b{b}.flow"),
             PlanTerm::Eq(b) => format!("b{b}.eq"),
             PlanTerm::Charge(b) => format!("b{b}.charge"),
-            PlanTerm::DerivativeRate(k) => format!("d{k}.rate"),
-            PlanTerm::DerivativeState(k) => format!("d{k}.state"),
-            PlanTerm::DelayOutput(k) => format!("delay{k}.value"),
-            PlanTerm::DelayHistory(k) => format!("delay{k}.history"),
-            PlanTerm::ConvolutionOutput(k) => format!("convolution{k}.value"),
-            PlanTerm::ConvolutionHistory(k) => format!("convolution{k}.history"),
-            PlanTerm::LastAcceptedOutput(k) => format!("last_accepted{k}.value"),
-            PlanTerm::LastAcceptedHistory(k) => format!("last_accepted{k}.history"),
+            PlanTerm::HistoryOutput(site) => HistoryNames::name(site, HistoryNames::of(site.operator).output),
+            PlanTerm::History(site) => HistoryNames::name(site, HistoryNames::of(site.operator).history),
             PlanTerm::Signal(k) => BodyPlan::signal_term(&self.body.observables().get(k as usize).map_or_else(|| k.to_string(), |observable| observable.host_name())),
         }
     }
@@ -305,18 +288,11 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::Cap(site) => format!("cap:{site}"),
             PlanTarget::Ttol(k) => format!("ttol:{k}"),
             PlanTarget::Etol(k) => format!("etol:{k}"),
-            PlanTarget::DerivativeAbstol(k) => format!("d{k}.abstol"),
+            PlanTarget::HistoryArgument(site, role) => HistoryNames::argument(site, role),
             PlanTarget::NoiseDensity(k) => format!("noise:{k}.PSD"),
             PlanTarget::Trace(k) => format!("trace:{k}"),
             PlanTarget::OperatingPointVariable(k) => self.body.observables().get(k as usize).map_or_else(|| format!("observable {k}"), |x| x.host_name()),
             PlanTarget::Prepared => "prepared:values".to_string(),
-            PlanTarget::DelayTime(k) => format!("delay{k}.history.TIME"),
-            PlanTarget::DelayMaximum(k) => format!("delay{k}.max"),
-            PlanTarget::KernelValue(k) => format!("convolution{k}.history.KERNEL_VALUE"),
-            PlanTarget::SteadyGain(k) => format!("convolution{k}.history.STEADY_GAIN"),
-            PlanTarget::Response(k) => format!("convolution{k}.history.RESPONSE"),
-            PlanTarget::ConvolutionRelativeTolerance(k) => format!("convolution{k}.reltol"),
-            PlanTarget::ConvolutionAbsoluteTolerance(k) => format!("convolution{k}.abstol"),
         }
     }
 
@@ -457,17 +433,8 @@ impl<'a> AnalogPrinter<'a> {
                 ExpressionRead::Called(function) | ExpressionRead::Named(function) => sources.extend(self.values.facts.environment_reads(function).iter().copied().filter_map(Self::environment_source)),
                 // what a site reads depends on the mode: it is told with the operands the mode walks, below
                 ExpressionRead::Limit(_) | ExpressionRead::Stimulus(_) => {}
-                ExpressionRead::Derivative(k) => {
-                    sources.insert(PlanSource::Derivative(k));
-                }
-                ExpressionRead::Delay(k) => {
-                    sources.insert(PlanSource::Delay(k));
-                }
-                ExpressionRead::Convolution(k) => {
-                    sources.insert(PlanSource::Convolution(k));
-                }
-                ExpressionRead::LastAccepted(k) => {
-                    sources.insert(PlanSource::LastAccepted(k));
+                ExpressionRead::History(site) => {
+                    sources.insert(PlanSource::History(site));
                 }
                 ExpressionRead::Noise(k) => {
                     sources.insert(PlanSource::NoiseValue(k));
@@ -692,32 +659,10 @@ impl<'a> AnalogPrinter<'a> {
         Text::generated(&format!("b{branch}_charge"))
     }
 
-    /// The inputs of every delay, convolution and last-accepted site a solve reads, bound outside every condition (§14 rule 9), and the
-    /// reads they use.
-    fn site_inputs(&self) -> Result<InputBindings, TranspileError> {
-        let mut inputs = DelayPrinter::new(self).states()?;
-        inputs.extend(ConvolutionPrinter::new(self).states()?);
-        inputs.extend(LastAcceptedPrinter::new(self).states()?);
-        Ok(inputs)
-    }
-
-    /// The expressions `terms` evaluates for the sites a solve reads: each derivative state, delay input, time and bound, convolution
-    /// input and last-accepted input.
-    fn term_inputs(&self) -> Vec<ExpressionId> {
-        let body = self.body;
-        let solved = |source: fn(u32) -> PlanSource, k: usize| self.is_solved(source(k as u32));
-        let mut inputs: Vec<ExpressionId> = body.derivatives().iter().enumerate().filter(|(k, _)| solved(PlanSource::Derivative, *k)).map(|(_, site)| site.state).collect();
-        let delays = body.delays().iter().enumerate().filter(|(k, _)| solved(PlanSource::Delay, *k));
-        inputs.extend(delays.flat_map(|(_, site)| [site.input, site.time].into_iter().chain(site.maximum)));
-        inputs.extend(body.convolutions().iter().enumerate().filter(|(k, _)| solved(PlanSource::Convolution, *k)).map(|(_, site)| site.input));
-        inputs.extend(body.last_accepted().iter().enumerate().filter(|(k, _)| solved(PlanSource::LastAccepted, *k)).map(|(_, site)| site.input));
-        inputs
-    }
-
-    /// Whether the history site whose output `source` reads is one a solve reads, whose input `terms` writes; the others have a
-    /// function of their own (`PlanMode::Output`).
-    pub(crate) fn is_solved(&self, source: PlanSource) -> bool {
-        !self.plan.functions().iter().any(|function| matches!(function.mode, PlanMode::Output(term) if term.output_source() == Some(source)))
+    /// The history sites a solve reads, whose inputs `terms` writes; the others have a function of their own (`PlanMode::Output`).
+    pub(crate) fn solved_sites(&self) -> impl Iterator<Item = (HistorySiteId, &'a HistorySite)> + '_ {
+        let is_output = |id: HistorySiteId| self.plan.functions().iter().any(|function| function.mode == PlanMode::Output(id));
+        self.body.history_sites().iter().filter(move |(id, _)| !is_output(*id))
     }
 
     /// The function `name` that writes the history term of a site only the host reads, for function `k` of the plan, which runs
@@ -738,18 +683,17 @@ impl<'a> AnalogPrinter<'a> {
         holders.extend(self.body.analog().unwrap_or(&[]).iter().copied().filter(|id| self.ir.statement_can_fault(*id)));
         // the inputs of the sites that read locals of the block root it too: each is read where the block ends
         let block_length = self.body.analog().map_or(0, <[StatementId]>::len);
-        let slice = self.slice_before(PlanMode::Terms, &self.term_inputs(), block_length, |id| holders.contains(&id));
-        let states = DerivativePrinter::new(self).states()?;
-        let delays = self.site_inputs()?;
+        let roots: Vec<ExpressionId> = self.solved_sites().flat_map(|(id, site)| HistoryPrinter::term_inputs(id, site)).map(|(_, argument)| argument).collect();
+        let slice = self.slice_before(PlanMode::Terms, &roots, block_length, |id| holders.contains(&id));
+        let inputs = HistoryPrinter::new(self).inputs()?;
         let mut used: BTreeSet<PlanSource> = BTreeSet::new();
-        used.extend(states.sources.iter().copied());
-        used.extend(delays.sources.iter().copied());
+        used.extend(inputs.sources.iter().copied());
         used.extend(self.written_reads(f));
         // The reads the slice uses, in the plan's order, each with its index in the plan.
         used.extend(slice.sources.iter().copied());
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| used.contains(s)).collect();
         let mut t = Text::new();
-        self.terms_block(&mut t, f, &slice, &states, &delays, &reads)?;
+        self.terms_block(&mut t, f, &slice, &inputs, &reads)?;
         t.line("");
         TermsFunction::new(self, f, &reads).print(&mut t, k)?;
         let mut text = t.finish();
@@ -788,8 +732,8 @@ impl<'a> AnalogPrinter<'a> {
         f.writes.iter().map(|write| of(write).ok_or_else(|| self.unsupported(&format!("the write {write:?} of the function of the readouts")))).collect()
     }
 
-    /// The reads the writes of `f` ask for besides the slice's: the flow a current term passes on, the pins a
-    /// derivative, delay or convolution term passes on, and the nodes (and a switch branch's own flow) an equation reads.
+    /// The reads the writes of `f` ask for besides the slice's: the flow a current term passes on, the pins the
+    /// output terms of the history sites pass on, and the nodes (and a switch branch's own flow) an equation reads.
     fn written_reads(&self, f: &FunctionPlan) -> BTreeSet<PlanSource> {
         let mut reads = BTreeSet::new();
         for w in &f.writes {
@@ -797,17 +741,8 @@ impl<'a> AnalogPrinter<'a> {
                 PlanTarget::Term(PlanTerm::Current(b)) => {
                     reads.insert(PlanSource::BranchFlow(*b));
                 }
-                PlanTarget::Term(PlanTerm::DerivativeRate(k)) => {
-                    reads.insert(PlanSource::Derivative(*k));
-                }
-                PlanTarget::Term(PlanTerm::DelayOutput(k)) => {
-                    reads.insert(PlanSource::Delay(*k));
-                }
-                PlanTarget::Term(PlanTerm::ConvolutionOutput(k)) => {
-                    reads.insert(PlanSource::Convolution(*k));
-                }
-                PlanTarget::Term(PlanTerm::LastAcceptedOutput(k)) => {
-                    reads.insert(PlanSource::LastAccepted(*k));
+                PlanTarget::Term(PlanTerm::HistoryOutput(site)) => {
+                    reads.insert(PlanSource::History(*site));
                 }
                 PlanTarget::Term(PlanTerm::Eq(b)) => {
                     if let Some(branch) = self.body.branches().get(*b as usize) {
@@ -834,8 +769,8 @@ impl<'a> AnalogPrinter<'a> {
         self.sums.as_ref().is_some_and(ContributionSums::faults)
     }
 
-    /// Writes the generic terms block, including state, delay and contribution calculations.
-    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &InputBindings, delays: &InputBindings, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
+    /// Writes the generic terms block: the inputs of the history sites, then the contributions.
+    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, inputs: &InputBindings, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
         let mut params: Vec<String> = Vec::with_capacity(reads.len());
         for (_, s) in reads {
             params.push(format!("{}: {}", self.read_name(*s), self.block_type(*s)?));
@@ -851,12 +786,9 @@ impl<'a> AnalogPrinter<'a> {
         }
         t.comment(&format!("{}.analog", Text::body_label(self.body.name())), self.body.origin());
         let returns = if self.block_faults() { format!("Result<[R; {}], Fault>", f.writes.len()) } else { format!("[R; {}]", f.writes.len()) };
-        // the states of the derivative sites come first, outside every condition (§14 rule 9)
-        let mut lines = states.lines.clone();
-        // the input, time and bound of every delay site, outside every condition too (§14 rule 9)
-        lines.extend(delays.lines.iter().cloned());
-        // an input that reads a local of the block comes after the block, which computes the local once
-        let after_block: Vec<String> = states.after_block.iter().chain(&delays.after_block).cloned().collect();
+        // the inputs of the history sites come first, outside every condition (§14 rule 9); one that reads a local of the block comes
+        // after the block, which computes the local once
+        let mut lines = inputs.lines.clone();
         // the structured form declares its sums and flags before the statements and checks `E0418` after them
         let (units, defined, declared, mut tail) = match &self.sums {
             Some(sums) => {
@@ -869,7 +801,7 @@ impl<'a> AnalogPrinter<'a> {
                 (units, defined, Vec::new(), Vec::new())
             }
         };
-        tail = after_block.into_iter().chain(tail).collect();
+        tail = inputs.after_block.iter().cloned().chain(tail).collect();
         let outputs = self.outputs(f, &defined, &mut tail)?;
         tail.push(if self.block_faults() { format!("Ok([{}])", outputs.join(", ")) } else { format!("[{}]", outputs.join(", ")) });
         // a block over the bound is printed in runs, each a function of its own (`chunks.rs`)
@@ -1049,14 +981,8 @@ impl<'a> AnalogPrinter<'a> {
                     if negated { format!("-{}", Self::charge_sum(b)) } else { Self::charge_sum(b) }
                 }
                 PlanTerm::Current(b) => self.read_name(PlanSource::BranchFlow(b)),
-                PlanTerm::DerivativeRate(k) => Self::derivative_pin(k),
-                PlanTerm::DerivativeState(k) => format!("-{}", DerivativePrinter::state_name(k)),
-                PlanTerm::DelayOutput(k) => self.read_name(PlanSource::Delay(k)),
-                PlanTerm::DelayHistory(k) => format!("-{}", DelayPrinter::input_name(k)),
-                PlanTerm::ConvolutionOutput(k) => self.read_name(PlanSource::Convolution(k)),
-                PlanTerm::ConvolutionHistory(k) => format!("-{}", ConvolutionPrinter::input_name(k)),
-                PlanTerm::LastAcceptedOutput(k) => self.read_name(PlanSource::LastAccepted(k)),
-                PlanTerm::LastAcceptedHistory(k) => format!("-{}", LastAcceptedPrinter::input_name(k)),
+                PlanTerm::HistoryOutput(site) => self.read_name(PlanSource::History(site)),
+                PlanTerm::History(site) => format!("-{}", HistoryPrinter::input_name(site)),
                 PlanTerm::Signal(k) => return Err(self.unsupported(&format!("the readout of observable {k} as a write of the terms"))),
                 PlanTerm::Eq(b) => {
                     let Some(branch) = self.body.branches().get(b as usize) else {
@@ -1084,7 +1010,7 @@ impl<'a> AnalogPrinter<'a> {
     fn other_output(&self, w: PlanTarget) -> Result<String, TranspileError> {
         match w {
             // the `TIME` of a delay's history term: the delay held to its bound (§14.6.4)
-            PlanTarget::DelayTime(k) => Ok(DelayPrinter::time_value(k)),
+            PlanTarget::HistoryArgument(site, HistoryRole::Time) => Ok(HistoryPrinter::time_value(site)),
             // a trace writes bytes, not a number: its record is in the buffer `terms` copies
             PlanTarget::Trace(_) => Ok("R::default()".to_string()),
             _ => Err(self.unsupported(&format!("the write {w:?} of the terms function"))),

@@ -16,7 +16,7 @@ use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{ParamOrigin, TypeVariantData, UnlistedObservable, 
     CarrierWindow, ElementNames, EmptyArray, NodeArray,
-    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
+    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, TypeConstant, HistorySites, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
     IrNatureData, TypeNames, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
 use crate::contributions::{IrContribution, Contributions};
@@ -430,24 +430,9 @@ impl<'a> Body<'a> {
         &self.data().inflows
     }
 
-    /// The derivative sites, by index (`Expression::Derivative`).
-    pub fn derivatives(&self) -> &'a [Derivative] {
-        &self.data().derivatives
-    }
-
-    /// The delay sites, by index (`Expression::Delay`).
-    pub fn delays(&self) -> &'a [DelaySite] {
-        &self.data().delays
-    }
-
-    /// The last-accepted sites, by index (`Expression::LastAccepted`).
-    pub fn last_accepted(&self) -> &'a [LastAcceptedSite] {
-        &self.data().last_accepted
-    }
-
-    /// The convolution sites, by index (`Expression::Convolution`).
-    pub fn convolutions(&self) -> &'a [ConvolutionSite] {
-        &self.data().convolutions
+    /// The history sites: each `ddt` that is no whole addend, `delay`, `convolve` and `last_accepted` (`Expression::History`).
+    pub fn history_sites(&self) -> &'a HistorySites {
+        &self.data().history_sites
     }
 
     /// The noise sources, by index (`Expression::Noise`).

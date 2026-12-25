@@ -1,9 +1,9 @@
 //! The dependency queries of a [`Body`]: what a target reads, and whether a branch is affine.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::reading::Body;
-use crate::model::EventSource;
+use crate::model::{EventSource, HistoryRole, HistorySiteId};
 
 use super::walk::DependencyWalk;
 use super::{BodyDependencies, BranchIndex, Dependencies, Sources, DependencyTarget};
@@ -83,10 +83,7 @@ impl<'a> Body<'a> {
             .chain(each(self.events().len(), Self::targets_of_event))
             .chain(each(self.reactions().len(), |i| vec![DependencyTarget::Reaction(i)]))
             .chain(bound_steps)
-            .chain(each(self.derivatives().len(), |i| vec![DependencyTarget::Derivative(i), DependencyTarget::DerivativeAbstol(i)]))
-            .chain(each(self.delays().len(), |i| vec![DependencyTarget::DelayInput(i), DependencyTarget::DelayTime(i), DependencyTarget::DelayMaximum(i)]))
-            .chain(each(self.last_accepted().len(), |i| vec![DependencyTarget::LastAcceptedInput(i)]))
-            .chain(each(self.convolutions().len(), Self::targets_of_convolution))
+            .chain(self.history_sites().iter().flat_map(|(id, site)| site.operator.roles().iter().map(move |(role, _)| DependencyTarget::History(id, *role))))
             .chain(each(self.noise_sources().len(), |i| vec![DependencyTarget::NoiseDensity(i)]))
             .chain(each(self.traces().len(), |i| vec![DependencyTarget::Trace(i)]))
             .chain(each(self.observables().len(), |i| vec![DependencyTarget::Observable(i)]))
@@ -97,18 +94,6 @@ impl<'a> Body<'a> {
     /// The queries of the event `event`: its guard, what it crosses and to which tolerances, and its time.
     fn targets_of_event(event: u32) -> Vec<DependencyTarget> {
         vec![DependencyTarget::Guard(event), DependencyTarget::Cross(event), DependencyTarget::At(event), DependencyTarget::Ttol(event), DependencyTarget::Etol(event)]
-    }
-
-    /// The queries of the convolution site `site`: its input, what its closures read and its tolerances.
-    fn targets_of_convolution(site: u32) -> Vec<DependencyTarget> {
-        vec![
-            DependencyTarget::ConvolutionInput(site),
-            DependencyTarget::ConvolutionSecondIntegral(site),
-            DependencyTarget::ConvolutionSteady(site),
-            DependencyTarget::ConvolutionResponse(site),
-            DependencyTarget::ConvolutionRelativeTolerance(site),
-            DependencyTarget::ConvolutionAbsoluteTolerance(site),
-        ]
     }
 
     /// The carriers some query of the body reads as the drives of a `resolve`, by index, sorted: the pins that hold a
@@ -142,10 +127,10 @@ impl<'a> Body<'a> {
         params.into_iter().collect()
     }
 
-    /// The derivative sites whose rate (`Expression::Derivative`) `target` reads, by index
-    /// (`Body::derivatives`), sorted, through locals and function calls.
-    pub fn derivative_reads(&self, target: DependencyTarget) -> Vec<u32> {
-        self.sources_of(target).derivatives.iter().copied().collect()
+    /// The history sites whose output (`Expression::History`) `target` reads, by identity (`Body::history_sites`), sorted, through
+    /// locals and function calls.
+    pub fn history_reads(&self, target: DependencyTarget) -> Vec<HistorySiteId> {
+        self.sources_of(target).histories.iter().copied().collect()
     }
 
     /// The session parameters `target` reads (`Expression::SessionParameter`), by index
@@ -160,24 +145,6 @@ impl<'a> Body<'a> {
         self.sources_of(target).noises.iter().copied().collect()
     }
 
-    /// The convolution sites whose output (`Expression::Convolution`) `target` reads, by index
-    /// (`Body::convolutions`).
-    pub fn convolution_reads(&self, target: DependencyTarget) -> Vec<u32> {
-        self.sources_of(target).convolutions.iter().copied().collect()
-    }
-
-    /// The last-accepted sites whose output (`Expression::LastAccepted`) `target` reads, by index
-    /// (`Body::last_accepted`).
-    pub fn last_accepted_reads(&self, target: DependencyTarget) -> Vec<u32> {
-        self.sources_of(target).last_accepted.iter().copied().collect()
-    }
-
-    /// The delay sites whose output (`Expression::Delay`) `target` reads, by index (`Body::delays`),
-    /// sorted, through locals and function calls.
-    pub fn delay_reads(&self, target: DependencyTarget) -> Vec<u32> {
-        self.sources_of(target).delays.iter().copied().collect()
-    }
-
     /// The events whose `fired` byte `target` reads (`Expression::Fired`), by index (`Body::events`),
     /// sorted, through locals and function calls.
     pub fn fired_reads(&self, target: DependencyTarget) -> Vec<u32> {
@@ -185,7 +152,7 @@ impl<'a> Body<'a> {
     }
 
     /// What flows into `target`, the reads its partials are taken against: for a branch's flow or charge and the
-    /// input of a `limit`, derivative, delay, convolution or last-accepted site, its `dependencies` without the reads of the statements of the `analog` block that only run with it (a statement
+    /// input of a `limit` or a history site, its `dependencies` without the reads of the statements of the `analog` block that only run with it (a statement
     /// kept whole for one local runs every arm, but an arm that feeds another branch moves nothing into this one); for any other
     /// target, its `dependencies`.
     pub fn partial_dependencies(&self, target: DependencyTarget) -> Dependencies {
@@ -197,9 +164,9 @@ impl<'a> Body<'a> {
         self.partial_sources_of(target).flows.iter().copied().collect()
     }
 
-    /// The derivative sites whose rate flows into `target` (`partial_dependencies`), sorted.
-    pub fn partial_derivative_reads(&self, target: DependencyTarget) -> Vec<u32> {
-        self.partial_sources_of(target).derivatives.iter().copied().collect()
+    /// The history sites whose output flows into `target` (`partial_dependencies`), sorted.
+    pub fn partial_history_reads(&self, target: DependencyTarget) -> Vec<HistorySiteId> {
+        self.partial_sources_of(target).histories.iter().copied().collect()
     }
 
     /// The sources that flow into `target` (`partial_dependencies`), by the memo of the body walk.
@@ -209,10 +176,7 @@ impl<'a> Body<'a> {
             DependencyTarget::Flow(i) => (&dependencies.flow_partials, i, "branch"),
             DependencyTarget::Charge(i) => (&dependencies.charge_partials, i, "branch"),
             DependencyTarget::Limit(i) => (&dependencies.limit_partials, i, "limit site"),
-            DependencyTarget::Derivative(i) => (&dependencies.derivative_partials, i, "derivative site"),
-            DependencyTarget::DelayInput(i) => (&dependencies.delay_partials, i, "delay site"),
-            DependencyTarget::ConvolutionInput(i) => (&dependencies.convolution_partials, i, "convolution site"),
-            DependencyTarget::LastAcceptedInput(i) => (&dependencies.last_accepted_partials, i, "last-accepted site"),
+            DependencyTarget::History(site, HistoryRole::Input) => return self.history_source(&dependencies.history_partials, &site, site),
             _ => return self.sources_of(target),
         };
         match list.get(i as usize) {
@@ -224,17 +188,8 @@ impl<'a> Body<'a> {
     /// The sources of `target`, by the memo of the body walk.
     fn sources_of(&self, target: DependencyTarget) -> &'a Sources {
         let dependencies = self.body_dependencies();
-        let convolution = |i: u32, part: usize| match dependencies.convolutions.get(i as usize) {
-            Some(parts) => &parts[part],
-            None => panic!("body {}: convolution site {i} out of range ({} in the body)", self.name(), dependencies.convolutions.len()),
-        };
         let (list, i, what) = match target {
-            DependencyTarget::ConvolutionInput(i) => return convolution(i, 0),
-            DependencyTarget::ConvolutionSecondIntegral(i) => return convolution(i, 1),
-            DependencyTarget::ConvolutionSteady(i) => return convolution(i, 2),
-            DependencyTarget::ConvolutionResponse(i) => return convolution(i, 3),
-            DependencyTarget::ConvolutionRelativeTolerance(i) => return convolution(i, 4),
-            DependencyTarget::ConvolutionAbsoluteTolerance(i) => return convolution(i, 5),
+            DependencyTarget::History(site, role) => return self.history_source(&dependencies.histories, &(site, role), site),
             DependencyTarget::Fault => return &dependencies.faults,
             DependencyTarget::Flow(i) => (&dependencies.flow, i, "branch"),
             DependencyTarget::Charge(i) => (&dependencies.charge, i, "branch"),
@@ -250,12 +205,6 @@ impl<'a> Body<'a> {
             DependencyTarget::BoundStep(i) => (&dependencies.caps, i, "bound_step site"),
             DependencyTarget::Ttol(i) => (&dependencies.ttols, i, "event"),
             DependencyTarget::Etol(i) => (&dependencies.etols, i, "event"),
-            DependencyTarget::Derivative(i) => (&dependencies.derivative_states, i, "derivative site"),
-            DependencyTarget::DerivativeAbstol(i) => (&dependencies.derivative_abstols, i, "derivative site"),
-            DependencyTarget::DelayInput(i) => (&dependencies.delay_inputs, i, "delay site"),
-            DependencyTarget::DelayTime(i) => (&dependencies.delay_times, i, "delay site"),
-            DependencyTarget::DelayMaximum(i) => (&dependencies.delay_maxima, i, "delay site"),
-            DependencyTarget::LastAcceptedInput(i) => (&dependencies.last_accepted_inputs, i, "last-accepted site"),
             DependencyTarget::NoiseDensity(i) => (&dependencies.noise_densities, i, "noise source"),
             DependencyTarget::Trace(i) => (&dependencies.traces, i, "trace site"),
             DependencyTarget::Observable(i) => (&dependencies.observables, i, "observable"),
@@ -263,6 +212,14 @@ impl<'a> Body<'a> {
         match list.get(i as usize) {
             Some(sources) => sources,
             None => panic!("body {}: {what} {i} out of range ({} in the body)", self.name(), list.len()),
+        }
+    }
+
+    /// The sources `sources` holds for `key`, of the history site `site`.
+    fn history_source<K: Ord>(&self, sources: &'a BTreeMap<K, Sources>, key: &K, site: HistorySiteId) -> &'a Sources {
+        match sources.get(key) {
+            Some(sources) => sources,
+            None => panic!("body {}: {site} out of range ({} in the body), or without the role", self.name(), self.history_sites().of(site.operator).len()),
         }
     }
 

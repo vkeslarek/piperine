@@ -11,7 +11,7 @@ use crate::real::IrReal;
 use crate::differentiate::Variable;
 pub(crate) use method_facts::{MethodOperands, MethodResult};
 pub use own_read::ExpressionRead;
-use crate::model::{CommitTarget, DispatchArm, EmitField, IrOrigin, Terminal, ValueType};
+use crate::model::{CommitTarget, DispatchArm, EmitField, HistorySiteId, IrOrigin, Terminal, ValueType};
 
 /// An expression together with its value type and source origin.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -149,18 +149,9 @@ pub enum Expression {
     /// `p.prev()` of a param `p` of the body (§5.3.1): the value `p` held before its most recent
     /// change, of the param's own type.
     ParamPrevious(u32),
-    /// The rate of the derivative site `k` of the body (`Body::derivatives`): an `f64`, read in
-    /// the `analog` block, a body `let`, an event argument or a reaction.
-    Derivative(u32),
-    /// The output of the delay site `k` of the body (`Body::delays`): an `f64`, read in the
-    /// `analog` block, a body `let`, an event argument or a reaction.
-    Delay(u32),
-    /// The output of the convolution site `k` of the body (`Body::convolutions`): an `f64`, read where
-    /// a delay's output is.
-    Convolution(u32),
-    /// The output of the last-accepted site `k` of the body (`Body::last_accepted`): an `f64`, read where a delay's
-    /// output is.
-    LastAccepted(u32),
+    /// The output of a history site of the body (`Body::history_sites`): an `f64`, read in the `analog` block, a body `let`, an
+    /// event argument or a reaction.
+    History(HistorySiteId),
     /// The value of the noise source `k` of the body (`Body::noise_sources`): an `f64` that is 0
     /// in every solve and the source's unit-variance input in a noise sweep. Read in the `analog`
     /// block, a body `let` or an event argument; a reaction reads 0.
@@ -448,7 +439,7 @@ impl Expression {
     pub fn operands(&self) -> Vec<ExpressionId> {
         match self {
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => Vec::new(),
-            Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Fired(_) | Expression::Continue | Expression::FunctionRef(_) => Vec::new(),
+            Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::History(_) | Expression::Noise(_) | Expression::Fired(_) | Expression::Continue | Expression::FunctionRef(_) => Vec::new(),
             Expression::Unary { expression, .. } | Expression::Cast { expression, .. } | Expression::LevelCast { expression, .. } => vec![*expression],
             Expression::Binary { left: a, right: b, .. } => vec![*a, *b],
             Expression::If { condition: cond, then, otherwise } => vec![*cond, *then, *otherwise],
@@ -482,7 +473,7 @@ impl Expression {
         match self {
             Expression::Block { statements: body, .. } | Expression::Loop { body } | Expression::While { body, .. } | Expression::ForRange { body, .. } => body,
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => &[],
-            Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Fired(_) | Expression::SessionParameter { .. } | Expression::Others(_) | Expression::Resolve { .. } => &[],
+            Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::History(_) | Expression::Noise(_) | Expression::Fired(_) | Expression::SessionParameter { .. } | Expression::Others(_) | Expression::Resolve { .. } => &[],
             Expression::Unary { .. } | Expression::Binary { .. } | Expression::Cast { .. } | Expression::LevelCast { .. } | Expression::Method { .. } | Expression::If { .. } | Expression::Call { .. } | Expression::Closure { .. } | Expression::Limit { .. } | Expression::Stimulus { .. } => &[],
             Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Dispatch { .. } | Expression::Panic { .. } | Expression::Ddx { .. } => &[],
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => &[],
@@ -545,7 +536,7 @@ impl Expression {
             Expression::ElementPrevious { carrier, .. } => Expression::ElementPrevious { carrier: *carrier, index: at(0) },
             Expression::ElementChanged { carrier, .. } => Expression::ElementChanged { carrier: *carrier, index: at(0) },
             // the forms with no operand: each is kept as it is
-            leaf @ (Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::SessionParameter { .. } | Expression::Fired(_) | Expression::Continue | Expression::FunctionRef(_) | Expression::Loop { .. } | Expression::Others(_) | Expression::Resolve { .. }) => leaf.clone(),
+            leaf @ (Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::History(_) | Expression::Noise(_) | Expression::SessionParameter { .. } | Expression::Fired(_) | Expression::Continue | Expression::FunctionRef(_) | Expression::Loop { .. } | Expression::Others(_) | Expression::Resolve { .. }) => leaf.clone(),
         })
     }
 }

@@ -146,12 +146,12 @@ impl<'ir> Constancy<'ir> {
     }
 
     /// The expressions a function of the body evaluates outside the statements of its block. A site with locals of its own is left
-    /// as it is: its expressions name another table.
+    /// as it is: its expressions name another table. A tolerance of a history site is computed on the parameter cone alone, by a
+    /// function that reads no prepared value.
     fn inputs_of(body: Body<'_>) -> Vec<ExpressionId> {
-        let mut inputs: Vec<ExpressionId> = body.derivatives().iter().map(|site| site.state).collect();
-        inputs.extend(body.delays().iter().filter(|site| site.locals.is_empty()).flat_map(|site| [site.input, site.time].into_iter().chain(site.maximum)));
-        inputs.extend(body.convolutions().iter().filter(|site| site.locals.is_empty()).flat_map(|site| [site.input, site.second_integral, site.steady, site.response]));
-        inputs.extend(body.last_accepted().iter().map(|site| site.input));
+        let histories = body.history_sites().iter().filter(|(_, site)| site.locals.is_empty()).flat_map(|(_, site)| site.arguments());
+        let read = histories.filter(|(role, _)| !role.is_tolerance());
+        let mut inputs: Vec<ExpressionId> = read.map(|(_, argument)| argument).collect();
         inputs.extend(body.noise_sources().iter().map(|source| source.density));
         inputs.extend([body.limits(), body.stimuli()].into_iter().flatten().filter_map(|site| site.enabled));
         inputs.extend(BodyPlan::carried_observables(body).into_iter().map(|k| body.observables()[k as usize].expression));

@@ -4,7 +4,7 @@
 //! compared with the compiled code's own integers (`piperine_transpile::runtime`).
 
 
-use piperine_ir::{BinaryOp, Expression, ExpressionId, Ir, ValueMethod, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId, Ir, ValueMethod, ValueType, HistoryOperator};
 use piperine_transpile::runtime::integer::{Integer, UnsignedInteger};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::elaboration_forms::{ElaborationForms, IrReading};
@@ -1188,7 +1188,7 @@ fn the_shadow_of_an_arm_makes_no_site_of_its_own() {
                  i(a, gnd) +> 1.0e-12 * ddt(h0) + noise(y * y * 1.0e-20, \"second\"); }";
     let ir = SourceElaboration::ir(&SiteGrowth::top("", block), "Top");
     let body = ir.bodies().find(|body| body.name() == "Top").expect("the body of `Top`");
-    assert_eq!((body.limits().len(), body.noise_sources().len(), body.derivatives().len(), body.traces().len()), (1, 2, 1, 1));
+    assert_eq!((body.limits().len(), body.noise_sources().len(), body.history_sites().of(HistoryOperator::Derivative).len(), body.traces().len()), (1, 2, 1, 1));
     let written = SiteGrowth::statements(&ir).into_iter().filter(|at| matches!(ir.statement(*at), piperine_ir::Statement::Trace { .. })).count();
     assert_eq!(written, 1, "one statement writes the record");
 }

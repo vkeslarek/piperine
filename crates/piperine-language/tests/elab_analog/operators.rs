@@ -5,6 +5,7 @@
 
 
 
+use piperine_ir::{HistoryOperator, HistoryRole};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 /// The sources of the tests.
 struct Sources;
@@ -174,12 +175,12 @@ fn a_delay_without_max_whose_delay_varies_is_e0452() {
     for td in ["1n", "k * 1n", "temperature().unwrap_or(1.0) * 1p"] {
         let ir = SourceElaboration::ir(&Sources::design(&format!("v(o, gnd) +> delay(a, {td}, b: gnd);")), "Top");
         let m = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-        assert_eq!(m.delays().len(), 1, "{td}");
-        assert!(m.delays()[0].maximum.is_none(), "{td}");
+        assert_eq!(m.history_sites().of(HistoryOperator::Delay).len(), 1, "{td}");
+        assert!(m.history_sites().of(HistoryOperator::Delay)[0].argument(HistoryRole::Maximum).is_none(), "{td}");
     }
     let ir = SourceElaboration::ir(&Sources::design("v(o, gnd) +> delay_within(a, v(a, gnd) * 1n, 1m, b: gnd);"), "Top");
     let m = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-    assert!(m.delays()[0].maximum.is_some());
+    assert!(m.history_sites().of(HistoryOperator::Delay)[0].argument(HistoryRole::Maximum).is_some());
     // a `max` that reads a probe is later than `analysis`
     let err = SourceElaboration::run(&Sources::design("v(o, gnd) +> delay_within(a, 1n, v(a, gnd), b: gnd);"), "Top").expect_err("a max on a probe");
     assert_eq!(SourceElaboration::codes(&err), ["E0188"]);
@@ -202,7 +203,7 @@ fn one_delay_call_is_one_site_however_often_it_is_read() {
     // `let` and used twice through it.
     let ir = SourceElaboration::ir(&Sources::design("let d = delay(a, 1n, b: gnd); v(o, gnd) +> d + d;"), "Top");
     let m = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-    assert_eq!(m.delays().len(), 1);
+    assert_eq!(m.history_sites().of(HistoryOperator::Delay).len(), 1);
     let text = ir.to_string();
     assert_eq!(text.matches("delay0.value").count(), 1, "{text}");
     assert!(text.contains("(d + d)"), "{text}");
@@ -320,7 +321,7 @@ fn a_delay_input_reads_a_block_a_closure_or_an_option_match_where_it_stands() {
     ] {
         let ir = SourceElaboration::ir(&Sources::holding(&format!("potential(held) +> {form}; v(o, gnd) +> delay(held, 1n);")), "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("the body of M");
-        assert_eq!(body.delays().len(), 1, "{form}");
+        assert_eq!(body.history_sites().of(HistoryOperator::Delay).len(), 1, "{form}");
     }
 }
 
@@ -332,8 +333,8 @@ fn a_delay_input_that_needs_a_local_binds_it_in_the_block() {
     for form in ["[1.0, 2.0].iter().sum()", "Some(v(a, gnd)).map(|x: f64| x * 2.0).unwrap_or(0.0)"] {
         let ir = SourceElaboration::ir(&Sources::holding(&format!("potential(held) +> {form}; v(o, gnd) +> delay(held, 1n);")), "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("the body of M");
-        assert_eq!(body.delays().len(), 1, "{form}");
-        let site = &body.delays()[0];
+        assert_eq!(body.history_sites().of(HistoryOperator::Delay).len(), 1, "{form}");
+        let site = &body.history_sites().of(HistoryOperator::Delay)[0];
         assert!(site.locals.is_empty() && matches!(ir.expression(site.input), piperine_ir::Expression::Local(_)), "{form}: the site reads what the block computed: {ir}");
     }
 }
@@ -360,7 +361,7 @@ fn a_structure_module_in_an_arm_of_a_conditional_if_is_placed_whatever_the_condi
         let source = format!("module M(a: Electrical, o: Electrical) {{ k: f64 = {k}; let fitted = {condition}; }}\nanalog for M {{ v(o, gnd) +> if fitted {{ delay(a, 1n, b: gnd) }} else {{ delay(a, 2n, b: gnd) + ddt(a, gnd) }}; }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}");
         let ir = SourceElaboration::ir(&source, "Top");
         let m = ir.bodies().find(|b| b.name().starts_with('M')).expect("the body M");
-        let sites: Vec<&str> = m.delays().iter().map(|site| site.name.as_str()).collect();
+        let sites: Vec<&str> = m.history_sites().of(HistoryOperator::Delay).iter().map(|site| site.name.as_str()).collect();
         assert_eq!(sites, ["delay0", "delay1"], "{condition} with k = {k}");
     }
     // a library module of state (`laplace_nd`) in an arm is placed the same way, beside the `delay` of the other arm, when the
@@ -368,13 +369,13 @@ fn a_structure_module_in_an_arm_of_a_conditional_if_is_placed_whatever_the_condi
     let source = "module M(a: Electrical, o: Electrical) { k: f64 = 0.5; let fitted = k > 1.0; }\nanalog for M { v(o, gnd) +> if fitted { laplace_nd::<1, 2>(v(a, gnd)) { num: [1.0], den: [1.0, 1.0n] } } else { delay(a, 2n, b: gnd) }; }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M { }(a, o); }";
     let ir = SourceElaboration::ir(source, "Top");
     assert!(ir.to_string().contains("laplace_nd"), "{ir}");
-    assert_eq!(ir.bodies().find(|b| b.name().starts_with('M')).expect("the body M").delays().len(), 1);
+    assert_eq!(ir.bodies().find(|b| b.name().starts_with('M')).expect("the body M").history_sites().of(HistoryOperator::Delay).len(), 1);
     // a generation `if` over the structural param places its arm alone (§8.2.7, §8.2.24), the way to choose the structure:
     // with the arm elaborated its `delay` is the one site, and without it the read of its `let` is an item that does not exist
     let source = |k: &str| format!("module M(a: Electrical, o: Electrical) {{ k: f64 = {k}; if k > 1.0 {{ let held = delay(a, 1n, b: gnd); }} }}\nanalog for M {{ v(o, gnd) +> held; }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}");
     let ir = SourceElaboration::ir(&source("2.0"), "Top");
     let m = ir.bodies().find(|b| b.name().starts_with('M')).expect("the body M");
-    assert_eq!(m.delays().len(), 1);
+    assert_eq!(m.history_sites().of(HistoryOperator::Delay).len(), 1);
     assert!(SourceElaboration::run(&source("0.5"), "Top").is_err(), "the arm is not elaborated, so `held` does not exist");
 }
 
@@ -410,6 +411,6 @@ fn a_rate_a_reaction_of_an_operator_reads_first_keeps_its_input_over_the_locals_
     let top = |placement: &str| format!("module Top() {{ signal go: Bit = true; let step = if go {{ 1.0 }} else {{ 0.0 }}; let y = {placement}; }}\n");
     let ir = SourceElaboration::ir(&format!("{operator}{}", top("Follower(step)")), "Top");
     let body = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
-    assert_eq!(body.derivatives().len(), 1, "{ir}");
+    assert_eq!(body.history_sites().of(HistoryOperator::Derivative).len(), 1, "{ir}");
     SourceElaboration::ir(&top("slew(step, Some(1.0), Some(1.0))"), "Top");
 }

@@ -20,7 +20,7 @@ use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 use crate::TranspileError;
 use crate::print::expression::ExpressionReads;
 use crate::print::frame::{FrameAccess, ReadAccess};
-use crate::print::{AnalogPrinter, OutputPrinter, Text, ExpressionPrinter, BodyNames, PrintFacts};
+use crate::print::{AnalogPrinter, HistoryPrinter, OutputPrinter, Text, ExpressionPrinter, BodyNames, PrintFacts};
 
 /// Prints the discrete functions of one body from its plan.
 #[derive(Debug)]
@@ -59,10 +59,7 @@ impl<'a> DigitalPrinter<'a> {
             stimuli: Vec::new(),
             carriers: body.carriers().iter().map(|c| Text::identifier(&c.name)).collect(),
             flows: (0..body.branches().len() as u32).map(|b| names.read_name(PlanSource::BranchFlow(b))).collect(),
-            derivatives: (0..body.derivatives().len() as u32).map(AnalogPrinter::derivative_pin).collect(),
-            delays: (0..body.delays().len() as u32).map(|k| names.read_name(PlanSource::Delay(k))).collect(),
-            convolutions: (0..body.convolutions().len() as u32).map(|k| names.read_name(PlanSource::Convolution(k))).collect(),
-            last_accepted: (0..body.last_accepted().len() as u32).map(|k| names.read_name(PlanSource::LastAccepted(k))).collect(),
+            histories: body.history_sites().iter().map(|(site, _)| (site, HistoryPrinter::output_name(site))).collect(),
             noises: Vec::new(),
             session_parameters: (0..body.session_parameters().len() as u32).map(|k| names.read_name(PlanSource::SessionParameter(k))).collect(),
             param_previous: (0..body.params().len() as u32).map(|p| names.read_name(PlanSource::ParamPrevious(p))).collect(),
@@ -84,16 +81,11 @@ impl<'a> DigitalPrinter<'a> {
             PlanMode::Etol(k) => format!("etol{k}"),
             PlanMode::Rearm { event, cause } => format!("at{event}_{}_changed", Text::identifier(&cause.name(self.body))),
             PlanMode::Cap(site) => format!("cap{site}"),
-            PlanMode::DerivativeAbstol(k) => format!("derivative{k}_abstol"),
-            PlanMode::DelayMaximum(k) => format!("delay{k}_maximum"),
+            PlanMode::History(site, function) => format!("{site}_{}", function.what),
             PlanMode::Noise => "noise_densities".to_string(),
-            PlanMode::ConvolutionKernel(k) => format!("convolution{k}_kernel"),
-            PlanMode::ConvolutionSteady(k) => format!("convolution{k}_steady"),
-            PlanMode::ConvolutionResponse(k) => format!("convolution{k}_response"),
-            PlanMode::ConvolutionTolerances(k) => format!("convolution{k}_tolerances"),
             PlanMode::OperatingPoint => "operating_point".to_string(),
             PlanMode::Signals => "signals".to_string(),
-            PlanMode::Output(term) => OutputPrinter::function_name(term),
+            PlanMode::Output(site) => OutputPrinter::function_name(site),
             PlanMode::Prepared => "prepared_values".to_string(),
             PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::Check(_) => "terms".to_string(),
         }
@@ -154,10 +146,7 @@ impl<'a> DigitalPrinter<'a> {
             | PlanSource::ParamChanged(_) => format!("let {name} = {};", access.flag(i)),
             PlanSource::Node(_)
             | PlanSource::BranchFlow(_)
-            | PlanSource::Derivative(_)
-            | PlanSource::Delay(_)
-            | PlanSource::Convolution(_)
-            | PlanSource::LastAccepted(_)
+            | PlanSource::History(_)
             | PlanSource::KernelLag(_)
             | PlanSource::Temperature
             | PlanSource::Gmin

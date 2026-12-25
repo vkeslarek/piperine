@@ -1,6 +1,6 @@
 //! `convolve(a, second_integral, steady, response, reltol, abstol, b)` (Part IV §14.14): one site per
 //! call and branch, as a `delay` is, whose output is the private pin `convolution<k>.value`; every read of the call is
-//! `Expr::Convolution(k)`, as a `delay`'s is `Expr::Delay(k)`.
+//! `Expression::History`, as a `delay`'s is.
 //!
 //! The potential of the branch is computed at the top of the block (`histories.rs`), `steady` and the two closures are lowered where
 //! the call stands, as a delay's `td` is (§14 rule 9), their
@@ -13,7 +13,7 @@ use super::AnalogLowering;
 use super::histories::HistoryBranch;
 use super::site_shadow::MarkedSite;
 use crate::elaboration::value::optional_inputs::OptionalInputRead;
-use piperine_ir::{ConvolutionSite, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, HistoryOperator, HistoryRole, HistorySite, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::BodyExpressionId;
@@ -71,11 +71,11 @@ impl ConvolutionInputs {
 }
 
 impl AnalogLowering<'_, '_, '_> {
-    /// A `convolve` call over the branch `branch` read as a value: `Expr::Convolution(k)`. The site is made the first time the
+    /// A `convolve` call over the branch `branch` read as a value: `Expression::History`. The site is made the first time the
     /// call is read in the frame; `None` after a diagnostic.
     pub(super) fn lower_convolve(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, branch: HistoryBranch, args: &ConvolveArguments, origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].convolutions.get(&(call, branch)).copied() {
-            return Some(self.emit(Expression::Convolution(site), ValueType::F64, origin));
+            return Some(self.emit(Expression::History(HistoryOperator::Convolution.site(site)), ValueType::F64, origin));
         }
         let inputs = self.lower_site_inputs(scope, |this, scope| {
             let input = this.carrier_potential(scope, call, branch, origin.clone())?;
@@ -86,22 +86,17 @@ impl AnalogLowering<'_, '_, '_> {
             let response = this.values().lower_expression(scope, args.response)?;
             Some(ConvolutionInputs { input, steady, second_integral, response, relative, absolute })
         })?;
-        let site = self.state.digital.structure.convolutions.len() as u32;
-        let name = format!("convolution{site}");
-        self.state.digital.structure.convolutions.push(ConvolutionSite {
-            name,
-            input: inputs.input,
-            second_integral: inputs.second_integral,
-            steady: inputs.steady,
-            response: inputs.response,
-            relative_tolerance: inputs.relative,
-            absolute_tolerance: inputs.absolute,
-            locals: Vec::new(),
-            origin: origin.clone(),
-        });
+        let given = HistorySite::new(HistoryOperator::Convolution, "", inputs.input, origin.clone())
+            .with(HistoryRole::SecondIntegral, inputs.second_integral)
+            .with(HistoryRole::Steady, inputs.steady)
+            .with(HistoryRole::Response, inputs.response)
+            .with(HistoryRole::RelativeTolerance, inputs.relative)
+            .with(HistoryRole::AbsoluteTolerance, inputs.absolute);
+        let id = self.add_history_site(given);
+        let site = id.index;
         if !self.is_written_in_a_function(call) {
             self.state.structure.frames[scope.values.frame].convolutions.insert((call, branch), site);
         }
-        Some(self.site_call(scope, (call, MarkedSite::Convolution(site)), inputs.in_order(), Expression::Convolution(site), origin))
+        Some(self.site_call(scope, (call, MarkedSite::Convolution(site)), inputs.in_order(), Expression::History(id), origin))
     }
 }

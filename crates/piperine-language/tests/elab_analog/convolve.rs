@@ -3,7 +3,7 @@
 //! constant during an analysis besides their own parameters, else `E0188` at the argument (§14.14.1); the
 //! tolerances are fixed once per analysis (§14.14.2); a loop whose trip count does not fold is `E0416`.
 
-use piperine_ir::{Expression, Ir};
+use piperine_ir::{Expression, Ir, HistoryOperator, HistoryRole};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// The sources of the tests.
@@ -28,8 +28,9 @@ impl ConvolveDesign {
     /// Whether the kernel and the response of the first convolution site of `M` are each a choice on a local of the block, 0 where
     /// it does not hold.
     fn kernels_rest(ir: &Ir) -> [bool; 2] {
-        let site = &ir.bodies().find(|body| body.name() == "M").expect("the body M").convolutions()[0];
-        [site.second_integral, site.response].map(|closure| {
+        let site = &ir.bodies().find(|body| body.name() == "M").expect("the body M").history_sites().of(HistoryOperator::Convolution)[0];
+        [HistoryRole::SecondIntegral, HistoryRole::Response].map(|role| {
+            let closure = site.argument(role).expect("a closure");
             let Expression::Closure { body, .. } = ir.expression(closure) else { panic!("no closure: {ir}") };
             matches!(ir.expression(*body), Expression::If { condition, .. } if matches!(ir.expression(*condition), Expression::Local(_)))
         })
@@ -52,9 +53,9 @@ fn a_convolve_is_one_site_read_as_its_output_pin() {
     let src = ConvolveDesign::design(&format!("let y = convolve(a, {KERNEL}, 1.0, {RESPONSE}, b: gnd); v(o, gnd) +> y + 0.5 * y;"));
     let ir = SourceElaboration::ir(&src, "Top");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-    assert_eq!(body.convolutions().len(), 1);
-    let site = &body.convolutions()[0];
-    assert!(site.relative_tolerance.is_none() && site.absolute_tolerance.is_none());
+    assert_eq!(body.history_sites().of(HistoryOperator::Convolution).len(), 1);
+    let site = &body.history_sites().of(HistoryOperator::Convolution)[0];
+    assert!(site.argument(HistoryRole::RelativeTolerance).is_none() && site.argument(HistoryRole::AbsoluteTolerance).is_none());
     let text = ir.to_string();
     assert!(text.contains("convolution0(probe(a, gnd), "), "{text}");
     assert!(text.contains("convolution0.value"), "{text}");
@@ -62,9 +63,9 @@ fn a_convolve_is_one_site_read_as_its_output_pin() {
     let two = ConvolveDesign::design(&format!("v(o, gnd) +> convolve(a, {KERNEL}, 1.0, {RESPONSE}, 1e-4, b: gnd) + convolve(a, {KERNEL}, 2.0, {RESPONSE}, None, 1e-9, b: gnd);"));
     let ir = SourceElaboration::ir(&two, "Top");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-    assert_eq!(body.convolutions().len(), 2);
-    assert!(body.convolutions()[0].relative_tolerance.is_some() && body.convolutions()[0].absolute_tolerance.is_none());
-    assert!(body.convolutions()[1].relative_tolerance.is_none() && body.convolutions()[1].absolute_tolerance.is_some());
+    assert_eq!(body.history_sites().of(HistoryOperator::Convolution).len(), 2);
+    assert!(body.history_sites().of(HistoryOperator::Convolution)[0].argument(HistoryRole::RelativeTolerance).is_some() && body.history_sites().of(HistoryOperator::Convolution)[0].argument(HistoryRole::AbsoluteTolerance).is_none());
+    assert!(body.history_sites().of(HistoryOperator::Convolution)[1].argument(HistoryRole::RelativeTolerance).is_none() && body.history_sites().of(HistoryOperator::Convolution)[1].argument(HistoryRole::AbsoluteTolerance).is_some());
 }
 
 #[test]
@@ -101,10 +102,10 @@ fn a_kernel_a_response_or_a_steady_gain_that_varies_is_e0458() {
     // params, constants and the temperature are constant during an analysis
     let w = ConvolveDesign::design(&format!("let w = 2.0 * tau; v(o, gnd) +> convolve(a, |lag| lag * w, 1.0, {RESPONSE}, b: gnd);"));
     // a block `let` a closure reads is its source expression, so a constant one is no capture that varies
-    assert_eq!(SourceElaboration::ir(&w, "Top").bodies().find(|b| b.name() == "M").expect("M").convolutions().len(), 1);
+    assert_eq!(SourceElaboration::ir(&w, "Top").bodies().find(|b| b.name() == "M").expect("M").history_sites().of(HistoryOperator::Convolution).len(), 1);
     for kernel in ["|lag| lag * tau", "|lag| lag * PI", "|lag| lag * temperature().unwrap_or(300.0)"] {
         let ir = SourceElaboration::ir(&ConvolveDesign::contribution(kernel, "tau * 2.0", RESPONSE, ""), "Top");
-        assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("M").convolutions().len(), 1, "{kernel}");
+        assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("M").history_sites().of(HistoryOperator::Convolution).len(), 1, "{kernel}");
     }
 }
 
@@ -125,7 +126,7 @@ fn a_closure_inside_the_input_of_a_convolve_is_one_site() {
     // is the closure's body where the call stands, and the call is the one site it writes
     let src = ConvolveDesign::design_over("(|q: f64| q * 2.0)(v(a, gnd))", &format!("v(o, gnd) +> convolve(held, {KERNEL}, 1.0, {RESPONSE});"));
     let ir = SourceElaboration::ir(&src, "Top");
-    assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").convolutions().len(), 1, "{src}");
+    assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").history_sites().of(HistoryOperator::Convolution).len(), 1, "{src}");
 }
 
 #[test]
@@ -140,7 +141,7 @@ fn an_option_binding_or_a_closure_inside_the_input_or_the_steady_gain_of_a_convo
     ] {
         let src = ConvolveDesign::design_over(&operand, &body);
         let ir = SourceElaboration::ir(&src, "Top");
-        assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").convolutions().len(), 1, "{body}");
+        assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").history_sites().of(HistoryOperator::Convolution).len(), 1, "{body}");
     }
 }
 
@@ -159,12 +160,12 @@ fn sm08_ac1_input_x_steady_convolve_calls_closure_binds() {
     // param bound by a `match`; each design elaborates to the one site it writes, with no `P0001`.
     let closure = ConvolveDesign::design(&format!("let gain = |x: f64| 2.0 * x; potential(held) +> gain(v(a, gnd)); v(o, gnd) +> convolve(held, {KERNEL}, gain(0.5), {RESPONSE});")).replace("{ tau: f64 = 1m; }", "{ signal held: Tracked; tau: f64 = 1m; }");
     let ir = SourceElaboration::ir(&closure, "Top");
-    assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").convolutions().len(), 1, "{closure}");
+    assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").history_sites().of(HistoryOperator::Convolution).len(), 1, "{closure}");
     let bound = "module M(a: Electrical, o: Electrical) { signal held: Tracked; tau: f64 = 1m; scale: Option<f64>; }\nanalog for M { potential(held) +> match scale { Some(k) => k * v(a, gnd), None => v(a, gnd) }; v(o, gnd) +> convolve(held, KERNEL_, match scale { Some(k) => k, None => 1.0 }, RESPONSE_); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M { scale: Some(3.0) }(a, o); }"
         .replace("KERNEL_", KERNEL)
         .replace("RESPONSE_", RESPONSE);
     let ir = SourceElaboration::ir(&bound, "Top");
-    assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").convolutions().len(), 1, "{bound}");
+    assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").history_sites().of(HistoryOperator::Convolution).len(), 1, "{bound}");
 }
 
 #[test]
@@ -176,8 +177,8 @@ fn a_convolve_input_that_needs_a_local_binds_it_in_the_block() {
         let src = ConvolveDesign::design_over(form, &format!("v(o, gnd) +> convolve(held, {KERNEL}, 1.0, {RESPONSE});"));
         let ir = SourceElaboration::ir(&src, "Top");
         let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-        assert_eq!(body.convolutions().len(), 1, "{form}");
-        let site = &body.convolutions()[0];
+        assert_eq!(body.history_sites().of(HistoryOperator::Convolution).len(), 1, "{form}");
+        let site = &body.history_sites().of(HistoryOperator::Convolution)[0];
         assert!(site.locals.is_empty(), "{form}: {ir}");
         assert!(matches!(ir.expression(site.input), piperine_ir::Expression::Local(_)), "{form}: the site reads what the block computed: {ir}");
     }

@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, FaultFree, IrBuilder, IrOrigin, IrReal, StatementId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, FaultFree, HistoryOperator, HistorySiteId, IrBuilder, IrOrigin, IrReal, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use super::AnalogLowering;
 use super::analysis_constants::AnalysisConstants;
@@ -53,7 +53,7 @@ impl RateWalk<'_> {
         Stack::deep(|| {
             let Some(kind) = self.builder.expression_kind(id) else { return };
             match kind {
-                Expression::Derivative(site) => {
+                Expression::History(HistorySiteId { operator: HistoryOperator::Derivative, index: site }) => {
                     self.reads.entry(*site).or_default().insert(self.guards.clone());
                 }
                 Expression::If { condition, then, otherwise } => {
@@ -95,7 +95,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// Gives the state of each derivative site the code `statements` of the body reads the value 0 in the analyses that read its rate
     /// nowhere. A site code outside the `analog` blocks reads (`CarrierHistories::rates_read_outside`) keeps its state.
     pub(in crate::elaboration) fn rest_idle_rates(&mut self, scope: &ElaboratorScope, statements: &[LoweredStmt]) {
-        if self.state.digital.structure.derivatives.is_empty() {
+        if self.state.digital.structure.history_sites.of(HistoryOperator::Derivative).is_empty() {
             return;
         }
         let constants = AnalysisConstants::new(&self.state.builder, &self.state.functions.variants, &scope.values);
@@ -106,13 +106,13 @@ impl AnalogLowering<'_, '_, '_> {
         let read_outside = &self.state.digital.structure.histories.rates_read_outside;
         let guarded: Vec<(u32, BTreeSet<Vec<AnalysisGuard>>)> = walk.reads.into_iter().filter(|(site, reads)| !read_outside.contains(site) && !reads.iter().any(Vec::is_empty)).collect();
         for (site, reads) in guarded {
-            let Some((state, origin)) = self.state.digital.structure.derivatives.get(site as usize).map(|site| (site.state, site.origin.clone())) else { continue };
+            let Some((state, origin)) = self.state.digital.structure.history_sites.get(HistoryOperator::Derivative.site(site)).map(|site| (site.input, site.origin.clone())) else { continue };
             let arms: Vec<LoweredExpr> = reads.iter().filter_map(|guards| self.all_of(scope, guards, &origin)).collect();
             let Some(condition) = arms.into_iter().reduce(|left, right| self.guard(Expression::Binary { operator: BinaryOp::Or, left, right }, &origin)) else { continue };
             let otherwise = self.emit(Expression::Real(IrReal::new(0.0)), ValueType::F64, origin.clone());
             let resting = self.emit(Expression::If { condition, then: state, otherwise }, ValueType::F64, origin);
-            if let Some(site) = self.state.digital.structure.derivatives.get_mut(site as usize) {
-                site.state = resting;
+            if let Some(site) = self.state.digital.structure.history_sites.get_mut(HistoryOperator::Derivative.site(site)) {
+                site.input = resting;
             }
         }
     }

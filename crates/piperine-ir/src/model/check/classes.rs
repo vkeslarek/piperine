@@ -49,7 +49,6 @@ impl ClassCheck<'_> {
             for (k, event) in body.events.iter().enumerate() {
                 self.event_source(&format!("{item} event {k}"), body, event);
             }
-            self.derivative_tolerances(&item, body);
             self.analysis_inputs(&item, body);
             self.writes_outside_reactions(&item, body);
         }
@@ -93,28 +92,12 @@ impl ClassCheck<'_> {
         }
     }
 
-    /// The `abstol` of a derivative site is a constant or a param expression, as the tolerances of a
-    /// `cross` are.
-    fn derivative_tolerances(&mut self, item: &str, body: &BodyData) {
-        for (k, site) in body.derivatives.iter().enumerate() {
-            let Some(abstol) = site.abstol else { continue };
-            self.constant_reads(&format!("{item} derivative {k}"), abstol, "the `abstol` of a derivative site reads an input: it is a constant or a param expression");
-        }
-    }
-
-    /// What a delay and a convolution fix once per analysis reads no input (§14.6.2, §14.14): the `time` of a delay with no
-    /// `maximum` and its `maximum`, the `steady`, kernel functions and tolerances of a convolution.
+    /// What a history site fixes once per analysis reads no input (`HistorySite::fixed_arguments`).
     fn analysis_inputs(&mut self, item: &str, body: &BodyData) {
-        for (k, site) in body.delays.iter().enumerate() {
-            let (root, name) = match site.maximum {
-                Some(maximum) => (maximum, "maximum"),
-                None => (site.time, "time"),
-            };
-            self.constant_reads(&format!("{item} delay {k}"), root, &format!("the `{name}` of a delay site reads an input: it is fixed once per analysis"));
-        }
-        for (k, site) in body.convolutions.iter().enumerate() {
-            for root in [site.steady, site.second_integral, site.response].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance) {
-                self.constant_reads(&format!("{item} convolution {k}"), root, "an input of a convolution site fixed once per analysis reads an input");
+        for (id, site) in body.history_sites.iter() {
+            let operator = id.operator.name();
+            for (role, argument) in site.fixed_arguments() {
+                self.constant_reads(&format!("{item} {operator} {}", id.index), argument, &format!("the `{}` of a {operator} site reads an input: it is fixed once per analysis", role.name()));
             }
         }
     }
@@ -134,11 +117,8 @@ impl ClassCheck<'_> {
     /// drive, an event.
     fn writes_outside_reactions(&mut self, item: &str, body: &BodyData) {
         let mut roots: Vec<ExpressionId> = body.params.iter().filter_map(|p| p.check).collect();
-        roots.extend(body.derivatives.iter().flat_map(|d| [d.state].into_iter().chain(d.abstol)));
+        roots.extend(body.history_sites.expressions());
         roots.extend(body.noise_sources.iter().map(|n| n.density));
-        roots.extend(body.last_accepted.iter().map(|site| site.input));
-        roots.extend(body.delays.iter().flat_map(|d| [d.input, d.time].into_iter().chain(d.maximum)));
-        roots.extend(body.convolutions.iter().flat_map(|c| [c.input, c.second_integral, c.steady, c.response].into_iter().chain(c.relative_tolerance).chain(c.absolute_tolerance)));
         roots.extend(body.drives.iter().flat_map(|d| [d.value].into_iter().chain(d.after)));
         roots.extend(body.events.iter().flat_map(|e| {
             let cross = match e.source {

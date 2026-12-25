@@ -160,9 +160,8 @@ impl<'b> Differentiation<'b> {
     /// arithmetic of a float are written in its width.
     fn tangent_of_form(&mut self, expression: ExpressionId, kind: Expression, value_type: ValueType, origin: IrOrigin) -> Result<Tangent, NotDifferentiable> {
         match kind {
-            Expression::Real(_) | Expression::FloatBits(_) | Expression::Param(_) | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::SessionParameter { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::Others(_) | Expression::Resolve { .. } => Ok(Tangent::Zero),
-            Expression::Derivative(site) => self.rate_tangent(site, &origin),
-            Expression::Delay(site) => self.delay_tangent(site, &origin),
+            Expression::Real(_) | Expression::FloatBits(_) | Expression::Param(_) | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::SessionParameter { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::Others(_) | Expression::Resolve { .. } => Ok(Tangent::Zero),
+            Expression::History(site) => self.history_tangent(site, &origin),
             Expression::Probe { plus, minus } => self.probe(plus, minus, &origin),
             Expression::Flow { branch } => Ok(match self.variable {
                 Variable::Flow { branch: wanted } if wanted == branch => Tangent::Of(self.one(&origin)),

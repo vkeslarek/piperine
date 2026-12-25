@@ -26,7 +26,7 @@ use crate::elaboration::value::state::OuterCall;
 
 use std::collections::BTreeSet;
 
-use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr, QuantityRole, Statement, StatementId, Terminal};
+use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr, HistoryOperator, HistorySiteId, QuantityRole, Statement, StatementId, Terminal};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::{Diagnostic, Span};
@@ -174,11 +174,11 @@ impl AnalogLowering<'_, '_, '_> {
         match form {
             Expression::Probe { plus, minus } => Some(format!("the probe of ({}, {})", self.terminal_name(*plus), self.terminal_name(*minus))),
             Expression::Flow { branch } => Some(format!("the flow of the branch {}", self.branch_name(scope, *branch))),
-            Expression::Derivative(_) => Some("a `ddt` result".to_string()),
-            Expression::Delay(_) => Some("a `delay` result".to_string()),
+            Expression::History(HistorySiteId { operator: HistoryOperator::Derivative, .. }) => Some("a `ddt` result".to_string()),
+            Expression::History(HistorySiteId { operator: HistoryOperator::Delay, .. }) => Some("a `delay` result".to_string()),
             Expression::Noise(_) => Some("a `noise` value".to_string()),
             Expression::Limit { .. } => Some("a `limit` value".to_string()),
-            Expression::Convolution(_) => Some("a `convolve` result".to_string()),
+            Expression::History(HistorySiteId { operator: HistoryOperator::Convolution, .. }) => Some("a `convolve` result".to_string()),
             Expression::Stimulus { .. } => Some("an `ac_stim` value".to_string()),
             _ => None,
         }

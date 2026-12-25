@@ -1,13 +1,13 @@
 //! The state of the type check's code walk: the owner whose code is walked, the walk's memo and
 //! scope, where in the code an expression sits, and the steps of the iterative walk.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::rc::Rc;
 
 use super::bound_locals::{BoundLocals, BoundSet};
 use crate::contributions::Contributions;
 use crate::ids::{ExpressionId, StatementId};
-use crate::model::{BodyData, BranchKind, CarrierRole, FunctionData, Ir, IrOrigin, Local, QuantityRole, ValueType};
+use crate::model::{BodyData, BranchKind, CarrierRole, FunctionData, HistoryOperator, Ir, IrOrigin, Local, QuantityRole, ValueType};
 
 /// The locals of the code being walked.
 #[derive(Default)]
@@ -54,14 +54,8 @@ pub(super) struct BodyBounds {
     pub(super) streams: Vec<Vec<ValueType>>,
     /// The number of the body's events.
     pub(super) events: usize,
-    /// The number of the body's derivative sites.
-    pub(super) derivatives: usize,
-    /// The number of the body's delay sites.
-    pub(super) delays: usize,
-    /// The number of the body's convolution sites.
-    pub(super) convolutions: usize,
-    /// The number of the body's last-accepted sites.
-    pub(super) last_accepted: usize,
+    /// The number of the body's history sites of each operator it has one of.
+    pub(super) histories: BTreeMap<HistoryOperator, usize>,
     /// The number of the body's noise sources.
     pub(super) noise_sources: usize,
     /// The number of the body's session parameters.
@@ -89,10 +83,7 @@ impl BodyBounds {
             }).collect(),
             streams: body.streams.iter().map(|s| s.fields.iter().map(|f| f.value_type.clone()).collect()).collect(),
             events: body.events.len(),
-            derivatives: body.derivatives.len(),
-            delays: body.delays.len(),
-            convolutions: body.convolutions.len(),
-            last_accepted: body.last_accepted.len(),
+            histories: HistoryOperator::ALL.into_iter().map(|operator| (operator, body.history_sites.of(operator).len())).collect(),
             noise_sources: body.noise_sources.len(),
             session_parameters: body.session_parameters.len(),
             traces: body.traces.iter().map(|t| t.stream).collect(),
@@ -127,7 +118,7 @@ pub(super) struct Owner {
     pub(super) in_body: bool,
     /// The `analog` block of a body: sites and contributions may appear.
     pub(super) analog: bool,
-    /// A value a primitive evaluates on its own (a derivative state, a delay input, a noise density): it may read an
+    /// A value a primitive evaluates on its own (an argument of a history site, a noise density): it may read an
     /// `ac_stim` site, which a statement of the `analog` block writes.
     pub(super) value_input: bool,
 }
