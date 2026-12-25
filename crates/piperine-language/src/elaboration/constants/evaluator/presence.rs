@@ -94,11 +94,7 @@ impl ConstEval<'_, '_> {
     pub fn probe_tag(&mut self, expr: BodyExpressionId, bindings: &Bindings, inputs: &BTreeMap<DeclarationId, GivenInput>) -> ProbedTag {
         let outer = self.probe.replace(PresenceProbe { inputs: inputs.clone(), ..PresenceProbe::default() });
         let outer_locals = std::mem::take(&mut self.locals);
-        let (tag, payload) = match self.types.implicit_some(expr) {
-            // a value the check made the `Some` of its `Option` parameter (§3.2.3) is given, whatever it holds
-            true => (Ok(true), self.payload_of(|this| this.carried(expr, bindings)).ok().and_then(|value| self.known_payload(value))),
-            false => self.option_of(expr, bindings),
-        };
+        let (tag, payload) = self.option_of(expr, bindings);
         self.locals = outer_locals;
         let mut probe = std::mem::replace(&mut self.probe, outer).unwrap_or_default();
         if tag.is_err() {

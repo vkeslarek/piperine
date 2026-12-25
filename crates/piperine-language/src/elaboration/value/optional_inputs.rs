@@ -63,8 +63,9 @@ impl ValueLowering<'_, '_, '_> {
     /// gives. `None` after a diagnostic.
     pub(in crate::elaboration) fn optional_presence(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, read: OptionalInputRead) -> Option<OptionalInput> {
         let Some(arg) = arg else { return Some(OptionalInput::Left) };
-        // a value the check made the `Some` of the input (§3.2.3) is given, whatever it holds or forwards
-        if self.state.types.implicit_some(arg) {
+        // an argument lifted into the input's `Option` (§3.2.3) is the `Some` of what is written: it is given, whatever it
+        // holds or forwards
+        if self.state.types.lifted(arg).is_some() {
             return Some(OptionalInput::Given(self.given_value(scope, arg, read)?));
         }
         if let Some(input) = self.state.design.input_it_forwards(arg) {
@@ -139,7 +140,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The value of `arg`, an `Option` given in this instance: its payload when the whole value folds, else the payload of the
     /// `Some` of the enum it lowers to; an event argument is read as one. `None` after a diagnostic.
     fn given_value(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId, read: OptionalInputRead) -> Option<LoweredExpr> {
-        if self.state.types.implicit_some(arg) {
+        if self.state.types.lifted(arg).is_some() {
             return self.lower_optional_value(scope, arg, read);
         }
         if let Some(Some(Some(value))) = self.folded_option(scope, arg) {

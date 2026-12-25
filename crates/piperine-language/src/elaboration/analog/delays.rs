@@ -135,13 +135,7 @@ impl AnalogLowering<'_, '_, '_> {
             Some(bindings) => bindings,
             None => self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled),
         };
-        let written = self.state.constants.tree(order, &bindings);
-        // a plain variant given to the `Option` port is its `Some` (§3.2.3)
-        let written = match written {
-            Ok(variant) if self.state.types.implicit_some(order) => Ok(ConstTree::optional(self.state.design, Some(variant))),
-            other => other,
-        };
-        let tag = match written {
+        let tag = match self.state.constants.tree(order, &bindings) {
             Ok(ConstTree::Composite { kind: CompositeKind::Variant(_), parts }) => match parts.first() {
                 None => return Some(HistoryInterpolation::Linear),
                 Some(ConstTree::Scalar(TypeConstant::Integer(tag))) => Some(*tag),

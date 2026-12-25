@@ -902,7 +902,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// The arguments of the call `expr`, one per parameter of its callee in order, from the slots the checker's one binder
     /// recorded (§3.2), or from `written` in their order for a call it bound by position: a function value is
-    /// itself, any other argument its value, `Some` of it where the checker read a plain value for an `Option` (§3.2.3), and
+    /// itself, any other argument its value, lifted where the checker recorded a lift (§3.2.3), and
     /// a parameter left out is `Omittable::omitted()` of its type (§3.2.2).
     pub(super) fn bound_arguments(&mut self, expr: BodyExpressionId, written: &[BodyExpressionId], bindings: &Bindings) -> Result<Vec<ControlArgument>, ConstFault> {
         let slots: Vec<Option<BodyExpressionId>> = match self.types.binding(expr) {
@@ -922,7 +922,6 @@ impl<'d, 't> ConstEval<'d, 't> {
                 Some(arg) => {
                     // an argument the body may not read: a probe does not need it until it is read (`presence.rs`)
                     let value = self.payload_of(|this| this.carried(arg, bindings))?;
-                    let value = if self.types.implicit_some(arg) { self.optional(Some(value)) } else { value };
                     ControlArgument { value }
                 }
             };

@@ -368,9 +368,9 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.types.value_type(expr).map(|ty| self.resolved(ty))
     }
 
-    /// The type of what `expr` folds to ([`ConstEval::fold`]): the one a model's own `lift` gives it (§3.2.3), else its own.
+    /// The type of what `expr` folds to ([`ConstEval::fold`]): the one its `lift` gives it (§3.2.3), else its own.
     pub(in crate::elaboration) fn folded_type(&self, expr: BodyExpressionId) -> Option<CheckedType> {
-        match self.types.lifted_type(expr).filter(|_| !self.types.implicit_some(expr)) {
+        match self.types.lifted_type(expr) {
             Some(lifted) => Some(self.resolved(lifted)),
             None => self.typed(expr),
         }
@@ -527,8 +527,8 @@ impl<'d, 't> ConstEval<'d, 't> {
         })
     }
 
-    /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted by a model's
-    /// own `Lift` impl is that impl's `lift` of its value (§3.2.3); the `Some` of an `Option` is read where the argument is.
+    /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted is the
+    /// `lift` of its `Lift` impl applied to it (§3.2.3).
     pub(super) fn fold(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let carried = self.take_carry();
         let value = self.required(|this| this.fold_lifted(expr, bindings))?;
@@ -539,27 +539,28 @@ impl<'d, 't> ConstEval<'d, 't> {
         Ok(value)
     }
 
-    /// [`ConstEval::fold`] without the opening of an evaluation: the function values, the lifts and the expression as written.
+    /// [`ConstEval::fold`] without the opening of an evaluation.
     fn fold_lifted(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        // a function value is a value: the function `expr` is, held in this evaluator's arena (`control.rs`)
+        let Some(lift) = self.types.lifted(expr).cloned() else { return self.fold_unlifted(expr, bindings) };
+        // the argument of the `lift` is an argument of a call: a probe does not read it until something does (`presence.rs`)
+        let value = self.payload_of(|this| this.fold_unlifted(expr, bindings))?;
+        // the `lift` of a generic impl reads the impl's parameters as the check recorded them for this argument
+        let outer = self.lift_substitution(expr, &lift)?.map(|own| self.set_substitution(own));
+        let lifted = self.apply_function(expr, lift.item, vec![control::ControlArgument { value }]);
+        if let Some(outer) = outer {
+            self.set_substitution(outer);
+        }
+        lifted
+    }
+
+    /// What `expr` folds to before any lift: the function value it is (`control.rs`), else its value as written.
+    fn fold_unlifted(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         if matches!(self.types.value_type(expr), Some(CheckedType::Fn(..)))
             && let Some(function) = self.function_value(expr, bindings)?
         {
             return Ok(self.function_constant(function));
         }
-        match self.types.lifted(expr).filter(|_| !self.types.implicit_some(expr)).cloned() {
-            Some(lift) => {
-                let value = self.fold_written(expr, bindings)?;
-                // the `lift` of a generic impl reads the impl's parameters as the check recorded them for this argument
-                let outer = self.lift_substitution(expr, &lift)?.map(|own| self.set_substitution(own));
-                let lifted = self.apply_function(expr, lift.item, vec![control::ControlArgument { value }]);
-                if let Some(outer) = outer {
-                    self.set_substitution(outer);
-                }
-                lifted
-            }
-            None => self.fold_written(expr, bindings),
-        }
+        self.fold_written(expr, bindings)
     }
 
     /// What the body of the `lift` of the instantiation `lift`, made at `site`, reads the parameters of its generic `impl` as: the arguments the

@@ -203,8 +203,7 @@ impl StructureLowering<'_, '_, '_> {
         self.elaboration.state.constants.set_substitution(substitution)
     }
 
-    /// The tree `tree`, the value of the expression `expr` of a template's block, as a constant of the IR's arena. The value of a
-    /// bare `T` bound to an `Option<T>` param is held as its `Some` (`fold_param_value`, `template_literal`), so it has that type.
+    /// The tree `tree`, the value of the expression `expr` of a template's block, as a constant of the IR's arena.
     pub(in crate::elaboration) fn template_field_constant(&mut self, expr: BodyExpressionId, tree: &ConstTree) -> Result<TypeConstant, ConstFault> {
         let held = self.folded_type(expr);
         self.typed_field_constant(expr, tree, held)
@@ -215,19 +214,14 @@ impl StructureLowering<'_, '_, '_> {
         // an array of templates: the aggregate of the numbers of its elements (`fold_param_value`)
         if let Some(crate::types::CheckedType::Array(element, _)) = &held
             && matches!(**element, crate::types::CheckedType::Module(_))
-            && !self.state.types.implicit_some(expr)
         {
             return self.import_template_numbers(expr, tree);
         }
-        let checked = match held {
-            Some(held) if self.state.types.implicit_some(expr) => crate::types::CheckedType::optional(self.state.design, held),
-            other => other,
-        };
         let tree = self.with_interned_texts(tree);
-        if checked.as_ref().is_some_and(|ty| self.is_held_type(ty)) {
+        if held.as_ref().is_some_and(|ty| self.is_held_type(ty)) {
             return Ok(self.held_constant(tree));
         }
-        let ty = checked.and_then(|ty| self.values().value_type(&ty));
+        let ty = held.and_then(|ty| self.values().value_type(&ty));
         match (ty, tree) {
             (Some(ty), tree) => self.values().import_tree(expr, &tree, &ty),
             (None, ConstTree::Scalar(value)) => Ok(value),
@@ -248,24 +242,16 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// The value `expr` gives a param of a type that holds a template or a `str` in a part, as its constant. The value of a bare
-    /// `T` given to a param of `Option<T>` is `Some` of it (§3.2.3).
+    /// The value `expr` gives a param of a type that holds a template or a `str` in a part, as its constant.
     fn fold_held_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let mut tree = self.state.constants.tree(expr, bindings)?;
-        if self.state.types.implicit_some(expr) {
-            tree = ConstTree::optional(self.state.design, Some(tree));
-        }
+        let tree = self.state.constants.tree(expr, bindings)?;
         let tree = self.with_interned_texts(&tree);
         Ok(self.held_constant(tree))
     }
 
     /// Whether the param `expr` gives a value holds a template or a `str` in a part of its value (`is_held_type`).
     fn gives_held_value(&self, expr: BodyExpressionId) -> bool {
-        let given = match self.folded_type(expr) {
-            Some(held) if self.state.types.implicit_some(expr) => crate::types::CheckedType::optional(self.state.design, held),
-            other => other,
-        };
-        given.is_some_and(|ty| self.is_held_type(&ty))
+        self.folded_type(expr).is_some_and(|ty| self.is_held_type(&ty))
     }
 
     /// The array of template numbers `tree` holds, as an aggregate of the IR's arena.
@@ -320,10 +306,6 @@ impl StructureLowering<'_, '_, '_> {
             if matches!(self.folded_type(expr), Some(crate::types::CheckedType::Str)) {
                 let (_, text) = self.state.constants.text_of_expression(expr, bindings)?;
                 return Ok(self.intern_text(&text));
-            }
-            // a value of `T` bound to a param of `Option<T>` is `Some` of it (§3.2.3)
-            if self.state.types.implicit_some(expr) {
-                return self.values().implicit_some_constant(expr, bindings);
             }
             // a composite folds to a constant of the IR's arena (`consts/imported.rs`)
             if self.folded_type(expr).is_some_and(|ty| ty.is_composite() || matches!(ty, crate::types::CheckedType::Enum(_))) {

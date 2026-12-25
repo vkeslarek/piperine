@@ -378,12 +378,8 @@ impl ExpressionTyping<'_, '_> {
         self.record_lift(expr, expected, Instantiation { item: only.lift.item, arguments });
     }
 
-    /// Records that the argument `expr` is passed as `lift(expr)` for a parameter of type `expected`; the lift of `std` into
-    /// an enum is also read as the wrapping variant of it (`Some`).
+    /// Records that the argument `expr` is passed as `lift(expr)` for a parameter of type `expected`.
     fn record_lift(&mut self, expr: BodyExpressionId, expected: &CheckedType, lift: Instantiation) {
-        if matches!(expected, CheckedType::Enum(_)) && self.state.design.is_declared_in_std(lift.item) {
-            self.state.result.somes.insert(expr);
-        }
         self.reach(lift.item);
         self.state.result.lifts.insert(expr, LiftedArgument { lift, given: expected.clone() });
     }
