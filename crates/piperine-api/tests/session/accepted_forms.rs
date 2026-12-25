@@ -170,6 +170,27 @@ digital for Top {
     );
 }
 
+/// An array of carriers whose value is an array connects to a port of its type, `out` and `in`, and through a parent
+/// that hands its own port on.
+#[test]
+fn an_array_of_carriers_of_arrays_connects_to_a_port_of_its_type() {
+    Required::pass(
+        "module Kid(out c: [Bit<[u8; 2]>; 2] = [[5, 6]; 2], in n: Bit) {}
+digital for Kid { on n.rise() { c[1] <- [1, 2]; } }
+module Read(in c: [Bit<[u8; 2]>; 2], in n: Bit, out o: Bit<u8> = 0) {}
+digital for Read { on n.rise() { o <- c[1][1] + c[0][0]; } }
+module Middle(in c: [Bit<[u8; 2]>; 2], in n: Bit, out o: Bit<u8> = 0) { let r = Read(c, n, o); }
+module Top() { signal n: Bit = false; signal m: Bit = false; signal c: [Bit<[u8; 2]>; 2]; signal o: Bit<u8>; let k = Kid(c, n); let p = Middle(c, m, o); }
+digital for Top {
+    on at(1n) { n <- true; }
+    on at(2n) { require(\"out\", c[1] == [1, 2] && c[0] == [5, 6]); m <- true; }
+    on at(2500p) { require(\"in\", o == 7); }
+}
+",
+        &["out", "in"],
+    );
+}
+
 /// `.iter()` over instances a `for` names (§8.4.6) reads as the `for` over them does: instances with a result give their
 /// results, `v(a) * 2 = 6` twice, and a part of one reads them; instances with no result are values no run holds, `E0112`
 /// by either form.
