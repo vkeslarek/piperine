@@ -6,7 +6,7 @@ use std::path::Path;
 
 use crate::support;
 
-use support::assembly::Assembly;
+use piperine_language_fixtures::book_assembly::BookAssembly;
 use support::book::Book;
 
 /// The rule over one chapter's HTML, against the ids the order lists.
@@ -98,16 +98,16 @@ impl References<'_> {
 #[test]
 fn every_chapter_reference_names_a_section_that_exists() {
     let order = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/order.txt")).expect("docs/book/order.txt");
-    let order = Assembly::order(&order);
+    let order = BookAssembly::order(&order);
     let rule = References { order: &order };
     let book = Book::source();
-    let offences: Vec<String> = Assembly::sections(&book).into_iter().flat_map(|(id, section)| rule.offences(id, section)).collect();
+    let offences: Vec<String> = BookAssembly::sections(&book).into_iter().flat_map(|(id, section)| rule.offences(id, section)).collect();
     assert!(offences.is_empty(), "chapter references:\n  {}", offences.join("\n  "));
 }
 
 #[test]
 fn a_planted_bad_reference_is_found() {
-    let order = Assembly::order("# a comment\npart p | Part | lead\nfirst\n+joined\nappendix params params.html\n");
+    let order = BookAssembly::order("# a comment\npart p | Part | lead\nfirst\n+joined\nappendix params params.html\n");
     assert_eq!(order, ["first", "joined", "params"]);
     let rule = References { order: &order };
     let good = "<p class=\"ch-num\">Chapter 1</p><p>See <a class=\"ch\" href=\"#first\">chapter 1</a>, chapters <a class=\"ch\" href=\"#first\">1</a> and <a class=\"ch\" href=\"#params\">2</a>.</p><pre data-lang=\"sh\"># chapter 9</pre>";

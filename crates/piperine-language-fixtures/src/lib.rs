@@ -16,6 +16,7 @@
 //! - `std_crate`: `StdCrate`, a standard library written in a test and a root crate over it.
 //! - `twin`: `TwinSource`, a twin of `tests/e2e/twins/` loaded from disk.
 //! - `gallery`: `GalleryText`, the gallery fences of Appendices D, E and F and the models each is assembled with.
+//! - `book_assembly`: `BookAssembly`, the Book's source as one text, in the order of `docs/book/order.txt`.
 //! - `spec_corpus` and `spec_tables`: the fenced blocks and the tables of the specification's markdown.
 //!
 //! Data path: `PomSource` (a design built from text) → `CheckedSource` (the same source type checked) → `Ir`.
@@ -23,6 +24,7 @@
 #![deny(missing_docs)]
 
 pub mod arena_paths;
+pub mod book_assembly;
 pub mod buck;
 pub mod charge_locals;
 pub mod checked;

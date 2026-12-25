@@ -63,7 +63,7 @@ impl MslText {
 
     /// The `msl` blocks of the Book.
     fn listings() -> Vec<MslText> {
-        let html = MslText::read(&MslText::repository().join("docs/book/content.html"));
+        let html = piperine_language_fixtures::book_assembly::BookAssembly::read(&MslText::repository());
         let blocks = html.split("<pre data-lang=\"msl\"").skip(1).filter_map(|rest| rest.split_once("</pre>")).filter_map(|(block, _)| block.split_once('>'));
         let decode = |text: &str| text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
         blocks.enumerate().map(|(at, (_, text))| MslText { place: format!("the Book's msl block {}", at + 1), text: decode(text) }).collect()

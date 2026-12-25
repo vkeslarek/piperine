@@ -24,6 +24,8 @@ crc32fast = "1.5.6"
 # The twins' corpus layout (`Corpus`), read by the twins target.
 piperine-parity = { path = "../piperine-parity" }
 tempfile.workspace = true
+# The command listings are read from the assembled Book (`book_assembly`).
+piperine-language-fixtures = { path = "../piperine-language-fixtures" }
 # The cosim fixture libraries a `run` of an extern module links.
 piperine-mcu-fixtures = { path = "../piperine-mcu-fixtures" }
 

@@ -25,7 +25,26 @@ from pathlib import Path
 import pytest
 
 REPOSITORY = Path(__file__).resolve().parents[3]
-BOOK = (REPOSITORY / "docs" / "book" / "content.html").read_text()
+
+
+def assembled_book() -> str:
+    """The sections of `docs/book/order.txt`, each from its chapter file, else from `content.html`, as `build.py` reads it."""
+    book = REPOSITORY / "docs" / "book"
+    section = re.compile(r'<section id="([\w-]+)" class="chapter">.*?</section>', re.S)
+    base = {found[1]: found[0] for found in section.finditer((book / "content.html").read_text())}
+    ids = [line.removeprefix("appendix ").split()[0].lstrip("+") for line in (book / "order.txt").read_text().splitlines()
+           if line.strip() and not line.startswith(("#", "part "))]
+    texts = []
+    for cid in ids:
+        file = book / "chapters" / f"{cid}.html"
+        if file.is_file():
+            texts.append(section.search(file.read_text())[0])
+        elif cid in base:
+            texts.append(base[cid])
+    return "\n\n".join(texts)
+
+
+BOOK = assembled_book()
 
 BLOCK = re.compile(r'(?:<!-- cli-file: (?P<file>\S+) -->\s*)?<pre data-lang="(?P<language>\w+)"(?P<attributes>[^>]*)>(?P<text>.*?)</pre>', re.S)
 ATTRIBUTE = re.compile(r'([\w-]+)="([^"]*)"')

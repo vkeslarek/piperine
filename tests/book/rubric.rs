@@ -9,7 +9,7 @@ use std::path::Path;
 
 use crate::support;
 
-use support::assembly::Assembly;
+use piperine_language_fixtures::book_assembly::BookAssembly;
 use support::book::{BlockId, Book};
 use support::inventory::{Inventory, Verdict};
 
@@ -36,6 +36,12 @@ const BEFORE: [(&str, &[&str]); 13] = [
     ("packages", &["welcome", "simulation"]),
 ];
 
+/// The last chapter of each part before the reference: it may say what it closes instead of what it prepares.
+const LAST_OF_PART: [&str; 5] = ["packages", "converter", "spice-lines", "mcu-targets", "device-authoring"];
+
+/// A title that keeps a "just" the word rule refuses elsewhere: the user approved "Just enough types" as a title style.
+const APPROVED_TITLE: (&str, &str) = ("types", "just enough types");
+
 /// One chapter as the rules read it.
 struct Chapter<'a> {
     id: &'a str,
@@ -49,6 +55,10 @@ impl<'a> Chapter<'a> {
     const PHRASES: [&'static str; 8] = ["you do not need to know", "do not worry", "simply", "obviously", "of course", "easy", "exists and is growing", "not run yet"];
     /// What follows "just" when it is a place or a time and no softener.
     const AFTER_JUST: [&'static str; 8] = ["before", "after", "above", "below", "under", "over", "as", "past"];
+    /// What precedes "just" when it says when: "has just crossed", "was just accepted".
+    const BEFORE_JUST: [&'static str; 2] = ["has", "was"];
+    /// What precedes "today" when it says when something happens and not how far the project has come.
+    const BEFORE_TODAY: [&'static str; 2] = ["names", "simulate"];
 
     /// `html` without its code blocks.
     fn prose(&self) -> String {
@@ -84,7 +94,7 @@ impl<'a> Chapter<'a> {
         let missing: Vec<&str> = [
             ("what the reader can already do (\"You can already\" or \"You need\")", goal.contains("You can already") || goal.contains("You need")),
             ("\"By the end of this chapter\"", goal.contains("By the end of this chapter")),
-            ("what it prepares (\"prepares\")", goal.contains("prepares")),
+            ("what it prepares (\"prepares\")", goal.contains("prepares") || (LAST_OF_PART.contains(&self.id) && goal.contains("It closes"))),
         ]
         .into_iter()
         .filter(|(_, held)| !held)
@@ -100,11 +110,14 @@ impl<'a> Chapter<'a> {
         (!closes).then(|| format!("{}: the last section is not \"Where this goes\" or \"What comes next\"", self.id))
     }
 
-    /// R8 and BEX-08: the phrases, the `Status` callout and the long paragraphs.
+    /// R8: the phrases, the `Status` callout and the long paragraphs.
     fn voice(&self) -> Vec<String> {
         let prose = self.prose();
         let mut offences = Vec::new();
-        let text = Self::plain(&prose).to_lowercase();
+        let mut text = Self::plain(&prose).to_lowercase();
+        if self.id == APPROVED_TITLE.0 {
+            text = text.replace(APPROVED_TITLE.1, " ");
+        }
         let words: Vec<&str> = text.split(|character: char| !(character.is_alphanumeric() || character == '\'')).filter(|word| !word.is_empty()).collect();
         let spoken = format!(" {} ", words.join(" "));
         for phrase in Self::PHRASES {
@@ -112,10 +125,12 @@ impl<'a> Chapter<'a> {
                 offences.push(format!("{}: says \"{phrase}\"", self.id));
             }
         }
-        if words.windows(2).any(|pair| pair[0] == "just" && !Self::AFTER_JUST.contains(&pair[1])) {
+        let follows = |at: usize, earlier: &[&str]| at.checked_sub(1).is_some_and(|previous| earlier.contains(&words[previous]));
+        let softens = |at: usize| words.get(at + 1).is_none_or(|next| !Self::AFTER_JUST.contains(next)) && !follows(at, &Self::BEFORE_JUST);
+        if (0..words.len()).any(|at| words[at] == "just" && softens(at)) {
             offences.push(format!("{}: says \"just\"", self.id));
         }
-        if words.contains(&"today") {
+        if (0..words.len()).any(|at| words[at] == "today" && !follows(at, &Self::BEFORE_TODAY)) {
             offences.push(format!("{}: says \"today\"", self.id));
         }
         if self.html.contains("class=\"callout status\"") {
@@ -125,13 +140,23 @@ impl<'a> Chapter<'a> {
         offences
     }
 
-    /// The paragraphs over `WORDS` words.
+    /// Is the paragraph a list of names: `code` spans and the punctuation between them, and no sentence?
+    fn lists_names(paragraph: &str) -> bool {
+        let mut pieces = paragraph.split("<code>");
+        let lead = pieces.next().unwrap_or_default();
+        let between = pieces.map(|piece| piece.split_once("</code>").map_or(piece, |(_, after)| after));
+        std::iter::once(lead).chain(between).all(|piece| !Self::plain(piece).chars().any(char::is_alphanumeric))
+    }
+
+    /// The paragraphs over `WORDS` words; a list of names is no paragraph of prose.
     fn long_paragraphs(&self, prose: &str) -> Vec<String> {
         prose
             .split("<p")
             .skip(1)
             .filter(|piece| piece.starts_with(['>', ' ']))
-            .filter_map(|piece| piece.split_once("</p>").map(|(paragraph, _)| Self::plain(&format!("<p{paragraph}"))))
+            .filter_map(|piece| piece.split_once("</p>").map(|(paragraph, _)| format!("<p{paragraph}")))
+            .filter(|paragraph| !Self::lists_names(paragraph))
+            .map(|paragraph| Self::plain(&paragraph))
             .filter(|text| text.split_whitespace().count() > Self::WORDS)
             .map(|text| format!("{}: a paragraph of {} words begins \"{}\"", self.id, text.split_whitespace().count(), text.chars().take(60).collect::<String>()))
             .collect()
@@ -171,7 +196,7 @@ impl<'a> Rubric<'a> {
 
     /// The chapters the Book has a text for.
     fn chapters(&self) -> Vec<Chapter<'_>> {
-        Assembly::sections(self.book.html()).into_iter().map(|(id, html)| Chapter { id, html }).collect()
+        BookAssembly::sections(self.book.html()).into_iter().map(|(id, html)| Chapter { id, html }).collect()
     }
 
     /// The offences of `rule` in the chapters that are held to it.
@@ -263,7 +288,7 @@ struct Tree {
 impl Tree {
     fn read() -> Tree {
         let read = |path: &str| std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(path)).unwrap_or_else(|error| panic!("{path}: {error}"));
-        Tree { book: Book::read(), inventory: Inventory::read(), order: Assembly::order(&read("docs/book/order.txt")), allowances: read("tests/book/rubric_allowances.tsv") }
+        Tree { book: Book::read(), inventory: Inventory::read(), order: BookAssembly::order(&read("docs/book/order.txt")), allowances: read("tests/book/rubric_allowances.tsv") }
     }
 
     fn rubric(&self) -> Rubric<'_> {
@@ -333,6 +358,10 @@ fn a_planted_break_of_each_rule_is_found() {
     assert_eq!(broken("callout goal", "callout note"), ["demo: no Goal box"]);
     assert_eq!(broken("Where this goes", "The end"), ["demo: the last section is not \"Where this goes\" or \"What comes next\""]);
     assert_eq!(broken("Next, just before", "It is simply, just"), ["demo: says \"simply\"", "demo: says \"just\""]);
+    assert_eq!(broken("Next, just before", "It has just run, as main names today, just before"), Vec::<String>::new());
+    assert_eq!(broken("a second filter.", "a second filter today."), ["demo: says \"today\""]);
+    assert_eq!(broken("a second filter.", &format!("</p><p>{}", "<code>name</code>, ".repeat(131))), Vec::<String>::new(), "a list of names is no prose");
+    assert_eq!(broken("It prepares", "It closes"), ["demo: the Goal box lacks what it prepares (\"prepares\")"], "`demo` is the last of no part");
     assert_eq!(broken("<h3>", "<div class=\"callout status\"></div><h3>"), ["demo: has a `Status` callout"]);
     assert_eq!(broken("a second filter.", &"word ".repeat(131)).len(), 1);
     assert_eq!(broken("<h3>", "<pre data-lang=\"text\">stream line, written by top\n0 1</pre><h3>"), ["demo: a block draws a stream by hand (\"stream <name>, written by\")"]);

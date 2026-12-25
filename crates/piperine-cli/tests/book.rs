@@ -1,6 +1,6 @@
 //! The Book's command line: every listing of the Book that
 //! claims to be what `piperine` prints is held to the real binary, and every file the Book shows
-//! of an example project is held to that project. The Book is `docs/book/content.html`, read with
+//! of an example project is held to that project. The Book is assembled in the order of `docs/book/order.txt`, read with
 //! plain string functions as `piperine-language`'s `tests/book.rs` reads it (sections by
 //! `<section id="..">`, blocks by `<pre data-lang="..">`, code spans by `<code>`).
 //! The Book marks its listings with attributes the guard reads:
@@ -49,6 +49,8 @@ use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
 use piperine_parity::compile_cache::CompileCache;
 
+use piperine_language_fixtures::book_assembly::BookAssembly;
+
 /// The Book's single HTML page and what is read out of it: chapters, code spans, blocks and plain text.
 struct BookHtml;
 
@@ -58,7 +60,7 @@ impl BookHtml {
     }
 
     fn content() -> String {
-        std::fs::read_to_string(BookHtml::repository().join("docs/book/content.html")).expect("docs/book/content.html exists")
+        BookAssembly::read(&BookHtml::repository())
     }
 
     /// The five entities the Book's source uses, decoded.

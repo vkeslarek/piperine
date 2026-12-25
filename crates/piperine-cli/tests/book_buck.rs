@@ -5,12 +5,14 @@
 //! listing of the Book and the buck's files.
 
 mod book_listing {
-    //! The Book's command listings as typed values: every `<pre>` block of `docs/book/content.html`
+    //! The Book's command listings as typed values: every `<pre>` block of the assembled Book
     //! that carries a `data-cli-output` attribute, with its project, its command and its decoded text.
     //! The on-demand `book_buck` target reads the listings of project `buck` through it; `book.rs`
     //! keeps its own reader for the other projects.
     use std::path::{Path, PathBuf};
     use std::process::Command;
+
+    use piperine_language_fixtures::book_assembly::BookAssembly;
 
     /// One listing of the Book: a block that claims to be what a `piperine` command prints.
     pub struct BookListing {
@@ -45,7 +47,7 @@ mod book_listing {
 
         /// Every listing of the whole Book, in order.
         pub fn all() -> Vec<BookListing> {
-            let html = std::fs::read_to_string(Self::repository().join("docs/book/content.html")).expect("docs/book/content.html exists");
+            let html = BookAssembly::read(&Self::repository());
             let mut listings = Vec::new();
             for block in html.split(Self::OPENING).skip(1) {
                 let (_, rest) = block.split_once('"').expect("the language closes");

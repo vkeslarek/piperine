@@ -1,5 +1,5 @@
 //! The Book as the guards and the chapter targets read it: the sections `docs/book/order.txt` lists, assembled by
-//! `assembly`, read with
+//! `piperine_language_fixtures::book_assembly`, read with
 //! plain string functions (no HTML parser, no workspace crate), into chapters, code blocks and
 //! prose sentences. The block rules follow `piperine-cli/tests/book.rs`: a block is
 //! `<pre data-lang="..">` (a mermaid diagram is not one), its other attributes follow the language,
@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
 
-use super::assembly::Assembly;
+use piperine_language_fixtures::book_assembly::BookAssembly;
 
 /// A 64-bit FNV-1a hash of a text: the identity of a block or a sentence, so a text that changed
 /// or moved is found by name instead of being run in place of another.
@@ -146,7 +146,7 @@ impl Book {
 
     /// The assembled HTML of the Book of this repository.
     pub fn source() -> String {
-        Assembly::read(Path::new(env!("CARGO_MANIFEST_DIR")))
+        BookAssembly::read(Path::new(env!("CARGO_MANIFEST_DIR")))
     }
 
     /// The lines of the Book's tables that hold a broken row: a `<tr>` without its `</tr>` (or the reverse), or text
