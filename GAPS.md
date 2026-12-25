@@ -22,7 +22,7 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 14 solver and performance points, 4 host gaps, 0 unproven. An entry
+**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 15 solver and performance points, 4 host gaps, 0 unproven. An entry
 leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
@@ -31,7 +31,7 @@ leaves this file in the commit that closes it; the decision and the test that cl
 | §3 Silent (read this first) | L120 |
 | §4 Loud | L12, L33, L121, L122, L123, L125; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
-| §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34 |
+| §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34, V35 |
 | §7 Host surface | H10, H15, H22, H23 |
 | §8 Unproven | none |
 | §9 Coverage by spec part | — |
@@ -303,6 +303,7 @@ step only (60 001 rows peak at about 11 MiB).
 | V32 | The analog compile grows with the instances where a digital one does not: `ladder` prints about 113 bytes of source per resistor (147 kB at 1 000, 1.17 MB at 10 000), so `rustc` adds 1.1 ms per resistor, and the bind is super-linear (0.052 s at 1 000, 0.984 s at 10 000 resistors: twice the cost per element in the upper decade). Measured only (`COMPILE_BENCH=ladder`), no gate | `front-end-scaling/gains.md` "The costs the feature leaves (T40)" | M (owner: `front-end-memory`) |
 | V33 | The fused run of `flops10000` was about 7 % slower than at `digital-performance` T23 after `front-end-scaling` T31, alone on the machine (211 573 against 196 130 ns per cycle), with the same unit code; re-measured in T40 under a concurrent build, the spread of either tree (21 % and 72 %) is larger than the residual, so it is neither confirmed nor cleared | `front-end-scaling/profile-100k.md` site 3, `gains.md` T31 and T40 | S (owner: `fusion-widening`, after v1) |
 | V34 | A transient with a charge of tens of coulombs beside a voltage source ends in `E0508` or does not end. Newton solves for the unknowns and not for their change, so the charge row carries the rounding of `q / h`: 26 C over 1 ms is 4e-12 A, above the 1e-12 A the flow of a source is judged by, and a shorter step makes it larger. Half the charge or a step 4 times as long runs. The cause is read from that scaling, not isolated. The cell `reported_charges` of `jfet/jfet` stays red | `piperine_parity` `walk_matrix jfet/jfet 1/1 reported_charges` | M (owner: `spice-models`; a solve for the change touches every transient, so the user decides) |
+| V35 | A placement that writes thousands of params elaborates in a time that grows with the square of their number: `let r = R { p0: 1.0, …, p9999: 1.0 }(o);` takes 9.6 to 12.1 s and 104 MB to `piperine check` (development build), where the same module with its 10 000 defaults takes 2.0 s. Each name written is searched for from the first param on: `Classifier::struct_fields` and `child_named` when the name is resolved, `Design::later_bindings` when the field is read through an alias. A generated netlist writes such a list, an author does not | `spec-closure`, lane `long-chains`: `given_10000` | S (owner: `front-end-memory`) |
 
 ---
 
