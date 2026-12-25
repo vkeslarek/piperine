@@ -13,7 +13,7 @@ use piperine_device_fixtures::solver_devices::truncation::StepSource;
 use piperine_solver::device_authoring::{BindPort, Hold, ParamValue};
 use piperine_solver::prelude::{
     AcSweepAnalysisOptions, ActAt, AnalogError, AnalogVariable, AnalysisContext, BranchIdentifier, CircuitBuilder, CircuitInstance, HostHands,
-    LiveAction, LiveOptions, LiveTransient, NodeIdentifier, Policy, PssAnalysisOptions, SideObservation, Sink, StepObserver, StepView,
+    LiveAction, LiveOptions, LiveTransient, NodeIdentifier, PssAnalysisOptions, SideObservation, Sink, StepObserver, StepView,
     TransientAnalysisOptions, TransientAnalysisResult, TransientStep, Until,
 };
 use piperine_solver::protocol::ObservationKind;
@@ -57,7 +57,7 @@ impl HeldRun {
     /// A run of `circuit` to `STOP` that has not begun, with steps of at most a hundredth of the time constant.
     fn new(circuit: CircuitInstance) -> HeldRun {
         let options = TransientAnalysisOptions::new(STOP, 1.0e-6).with_max_time_step(TIME_CONSTANT / 100.0);
-        let live = LiveTransient::new(circuit, LiveOptions { options, context: AnalysisContext::default(), policy: Policy::default() }).expect("the options are taken");
+        let live = LiveTransient::new(circuit, LiveOptions { options, context: AnalysisContext::default() }).expect("the options are taken");
         HeldRun { live, observed: Rc::default() }
     }
 

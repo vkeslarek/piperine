@@ -76,13 +76,13 @@ fn signals_of_every_family_run() {
         format!("{:?}", row[1])
     };
     assert_eq!(first("Top.en"), "Bool(false)", "`en`");
-    assert_eq!(first("Top.last"), "Composite(Option(None))", "`last` starts at None");
+    assert_eq!(first("Top.last"), "Composite(Variant { enum_name: \"Option<u8>\", variant: \"None\", form: Unit, optional: true, fields: [] })", "`last` starts at None");
     assert_eq!(first("Top.count"), "Integer(0)", "`count`");
     assert_eq!(first("Top.level"), "Real(0.0)", "`level`");
     assert_eq!(first("Top.lines"), format!("Composite(Array([{}]))", ["Scalar(Bool(false))"; 8].join(", ")), "`lines`: eight false");
-    assert_eq!(first("Top.bus"), "Text(\"10xx\")", "`bus`");
+    assert_eq!(first("Top.bus"), "Logic(\"10xx\")", "`bus`");
     let sda = first("Top.sda");
-    assert!(sda.contains("Text(\"z\")") && sda.contains("variant: \"HighZ\""), "`sda`: no drive, `Driven::Z`: {sda}");
+    assert!(sda.contains("Logic(\"z\")") && sda.contains("variant: \"HighZ\""), "`sda`: no drive, `Driven::Z`: {sda}");
 }
 
 #[test]

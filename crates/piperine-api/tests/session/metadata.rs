@@ -62,9 +62,9 @@ fn a_param_prints_its_value_in_every_row() {
     let table = MetadataRun::run(MetadataRun::op(&["r1.r", "Top.r2.r"])).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows[0], [TableCell::Text("Top.r1.r".into()), TableCell::Real(1000.0)]);
     assert_eq!(table.rows[1], [TableCell::Text("Top.r2.r".into()), TableCell::Real(3000.0)]);
-    let set = RequestOverrides { params: vec![("r1.r".into(), 2000.0)], ..MetadataRun::op(&["r1.r"]) };
+    let set = RequestOverrides { params: vec![("r1.r".into(), HostValue::Real(2000.0))], ..MetadataRun::op(&["r1.r"]) };
     assert_eq!(MetadataRun::run(set).unwrap_or_else(|f| panic!("{f}")).rows[0][1], TableCell::Real(2000.0));
-    let tran = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print_step: Some(5e-7), params: vec![("r1.r".into(), 2000.0)], print: vec!["r1.r".into(), "mid".into()], ..RequestOverrides::default() };
+    let tran = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print_step: Some(5e-7), params: vec![("r1.r".into(), HostValue::Real(2000.0))], print: vec!["r1.r".into(), "mid".into()], ..RequestOverrides::default() };
     let table = MetadataRun::run(tran).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows.len(), 3);
     for row in &table.rows {
@@ -100,7 +100,7 @@ const PORTS: &str = "module Counter(in clk: Bit, out q: Bit<u8> = 0) { limit: f6
 #[test]
 fn metadata_lists_every_param_with_type_value_where_and_structural() {
     // HII-10 AC 1: full path, type, value (a set one shows), `where` text or none, structural, in instance order
-    let set = RequestOverrides { params: vec![("r1.r".into(), 2000.0)], ..MetadataRun::op(&[]) };
+    let set = RequestOverrides { params: vec![("r1.r".into(), HostValue::Real(2000.0))], ..MetadataRun::op(&[]) };
     let session = MetadataRun::opened(DESIGN, set);
     let params = session.metadata().params;
     let find = |path: &str| params.iter().find(|p| p.path == path).unwrap_or_else(|| panic!("no {path} in {params:?}"));
@@ -222,7 +222,7 @@ fn elab09_ac3_fix_param_elaboration_value_type_elaboration_metadata() {
     for refused in [session.set("t.label", HostValue::Real(1.0), At::Start).err(), session.set("t.label", HostValue::Text("slow".into()), At::Start).err()] {
         assert!(matches!(refused, Some(Failure::Host { code: "E0803", .. })), "{refused:?}");
     }
-    let given = RequestOverrides { param_texts: vec![("Top.t.label".into(), "slow".into())], ..MetadataRun::op(&["t.label"]) };
+    let given = RequestOverrides { params: vec![("Top.t.label".into(), HostValue::Text("slow".into()))], ..MetadataRun::op(&["t.label"]) };
     match MetadataRun::run_text(text, given) {
         Err(Failure::Diagnostics { found, .. }) => assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0803"], "{found:?}"),
         other => panic!("E0803 from elaboration, found {other:?}"),
@@ -241,7 +241,7 @@ fn elab02_ac6_param_only_chooses_node_probe_reads_v() {
     let q = params.iter().find(|p| p.path == "Top.pick.q").unwrap_or_else(|| panic!("no Top.pick.q in {params:?}"));
     assert!(!q.structural, "`q` stays settable");
     for (value, read) in [(1.0, 1.0), (-1.0, 2.0)] {
-        let set = RequestOverrides { params: vec![("pick.q".into(), value)], ..MetadataRun::op(&["o"]) };
+        let set = RequestOverrides { params: vec![("pick.q".into(), HostValue::Real(value))], ..MetadataRun::op(&["o"]) };
         let table = MetadataRun::run_text(CHOSEN_PROBE, set).unwrap_or_else(|f| panic!("{f}"));
         let found = RealCell::real(&table.rows[0][1]);
         assert!((found - read).abs() < 1e-9, "q = {value}: v(o) = {found}");

@@ -8,7 +8,7 @@ use piperine_device_fixtures::solver_devices::last_accepted::LastAcceptedSampler
 use piperine_device_fixtures::solver_devices::undeclared_slope::{PreviousLevel, UndeclaredSlope};
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
 use piperine_analog_solver::device::{
-    AnalogPlan, Assembly, DdtStage, HistoryTangents, JumpPosition, LeafTangent, ObservedValue, PointTangent, ReadTangents, SensitivityEngine, SolvedTangent, StageTangent,
+    AnalogPlan, Assembly, DdtStage, HistoryTangents, JumpPosition, LeafTangent, ObservedValue, PointTangent, ReadTangents, SolvedTangent, StageTangent,
     StepMotion,
 };
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
@@ -202,8 +202,7 @@ impl TangentCircuits {
             AssemblySolves::close(solved[0], v, EXACT, &format!("{what}: the voltage"));
             let at = StageTangent { stage, solution: &solved, ambient, motion, reads };
             let mut side = [0.0];
-            let engine = assembly.stage_tangent(&at, &history, &mut side).expect("the tangent of the stage");
-            assert_eq!(engine, SensitivityEngine::Analytic, "{what}: both devices declare their param");
+            assembly.stage_tangent(&at, &history, &mut side).expect("the tangent of the stage");
             let moved = [side[0] / a[0][0]];
             AssemblySolves::close(moved[0], dv, EXACT, &format!("{what}: its derivative"));
 
@@ -303,7 +302,7 @@ fn a_chain_of_limits_moves_with_its_param() {
     let slots = [TangentCircuits::real(1.0)];
     let at = PointTangent { solution: &[v], ambient: AssemblySolves::at_rest(), time: 0.0, reads: ReadTangents { slots: &slots, scale: k } };
     let mut side = [0.0];
-    assert_eq!(assembly.equilibrium_tangent(&at, &mut side).expect("the tangent"), SensitivityEngine::Analytic);
+    assembly.equilibrium_tangent(&at, &mut side).expect("the tangent");
     AssemblySolves::close(side[0], -5.0 * k.powi(4) * v * v, EXACT, "through both limits");
     assert_eq!(assembly.equations_reached(&[false], &[0]).expect("a slot of the circuit"), vec![0]);
     assert!(assembly.equations_reached(&[false], &[1]).is_err(), "no such slot");

@@ -22,9 +22,9 @@ impl ContractRun {
     /// The session of `overrides` on the fixture `name`, each of `values` a param and its text.
     fn session(name: &str, overrides: &RequestOverrides, values: &[(&str, &str)]) -> Result<Session, Failure> {
         let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
-        let param_texts = values.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect();
+        let params = values.iter().map(|(path, text)| (path.to_string(), piperine_api::HostValue::Text(text.to_string()))).collect();
         let project = Project::file(&file)?;
-        let spec = project.request(None, &RequestOverrides { param_texts, ..overrides.clone() })?;
+        let spec = project.request(None, &RequestOverrides { params, ..overrides.clone() })?;
         Session::open(&project, &spec, &CompileCache::shared().settings())
     }
 

@@ -122,8 +122,8 @@ struct SignalColumn {
 
 /// Where a point holds the derivative of a signal.
 enum SignalRead {
-    /// An unknown of the solution, by its index.
-    Unknown(usize),
+    /// An unknown of the solution less another, each by its index; `None` for ground.
+    Unknown(Option<usize>, Option<usize>),
     /// The sum of `count` observed reals, from `first` on: the terms of a flow, or one real.
     Observed {
         /// The place of the first in the request.
@@ -158,7 +158,7 @@ impl GradientColumns {
         let mut read = SignalRead::NotCarried;
         if let Some(leaf) = signal.offset {
             match column {
-                Column::Unknown { index } => read = SignalRead::Unknown(index),
+                Column::Unknown { index, minus } => read = SignalRead::Unknown(index, minus),
                 // a constant of the design has no derivative asked (`PrintedReal::of`): this one is the potential of ground
                 Column::Constant { .. } => read = SignalRead::Zero,
                 Column::Term { instance, terms } => self.observed.extend(terms.into_iter().map(|term| ObservedReal::Flow(FlowTerm { instance: instance.clone(), term }))),
@@ -190,6 +190,16 @@ impl GradientColumns {
     /// The names of the columns.
     pub(crate) fn names(&self) -> &[String] {
         &self.names
+    }
+
+    /// The full path of each param.
+    pub(crate) fn params(&self) -> &[String] {
+        &self.params
+    }
+
+    /// The param of each column of `names`: each signal stands by each param in turn.
+    pub(crate) fn column_params(&self) -> Vec<String> {
+        self.params.iter().cycle().take(self.names.len()).cloned().collect()
     }
 
     /// The names of the columns of an operating point, whose rows are the signals: one for each param.
@@ -248,7 +258,10 @@ impl SignalRead {
     /// The derivative by param `param` at the point of `view`, or the code of what it misses.
     fn cell(&self, view: &GradientView, param: usize) -> TableCell {
         let found = match self {
-            SignalRead::Unknown(index) => view.unknown(param, *index),
+            SignalRead::Unknown(plus, minus) => {
+                let read = |at: &Option<usize>| at.map_or(Some(Ok(0.0)), |at| view.unknown(param, at));
+                SignalRead::sum([read(plus), read(minus).map(|found| found.map(|value| -value))].into_iter())
+            }
             SignalRead::Observed { first, count } => SignalRead::sum((*first..first + count).map(|position| view.observed(param, position))),
             SignalRead::Zero => Some(Ok(0.0)),
             SignalRead::NotCarried => None,
@@ -382,7 +395,7 @@ impl GradientColumns {
     pub(crate) fn of_an_unknown_and_a_net() -> GradientColumns {
         let signal = |probe, read, rule| SignalColumn { probe, leaf: None, read, rule };
         GradientColumns {
-            signals: vec![signal(0, SignalRead::Unknown(0), ColumnRule::Interpolated), signal(1, SignalRead::Observed { first: 0, count: 1 }, ColumnRule::Held)],
+            signals: vec![signal(0, SignalRead::Unknown(Some(0), None), ColumnRule::Interpolated), signal(1, SignalRead::Observed { first: 0, count: 1 }, ColumnRule::Held)],
             names: vec!["d(v)/d(Top.p)".into(), "d(T.q)/d(Top.p)".into()],
             params: vec!["Top.p".into()],
             observed: vec![ObservedReal::Net { net: NetId(0), leaf: 0 }],

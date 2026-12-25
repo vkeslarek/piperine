@@ -27,7 +27,7 @@ impl<'s> OperatingPointRunner<'s> {
         let gradients = session.gradient_columns(&circuit)?;
         let request = gradients.as_ref().map(|columns| session.gradient_request(columns, &circuit)).transpose()?;
         if let Some(columns) = &gradients {
-            session.begin_gradients(columns.value_names());
+            session.begin_gradients(columns.value_names(), columns.params().to_vec());
         }
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         let (result, view) = solver

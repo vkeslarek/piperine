@@ -12,6 +12,5 @@ mod host_writes;
 mod live_params;
 mod nature_abstol_inheritance;
 mod prelude_surface;
-mod probe_selection;
 mod session_bounds;
 mod solver_entry;

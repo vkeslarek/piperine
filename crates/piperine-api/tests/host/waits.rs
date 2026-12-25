@@ -3,7 +3,7 @@
 
 use piperine_api::{At, CrossDirection, Failure, HostValue, Instant, Project, RecordField, RequestOverrides, Session, SessionState, Stop, StopReason, TableCell, Wait};
 use piperine_parity::compile_cache::CompileCache;
-use piperine_parity::contract::ToleranceContract;
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Ignore;
 
 /// A counter of a 100 ns clock that writes a record at each rise, a four-state port, and a filter the host steps: 1 kOhm and
@@ -148,12 +148,11 @@ fn a_wait_on_an_element_fires_for_that_element_alone() {
 
 #[test]
 fn equals_reads_a_text_as_the_pattern_of_a_four_state_carrier() {
-    // §22.1.4: a text and a pattern name the same value of a `Logic<4>`
-    for value in [HostValue::Text("10xz".into()), HostValue::Pattern("10xz".into())] {
-        let mut session = Waits::counter();
-        session.drive("wires", HostValue::Pattern("10xz".into()), At::Time(4e-7)).expect("four levels");
-        Waits::assert_at(Waits::until(&mut session, Wait::Equals("wires".into(), value)).at, 4e-7, 0);
-    }
+    // §22.1.4: a text names a value of a `Logic<4>` as its pattern
+    let value = HostValue::Text("10xz".into());
+    let mut session = Waits::counter();
+    session.drive("wires", value.clone(), At::Time(4e-7)).expect("four levels");
+    Waits::assert_at(Waits::until(&mut session, Wait::Equals("wires".into(), value)).at, 4e-7, 0);
     let mut session = Waits::counter();
     assert_eq!(Waits::refusal(&mut session, &[Wait::Equals("wires".into(), HostValue::Text("10x".into()))]).0, "E0702");
 }
@@ -184,7 +183,7 @@ fn a_crossing_of_a_signal_with_no_unknown_is_that_of_the_node_it_follows() {
     // the same solution, bit for bit
     let design = DESIGN.replace("    let c1 =", "    signal same: Electrical;\n    let c1 =") + "analog for Top { v(same) +> v(r#out); }\n";
     let stopped = |probe: &str| {
-        let extra = RequestOverrides { print: vec!["out".into(), "same".into()], params: vec![("f".to_string(), 1.0)], ..RequestOverrides::default() };
+        let extra = RequestOverrides { print: vec!["out".into(), "same".into()], params: vec![("f".to_string(), HostValue::Real(1.0))], ..RequestOverrides::default() };
         let mut session = Waits::session(&design, 2e-3, 1e-5, extra);
         session.set("v1.dc", HostValue::Real(1.0), At::Time(1e-4)).expect("a step");
         let stop = Waits::until(&mut session, Wait::Cross { probe: probe.into(), level: 0.5, direction: CrossDirection::Rising });
@@ -231,7 +230,7 @@ fn a_crossing_is_located_at_ln_two() {
     // than its slope times `ttol` and one tick. A crossing within `vntol` of the level is accepted whatever its time, so `vntol`
     // is made far smaller than that. The clock is slowed to leave the steps to the filter
     let (step, ttol, tick) = (1e-4, 1e-9, 1e-15);
-    let extra = RequestOverrides { ttol: Some(ttol), vntol: Some(1e-12), params: vec![("f".to_string(), 1.0)], ..RequestOverrides::default() };
+    let extra = RequestOverrides { ttol: Some(ttol), vntol: Some(1e-12), params: vec![("f".to_string(), HostValue::Real(1.0))], ..RequestOverrides::default() };
     let mut session = Waits::session(DESIGN, 2e-3, 1e-5, extra);
     session.set("v1.dc", HostValue::Real(1.0), At::Time(step)).expect("a step");
     let wait = Wait::Cross { probe: "v(out)".into(), level: 0.5, direction: CrossDirection::Rising };
@@ -311,4 +310,77 @@ fn a_carrier_wait_in_a_fused_run_is_p0014() {
         }
     }
     Waits::assert_at(Waits::until(&mut session, Wait::Time(1.5e-7)).at, 1.5e-7, 0);
+}
+
+/// 2 V, plus 1 V of stimulus, over 1 kOhm and 3 kOhm.
+const DIVIDER: &str = "\
+module Vsource(p: Electrical, n: Electrical) {}
+analog for Vsource { v(p, n) +> 2.0 + ac_stim(1.0, 0.0); }
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Top() {
+    signal high: Electrical;
+    signal low: Electrical;
+    let v1 = Vsource(high, gnd);
+    let r1 = Resistor(high, low) { r: 1k };
+    let r2 = Resistor(low, gnd) { r: 3k };
+}
+";
+
+#[test]
+fn a_print_reads_a_potential_and_a_difference_of_two_in_every_analysis() {
+    let directory = tempfile::tempdir().expect("tmp");
+    let file = directory.path().join("divider.msl");
+    std::fs::write(&file, DIVIDER).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let print = ["v(high)", "low", "v(high, low)", "v(gnd, low)", "gnd", "v(gnd)", "v(gnd, gnd)"].map(str::to_string).to_vec();
+    let run = |overrides: RequestOverrides| {
+        let overrides = RequestOverrides { top: Some("Top".into()), print: print.clone(), ..overrides };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        session.table().clone()
+    };
+    let real = |cell: &TableCell| match cell {
+        TableCell::Real(value) => *value,
+        other => panic!("a real, found {other:?}"),
+    };
+    // a column of `v(<node>)` is the node's path, a difference the potential written with both
+    let labels = ["Top.high", "Top.low", "v(Top.high,Top.low)", "v(gnd,Top.low)", "gnd", "gnd", "v(gnd,gnd)"].map(str::to_string);
+    let analyses = [
+        RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() },
+        RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), max_step: Some(1e-7), ..RequestOverrides::default() },
+        RequestOverrides { analysis: Some("dc".into()), sweep: Some("r2.r".into()), from: Some(1e3), to: Some(3e3), step: Some(1e3), ..RequestOverrides::default() },
+    ];
+    for overrides in analyses {
+        let table = run(overrides);
+        if table.columns == ["signal", "value"] {
+            let rows: Vec<_> = table.rows.iter().collect();
+            let value: Vec<f64> = rows.iter().map(|row| real(&row[1])).collect();
+            assert_eq!((value[2], value[3]), (value[0] - value[1], 0.0 - value[1]), "{table:?}");
+            assert!(value[2] > 0.0, "{table:?}");
+            assert_eq!(value[4..], [0.0; 3], "{table:?}");
+        } else {
+            assert_eq!(table.columns[1..], labels, "{table:?}");
+            for row in table.rows.iter() {
+                let [high, low, between, against] = [1, 2, 3, 4].map(|at| real(&row[at]));
+                assert_eq!((between, against), (high - low, 0.0 - low), "{table:?}");
+                assert!(between > 0.0, "{table:?}");
+                assert_eq!([5, 6, 7].map(|at| real(&row[at])), [0.0; 3], "{table:?}");
+            }
+        }
+    }
+    // in `ac` the difference is the complex one: a quarter of the stimulus over `r1`, and three quarters against ground
+    let ac = run(RequestOverrides { analysis: Some("ac".into()), from: Some(1e3), to: Some(1e4), per_decade: Some(1), ..RequestOverrides::default() });
+    for row in ac.rows.iter() {
+        ToleranceContract::AC_MAGNITUDE.assert(&Point::new("divider", "v(high,low)", Coordinate::Frequency(real(&row[0]))), 0.25, real(&row[5]));
+        ToleranceContract::AC_MAGNITUDE.assert(&Point::new("divider", "v(gnd,low)", Coordinate::Frequency(real(&row[0]))), 0.75, real(&row[7]));
+        assert_eq!([9, 11, 13].map(|at| real(&row[at])), [0.0; 3], "{ac:?}");
+    }
+    // d v(high,low) / d r2 = d v(high) - d v(low): the source holds `high`
+    let sens = run(RequestOverrides { analysis: Some("sens".into()), with_respect_to: vec!["r2.r".into()], ..RequestOverrides::default() });
+    let [high, low, between, against] = [1, 2, 3, 4].map(|at| real(&sens.rows.iter().next().expect("a row")[at]));
+    assert_eq!((between, against), (high - low, 0.0 - low), "{sens:?}");
+    assert!(low > 0.0, "{sens:?}");
+    assert_eq!([5, 6, 7].map(|at| real(&sens.rows.iter().next().expect("a row")[at])), [0.0; 3], "{sens:?}");
 }

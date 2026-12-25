@@ -408,14 +408,20 @@ fn a_param_has_a_width_over_an_earlier_param() {
     for option in ["Option<UInt<{ n }>> = Some(5)", "Option<[f64; n]> = Some([0.0; n])"] {
         assert!(matches!(WidthOverParam::declared(option), (ValueType::Enum(_), Some(TypeConstant::Aggregate(_)))), "{option}");
     }
-    // a value given to a param is lifted into the `Option` (§3.2.3), a default is not, whatever the width
+    // a value given to a param is lifted into the `Option` (§3.2.3), and a default as well, whatever the width
     let lifted = |held: &str, given: &str| format!("module Kid(a: Electrical) {{ n: usize = 3; w: Option<{held}> = None; }}\nmodule Top() {{ signal a: Electrical; let kid = Kid {{ {given} }}(a); }}");
     for (held, given) in [("UInt<{ n }>", ""), ("UInt<{ n }>", "w: 5"), ("UInt<{ n }>", "n: 4, w: Some(9)"), ("(UInt<{ n }>, f64)", "w: (5, 1.0)"), ("[f64; n]", "w: [0.0; 3]")] {
         SourceElaboration::ir(&lifted(held, given), "Top");
     }
     assert_eq!(WidthOverParam::refused(&lifted("UInt<{ n }>", "w: 9")), ["E0909"], "a lifted literal is judged in the width of its instance");
     for option in ["Option<u3>", "Option<UInt<{ n }>>"] {
-        assert_eq!(WidthOverParam::refused(&format!("module Top() {{ n: usize = 3; w: {option} = 5; }}")), ["E0180"], "{option}");
+        let default = |written: &str| SourceElaboration::ir(&format!("module Top() {{ n: usize = 3; w: {option} = {written}; }}"), "Top");
+        for written in ["5", "Some(5)"] {
+            let text = default(written).to_string();
+            assert!(text.contains("= \"Option<u3>\"::Some(5)\nbody"), "{option} = {written}: {text}");
+        }
+        assert_eq!(WidthOverParam::refused(&format!("module Top() {{ n: usize = 3; w: {option} = 9; }}")), ["E0909"], "{option}");
+        assert_eq!(WidthOverParam::refused(&format!("module Top() {{ n: usize = 3; w: {option} = true; }}")), ["E0180"], "{option}");
     }
 }
 

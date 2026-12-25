@@ -49,10 +49,13 @@ impl TickResolution {
         if 1.0 / per_second == self.seconds_per_tick { seconds * per_second } else { quotient }
     }
 
-    /// The tick nearest `seconds` (halves round away from zero); E0502 when it
+    /// The tick nearest `seconds`, a half-tick tie toward the later tick (§15 T2); E0502 when it
     /// is not a representable count.
     pub fn tick_of(&self, seconds: f64) -> Result<DigitalTick, DigitalError> {
-        let count = self.count(seconds).round();
+        let exact = self.count(seconds);
+        let nearest = exact.round();
+        // `round` goes away from zero, which under zero is the earlier tick
+        let count = if exact - nearest == 0.5 { nearest + 1.0 } else { nearest };
         // `i64::MAX as f64` is 2^63, which is itself out of range.
         if !count.is_finite() || count >= i64::MAX as f64 || count < i64::MIN as f64 {
             return Err(DigitalError::TickRange { code: "E0502", seconds, instance: String::new(), statement: 0, tick: 0, arms: false });

@@ -15,30 +15,6 @@ use super::ddt::DdtStage;
 use super::history_tangent::HistoryTangents;
 use super::read_motion::ReadMotion;
 
-/// How a parameter derivative was computed (— always reported).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SensitivityEngine {
-    /// Analytic `∂F/∂p` from the partials the shape declares against the param.
-    Analytic,
-    /// Stamp perturbation at the operating point — no declared path reaches a term, or a function on the way declares no
-    /// partial.
-    StampPerturbation,
-    /// The declared partials, and a central difference of the steady gain of a `CONVOLUTION` term, or in a transient of its
-    /// kernel, whose functions declare none (ABI §7.3, condition 4): analytic but for that one difference.
-    SteadyGainDifference,
-}
-
-impl SensitivityEngine {
-    /// The engine of a derivative made of a part by `self` and one by `other`.
-    pub(crate) fn with(self, other: SensitivityEngine) -> SensitivityEngine {
-        match (self, other) {
-            (SensitivityEngine::StampPerturbation, _) | (_, SensitivityEngine::StampPerturbation) => SensitivityEngine::StampPerturbation,
-            (SensitivityEngine::SteadyGainDifference, _) | (_, SensitivityEngine::SteadyGainDifference) => SensitivityEngine::SteadyGainDifference,
-            _ => SensitivityEngine::Analytic,
-        }
-    }
-}
-
 /// How the ends of a step move with the param: `dt/dp` of each, in seconds per unit of the param.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct StepMotion {

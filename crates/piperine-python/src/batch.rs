@@ -243,7 +243,7 @@ impl<'py> PyBatch<'py> {
         }
         match self.batch()? {
             Some(batch @ Batch::Sweep(_)) => match self.run(&batch)? {
-                BatchReport::Sweep(table) => Ok(NativeTable { table }),
+                BatchReport::Sweep(report) => Ok(NativeTable { table: report.table }),
                 _ => Err(PyBatch::other_report(py)),
             },
             Some(_) => Err(PyBatch::refused(py, format!("run `{}` asks more than a sweep: `sweep` gives the one table of a sweep", self.spec.name))),

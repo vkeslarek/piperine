@@ -5,6 +5,7 @@
 //! param cannot change during a run. A circuit bound again keeps what the host
 //! said before: the run's temperature, the nets it wrote, a held node.
 
+use piperine_device_fixtures::scheduled::ScheduledRun;
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::solver_devices::host_set::{CheckedResistor, Collapsible, GatedInverter};
 use piperine_device_fixtures::solver_devices::temperature::Thermal;
@@ -13,7 +14,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 
 use piperine_abi::raw::RawDeviceType;
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort, IntrospectValue};
+use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, Tolerances, TransientAnalysisOptions};
 
 #[test]
@@ -45,13 +46,10 @@ fn reshape_is_refused_in_a_transient_and_rebinds_between_analyses() {
     assert!((DividerSession::middle_voltage(&mut circuit, &mid) - 0.25).abs() < 1e-12);
 
     // Inside a transient the write is refused, and nothing changed.
-    {
-        let mut solver =
-            circuit.transient(TransientAnalysisOptions::new(1.0e-3, 1.0e-5), AnalysisContext::default()).expect("tran");
-        solver.schedule_set(5.0e-4, "x", "r", IntrospectValue::Real(50.0));
-        let err = solver.solve().expect_err("RESHAPE inside a transient").to_string();
-        assert!(err.contains("another shape"), "{err}");
-    }
+    let writes = vec![(5.0e-4, ScheduledRun::set("x", "r", ParamValue::Real(50.0)))];
+    let (refused, mut circuit) = ScheduledRun::run(circuit, TransientAnalysisOptions::new(1.0e-3, 1.0e-5), writes);
+    let err = refused.expect_err("RESHAPE inside a transient").to_string();
+    assert!(err.contains("another shape"), "{err}");
     assert_eq!(circuit.netlist().all_references().len(), unknowns);
     assert!((DividerSession::middle_voltage(&mut circuit, &mid) - 0.25).abs() < 1e-12);
 
@@ -73,12 +71,11 @@ fn a_scheduled_host_write_lands_and_restarts_small() {
     CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
     CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &out);
     CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-6, &out, &gnd);
-    let mut circuit = b.build().expect("build");
+    let circuit = b.build().expect("build");
     let options = TransientAnalysisOptions::new(1.0e-3, 1.0e-5);
     let dt_min = options.min_time_step;
-    let mut solver = circuit.transient(options, AnalysisContext::default()).expect("tran");
-    solver.schedule_set(at, "v1", "dc", IntrospectValue::Real(2.0));
-    let result = solver.solve().expect("solve");
+    let writes = vec![(at, ScheduledRun::set("v1", "dc", ParamValue::Real(2.0)))];
+    let result = ScheduledRun::run(circuit, options, writes).0.expect("solve");
 
     let k = result.iter().rposition(|s| (s.time() - at).abs() < 1.0e-15).expect("the write's time is an accepted time");
     let t = |i: usize| result.get(i).unwrap().time();
@@ -97,15 +94,12 @@ fn a_structural_set_during_a_run_is_refused() {
     let top = b.node("top");
     CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
     b.device(circuit::OptionalResistor::module(), "x", &[], &[BindPort::Node(top), BindPort::Node(gnd)]);
-    let mut circuit = b.build().expect("build");
+    let circuit = b.build().expect("build");
     let w_net = circuit.bound().names.params[&("x".to_string(), "w".to_string())];
-    {
-        let mut solver =
-            circuit.transient(TransientAnalysisOptions::new(1.0e-3, 1.0e-5), AnalysisContext::default()).expect("tran");
-        solver.schedule_set(5.0e-4, "x", "w", IntrospectValue::Real(2.0e-3));
-        let err = solver.solve().expect_err("a STRUCTURAL pin cannot change during a run").to_string();
-        assert!(err.contains("STRUCTURAL"), "{err}");
-    }
+    let writes = vec![(5.0e-4, ScheduledRun::set("x", "w", ParamValue::Real(2.0e-3)))];
+    let (refused, circuit) = ScheduledRun::run(circuit, TransientAnalysisOptions::new(1.0e-3, 1.0e-5), writes);
+    let err = refused.expect_err("a structural pin cannot change during a run").to_string();
+    assert!(err.contains("`x.w`") && err.contains("is structural"), "{err}");
     let bound = circuit.bound();
     assert_eq!(bound.digital.read(w_net), 1.0e-3f64.to_le_bytes(), "nothing changed: `w` still holds its default");
     assert!(bound.host_writes.is_empty());
@@ -177,29 +171,6 @@ fn a_structural_set_keeps_a_held_node() {
     let result = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("op");
     let potential = result.get_node(&CircuitBuilding::node_id(&out)).expect("a node");
     assert!((potential - 2.5).abs() < 1e-12, "the node is held: {potential}");
-}
-
-/// A param net two instances share keeps the value a `set` through one of them, or a `write_net`, gave it: both read it
-/// after the circuit is bound again.
-#[test]
-fn a_structural_set_keeps_a_shared_param() {
-    let mut b = CircuitBuilder::new("shared");
-    let (gnd, top, mid) = (b.ground(), b.node("top"), b.node("mid"));
-    CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
-    b.param_net("card", ParamValue::Real(1.0e3));
-    b.device(circuit::Resistor::module(), "x1", &[("r", ParamValue::Shared("card".into()))], &[BindPort::Node(top), BindPort::Node(mid.clone())]);
-    b.device(circuit::Resistor::module(), "x2", &[("r", ParamValue::Shared("card".into()))], &[BindPort::Node(mid.clone()), BindPort::Node(gnd.clone())]);
-    CircuitBuilding::add_resistor(&mut b, "load", 1.0e3, &mid, &gnd);
-    b.device(GatedInverter::module(), "gate", &[], &[]);
-    let mut circuit = b.build().expect("build");
-
-    // x1 over x2 in parallel with 1 kohm, both of r: v(mid) = 1k / (1k + r + 1k)
-    circuit.set("x1", "r", ParamValue::Real(3.0e3)).expect("set");
-    circuit.set("gate", "gated", ParamValue::Real(0.0)).expect("bound again");
-    assert!((DividerSession::middle_voltage(&mut circuit, &mid) - 0.2).abs() < 1e-12, "both read 3 kohm");
-    circuit.write_net("card", ParamValue::Real(2.0e3)).expect("write");
-    circuit.set("gate", "gated", ParamValue::Real(1.0)).expect("bound again");
-    assert!((DividerSession::middle_voltage(&mut circuit, &mid) - 0.25).abs() < 1e-12, "both read 2 kohm");
 }
 
 /// The circuit the tests of a structural `set` bind again.

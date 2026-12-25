@@ -8,6 +8,7 @@ use piperine_solver::prelude::NodeIdentifier;
 
 use super::{ParamTarget, Session, Transfer};
 use crate::failure::Failure;
+use crate::host_value::HostValue;
 use crate::gradients::{GradientParams, SignalNames};
 use crate::noise::NoiseProbe;
 use crate::probe::Probe;
@@ -22,10 +23,8 @@ pub(crate) struct ResolvedRequest<'r> {
     pub(super) streams: Streams,
     /// The param a `dc` run sweeps.
     pub(super) swept: Option<ParamTarget>,
-    /// The params given as numbers, in the order given.
-    pub(super) params: Vec<(ParamTarget, f64)>,
-    /// The params given as text, in the order given.
-    pub(super) texts: Vec<(ParamTarget, &'r str)>,
+    /// The params of the request, each with its value, in the order given.
+    pub(super) params: Vec<(ParamTarget, &'r HostValue)>,
     /// The nodes that seed an operating point, each with its value and its entry as given.
     pub(super) nodeset: Vec<(NodeIdentifier, f64, String)>,
     /// The source and the node of a `tf` or `pz` run.
@@ -51,14 +50,13 @@ impl<'r> ResolvedRequest<'r> {
             streams.keep(&spec.streams)?;
         }
         let swept = Session::swept_of(ir, spec)?;
-        let texts = spec.param_texts.iter().map(|(entry, text)| Ok((ParamTarget::resolve_text(ir, top, entry)?, text.as_str()))).collect::<Result<Vec<_>, Failure>>()?;
-        let params = spec.params.iter().map(|(entry, value)| Ok((ParamTarget::resolve(ir, top, entry)?, *value))).collect::<Result<Vec<_>, Failure>>()?;
+        let params = spec.params.iter().map(|(entry, value)| Ok((ParamTarget::resolve(ir, top, entry, Some(value))?, value))).collect::<Result<Vec<_>, Failure>>()?;
         let nodeset = Session::nodeset_of(ir, spec)?;
         let transfer = Session::small_signal_of(ir, spec, &probes)?;
         let noise = match &spec.analysis {
             RequestAnalysis::Noise { output, input, .. } => Some(NoiseProbe::resolve(ir, top, output, input.as_deref())?),
             _ => None,
         };
-        Ok(ResolvedRequest { probes, streams, swept, params, texts, nodeset, transfer, noise, gradients })
+        Ok(ResolvedRequest { probes, streams, swept, params, nodeset, transfer, noise, gradients })
     }
 }

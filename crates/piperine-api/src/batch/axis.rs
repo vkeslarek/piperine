@@ -117,7 +117,7 @@ impl SweepGrid {
         let mut values = Vec::with_capacity(sweep.axes.len());
         let mut points = 1;
         for axis in &sweep.axes {
-            let target = ParamTarget::resolve_text(ir, top, axis.param())?;
+            let target = ParamTarget::resolve(ir, top, axis.param(), None)?;
             if let Some(other) = targets.iter().find(|other| other.covers(&target) || target.covers(other)) {
                 let label = other.label();
                 return Err(refused(format!("the sweep axis of `{}`: another axis names `{label}`", axis.param())));

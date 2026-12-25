@@ -12,7 +12,6 @@ use crate::analyses::adapters::HostHooks;
 use crate::analyses::dc::DcSolver;
 use crate::analyses::gradient::{GradientParam, GradientRequest, ObservedReal, ParamTangent};
 use crate::protocol::{GradientView, MissingGradient};
-use piperine_analog_solver::tolerances::Policy;
 use crate::AnalysisContext;
 
 // ── request/state ────────────────────────────────────────────────────────
@@ -121,8 +120,6 @@ pub struct SensitivitySolver<'a> {
     circuit: &'a mut CircuitInstance,
     options: SensitivityAnalysisOptions,
     context: AnalysisContext,
-    /// Convergence tunables of the operating point (MD-04).
-    pub policy: Policy,
     /// The host's sink, which the operating point the derivatives are about is delivered to.
     host: HostHooks<'a>,
 }
@@ -134,7 +131,7 @@ impl<'a> SensitivitySolver<'a> {
         options: SensitivityAnalysisOptions,
         context: AnalysisContext,
     ) -> crate::circuit::result::Result<Self> {
-        Ok(Self { circuit, options, policy: context.policy.clone(), context, host: Default::default() })
+        Ok(Self { circuit, options, context, host: Default::default() })
     }
 
     /// The analysis with its operating point delivered to the host's sink of `host`, as an `ac` run delivers its own.
@@ -237,9 +234,8 @@ impl<'a> SensitivitySolver<'a> {
         let request = self.request()?;
         self.check_outputs()?;
         let places = self.places();
-        let SensitivitySolver { circuit, options, context, policy, host } = self;
+        let SensitivitySolver { circuit, options, context, host } = self;
         let mut operating_point = DcSolver::new(circuit, context)?.with_gradients(request)?;
-        operating_point.policy = policy;
         operating_point.host = host;
         operating_point.solve()?;
         let view = operating_point.gradients().ok_or_else(|| AnalogError::simple(SolverDomain::Sensitivity, "the operating point was solved without its derivatives".to_string()))?;

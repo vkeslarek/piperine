@@ -14,6 +14,7 @@ use piperine_device_fixtures::digital;
 
 use piperine_abi::layout::HIGH;
 use piperine_digital_solver::tick::DigitalTick;
+use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{AnalogReference, BindBound, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, TransientAnalysisOptions, TransientAnalysisResult};
 
@@ -166,7 +167,7 @@ impl RealCircuit {
 
     /// The bytes of helper `bytes_of`.
     fn bytes_of(bound: &BindBound, name: &str) -> Vec<u8> {
-        bound.digital.read(bound.names.nets[&format!("net:{name}")]).to_vec()
+        bound.digital.read(bound.names.nets[&NetKey::Wire(name.to_string())]).to_vec()
     }
 
     /// The run helper `run`.

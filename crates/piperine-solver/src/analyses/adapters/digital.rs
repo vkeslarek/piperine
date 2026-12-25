@@ -576,10 +576,9 @@ impl DigitalSide for DigitalSolverAdapter {
         let passing = self.passing_slots(out.passing)?;
         let mut boundary = self.changed_slots(out.boundary)?;
         self.restore_passed(&passing, &mut boundary);
-        let host_events = out.host_events.iter().map(|n| EventNetId(n.0)).collect();
         let settle_boundary = self.changed_slots(out.settle_boundary)?;
         let host_stop = out.host_stop.map(|stop| HostStop { fired: stop.fired, microstep: stop.microstep });
-        Ok(InstantOutcome { boundary, host_param_write: out.host_param_write, finish: out.finish, host_events, settle_boundary, settle_continues: out.settle_continues, passing, host_stop })
+        Ok(InstantOutcome { boundary, host_param_write: out.host_param_write, finish: out.finish, settle_boundary, settle_continues: out.settle_continues, passing, host_stop })
     }
 
     fn land_settle_commits(&mut self, tick: Tick) {
@@ -646,10 +645,6 @@ impl DigitalSide for DigitalSolverAdapter {
 
     fn net_name(&self, slot: AnalogCopySlot) -> String {
         self.digital.net_name(self.slot_nets[slot.position()])
-    }
-
-    fn wait(&mut self, net: EventNetId) {
-        self.digital.wait(DigitalNetId(net.0));
     }
 
     fn watch_host(&mut self, waits: &DigitalWaits) {

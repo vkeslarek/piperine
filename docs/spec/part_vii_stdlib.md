@@ -2820,7 +2820,7 @@ pub trait Lift<U> {
 }
 ```
 
-`Option` is the one `std` type that implements `Omittable` (`omitted()` is `None`) and `impl<T> Lift<T> for Option<T>` is the one `std` impl of `Lift`. `Lift` is consulted only at the argument of a call, a connection and a param-block value, after unification fails, one step, never at a bare type parameter; two impls that accept one argument are `E0181`; it does not enter method lookup. A model may implement either trait.
+`Option` is the one `std` type that implements `Omittable` (`omitted()` is `None`) and `impl<T> Lift<T> for Option<T>` is the one `std` impl of `Lift`. `Lift` is consulted only at the argument of a call, a connection, a param-block value and a param's default, after unification fails, one step, never at a bare type parameter; two impls that accept one argument are `E0181`; it does not enter method lookup. A model may implement either trait.
 
 ### 22.8 Core primitives
 

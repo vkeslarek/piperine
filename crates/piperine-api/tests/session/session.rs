@@ -246,7 +246,7 @@ fn a_module_typed_param_is_not_set_by_text() {
     let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &SessionOpening::flags("op", Some("Top"))).unwrap_or_else(|f| panic!("{f}"));
     Session::describe(&project, &spec, &|| Ok(SessionOpening::shared())).unwrap_or_else(|f| panic!("the design opens: {f}"));
-    let overrides = RequestOverrides { params: vec![("Top.cell".to_string(), 1.0)], ..SessionOpening::flags("op", Some("Top")) };
+    let overrides = RequestOverrides { params: vec![("Top.cell".to_string(), HostValue::Real(1.0))], ..SessionOpening::flags("op", Some("Top")) };
     match SessionOpening::open(&text, &overrides, &SessionOpening::shared()) {
         Err(Failure::Diagnostics { found, .. }) => {
             assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0803"], "{found:?}");
@@ -257,7 +257,7 @@ fn a_module_typed_param_is_not_set_by_text() {
     }
     // a param declared as an array of templates is bound in the source the same way (generics T121)
     let pair = "module Top() {\n    pair: [Cell; 2] = [Cell { r: 2k }, Cell { r: 3k }];\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let c1 = pair[1](a);\n}\n";
-    let overrides = RequestOverrides { params: vec![("Top.pair".to_string(), 1.0)], ..SessionOpening::flags("op", Some("Top")) };
+    let overrides = RequestOverrides { params: vec![("Top.pair".to_string(), HostValue::Real(1.0))], ..SessionOpening::flags("op", Some("Top")) };
     match SessionOpening::open(&format!("{devices}\n{pair}"), &overrides, &SessionOpening::shared()) {
         Err(Failure::Diagnostics { found, .. }) => assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0803"], "{found:?}"),
         Err(other) => panic!("E0803 from elaboration, found {other}"),
@@ -377,8 +377,8 @@ impl Typed {
     fn session_with(texts: &[(&str, &str)]) -> Result<Session, Failure> {
         let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let settings = CompileCache::shared().settings();
-        let param_texts = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
-        let overrides = RequestOverrides { param_texts, ..SessionOpening::flags("op", Some("Top")) };
+        let params = texts.iter().map(|(entry, text)| (entry.to_string(), HostValue::Text(text.to_string()))).collect();
+        let overrides = RequestOverrides { params, ..SessionOpening::flags("op", Some("Top")) };
         SessionOpening::open(TYPED_PARAMS, &overrides, &settings)
     }
 
@@ -548,7 +548,7 @@ fn an_integer_above_2_pow_53_is_set_exactly() {
     // the description of the design (`Session::describe`, built nothing) shows the same exact value
     let (_dir, file) = LoneSource::lone(TYPED_PARAMS);
     let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { param_texts: vec![("Top.l.big".to_string(), "9007199254740993".to_string())], ..SessionOpening::flags("op", Some("Top")) };
+    let overrides = RequestOverrides { params: vec![("Top.l.big".to_string(), HostValue::Text("9007199254740993".to_string()))], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &|| Ok(SessionOpening::shared())).unwrap_or_else(|f| panic!("{f}"));
     let shown = metadata.params.into_iter().find(|p| p.path == "Top.l.big").expect("the param").value;
@@ -576,8 +576,8 @@ impl Structural {
     fn volts(top: &str, node: &str, texts: &[(&str, &str)]) -> Result<f64, Failure> {
         let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let settings = CompileCache::shared().settings();
-        let param_texts = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
-        let overrides = RequestOverrides { param_texts, print: vec![node.to_string()], ..SessionOpening::flags("op", Some(top)) };
+        let params = texts.iter().map(|(entry, text)| (entry.to_string(), HostValue::Text(text.to_string()))).collect();
+        let overrides = RequestOverrides { params, print: vec![node.to_string()], ..SessionOpening::flags("op", Some(top)) };
         let mut session = SessionOpening::open(STRUCTURAL, &overrides, &settings)?;
         let table = session.run(&mut Ignore)?;
         match &table.rows[0][1] {
@@ -604,9 +604,9 @@ impl StructuralLeaves {
 
     /// The session of the operating point, `b` and `c` printed, with the `--param` numbers `numbers` and texts `texts`.
     fn open(numbers: &[(&str, f64)], texts: &[(&str, &str)]) -> Result<Session, Failure> {
-        let params = numbers.iter().map(|(entry, value)| (entry.to_string(), *value)).collect();
-        let param_texts = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
-        let overrides = RequestOverrides { params, param_texts, print: vec!["b".to_string(), "c".to_string()], ..SessionOpening::flags("op", Some("Top")) };
+        let numbers = numbers.iter().map(|(entry, value)| (entry.to_string(), HostValue::Real(*value)));
+        let params = numbers.chain(texts.iter().map(|(entry, text)| (entry.to_string(), HostValue::Text(text.to_string())))).collect();
+        let overrides = RequestOverrides { params, print: vec!["b".to_string(), "c".to_string()], ..SessionOpening::flags("op", Some("Top")) };
         SessionOpening::open(StructuralLeaves::SOURCE, &overrides, &CompileCache::shared().settings())
     }
 
@@ -695,7 +695,7 @@ fn a_leaf_text_is_read_by_the_leafs_type() {
     let source = "struct Cfg { en: bool, n: u8, g: f64 }\nmodule Top() { cfg: Cfg = Cfg { en: false, n: 1, g: 1.0 }; signal a: Electrical; }\nanalog for Top { v(a, gnd) +> 0.0; }\n";
     let settings = CompileCache::shared().settings();
     let with = |entry: &str, text: &str| {
-        let overrides = RequestOverrides { param_texts: vec![(entry.to_string(), text.to_string())], ..SessionOpening::flags("op", Some("Top")) };
+        let overrides = RequestOverrides { params: vec![(entry.to_string(), HostValue::Text(text.to_string()))], ..SessionOpening::flags("op", Some("Top")) };
         SessionOpening::open(source, &overrides, &settings)
     };
     with("Top.cfg.en", "true").unwrap_or_else(|f| panic!("{f}"));
@@ -732,7 +732,7 @@ fn a_description_shows_the_values_a_run_reads_for_every_param_kind() {
     let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let settings = || CompileCache::shared().settings();
     let texts = [("Top.w.n", "6"), ("Top.w.md", "Slow"), ("Top.w.rs", "3000"), ("Top.w.cfg.g", "2.5"), ("Top.w.rt", "2500"), ("Top.w.big", "9007199254740993")];
-    let overrides = RequestOverrides { param_texts: texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect(), ..SessionOpening::flags("op", Some("Top")) };
+    let overrides = RequestOverrides { params: texts.iter().map(|(entry, text)| (entry.to_string(), HostValue::Text(text.to_string()))).collect(), ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, described) = Session::describe(&project, &spec, &|| Ok(settings())).unwrap_or_else(|f| panic!("{f}"));
     let session = Session::open(&project, &spec, &settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -757,7 +757,7 @@ fn a_described_option_and_leaf_reach_the_child() {
     // F38: `Top.w.rs=3000` shows `Some(3000)` in the child, not `None`; `Top.w.cfg.g=2.5` shows 2.5, not 1.0 (numeric `--param` form too)
     let (_dir, file) = LoneSource::lone(PASSED);
     let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { params: vec![("Top.w.cfg.g".into(), 2.5)], param_texts: vec![("Top.w.rs".to_string(), "3000".to_string())], ..SessionOpening::flags("op", Some("Top")) };
+    let overrides = RequestOverrides { params: vec![("Top.w.cfg.g".into(), HostValue::Real(2.5)), ("Top.w.rs".to_string(), HostValue::Text("3000".to_string()))], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &|| Ok(CompileCache::shared().settings())).unwrap_or_else(|f| panic!("{f}"));
     let value = |path: &str| metadata.params.iter().find(|p| p.path == path).map(|p| p.value.clone()).unwrap_or_else(|| panic!("no `{path}`"));
@@ -772,7 +772,7 @@ fn describing_a_request_shows_the_values_a_run_derives_of_every_param_type() {
     let (_dir, file) = LoneSource::lone(WRAPPED);
     let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let settings = CompileCache::shared().settings();
-    let overrides = RequestOverrides { param_texts: vec![("Top.w.n".to_string(), "6".to_string()), ("Top.w.md".to_string(), "Slow".to_string())], ..SessionOpening::flags("op", Some("Top")) };
+    let overrides = RequestOverrides { params: vec![("Top.w.n".to_string(), HostValue::Text("6".to_string())), ("Top.w.md".to_string(), HostValue::Text("Slow".to_string()))], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &|| Ok(Settings::new(settings.rustc.clone(), settings.cache.clone()))).unwrap_or_else(|f| panic!("{f}"));
     let value = |path: &str| metadata.params.iter().find(|p| p.path == path).map(|p| p.value.clone());
@@ -799,7 +799,7 @@ fn describing_a_request_that_sets_no_param_builds_nothing() {
     let underived = format!("{DEVICES}\nmodule Top() {{ level: f64 = 1.0; signal a: Electrical; let v1 = Vsource(a, gnd) {{ dc: 2.0 }}; let r1 = Resistor(a, gnd) {{ r: 1k }}; }}\n");
     let (_dir, file) = LoneSource::lone(&underived);
     let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { params: vec![("Top.level".to_string(), 3.0)], ..SessionOpening::flags("op", Some("Top")) };
+    let overrides = RequestOverrides { params: vec![("Top.level".to_string(), HostValue::Real(3.0))], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(value(&metadata, "Top.level"), Some(piperine_api::TableCell::Real(3.0)), "the set is shown");
@@ -883,7 +883,7 @@ fn a_refused_text_is_named_as_the_user_wrote_it() {
     let settings = CompileCache::shared().settings();
     let source = "enum Mode { Short, Open }\nmodule Top() { md: Mode = Mode::Short; vs: Option<f64>; signal a: Electrical; }\n";
     for (entry, text) in [("Top.md", "Open"), ("Top.vs", "Some(0.5)")] {
-        let overrides = RequestOverrides { param_texts: vec![(entry.to_string(), text.to_string())], ..SessionOpening::flags("op", Some("Top")) };
+        let overrides = RequestOverrides { params: vec![(entry.to_string(), HostValue::Text(text.to_string()))], ..SessionOpening::flags("op", Some("Top")) };
         if let Err(refused) = SessionOpening::open(source, &overrides, &settings) {
             panic!("{entry}={text}: accepted, found {refused}");
         }
@@ -900,7 +900,7 @@ fn a_structural_param_overrides_before_the_run_and_is_refused_during_it() {
     // with its value (`Taps::<3>`, not `Taps::<2>`), and a host `set` of it once the session is open is `E0803` naming it
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let settings = CompileCache::shared().settings();
-    let overrides = RequestOverrides { param_texts: vec![("Top.count".to_string(), "3".to_string())], stop: Some(1e-6), ..SessionOpening::flags("transient", Some("Top")) };
+    let overrides = RequestOverrides { params: vec![("Top.count".to_string(), HostValue::Text("3".to_string()))], stop: Some(1e-6), ..SessionOpening::flags("transient", Some("Top")) };
     let mut session = SessionOpening::open(GENERIC_ARGUMENT, &overrides, &settings).unwrap_or_else(|failure| panic!("{failure}"));
     let bodies: Vec<String> = Advanced::ir(&session).bodies().map(|body| body.name().to_string()).collect();
     assert!(bodies.iter().any(|name| name == "Taps::<3>") && !bodies.iter().any(|name| name == "Taps::<2>"), "the instance takes the overridden value: {bodies:?}");

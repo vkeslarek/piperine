@@ -600,7 +600,10 @@ impl Tap {
     /// The cell of `column` at `step`; `None` when the step holds no value for it.
     pub(crate) fn cell(column: &Column, step: &StepView<'_>) -> Result<Option<TableCell>, Failure> {
         match column {
-            Column::Unknown { index } => Ok(step.unknown(*index).map(TableCell::Real)),
+            Column::Unknown { index, minus } => {
+                let read = |at: &Option<usize>| at.map_or(Some(0.0), |at| step.unknown(at));
+                Ok(read(index).zip(read(minus)).map(|(plus, minus)| TableCell::Real(plus - minus)))
+            }
             Column::Net { id, value_type: ty, .. } => step.net(NetId(*id)).map(|bytes| TableCell::decode(ty, bytes)).transpose(),
             Column::Shaped { id, shape, leaf, .. } => step.net(NetId(*id)).map(|bytes| Probe::shown(shape, leaf.as_deref(), bytes)).transpose(),
             Column::Array { id, shape, leaf, .. } => {
@@ -660,14 +663,16 @@ mod tests {
 
     use super::*;
     use crate::gradients::GradientColumns;
-    use crate::composite::{CellShape, CompositeCell};
+    use piperine_ir::TypeFieldsForm;
+
+    use crate::composite::{CellShape, CompositeCell, VariantShape};
 
     /// A column of a recorded table: an analog unknown or a net.
     struct ColumnSample;
 
     impl ColumnSample {
         fn unknown(index: usize) -> Column {
-            Column::Unknown { index }
+            Column::Unknown { index: Some(index), minus: None }
         }
 
         fn net(id: u32, ty: ValueType) -> Column {
@@ -688,7 +693,7 @@ mod tests {
         /// The step whose solution is `solution`, read by index.
         fn solution(solution: &[f64]) -> impl Fn(&Column) -> Result<Option<TableCell>, Failure> + '_ {
             move |column| match column {
-                Column::Unknown { index } => Ok(solution.get(*index).map(|v| TableCell::Real(*v))),
+                Column::Unknown { index, .. } => Ok(index.and_then(|index| solution.get(index)).map(|v| TableCell::Real(*v))),
                 Column::Net { .. } | Column::Shaped { .. } | Column::Param { .. } | Column::Held { .. } | Column::Array { .. } | Column::Empty | Column::Constant { .. } | Column::Term { .. } | Column::Variable { .. } => Ok(None),
             }
         }
@@ -770,7 +775,7 @@ mod tests {
                 TableCell::Real(v) => out[at..at + 8].copy_from_slice(&v.to_le_bytes()),
                 TableCell::Integer(v) => out[at..at + 4].copy_from_slice(&(*v as i32).to_le_bytes()),
                 TableCell::Float(v) => out[at..at + v.format.bytes()].copy_from_slice(&v.to_bytes()),
-                TableCell::Text(_) | TableCell::Composite(_) | TableCell::Wide(_) | TableCell::Absent => panic!("no scalar net of this test holds text, a composite, a wide integer or an absent cell"),
+                TableCell::Text(_) | TableCell::Logic(_) | TableCell::Composite(_) | TableCell::Wide(_) | TableCell::Absent => panic!("no scalar net of this test holds text, a composite, a wide integer or an absent cell"),
             }
             out
         }
@@ -1443,7 +1448,10 @@ mod tests {
     fn a_leaf_of_an_element_the_value_does_not_hold_is_absent_until_it_does() {
         // part VIII, the absent cell: `T.r[1].Some.0` of an array of `Option<u8>` is absent while the element is `None`, 4
         // once it is `Some(4)` at 0.3, and absent again after the `None` at 0.8
-        let option = CellShape::Option(Box::new(CellShape::Scalar(ValueType::UnsignedInteger(8))));
+        let payload = vec![("0".into(), CellShape::Scalar(ValueType::UnsignedInteger(8)))];
+        let none = VariantShape { name: "None".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] };
+        let some = VariantShape { name: "Some".into(), discriminant: 1, form: TypeFieldsForm::Tuple, fields: payload };
+        let option = CellShape::Enum { name: "Option".into(), tag_width: 1, apart: false, optional: true, variants: vec![none, some] };
         let mut recorder = Recorder::new(vec![ColumnSample::array(0, option, 2, Some("[1].Some.0"))], vec!["T.r[1].Some.0".into()], 0.0).with_grid(0.25, 1.0);
         recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Absent]));
         recorder.change("T.r[1]", 0.3, &[1, 4]);

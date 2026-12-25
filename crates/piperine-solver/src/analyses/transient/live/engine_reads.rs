@@ -6,9 +6,7 @@ use piperine_digital_solver::plan::DigitalPlan;
 
 use super::super::StopTick;
 use super::LiveTransient;
-use crate::circuit::bind::ParamValue;
-use crate::circuit::instance::ParamWrite;
-use crate::circuit::result::{Result, SolverStats};
+use crate::circuit::result::SolverStats;
 use crate::protocol::StepStatistics;
 
 impl LiveTransient {
@@ -52,13 +50,5 @@ impl LiveTransient {
     /// The failure that ended the run, for good; `None` for a run that goes on, whatever call of it was refused.
     pub fn failure(&self) -> Option<&str> {
         self.failure.as_deref()
-    }
-
-    /// Whether `param` of the instance at `path` can be set to `value` now, changing nothing: the value fits the param's
-    /// layout, every `where` passes and no instance needs another shape. The refusal is the error, as
-    /// `CircuitInstance::check_set` gives it before a run.
-    pub fn check_set(&self, path: &str, param: &str, value: &ParamValue) -> Result<()> {
-        let write = ParamWrite { path: path.to_string(), param: param.to_string(), value: value.clone() };
-        self.check_together(std::slice::from_ref(&write)).map_err(|refusal| refusal.of(&write))
     }
 }

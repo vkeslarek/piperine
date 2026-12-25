@@ -650,7 +650,7 @@ fn a_param_no_device_reads_has_the_gradient_of_what_it_hands_down() {
 fn the_param_a_request_gives_is_the_value_differentiated_at() {
     // D24 refuses a `set` during the run alone: a `param` of the request and a `set` before the run are the value the run starts
     // with. dv/dr1 = -dc r2 / (r1 + r2)^2 at r1 = 3k and dc = 2 V is -2 * 3k / (6k)^2
-    let overrides = RequestOverrides { gradients: Written::list(&["r1.r"]), params: vec![("r1.r".into(), 3e3)], ..RequestOverrides::default() };
+    let overrides = RequestOverrides { gradients: Written::list(&["r1.r"]), params: vec![("r1.r".into(), HostValue::Real(3e3))], ..RequestOverrides::default() };
     let mut session = GradientRun::open("divider", overrides);
     session.set("source.dc", HostValue::Real(2.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
     let run = GradientRun::of(session);

@@ -94,7 +94,7 @@ session provides for the whole design, which are the **session nets**.
 | --- | --- | --- | --- |
 | `PRIVATE` | 1 | a net of the instance's own, which no other instance and no host write reaches | the three pin tables |
 | `PORT` | 2 | the net of the netlist's connection number `port_position`: a **port**. The netlist may wire a port to a node of its own, as it does for the internal node of an MSL body | the three pin tables |
-| `PARAMETER` | 3 | a net that the host writes under the pin's name, one per instance or one shared by several (a model card): a **parameter** | `discrete_pins` |
+| `PARAMETER` | 3 | a net that the host writes under the pin's name, one per instance: a **parameter** | `discrete_pins` |
 | `TEMPERATURE` | 4 | the run's temperature | `discrete_pins` |
 | `TEMPERATURE_GIVEN` | 5 | whether the run set its temperature | `discrete_pins` |
 | `RESOLUTION` | 6 | the time resolution, in seconds | `discrete_pins` |
@@ -131,10 +131,9 @@ layout of the pin MUST be one into which the owner can encode the net's value, a
   follows the rule of the `ANALYSIS_*` nets: true when the run set its temperature;
 - for `SESSION_PARAMETER`, the value the session gave, in the first field, of the type the pin's layout gives it.
 
-The layout of a `SESSION_PARAMETER` pin is `{ v, known }`: `v` is the value, and the second field, named `known`
-and of leaf `BOOL`, is set to 1 by the owner when the session gave the value, and left at 0 otherwise. The owner
-recognises that field **for a pin of linkage `SESSION_PARAMETER` alone**: a field named `known` of a pin of
-another kind is an ordinary field. A `SESSION_PARAMETER` that the session does not provide is an error at bind,
+The first field of the layout of a `SESSION_PARAMETER` pin is the value; a second field of leaf `BOOL`, where the
+layout has one, is set to 1 by the owner when the session gave the value, and left at 0 otherwise. The fields are read
+by position, their names mean nothing, and on a pin of another kind a second field is an ordinary one. A `SESSION_PARAMETER` that the session does not provide is an error at bind,
 unless the pin is `OPTIONAL` (5.4).
 
 **5.4 `OPTIONAL`.** The flag says what happens when nothing provides the net: the pin is then

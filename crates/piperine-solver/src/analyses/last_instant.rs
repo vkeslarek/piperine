@@ -153,7 +153,7 @@ impl LiveTransient {
         let (sink, observer) = (RefCell::new(sink), RefCell::new(observer));
         // the flag that pauses the run cancels the analysis
         let cancel = self.options.cancel.clone().or_else(|| self.context.cancel.clone());
-        let context = AnalysisContext { cancel, policy: self.policy.clone(), ..self.context.clone() };
+        let context = AnalysisContext { cancel, ..self.context.clone() };
         let mut run = InstantRun {
             circuit: &mut self.circuit,
             context: &context,

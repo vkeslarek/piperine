@@ -22,7 +22,7 @@ impl RecordedTwin {
     /// The value of `node`, the first column after the axis, in the first row of a run of `analysis` with `param` set.
     fn first(&self, node: &str, analysis: &str, frequency: Option<f64>, param: Option<(&str, f64)>) -> f64 {
         let project = Project::file(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice").join(self.file)).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { analysis: Some(analysis.into()), top: Some(self.top.into()), print: vec![node.into()], from: frequency, to: frequency, per_decade: frequency.map(|_| 1), reltol: Some(1e-9), params: param.map(|(path, value)| (path.to_string(), value)).into_iter().collect(), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some(analysis.into()), top: Some(self.top.into()), print: vec![node.into()], from: frequency, to: frequency, per_decade: frequency.map(|_| 1), reltol: Some(1e-9), params: param.map(|(path, value)| (path.to_string(), piperine_api::HostValue::Real(value))).into_iter().collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));

@@ -197,10 +197,7 @@ impl StructuralValues {
 impl StructuralValue {
     /// The param, or the leaf of a composite one, that `path` names in `ir` for `value`.
     fn target_of(ir: &Ir, path: &str, value: &HostValue) -> Result<ParamTarget, Failure> {
-        match value {
-            HostValue::Real(_) => ParamTarget::resolve(ir, ir.top().path(), path),
-            _ => ParamTarget::resolve_text(ir, ir.top().path(), path),
-        }
+        ParamTarget::resolve(ir, ir.top().path(), path, Some(value))
     }
 
     /// Whether `elaborated`, the params of `ir`, has this value for its param.

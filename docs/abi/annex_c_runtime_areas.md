@@ -6,7 +6,7 @@ This annex is informative. The sentence "the device has no memory" can only be c
 | --- | --- | --- | --- | --- | --- |
 | Solution vector | one real per continuous pin | analog solver | `continuous_pins`; a node's tolerance is the smallest over the instances on it | the solver | yes |
 | Discrete store | per discrete pin: bytes, previous bytes, last change; sparse for arrays | digital solver | `discrete_pins`; the flags `UNTRACKED`, `RECORD_STREAM`, `RELAXED_LOOP_ALLOWED` and `STRUCTURAL` and the initial value are folded over the pins on the net | applied commits, digital functions, the host | yes |
-| Parameter nets | the store entries behind the parameters, one per instance or one shared by a model card | digital solver | a linkage of kind `PARAMETER` | the host only | yes |
+| Parameter nets | the store entries behind the parameters, one per instance | digital solver | a linkage of kind `PARAMETER` | the host only | yes |
 | Session nets | temperature, analysis kind, resolution, named session parameters, `START`, `SETTLE` | digital solver | a linkage to a session net | the owner and the host | yes |
 | Host initial writes | the host's accepted writes between analyses, replayed at the start of each | owner | — | the host | not part of a step |
 | Shadow store | a copy of the discrete store on which a host write is tried | digital solver | — | the parameter cone | discarded |

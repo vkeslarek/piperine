@@ -43,7 +43,7 @@ impl Drawing {
             analysis: Some("transient".into()),
             stop: Some(2e-6),
             top: top.map(str::to_string),
-            params: params.iter().map(|(path, value)| (path.to_string(), *value)).collect(),
+            params: params.iter().map(|(path, value)| (path.to_string(), piperine_api::HostValue::Real(*value))).collect(),
             ..RequestOverrides::default()
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));

@@ -51,6 +51,7 @@ HostValue::shown	-	exception	a value a host gives is a plain Python value
 RecordField	-	exception	record fields arrive as typed Python values, not mirror classes
 TargetMargin	-	exception	a target is the pair of its full path and its margin in `Verdict.targets` and `Draw.targets`
 TargetMargin::label	-	exception	the path is the first of the pair in `Verdict.targets`
+TargetMargin::is_met	-	exception	the rule of a margin; Python reads the margins and `Verdict.passed`
 TargetMargin::worst	-	exception	a batch reads its constraints and objectives by it; `OptimizeReport.margins` holds what it gives
 Verdict	Verdict	bound	the judged verdict
 Verdict	Verdict.checks	bound	a field of the judged verdict
@@ -123,8 +124,6 @@ FloatFormat	-	exception	the float format is carried by the converted value
 FloatFormat::binary	-	exception	the float format is carried by the converted value
 FloatFormat::bytes	-	exception	the float format is carried by the converted value
 FloatFormat::of	-	exception	the float format is carried by the converted value
-LeafInput	-	exception	leaf input text and numbers are internal to a host param write
-LeafInput::shown	-	exception	leaf input text and numbers are internal to a host param write
 LogicPattern	-	exception	four-state patterns are text on drive
 Metadata	Metadata	bound	the declared metadata
 Metadata	Metadata.aliases	bound	a field of the declared metadata
@@ -201,10 +200,9 @@ ParamPath::refuse_read_at_elaboration	-	exception	a host value is refused inside
 ParamTarget	-	exception	resolved param targets are internal to a host param write
 ParamTarget::label	-	exception	resolved param targets are internal to a host param write
 ParamTarget::resolve	-	exception	resolved param targets are internal to a host param write
-ParamTarget::resolve_text	-	exception	resolved param targets are internal to a host param write
 ParamText	-	exception	param text is read by the request and set
 ParamText::read	-	exception	param text is read by the request and set
-ParamText::option_inputs	-	exception	the text of a param is read inside the session; Python gives the value
+ParamText::leaf_inputs	-	exception	the text of a param is read inside the session; Python gives the value
 ParamValue	-	exception	drive accepts a Python bool, integer or real
 Params	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::absorbs	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
@@ -401,6 +399,7 @@ PointResult	PointResult.outcome	bound	what the run gives beside its table, as `S
 PointResult	PointResult.verdict	bound	the verdict of the point's run
 PointResult	PointResult.records	bound	the records of the point's run, in order
 PointResult	PointResult.yield_share	bound	the yield of a candidate of a yield optimization
+PointResult::is_feasible	-	exception	the rule the command line marks a candidate by; Python reads the verdict and the yield share
 MonteCarloReport	MonteCarloReport	bound	the report of a Monte Carlo run
 MonteCarloReport	MonteCarloReport.draws	bound	a field of the report
 MonteCarloReport	MonteCarloReport.yield_share	bound	a field of the report
@@ -428,6 +427,11 @@ Batch	-	exception	the three methods of a project are the kinds of batch
 Batch::of	-	exception	the three methods of a project are the kinds of batch
 Batch::run	-	exception	the three methods of a project are the kinds of batch
 BatchReport	-	exception	each method returns its own report
+SweepReport	-	exception	Python's `sweep` gives the table
+SweepReport::failed	-	exception	the rule the command line judges a sweep by; Python's `sweep` gives the table
+SweepReport::completed	-	exception	the rule the command line judges a sweep by; Python's `sweep` gives the table
+SweepReport::passed	-	exception	the rule the command line judges a sweep by; Python's `sweep` gives the table
+BatchReport::passed	-	exception	the rule of a batch's verdict; each Python method returns its own report
 BatchOptions::MOST_AT_ONCE	-	exception	the highest `jobs`, which a refusal of the engine names
 BatchOptions::points_at_once	-	exception	the header of the command line reads it; Python names the number with `jobs=`
 BatchOptions	-	exception	keywords: `jobs=` and `cancel=`
@@ -450,6 +454,7 @@ Session::set	Session.set	bound	the param set at a time
 CancelToken::reset	CancelToken.reset	bound	takes the cancel back
 CancelToken::nested	-	exception	the binding makes the interrupt of each session with it; a Python caller holds its own token
 Failure::code	Failure.code	bound	the code as an attribute
+Failure::root_cause	-	exception	the text the command line prints for a lost point; a Python failure carries its `report`
 Code	-	exception	a code is the text `Failure.code`
 Code::as_str	-	exception	a code is the text `Failure.code`
 Advanced	-	exception	infrastructure: the bound circuit and the IR, for a Rust host that runs an analysis of its own

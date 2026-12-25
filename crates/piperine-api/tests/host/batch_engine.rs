@@ -303,7 +303,7 @@ impl LeafStructure {
         let directory = tempfile::tempdir().expect("a directory for the design");
         let file = directory.path().join("leaves.msl");
         std::fs::write(&file, LeafStructure::SOURCE).expect("the design is written");
-        let params = params.iter().map(|(path, value)| (path.to_string(), *value)).collect();
+        let params = params.iter().map(|(path, value)| (path.to_string(), piperine_api::HostValue::Real(*value))).collect();
         let overrides = RequestOverrides { top: Some("Top".into()), params, ..EngineRun::rest() };
         let run = EngineRun::of_file(&file, &overrides, &CompileCache::shared().settings());
         EngineRun { _written: Some(directory), ..run }

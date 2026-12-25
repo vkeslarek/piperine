@@ -10,6 +10,7 @@ use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, ReactionIndex};
 use piperine_abi_macros::{device_code, shape_tables};
 use piperine_device_fixtures::circuit::VoltageSource;
+use piperine_solver::prelude::NetKey;
 use piperine_solver::prelude::{AnalysisContext, BindPort, CircuitBuilder, ParamValue, TransientAnalysisOptions};
 
 // listing code
@@ -121,6 +122,6 @@ impl ComparatorRun {
         let mut circuit = builder.build().expect("the circuit binds");
         circuit.transient(TransientAnalysisOptions::new(2.0e-6, 1.0e-7), AnalysisContext::default()).expect("the analysis starts").solve().expect("the run solves");
         let bound = circuit.bound();
-        bound.digital.read(bound.names.nets["net:out"])[0]
+        bound.digital.read(bound.names.nets[&NetKey::Wire("out".into())])[0]
     }
 }

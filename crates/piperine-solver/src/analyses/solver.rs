@@ -4,7 +4,6 @@
 
 use crate::analyses::AnalysisContext;
 use crate::analyses::adapters::HostHooks;
-use piperine_analog_solver::tolerances::Policy;
 use crate::analyses::{ac, dc, noise, pss, pz, sp, tf, transient};
 use crate::analyses::dc_sensitivity::{SensitivityAnalysisOptions, SensitivitySolver};
 
@@ -16,7 +15,7 @@ pub struct Solver<'s> {
     circuit: crate::circuit::instance::CircuitInstance,
     context: AnalysisContext,
     tran_opts: transient::TransientAnalysisOptions,
-    /// The host's waiters and step observer; its sink is `sink`.
+    /// The host's step observer; its sink is `sink`.
     host: crate::analyses::adapters::HostHooks<'static>,
     /// The host's sink, which may borrow from the host: each analysis borrows it in turn.
     sink: Option<std::cell::RefCell<Box<dyn crate::protocol::Sink + 's>>>,
@@ -40,13 +39,6 @@ impl<'s> Solver<'s> {
         self
     }
 
-    /// Kept for a host that fixes the policy of a solver (`tests/checkpoint_restore.rs`). The policy is the context's, so a context
-    /// given after it brings its own.
-    pub fn with_policy(mut self, policy: Policy) -> Self {
-        self.context.policy = policy;
-        self
-    }
-
     /// Replaces the options used to construct transient analyses.
     pub fn with_tran_opts(mut self, opts: transient::TransientAnalysisOptions) -> Self {
         self.tran_opts = opts;
@@ -66,15 +58,6 @@ impl<'s> Solver<'s> {
     /// nothing per step (`Keep::Last`) is read through it.
     pub fn with_step_observer(mut self, observer: Box<dyn crate::protocol::StepObserver>) -> Self {
         self.host.observer = Some(std::rc::Rc::new(std::cell::RefCell::new(observer)));
-        self
-    }
-
-    /// Calls `waiter` once each time the event net `net` fires at an accepted
-    /// instant of an analysis of a circuit of devices (ABI Annex D): the
-    /// owner lands there, and what the waiter writes is due at the next
-    /// microstep.
-    pub fn on_event(&mut self, net: &str, waiter: crate::protocol::Waiter) -> &mut Self {
-        self.host.waiters.push((net.to_string(), std::rc::Rc::new(std::cell::RefCell::new(waiter))));
         self
     }
 

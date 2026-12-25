@@ -5,14 +5,14 @@
 
 use piperine_ir::{ReservedStream, ValueType};
 use piperine_plan::BodyPlan;
-use piperine_solver::prelude::{AnalogVariable, CircuitInstance, CrossDirection, CrossingSide, GroundName, HostWait, NetId, NodeIdentifier};
+use piperine_solver::prelude::{AnalogVariable, CircuitInstance, CrossDirection, CrossingSide, HostWait, NetId, NodeIdentifier};
 use piperine_digital_solver::plan::DigitalPlan;
 
 use super::Session;
 use super::host_carrier::HostCarrier;
 use super::carrier_write::CarrierWrite;
 use crate::failure::Failure;
-use crate::probe::Probe;
+use crate::probe::{Potential, Probe};
 use crate::run_control::Wait;
 
 /// What a carrier is waited to do.
@@ -192,12 +192,13 @@ impl WaitReading<'_> {
 
     /// The crossing of `probe`, `v(<node>)` or `v(<node>, <node>)`, through `level`.
     fn cross(&self, probe: &str, level: f64, direction: CrossDirection) -> Result<FoundWait, Failure> {
-        let inner = probe.trim().strip_prefix("v(").and_then(|rest| rest.strip_suffix(')'));
-        let sides: Vec<&str> = inner.map(|inner| inner.split(',').map(str::trim).collect()).unwrap_or_default();
-        let (plus, minus) = match sides.as_slice() {
-            [plus] => (self.node(probe, plus)?, None),
-            [plus, minus] => (self.node(probe, plus)?, self.node(probe, minus)?),
-            _ => return Err(self.refused("E0801", format!("`{probe}` is no potential: write `v(<node>)` or `v(<node>, <node>)`"))),
+        let Some(potential) = Potential::read(probe) else {
+            return Err(self.refused("E0801", format!("`{probe}` is no potential: write `v(<node>)` or `v(<node>, <node>)`")));
+        };
+        let plus = self.node(probe, potential.plus)?;
+        let minus = match potential.minus {
+            Some(minus) => self.node(probe, minus)?,
+            None => None,
         };
         if plus == minus {
             return Err(self.refused("E0802", format!("`{probe}` is always 0: it crosses nothing")));
@@ -210,9 +211,6 @@ impl WaitReading<'_> {
 
     /// The node `path` of `probe`; `None` for `gnd` and for a node that is ground, `E0801` for a path that names no node.
     fn node(&self, probe: &str, path: &str) -> Result<Option<WaitedNode>, Failure> {
-        if GroundName::names(path) {
-            return Ok(None);
-        }
         let ir = self.session.ir();
         match Probe::resolve(ir, ir.top().path(), path).map_err(|refused| self.placed(refused))? {
             Probe::Node { id, .. } => Ok((!id.is_ground()).then_some(WaitedNode::Solved(id))),

@@ -2,6 +2,7 @@
 //! is not stored: it is what the function writes.
 
 use crate::shape::specification::{Aspect, FunctionSpecification};
+use crate::validate::{AccessMode, AccessTable, AccessUser};
 
 /// Whether a function is analog or digital (ABI §7.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -33,24 +34,17 @@ impl FunctionKind {
         kind
     }
 
-    /// The kind a write of this aspect gives: analog for the analog tables and
-    /// `STEP_BOUND`, digital for a pin, `None` for an aspect no function writes.
-    pub const fn of_aspect(aspect: Aspect) -> Option<FunctionKind> {
-        match aspect {
-            Aspect::TermValue
-            | Aspect::TermDelay
-            | Aspect::TermKernelValue
-            | Aspect::TermSteadyGain
-            | Aspect::TermResponse
-            | Aspect::LimitValue
-            | Aspect::LimitProposed
-            | Aspect::SmallSignalSourceStrength
-            | Aspect::CrossingValue
-            | Aspect::OperatingPointVariableValue
-            | Aspect::TraceRecord
-            | Aspect::StepBound => Some(FunctionKind::Analog),
-            Aspect::DiscretePinValue | Aspect::EventPinFired => Some(FunctionKind::Digital),
-            _ => None,
+    /// The kind a write of this aspect gives, from the table of ABI §7.3: analog for one an analog function may write
+    /// (the analog tables and `STEP_BOUND`), digital for one a digital function may (a pin), `None` for an aspect no
+    /// function writes.
+    pub fn of_aspect(aspect: Aspect) -> Option<FunctionKind> {
+        let writes = |user| AccessTable::allows(user, aspect.value(), AccessMode::Write);
+        if writes(AccessUser::AnalogFunction) {
+            Some(FunctionKind::Analog)
+        } else if writes(AccessUser::DigitalFunction) {
+            Some(FunctionKind::Digital)
+        } else {
+            None
         }
     }
 

@@ -93,7 +93,7 @@ fn a_sweep_starts_from_the_initial_value_of_its_first_point() {
     // §5.1.9: the params in force when the analysis starts are those of the first point, p = 2 and not the default 1 nor the 5 of the
     // request: 2 + 10 = 12
     for source in [TOP, CHILD] {
-        let request = RequestOverrides { params: vec![("p".into(), 5.0)], ..InitialParam::sweep(2.0, 3.0) };
+        let request = RequestOverrides { params: vec![("p".into(), HostValue::Real(5.0))], ..InitialParam::sweep(2.0, 3.0) };
         InitialParam::assert_points(&InitialParam::run(source, request), &[[2.0, 12.0, 1.0], [3.0, 112.0, 1.0]]);
     }
 }
@@ -101,7 +101,7 @@ fn a_sweep_starts_from_the_initial_value_of_its_first_point() {
 #[test]
 fn a_request_value_of_a_param_an_initial_value_reads_is_in_the_initial_value() {
     // p = 2 before the run: n = 2 and a = 12
-    let request = RequestOverrides { analysis: Some("dc".into()), sweep: Some("unread".into()), from: Some(0.0), to: Some(0.0), step: Some(1.0), params: vec![("p".into(), 2.0)], ..RequestOverrides::default() };
+    let request = RequestOverrides { analysis: Some("dc".into()), sweep: Some("unread".into()), from: Some(0.0), to: Some(0.0), step: Some(1.0), params: vec![("p".into(), HostValue::Real(2.0))], ..RequestOverrides::default() };
     for source in [TOP, CHILD] {
         let source = source.replace("p: f64 = 1.0;", "p: f64 = 1.0; unread: f64 = 0.0;");
         InitialParam::assert_points(&InitialParam::run(&source, request.clone()), &[[2.0, 12.0, 1.0]]);

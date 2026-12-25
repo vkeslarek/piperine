@@ -7,25 +7,14 @@ use std::path::PathBuf;
 
 use piperine_api::{CancelToken, Failure, HostValue, Project, RequestAnalysis, RequestOverrides, RunSpec};
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyDict, PyInt};
+use pyo3::types::{PyBool, PyDict, PyInt, PyString};
 
 use crate::design::NativeCancelToken;
 use crate::failure::FailureMap;
 
-/// One value of the numeric `params` map: a real the Rust request holds, or an integer no `f64`
-/// holds exactly, which the Rust param-text path reads in its exact decimal form.
-enum ParamReading {
-    /// A real, as the Rust numeric request holds it.
-    Number(f64),
-    /// An exact integer, as the text the Rust param-text path reads.
-    Text(String),
-}
-
 /// What reading a request keeps besides the overrides themselves.
 #[derive(Default)]
 struct KeywordState {
-    /// The exact integers of `params`, as parameter texts.
-    exact: Vec<(String, String)>,
     /// Whether `resolution` was given.
     resolution: bool,
     /// Whether its alias `time_resolution` was given.
@@ -33,9 +22,9 @@ struct KeywordState {
 }
 
 /// The keys a Python request may give, in the order the Rust host lists them.
-const KEYS: [&str; 48] = [
+const KEYS: [&str; 47] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
-    "params", "param_texts", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
+    "params", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
     "time_resolution", "maxrounds", "maxmicro", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
     "ports", "z0", "fourier", "harmonics", "table_file", "record_file", "sweeps", "mc", "vary", "jobs", "cancel", "gradients", "exclude_gradients",
 ];
@@ -65,10 +54,6 @@ impl KeywordOverrides {
                 continue;
             }
             KeywordOverrides::assign(py, &mut request, &mut state, &key, &value)?;
-        }
-        if !state.exact.is_empty() {
-            state.exact.append(&mut request.param_texts);
-            request.param_texts = state.exact;
         }
         Ok(KeywordOverrides { overrides: request, cancel })
     }
@@ -130,12 +115,7 @@ impl KeywordOverrides {
             "output" => request.output = Some(KeywordOverrides::string(py, key, value)?),
             "ports" => request.ports = Some(KeywordOverrides::strings(py, key, value)?),
             "z0" => request.z0 = Some(KeywordOverrides::one_or_more(py, key, value)?),
-            "params" => {
-                let (numbers, texts) = KeywordOverrides::params(py, key, value)?;
-                request.params = numbers;
-                state.exact.extend(texts);
-            }
-            "param_texts" => request.param_texts = KeywordOverrides::texts(py, key, value)?,
+            "params" => request.params = KeywordOverrides::params(py, key, value)?,
             "nodeset" => request.nodeset = KeywordOverrides::numbers(py, key, value)?,
             "simparam" => request.simparam = KeywordOverrides::numbers(py, key, value)?,
             "table_file" => request.table_file = Some(KeywordOverrides::path(py, key, value)?),
@@ -277,76 +257,48 @@ impl KeywordOverrides {
         value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a mapping or a sequence of name and number pairs"))
     }
 
-    /// Ordered name and value entries, from a mapping or a sequence of pairs. An integer no
-    /// `f64` holds exactly is returned as its exact decimal text, for the Rust param-text path;
-    /// every other value stays a real of the Rust numeric request.
-    fn params(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<(Vec<(String, f64)>, Vec<(String, String)>)> {
-        let mut numbers = Vec::new();
-        let mut texts = Vec::new();
+    /// Ordered name and value entries, from a mapping or a sequence of pairs.
+    fn params(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<Vec<(String, HostValue)>> {
+        let mut params = Vec::new();
         if let Ok(mapping) = value.downcast::<PyDict>() {
             for (name, number) in mapping.iter() {
                 let name: String = name.extract().map_err(|_| KeywordOverrides::wrong(py, key, "names as strings"))?;
-                KeywordOverrides::push_param(py, key, name, &number, &mut numbers, &mut texts)?;
+                params.push((name, KeywordOverrides::param_reading(py, key, &number)?));
             }
-            return Ok((numbers, texts));
+            return Ok(params);
         }
         let entries: Vec<(String, Py<PyAny>)> = value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a mapping or a sequence of name and number pairs"))?;
         for (name, number) in entries {
-            KeywordOverrides::push_param(py, key, name, number.bind(py), &mut numbers, &mut texts)?;
+            params.push((name, KeywordOverrides::param_reading(py, key, number.bind(py))?));
         }
-        Ok((numbers, texts))
+        Ok(params)
     }
 
-    /// Adds one `params` entry to the numeric values or the exact texts.
-    fn push_param(
-        py: Python<'_>,
-        key: &str,
-        name: String,
-        value: &Bound<'_, PyAny>,
-        numbers: &mut Vec<(String, f64)>,
-        texts: &mut Vec<(String, String)>,
-    ) -> PyResult<()> {
-        match KeywordOverrides::param_reading(py, key, value)? {
-            ParamReading::Number(number) => numbers.push((name, number)),
-            ParamReading::Text(text) => texts.push((name, text)),
-        }
-        Ok(())
-    }
-
-    /// One `params` value: `None` and a `bool` as their text, a real, or an integer whose `f64` rounding is not the integer itself.
-    fn param_reading(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<ParamReading> {
+    /// One `params` value: a text as it is, `None` and a `bool` as theirs, a real, or an integer whose `f64` rounding is not the integer itself
+    /// as its digits.
+    fn param_reading(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<HostValue> {
         if let Ok(flag) = value.downcast::<PyBool>() {
-            // a `bool` is no number: it is the text `true` or `false`, which the Rust param-text path reads by the param's type (as `--param name=true` does)
-            return Ok(ParamReading::Text(if flag.is_true() { "true" } else { "false" }.to_string()));
+            // a `bool` is no number: it is the text `true` or `false`, which the param's type reads (as `--param name=true` does)
+            return Ok(HostValue::Text(if flag.is_true() { "true" } else { "false" }.to_string()));
+        }
+        if let Ok(text) = value.downcast::<PyString>() {
+            // a text is read by the param's own type, as `--param name=text` is
+            return Ok(HostValue::Text(text.to_string_lossy().into_owned()));
         }
         if value.is_none() {
             // the `none` of an `Option` param, the text its type reads
-            return Ok(ParamReading::Text("None".to_string()));
+            return Ok(HostValue::Text("None".to_string()));
         }
-        if value.is_instance_of::<PyInt>() && !value.is_instance_of::<PyBool>() {
+        if value.is_instance_of::<PyInt>() {
             if let Ok(integer) = value.extract::<i128>() {
                 let number = integer as f64;
                 if number as i128 == integer {
-                    return Ok(ParamReading::Number(number));
+                    return Ok(HostValue::Real(number));
                 }
             }
             let text = value.str().map_err(|_| KeywordOverrides::wrong(py, key, "a whole number"))?.to_string_lossy().into_owned();
-            return Ok(ParamReading::Text(text));
+            return Ok(HostValue::Text(text));
         }
-        Ok(ParamReading::Number(value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "values as numbers"))?))
-    }
-
-    /// Ordered name and text entries, from a mapping or a sequence of pairs.
-    fn texts(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String)>> {
-        if let Ok(mapping) = value.downcast::<PyDict>() {
-            let mut entries = Vec::with_capacity(mapping.len());
-            for (name, text) in mapping.iter() {
-                let name: String = name.extract().map_err(|_| KeywordOverrides::wrong(py, key, "names as strings"))?;
-                let text: String = text.extract().map_err(|_| KeywordOverrides::wrong(py, key, "values as strings"))?;
-                entries.push((name, text));
-            }
-            return Ok(entries);
-        }
-        value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a mapping or a sequence of name and text pairs"))
+        Ok(HostValue::Real(value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "values as numbers"))?))
     }
 }

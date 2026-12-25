@@ -16,7 +16,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital;
 
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_solver::device_authoring::{ParamValue, BindPort};
+use piperine_solver::device_authoring::{ParamValue, BindPort, NetKey};
 use piperine_solver::prelude::{CircuitBuilder, Solver, TransientAnalysisOptions};
 use piperine_solver::prelude::AcSweepAnalysisOptions;
 
@@ -166,7 +166,7 @@ fn parity_mixed_signal_dc_settle() {
     // lower. Pin the converged value + the latched digital decision.
     assert!((vmid - 1.666_666_666_666_666_7).abs() < 1e-9, "vmid = {vmid}");
     let bound = solver.circuit().bound();
-    assert_eq!(bound.digital.read(bound.names.nets["net:ctrl"]), HIGH, "ctrl latched");
+    assert_eq!(bound.digital.read(bound.names.nets[&NetKey::Wire("ctrl".into())]), HIGH, "ctrl latched");
 }
 
 /// Pure-digital combinational snapshot: two inverters feeding an AND gate.
@@ -184,7 +184,7 @@ fn parity_digital_scheduler_snapshot() {
     solver.dc().unwrap().solve().unwrap();
 
     let bound = solver.circuit().bound();
-    let nets = |i: usize| bound.digital.read(bound.names.nets[&format!("net:net{i}")]).to_vec();
+    let nets = |i: usize| bound.digital.read(bound.names.nets[&NetKey::Wire(format!("net{i}"))]).to_vec();
     // net0=1 → inv0 net1=0 → inv1 net2=1 → AND(net1,net2)=AND(0,1)=0.
     assert_eq!(nets(0), HIGH, "net0");
     assert_eq!(nets(1), LOW, "net1");

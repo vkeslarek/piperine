@@ -3,6 +3,7 @@
 
 use piperine_device_fixtures::binding::PlanBinding;
 use piperine_device_fixtures::fused::TwoSlotUnit;
+use piperine_digital_solver::host_watch::{HostWatch, WatchCondition};
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
 use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::fused::FusedUnit;
@@ -98,7 +99,7 @@ fn a_host_waiter_on_a_fused_plan_is_refused_by_name() {
     let quiet = engine.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(10)), EngineMode::default());
     assert!(quiet.is_ok(), "{quiet:?}");
     let trigger = PlanBinding::net_named(engine.plan(), "u.trigger");
-    engine.wait(trigger);
+    engine.watch_host(vec![(0, HostWatch { place: (trigger, None), condition: WatchCondition::Change })], None);
     match engine.run_instant(DigitalTick(1), &[], EngineHorizon::uniform(DigitalTick(10)), EngineMode::default()) {
         Err(DigitalError::Bind { rule, what }) => {
             assert_eq!(rule, "wait");
