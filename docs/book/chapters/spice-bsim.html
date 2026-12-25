@@ -1,0 +1,1904 @@
+<section id="spice-bsim" class="chapter">
+<p class="ch-num">Chapter 26</p>
+<h2>MOSFETs: BSIM</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> place a MOSFET of the classic levels and predict its current with the square law (<a class="ch" href="#spice-mos">chapter 25</a>), and bring a card over as an <code>alias</code> (<a class="ch" href="#spice">chapter 19</a>). <strong>By the end of this chapter</strong> you have told from a foundry card which BSIM module it is for, shared the card between files, chosen a bin, a corner and a mismatch offset, watched what one param of each group does, measured a ring oscillator, sized a transistor from its <code>gm/id</code> curve with a program, and put that transistor into the amplifier stage of <a class="ch" href="#exploring">chapter 14</a>. <strong>It prepares</strong> <a class="ch" href="#spice-soi">chapter 27</a>, whose models are placed the same way, and it gives the searches and the Monte Carlo runs of Part&nbsp;2 a real transistor to work on.</p>
+</div>
+
+<p>BSIM is the family of MOSFET models of the BSIM group at the University of California, Berkeley. Its name says what it is: the Berkeley Short-channel IGFET Model. A foundry describes its transistors to designers with a <em>model card</em>, a list of a few hundred numbers extracted from measured silicon, and for the processes from the mid-1990s on that card is almost always a BSIM card. The library has the releases ngspice carries, and each is ngspice's C source restated in MSL, equation by equation, so a card written for ngspice gives the same transistor here.</p>
+
+<p>The models are in <code>std::spice::bsim</code>. Each release is a module of its own, with the four ports drain, gate, source and bulk, in that order: <code>Bsim3(d, g, s, b)</code>.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Module</th><th>ngspice</th><th>What it is</th><th>Choose it when</th></tr></thead>
+<tbody>
+<tr><td><code>Bsim1</code></td><td>level 4</td><td>The first BSIM, of 1987: an empirical fit for channels of about 1&nbsp;µm</td><td>An old card asks for it.</td></tr>
+<tr><td><code>Bsim2</code></td><td>level 5</td><td>BSIM1 extended to about 0.25&nbsp;µm, with more fitting parameters</td><td>An old card asks for it.</td></tr>
+<tr><td><code>Bsim3</code>, and <code>Bsim3V32</code>, <code>Bsim3V1</code>, <code>Bsim3V0</code></td><td>levels 8 and 49</td><td>The physical model that became the industry standard, release 3.3.0 and three earlier ones</td><td>A process from about 0.5&nbsp;µm down to about 0.13&nbsp;µm.</td></tr>
+<tr><td><code>Bsim4</code>, and <code>Bsim4V7</code>, <code>Bsim4V6</code>, <code>Bsim4V5</code></td><td>levels 14 and 54</td><td>BSIM3's successor, release 4.8 and three earlier ones: gate tunnelling, layout effects, gate and body networks</td><td>A process below about 0.13&nbsp;µm, down to about 20&nbsp;nm.</td></tr>
+</tbody></table></div>
+
+<p>The chapter follows one card through a designer's work, and the card is a BSIM3 card. What you learn on it, the alias, the bins, the corners, the selectors and the reading back, is the same in BSIM4, which comes after it. BSIM1 and BSIM2 close the chapter.</p>
+
+<h3>Which module a card is for</h3>
+
+<p>A foundry's card arrives. Which of the ten modules does it become? The card says, in its <code>level</code> and its <code>version</code>, and the answer is not a matter of taste: a card is a fit, and its numbers mean something only inside the equations they were fitted with (<a class="ch" href="#spice">chapter 19</a>).</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>The card says</th><th>The module</th></tr></thead>
+<tbody>
+<tr><td><code>level=8</code> or <code>level=49</code>, and <code>version=3.3.0</code> or no version</td><td><code>Bsim3</code></td></tr>
+<tr><td><code>level=8</code> or <code>level=49</code>, and <code>version=3.2</code>, <code>3.2.2</code>, <code>3.2.3</code> or <code>3.2.4</code></td><td><code>Bsim3V32</code>, with <code>version</code> the matching <code>Bsim3V32Version</code></td></tr>
+<tr><td><code>level=8</code> or <code>level=49</code>, and <code>version=3.1</code> or <code>3.0</code></td><td><code>Bsim3V1</code>, <code>Bsim3V0</code></td></tr>
+<tr><td><code>level=14</code> or <code>level=54</code>, and <code>version=4.8</code> or any <code>4.8.x</code></td><td><code>Bsim4</code></td></tr>
+<tr><td><code>level=14</code> or <code>level=54</code>, and <code>version=4.7.0</code>, <code>4.6.5</code> or <code>4.5.0</code></td><td><code>Bsim4V7</code>, <code>Bsim4V6</code>, <code>Bsim4V5</code></td></tr>
+<tr><td><code>level=4</code>, <code>level=5</code></td><td><code>Bsim1</code>, <code>Bsim2</code></td></tr>
+</tbody></table></div>
+
+<p>A release is a module of its own because the equations changed between releases. <code>Bsim3V32</code> is the one place where a <code>version</code> stays a param: its four revisions differ in a few lines, and <code>Bsim3V32Version</code> has a value for each, <code>V32</code>, <code>V322</code>, <code>V323</code> and <code>V324</code>, the default.</p>
+
+<p>Without a card, choose by what you are studying. For a transistor of a few micrometres or more, the classic levels of <a class="ch" href="#spice-mos">chapter 25</a> are simpler, and their parameters can be set by hand. For a process from about 0.5&nbsp;µm down to about 0.13&nbsp;µm, BSIM3 is the standard. Below that, BSIM4.</p>
+
+<h3>A first transistor</h3>
+
+<p>What does a BSIM3 transistor carry when its card is empty? A transistor with every model parameter at its default is a working transistor: the defaults describe a generic process with an oxide of 15&nbsp;nm and a high threshold, so the listing biases it as a process of a 3.3&nbsp;V supply. In a deck:</p>
+
+<pre data-lang="text">* a BSIM3 transistor at its defaults
+VD d 0 DC 3.3
+VG g 0 DC 3
+M1 d g 0 0 NCH W=10u L=1u
+.model NCH NMOS(level=8)
+.op
+.end</pre>
+
+<p>In MSL. Save this as <code>first.msl</code>:</p>
+
+<!-- cli-file: first.msl -->
+<pre data-lang="msl">use std::spice::bsim::Bsim3;
+use std::spice::source::VoltageSource;
+
+/// One n-channel transistor at one bias, every model param at its default.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 3.3 };
+    let vg = VoltageSource(g, gnd) { dc: 3.0 };
+    let m1 = Bsim3(d, g, gnd, gnd) { l: 1u, w: 10u };
+}</pre>
+
+<p>The source and the bulk are both on ground, the drain is at 3.3&nbsp;V and the gate at 3&nbsp;V, above the threshold of the default process, so the transistor is on and in saturation. <code>l</code> and <code>w</code> are the drawn length and width, in metres. An n-channel transistor is the default; <code>polarity: MosfetPolarity::Pmos</code>, from <code>std::spice::mosfet</code>, makes a p-channel one.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Ask for the operating point and three of the transistor's own values, its drain current, its threshold and its transconductance:</p>
+<pre data-lang="sh">piperine run first.msl --analysis op --print m1.id --print m1.vth --print m1.gm</pre>
+<pre data-lang="text" data-cli-output="piperine run first.msl --analysis op --print m1.id --print m1.vth --print m1.gm">run first: op, top Top
+
+signal      value
+Top.m1.id   3.299460e-4
+Top.m1.vth  1.814021e0
+Top.m1.gm   4.670025e-4</pre>
+</div>
+
+<p>The threshold of the default process is 1.814&nbsp;V, so the gate is 1.186&nbsp;V above it, and the transistor carries 329.9&nbsp;µA. Try the square law on it. The default mobility, 670&nbsp;cm²/(V·s), times the capacitance of 15&nbsp;nm of oxide, 2.3&nbsp;mF/m², is a <code>kp</code> of 154&nbsp;µA/V². Half of that, times the ten squares of the transistor, times the square of 1.186&nbsp;V, is 1.08&nbsp;mA. The run says a third of it.</p>
+
+<p>That gap is what BSIM is for. Short transistors break the square law in many ways at once. The carriers stop speeding up with the field and reach a saturation velocity. The mobility falls as the gate's field pushes them against the oxide. The threshold drops as the channel gets shorter, and drops further as the drain voltage rises. The series resistance of source and drain takes its share. BSIM3 models each effect with a physical equation and a few fitting parameters, and joins the regions with smooth functions, so the current and its derivatives are continuous from weak to strong inversion and from the linear region into saturation.</p>
+
+<p>The module <code>Bsim3</code> is release 3.3.0, the last one. Beside the drain current it has the charges of the gate, the channel and the bulk (four charge models), the source and drain junctions, the series resistances, the substrate current, a non-quasi-static mode for very fast edges, the noise of the channel and of the resistors, and a check of the safe operating area. It leaves out what came after it: the gate tunnelling current, the stress and well-proximity effects of layout, and the effects of oxides thinner than about 3&nbsp;nm. Those are in BSIM4.</p>
+
+<h3>Working with a foundry card</h3>
+
+<p>A model card is the set of values that describes one transistor type of one process. How do a dozen design files share it? In MSL a card is an <code>alias</code>, and a file of aliases is a namespace that every design names. Every placement through the alias starts from the card, binds what the card leaves open (the length and the width) and may replace what the card bound.</p>
+
+<p>The card below is the n-channel card of the BSIM3v3.3 test suite, the card the BSIM group publishes with the model to check an implementation (ngspice-47 ships it in <code>tests/bsim3/nmos/parameters</code>). It is written with only the values that differ from the defaults. The p-channel card of the suite differs from it in three values, so it is an alias of the first: an alias may name another alias, and its bindings are added to the first ones or replace them. Save it as <code>cards.msl</code>:</p>
+
+<!-- cli-file: cards.msl -->
+<pre data-lang="msl">use std::spice::bsim::Bsim3;
+use std::spice::mosfet::MosfetPolarity;
+
+/// The n-channel card of the BSIM3v3.3 test suite (ngspice-47 `tests/bsim3/nmos/parameters`).
+pub alias Nch = Bsim3 {
+    paramchk: 1,
+    nch: 1.7e17, toxm: 15n, xl: -30n,
+    vth0: 0.7, k1: 0.5, k2: 0.0, dsub: 0.56, vfb: -0.55,
+    u0: 670.0, uc: -46.5e-12, uc1: -56e-12, ute: -1.48, kt2: -0.022,
+    rsh: 10.0, rdsw: 100.0,
+    cgbo: 0.0, cgdl: 0.2n, cgsl: 0.2n, noff: 0.9, voffcv: 0.02,
+    pbswg: 1.0, cjswg: 0.5n, mjswg: 0.33,
+    tpb: 5m, tcj: 1m, tpbsw: 5m, tcjsw: 1m, tpbswg: 5m, tcjswg: 1m
+};
+
+/// The p-channel card of the same suite: the n-channel card with its type, threshold and mobility replaced.
+pub alias Pch = Nch { polarity: MosfetPolarity::Pmos, vth0: -0.7, u0: 250.0 };</pre>
+
+<p>A few things in the card are worth reading slowly. <code>u0: 670.0</code> is a mobility in cm²/(V·s): BSIM3 reads a <code>u0</code> above 1 in those units and divides it by 10<sup>4</sup>, so a card from either convention works. <code>vth0: 0.7</code> binds a param of type <code>Option&lt;f64&gt;</code>: a value given for an optional param is that value, and leaving it out is not the same as giving the default, because BSIM3 computes the threshold from the doping and the flat-band voltage when the card gives none. The card writes <code>vth0</code>, <code>k1</code>, <code>k2</code> and <code>vfb</code> for that reason, and they stay. <code>paramchk: 1</code> asks the model to clamp a few out-of-range values the way the BSIM group's own checker does.</p>
+
+<p>A design uses the card through <code>mod cards;</code>. Save this as <code>bench.msl</code> beside <code>cards.msl</code>:</p>
+
+<!-- cli-file: bench.msl -->
+<pre data-lang="msl">mod cards;
+use cards::Nch;
+use std::spice::source::VoltageSource;
+
+/// The card at one bias, and the same card with its threshold replaced at the placement.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.8 };
+    let vg = VoltageSource(g, gnd) { dc: 0.9 };
+    let m1 = Nch(d, g, gnd, gnd) { w: 2u, l: 0.18u };
+    let m2 = Nch(d, g, gnd, gnd) { w: 2u, l: 0.18u, vth0: 0.6 };
+}</pre>
+
+<p><code>m1</code> binds the two sizes the card left open. <code>m2</code> binds them and replaces the card's <code>vth0</code>: its params are the module's defaults, then the card's bindings, then the placement's block, each replacing the one before.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run bench.msl --analysis op --print m1.id --print m2.id</pre>
+<pre data-lang="text" data-cli-output="piperine run bench.msl --analysis op --print m1.id --print m2.id">run bench: op, top Top
+
+signal     value
+Top.m1.id  1.009837e-4
+Top.m2.id  1.470748e-4</pre>
+</div>
+
+<p>With the lower threshold, <code>m2</code> carries more current than <code>m1</code> at the same bias: 147.1&nbsp;µA against 101.0&nbsp;µA.</p>
+
+<h4>Bins</h4>
+
+<p>What if one card cannot describe both a short and a long transistor? One set of numbers rarely fits every size of a process. A foundry splits the range of lengths and widths into <em>bins</em> and extracts a card for each. BSIM3 then offers two tools, and a binned card often uses both.</p>
+
+<p>Inside one card, most parameters have three companions, named with the prefixes <code>l</code>, <code>w</code> and <code>p</code>, that make the parameter depend on the size: <code>vth0</code> has <code>lvth0</code>, <code>wvth0</code> and <code>pvth0</code>, and the value the model uses is <code>vth0 + lvth0 / leff + wvth0 / weff + pvth0 / (leff · weff)</code>, with the effective length and width in micrometres (with <code>binunit: 1</code>, the default; <code>binunit: 0</code> takes them in metres).</p>
+
+<p>The effective length is the drawn one corrected by the process: <code>leff = l + xl − 2·dl</code>, where <code>dl</code> is <code>lint</code> plus the terms <code>ll</code>, <code>lw</code> and <code>lwl</code> over powers of the length and the width. The width follows the same rule with <code>xw</code>, <code>wint</code>, <code>wl</code>, <code>ww</code> and <code>wwl</code>. The table of <code>Bsim3</code> in <a class="ch" href="#spice-reference">appendix A</a> names every parameter that has the three companions.</p>
+
+<p>Across cards, a foundry ships one card per bin, each with the range it covers in <code>lmin</code>, <code>lmax</code>, <code>wmin</code> and <code>wmax</code>, and a simulator picks the card whose range holds the transistor. In MSL that choice is a function that returns a template: given a length and a width, it answers with the card's alias and the size bound, and the caller places what it returns (<a class="ch" href="#templates">chapter 36</a> has the whole of this form). Save this as <code>binning.msl</code>, beside <code>cards.msl</code>:</p>
+
+<!-- cli-file: binning.msl -->
+<pre data-lang="msl">mod cards;
+use cards::Nch;
+use std::spice::bsim::Bsim3;
+use std::spice::source::VoltageSource;
+
+/// The short bin of an illustrative binned process: lengths from 0.18 µm to 0.5 µm.
+alias NchShort = Nch { lmin: 0.18u, lmax: 0.5u, vth0: 0.68, lvth0: 0.004 };
+/// The long bin: lengths from 0.5 µm up.
+alias NchLong = Nch { lmin: 0.5u, lmax: 100u };
+
+/// The bin of a transistor of length `l` and width `w`, as a template the caller places.
+fn nch(l: f64, w: f64) -&gt; Bsim3 {
+    if l &lt; 0.5u { NchShort { l, w } } else { NchLong { l, w } }
+}
+
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.8 };
+    let vg = VoltageSource(g, gnd) { dc: 1.2 };
+    let m1 = nch(0.18u, 2u)(d, g, gnd, gnd);    // the short bin
+    let m2 = nch(2u, 2u)(d, g, gnd, gnd);       // the long bin
+}</pre>
+
+<p>The two bins here are made up to show the form; a real binned process gives every value of each bin. The function is ordinary MSL: it places nothing, and it runs while the design is elaborated, so the choice is fixed before the simulation starts. Its result type is the module, <code>Bsim3</code>, never an alias: an alias is a name for a module with bindings, not a type. <code>lmin</code> and the other three bounds are params of the module that record the bin's range; the module reads none of them, so the function is the only thing that chooses.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run binning.msl --analysis op --print m1.id --print m2.id</pre>
+<pre data-lang="text" data-cli-output="piperine run binning.msl --analysis op --print m1.id --print m2.id">run binning: op, top Top
+
+signal     value
+Top.m1.id  2.241367e-4
+Top.m2.id  3.752145e-6</pre>
+</div>
+
+<p>The shorter transistor, <code>m1</code>, carries more current than <code>m2</code> at the same bias: 224.1&nbsp;µA against 3.752&nbsp;µA. The factor is sixty where the lengths differ by eleven, because the long transistor also has the higher threshold, as the next section shows.</p>
+
+<h4>Corners</h4>
+
+<p>Will the design still work on a slow wafer? A process varies from wafer to wafer. A foundry gives that spread as <em>corner</em> cards: a typical card, and cards whose transistors are slow or fast, usually by a higher or lower threshold and mobility. A corner is the typical card with a few values replaced, which is an alias of the typical alias. Save this as <code>corners.msl</code>, beside <code>cards.msl</code>:</p>
+
+<!-- cli-file: corners.msl -->
+<pre data-lang="msl">mod cards;
+use cards::Nch;
+use std::spice::source::VoltageSource;
+
+/// A slow corner of the card: a higher threshold and a lower mobility.
+alias NchSlow = Nch { vth0: 0.75, u0: 620.0 };
+/// A fast corner: a lower threshold and a higher mobility.
+alias NchFast = Nch { vth0: 0.65, u0: 720.0 };
+
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.8 };
+    let vg = VoltageSource(g, gnd) { dc: 1.2 };
+    let typical = Nch(d, g, gnd, gnd) { w: 2u, l: 0.18u };
+    let slow = NchSlow(d, g, gnd, gnd) { w: 2u, l: 0.18u };
+    let fast = NchFast(d, g, gnd, gnd) { w: 2u, l: 0.18u };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run corners.msl --analysis op --print typical.id --print slow.id --print fast.id</pre>
+<pre data-lang="text" data-cli-output="piperine run corners.msl --analysis op --print typical.id --print slow.id --print fast.id">run corners: op, top Top
+
+signal          value
+Top.typical.id  2.270342e-4
+Top.slow.id     1.953690e-4
+Top.fast.id     2.585422e-4</pre>
+</div>
+
+<p>The corner values here are illustrative, not a foundry's. At the same bias the slow transistor carries the least current and the fast one the most: 195.4&nbsp;µA, 227.0&nbsp;µA and 258.5&nbsp;µA, 14&nbsp;% to either side. To run a whole design at one corner, give the top a param that names the corner and let the binning function choose among the corner aliases by it, as it chooses among bins by length: the corner is then one value of the run, and a program can make the table of all of them (<a class="ch" href="#exploring">chapter 14</a>).</p>
+
+<h4>Mismatch</h4>
+
+<p>How far apart are two transistors that were drawn alike? Two transistors drawn alike on one die still differ a little, by the random placement of dopant atoms and by small differences of shape. The difference of their thresholds has a standard deviation that falls with the square root of the gate area: Pelgrom's law, <code>σ(ΔVth) = AVt / √(W·L)</code>, with <code>AVt</code> a figure of the process. BSIM3 has two instance params for it: <code>delvto</code>, added to the threshold, and <code>mulu0</code>, a factor on the mobility. Save this as <code>mismatch.msl</code>, beside <code>cards.msl</code>:</p>
+
+<!-- cli-file: mismatch.msl -->
+<pre data-lang="msl">mod cards;
+use cards::Nch;
+use std::spice::source::VoltageSource;
+
+/// Two transistors of one card, the second with a threshold 5 mV higher and a mobility 2 % lower.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.8 };
+    let vg = VoltageSource(g, gnd) { dc: 0.9 };
+    let m1 = Nch(d, g, gnd, gnd) { w: 2u, l: 0.18u };
+    let m2 = Nch(d, g, gnd, gnd) { w: 2u, l: 0.18u, delvto: 5m, mulu0: 0.98 };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run mismatch.msl --analysis op --print m1.id --print m2.id</pre>
+<pre data-lang="text" data-cli-output="piperine run mismatch.msl --analysis op --print m1.id --print m2.id">run mismatch: op, top Top
+
+signal     value
+Top.m1.id  1.009837e-4
+Top.m2.id  9.698187e-5</pre>
+</div>
+
+<p>The offset is a value of the instance, not of the card, so every transistor can have its own. <code>m2</code> carries less current than <code>m1</code>: 96.98&nbsp;µA against 101.0&nbsp;µA, 4&nbsp;% for 5&nbsp;mV and 2&nbsp;% of mobility. A fixed offset like this one answers "how much does 5&nbsp;mV move my circuit?".</p>
+
+<p>The other question, "how often does my circuit fail?", is a Monte Carlo run: a program draws a <code>delvto</code> for every transistor by its path, from the distribution Pelgrom's law gives its size, runs the design once per draw and counts the failures. Drawing belongs to the program and not to the model, which only says what one draw does. <a class="ch" href="#tolerances">Chapter 17</a> is about such runs.</p>
+
+<h3>What the card's numbers do</h3>
+
+<p>A BSIM3 card has over four hundred params. Which of them does a circuit designer ever touch? They fall into a dozen groups, each shaping one part of the transistor's curves, and five of the groups are the ones you meet when a simulation and a measurement disagree. This section moves one param of each and prints what moved. One file serves all five: the card's transistor, 2&nbsp;µm by 0.18&nbsp;µm, with a source on each terminal. Save it as <code>groups.msl</code>, beside <code>cards.msl</code>:</p>
+
+<!-- cli-file: groups.msl -->
+<pre data-lang="msl">mod cards;
+use cards::Nch;
+use std::spice::source::VoltageSource;
+
+/// One transistor of the card, 2 µm by 0.18 µm, with a source on each terminal that a group of params needs.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    signal b: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.8 };
+    let vg = VoltageSource(g, gnd) { dc: 0.9 };
+    let vb = VoltageSource(b, gnd) { dc: 0.0 };
+    let m1 = Nch(d, g, gnd, b) { w: 2u, l: 0.18u };
+}</pre>
+
+<h4>Threshold</h4>
+
+<p>The card says <code>vth0: 0.7</code>. Is 0.7&nbsp;V the threshold of this transistor? <code>vth0</code> is the threshold of a long, wide transistor with no voltage on its body or its drain. Every one of those conditions moves it: <code>k1</code> and <code>k2</code> by the body voltage, <code>dvt0</code>, <code>dvt1</code>, <code>dvt2</code> and <code>nlx</code> by the length, <code>k3</code> and <code>w0</code> by the width, and <code>eta0</code>, <code>etab</code> and <code>dsub</code> by the drain voltage, which is drain-induced barrier lowering, DIBL. The transistor reports the threshold it has, as <code>vth</code>:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run groups.msl --analysis op --print m1.vth --print m1.id
+piperine run groups.msl --analysis op --print m1.vth --print m1.id --param vd.dc=0.1</pre>
+<pre data-lang="text" data-cli-output="piperine run groups.msl --analysis op --print m1.vth --print m1.id">run groups: op, top Top
+
+signal      value
+Top.m1.vth  6.175999e-1
+Top.m1.id   1.009837e-4</pre>
+<pre data-lang="text" data-cli-output="piperine run groups.msl --analysis op --print m1.vth --print m1.id --param vd.dc=0.1">run groups: op, top Top
+
+signal      value
+Top.m1.vth  7.520900e-1
+Top.m1.id   1.221796e-5</pre>
+</div>
+
+<p>With 1.8&nbsp;V on the drain the threshold is 0.618&nbsp;V. With 0.1&nbsp;V it is 0.752&nbsp;V: the drain pulls the threshold of this short transistor down by 134&nbsp;mV. Neither is 0.7&nbsp;V. Make the transistor 1&nbsp;µm long, with <code>--param m1.l=1e-6</code> on the first command, and <code>vth</code> is 0.957&nbsp;V and the current 107&nbsp;nA: at a gate voltage of 0.9&nbsp;V the long transistor is off. When a circuit's bias point is wrong, read <code>vth</code> before anything else.</p>
+
+<h4>Subthreshold</h4>
+
+<p>How fast does the current fall below the threshold? Exponentially in the gate voltage, <code>exp((Vgs − Vth − voff) / (n·Vt))</code>, where <code>Vt</code> is the thermal voltage. The slope factor <code>n</code> says how many millivolts of gate voltage change the current tenfold; <code>nfactor</code>, <code>cdsc</code>, <code>cdscd</code>, <code>cdscb</code> and <code>cit</code> set it, and <code>voff</code> shifts the curve. Three points of the gate, with the card's <code>nfactor</code> of 1 and with 2:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run groups.msl --analysis dc --sweep vg.dc --from 0.2 --to 0.4 --step 0.1 --print m1.id
+piperine run groups.msl --analysis dc --sweep vg.dc --from 0.2 --to 0.4 --step 0.1 --print m1.id --param m1.nfactor=2</pre>
+<pre data-lang="text" data-cli-output="piperine run groups.msl --analysis dc --sweep vg.dc --from 0.2 --to 0.4 --step 0.1 --print m1.id">run groups: dc, top Top
+
+Top.vg.dc    Top.m1.id
+2.000000e-1  9.232319e-10
+3.000000e-1  9.088671e-9
+4.000000e-1  8.511378e-8</pre>
+<pre data-lang="text" data-cli-output="piperine run groups.msl --analysis dc --sweep vg.dc --from 0.2 --to 0.4 --step 0.1 --print m1.id --param m1.nfactor=2">run groups: dc, top Top
+
+Top.vg.dc    Top.m1.id
+2.000000e-1  6.494641e-9
+3.000000e-1  3.545361e-8
+4.000000e-1  1.866610e-7</pre>
+</div>
+
+<p>In the first table each 100&nbsp;mV multiply the current by 9.8 and then by 9.4: about 100&nbsp;mV for a decade. The ideal transistor needs 60&nbsp;mV, ln&nbsp;10 times the thermal voltage, so <code>n</code> is near 1.7. In the second table the factor is 5.5, or 136&nbsp;mV for a decade, and the leakage at 0.2&nbsp;V is seven times higher. This group decides the leakage of a gate that is off, and the gain of an analog stage biased in weak inversion.</p>
+
+<h4>Mobility</h4>
+
+<p>Why does the current stop growing with the square of the gate voltage? The mobility <code>u0</code> falls as the gate's field grows: with <code>mobmod: 1</code>, the default, it is divided by <code>1 + (ua + uc·Vbs)·E + ub·E²</code>, with <code>E</code> the field in the oxide. And the carriers reach the saturation velocity <code>vsat</code>. The transistor fully on, with the card's values and then with <code>ua</code> removed:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run groups.msl --analysis op --print m1.id --print m1.gm --param vg.dc=1.8
+piperine run groups.msl --analysis op --print m1.id --print m1.gm --param vg.dc=1.8 --param m1.ua=0</pre>
+<pre data-lang="text" data-cli-output="piperine run groups.msl --analysis op --print m1.id --print m1.gm --param vg.dc=1.8">run groups: op, top Top
+
+signal     value
+Top.m1.id  4.550031e-4
+Top.m1.gm  3.670679e-4</pre>
+<pre data-lang="text" data-cli-output="piperine run groups.msl --analysis op --print m1.id --print m1.gm --param vg.dc=1.8 --param m1.ua=0">run groups: op, top Top
+
+signal     value
+Top.m1.id  5.021768e-4
+Top.m1.gm  3.888548e-4</pre>
+</div>
+
+<p>Without <code>ua</code> the transistor carries 502&nbsp;µA where it carried 455&nbsp;µA, 10&nbsp;% more. A larger share is the velocity: with <code>--param m1.vsat=1.6e5</code>, twice the default, the current is 636&nbsp;µA. In a transistor this short the top speed of the carriers limits the current more than the field of the gate does. These are the params to look at when the current is right near the threshold and wrong at full drive.</p>
+
+<h4>Output resistance</h4>
+
+<p>What limits the gain of one transistor? In saturation the current still rises with the drain voltage, by three effects, each with its params: channel-length modulation (<code>pclm</code>), the drain's pull on the threshold (<code>pdiblc1</code>, <code>pdiblc2</code>, <code>pdiblcb</code>, <code>drout</code>, and <code>eta0</code> of the threshold group) and the substrate current's body effect at high drain voltage (<code>pscbe1</code>, <code>pscbe2</code>). The gain a stage can have is <code>gm/gds</code>. With the card's values, and then with <code>eta0</code> set to zero:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run groups.msl --analysis op --print m1.id --print m1.gm --print m1.gds
+piperine run groups.msl --analysis op --print m1.id --print m1.gm --print m1.gds --param m1.eta0=0</pre>
+<pre data-lang="text" data-cli-output="piperine run groups.msl --analysis op --print m1.id --print m1.gm --print m1.gds">run groups: op, top Top
+
+signal      value
+Top.m1.id   1.009837e-4
+Top.m1.gm   4.405164e-4
+Top.m1.gds  7.235386e-5</pre>
+<pre data-lang="text" data-cli-output="piperine run groups.msl --analysis op --print m1.id --print m1.gm --print m1.gds --param m1.eta0=0">run groups: op, top Top
+
+signal      value
+Top.m1.id   3.961379e-5
+Top.m1.gm   3.606622e-4
+Top.m1.gds  1.558607e-5</pre>
+</div>
+
+<p>The card's transistor has a <code>gm</code> of 440.5&nbsp;µS and a <code>gds</code> of 72.35&nbsp;µS: a gain of 6.1. Without the drain's pull on the threshold, <code>gds</code> is 15.59&nbsp;µS and the gain is 23. Try <code>--param m1.pclm=0.6</code>, less than half the default: <code>gds</code> moves from 72.35 to 71.12&nbsp;µS, and the gain stays at 6. In this short transistor the output conductance is the 134&nbsp;mV of the threshold section, and channel-length modulation hardly counts. These are the params to check first when an amplifier's gain does not match measurement, and the run tells you which of them is worth checking.</p>
+
+<h4>Capacitance</h4>
+
+<p>How much charge does the gate take? <code>capmod</code> selects the model of the intrinsic charges, <code>xpart</code> how the channel charge is split between drain and source, and <code>cgso</code>, <code>cgdo</code>, <code>cgbo</code>, <code>cgsl</code>, <code>cgdl</code> and <code>cf</code> are the overlaps and the fringe. The transistor reports the capacitances it has at its bias. On, and then off:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run groups.msl --analysis op --print m1.cgg --print m1.cgs --print m1.cgd
+piperine run groups.msl --analysis op --print m1.cgg --print m1.cgs --print m1.cgd --param vg.dc=0</pre>
+<pre data-lang="text" data-cli-output="piperine run groups.msl --analysis op --print m1.cgg --print m1.cgs --print m1.cgd">run groups: op, top Top
+
+signal      value
+Top.m1.cgg  5.108084e-16
+Top.m1.cgs  -4.046506e-16
+Top.m1.cgd  2.870337e-17</pre>
+<pre data-lang="text" data-cli-output="piperine run groups.msl --analysis op --print m1.cgg --print m1.cgs --print m1.cgd --param vg.dc=0">run groups: op, top Top
+
+signal      value
+Top.m1.cgg  2.175740e-16
+Top.m1.cgs  -7.285584e-21
+Top.m1.cgd  2.155504e-24</pre>
+</div>
+
+<p>On and saturated, the gate has 0.511&nbsp;fF. A pencil gets near it: the oxide's 2.3&nbsp;mF/m² over 2&nbsp;µm by the effective length of 0.15&nbsp;µm is 0.69&nbsp;fF, and a saturated channel counts for two thirds of that, 0.46&nbsp;fF. The rest is overlap and fringe. Nearly all of it faces the source, as it should in saturation: <code>cgs</code> is −0.405&nbsp;fF and <code>cgd</code> 0.029&nbsp;fF. Off, the gate has 0.218&nbsp;fF and none of it faces source or drain: there is no channel, and the gate sees the bulk.</p>
+
+<p>The capacitances carry the sign of their derivative. <code>cgg</code>, the gate's charge against its own voltage, is positive. <code>cgs</code>, the gate's charge against the source voltage, is negative, because raising the source takes charge off the gate.</p>
+
+<h4>The other groups</h4>
+
+<p>The remaining groups are for whoever extracts the card: the size and process values (<code>tox</code>, <code>nch</code>, <code>xj</code>, <code>lint</code>, <code>wint</code>), the series resistance (<code>rdsw</code>, <code>prwg</code>, <code>prwb</code>, <code>rsh</code>), the substrate current (<code>alpha0</code>, <code>alpha1</code>, <code>beta0</code>), the junctions (<code>js</code>, <code>cj</code>, <code>cjsw</code>, <code>cjswg</code> and their companions), the temperature coefficients (<code>kt1</code>, <code>ute</code>, <code>at</code>, <code>prt</code>), the noise (<code>noimod</code>, <code>kf</code>, <code>noia</code>) and the limits of the safe operating area, the params that end in <code>_max</code>. The <a class="ch" href="#spice-reference">appendix A</a> has every param of <code>Bsim3</code> in the order the module declares them, with its type, its default and its meaning.</p>
+
+<p>Two conventions of the units save a card from being retyped. BSIM3 reads a <code>u0</code> above 1 as cm²/(V·s). It reads an <code>nch</code> above 10<sup>20</sup>, or an <code>ngate</code> above 10<sup>24</sup>, as given in m<sup>−3</sup> and not in cm<sup>−3</sup>, as ngspice does. And the transistor is at the run's temperature: no BSIM3 release has an instance temperature or offset.</p>
+
+<h3>The selectors</h3>
+
+<p>What happens when a card asks for an equation the model does not have? A selector is an integer param that chooses an equation. Where ngspice maps a value it does not list to one of its branches, the selector takes every value, and the table says which branch an unlisted value runs. Where ngspice has no branch for a value and would compute with values it never set, the selector refuses the value by its <code>where</code>.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Selector</th><th>Values</th><th>What each one chooses</th></tr></thead>
+<tbody>
+<tr><td><code>mobmod</code></td><td>1, 2, 3, any other</td><td>The mobility degradation: by the field from <code>Vgsteff + 2·Vth</code> (1), by <code>Vgsteff</code> alone (2), or with the body effect as a factor (3, and any other value, which keeps the defaults of <code>uc</code> and <code>uc1</code> of the first two).</td></tr>
+<tr><td><code>capmod</code></td><td>0, 1, 2, 3</td><td>The intrinsic charges: piecewise by region with a flat-band voltage of its own, <code>vfbcv</code> (0); smooth across the regions (1); smooth, with an effective flat-band voltage (2); smooth, with the thickness of the charge layer (3, the default).</td></tr>
+<tr><td><code>noimod</code></td><td>1 to 6</td><td>The pair of channel noise models: the thermal noise from the conductances or from the inversion charge, with the classic or the unified flicker noise.</td></tr>
+<tr><td><code>nqsmod</code></td><td>0, 1, any other</td><td>1 adds the non-quasi-static channel charge: an internal node whose charge lags the terminals by the channel's transit time, for edges faster than that time. Any other value is 0.</td></tr>
+<tr><td><code>acnqsmod</code></td><td>0, 1, any other</td><td>1 applies the same lag in the small-signal analyses only. Any other value is 0.</td></tr>
+<tr><td><code>acm</code></td><td>0, 1, 2, 3, 11, 12, 13</td><td>The area calculation method of the junctions and the series resistances.</td></tr>
+<tr><td><code>binunit</code></td><td>1, any other</td><td>The unit of the <code>l</code>, <code>w</code> and <code>p</code> companions: micrometres (1) or metres (any other value, 0 by convention).</td></tr>
+<tr><td><code>paramchk</code></td><td>1, any other</td><td>1 clamps the out-of-range values the BSIM checker clamps; any other value clamps nothing.</td></tr>
+</tbody></table></div>
+
+<p>The selectors are params like any other, set in the card or at the placement: <code>{ l: 1u, w: 10u, mobmod: 3, capmod: 2, noimod: 2 }</code>. In <code>Bsim3</code> the ones that refuse are <code>capmod</code>, <code>noimod</code> and <code>acm</code>. ngspice's BSIM3 has no charge model numbered 4. Save the first transistor with that value as <code>refused.msl</code>:</p>
+
+<!-- cli-file: refused.msl -->
+<pre data-lang="msl">use std::spice::bsim::Bsim3;
+use std::spice::source::VoltageSource;
+
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 3.3 };
+    let vg = VoltageSource(g, gnd) { dc: 3.0 };
+    let m1 = Bsim3(d, g, gnd, gnd) { l: 1u, w: 10u, capmod: 4 };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run refused.msl --analysis op --print m1.id</pre>
+<pre data-lang="text" data-cli-output="piperine run refused.msl --analysis op --print m1.id" data-cli-stream="stderr">E0317
+
+  × the `where` of the param `Top.m1.capmod` is false for the value 4
+    ╭─[refused.msl:9:61]
+  8 │     let vg = VoltageSource(g, gnd) { dc: 3.0 };
+  9 │     let m1 = Bsim3(d, g, gnd, gnd) { l: 1u, w: 10u, capmod: 4 };
+    ·                                                             ┬
+    ·                                                             ╰── `where` is false
+ 10 │ }
+    ╰────
+
+error: elaborate failed with 1 diagnostic(s)</pre>
+</div>
+
+<p>The run stops before it starts, with E0317, the code of a param value that fails its <code>where</code>. The diagnostic names <code>Top.m1.capmod</code> and the value 4, and points at the digit. A card that was never meant for an equation cannot pass unnoticed.</p>
+
+<h3>The earlier versions of BSIM3</h3>
+
+<p>What becomes of a card from 1997? Cards outlive their models. A process characterized for release 3.1 still has users, and its card means the 3.1 equations. Each earlier release is a module of its own, with the params that release has:</p>
+
+<ul>
+<li><code>Bsim3V32</code> is release 3.2. Its four revisions differ in a few equations, and the param <code>version</code>, of type <code>Bsim3V32Version</code>, chooses one: <code>V32</code>, <code>V322</code>, <code>V323</code> or <code>V324</code> (the default). It has no <code>acnqsmod</code> and no <code>lintnoi</code>, takes its initial voltages as the vector <code>ic</code> (the section on reading it back), and adds <code>lmlt</code>, a factor that shrinks the drawn length. Its selectors are <code>Bsim3</code>'s, except that <code>noimod</code> takes 1 to 4.</li>
+<li><code>Bsim3V1</code> is release 3.1: no area calculation method, no <code>ijth</code> limit of the junction current, no <code>toxm</code>, no temperature coefficients of the junction capacitances and potentials, no <code>voffcv</code>, <code>noff</code>, <code>acde</code> or <code>moin</code>, and no check of the safe operating area. <code>capmod</code> defaults to 2 and takes 0 to 2, <code>noimod</code> takes 1 to 4, and the other selectors take every value.</li>
+<li><code>Bsim3V0</code> is release 3.0: as 3.1, and also no gate-side sidewall junction, no <code>jsw</code>, <code>nj</code> or <code>xti</code>, and no <code>paramchk</code>. <code>capmod</code> defaults to 1 and <code>vbm</code> to −5. No selector refuses a value: release 3.0 maps every value of each to one of its branches.</li>
+</ul>
+
+<p>Every param they share with <code>Bsim3</code> has the same name and meaning, so a card moves to its release by changing the module's name. Save this as <code>versions.msl</code>:</p>
+
+<!-- cli-file: versions.msl -->
+<pre data-lang="msl">use std::spice::bsim::{Bsim3V0, Bsim3V1, Bsim3V32, Bsim3V32Version};
+use std::spice::source::VoltageSource;
+
+/// One transistor of each earlier release at one bias, every model param at its default.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 3.3 };
+    let vg = VoltageSource(g, gnd) { dc: 3.0 };
+    let m32 = Bsim3V32(d, g, gnd, gnd) { l: 1u, w: 10u, version: Bsim3V32Version::V322 };
+    let m31 = Bsim3V1(d, g, gnd, gnd) { l: 1u, w: 10u };
+    let m30 = Bsim3V0(d, g, gnd, gnd) { l: 1u, w: 10u };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run versions.msl --analysis op --print m32.id --print m31.id --print m30.id</pre>
+<pre data-lang="text" data-cli-output="piperine run versions.msl --analysis op --print m32.id --print m31.id --print m30.id">run versions: op, top Top
+
+signal      value
+Top.m32.id  3.299460e-4
+Top.m31.id  3.299460e-4
+Top.m30.id  7.278732e-4</pre>
+</div>
+
+<p>Releases 3.2.2 and 3.1 give the 329.9&nbsp;µA of the first transistor to every digit: on the default process, at this bias, the equations that changed are not in use. Release 3.0 gives 727.9&nbsp;µA, more than twice as much: its default process is another one. The module is part of the card. A param that one release does not have is refused at the placement, as any unknown param is, so a card written for 3.3 cannot run unnoticed under 3.1 with half its values dropped.</p>
+
+<h3>Use case: a ring oscillator</h3>
+
+<p>How fast is this process? Three inverters in a loop have no stable state: each edge travels around the ring and comes back inverted, so the ring oscillates with a period of six inverter delays, one rising and one falling delay per stage. It is the usual first measure of a process's speed. Save this as <code>ring.msl</code>, beside <code>cards.msl</code>:</p>
+
+<!-- cli-file: ring.msl -->
+<pre data-lang="msl">mod cards;
+use cards::{Nch, Pch};
+use std::spice::passive::Capacitor;
+use std::spice::source::VoltageSource;
+
+/// Three inverters of the card in a loop, each output loaded by 10 fF; `n1` starts at 0 V.
+module Ring() {
+    signal vdd: Electrical;
+    signal n1: Electrical = 0.0;
+    signal n2: Electrical;
+    signal n3: Electrical;
+    signal over: Tracked;                    // n1 above half the supply
+    let supply = VoltageSource(vdd, gnd) { dc: 1.8 };
+    let c1 = Capacitor(n1, gnd) { c: 10f };
+    let c2 = Capacitor(n2, gnd) { c: 10f };
+    let c3 = Capacitor(n3, gnd) { c: 10f };
+    let mn1 = Nch(n2, n1, gnd, gnd) { w: 2u, l: 0.18u };
+    let mp1 = Pch(n2, n1, vdd, vdd) { w: 4u, l: 0.18u };
+    let mn2 = Nch(n3, n2, gnd, gnd) { w: 2u, l: 0.18u };
+    let mp2 = Pch(n3, n2, vdd, vdd) { w: 4u, l: 0.18u };
+    let mn3 = Nch(n1, n3, gnd, gnd) { w: 2u, l: 0.18u };
+    let mp3 = Pch(n1, n3, vdd, vdd) { w: 4u, l: 0.18u };
+}
+
+analog for Ring { potential(over) +&gt; v(n1) - 0.9; }
+
+digital for Ring {
+    on cross(over) {
+        emit("rise", t: now());
+    }
+}</pre>
+
+<p>Each inverter is an n-channel transistor to ground and a p-channel one to the supply, with their gates joined. The p-channel transistor is twice as wide, because its holes are slower than the n-channel's electrons (<code>u0</code> of 250 against 670), so the two pull with similar strength.</p>
+
+<p>The initial value of <code>n1</code> starts the ring away from the balanced point where every node sits at half the supply; a ring started exactly there could wait at it. The <code>rise</code> stream writes one record each time <code>n1</code> rises through half the supply, located in time by the solver, so the period is the difference of two successive records.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run ring.msl --analysis transient --stop 3e-9 --stream rise</pre>
+<pre data-lang="text" data-cli-output="piperine run ring.msl --analysis transient --stop 3e-9 --stream rise" data-cli-lines="1-8">run ring: transient, top Ring
+@3.596200e-11 Ring rise t=3.596200e-11
+@4.635390e-10 Ring rise t=4.635390e-10
+@8.893020e-10 Ring rise t=8.893020e-10
+@1.315065e-9 Ring rise t=1.315065e-9
+@1.740829e-9 Ring rise t=1.740829e-9
+@2.166592e-9 Ring rise t=2.166592e-9
+@2.592355e-9 Ring rise t=2.592355e-9
+
+time          Ring.vdd    Ring.n1      Ring.n2      Ring.n3       Ring.over
+0.000000e0    1.800000e0  0.000000e0   1.800000e0   1.673138e-8   -9.000000e-1
+3.000000e-12  1.800000e0  9.099751e-2  1.815263e0   1.263997e-2   -8.090025e-1
+6.790000e-12  1.800000e0  2.008753e-1  1.831014e0   2.500075e-2   -6.991247e-1
+9.937000e-12  1.800000e0  2.878786e-1  1.841313e0   3.226450e-2   -6.121214e-1
+1.355200e-11  1.800000e0  3.838787e-1  1.851112e0   3.818456e-2   -5.161213e-1
+1.781900e-11  1.800000e0  4.925082e-1  1.860845e0   4.274676e-2   -4.074918e-1
+2.216800e-11  1.800000e0  5.984429e-1  1.869172e0   4.541781e-2   -3.015571e-1
+2.651000e-11  1.800000e0  6.989965e-1  1.874703e0   4.639518e-2   -2.010035e-1
+3.044600e-11  1.800000e0  7.856022e-1  1.874779e0   4.588402e-2   -1.143978e-1
+3.476800e-11  1.800000e0  8.762037e-1  1.867732e0   4.406184e-2   -2.379627e-2
+3.596200e-11  1.800000e0  9.004544e-1  1.864465e0   4.337906e-2   4.544395e-4
+4.053200e-11  1.800000e0  9.903848e-1  1.847062e0   4.031450e-2   9.038480e-2
+4.549500e-11  1.800000e0  1.083439e0   1.819319e0   3.643895e-2   1.834389e-1
+5.013600e-11  1.800000e0  1.167707e0   1.783788e0   3.254107e-2   2.677070e-1
+5.451500e-11  1.800000e0  1.243173e0   1.742311e0   2.864030e-2   3.431730e-1
+5.932500e-11  1.800000e0  1.319702e0   1.689385e0   2.421986e-2   4.197024e-1
+6.369300e-11  1.800000e0  1.382749e0   1.635548e0   2.015354e-2   4.827487e-1
+6.817500e-11  1.800000e0  1.440719e0   1.575440e0   1.591542e-2   5.407189e-1
+7.269800e-11  1.800000e0  1.492354e0   1.510536e0   1.152876e-2   5.923536e-1
+7.742200e-11  1.800000e0  1.539301e0   1.438873e0   6.802213e-3   6.393012e-1
+8.242400e-11  1.800000e0  1.581830e0   1.359474e0   1.643229e-3   6.818297e-1
+8.771800e-11  1.800000e0  1.619491e0   1.272777e0   -3.915379e-3  7.194908e-1
+9.338800e-11  1.800000e0  1.652539e0   1.179261e0   -9.200579e-3  7.525388e-1
+9.973800e-11  1.800000e0  1.682331e0   1.075654e0   -1.086136e-2  7.823312e-1
+1.041320e-10  1.800000e0  1.699379e0   1.004906e0   -7.037221e-3  7.993791e-1
+1.084570e-10  1.800000e0  1.713891e0   9.363563e-1  1.857338e-3   8.138908e-1
+1.124320e-10  1.800000e0  1.725573e0   8.744248e-1  1.504383e-2   8.255726e-1
+1.161970e-10  1.800000e0  1.735463e0   8.167215e-1  3.262901e-2   8.354629e-1
+1.197260e-10  1.800000e0  1.743880e0   7.634880e-1  5.395198e-2   8.438803e-1
+1.233240e-10  1.800000e0  1.751737e0   7.102751e-1  8.040636e-2   8.517367e-1
+1.270350e-10  1.800000e0  1.759175e0   6.567728e-1  1.123864e-1   8.591748e-1
+1.308830e-10  1.800000e0  1.766272e0   6.029795e-1  1.502463e-1   8.662721e-1
+1.348660e-10  1.800000e0  1.773058e0   5.492678e-1  1.941286e-1   8.730580e-1
+1.390040e-10  1.800000e0  1.779605e0   4.957758e-1  2.443851e-1   8.796053e-1
+1.433400e-10  1.800000e0  1.786026e0   4.425027e-1  3.016821e-1   8.860255e-1
+1.479190e-10  1.800000e0  1.792452e0   3.896320e-1  3.668250e-1   8.924521e-1
+1.527410e-10  1.800000e0  1.798999e0   3.379828e-1  4.401144e-1   8.989988e-1
+1.577560e-10  1.800000e0  1.805824e0   2.889210e-1  5.209968e-1   9.058242e-1
+1.627020e-10  1.800000e0  1.812237e0   2.454278e-1  6.045349e-1   9.122375e-1
+1.675520e-10  1.800000e0  1.816878e0   2.075379e-1  6.886265e-1   9.168781e-1
+1.725530e-10  1.800000e0  1.816972e0   1.731871e-1  7.761984e-1   9.169723e-1
+1.776880e-10  1.800000e0  1.809446e0   1.426916e-1  8.661385e-1   9.094463e-1
+1.828880e-10  1.800000e0  1.793092e0   1.165580e-1  9.565269e-1   8.930920e-1
+1.881220e-10  1.800000e0  1.766891e0   9.468569e-2  1.046690e0    8.668914e-1
+1.924550e-10  1.800000e0  1.736821e0   7.951475e-2  1.120748e0    8.368214e-1
+1.971410e-10  1.800000e0  1.696647e0   6.567294e-2  1.198919e0    7.966472e-1
+2.023120e-10  1.800000e0  1.644374e0   5.293915e-2  1.280745e0    7.443743e-1
+2.077210e-10  1.800000e0  1.581901e0   4.186699e-2  1.359450e0    6.819007e-1
+2.123540e-10  1.800000e0  1.522835e0   3.373886e-2  1.420234e0    6.228348e-1
+2.171460e-10  1.800000e0  1.457048e0   2.622392e-2  1.476275e0    5.570479e-1
+2.220190e-10  1.800000e0  1.385869e0   1.919668e-2  1.526260e0    4.858690e-1
+2.271080e-10  1.800000e0  1.307811e0   1.232230e-2  1.571248e0    4.078111e-1
+2.324140e-10  1.800000e0  1.224014e0   5.767034e-3  1.610833e0    3.240145e-1
+2.380990e-10  1.800000e0  1.133758e0   8.347302e-4  1.645958e0    2.337583e-1
+2.444010e-10  1.800000e0  1.034116e0   1.700765e-3  1.677585e0    1.341159e-1
+2.479810e-10  1.800000e0  9.779961e-1  6.485120e-3  1.692697e0    7.799605e-2
+2.519070e-10  1.800000e0  9.171361e-1  1.601864e-2  1.707309e0    1.713609e-2
+2.558750e-10  1.800000e0  8.564644e-1  3.076127e-2  1.720308e0    -4.353559e-2
+2.594710e-10  1.800000e0  8.022194e-1  4.904119e-2  1.730806e0    -9.778060e-2
+2.630630e-10  1.800000e0  7.488504e-1  7.208418e-2  1.740262e0    -1.511496e-1
+2.667150e-10  1.800000e0  6.956533e-1  1.002181e-1  1.748960e0    -2.043467e-1
+2.705040e-10  1.800000e0  6.418565e-1  1.341027e-1  1.757144e0    -2.581435e-1
+2.744250e-10  1.800000e0  5.878912e-1  1.738725e-1  1.764848e0    -3.121088e-1
+2.784800e-10  1.800000e0  5.340934e-1  2.196895e-1  1.772130e0    -3.659066e-1
+2.827010e-10  1.800000e0  4.804917e-1  2.720424e-1  1.779104e0    -4.195083e-1
+2.871310e-10  1.800000e0  4.271544e-1  3.316233e-1  1.785903e0    -4.728456e-1
+2.918060e-10  1.800000e0  3.744108e-1  3.991600e-1  1.792673e0    -5.255892e-1
+2.966900e-10  1.800000e0  3.234473e-1  4.744129e-1  1.799492e0    -5.765527e-1
+3.017880e-10  1.800000e0  2.750820e-1  5.575412e-1  1.806537e0    -6.249180e-1
+3.066730e-10  1.800000e0  2.335753e-1  6.404556e-1  1.812529e0    -6.664247e-1
+3.115960e-10  1.800000e0  1.964825e-1  7.256595e-1  1.815747e0    -7.035175e-1
+3.166600e-10  1.800000e0  1.630885e-1  8.139135e-1  1.812944e0    -7.369115e-1
+3.217980e-10  1.800000e0  1.339866e-1  9.032488e-1  1.801891e0    -7.660134e-1
+3.269690e-10  1.800000e0  1.093652e-1  9.924790e-1  1.781996e0    -7.906348e-1
+3.318510e-10  1.800000e0  8.995088e-2  1.076136e0   1.753764e0    -8.100491e-1
+3.362770e-10  1.800000e0  7.517064e-2  1.151096e0   1.720082e0    -8.248294e-1
+3.411470e-10  1.800000e0  6.152045e-2  1.230802e0   1.675344e0    -8.384795e-1
+3.464470e-10  1.800000e0  4.918596e-2  1.312154e0   1.618733e0    -8.508140e-1
+3.515410e-10  1.800000e0  3.925075e-2  1.383489e0   1.557481e0    -8.607492e-1
+3.562630e-10  1.800000e0  3.124604e-2  1.442807e0   1.495471e0    -8.687540e-1
+3.610730e-10  1.800000e0  2.389012e-2  1.496328e0   1.427776e0    -8.761099e-1
+3.660380e-10  1.800000e0  1.685747e-2  1.544487e0   1.353780e0    -8.831425e-1
+3.712090e-10  1.800000e0  1.001760e-2  1.587362e0   1.273387e0    -8.899824e-1
+3.766380e-10  1.800000e0  3.802995e-3  1.625068e0   1.187390e0    -8.961970e-1
+3.825460e-10  1.800000e0  5.735085e-4  1.658806e0   1.093784e0    -8.994265e-1
+3.876150e-10  1.800000e0  3.394070e-3  1.682711e0   1.013898e0    -8.966059e-1
+3.917400e-10  1.800000e0  1.071591e-2  1.699321e0   9.495587e-1   -8.892841e-1
+3.958080e-10  1.800000e0  2.303206e-2  1.713620e0   8.869413e-1   -8.769679e-1
+3.995430e-10  1.800000e0  3.936272e-2  1.725227e0   8.302290e-1   -8.606373e-1
+4.031370e-10  1.800000e0  5.995115e-2  1.735247e0   7.764064e-1   -8.400488e-1
+4.067420e-10  1.800000e0  8.533863e-2  1.744323e0   7.233335e-1   -8.146614e-1
+4.104600e-10  1.800000e0  1.162161e-1  1.752799e0   6.698153e-1   -7.837839e-1
+4.143150e-10  1.800000e0  1.529333e-1  1.760776e0   6.158725e-1   -7.470667e-1
+4.183000e-10  1.800000e0  1.955891e-1  1.768289e0   5.619574e-1   -7.044109e-1
+4.224310e-10  1.800000e0  2.444833e-1  1.775426e0   5.082493e-1   -6.555167e-1
+4.267480e-10  1.800000e0  3.002252e-1  1.782314e0   4.547531e-1   -5.997748e-1
+4.312950e-10  1.800000e0  3.635755e-1  1.789094e0   4.016193e-1   -5.364245e-1
+4.360810e-10  1.800000e0  4.349458e-1  1.795894e0   3.495304e-1   -4.650542e-1
+4.410490e-10  1.800000e0  5.136994e-1  1.802813e0   2.998919e-1   -3.863006e-1
+4.460790e-10  1.800000e0  5.974946e-1  1.809543e0   2.545353e-1   -3.025054e-1
+4.509380e-10  1.800000e0  6.809024e-1  1.814532e0   2.154973e-1   -2.190976e-1
+4.559330e-10  1.800000e0  7.677213e-1  1.815272e0   1.800988e-1   -1.322787e-1
+4.610420e-10  1.800000e0  8.567426e-1  1.808662e0   1.486762e-1   -4.325743e-2
+4.635390e-10  1.800000e0  9.001015e-1  1.802364e0   1.350382e-1   1.014805e-4
+4.687000e-10  1.800000e0  9.891726e-1  1.782841e0   1.102830e-1   8.917261e-2
+4.735320e-10  1.800000e0  1.071986e0   1.755325e0   9.089965e-2   1.719859e-1
+4.779790e-10  1.800000e0  1.147372e0   1.721864e0   7.590583e-2   2.473716e-1
+4.828420e-10  1.800000e0  1.227135e0   1.677537e0   6.214977e-2   3.271350e-1
+4.881220e-10  1.800000e0  1.308469e0   1.621490e0   4.974822e-2   4.084686e-1
+4.932650e-10  1.800000e0  1.380811e0   1.559933e0   3.963872e-2   4.808111e-1
+4.979720e-10  1.800000e0  1.440235e0   1.498328e0   3.161353e-2   5.402353e-1
+5.027820e-10  1.800000e0  1.494066e0   1.430828e0   2.422495e-2   5.940656e-1
+5.077360e-10  1.800000e0  1.542432e0   1.357166e0   1.718420e-2   6.424316e-1
+5.128990e-10  1.800000e0  1.585562e0   1.277017e0   1.032926e-2   6.855618e-1
+5.183120e-10  1.800000e0  1.623471e0   1.191302e0   4.059402e-3   7.234713e-1
+5.241940e-10  1.800000e0  1.657372e0   1.098101e0   6.040103e-4   7.573718e-1
+5.294120e-10  1.800000e0  1.682156e0   1.015845e0   3.264282e-3   7.821565e-1
+5.334660e-10  1.800000e0  1.698571e0   9.525849e-1  1.027228e-2   7.985712e-1
+5.375540e-10  1.800000e0  1.713029e0   8.896206e-1  2.240381e-2   8.130293e-1
+5.412890e-10  1.800000e0  1.724701e0   8.328742e-1  3.849703e-2   8.247008e-1
+5.448920e-10  1.800000e0  1.734797e0   7.788794e-1  5.890842e-2   8.347969e-1
+5.484920e-10  1.800000e0  1.743904e0   7.258326e-1  8.404379e-2   8.439043e-1
+5.522030e-10  1.800000e0  1.752405e0   6.723520e-1  1.146464e-1   8.524052e-1
+5.560520e-10  1.800000e0  1.760406e0   6.184153e-1  1.510884e-1   8.604063e-1
+5.600310e-10  1.800000e0  1.767941e0   5.644895e-1  1.934628e-1   8.679406e-1
+5.641540e-10  1.800000e0  1.775093e0   5.107763e-1  2.420473e-1   8.750926e-1
+5.684610e-10  1.800000e0  1.781989e0   4.572716e-1  2.974467e-1   8.819893e-1
+5.729970e-10  1.800000e0  1.788773e0   4.041053e-1  3.604302e-1   8.887729e-1
+5.777730e-10  1.800000e0  1.795571e0   3.519360e-1  4.314341e-1   8.955712e-1
+5.827330e-10  1.800000e0  1.802481e0   3.021580e-1  5.098488e-1   9.024806e-1
+5.877820e-10  1.800000e0  1.809267e0   2.564015e-1  5.938013e-1   9.092670e-1
+5.926350e-10  1.800000e0  1.814368e0   2.172002e-1  6.770312e-1   9.143676e-1
+5.976240e-10  1.800000e0  1.815377e0   1.816301e-1  7.637161e-1   9.153775e-1
+6.027290e-10  1.800000e0  1.809145e0   1.500149e-1  8.526749e-1   9.091445e-1
+6.078880e-10  1.800000e0  1.794319e0   1.228330e-1  9.420951e-1   8.943187e-1
+6.131330e-10  1.800000e0  1.769735e0   9.977757e-2  1.032263e0    8.697350e-1
+6.175720e-10  1.800000e0  1.740290e0   8.343845e-2  1.108076e0    8.402905e-1
+6.222390e-10  1.800000e0  1.701479e0   6.897650e-2  1.186197e0    8.014791e-1
+6.273350e-10  1.800000e0  1.651202e0   5.581537e-2  1.267546e0    7.512021e-1
+6.327220e-10  1.800000e0  1.590228e0   4.427493e-2  1.347069e0    6.902285e-1
+6.374710e-10  1.800000e0  1.530615e0   3.562368e-2  1.410486e0    6.306154e-1
+6.422640e-10  1.800000e0  1.465598e0   2.788907e-2  1.467627e0    5.655979e-1
+6.471150e-10  1.800000e0  1.395443e0   2.073790e-2  1.518487e0    4.954425e-1
+6.521770e-10  1.800000e0  1.318388e0   1.377460e-2  1.564377e0    4.183879e-1
+6.574460e-10  1.800000e0  1.235509e0   7.099432e-3  1.604826e0    3.355090e-1
+6.630570e-10  1.800000e0  1.146531e0   1.740958e-3  1.640610e0    2.465311e-1
+6.692520e-10  1.800000e0  1.048579e0   1.431650e-3  1.672811e0    1.485787e-1
+6.731090e-10  1.800000e0  9.880511e-1  5.764609e-3  1.689625e0    8.805111e-2
+6.771830e-10  1.800000e0  9.248208e-1  1.494587e-2  1.705160e0    2.482079e-2
+6.811150e-10  1.800000e0  8.646206e-1  2.885345e-2  1.718318e0    -3.537937e-2
+6.847830e-10  1.800000e0  8.092110e-1  4.681872e-2  1.729238e0    -9.078904e-2
+6.883570e-10  1.800000e0  7.560117e-1  6.912422e-2  1.738814e0    -1.439883e-1
+6.920000e-10  1.800000e0  7.028047e-1  9.656947e-2  1.747641e0    -1.971953e-1
+6.957710e-10  1.800000e0  6.490770e-1  1.296747e-1  1.755922e0    -2.509230e-1
+6.996760e-10  1.800000e0  5.951036e-1  1.686602e-1  1.763714e0    -3.048964e-1
+7.037140e-10  1.800000e0  5.412590e-1  2.136667e-1  1.771070e0    -3.587410e-1
+7.079110e-10  1.800000e0  4.876326e-1  2.651091e-1  1.778095e0    -4.123674e-1
+7.123110e-10  1.800000e0  4.342517e-1  3.236762e-1  1.784924e0    -4.657483e-1
+7.169550e-10  1.800000e0  3.813691e-1  3.901461e-1  1.791703e0    -5.186309e-1
+7.218150e-10  1.800000e0  3.300863e-1  4.644069e-1  1.798523e0    -5.699137e-1
+7.268740e-10  1.800000e0  2.814199e-1  5.463171e-1  1.805540e0    -6.185801e-1
+7.317970e-10  1.800000e0  2.389209e-1  6.295050e-1  1.811762e0    -6.610791e-1
+7.367000e-10  1.800000e0  2.013419e-1  7.141971e-1  1.815519e0    -6.986581e-1
+7.417480e-10  1.800000e0  1.674046e-1  8.021181e-1  1.813689e0    -7.325954e-1
+7.468790e-10  1.800000e0  1.376936e-1  8.913876e-1  1.803791e0    -7.623064e-1
+7.520730e-10  1.800000e0  1.123524e-1  9.810971e-1  1.785004e0    -7.876476e-1
+7.570690e-10  1.800000e0  9.202382e-2  1.066758e0   1.757342e0    -8.079762e-1
+7.614410e-10  1.800000e0  7.709134e-2  1.140981e0   1.725001e0    -8.229087e-1
+7.662450e-10  1.800000e0  6.329294e-2  1.220087e0   1.681840e0    -8.367071e-1
+7.715140e-10  1.800000e0  5.071805e-2  1.301784e0   1.626565e0    -8.492820e-1
+7.767350e-10  1.800000e0  4.031771e-2  1.375820e0   1.564600e0    -8.596823e-1
+7.814200e-10  1.800000e0  3.225155e-2  1.435508e0   1.503666e0    -8.677484e-1
+7.862270e-10  1.800000e0  2.481216e-2  1.489874e0   1.436564e0    -8.751878e-1
+7.911640e-10  1.800000e0  1.775606e-2  1.538650e0   1.363468e0    -8.822439e-1
+7.963100e-10  1.800000e0  1.088126e-2  1.582227e0   1.283807e0    -8.891187e-1
+8.016970e-10  1.800000e0  4.518730e-3  1.620531e0   1.198559e0    -8.954813e-1
+8.075310e-10  1.800000e0  6.722107e-4  1.654721e0   1.106098e0    -8.993278e-1
+8.130400e-10  1.800000e0  3.026036e-3  1.681225e0   1.019213e0    -8.969740e-1
+8.169430e-10  1.800000e0  9.446659e-3  1.697181e0   9.582581e-1   -8.905533e-1
+8.210160e-10  1.800000e0  2.104484e-2  1.711762e0   8.954440e-1   -8.789552e-1
+8.247830e-10  1.800000e0  3.678117e-2  1.723666e0   8.381383e-1   -8.632188e-1
+8.283910e-10  1.800000e0  5.675659e-2  1.733879e0   7.839924e-1   -8.432434e-1
+8.319850e-10  1.800000e0  8.140381e-2  1.743059e0   7.309372e-1   -8.185962e-1
+8.356830e-10  1.800000e0  1.114576e-1  1.751611e0   6.775162e-1   -7.885424e-1
+8.395200e-10  1.800000e0  1.473426e-1  1.759660e0   6.235902e-1   -7.526574e-1
+8.434850e-10  1.800000e0  1.891256e-1  1.767234e0   5.696684e-1   -7.108744e-1
+8.475940e-10  1.800000e0  2.371069e-1  1.774420e0   5.159174e-1   -6.628931e-1
+8.518810e-10  1.800000e0  2.918163e-1  1.781335e0   4.623952e-1   -6.081837e-1
+8.563930e-10  1.800000e0  3.540330e-1  1.788122e0   4.091866e-1   -5.459670e-1
+8.611480e-10  1.800000e0  4.242828e-1  1.794916e0   3.568644e-1   -4.757172e-1
+8.660900e-10  1.800000e0  5.019779e-1  1.801803e0   3.068233e-1   -3.980221e-1
+8.711790e-10  1.800000e0  5.862598e-1  1.808700e0   2.602350e-1   -3.137402e-1
+8.760200e-10  1.800000e0  6.691234e-1  1.814010e0   2.206995e-1   -2.308766e-1
+8.809980e-10  1.800000e0  7.555527e-1  1.815551e0   1.847722e-1   -1.444473e-1
+8.860960e-10  1.800000e0  8.444002e-1  1.810075e0   1.527595e-1   -5.559977e-2
+8.893020e-10  1.800000e0  9.000956e-1  1.802362e0   1.350438e-1   9.558802e-5
+8.944540e-10  1.800000e0  9.890118e-1  1.782882e0   1.103270e-1   8.901178e-2
+8.993130e-10  1.800000e0  1.072287e0   1.755204e0   9.083732e-2   1.722865e-1
+9.037470e-10  1.800000e0  1.147449e0   1.721822e0   7.589344e-2   2.474486e-1
+9.086050e-10  1.800000e0  1.227128e0   1.677538e0   6.215234e-2   3.271284e-1
+9.138880e-10  1.800000e0  1.308506e0   1.621458e0   4.974387e-2   4.085065e-1
+9.190300e-10  1.800000e0  1.380832e0   1.559909e0   3.963681e-2   4.808319e-1
+9.237370e-10  1.800000e0  1.440254e0   1.498303e0   3.161178e-2   5.402538e-1
+9.285470e-10  1.800000e0  1.494082e0   1.430802e0   2.422330e-2   5.940818e-1
+9.335020e-10  1.800000e0  1.542455e0   1.357124e0   1.718124e-2   6.424547e-1
+9.386640e-10  1.800000e0  1.585574e0   1.276989e0   1.032777e-2   6.855736e-1
+9.440780e-10  1.800000e0  1.623488e0   1.191259e0   4.057397e-3   7.234876e-1
+9.499600e-10  1.800000e0  1.657385e0   1.098057e0   6.044073e-4   7.573851e-1
+9.551770e-10  1.800000e0  1.682163e0   1.015817e0   3.266888e-3   7.821633e-1
+9.592310e-10  1.800000e0  1.698577e0   9.525581e-1  1.027688e-2   7.985771e-1
+9.633190e-10  1.800000e0  1.713035e0   8.895942e-1  2.241069e-2   8.130345e-1
+9.670540e-10  1.800000e0  1.724706e0   8.328481e-1  3.850624e-2   8.247055e-1
+9.706570e-10  1.800000e0  1.734801e0   7.788538e-1  5.891994e-2   8.348012e-1
+9.742570e-10  1.800000e0  1.743908e0   7.258075e-1  8.405752e-2   8.439082e-1
+9.779680e-10  1.800000e0  1.752409e0   6.723276e-1  1.146623e-1   8.524087e-1
+9.818170e-10  1.800000e0  1.760409e0   6.183916e-1  1.511064e-1   8.604095e-1
+9.857960e-10  1.800000e0  1.767944e0   5.644667e-1  1.934828e-1   8.679436e-1
+9.899200e-10  1.800000e0  1.775097e0   5.107417e-1  2.420814e-1   8.750970e-1
+9.942260e-10  1.800000e0  1.781992e0   4.572508e-1  2.974703e-1   8.819918e-1
+9.987630e-10  1.800000e0  1.788777e0   4.040746e-1  3.604698e-1   8.887767e-1
+1.003538e-9   1.800000e0  1.795574e0   3.519180e-1  4.314610e-1   8.955735e-1
+1.008498e-9   1.800000e0  1.802483e0   3.021417e-1  5.098772e-1   9.024829e-1
+1.013547e-9   1.800000e0  1.809269e0   2.563868e-1  5.938310e-1   9.092691e-1
+1.018400e-9   1.800000e0  1.814369e0   2.171871e-1  6.770614e-1   9.143688e-1
+1.023389e-9   1.800000e0  1.815377e0   1.816187e-1  7.637465e-1   9.153766e-1
+1.028495e-9   1.800000e0  1.809139e0   1.499993e-1  8.527226e-1   9.091388e-1
+1.033653e-9   1.800000e0  1.794312e0   1.228248e-1  9.421251e-1   8.943121e-1
+1.038899e-9   1.800000e0  1.769719e0   9.976672e-2  1.032310e0    8.697191e-1
+1.043337e-9   1.800000e0  1.740277e0   8.343265e-2  1.108106e0    8.402773e-1
+1.048003e-9   1.800000e0  1.701472e0   6.897448e-2  1.186209e0    8.014722e-1
+1.053100e-9   1.800000e0  1.651184e0   5.581134e-2  1.267572e0    7.511835e-1
+1.058487e-9   1.800000e0  1.590207e0   4.427157e-2  1.347094e0    6.902074e-1
+1.063236e-9   1.800000e0  1.530593e0   3.562075e-2  1.410508e0    6.305926e-1
+1.068029e-9   1.800000e0  1.465573e0   2.788643e-2  1.467646e0    5.655733e-1
+1.072880e-9   1.800000e0  1.395417e0   2.073546e-2  1.518504e0    4.954165e-1
+1.077942e-9   1.800000e0  1.318361e0   1.377231e-2  1.564392e0    4.183608e-1
+1.083211e-9   1.800000e0  1.235481e0   7.097402e-3  1.604838e0    3.354813e-1
+1.088823e-9   1.800000e0  1.146488e0   1.739277e-3  1.640626e0    2.464876e-1
+1.095017e-9   1.800000e0  1.048551e0   1.432748e-3  1.672819e0    1.485512e-1
+1.098875e-9   1.800000e0  9.880082e-1  5.769168e-3  1.689636e0    8.800824e-2
+1.102948e-9   1.800000e0  9.247939e-1  1.495091e-2  1.705166e0    2.479389e-2
+1.106882e-9   1.800000e0  8.645637e-1  2.886930e-2  1.718329e0    -3.543630e-2
+1.110548e-9   1.800000e0  8.091848e-1  4.682848e-2  1.729242e0    -9.081521e-2
+1.114122e-9   1.800000e0  7.559860e-1  6.913628e-2  1.738818e0    -1.440140e-1
+1.117766e-9   1.800000e0  7.027651e-1  9.659189e-2  1.747648e0    -1.972349e-1
+1.121536e-9   1.800000e0  6.490525e-1  1.296911e-1  1.755926e0    -2.509475e-1
+1.125442e-9   1.800000e0  5.950664e-1  1.686892e-1  1.763719e0    -3.049336e-1
+1.129479e-9   1.800000e0  5.412362e-1  2.136871e-1  1.771073e0    -3.587638e-1
+1.133677e-9   1.800000e0  4.875984e-1  2.651442e-1  1.778100e0    -4.124016e-1
+1.138078e-9   1.800000e0  4.342076e-1  3.237280e-1  1.784929e0    -4.657924e-1
+1.142721e-9   1.800000e0  3.813389e-1  3.901867e-1  1.791707e0    -5.186611e-1
+1.147581e-9   1.800000e0  3.300586e-1  4.644501e-1  1.798527e0    -5.699414e-1
+1.152640e-9   1.800000e0  2.813948e-1  5.463626e-1  1.805543e0    -6.186052e-1
+1.157564e-9   1.800000e0  2.388904e-1  6.295691e-1  1.811766e0    -6.611096e-1
+1.162466e-9   1.800000e0  2.013222e-1  7.142448e-1  1.815520e0    -6.986778e-1
+1.167515e-9   1.800000e0  1.673812e-1  8.021834e-1  1.813685e0    -7.326188e-1
+1.172645e-9   1.800000e0  1.376789e-1  8.914352e-1  1.803783e0    -7.623211e-1
+1.177839e-9   1.800000e0  1.123402e-1  9.811443e-1  1.784991e0    -7.876598e-1
+1.182835e-9   1.800000e0  9.201365e-2  1.066804e0   1.757324e0    -8.079864e-1
+1.187207e-9   1.800000e0  7.708272e-2  1.141028e0   1.724979e0    -8.229173e-1
+1.192011e-9   1.800000e0  6.328574e-2  1.220131e0   1.681814e0    -8.367143e-1
+1.197281e-9   1.800000e0  5.070991e-2  1.301839e0   1.626523e0    -8.492901e-1
+1.202500e-9   1.800000e0  4.031452e-2  1.375843e0   1.564578e0    -8.596855e-1
+1.207186e-9   1.800000e0  3.224710e-2  1.435541e0   1.503629e0    -8.677529e-1
+1.211994e-9   1.800000e0  2.480661e-2  1.489914e0   1.436510e0    -8.751934e-1
+1.216930e-9   1.800000e0  1.775226e-2  1.538675e0   1.363426e0    -8.822477e-1
+1.222076e-9   1.800000e0  1.087774e-2  1.582248e0   1.283764e0    -8.891223e-1
+1.227463e-9   1.800000e0  4.515917e-3  1.620549e0   1.198515e0    -8.954841e-1
+1.233298e-9   1.800000e0  6.715503e-4  1.654741e0   1.106039e0    -8.993284e-1
+1.238805e-9   1.800000e0  3.027956e-3  1.681232e0   1.019185e0    -8.969720e-1
+1.242709e-9   1.800000e0  9.452735e-3  1.697192e0   9.582155e-1   -8.905473e-1
+1.246782e-9   1.800000e0  2.105449e-2  1.711772e0   8.954020e-1   -8.789455e-1
+1.250549e-9   1.800000e0  3.679453e-2  1.723675e0   8.380968e-1   -8.632055e-1
+1.254157e-9   1.800000e0  5.677364e-2  1.733886e0   7.839515e-1   -8.432264e-1
+1.257751e-9   1.800000e0  8.142441e-2  1.743066e0   7.308971e-1   -8.185756e-1
+1.261449e-9   1.800000e0  1.114816e-1  1.751617e0   6.774770e-1   -7.885184e-1
+1.265286e-9   1.800000e0  1.473700e-1  1.759666e0   6.235522e-1   -7.526300e-1
+1.269251e-9   1.800000e0  1.891562e-1  1.767239e0   5.696317e-1   -7.108438e-1
+1.273360e-9   1.800000e0  2.371405e-1  1.774425e0   5.158823e-1   -6.628595e-1
+1.277648e-9   1.800000e0  2.918660e-1  1.781340e0   4.623497e-1   -6.081340e-1
+1.282160e-9   1.800000e0  3.540865e-1  1.788127e0   4.091438e-1   -5.459135e-1
+1.286915e-9   1.800000e0  4.243400e-1  1.794921e0   3.568247e-1   -4.756600e-1
+1.291857e-9   1.800000e0  5.020385e-1  1.801808e0   3.067871e-1   -3.979615e-1
+1.296946e-9   1.800000e0  5.863231e-1  1.808705e0   2.602026e-1   -3.136769e-1
+1.301787e-9   1.800000e0  6.691881e-1  1.814013e0   2.206706e-1   -2.308119e-1
+1.306765e-9   1.800000e0  7.556180e-1  1.815550e0   1.847469e-1   -1.443820e-1
+1.311862e-9   1.800000e0  8.444480e-1  1.810070e0   1.527435e-1   -5.555195e-2
+1.315065e-9   1.800000e0  9.000912e-1  1.802363e0   1.350451e-1   9.121162e-5
+1.320218e-9   1.800000e0  9.890246e-1  1.782878e0   1.103237e-1   8.902460e-2
+1.325076e-9   1.800000e0  1.072282e0   1.755206e0   9.083825e-2   1.722822e-1
+1.329510e-9   1.800000e0  1.147444e0   1.721824e0   7.589423e-2   2.474443e-1
+1.334369e-9   1.800000e0  1.227140e0   1.677530e0   6.215040e-2   3.271403e-1
+1.339652e-9   1.800000e0  1.308518e0   1.621449e0   4.974227e-2   4.085175e-1
+1.344794e-9   1.800000e0  1.380842e0   1.559900e0   3.963545e-2   4.808418e-1
+1.349501e-9   1.800000e0  1.440263e0   1.498293e0   3.161058e-2   5.402627e-1
+1.354311e-9   1.800000e0  1.494090e0   1.430791e0   2.422220e-2   5.940896e-1
+1.359265e-9   1.800000e0  1.542452e0   1.357127e0   1.718159e-2   6.424524e-1
+1.364428e-9   1.800000e0  1.585579e0   1.276978e0   1.032682e-2   6.855793e-1
+1.369842e-9   1.800000e0  1.623492e0   1.191247e0   4.056666e-3   7.234923e-1
+1.375724e-9   1.800000e0  1.657389e0   1.098046e0   6.043428e-4   7.573889e-1
+1.380940e-9   1.800000e0  1.682162e0   1.015821e0   3.266569e-3   7.821621e-1
+1.384995e-9   1.800000e0  1.698580e0   9.525465e-1  1.027860e-2   7.985799e-1
+1.389083e-9   1.800000e0  1.713037e0   8.895828e-1  2.241340e-2   8.130370e-1
+1.392818e-9   1.800000e0  1.724708e0   8.328369e-1  3.850995e-2   8.247077e-1
+1.396421e-9   1.800000e0  1.734803e0   7.788427e-1  5.892466e-2   8.348032e-1
+1.400020e-9   1.800000e0  1.743908e0   7.258113e-1  8.405558e-2   8.439076e-1
+1.403732e-9   1.800000e0  1.752410e0   6.723170e-1  1.146689e-1   8.524104e-1
+1.407581e-9   1.800000e0  1.760411e0   6.183814e-1  1.511139e-1   8.604110e-1
+1.411560e-9   1.800000e0  1.767945e0   5.644568e-1  1.934911e-1   8.679449e-1
+1.415683e-9   1.800000e0  1.775097e0   5.107449e-1  2.420782e-1   8.750966e-1
+1.419991e-9   1.800000e0  1.781995e0   4.572297e-1  2.974937e-1   8.819945e-1
+1.424526e-9   1.800000e0  1.788776e0   4.040774e-1  3.604662e-1   8.887764e-1
+1.429303e-9   1.800000e0  1.795576e0   3.518997e-1  4.314878e-1   8.955760e-1
+1.434262e-9   1.800000e0  1.802484e0   3.021345e-1  5.098893e-1   9.024840e-1
+1.439311e-9   1.800000e0  1.809270e0   2.563804e-1  5.938436e-1   9.092700e-1
+1.444164e-9   1.800000e0  1.814369e0   2.171815e-1  6.770743e-1   9.143694e-1
+1.449153e-9   1.800000e0  1.815376e0   1.816137e-1  7.637595e-1   9.153763e-1
+1.454259e-9   1.800000e0  1.809137e0   1.499951e-1  8.527355e-1   9.091373e-1
+1.459417e-9   1.800000e0  1.794309e0   1.228212e-1  9.421380e-1   8.943094e-1
+1.464663e-9   1.800000e0  1.769715e0   9.976374e-2  1.032323e0    8.697149e-1
+1.469100e-9   1.800000e0  1.740279e0   8.343351e-2  1.108102e0    8.402792e-1
+1.473767e-9   1.800000e0  1.701465e0   6.897236e-2  1.186222e0    8.014654e-1
+1.478864e-9   1.800000e0  1.651176e0   5.580958e-2  1.267584e0    7.511757e-1
+1.484251e-9   1.800000e0  1.590199e0   4.427011e-2  1.347104e0    6.901985e-1
+1.488999e-9   1.800000e0  1.530596e0   3.562118e-2  1.410505e0    6.305959e-1
+1.493793e-9   1.800000e0  1.465563e0   2.788528e-2  1.467655e0    5.655629e-1
+1.498644e-9   1.800000e0  1.395405e0   2.073440e-2  1.518511e0    4.954055e-1
+1.503706e-9   1.800000e0  1.318349e0   1.377132e-2  1.564398e0    4.183492e-1
+1.508974e-9   1.800000e0  1.235485e0   7.097686e-3  1.604836e0    3.354853e-1
+1.514587e-9   1.800000e0  1.146476e0   1.738832e-3  1.640630e0    2.464758e-1
+1.520781e-9   1.800000e0  1.048540e0   1.433236e-3  1.672822e0    1.485395e-1
+1.524639e-9   1.800000e0  9.879966e-1  5.770421e-3  1.689639e0    8.799661e-2
+1.528712e-9   1.800000e0  9.247824e-1  1.495308e-2  1.705169e0    2.478241e-2
+1.532645e-9   1.800000e0  8.645676e-1  2.886823e-2  1.718329e0    -3.543242e-2
+1.536312e-9   1.800000e0  8.091736e-1  4.683265e-2  1.729245e0    -9.082638e-2
+1.539886e-9   1.800000e0  7.559750e-1  6.914143e-2  1.738820e0    -1.440250e-1
+1.543530e-9   1.800000e0  7.027543e-1  9.659798e-2  1.747649e0    -1.972457e-1
+1.547300e-9   1.800000e0  6.490420e-1  1.296981e-1  1.755927e0    -2.509580e-1
+1.551206e-9   1.800000e0  5.950562e-1  1.686971e-1  1.763721e0    -3.049438e-1
+1.555243e-9   1.800000e0  5.412265e-1  2.136959e-1  1.771075e0    -3.587735e-1
+1.559441e-9   1.800000e0  4.875891e-1  2.651538e-1  1.778101e0    -4.124109e-1
+1.563842e-9   1.800000e0  4.341989e-1  3.237383e-1  1.784930e0    -4.658011e-1
+1.568485e-9   1.800000e0  3.813307e-1  3.901977e-1  1.791708e0    -5.186693e-1
+1.573345e-9   1.800000e0  3.300510e-1  4.644619e-1  1.798528e0    -5.699490e-1
+1.578405e-9   1.800000e0  2.813789e-1  5.463916e-1  1.805546e0    -6.186211e-1
+1.583327e-9   1.800000e0  2.388925e-1  6.295648e-1  1.811766e0    -6.611075e-1
+1.588231e-9   1.800000e0  2.013096e-1  7.142751e-1  1.815520e0    -6.986904e-1
+1.593278e-9   1.800000e0  1.673828e-1  8.021789e-1  1.813686e0    -7.326172e-1
+1.598410e-9   1.800000e0  1.376696e-1  8.914654e-1  1.803778e0    -7.623304e-1
+1.603603e-9   1.800000e0  1.123369e-1  9.811571e-1  1.784988e0    -7.876631e-1
+1.608599e-9   1.800000e0  9.201089e-2  1.066817e0   1.757319e0    -8.079891e-1
+1.612971e-9   1.800000e0  7.708039e-2  1.141040e0   1.724973e0    -8.229196e-1
+1.617775e-9   1.800000e0  6.328379e-2  1.220143e0   1.681806e0    -8.367162e-1
+1.623045e-9   1.800000e0  5.070830e-2  1.301851e0   1.626514e0    -8.492917e-1
+1.628264e-9   1.800000e0  4.031315e-2  1.375854e0   1.564569e0    -8.596868e-1
+1.632950e-9   1.800000e0  3.224589e-2  1.435550e0   1.503618e0    -8.677541e-1
+1.637758e-9   1.800000e0  2.480550e-2  1.489922e0   1.436500e0    -8.751945e-1
+1.642694e-9   1.800000e0  1.775123e-2  1.538682e0   1.363415e0    -8.822488e-1
+1.647841e-9   1.800000e0  1.087550e-2  1.582262e0   1.283736e0    -8.891245e-1
+1.653227e-9   1.800000e0  4.515131e-3  1.620553e0   1.198504e0    -8.954849e-1
+1.659062e-9   1.800000e0  6.713911e-4  1.654745e0   1.106027e0    -8.993286e-1
+1.664568e-9   1.800000e0  3.027631e-3  1.681231e0   1.019189e0    -8.969724e-1
+1.668473e-9   1.800000e0  9.454353e-3  1.697195e0   9.582039e-1   -8.905456e-1
+1.672547e-9   1.800000e0  2.106061e-2  1.711777e0   8.953752e-1   -8.789394e-1
+1.676312e-9   1.800000e0  3.679326e-2  1.723674e0   8.381006e-1   -8.632067e-1
+1.679922e-9   1.800000e0  5.678445e-2  1.733891e0   7.839255e-1   -8.432156e-1
+1.683515e-9   1.800000e0  8.142998e-2  1.743067e0   7.308862e-1   -8.185700e-1
+1.687213e-9   1.800000e0  1.114881e-1  1.751618e0   6.774664e-1   -7.885119e-1
+1.691050e-9   1.800000e0  1.473774e-1  1.759667e0   6.235419e-1   -7.526226e-1
+1.695016e-9   1.800000e0  1.891755e-1  1.767242e0   5.696084e-1   -7.108245e-1
+1.699124e-9   1.800000e0  2.371495e-1  1.774426e0   5.158727e-1   -6.628505e-1
+1.703412e-9   1.800000e0  2.918759e-1  1.781342e0   4.623406e-1   -6.081241e-1
+1.707924e-9   1.800000e0  3.540972e-1  1.788129e0   4.091353e-1   -5.459028e-1
+1.712680e-9   1.800000e0  4.243666e-1  1.794924e0   3.568063e-1   -4.756334e-1
+1.717621e-9   1.800000e0  5.020506e-1  1.801809e0   3.067799e-1   -3.979494e-1
+1.722710e-9   1.800000e0  5.863357e-1  1.808706e0   2.601961e-1   -3.136643e-1
+1.727552e-9   1.800000e0  6.692182e-1  1.814014e0   2.206572e-1   -2.307818e-1
+1.732529e-9   1.800000e0  7.556310e-1  1.815549e0   1.847419e-1   -1.443690e-1
+1.737627e-9   1.800000e0  8.444784e-1  1.810067e0   1.527333e-1   -5.552159e-2
+1.740829e-9   1.800000e0  9.001041e-1  1.802361e0   1.350412e-1   1.041057e-4
+1.745981e-9   1.800000e0  9.890202e-1  1.782880e0   1.103249e-1   8.902023e-2
+1.750840e-9   1.800000e0  1.072295e0   1.755201e0   9.083552e-2   1.722949e-1
+1.755274e-9   1.800000e0  1.147457e0   1.721818e0   7.589192e-2   2.474568e-1
+1.760133e-9   1.800000e0  1.227152e0   1.677523e0   6.214848e-2   3.271522e-1
+1.765415e-9   1.800000e0  1.308514e0   1.621452e0   4.974282e-2   4.085138e-1
+1.770557e-9   1.800000e0  1.380838e0   1.559903e0   3.963592e-2   4.808384e-1
+1.775265e-9   1.800000e0  1.440272e0   1.498283e0   3.160938e-2   5.402716e-1
+1.780074e-9   1.800000e0  1.494087e0   1.430795e0   2.422258e-2   5.940869e-1
+1.785029e-9   1.800000e0  1.542459e0   1.357116e0   1.718056e-2   6.424591e-1
+1.790192e-9   1.800000e0  1.585585e0   1.276966e0   1.032588e-2   6.855851e-1
+1.795605e-9   1.800000e0  1.623491e0   1.191251e0   4.056890e-3   7.234907e-1
+1.801488e-9   1.800000e0  1.657393e0   1.098034e0   6.043068e-4   7.573928e-1
+1.806703e-9   1.800000e0  1.682161e0   1.015825e0   3.266275e-3   7.821610e-1
+1.810759e-9   1.800000e0  1.698583e0   9.525349e-1  1.028034e-2   7.985828e-1
+1.814847e-9   1.800000e0  1.713039e0   8.895714e-1  2.241613e-2   8.130395e-1
+1.818582e-9   1.800000e0  1.724710e0   8.328256e-1  3.851369e-2   8.247099e-1
+1.822185e-9   1.800000e0  1.734805e0   7.788316e-1  5.892939e-2   8.348051e-1
+1.825784e-9   1.800000e0  1.743909e0   7.258004e-1  8.406127e-2   8.439094e-1
+1.829496e-9   1.800000e0  1.752412e0   6.723064e-1  1.146755e-1   8.524120e-1
+1.833345e-9   1.800000e0  1.760412e0   6.183711e-1  1.511214e-1   8.604124e-1
+1.837323e-9   1.800000e0  1.767944e0   5.644601e-1  1.934883e-1   8.679445e-1
+1.841448e-9   1.800000e0  1.775099e0   5.107227e-1  2.420998e-1   8.750995e-1
+1.845754e-9   1.800000e0  1.781994e0   4.572328e-1  2.974903e-1   8.819941e-1
+1.850290e-9   1.800000e0  1.788777e0   4.040690e-1  3.604769e-1   8.887774e-1
+1.855067e-9   1.800000e0  1.795577e0   3.518919e-1  4.314992e-1   8.955770e-1
+1.860026e-9   1.800000e0  1.802485e0   3.021274e-1  5.099015e-1   9.024850e-1
+1.865075e-9   1.800000e0  1.809271e0   2.563741e-1  5.938563e-1   9.092710e-1
+1.869928e-9   1.800000e0  1.814370e0   2.171758e-1  6.770872e-1   9.143699e-1
+1.874917e-9   1.800000e0  1.815376e0   1.816088e-1  7.637725e-1   9.153760e-1
+1.880023e-9   1.800000e0  1.809136e0   1.499908e-1  8.527485e-1   9.091358e-1
+1.885181e-9   1.800000e0  1.794307e0   1.228176e-1  9.421509e-1   8.943066e-1
+1.890427e-9   1.800000e0  1.769711e0   9.976077e-2  1.032335e0    8.697106e-1
+1.894864e-9   1.800000e0  1.740274e0   8.343099e-2  1.108114e0    8.402736e-1
+1.899531e-9   1.800000e0  1.701459e0   6.897025e-2  1.186234e0    8.014586e-1
+1.904628e-9   1.800000e0  1.651168e0   5.580783e-2  1.267595e0    7.511677e-1
+1.910015e-9   1.800000e0  1.590190e0   4.426866e-2  1.347114e0    6.901896e-1
+1.914763e-9   1.800000e0  1.530586e0   3.561991e-2  1.410515e0    6.305861e-1
+1.919557e-9   1.800000e0  1.465552e0   2.788414e-2  1.467663e0    5.655524e-1
+1.924408e-9   1.800000e0  1.395394e0   2.073334e-2  1.518518e0    4.953944e-1
+1.929470e-9   1.800000e0  1.318338e0   1.377033e-2  1.564404e0    4.183377e-1
+1.934738e-9   1.800000e0  1.235473e0   7.096808e-3  1.604841e0    3.354735e-1
+1.940351e-9   1.800000e0  1.146464e0   1.738358e-3  1.640634e0    2.464640e-1
+1.946546e-9   1.800000e0  1.048512e0   1.434376e-3  1.672831e0    1.485120e-1
+1.950402e-9   1.800000e0  9.880006e-1  5.770032e-3  1.689638e0    8.800059e-2
+1.954475e-9   1.800000e0  9.247863e-1  1.495238e-2  1.705168e0    2.478634e-2
+1.958408e-9   1.800000e0  8.645714e-1  2.886719e-2  1.718328e0    -3.542855e-2
+1.962075e-9   1.800000e0  8.091774e-1  4.683126e-2  1.729244e0    -9.082256e-2
+1.965649e-9   1.800000e0  7.559788e-1  6.913969e-2  1.738820e0    -1.440212e-1
+1.969292e-9   1.800000e0  7.027724e-1  9.658777e-2  1.747646e0    -1.972276e-1
+1.973063e-9   1.800000e0  6.490456e-1  1.296957e-1  1.755927e0    -2.509544e-1
+1.976969e-9   1.800000e0  5.950597e-1  1.686945e-1  1.763720e0    -3.049403e-1
+1.981006e-9   1.800000e0  5.412298e-1  2.136929e-1  1.771074e0    -3.587702e-1
+1.985204e-9   1.800000e0  4.875923e-1  2.651505e-1  1.778101e0    -4.124077e-1
+1.989604e-9   1.800000e0  4.342136e-1  3.237210e-1  1.784929e0    -4.657864e-1
+1.994248e-9   1.800000e0  3.813335e-1  3.901940e-1  1.791708e0    -5.186665e-1
+1.999108e-9   1.800000e0  3.300536e-1  4.644579e-1  1.798527e0    -5.699464e-1
+2.004167e-9   1.800000e0  2.813904e-1  5.463708e-1  1.805544e0    -6.186096e-1
+2.009090e-9   1.800000e0  2.388946e-1  6.295604e-1  1.811766e0    -6.611054e-1
+2.013993e-9   1.800000e0  2.013186e-1  7.142534e-1  1.815520e0    -6.986814e-1
+2.019041e-9   1.800000e0  1.673844e-1  8.021745e-1  1.813686e0    -7.326156e-1
+2.024172e-9   1.800000e0  1.376763e-1  8.914437e-1  1.803782e0    -7.623237e-1
+2.029366e-9   1.800000e0  1.123380e-1  9.811527e-1  1.784989e0    -7.876620e-1
+2.034362e-9   1.800000e0  9.201183e-2  1.066813e0   1.757321e0    -8.079882e-1
+2.038734e-9   1.800000e0  7.708118e-2  1.141036e0   1.724975e0    -8.229188e-1
+2.043538e-9   1.800000e0  6.328446e-2  1.220139e0   1.681809e0    -8.367155e-1
+2.048807e-9   1.800000e0  5.071103e-2  1.301832e0   1.626528e0    -8.492890e-1
+2.054027e-9   1.800000e0  4.031362e-2  1.375850e0   1.564572e0    -8.596864e-1
+2.058713e-9   1.800000e0  3.224630e-2  1.435547e0   1.503622e0    -8.677537e-1
+2.063520e-9   1.800000e0  2.480736e-2  1.489908e0   1.436518e0    -8.751926e-1
+2.068457e-9   1.800000e0  1.775159e-2  1.538679e0   1.363419e0    -8.822484e-1
+2.073603e-9   1.800000e0  1.087711e-2  1.582252e0   1.283756e0    -8.891229e-1
+2.078990e-9   1.800000e0  4.515414e-3  1.620552e0   1.198508e0    -8.954846e-1
+2.084824e-9   1.800000e0  6.715978e-4  1.654738e0   1.106047e0    -8.993284e-1
+2.090332e-9   1.800000e0  3.028488e-3  1.681234e0   1.019178e0    -8.969715e-1
+2.094235e-9   1.800000e0  9.451594e-3  1.697190e0   9.582234e-1   -8.905484e-1
+2.098308e-9   1.800000e0  2.105269e-2  1.711770e0   8.954097e-1   -8.789473e-1
+2.102074e-9   1.800000e0  3.678718e-2  1.723670e0   8.381196e-1   -8.632128e-1
+2.105684e-9   1.800000e0  5.677667e-2  1.733887e0   7.839441e-1   -8.432233e-1
+2.109276e-9   1.800000e0  8.141309e-2  1.743062e0   7.309191e-1   -8.185869e-1
+2.112975e-9   1.800000e0  1.114771e-1  1.751616e0   6.774843e-1   -7.885229e-1
+2.116812e-9   1.800000e0  1.473649e-1  1.759665e0   6.235593e-1   -7.526351e-1
+2.120777e-9   1.800000e0  1.891505e-1  1.767238e0   5.696385e-1   -7.108495e-1
+2.124886e-9   1.800000e0  2.371342e-1  1.774424e0   5.158888e-1   -6.628658e-1
+2.129173e-9   1.800000e0  2.918460e-1  1.781338e0   4.623680e-1   -6.081540e-1
+2.133686e-9   1.800000e0  3.540793e-1  1.788127e0   4.091496e-1   -5.459207e-1
+2.138441e-9   1.800000e0  4.243322e-1  1.794920e0   3.568301e-1   -4.756678e-1
+2.143383e-9   1.800000e0  5.020303e-1  1.801807e0   3.067920e-1   -3.979697e-1
+2.148471e-9   1.800000e0  5.862976e-1  1.808703e0   2.602156e-1   -3.137024e-1
+2.153313e-9   1.800000e0  6.691793e-1  1.814013e0   2.206745e-1   -2.308207e-1
+2.158290e-9   1.800000e0  7.555917e-1  1.815550e0   1.847571e-1   -1.444083e-1
+2.163389e-9   1.800000e0  8.444566e-1  1.810069e0   1.527406e-1   -5.554341e-2
+2.166592e-9   1.800000e0  9.000997e-1  1.802361e0   1.350425e-1   9.971162e-5
+2.171744e-9   1.800000e0  9.890159e-1  1.782881e0   1.103260e-1   8.901587e-2
+2.176602e-9   1.800000e0  1.072274e0   1.755209e0   9.084012e-2   1.722735e-1
+2.181037e-9   1.800000e0  1.147453e0   1.721820e0   7.589270e-2   2.474526e-1
+2.185896e-9   1.800000e0  1.227148e0   1.677525e0   6.214913e-2   3.271481e-1
+2.191178e-9   1.800000e0  1.308510e0   1.621455e0   4.974336e-2   4.085100e-1
+2.196320e-9   1.800000e0  1.380835e0   1.559906e0   3.963638e-2   4.808350e-1
+2.201027e-9   1.800000e0  1.440257e0   1.498300e0   3.161140e-2   5.402567e-1
+2.205837e-9   1.800000e0  1.494084e0   1.430798e0   2.422295e-2   5.940843e-1
+2.210792e-9   1.800000e0  1.542457e0   1.357120e0   1.718091e-2   6.424568e-1
+2.215954e-9   1.800000e0  1.585575e0   1.276986e0   1.032746e-2   6.855754e-1
+2.221368e-9   1.800000e0  1.623489e0   1.191255e0   4.057163e-3   7.234891e-1
+2.227250e-9   1.800000e0  1.657386e0   1.098054e0   6.043855e-4   7.573863e-1
+2.232467e-9   1.800000e0  1.682164e0   1.015814e0   3.267164e-3   7.821643e-1
+2.236521e-9   1.800000e0  1.698578e0   9.525544e-1  1.027743e-2   7.985780e-1
+2.240609e-9   1.800000e0  1.713035e0   8.895905e-1  2.241156e-2   8.130353e-1
+2.244344e-9   1.800000e0  1.724706e0   8.328446e-1  3.850743e-2   8.247062e-1
+2.247947e-9   1.800000e0  1.734802e0   7.788502e-1  5.892145e-2   8.348018e-1
+2.251546e-9   1.800000e0  1.743906e0   7.258187e-1  8.405172e-2   8.439063e-1
+2.255258e-9   1.800000e0  1.752409e0   6.723242e-1  1.146644e-1   8.524092e-1
+2.259107e-9   1.800000e0  1.760410e0   6.183884e-1  1.511088e-1   8.604100e-1
+2.263086e-9   1.800000e0  1.767944e0   5.644635e-1  1.934854e-1   8.679440e-1
+2.267209e-9   1.800000e0  1.775096e0   5.107514e-1  2.420720e-1   8.750957e-1
+2.271517e-9   1.800000e0  1.781994e0   4.572359e-1  2.974869e-1   8.819937e-1
+2.276052e-9   1.800000e0  1.788776e0   4.040832e-1  3.604589e-1   8.887756e-1
+2.280829e-9   1.800000e0  1.795575e0   3.519050e-1  4.314800e-1   8.955753e-1
+2.285788e-9   1.800000e0  1.802483e0   3.021394e-1  5.098811e-1   9.024833e-1
+2.290837e-9   1.800000e0  1.809269e0   2.563848e-1  5.938350e-1   9.092694e-1
+2.295690e-9   1.800000e0  1.814369e0   2.171853e-1  6.770655e-1   9.143690e-1
+2.300679e-9   1.800000e0  1.815377e0   1.816171e-1  7.637507e-1   9.153765e-1
+2.305785e-9   1.800000e0  1.809138e0   1.499980e-1  8.527267e-1   9.091384e-1
+2.310943e-9   1.800000e0  1.794311e0   1.228236e-1  9.421292e-1   8.943112e-1
+2.316188e-9   1.800000e0  1.769724e0   9.976977e-2  1.032297e0    8.697235e-1
+2.320627e-9   1.800000e0  1.740276e0   8.343184e-2  1.108110e0    8.402755e-1
+2.325294e-9   1.800000e0  1.701461e0   6.897097e-2  1.186230e0    8.014609e-1
+2.330390e-9   1.800000e0  1.651181e0   5.581078e-2  1.267576e0    7.511810e-1
+2.335778e-9   1.800000e0  1.590193e0   4.426915e-2  1.347111e0    6.901926e-1
+2.340526e-9   1.800000e0  1.530589e0   3.562034e-2  1.410511e0    6.305895e-1
+2.345319e-9   1.800000e0  1.465570e0   2.788606e-2  1.467649e0    5.655700e-1
+2.350170e-9   1.800000e0  1.395413e0   2.073512e-2  1.518506e0    4.954130e-1
+2.355232e-9   1.800000e0  1.318357e0   1.377199e-2  1.564394e0    4.183571e-1
+2.360501e-9   1.800000e0  1.235478e0   7.097121e-3  1.604839e0    3.354775e-1
+2.366113e-9   1.800000e0  1.146484e0   1.739125e-3  1.640627e0    2.464839e-1
+2.372308e-9   1.800000e0  1.048532e0   1.433568e-3  1.672825e0    1.485318e-1
+2.376164e-9   1.800000e0  9.880202e-1  5.767935e-3  1.689633e0    8.802016e-2
+2.380237e-9   1.800000e0  9.248057e-1  1.494874e-2  1.705164e0    2.480566e-2
+2.384170e-9   1.800000e0  8.645905e-1  2.886187e-2  1.718324e0    -3.540950e-2
+2.387837e-9   1.800000e0  8.091962e-1  4.682424e-2  1.729240e0    -9.080376e-2
+2.391411e-9   1.800000e0  7.559973e-1  6.913103e-2  1.738816e0    -1.440027e-1
+2.395055e-9   1.800000e0  7.027761e-1  9.658568e-2  1.747646e0    -1.972239e-1
+2.398825e-9   1.800000e0  6.490632e-1  1.296839e-1  1.755924e0    -2.509368e-1
+2.402731e-9   1.800000e0  5.950767e-1  1.686812e-1  1.763718e0    -3.049233e-1
+2.406768e-9   1.800000e0  5.412462e-1  2.136782e-1  1.771072e0    -3.587538e-1
+2.410966e-9   1.800000e0  4.876079e-1  2.651345e-1  1.778099e0    -4.123921e-1
+2.415366e-9   1.800000e0  4.342284e-1  3.237037e-1  1.784927e0    -4.657716e-1
+2.420010e-9   1.800000e0  3.813473e-1  3.901754e-1  1.791706e0    -5.186527e-1
+2.424870e-9   1.800000e0  3.300663e-1  4.644381e-1  1.798526e0    -5.699337e-1
+2.429929e-9   1.800000e0  2.814018e-1  5.463500e-1  1.805542e0    -6.185982e-1
+2.434852e-9   1.800000e0  2.389048e-1  6.295389e-1  1.811764e0    -6.610952e-1
+2.439755e-9   1.800000e0  2.013277e-1  7.142316e-1  1.815519e0    -6.986723e-1
+2.444803e-9   1.800000e0  1.673922e-1  8.021526e-1  1.813687e0    -7.326078e-1
+2.449934e-9   1.800000e0  1.376830e-1  8.914219e-1  1.803785e0    -7.623170e-1
+2.455128e-9   1.800000e0  1.123436e-1  9.811312e-1  1.784995e0    -7.876564e-1
+2.460124e-9   1.800000e0  9.201648e-2  1.066791e0   1.757329e0    -8.079835e-1
+2.464496e-9   1.800000e0  7.708512e-2  1.141015e0   1.724985e0    -8.229149e-1
+2.469300e-9   1.800000e0  6.328774e-2  1.220119e0   1.681821e0    -8.367123e-1
+2.474569e-9   1.800000e0  5.071375e-2  1.301813e0   1.626542e0    -8.492863e-1
+2.479789e-9   1.800000e0  4.031592e-2  1.375833e0   1.564588e0    -8.596841e-1
+2.484475e-9   1.800000e0  3.224834e-2  1.435532e0   1.503639e0    -8.677517e-1
+2.489282e-9   1.800000e0  2.480922e-2  1.489895e0   1.436536e0    -8.751908e-1
+2.494219e-9   1.800000e0  1.775332e-2  1.538668e0   1.363438e0    -8.822467e-1
+2.499365e-9   1.800000e0  1.087872e-2  1.582242e0   1.283776e0    -8.891213e-1
+2.504752e-9   1.800000e0  4.516699e-3  1.620544e0   1.198527e0    -8.954833e-1
+2.510586e-9   1.800000e0  6.718355e-4  1.654732e0   1.106067e0    -8.993282e-1
+2.516094e-9   1.800000e0  3.027099e-3  1.681229e0   1.019197e0    -8.969729e-1
+2.519998e-9   1.800000e0  9.451035e-3  1.697189e0   9.582273e-1   -8.905490e-1
+2.524071e-9   1.800000e0  2.105180e-2  1.711769e0   8.954136e-1   -8.789482e-1
+2.527837e-9   1.800000e0  3.678594e-2  1.723669e0   8.381234e-1   -8.632141e-1
+2.531447e-9   1.800000e0  5.677510e-2  1.733887e0   7.839479e-1   -8.432249e-1
+2.535039e-9   1.800000e0  8.141119e-2  1.743061e0   7.309228e-1   -8.185888e-1
+2.538738e-9   1.800000e0  1.114749e-1  1.751615e0   6.774879e-1   -7.885251e-1
+2.542575e-9   1.800000e0  1.473624e-1  1.759664e0   6.235628e-1   -7.526376e-1
+2.546540e-9   1.800000e0  1.891477e-1  1.767238e0   5.696419e-1   -7.108523e-1
+2.550649e-9   1.800000e0  2.371311e-1  1.774423e0   5.158920e-1   -6.628689e-1
+2.554936e-9   1.800000e0  2.918426e-1  1.781338e0   4.623711e-1   -6.081574e-1
+2.559449e-9   1.800000e0  3.540756e-1  1.788126e0   4.091525e-1   -5.459244e-1
+2.564204e-9   1.800000e0  4.243283e-1  1.794920e0   3.568328e-1   -4.756717e-1
+2.569145e-9   1.800000e0  5.020100e-1  1.801805e0   3.068041e-1   -3.979900e-1
+2.574234e-9   1.800000e0  5.862933e-1  1.808703e0   2.602178e-1   -3.137067e-1
+2.579076e-9   1.800000e0  6.691749e-1  1.814012e0   2.206765e-1   -2.308251e-1
+2.584053e-9   1.800000e0  7.555873e-1  1.815550e0   1.847588e-1   -1.444127e-1
+2.589151e-9   1.800000e0  8.444348e-1  1.810072e0   1.527479e-1   -5.556523e-2
+2.592355e-9   1.800000e0  9.000953e-1  1.802362e0   1.350439e-1   9.532032e-5
+2.597508e-9   1.800000e0  9.890287e-1  1.782877e0   1.103227e-1   8.902868e-2
+2.602365e-9   1.800000e0  1.072269e0   1.755211e0   9.084105e-2   1.722692e-1
+2.606800e-9   1.800000e0  1.147448e0   1.721822e0   7.589349e-2   2.474483e-1
+2.611659e-9   1.800000e0  1.227144e0   1.677528e0   6.214979e-2   3.271441e-1
+2.616942e-9   1.800000e0  1.308521e0   1.621447e0   4.974176e-2   4.085210e-1
+2.622083e-9   1.800000e0  1.380832e0   1.559910e0   3.963684e-2   4.808317e-1
+2.626791e-9   1.800000e0  1.440266e0   1.498290e0   3.161020e-2   5.402656e-1
+2.631601e-9   1.800000e0  1.494092e0   1.430787e0   2.422185e-2   5.940921e-1
+2.636556e-9   1.800000e0  1.542464e0   1.357109e0   1.717988e-2   6.424636e-1
+2.641718e-9   1.800000e0  1.585581e0   1.276974e0   1.032651e-2   6.855812e-1
+2.647132e-9   1.800000e0  1.623494e0   1.191243e0   4.056427e-3   7.234938e-1
+2.653014e-9   1.800000e0  1.657390e0   1.098042e0   6.043171e-4   7.573902e-1
+2.658231e-9   1.800000e0  1.682168e0   1.015802e0   3.268029e-3   7.821675e-1
+2.662285e-9   1.800000e0  1.698581e0   9.525428e-1  1.027916e-2   7.985808e-1
+2.666373e-9   1.800000e0  1.713038e0   8.895791e-1  2.241427e-2   8.130378e-1
+2.670108e-9   1.800000e0  1.724708e0   8.328333e-1  3.851115e-2   8.247084e-1
+2.673710e-9   1.800000e0  1.734801e0   7.788540e-1  5.891983e-2   8.348011e-1
+2.677310e-9   1.800000e0  1.743908e0   7.258078e-1  8.405739e-2   8.439081e-1
+2.681022e-9   1.800000e0  1.752411e0   6.723136e-1  1.146710e-1   8.524109e-1
+2.684871e-9   1.800000e0  1.760411e0   6.183781e-1  1.511163e-1   8.604114e-1
+2.688849e-9   1.800000e0  1.767944e0   5.644669e-1  1.934826e-1   8.679435e-1
+2.692973e-9   1.800000e0  1.775097e0   5.107419e-1  2.420812e-1   8.750970e-1
+2.697280e-9   1.800000e0  1.781993e0   4.572390e-1  2.974835e-1   8.819933e-1
+2.701816e-9   1.800000e0  1.788777e0   4.040748e-1  3.604696e-1   8.887767e-1
+2.706592e-9   1.800000e0  1.795575e0   3.519077e-1  4.314761e-1   8.955749e-1
+2.711552e-9   1.800000e0  1.802484e0   3.021323e-1  5.098932e-1   9.024843e-1
+2.716601e-9   1.800000e0  1.809270e0   2.563784e-1  5.938476e-1   9.092703e-1
+2.721454e-9   1.800000e0  1.814370e0   2.171797e-1  6.770784e-1   9.143695e-1
+2.726443e-9   1.800000e0  1.815376e0   1.816121e-1  7.637636e-1   9.153762e-1
+2.731549e-9   1.800000e0  1.809137e0   1.499937e-1  8.527397e-1   9.091368e-1
+2.736707e-9   1.800000e0  1.794308e0   1.228200e-1  9.421421e-1   8.943085e-1
+2.741952e-9   1.800000e0  1.769719e0   9.976680e-2  1.032310e0    8.697193e-1
+2.746391e-9   1.800000e0  1.740270e0   8.342932e-2  1.108123e0    8.402699e-1
+2.751057e-9   1.800000e0  1.701463e0   6.897170e-2  1.186225e0    8.014632e-1
+2.756155e-9   1.800000e0  1.651163e0   5.580667e-2  1.267603e0    7.511625e-1
+2.761541e-9   1.800000e0  1.590196e0   4.426965e-2  1.347107e0    6.901957e-1
+2.766290e-9   1.800000e0  1.530580e0   3.561907e-2  1.410521e0    6.305797e-1
+2.771083e-9   1.800000e0  1.465560e0   2.788492e-2  1.467657e0    5.655596e-1
+2.775935e-9   1.800000e0  1.395387e0   2.073264e-2  1.518523e0    4.953871e-1
+2.780996e-9   1.800000e0  1.318346e0   1.377100e-2  1.564400e0    4.183455e-1
+2.786265e-9   1.800000e0  1.235466e0   7.096242e-3  1.604845e0    3.354657e-1
+2.791877e-9   1.800000e0  1.146472e0   1.738650e-3  1.640631e0    2.464721e-1
+2.798072e-9   1.800000e0  1.048520e0   1.434034e-3  1.672828e0    1.485200e-1
+2.801929e-9   1.800000e0  9.879929e-1  5.770829e-3  1.689640e0    8.799291e-2
+2.806002e-9   1.800000e0  9.247788e-1  1.495378e-2  1.705170e0    2.477876e-2
+2.809935e-9   1.800000e0  8.645640e-1  2.886925e-2  1.718329e0    -3.543603e-2
+2.813602e-9   1.800000e0  8.091701e-1  4.683399e-2  1.729245e0    -9.082994e-2
+2.817176e-9   1.800000e0  7.559715e-1  6.914307e-2  1.738821e0    -1.440285e-1
+2.820819e-9   1.800000e0  7.027653e-1  9.659178e-2  1.747648e0    -1.972347e-1
+2.824590e-9   1.800000e0  6.490387e-1  1.297003e-1  1.755928e0    -2.509613e-1
+2.828496e-9   1.800000e0  5.950530e-1  1.686996e-1  1.763721e0    -3.049470e-1
+2.832533e-9   1.800000e0  5.412234e-1  2.136987e-1  1.771075e0    -3.587766e-1
+2.836731e-9   1.800000e0  4.875861e-1  2.651568e-1  1.778101e0    -4.124139e-1
+2.841131e-9   1.800000e0  4.342078e-1  3.237278e-1  1.784929e0    -4.657922e-1
+2.845775e-9   1.800000e0  3.813281e-1  3.902013e-1  1.791709e0    -5.186719e-1
+2.850635e-9   1.800000e0  3.300486e-1  4.644656e-1  1.798528e0    -5.699514e-1
+2.855694e-9   1.800000e0  2.813859e-1  5.463790e-1  1.805545e0    -6.186141e-1
+2.860617e-9   1.800000e0  2.388906e-1  6.295689e-1  1.811766e0    -6.611094e-1
+2.865520e-9   1.800000e0  2.013151e-1  7.142619e-1  1.815520e0    -6.986849e-1
+2.870568e-9   1.800000e0  1.673813e-1  8.021831e-1  1.813685e0    -7.326187e-1
+2.875699e-9   1.800000e0  1.376737e-1  8.914522e-1  1.803780e0    -7.623263e-1
+2.880893e-9   1.800000e0  1.123358e-1  9.811612e-1  1.784987e0    -7.876642e-1
+2.885889e-9   1.800000e0  9.201001e-2  1.066821e0   1.757318e0    -8.079900e-1
+2.890261e-9   1.800000e0  7.707964e-2  1.141044e0   1.724971e0    -8.229204e-1
+2.895065e-9   1.800000e0  6.328317e-2  1.220147e0   1.681804e0    -8.367168e-1
+2.900334e-9   1.800000e0  5.070996e-2  1.301839e0   1.626523e0    -8.492900e-1
+2.905554e-9   1.800000e0  4.031272e-2  1.375857e0   1.564566e0    -8.596873e-1
+2.910240e-9   1.800000e0  3.224550e-2  1.435553e0   1.503615e0    -8.677545e-1
+2.915047e-9   1.800000e0  2.480664e-2  1.489914e0   1.436511e0    -8.751934e-1
+2.919984e-9   1.800000e0  1.775091e-2  1.538684e0   1.363411e0    -8.822491e-1
+2.925130e-9   1.800000e0  1.087648e-2  1.582256e0   1.283748e0    -8.891235e-1
+2.930517e-9   1.800000e0  4.514911e-3  1.620555e0   1.198500e0    -8.954851e-1
+2.936351e-9   1.800000e0  6.715042e-4  1.654741e0   1.106039e0    -8.993285e-1
+2.941859e-9   1.800000e0  3.029032e-3  1.681236e0   1.019170e0    -8.969710e-1
+2.945762e-9   1.800000e0  9.452682e-3  1.697192e0   9.582158e-1   -8.905473e-1
+2.949835e-9   1.800000e0  2.105442e-2  1.711771e0   8.954022e-1   -8.789456e-1
+2.953601e-9   1.800000e0  3.678957e-2  1.723671e0   8.381121e-1   -8.632104e-1
+2.957210e-9   1.800000e0  5.677352e-2  1.733886e0   7.839517e-1   -8.432265e-1
+2.960803e-9   1.800000e0  8.141678e-2  1.743063e0   7.309119e-1   -8.185832e-1
+2.964502e-9   1.800000e0  1.114814e-1  1.751617e0   6.774773e-1   -7.885186e-1
+2.968339e-9   1.800000e0  1.473698e-1  1.759666e0   6.235525e-1   -7.526302e-1
+2.972304e-9   1.800000e0  1.891560e-1  1.767239e0   5.696319e-1   -7.108440e-1
+2.976413e-9   1.800000e0  2.371402e-1  1.774425e0   5.158825e-1   -6.628598e-1
+2.980700e-9   1.800000e0  2.918525e-1  1.781339e0   4.623620e-1   -6.081475e-1
+2.985213e-9   1.800000e0  3.540863e-1  1.788127e0   4.091440e-1   -5.459137e-1
+2.989968e-9   1.800000e0  4.243397e-1  1.794921e0   3.568249e-1   -4.756603e-1
+2.994910e-9   1.800000e0  5.020382e-1  1.801808e0   3.067873e-1   -3.979618e-1
+3.000000e-9   1.800000e0  5.863397e-1  1.808706e0   2.601941e-1   -3.136603e-1</pre>
+  <p>The records come first, and the table of the run follows them.</p>
+</div>
+
+<p>The first record, at 36&nbsp;ps, is the start: <code>n1</code> leaving its initial 0&nbsp;V. From the second on the records come at a steady spacing. Subtract any two neighbours, 1.315065&nbsp;ns less 0.889302&nbsp;ns: the period is 0.4258&nbsp;ns, 2.35&nbsp;GHz, and one inverter's delay is a sixth of it, 71&nbsp;ps.</p>
+
+<p>Is that plausible? Load the ring more and see what the extra charge costs. With the three capacitors at 20&nbsp;fF, by <code>--param c1.c=20e-15 --param c2.c=20e-15 --param c3.c=20e-15</code>, the period is 0.6185&nbsp;ns. So 10&nbsp;fF more on each node cost 0.1927&nbsp;ns over six edges, 32&nbsp;ps an edge. An edge moves a node by half the supply, 0.9&nbsp;V, and 10&nbsp;fF times 0.9&nbsp;V in 32&nbsp;ps is 280&nbsp;µA.</p>
+
+<p>That is the current of the 2&nbsp;µm transistor between a gate at 1.2&nbsp;V and a gate at 1.8&nbsp;V, 227&nbsp;µA and 455&nbsp;µA in the runs above, as the average over an edge should be. And by the same slope the first 0.4258&nbsp;ns belong to 22&nbsp;fF on each node: the 10&nbsp;fF of the capacitor, and 12&nbsp;fF that the transistors bring themselves.</p>
+
+<h3>Use case: <code>gm/id</code> curves</h3>
+
+<p>How wide must a transistor be to give 1&nbsp;mS from 100&nbsp;µA? Analog designers size a transistor by the ratio of its transconductance to its current, <code>gm/id</code>. It says how much gain each microampere buys, it depends on how strongly the transistor is inverted rather than on its size, and it is highest in weak inversion, where the current is exponential in the gate voltage and <code>gm/id</code> reaches <code>1 / (n·Vt)</code>.</p>
+
+<p>As the gate voltage rises into strong inversion it falls, because the current grows slower than an exponential. A curve of <code>gm/id</code> against the gate voltage, from one simulation, is the starting point of the method. Save this as <code>gmid.msl</code>, beside <code>cards.msl</code>:</p>
+
+<!-- cli-file: gmid.msl -->
+<pre data-lang="msl">mod cards;
+use cards::Nch;
+use std::spice::source::VoltageSource;
+
+/// The card's transistor with its drain at half the supply, ready for a sweep of the gate.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 0.9 };
+    let vg = VoltageSource(g, gnd) { dc: 0.0 };
+    let m1 = Nch(d, g, gnd, gnd) { w: 10u, l: 1u };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Sweep the gate source from 0 to 1.8&nbsp;V and print the current and the transconductance at each point:</p>
+<pre data-lang="sh">piperine run gmid.msl --analysis dc --sweep vg.dc --from 0 --to 1.8 --step 0.2 --print m1.id --print m1.gm</pre>
+<pre data-lang="text" data-cli-output="piperine run gmid.msl --analysis dc --sweep vg.dc --from 0 --to 1.8 --step 0.2 --print m1.id --print m1.gm">run gmid: dc, top Top
+
+Top.vg.dc    Top.m1.id     Top.m1.gm
+0.000000e0   5.981452e-15  1.478835e-13
+2.000000e-1  8.394610e-13  2.074598e-11
+4.000000e-1  1.167702e-10  2.871907e-9
+6.000000e-1  1.479163e-8   3.470624e-7
+8.000000e-1  1.171820e-6   2.317151e-5
+1.000000e0   2.177560e-5   2.038586e-4
+1.200000e0   7.911263e-5   3.591060e-4
+1.400000e0   1.619159e-4   4.689035e-4
+1.600000e0   2.639491e-4   5.544235e-4
+1.800000e0   3.805481e-4   6.168439e-4</pre>
+</div>
+
+<p>Divide the third column by the second. At 0&nbsp;V the ratio is 24.7&nbsp;1/V, and it is the same at 0.2&nbsp;V and at 0.4&nbsp;V: weak inversion, where the current is exponential. It is 9.4 at 1&nbsp;V and 1.62 at 1.8&nbsp;V. The value in weak inversion is <code>1 / (n·Vt)</code>, and with the thermal voltage of 25.9&nbsp;mV it gives an <code>n</code> of 1.57, the slope factor of this long transistor.</p>
+
+<p>Ten points are a table. The curve a designer reads a size from wants a finer sweep, the division, and the current per width beside it, and that is a program's work. The one below runs the sweep in steps of 50&nbsp;mV, forms <code>gm/id</code> against the current density <code>id/w</code>, and answers the opening question for four choices of <code>gm/id</code>:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run gmid.msl --analysis dc --sweep vg.dc --from 0 --to 1.8 --step 0.05 --print m1.id --print m1.gm --csv gmid.csv</pre>
+<pre data-lang="text" data-cli-output="piperine run gmid.msl --analysis dc --sweep vg.dc --from 0 --to 1.8 --step 0.05 --print m1.id --print m1.gm --csv gmid.csv">run gmid: dc, top Top
+
+wrote gmid.csv (37 rows)</pre>
+<pre data-lang="python" data-host-run="gmid">import piperine
+
+WIDTH = 10e-6          # the width of the transistor in gmid.msl, in metres
+sweep = {"analysis": "dc", "sweep": "vg.dc", "from": 0.0, "to": 1.8, "step": 0.05, "print": ["m1.id", "m1.gm"]}
+with piperine.Session("gmid.msl", **sweep) as session:
+    table = session.run()
+
+curve = [(gm / current, current / WIDTH) for current, gm in zip(table["Top.m1.id"], table["Top.m1.gm"])]
+print(f"{len(curve)} points, gm/id from {curve[0][0]:.1f} to {curve[-1][0]:.2f} 1/V")
+
+for wanted in (20.0, 15.0, 10.0, 5.0):
+    # the two points of the curve that the wanted ratio lies between, joined by a straight line in log(density)
+    (high, thin), (low, dense) = next(pair for pair in zip(curve, curve[1:]) if pair[0][0] &gt;= wanted &gt; pair[1][0])
+    share = (high - wanted) / (high - low)
+    density = thin * (dense / thin) ** share
+    print(f"gm/id = {wanted:4.1f} 1/V: {density:6.3f} uA/um, so 100 uA needs a width of {100e-6 / density * 1e6:6.1f} um")</pre>
+<pre data-lang="rust" data-host-run="gmid" data-host-lines="6-36">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, TableCell, Verdict};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let width = 10e-6; // the width of the transistor in gmid.msl, in metres
+    let project = Project::file(Path::new("gmid.msl"))?;
+    let sweep = RequestOverrides {
+        analysis: Some("dc".into()),
+        sweep: Some("vg.dc".into()),
+        from: Some(0.0),
+        to: Some(1.8),
+        step: Some(0.05),
+        print: vec!["m1.id".into(), "m1.gm".into()],
+        ..RequestOverrides::default()
+    };
+    let spec = project.request(None, &amp;sweep)?;
+    let mut session = Session::open(&amp;project, &amp;spec, &amp;Settings::from_environment()?)?;
+    let table = session.run(&amp;mut Verdict::new())?;
+
+    let mut curve = Vec::new();
+    for row in table.rows.iter() {
+        if let [_, TableCell::Real(current), TableCell::Real(gm)] = row.as_slice() {
+            curve.push((gm / current, current / width));
+        }
+    }
+    println!("{} points, gm/id from {:.1} to {:.2} 1/V", curve.len(), curve[0].0, curve[curve.len() - 1].0);
+
+    for wanted in [20.0, 15.0, 10.0, 5.0] {
+        // the two points of the curve that the wanted ratio lies between, joined by a straight line in log(density)
+        let pair = curve.windows(2).find(|pair| pair[0].0 &gt;= wanted &amp;&amp; wanted &gt; pair[1].0).ok_or("the curve does not reach this ratio")?;
+        let ((high, thin), (low, dense)) = (pair[0], pair[1]);
+        let share = (high - wanted) / (high - low);
+        let density = thin * (dense / thin).powf(share);
+        println!("gm/id = {wanted:4.1} 1/V: {density:6.3} uA/um, so 100 uA needs a width of {:6.1} um", 100e-6 / density * 1e6);
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>A request is the keys of a run under their own names: <code>from</code> is a word of Python, so the program keeps the keys in a dictionary and passes it whole. The table has one column for the swept value and one for each printed name. The command line writes the same table to a file with <code>--csv</code>, for a spreadsheet to divide. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="gmid">37 points, gm/id from 24.7 to 1.62 1/V
+gm/id = 20.0 1/V:  0.098 uA/um, so 100 uA needs a width of 1021.7 um
+gm/id = 15.0 1/V:  0.603 uA/um, so 100 uA needs a width of  165.9 um
+gm/id = 10.0 1/V:  1.892 uA/um, so 100 uA needs a width of   52.8 um
+gm/id =  5.0 1/V:  6.781 uA/um, so 100 uA needs a width of   14.7 um</pre>
+
+<p>The answer to the question is the third line. A <code>gm</code> of 1&nbsp;mS from 100&nbsp;µA is a <code>gm/id</code> of 10&nbsp;1/V, the curve reaches it at 1.89&nbsp;µA for each micrometre of width, and so the transistor is 52.8&nbsp;µm wide. The other lines are the trade. At 20&nbsp;1/V the same current buys twice the transconductance and needs a transistor a millimetre wide, with the capacitance of one. At 5&nbsp;1/V it is small and fast and gives half.</p>
+
+<figure class="fig" id="fig-spice-bsim-gmid">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="fig-spice-bsim-gmid-t">
+<title id="fig-spice-bsim-gmid-t">gm/id of the card's transistor against its gate voltage</title>
+<line x1="64" y1="248" x2="618" y2="248" class="ax" marker-end="url(#ar-mu)"/>
+<line x1="64" y1="248" x2="64" y2="14" class="ax" marker-end="url(#ar-mu)"/>
+<text x="337" y="292" class="mu sm" text-anchor="middle">gate voltage, V</text>
+<text x="70" y="16" class="mu sm">gm/id, 1/V</text>
+<line x1="64.0" y1="248" x2="64.0" y2="253" class="ax"/>
+<text x="64.0" y="268" class="mu sm" text-anchor="middle">0</text>
+<line x1="139.8" y1="248" x2="139.8" y2="253" class="ax"/>
+<text x="139.8" y="268" class="mu sm" text-anchor="middle">0.25</text>
+<line x1="215.7" y1="248" x2="215.7" y2="253" class="ax"/>
+<text x="215.7" y="268" class="mu sm" text-anchor="middle">0.5</text>
+<line x1="291.5" y1="248" x2="291.5" y2="253" class="ax"/>
+<text x="291.5" y="268" class="mu sm" text-anchor="middle">0.75</text>
+<line x1="367.3" y1="248" x2="367.3" y2="253" class="ax"/>
+<text x="367.3" y="268" class="mu sm" text-anchor="middle">1</text>
+<line x1="443.2" y1="248" x2="443.2" y2="253" class="ax"/>
+<text x="443.2" y="268" class="mu sm" text-anchor="middle">1.25</text>
+<line x1="519.0" y1="248" x2="519.0" y2="253" class="ax"/>
+<text x="519.0" y="268" class="mu sm" text-anchor="middle">1.5</text>
+<line x1="594.8" y1="248" x2="594.8" y2="253" class="ax"/>
+<text x="594.8" y="268" class="mu sm" text-anchor="middle">1.75</text>
+<line x1="59" y1="248.0" x2="64" y2="248.0" class="ax"/>
+<text x="55" y="252.0" class="mu sm" text-anchor="end">0</text>
+<line x1="59" y1="204.9" x2="64" y2="204.9" class="ax"/>
+<text x="55" y="208.9" class="mu sm" text-anchor="end">5</text>
+<line x1="59" y1="161.8" x2="64" y2="161.8" class="ax"/>
+<text x="55" y="165.8" class="mu sm" text-anchor="end">10</text>
+<line x1="59" y1="118.6" x2="64" y2="118.6" class="ax"/>
+<text x="55" y="122.6" class="mu sm" text-anchor="end">15</text>
+<line x1="59" y1="75.5" x2="64" y2="75.5" class="ax"/>
+<text x="55" y="79.5" class="mu sm" text-anchor="end">20</text>
+<line x1="59" y1="32.4" x2="64" y2="32.4" class="ax"/>
+<text x="55" y="36.4" class="mu sm" text-anchor="end">25</text>
+<polyline points="64.0,34.8 79.2,34.8 94.3,34.8 109.5,34.8 124.7,34.9 139.8,35.0 155.0,35.1 170.2,35.4 185.3,35.9 200.5,36.8 215.7,38.5 230.8,41.3 246.0,45.7 261.2,51.8 276.3,58.9 291.5,66.4 306.7,77.5 321.8,96.7 337.0,121.9 352.2,146.7 367.3,167.3 382.5,182.8 397.7,194.2 412.8,202.6 428.0,208.9 443.2,213.7 458.3,217.4 473.5,220.5 488.7,223.0 503.8,225.1 519.0,227.0 534.2,228.5 549.3,229.9 564.5,231.1 579.7,232.2 594.8,233.1 610.0,234.0" class="ln s-ana w2" fill="none"/>
+<text x="618" y="238.0" class="t-ana sm">gm/id</text>
+</svg>
+<figcaption>The ratio of transconductance to drain current over the sweep, from the run: flat in weak inversion, falling through the threshold.</figcaption>
+</figure>
+
+<p>Does a transistor of that width do what the curve promised? Give the listing's transistor the width and look around the gate voltage where it carries 100&nbsp;µA:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run gmid.msl --analysis dc --sweep vg.dc --from 0.91 --to 0.93 --step 0.01 --print m1.id --print m1.gm --param m1.w=52.8e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run gmid.msl --analysis dc --sweep vg.dc --from 0.91 --to 0.93 --step 0.01 --print m1.id --print m1.gm --param m1.w=52.8e-6">run gmid: dc, top Top
+
+Top.vg.dc    Top.m1.id    Top.m1.gm
+9.100000e-1  8.804664e-5  9.360527e-4
+9.200000e-1  9.756973e-5  9.916373e-4
+9.300000e-1  1.076295e-4  1.046079e-3</pre>
+</div>
+
+<p>Between 0.92&nbsp;V and 0.93&nbsp;V the transistor passes 100&nbsp;µA, and its <code>gm</code> passes 1&nbsp;mS in the same interval. The length was held at 1&nbsp;µm throughout: the curve belongs to one length, and a design that changes the length draws it again.</p>
+
+<h3>Use case: the amplifier stage of Part&nbsp;2</h3>
+
+<p>Does the stage of <a class="ch" href="#exploring">chapter 14</a> still meet its four wishes with a foundry's transistor in it? That stage had a square-law transistor of a few lines, a gate bias <code>vg</code>, a drain resistor <code>rd</code>, a load of 1&nbsp;pF, and four margins: a gain of at least 10, all but 5&nbsp;% of the move done 50&nbsp;ns after a step of 1&nbsp;mV, a drain that rests above 1.2&nbsp;V, and less than 200&nbsp;µA. The bench below is that bench, line for line, with three changes: the parts come from <code>std::spice</code>, the transistor is the card's, at the size the <code>gm/id</code> curve gave, and its threshold has an offset the top can set. Save it as <code>stage.msl</code>, beside <code>cards.msl</code>:</p>
+
+<!-- cli-file: stage.msl -->
+<pre data-lang="msl">mod cards;
+use cards::Nch;
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::VoltageSource;
+
+/// The common-source stage of chapter 14 with the card's transistor, and a 1 mV step at its gate.
+module Stage() {
+    /// Gate bias, in volts.
+    vg: f64 = 0.925 where vg &gt;= 0.3 &amp;&amp; vg &lt;= 1.5;
+    /// Drain resistor, in ohms.
+    rd: f64 = 12k where rd &gt;= 1k &amp;&amp; rd &lt;= 50k;
+    /// The gain asked for.
+    goal: f64 = 10.0 where goal &gt; 0.0;
+    /// Threshold offset of this transistor from the card, in volts.
+    offset: f64 = 0.0;
+    signal vdd: Electrical;
+    signal gate: Electrical;
+    signal drain: Electrical;
+    signal stepped: Bit = false;
+    signal rest: Bit&lt;f64&gt; = 0.0;
+    signal early: Bit&lt;f64&gt; = 0.0;
+    let supply = VoltageSource(vdd, gnd) { dc: 3.3 };
+    let load = Resistor(vdd, drain) { r: rd };
+    let m1 = Nch(drain, gate, gnd, gnd) { w: 52.8u, l: 1u, delvto: offset };
+    let cl = Capacitor(drain, gnd) { c: 1p };
+}
+
+analog for Stage {
+    v(gate) +&gt; vg + if stepped { 1m } else { 0.0 };
+}
+
+digital for Stage {
+    on at(200n) { rest &lt;- v(drain); stepped &lt;- true; }
+    on at(250n) { early &lt;- v(drain); }
+    on at(900n) {
+        let moved = rest - v(drain);
+        let current = (3.3 - rest) / rd;
+        target("gain", moved / 1m / goal - 1.0);
+        target("speed", 1.0 - (early - v(drain)) / moved / 0.05);
+        target("bias", rest / 1.2 - 1.0);
+        target("power", 1.0 - current / 200u);
+    }
+}</pre>
+
+<p>The first guess is made with the pencil and the curve. The transistor was sized for 1&nbsp;mS from 100&nbsp;µA, and the sweep put that point between 0.92&nbsp;V and 0.93&nbsp;V, so <code>vg</code> is 0.925&nbsp;V. A gain of 10 from 1&nbsp;mS wants 10&nbsp;kΩ, and <code>rd</code> is 12&nbsp;kΩ to leave room. The operating point first:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run stage.msl --analysis op --print drain --print m1.id --print m1.gm --print m1.gds</pre>
+<pre data-lang="text" data-cli-output="piperine run stage.msl --analysis op --print drain --print m1.id --print m1.gm --print m1.gds">run stage: op, top Stage
+
+signal        value
+Stage.drain   1.950117e0
+Stage.m1.id   1.124902e-4
+Stage.m1.gm   1.088789e-3
+Stage.m1.gds  9.298763e-6</pre>
+</div>
+
+<p>The transistor carries 112.5&nbsp;µA, and the drain rests at 3.3&nbsp;V less 112.5&nbsp;µA times 12&nbsp;kΩ, 1.950&nbsp;V. Its <code>gm</code> is 1.089&nbsp;mS. The square-law transistor of that chapter had no output conductance to speak of; this one has 9.3&nbsp;µS, a resistance of 107.5&nbsp;kΩ beside the 12&nbsp;kΩ of the load. The two in parallel are 10.80&nbsp;kΩ, and the gain should be 1.089&nbsp;mS times that, 11.76. Now the margins:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run stage.msl --analysis transient --stop 1e-6 --print drain</pre>
+<pre data-lang="text" data-cli-output="piperine run stage.msl --analysis transient --stop 1e-6 --print drain" data-cli-lines="1-5">run stage: transient, top Stage
+@9.000000e-7 Stage checks kind="target" name="gain" margin=1.631958e-1
+@9.000000e-7 Stage checks kind="target" name="speed" margin=8.168926e-1
+@9.000000e-7 Stage checks kind="target" name="bias" margin=6.250976e-1
+@9.000000e-7 Stage checks kind="target" name="power" margin=4.375488e-1
+
+time         Stage.drain
+0.000000e0   1.950117e0
+1.000000e-9  1.950117e0
+2.500000e-9  1.950117e0
+4.750000e-9  1.950117e0
+8.125000e-9  1.950117e0
+1.318750e-8  1.950117e0
+2.078125e-8  1.950117e0
+3.078125e-8  1.950117e0
+4.078125e-8  1.950117e0
+5.078125e-8  1.950117e0
+6.078125e-8  1.950117e0
+7.078125e-8  1.950117e0
+8.078125e-8  1.950117e0
+9.078125e-8  1.950117e0
+1.007812e-7  1.950117e0
+1.107812e-7  1.950117e0
+1.207812e-7  1.950117e0
+1.307812e-7  1.950117e0
+1.407813e-7  1.950117e0
+1.507813e-7  1.950117e0
+1.607813e-7  1.950117e0
+1.707813e-7  1.950117e0
+1.807813e-7  1.950117e0
+1.907813e-7  1.950117e0
+2.000000e-7  1.950117e0
+2.009219e-7  1.949260e0
+2.109219e-7  1.942676e0
+2.185604e-7  1.940548e0
+2.285604e-7  1.939287e0
+2.385604e-7  1.938797e0
+2.485604e-7  1.938607e0
+2.500000e-7  1.938592e0
+2.521594e-7  1.938573e0
+2.553984e-7  1.938550e0
+2.602570e-7  1.938527e0
+2.675449e-7  1.938506e0
+2.775449e-7  1.938493e0
+2.875449e-7  1.938488e0
+2.975449e-7  1.938486e0
+3.075449e-7  1.938486e0
+3.175449e-7  1.938485e0
+3.275449e-7  1.938485e0
+3.375449e-7  1.938485e0
+3.475449e-7  1.938485e0
+3.575449e-7  1.938485e0
+3.675449e-7  1.938485e0
+3.775449e-7  1.938485e0
+3.875449e-7  1.938485e0
+3.975449e-7  1.938485e0
+4.075449e-7  1.938485e0
+4.175449e-7  1.938485e0
+4.275449e-7  1.938485e0
+4.375449e-7  1.938485e0
+4.475449e-7  1.938485e0
+4.575449e-7  1.938485e0
+4.675449e-7  1.938485e0
+4.775449e-7  1.938485e0
+4.875449e-7  1.938485e0
+4.975449e-7  1.938485e0
+5.075449e-7  1.938485e0
+5.175449e-7  1.938485e0
+5.275449e-7  1.938485e0
+5.375449e-7  1.938485e0
+5.475449e-7  1.938485e0
+5.575449e-7  1.938485e0
+5.675449e-7  1.938485e0
+5.775449e-7  1.938485e0
+5.875449e-7  1.938485e0
+5.975449e-7  1.938485e0
+6.075449e-7  1.938485e0
+6.175449e-7  1.938485e0
+6.275449e-7  1.938485e0
+6.375449e-7  1.938485e0
+6.475449e-7  1.938485e0
+6.575449e-7  1.938485e0
+6.675449e-7  1.938485e0
+6.775449e-7  1.938485e0
+6.875449e-7  1.938485e0
+6.975449e-7  1.938485e0
+7.075449e-7  1.938485e0
+7.175449e-7  1.938485e0
+7.275449e-7  1.938485e0
+7.375449e-7  1.938485e0
+7.475449e-7  1.938485e0
+7.575449e-7  1.938485e0
+7.675449e-7  1.938485e0
+7.775449e-7  1.938485e0
+7.875449e-7  1.938485e0
+7.975449e-7  1.938485e0
+8.075449e-7  1.938485e0
+8.175449e-7  1.938485e0
+8.275449e-7  1.938485e0
+8.375449e-7  1.938485e0
+8.475449e-7  1.938485e0
+8.575449e-7  1.938485e0
+8.675449e-7  1.938485e0
+8.775449e-7  1.938485e0
+8.875449e-7  1.938485e0
+8.975449e-7  1.938485e0
+9.000000e-7  1.938485e0
+9.036827e-7  1.938485e0
+9.092068e-7  1.938485e0
+9.174929e-7  1.938485e0
+9.274929e-7  1.938485e0
+9.374929e-7  1.938485e0
+9.474929e-7  1.938485e0
+9.574929e-7  1.938485e0
+9.674929e-7  1.938485e0
+9.774929e-7  1.938485e0
+9.874929e-7  1.938485e0
+9.974929e-7  1.938485e0
+1.000000e-6  1.938485e0</pre>
+  <p>The four records are the four <code>target</code> lines of the bench; the table of the drain follows them.</p>
+</div>
+
+<p>Read them against the pencil. <code>bias</code> is 1.950&nbsp;/&nbsp;1.2&nbsp;−&nbsp;1, 0.625. <code>power</code> is 1&nbsp;−&nbsp;112.5&nbsp;/&nbsp;200, 0.4375. <code>gain</code> says 11.63 where the pencil said 11.76, one part in a hundred less.</p>
+
+<p>The cause is in the card. Its <code>rsh: 10.0</code> gives the source and the drain a sheet resistance of 10&nbsp;Ω a square, and a placement that says nothing has one square on each side. The values a transistor reports are those of the transistor behind these two resistors (the table of the next section says so), and 10&nbsp;Ω in the source take 1.089&nbsp;mS times 10&nbsp;Ω, 1.1&nbsp;%, off the transconductance the circuit sees. Bind <code>nrs</code> and <code>nrd</code> to zero by <code>--param m1.nrs=0 --param m1.nrd=0</code> and the gain margin is 0.184: a gain of 11.84, the pencil's value for that transistor. A layout decides the squares, and the placement should say them.</p>
+
+<p><code>speed</code> is 0.817: 0.92&nbsp;% of the move is left after 50&nbsp;ns, which is 4.7 time constants, and so one of them is 10.7&nbsp;ns. That is the 10.80&nbsp;kΩ times 1&nbsp;pF. All four wishes are met, by a guess read from a curve.</p>
+
+<p>And another die? Give this transistor the 5&nbsp;mV of the mismatch section, with <code>--param offset=5e-3</code> on the same command. The margins become 0.140, 0.815, 0.674 and 0.462: the transistor carries less, so the drain rests higher and the stage draws less, and the gain falls from 11.63 to 11.40. The stage has room for it. How much room it has over a thousand dice, each with its own draw, is the question <a class="ch" href="#tolerances">chapter 17</a> answers for the stage of Part&nbsp;2, and the same program asks it of this one: the model is the only thing that changed.</p>
+
+<h3>Reading it back</h3>
+
+<p>What can you ask a placed transistor? A BSIM3 transistor reports its operating point as values of the instance, read by the instance's path: <code>m1.vth</code> for the threshold of <code>m1</code>. They are the same values, with the same names, that an ngspice user reads as <code>@m1[vth]</code>:</p>
+
+<div class="table-wrap"><table data-reported="Bsim3">
+<thead><tr><th>Name</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>id</code>, <code>ibs</code>, <code>ibd</code></td><td>The drain current, and the currents of the bulk-source and bulk-drain junctions.</td></tr>
+<tr><td><code>vgs</code>, <code>vds</code>, <code>vbs</code></td><td>The terminal voltages, on the internal nodes behind the series resistances.</td></tr>
+<tr><td><code>vth</code>, <code>vdsat</code></td><td>The threshold and the saturation voltage at this bias.</td></tr>
+<tr><td><code>gm</code>, <code>gds</code>, <code>gmbs</code></td><td>The transconductance, the output conductance and the body transconductance.</td></tr>
+<tr><td><code>gbd</code>, <code>gbs</code></td><td>The conductances of the two junctions.</td></tr>
+<tr><td><code>qg</code>, <code>qd</code>, <code>qb</code></td><td>The charges of the gate, the drain and the bulk.</td></tr>
+<tr><td><code>cqg</code>, <code>cqd</code>, <code>cqb</code></td><td>The currents of those charges, their time derivatives.</td></tr>
+<tr><td><code>cgg</code>, <code>cgd</code>, <code>cgs</code>, <code>cdg</code>, <code>cdd</code>, <code>cds</code>, <code>cbg</code>, <code>cbd</code>, <code>cbs</code></td><td>The intrinsic capacitances: the derivative of the first terminal's charge by the second terminal's voltage.</td></tr>
+<tr><td><code>capbd</code>, <code>capbs</code></td><td>The capacitances of the two junctions.</td></tr>
+</tbody></table></div>
+
+<p>Each is computed from the model's own equations at the solution, and the conductances and capacitances are derivatives taken by the language, not written by hand, so they agree with the current and the charges by construction. The currents and <code>gm</code>, <code>gds</code> and <code>gmbs</code> are those of the whole instance, the multiplier <code>m</code> included, in every release. The noise analysis reports each source of a transistor by its name: <code>rd</code> and <code>rs</code>, the thermal noise of the drain and source resistances; <code>id</code>, the thermal noise of the channel; and <code>1overf</code>, its flicker noise.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run first.msl --analysis op --print m1.vth --print m1.vdsat --print m1.gds --print m1.cgg --print m1.cgs --print m1.cgd</pre>
+<pre data-lang="text" data-cli-output="piperine run first.msl --analysis op --print m1.vth --print m1.vdsat --print m1.gds --print m1.cgg --print m1.cgs --print m1.cgd">run first: op, top Top
+
+signal        value
+Top.m1.vth    1.814021e0
+Top.m1.vdsat  5.772613e-1
+Top.m1.gds    6.598256e-6
+Top.m1.cgg    1.904363e-14
+Top.m1.cgs    -1.502203e-14
+Top.m1.cgd    5.899775e-18</pre>
+</div>
+
+<p>The first transistor again: it saturates at 0.577&nbsp;V, far below the 1.186&nbsp;V the square law would give, which is the saturation velocity at work; and with its 6.6&nbsp;µS of <code>gds</code> against the 467&nbsp;µS of <code>gm</code>, this long transistor has a gain of 71 where the short one of the card had 6.</p>
+
+<h3>BSIM4</h3>
+
+<h4>What it adds</h4>
+
+<p>What did transistors below 100&nbsp;nm show that BSIM3 does not have? BSIM4 was written when gate oxides became thinner than about 3&nbsp;nm and transistors shorter than about 100&nbsp;nm. It keeps the structure of BSIM3, and a reader of the sections above knows most of its card already: <code>vth0</code>, <code>k1</code>, <code>u0</code>, <code>vsat</code>, <code>pclm</code> and their companions are all there, with the same binning prefixes. It adds what the smaller transistor made visible:</p>
+
+<ul>
+<li><strong>Gate current.</strong> Carriers tunnel through a thin oxide. <code>igcmod</code> switches on the current between gate and channel, and <code>igbmod</code> the current between gate and bulk, with the families of params <code>aigc</code>, <code>bigc</code>, <code>cigc</code> and their like. The gate of a BSIM4 transistor can draw DC current.</li>
+<li><strong>The oxide, three times.</strong> <code>toxe</code> is the electrical thickness, <code>toxp</code> the physical one, and <code>toxm</code> the thickness at which the card was extracted. <code>epsrox</code> is the permittivity of the gate dielectric, for materials other than silicon dioxide.</li>
+<li><strong>Layout.</strong> The same transistor behaves differently by how it is drawn. <code>nf</code> is the number of gate fingers. <code>sa</code>, <code>sb</code> and <code>sd</code> are the distances from the gate to the edge of the active area, which set the mechanical stress and through it the mobility and the threshold (<code>ku0</code>, <code>kvth0</code>). <code>sca</code>, <code>scb</code>, <code>scc</code> and <code>sc</code> describe the distance to the well edge. <code>geomod</code> and <code>rgeomod</code> say how the fingers share their drain and source contacts.</li>
+<li><strong>A gate with resistance.</strong> <code>rgatemod</code> puts the resistance of the gate electrode between the gate terminal and the channel, from <code>rshg</code>, <code>xgw</code> and <code>ngcon</code>. It matters at radio frequency.</li>
+<li><strong>A body that is a network.</strong> <code>rbodymod</code> replaces the single bulk node with five resistors between the junctions and the bulk terminal (<code>rbpb</code>, <code>rbpd</code>, <code>rbps</code>, <code>rbdb</code>, <code>rbsb</code>).</li>
+<li><strong>Drain and source resistance by bias.</strong> <code>rdsmod: 1</code> makes the two series resistances separate elements that depend on the gate and body voltages.</li>
+<li><strong>More of each physical effect.</strong> Mobility models up to <code>mobmod: 6</code>, a leakage at the drain edge under the gate (<code>agidl</code> and the <code>gidlmod</code> selector), pocket implants (<code>dvtp0</code>, <code>dvtp1</code>), velocity overshoot (<code>lambda</code>, <code>vtl</code>), new noise models (<code>fnoimod</code>, <code>tnoimod</code>), and separate source and drain junctions: where BSIM3 has <code>cj</code>, BSIM4 has <code>cjs</code> and <code>cjd</code>.</li>
+</ul>
+
+<p>The module <code>Bsim4</code> is release 4.8. It has 921 params; the <a class="ch" href="#spice-reference">appendix A</a> lists them.</p>
+
+<h4>Placing it</h4>
+
+<p>Save this as <code>bsim4.msl</code>:</p>
+
+<!-- cli-file: bsim4.msl -->
+<pre data-lang="msl">use std::spice::bsim::Bsim4;
+use std::spice::source::VoltageSource;
+
+/// Two BSIM4 transistors with the model's default process, 10 µm by 1 µm, at 1 V on the drain.
+/// The second is drawn as four fingers and has the gate tunnelling currents switched on.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.0 };
+    let vg = VoltageSource(g, gnd) { dc: 1.0 };
+    let m1 = Bsim4(d, g, gnd, gnd) { l: 1u, w: 10u };
+    let m2 = Bsim4(d, g, gnd, gnd) { l: 1u, w: 10u, nf: 4.0, igcmod: 1, igbmod: 1 };
+}</pre>
+
+<p>As for BSIM3, a transistor with no card is a working transistor of the model's default process, here one with an oxide of 3&nbsp;nm, meant for a supply near 1&nbsp;V. The second transistor shows three BSIM4 params on the instance: the four fingers and the two gate-current selectors.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run bsim4.msl --analysis op --print m1.id --print m1.vth --print m1.gm --print m1.gds --print m2.id --print m2.igb --print m2.igcs</pre>
+<pre data-lang="text" data-cli-output="piperine run bsim4.msl --analysis op --print m1.id --print m1.vth --print m1.gm --print m1.gds --print m2.id --print m2.igb --print m2.igcs">run bsim4: op, top Top
+
+signal       value
+Top.m1.id    1.281817e-3
+Top.m1.vth   2.113342e-1
+Top.m1.gm    2.502559e-3
+Top.m1.gds   1.235819e-4
+Top.m2.id    1.210896e-3
+Top.m2.igb   2.889401e-15
+Top.m2.igcs  1.615583e-16</pre>
+  <p>The threshold of the default process is 0.211&nbsp;V, and the transistor carries 1.282&nbsp;mA. The second transistor carries less, 1.211&nbsp;mA: the model computes the effective width of each finger, and four narrow fingers are not one wide one. Its gate draws a current, as the two selectors asked: 2.9&nbsp;fA to the bulk and 0.16&nbsp;fA to the source side of the channel.</p>
+</div>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>The transfer curve, by sweeping the gate:</p>
+<pre data-lang="sh">piperine run bsim4.msl --analysis dc --sweep vg.dc --from 0 --to 1.2 --step 0.2 --print m1.id --print m1.gm</pre>
+<pre data-lang="text" data-cli-output="piperine run bsim4.msl --analysis dc --sweep vg.dc --from 0 --to 1.2 --step 0.2 --print m1.id --print m1.gm">run bsim4: dc, top Top
+
+Top.vg.dc    Top.m1.id    Top.m1.gm
+0.000000e0   6.200694e-9  2.117594e-7
+2.000000e-1  3.436657e-6  9.312204e-5
+4.000000e-1  1.213826e-4  1.134140e-3
+6.000000e-1  4.144749e-4  1.749383e-3
+8.000000e-1  8.106513e-4  2.189651e-3
+1.000000e0   1.281817e-3  2.502559e-3
+1.200000e0   1.804473e-3  2.706817e-3</pre>
+  <p>At 0&nbsp;V the transistor still carries 6.2&nbsp;nA, the subthreshold leakage of a low threshold, and at 1.2&nbsp;V it carries 1.80&nbsp;mA. From 0&nbsp;V to 0.2&nbsp;V the current grows 554 times: 73&nbsp;mV for a decade, close to the ideal 60.</p>
+</div>
+
+<p>A foundry's BSIM4 card is used exactly as the BSIM3 card of the sections above: an <code>alias</code> of <code>Bsim4</code> with the card's values, bins chosen by a function, corners as aliases of the typical alias, and <code>delvto</code> and <code>mulu0</code> on the instance for mismatch.</p>
+
+<h4>The earlier versions</h4>
+
+<p>Does the release matter for a BSIM4 card too? Each earlier release that ngspice carries is a module of its own, as the first table of this chapter says. Save this as <code>bsim4_versions.msl</code>:</p>
+
+<!-- cli-file: bsim4_versions.msl -->
+<pre data-lang="msl">use std::spice::bsim::{Bsim4, Bsim4V5, Bsim4V6, Bsim4V7};
+use std::spice::source::VoltageSource;
+
+/// One bias on the current release and the three earlier ones, each with its default process.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.0 };
+    let vg = VoltageSource(g, gnd) { dc: 1.0 };
+    let m48 = Bsim4(d, g, gnd, gnd) { l: 1u, w: 10u };
+    let m47 = Bsim4V7(d, g, gnd, gnd) { l: 1u, w: 10u };
+    let m46 = Bsim4V6(d, g, gnd, gnd) { l: 1u, w: 10u };
+    let m45 = Bsim4V5(d, g, gnd, gnd) { l: 1u, w: 10u };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run bsim4_versions.msl --analysis op --print m48.id --print m47.id --print m46.id --print m45.id</pre>
+<pre data-lang="text" data-cli-output="piperine run bsim4_versions.msl --analysis op --print m48.id --print m47.id --print m46.id --print m45.id">run bsim4_versions: op, top Top
+
+signal      value
+Top.m48.id  1.281817e-3
+Top.m47.id  1.281817e-3
+Top.m46.id  1.281817e-3
+Top.m45.id  1.281797e-3</pre>
+</div>
+
+<p>On the default process at this bias the three latest releases give the same current, 1.2818&nbsp;mA, and release 4.5 differs in the fifth digit. The differences between the releases are in effects the default process does not use. A real card can use them, so use the module of the card's version. A param that a release does not have is refused at the placement, and the <a class="ch" href="#spice-reference">appendix A</a> lists the params of each earlier release against those of <code>Bsim4</code>.</p>
+
+<h4>Reading it back</h4>
+
+<p>A BSIM4 transistor reports the values of the BSIM3 table, and more: <code>igs</code>, <code>igd</code> and <code>igb</code>, the gate currents to source, drain and bulk; <code>igcs</code> and <code>igcd</code>, the two halves of the gate-to-channel current; <code>igidl</code> and <code>igisl</code>, the leakages at the drain and source edges; and <code>isub</code>, the substrate current.</p>
+
+<h3>BSIM1 and BSIM2</h3>
+
+<p>What is a card of <code>level=4</code> doing in a process kit? The first two BSIM models are from 1987 and 1990. They are fits more than physics: each parameter of the current equation has a length term and a width term, and that is all the card is. You meet them in old process kits. Their cards have a habit that the later models dropped: lengths inside the card are in micrometres, so <code>tox: 0.03</code> is an oxide of 30&nbsp;nm. Here is a BSIM1 transistor. Save it as <code>bsim1.msl</code>:</p>
+
+<!-- cli-file: bsim1.msl -->
+<pre data-lang="msl">use std::spice::bsim::Bsim1;
+use std::spice::source::VoltageSource;
+
+/// The N-channel card of ngspice's own test of the model.
+alias Nch = Bsim1 {
+    tox: 0.03, vdd: 5.0, temp: 27.0, dl: 0.797991, dw: 0.477402, vfb: -1.0087, phi: 0.796434, k1: 1.31191,
+    k2: 0.14664, eta: -0.0010027, muz: 534.334, u0: 0.0438497, u1: -0.057332, x2e: -0.00076911,
+    x3e: 0.000786777, x2mz: 8.25434, mus: 540.612, x2ms: -12.992, x3ms: -9.4035, x2u0: 0.00106821,
+    x2u1: -0.019209, x3u1: 0.00776925, lvfb: -0.21402, wvfb: 0.344354, lk1: 0.323395, wk1: -0.57698,
+    lk2: 0.168585, wk2: -0.18796, leta: -0.0094847, weta: 0.0147316, lu0: 0.0638105, wu0: -0.061053,
+    lu1: 1.01174, wu1: 0.0162706, lx2e: 0.00962411, wx2e: -0.0037951, lx3e: 0.000735448, wx3e: -0.0017796,
+    lx2mz: -24.197, wx2mz: 19.5696, lmus: 621.401, wmus: -191.9, lx2ms: -64.9, wx2ms: 42.9043,
+    lx3ms: 118.239, wx3ms: -29.747, lx2u0: -0.0080958, wx2u0: 0.00403379, lx2u1: -0.074573, wx2u1: 0.014752,
+    lx3u1: -0.1094, wx3u1: -0.0083353, n0: 1.55, nb: 0.09, nd: 0.0, ln0: 0.0, wn0: 0.0, lnb: 0.0, wnb: 0.0,
+    lnd: 0.0, wnd: 0.0, cgdo: 2.7e-10, cgso: 2.7e-10, cgbo: 1.4e-10, xpart: true, rsh: 35.0, cj: 0.000275,
+    cjsw: 1.9e-10, js: 1e-08, pb: 0.7, pbsw: 0.8, mj: 0.5, mjsw: 0.33, wdf: 0.0,
+};
+
+/// A transistor of 50 µm by 10 µm with 3 V on its drain.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 3.0 };
+    let vg = VoltageSource(g, gnd) { dc: 0.0 };
+    let m1 = Nch(d, g, gnd, gnd) { l: 10u, w: 50u };
+}</pre>
+
+<p>The card is the N-channel card of ngspice's own test of the model. <code>vfb</code> is the flat-band voltage, <code>phi</code> the surface potential, <code>k1</code> and <code>k2</code> the body effect, <code>muz</code> the mobility, and <code>u0</code> and <code>u1</code> its fall with the gate and drain fields. A name that begins with <code>l</code> or <code>w</code> is the length or width term of the name that follows; <code>x2</code> and <code>x3</code> mark the terms in the body and drain voltages. <code>tox</code> has no default, and <code>vdd</code> is the supply the card was measured at, which the model uses to interpolate the mobility.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run bsim1.msl --analysis dc --sweep vg.dc --from 0 --to 5 --step 0.5 --print m1.cd --print m1.gm</pre>
+<pre data-lang="text" data-cli-output="piperine run bsim1.msl --analysis dc --sweep vg.dc --from 0 --to 5 --step 0.5 --print m1.cd --print m1.gm">run bsim1: dc, top Top
+
+Top.vg.dc    Top.m1.cd     Top.m1.gm
+0.000000e0   3.117199e-12  3.022574e-14
+5.000000e-1  3.191193e-10  7.879726e-9
+1.000000e0   4.409052e-6   4.163931e-5
+1.500000e0   5.476181e-5   1.595724e-4
+2.000000e0   1.608433e-4   2.682616e-4
+2.500000e0   3.176889e-4   3.684651e-4
+3.000000e0   5.209612e-4   4.610787e-4
+3.500000e0   7.668500e-4   5.468682e-4
+4.000000e0   1.051983e-3   6.264921e-4
+4.500000e0   1.373351e-3   7.005187e-4
+5.000000e0   1.728253e-3   7.694411e-4</pre>
+</div>
+
+<p><strong>The drain current of these two models is <code>cd</code>, not <code>id</code></strong>, as for the MESFETs of <a class="ch" href="#spice-jfet">chapter 24</a>. The transistor turns on between 0.5&nbsp;V and 1&nbsp;V and carries 1.73&nbsp;mA with 5&nbsp;V on the gate.</p>
+
+<p>BSIM2 is placed the same way, with a longer card. It is the N-channel card of ngspice's test of that model; open it if you want to see its names. Save the file as <code>bsim2.msl</code>:</p>
+
+<details>
+<summary>The listing <code>bsim2.msl</code></summary>
+<!-- cli-file: bsim2.msl -->
+<pre data-lang="msl">use std::spice::bsim::Bsim2;
+use std::spice::source::VoltageSource;
+
+/// The N-channel card of ngspice's own test of the model.
+alias Nch = Bsim2 {
+    vfb: -0.7919, lvfb: -0.0266, wvfb: 0.0, phi: 0.8039, lphi: 0.0042, wphi: 0.0, k1: 0.7286, lk1: 0.0309,
+    wk1: 0.0, k2: -0.0506, lk2: 0.0786, wk2: 0.0, mu0: 453.2926, dl: 0.1553, dw: 0.0, mu0b: -5.4925,
+    lmu0b: -1.9192, wmu0b: 0.0, mus0: 781.7117, lmus0: 25.2769, wmus0: 0.0, musb: 25.5724, lmusb: -10.006,
+    wmusb: 0.0, mu20: 0.939, lmu20: -0.084, wmu20: 0.0, mu2b: 0.0753, lmu2b: -0.0148, wmu2b: 0.0,
+    mu2g: 0.1804, lmu2g: 0.0181, wmu2g: 0.0, mu30: 44.9689, lmu30: -0.0933, wmu30: 0.0, mu3b: 0.5871,
+    lmu3b: 1.0793, wmu3b: 0.0, mu3g: -11.6723, lmu3g: 0.6804, wmu3g: 0.0, mu40: 0.2682, lmu40: 2.3969,
+    wmu40: 0.0, mu4b: -0.3179, lmu4b: 0.1264, wmu4b: 0.0, mu4g: -0.2654, lmu4g: -0.5702, wmu4g: 0.0,
+    ua0: 0.0441, lua0: 0.2283, wua0: 0.0, uab: -0.0045, luab: -0.0105, wuab: 0.0, ub0: 0.0125,
+    lub0: -0.0051, wub0: 0.0, ubb: -0.0015, lubb: 0.001, wubb: 0.0, u10: 0.1262, lu10: 0.5563, wu10: 0.0,
+    u1d: -0.2967, lu1d: -0.0062, wu1d: 0.0, u1b: 0.096, lu1b: -0.0345, wu1b: 0.0, eta0: -0.0373,
+    leta0: 0.0271, weta0: 0.0, etab: 0.0004, letab: -0.0041, wetab: 0.0, n0: 0.8032, ln0: 0.1734, wn0: 0.0,
+    nd: 0.0105, lnd: -0.0091, wnd: 0.0, nb: 0.5978, lnb: -0.1638, wnb: 0.0, vof0: 1.4977, lvof0: -0.1766,
+    wvof0: 0.0, vofd: 0.1795, lvofd: -0.1247, wvofd: 0.0, vofb: 0.8368, lvofb: -0.3432, wvofb: 0.0,
+    ai0: 32.015, lai0: 8.2816, wai0: 0.0, aib: -19.5396, laib: 4.9347, waib: 0.0, bi0: 37.6044,
+    lbi0: -1.8713, wbi0: 0.0, bib: -2.5109, lbib: 0.7903, wbib: 0.0, vghigh: 0.2342, lvghigh: -0.0007,
+    wvghigh: 0.0, vglow: -0.1023, lvglow: 0.0038, wvglow: 0.0, tox: 0.015, temp: 27.0, vdd: 5.0, vgg: 5.0,
+    vbb: -3.0, cgdo: 1e-10, cgso: 1e-10, cgbo: 2.5e-11, xpart: 0.0, rsh: 0.0, cj: 0.0002, cjsw: 1e-10,
+    js: 5e-05, pb: 0.7, pbsw: 0.8, mj: 0.5, mjsw: 0.33, wdf: 0.0, dell: 0.0,
+};
+
+/// A transistor of 50 µm by 10 µm with 3 V on its drain.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 3.0 };
+    let vg = VoltageSource(g, gnd) { dc: 0.0 };
+    let m1 = Nch(d, g, gnd, gnd) { l: 10u, w: 50u };
+}</pre>
+</details>
+
+<p>Its card adds the bounds <code>vdd</code>, <code>vgg</code> and <code>vbb</code>: the voltages the card was fitted up to. The model does not extrapolate. It evaluates a transistor biased outside them at the bound, at twice the value given, so the current stops changing there. Give them as the card does.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run bsim2.msl --analysis dc --sweep vg.dc --from 0 --to 5 --step 0.5 --print m1.cd --print m1.gm</pre>
+<pre data-lang="text" data-cli-output="piperine run bsim2.msl --analysis dc --sweep vg.dc --from 0 --to 5 --step 0.5 --print m1.cd --print m1.gm">run bsim2: dc, top Top
+
+Top.vg.dc    Top.m1.cd     Top.m1.gm
+0.000000e0   3.119881e-12  1.005933e-13
+5.000000e-1  1.587533e-9   4.092928e-8
+1.000000e0   1.283168e-5   1.119433e-4
+1.500000e0   1.446511e-4   3.909058e-4
+2.000000e0   3.931500e-4   5.940993e-4
+2.500000e0   7.307142e-4   7.489402e-4
+3.000000e0   1.135582e-3   8.646850e-4
+3.500000e0   1.590156e-3   9.489334e-4
+4.000000e0   2.080337e-3   1.008075e-3
+4.500000e0   2.594924e-3   1.047338e-3
+5.000000e0   3.125067e-3   1.070923e-3</pre>
+</div>
+
+<p>This process is a newer one than BSIM1's, with half the oxide thickness, and the same size of transistor carries 3.13&nbsp;mA at 5&nbsp;V.</p>
+
+<p>Both models report <code>cd</code> and <code>gm</code> and the charges <code>qg</code>, <code>qd</code> and <code>qb</code>, and little else. <code>tox</code> of BSIM1 must be given and positive.</p>
+
+<h3>How far to trust it</h3>
+
+<p>Which of this has ngspice seen? The ten modules are compared with ngspice on 1483 small circuits: 482 for the four releases of BSIM3, 884 for the four of BSIM4, 56 for BSIM1 and 50 for BSIM2, and 11 that only check that each release builds and runs. They cover the regions of each model, its selectors, its binning, its capacitances, its temperature laws, its small-signal response and its noise. The circuits of this chapter are not among them, and their numbers are this library's.</p>
+
+<p>Where a run can differ from ngspice, it does so for one of a few reasons, and each has an effect you can name:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Case</th><th>What you see</th></tr></thead>
+<tbody>
+<tr><td>A selector value for which ngspice has no branch (<code>capmod</code>, <code>noimod</code>, <code>acm</code>)</td><td>The design is refused with E0317, where ngspice runs on with values it never set.</td></tr>
+<tr><td>A small-signal value that ngspice writes by hand: some body capacitances of BSIM3, the body transconductance with <code>acnqsmod: 1</code>, the capacitances of BSIM4 4.5 with <code>capmod: 0</code>, the AC gain of BSIM1 and BSIM2 with the bulk forward-biased</td><td>The operating point and every transient agree. An AC or noise result that rests on that value differs, because here every conductance and capacitance is the derivative of the current or charge it belongs to.</td></tr>
+<tr><td><code>elm</code> with <code>nqsmod: 1</code> in <code>Bsim3</code> and <code>Bsim3V32</code></td><td>Here <code>elm</code> changes the lag of the channel charge, as the model defines it. In ngspice 47 it changes nothing.</td></tr>
+<tr><td><code>mulu0</code> in BSIM4 with the stress or well-proximity params (<code>sa</code>, <code>sb</code>, <code>sca</code>)</td><td>A slightly different current: here <code>mulu0</code> multiplies the mobility after those factors, and ngspice 47 drops them.</td></tr>
+<tr><td>The noise of BSIM1 and BSIM2</td><td>Here it is the thermal noise of the channel from its transconductance and the flicker noise from its drain current. ngspice 47's is not a function of the transistor's state.</td></tr>
+<tr><td><code>ic</code> on a transistor</td><td>It holds the transistor's voltages in the operating point of a transient and lets go at the first step, as ngspice's <code>.ic</code> line on the same nodes does. ngspice's instance <code>ic</code> acts only under <code>uic</code>, which the language does not have.</td></tr>
+<tr><td><code>off</code></td><td>It changes the path to the operating point and never the answer, so a circuit with more than one operating point may settle on another than ngspice's (<a class="ch" href="#spice">chapter 19</a>).</td></tr>
+<tr><td>A card with out-of-range values under <code>paramchk</code></td><td>Every transistor gets the same checked card. ngspice checks only the first transistor that uses the card.</td></tr>
+</tbody></table></div>
+
+<details>
+<summary>The differences of BSIM3 from ngspice, release by release</summary>
+<ul>
+<li><code>elm</code>, the Elmore constant of the non-quasi-static charge node, scales the drift part of its relaxation rate over the cube of the effective length, as the model defines it, in <code>Bsim3</code> and <code>Bsim3V32</code>. ngspice's copy of the constant reads a stale value in its place, so there <code>elm</code> changes nothing.</li>
+<li>Every conductance and capacitance is the derivative of the current or charge it belongs to. ngspice writes some by hand, and a few differ: the body capacitances of <code>capmod</code> 1 to 3 in <code>Bsim3</code>, by a factor close to 1; the body transconductance of <code>acnqsmod: 1</code> in <code>Bsim3</code>, whose sign ngspice turns over, so that ngspice's transistor draws a drain current when its four terminals move together; two derivatives of release 3.2 in <code>Bsim3V32</code>, which equal 3.2.2's here; the substrate current's derivatives, which ngspice's <code>Bsim3V1</code> leaves out of its small-signal analyses, and its second <code>gmin</code> of each junction; and a junction of <code>Bsim3V0</code> forward above 0.5&nbsp;V, whose current ngspice holds at its value at 0.5&nbsp;V while it stamps the slope of the exponential.</li>
+<li>In <code>Bsim3V0</code>, <code>ldvt0w</code>, <code>ldvt1w</code> and <code>ldvt2w</code> are each their own param, as the release names them. ngspice 3.0's setter stores <code>ldvt0w</code> but sets the given-flag of <code>ldvt0</code>, so the setup zeroes it; it writes <code>ldvt1w</code> and <code>ldvt2w</code> into <code>ldvt1</code> and <code>ldvt2</code>, which the setup zeroes unless the card gives <code>ldvt1</code> or <code>ldvt2</code> too, so the value is dropped or overwrites the one given before it. <code>Bsim3V1</code>'s <code>ldvt0w</code> is its own param by the same rule, where ngspice 3.1's setter stores the value and sets the given-flag of <code>ldvt0</code>, so the setup zeroes it.</li>
+<li>The <code>ic</code> of a transistor holds its branches in the operating point of a transient and lets them go at the first step, what ngspice's <code>.ic</code> line on the same nodes gives. ngspice's instance <code>ic</code> sets a node only under <code>uic</code>, a transient that skips its operating point, which the language does not have.</li>
+</ul>
+</details>
+
+<p>The first build of a design with a BSIM4 module takes several minutes, ten times BSIM3's: the model is ten times the size. The built device is kept, and later runs start at once.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <p><strong>Reading <code>vth0</code> as the threshold.</strong> It is the threshold of a long, wide transistor at zero bias. Read <code>m1.vth</code>.</p>
+  <p><strong>Placing a card under the wrong release.</strong> A param the release does not have is refused. A card whose names all exist in both releases runs, and describes another transistor: release 3.0 at its defaults carries twice the current of 3.1.</p>
+  <p><strong>Using an alias as a type.</strong> The binning function returns <code>Bsim3</code>, the module. An alias is a name for a module with bindings and cannot stand where a type is wanted.</p>
+  <p><strong>Printing <code>m1.id</code> of a BSIM1 or BSIM2 transistor.</strong> Their drain current is <code>cd</code>.</p>
+  <p><strong>Sizing from a <code>gm/id</code> curve of another length.</strong> The curve of the 1&nbsp;µm transistor says nothing of the 0.18&nbsp;µm one, whose threshold is 0.34&nbsp;V lower.</p>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>The corners moved the current by 14&nbsp;%. How much of that is the threshold and how much the mobility? Run <code>groups.msl</code> with 1.2&nbsp;V on the gate, the bias of the corners, with <code>--param m1.vth0=0.75</code> alone, then with <code>--param m1.u0=620</code> alone. (The typical transistor carries 227.0&nbsp;µA. The threshold alone brings it to 205.2&nbsp;µA, 9.6&nbsp;% less; the mobility alone to 216.7&nbsp;µA, 4.5&nbsp;% less. Together they gave 195.4&nbsp;µA: the two shares nearly add, and the threshold is two thirds of the corner.)</p>
+  <p>Make the ring's p-channel transistors as narrow as the n-channel ones, <code>--param mp1.w=2e-6</code> and the same for <code>mp2</code> and <code>mp3</code>. Is the ring slower or faster? (Slower: the records are 0.5222&nbsp;ns apart where they were 0.4258&nbsp;ns. Each node has less gate capacitance to charge, but its rising edge now has half the current, and the rising edge was already the slower one.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You can take a foundry's card from its file to a sized transistor: the module its <code>level</code> and <code>version</code> name, an alias that every design shares, a function for the bins, an alias for each corner, an offset for mismatch, a program that turns a sweep into a width, and the bench of Part&nbsp;2 around the result. Everything but the equations is the same for the models that follow.</p>
+
+<p><a class="ch" href="#spice-soi">Chapter 27</a> has the transistors that BSIM3 and BSIM4 do not describe: those on an insulating layer, whose body floats and which heat themselves, and the HiSIM models, the high-voltage one among them. The corner and the mismatch offset of this chapter return in Part&nbsp;2 as values a program sweeps and draws: <a class="ch" href="#exploring">chapter 14</a> makes the corner table, and <a class="ch" href="#tolerances">chapter 17</a> the Monte Carlo run.</p>
+</section>
