@@ -119,7 +119,7 @@ pub struct TransientSolver<'a> {
     terms_evaluated: bool,
     /// The derivatives the run carries; `None` in a run asked for none.
     gradients: Option<ForwardSensitivity>,
-    /// The host's sink and waiters, for a circuit of devices.
+    /// The host's sink, for a circuit of devices.
     pub(crate) host: crate::analyses::adapters::HostHooks<'a>,
 }
 
@@ -570,18 +570,17 @@ impl TransientSolver<'_> {
         // the protocol runs to the stop's tick; the analog side ends the step to it at the stop itself (§15)
         let (begin, stop) = (self.options.start_time, analog.run.time_loop.stop_instant);
         let hooks = self.host.clone();
-        let nets = hooks.nets(&self.system.circuit.abi);
         let TransientRun { run, settled } = analog;
         let options = self.protocol_options(&run);
         let run_gradients = self.gradients.as_ref().map(ForwardSensitivity::run_gradients);
         let cancel = self.cancel_flag();
         let protocol = Protocol::new(side, TransientSide { tran: self, run, settled }, options).with_gradients(run_gradients);
-        let mut protocol = hooks.install(protocol, nets.as_deref().unwrap_or(&[]));
+        let mut protocol = hooks.install(protocol);
         if let Some(flag) = cancel {
             protocol = protocol.with_cancel(flag);
         }
-        let outcome = nets
-            .and_then(|_| start.enter(&mut protocol, begin))
+        let outcome = start
+            .enter(&mut protocol, begin)
             .and_then(|_| commits.commit(&mut protocol))
             .and_then(|_| protocol.transient(stop));
         let statistics = protocol.statistics().clone();

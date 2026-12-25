@@ -290,7 +290,7 @@ pub struct DcSolver<'a> {
     assembly_checkpoint: Option<AssemblySnapshot>,
     /// The homotopy that converged the first equilibrium of a circuit of devices.
     homotopy_strategy: Option<&'static str>,
-    /// The host's sink and waiters, for a circuit of devices.
+    /// The host's sink, for a circuit of devices.
     pub(crate) host: crate::analyses::adapters::HostHooks<'a>,
     /// The analysis globals the operating point's digital side carries: those of the analysis it is for.
     globals: AnalysisGlobals,
@@ -618,7 +618,6 @@ impl<'a> DcSolver<'a> {
         }
         let run_gradients = self.gradients.as_ref().map(ForwardSensitivity::run_gradients);
         let hooks = self.host.clone();
-        let nets = hooks.nets(bound);
         let options = ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(spt) };
         let mut protocol = Protocol::new(side, EquilibriumSide { dc: self, solution: None }, options).with_gradients(run_gradients);
         if after_point {
@@ -628,8 +627,8 @@ impl<'a> DcSolver<'a> {
             protocol.resume_at_tick(time, tick, Vec::new());
             protocol = protocol.with_step_observer(Box::new(LentObserver(observer)));
         }
-        let mut protocol = hooks.install(protocol, nets.as_deref().unwrap_or(&[]));
-        let ran = nets.and_then(|_| protocol.operating_point());
+        let mut protocol = hooks.install(protocol);
+        let ran = protocol.operating_point();
         if instant.is_some() && ran.is_ok() {
             protocol.observe_step(time);
         }

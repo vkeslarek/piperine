@@ -124,45 +124,6 @@ fn finish_ends_the_analysis_at_an_accepted_time() {
     assert!(mixed_design::ReactionCounts::of("finisher") >= 1);
 }
 
-#[test]
-fn a_host_waiter_is_called_once_and_its_write_is_due_next_microstep() {
-    let at = 2.5e-4;
-    let mut b = CircuitBuilder::new("waiter");
-    SurfaceCircuit::sine_rc(&mut b);
-    b.device(mixed_design::Delay::module(), "kick", &[("at", ParamValue::Real(at))], &[SurfaceCircuit::net("go")]);
-    b.device(digital::Inverter::module(), "inv", &[], &[SurfaceCircuit::net("h"), SurfaceCircuit::net("hy")]);
-    let circuit = b.build().expect("build");
-    let h = circuit.bound().names.nets["net:h"].0;
-    let (mut solver, seen) = SurfaceReading::with_sink(circuit, 1.0e-3, 1.0e-5);
-    let calls = Rc::new(StdCell::new(0u32));
-    let times = Rc::new(RefCell::new(Vec::new()));
-    let (c, t) = (Rc::clone(&calls), Rc::clone(&times));
-    solver.on_event(
-        "go",
-        Box::new(move |cx| {
-            c.set(c.get() + 1);
-            t.borrow_mut().push(cx.time());
-            cx.set(NetId(h), 0, &HIGH).expect("the host write");
-        }),
-    );
-    let result = SurfaceCircuit::tran(&mut solver);
-
-    assert_eq!(calls.get(), 1, "called once");
-    assert!((times.borrow()[0] - at).abs() < 1.0e-15, "at its instant");
-    assert!(result.iter().any(|s| (s.time() - at).abs() < 1.0e-15), "an accepted time");
-    let bound = solver.circuit().bound();
-    assert_eq!(SurfaceReading::bytes_of(bound, "h"), HIGH.to_vec());
-    assert_eq!(SurfaceReading::bytes_of(bound, "hy"), LOW.to_vec(), "the write ran its readers");
-    let h_changes: Vec<f64> = seen
-        .borrow()
-        .iter()
-        .filter(|o| o.path == "h" && matches!(o.kind, ObservationKind::Change { .. }))
-        .map(|o| o.time)
-        .collect();
-    assert_eq!(h_changes.len(), 1);
-    assert!((h_changes[0] - at).abs() < 1.0e-15, "applied within the instant");
-}
-
 /// The circuits the host surface tests run: a net, a sine-driven RC and its transient.
 struct SurfaceCircuit;
 

@@ -31,7 +31,7 @@ impl AnalogCopySlot {
     }
 }
 
-/// An event net as the seam names it: the net a firing is committed to, a host waiter listens on
+/// An event net as the seam names it: the net a firing is committed to, a host watch listens on
 /// and a `CROSS` watch fires (ABI §4.3, §6.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct EventNetId(pub u32);
@@ -68,7 +68,7 @@ pub enum SideLandingCause {
     DeclaredReach,
     /// A firing reaction is `IRREVERSIBLE` (R6).
     Irreversible,
-    /// A host waiter's event fired (R7), or a net the host watches for changed as its watch asks.
+    /// An event or a net the host watches fired as its watch asks (R7).
     HostWaiter,
     /// The host waits for the instant's time (`DigitalWaits::stop`).
     HostStop,
@@ -194,7 +194,7 @@ pub enum AdvanceOutcome {
     /// Every due instant strictly before the target ran; none was a landing.
     Reached,
     /// The first instant at `tick` must be a landing, for `cause`: R4 makes it a time point, or
-    /// it fires an `IRREVERSIBLE` reaction, a host waiter included. That instant is untouched (the
+    /// it fires an `IRREVERSIBLE` reaction, a host watch included. That instant is untouched (the
     /// side restored its sub-checkpoint `c_s`); every instant before it ran.
     Landing {
         /// Tick of the untouched landing instant.
@@ -239,11 +239,6 @@ pub struct InstantOutcome {
     pub host_param_write: bool,
     /// A reaction returned `FINISH`.
     pub finish: bool,
-    /// Event nets with a host waiter (`DigitalSide::wait`) that fired in the
-    /// last microstep. When not empty the instant is suspended: the owner calls
-    /// the waiters, queues their writes at this tick (the next microstep) and
-    /// calls `run_instant` again at the same tick to continue it (ABI Annex D).
-    pub host_events: Vec<EventNetId>,
     /// The values the analog side reads that the settle commits held by the instant will give: the
     /// solve that arrives at the next time point reads them (§15 S2). Not yet applied on the
     /// discrete side, so no `boundary` entry repeats them.
@@ -251,7 +246,7 @@ pub struct InstantOutcome {
     /// When a value the analog side reads passed within a transient instant, held at the end of
     /// one microstep and lost at a later one (a pulse, docs/spec §15.2 rule 4): the values the
     /// zero-width solve at the instant reads, each one the instant changed at the first value it
-    /// passed through, or at its value after the instant. Each part of an instant a host waiter
+    /// passed through, or at its value after the instant. Each part of an instant a host watch
     /// suspends reports the whole instant so far. The instant's settle phase has not run
     /// then, whatever its mode: the owner runs it after that solve. Empty otherwise.
     pub passing: Vec<DeliveredChange>,
@@ -618,8 +613,6 @@ pub trait DigitalSide {
     /// The name of the net behind boundary slot `slot`, as the user reads it
     /// (the instance path and pin name), for error reports such as `E0506`.
     fn net_name(&self, slot: AnalogCopySlot) -> String;
-    /// Registers a host waiter on event net `net`: an `IRREVERSIBLE` reaction (R7).
-    fn wait(&mut self, net: EventNetId);
     /// What the host waits for from now on, in place of the waits of the last call. A watch compares with the bytes its
     /// net holds now. An instant that fires one is a landing (`SideLandingCause::HostWaiter`), as is the one at
     /// `waits.stop` (`SideLandingCause::HostStop`), and `run_instant` suspends it (`InstantOutcome::host_stop`).

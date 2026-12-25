@@ -23,7 +23,7 @@ use piperine_solver::device_authoring::BindPort;
 use piperine_solver::prelude::{CircuitBuilder, Solver, TransientAnalysisOptions};
 
 use piperine_solver::protocol::{
-    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, SideLandingCause, SideAnalysisKind, AttemptOutcome, DeliveredChange, Ended, InstantMode, SideObservation, ObservationKind, InstantOutcome,
+    AnalogCopySlot, EventNetId, HostStop, NetId, ProtocolWaits, AcceptedSolution, AdvanceOutcome, SideLandingCause, SideAnalysisKind, AttemptOutcome, DeliveredChange, Ended, InstantMode, SideObservation, ObservationKind, InstantOutcome,
     Protocol, ProtocolOptions, Restart, SetOutcome, Sink, ZeroWidthCause,
 };
 
@@ -773,7 +773,7 @@ fn a_pulse_across_a_host_suspension_is_read_once_with_one_settle_phase() {
     let high = DeliveredChange { slot: AnalogCopySlot(3), bytes: vec![1] };
     let low = DeliveredChange { slot: AnalogCopySlot(3), bytes: vec![0] };
     d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::AnalogReadChanged });
-    d.instants.push_back(InstantOutcome { host_events: vec![EventNetId(5)], passing: vec![high.clone()], ..InstantOutcome::default() });
+    d.instants.push_back(InstantOutcome { host_stop: Some(HostStop { fired: vec![0], microstep: 0 }), passing: vec![high.clone()], ..InstantOutcome::default() });
     d.instants.push_back(InstantOutcome {
         boundary: vec![kept.clone(), low.clone()],
         passing: vec![high.clone(), kept.clone()],
@@ -782,8 +782,10 @@ fn a_pulse_across_a_host_suspension_is_read_once_with_one_settle_phase() {
     a.accepts.extend([AcceptedSolution { fired: vec![], samples: vec![0.5], ..AcceptedSolution::default() }, AcceptedSolution { fired: vec![], samples: vec![0.25], ..AcceptedSolution::default() }]);
     a.proposals.extend([3.0, 3.0]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
-    p.on_event(EventNetId(5), Box::new(|_| {}));
-    p.transient(3.0).unwrap();
+    // the host pauses the run inside the instant, and the next call finishes it
+    p.wait_for(&ProtocolWaits::default()).unwrap();
+    assert!(matches!(p.advance_until(3.0).unwrap(), Ended::Paused(_)), "suspended for the host");
+    p.advance_until(3.0).unwrap();
     let delivered = ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..)));
     assert_eq!(
         delivered,

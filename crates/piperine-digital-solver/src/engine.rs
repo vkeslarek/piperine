@@ -93,21 +93,18 @@ pub struct EngineOutcome {
     pub finish: bool,
     /// How many microsteps ran.
     pub microsteps: u32,
-    /// Event nets with a host waiter (`Digital::wait`) that fired in the last microstep run. When
-    /// not empty the instant is suspended: host commits made now are due at its next microstep,
-    /// and the next `run_instant` at the same tick continues it (ABI Annex D).
-    pub host_events: Vec<DigitalNetId>,
     /// The nets the analog side reads and the bytes the held settle commits will give them: the
     /// solve that arrives at the next time point reads these (§15 S2).
     pub settle_boundary: Vec<(DigitalNetId, Vec<u8>)>,
     /// When an analog-read net held a value at the end of one microstep of a transient instant and
     /// lost it at a later one (a pulse, docs/spec §15.2 rule 4), in any part of the instant up to
-    /// this one (a suspension for the host's waiters keeps the record): the state the owner's
+    /// this one (a suspension for the host's waits keeps the record): the state the owner's
     /// zero-width solve at the instant reads, each analog-read net the instant changed at the first value it
     /// passed through, or at its value after the instant. The settle phase has not run then, even
     /// under `EngineMode::settle`: it follows that solve. Empty otherwise, and always in an equilibrium.
     pub passing: Vec<(DigitalNetId, Vec<u8>)>,
-    /// The instant suspended for a wait of the host's (`EngineDigital::watch_host`), as it does for `host_events`.
+    /// The instant suspended for a wait of the host's (`EngineDigital::watch_host`): host commits made now are due at its
+    /// next microstep, and the next `run_instant` at the same tick continues it (ABI Annex D).
     pub host_stop: Option<EngineHostStop>,
 }
 
@@ -247,9 +244,7 @@ pub struct EngineDigital {
     /// Numbers the commits of a microstep (ABI §9.2).
     pub(crate) call: u32,
     pub(crate) running: bool,
-    /// Event nets a host waiter listens to (ABI Annex D): an `IRREVERSIBLE` reaction of the host's.
-    pub(crate) waited: Vec<DigitalNetId>,
-    /// An instant suspended for the host's waiters: its tick and the microstep it continues at.
+    /// An instant suspended for the host's waits: its tick and the microstep it continues at.
     pub(crate) suspended: Option<(DigitalTick, u32)>,
     /// What a host that pauses the run waits for: nothing in a run no host pauses.
     pub(crate) host_waits: HostWaits,
@@ -258,7 +253,7 @@ pub struct EngineDigital {
     /// The instant whose settle phase ran before a wait of the host's suspended it: resumed, it does not run it again.
     pub(crate) settle_ran: Option<DigitalTick>,
     /// What the analog-read nets have passed through in the instant being run, over all its parts:
-    /// a suspension for the host's waiters keeps it, a new instant starts it again, and a `reopen`
+    /// a suspension for the host's waits keeps it, a new instant starts it again, and a `reopen`
     /// starts it again from the values the nets hold (the owner has read the instant so far).
     pub(crate) passing: PassingValues,
     /// The instant the last `run_instant` ran to its end and the last microstep it ran, for `reopen`.
@@ -310,7 +305,6 @@ impl EngineDigital {
             settle_commits: SettleCommits::default(),
             call: 0,
             running: false,
-            waited: Vec::new(),
             suspended: None,
             host_waits: HostWaits::default(),
             cancel: None,
@@ -595,7 +589,7 @@ impl EngineDigital {
     }
 
     /// A commit by the host, due at microstep 0 of `at` (ABI §4.3, §6.4); while the instant `at` is
-    /// suspended for the host's waiters, due at the microstep it continues at (R7).
+    /// suspended for the host's waits, due at the microstep it continues at (R7).
     ///
     /// A write to a `STRUCTURAL` net while a run is in progress is refused, and nothing changes (P5).
     ///
@@ -625,16 +619,6 @@ impl EngineDigital {
             return Err(DigitalError::HostWrite { net: spec.name.clone(), reason: "a STRUCTURAL pin cannot change during a run" });
         }
         Ok((target, offset))
-    }
-
-    /// Registers a host waiter on event net `net` (ABI Annex D): the host is an `IRREVERSIBLE`
-    /// reaction on it. A look-ahead stops before an instant that fires it; `run_instant` suspends
-    /// that instant after the microstep it fired in and reports it in `EngineOutcome::host_events`. On a plan that holds
-    /// a fused unit the next instant is refused, naming the waiter and the units.
-    pub fn wait(&mut self, net: DigitalNetId) {
-        if !self.waited.contains(&net) {
-            self.waited.push(net);
-        }
     }
 
     /// Makes the held settle commits due at microstep 0 of `tick`, the next time point (§15 S1, S6),
@@ -863,7 +847,7 @@ impl EngineDigital {
     }
 
     /// Narrows what the engine observes to `watch`, from now on (a sink's interest). A run starts with everything
-    /// watched; the analog boundary, the host's waiters and the dirty marks never read an observation, so a narrower
+    /// watched; the analog boundary, the host's waits and the dirty marks never read an observation, so a narrower
     /// set takes none of them away.
     pub fn watch(&mut self, watch: WatchSet) {
         self.observation.watch(watch);

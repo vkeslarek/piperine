@@ -35,7 +35,6 @@ pub(super) mod tangents;
 
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
-use host::Waiter;
 use host_run::RunHost;
 pub use host_run::ProtocolWaits;
 use instant_stage::StepInProgress;
@@ -151,8 +150,6 @@ pub struct Protocol<'s, D: DigitalSide, A: AnalogSide> {
     pub(super) started: bool,
     /// The continuous values reactions read, at the last accepted solution.
     pub(super) samples: Vec<f64>,
-    /// Host waiters by event net (ABI Annex D).
-    pub(super) waiters: Vec<(EventNetId, Waiter)>,
     /// The host's observer of accepted steps.
     pub(super) observer: Option<Box<dyn StepObserver + 's>>,
     /// The host's flag that ends a transient after an accepted step.

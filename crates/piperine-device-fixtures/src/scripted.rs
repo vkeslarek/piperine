@@ -62,8 +62,6 @@ pub enum Call {
         /// The tick of the write.
         at: Tick,
     },
-    /// A host waiter was registered.
-    Wait(u32),
     /// What the host waits for on the discrete side was given.
     WatchHost(DigitalWaits),
     /// The instant at a tick is to suspend after its microstep 0.
@@ -101,8 +99,6 @@ pub enum Call {
     AnalogRestore(u32),
     /// Traces were drained.
     DrainTraces,
-    /// Pushed by a test's host waiter.
-    Waiter(u32),
 }
 
 /// The log both scripted sides record their calls into.
@@ -266,9 +262,6 @@ impl DigitalSide for ScriptedDiscrete {
     }
     fn net_name(&self, slot: AnalogCopySlot) -> String {
         self.names.iter().find(|(s, _)| *s == slot.0).map(|(_, n)| n.clone()).unwrap_or_else(|| format!("slot {}", slot.0))
-    }
-    fn wait(&mut self, net: EventNetId) {
-        self.record(Call::Wait(net.0));
     }
     fn watch_host(&mut self, waits: &DigitalWaits) {
         self.record(Call::WatchHost(waits.clone()));

@@ -136,7 +136,7 @@ pub struct PssSolver<'a> {
     context: AnalysisContext,
     /// Convergence tunables applied to every inner transient (MD-04).
     pub policy: Policy,
-    /// The host's sink and waiters: the operating point the shooting starts from and the period it finds are
+    /// The host's sink: the operating point the shooting starts from and the period it finds are
     /// delivered, the warm-up and the shots of the iteration are not.
     host: HostHooks<'a>,
 }

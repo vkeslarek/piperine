@@ -69,49 +69,6 @@ fn finish_ends_after_its_instant_and_is_dropped_on_an_earlier_landing() {
 }
 
 #[test]
-fn a_host_waiter_runs_once_and_its_writes_are_due_next_microstep() {
-    let (log, d, a) = HostInstants::sides();
-    let (mut p, results) = HostInstants::waited(&log, d, a);
-    p.transient(2.0).unwrap();
-    let seq = ScriptedLog::calls(&log, |c| {
-        matches!(c, Call::Wait(_) | Call::RunInstant { .. } | Call::Waiter(_) | Call::Shadow(..) | Call::HostCommit { .. })
-    });
-    assert_eq!(
-        seq,
-        [
-            Call::Wait(4),
-            Call::RunInstant { at: 2, samples: vec![], limit: ScriptedLog::horizon(4, 2), mode: FORCED },
-            Call::Waiter(4),
-            Call::Shadow(9, vec![1]),
-            // Due at the instant's own tick: the next microstep.
-            Call::HostCommit { net: 9, offset: 0, bytes: vec![1], at: 2 },
-            // The instant continues.
-            Call::RunInstant { at: 2, samples: vec![], limit: ScriptedLog::horizon(4, 2), mode: FORCED },
-            Call::RunInstant { at: 4, samples: vec![], limit: ScriptedLog::horizon(4, 4), mode: STEP },
-        ]
-    );
-    assert_eq!(*results.borrow(), [SetOutcome::Committed]);
-}
-
-#[test]
-fn a_waiter_is_never_called_during_advance() {
-    let (log, mut d, mut a) = HostInstants::sides();
-    // The landing is rejected once and replayed.
-    d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::Irreversible });
-    a.attempts.push_back(AttemptOutcome::Rejected);
-    a.proposals.push_back(2.0);
-    let (mut p, _) = HostInstants::waited(&log, d, a);
-    p.transient(2.0).unwrap();
-    let log = log.borrow();
-    assert_eq!(log.iter().filter(|c| matches!(c, Call::Waiter(_))).count(), 1, "called once");
-    let waiter = log.iter().position(|c| matches!(c, Call::Waiter(_))).unwrap();
-    assert!(matches!(log[waiter - 1], Call::RunInstant { .. }), "a waiter follows a run_instant: {:?}", log[waiter - 1]);
-    let last_accept_before = log[..waiter].iter().rposition(|c| matches!(c, Call::Accept));
-    let last_advance_before = log[..waiter].iter().rposition(|c| matches!(c, Call::Advance(_)));
-    assert!(last_accept_before > last_advance_before, "an acceptance separates the waiter from any advance");
-}
-
-#[test]
 fn a_write_is_committed_only_after_the_shadow_accepts() {
     let (log, d, a) = HostInstants::sides();
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
@@ -138,27 +95,13 @@ fn a_false_check_refuses_and_commits_nothing() {
 }
 
 #[test]
-fn reshape_is_refused_in_a_transient_and_reported_outside_one() {
+fn a_reshape_outside_a_transient_is_reported() {
     // Between analyses: reported, nothing committed.
     let (log, d, a) = HostInstants::sides();
     d.shadows.borrow_mut().push_back(ShadowOutcome::Reshape { instance: "top.m1".into() });
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
     assert_eq!(p.set(NetId(5), 0, &[2], None).unwrap(), SetOutcome::Reshape { instance: "top.m1".into() });
     assert!(HostInstants::commits(&log).is_empty());
-
-    // Inside a transient (a waiter's write): refused.
-    let (log, d, a) = HostInstants::sides();
-    d.shadows.borrow_mut().push_back(ShadowOutcome::Reshape { instance: "top.m1".into() });
-    let (mut p, results) = HostInstants::waited(&log, d, a);
-    p.transient(2.0).unwrap();
-    let got = results.borrow().clone();
-    assert_eq!(got.len(), 1);
-    let SetOutcome::Refused { reason } = &got[0] else { panic!("not refused: {got:?}") };
-    assert!(reason.contains("top.m1"), "{reason}");
-    assert!(HostInstants::commits(&log).is_empty(), "nothing is committed inside the transient");
-    // After the transient the same write is reported again, not refused.
-    p.discrete().shadows.borrow_mut().push_back(ShadowOutcome::Reshape { instance: "top.m1".into() });
-    assert_eq!(p.set(NetId(5), 0, &[2], None).unwrap(), SetOutcome::Reshape { instance: "top.m1".into() });
 }
 
 #[test]
@@ -218,23 +161,6 @@ impl HostInstants {
                 _ => unreachable!(),
             })
             .collect()
-    }
-
-    /// A protocol whose instant at tick 2 fires host event 4, with a waiter that
-    /// logs `Waiter(4)` and writes `[1]` to net 9.
-    fn waited(log: &Log, mut d: ScriptedDiscrete, mut a: ScriptedAnalog) -> (Protocol<'static, ScriptedDiscrete, ScriptedAnalog>, Rc<std::cell::RefCell<Vec<SetOutcome>>>) {
-        d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::Irreversible });
-        d.instants.push_back(InstantOutcome { host_events: vec![EventNetId(4)], ..InstantOutcome::default() });
-        a.proposals.extend([2.0, 2.0]);
-        let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
-        let results = Rc::new(std::cell::RefCell::new(Vec::new()));
-        let (log, out) = (Rc::clone(log), Rc::clone(&results));
-        p.on_event(EventNetId(4), Box::new(move |cx| {
-            log.borrow_mut().push(Call::Waiter(cx.event().0));
-            assert_eq!(cx.time(), 1.0);
-            out.borrow_mut().push(cx.set(NetId(9), 0, &[1]).unwrap());
-        }));
-        (p, results)
     }
 
     /// The commits helper `commits`.

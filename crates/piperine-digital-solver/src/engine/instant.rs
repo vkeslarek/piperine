@@ -384,7 +384,7 @@ impl EngineDigital {
         limit: EngineHorizon,
         mode: EngineMode,
     ) -> Result<Vec<(DigitalNetId, Vec<u8>)>, DigitalError> {
-        self.refuse_waiters_beside_units()?;
+        self.refuse_watches_beside_units()?;
         self.begin_motion(at, false)?;
         self.now = at;
         let mut out = EngineOutcome::default();
@@ -410,7 +410,7 @@ impl EngineDigital {
         mode: EngineMode,
         lookahead: bool,
     ) -> Result<Stepped, DigitalError> {
-        self.refuse_waiters_beside_units()?;
+        self.refuse_watches_beside_units()?;
         self.begin_motion(at, lookahead)?;
         self.now = at;
         let mut out = EngineOutcome::default();
@@ -443,21 +443,19 @@ impl EngineDigital {
             self.observation.flush();
             out.microsteps = n + 1;
 
-            // A host waiter's event fired: suspend until the host has answered (ABI Annex D).
-            let host_events: Vec<DigitalNetId> = self.waited.iter().copied().filter(|w| self.store.fired(*w)).collect();
-            // So does what a host that pauses the run waits for; a look-ahead notes it and runs on, so that a cause that
+            // What a host that pauses the run waits for suspends the instant until it has answered (ABI Annex D); a look-ahead notes it and runs on, so that a cause that
             // makes the instant a time point is still found.
             let host_stop = self.host_stop_after(here, !lookahead && !resumed);
             let next = (at, n + 1);
             if lookahead {
                 self.host_waits.note_ahead(self.host_waits.fired_ahead() || host_stop.is_some());
-            } else if !host_events.is_empty() || host_stop.is_some() {
+            } else if host_stop.is_some() {
                 // a host that watches a loop of no delay meets its bound as a run that is not watched does
-                if host_stop.is_some() && next.1 as usize >= self.limits.max_delta_cycles && self.live_at(next) {
+                if next.1 as usize >= self.limits.max_delta_cycles && self.live_at(next) {
                     return Err(self.not_quiet(at, next));
                 }
                 out.host_stop = host_stop;
-                return Ok(Stepped::Done(self.suspended_for_host(next, host_events, out)));
+                return Ok(Stepped::Done(self.suspended_for_host(next, out)));
             }
 
             // the next microstep runs when a commit to a net that is not QUIET is due at it
@@ -481,24 +479,23 @@ impl EngineDigital {
             if host_stop.is_some() {
                 self.settle_ran = Some(at);
                 out.host_stop = host_stop;
-                return Ok(Stepped::Done(self.suspended_for_host((at, n + 1), Vec::new(), out)));
+                return Ok(Stepped::Done(self.suspended_for_host((at, n + 1), out)));
             }
         }
         Ok(self.report(lookahead, out))
     }
 
-    /// A host waiter, or a watch of the host's, on a plan that holds a fused unit, refused by name (design.md §8.5): a
-    /// waiter is an `IRREVERSIBLE` reaction of the host's, which a unit's passes cannot stop for, so a run with one binds
-    /// the members instead.
-    fn refuse_waiters_beside_units(&self) -> Result<(), DigitalError> {
-        if !self.plan.holds_units() || (self.waited.is_empty() && self.host_waits.nets().next().is_none()) {
+    /// A watch of the host's on a plan that holds a fused unit, refused by name (design.md §8.5): a unit's passes cannot
+    /// stop for one, so a run with one binds the members instead.
+    fn refuse_watches_beside_units(&self) -> Result<(), DigitalError> {
+        if !self.plan.holds_units() || self.host_waits.nets().next().is_none() {
             return Ok(());
         }
-        let waiters: Vec<&str> = self.waited.iter().copied().chain(self.host_waits.nets()).map(|net| self.plan.nets[net.0 as usize].name.as_str()).collect();
+        let watched: Vec<&str> = self.host_waits.nets().map(|net| self.plan.nets[net.0 as usize].name.as_str()).collect();
         let units: Vec<&str> = self.plan.fused.unit_paths(&self.plan.instances).collect();
         Err(DigitalError::Bind {
             rule: "wait",
-            what: vec![format!("a host waiter on `{}` cannot run beside the fused units {}: a run with a host waiter binds their members", waiters.join("`, `"), units.join(", "))],
+            what: vec![format!("a watch of the host's on `{}` cannot run beside the fused units {}: a run with one binds their members", watched.join("`, `"), units.join(", "))],
         })
     }
 
@@ -593,13 +590,12 @@ impl EngineDigital {
         !self.plan.nets[pending.net.0 as usize].is_quiet() || pending.kind != PendingKind::Commit || self.host_waits.reads(pending.net)
     }
 
-    /// The instant suspended for the host's waiters or for what it waits for (ABI Annex D): it resumes at the microstep `resume`, and what it
-    /// reached so far is reported with the `host_events` that fired.
-    fn suspended_for_host(&mut self, resume: (DigitalTick, u32), host_events: Vec<DigitalNetId>, mut out: EngineOutcome) -> EngineOutcome {
+    /// The instant suspended for what the host waits for (ABI Annex D): it resumes at the microstep `resume`, and what it
+    /// reached so far is reported.
+    fn suspended_for_host(&mut self, resume: (DigitalTick, u32), mut out: EngineOutcome) -> EngineOutcome {
         self.suspended = Some(resume);
         out.boundary = self.analog_values();
         out.fired = self.reached.fired.sorted().to_vec();
-        out.host_events = host_events;
         out.passing = self.passing.read_state(&self.store, &self.plan.nets);
         out
     }
@@ -627,10 +623,10 @@ impl EngineDigital {
         if !lookahead {
             return None;
         }
-        LandingTest::new(self.rule, &self.plan, &self.waited).after_functions(&self.store, self.plan.microstep.firings(), analog_now)
+        LandingTest::new(self.rule, &self.plan).after_functions(&self.store, self.plan.microstep.firings(), analog_now)
     }
 
-    /// The microstep an instant at `at` starts at. An instant suspended for the host's waiters (or reopened) continues
+    /// The microstep an instant at `at` starts at. An instant suspended for the host's waits (or reopened) continues
     /// where it stopped, with what its nets passed through so far; a new instant starts the record again.
     fn resume_microstep(&mut self, at: DigitalTick, lookahead: bool) -> u32 {
         let resumed = match self.suspended.take() {

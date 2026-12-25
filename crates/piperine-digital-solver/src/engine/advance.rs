@@ -17,7 +17,7 @@ pub enum DigitalAdvance {
     /// Every due instant strictly before the target ran and none was a landing.
     Reached,
     /// The instant at `tick` is a landing and is untouched; `cause` says why (a time point of R4,
-    /// an `IRREVERSIBLE` reaction of R6, a host waiter of R7 or what a host that pauses the run waits for).
+    /// an `IRREVERSIBLE` reaction of R6, or what a host that pauses the run waits for (R7)).
     Landing {
         /// The tick of the untouched landing instant.
         tick: DigitalTick,
