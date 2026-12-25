@@ -1,0 +1,54 @@
+<!-- The whole map from a netlist to the modules of std::spice, taken out of chapter 19 (spice) for appendix B (task T26). -->
+<h3>From a netlist to MSL: the table</h3>
+
+<p>This is the whole map. The first column is what the netlist says: the letter of the element, and for a device with a card, the type and the <code>level</code> of its <code>.model</code> line.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Netlist</th><th>Module</th><th>Ports, in order</th></tr></thead>
+<tbody>
+<tr><td><code>R</code> with a value</td><td><code>passive::Resistor</code></td><td><code>p</code>, <code>n</code></td></tr>
+<tr><td><code>R</code> with a card (<code>.model … R</code>) and a geometry</td><td><code>passive::SemiconductorResistor</code></td><td><code>p</code>, <code>n</code></td></tr>
+<tr><td><code>C</code> with a value</td><td><code>passive::Capacitor</code></td><td><code>p</code>, <code>n</code></td></tr>
+<tr><td><code>C</code> with a card (<code>.model … C</code>) and a geometry</td><td><code>passive::SemiconductorCapacitor</code></td><td><code>p</code>, <code>n</code></td></tr>
+<tr><td><code>L</code> with a value</td><td><code>passive::Inductor</code></td><td><code>p</code>, <code>n</code></td></tr>
+<tr><td><code>L</code> with a card (<code>.model … L</code>) and a coil geometry</td><td><code>passive::GeometricInductor</code></td><td><code>p</code>, <code>n</code></td></tr>
+<tr><td><code>K</code></td><td><code>passive::MutualInductor</code></td><td>the <code>link</code> of each of the two inductors</td></tr>
+<tr><td><code>V</code>, <code>I</code></td><td><code>source::VoltageSource</code>, <code>source::CurrentSource</code></td><td><code>p</code>, <code>n</code></td></tr>
+<tr><td><code>PULSE</code>, <code>SIN</code>, <code>EXP</code>, <code>PWL</code>, <code>SFFM</code>, <code>AM</code>, <code>TRRANDOM</code>, <code>TRNOISE</code></td><td>the waveforms <code>pulse</code>, <code>sine</code>, <code>exponential</code>, <code>piecewise_linear</code>, <code>frequency_modulated</code>, <code>amplitude_modulated</code>, <code>transient_random</code>, <code>transient_noise</code> of <code>source</code></td><td>none: a waveform is the value of a source's <code>waveform</code></td></tr>
+<tr><td><code>B</code> with <code>v=</code> or <code>i=</code></td><td><code>source::BehavioralVoltageSource</code>, <code>source::BehavioralCurrentSource</code>; with a current in the expression, <code>SensingBehavioralVoltageSource</code>, <code>SensingBehavioralCurrentSource</code></td><td><code>p</code>, <code>n</code>, <code>controls</code> (and <code>sense_p</code>, <code>sense_n</code>)</td></tr>
+<tr><td><code>E</code>, <code>G</code></td><td><code>controlled::VoltageControlledVoltageSource</code>, <code>controlled::VoltageControlledCurrentSource</code></td><td><code>p</code>, <code>n</code>, <code>cp</code>, <code>cn</code></td></tr>
+<tr><td><code>F</code>, <code>H</code></td><td><code>controlled::CurrentControlledCurrentSource</code>, <code>controlled::CurrentControlledVoltageSource</code></td><td><code>p</code>, <code>n</code>, <code>sp</code>, <code>sn</code></td></tr>
+<tr><td><code>S</code> (<code>.model … SW</code>)</td><td><code>switch::VoltageControlledSwitch</code></td><td><code>p</code>, <code>n</code>, <code>cp</code>, <code>cn</code></td></tr>
+<tr><td><code>W</code> (<code>.model … CSW</code>)</td><td><code>switch::CurrentControlledSwitch</code></td><td><code>p</code>, <code>n</code>, <code>sp</code>, <code>sn</code></td></tr>
+<tr><td><code>T</code></td><td><code>line::LosslessTransmissionLine</code></td><td><code>p1</code>, <code>n1</code>, <code>p2</code>, <code>n2</code></td></tr>
+<tr><td><code>O</code> (<code>.model … LTRA</code>)</td><td><code>line::LossyTransmissionLine</code></td><td><code>p1</code>, <code>n1</code>, <code>p2</code>, <code>n2</code></td></tr>
+<tr><td><code>Y</code> (<code>.model … TXL</code>)</td><td><code>line::SingleLossyTransmissionLine</code></td><td><code>p1</code>, <code>p2</code></td></tr>
+<tr><td><code>P</code> (<code>.model … CPL</code>)</td><td><code>line::CoupledTransmissionLines</code></td><td><code>near</code>, <code>far</code>, an array of nodes each</td></tr>
+<tr><td><code>U</code> (<code>.model … URC</code>)</td><td><code>line::UniformRcLine</code></td><td><code>p1</code>, <code>p2</code>, <code>reference</code></td></tr>
+<tr><td><code>D</code>, level 1 or none</td><td><code>diode::Diode</code>; with a thermal node, <code>DiodeSelfHeating</code></td><td><code>a</code>, <code>k</code> (and <code>tj</code>)</td></tr>
+<tr><td><code>D</code>, <code>level=3</code></td><td><code>diode::GeometricDiode</code>; with a thermal node, <code>GeometricDiodeSelfHeating</code></td><td><code>a</code>, <code>k</code> (and <code>tj</code>)</td></tr>
+<tr><td><code>Q</code> (<code>NPN</code>, <code>PNP</code>), level 1 or none</td><td><code>bipolar::Bjt</code></td><td><code>c</code>, <code>b</code>, <code>e</code>, <code>s</code></td></tr>
+<tr><td><code>Q</code>, <code>level=4</code> or <code>9</code></td><td><code>bipolar::Vbic</code>, <code>VbicSelfHeating</code></td><td><code>c</code>, <code>b</code>, <code>e</code>, <code>s</code> (and <code>tj</code>)</td></tr>
+<tr><td><code>Q</code>, <code>level=8</code></td><td><code>bipolar::Hicum2</code>, <code>Hicum2SelfHeating</code></td><td><code>c</code>, <code>b</code>, <code>e</code>, <code>s</code> (and <code>tj</code>)</td></tr>
+<tr><td><code>J</code> (<code>NJF</code>, <code>PJF</code>), level 1; <code>level=2</code></td><td><code>jfet::Jfet</code>; <code>jfet::Jfet2</code></td><td><code>d</code>, <code>g</code>, <code>s</code></td></tr>
+<tr><td><code>Z</code> (<code>NMF</code>, <code>PMF</code>), level 1</td><td><code>mesfet::Mesfet</code></td><td><code>d</code>, <code>g</code>, <code>s</code></td></tr>
+<tr><td><code>Z</code>, <code>level=2</code>, <code>3</code> or <code>4</code></td><td><code>mesfet::Mesa</code>, with its param <code>level</code></td><td><code>d</code>, <code>g</code>, <code>s</code></td></tr>
+<tr><td><code>Z</code>, <code>level=5</code>; <code>level=6</code></td><td><code>mesfet::Hfet1</code>; <code>mesfet::Hfet2</code></td><td><code>d</code>, <code>g</code>, <code>s</code></td></tr>
+<tr><td><code>M</code> (<code>NMOS</code>, <code>PMOS</code>), <code>level=1</code>, <code>2</code>, <code>3</code>, <code>6</code>, <code>9</code></td><td><code>mosfet::Mos1</code>, <code>Mos2</code>, <code>Mos3</code>, <code>Mos6</code>, <code>Mos9</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>b</code></td></tr>
+<tr><td><code>M</code> with <code>.model … VDMOS</code></td><td><code>mosfet::Vdmos</code>; with thermal nodes, <code>VdmosSelfHeating</code></td><td><code>d</code>, <code>g</code>, <code>s</code> (and <code>tj</code>, <code>tcase</code>)</td></tr>
+<tr><td><code>M</code>, <code>level=4</code>; <code>level=5</code></td><td><code>bsim::Bsim1</code>; <code>bsim::Bsim2</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>b</code></td></tr>
+<tr><td><code>M</code>, <code>level=8</code> or <code>49</code></td><td><code>bsim::Bsim3</code>, or by <code>version</code>: <code>Bsim3V32</code>, <code>Bsim3V1</code>, <code>Bsim3V0</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>b</code></td></tr>
+<tr><td><code>M</code>, <code>level=14</code> or <code>54</code></td><td><code>bsim::Bsim4</code>, or by <code>version</code>: <code>Bsim4V7</code>, <code>Bsim4V6</code>, <code>Bsim4V5</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>b</code></td></tr>
+<tr><td><code>M</code>, <code>level=55</code>; <code>56</code>; <code>57</code></td><td><code>soi::Bsim3SoiFd</code>; <code>soi::Bsim3SoiDd</code>; <code>soi::Bsim3SoiPd</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>e</code>, then the body and thermal ports of the module chosen</td></tr>
+<tr><td><code>M</code>, <code>level=10</code> or <code>58</code></td><td><code>soi::Bsim4Soi</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>e</code>, then the body and thermal ports of the module chosen</td></tr>
+<tr><td><code>M</code>, <code>level=60</code></td><td><code>soi::Soi3</code></td><td><code>d</code>, <code>gf</code>, <code>s</code>, <code>gb</code> (and <code>b</code>, <code>t</code>)</td></tr>
+<tr><td><code>M</code>, <code>level=68</code></td><td><code>hisim::Hisim2</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>b</code></td></tr>
+<tr><td><code>M</code>, <code>level=73</code>, version 1; version 2</td><td><code>hisim::HisimHv1</code>; <code>hisim::HisimHv2</code></td><td><code>d</code>, <code>g</code>, <code>s</code>, <code>b</code> (and <code>sub</code>, <code>t</code>)</td></tr>
+<tr><td><code>X</code> and <code>.subckt</code></td><td>a <code>module</code> of yours</td><td>the subcircuit's nodes</td></tr>
+<tr><td><code>.model</code></td><td>an <code>alias</code></td><td></td></tr>
+<tr><td><code>.param</code></td><td>a param of the module, or a <code>const</code></td><td></td></tr>
+<tr><td><code>.include</code>, <code>.lib</code></td><td><code>mod</code> and <code>use</code></td><td></td></tr>
+<tr><td><code>.op</code>, <code>.dc</code>, <code>.ac</code>, <code>.tran</code>, <code>.noise</code>, <code>.temp</code>, <code>.options</code></td><td>the run: <code>--analysis</code> and its flags, <code>--temp</code>, the solver&#39;s options (chapter 15)</td><td></td></tr>
+<tr><td><code>.ic</code>, <code>.nodeset</code></td><td>the <code>ic</code> params of the devices; <code>--nodeset</code></td><td></td></tr>
+</tbody></table></div>
+

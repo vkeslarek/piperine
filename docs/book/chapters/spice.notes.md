@@ -1,0 +1,53 @@
+# spice (chapter 19, "Using the SPICE library"): notes for the tests
+
+Base: `content.html` lines 13858-14432 (old chapter 24). A touch. Runs made with `/var/tmp/round4-check/piperine-r5`,
+2026-12-25 (the kit had no binary yet), in `/var/tmp/book-part3-runs/spice`. ngspice is ngspice-47 of `PATH`.
+
+## Kept as they were (tests stay)
+- `buck.msl`, `cards.msl`, `temperature.msl`, `parallel.msl`, their six commands and outputs: replayed, all the same
+  to the last digit. Each listing now has a `<!-- cli-file: … -->` line before it; the text of the listing is unchanged.
+- The figure of the buck stage, the three-column table of the first deck, "Units", the model-choice table, the
+  mistakes callout (one row added).
+
+## New blocks
+- **`latch.msl`** (section "Starting conditions"). `piperine run latch.msl --analysis op --print c1 --print c2`
+  prints both collectors at `1.078481e0`; with `--param q2.off=true` it prints `c1` `7.283477e-2`, `c2` `4.609060e0`.
+  Assert both outputs. Hand value on the page: (5 − 0.7) V / 11 kΩ = 0.39 mA, `c2` = 4.61 V.
+- **`compare.cir` and `compare.msl`** (section "How far to trust it"): the parity case
+  `crates/piperine-parity/tests/spice/diode/currents/forward_plain` with its node `out` renamed `a` and the library's
+  `Resistor` and `VoltageSource` in place of the twin's `devices.msl`. `piperine run compare.msl --analysis op --print a
+  --print d1.id` prints `5.044761e-1` and `2.955241e-6`. `ngspice -b compare.cir` prints `5.044761e-01` and
+  `2.955241e-06` (the block is marked `data-ngspice-output`, two lines of ngspice's page). A test should run the
+  Piperine side and, where ngspice is on `PATH`, hold the pair under `ToleranceContract::DC_VOLTAGE` / `DC_CURRENT`.
+- **Claim "one case of 86 for the diodes":** the `[[cell]]` count of `tests/spice/diode/currents/matrix.toml` (24) and
+  `tests/spice/diode/diodes/matrix.toml` (62). A test should count them.
+- **The short netlist table** replaces the 46-row map. The full map is saved, unchanged, as
+  `docs/book/chapters/spice.netlist-table.html` for T26 (appendix B); the order has no id for appendix B yet, so the
+  chapter points to each family's opening table and to appendix A.
+
+## Changed text (claims to move)
+- Goal box: the three clauses. The deck's section relates the stage to the converter of `mixed` (a diode where that
+  one has a low-side switch).
+- "A card is an alias": refers to `mixed` (where `alias` is first used), not to old chapter 7.
+- "Starting conditions": the two bullets now follow a run. New claim: "`off` is a param like any other, so the listing
+  could also say `{ is: 1e-14, bf: 100.0, off: true }`" (checked with `piperine check`).
+- "How far to trust it": says where the comparisons live and shows one.
+- New mistakes row: a node named `out` or `in` is E0903 (seen when writing `compare.msl`).
+
+## Try it answers
+- `piperine run parallel.msl --analysis op --print d1.id --print d4.id --param d1.area=4`: both `2.933516e-2`.
+- `piperine run latch.msl --analysis op --print c1 --print c2 --param q1.off=true`: `c1` `4.609060e0`, `c2` `7.283477e-2`.
+
+## Not done
+- **The host box** ("Reading a device's operating point", marked `<!--HOSTBOX-->`): above which current is the card's
+  diode a resistor (1/gd against `rs`; by hand n·Vt/rs = 1.36 A). Waits for the kit's Python and Rust hosts.
+
+## Findings about the program
+1. **`--nodeset` does not steer the latch.** `piperine run latch.msl --analysis op --print c1 --print c2 --nodeset
+   c1=0.07 --nodeset c2=4.6` (also with `b1=0.7`, `b2=0.05`) prints the balanced point, `1.078481e0` twice. ngspice-47
+   with `.nodeset v(c1)=0.07 v(c2)=4.6` on the same deck gives `7.283506e-02` and `4.609060e+00`. Chapter 11 teaches
+   the nodeset as the way to choose among several answers, so a reader will try it here.
+2. **`off` ends elsewhere than in ngspice.** With `off` on `Q2`, ngspice-47 still gives the balanced point
+   (`1.078474e+00` twice); Piperine gives the latched state the page shows. Both are operating points of the circuit,
+   so neither is wrong, but the section rests on Piperine's path. If the solver is aligned with ngspice the example
+   must change (a transient from `ic` would then be the robust form).
