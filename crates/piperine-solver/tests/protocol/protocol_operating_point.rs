@@ -218,7 +218,7 @@ fn a_settle_commit_of_a_dc_point_lands_at_the_next_point() {
             Call::Start,
             Call::LandSettleCommits(0),
             settle(0),
-            Call::Deliver(vec![DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![1] }], Restart::Integrator),
+            Call::Deliver(vec![DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![1] }], Restart::IntegratorSettled),
             Call::ContinuePoint(0),
             Call::LandSettleCommits(0),
             settle(0),

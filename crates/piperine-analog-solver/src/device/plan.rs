@@ -17,7 +17,6 @@ use piperine_abi::shape::specification::{
     Aspect, DelayInterpolation, FunctionSpecification, LimitSpecification, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, ToleranceSource,
 };
 use piperine_abi::shape::view::ShapeView;
-use piperine_abi::validate::Validator;
 
 use crate::error::AnalogError;
 use crate::netlist::{AnalogReference, AnalogNetlist};
@@ -772,7 +771,7 @@ impl AnalogPlan {
         if aspect == Aspect::DiscretePinPrevious { Ok(DevicePlanSource::Previous(slot)) } else { Ok(DevicePlanSource::Slot(slot)) }
     }
 
-    /// Binds one instance: validates its shape, resolves its terms, pins, analog tables and functions.
+    /// Binds one instance, whose handle's shape the caller validated at `create` (ABI §8.2): resolves its terms, pins, analog tables and functions.
     fn bind_instance(
         inst: AnalogInstance,
         netlist: &AnalogNetlist,
@@ -780,7 +779,6 @@ impl AnalogPlan {
         samples: &mut Vec<Option<usize>>,
     ) -> Result<DeviceInstancePlan, AnalogError> {
         let shape = inst.handle.shape();
-        Validator::check(shape).map_err(|e| AnalogError::device(format!("instance `{}`: {e}", inst.path)))?;
         let view = ShapeView::of(shape).map_err(|e| AnalogError::device(format!("instance `{}`: {e}", inst.path)))?;
         let reading = ShapeReading::of(&inst, &view)?;
         // Terms first, so a target bound to a discrete net is named by its term.

@@ -23,7 +23,7 @@ use piperine_solver::device_authoring::BindPort;
 use piperine_solver::prelude::{CircuitBuilder, Solver, TransientAnalysisOptions};
 
 use piperine_solver::protocol::{
-    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, SideLandingCause, SideAnalysisKind, AttemptOutcome, DeliveredChange, Ended, InstantMode, SideObservation, ObservationKind, InstantOutcome,
+    AnalogCopySlot, EventNetId, HostStop, NetId, ProtocolWaits, AcceptedSolution, AdvanceOutcome, SideLandingCause, SideAnalysisKind, AttemptOutcome, DeliveredChange, Ended, InstantMode, SideObservation, ObservationKind, InstantOutcome,
     Protocol, ProtocolOptions, Restart, SetOutcome, Sink, ZeroWidthCause,
 };
 
@@ -583,7 +583,7 @@ fn the_step_after_a_settle_commit_is_a_landing_and_restarts() {
             Call::Attempt { to: 3.0, landing: false },
         ]
     );
-    assert_eq!(ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..))), [Call::Deliver(vec![TransientAttempts::boundary()], Restart::Integrator)]);
+    assert_eq!(ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..))), [Call::Deliver(vec![TransientAttempts::boundary()], Restart::IntegratorSettled)]);
 }
 
 #[test]
@@ -599,6 +599,50 @@ fn an_event_time_before_the_next_time_point_reads_the_old_value() {
     let lands = ScriptedLog::calls(&log, |c| matches!(c, Call::LandSettleCommits(_)));
     // tick 2 (a time point: it lands what was held before it, nothing), tick 3 (not a time point) lands nothing, tick 4 lands
     assert_eq!(lands, [Call::LandSettleCommits(2), Call::LandSettleCommits(4)], "{:?}", TransientAttempts::settle_calls(&log));
+}
+
+#[test]
+fn a_settle_commit_that_continues_a_motion_is_read_by_an_ordinary_step() {
+    // §15 S3: the step still lands on the next time point and reads the commit, but nothing restarts, and a crossing of
+    // that step retakes nothing though its instant changes what `analog` reads: the step read no jump
+    let (log, mut d, mut a) = TransientAttempts::sides();
+    let changed = DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![2] };
+    d.instants.push_back(InstantOutcome { settle_continues: true, ..TransientAttempts::settle_outcome() });
+    d.instants.push_back(InstantOutcome { boundary: vec![changed.clone()], ..InstantOutcome::default() });
+    a.accepts.push_back(AcceptedSolution::default());
+    a.accepts.push_back(AcceptedSolution { fired: vec![EventNetId(5)], ..AcceptedSolution::default() });
+    a.proposals.extend([2.0, 4.0]);
+    Protocol::new(d, a, ProtocolOptions::new(SPT)).transient(4.0).unwrap();
+    let delivered = ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..)));
+    assert_eq!(delivered, [Call::Deliver(vec![TransientAttempts::boundary()], Restart::None), Call::Deliver(vec![changed], Restart::Integrator)]);
+    assert_eq!(TransientAttempts::attempts(&log), [Call::Attempt { to: 2.0, landing: false }, Call::Attempt { to: 4.0, landing: true }], "no retake");
+}
+
+#[test]
+fn a_motion_beside_another_change_is_read_with_the_restart() {
+    // the instant also changed what `analog` reads (§15.2): the step that reads both reads a jump
+    let (log, mut d, mut a) = TransientAttempts::sides();
+    let changed = DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![2] };
+    d.instants.push_back(InstantOutcome { boundary: vec![changed.clone()], settle_continues: true, ..TransientAttempts::settle_outcome() });
+    a.proposals.extend([2.0, 4.0]);
+    Protocol::new(d, a, ProtocolOptions::new(SPT)).transient(4.0).unwrap();
+    let delivered = ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..)));
+    assert_eq!(delivered, [Call::Deliver(vec![changed], Restart::Integrator), Call::Deliver(vec![TransientAttempts::boundary()], Restart::Integrator)]);
+}
+
+#[test]
+fn a_settle_commit_that_jumps_is_delivered_as_one() {
+    // §15 S3: alone it asks for the restart of a settle commit, which the step control cuts or not by what the last step
+    // read (§15.2 rule 6); beside another change of the instant it is read with that change, by a cut step
+    let changed = DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![2] };
+    for (boundary, restart) in [(Vec::new(), Restart::IntegratorSettled), (vec![changed], Restart::Integrator)] {
+        let (log, mut d, mut a) = TransientAttempts::sides();
+        d.instants.push_back(InstantOutcome { boundary, ..TransientAttempts::settle_outcome() });
+        a.proposals.extend([2.0, 4.0]);
+        Protocol::new(d, a, ProtocolOptions::new(SPT)).transient(4.0).unwrap();
+        let delivered = ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..)));
+        assert_eq!(delivered.last(), Some(&Call::Deliver(vec![TransientAttempts::boundary()], restart)));
+    }
 }
 
 #[test]
@@ -773,7 +817,7 @@ fn a_pulse_across_a_host_suspension_is_read_once_with_one_settle_phase() {
     let high = DeliveredChange { slot: AnalogCopySlot(3), bytes: vec![1] };
     let low = DeliveredChange { slot: AnalogCopySlot(3), bytes: vec![0] };
     d.advances.push_back(AdvanceOutcome::Landing { tick: 2, cause: SideLandingCause::AnalogReadChanged });
-    d.instants.push_back(InstantOutcome { host_events: vec![EventNetId(5)], passing: vec![high.clone()], ..InstantOutcome::default() });
+    d.instants.push_back(InstantOutcome { host_stop: Some(HostStop { fired: vec![0], microstep: 0 }), passing: vec![high.clone()], ..InstantOutcome::default() });
     d.instants.push_back(InstantOutcome {
         boundary: vec![kept.clone(), low.clone()],
         passing: vec![high.clone(), kept.clone()],
@@ -782,8 +826,10 @@ fn a_pulse_across_a_host_suspension_is_read_once_with_one_settle_phase() {
     a.accepts.extend([AcceptedSolution { fired: vec![], samples: vec![0.5], ..AcceptedSolution::default() }, AcceptedSolution { fired: vec![], samples: vec![0.25], ..AcceptedSolution::default() }]);
     a.proposals.extend([3.0, 3.0]);
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
-    p.on_event(EventNetId(5), Box::new(|_| {}));
-    p.transient(3.0).unwrap();
+    // the host pauses the run inside the instant, and the next call finishes it
+    p.wait_for(&ProtocolWaits::default()).unwrap();
+    assert!(matches!(p.advance_until(3.0).unwrap(), Ended::Paused(_)), "suspended for the host");
+    p.advance_until(3.0).unwrap();
     let delivered = ScriptedLog::calls(&log, |c| matches!(c, Call::Deliver(..)));
     assert_eq!(
         delivered,

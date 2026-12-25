@@ -5,6 +5,7 @@
 //! the printer's text.
 #![cfg(unix)]
 
+use piperine_solver::prelude::NetKey;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use piperine_abi::caller::{CallError, DeviceHandle, RequestedCommit};
@@ -550,7 +551,7 @@ fn core01_ac1_two_reactions_commit_one_signal_one_instant() {
     let compiled = Transpiler::new(ir.clone()).unwrap_or_else(|e| panic!("{e}")).compile(&CompileCache::shared().settings()).unwrap_or_else(|e| panic!("{e}"));
     let mut circuit = PlanNetlist::new(&ir).circuit(&compiled).unwrap_or_else(|e| panic!("{e}"));
     let bound = circuit.bound_mut();
-    let net = *bound.names.nets.get("net:Top.q").unwrap_or_else(|| panic!("no net `Top.q`"));
+    let net = *bound.names.nets.get(&NetKey::Wire("Top.q".into())).unwrap_or_else(|| panic!("no net `Top.q`"));
     bound.digital.start().unwrap_or_else(|e| panic!("{e:?}"));
     bound.digital.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(0)), EngineMode::default()).unwrap_or_else(|e| panic!("{e:?}"));
     // both reactions run at (0, 0) and commit at (0, 1); the last one in source order wins, whatever its site index

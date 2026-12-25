@@ -3,6 +3,7 @@
 //! and a probe read each by its own name, a host write of the register slot lands on its bytes, and a write of the
 //! derived slot is refused by name.
 
+use piperine_device_fixtures::scheduled::ScheduledRun;
 use piperine_device_fixtures::fused::TwoSlotUnit;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
@@ -37,9 +38,9 @@ fn a_slice_is_read_by_its_members_name() {
     assert_eq!((UnitCircuit::read(&circuit, "ff.q"), UnitCircuit::read(&circuit, "inv.nq")), (vec![0], vec![1]));
     circuit.write_net("d", ParamValue::Bool(true)).expect("d high");
     circuit.write_net("clk", ParamValue::Bool(false)).expect("clk low");
-    let mut solver = circuit.transient(TransientAnalysisOptions::new(2.0e-6, 1.0e-7), AnalysisContext::default()).expect("tran");
-    solver.schedule_write(1.0e-6, "clk", ParamValue::Bool(true));
-    solver.solve().expect("solve");
+    let writes = vec![(1.0e-6, ScheduledRun::write("clk", ParamValue::Bool(true)))];
+    let (result, circuit) = ScheduledRun::run(circuit, TransientAnalysisOptions::new(2.0e-6, 1.0e-7), writes);
+    result.expect("solve");
     assert_eq!((UnitCircuit::read(&circuit, "ff.q"), UnitCircuit::read(&circuit, "inv.nq")), (vec![1], vec![0]));
     assert_eq!(UnitCircuit::read(&circuit, "u.registers"), [1, 1], "the slot's bytes and its mask bit, set by the commit");
 }
@@ -55,9 +56,9 @@ fn a_host_write_of_a_register_slot_lands_on_its_bytes() {
     assert_eq!(UnitCircuit::read(&circuit, "inv.nq"), [0], "the unit's definition reads the written slot");
     assert_eq!(UnitCircuit::read(&circuit, "u.registers"), [1, 0], "only the slot's byte moved");
     // a write scheduled inside a transient lands at its time
-    let mut solver = circuit.transient(TransientAnalysisOptions::new(2.0e-6, 1.0e-7), AnalysisContext::default()).expect("tran");
-    solver.schedule_write(1.0e-6, "ff.q", ParamValue::Bool(false));
-    solver.solve().expect("solve");
+    let writes = vec![(1.0e-6, ScheduledRun::write("ff.q", ParamValue::Bool(false)))];
+    let (result, circuit) = ScheduledRun::run(circuit, TransientAnalysisOptions::new(2.0e-6, 1.0e-7), writes);
+    result.expect("solve");
     assert_eq!((UnitCircuit::read(&circuit, "ff.q"), UnitCircuit::read(&circuit, "inv.nq")), (vec![0], vec![1]));
 }
 
@@ -72,8 +73,8 @@ fn a_host_write_of_a_derived_slot_is_refused_as_before() {
     assert!(text.contains("run the design unfused") && text.contains("RequestOptions::fusion"), "the refusal names the way out: {text}");
     circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("op");
     assert_eq!(UnitCircuit::read(&circuit, "inv.nq"), [1], "the refused write changed nothing");
-    let mut solver = circuit.transient(TransientAnalysisOptions::new(2.0e-6, 1.0e-7), AnalysisContext::default()).expect("tran");
-    solver.schedule_write(1.0e-6, "inv.nq", ParamValue::Bool(false));
-    let failed = solver.solve().map(|_| ()).expect_err("the scheduled write is refused");
+    let writes = vec![(1.0e-6, ScheduledRun::write("inv.nq", ParamValue::Bool(false)))];
+    let (result, _) = ScheduledRun::run(circuit, TransientAnalysisOptions::new(2.0e-6, 1.0e-7), writes);
+    let failed = result.map(|_| ()).expect_err("the scheduled write is refused");
     assert!(format!("{failed}").contains("inv.nq"), "{failed}");
 }

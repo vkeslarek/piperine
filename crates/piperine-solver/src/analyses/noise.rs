@@ -1,4 +1,4 @@
-//! Noise (`.noise`) — the noise vocabulary (`Noise`/`NoiseKind`) and options,
+//! Noise (`.noise`) — the noise vocabulary (the sources' contributions) and options,
 //! plus the adjoint-method driver integrating per-source contributions over
 //! the frequency sweep. A device declares each source as a `NOISE` input of its
 //! shape; the assembly reports its columns and PSDs.
@@ -24,42 +24,6 @@ use num_complex::Complex;
 use std::collections::HashMap;
 
 // ── request/state ────────────────────────────────────────────────────────
-
-/// Classification of a device noise source.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum NoiseKind {
-    /// Noise due to thermal fluctuations.
-    Thermal,
-    /// Noise due to discrete charge transport.
-    Shot,
-    /// Flicker noise.
-    Flicker,
-    /// A source without a more specific classification.
-    Other,
-}
-
-/// A noise source between two analog terminals.
-pub struct Noise {
-    /// Terminals across which the source acts.
-    pub terminals: (AnalogReference, AnalogReference),
-    /// Source magnitude.
-    pub value: f64,
-    /// Optional source name for reporting.
-    pub name: Option<String>,
-    /// Classification used in reports.
-    pub kind: NoiseKind,
-}
-
-impl Noise {
-    /// Creates an unnamed source with the given terminals and magnitude.
-    pub fn new(terminals: (AnalogReference, AnalogReference), value: f64) -> Self {
-        Self { terminals, value, name: None, kind: NoiseKind::Other }
-    }
-    /// Assigns a report name and classification to the source.
-    pub fn named(mut self, name: impl Into<String>, kind: NoiseKind) -> Self {
-        self.name = Some(name.into()); self.kind = kind; self
-    }
-}
 
 /// Frequency sweep and output selection for noise analysis.
 #[derive(Clone, Debug)]
@@ -116,29 +80,6 @@ struct OutputFunctional {
     direct: Option<(String, Vec<(usize, Complex<f64>)>)>,
 }
 
-
-#[cfg(test)]
-mod noise_tests {
-    use super::*;
-
-    #[test]
-    fn noise_new_defaults() {
-        let n1 = AnalogReference::ground();
-        let n2 = AnalogReference::ground();
-        let noise = Noise::new((n1.clone(), n2.clone()), 1.0);
-        assert_eq!(noise.name, None);
-        assert_eq!(noise.kind, NoiseKind::Other);
-    }
-
-    #[test]
-    fn noise_named() {
-        let n1 = AnalogReference::ground();
-        let n2 = AnalogReference::ground();
-        let noise = Noise::new((n1.clone(), n2.clone()), 1.0).named("rn", NoiseKind::Thermal);
-        assert_eq!(noise.name, Some("rn".to_string()));
-        assert_eq!(noise.kind, NoiseKind::Thermal);
-    }
-}
 
 // ── driver ───────────────────────────────────────────────────────────────
 
@@ -259,7 +200,7 @@ impl<'a> NoiseSolver<'a> {
         let frequencies = if self.small_signal.is_finished() { Vec::new() } else { self.options.sweep_options.generate_frequencies() };
         let referred = self.options.input_source_name.is_some();
         let mut out_noise_sq = Vec::with_capacity(frequencies.len());
-        let mut psd_map: HashMap<(String, String), (NoiseKind, Vec<f64>)> = HashMap::new();
+        let mut psd_map: HashMap<(String, String), Vec<f64>> = HashMap::new();
         // |H_in|² at each frequency, with an input: the power gain from it to the output.
         let mut input_gain_squared = Vec::with_capacity(frequencies.len());
 
@@ -272,17 +213,17 @@ impl<'a> NoiseSolver<'a> {
             // Output density `Σ |H·b|²·PSD` over the assembly's noise columns.
             let mut step_density = 0.0;
             let columns = self.device_columns(f, &adjoint_sol, &functional)?;
-            for (element, source, kind, val) in columns {
+            for (element, source, val) in columns {
                 step_density += val;
-                Self::record(&mut psd_map, (element, source), kind, val, i, frequencies.len());
+                Self::record(&mut psd_map, (element, source), val, i, frequencies.len());
             }
             out_noise_sq.push(step_density);
             if referred {
                 input_gain_squared.push(self.input_gain_squared(f, &adjoint_sol)?);
             }
-            for (_, entry) in psd_map.iter_mut() {
-                if entry.1.len() == i {
-                    entry.1.push(0.0);
+            for series in psd_map.values_mut() {
+                if series.len() == i {
+                    series.push(0.0);
                 }
             }
         }
@@ -307,12 +248,12 @@ impl<'a> NoiseSolver<'a> {
     /// output and, with an input (`input_gain_squared` not empty), of the input-referred noise.
     fn contributions(
         frequencies: &[f64],
-        psd_map: HashMap<(String, String), (NoiseKind, Vec<f64>)>,
+        psd_map: HashMap<(String, String), Vec<f64>>,
         input_gain_squared: &[f64],
     ) -> (Vec<crate::circuit::result::NoiseContribution>, f64, f64) {
         let mut contributions = Vec::new();
         let (mut output_power, mut input_power) = (0.0, 0.0);
-        for ((element, source), (kind, psd)) in psd_map {
+        for ((element, source), psd) in psd_map {
             output_power += Integrator::power_law(frequencies, &psd);
             if !input_gain_squared.is_empty() {
                 let referred: Vec<f64> = psd.iter().zip(input_gain_squared).map(|(n, gain)| n / gain).collect();
@@ -328,7 +269,6 @@ impl<'a> NoiseSolver<'a> {
             contributions.push(crate::circuit::result::NoiseContribution {
                 element,
                 source,
-                kind,
                 integrated_squared: integrated_sq,
                 psd,
             });
@@ -340,25 +280,24 @@ impl<'a> NoiseSolver<'a> {
     /// key at one frequency (two inputs sharing a name) sums into that value, so a series holds
     /// one value per frequency and stays aligned with the sweep (design D7, H2).
     fn record(
-        psd_map: &mut HashMap<(String, String), (NoiseKind, Vec<f64>)>,
+        psd_map: &mut HashMap<(String, String), Vec<f64>>,
         key: (String, String),
-        kind: NoiseKind,
         val: f64,
         i: usize,
         count: usize,
     ) {
-        let entry = psd_map.entry(key).or_insert_with(|| (kind, Vec::with_capacity(count)));
-        while entry.1.len() < i {
-            entry.1.push(0.0);
+        let series = psd_map.entry(key).or_insert_with(|| Vec::with_capacity(count));
+        while series.len() < i {
+            series.push(0.0);
         }
-        match entry.1.get_mut(i) {
+        match series.get_mut(i) {
             Some(already) => *already += val,
-            None => entry.1.push(val),
+            None => series.push(val),
         }
     }
 
     /// The noise columns of a circuit of devices at `f_hz`, each with its
-    /// contribution `|T|²·PSD` to the output: `(instance, input, kind, value)`, where the
+    /// contribution `|T|²·PSD` to the output: `(instance, input, value)`, where the
     /// transfer is `T = h − z·b` for the adjoint solution `z` and the injection `b` of the
     /// column (a noise injection enters the system as `A·x = −b·n`, design D10), and `h` is the
     /// output's direct coefficient on that input (nonzero only for a term output).
@@ -367,7 +306,7 @@ impl<'a> NoiseSolver<'a> {
         f_hz: f64,
         adjoint: &Array1<Complex<f64>>,
         functional: &OutputFunctional,
-    ) -> crate::circuit::result::Result<Vec<(String, String, NoiseKind, f64)>> {
+    ) -> crate::circuit::result::Result<Vec<(String, String, f64)>> {
         let (op, amb) = self.small_signal.evaluated_at(f_hz);
         let bound = &mut self.circuit.abi;
         let mut out = Vec::new();
@@ -383,13 +322,7 @@ impl<'a> NoiseSolver<'a> {
                 .map_or(Complex::new(0.0, 0.0), |(_, h)| *h);
             let transfer = direct - through_circuit;
             let (element, source) = column.name.rsplit_once('.').unwrap_or(("", column.name.as_str()));
-            let kind = match source {
-                s if s.contains("thermal") => NoiseKind::Thermal,
-                s if s.contains("shot") => NoiseKind::Shot,
-                s if s.contains("flicker") => NoiseKind::Flicker,
-                _ => NoiseKind::Other,
-            };
-            out.push((element.to_string(), source.to_string(), kind, transfer.norm_sqr() * column.psd));
+            out.push((element.to_string(), source.to_string(), transfer.norm_sqr() * column.psd));
         }
         Ok(out)
     }

@@ -909,15 +909,18 @@ impl DigitalPlan {
     /// themselves, P4 and P1, and reads off the function list and the surviving
     /// `LATER` flags.
     pub fn analyze(nets: &[DigitalNetSpec], inputs: &[ShapeInput<'_>], resolution: TickResolution) -> Result<PlanAnalysis, DigitalError> {
+        // bare shapes, which no caller has validated: the handles `bind` takes were at their `create` (ABI §8.2)
+        for input in inputs {
+            Validator::check(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
+        }
         let readings = Self::read_shapes(inputs)?;
         Self::analyze_readings(nets, inputs, &readings, resolution)
     }
 
-    /// Validates every shape and reads it through the view: the reading of each instance, in order.
+    /// Reads every shape, each already validated, through the view: the reading of each instance, in order.
     fn read_shapes(inputs: &[ShapeInput<'_>]) -> Result<Vec<InstanceReading>, DigitalError> {
         let mut readings = Vec::with_capacity(inputs.len());
         for input in inputs {
-            Validator::check(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
             let reading = InstanceReading::of(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
             if !input.pins.has_the_rows_of(&reading.pins) {
                 let rows = |tables: (usize, usize, usize)| format!("{} continuous, {} discrete and {} event", tables.0, tables.1, tables.2);

@@ -6,7 +6,7 @@
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BranchKind, InstancePathComponent, Ir, ValueType};
 use piperine_plan::BodyPlan;
-use piperine_solver::prelude::{GroundName, AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, NodeIdentifier};
+use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, GroundName, NodeIdentifier};
 
 use crate::composite::{ArrayPart, CellShape};
 use crate::failure::Failure;
@@ -289,7 +289,8 @@ impl Probe {
                 }
                 return Ok(Probe::of_net(ir, &ty, net.path().to_string(), Some(leaf)));
             }
-            if ir.is_ground_alias(&path) {
+            // the ground itself, and a node a merge joined to it: the one place a host asks which a name is
+            if GroundName::names(&path) || ir.is_ground_alias(&path) {
                 return Ok(Probe::Node { id: NodeIdentifier::Gnd, minus: None, path });
             }
         }
@@ -340,12 +341,9 @@ impl Probe {
         Err(Probe::missing(ir, top, entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
     }
 
-    /// The path and the node of the side `written` of the difference `entry`: `gnd`, or a node the solver holds an unknown
-    /// for, `E0801` else.
+    /// The path and the node of the side `written` of the difference `entry`: a node, `gnd` among them, that the solver
+    /// holds an unknown for or that is ground, `E0801` else.
     fn side(ir: &Ir, top: &str, entry: &str, written: &str) -> Result<(String, NodeIdentifier), Failure> {
-        if GroundName::names(written) {
-            return Ok((written.to_string(), NodeIdentifier::Gnd));
-        }
         match Probe::resolve(ir, top, written)? {
             Probe::Node { path, id, .. } => Ok((path, id)),
             found if found.is_explicit_node() => Err(Probe::nothing(entry, &format!("the solver holds no unknown for `{written}`, whose value follows from others: it is read against `gnd` alone"))),

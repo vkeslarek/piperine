@@ -99,9 +99,6 @@ impl NoiseProbe {
 
     /// The node `path` names; `entry` is the whole request for the fault.
     fn node_of(ir: &Ir, top: &str, path: &str, entry: &str) -> Result<NodeIdentifier, Failure> {
-        if GroundName::names(path) {
-            return Ok(NodeIdentifier::Gnd);
-        }
         match Probe::resolve(ir, top, path) {
             Ok(Probe::Node { id, .. }) => Ok(id),
             Ok(probe) if probe.is_explicit_node() => Err(NoiseProbe::nothing(entry, &format!("the solver holds no unknown for `{path}`, whose value follows from others: it is measured against `gnd` alone"))),

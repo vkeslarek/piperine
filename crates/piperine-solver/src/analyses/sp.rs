@@ -227,8 +227,7 @@ impl<'a> SpSolver<'a> {
     /// solve that fails is an error naming the frequency, the port and, for a run failure, the unknowns it concerns.
     fn solve_driven(&mut self, driven: usize) -> crate::circuit::result::Result<Array1<Complex<f64>>> {
         self.system.driven = driven;
-        let max_iter = self.system.context.policy.max_iter;
-        self.solver.solve(&mut self.system, max_iter).map_err(|error| AnalogError::Scattering {
+        self.solver.solve_linear(&mut self.system).map_err(|error| AnalogError::Scattering {
             frequency: self.system.frequency,
             port: self.ports[driven].spec.number,
             cause: Box::new(self.system.circuit.name_error(error)),

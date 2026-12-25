@@ -10,7 +10,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::slice::Iter;
 use std::sync::Arc;
-use crate::analyses::noise::NoiseKind;
+use crate::analyses::transient::StepKind;
 
 pub use piperine_analog_solver::error::Result;
 
@@ -99,11 +99,6 @@ impl DcAnalysisResult {
         }
     }
 
-    /// Replace the default (zeroed) stats with populated values.
-    pub fn set_stats(&mut self, stats: SolverStats) {
-        self.stats = stats;
-    }
-
     /// This point as the one a reaction's `finish` ended the analysis at, when `finished`.
     pub(crate) fn ended_by_finish(mut self, finished: bool) -> Self {
         self.finished = finished;
@@ -162,11 +157,6 @@ impl TransientAnalysisResult {
             stats: SolverStats::default(),
             statistics: StepStatistics::default(),
         }
-    }
-
-    /// Replace the default (zeroed) stats with populated values.
-    pub fn set_stats(&mut self, stats: SolverStats) {
-        self.stats = stats;
     }
 
     /// How the protocol's accepted steps ended: landings by cause, crossings, `max_step`, caps,
@@ -239,11 +229,6 @@ impl TransientAnalysisResult {
 pub struct TransientStep {
     time: f64,
     values: HashMap<Arc<AnalogVariable>, f64>,
-    /// Opt-in per-step device runtime banks (state, vars), keyed by device
-    /// label. Recorded only when the run enables
-    /// `TransientAnalysisOptions::record_device_state`; lets a host recompute
-    /// a stateful device's branch current at this step (`Trace.i`).
-    device_state: HashMap<String, (Vec<f64>, Vec<f64>)>,
     /// Opt-in: what each operating-point variable gave at this step, by instance path and name
     /// (`TransientAnalysisOptions::record_operating_point_variables`).
     operating_point_variables: HashMap<(String, String), VariableValue>,
@@ -360,7 +345,7 @@ pub(crate) struct ReentryState {
 /// The analog side's resume state: what a run re-entered at a captured step needs, besides the
 /// solution, to take every later step the continuous run took. The Newton history the
 /// predictor reads, the step size the controller proposed, the previous accepted step, the size of
-/// the last accepted step, whether the last step was accepted, whether a restart is pending (the
+/// the last accepted step, whether the last step was accepted, what the next step reads (the
 /// step after a discontinuity is first order and tested by the jump estimate), whether the last step read a jump, and the controller's memory.
 #[derive(Debug, Clone)]
 pub(crate) struct AnalogResume {
@@ -369,9 +354,9 @@ pub(crate) struct AnalogResume {
     prev_time_step: f64,
     last_time_step: f64,
     last_step_accepted: bool,
-    restart_pending: bool,
+    next_step: StepKind,
     last_read_jump: bool,
-    stepper: piperine_analog_solver::convergence::StepperMemory,
+    stepper: Option<f64>,
 }
 
 impl AnalogResume {
@@ -382,11 +367,11 @@ impl AnalogResume {
         prev_time_step: f64,
         last_time_step: f64,
         last_step_accepted: bool,
-        restart_pending: bool,
+        next_step: StepKind,
         last_read_jump: bool,
-        stepper: piperine_analog_solver::convergence::StepperMemory,
+        stepper: Option<f64>,
     ) -> Self {
-        Self { newton, time_step, prev_time_step, last_time_step, last_step_accepted, restart_pending, last_read_jump, stepper }
+        Self { newton, time_step, prev_time_step, last_time_step, last_step_accepted, next_step, last_read_jump, stepper }
     }
 
     /// The Newton solution history used by the predictor.
@@ -414,9 +399,9 @@ impl AnalogResume {
         self.last_step_accepted
     }
 
-    /// Whether the next step must restart after a discontinuity.
-    pub(crate) fn restart_pending(&self) -> bool {
-        self.restart_pending
+    /// What the next step reads: a jump when it must restart after a discontinuity.
+    pub(crate) fn next_step(&self) -> StepKind {
+        self.next_step
     }
 
     /// Whether the last accepted step read a jump (the step after it is first order).
@@ -424,19 +409,18 @@ impl AnalogResume {
         self.last_read_jump
     }
 
-    /// The step controller's saved memory.
-    pub(crate) fn stepper(&self) -> &piperine_analog_solver::convergence::StepperMemory {
-        &self.stepper
+    /// The step controller's saved memory ([`PiController::memory`](piperine_analog_solver::convergence::PiController::memory)).
+    pub(crate) fn stepper(&self) -> Option<f64> {
+        self.stepper
     }
 }
 
 impl TransientStep {
-    /// Records analog values at a time without digital or device state.
+    /// Records analog values at a time, without the discrete nets.
     pub fn new(time: f64, values: HashMap<Arc<AnalogVariable>, f64>) -> Self {
         Self {
             time,
             values,
-            device_state: HashMap::new(),
             operating_point_variables: HashMap::new(),
             term_values: HashMap::new(),
             digital: None,
@@ -526,27 +510,6 @@ impl TransientStep {
     /// The flow of a term at this step; `None` when the run did not record it.
     pub fn term_value(&self, term: &FlowTerm) -> Option<f64> {
         self.term_values.get(term).copied()
-    }
-
-    /// Attach the per-step device runtime banks (label → (state, vars)).
-    pub fn with_device_state(mut self, device_state: HashMap<String, (Vec<f64>, Vec<f64>)>) -> Self {
-        self.device_state = device_state;
-        self
-    }
-
-    /// This step's recorded runtime banks (state, vars) for the device
-    /// labelled `label`, or `None` when recording was off (or the device has
-    /// no runtime banks).
-    pub fn device_state(&self, label: &str) -> Option<&(Vec<f64>, Vec<f64>)> {
-        self.device_state.get(label)
-    }
-
-    /// The labels of devices recorded into this step's `device_state`. Used
-    /// by the selective-recording contract: a `ProbeSelection`
-    /// requesting one device yields exactly that device's label here.
-    /// Kept for a host that lists the device state a step holds (`tests/probe_selection.rs`).
-    pub fn device_state_keys(&self) -> impl Iterator<Item = &str> {
-        self.device_state.keys().map(String::as_str)
     }
 
     /// The recorded value of an analog variable, if present.
@@ -680,8 +643,6 @@ pub struct NoiseContribution {
     pub element: String,
     /// Name of the noise source within the device.
     pub source: String,
-    /// Classification of the noise source.
-    pub kind: NoiseKind,
     /// Integrated squared output contribution over the sweep band.
     pub integrated_squared: f64,
     /// Output power spectral density at each swept frequency.

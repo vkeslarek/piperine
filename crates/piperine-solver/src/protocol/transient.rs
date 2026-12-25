@@ -35,7 +35,6 @@ pub(super) mod tangents;
 
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
-use host::Waiter;
 use host_run::RunHost;
 pub use host_run::ProtocolWaits;
 use instant_stage::StepInProgress;
@@ -45,7 +44,7 @@ use retake::JumpRetake;
 use super::cancel::CancelFlags;
 use super::gradient::TangentSolve;
 use super::sides::{
-    EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
+    AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
 };
 use super::statistics::{StepEnd, StepStatistics};
 use super::sink::{SinkDelivery, Sink};
@@ -151,8 +150,6 @@ pub struct Protocol<'s, D: DigitalSide, A: AnalogSide> {
     pub(super) started: bool,
     /// The continuous values reactions read, at the last accepted solution.
     pub(super) samples: Vec<f64>,
-    /// Host waiters by event net (ABI Annex D).
-    pub(super) waiters: Vec<(EventNetId, Waiter)>,
     /// The host's observer of accepted steps.
     pub(super) observer: Option<Box<dyn StepObserver + 's>>,
     /// The host's flag that ends a transient after an accepted step.
@@ -742,11 +739,19 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     }
 
     /// §15 S2 and S3: the settle commits the instant held reach the analog side now, so the solve
-    /// that arrives at the next time point reads them; the integrator restarts from them, and that
-    /// arriving step reads a jump (`settle_delivered`).
+    /// that arrives at the next time point reads them and lands on it (`settle_delivered`). That step
+    /// reads a jump and the integrator restarts from them, unless they continue the motion of the time
+    /// points before and the instant changed nothing else `analog` reads.
     pub(super) fn deliver_settle_boundary(&mut self, unknowns: bool, outcome: &InstantOutcome) -> Result<()> {
         if unknowns && !outcome.settle_boundary.is_empty() {
-            self.deliver(&outcome.settle_boundary, Restart::Integrator)?;
+            let restart = if !outcome.boundary.is_empty() {
+                Restart::Integrator
+            } else if outcome.settle_jumps() {
+                Restart::IntegratorSettled
+            } else {
+                Restart::None
+            };
+            self.deliver(&outcome.settle_boundary, restart)?;
             self.settle_delivered = true;
         }
         Ok(())

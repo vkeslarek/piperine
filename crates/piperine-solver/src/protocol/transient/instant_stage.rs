@@ -246,7 +246,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// delivered with the restart it starts from, and the settle commits follow.
     fn deliver_outcome(&mut self, outcome: &InstantOutcome, unknowns: bool) -> Result<()> {
         if unknowns {
-            self.jump.delivered(&outcome.boundary, &outcome.settle_boundary);
+            self.jump.delivered(outcome);
         }
         if unknowns && !outcome.boundary.is_empty() {
             let restart = if outcome.host_param_write { Restart::IntegratorSmall } else { Restart::Integrator };

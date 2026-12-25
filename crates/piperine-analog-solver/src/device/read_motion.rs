@@ -20,8 +20,8 @@ use crate::error::{AnalogError, SolverDomain};
 use super::assembly::{AssemblyReads, InstanceState};
 use super::cell::RealCell;
 use super::convolution::{KernelRead, KernelValue};
-use super::plan::{AmbientRead, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole};
-use super::tangent::{LeafTangent, SensitivityEngine};
+use super::plan::{AmbientRead, DeviceInstancePlan, DevicePlanSource, FnPlan};
+use super::tangent::LeafTangent;
 
 use sides::SideCalls;
 
@@ -127,7 +127,6 @@ impl KernelRead for MovedKernel<'_, '_> {
         }
         let mut difference = ReadDifference { moving, input, middle, moved: HashMap::new() };
         let moved = self.instance.slope(plan, &mut difference, (self.place.1, 0))?;
-        self.instance.note_difference(plan, moved);
         Ok(KernelValue { value, moved })
     }
 
@@ -197,15 +196,13 @@ pub(super) struct InstanceMotion<'a> {
     outputs: Vec<Option<f64>>,
     /// Each function asked for so far.
     functions: Vec<Option<FunctionMotion>>,
-    /// Whether a difference of a function gave part of what was asked, and whether one of a kernel did.
-    differenced: (bool, bool),
 }
 
 impl<'a> InstanceMotion<'a> {
     /// `instance` along `motion`, its limits followed in the order they are written in.
     pub(super) fn new(instance: &'a DeviceInstancePlan, state: &'a InstanceState, reads: AssemblyReads<'a>, motion: ReadMotion<'a>) -> Result<Self, AnalogError> {
         let functions = vec![None; instance.functions.len()];
-        let mut moved = InstanceMotion { instance, state, reads, motion, limits: vec![0.0; instance.limits.len()], outputs: vec![None; instance.terms.len()], functions, differenced: (false, false) };
+        let mut moved = InstanceMotion { instance, state, reads, motion, limits: vec![0.0; instance.limits.len()], outputs: vec![None; instance.terms.len()], functions };
         for &function in &instance.limit_order {
             for (position, limit) in instance.limits.iter().enumerate().filter(|(_, limit)| limit.is_written_by(function)) {
                 match limit.proposed {
@@ -229,9 +226,7 @@ impl<'a> InstanceMotion<'a> {
         let open = self.undeclared(plan, &motion, write, declared);
         let mut derivative = declared.map_or(0.0, |declared| declared.sum);
         if !open.is_empty() {
-            let difference = self.difference(plan, &mut motion, open, (write, byte))?;
-            self.note_difference(plan, difference);
-            derivative += difference;
+            derivative += self.difference(plan, &mut motion, open, (write, byte))?;
         }
         self.functions[function] = Some(motion);
         if derivative.is_finite() { Ok(derivative) } else { Err(self.refusal(plan, &format!("has a derivative that is not finite: {derivative}"))) }
@@ -245,26 +240,6 @@ impl<'a> InstanceMotion<'a> {
     /// The kernel that write `place.1` of function `place.0` gives, as a convolution reads it along the motion.
     pub(super) fn kernel(&mut self, place: (usize, usize)) -> MovedKernel<'_, 'a> {
         MovedKernel { instance: self, place }
-    }
-
-    /// The engine that gave what was asked so far.
-    pub(super) fn engine(&self) -> SensitivityEngine {
-        match self.differenced {
-            (true, _) => SensitivityEngine::StampPerturbation,
-            (false, true) => SensitivityEngine::SteadyGainDifference,
-            (false, false) => SensitivityEngine::Analytic,
-        }
-    }
-
-    /// Notes which kind of function a difference that moved something was of.
-    fn note_difference(&mut self, plan: &FnPlan, difference: f64) {
-        if difference != 0.0 {
-            if plan.kernel == KernelRole::None {
-                self.differenced.0 = true;
-            } else {
-                self.differenced.1 = true;
-            }
-        }
     }
 
     /// Function `function` along the motion: the reals it reads that move and what its declared partials make of them.

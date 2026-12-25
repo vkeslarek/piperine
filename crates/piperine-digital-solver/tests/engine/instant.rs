@@ -806,17 +806,16 @@ fn a_pulse_split_by_a_host_suspension_is_still_passing() {
     // high it passed through, and the settle phase is left to the owner
     let mut d = SuspendedPulse::engine("go2");
     let (go, go2, seat) = (EngineBinding::net(&d, "go"), EngineBinding::net(&d, "go2"), EngineBinding::net(&d, "seat"));
-    d.wait(go);
-    d.wait(go2);
+    EngineBinding::watch(&mut d, &[go, go2]);
     d.fire(go, DigitalTick(7)).unwrap();
     let first = SuspendedPulse::part(&mut d);
-    assert_eq!((first.host_events.clone(), first.passing.clone()), (vec![go], vec![]), "suspended after go");
+    assert_eq!((EngineBinding::suspended(&first), first.passing.clone()), (vec![0], vec![]), "suspended after go");
     d.fire(go2, DigitalTick(7)).unwrap();
     let second = SuspendedPulse::part(&mut d);
-    assert_eq!(second.host_events, [go2], "suspended after go2");
+    assert_eq!(EngineBinding::suspended(&second), [1], "suspended after go2");
     assert_eq!(second.boundary, [(seat, HIGH.to_vec())], "seat is high at the end of microstep 1");
     let third = SuspendedPulse::part(&mut d);
-    assert!(third.host_events.is_empty());
+    assert!(third.host_stop.is_none());
     assert_eq!(third.boundary, [(seat, LOW.to_vec())], "seat falls in the last part");
     assert_eq!(third.passing, [(seat, HIGH.to_vec())], "the high it passed through, across the suspension");
     assert!(!d.holds_settle_commits(), "the settle phase has not run in any part");
@@ -830,13 +829,14 @@ fn a_part_after_the_pulse_leaves_the_settle_phase_to_the_owner() {
     // phase, which the owner runs once after reading it
     let mut d = SuspendedPulse::engine("p.rise");
     let (go, seat) = (EngineBinding::net(&d, "go"), EngineBinding::net(&d, "seat"));
-    d.wait(EngineBinding::net(&d, "q.rise"));
+    let q_rise = EngineBinding::net(&d, "q.rise");
+    EngineBinding::watch(&mut d, &[q_rise]);
     d.fire(go, DigitalTick(7)).unwrap();
     let first = SuspendedPulse::part(&mut d);
-    assert_eq!(first.host_events, [EngineBinding::net(&d, "q.rise")], "suspended after microstep 2");
+    assert_eq!(EngineBinding::suspended(&first), [0], "suspended after microstep 2");
     assert_eq!(first.passing, [(seat, HIGH.to_vec())], "seat rose and fell in the first part");
     let second = SuspendedPulse::part(&mut d);
-    assert!(second.host_events.is_empty());
+    assert!(second.host_stop.is_none());
     assert_eq!(second.passing, [(seat, HIGH.to_vec())], "the instant's pulse, reported by its last part");
     assert!(!d.holds_settle_commits(), "the settle phase did not run in the instant");
 }
@@ -899,7 +899,7 @@ impl WaitedRecorder {
         d.drain_observations();
         if waited {
             let go = EngineBinding::net(&d, "go");
-            d.wait(go);
+            EngineBinding::watch(&mut d, &[go]);
         }
         d.fire(EngineBinding::net(&d, "go"), DigitalTick(7)).unwrap();
         d
@@ -921,9 +921,9 @@ fn a_host_that_answers_with_nothing_leaves_the_microsteps_as_they_were() {
     assert_eq!(WaitedRecorder::places(&unwatched, "sr.log"), [(DigitalTick(7), 0)], "{unwatched:?}");
 
     let mut d = WaitedRecorder::engine(true);
-    assert_eq!(SuspendedPulse::part(&mut d).host_events, [EngineBinding::net(&d, "go")], "suspended after microstep 0");
+    assert_eq!(EngineBinding::suspended(&SuspendedPulse::part(&mut d)), [0], "suspended after microstep 0");
     let rest = SuspendedPulse::part(&mut d);
-    assert_eq!((rest.microsteps, rest.host_events.len()), (1, 0), "no microstep 1");
+    assert_eq!((rest.microsteps, rest.host_stop.is_some()), (1, false), "no microstep 1");
     assert_eq!(d.last_microstep(), 0);
     assert_eq!(d.drain_observations(), unwatched, "the records and their places are those of the run no host waits in");
     assert_eq!(d.next_due(), None, "what the recorder committed applied as the instant exited");

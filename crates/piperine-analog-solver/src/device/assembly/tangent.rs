@@ -54,23 +54,21 @@ impl Assembly {
     /// against the discrete values and the time, and the companion of each charge in its history and in its coefficients.
     /// Called before [`Assembly::push_stage`] of that stage, with the history tangents of the same moment. The time
     /// direction is the same call with a still history, no discrete motion and an end that moves by 1.
-    pub fn stage_tangent(&mut self, at: &StageTangent<'_>, history: &HistoryTangents, right_side: &mut [f64]) -> Result<SensitivityEngine, AnalogError> {
+    pub fn stage_tangent(&mut self, at: &StageTangent<'_>, history: &HistoryTangents, right_side: &mut [f64]) -> Result<(), AnalogError> {
         self.check_direction(at.solution, &at.reads, &[&*right_side])?;
         history.check_moment(self)?;
         self.evaluate_at_solution(at.solution, at.ambient, false)?;
         let time = at.stage.time_motion(at.motion);
         let motion = StageMotion { stage: at.stage, now: at.ambient.time, time, length: at.motion.end - at.motion.start, history };
         let mut side = TangentRightSide { rows: right_side };
-        let mut engine = SensitivityEngine::Analytic;
         for (index, instance) in self.plan.instances.iter().enumerate() {
             let mut moved = self.instance_motion(index, (at.solution, at.ambient), at.reads.along(&[], time))?;
             for (position, term) in Self::solved_terms(instance) {
                 side.take(term, self.stage_flow((index, position), &mut moved, &motion)?);
             }
-            engine = engine.with(moved.engine());
         }
         self.take_forces(&at.reads, at.ambient, &mut side);
-        Ok(engine)
+        Ok(())
     }
 
     /// Records in `history` the tangents of the charges and of their currents at the stage `at`, whose unknowns move by
@@ -175,7 +173,8 @@ impl Assembly {
                     TermOperator::Convolution => {
                         let value = convolved.next().ok_or_else(|| self.refusal(instance, term, "has no accepted value to record the tangent of"))?;
                         let tolerances = slots.compaction_of(term, self.compaction);
-                        let admission = state.convolution[position].admission(at.ambient.time, value, at.ambient.equilibrium, self.jump_read, tolerances);
+                        let history = &state.convolution[position];
+                        let admission = history.admission(at.ambient.time, value, at.ambient.equilibrium, history.jumps_at(at.ambient.time, self.jump_read), tolerances);
                         kept.admit_convolved(admission, sample);
                     }
                     _ => kept.last_accepted = sample.value,
@@ -215,20 +214,18 @@ impl Assembly {
 
     /// Adds to `right_side`, by equation, what moves in the equilibrium `at` with its unknowns held: the value of a `FLOW` and of a
     /// `DELAY` term, that of a `CONVOLUTION` term times its steady gain, and nothing of the others.
-    pub fn equilibrium_tangent(&mut self, at: &PointTangent<'_>, right_side: &mut [f64]) -> Result<SensitivityEngine, AnalogError> {
+    pub fn equilibrium_tangent(&mut self, at: &PointTangent<'_>, right_side: &mut [f64]) -> Result<(), AnalogError> {
         self.check_direction(at.solution, &at.reads, &[&*right_side])?;
         self.evaluate_at_solution(at.solution, at.ambient, false)?;
         let mut side = TangentRightSide { rows: right_side };
-        let mut engine = SensitivityEngine::Analytic;
         for (index, instance) in self.plan.instances.iter().enumerate() {
             let mut moved = self.instance_motion(index, (at.solution, at.ambient), at.reads.along(&[], at.time))?;
             for (position, _) in Self::terms_of(instance, &[TermOperator::Direct, TermOperator::Delay, TermOperator::Convolution]) {
                 side.take(&instance.terms[position], self.equilibrium_flow((index, position), &mut moved)?);
             }
-            engine = engine.with(moved.engine());
         }
         self.take_forces(&at.reads, at.ambient, &mut side);
-        Ok(engine)
+        Ok(())
     }
 
     /// The moving derivative of `observed` at the accepted point `at`, whose unknowns move by `unknowns`; `history` is that of the
@@ -401,7 +398,8 @@ impl Assembly {
         let samples = &motion.history.term(index, position).samples;
         let moves = ConvolutionMotion { now: SampleTangent { time: motion.time, value: flow }, gain: gain_moves, samples };
         let jump = motion.stage.jump == JumpPosition::Reads;
-        self.state[index].convolution[position].motion(motion.now, (gain, value), jump, &moves, moved.kernel(kernel))
+        let history = &self.state[index].convolution[position];
+        history.motion(motion.now, (gain, value), history.jumps_at(motion.now, jump), &moves, moved.kernel(kernel))
     }
 
     /// The steady gain of the `CONVOLUTION` term at `place`, and how it moves.

@@ -134,7 +134,7 @@ fn reshape_on_the_shadow_names_the_instance_and_changes_nothing() {
 
 #[test]
 fn a_waited_event_suspends_its_instant_until_the_host_answers() {
-    // ABI Annex D: a host waiter is an IRREVERSIBLE reaction on its event net.
+    // ABI Annex D: a host watch on an event suspends the instant that fires it.
     let mut d = EngineBinding::started(HostEngine::engine_with(
         vec![
             ("set", Setter::handle(), vec![("up", "up"), ("out", "out")]),
@@ -143,7 +143,7 @@ fn a_waited_event_suspends_its_instant_until_the_host_answers() {
         |_| {},
     ));
     let up = EngineBinding::net(&d, "up");
-    d.wait(up);
+    EngineBinding::watch(&mut d, &[up]);
     d.fire(up, DigitalTick(5)).unwrap();
     // The look-ahead stops before the instant, untouched: a landing that is not a time point.
     assert_eq!(d.advance(DigitalTick(10)).unwrap(), DigitalAdvance::Landing { tick: DigitalTick(5), cause: DigitalLandingCause::HostWaiter });
@@ -151,12 +151,12 @@ fn a_waited_event_suspends_its_instant_until_the_host_answers() {
 
     let limit = EngineHorizon::uniform(DigitalTick(10));
     let first = d.run_instant(DigitalTick(5), &[], limit, EngineMode::default()).unwrap();
-    assert_eq!(first.host_events, vec![up], "suspended after the microstep `up` fired in");
+    assert_eq!(EngineBinding::suspended(&first), [0], "suspended after the microstep `up` fired in");
     assert_eq!(d.read(EngineBinding::net(&d, "out")), [0], "the setter's commit waits for the next microstep");
     // The host answers: its write is due at the microstep the instant continues at.
     d.host_commit(EngineBinding::net(&d, "a"), 0, &HIGH, DigitalTick(5)).unwrap();
     let rest = d.run_instant(DigitalTick(5), &[], limit, EngineMode::default()).unwrap();
-    assert!(rest.host_events.is_empty());
+    assert!(rest.host_stop.is_none());
     assert_eq!(d.read(EngineBinding::net(&d, "out")), HIGH);
     assert_eq!(d.read(EngineBinding::net(&d, "a")), HIGH);
     assert_eq!(d.read(EngineBinding::net(&d, "y")), LOW, "the host's write ran its readers");

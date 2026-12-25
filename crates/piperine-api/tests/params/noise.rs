@@ -227,7 +227,7 @@ mod report {
     //! `NoiseReport::of` on a result built by hand, so every density is nonzero and the grouping,
     //! the roots and the totals can each be wrong.
     use piperine_api::noise::NoiseReport;
-    use piperine_solver::prelude::{NoiseAnalysisResult, NoiseContribution, NoiseKind};
+    use piperine_solver::prelude::{NoiseAnalysisResult, NoiseContribution};
 
     /// The contributions of a hand-built noise result.
     struct Contributions;
@@ -235,7 +235,7 @@ mod report {
     impl Contributions {
         /// One contribution of `element`, named `source` (empty: unnamed), with the power density `psd`.
         fn contribution(element: &str, source: &str, psd: &[f64]) -> NoiseContribution {
-            NoiseContribution { element: element.into(), source: source.into(), kind: NoiseKind::Thermal, integrated_squared: 0.0, psd: psd.to_vec() }
+            NoiseContribution { element: element.into(), source: source.into(), integrated_squared: 0.0, psd: psd.to_vec() }
         }
     }
 

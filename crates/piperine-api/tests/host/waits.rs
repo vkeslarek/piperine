@@ -333,7 +333,7 @@ fn a_print_reads_a_potential_and_a_difference_of_two_in_every_analysis() {
     let file = directory.path().join("divider.msl");
     std::fs::write(&file, DIVIDER).expect("write");
     let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let print = vec!["v(high)".to_string(), "low".into(), "v(high, low)".into(), "v(gnd, low)".into()];
+    let print = ["v(high)", "low", "v(high, low)", "v(gnd, low)", "gnd", "v(gnd)", "v(gnd, gnd)"].map(str::to_string).to_vec();
     let run = |overrides: RequestOverrides| {
         let overrides = RequestOverrides { top: Some("Top".into()), print: print.clone(), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -346,7 +346,7 @@ fn a_print_reads_a_potential_and_a_difference_of_two_in_every_analysis() {
         other => panic!("a real, found {other:?}"),
     };
     // a column of `v(<node>)` is the node's path, a difference the potential written with both
-    let labels = ["Top.high", "Top.low", "v(Top.high,Top.low)", "v(gnd,Top.low)"].map(str::to_string);
+    let labels = ["Top.high", "Top.low", "v(Top.high,Top.low)", "v(gnd,Top.low)", "gnd", "gnd", "v(gnd,gnd)"].map(str::to_string);
     let analyses = [
         RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() },
         RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), max_step: Some(1e-7), ..RequestOverrides::default() },
@@ -359,12 +359,14 @@ fn a_print_reads_a_potential_and_a_difference_of_two_in_every_analysis() {
             let value: Vec<f64> = rows.iter().map(|row| real(&row[1])).collect();
             assert_eq!((value[2], value[3]), (value[0] - value[1], 0.0 - value[1]), "{table:?}");
             assert!(value[2] > 0.0, "{table:?}");
+            assert_eq!(value[4..], [0.0; 3], "{table:?}");
         } else {
             assert_eq!(table.columns[1..], labels, "{table:?}");
             for row in table.rows.iter() {
                 let [high, low, between, against] = [1, 2, 3, 4].map(|at| real(&row[at]));
                 assert_eq!((between, against), (high - low, 0.0 - low), "{table:?}");
                 assert!(between > 0.0, "{table:?}");
+                assert_eq!([5, 6, 7].map(|at| real(&row[at])), [0.0; 3], "{table:?}");
             }
         }
     }
@@ -373,10 +375,12 @@ fn a_print_reads_a_potential_and_a_difference_of_two_in_every_analysis() {
     for row in ac.rows.iter() {
         ToleranceContract::AC_MAGNITUDE.assert(&Point::new("divider", "v(high,low)", Coordinate::Frequency(real(&row[0]))), 0.25, real(&row[5]));
         ToleranceContract::AC_MAGNITUDE.assert(&Point::new("divider", "v(gnd,low)", Coordinate::Frequency(real(&row[0]))), 0.75, real(&row[7]));
+        assert_eq!([9, 11, 13].map(|at| real(&row[at])), [0.0; 3], "{ac:?}");
     }
     // d v(high,low) / d r2 = d v(high) - d v(low): the source holds `high`
     let sens = run(RequestOverrides { analysis: Some("sens".into()), with_respect_to: vec!["r2.r".into()], ..RequestOverrides::default() });
     let [high, low, between, against] = [1, 2, 3, 4].map(|at| real(&sens.rows.iter().next().expect("a row")[at]));
     assert_eq!((between, against), (high - low, 0.0 - low), "{sens:?}");
     assert!(low > 0.0, "{sens:?}");
+    assert_eq!([5, 6, 7].map(|at| real(&sens.rows.iter().next().expect("a row")[at])), [0.0; 3], "{sens:?}");
 }

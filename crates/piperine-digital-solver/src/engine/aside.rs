@@ -45,8 +45,6 @@ pub struct EngineAside {
     call: u32,
     /// Whether an analysis started the engine.
     running: bool,
-    /// The event nets of the host's waiters.
-    waited: Vec<DigitalNetId>,
     /// The instant suspended, if one is.
     suspended: Option<(DigitalTick, u32)>,
     /// What the host that pauses the run waits for: its watches and the time.
@@ -81,7 +79,7 @@ impl EngineAside {
 
 impl EngineDigital {
     /// Sets the state aside and leaves the engine at the same instant for an analysis there: the same nets, the same
-    /// queue and the same clock, with nothing suspended, no waiter, watch or stop of the host's, nothing observed yet, and no settle
+    /// queue and the same clock, with nothing suspended, no watch or stop of the host's, nothing observed yet, and no settle
     /// commit held (one the last instant made is due at the next time point, which the analysis is not). Until
     /// `put_back`, reactions and functions read `STATIC` as false whatever the mode of the instant (§16.4).
     pub fn set_aside(&mut self) -> EngineAside {
@@ -96,9 +94,9 @@ impl EngineDigital {
             now,
             opened_by_settle,
             settle_commits,
+            change_measures: _,
             call,
             running,
-            waited,
             suspended,
             host_waits,
             cancel,
@@ -128,7 +126,6 @@ impl EngineDigital {
             observed: EngineAside::exchange(observed),
             call: *call,
             running: *running,
-            waited: std::mem::take(waited),
             suspended: suspended.take(),
             host_waits: std::mem::take(host_waits),
             cancel: cancel.take(),
@@ -155,7 +152,6 @@ impl EngineDigital {
             observed,
             call,
             running,
-            waited,
             suspended,
             host_waits,
             cancel,
@@ -177,7 +173,6 @@ impl EngineDigital {
         self.observed = observed;
         self.call = call;
         self.running = running;
-        self.waited = waited;
         self.suspended = suspended;
         self.host_waits = host_waits;
         self.cancel = cancel;

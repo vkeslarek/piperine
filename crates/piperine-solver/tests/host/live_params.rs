@@ -4,10 +4,11 @@
 //! is a host commit through the parameter cone; the observable effect is the
 //! operating point or the waveform, and a param's value reads from its net.
 
+use piperine_device_fixtures::scheduled::ScheduledRun;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::live_params::{Mute};
 
-use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort, IntrospectValue};
+use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort};
 use piperine_solver::prelude::{
     CircuitBuilder, CircuitInstance, AnalysisContext, DcAnalysisResult, TransientAnalysisOptions,
 };
@@ -73,15 +74,14 @@ fn idle_set_applies_to_the_next_analysis_run() {
 
 #[test]
 fn scheduled_op_strength_set_resolves_consistently_at_the_breakpoint() {
-    let (mut circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
+    let (circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
     let opts = TransientAnalysisOptions::new(10e-6, 0.5e-6);
-    let mut tran = circuit.transient(opts, AnalysisContext::default()).unwrap();
 
     // Source value 10 → 20 V at t = 5 µs. The landing is solved on the left
     // value (the user's order for a boundary change), then the write is
     // delivered: every point after it reflects the new source.
-    tran.schedule_set(5e-6, "v1", "dc", IntrospectValue::Real(20.0));
-    let result = tran.solve().unwrap();
+    let writes = vec![(5e-6, ScheduledRun::set("v1", "dc", ParamValue::Real(20.0)))];
+    let result = ScheduledRun::run(circuit, opts, writes).0.unwrap();
 
     let landing = result
         .iter()
@@ -105,15 +105,14 @@ fn scheduled_op_strength_set_resolves_consistently_at_the_breakpoint() {
 
 #[test]
 fn same_param_sets_at_one_time_apply_last_write_wins_with_one_breakpoint() {
-    let (mut circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
+    let (circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
     let opts = TransientAnalysisOptions::new(10e-6, 0.5e-6);
-    let mut tran = circuit.transient(opts, AnalysisContext::default()).unwrap();
 
     // Two writes to the same param at the same time: application order is
     // scheduling order, so the later call wins — one landing at 5 µs.
-    tran.schedule_set(5e-6, "r2", "r", IntrospectValue::Real(9000.0));
-    tran.schedule_set(5e-6, "r2", "r", IntrospectValue::Real(3000.0));
-    let result = tran.solve().unwrap();
+    let writes = [9000.0, 3000.0].map(|r| (5e-6, ScheduledRun::set("r2", "r", ParamValue::Real(r))));
+    let (result, circuit) = ScheduledRun::run(circuit, opts, writes.to_vec());
+    let result = result.unwrap();
 
     let landings: Vec<f64> =
         result.iter().map(|s| s.time()).filter(|t| (t - 5e-6).abs() < 1e-18).collect();
@@ -133,11 +132,10 @@ fn same_param_sets_at_one_time_apply_last_write_wins_with_one_breakpoint() {
 
 #[test]
 fn scheduled_set_at_or_before_zero_applies_to_the_whole_run() {
-    let (mut circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
+    let (circuit, mid) = LiveDivider::divider(1000.0, 1000.0);
     let opts = TransientAnalysisOptions::new(2e-6, 0.5e-6);
-    let mut tran = circuit.transient(opts, AnalysisContext::default()).unwrap();
-    tran.schedule_set(0.0, "r2", "r", IntrospectValue::Real(3000.0));
-    let result = tran.solve().unwrap();
+    let writes = vec![(0.0, ScheduledRun::set("r2", "r", ParamValue::Real(3000.0)))];
+    let result = ScheduledRun::run(circuit, opts, writes).0.unwrap();
     for step in result.iter() {
         let v = step.get_node(&CircuitBuilding::node_id(&mid)).unwrap();
         assert!((v - 7.5).abs() < 1e-9, "t={}: {v}", step.time());
@@ -146,11 +144,10 @@ fn scheduled_set_at_or_before_zero_applies_to_the_whole_run() {
 
 #[test]
 fn scheduled_set_with_bad_addressing_fails_the_run_loud() {
-    let (mut circuit, _) = LiveDivider::divider(1000.0, 1000.0);
+    let (circuit, _) = LiveDivider::divider(1000.0, 1000.0);
     let opts = TransientAnalysisOptions::new(2e-6, 0.5e-6);
-    let mut tran = circuit.transient(opts, AnalysisContext::default()).unwrap();
-    tran.schedule_set(1e-6, "r2", "bogus", IntrospectValue::Real(1.0));
-    let err = tran.solve().expect_err("bad scheduled set must fail the run");
+    let writes = vec![(1e-6, ScheduledRun::set("r2", "bogus", ParamValue::Real(1.0)))];
+    let err = ScheduledRun::run(circuit, opts, writes).0.expect_err("bad scheduled set must fail the run");
     assert!(err.to_string().contains("bogus"), "{err}");
 }
 

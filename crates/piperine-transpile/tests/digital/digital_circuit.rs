@@ -14,6 +14,7 @@ use piperine_ir::{
     UnaryOp, ValueType,
 };
 use piperine_plan::{Modules, PlanNetlist};
+use piperine_solver::prelude::NetKey;
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::{Settings, Transpiler};
 
@@ -192,7 +193,7 @@ impl CircuitRun {
         let net = *bound
             .names
             .nets
-            .get("net:Top.q")
+            .get(&NetKey::Wire("Top.q".into()))
             .unwrap_or_else(|| panic!("no net `Top.q`: {:?}", bound.names.nets.keys().collect::<Vec<_>>()));
         bound.digital.read(net).to_vec()
     }
@@ -260,7 +261,7 @@ fn a_net_starts_at_its_own_initial_value() {
         assert_eq!(compiled.report().warnings, "");
         let mut circuit = PlanNetlist::new(&ir).circuit(&compiled).unwrap_or_else(|e| panic!("{e}"));
         let bound = circuit.bound_mut();
-        let net = *bound.names.nets.get("net:Top.clk").unwrap_or_else(|| panic!("no net `Top.clk`"));
+        let net = *bound.names.nets.get(&NetKey::Wire("Top.clk".into())).unwrap_or_else(|| panic!("no net `Top.clk`"));
         bound.digital.start().unwrap_or_else(|e| panic!("{e:?}"));
         bound.digital.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(0)), EngineMode::default()).unwrap_or_else(|e| panic!("{e:?}"));
         bound.digital.read(net).to_vec()
