@@ -205,8 +205,8 @@ impl TransientSolver<'_> {
     }
 
     /// What operating-point variable `name` of instance `instance` gave at the last accepted solution (ABI §6.5).
-    pub(crate) fn device_variable(&self, instance: &str, name: &str) -> Option<&VariableValue> {
-        self.system.circuit.abi.analog.variable(instance, name)
+    pub(crate) fn device_variable(&self, instance: &str, name: &str) -> Option<Result<&[u8], &str>> {
+        self.system.circuit.abi.analog.variable(instance, name).map(VariableValue::reading)
     }
 
     /// The flow of term `term` of instance `instance` at the last accepted solution; `None` for a term the circuit does

@@ -28,6 +28,7 @@ pub mod protocol_real;
 pub mod protocol_transient;
 pub mod pz_device_fault;
 pub mod sensitivity_fallback;
+pub mod session_values;
 pub mod settled_value;
 pub mod solver_entry;
 pub mod temperature;

@@ -54,6 +54,24 @@ impl VariableValue {
             VariableValue::Panicked(_) => None,
         }
     }
+
+    /// The bytes, or the message of the panic of its function: what the seam of the owner's protocol says of the variable.
+    pub fn reading(&self) -> Result<&[u8], &str> {
+        match self {
+            VariableValue::Bytes(bytes) => Ok(bytes),
+            VariableValue::Panicked(message) => Err(message),
+        }
+    }
+}
+
+impl From<Result<&[u8], &str>> for VariableValue {
+    /// The value `reading` was read from.
+    fn from(reading: Result<&[u8], &str>) -> VariableValue {
+        match reading {
+            Ok(bytes) => VariableValue::Bytes(bytes.to_vec()),
+            Err(message) => VariableValue::Panicked(message.to_string()),
+        }
+    }
 }
 
 /// One `TRACE` record.

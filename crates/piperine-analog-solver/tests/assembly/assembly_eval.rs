@@ -317,11 +317,11 @@ fn reusing_a_function_does_not_change_what_counts_as_converged() {
     // §17.1 rule 5: a Newton solve that reuses the outputs of a function whose reads did not move goes through the iterates of one that calls every
     // function every time, stops at the same one and gives the same bits. The source reads its param alone: the one solve calls it once
     let (net, _) = Circuits::netlist(1, &[]);
-    let (mut reusing, mut calling) = (Reusing::new(&net, true, [301, 302]), Reusing::new(&net, false, [303, 304]));
+    let (mut reusing, mut calling) = (Reusing::new(&net, true, [311, 312]), Reusing::new(&net, false, [313, 314]));
     let (kept, fresh) = (reusing.solve(), calling.solve());
     assert_eq!(kept, fresh);
     assert_eq!(reusing.iterates, calling.iterates);
     assert!(reusing.iterates.len() > 4, "the diode takes several iterations: {}", reusing.iterates.len());
-    assert_eq!(RecordedCall::recorded(301).len(), 1, "the outputs of the source are reused");
-    assert!(RecordedCall::recorded(303).len() >= calling.iterates.len(), "and called at every iterate by the other");
+    assert_eq!(RecordedCall::recorded(311).len(), 1, "the outputs of the source are reused");
+    assert!(RecordedCall::recorded(313).len() >= calling.iterates.len(), "and called at every iterate by the other");
 }

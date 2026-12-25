@@ -7,7 +7,6 @@
 //! view is by reference: a time, the analog solution and a reader of the discrete nets, nothing
 //! allocated per step and nothing of probes, grids or tables.
 
-use piperine_analog_solver::device::VariableValue;
 
 use super::gradient::GradientView;
 use super::sides::{AnalogSide, DigitalSide, NetId};
@@ -43,15 +42,15 @@ impl<D: DigitalSide> NetRead for StepNets<'_, D> {
 /// A reader of the operating-point variables of an analog side, by instance path and name. Kept: it erases the side's
 /// type behind `StepView`, as `NetRead` does; `AnalogSide` has an associated `Mark` and is not object safe.
 pub(crate) trait VariableRead {
-    /// What the variable gave at the last accepted solution, if the side keeps it.
-    fn variable(&self, instance: &str, name: &str) -> Option<&VariableValue>;
+    /// What the variable gave at the last accepted solution, if the side keeps it: its bytes, or the message of the panic of its function.
+    fn variable(&self, instance: &str, name: &str) -> Option<Result<&[u8], &str>>;
 }
 
 /// Adapts an analog side to the type-erased step variable reader.
 pub(super) struct StepVariables<'a, A: AnalogSide>(pub(super) &'a A);
 
 impl<A: AnalogSide> VariableRead for StepVariables<'_, A> {
-    fn variable(&self, instance: &str, name: &str) -> Option<&VariableValue> {
+    fn variable(&self, instance: &str, name: &str) -> Option<Result<&[u8], &str>> {
         self.0.operating_point_variable(instance, name)
     }
 }
@@ -82,7 +81,7 @@ impl TermRead for NoVariables {
 }
 
 impl VariableRead for NoVariables {
-    fn variable(&self, _instance: &str, _name: &str) -> Option<&VariableValue> {
+    fn variable(&self, _instance: &str, _name: &str) -> Option<Result<&[u8], &str>> {
         None
     }
 }
@@ -188,12 +187,12 @@ impl<'a> StepView<'a> {
     /// The bytes of operating-point variable `name` of instance `instance` at this step (ABI §6.5); `None` for a
     /// variable the analog side does not keep, and for one that has no value there (`variable_value` says why).
     pub fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
-        self.variable_value(instance, name)?.bytes()
+        self.variable_value(instance, name)?.ok()
     }
 
     /// What operating-point variable `name` of instance `instance` gave at this step: its bytes, or the panic of its
     /// function (§21 rule 6). `None` for a variable the analog side does not keep.
-    pub fn variable_value(&self, instance: &str, name: &str) -> Option<&VariableValue> {
+    pub fn variable_value(&self, instance: &str, name: &str) -> Option<Result<&[u8], &str>> {
         self.variables.variable(instance, name)
     }
 

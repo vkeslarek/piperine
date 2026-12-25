@@ -2,7 +2,6 @@
 
 use std::sync::PoisonError;
 
-use piperine_analog_solver::device::VariableValue;
 use piperine_analog_solver::error::Result;
 use piperine_digital_solver::engine::EngineCheckpoint;
 
@@ -156,7 +155,7 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_solution()
     }
 
-    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&VariableValue> {
+    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<Result<&[u8], &str>> {
         self.tran.device_variable(instance, name)
     }
 

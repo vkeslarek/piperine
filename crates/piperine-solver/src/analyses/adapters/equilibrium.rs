@@ -114,8 +114,8 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
         self.solution.as_ref().and_then(|solution| solution.as_slice()).unwrap_or_default()
     }
 
-    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&VariableValue> {
-        self.dc.system.circuit.abi.analog.variable(instance, name)
+    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<Result<&[u8], &str>> {
+        self.dc.system.circuit.abi.analog.variable(instance, name).map(VariableValue::reading)
     }
 
     fn term_value(&self, instance: &str, term: &str) -> Option<f64> {

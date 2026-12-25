@@ -254,7 +254,7 @@ impl Table {
                     Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|asked| term(&asked.instance, &asked.term)).sum::<Option<f64>>().map(TableCell::Real),
                     Probe::Empty { .. } => Some(Probe::empty_array()),
                     Probe::Constant { cell, .. } => Some(cell.clone()),
-                    Probe::OperatingPointVariable { path, instance, name, value_type, shape, .. } => variable(instance, name).map(|value| ObservablePath::cell(path, value_type, shape.as_ref(), &value)).transpose()?,
+                    Probe::OperatingPointVariable { path, instance, name, value_type, shape, .. } => variable(instance, name).map(|value| ObservablePath::cell(path, value_type, shape.as_ref(), value.reading())).transpose()?,
                 };
                 value.ok_or_else(|| Failure::Backend(format!("the operating point holds no value for `{}`", probe.label())))
             })
@@ -374,7 +374,7 @@ impl Table {
             return Err(Failure::Backend(format!("`{}` is no operating-point variable", probe.label())));
         };
         let value = variable(instance, name).ok_or_else(|| Failure::Backend(format!("the operating point holds no value for `{path}`")))?;
-        ObservablePath::cell(path, value_type, shape.as_ref(), &value)
+        ObservablePath::cell(path, value_type, shape.as_ref(), value.reading())
     }
 
     /// This table with the column `<path>` of each operating-point variable among `probes` appended, the variable's value at
