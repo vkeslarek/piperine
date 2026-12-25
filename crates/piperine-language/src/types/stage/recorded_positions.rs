@@ -1,29 +1,32 @@
-//! Rows 20 and 22 of T1 (Appendix B.2.1): a body `let`, the argument of a value input, a result expression, the event head of
-//! `on` and the inputs of a core module (row 20), which admit `linearized` (an analog intrinsic stands wherever the
-//! module computes a run-time value, §14.2.1), and the body of a reaction (row 22), which admits `continuous`: an expression
-//! of stage `linearized` there is `E0450`, written in the reaction or reached through a function, and the judge says it. A module placed
-//! in a reaction body, or in the body of a `fn`, a method or a closure (row 24), an event source included, is `E0350`: the
-//! "Places" cell of those rows, which the judge reads.
+//! The positions of T1 that a check records from a whole call or body, once it is bound: the arguments of a staged parameter
+//! (row 5), the inputs of a core primitive (row 20), the statements of a reaction (row 22) and of a function (row 24), and a
+//! placement where a row places none.
 
-use crate::pom::{BodyExpressionId, BodyStatementKind, DeclarationId, DeclarationKind, Design, BlockNode};
+use crate::pom::{BlockNode, BodyExpressionId, BodyStatementKind, DeclarationId, DeclarationKind, Design, LanguageItem};
 use crate::types::check::TypeCheckContext;
 
-use super::super::judge::PositionSites;
-use super::super::StageContract;
-use super::RowRule;
+use super::judge::PositionSites;
+use super::{PositionRow, StageContract};
 
-/// The rule of the rows that admit `continuous` and refuse a placement.
-pub(super) struct ContinuousRows;
+/// The arguments of a call that stand at a parameter written `#[stage(S)]`, recorded once the call is bound.
+pub(in crate::types) struct StagedArguments;
 
-impl RowRule for ContinuousRows {
-    /// Rows 20 and 22.
-    fn rows(&self) -> &'static [u8] {
-        &[20, 22]
-    }
-
-    /// The judge reports a `linearized` read written in a reaction: no check where a core primitive is typed says it.
-    fn judges_written(&self) -> bool {
-        true
+impl StagedArguments {
+    /// Record, for each parameter or port of `callee` whose declaration limits its argument, the argument `slots` holds for it:
+    /// `slots` has one entry per parameter, in declaration order. The parameters of a function that writes a record are its
+    /// stream, which elaboration judges.
+    pub(in crate::types) fn note(positions: &mut PositionSites, design: &Design, callee: DeclarationId, slots: &[Option<BodyExpressionId>]) {
+        let item = design.language_items().item(callee);
+        if item.is_some_and(LanguageItem::writes_record) {
+            return;
+        }
+        let contract = StageContract::of(design, callee);
+        let parameters = design.declaration_data(callee).children.iter().filter(|child| matches!(design.declaration_data(**child).kind, DeclarationKind::FnParam(_) | DeclarationKind::Port(_)));
+        for (parameter, slot) in parameters.zip(slots) {
+            if let (Some(row), Some(argument)) = (contract.limit(*parameter).and_then(|stage| PositionRow::staged(item, stage)), slot) {
+                positions.note_staged(*argument, row, *parameter);
+            }
+        }
     }
 }
 
@@ -95,5 +98,20 @@ impl MisplacedPlacement {
         };
         positions.note_placement(placement, row, words);
         true
+    }
+}
+
+/// The body of a function or a closure, recorded as the positions of row 24.
+pub(in crate::types) struct FunctionBodyPositions;
+
+impl FunctionBodyPositions {
+    /// Record each expression a statement of the block `body` holds.
+    pub(in crate::types) fn note_block(positions: &mut PositionSites, design: &Design, body: &BlockNode) {
+        BodyStatements::note(positions, design, body, 24, "the body of a `fn`, a method or a closure");
+    }
+
+    /// Record the expression that is the body of a closure.
+    pub(in crate::types) fn note_closure(positions: &mut PositionSites, body: BodyExpressionId) {
+        positions.note(body, 24, "the body of a `fn`, a method or a closure");
     }
 }

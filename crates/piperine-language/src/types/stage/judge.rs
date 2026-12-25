@@ -4,11 +4,12 @@
 //! the message naming the chain of `let`s, functions and results it is read through. The same pass asks the one effect of
 //! every row whose "Emits" is no (`effect.rs`).
 //!
-//! What a row adds to its data is a rule of its own under `rows/` (`RowRule`): the code of a clause of the row, or that the
-//! row judges an excess written in place. Until a row's rule says so, an excess written in place is still judged by that
-//! row's own check where it is typed, and the judge reports only the one it alone sees, an excess reached through a call. The
-//! "Places" column needs no rule: each instance placed in a position whose cell is no is reported with the code of the cell,
-//! else the code of the site.
+//! The "Places" column needs no rule: each instance placed in a position whose cell is no is reported with the code of the
+//! cell, else the code of the site.
+//!
+//! An excess written in the position is the judge's too: no check where a form is typed says it. Rows 21 and 23 record no
+//! later read (the faults of a connection are kind checks, `E0314`, `E0315`; the `analog` block admits every stage), and no
+//! check records a site of row 16, whose judge is the selector rule of elaboration (`elaboration/analog/selectors.rs`).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -22,7 +23,6 @@ use super::content::ContentStage;
 use super::inference::{StageCause, StageInference, StageTable};
 use super::purity::{PureFunction, PurityRule};
 use super::input_positions::InputPositions;
-use super::rows::{DelayPresence, RowRules};
 use super::structural_arguments::StructuralArguments;
 use super::structural_sites::StructuralSites;
 use super::{Admits, Emits, InstancePlacement, PositionRow, Stage, StageLink, POSITIONS};
@@ -46,12 +46,6 @@ pub(in crate::types) struct PositionSite {
     pub(in crate::types) parameter: Option<DeclarationId>,
     /// The value input whose argument this is, when the position is one the callee reads through it (`input_positions.rs`).
     pub(in crate::types) input: Option<DeclarationId>,
-    /// The value input of the module that holds the position which must be `None` at a call for this to be a position there:
-    /// the `td` of a `delay` whose `max` is that input stands at row 15 only where the caller gives it `None`. Such a site is
-    /// never judged where it is written, only through the arguments of a call (`input_positions.rs`).
-    pub(in crate::types) when_none: Option<DeclarationId>,
-    /// The `td` of the `delay` the expression is the `max` of: where a `max` whose presence only the run decides is said (§8.1.2).
-    pub(in crate::types) sized_with: Option<BodyExpressionId>,
     /// The expression is itself a placement the check found where its row places none (a reaction body, a function body): the
     /// judge reports it with the code of the row's "Places" cell, whatever a rule of the row says.
     pub(in crate::types) placed: bool,
@@ -74,9 +68,6 @@ pub(in crate::types) struct PositionSites {
     /// The argument each placement or call gave a value input, with the input: what a limited position of the callee reads
     /// through the input is judged at the argument (`input_positions.rs`), once every declaration is typed.
     given_inputs: Vec<JudgedInput>,
-    /// The positions that hold only where a call gives some value input `None` (`PositionSite::when_none`), the callee's own and
-    /// those a caller's argument took on: never judged themselves, they make an argument a position once a call is matched.
-    conditional_sites: Vec<PositionSite>,
     /// The functions that MUST be pure (a `resolve`, §4 rule 8; a `count`, §8.5.6), judged once every declaration is typed (`purity.rs`).
     pure_functions: Vec<PureFunction>,
     /// The param whose default each row 7 expression is: a param read there is structural only when it is declared before that
@@ -105,26 +96,19 @@ impl PositionSites {
     /// Record that `expression` stands at the row `row` of T1, named `words`, with the row's own code, if it has one.
     pub(in crate::types) fn note(&mut self, expression: BodyExpressionId, row: u8, words: &'static str) {
         let position = Self::row(row);
-        self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code: position.code(), words, parameter: None, placed: false, input: None, when_none: None, sized_with: None });
-    }
-
-    /// Record that `expression` is the `max` of a `delay` whose `td` is `time`, at the row `row` of T1, named `words`: one whose
-    /// presence the run decides is said at the `td` (§8.1.2).
-    pub(in crate::types) fn note_sized_with(&mut self, expression: BodyExpressionId, row: u8, words: &'static str, time: Option<BodyExpressionId>) {
-        self.note(expression, row, words);
-        self.sites.entry(expression).and_modify(|site| site.sized_with = time);
+        self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code: position.code(), words, parameter: None, placed: false, input: None });
     }
 
     /// Record that `expression` stands at the row `row` of T1, named `words`, as the clause of the row whose code is `code`.
     pub(in crate::types) fn note_clause(&mut self, expression: BodyExpressionId, row: u8, code: &'static str, words: &'static str) {
         let position = Self::row(row);
         debug_assert!(position.codes.contains(&code), "row {row} of T1 names no `{code}`");
-        self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code: Some(code), words, parameter: None, placed: false, input: None, when_none: None, sized_with: None });
+        self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code: Some(code), words, parameter: None, placed: false, input: None });
     }
 
     /// Record that `expression` is the argument of `parameter`, declared `#[stage(S)]`, at `row`, the clause of row 5 for it.
     pub(in crate::types) fn note_staged(&mut self, expression: BodyExpressionId, row: &'static PositionRow, parameter: DeclarationId) {
-        self.sites.entry(expression).or_insert(PositionSite { expression, row, code: row.code(), words: "the argument of a parameter", parameter: Some(parameter), placed: false, input: None, when_none: None, sized_with: None });
+        self.sites.entry(expression).or_insert(PositionSite { expression, row, code: row.code(), words: "the argument of a parameter", parameter: Some(parameter), placed: false, input: None });
     }
 
     /// Record that `expression` stands at a † row of T1 without being a site of the judge (the count of an array repeat, row 1): a
@@ -189,26 +173,9 @@ impl PositionSites {
         self.given_inputs.push(JudgedInput { call, input, argument });
     }
 
-    /// Record that `expression` stands at the row `row` of T1, named `words`, only where a caller gives the value input
-    /// `condition` of its module `None`: the `td` of a `delay` whose `max` is that input (§14.6.2).
-    pub(in crate::types) fn note_conditional(&mut self, expression: BodyExpressionId, row: u8, words: &'static str, condition: DeclarationId) {
-        let position = Self::row(row);
-        self.conditional_sites.push(PositionSite { expression, row: position, code: position.code(), words, parameter: None, placed: false, input: None, when_none: Some(condition), sized_with: None });
-    }
-
-    /// Every position recorded so far that a call can make of an argument: the unconditional sites and the conditional ones.
-    pub(super) fn readable_sites(&self) -> impl Iterator<Item = &PositionSite> {
-        self.sites.values().chain(self.conditional_sites.iter())
-    }
-
-    /// Make `argument`, given to the value input `input`, a conditional position like `read`, held where the caller's own value
-    /// input `condition` is `None`; whether it is new.
-    pub(super) fn note_conditional_argument(&mut self, argument: BodyExpressionId, input: DeclarationId, read: &PositionSite, condition: DeclarationId) -> bool {
-        let known = self.conditional_sites.iter().any(|site| site.expression == argument && site.row.number == read.row.number && site.when_none == Some(condition));
-        if !known {
-            self.conditional_sites.push(PositionSite { expression: argument, row: read.row, code: read.code, words: read.words, parameter: read.parameter, placed: false, input: Some(input), when_none: Some(condition), sized_with: None });
-        }
-        !known
+    /// Every position recorded so far.
+    pub(super) fn sites(&self) -> impl Iterator<Item = &PositionSite> {
+        self.sites.values()
     }
 
     /// Make `argument`, given to the value input `input`, a position of the row of `read`, the limited position of the callee
@@ -221,7 +188,7 @@ impl PositionSites {
             return false;
         }
         let placed = existing.is_some_and(|site| site.placed);
-        self.sites.insert(argument, PositionSite { expression: argument, row: read.row, code: read.code, words: read.words, parameter: read.parameter, placed, input: Some(input), when_none: None, sized_with: None });
+        self.sites.insert(argument, PositionSite { expression: argument, row: read.row, code: read.code, words: read.words, parameter: read.parameter, placed, input: Some(input) });
         true
     }
 
@@ -249,7 +216,7 @@ impl PositionSites {
     /// it is already a position of that row (a statement of the body that is the placement).
     pub(in crate::types) fn note_placement(&mut self, expression: BodyExpressionId, row: u8, words: &'static str) {
         let position = Self::row(row);
-        self.sites.entry(expression).and_modify(|site| site.placed = true).or_insert(PositionSite { expression, row: position, code: position.code(), words, parameter: None, placed: true, input: None, when_none: None, sized_with: None });
+        self.sites.entry(expression).and_modify(|site| site.placed = true).or_insert(PositionSite { expression, row: position, code: position.code(), words, parameter: None, placed: true, input: None });
     }
 
     /// Record that a guard or a reaction body reads the event `expression`.
@@ -308,7 +275,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     pub(in crate::types) fn judge(&mut self) {
         let given = std::mem::take(&mut self.checker.state.positions.given_inputs);
         let state = &mut self.checker.state;
-        InputPositions::new(state.design, state.analog.bindings(), &state.result.expressions, &state.result.callees).note_arguments(&mut state.positions, &given);
+        InputPositions::new(state.design, state.analog.bindings()).note_arguments(&mut state.positions, &given);
         for count in StructuralSites::new(state.design, &state.result, &given).trip_counts() {
             state.positions.note(count, 18, "the trip count of a loop whose body places or contributes");
         }
@@ -418,7 +385,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     /// `E0601` for an `emit` the expression of `site` reaches, and, at a row whose reader calls what stands there, for one a function
     /// value it holds reaches, unless the position around it said so.
     fn judge_emission(&mut self, table: &StageTable, site: &PositionSite) {
-        let called = RowRules::of(site.row.number).any(|rule| rule.calls_content()) && !self.emission_said_around(site);
+        let called = site.row.calls_content && !self.emission_said_around(site);
         let mut judge = EmissionJudge::new(self.checker, table);
         judge.judge_site(site.expression);
         if called {
@@ -556,19 +523,18 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     fn judge_stage(&mut self, table: &StageTable, site: &PositionSite, sites: &[PositionSite]) -> bool {
         let content = ContentStage::new(table);
         let (Some(limit), Some(stage)) = (Self::limit(site.row), content.of(site.expression)) else { return false };
-        if stage <= limit || RowRules::of(site.row.number).any(|rule| !rule.judges_stage()) {
+        if stage <= limit || !site.row.judged {
             return false;
         }
-        let judges_written = RowRules::of(site.row.number).any(|rule| rule.judges_written());
         let chain = if table.stage(site.expression).is_some_and(|own| own <= limit) {
             let chain = content.chain(site.expression);
-            if !self.held_reaches(&chain, judges_written, site, sites, table) {
+            if !self.held_reaches(&chain, site, sites, table) {
                 return false;
             }
             chain
         } else {
             let reach = self.reach(table, site.expression, limit);
-            if reach.call.is_none() && !(reach.written && judges_written) {
+            if reach.call.is_none() && !reach.written {
                 return false;
             }
             self.chain_left(table, site.expression, limit)
@@ -576,11 +542,8 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         if self.already_said(site) {
             return false;
         }
-        if self.judge_presence(table, site, limit) {
-            return true;
-        }
         // a row with no code admits `linearized`, the last stage, so no expression exceeds it
-        let Some(code) = RowRules::of(site.row.number).find_map(|rule| rule.code(site, stage)).or(site.code) else { return false };
+        let Some(code) = site.row.analysis_code.filter(|_| stage == Stage::Analysis).or(site.code) else { return false };
         let structural = if site.row.structural { " (a param read there is structural)" } else { "" };
         let message = format!(
             "{} admits at most `{}`{structural}, and this expression is `{}`: {} (Appendix B.2.1, row {})",
@@ -598,9 +561,9 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
 
     /// Whether the judge says an excess of the content of `site` that only a call of a function value it holds reads, whose
     /// `chain` is given: always when it is read through a function or a module, never through a `const` (judged where it is
-    /// written, row 1), and when it is written in the value or a `let` it reads only once the row judges what is written, and
-    /// unless a position nested in this one (the body of a closure, row 24) already says the leaf.
-    fn held_reaches(&self, chain: &[StageLink], judges_written: bool, site: &PositionSite, sites: &[PositionSite], table: &StageTable) -> bool {
+    /// written, row 1), and when it is written in the value or a `let` it reads unless a position nested in this one (the body
+    /// of a closure, row 24) already says the leaf.
+    fn held_reaches(&self, chain: &[StageLink], site: &PositionSite, sites: &[PositionSite], table: &StageTable) -> bool {
         let design = self.checker.state.design;
         for link in chain {
             match link {
@@ -609,7 +572,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
                     DeclarationKind::Const(_) => return false,
                     _ => {}
                 },
-                StageLink::Leaf { expression, .. } => return judges_written && !self.said_inside(*expression, site, sites, table),
+                StageLink::Leaf { expression, .. } => return !self.said_inside(*expression, site, sites, table),
             }
         }
         false
@@ -656,20 +619,6 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             Some(parameter) => format!("the argument of the parameter `{}`", self.declaration_name(parameter)),
             None => site.words.to_string(),
         }
-    }
-
-    /// Reports `E0452` at the `td` of the `delay` whose `max` stands at `site`, when what decides whether the `max` is given is later
-    /// than `limit`: a choice of structure that is not settled before the run (§8.1.2), whatever the `max` holds. Whether it reported.
-    fn judge_presence(&mut self, table: &StageTable, site: &PositionSite, limit: Stage) -> bool {
-        let Some(time) = site.sized_with else { return false };
-        let state = &self.checker.state;
-        let Some(decider) = DelayPresence::new(state.design, state.analog.bindings(), (&state.result.expressions, &state.result.callees), (table, limit)).later_decider(site.expression) else { return false };
-        let chain = self.chain_text(&self.chain_left(table, decider, limit));
-        let message = format!("whether the `max` of this `delay` is given is not settled before the run: {chain}; whether a `max` is given is decided at elaboration (§8.1.2, §14.6.2; Appendix B.2.1, row 15)");
-        let file = self.checker.file_of_expression(time);
-        let span = self.checker.state.design.expression_node(time).span;
-        self.checker.coded(file, "E0452", span, message, "whether the `max` is given is not settled before the run");
-        true
     }
 
     /// The latest stage the "Admits" cell of `row` writes; `const` for a row that admits a reference.
