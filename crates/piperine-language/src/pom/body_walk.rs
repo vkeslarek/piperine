@@ -140,9 +140,9 @@ impl<'design> BodyWalk<'design> {
         Refs::of_declaration(root).paths_under(self.design)
     }
 
-    /// The statements under `stmts`, each followed by those nested in it
-    /// (blocks, `if`, `match`, loops), in source order. Items inside a block are
-    /// declarations of their own and are not entered.
+    /// The statements under `stmts`, each followed by those nested in it at any depth: in its blocks, its arms and its loops, and in
+    /// a block that is an operand, an argument or the body of a closure. In source order. Items inside a block are declarations of their
+    /// own and are not entered.
     pub(crate) fn nested_statements(&self, stmts: &[BodyStatementId]) -> Vec<BodyStatementId> {
         let mut out = Vec::new();
         for s in stmts {
@@ -151,25 +151,21 @@ impl<'design> BodyWalk<'design> {
         out
     }
 
+    /// The statements written in the expression `id`, as [`BodyWalk::nested_statements`] gives those of a statement.
+    pub(crate) fn statements_in(&self, id: BodyExpressionId) -> Vec<BodyStatementId> {
+        let mut out = Vec::new();
+        self.walk_expression(id, &mut out);
+        out
+    }
+
     /// Push `id` and every statement nested in it.
     fn walk_statement(&self, id: BodyStatementId, out: &mut Vec<BodyStatementId>) {
         out.push(id);
-        match &self.design.statement_node(id).kind {
-            BodyStatementKind::Expression { expression: expr, .. } => self.walk_expression(*expr, out),
-            BodyStatementKind::Let { initial_value: init, else_, .. } => {
-                if let Some(e) = init {
-                    self.walk_expression(*e, out);
-                }
-                if let Some(b) = else_ {
-                    self.walk_block(b, out);
-                }
-            }
-            BodyStatementKind::Item(_)
-            | BodyStatementKind::Contribution { .. }
-            | BodyStatementKind::Commit { .. }
-            | BodyStatementKind::Empty
-            | BodyStatementKind::Signal(_)
-            | BodyStatementKind::Reaction(_) => {}
+        for expression in self.statement_own_expressions(id) {
+            self.walk_expression(expression, out);
+        }
+        if let BodyStatementKind::Let { else_: Some(block), .. } = &self.design.statement_node(id).kind {
+            self.walk_block(block, out);
         }
     }
 
@@ -185,25 +181,26 @@ impl<'design> BodyWalk<'design> {
         crate::stack::Stack::deep(|| self.walk_expression_inner(id, out))
     }
 
-    /// The statements nested in the expression `id`: those of its blocks, arms and parenthesised body.
+    /// The statements nested in the expression `id`: those of the block it holds, and those of its sub-expressions.
     fn walk_expression_inner(&self, id: BodyExpressionId, out: &mut Vec<BodyStatementId>) {
         match &self.design.expression_node(id).kind {
-            BodyExpressionKind::Block(b) | BodyExpressionKind::Loop { body: b } | BodyExpressionKind::While { body: b, .. } | BodyExpressionKind::For { body: b, .. } => {
-                self.walk_block(b, out)
+            BodyExpressionKind::Block(body) | BodyExpressionKind::Loop { body } => self.walk_block(body, out),
+            BodyExpressionKind::While { condition: head, body } | BodyExpressionKind::For { iter: head, body, .. } => {
+                self.walk_expression(*head, out);
+                self.walk_block(body, out);
             }
-            BodyExpressionKind::If { then, else_, .. } => {
+            BodyExpressionKind::If { condition, then, else_ } => {
+                self.walk_expression(*condition, out);
                 self.walk_block(then, out);
                 if let Some(e) = else_ {
                     self.walk_expression(*e, out);
                 }
             }
-            BodyExpressionKind::Match { arms, .. } => {
-                for a in arms {
-                    self.walk_expression(a.body, out);
+            kind => {
+                for child in self.expression_children(kind) {
+                    self.walk_expression(child, out);
                 }
             }
-            BodyExpressionKind::Parenthesized(inner) => self.walk_expression(*inner, out),
-            _ => {}
         }
     }
 }

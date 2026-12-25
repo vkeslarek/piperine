@@ -31,7 +31,7 @@ pub(in crate::elaboration) struct StatementDependencies {
 pub(in crate::elaboration) struct BlockDependencies {
     /// The statements, in the order a walk of the block meets them: a control statement before the statements inside it.
     statements: Vec<StatementDependencies>,
-    /// The place of each statement.
+    /// The place of each statement; one in a block that is an operand is part of the statement that writes it, and has its place.
     places: BTreeMap<BodyStatementId, usize>,
     /// The places of the statements that bind a binding, or assign it at any depth.
     defining_places: BTreeMap<DeclarationId, Vec<usize>>,
@@ -197,6 +197,9 @@ impl TableBuilder<'_> {
             }
             None => BodyWalk::new(design).statement_children(statement),
         };
+        for inside in expressions.iter().flat_map(|expression| BodyWalk::new(design).statements_in(*expression)) {
+            self.table.places.insert(inside, place);
+        }
         let mut reads = BTreeSet::new();
         for each in self.descendants(&expressions) {
             match &design.expression_node(each).kind {
