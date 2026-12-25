@@ -122,6 +122,20 @@ impl ConstFault {
     /// The code of an evaluation past a limit of Appendix C.2.
     pub const PAST_A_LIMIT: &'static str = "E0106";
 
+    /// What an `unwrap` of a `None` says (H.4 rule 2), at elaboration and in the run alike.
+    pub const UNWRAPPED_NONE: &'static str = "called `Option::unwrap()` on a `None` value";
+
+    /// The panic of the `clamp` `expr` whose bounds are crossed (H.1 rule 3), in the words of the run's.
+    pub fn crossed_clamp(expr: BodyExpressionId, low: &str, high: &str) -> ConstFault {
+        ConstFault::Panic { expression: expr, what: format!("`clamp` with a lower bound {low} above the upper bound {high}") }
+    }
+
+    /// The panic of the `clamp` `expr` of a float, whose bounds are crossed or one of them NaN (H.2 rule 4), in the words of the
+    /// run's.
+    pub fn crossed_float_clamp(expr: BodyExpressionId, low: &str, high: &str) -> ConstFault {
+        ConstFault::Panic { expression: expr, what: format!("`clamp` with a lower bound {low} above the upper bound {high}, or a NaN bound") }
+    }
+
     /// The fault of a value of a type its position does not take, reached at `expr` (`what`): the program is wrong, the check let
     /// it through, and the evaluation says it as the type error it is, `E0180`. A form the evaluator cannot do is never this
     /// fault: it is [`internal`](Self::internal), for the check accepts what the evaluator has a row for.

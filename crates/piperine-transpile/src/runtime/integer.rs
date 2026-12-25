@@ -53,7 +53,7 @@ impl<const N: u32> UnsignedInteger<N> {
     /// `self` limited to `lo..=hi`; panics when `lo > hi`, as Rust's `clamp` does.
     pub fn clamp(self, lo: UnsignedInteger<N>, hi: UnsignedInteger<N>) -> UnsignedInteger<N> {
         if lo.0 > hi.0 {
-            Panic::raise(format!("`clamp` on UInt<{N}> with a lower bound {} above the upper bound {}", lo.0, hi.0));
+            Panic::raise(format!("`clamp` with a lower bound {} above the upper bound {}", lo.0, hi.0));
         }
         self.max(lo).min(hi)
     }
@@ -233,7 +233,7 @@ impl<const N: u32> Integer<N> {
     /// `self` limited to `lo..=hi`; panics when `lo > hi`, as Rust's `clamp` does.
     pub fn clamp(self, lo: Integer<N>, hi: Integer<N>) -> Integer<N> {
         if lo.0 > hi.0 {
-            Panic::raise(format!("`clamp` on Int<{N}> with a lower bound {} above the upper bound {}", lo.0, hi.0));
+            Panic::raise(format!("`clamp` with a lower bound {} above the upper bound {}", lo.0, hi.0));
         }
         self.max(lo).min(hi)
     }

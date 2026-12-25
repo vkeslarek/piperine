@@ -15,6 +15,7 @@
 //!   payload of `Some` or faults.
 //! - `let (a, b) = (x, y);` is one local per component.
 
+use crate::elaboration::constants::ConstFault;
 use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
 use piperine_ir::{BinaryOp, BuildFunctionSpec, Expression, ExpressionId as LoweredExpr, FunctionId, Local, ValueMethod as IrMethod, IrOrigin, StatementId, UnaryOp, ValueType, Derives, ModelTypeKind, TypeData, TypeFieldsForm, TypeVariantData};
@@ -402,7 +403,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `o.unwrap()` (H.4 rule 2): the payload of `Some`, a run fault on `None`.
     pub(super) fn lower_unwrap(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let message = "called `Option::unwrap()` on a `None` value".to_string();
+        let message = ConstFault::UNWRAPPED_NONE.to_string();
         let variant = self.option_variant(LanguageItem::OptionSome)?;
         // the value read through a reference that may be left out
         if self.is_optional_node(self.typed(recv).as_ref()) {

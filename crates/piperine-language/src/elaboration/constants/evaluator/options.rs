@@ -49,7 +49,7 @@ impl ConstEval<'_, '_> {
         let (_, parts) = self.parts_of(expr, receiver, "an `Option` row over a value")?;
         match parts.first().copied() {
             Some(value) => Ok(value),
-            None => Err(ConstFault::Panic { expression: expr, what: "`unwrap` of a `None` (H.4 rule 2)".to_string() }),
+            None => Err(ConstFault::Panic { expression: expr, what: ConstFault::UNWRAPPED_NONE.to_string() }),
         }
     }
 

@@ -50,7 +50,7 @@ impl Float16 {
     pub fn clamp(self, lowest: Float16, highest: Float16) -> Float16 {
         match self.clamp_checked(lowest, highest) {
             Some(value) => value,
-            None => Panic::raise(format!("`clamp` on f16 with a lower bound {} above the upper bound {}, or a NaN bound", lowest.to_f32(), highest.to_f32())),
+            None => Panic::raise(format!("`clamp` with a lower bound {:?} above the upper bound {:?}, or a NaN bound", lowest.to_f32(), highest.to_f32())),
         }
     }
 }
@@ -60,7 +60,7 @@ impl Float128 {
     pub fn clamp(self, lowest: Float128, highest: Float128) -> Float128 {
         match self.clamp_checked(lowest, highest) {
             Some(value) => value,
-            None => Panic::raise(format!("`clamp` on f128 with a lower bound 0x{:x} above the upper bound 0x{:x}, or a NaN bound", lowest.to_bits(), highest.to_bits())),
+            None => Panic::raise(format!("`clamp` with a lower bound 0x{:x} above the upper bound 0x{:x}, or a NaN bound", lowest.to_bits(), highest.to_bits())),
         }
     }
 }
@@ -70,7 +70,7 @@ impl<const N: u32, const L: usize> WideUnsignedInteger<N, L> {
     pub fn clamp(self, lowest: Self, highest: Self) -> Self {
         match self.clamp_checked(lowest, highest) {
             Some(value) => value,
-            None => Panic::raise(format!("`clamp` on UInt<{N}> with a lower bound {} above the upper bound {}", lowest.to_decimal_string(), highest.to_decimal_string())),
+            None => Panic::raise(format!("`clamp` with a lower bound {} above the upper bound {}", lowest.to_decimal_string(), highest.to_decimal_string())),
         }
     }
 
@@ -121,7 +121,7 @@ impl<const N: u32, const L: usize> WideInteger<N, L> {
     pub fn clamp(self, lowest: Self, highest: Self) -> Self {
         match self.clamp_checked(lowest, highest) {
             Some(value) => value,
-            None => Panic::raise(format!("`clamp` on Int<{N}> with a lower bound {} above the upper bound {}", lowest.to_decimal_string(), highest.to_decimal_string())),
+            None => Panic::raise(format!("`clamp` with a lower bound {} above the upper bound {}", lowest.to_decimal_string(), highest.to_decimal_string())),
         }
     }
 

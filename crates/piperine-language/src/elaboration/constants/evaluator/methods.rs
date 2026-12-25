@@ -142,13 +142,12 @@ impl ConstEval<'_, '_> {
         if let Some(number) = self.number_method(expr, recv, args, method, receiver, &values) {
             return number;
         }
-        let crossed = || Err(ConstFault::Panic { expression: expr, what: "a `clamp` whose lower bound is above its upper bound".to_string() });
         if let TypeConstant::Integer(x) = receiver {
             let ints: Vec<i128> = values.iter().filter_map(|v| if let TypeConstant::Integer(i) = v { Some(*i) } else { None }).collect();
             return match (method, ints.as_slice()) {
                 (CalleeMethod::Min, [y]) => Ok(TypeConstant::Integer(x.min(*y))),
                 (CalleeMethod::Max, [y]) => Ok(TypeConstant::Integer(x.max(*y))),
-                (CalleeMethod::Clamp, [lo, hi]) if lo > hi => crossed(),
+                (CalleeMethod::Clamp, [lo, hi]) if lo > hi => Err(ConstFault::crossed_clamp(expr, &lo.to_string(), &hi.to_string())),
                 (CalleeMethod::Clamp, [lo, hi]) => Ok(TypeConstant::Integer(x.max(*lo).min(*hi))),
                 (CalleeMethod::RemEuclid, [0]) => Err(ConstFault::Panic { expression: expr, what: "a `rem_euclid` by zero".to_string() }),
                 (CalleeMethod::RemEuclid, [d]) => Ok(TypeConstant::Integer(x.rem_euclid(*d))),

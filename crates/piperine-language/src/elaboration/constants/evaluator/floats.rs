@@ -148,6 +148,8 @@ pub(in crate::elaboration) trait Ieee754: Copy + Add<Output = Self> + Sub<Output
     fn power_integer(self, exponent: i32) -> Self;
     /// `self.clamp(lowest, highest)`; `None` for crossed or NaN bounds (a panic, §1 rule 11).
     fn clamp(self, lowest: Self, highest: Self) -> Option<Self>;
+    /// The value as a panic of the run names it (the runtime's `clamp`).
+    fn shown(self) -> String;
     /// Whether the value is NaN.
     fn is_nan(self) -> bool;
     /// Whether the value is finite.
@@ -208,6 +210,9 @@ impl Ieee754 for f32 {
     fn clamp(self, lowest: f32, highest: f32) -> Option<f32> {
         (!(lowest.is_nan() || highest.is_nan() || lowest > highest)).then(|| f32::clamp(self, lowest, highest))
     }
+    fn shown(self) -> String {
+        format!("{self:?}")
+    }
     fn is_nan(self) -> bool {
         f32::is_nan(self)
     }
@@ -266,6 +271,9 @@ impl Ieee754 for f64 {
     }
     fn clamp(self, lowest: f64, highest: f64) -> Option<f64> {
         (!(lowest.is_nan() || highest.is_nan() || lowest > highest)).then(|| f64::clamp(self, lowest, highest))
+    }
+    fn shown(self) -> String {
+        format!("{self:?}")
     }
     fn is_nan(self) -> bool {
         f64::is_nan(self)
@@ -329,6 +337,9 @@ impl Ieee754 for Float16 {
     fn clamp(self, lowest: Float16, highest: Float16) -> Option<Float16> {
         self.clamp_checked(lowest, highest)
     }
+    fn shown(self) -> String {
+        format!("{:?}", self.to_f32())
+    }
     fn is_nan(self) -> bool {
         Float16::is_nan(self)
     }
@@ -387,6 +398,9 @@ impl Ieee754 for Float128 {
     }
     fn clamp(self, lowest: Float128, highest: Float128) -> Option<Float128> {
         self.clamp_checked(lowest, highest)
+    }
+    fn shown(self) -> String {
+        format!("0x{:x}", self.to_bits())
     }
     fn is_nan(self) -> bool {
         Float128::is_nan(self)

@@ -262,7 +262,7 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn unwrapped_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<BodyExpressionId> {
         let fault = match self.optional_node(scope, expr) {
             Ok(OptionalNode::Given(node)) => return Some(node),
-            Ok(OptionalNode::LeftOut) => ConstFault::Panic { expression: expr, what: "`unwrap` of a `None` (H.4 rule 2)".to_string() },
+            Ok(OptionalNode::LeftOut) => ConstFault::Panic { expression: expr, what: ConstFault::UNWRAPPED_NONE.to_string() },
             Err(fault) => fault,
         };
         self.refuse_unknown_node(scope, expr, &fault);
