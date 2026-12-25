@@ -277,7 +277,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The kind of analysis the argument `expr` of `analysis` names: a variant of `Analysis`.
     fn analysis_kind(&self, expr: BodyExpressionId) -> Option<ValueAnalysisKind> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.state.design.inside_parentheses(expr)).kind else { return None };
         let resolution = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)?;
         match self.state.design.language_items().resolved(resolution)? {
             LanguageItem::AnalysisDc => Some(ValueAnalysisKind::Dc),
