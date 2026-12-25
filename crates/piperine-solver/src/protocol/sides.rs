@@ -555,6 +555,11 @@ pub trait DigitalSide {
     /// Runs the due instants strictly before `to`, stopping before a landing (ABI §8.5, Annex D). After each instant that
     /// ran and stays run the side calls `delivery.instant_finished`; an instant it rewinds is never delivered.
     fn advance(&mut self, to: Tick, delivery: &mut dyn InstantDelivery) -> Result<AdvanceOutcome>;
+    /// The tick of the instant the last `advance` that failed was running: the instant its failure names, which lies before
+    /// the target of a step that holds several. `None` from a side that runs no instant of its own before the target.
+    fn failed_instant(&self) -> Option<Tick> {
+        None
+    }
     /// The crossings whose guard is false over the step from `start`, the mark taken where it begins, to `end`, once `advance` ran the
     /// instants between. Nothing changes. A side that cannot tell answers none: every crossing is located.
     fn closed_crossings(&mut self, _start: &Self::Mark, _end: Tick) -> ClosedCrossings {
