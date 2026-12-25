@@ -404,9 +404,9 @@ fn e0180_is_an_emit_without_a_string_stream() {
 
 #[test]
 fn e0188_is_an_emit_whose_stream_is_no_text_known_at_elaboration() {
-    // errors~64ee8a1d: "E0188: `emit` whose stream is a string only known when the model runs"
+    // errors~39ba3d1d: "E0188: `emit` whose stream is a string only known when the model runs"
     let source = "fn pick(b: bool) -> str { if b { \"x\" } else { \"y\" } }\nmodule Top() { signal b: Bit = false; }\ndigital for Top { on at(1u) { emit(pick(b), a: 1.0); } }\n";
-    let faulty = Faulty::elaborating("errors~64ee8a1d", source, "Top");
+    let faulty = Faulty::elaborating("errors~39ba3d1d", source, "Top");
     assert_eq!(faulty.first("E0188").message, "the stream of an `emit` is not a text known at elaboration (§19)");
 }
 

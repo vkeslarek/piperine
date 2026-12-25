@@ -319,8 +319,8 @@ fn a_bit_control_in_a_division_is_read_as_its_value() {
 
 #[test]
 fn e0188_at_takes_a_discrete_time() {
-    // mixed~54d4401d: "E0188 on at(v(vin)) { ... }": at takes a time computed from digital values
-    let faulty = Faulty::elaborating("mixed~54d4401d", "module Top() { signal vin: Electrical; }\ndigital for Top { on at(v(vin)) { } }\n", "Top");
+    // mixed~39ba3d1d: "E0188 on at(v(vin)) { ... }": at takes a time computed from digital values
+    let faulty = Faulty::elaborating("mixed~39ba3d1d", "module Top() { signal vin: Electrical; }\ndigital for Top { on at(v(vin)) { } }\n", "Top");
     // re-pinned: `t` of `at` is a staged parameter like any other (row 5 of T1), so the judge names the parameter
     assert!(faulty.first("E0188").message.starts_with("the argument of the parameter `t` admits at most `discrete`") && faulty.first("E0188").message.contains("it reads `potential` through `v`"), "{}", faulty.first("E0188").message);
 }
