@@ -47,14 +47,21 @@ syntax written by hand; **not run through ngspice by me**.
 6. The parity counts are the `[[cell]]` entries of each `matrix.toml` (14, 26, 18, 12, 16 = 86), from the writer of
    chapters 24 to 27 and counted again here.
 
+## The two new figures
+- `fig-spice-line-sparams`: `mag(S11)` and `mag(S21)` from `piperine run section.msl --analysis sp --ports a,b --from
+  4e6 --to 400e6 --points 100` (`section_fig.out`).
+- `fig-spice-line-crosstalk`: `a2` and `b2` from the crosstalk run with `--print-step 0.02e-9 --print a2 --print b2`
+  (`crosstalk_fig.out`); its lowest point is -3.014894e-1 at 1.76 ns, which the text gives as -0.30 V.
+- Both are drawn by `/var/tmp/bk3c/ch28/figs.py` in the frame of the other three (same axes, classes and size), and
+  were looked at as images.
+
 ## Rows the coming changes touch
 - `delay` with a `max` becomes `delay_within`: the page names the built-in `delay` once ("What the model is" of the
   lossless line) and shows no call. The library's call is `delay(wave_two, delay_time, None)`, with no maximum.
 - Nothing about how long a run takes is on the page. For the record only: the crosstalk run is the longest.
 
 ## Not done
-No Python or Rust host box in this chapter. The figures were not redrawn; no figure for the S parameters or the
-crosstalk. The built page was not rendered.
+No Python or Rust host box in this chapter. The three old figures were not redrawn. The built page was not rendered.
 
 ## Error codes named
 E0802, E0105.
