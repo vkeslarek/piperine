@@ -218,6 +218,21 @@ struct CompositeParam {
     bytes: Vec<u8>,
 }
 
+/// What the user named and gave, as a refusal of the value quotes it.
+pub(crate) struct Stated {
+    /// The param, or the leaf, as the user named it.
+    pub(crate) label: String,
+    /// The value as the refusal writes it.
+    pub(crate) shown: String,
+}
+
+impl Stated {
+    /// The `E0802` that refuses the value for `why`.
+    fn refusal(&self, why: &str) -> Failure {
+        Failure::Host { code: "E0802", message: format!("`{}` refuses the value {}: {why}", self.label, self.shown) }
+    }
+}
+
 /// One write of a leaf of a composite param: the whole value before and after, as the pin holds it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LeafChange {
@@ -372,26 +387,36 @@ impl Params {
     /// (a `bool` is 0 or 1, `true` or `false`; an integer a whole number in the range of the leaf's own type, written exactly at any
     /// width).
     pub fn leaf_change(&self, instance: &str, param: &str, leaf: &str, input: &HostValue) -> Result<LeafChange, Failure> {
+        self.leaf_change_stated(instance, param, leaf, input, None)
+    }
+
+    /// [`Params::leaf_change`] for a leaf that a text the user wrote became: a refusal of the value names what `stated` says
+    /// the user named and gave, never the tag or the leaf.
+    pub(crate) fn leaf_change_stated(&self, instance: &str, param: &str, leaf: &str, input: &HostValue, stated: Option<&Stated>) -> Result<LeafChange, Failure> {
         let label = format!("{instance}.{param}.{leaf}");
         let composite = self
             .slot(instance)
             .and_then(|s| s.composites.iter().find(|c| c.name == param))
             .ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{instance}.{param}` is no composite param of the design") })?;
+        let refused = |why: &str| match stated {
+            Some(stated) => stated.refusal(why),
+            None => Stated { label: label.clone(), shown: input.shown() }.refusal(why),
+        };
         if matches!(composite.shape, Some(CellShape::Levels(_))) {
-            return Err(Failure::Host { code: "E0802", message: format!("`{label}` refuses the value {}: {}", input.shown(), CellShape::HAND_WRITTEN) });
+            return Err(refused(CellShape::HAND_WRITTEN));
         }
         let found = composite.layout.leaves().iter().find(|l| l.name == leaf).ok_or_else(|| Failure::Host {
             code: "E0801",
             message: format!("`{label}` names no leaf of `{instance}.{param}`: its leaves are {}", composite.layout.leaves().iter().map(|l| format!("`{}`", l.name)).collect::<Vec<_>>().join(", ")),
         })?;
         let encoding = LeafEncoding { leaf: found, value_type: composite.shape.as_ref().and_then(|shape| shape.leaf_type(leaf)) };
-        let encoded = encoding.bytes(input).map_err(|why| Failure::Host { code: "E0802", message: format!("`{label}` refuses the value {}: {why}", input.shown()) })?;
+        let encoded = encoding.bytes(input).map_err(|why| refused(&why.to_string()))?;
         // a tag holds the discriminant of a variant, never another number
         if let Some(variants) = composite.shape.as_ref().and_then(|shape| shape.tag_variants(leaf))
             && !variants.iter().any(|(discriminant, _)| discriminant.to_le_bytes().starts_with(&encoded))
         {
             let named = variants.iter().map(|(discriminant, name)| format!("{discriminant} (`{name}`)")).collect::<Vec<_>>().join(", ");
-            return Err(Failure::Host { code: "E0802", message: format!("`{label}` refuses the value {}: it names no variant, whose tags are {named}", input.shown()) });
+            return Err(refused(&format!("it names no variant, whose tags are {named}")));
         }
         let mut bytes = composite.bytes.clone();
         let at = found.offset as usize;
@@ -486,13 +511,21 @@ impl Params {
 
     /// The change the host's `value` makes to `param` of `instance`, nothing derived from it yet.
     pub(crate) fn given_number(&self, instance: &str, param: &str, value: f64) -> Result<Changed, Failure> {
+        self.given_number_stated(instance, param, value, None)
+    }
+
+    /// [`Params::given_number`] for the number a text the user wrote became, which `stated` names in a refusal.
+    pub(crate) fn given_number_stated(&self, instance: &str, param: &str, value: f64, stated: Option<&Stated>) -> Result<Changed, Failure> {
         self.refuse_derived(instance, param)?;
         let ty = self.type_of(instance, param);
         // a number width is held as its bytes alone, and a 64-bit integer past `i64` is no `f64` the circuit takes: each is
         // written, and read back, from the same bytes
         if NumberCell::is_number_width(&ty) {
             let shown = HostValue::Real(value).shown();
-            let bytes = NumberCell::bytes_of_number(&ty, value).map_err(|why| Failure::Host { code: "E0802", message: format!("`{instance}.{param}` refuses the value {shown}: {why}") })?;
+            let bytes = NumberCell::bytes_of_number(&ty, value).map_err(|why| match stated {
+                Some(stated) => stated.refusal(&why.to_string()),
+                None => Stated { label: format!("{instance}.{param}"), shown: shown.clone() }.refusal(&why.to_string()),
+            })?;
             return self.given_exact(instance, param, bytes, &shown);
         }
         if ty.is_integer() && value.fract() == 0.0 && value >= i64::MAX as f64 {

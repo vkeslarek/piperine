@@ -83,7 +83,7 @@ use crate::host::{ScheduledAction, TimedChange, TimedSet};
 use crate::metadata::{DeclaredItems, Metadata};
 use crate::param_text::{ParamText, ParamTextScalar as ParamScalar};
 use crate::pins::{PinPins, Unbound};
-use crate::params::{Changed, Derive, Params, Underived};
+use crate::params::{Changed, Derive, Params, Underived, Stated};
 use crate::plot::Plot;
 use crate::probe::{NamedFlow, Probe};
 use crate::external_records::{ExternalDelivery, ExternalRecords};
@@ -504,33 +504,18 @@ impl Session {
     /// literal, a variant name, `None` or a value of `T`. A refusal changes nothing (`E0802`). An integer an
     /// `f64` cannot hold is written as its exact pin bytes.
     pub(crate) fn give_text(write: &mut HostWrite, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
-        Session::read_text(write, ir, path, text).map_err(|failure| Session::name_text(failure, &path.label(), text))
-    }
-
-    /// `failure`, when it is the refusal of a write (`E0802`: "`<label>` refuses the value ..."), as the user's own text states it:
-    /// the param and the text they gave (`Open`, `Some(0.5)`), never the tag or the leaf the text became.
-    fn name_text(failure: Failure, label: &str, text: &str) -> Failure {
-        match failure {
-            Failure::Host { code: "E0802", message } => match message.split_once("refuses the value ").and_then(|(_, rest)| rest.split_once(": ")) {
-                Some((_, reason)) => Failure::Host { code: "E0802", message: format!("`{label}` refuses the value `{text}`: {reason}") },
-                None => Failure::Host { code: "E0802", message },
-            },
-            other => other,
-        }
-    }
-
-    /// [`Session::give_text`] before its refusals are renamed. What a refusal names is the user's own text.
-    fn read_text(write: &mut HostWrite, ir: &Ir, path: &ParamPath, text: &str) -> Result<(), Failure> {
         let shown = format!("`{text}`");
+        // a refusal names the param and the text the user gave (`Open`, `Some(0.5)`), never the tag or the leaf it became
+        let stated = Stated { label: path.label(), shown: shown.clone() };
         let change = match ParamText::read(ir, path, text)? {
             ParamText::Exact { bytes } => write.table().given_exact(&path.instance, &path.param, bytes, text)?,
             ParamText::Pattern { bytes } => return Session::give_composite(write, path, path.label(), bytes, shown),
             ParamText::Whole(scalar) => match (scalar.exact_real(), scalar) {
-                (Some(value), _) => write.table().given_number(&path.instance, &path.param, value)?,
+                (Some(value), _) => write.table().given_number_stated(&path.instance, &path.param, value, Some(&stated))?,
                 (None, ParamScalar::Integer(value)) => write.table().given_integer(&path.instance, &path.param, value)?,
                 (None, _) => return Ok(()),
             },
-            ParamText::Leaves { leaves } => return Session::give_leaves(write, path, &leaves, shown),
+            ParamText::Leaves { leaves } => return Session::give_leaves(write, path, &leaves, shown, Some(&stated)),
         };
         write.give(path.label(), shown, change);
         Ok(())
@@ -538,11 +523,11 @@ impl Session {
 
     /// Gives the leaves of the param `path` names, an `Option`'s each tag down to the payload (`shown` is what the host gave): all
     /// on a copy of the table, so the param changes once, whole.
-    fn give_leaves(write: &mut HostWrite, path: &ParamPath, leaves: &[(String, HostValue)], shown: String) -> Result<(), Failure> {
+    fn give_leaves(write: &mut HostWrite, path: &ParamPath, leaves: &[(String, HostValue)], shown: String, stated: Option<&Stated>) -> Result<(), Failure> {
         let mut working = write.table().clone();
         let mut bytes = Vec::new();
         for (leaf, input) in leaves {
-            let change = working.leaf_change(&path.instance, &path.param, leaf, input)?;
+            let change = working.leaf_change_stated(&path.instance, &path.param, leaf, input, stated)?;
             working.apply_leaf(&change);
             bytes = change.bytes;
         }
@@ -556,7 +541,7 @@ impl Session {
         path.refuse_unfit_number(ir, write.table(), value)?;
         let leaves = Session::param_type(ir, path).and_then(|ty| OptionType::some_leaves(ir, &ty, "", HostValue::Real(value)));
         if let Some(leaves) = leaves {
-            return Session::give_leaves(write, path, &leaves, format!("Some({value})"));
+            return Session::give_leaves(write, path, &leaves, format!("Some({value})"), None);
         }
         let change = write.table().given_number(&path.instance, &path.param, value)?;
         write.give(path.label(), change.shown(), change);
