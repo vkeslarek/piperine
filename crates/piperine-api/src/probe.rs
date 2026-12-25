@@ -472,8 +472,8 @@ impl Probe {
     /// The instance that declares the net `net` and the carrier it is there.
     pub(crate) fn declaration<'ir>(net: &piperine_ir::NetHandle<'ir>) -> Option<(piperine_ir::InstanceHandle<'ir>, &'ir piperine_ir::Carrier)> {
         let declared = net.declared_by();
-        let at = (0..declared.body().carriers().len()).find(|c| declared.net(*c).is_some_and(|n| n.path() == net.path()))?;
-        Some((declared, &declared.body().carriers()[at]))
+        let carrier = declared.body().carriers().get(net.carrier_position()?)?;
+        Some((declared, carrier))
     }
 
     /// This probe with its column named `written`: a node's path, a net leaf's written name; any other probe as it is.
@@ -618,8 +618,7 @@ impl Probe {
     /// Whether `net` is the net of a carrier the elaborator made for its own use (`CarrierRole::Internal`): a host never
     /// names it.
     pub(crate) fn is_internal(net: &piperine_ir::NetHandle<'_>) -> bool {
-        let declared = net.declared_by();
-        declared.body().carriers().iter().enumerate().any(|(c, carrier)| carrier.role == piperine_ir::CarrierRole::Internal && declared.net(c).is_some_and(|n| n.path() == net.path()))
+        Probe::declaration(net).is_some_and(|(_, carrier)| carrier.role == piperine_ir::CarrierRole::Internal)
     }
 
     /// The type a net holds as a host reads it: its carrier's type, and for the net of an array of carriers the array of

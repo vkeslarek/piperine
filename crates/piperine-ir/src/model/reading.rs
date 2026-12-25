@@ -4,6 +4,7 @@ pub(crate) mod carrier_uses;
 pub(crate) mod dependencies;
 pub(crate) mod fault_reach;
 pub(crate) mod net_windows;
+pub(crate) mod path_index;
 mod variant_reads;
 
 pub use crate::build::fault_free::FaultFree;
@@ -226,7 +227,8 @@ impl Ir {
 
     /// The instance with this path, or nothing.
     pub fn instance_at(&self, path: &str) -> Option<InstanceHandle<'_>> {
-        self.instances().find(|i| i.path() == path)
+        let at = *self.paths.of(self).instances.get(path)?;
+        Some(InstanceHandle { ir: self, id: InstanceId(at) })
     }
 
     /// Decodes one record the solver delivered: `pin` is its path (`<instance path>.<stream>`,
@@ -246,7 +248,8 @@ impl Ir {
     /// The node with this path, or nothing. The path of a node a merge removed (a fixed
     /// zero-potential branch joined it to another) is the surviving node it stands for now.
     pub fn node_at(&self, path: &str) -> Option<Node<'_>> {
-        self.nodes().find(|n| n.path() == path).or_else(|| match self.alias_at(path)? {
+        let named = self.paths.of(self).nodes.get(path).map(|at| Node { ir: self, id: NodeId(*at) });
+        named.or_else(|| match self.alias_at(path)? {
             NodeRef::Node(id) => Some(Node { ir: self, id }),
             NodeRef::Ground => None,
         })
@@ -260,7 +263,7 @@ impl Ir {
 
     /// What the merged-away node `path` stands for now.
     fn alias_at(&self, path: &str) -> Option<NodeRef> {
-        self.aliases.iter().find(|a| a.path == path).map(|a| a.node)
+        self.paths.of(self).aliases.get(path).map(|at| self.aliases[*at].node)
     }
 
     /// A handle to the discrete net identified in this design.
@@ -275,7 +278,8 @@ impl Ir {
 
     /// The net with this path, or nothing.
     pub fn net_at(&self, path: &str) -> Option<NetHandle<'_>> {
-        self.nets().find(|n| n.path() == path)
+        let at = *self.paths.of(self).nets.get(path)?;
+        Some(NetHandle { ir: self, id: IrNetId(at) })
     }
 
     /// A handle to the nature identified in this design.
@@ -928,6 +932,11 @@ impl<'a> NetHandle<'a> {
     /// The net's identifier in the design.
     pub fn id(&self) -> IrNetId {
         self.id
+    }
+
+    /// The place, among the carriers of the body that declares this net, of the one the net is of.
+    pub fn carrier_position(&self) -> Option<usize> {
+        self.ir.paths.of(self.ir).carriers.get(&(self.id.index() as u32)).copied()
     }
 
     /// The hierarchical path of this net.

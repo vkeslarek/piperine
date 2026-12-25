@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::ids::{BodyId, InstanceId, NatureId, IrNetId, NodeId};
 use crate::real::IrReal;
 use crate::model::reading::carrier_uses::CarrierUsesMemo;
+use crate::model::reading::path_index::PathIndexMemo;
 
 pub(crate) mod check;
 pub(crate) mod print;
@@ -95,6 +96,9 @@ pub struct Ir {
     /// outside equality and serialization.
     #[serde(skip)]
     pub(crate) carrier_uses: CarrierUsesMemo,
+    /// The memo of where each path stands (`Ir::instance_at`, `Ir::node_at`, `Ir::net_at`): derived, as `carrier_uses`.
+    #[serde(skip)]
+    pub(crate) paths: PathIndexMemo,
 }
 
 /// The authored path of a node that a merge (a fixed zero-potential branch) removed from the arena,
