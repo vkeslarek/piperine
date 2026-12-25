@@ -159,7 +159,7 @@ fn a_probe_with_no_value_in_the_circuit_is_a_failure_naming_it() {
     let mut session = ProbeSession::bench_session(&dir);
     let circuit = Advanced::circuit(&mut session).expect("the bound circuit");
     let net = Probe::Net { path: "Top.nope".into(), value_type: ValueType::Bool, written: None };
-    let node = Probe::Node { path: "Top.ghost".into(), id: piperine_solver::prelude::NodeIdentifier::Anonymous(9999), minus: piperine_solver::prelude::NodeIdentifier::Gnd };
+    let node = Probe::Node { path: "Top.ghost".into(), id: piperine_solver::prelude::NodeIdentifier::Anonymous(9999), minus: None };
     for probe in [net, node] {
         match probe.column(circuit) {
             Err(Failure::Backend(message)) => assert!(message.contains(&probe.label()), "{message}"),

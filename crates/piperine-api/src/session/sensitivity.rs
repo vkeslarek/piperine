@@ -41,10 +41,10 @@ impl<'s> SensitivityRunner<'s> {
             } else if let Probe::Node { id, minus, .. } = probe {
                 // the two nets of a potential: the derivative of the probe is the difference of theirs
                 let side = |node: &NodeIdentifier| {
-                    let alone = Probe::Node { path: probe.label(), id: node.clone(), minus: NodeIdentifier::Gnd };
+                    let alone = Probe::Node { path: probe.label(), id: node.clone(), minus: None };
                     (!node.is_ground()).then(|| Session::net_of(&nets, &alone)).transpose()
                 };
-                let sides = [side(id), side(minus)];
+                let sides = [side(id), minus.as_ref().map_or(Ok(None), side)];
                 let [plus, minus] = sides;
                 let (plus, minus) = (plus?, minus?);
                 let label = |net: &Option<CircuitNet>| net.as_ref().map(|net| net.label().to_string());

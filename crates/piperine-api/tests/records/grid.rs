@@ -165,7 +165,7 @@ fn a_printed_signal_with_no_value_fails_before_the_first_step() {
     for probe in &probes {
         assert!(probe.column(circuit).is_ok(), "{}", probe.label());
     }
-    let ghost = piperine_api::Probe::Node { path: "TranRc.ghost".into(), id: piperine_solver::prelude::NodeIdentifier::Anonymous(9999), minus: piperine_solver::prelude::NodeIdentifier::Gnd };
+    let ghost = piperine_api::Probe::Node { path: "TranRc.ghost".into(), id: piperine_solver::prelude::NodeIdentifier::Anonymous(9999), minus: None };
     match ghost.column(circuit) {
         Err(Failure::Backend(message)) => assert!(message.contains("TranRc.ghost"), "{message}"),
         other => panic!("a failure naming `TranRc.ghost`, found {other:?}"),
