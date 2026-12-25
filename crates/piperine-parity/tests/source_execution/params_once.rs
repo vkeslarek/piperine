@@ -717,3 +717,49 @@ fn neither_an_iteration_nor_a_step_computes_the_values() {
     assert!(long.terms >= short.terms + 180, "each step evaluates the terms: {} calls, then {}", short.terms, long.terms);
     assert!(short.terms > short.prepared, "nor does an iteration: {} calls of the terms, {} of the values", short.terms, short.prepared);
 }
+
+#[test]
+fn a_held_fault_is_said_from_the_reads_of_each_form_as_the_function_that_reads_them_at_once_says_it() {
+    // the test of the panic reads a `bool`, an integer, a real and the temperature, which the function that reads `g` binds for
+    // nothing else: they are decoded only when the message is asked. The twin reads the time as well, which no function prepares
+    let outcome = |also: &str| {
+        let bench = DeviceBench::new(&format!(
+            "use std::core::panic;
+            module Device(a: Electrical) {{ r: f64 = 1000.0; n: u8 = 3; armed: bool = false; }}
+            analog for Device {{
+                if v(a) > 2.0 {{
+                    let g = if armed && (n as f64) > 2.0 && r < temperature().unwrap_or(300.0){also} {{
+                        panic(\"r is below the temperature\")
+                    }} else {{ 1.0 / r }};
+                    i(a, gnd) +> v(a) * g;
+                }}
+                i(a, gnd) +> v(a) * 1.0e-3;
+            }}"
+        ));
+        let mut running = bench.running();
+        running.circuit.set("Bench.d", "armed", ParamValue::Bool(true)).expect("set armed");
+        DeviceBench::set(&mut running, "Bench.d", "r", 100.0);
+        DeviceBench::set(&mut running, "Bench.feed", "volts", 50.0);
+        DeviceBench::operating_point(&mut running).expect_err("the fault is reached")
+    };
+    let message = outcome("");
+    assert!(message.contains("r is below the temperature"), "{message}");
+    assert_eq!(message, outcome(" && now() >= 0.0"), "the message and the place of the function that prepares nothing");
+}
+
+#[test]
+fn a_long_let_left_to_the_functions_and_captured_by_a_closure_is_computed_where_it_stands() {
+    // the recursion may run long and stands under `v(a)`, so the functions run its `let`: the closure that captures it, a `let`
+    // of constants alone until then, reads no constant either. `c` is 2^3 = 8, so the device conducts 1 + 8 mS
+    let bench = DeviceBench::new(
+        "fn power(x: f64, n: u32) -> f64 { if n == 0 { 1.0 } else { x * power(x, n - 1) } }
+        module Device(a: Electrical) { r: f64 = 2.0; }
+        analog for Device {
+            i(a, gnd) +> v(a) * 1.0e-3;
+            let q = if v(a) > 0.05 { let c = power(r, 3); let f = |x: f64| x * c * 1.0e-3; f(v(a)) } else { 0.0 };
+            i(a, gnd) +> q;
+        }",
+    );
+    let mut running = bench.running();
+    DeviceBench::assert_divider("v(o) through the closure", 9.0e-3, DeviceBench::operating_point(&mut running).expect("the operating point solves"));
+}
