@@ -219,7 +219,7 @@ H.10/3	value	159d0efe80da9a7f	case:appendices/methods_and_operators_run.msl	valu
 H.10/4	value	30764a281b803b5d	case:appendices/methods_and_operators_run.msl	value	
 H.10/5	value	ea866de73ded26f1	case:appendices/methods_and_operators_run.msl;case:appendices/h10_negation_with_another_out_accepted.msl;case:appendices/h10_path_form_on_a_number_accepted.msl	value	
 H.10/1#2	refusable	2b78c289d479ce74	case:appendices/methods_and_operators_run.msl	case:appendices/h10_try_outside_a_function_refused.msl;case:appendices/h10_try_into_a_type_without_try_refused.msl	
-H.10/2#2	refusable	02836aea970b5090	case:appendices/methods_and_operators_run.msl	case:appendices/h10_no_lift_at_a_let_refused.msl	
+H.10/2#2	refusable	08b4544e958f9223	case:appendices/methods_and_operators_run.msl	case:appendices/h10_no_lift_at_a_let_refused.msl	
 H.10/3#2	refusable	f065fa12e059b04f	case:appendices/methods_and_operators_run.msl	case:appendices/h10_cast_without_impl_refused.msl	
 note H.10/1	definition	8bbb7ddb5d2cc124	-	-	see H.10/1
 0.1/1	value	6fdb9a090946774a	test:piperine-parity/buck_dpwm::two_runs_give_the_same_changes	value	

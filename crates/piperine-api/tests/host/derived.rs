@@ -119,7 +119,7 @@ fn the_scenario_2_probe_prints_three_quarters() {
     // HII-18 AC 1 and 6: `--param Top.m.rr=3000` reaches the child (`r = rr`): the middle node is
     // 3000 / (3000 + 1000) = 0.75 (it was 0.5 with the child at its elaborated 1k); with no `set`
     // the design prints what it always printed, 0.5 (HII-20 AC 3)
-    let mut set = DerivedSession::open(&DerivedSource::source("rr", "1k"), RequestOverrides { params: vec![("Top.m.rr".into(), 3000.0)], ..DerivedSession::op() });
+    let mut set = DerivedSession::open(&DerivedSource::source("rr", "1k"), RequestOverrides { params: vec![("Top.m.rr".into(), HostValue::Real(3000.0))], ..DerivedSession::op() });
     let table = DerivedSession::run(&mut set).unwrap_or_else(|f| panic!("{f}"));
     DerivedReading::close(DerivedReading::real(&table.rows[0][1]), 0.75, "rr = 3000");
     let mut plain = DerivedSession::open(&DerivedSource::source("rr", "1k"), DerivedSession::op());
@@ -234,7 +234,7 @@ const METHOD_PLACEMENT: &str = "rr.max(10.0)";
 fn a_method_call_placement_derives_through_a_param_flag() {
     // HII-18 AC 1 and 6 (F1): `r: rr.max(10.0)` with `--param Top.m.rr=3000` is 3000, so the
     // middle node is 0.75 (it printed 0.5 while the walk skipped the method)
-    let mut session = DerivedSession::open(&DerivedSource::source(METHOD_PLACEMENT, "1k"), RequestOverrides { params: vec![("Top.m.rr".into(), 3000.0)], ..DerivedSession::op() });
+    let mut session = DerivedSession::open(&DerivedSource::source(METHOD_PLACEMENT, "1k"), RequestOverrides { params: vec![("Top.m.rr".into(), HostValue::Real(3000.0))], ..DerivedSession::op() });
     DerivedReading::close(DerivedReading::real(&DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}")).rows[0][1]), 0.75, "rr = 3000");
 }
 
@@ -300,7 +300,7 @@ fn metadata_lists_a_derived_param_at_the_value_the_run_uses() {
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, DerivedSource::product_source()).expect("write");
     let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), params: vec![("Top.q".into(), 1500.0)], ..RequestOverrides::default() };
+    let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), params: vec![("Top.q".into(), HostValue::Real(1500.0))], ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let described = Session::describe(&project, &spec, &|| Ok(CompileCache::shared().settings())).unwrap_or_else(|f| panic!("{f}")).1;
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -318,7 +318,7 @@ fn a_param_no_pin_holds_prints_the_value_the_run_used() {
     // `q = 1500` prints 1500, a `dc` sweep prints each point, and the transient's timed set shows
     // 500 until the step after 2 us (the print failed with "no net of the digital plan has that path")
     let print = || vec!["b".to_string(), "Top.q".to_string()];
-    let mut set = DerivedSession::open(&DerivedSource::product_source(), RequestOverrides { print: print(), params: vec![("Top.q".into(), 1500.0)], ..DerivedSession::op() });
+    let mut set = DerivedSession::open(&DerivedSource::product_source(), RequestOverrides { print: print(), params: vec![("Top.q".into(), HostValue::Real(1500.0))], ..DerivedSession::op() });
     DerivedReading::close(DerivedReading::real(&DerivedSession::run(&mut set).unwrap_or_else(|f| panic!("{f}")).rows[1][1]), 1500.0, "op");
     let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.q".into()), from: Some(1000.0), to: Some(3000.0), step: Some(1000.0), print: print(), ..RequestOverrides::default() };
     let table = DerivedSession::run(&mut DerivedSession::open(&DerivedSource::product_source(), sweep)).unwrap_or_else(|f| panic!("{f}"));
@@ -380,7 +380,7 @@ fn an_open_computes_one_derive_plan_for_its_print_its_load_and_its_bind() {
     // them, the bind for the param table; a `--param Top.q` is recomputed through it, so the middle node is
     // `q k / (q k + 1k)` = 2000 / 3000 with `q = 2000`, `k = 1`
     let before = piperine_plan::DerivePlan::computed_on_this_thread();
-    let overrides = RequestOverrides { params: vec![("Top.q".into(), 2000.0)], ..DerivedSession::op() };
+    let overrides = RequestOverrides { params: vec![("Top.q".into(), HostValue::Real(2000.0))], ..DerivedSession::op() };
     let mut session = DerivedSession::open(&DerivedSource::product_source(), overrides);
     assert_eq!(piperine_plan::DerivePlan::computed_on_this_thread() - before, 1, "an open computes one derive plan");
     let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));

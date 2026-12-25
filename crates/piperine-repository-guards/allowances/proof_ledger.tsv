@@ -58,3 +58,10 @@ generics	C120	run typescarrarr names no test a_refused_whole_array_definition_is
 gradients	C41	run book names no test host::the_gradient_of_an_edge_is_listed_and_runs
 # gradients T33: `method = "gradient"` runs now, so the refusal C45 proved is gone; smo11_ac7_method_gradient_ends_at_the_same_optimum_in_fewer_candidates holds what stands.
 sweeps-montecarlo-optimization	C45	run api-host names no test batch_optimize::smo11_ac7_method_gradient_is_refused_by_name
+# spec-closure simplification wave: the host waiters, `NodeDamping` and the pluggable Newton strategy were removed with their tests.
+solver-abi-core	C38	run owner names no test a_host_waiter_runs_once_and_its_writes_are_due_next_microstep
+solver-hygiene	C43	run analoglib names no test convergence::tests::node_damping_follows_ngspice
+solver-hygiene	C44	run analoglib names no test convergence::tests::no_damping_leaves_the_update
+solver-hygiene	C45	run abidc names no test the_dc_driver_iterates_with_the_plans_strategy
+solver-hygiene	C46	run abitran names no test the_transient_driver_iterates_with_the_plans_strategy
+transient-performance	C12	run digital names no test a_host_waiter_keeps_every_declared_landing

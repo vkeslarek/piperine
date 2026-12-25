@@ -2,7 +2,7 @@
 
 ``session.metadata()`` is the Rust ``Metadata``: every param in instance and declaration order
 with its exact value, ``where`` text and structural flag, the top's ports with direction and type,
-and every record stream with its fields and types. ``params`` and ``param_texts`` bind before
+and every record stream with its fields and types. ``params`` bind before
 elaboration; an integer no ``float`` holds exactly keeps its digits, and a text keeps its spelling.
 A malformed value is the Rust ``E0802`` with no runnable session.
 """
@@ -155,7 +155,7 @@ def test_a_structural_param_text_selects_its_shape_before_elaboration(tmp_path: 
     assert (mode.value, mode.value_type, mode.structural) == ("Short", "Mode", True)
     assert signal_value(default.run(), "Top.a") == 0.25
 
-    opened = project.session("main", param_texts={"m.md": "Open"})
+    opened = project.session("main", params={"m.md": "Open"})
     metadata = opened.metadata()
     mode = next(param for param in metadata.params if param.path == "Top.m.md")
     assert (mode.value, mode.structural) == ("Open", True), "the text keeps its spelling and the param is structural"
@@ -166,8 +166,7 @@ def test_an_exact_integer_and_a_wide_integer_keep_their_digits(tmp_path: Path) -
     package = write_project(tmp_path, "wide", WIDE_RUN, {"src/lib.msl": WIDE_SOURCE})
     session = piperine.Project.open(package).session(
         "main",
-        params={"Top.big": PAST_TWO_POW_53, "Top.wide": MAX_SIGNED_100_BIT},
-        param_texts={"Top.n": "0x06"},
+        params={"Top.big": PAST_TWO_POW_53, "Top.wide": MAX_SIGNED_100_BIT, "Top.n": "0x06"},
     )
     values = {param.path: param.value for param in session.metadata().params}
     assert values["Top.big"] == PAST_TWO_POW_53 and type(values["Top.big"]) is int
@@ -179,11 +178,11 @@ def test_an_exact_integer_and_a_wide_integer_keep_their_digits(tmp_path: Path) -
 def test_an_out_of_range_param_text_is_the_rust_e0802(tmp_path: Path) -> None:
     package = write_project(tmp_path, "refused", WIDE_RUN, {"src/lib.msl": WIDE_SOURCE})
     with pytest.raises(piperine.HostError) as raised:
-        piperine.Project.open(package).session("main", param_texts={"Top.n": "256"})
+        piperine.Project.open(package).session("main", params={"Top.n": "256"})
     assert raised.value.code == "E0802"
     assert "Top.n" in raised.value.message and "256" in raised.value.message
     with pytest.raises(piperine.HostError) as raised:
-        piperine.Project.open(package).session("main", param_texts={"Top.wide": str(MAX_SIGNED_100_BIT + 1)})
+        piperine.Project.open(package).session("main", params={"Top.wide": str(MAX_SIGNED_100_BIT + 1)})
     assert raised.value.code == "E0802"
     assert "Top.wide" in raised.value.message
 

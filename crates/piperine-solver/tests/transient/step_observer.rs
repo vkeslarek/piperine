@@ -18,7 +18,7 @@ use piperine_solver::protocol::{
 };
 use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort};
 use piperine_solver::prelude::{
-    CircuitBuilder, CircuitInstance, AnalysisContext, Keep, ProbeSelection, Solver, TransientAnalysisOptions, TransientAnalysisResult, TransientStep,
+    CircuitBuilder, CircuitInstance, AnalysisContext, Keep, Solver, TransientAnalysisOptions, TransientAnalysisResult, TransientStep,
 };
 
 /// Half a second per tick: every time below is exact in binary.
@@ -288,21 +288,6 @@ fn the_default_keeps_every_accepted_step() {
     let mut tran = circuit.transient(TransientAnalysisOptions::new(STOP, 1.0e-5), AnalysisContext::default()).expect("tran");
     let result = tran.solve().expect("solve");
     assert_eq!(result.len(), result.stats.steps_accepted as usize + 1);
-}
-
-#[test]
-fn keep_last_refuses_device_state_recording() {
-    // LR-02 AC 4: `Keep::Last` with `record_device_state`, or with a probe selection, fails at setup
-    let (mut circuit, _) = ObservedRun::build();
-    let with_state = TransientAnalysisOptions { record_device_state: true, ..ObservedRun::options().with_keep(Keep::Last) };
-    let err = circuit.transient(with_state, AnalysisContext::default()).err().expect("refused");
-    assert!(err.to_string().contains("Keep::Last") && err.to_string().contains("record_device_state"), "{err}");
-    let selection = ProbeSelection::new().request("clk", "out");
-    let with_selection = ObservedRun::options().with_keep(Keep::Last).with_probe_selection(selection);
-    let err = circuit.transient(with_selection, AnalysisContext::default()).err().expect("refused");
-    assert!(err.to_string().contains("Keep::Last") && err.to_string().contains("probe_selection"), "{err}");
-    // and the same options keeping every step are accepted
-    assert!(circuit.transient(TransientAnalysisOptions { record_device_state: true, ..ObservedRun::options() }, AnalysisContext::default()).is_ok());
 }
 
 /// A run under a step observer, what it kept and what it returned.

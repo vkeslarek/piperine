@@ -38,7 +38,7 @@ impl<'s> DcSweepRunner<'s> {
         let flows = session.probes.iter().map(|probe| probe.flow_outputs(&circuit)).collect::<Result<Vec<_>, Failure>>()?;
         let gradients = session.gradient_columns(&circuit)?;
         if let Some(columns) = &gradients {
-            session.begin_gradients(columns.names().to_vec());
+            session.begin_gradients(columns.names().to_vec(), columns.column_params());
         }
         let mut derivatives = Vec::new();
         // one solver for the sweep, so that every point's records go to the run's one sink

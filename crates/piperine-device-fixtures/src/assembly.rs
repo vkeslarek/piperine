@@ -7,7 +7,6 @@ use ndarray::Array1;
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::view::ShapeView;
-use piperine_analog_solver::convergence::NoDamping;
 use piperine_analog_solver::device::{AnalogBinding, AnalogInstance, Assembly, DdtStage, LimitState, SolveEnvironment};
 use piperine_analog_solver::error::Result;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
@@ -178,7 +177,7 @@ impl AssemblySolves {
             .filter_map(|r| r.index().map(|i| InitialValue { reference: r.clone(), value: start[i] }))
             .collect();
         solver.push_initial_conditions(ivs);
-        solver.solve_with_strategy(&mut sys, &NoDamping, tol, &Policy::default()).expect("the Newton solve converges")
+        solver.solve_to_tolerances(&mut sys, tol, &Policy::default()).expect("the Newton solve converges")
     }
 
     /// Solves one transient stage with the engine's own Newton loop, then
@@ -186,7 +185,7 @@ impl AssemblySolves {
     pub fn solve_stage(solver: &mut Solver, assembly: &mut Assembly, net: &AnalogNetlist, ambient: SolveEnvironment, stage: DdtStage) -> Array1<f64> {
         let mut sys = Tran { assembly, net, ambient, stage };
         let x = solver
-            .solve_with_strategy(&mut sys, &NoDamping, &Tolerances::default(), &Policy::default())
+            .solve_to_tolerances(&mut sys, &Tolerances::default(), &Policy::default())
             .expect("the stage converges");
         sys.assembly.push_stage(x.as_slice().expect("contiguous"), ambient).expect("push the stage");
         x

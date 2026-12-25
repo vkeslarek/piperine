@@ -150,7 +150,7 @@ impl CornerDesign {
 
     /// The operating point with `params` set, and the derivatives by `by`.
     fn point(&self, params: &[(&str, f64)], by: &[&str]) -> CornerTable {
-        let params = params.iter().map(|(name, value)| (format!("Top.{name}"), *value)).collect();
+        let params = params.iter().map(|(name, value)| (format!("Top.{name}"), piperine_api::HostValue::Real(*value))).collect();
         let gradients = by.iter().map(|name| format!("Top.{name}")).collect();
         self.run(RequestOverrides { analysis: Some("op".into()), params, gradients, ..RequestOverrides::default() })
     }

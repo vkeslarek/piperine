@@ -17,7 +17,6 @@ use piperine_digital_solver::plan::DigitalPlan;
 use piperine_plan::DriveLayout;
 use piperine_solver::prelude::{ActAt, LiveAction, LiveTransient, ParamValue, SetOutcome};
 
-use crate::composite::CellShape;
 use crate::params::{Changed, Derive, Params};
 use crate::pins::{CheckedPins, PinPins};
 
@@ -162,10 +161,7 @@ impl Session {
         let action = format!("the set of `{path}`");
         Session::not_before(at, &action)?;
         let (ir, top) = (self.ir(), self.ir().top().path());
-        let target = match &value {
-            HostValue::Real(_) => ParamTarget::resolve(ir, top, path)?,
-            _ => ParamTarget::resolve_text(ir, top, path)?,
-        };
+        let target = ParamTarget::resolve(ir, top, path, Some(&value))?;
         target.param.refuse_structural(ir, self.design.compiled().external_structure())?;
         let time = self.action_time(at, &action)?;
         if matches!(time, ActionTime::BeforeRun) {
@@ -360,20 +356,10 @@ impl Session {
         write.changes(table, derive)
     }
 
-    /// `E0802` for a number the type of the param cannot take, and for a pattern given to what is no `Logic<N>`, whose text
-    /// would read as a number.
+    /// `E0802` for a number the type of the param cannot take, before anything is written.
     pub(crate) fn refuse_kind(ir: &piperine_ir::Ir, params: &Params, target: &ParamTarget, value: &HostValue) -> Result<(), Failure> {
-        let (instance, param) = (&target.param.instance, &target.param.param);
         match value {
             HostValue::Real(real) if target.leaf.is_none() => target.param.refuse_unfit_number(ir, params, *real),
-            HostValue::Pattern(pattern) => {
-                let declared = ir.instance_at(instance).and_then(|found| found.body().params().iter().find(|declared| &declared.name == param));
-                let logic = declared.and_then(|declared| CellShape::of(ir, &declared.value_type)).and_then(|shape| shape.logic_planes());
-                if target.leaf.is_none() && logic.is_some() {
-                    return Ok(());
-                }
-                Err(Failure::Host { code: "E0802", message: format!("`{}` refuses the value `{pattern}`: a four-state pattern is a value of `Logic<N>`", target.label()) })
-            }
             _ => Ok(()),
         }
     }

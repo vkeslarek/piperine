@@ -375,13 +375,6 @@ impl EveryDevice {
         ]
     }
 
-    /// The devices of `solver_devices::probe_selection`.
-    fn solver_devices_probe_selection() -> Vec<ListedDevice> {
-        vec![
-            ListedDevice::of_implemented::<solver_devices::probe_selection::StateAndVariableProbe>(solver_devices::probe_selection::StateAndVariableProbe::module(), Check::Generic),
-        ]
-    }
-
     /// The devices of `solver_devices::protocol_crossings`.
     fn solver_devices_protocol_crossings() -> Vec<ListedDevice> {
         vec![
@@ -512,7 +505,6 @@ impl EveryDevice {
         every.extend(EveryDevice::solver_devices_live_params());
         every.extend(EveryDevice::solver_devices_noise_report());
         every.extend(EveryDevice::solver_devices_parity_baseline());
-        every.extend(EveryDevice::solver_devices_probe_selection());
         every.extend(EveryDevice::solver_devices_protocol_crossings());
         every.extend(EveryDevice::solver_devices_protocol_host());
         every.extend(EveryDevice::solver_devices_protocol_real());

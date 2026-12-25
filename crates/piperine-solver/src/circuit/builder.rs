@@ -45,7 +45,6 @@ pub struct CircuitBuilder {
     arrays: Vec<ArrayDeclaration>,
     /// The measures declared, by net name.
     measures: HashMap<String, Arc<ChangeMeasure>>,
-    shared_params: Vec<(String, ParamValue)>,
     session_params: Vec<(String, ParamValue)>,
     resolution: f64,
     /// The bound on the microsteps of one instant of the digital engine.
@@ -69,7 +68,6 @@ impl CircuitBuilder {
             devices: Vec::new(),
             arrays: Vec::new(),
             measures: HashMap::new(),
-            shared_params: Vec::new(),
             session_params: Vec::new(),
             resolution: piperine_digital_solver::tick::TickResolution::default().seconds_per_tick,
             microsteps: piperine_digital_solver::limits::DigitalLimits::default().max_delta_cycles,
@@ -171,14 +169,6 @@ impl CircuitBuilder {
         self
     }
 
-    /// A shared param net (a model card, ABI §5.2): every instance whose
-    /// `PARAM` is given `ParamValue::Shared(name)` is bound to it.
-    /// Kept for a host that names the net of a param (`tests/bind.rs`).
-    pub fn param_net(&mut self, name: &str, seed: ParamValue) -> &mut Self {
-        self.shared_params.push((name.to_string(), seed));
-        self
-    }
-
     /// The host's session parameter `name`, read by a `NAMED` global.
     pub fn session_param(&mut self, name: &str, value: ParamValue) -> &mut Self {
         self.session_params.push((name.to_string(), value));
@@ -218,7 +208,6 @@ impl CircuitBuilder {
             specs: std::mem::take(&mut self.devices),
             arrays: std::mem::take(&mut self.arrays),
             measures: Arc::new(std::mem::take(&mut self.measures)),
-            shared: std::mem::take(&mut self.shared_params),
             session: std::mem::take(&mut self.session_params),
             resolution: self.resolution,
             microsteps: self.microsteps,
@@ -227,19 +216,7 @@ impl CircuitBuilder {
             forceable: Vec::new(),
             run_temperature: None,
         };
-        let bound = Bind::run(BindInput {
-            specs: recipe.specs.clone(),
-            arrays: recipe.arrays.clone(),
-            measures: recipe.measures.clone(),
-            shared: recipe.shared.clone(),
-            session: recipe.session.clone(),
-            netlist: &mut self.netlist,
-            resolution: recipe.resolution,
-            microsteps: recipe.microsteps,
-            time_point_rule: recipe.time_point_rule,
-            temperature: recipe.temperature,
-            forceable: recipe.forceable.clone(),
-        })?;
+        let bound = Bind::run(BindInput { recipe: recipe.clone(), netlist: &mut self.netlist })?;
         let ground = self.nodes.get("gnd").cloned();
         let mut node_names: Vec<(String, AnalogReference)> =
             self.nodes.drain().filter(|(_, r)| Some(r) != ground.as_ref()).collect();

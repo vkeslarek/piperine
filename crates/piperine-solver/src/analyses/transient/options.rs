@@ -75,21 +75,11 @@ pub struct TransientAnalysisOptions {
     pub record_from: f64,
 
     /// Simulation start time (default 0). The integrator's clock starts
-    /// here — `$abstime`, breakpoints, and scheduled sets are all absolute
+    /// here — `$abstime`, breakpoints, and a host's timed writes are all absolute
     /// times. Used by a host restarting a transient from `t` after a
     /// structural rebuild; the starting state comes from the
     /// initial operating point overlaid with `apply_initial_conditions`.
     pub start_time: f64,
-
-    /// Opt-in per-step recording of device runtime banks (state/vars),
-    /// keyed by device label on each [`TransientStep`](crate::prelude::TransientStep). Off by default —
-    /// enabling it clones the stateful devices' banks per accepted step.
-    /// With it on, `Trace.i` recomputes currents of state-reading devices
-    /// (`delay`/`transition`/`idt`); with it off, that read stays a loud
-    /// error. When on, this is the shorthand for "record every observable
-    /// on every device" — equivalent to a `probe_selection` enumerating
-    /// every device's full observable catalog.
-    pub record_device_state: bool,
 
     /// Opt-in per-step recording of the bytes of every operating-point variable of every instance (ABI §6.5), keyed by
     /// instance path and name on each kept [`TransientStep`](crate::prelude::TransientStep): the value at that accepted
@@ -102,24 +92,12 @@ pub struct TransientAnalysisOptions {
     /// and then nothing more is evaluated. A term the circuit does not have fails the setup naming it.
     pub record_terms: Vec<crate::circuit::result::FlowTerm>,
 
-    /// Per-device observable requests for selective recording.
-    /// Empty by default (no selective recording — the prior all-or-nothing
-    /// behavior stays controlled by `record_device_state`). When non-empty,
-    /// `collect_device_banks` records only the requested observables for
-    /// each device — a host running a long transient with one probe pays
-    /// `O(requested)` memory, not `O(devices × steps)`. Validation
-    /// (`list_observables` membership for every request) runs once at
-    /// solver setup.
-    pub probe_selection: crate::circuit::introspect::ProbeSelection,
-
     /// The default `ttol` of a crossing (docs/spec §17.3 rule 2, Appendix C.2.1): a `CROSS`
     /// watch with no `ttol` pin is located until the landing exceeds the estimated crossing by
     /// at most this, or its value is under its `etol`. Default 1 ps.
     pub ttol: f64,
 
-    /// Which steps the result holds. `Keep::Last` takes neither `record_device_state` nor a
-    /// `probe_selection` (a transient of devices refuses them at setup): with one step kept,
-    /// the recording they ask for has nothing to attach to. `record_from` has nothing to act on.
+    /// Which steps the result holds. `record_from` has nothing to act on under `Keep::Last`.
     pub keep: Keep,
 
     /// Which steps carry a re-entry state (a transient of devices). `Reentry::LastStep` is for a
@@ -175,10 +153,8 @@ impl TransientAnalysisOptions {
             max_time_step: (stop_time / 100.0),
             record_from: 0.0,
             start_time: 0.0,
-            record_device_state: false,
             record_operating_point_variables: false,
             record_terms: Vec::new(),
-            probe_selection: crate::circuit::introspect::ProbeSelection::new(),
             ttol: 1e-12,
             keep: Keep::Every,
             reentry: Reentry::EveryStep,
@@ -247,21 +223,6 @@ impl TransientAnalysisOptions {
     /// Kept for a host that records from a time on (`piperine-api` `tests/grid.rs`).
     pub fn with_record_from(mut self, record_from: f64) -> Self {
         self.record_from = record_from;
-        self
-    }
-
-    /// Set the per-device observable selection. When non-empty,
-    /// `collect_device_banks` records only the requested observables
-    /// (instead of the full `(state, vars)` banks every step). An empty
-    /// selection leaves the prior behavior in place: nothing recorded
-    /// unless `record_device_state = true`. Unknown device/observable
-    /// requests fail loud at solver setup.
-    /// Kept for a host that selects the probes a transient records (`tests/probe_selection.rs`).
-    pub fn with_probe_selection(
-        mut self,
-        selection: crate::circuit::introspect::ProbeSelection,
-    ) -> Self {
-        self.probe_selection = selection;
         self
     }
 }

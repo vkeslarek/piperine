@@ -12,6 +12,7 @@ use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::differentiate::GivenFunctions;
 use crate::model::reading::carrier_uses::CarrierUsesMemo;
+use crate::model::reading::path_index::PathIndexMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
     BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
@@ -995,6 +996,7 @@ impl IrBuilder {
             wides: self.wides,
             texts: self.texts,
             carrier_uses: CarrierUsesMemo::default(),
+            paths: PathIndexMemo::default(),
         }
     }
 }

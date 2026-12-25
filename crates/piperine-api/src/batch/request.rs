@@ -63,7 +63,7 @@ impl Batch {
             }
         }
         match self {
-            Batch::Sweep(sweep) => sweep.run(design, spec, &options, sink).map(BatchReport::Sweep),
+            Batch::Sweep(sweep) => sweep.report(design, spec, &options, sink).map(BatchReport::Sweep),
             Batch::MonteCarlo(monte_carlo) => monte_carlo.run(design, spec, &options, sink).map(BatchReport::MonteCarlo),
             Batch::SweptMonteCarlo { sweep, monte_carlo } => {
                 let swept = SweptRun { sweep, monte_carlo, design, spec, options: &options };

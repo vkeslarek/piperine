@@ -64,7 +64,7 @@ mod tests {
         let tran = Table {
             columns: vec!["time".into(), "Step.vout".into(), "ok".into()],
             rows: vec![
-                vec![TableCell::Real(0.0), TableCell::Composite(Box::new(CompositeCell::Option(None))), TableCell::Bool(true)],
+                vec![TableCell::Real(0.0), TableCell::Composite(Box::new(CompositeCell::Variant { enum_name: "Option".into(), variant: "None".into(), form: piperine_api::TypeFieldsForm::Unit, optional: true, fields: vec![] })), TableCell::Bool(true)],
                 vec![TableCell::Real(1e-6), TableCell::Real(0.5), TableCell::Integer(7)],
             ].into(),
         };

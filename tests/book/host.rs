@@ -211,7 +211,7 @@ impl LoopProject {
     /// The one table of the sweep `grid`.
     fn grid(&self) -> Table {
         match self.batch("grid", RequestOverrides::default(), 4) {
-            BatchReport::Sweep(table) => table,
+            BatchReport::Sweep(report) => report.table,
             other => panic!("the table of a sweep, found {other:?}"),
         }
     }

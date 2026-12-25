@@ -123,7 +123,7 @@ pub(super) struct AcceptUndo {
     pub(super) retaken: Option<f64>,
     pub(super) delivered: Vec<String>,
     pub(super) last_time_step: f64,
-    pub(super) stepper: piperine_analog_solver::convergence::StepperMemory,
+    pub(super) stepper: Option<f64>,
     pub(super) host_crossings: HostCrossings,
 }
 
@@ -242,7 +242,7 @@ impl TransientSolver<'_> {
         SolveEnvironment { time: self.options.start_time, is_static: true, equilibrium: true, ..self.system.ambient() }
     }
 
-    /// One equilibrium round of the transient's operating point: the DC plan
+    /// One equilibrium round of the transient's operating point: the DC solve
     /// with the circuit's nodes held, started from each pin's `init` (the first round)
     /// or from the last round's solution; then the assembly accepts it.
     pub(crate) fn device_op_round(
@@ -258,18 +258,14 @@ impl TransientSolver<'_> {
             // tolerances.
             let mut context = self.system.context.clone();
             context.cancel = self.cancel_flag();
-            // The operating point iterates with the transient's own plan (its Newton strategy and
-            // homotopies); the plan comes back whatever the solve returned.
-            let plan = std::mem::take(&mut self.plan);
             let held = HeldNodes::new(self.system.circuit.abi.initial_holds());
-            let mut dc = DcSolver::holding(self.system.circuit, context, held)?.with_plan(plan);
+            let mut dc = DcSolver::holding(self.system.circuit, context, held)?;
             dc.system.time = self.options.start_time;
             dc.apply_initial_conditions(guess);
             let solved = dc.equilibrium(true);
             if let (Some(gradients), Ok(solution)) = (&mut self.gradients, &solved) {
                 gradients.solved_equilibrium(dc.solved_equilibrium(solution));
             }
-            self.plan = dc.into_plan();
             solved?
         };
         run.op = Some(x.clone());
@@ -404,7 +400,7 @@ impl TransientSolver<'_> {
             run.time_loop.next_step = analog.next_step();
             self.system.prev_time_step = analog.prev_time_step();
             self.system.last_read_jump = analog.last_read_jump();
-            self.plan.stepper_mut().resume(analog.stepper());
+            self.stepper.resume(analog.stepper());
             self.evaluate_recorded_terms()?;
         } else {
             let ivs: Vec<InitialValue<AnalogReference, f64>> = self
@@ -485,7 +481,7 @@ impl TransientSolver<'_> {
             run.time_loop.last_step_accepted,
             run.time_loop.next_step,
             self.system.last_read_jump,
-            self.plan.stepper().memory(),
+            self.stepper.memory(),
         )
     }
 
@@ -640,7 +636,7 @@ impl TransientSolver<'_> {
             retaken: run.retaken,
             delivered: run.delivered.clone(),
             last_time_step: run.last_time_step,
-            stepper: self.plan.stepper().memory(),
+            stepper: self.stepper.memory(),
             host_crossings: run.host_crossings.clone(),
         });
         let StepPrediction { time_next: t_next, time_step_actual: dt_actual, time_step_proposed: dt_proposed, kind, .. } = prediction;
@@ -702,7 +698,7 @@ impl TransientSolver<'_> {
         run.delivered = undo.delivered;
         run.last_time_step = undo.last_time_step;
         run.host_crossings = undo.host_crossings;
-        self.plan.stepper_mut().resume(&undo.stepper);
+        self.stepper.resume(undo.stepper);
     }
 
     /// The zero-width solve of docs/spec §15.2 rule 4 at the last accepted time `t`, on the discrete

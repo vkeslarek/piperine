@@ -111,7 +111,8 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    potential of a node and `v(<node>, <node>)` the potential of the first against the second, in `print` as in the `output` of a
    `noise` run and a wait on a crossing; in an `ac` run it is the difference of the two phasors, and in a `sens` run of the two
    derivatives. A node the solver holds no unknown for is read against `gnd` alone (`E0801`). A column printed as `v(<node>)` is
-   named by the node's path, one of a difference `v(<path>,<path>)`. *(PARA REVISÃO)*
+   named by the node's path, one of a difference `v(<path>,<path>)`. `gnd` is a node like any other: `gnd`, `v(gnd)` and
+   `v(gnd, gnd)` read 0 in every analysis (0 + 0j in `ac`), and `gnd` may stand on either side of a difference. *(PARA REVISÃO)*
 5. Monte Carlo is a host loop. It assigns a distribution to any param by path, draws per
    instance or globally, and sets the values before the run: a structural value before
    elaboration, and any other as a `set` of rule 4. A point of a sweep of the host, a draw

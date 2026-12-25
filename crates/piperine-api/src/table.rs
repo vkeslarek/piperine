@@ -39,6 +39,8 @@ pub enum TableCell {
     Wide(WideCell),
     /// A name, such as the signal column of an operating point.
     Text(String),
+    /// The pattern of a `Logic<N>`: `N` characters of `0`, `1`, `x` and `z`, the highest level first (§22.1.1).
+    Logic(String),
     /// A tuple, an array, a struct, an enum with a payload or an `Option`: the tree of its parts
     /// (`CompositeCell`), which the formats write as a literal or as leaves.
     Composite(Box<CompositeCell>),
@@ -50,7 +52,7 @@ pub enum TableCell {
 }
 
 /// Columns and rows; every row has one cell per column.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Table {
     /// Column names in row order.
     pub columns: Vec<String>,
@@ -171,7 +173,7 @@ impl Table {
             for row in &self.rows {
                 if let Some(TableCell::Composite(value)) = row.get(c) {
                     for (leaf, cell) in value.leaves() {
-                        if (with_text || !matches!(cell, TableCell::Text(_))) && !leaves.contains(&leaf) {
+                        if (with_text || !matches!(cell, TableCell::Text(_) | TableCell::Logic(_))) && !leaves.contains(&leaf) {
                             leaves.push(leaf);
                         }
                     }
@@ -257,7 +259,7 @@ impl Table {
             .enumerate()
             .map(|(at, probe)| {
                 let value = match probe {
-                    Probe::Node { id, .. } => Probe::potential_at(id, result.get_node(id)).map(TableCell::Real),
+                    Probe::Node { id, minus, .. } => Probe::potential(id, minus.as_ref(), |node| result.get_node(node)).map(TableCell::Real),
                     Probe::Flow { branch, .. } => result.get_branch(branch.clone()).map(TableCell::Real),
                     Probe::Net { path, value_type: ty, .. } => net(path, None).map(|bytes| TableCell::decode(ty, &bytes)).transpose()?,
                     Probe::Param { path, value_type: ty } => net(path, None).map(|bytes| TableCell::of_param(path, ty, &bytes)).transpose()?,
@@ -372,7 +374,7 @@ impl Table {
                         continue;
                     }
                     let phasor = match probe {
-                        Probe::Node { id, .. } => Probe::potential_at(id, step.get_node(id).copied()),
+                        Probe::Node { id, minus, .. } => Probe::potential(id, minus.as_ref(), |node| step.get_node(node).copied()),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()).copied(),
                         Probe::Term { .. } | Probe::OperatingPointVariable { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_phasor(term)).sum(),
                         Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Empty { .. } | Probe::Constant { .. } => None,
@@ -461,7 +463,7 @@ impl Table {
                 let mut row = vec![TableCell::Real(step.time())];
                 for (at, probe) in probes.iter().enumerate() {
                     let value = match probe {
-                        Probe::Node { id, .. } => Probe::potential_at(id, step.get_node(id)).map(TableCell::Real),
+                        Probe::Node { id, minus, .. } => Probe::potential(id, minus.as_ref(), |node| step.get_node(node)).map(TableCell::Real),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()).map(TableCell::Real),
                         Probe::Net { path, value_type: ty, .. } => step.digital_named(path).map(|bytes| TableCell::decode(ty, bytes)).transpose()?,
                         // a composite param is the host's own value; any other shaped probe reads its net
@@ -567,7 +569,9 @@ mod tests {
 
         /// An `Option<u8>` cell: `None`, or `Some(n)`.
         fn option(held: Option<i128>) -> TableCell {
-            TableCell::Composite(Box::new(CompositeCell::Option(held.map(|n| Box::new(CompositeCell::Scalar(TableCell::Integer(n)))))))
+            let (variant, form) = if held.is_some() { ("Some", piperine_ir::TypeFieldsForm::Tuple) } else { ("None", piperine_ir::TypeFieldsForm::Unit) };
+            let fields = held.map(|n| ("0".to_string(), CompositeCell::Scalar(TableCell::Integer(n)))).into_iter().collect();
+            TableCell::Composite(Box::new(CompositeCell::Variant { enum_name: "Option".into(), variant: variant.into(), form, optional: true, fields }))
         }
     }
 
@@ -711,8 +715,8 @@ mod tests {
         // HII-06 AC 1: `param`, then `d(<signal>)` per printed signal; one row per `wrt` entry in
         // the order given, each cell the derivative the result holds under that signal's net
         let probes = [
-            Probe::Node { path: "Top.out".into(), id: NodeIdentifier::Anonymous(2) },
-            Probe::Node { path: "Top.mid".into(), id: NodeIdentifier::Anonymous(3) },
+            Probe::Node { path: "Top.out".into(), id: NodeIdentifier::Anonymous(2), minus: None },
+            Probe::Node { path: "Top.mid".into(), id: NodeIdentifier::Anonymous(3), minus: None },
         ];
         let outputs = ["v(n2)".to_string(), "v(n3)".to_string()];
         let wrt = [ParamPath { instance: "Top.r2".into(), param: "r".into() }, ParamPath { instance: "Top.r1".into(), param: "r".into() }];

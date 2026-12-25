@@ -3,11 +3,10 @@
 use std::io::{self, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::composite::CellShape;
 use crate::failure::Failure;
 use crate::number_cell::WideCell;
 use crate::probe::Probe;
-use crate::request::{RawFormat, RequestAnalysis};
+use crate::request::{RawFormat, RequestAnalysis, ResultAxis};
 use crate::run_control::SessionState;
 use crate::session::Session;
 use crate::table::{Table, TableCell};
@@ -84,7 +83,7 @@ impl RawPlot {
     /// scale, for a leaf that is text, and for a plot that would hold no variable.
     pub fn of_table(title: &str, analysis: &RequestAnalysis, probes: &[Probe], table: &Table) -> Result<RawPlot, Failure> {
         let form = RawForm::of(analysis)?;
-        let table = if form.scale == RawScale::Absent { RawPlot::one_point(table)? } else { table.clone() };
+        let table = if form.scale == ResultAxis::Point { RawPlot::one_point(table)? } else { table.clone() };
         // the leaves first: a number width inside a composite is a cell of its own only then
         let table = table.expanded(true)?.plotted();
         let vectors = RawVector::all(&form, probes, &table);
@@ -194,25 +193,12 @@ impl RawPlot {
     }
 }
 
-/// What the first column of an analysis's table is in the plot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RawScale {
-    /// There is none: an operating point, whose first variable is its first signal.
-    Absent,
-    /// The swept param, under the column's own name.
-    Swept,
-    /// The time.
-    Time,
-    /// The frequency.
-    Frequency,
-}
-
 /// How the table of one analysis is laid out as a raw plot.
 struct RawForm {
     /// The `Plotname:` line.
     plot_name: &'static str,
     /// The scale.
-    scale: RawScale,
+    scale: ResultAxis,
     /// Whether each value has an imaginary part.
     complex: bool,
 }
@@ -220,28 +206,29 @@ struct RawForm {
 impl RawForm {
     /// The form of the result of `analysis`: `P0010` for one that is no vector over a scale.
     fn of(analysis: &RequestAnalysis) -> Result<RawForm, Failure> {
-        let (plot_name, scale) = match analysis {
-            RequestAnalysis::Op => ("Operating Point", RawScale::Absent),
-            RequestAnalysis::Dc { .. } => ("DC transfer characteristic", RawScale::Swept),
-            RequestAnalysis::Transient { .. } => ("Transient Analysis", RawScale::Time),
-            RequestAnalysis::Pss { .. } => ("Periodic Steady State Analysis", RawScale::Time),
-            RequestAnalysis::Ac { .. } => ("AC Analysis", RawScale::Frequency),
-            RequestAnalysis::Noise { .. } => ("Noise Spectral Density Curves", RawScale::Frequency),
+        let scale = analysis.axis();
+        let plot_name = match analysis {
+            RequestAnalysis::Op => "Operating Point",
+            RequestAnalysis::Dc { .. } => "DC transfer characteristic",
+            RequestAnalysis::Transient { .. } => "Transient Analysis",
+            RequestAnalysis::Pss { .. } => "Periodic Steady State Analysis",
+            RequestAnalysis::Ac { .. } => "AC Analysis",
+            RequestAnalysis::Noise { .. } => "Noise Spectral Density Curves",
             RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sensitivity { .. } | RequestAnalysis::Sp { .. } => {
                 let message = format!("`raw` is not read by a `{}` run: its result is no vector over a scale", analysis.name());
                 return Err(Failure::Host { code: "P0010", message });
             }
         };
-        Ok(RawForm { plot_name, scale, complex: matches!(analysis, RequestAnalysis::Ac { .. }) })
+        Ok(RawForm { plot_name, scale, complex: matches!(scale, ResultAxis::Frequency { phasors: true, .. }) })
     }
 
     /// The variable of the scale, whose column is `column`; `None` for an operating point.
     fn scale_variable(&self, column: &str) -> Option<RawVariable> {
         let (name, kind) = match self.scale {
-            RawScale::Absent => return None,
-            RawScale::Swept => (column, RawKind::NoType),
-            RawScale::Time => ("time", RawKind::Time),
-            RawScale::Frequency => ("frequency", RawKind::Frequency),
+            ResultAxis::Point | ResultAxis::Values => return None,
+            ResultAxis::Swept => (column, RawKind::NoType),
+            ResultAxis::Time => ("time", RawKind::Time),
+            ResultAxis::Frequency { .. } => ("frequency", RawKind::Frequency),
         };
         Some(RawVariable { name: name.to_string(), kind })
     }
@@ -262,8 +249,6 @@ struct RawVector {
     variable: RawVariable,
     /// The signal it shows, as the table names it.
     signal: String,
-    /// Whether the signal is a `Logic<N>`, whose cell is a pattern of `0`, `1`, `x` and `z`.
-    logic: bool,
     /// Where its values are.
     place: RawPlace,
 }
@@ -276,7 +261,7 @@ impl RawVector {
         while let Some(column) = table.columns.get(at) {
             let phasor = if form.complex { RawVector::phasor_signal(column, table.columns.get(at + 1)) } else { None };
             if let (0, Some(variable)) = (at, form.scale_variable(column)) {
-                vectors.push(RawVector { variable, signal: column.clone(), logic: false, place: RawPlace::Value(0) });
+                vectors.push(RawVector { variable, signal: column.clone(), place: RawPlace::Value(0) });
             } else if let Some(signal) = phasor {
                 vectors.push(RawVector::of_signal(signal, probes, RawPlace::Phasor(at)));
                 at += 1;
@@ -293,12 +278,13 @@ impl RawVector {
     fn of_signal(signal: &str, probes: &[Probe], place: RawPlace) -> RawVector {
         let shown = ShownLeaf::of(signal, probes);
         let (name, kind) = match shown.as_ref().map(|shown| shown.probe) {
-            Some(Probe::Node { .. }) => (format!("v({signal})"), RawKind::Voltage),
+            // the label of a difference is written `v(a,b)` already
+            Some(Probe::Node { minus: None, .. }) => (format!("v({signal})"), RawKind::Voltage),
+            Some(Probe::Node { .. }) => (signal.to_string(), RawKind::Voltage),
             Some(Probe::Flow { .. } | Probe::Term { .. }) => (signal.to_string(), RawKind::Current),
             _ => (signal.to_string(), RawKind::NoType),
         };
-        let logic = shown.is_some_and(|shown| shown.is_logic());
-        RawVector { variable: RawVariable { name, kind }, signal: signal.to_string(), logic, place }
+        RawVector { variable: RawVariable { name, kind }, signal: signal.to_string(), place }
     }
 
     /// The signal whose magnitude and phase are the columns `first` and `second` of an `ac` table; `None` for any other pair.
@@ -335,7 +321,7 @@ impl RawVector {
             Some(TableCell::Float(value)) => Ok(value.nearest_f64()),
             Some(TableCell::Wide(value)) => Ok(value.nearest_f64()),
             Some(TableCell::Absent) => Ok(f64::NAN),
-            Some(TableCell::Text(pattern)) if self.logic => Ok(RawVector::levels(pattern)),
+            Some(TableCell::Logic(pattern)) => Ok(RawVector::levels(pattern)),
             Some(TableCell::Text(text)) => Err(self.refused(text)),
             Some(TableCell::Composite(_)) | None => Err(Failure::Backend(format!("a row holds no value for `{}`", self.signal))),
         }
@@ -380,44 +366,6 @@ impl<'a> ShownLeaf<'a> {
     /// What follows `name` in `path` when `path` is `name` or a part of it.
     fn below<'p>(path: &'p str, name: &str) -> Option<&'p str> {
         path.strip_prefix(name).filter(|rest| rest.is_empty() || rest.starts_with(['.', '[']))
-    }
-
-    /// Whether the leaf is a `Logic<N>` of the standard library.
-    fn is_logic(&self) -> bool {
-        match self.probe {
-            // the leaf the entry named stands before the one the column adds
-            Probe::Shaped { shape, leaf, .. } => ShownLeaf::is_logic_at(shape, &format!("{}{}", leaf.as_deref().unwrap_or(""), self.leaf)),
-            Probe::OperatingPointVariable { shape: Some(shape), .. } => ShownLeaf::is_logic_at(shape, self.leaf),
-            _ => false,
-        }
-    }
-
-    /// Whether the part of `shape` at `path`, named as `CompositeCell::leaves` names it, is a `Logic<N>`.
-    fn is_logic_at(shape: &CellShape, path: &str) -> bool {
-        if shape.logic_levels().is_some() {
-            return path.is_empty();
-        }
-        let name = path.strip_prefix('.').unwrap_or(path);
-        match shape {
-            CellShape::Scalar(_) | CellShape::Text(_) | CellShape::Levels(_) => false,
-            CellShape::Struct { fields, .. } => ShownLeaf::is_logic_field(fields, name),
-            CellShape::Tuple(parts) => parts.iter().enumerate().any(|(k, part)| ShownLeaf::is_logic_part(part, name, &k.to_string())),
-            CellShape::Array(element, _) => path.strip_prefix('[').and_then(|rest| rest.split_once(']')).is_some_and(|(_, rest)| ShownLeaf::is_logic_at(element, rest)),
-            CellShape::Enum { variants, .. } => variants.iter().any(|variant| {
-                ShownLeaf::below(name, &variant.name).and_then(|rest| rest.strip_prefix('.')).is_some_and(|field| ShownLeaf::is_logic_field(&variant.fields, field))
-            }),
-            CellShape::Option(inner) => ShownLeaf::is_logic_part(inner, name, "Some.0"),
-        }
-    }
-
-    /// Whether `path` is a `Logic<N>` in one of `fields`.
-    fn is_logic_field(fields: &[(String, CellShape)], path: &str) -> bool {
-        fields.iter().any(|(name, part)| ShownLeaf::is_logic_part(part, path, name))
-    }
-
-    /// Whether `path` goes through the part `name`, of shape `part`, to a `Logic<N>`.
-    fn is_logic_part(part: &CellShape, path: &str, name: &str) -> bool {
-        ShownLeaf::below(path, name).is_some_and(|rest| ShownLeaf::is_logic_at(part, rest))
     }
 }
 
@@ -485,6 +433,7 @@ mod tests {
     use crate::composite::CompositeCell;
     use crate::number_cell::{FloatCell, FloatFormat};
     use crate::request::RequestGrid;
+    use crate::composite::CellShape;
 
     /// The probes, the analyses and the tables the tests write by hand.
     struct Written;
@@ -492,7 +441,7 @@ mod tests {
     impl Written {
         /// The node `path`.
         fn node(path: &str) -> Probe {
-            Probe::Node { path: path.into(), id: NodeIdentifier::Anonymous(0) }
+            Probe::Node { path: path.into(), id: NodeIdentifier::Anonymous(0), minus: None }
         }
 
         /// The current of the instance `path`, which has a potential branch.
@@ -655,7 +604,7 @@ mod tests {
 
     #[test]
     fn a_logic_is_its_number_and_nan_with_an_unknown_level() {
-        let read = |levels: u32, pattern: &str| Written::value(Written::shaped("Top.q", Written::logic(levels)), TableCell::Text(pattern.into()));
+        let read = |levels: u32, pattern: &str| Written::value(Written::shaped("Top.q", Written::logic(levels)), TableCell::Logic(pattern.into()));
         assert_eq!(read(4, "1010"), 10.0);
         assert_eq!(read(1, "0"), 0.0);
         // 2^64 + 1 is no `f64`; the nearest is 2^64
@@ -664,14 +613,14 @@ mod tests {
         assert!(read(4, "z010").is_nan());
         // an element of an array, a field of `Some`, and the leaf an entry names
         let bus = CellShape::Array(Box::new(Written::logic(2)), 2);
-        let bits = |pattern: &str| CompositeCell::Scalar(TableCell::Text(pattern.into()));
+        let bits = |pattern: &str| CompositeCell::Scalar(TableCell::Logic(pattern.into()));
         let value = CompositeCell::Array(vec![bits("11"), bits("1x")]);
         let plot = Written::at_zero(Written::shaped("Top.v", bus.clone()), TableCell::Composite(Box::new(value))).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(Written::variables(&plot)[1..], [("Top.v[0]", RawKind::NoType), ("Top.v[1]", RawKind::NoType)]);
         assert!(plot.points[0][1][0] == 3.0 && plot.points[0][2][0].is_nan(), "{plot:?}");
         let lane = CellShape::Struct { name: "Lane".into(), declaration: "Lane".into(), form: TypeFieldsForm::Named, fields: vec![("v".into(), bus)] };
         let named = Probe::Shaped { path: "Top.l".into(), shape: lane, leaf: Some("v[1]".into()), written: None };
-        assert_eq!(Written::value(named, TableCell::Text("10".into())), 2.0);
+        assert_eq!(Written::value(named, TableCell::Logic("10".into())), 2.0);
     }
 
     #[test]

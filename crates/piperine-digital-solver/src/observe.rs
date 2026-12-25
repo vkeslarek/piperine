@@ -387,7 +387,7 @@ impl ObservationBytes {
 /// What the engine builds an observation of: a flag per net, a flag per record stream, and whether commits are
 /// observed. Everything by default; a sink that reads less narrows it (the interest a sink states to the owner), and the
 /// engine builds no observation of what is not watched; a force and a release of the host's are observed always. What the engine itself needs (the analog boundary, a host
-/// waiter, the dirty marks, a landing) never reads an observation, so a watch cannot take it away.
+/// watch, the dirty marks, a landing) never reads an observation, so a watch cannot take it away.
 #[derive(Clone, Debug)]
 pub struct WatchSet {
     /// Every net, every stream and the commits are watched, whatever the vectors hold.

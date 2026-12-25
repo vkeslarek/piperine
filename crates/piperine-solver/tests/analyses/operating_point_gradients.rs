@@ -6,6 +6,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital::Sampler;
 use piperine_device_fixtures::mixed_design::Delay;
 use piperine_device_fixtures::solver_devices::sensitivity_fallback::FallbackConductance;
+use piperine_solver::prelude::NetKey;
 use piperine_solver::prelude::{
     AnalogReference, AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, CircuitNet, GradientParam, GradientRequest, MissingGradient, NetId, ObservedReal,
     ParamTangent, ParamValue, RoundedPlace, RoundedRead, TangentCounts,
@@ -141,7 +142,7 @@ fn a_real_a_reaction_writes_at_the_operating_point_moves_with_what_it_sampled() 
     let ports = [BindPort::Node(divider.mid.clone()), BindPort::Net("go".into()), BindPort::Net("sample".into())];
     divider.builder.device(Sampler::module(), "sampler", &[], &ports);
     let (mut circuit, _, _) = divider.built();
-    let sample = circuit.bound().names.nets["net:sample"];
+    let sample = circuit.bound().names.nets[&NetKey::Wire("sample".into())];
     let request = GradientRequest {
         params: vec![Divider::param("r1", "r", r1), Divider::param("v", "dc", SUPPLY)],
         observed: vec![ObservedReal::Net { net: NetId(sample.0), leaf: 0 }],
@@ -171,7 +172,7 @@ fn a_sweep_takes_the_motion_of_each_point_and_keeps_that_of_a_carrier() {
     let ports = [BindPort::Node(divider.mid.clone()), BindPort::Net("go".into()), BindPort::Net("sample".into())];
     divider.builder.device(Sampler::module(), "sampler", &[], &ports);
     let (mut circuit, mid, _) = divider.built();
-    let sample = circuit.bound().names.nets["net:sample"];
+    let sample = circuit.bound().names.nets[&NetKey::Wire("sample".into())];
     let points = [1.0e3, 2.0e3, 4.0e3];
     let by_hand = |upper: f64| SUPPLY * base / ((base + upper) * (base + upper));
     for (index, upper) in points.into_iter().enumerate() {
@@ -207,7 +208,7 @@ fn a_read_a_cast_rounds_refuses_only_the_params_that_move_it() {
     let ports = [BindPort::Node(divider.mid.clone()), BindPort::Net("go".into()), BindPort::Net("sample".into())];
     divider.builder.device(Sampler::module(), "sampler", &[], &ports);
     let (mut circuit, mid, _) = divider.built();
-    let sample = circuit.bound().names.nets["net:sample"];
+    let sample = circuit.bound().names.nets[&NetKey::Wire("sample".into())];
     let rounded = |label: &str, place: RoundedPlace, read: &str| RoundedRead { label: label.into(), place, read: read.into(), written: "a float".into() };
     // `r` is the first discrete pin of a resistor
     let request = GradientRequest {

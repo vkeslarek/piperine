@@ -293,7 +293,7 @@ impl<'a> Reusing<'a> {
         let mut solver = piperine_device_fixtures::assembly::Solver::new(self, 1, 4).expect("a pattern");
         self.iterates.clear();
         let (tolerances, policy) = (piperine_analog_solver::tolerances::Tolerances::default(), piperine_analog_solver::tolerances::Policy::default());
-        solver.solve_with_strategy(self, &piperine_analog_solver::convergence::NoDamping, &tolerances, &policy).expect("the solve converges")[0].to_bits()
+        solver.solve_to_tolerances(self, &tolerances, &policy).expect("the solve converges")[0].to_bits()
     }
 }
 

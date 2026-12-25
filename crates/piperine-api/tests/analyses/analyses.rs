@@ -88,7 +88,7 @@ impl AnalysisOverrides {
     }
 
     fn with_params(overrides: RequestOverrides, params: &[(&str, f64)]) -> RequestOverrides {
-        RequestOverrides { params: params.iter().map(|(p, v)| (p.to_string(), *v)).collect(), ..overrides }
+        RequestOverrides { params: params.iter().map(|(p, v)| (p.to_string(), piperine_api::HostValue::Real(*v))).collect(), ..overrides }
     }
 
     fn small_signal(analysis: &str) -> RequestOverrides {
@@ -321,7 +321,7 @@ fn a_param_of_the_top_is_its_bare_name_or_its_full_path() {
     let near = |found: f64, want: f64, at: &str| assert!((found - want).abs() <= 1e-9, "{at}: {found}, not {want}");
     for path in ["r", "Top.r"] {
         let numbers = AnalysisOverrides::with_params(AnalysisOverrides::op(&["mid"]), &[(path, 3000.0)]);
-        let texts = RequestOverrides { param_texts: vec![(path.into(), "3000".into())], ..AnalysisOverrides::op(&["mid"]) };
+        let texts = RequestOverrides { params: vec![(path.into(), piperine_api::HostValue::Text("3000".into()))], ..AnalysisOverrides::op(&["mid"]) };
         for overrides in [numbers, texts] {
             let table = AnalysisRun::run_text(PARAM_OF_THE_TOP, overrides).unwrap_or_else(|f| panic!("{path}: {f}"));
             near(TableReading::real(TableReading::value(&table, "Top.mid")), 5.0, path);

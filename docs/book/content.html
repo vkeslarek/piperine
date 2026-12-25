@@ -5585,13 +5585,13 @@ for ohms in (1e3, 4e3, 16e3):
     print(f"r2 = {ohms / 1e3:.0f} k: b = {table['value'][1]:.3f} V")</pre>
 <pre data-lang="rust" data-host-run="sweep" data-host-lines="6-16">use std::path::Path;
 
-use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
+use piperine::{HostValue, Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let project = Project::file(Path::new("divider.msl"))?;
     let settings = Settings::from_environment()?;
     for ohms in [1e3, 4e3, 16e3] {
-        let flags = RequestOverrides { analysis: Some("op".into()), params: vec![("r2.r".into(), ohms)], ..RequestOverrides::default() };
+        let flags = RequestOverrides { analysis: Some("op".into()), params: vec![("r2.r".into(), HostValue::Real(ohms))], ..RequestOverrides::default() };
         let spec = project.request(None, &flags)?;
         let mut session = Session::open(&project, &spec, &settings)?;
         let table = session.run(&mut Verdict::new())?;
@@ -8216,7 +8216,7 @@ z0         = 50.0                 # sp: the reference impedance, one or one per 
 <tr><td><code>streams</code></td><td><code>--stream</code>, repeatable</td><td>all</td><td>The record streams to keep.</td></tr>
 <tr><td><code>params</code></td><td><code>--param path=value</code>, repeatable</td><td>all</td><td>Params to set before the analysis.</td></tr>
 <tr><td><code>csv</code></td><td><code>--csv</code></td><td>all</td><td>Write the table to this file.</td></tr>
-<tr><td><code>plot</code></td><td><code>--plot</code></td><td><code>dc</code>, <code>ac</code>, <code>transient</code></td><td>Write the result as a picture: a path that ends in <code>.svg</code> or <code>.png</code>, or <code>-</code> for a plot drawn in text on the terminal.</td></tr>
+<tr><td><code>plot</code></td><td><code>--plot</code></td><td><code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code></td><td>Write the result as a picture: a path that ends in <code>.svg</code> or <code>.png</code>, or <code>-</code> for a plot drawn in text on the terminal.</td></tr>
 <tr><td><code>raw</code></td><td><code>--raw</code></td><td><code>op</code>, <code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code>, <code>pss</code></td><td>Write the table to this file as an ngspice raw file.</td></tr>
 <tr><td><code>raw_format</code></td><td><code>--raw-format</code></td><td>with <code>raw</code></td><td>The form of the raw file: <code>binary</code>, the default, or <code>ascii</code>.</td></tr>
 <tr><td><code>records</code></td><td><code>--records</code></td><td>all</td><td>Write the records to this file.</td></tr>
@@ -12856,7 +12856,7 @@ flowchart LR
 <tr><td>Operating point</td><td><code>op</code></td><td>The equilibrium: every <code>ddt</code> is zero, digital settled.</td><td>none</td><td></td></tr>
 <tr><td>DC sweep</td><td><code>dc</code></td><td>An operating point at each value of one param.</td><td><code>sweep</code>, <code>from</code>, <code>to</code>, <code>step</code></td><td><code>plot</code></td></tr>
 <tr><td>AC</td><td><code>ac</code></td><td>The small-signal response over frequency, linearized at the operating point.</td><td><code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>plot</code></td></tr>
-<tr><td>Noise</td><td><code>noise</code></td><td>The noise density at one output over frequency, and its total over the band.</td><td><code>output</code>, <code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>input</code></td></tr>
+<tr><td>Noise</td><td><code>noise</code></td><td>The noise density at one output over frequency, and its total over the band.</td><td><code>output</code>, <code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>input</code>, <code>plot</code></td></tr>
 <tr><td>Transient</td><td><code>transient</code></td><td>The response over time, with an adaptive step.</td><td><code>stop</code></td><td><code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>fourier</code>, <code>harmonics</code>, <code>plot</code></td></tr>
 <tr><td>Transfer function</td><td><code>tf</code></td><td>DC gain, input resistance and output resistance.</td><td><code>input</code>, <code>output</code></td><td></td></tr>
 <tr><td>Pole-zero</td><td><code>pz</code></td><td>The poles and zeros of a transfer function.</td><td><code>input</code>, <code>output</code></td><td></td></tr>
@@ -29522,12 +29522,12 @@ for vg, rd in [(0.9, 5e3), (0.4, 5e3), (1.4, 45e3)]:
     print(f"from vg = {vg:.1f} V, rd = {rd / 1e3:.0f} k: gain margin {report.margins['gain']:.3f} after {report.candidates} candidates")</pre>
 <pre data-lang="rust" data-host-run="starts" data-host-project="stage">use std::path::Path;
 
-use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, Unwatched};
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, HostValue, Project, RequestOverrides, Settings, Unwatched};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let project = Project::at(Path::new("."))?;
     for (vg, rd) in [(0.9, 5e3), (0.4, 5e3), (1.4, 45e3)] {
-        let start = RequestOverrides { params: vec![("vg".to_string(), vg), ("rd".to_string(), rd)], ..RequestOverrides::default() };
+        let start = RequestOverrides { params: vec![("vg".to_string(), HostValue::Real(vg)), ("rd".to_string(), HostValue::Real(rd))], ..RequestOverrides::default() };
         let spec = project.request(Some("size"), &start)?;
         let design = CompiledDesign::build(&project, &spec, &Settings::from_environment()?)?;
         let batch = Batch::of(&spec)?.ok_or("the run has no batch key")?;

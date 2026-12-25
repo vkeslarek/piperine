@@ -57,7 +57,7 @@ impl Followed {
 
     /// The fixture `name` on a transient to 2 us, with the request's `params`.
     fn transient(name: &str, params: &[(&str, f64)]) -> Followed {
-        let params = params.iter().map(|(path, value)| (path.to_string(), *value)).collect();
+        let params = params.iter().map(|(path, value)| (path.to_string(), piperine_api::HostValue::Real(*value))).collect();
         Followed::on(name, &RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), params, ..RequestOverrides::default() })
     }
 

@@ -2,16 +2,14 @@
 //! a run pauses and back into one when it goes on. The two methods here are the only places that list the fields, so one
 //! added later does not compile until it is placed.
 
-use piperine_analog_solver::convergence::ConvergencePlan;
+use piperine_analog_solver::convergence::PiController;
 use piperine_analog_solver::device::JumpPosition;
 use piperine_analog_solver::error::AnalogError;
 use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::integration::TrBdf2Phase;
 use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
 use piperine_analog_solver::netlist::AnalogReference;
-use piperine_analog_solver::tolerances::Policy;
 
-use super::scheduled_sets::{ScheduledSet, ScheduledWrite};
 use super::{TransientAnalysisOptions, TransientSolver, TransientSystem};
 use crate::analyses::AnalysisContext;
 use crate::analyses::gradient::ForwardSensitivity;
@@ -26,15 +24,11 @@ pub(crate) struct SolverParts {
     pub(crate) options: TransientAnalysisOptions,
     /// The run configuration, its tolerances tightened by the circuit's natures.
     pub(crate) context: AnalysisContext,
-    /// The convergence plan.
-    pub(crate) plan: ConvergencePlan,
-    /// The convergence tunables.
-    pub(crate) policy: Policy,
+    /// The timestep controller.
+    pub(crate) stepper: PiController,
     /// Whether the terms hold the last accepted solution.
     pub(crate) terms_evaluated: bool,
     initial_conditions: Vec<InitialValue<AnalogReference, f64>>,
-    sets: Vec<ScheduledSet>,
-    net_writes: Vec<ScheduledWrite>,
     reentry_state: Option<TransientStep>,
     time: f64,
     phase: TrBdf2Phase,
@@ -56,12 +50,9 @@ impl<'a> TransientSolver<'a> {
             solver,
             options,
             context,
-            plan,
-            policy,
+            stepper,
             terms_evaluated,
             initial_conditions,
-            sets,
-            net_writes,
             reentry_state,
             time,
             phase,
@@ -90,10 +81,7 @@ impl<'a> TransientSolver<'a> {
             solver,
             options,
             initial_conditions,
-            plan,
-            policy,
-            sets,
-            net_writes,
+            stepper,
             reentry_state,
             terms_evaluated,
             gradients,
@@ -108,10 +96,7 @@ impl<'a> TransientSolver<'a> {
             solver,
             options,
             initial_conditions,
-            plan,
-            policy,
-            sets,
-            net_writes,
+            stepper,
             reentry_state,
             terms_evaluated,
             gradients,
@@ -133,12 +118,9 @@ impl<'a> TransientSolver<'a> {
             solver,
             options,
             context,
-            plan,
-            policy,
+            stepper,
             terms_evaluated,
             initial_conditions,
-            sets,
-            net_writes,
             reentry_state,
             time,
             phase,

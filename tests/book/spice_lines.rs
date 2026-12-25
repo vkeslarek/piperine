@@ -62,7 +62,7 @@ fn a_long_motor_cable_nearly_doubles_the_voltage_at_the_motor() {
     Stated::table(&ran, 21, &[(0, "Cable.near", -0.0), (0, "Cable.motor", 0.0), (10, "Cable.near", 403.3884), (10, "Cable.motor", 596.6421), (20, "Cable.near", 402.8083), (20, "Cable.motor", 711.1802)]);
     let ran = cable.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(2e-06), print_step: Some(5e-09), print: ["motor"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::table(&ran, 401, &[(0, "Cable.motor", 0.0), (200, "Cable.motor", 707.014), (400, "Cable.motor", 613.0811)]);
-    let ran = cable.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(2e-06), print_step: Some(5e-09), print: ["motor"].map(str::to_string).to_vec(), params: vec![("cable.len".to_string(), 2.0)], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = cable.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(2e-06), print_step: Some(5e-09), print: ["motor"].map(str::to_string).to_vec(), params: vec![("cable.len".to_string(), piperine::HostValue::Real(2.0))], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
     Stated::table(&ran, 401, &[(0, "Cable.motor", 0.0), (200, "Cable.motor", 441.5426), (400, "Cable.motor", 400.3347)]);
 }
 

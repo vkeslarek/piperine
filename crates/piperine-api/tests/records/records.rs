@@ -378,7 +378,7 @@ fn a_stream_named_like_a_signal_of_the_same_record_size_keeps_the_signals_change
     let column = table.columns.iter().position(|name| name == "Top.q").expect("the signal is a column");
     let last = table.rows.last().expect("rows")[column].clone();
     let held = Some(42u8);
-    assert_eq!(format!("{last:?}"), format!("Composite(Option(Some(Scalar(Integer({})))))", held.expect("a value")), "the signal ends at what it was committed");
+    assert_eq!(format!("{last:?}"), format!("Composite(Variant {{ enum_name: \"Option<u8>\", variant: \"Some\", form: Tuple, optional: true, fields: [(\"0\", Scalar(Integer({})))] }})", held.expect("a value")), "the signal ends at what it was committed");
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, text).expect("write");

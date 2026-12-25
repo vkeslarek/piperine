@@ -13,6 +13,7 @@ use piperine_abi::shape::specification::{
     CommitSiteSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification, Linkage, ReactionSpecification, Read, Write,
 };
 use piperine_device_fixtures::digital::Timer;
+use piperine_solver::prelude::NetKey;
 use piperine_solver::prelude::{AnalysisContext, BindPort, CircuitBuilder, ParamValue, TransientAnalysisOptions};
 
 /// A D flip-flop. Its stored bit is the pin `q`.
@@ -167,6 +168,6 @@ impl Clocked {
         let mut circuit = builder.build().expect("the circuit binds");
         circuit.transient(TransientAnalysisOptions::new(stop, 1.0e-7), AnalysisContext::default()).expect("the analysis starts").solve().expect("the run solves");
         let bound = circuit.bound();
-        bound.digital.read(bound.names.nets["net:q"])[0]
+        bound.digital.read(bound.names.nets[&NetKey::Wire("q".into())])[0]
     }
 }

@@ -6,7 +6,7 @@
 
 use piperine_ir::Ir;
 use piperine_plan::FusionChoice;
-use piperine_solver::prelude::{CircuitInstance, GroundName, ParamValue, ParamWrite, WriteRefusal};
+use piperine_solver::prelude::{CircuitInstance, ParamValue, ParamWrite, WriteRefusal};
 
 use super::Session;
 use super::host_carrier::HostCarrier;
@@ -17,6 +17,7 @@ use crate::host::{ActionTime, SessionAction};
 use crate::host_value::HostValue;
 use crate::params::Params;
 use crate::pins::PinPins;
+use crate::probe::Probe;
 use crate::request::RequestAnalysis;
 use crate::run_control::{At, SessionCall};
 
@@ -43,7 +44,7 @@ impl ForceTarget {
     /// The path of the node `path` names; `None` when it names no node, `P0010` when it is the ground or a node joined to it.
     fn node(ir: &Ir, path: &str) -> Result<Option<String>, Failure> {
         let paths = [path.to_string(), format!("{}.{path}", ir.top().path())];
-        if GroundName::names(path) || paths.iter().any(|path| ir.is_ground_alias(path)) {
+        if Probe::resolve(ir, ir.top().path(), path).is_ok_and(|probe| probe.is_ground()) {
             return Err(Failure::Host { code: "P0010", message: format!("`{path}` is the ground, the reference of every potential: it cannot be forced") });
         }
         Ok(paths.iter().find_map(|path| ir.node_at(path)).map(|node| node.path().to_string()))

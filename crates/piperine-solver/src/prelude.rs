@@ -14,15 +14,14 @@
 
 // ── Building blocks ────────────────────────────────────────────────────────
 pub use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
-pub use crate::circuit::bind::{ParamValue, BindPort};
+pub use crate::circuit::bind::{BindPort, NetKey, ParamValue};
 pub use crate::circuit::builder::CircuitBuilder;
 pub use crate::circuit::instance::{CircuitInstance, ParamWrite, WriteRefusal};
-pub use crate::circuit::introspect::{ProbeSelection, IntrospectValue, ValueKind};
 pub use crate::circuit::net::{CircuitNet, CircuitNetKind};
 
 // ── Run configuration ──────────────────────────────────────────────────────
 pub use crate::analyses::ac::AcSweepAnalysisOptions;
-pub use crate::analyses::noise::{FlowOutput, NoiseAnalysisOptions, NoiseKind};
+pub use crate::analyses::noise::{FlowOutput, NoiseAnalysisOptions};
 pub use crate::analyses::tf::TransferFunctionAnalysisOptions;
 pub use crate::analyses::transfer_input::TransferInput;
 pub use crate::analyses::pss::{PssAnalysisOptions, PssResult, PssStats};
@@ -45,10 +44,7 @@ pub use piperine_digital_solver::landing::TimePointRule;
 
 // ── Convergence policy (opt-in customization) ──────────────────────────────
 pub use piperine_analog_solver::configuration::{GminSchedule, Schedules, SourceSchedule, StepperGains, TraceFlags};
-pub use piperine_analog_solver::convergence::{
-    ConvergencePlan, DampContext, HomotopyDriver, HomotopyStrategy, NewtonStrategy, NoDamping, NodeDamping, PiController, StepLimits,
-    StepperStrategy,
-};
+pub use piperine_analog_solver::convergence::{HomotopyDriver, PiController, StepLimits};
 
 // ── Results ────────────────────────────────────────────────────────────────
 pub use crate::circuit::result::{

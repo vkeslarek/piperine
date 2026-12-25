@@ -623,7 +623,7 @@ impl RecordField {
             TableCell::Integer(v) => RecordField::Integer(v),
             TableCell::Float(v) => RecordField::Float(v),
             TableCell::Wide(v) => RecordField::Wide(v),
-            TableCell::Text(v) => RecordField::Variant(v),
+            TableCell::Text(v) | TableCell::Logic(v) => RecordField::Variant(v),
             TableCell::Composite(v) => RecordField::Composite(v),
             TableCell::Absent => return Err(Failure::Backend("a record field decoded from its bytes is a value, never the absent cell".into())),
         })

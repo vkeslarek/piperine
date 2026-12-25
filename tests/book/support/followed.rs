@@ -16,8 +16,10 @@ use piperine_device_fixtures::circuit::{AcCurrentSource, Capacitor, OptionalResi
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::digital::Timer;
 use piperine_device_fixtures::mixed_design::BitDigitalToAnalog;
+use piperine_device_fixtures::scheduled::ScheduledRun;
 use piperine_device_fixtures::solver_devices::host_set::{CheckedResistor, Collapsible};
-use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalogReference, IntrospectValue, TransientAnalysisOptions};
+use piperine_solver::prelude::NetKey;
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalogReference, TransientAnalysisOptions};
 use piperine_solver::prelude::{AnalysisContext, BindPort, CircuitBuilder, CircuitInstance, ParamValue};
 use piperine_solver::protocol::SideLandingCause;
 
@@ -140,7 +142,7 @@ impl FollowedThrough {
         }
         circuit.dc(AnalysisContext::default()).expect("the analysis starts").solve().expect("the flip-flop solves");
         let bound = circuit.bound();
-        assert_eq!(bound.digital.read(bound.names.nets["net:q"])[0], 0, "q starts low");
+        assert_eq!(bound.digital.read(bound.names.nets[&NetKey::Wire("q".into())])[0], 0, "q starts low");
     }
 }
 
@@ -202,7 +204,7 @@ impl ClockedCircuit {
         let landings = [SideLandingCause::AnalogReadChanged, SideLandingCause::ContinuousRead, SideLandingCause::DeclaredReach, SideLandingCause::Irreversible, SideLandingCause::HostWaiter];
         let bound = circuit.bound();
         ClockedOutcome {
-            q: bound.digital.read(bound.names.nets["net:q"])[0],
+            q: bound.digital.read(bound.names.nets[&NetKey::Wire("q".into())])[0],
             rejected_steps: result.stats.steps_rejected,
             accepted_steps: statistics.accepted(),
             analog_read_landings: statistics.landings(SideLandingCause::AnalogReadChanged),
@@ -257,7 +259,7 @@ impl FollowedThrough {
         assert!(landings >= 1, "the instant that runs a reaction that reads a potential is a landing");
         assert!(result.iter().any(|step| (step.time() - Sampler::DELAY).abs() < 1.0e-12), "the step reaches the sample's time");
         let bound = circuit.bound();
-        let held = f64::from_le_bytes(bound.digital.read(bound.names.nets["net:held"]).try_into().expect("eight bytes"));
+        let held = f64::from_le_bytes(bound.digital.read(bound.names.nets[&NetKey::Wire("held".into())]).try_into().expect("eight bytes"));
         assert!((held - 2.0).abs() < 1.0e-9, "the reaction read the potential of the node: {held}");
     }
 
@@ -338,22 +340,18 @@ impl FollowedThrough {
         circuit.set("x", "r", ParamValue::Real(5000.0)).expect("5000 holds the condition, so the write is made");
         assert!((Self::operating_point(&mut circuit, &middle) - 5.0 / 6.0).abs() < 1.0e-12, "5 kOhm under 1 kOhm: 5/6 V");
 
-        let (mut circuit, _) = Self::divider_over(OptionalResistor::module());
-        {
-            let mut solver = circuit.transient(TransientAnalysisOptions::new(1.0e-3, 1.0e-5), AnalysisContext::default()).expect("the analysis starts");
-            solver.schedule_set(5.0e-4, "x", "w", IntrospectValue::Real(2.0e-3));
-            let refusal = solver.solve().expect_err("a structural parameter cannot change during a run").to_string();
-            assert!(refusal.contains("STRUCTURAL"), "{refusal}");
-        }
+        let (circuit, _) = Self::divider_over(OptionalResistor::module());
+        let writes = vec![(5.0e-4, ScheduledRun::set("x", "w", ParamValue::Real(2.0e-3)))];
+        let (refused, mut circuit) = ScheduledRun::run(circuit, TransientAnalysisOptions::new(1.0e-3, 1.0e-5), writes);
+        let refusal = refused.expect_err("a structural parameter cannot change during a run").to_string();
+        assert!(refusal.contains("is structural"), "{refusal}");
         circuit.set("x", "w", ParamValue::Real(2.0e-3)).expect("between analyses the instance is created again with the new value");
 
-        let (mut circuit, middle) = Self::divider_over(Collapsible::module());
-        {
-            let mut solver = circuit.transient(TransientAnalysisOptions::new(1.0e-3, 1.0e-5), AnalysisContext::default()).expect("the analysis starts");
-            solver.schedule_set(5.0e-4, "x", "r", IntrospectValue::Real(50.0));
-            let refusal = solver.solve().expect_err("a reshape is refused inside a transient").to_string();
-            assert!(refusal.contains("another shape"), "{refusal}");
-        }
+        let (circuit, middle) = Self::divider_over(Collapsible::module());
+        let writes = vec![(5.0e-4, ScheduledRun::set("x", "r", ParamValue::Real(50.0)))];
+        let (refused, mut circuit) = ScheduledRun::run(circuit, TransientAnalysisOptions::new(1.0e-3, 1.0e-5), writes);
+        let refusal = refused.expect_err("a reshape is refused inside a transient").to_string();
+        assert!(refusal.contains("another shape"), "{refusal}");
         let unknowns = circuit.netlist().all_references().len();
         circuit.set("x", "r", ParamValue::Real(50.0)).expect("between analyses the instance is created again");
         assert_eq!(circuit.netlist().all_references().len(), unknowns - 1, "the instance's private node is gone: it was created again in another shape");

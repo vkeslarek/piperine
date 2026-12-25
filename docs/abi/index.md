@@ -36,7 +36,7 @@ reader who holds the nine kinds is oriented and can place anything else by looki
 | Pins | continuous pin (on an *unknown*: a node potential or a branch flow), discrete pin (on a net of bytes), event pin (on an *event*) | 3 |
 | Linkages | private; port; parameter; and the eleven *session nets*: temperature, temperature given, resolution, five analysis kinds, start, settle, session parameter | 14 |
 | Analog tables | term, limit, small-signal source (a noise source or a stimulus source), crossing, operating-point variable, trace | 6 |
-| Aspects | 20 facets of the eleven tables; the 7 values of the *call environment*; the *step bound* | 28 |
+| Aspects | 21 facets of the eleven tables; the 7 values of the *call environment*; the *step bound* | 29 |
 
 ## The map
 

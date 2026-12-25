@@ -39,6 +39,8 @@ mod search;
 mod sweep;
 mod vary;
 
+pub use sweep::SweepReport;
+
 /// A sweep over the product of its axes, the last moving fastest.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sweep {
@@ -240,6 +242,17 @@ pub struct PointResult {
     pub yield_share: Option<f64>,
 }
 
+impl PointResult {
+    /// Whether the candidate of an optimization this point is can be its answer: the draws of a yield candidate have a share
+    /// above 0, and any other point passes by the rule a draw passes by, under `constraints`.
+    pub fn is_feasible(&self, constraints: &[String]) -> bool {
+        match self.yield_share {
+            Some(share) => share > 0.0,
+            None => DrawResult::of(&self.verdict).passed(constraints),
+        }
+    }
+}
+
 /// What a host lends a batch to observe it: each point as it is done, in the order of the points.
 pub trait BatchSink {
     /// The point `index`, with the value of each param it sets by full path, and its result or why it has none.
@@ -360,14 +373,27 @@ pub enum Batch {
 /// What a batch gives, one kind for each result.
 #[derive(Debug)]
 pub enum BatchReport {
-    /// The one table of a sweep.
-    Sweep(Table),
+    /// The one table of a sweep, and how its points ended.
+    Sweep(SweepReport),
     /// The report of a Monte Carlo run.
     MonteCarlo(MonteCarloReport),
     /// The report at each point of a sweep, in order.
     SweptMonteCarlo(Vec<SweptReport>),
     /// The report of an optimization, of margins or of a yield.
     Optimize(OptimizeReport),
+}
+
+impl BatchReport {
+    /// Whether the batch passes: nothing it ran failed, and it simulated something. An optimization that gives a candidate at
+    /// all gives one that passes (with none it is `Failure::Infeasible`).
+    pub fn passed(&self) -> bool {
+        match self {
+            BatchReport::Sweep(report) => report.passed(),
+            BatchReport::MonteCarlo(report) => report.passed(),
+            BatchReport::SweptMonteCarlo(points) => points.iter().all(SweptReport::passed),
+            BatchReport::Optimize(_) => true,
+        }
+    }
 }
 
 /// The Monte Carlo run at one point of a sweep.

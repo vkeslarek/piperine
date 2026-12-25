@@ -78,8 +78,6 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for TransientSystem<'a> {
         }
     }
 
-    fn update_sources(&mut self, _state: &mut CircularArrayBuffer2<f64>) {}
-
     /// A converged stage gains a row of the Newton buffer: the assembly's term
     /// histories gain theirs, at the same point and in the same call.
     fn convergence_success_callback(

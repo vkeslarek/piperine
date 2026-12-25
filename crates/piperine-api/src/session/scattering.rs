@@ -63,8 +63,7 @@ impl<'s> ScatteringRunner<'s> {
             Failure::Host { code: "P0010", message }
         };
         let pair = entry.starts_with("v(") || entry.contains(',');
-        let ground = entry == "gnd" || [entry.to_string(), format!("{top}.{entry}")].iter().any(|path| ir.is_ground_alias(path));
-        if pair || ground {
+        if pair {
             return Err(refused());
         }
         match Probe::resolve_all(ir, top, entry)?.as_slice() {

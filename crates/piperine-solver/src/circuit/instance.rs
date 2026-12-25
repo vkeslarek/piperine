@@ -13,7 +13,6 @@ use crate::analyses::dc::DcSolver;
 use crate::analyses::noise::NoiseSolver;
 use crate::analyses::tf::TransferFunctionSolver;
 use crate::analyses::transient::TransientSolver;
-use crate::circuit::bind::ParamValue;
 use crate::circuit::forceable::ForceableNode;
 use crate::circuit::ground::GroundName;
 use crate::protocol::CrossingSide;
@@ -384,18 +383,10 @@ impl CircuitInstance {
     }
 
     /// Keeps `value` of `param` of the instance at `path` in the recipe, so a re-bind places it with it: in the
-    /// instance's own values, in the shared param net the instance's param is bound to, or for a member of a fused unit as
+    /// instance's own values, or for a member of a fused unit as
     /// the seed (`seed`, the value's bytes) of the unit's port.
     fn keep_value(&mut self, path: &str, param: &str, value: crate::circuit::bind::ParamValue, seed: Vec<u8>) -> crate::circuit::result::Result<()> {
         if let Some(spec) = self.recipe.specs.iter_mut().find(|s| s.path == path) {
-            let shared = spec.values.iter().find_map(|(name, given)| match given {
-                ParamValue::Shared(net) if name == param => Some(net.clone()),
-                _ => None,
-            });
-            if let Some(net) = shared {
-                self.recipe.shared.iter_mut().filter(|(name, _)| *name == net).for_each(|(_, held)| *held = value.clone());
-                return Ok(());
-            }
             spec.values.retain(|(n, _)| n != param);
             spec.values.push((param.to_string(), value));
             return Ok(());
@@ -407,15 +398,8 @@ impl CircuitInstance {
         Ok(())
     }
 
-    /// Whether a `set` of `param` of the instance at `path` to `value` would be accepted during a
-    /// transient, changing nothing: the value must fit the param's layout and pass its
-    /// `where`, and the write must not need another shape. The refusal is the error.
-    pub fn check_set(&self, path: &str, param: &str, value: &crate::circuit::bind::ParamValue) -> crate::circuit::result::Result<()> {
-        let write = ParamWrite { path: path.to_string(), param: param.to_string(), value: value.clone() };
-        self.check_together(std::slice::from_ref(&write)).map_err(|refusal| refusal.of(&write))
-    }
-
-    /// [`CircuitInstance::check_set`] of several params that are one write: each `where` is judged over the final values.
+    /// Whether `writes`, one write of several params, would be accepted during a transient, changing nothing: each value
+    /// must fit its param's layout, each `where` is judged over the final values, and no instance may need another shape.
     pub fn check_together(&self, writes: &[ParamWrite]) -> std::result::Result<(), WriteRefusal> {
         use piperine_digital_solver::engine::EngineShadow;
         match self.shadowed(writes)?.1 {
@@ -473,20 +457,9 @@ impl CircuitInstance {
                 return Err(AnalogError::simple(SolverDomain::Device, "a node was allocated after bind; cannot bind again"));
             }
         }
-        let mut bound = crate::circuit::bind::Bind::run(crate::circuit::bind::BindInput {
-            specs: recipe.specs,
-            arrays: recipe.arrays,
-            measures: recipe.measures,
-            shared: recipe.shared,
-            session: recipe.session,
-            netlist: &mut netlist,
-            resolution: recipe.resolution,
-            microsteps: recipe.microsteps,
-            time_point_rule: recipe.time_point_rule,
-            temperature: recipe.temperature,
-            forceable: recipe.forceable,
-        })?;
-        if let Some((t, given)) = recipe.run_temperature {
+        let run_temperature = recipe.run_temperature;
+        let mut bound = crate::circuit::bind::Bind::run(crate::circuit::bind::BindInput { recipe, netlist: &mut netlist })?;
+        if let Some((t, given)) = run_temperature {
             bound.set_temperature(t, given);
         }
         bound.keep_writes(&self.abi)?;

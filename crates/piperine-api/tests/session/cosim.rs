@@ -174,8 +174,8 @@ fn spinning_firmware_trips_the_watchdog() {
     let transient = || RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-3), ..RequestOverrides::default() };
     let runs = [
         (&source, transient()),
-        (&requested, RequestOverrides { params: vec![("core.watchdog".into(), 0.2)], ..transient() }),
-        (&requested, RequestOverrides { param_texts: vec![("core.watchdog".into(), "0.2".into())], ..transient() }),
+        (&requested, RequestOverrides { params: vec![("core.watchdog".into(), HostValue::Real(0.2))], ..transient() }),
+        (&requested, RequestOverrides { params: vec![("core.watchdog".into(), HostValue::Text("0.2".into()))], ..transient() }),
     ];
     for (detached, (design, overrides)) in (1..).zip(runs) {
         let started = std::time::Instant::now();
