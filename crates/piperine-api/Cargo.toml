@@ -14,6 +14,9 @@ piperine-transpile = { path = "../piperine-transpile" }
 piperine-solver = { path = "../piperine-solver" }
 piperine-digital-solver = { path = "../piperine-digital-solver" }
 toml = "1.1.2"
+# A run works on a stack of its own and its sink on that of the caller (`src/run_stack.rs`), which `stacker` cannot give: it has no
+# way back to the first stack while the second one is in use.
+corosensei = "0.3.3"
 
 [dev-dependencies]
 ndarray.workspace = true

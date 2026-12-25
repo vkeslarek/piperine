@@ -708,7 +708,7 @@ A **view** is the way one module sees a bundle: which of its one-driver fields i
   `out valid: Bit = false`, `in ready: Bit = false`. It is the initial value of the carrier the
   field becomes on the side that drives it: the producer's port leaf for an `out` field, the
   `flip` consumer's port leaf for an `in` field, and a bundle signal's leaf for either (the signal
-  carries the field whoever drives it). The leaf on the reading side is an input and takes none.
+  carries the field whoever drives it), which holds for a bundle signal alone and for each element of an array of bundles. The leaf on the reading side is an input and takes none.
   The value is the field declaration's, not the port's. A field of a value `struct`, a nested
   bundle field (its own fields carry theirs) and a field with no direction take none (`E0261`). A
   side that commits a field it drives needs one, as it needs one on any `out` port of a type with

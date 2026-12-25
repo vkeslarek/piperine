@@ -22,6 +22,7 @@ use crate::recorder::Tap;
 use crate::request::{PointLimit, RequestAnalysis, RequestGrid};
 use crate::run_control::SessionCall;
 use crate::run_sink::RunSink;
+use crate::run_stack::RunStack;
 use crate::table::{TableCell, Table};
 use crate::verdict::RunVerdict;
 
@@ -142,6 +143,11 @@ impl Session {
     /// given there with `At::Now` is. A circuit with co-simulated firmware takes
     /// no `op` and no `dc`, and a structural param is not swept: each is refused with its reason.
     pub fn analyze_here(&mut self, analysis: RequestAnalysis, print: &[String], sink: &mut dyn RunSink) -> Result<Table, Failure> {
+        RunStack::lent()?.observed(sink, |sink| self.analyze_instant(analysis, print, sink))
+    }
+
+    /// [`Session::analyze_here`], on the stack of the run.
+    fn analyze_instant(&mut self, analysis: RequestAnalysis, print: &[String], sink: &mut dyn RunSink) -> Result<Table, Failure> {
         self.admit(SessionCall::AnalyzeHere)?;
         self.gradients.refuse(&format!("the `{}` at the last instant", analysis.name()), "no analysis computes a gradient at an instant of a transient")?;
         let time = self.suspended()?.at().time;

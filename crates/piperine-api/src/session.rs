@@ -92,6 +92,7 @@ use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::record::{Record, RecordDelivery, Streams};
 use crate::record_file::RecordFile;
 use crate::run_sink::RunSink;
+use crate::run_stack::RunStack;
 use crate::table::Table;
 use crate::table_file::TableFile;
 use crate::project::Project;
@@ -624,8 +625,14 @@ impl Session {
 
     /// The session of `spec` on `design`, whose names are `request`: a circuit of its own bound, and the request's values
     /// written together with those of `point`, the values a point of a batch gives after them (none outside a batch). `binding`
-    /// is when this session's part of the open began.
+    /// is when this session's part of the open began. The devices are made here, by their own code, so it works on the stack of a
+    /// run.
     pub(crate) fn bound(design: &CompiledDesign, spec: &RunSpec, request: ResolvedRequest<'_>, point: &[(String, HostValue)], binding: std::time::Instant) -> Result<Session, Failure> {
+        RunStack::lent()?.run(|| Session::bound_here(design, spec, request, point, binding))
+    }
+
+    /// [`Session::bound`], on the stack of a run.
+    fn bound_here(design: &CompiledDesign, spec: &RunSpec, request: ResolvedRequest<'_>, point: &[(String, HostValue)], binding: std::time::Instant) -> Result<Session, Failure> {
         let (ir, compiled) = (design.ir(), design.compiled());
         let mut context = Session::context_of(&spec.options);
         let (decision, fusion) = Session::fusion_of(design, spec);
@@ -1055,7 +1062,15 @@ impl Session {
     /// stop, and the table is the whole run's, whose rows the session holds too without a copy (`Session::table`). A run its `CancelToken` stopped is
     /// `Failure::Cancelled`, and a transient is then suspended. A second run is `P0012` until `continue_to` moves the stop. A
     /// request with a batch key is refused (`P0010`): `Batch::run` runs it.
+    ///
+    /// The run works on a stack of its own, on the thread of the call, so any thread may ask for it; `sink` is called on that thread
+    /// too, on the thread's own stack.
     pub fn run(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {
+        RunStack::lent()?.observed(sink, |sink| self.run_whole(sink))
+    }
+
+    /// [`Session::run`], on the stack of the run.
+    fn run_whole(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {
         self.refuse_batch()?;
         self.admit(SessionCall::Run)?;
         if !self.runs_a_transient() {
