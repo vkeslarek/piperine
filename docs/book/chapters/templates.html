@@ -1,0 +1,354 @@
+<section id="templates" class="chapter">
+<p class="ch-num">Chapter 36</p>
+<h2>Templates, aliases and many instances</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> build a hierarchy with a loop (<a class="ch" href="#modules">chapter 5</a>) and write a module once for every type that meets a bound (<a class="ch" href="#generics">chapter 35</a>). <strong>By the end of this chapter</strong> you have given a configured part a name, handed a part to a module that places it as many times as it likes, written a source that takes its waveform and a stage that takes its law, and run two shapes you will meet in other people's models: an ideal amplifier written as an equation, and two coupled coils. <strong>It prepares</strong> <a class="ch" href="#nets">chapter 37</a>, and the device library of Part 3, which is built from these forms.</p>
+</div>
+
+<p>A library of parts is used by people who bring parts of their own. A resistor bank should not care which resistor it is made of, a memory array should not know its cell, and a source should not have to list every waveform anyone will want. In each case the library's module has a hole, and what fills the hole is not a number and not a type of values. It is a module. This chapter is about modules handed to modules.</p>
+
+<h3>Name a configured part: <code>alias</code></h3>
+
+<p>A design places the same module with the same params many times: every resistor of a bank is 1&nbsp;kΩ, every capacitor of a process has one <code>cj</code>. Written at each placement, those numbers are repeated, and a change has to find every copy. An <strong>alias</strong> gives a name, once, to a module with some of its params bound. The alias sits at the top level of a file, like a module, and the placements use it as they would use the module:</p>
+
+<!-- cli-file: alias.msl -->
+<pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+    m: f64 = 1.0;                  // how many are in parallel
+}
+analog for Resistor { i(p, n) +> m * v(p, n) / r; }
+
+module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+
+/// A resistor of one kilo-ohm.
+alias Kilo = Resistor { r: 1k };
+
+module Divider() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let src = Vdc(a) { dc: 10.0 };
+    let top = Kilo(a, b);
+    let bottom = Kilo(b, gnd) { r: 3k };
+}</pre>
+
+<p><code>Kilo(a, b)</code> places a <code>Resistor</code> whose <code>r</code> is 1&nbsp;k&Omega;: the alias supplies what it binds and the placement supplies the connections. The placement may also write a param block of its own. <code>Kilo(b, gnd) { r: 3k }</code> binds <code>r</code> again, and the placement wins over the alias. With 1&nbsp;k&Omega; above 3&nbsp;k&Omega; under 10&nbsp;V, the node <code>b</code> settles at 7.5&nbsp;V.</p>
+
+<pre data-lang="sh">piperine run alias.msl --analysis op</pre>
+<pre data-lang="text" data-cli-output="piperine run alias.msl --analysis op">run alias: op, top Divider
+
+signal     value
+Divider.a  1.000000e1
+Divider.b  7.500000e0</pre>
+
+<p>The built design has no trace of the shortcut. <code>top</code> is an instance of <code>Resistor</code> with <code>r</code> equal to 1000, exactly as if its block had said so. What an alias binds must be known when the design is built, so a value in an alias is a constant expression: a literal, a constant, or an expression over those and the alias's own const generics. The module's <code>where</code> clauses are still checked at every placement, with the values the instance ends up with.</p>
+
+<h3>Binding what is left, replacing what is bound</h3>
+
+<p>An alias may name another alias. The chain applies from the module outwards: first the module's defaults, then each alias from the innermost one, then the placement's block. A later binding of a param replaces an earlier one, and a param no one binds keeps its default. The next listing continues the same file:</p>
+
+<pre data-lang="msl">/// Four of them in parallel: one more param bound on top of `Kilo`.
+alias KiloQuad = Kilo { m: 4.0 };
+
+/// The inner binding gives way: the resistance is replaced.
+alias Hundred = Kilo { r: 100.0 };
+
+module Bank() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let src = Vdc(a) { dc: 10.0 };
+    let top = KiloQuad(a, b);
+    let bottom = Hundred(b, gnd);
+}</pre>
+
+<p><code>KiloQuad</code> keeps the 1&nbsp;k&Omega; of <code>Kilo</code> and adds <code>m</code>, so <code>top</code> conducts like 250&nbsp;&Omega;. <code>Hundred</code> starts from <code>Kilo</code> and replaces <code>r</code>, so <code>bottom</code> is 100&nbsp;&Omega;, and <code>b</code> settles at 10 &middot; 100 / 350, about 2.857&nbsp;V. A param of type <code>Option</code> that nobody binds is <code>None</code>, and writing <code>name: None</code> in a later block takes a binding away: the param is unbound again.</p>
+
+<p>The file now has two modules without ports, so the run names its top:</p>
+
+<pre data-lang="sh">piperine run alias.msl --top Bank --analysis op</pre>
+<pre data-lang="text" data-cli-output="piperine run alias.msl --top Bank --analysis op">run alias: op, top Bank
+
+signal  value
+Bank.a  1.000000e1
+Bank.b  2.857143e0</pre>
+
+<p>An alias that leaves a required param unbound is still a partial description, and that is useful: a card that fixes the process and leaves the size to the placement. Placing it without the missing value is refused. Add <code>alias Pair = Resistor { m: 2.0 };</code> and a top <code>Unbound</code> that places <code>Pair(a, gnd)</code>, and run it:</p>
+
+<pre data-lang="diag">E0319
+
+  × `Unbound.load`, an instance of `Resistor` through the alias `Pair`, leaves the required param `r` unbound (§8.6.7)
+    ╭─[bad2.msl:58:16]
+ 57 │     let src = Vdc(a) { dc: 10.0 };
+ 58 │     let load = Pair(a, gnd);
+    ·                ──────┬─────
+    ·                      ╰── required param not bound
+ 59 │ }</pre>
+
+<h3>A part as a value: a template</h3>
+
+<p>A module with its params bound is a value, called a <strong>template</strong>: <code>Resistor { r: 1k }</code>. It has not been placed. You can keep it in a param, return it from a function, and place it later, with the connections.</p>
+
+<p>An alias is a template too. The name alone, or the name with a block, is a value of the module's type, so it can be passed as a param and returned from a function, exactly as <code>Resistor { r: 1k }</code> can. This is what makes an alias useful for binning: the function chooses the numbers and the alias supplies the rest.</p>
+
+<pre data-lang="msl">/// A stage places whatever part it is given.
+module Stage<C: Fn(Electrical, Electrical)>(a: Electrical, b: Electrical) {
+    part: C;
+    let placed = part(a, b);
+}
+
+/// The part of a given multiplicity.
+fn pick(count: f64) -> Resistor { Kilo { m: count } }
+
+module Binned() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let src = Vdc(a) { dc: 10.0 };
+    let top = Stage::<_>(a, b) { part: pick(2.0) };
+    let bottom = Stage::<_>(b, gnd) { part: Hundred { m: 5.0 } };
+}</pre>
+
+<ul>
+<li><strong><code>part: C;</code></strong> is a param that holds a template. Its type is a blank, <code>C</code>, and the bound <code>C: Fn(Electrical, Electrical)</code> accepts any module whose ports are two electrical nodes.</li>
+<li><strong><code>part(a, b)</code></strong> places the template, here and now, on these nodes. Until that line the part was a description.</li>
+<li><strong><code>fn pick(count: f64) -&gt; Resistor</code></strong> returns a template. The type of a template is the name of its module. This is how device binning reads: the function picks the params, the caller places the result.</li>
+<li><strong><code>Stage::&lt;_&gt;</code></strong> leaves the blank to the compiler, which reads it from the value given to <code>part</code>.</li>
+</ul>
+
+<p>The upper stage is <code>Kilo</code> twice in parallel, 500&nbsp;Ω; the lower is <code>Hundred</code> five times in parallel, 20&nbsp;Ω. The node <code>b</code> should settle at 10&nbsp;·&nbsp;20&nbsp;/&nbsp;520, about 0.385&nbsp;V.</p>
+
+<pre data-lang="sh">piperine run alias.msl --top Binned --analysis op</pre>
+<pre data-lang="text" data-cli-output="piperine run alias.msl --top Binned --analysis op">run alias: op, top Binned
+
+signal    value
+Binned.a  1.000000e1
+Binned.b  3.846154e-1</pre>
+
+<h3>Many of them: a chain that asks its part a question</h3>
+
+<p>Now the library's side. A chain places one part <code>N</code> times in series, and it wants to report its total resistance without knowing what the part is made of. So it needs two things of the part: ports of the right shape, to place it, and an answer to "how many ohms are you?". The second is a trait, and a module type takes an <code>impl</code> like any other type:</p>
+
+<!-- cli-file: chain.msl -->
+<pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+    m: f64 = 1.0;                  // how many are in parallel
+}
+analog for Resistor { i(p, n) +> m * v(p, n) / r; }
+
+module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+
+/// A resistor of one kilo-ohm.
+alias Kilo = Resistor { r: 1k };
+
+/// What a part must tell a circuit that sizes itself around it.
+trait Resistive {
+    /// The resistance between its two ends, in ohms.
+    fn ohms(self) -> f64;
+}
+impl Resistive for Resistor { fn ohms(self) -> f64 { self.r / self.m } }
+
+/// `N` copies of one two-terminal part in series, from `a` to `b`.
+module Chain<C: Resistive + Fn(Electrical, Electrical), const N: usize>(a: Electrical, b: Electrical) where N >= 1 {
+    part: C;
+    pub signal tap: [Electrical; N + 1];
+    let head = Short(a, tap[0]);
+    let tail = Short(tap[N], b);
+    for k in 0..N { pub let link = part(tap[k], tap[k + 1]); }
+}
+digital<C, N> for Chain<C, N> {
+    on init() { emit("chain", links: N, ohms: N as f64 * part.ohms()); }
+}
+
+module ChainTop() {
+    signal a: Electrical;
+    pub signal b: Electrical;
+    let src = Vdc(a) { dc: 10.0 };
+    let top = Chain::<_, 3>(a, b) { part: Kilo };
+    let bottom = Chain::<_, 1>(b, gnd) { part: Kilo { m: 2.0 } };
+}</pre>
+
+<ul>
+<li><strong><code>impl Resistive for Resistor</code></strong> is written for a module. Inside it <code>self</code> is a template of that module, and <code>self.r</code> and <code>self.m</code> are its params. The <code>impl</code> of a module holds functions of its params, never behavior.</li>
+<li><strong><code>C: Resistive + Fn(Electrical, Electrical)</code></strong> joins the two needs. The chain accepts only a module that implements the trait and has those ports.</li>
+<li><strong>The loop places the template <code>N</code> times.</strong> Each <code>part(tap[k], tap[k + 1])</code> is an instance of its own, named <code>link[0]</code>, <code>link[1]</code> and so on.</li>
+<li><strong><code>digital&lt;C, N&gt; for Chain&lt;C, N&gt;</code></strong> repeats the names of both blanks. <code>init()</code> is the event of the start of a run, and <code>part.ohms()</code> asks the template, not an instance.</li>
+</ul>
+
+<p>The bench puts three <code>Kilo</code> in series over one <code>Kilo</code> doubled. That is 3&nbsp;kΩ over 500&nbsp;Ω under 10&nbsp;V, so <code>b</code> should stand at 10&nbsp;·&nbsp;500&nbsp;/&nbsp;3500, 1.43&nbsp;V.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run chain.msl --analysis op</pre>
+<pre data-lang="text" data-cli-output="piperine run chain.msl --analysis op">run chain: op, top ChainTop
+@0.000000e0 ChainTop.bottom chain links=1 ohms=5.000000e2
+@0.000000e0 ChainTop.top chain links=3 ohms=3.000000e3
+
+signal      value
+ChainTop.a  1.000000e1
+ChainTop.b  1.428571e0</pre>
+  <p>Each chain reports what it is made of, and the node agrees. The links are ordinary instances with ordinary paths: <code>--print 'top.link[1].r'</code> prints 1.000000e3, and <code>--print 'top.tap[1]'</code> prints 7.142857e0, one link down from 10&nbsp;V.</p>
+</div>
+
+<p>A part that cannot answer the question is refused where it is handed over. Give the upper chain a source for a part, <code>part: Vdc { dc: 1.0 }</code>:</p>
+
+<pre data-lang="diag">E0187
+
+  × `module `Vdc`` does not satisfy the bound `Resistive` of `C` in `Chain` (§3.8.7)
+    ╭─[bad1.msl:36:15]
+ 35 │     let src = Vdc(a) { dc: 10.0 };
+ 36 │     let top = Chain::<_, 3>(a, b) { part: Vdc { dc: 1.0 } };
+    ·               ──────────────────────┬──────────────────────
+    ·                                     ╰── an argument that does not satisfy its bound
+ 37 │     let bottom = Chain::<_, 1>(b, gnd) { part: Kilo { m: 2.0 } };</pre>
+
+<h3>A param that is a waveform, a param that is a law</h3>
+
+<p>A source is the plainest case of a hole in a library module. Its author cannot list every waveform. Give the module a blank bounded by <code>Fn</code>, and the param holds something the <code>analog</code> block calls. The first device below follows a waveform it is given; the second applies any expression over its control net:</p>
+
+<!-- cli-file: stage.msl -->
+<pre data-lang="msl">use std::spice::source::waveform::pulse;
+
+/// A voltage that follows a waveform.
+module DrivenVoltage<W: Fn() -> f64>(p: Electrical, n: Electrical) { waveform: W; }
+analog<W> for DrivenVoltage<W> { v(p, n) +> waveform(); }      // places the waveform here
+
+/// A voltage given by an expression over the net `control`.
+module ShapedVoltage<F: Fn(Electrical, Electrical) -> f64>(p: Electrical, n: Electrical, control: Electrical) {
+    shape: F;
+}
+analog<F> for ShapedVoltage<F> { v(p, n) +> shape(control, gnd); }
+
+/// A pulse, and the same pulse through a stage that saturates at 2 V.
+module Stage() {
+    signal x: Electrical;
+    signal y: Electrical;
+    let source = DrivenVoltage(x, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1u, tr: 10n, tf: 10n, pw: Some(2u) } };
+    let stage = ShapedVoltage(y, gnd, x) { shape: |a, b| 2.0 * (3.0 * v(a, b)).tanh() };
+}</pre>
+
+<p><code>pulse { … }</code> is a <strong>template</strong>: a module that returns a value, with its params bound and not placed yet. The call <code>waveform()</code> places it inside the source, so the pulse keeps the state it needs there and the solver lands on its corners. <code>shape</code> is given a closure, which has no state: the device calls it with its own nets, and the closure probes them. The bound already names the types of <code>a</code> and <code>b</code>, so the closure need not. It may probe only the nets it is handed: a device has a port for each net its law reads. It is differentiated like the rest of the block, so the stage has the right gain in an AC sweep with nothing more written.</p>
+
+<p>The pulse goes from 0 to 1&nbsp;V at 1&nbsp;µs and back 2&nbsp;µs later. While it is high the stage should give 2&nbsp;·&nbsp;tanh(3), which is 1.990110&nbsp;V.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run stage.msl --analysis transient --stop 4e-6 --print-step 1e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run stage.msl --analysis transient --stop 4e-6 --print-step 1e-6">run stage: transient, top Stage
+
+time         Stage.x     Stage.y
+0.000000e0   0.000000e0  0.000000e0
+1.000000e-6  0.000000e0  0.000000e0
+2.000000e-6  1.000000e0  1.990110e0
+3.000000e-6  1.000000e0  1.990110e0
+4.000000e-6  0.000000e0  0.000000e0</pre>
+</div>
+
+<p>The library's own sources work this way. <code>VoltageSource</code> and <code>CurrentSource</code> of <code>std::spice::source</code> take their waveform as a template (<code>pulse</code>, <code>sine</code>, <code>exponential</code>, <code>piecewise_linear</code> and others), and <code>BehavioralVoltageSource</code> takes its law as <code>value</code>.</p>
+
+<h3>Two shapes from other people's models</h3>
+
+<p>Two patterns you will meet when you read a library. The first writes an equation where you would expect an element: a node of a helper nature holds a free unknown, and its flow is the residual the solver drives to zero. The second couples two branches inside one module.</p>
+
+<!-- cli-file: shapes.msl -->
+<pre data-lang="msl">/// An equation is a row: a nature whose "flow" is the residual gives it the right tolerance.
+nature Servo;
+impl Potential<Voltage> for Servo { const ABSTOL: f64 = 1u; }
+impl Flow<Voltage> for Servo { const ABSTOL: f64 = 1u; }
+fn err<N: Flow<Voltage>>(a: N, b: Option<N>) -> f64 { flow(a, b) }
+
+/// Ideal op-amp (nullor): drives vout so that v(inp, inn) == 0.
+module Nullor(inp: Electrical, inn: Electrical, vout: Electrical) { signal x: Servo; }
+analog for Nullor {
+    err(x) +> v(inp, inn);  // the row of x carries the equation, tested against 1 µV
+    v(vout) +> v(x);        // v(x) is the free unknown
+}
+
+/// Two coupled inductors: coupling is inside one module, which writes only its own branches.
+module Coupled(p1: Electrical, n1: Electrical, p2: Electrical, n2: Electrical) {
+    l1: f64; l2: f64; k: f64 where k.abs() <= 1.0;
+    let mu = k * (l1 * l2).sqrt();
+    signal phi1: Flux;
+    signal phi2: Flux;
+}
+analog for Coupled {
+    flux(phi1) +> l1 * i(p1, n1) + mu * i(p2, n2);
+    flux(phi2) +> l2 * i(p2, n2) + mu * i(p1, n1);
+    v(p1, n1) +> ddt(phi1);
+    v(p2, n2) +> ddt(phi2);
+}</pre>
+
+<p>The nullor is an ideal amplifier said in one sentence: "whatever <code>vout</code> must be for the two inputs to be equal". <code>v(x)</code> is the unknown, and the line <code>err(x) +&gt; v(inp, inn);</code> is the equation that fixes it. <code>Servo</code> is declared for this job alone: its tolerances say how exactly the equation must hold. The coupled inductors keep both coils in one module because each flux depends on both currents; a module writes only its own branches, so the coupling cannot be split over two.</p>
+
+<p>Each gets a bench with an answer known in advance. An inverting amplifier with 1&nbsp;kΩ and 4.7&nbsp;kΩ around an ideal amplifier has a gain of −4.7. And two coils of 1&nbsp;mH and 4&nbsp;mH with a coupling of 0.99 make a transformer whose open secondary shows 0.99&nbsp;·&nbsp;√(4&nbsp;/&nbsp;1) = 1.98 times the primary voltage. Add to the file, with <code>use std::spice::source::VoltageSource;</code> as its first line:</p>
+
+<pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// An inverting amplifier around the nullor: gain -r2 / r1.
+module Inverter() {
+    signal vin: Electrical;
+    signal sum: Electrical;
+    pub signal vout: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: 1.0 };
+    let r1 = Resistor(vin, sum) { r: 1k };
+    let r2 = Resistor(sum, vout) { r: 4.7k };
+    let amp = Nullor(gnd, sum, vout);
+}
+
+/// A transformer of ratio 1 : 2 with a light load, driven through 1 ohm.
+module Transformer() {
+    signal vin: Electrical;
+    signal pri: Electrical;
+    pub signal sec: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: 0.0, acmag: 1.0 };
+    let rs = Resistor(vin, pri) { r: 1.0 };
+    let t1 = Coupled(pri, gnd, sec, gnd) { l1: 1m, l2: 4m, k: 0.99 };
+    let load = Resistor(sec, gnd) { r: 1M };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run shapes.msl --top Inverter --analysis op</pre>
+<pre data-lang="text" data-cli-output="piperine run shapes.msl --top Inverter --analysis op">run shapes: op, top Inverter
+
+signal         value
+Inverter.vin   1.000000e0
+Inverter.sum   -0.000000e0
+Inverter.vout  -4.700000e0</pre>
+<pre data-lang="sh">piperine run shapes.msl --top Transformer --analysis ac --from 1e3 --to 1e6 --per-decade 1 --print sec</pre>
+<pre data-lang="text" data-cli-output="piperine run shapes.msl --top Transformer --analysis ac --from 1e3 --to 1e6 --per-decade 1 --print sec">run shapes: ac, top Transformer
+
+freq        mag(Transformer.sec)  phase(Transformer.sec)
+1.000000e3  1.955382e0            9.042998e0
+1.000000e4  1.979742e0            9.115235e-1
+1.000000e5  1.979990e0            8.832304e-2
+1.000000e6  1.979992e0            -1.953701e-2</pre>
+  <p>The summing node sits at zero and the output at −4.7&nbsp;V. The transformer reaches 1.98 from 10&nbsp;kHz up. At 1&nbsp;kHz it shows 1.955: the primary's 6.28&nbsp;Ω of reactance is then not large against the 1&nbsp;Ω of the source, and 6.28&nbsp;/&nbsp;√(1&nbsp;+&nbsp;6.28²) of 1.98 is 1.955.</p>
+</div>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table class="codes">
+  <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+  <tbody>
+  <tr><td>E0319</td><td><code>Pair(a, gnd)</code> where <code>alias Pair = Resistor { m: 2.0 };</code></td><td>The alias leaves the required <code>r</code> unbound. Bind it at the placement: <code>Pair(a, gnd) { r: 1k }</code>.</td></tr>
+  <tr><td>E0187</td><td><code>part: Vdc { dc: 1.0 }</code> on a <code>Chain&lt;C: Resistive + …&gt;</code></td><td>The module handed over does not meet the bound. Implement the trait for it, or hand over one that has it.</td></tr>
+  <tr><td>E0903</td><td><code>digital&lt;C, const N: usize&gt; for Chain&lt;C, N&gt;</code></td><td>A behavior block repeats the names of the blanks, not their declarations: <code>digital&lt;C, N&gt; for Chain&lt;C, N&gt;</code>.</td></tr>
+  <tr><td>E0382</td><td>an alias where a type is expected, as in <code>fn pick() -&gt; Kilo</code></td><td>An alias names a configured placement, not a type. The type is the module: <code>-&gt; Resistor</code>.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Make the upper chain five links long, <code>Chain::&lt;_, 5&gt;</code>, and predict its record and the node. (<code>links=5 ohms=5.000000e3</code>, and <code>b</code> at 10&nbsp;·&nbsp;500&nbsp;/&nbsp;5500: 9.090909e-1.)</p>
+  <p>Give the inverting amplifier a feedback resistor of 10&nbsp;kΩ from the command line, <code>--param r2.r=10e3</code>. (<code>vout</code> is −10&nbsp;V: the nullor has no supply rails, so nothing limits it. A limit is one more line in a model of your own.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>A module can now leave a hole for a part, a waveform or a law, say what must fit the hole, and let its user fill it. The device models of Part 3 are used this way: a source takes its waveform, a transistor takes its model card, and a card is an alias.</p>
+
+<p>Every wire of these parts still had one driver, or was a circuit node. A library for buses has to say what a wire holds when several parts drive it, and that answer is different for an open-drain line, a three-state bus and a wired OR. <a class="ch" href="#nets">Chapter 37</a> writes those answers as natures.</p>
+</section>
