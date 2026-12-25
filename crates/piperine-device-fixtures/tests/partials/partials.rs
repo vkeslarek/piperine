@@ -474,6 +474,14 @@ impl EveryDevice {
         ]
     }
 
+    /// The devices of `solver_devices::undeclared_slope`.
+    fn solver_devices_undeclared_slope() -> Vec<ListedDevice> {
+        vec![
+            ListedDevice::of_implemented::<solver_devices::undeclared_slope::PreviousLevel>(solver_devices::undeclared_slope::PreviousLevel::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::undeclared_slope::UndeclaredSlope>(solver_devices::undeclared_slope::UndeclaredSlope::module(), Check::Exempt("declares no partial on purpose: its tests ask a difference what its slope is")),
+        ]
+    }
+
     /// Every device of the crate, in the order of the crate's modules.
     fn all() -> Vec<ListedDevice> {
         let modules = FixtureModules::all();
@@ -517,6 +525,7 @@ impl EveryDevice {
         every.extend(EveryDevice::solver_devices_temperature());
         every.extend(EveryDevice::solver_devices_term_rates());
         every.extend(EveryDevice::solver_devices_truncation());
+        every.extend(EveryDevice::solver_devices_undeclared_slope());
         every
     }
 }
