@@ -45,12 +45,13 @@ impl<'s> SensitivityRunner<'s> {
                 keys.push(probe.label());
             }
         }
-        let params = session.with_respect_to.iter().map(|path| (path.instance.clone(), path.param.clone())).collect();
+        let params = session.gradients.paths().iter().map(|path| (path.instance.clone(), path.param.clone())).collect();
+        let moved = session.moved_design(&circuit)?;
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         let result = solver
-            .sensitivity(SensitivityAnalysisOptions::new(outputs, params).with_terms(flows.concat()).with_variables(variables))
+            .sensitivity(SensitivityAnalysisOptions::new(outputs, params).with_terms(flows.concat()).with_variables(variables).with_design(moved))
             .and_then(|sens| sens.solve())
             .map_err(|error| Failure::from_fault("sens", error, None, &design))?;
-        Table::sensitivities(&session.probes, &keys, &session.with_respect_to, &result)
+        Table::sensitivities(&session.probes, &keys, session.gradients.paths(), &result)
     }
 }

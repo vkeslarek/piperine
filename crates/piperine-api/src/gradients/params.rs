@@ -9,10 +9,10 @@ use crate::failure::Failure;
 use crate::request::{RequestAnalysis, RunSpec};
 use crate::session::{ParamPath, ParamTarget};
 
-/// The params a request differentiates by, and those it gives no gradient.
+/// The params a request differentiates by, those of `gradients` or of the `wrt` of a `sens` run, and those it gives no gradient.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct GradientParams {
-    /// The params of `gradients`, in the order of the key; each has a gradient.
+    /// The params of the key, in its order; each has a gradient.
     asked: Vec<ParamPath>,
     /// The params of `exclude_gradients`, which the metadata of the session says have none.
     excluded: Vec<ParamPath>,
@@ -29,13 +29,13 @@ impl GradientParams {
     /// `gradients` that has no gradient, `P0010` for `gradients` on an analysis that has none.
     pub(crate) fn of(ir: &Ir, spec: &RunSpec) -> Result<GradientParams, Failure> {
         let excluded = GradientParams::excluded(ir, spec)?;
+        GradientParams::refuse_analysis(spec)?;
         // the walk of the design is for a request alone: a run with no gradient takes none
-        if spec.gradients.is_empty() {
+        if spec.differentiated().is_empty() {
             return Ok(GradientParams { asked: Vec::new(), excluded });
         }
-        GradientParams::refuse_analysis(spec)?;
         let reach = GradientReach::of(ir);
-        let asked = spec.gradients.iter().map(|entry| GradientParams::asked(ir, &reach, &excluded, entry)).collect::<Result<_, Failure>>()?;
+        let asked = spec.differentiated().iter().map(|entry| GradientParams::asked(ir, &reach, &excluded, entry)).collect::<Result<_, Failure>>()?;
         Ok(GradientParams { asked, excluded })
     }
 
@@ -79,7 +79,7 @@ impl GradientParams {
     /// `P0010` for an analysis that computes no gradient. The rules of the keys refuse it first in a request read from a manifest
     /// or a command line; a host may write its request itself.
     fn refuse_analysis(spec: &RunSpec) -> Result<(), Failure> {
-        if matches!(spec.analysis, RequestAnalysis::Op | RequestAnalysis::Dc { .. } | RequestAnalysis::Transient { .. }) {
+        if spec.gradients.is_empty() || matches!(spec.analysis, RequestAnalysis::Op | RequestAnalysis::Dc { .. } | RequestAnalysis::Transient { .. }) {
             return Ok(());
         }
         let message = format!("run `{}`: `gradients` is not read by a `{}` run: `op`, `dc` and `transient` give gradients", spec.name, spec.analysis.name());

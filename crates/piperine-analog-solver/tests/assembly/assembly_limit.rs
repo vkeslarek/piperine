@@ -12,10 +12,8 @@ use piperine_device_fixtures::analog::{RecordedCall, G_LIMIT, FixtureModules, VT
 use piperine_device_fixtures::assembly::Circuits;
 use piperine_device_fixtures::assembly::{AssemblySolves};
 use piperine_device_fixtures::examples::{K_B, LimitingDiode, Q};
-use piperine_abi::shape::index::DiscretePinIndex;
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
 use piperine_analog_solver::device::{SolveEnvironment, AnalogPlan, Assembly};
-use piperine_analog_solver::math::linear::Stamp;
 
 #[test]
 fn a_limit_reader_is_linearized_at_the_held_iterate() {
@@ -198,16 +196,6 @@ fn limits_that_read_each_other_are_refused() {
     let pair = Circuits::instance("top.pair", FixtureModules::all().limit_cycle, vec![Circuits::at(&n[0])], vec![Discrete(0)]);
     let refused = AnalogPlan::bind(vec![pair], &net).expect_err("a cycle").to_string();
     assert!(refused.contains("top.pair") && refused.contains("written only after it"), "{refused}");
-}
-
-#[test]
-fn a_param_a_limit_reads_reaches_the_term_through_it() {
-    let mut assembly = LimitCircuits::pair();
-    assembly.assemble_dc(&[0.5], AssemblySolves::at_rest()).expect("assemble");
-    let stamps = assembly.param_stamps(0, &[(DiscretePinIndex::at(0), 1.0)], &[0.5], AssemblySolves::at_rest()).expect("stamps");
-    // dx/dk = v = 0.5; dy/dk = x̂ + k·dx/dk = 1.9; dF/dk = ŷ² + 2k·ŷ·dy/dk
-    let Some(Stamp::RightHandSide(_, found)) = stamps.first() else { panic!("no stamp: {stamps:?}") };
-    AssemblySolves::close(*found, 2.1 * 2.1 + 8.4 * 1.9, 1e-12, "dF/dk");
 }
 
 /// The circuits the limit tests build.

@@ -5,8 +5,10 @@
 //!
 //! A partial missing from a value a function differentiates is a true zero only where the function declares the read somewhere
 //! ([`FnPlan::differentiated_writes`]); a read declared nowhere is differenced. A motion nothing can compute is an error that names
-//! the read, never 0. So is a difference over a jump or a corner, which [`CentralDifference`] tells from a slope: the declared partial of a
-//! corner is that of one side, but a difference cannot know which.
+//! the read, never 0. So is a difference over a jump or a corner, which [`CentralDifference`] tells from a slope. The declared partial of a
+//! corner is that of one side: along the whole motion of a solution, [`InstanceMotion::side_difference`] tells whether the other has the same.
+
+mod sides;
 
 use std::collections::HashMap;
 
@@ -20,6 +22,8 @@ use super::cell::RealCell;
 use super::convolution::{KernelRead, KernelValue};
 use super::plan::{AmbientRead, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole};
 use super::tangent::{LeafTangent, SensitivityEngine};
+
+use sides::SideCalls;
 
 /// What moves at one solution, per unit of the param.
 #[derive(Clone, Copy, Debug)]
@@ -83,6 +87,8 @@ struct FunctionMotion {
     declared: HashMap<(usize, usize), DeclaredMotion>,
     /// The differences taken so far.
     differences: Vec<ReadDifference>,
+    /// The calls made to the sides of the solution so far.
+    sides: SideCalls,
 }
 
 /// The kernel function of a term of an instance along the motion of that instance. A kernel declares no partial (ABI §7.3, condition 4).
@@ -280,7 +286,7 @@ impl<'a> InstanceMotion<'a> {
             written.sum += partial * moving[position].motion;
             written.covered.push(position);
         }
-        Ok(FunctionMotion { moving, described, declared, differences: Vec::new() })
+        Ok(FunctionMotion { moving, described, declared, ..FunctionMotion::default() })
     }
 
     /// The partials of function `function`, those `against` a real that moves computed: from the solve's own last call where it has them

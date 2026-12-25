@@ -156,8 +156,8 @@ fn a_derivative_by_a_param_an_initial_value_reads_is_refused_and_never_given_wit
         }
         let request = RequestOverrides { with_respect_to: vec!["v0".into()], ..analysis("sens") };
         let (code, message) = InitialParam::refusal(InitialParam::open(source, request).map(drop).expect_err("a sensitivity that leaves out a share"));
-        assert_eq!(code, "P0010", "{message}");
-        assert!(message.contains("`wrt` names `Top.v0`, which an initial value reads"), "{message}");
+        assert_eq!(code, "E0809", "{message}");
+        assert!(message.contains("`Top.v0` has no gradient: an initial value reads it"), "{message}");
     }
     // through a param a child or an operator derives from it; the operator's own param is fixed at elaboration
     for (source, paths) in [(CHILD, &["Top.p", "Top.c.q"][..]), (OPERATOR, &["Top.p"])] {

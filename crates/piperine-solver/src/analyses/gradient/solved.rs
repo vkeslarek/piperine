@@ -73,7 +73,7 @@ impl Restamped {
 
 impl SolvedStep {
     /// The stage `solved` is, as the assembly reads it.
-    fn stage_of(&self, solved: &SolvedStage) -> DdtStage {
+    pub(super) fn stage_of(&self, solved: &SolvedStage) -> DdtStage {
         DdtStage { phase: solved.phase, time_step: self.time_step, prev_time_step: self.prev_time_step, jump: self.jump }
     }
 

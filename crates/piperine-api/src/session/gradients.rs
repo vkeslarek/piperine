@@ -38,11 +38,18 @@ impl Session {
         SignalNames::of(self.ir(), &self.probes, &self.gradients).bound(&self.probes, circuit).map(Some)
     }
 
-    /// What the solver is asked for: the params of the run, with how the design moves with each at the values it holds now, and
-    /// the reals `columns` reads.
-    pub(super) fn gradient_request(&self, columns: &GradientColumns) -> Result<GradientRequest, Failure> {
-        let seeds = GradientSeeds { ir: self.ir(), table: &self.params, derive: self.design.compiled(), reads: self.design.gradient_reads() };
-        Ok(columns.request(seeds.of(&self.gradients)?, self.design.casts()))
+    /// What the solver is asked for over `circuit`: the params of the run, with how the design moves with each at the values it
+    /// holds now, and the reals `columns` reads.
+    pub(super) fn gradient_request(&self, columns: &GradientColumns, circuit: &CircuitInstance) -> Result<GradientRequest, Failure> {
+        Ok(columns.request(self.moved_design(circuit)?))
+    }
+
+    /// How the design over `circuit` moves with each param of the run at the values it holds now, and where its code rounds; nothing
+    /// is observed.
+    pub(super) fn moved_design(&self, circuit: &CircuitInstance) -> Result<GradientRequest, Failure> {
+        let seeds = GradientSeeds { ir: self.ir(), table: &self.params, derive: self.design.compiled(), reads: self.design.gradient_reads(), pins: circuit };
+        let (params, casts) = (seeds.of(&self.gradients)?, self.design.casts());
+        Ok(GradientRequest { params, observed: Vec::new(), rounded: casts.rounded().to_vec(), described: casts.described().to_vec(), immediate: casts.immediate().to_vec() })
     }
 
     /// The run about to start gives gradients, and its table has the columns `signal_columns` for them.

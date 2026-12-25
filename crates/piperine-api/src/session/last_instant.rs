@@ -297,6 +297,7 @@ impl Session {
         let ir = self.design.ir().clone();
         let target = ParamTarget::resolve(&ir, ir.top().path(), sweep)?;
         target.param.refuse_structural(&ir, self.design.compiled().external_structure())?;
+        target.refuse_rounded_steps(&ir, from, to, step)?;
         // the points of a `dc` run (`DcSweepRunner`), counted the same way
         let count = PointLimit::sweep(from, to, step).ok_or_else(|| Failure::Host {
             code: "P0010",

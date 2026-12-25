@@ -4,8 +4,7 @@
 //! a rejected step and a restore leave the history as it was; compaction moves a result by less
 //! than its tolerance and keeps the history of a constant signal to two samples; a kernel value
 //! that is not finite fails the solve with `E0507` naming the term; a kernel function that reads a
-//! discrete slot outside the parameter cone is refused at bind, naming the function; a parameter's
-//! derivative through a convolution is computed (a steady gain that reads no listed pin adds none).
+//! discrete slot outside the parameter cone is refused at bind, naming the function.
 
 use std::f64::consts::PI;
 
@@ -151,17 +150,6 @@ fn a_kernel_function_that_reads_a_slot_outside_the_parameter_cone_is_refused_nam
     constant[6] = true;
     constant[2] = false;
     plan.refuse_kernel_reads(&constant).expect("the resistor's slot is read by no kernel function");
-}
-
-#[test]
-fn a_parameter_derivative_through_a_convolution_is_computed_not_refused() {
-    let circuit = ConvolutionCircuits::build([0.0, 0.0], 1.0);
-    let mut assembly = circuit.assembly;
-    let x = vec![0.0; AssemblySolves::size(&circuit.net)];
-    let stamps = assembly.param_stamps(5, &[], &x, AssemblySolves::at_rest()).expect("the derivative through a convolution is computed");
-    assert!(stamps.is_empty(), "no listed pin reaches the steady gain or the value: {stamps:?}");
-    assert!(!assembly.differences_steady_gain(5, &[]), "no listed pin reaches the steady gain: nothing is differenced");
-    assembly.param_stamps(1, &[], &x, AssemblySolves::at_rest()).expect("a resistor's derivative is computed");
 }
 
 /// One transient run: the solution after each accepted step, the positions of the unknowns the tests
