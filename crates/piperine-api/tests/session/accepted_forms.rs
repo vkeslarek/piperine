@@ -6,6 +6,8 @@ use piperine_api::{Project, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
+use crate::compound_assignment::OperatingPoint;
+
 /// A digital design whose `require`s say what it computes.
 struct Required;
 
@@ -71,6 +73,23 @@ digital for Top {{ on at(2n) {{ require(\"read\", s == 4); }} }}
         );
         Required::faults(&source, named);
     }
+}
+
+/// A closure with a body reads what another closure's body contributes, its own local written twice: `o = v(p) * 3 = 6`
+/// and `u = 3 * o = 18`; a chain of two such closures gives `2 * 1.5 = 3` and `3 * 3 = 9`.
+#[test]
+fn a_closure_with_a_body_reads_what_another_contributes() {
+    let source = "module Top() { signal p: Electrical; signal o: Electrical; signal u: Electrical; signal g: Electrical; signal q: Electrical; signal r: Electrical; }
+analog for Top {
+    v(p) +> 2.0;
+    v(o) +> { let f = |t: f64| { let z = v(p); z = z * t; z }; f(3.0) };
+    v(u) +> { let f = |t: f64| t * v(o); f(3.0) };
+    v(g) +> 1.5;
+    v(q) +> { let f = |t: f64| { let z = v(g); z = z * t; z }; f(2.0) };
+    v(r) +> { let f = |t: f64| { let z = v(q); z = z * t; z }; f(3.0) };
+}
+";
+    OperatingPoint::assert_nodes(source, &[("o", 6.0), ("u", 18.0), ("q", 3.0), ("r", 9.0)]);
 }
 
 /// `-(3u8)` is the minus of a `u8`, which wraps to 253 (§1.5.20); `-(3)` is the literal `-3`, parentheses or not.

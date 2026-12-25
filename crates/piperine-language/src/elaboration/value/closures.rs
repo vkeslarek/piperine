@@ -191,10 +191,17 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn copy_captured(&mut self, scope: &mut ElaboratorScope, body: BodyExpressionId) -> (Vec<(DeclarationId, u32)>, Vec<LoweredStmt>) {
         let mut inside = Vec::new();
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(body, &mut inside);
+        let written = self.state.design.expression_node(body).span;
         let (mut copies, mut lets) = (Vec::new(), Vec::new());
         for expr in inside {
             let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { continue };
             let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { continue };
+            // one declared inside the body is the closure's own: a body lowered a second time, as that of a signal read in its
+            // place is, still has the local of the first
+            let declared = self.state.design.declaration_data(decl);
+            if declared.file == scope.values.file && written.start <= declared.span.start && declared.span.end <= written.end {
+                continue;
+            }
             let Some(original) = scope.values.local_index.get(&decl).copied() else { continue };
             if !scope.values.locals[original as usize].mutable || copies.iter().any(|(d, _)| *d == decl) {
                 continue;
