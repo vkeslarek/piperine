@@ -4,7 +4,7 @@
 
 use super::StructureLowering;
 use std::collections::BTreeMap;
-use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType, ExpressionId as LoweredExpr};
+use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, TypeConstant, NodeRole, Merge, BodyParam, Terminal, ValueType, ExpressionId as LoweredExpr};
 
 use crate::elaboration::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;

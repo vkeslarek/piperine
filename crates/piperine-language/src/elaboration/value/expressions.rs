@@ -16,7 +16,6 @@ use super::compound::EnumLayout;
 use super::operand_exits::{ExitArms, HeldOperand};
 use super::state::OuterCall;
 use crate::elaboration::constants::Bindings;
-use crate::elaboration::structure::choices::ReducedArm;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::FunctionLowering;
 use crate::elaboration::functions::instances::ConcreteValue;

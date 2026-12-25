@@ -16,7 +16,6 @@ use crate::elaboration::value::compound::EnumLayout;
 use piperine_ir::{HistoryInterpolation, DelaySite, Expression, ExpressionId as LoweredExpr, IrOrigin, TypeConstant, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, LanguageItem};
 
 impl AnalogLowering<'_, '_, '_> {
