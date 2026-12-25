@@ -1,0 +1,978 @@
+<section id="bipolar" class="chapter">
+<p class="ch-num">Chapter 23</p>
+<h2>Bipolar transistors</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> bring a card over as an <code>alias</code> and read a device's operating point (<a class="ch" href="#spice">chapter 19</a>), and you know the junction, its exponential and its stored charge (<a class="ch" href="#spice-diode">chapter 22</a>). <strong>By the end of this chapter</strong> you have predicted a transistor's collector current from its base voltage with a pencil and seen the run agree, read an Early voltage from two points of a curve, found how much of <code>gm</code> times the load a gain stage delivers, timed the turn-off of a saturated switch, and found by a program the current at which a silicon-germanium transistor is fastest. <strong>It prepares</strong> <a class="ch" href="#spice-jfet">chapter 24</a>, whose transistors are controlled by a voltage alone.</p>
+</div>
+
+<p>A bipolar transistor is two junctions back to back in one piece of silicon: emitter to base, and base to collector. Forward-bias the first and reverse-bias the second, and electrons injected from the emitter cross the thin base and are swept into the collector. The collector current follows the base-emitter voltage exponentially, and the base current is a small, nearly fixed fraction of it. Everything else a model adds describes how a real transistor departs from that picture: the base is not infinitely thin, the collector is not a perfect conductor, the current crowds and saturates, the device heats itself, and a fast transistor cannot respond instantly.</p>
+
+<p>The library has three models of it in <code>std::spice::bipolar</code>, and two of them have a second module with a thermal port.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Module</th><th>ngspice</th><th>What it is</th><th>Choose it when</th></tr></thead>
+<tbody>
+<tr><td><code>bipolar::Bjt</code></td><td><code>Q</code>, level 1</td><td>The Gummel-Poon model: two junctions, two gains and the charge of the base</td><td>A discrete transistor's card, or a first hand calculation. The usual choice.</td></tr>
+<tr><td><code>bipolar::Vbic</code></td><td><code>Q</code>, levels 4 and 9</td><td>The vertical bipolar inter-company model: Gummel-Poon's structure with a substrate transistor, quasi-saturation, avalanche and an Early effect that follows the bias</td><td>The process kit gives VBIC cards, or the circuit saturates its transistors or runs them at a high collector voltage.</td></tr>
+<tr><td><code>bipolar::Hicum2</code></td><td><code>Q</code>, level 8</td><td>HICUM level 2: the current and the delays from the charge stored in the transistor</td><td>A silicon-germanium transistor of a radio-frequency process, run near its highest speed.</td></tr>
+<tr><td><code>bipolar::VbicSelfHeating</code>, <code>bipolar::Hicum2SelfHeating</code></td><td>the same levels, five nodes</td><td>The same equations with the junction temperature on a fifth port</td><td>The transistor dissipates enough to warm itself.</td></tr>
+</tbody></table></div>
+
+<p>All have the same four ports in the same order: collector, base, emitter, substrate. A discrete transistor has no substrate terminal; connect the fourth port to ground, or to the emitter.</p>
+
+<h3>Gummel-Poon</h3>
+
+<h4>Placing it</h4>
+
+<p>How much collector current does a base voltage give? A deck that answers for one voltage has a source on the base, a source on the collector, the transistor and its card:</p>
+
+<pre data-lang="text">* one bias on an ideal transistor
+VB b 0 DC 0.65
+VC c 0 DC 5
+Q1 c b 0 SIMPLE
+.model SIMPLE NPN(is=1e-14 bf=200 br=5)
+.op
+.end</pre>
+
+<p>The oldest bipolar model, by Ebers and Moll, is that card: two diodes and two current gains, a forward gain <code>bf</code> from base current to collector current and a reverse gain <code>br</code> for the transistor used backwards. Its gain is the same at every current, and its collector current does not depend on the collector voltage. The model of Gummel and Poon keeps that structure and makes the charge in the base a variable. <code>Bjt</code> is the Gummel-Poon model, and a card that gives only <code>is</code>, <code>bf</code> and <code>br</code> is the Ebers-Moll one: every other param has a default that switches its effect off.</p>
+
+<p>The MSL file places the deck's transistor and, on the same two sources, a second one with an Early voltage and a knee current. Save it as <code>gp_first.msl</code>:</p>
+
+<!-- cli-file: gp_first.msl -->
+<pre data-lang="msl">use std::spice::bipolar::Bjt;
+use std::spice::source::VoltageSource;
+
+/// The same bias on two transistors: one with three parameters, one with the two that bend the ideal curves.
+module First() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let vb = VoltageSource(b, gnd) { dc: 0.65 };
+    let vc = VoltageSource(c, gnd) { dc: 5.0 };
+    let simple = Bjt(c, b, gnd, gnd) { is: 1e-14, bf: 200.0, br: 5.0 };
+    let real = Bjt(c, b, gnd, gnd) { is: 1e-14, bf: 200.0, br: 5.0, vaf: 50.0, ikf: 50m };
+}</pre>
+
+<p>Both transistors are NPN, the default. A PNP has <code>polarity: BjtPolarity::Pnp</code> in its card, with <code>BjtPolarity</code> named in the <code>use</code> line, and every voltage and current reversed.</p>
+
+<p>Predict before you run. The collector current of the ideal transistor is <code>is · exp(vbe / vt)</code>, where <code>vt</code> is the thermal voltage, 25.865&nbsp;mV at the run's 27&nbsp;°C. The exponent is 0.65 over 0.025865, which is 25.13, and 10<sup>−14</sup>&nbsp;A times its exponential is 0.8205&nbsp;mA. The base current is that over <code>bf</code>: 4.10&nbsp;µA.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run gp_first.msl --analysis op --print simple.ic --print simple.ib --print real.ic --print real.ib --print real.gm --print real.go</pre>
+<pre data-lang="text" data-cli-output="piperine run gp_first.msl --analysis op --print simple.ic --print simple.ib --print real.ic --print real.ib --print real.gm --print real.go">run gp_first: op, top First
+
+signal           value
+First.simple.ic  8.204764e-4
+First.simple.ib  4.102378e-6
+First.real.ic    8.776843e-4
+First.real.ib    4.102378e-6
+First.real.gm    3.338640e-2
+First.real.go    1.614875e-5</pre>
+</div>
+
+<p>The simple transistor carries 0.8205&nbsp;mA with a base current of 4.10&nbsp;µA, as the pencil said. The second has the same base current and 0.878&nbsp;mA in its collector, 7&nbsp;% more. Its collector junction is reverse-biased by 4.35&nbsp;V, which against the Early voltage of 50&nbsp;V raises the current by 8.7&nbsp;%, and the knee current of 50&nbsp;mA, far above, takes 1.6&nbsp;% back. Its output conductance <code>go</code> is 16.1&nbsp;µS: the collector current over the sum of the Early voltage and the 4.35&nbsp;V. The simple transistor's is zero.</p>
+
+<h4>Sixty millivolts a decade</h4>
+
+<p>How much more base voltage does ten times the current take? The exponential answers without a card: <code>vt</code> times the natural logarithm of ten, 59.56&nbsp;mV at 27&nbsp;°C. A step of 60&nbsp;mV should then multiply the current by the exponential of 0.06 over 0.025865, which is 10.17, at every current and for any <code>is</code>.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Sweep the base source in steps of 60&nbsp;mV:</p>
+<pre data-lang="sh">piperine run gp_first.msl --analysis dc --sweep vb.dc --from 0.5 --to 0.74 --step 0.06 --print simple.ic --print simple.ib --print real.ic</pre>
+<pre data-lang="text" data-cli-output="piperine run gp_first.msl --analysis dc --sweep vb.dc --from 0.5 --to 0.74 --step 0.06 --print simple.ic --print simple.ib --print real.ic">run gp_first: dc, top First
+
+First.vb.dc  First.simple.ic  First.simple.ib  First.real.ic
+5.000000e-1  2.485629e-6      1.242412e-8      2.709200e-6
+5.600000e-1  2.528644e-5      1.264283e-7      2.751797e-5
+6.200000e-1  2.572409e-4      1.286201e-6      2.783504e-4
+6.800000e-1  2.616931e-3      1.308465e-5      2.708029e-3
+7.400000e-1  2.662223e-2      1.331112e-4      2.086617e-2</pre>
+</div>
+
+<p>Each row of <code>simple.ic</code> is 10.17 times the row above it, from 2.49&nbsp;µA to 26.6&nbsp;mA, and the base current keeps the same ratio, always a two-hundredth of the collector's. That straight line on a logarithmic scale is the first thing to check in any transistor's card, and it has a name, the Gummel plot. The second transistor follows it at the Early effect's 8 to 9&nbsp;% above, up to the last row. There it carries 20.9&nbsp;mA where the line would give 28.9&nbsp;mA: the current has come within reach of the knee, <code>ikf</code>, and above the knee a decade of current costs 120&nbsp;mV.</p>
+
+<h4>A model card</h4>
+
+<p>The 2N2222 is a general-purpose NPN transistor for switching and small amplifiers. Its card, in the form vendors publish, has two dozen numbers. Save the listing as <code>gp_card.msl</code>:</p>
+
+<!-- cli-file: gp_card.msl -->
+<pre data-lang="msl">use std::spice::bipolar::Bjt;
+use std::spice::source::{CurrentSource, VoltageSource};
+
+/// A 2N2222, the general-purpose NPN switching transistor, as its vendors publish it.
+alias Q2n2222 = Bjt {
+    is: 14.34f, bf: 255.9, nf: 1.0, vaf: 74.03, ikf: 0.2847, ise: 14.34f, ne: 1.307,
+    br: 6.092, nr: 1.0, rb: 10.0, rc: 1.0,
+    cje: 22.01p, vje: 0.75, mje: 0.377, cjc: 7.306p, vjc: 0.75, mjc: 0.3416, fc: 0.5,
+    tf: 411.1p, xtf: 3.0, vtf: 1.7, itf: 0.6, tr: 46.91n, xtb: 1.5,
+};
+
+/// Four copies of the card on one collector supply, each with its own base current.
+module Curves() {
+    signal c: Electrical;
+    signal b: [Electrical; 4];
+    let vc = VoltageSource(c, gnd) { dc: 5.0 };
+    let i1 = CurrentSource(gnd, b[0]) { dc: 100u };
+    let q1 = Q2n2222(c, b[0], gnd, gnd);
+    let i2 = CurrentSource(gnd, b[1]) { dc: 200u };
+    let q2 = Q2n2222(c, b[1], gnd, gnd);
+    let i3 = CurrentSource(gnd, b[2]) { dc: 300u };
+    let q3 = Q2n2222(c, b[2], gnd, gnd);
+    let i4 = CurrentSource(gnd, b[3]) { dc: 400u };
+    let q4 = Q2n2222(c, b[3], gnd, gnd);
+}</pre>
+
+<h4>The parameters that matter</h4>
+
+<ul>
+<li><strong>The ideal transistor</strong>: <code>is</code>, <code>bf</code>, <code>br</code>, <code>nf</code>, <code>nr</code>. The collector current is <code>is · exp(vbe / (nf · vt))</code>, and the base current is that over <code>bf</code>.</li>
+<li><strong>The Early effect</strong>: <code>vaf</code>, <code>var</code>. The collector current grows by about <code>vce / vaf</code>. It sets the output resistance of a transistor used as a current source, and so the gain of an amplifier stage.</li>
+<li><strong>High current</strong>: <code>ikf</code>, <code>ikr</code>, <code>nkf</code>. Above the knee current <code>ikf</code> the collector current grows with half the slope and the gain falls. A power transistor's card is mostly about this.</li>
+<li><strong>Low current</strong>: <code>ise</code>, <code>ne</code>, <code>isc</code>, <code>nc</code>. A second, leakage diode on each junction adds base current that does not reach the collector, so the gain falls at low current too.</li>
+<li><strong>Resistances</strong>: <code>rb</code>, <code>rbm</code>, <code>irb</code>, <code>re</code>, <code>rc</code>. <code>rc</code> sets the saturation voltage at high current. The base resistance falls from <code>rb</code> toward <code>rbm</code> as the current grows and crowds toward the edge of the emitter.</li>
+<li><strong>Junction capacitances</strong>: <code>cje</code>, <code>vje</code>, <code>mje</code>, <code>cjc</code>, <code>vjc</code>, <code>mjc</code>, <code>cjs</code>, <code>fc</code>, with the law of the diode's <code>cjo</code>, <code>vj</code> and <code>mj</code> (<a class="ch" href="#spice-diode">chapter 22</a>). <code>xcjc</code> is the part of the collector capacitance that connects inside the base resistance.</li>
+<li><strong>Stored charge</strong>: <code>tf</code> and <code>tr</code>, the forward and reverse transit times, the transistor's counterparts of a diode's <code>tt</code>. <code>tf</code> sets the transit frequency, the frequency at which the current gain falls to one. <code>tr</code> sets how long a saturated switch takes to turn off. <code>xtf</code>, <code>vtf</code> and <code>itf</code> make <code>tf</code> grow at high current.</li>
+<li><strong>Temperature</strong>: <code>xtb</code>, the exponent by which the gain rises with temperature, and <code>eg</code> and <code>xti</code> as for the diode.</li>
+<li><strong>Size</strong>: <code>area</code> scales the whole transistor; <code>areab</code> and <code>areac</code> scale the base and the collector apart, for a lateral device.</li>
+</ul>
+
+<h4>Use case: output curves, and the Early voltage from two points</h4>
+
+<p>What does a collector current do when the collector voltage moves? The listing places the card four times, each with its own base current, from 100&nbsp;µA to 400&nbsp;µA, on one collector supply.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Sweep the collector voltage:</p>
+<pre data-lang="sh">piperine run gp_card.msl --analysis dc --sweep vc.dc --from 0 --to 10 --step 2 --print q1.ic --print q2.ic --print q3.ic --print q4.ic</pre>
+<pre data-lang="text" data-cli-output="piperine run gp_card.msl --analysis dc --sweep vc.dc --from 0 --to 10 --step 2 --print q1.ic --print q2.ic --print q3.ic --print q4.ic">run gp_card: dc, top Curves
+
+Curves.vc.dc  Curves.q1.ic  Curves.q2.ic  Curves.q3.ic  Curves.q4.ic
+0.000000e0    -9.373013e-5  -1.839260e-4  -2.704452e-4  -3.534622e-4
+2.000000e0    1.795582e-2   3.546467e-2   5.179351e-2   6.707295e-2
+4.000000e0    1.843268e-2   3.640676e-2   5.316957e-2   6.885514e-2
+6.000000e0    1.890954e-2   3.734885e-2   5.454562e-2   7.063732e-2
+8.000000e0    1.938640e-2   3.829094e-2   5.592168e-2   7.241951e-2
+1.000000e1    1.986326e-2   3.923303e-2   5.729773e-2   7.420169e-2</pre>
+</div>
+
+<figure class="fig" id="fig-bipolar-gp-curves">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="fig-bipolar-gp-curves-t">
+<title id="fig-bipolar-gp-curves-t">Output curves of the 2N2222 card</title>
+<line x1="64" y1="248" x2="618" y2="248" class="ax" marker-end="url(#ar-mu)"/>
+<line x1="64" y1="248" x2="64" y2="14" class="ax" marker-end="url(#ar-mu)"/>
+<text x="337" y="292" class="mu sm" text-anchor="middle">collector voltage, V</text>
+<text x="70" y="16" class="mu sm">collector current, mA</text>
+<line x1="64.0" y1="248" x2="64.0" y2="253" class="ax"/>
+<text x="64.0" y="268" class="mu sm" text-anchor="middle">0</text>
+<line x1="173.2" y1="248" x2="173.2" y2="253" class="ax"/>
+<text x="173.2" y="268" class="mu sm" text-anchor="middle">2</text>
+<line x1="282.4" y1="248" x2="282.4" y2="253" class="ax"/>
+<text x="282.4" y="268" class="mu sm" text-anchor="middle">4</text>
+<line x1="391.6" y1="248" x2="391.6" y2="253" class="ax"/>
+<text x="391.6" y="268" class="mu sm" text-anchor="middle">6</text>
+<line x1="500.8" y1="248" x2="500.8" y2="253" class="ax"/>
+<text x="500.8" y="268" class="mu sm" text-anchor="middle">8</text>
+<line x1="610.0" y1="248" x2="610.0" y2="253" class="ax"/>
+<text x="610.0" y="268" class="mu sm" text-anchor="middle">10</text>
+<line x1="59" y1="248.0" x2="64" y2="248.0" class="ax"/>
+<text x="55" y="252.0" class="mu sm" text-anchor="end">0</text>
+<line x1="59" y1="190.5" x2="64" y2="190.5" class="ax"/>
+<text x="55" y="194.5" class="mu sm" text-anchor="end">20</text>
+<line x1="59" y1="133.1" x2="64" y2="133.1" class="ax"/>
+<text x="55" y="137.1" class="mu sm" text-anchor="end">40</text>
+<line x1="59" y1="75.6" x2="64" y2="75.6" class="ax"/>
+<text x="55" y="79.6" class="mu sm" text-anchor="end">60</text>
+<polyline points="64.0,249.0 69.5,178.2 74.9,81.1 80.4,60.3 85.8,59.4 91.3,59.1 96.8,58.9 102.2,58.6 107.7,58.3 113.1,58.1 118.6,57.8 124.1,57.6 129.5,57.3 135.0,57.1 140.4,56.8 145.9,56.6 151.4,56.3 156.8,56.0 162.3,55.8 167.7,55.5 173.2,55.3 178.7,55.0 184.1,54.8 189.6,54.5 195.0,54.3 200.5,54.0 206.0,53.7 211.4,53.5 216.9,53.2 222.3,53.0 227.8,52.7 233.3,52.5 238.7,52.2 244.2,51.9 249.6,51.7 255.1,51.4 260.6,51.2 266.0,50.9 271.5,50.7 276.9,50.4 282.4,50.2 287.9,49.9 293.3,49.6 298.8,49.4 304.2,49.1 309.7,48.9 315.2,48.6 320.6,48.4 326.1,48.1 331.5,47.9 337.0,47.6 342.5,47.3 347.9,47.1 353.4,46.8 358.8,46.6 364.3,46.3 369.8,46.1 375.2,45.8 380.7,45.5 386.1,45.3 391.6,45.0 397.1,44.8 402.5,44.5 408.0,44.3 413.4,44.0 418.9,43.8 424.4,43.5 429.8,43.2 435.3,43.0 440.7,42.7 446.2,42.5 451.7,42.2 457.1,42.0 462.6,41.7 468.0,41.4 473.5,41.2 479.0,40.9 484.4,40.7 489.9,40.4 495.3,40.2 500.8,39.9 506.3,39.7 511.7,39.4 517.2,39.1 522.6,38.9 528.1,38.6 533.6,38.4 539.0,38.1 544.5,37.9 549.9,37.6 555.4,37.4 560.9,37.1 566.3,36.8 571.8,36.6 577.2,36.3 582.7,36.1 588.2,35.8 593.6,35.6 599.1,35.3 604.5,35.0 610.0,34.8" class="ln s-ana w2" fill="none"/>
+<text x="618" y="38.8" class="t-ana sm">400 µA</text>
+<polyline points="64.0,248.8 69.5,189.4 74.9,113.9 80.4,102.8 85.8,102.3 91.3,102.1 96.8,101.9 102.2,101.7 107.7,101.6 113.1,101.4 118.6,101.2 124.1,101.0 129.5,100.8 135.0,100.6 140.4,100.4 145.9,100.2 151.4,100.0 156.8,99.8 162.3,99.6 167.7,99.4 173.2,99.2 178.7,99.0 184.1,98.8 189.6,98.6 195.0,98.4 200.5,98.2 206.0,98.0 211.4,97.8 216.9,97.6 222.3,97.4 227.8,97.2 233.3,97.0 238.7,96.8 244.2,96.6 249.6,96.4 255.1,96.2 260.6,96.0 266.0,95.8 271.5,95.6 276.9,95.4 282.4,95.2 287.9,95.0 293.3,94.8 298.8,94.6 304.2,94.4 309.7,94.2 315.2,94.0 320.6,93.8 326.1,93.6 331.5,93.4 337.0,93.2 342.5,93.1 347.9,92.9 353.4,92.7 358.8,92.5 364.3,92.3 369.8,92.1 375.2,91.9 380.7,91.7 386.1,91.5 391.6,91.3 397.1,91.1 402.5,90.9 408.0,90.7 413.4,90.5 418.9,90.3 424.4,90.1 429.8,89.9 435.3,89.7 440.7,89.5 446.2,89.3 451.7,89.1 457.1,88.9 462.6,88.7 468.0,88.5 473.5,88.3 479.0,88.1 484.4,87.9 489.9,87.7 495.3,87.5 500.8,87.3 506.3,87.1 511.7,86.9 517.2,86.7 522.6,86.5 528.1,86.3 533.6,86.1 539.0,85.9 544.5,85.7 549.9,85.5 555.4,85.3 560.9,85.1 566.3,84.9 571.8,84.7 577.2,84.5 582.7,84.4 588.2,84.2 593.6,84.0 599.1,83.8 604.5,83.6 610.0,83.4" class="ln s-acc w2" fill="none"/>
+<text x="618" y="87.4" class="t-acc sm">300 µA</text>
+<polyline points="64.0,248.5 69.5,203.6 74.9,153.3 80.4,148.5 85.8,148.3 91.3,148.1 96.8,148.0 102.2,147.9 107.7,147.7 113.1,147.6 118.6,147.5 124.1,147.3 129.5,147.2 135.0,147.0 140.4,146.9 145.9,146.8 151.4,146.6 156.8,146.5 162.3,146.4 167.7,146.2 173.2,146.1 178.7,146.0 184.1,145.8 189.6,145.7 195.0,145.6 200.5,145.4 206.0,145.3 211.4,145.2 216.9,145.0 222.3,144.9 227.8,144.7 233.3,144.6 238.7,144.5 244.2,144.3 249.6,144.2 255.1,144.1 260.6,143.9 266.0,143.8 271.5,143.7 276.9,143.5 282.4,143.4 287.9,143.3 293.3,143.1 298.8,143.0 304.2,142.8 309.7,142.7 315.2,142.6 320.6,142.4 326.1,142.3 331.5,142.2 337.0,142.0 342.5,141.9 347.9,141.8 353.4,141.6 358.8,141.5 364.3,141.4 369.8,141.2 375.2,141.1 380.7,141.0 386.1,140.8 391.6,140.7 397.1,140.5 402.5,140.4 408.0,140.3 413.4,140.1 418.9,140.0 424.4,139.9 429.8,139.7 435.3,139.6 440.7,139.5 446.2,139.3 451.7,139.2 457.1,139.1 462.6,138.9 468.0,138.8 473.5,138.7 479.0,138.5 484.4,138.4 489.9,138.2 495.3,138.1 500.8,138.0 506.3,137.8 511.7,137.7 517.2,137.6 522.6,137.4 528.1,137.3 533.6,137.2 539.0,137.0 544.5,136.9 549.9,136.8 555.4,136.6 560.9,136.5 566.3,136.4 571.8,136.2 577.2,136.1 582.7,135.9 588.2,135.8 593.6,135.7 599.1,135.5 604.5,135.4 610.0,135.3" class="ln s-dig w2" fill="none"/>
+<text x="618" y="139.3" class="t-dig sm">200 µA</text>
+<polyline points="64.0,248.3 69.5,222.4 74.9,199.0 80.4,197.6 85.8,197.5 91.3,197.4 96.8,197.4 102.2,197.3 107.7,197.2 113.1,197.2 118.6,197.1 124.1,197.0 129.5,197.0 135.0,196.9 140.4,196.8 145.9,196.7 151.4,196.7 156.8,196.6 162.3,196.5 167.7,196.5 173.2,196.4 178.7,196.3 184.1,196.3 189.6,196.2 195.0,196.1 200.5,196.1 206.0,196.0 211.4,195.9 216.9,195.9 222.3,195.8 227.8,195.7 233.3,195.7 238.7,195.6 244.2,195.5 249.6,195.4 255.1,195.4 260.6,195.3 266.0,195.2 271.5,195.2 276.9,195.1 282.4,195.0 287.9,195.0 293.3,194.9 298.8,194.8 304.2,194.8 309.7,194.7 315.2,194.6 320.6,194.6 326.1,194.5 331.5,194.4 337.0,194.4 342.5,194.3 347.9,194.2 353.4,194.1 358.8,194.1 364.3,194.0 369.8,193.9 375.2,193.9 380.7,193.8 386.1,193.7 391.6,193.7 397.1,193.6 402.5,193.5 408.0,193.5 413.4,193.4 418.9,193.3 424.4,193.3 429.8,193.2 435.3,193.1 440.7,193.0 446.2,193.0 451.7,192.9 457.1,192.8 462.6,192.8 468.0,192.7 473.5,192.6 479.0,192.6 484.4,192.5 489.9,192.4 495.3,192.4 500.8,192.3 506.3,192.2 511.7,192.2 517.2,192.1 522.6,192.0 528.1,192.0 533.6,191.9 539.0,191.8 544.5,191.7 549.9,191.7 555.4,191.6 560.9,191.5 566.3,191.5 571.8,191.4 577.2,191.3 582.7,191.3 588.2,191.2 593.6,191.1 599.1,191.1 604.5,191.0 610.0,190.9" class="ln s-er" fill="none"/>
+<text x="618" y="194.9" class="t-er sm">100 µA</text>
+</svg>
+<figcaption>The collector current of the 2N2222 card against its collector voltage, for four base currents, from the run. Below about 0.3&#8239;V the transistor is saturated. Above it each curve rises with the slope the Early voltage gives.</figcaption>
+</figure>
+
+<p>At 2&nbsp;V on the collector the four transistors carry 18.0&nbsp;mA, 35.5&nbsp;mA, 51.8&nbsp;mA and 67.1&nbsp;mA: a gain of 180 at the first and 168 at the last, falling as the current climbs toward the knee. At zero collector voltage the collector current is slightly negative: the transistor is saturated, and part of the base current leaves through the collector.</p>
+
+<p>Above saturation each curve is a straight line, and a straight line through two points has a place where it crosses zero. Take the first transistor at 2&nbsp;V and at 10&nbsp;V: 17.956&nbsp;mA and 19.863&nbsp;mA, a slope of 0.2384&nbsp;mA per volt. The line reaches zero 75.3&nbsp;V below the first point, at −73.3&nbsp;V. That distance below zero is the Early voltage, and the card's <code>vaf</code> is 74.03&nbsp;V. The 0.7&nbsp;V between the two is the base voltage: the model counts the Early effect from the voltage across the collector junction, not from collector to emitter. Read the other way, two points of a measured curve are enough to fill in <code>vaf</code>.</p>
+
+<h4>Use case: a gain stage</h4>
+
+<p>How much voltage gain does one transistor with a resistor on its collector give? The transistor turns a change of base voltage into a change of collector current, <code>gm</code> amperes per volt, and the resistor turns that into a voltage: the gain is <code>gm</code> times the load. Since the current is an exponential of the base voltage, <code>gm</code> is the collector current over <code>vt</code>, so the gain is also the voltage across the load over <code>vt</code>. Save the stage as <code>gp_stage.msl</code>:</p>
+
+<!-- cli-file: gp_stage.msl -->
+<pre data-lang="msl">use std::spice::bipolar::Bjt;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+/// The 2N2222 card of the previous listing.
+alias Q2n2222 = Bjt {
+    is: 14.34f, bf: 255.9, nf: 1.0, vaf: 74.03, ikf: 0.2847, ise: 14.34f, ne: 1.307,
+    br: 6.092, nr: 1.0, rb: 10.0, rc: 1.0,
+    cje: 22.01p, vje: 0.75, mje: 0.377, cjc: 7.306p, vjc: 0.75, mjc: 0.3416, fc: 0.5,
+    tf: 411.1p, xtf: 3.0, vtf: 1.7, itf: 0.6, tr: 46.91n, xtb: 1.5,
+};
+
+/// A common-emitter stage: 12 V and 4.7 kΩ on the collector, the base held at 0.65 V with a small signal on it.
+module Stage() {
+    signal vcc: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = VoltageSource(vcc, gnd) { dc: 12.0 };
+    let v2 = VoltageSource(b, gnd) { dc: 0.65, acmag: 1.0 };
+    let r1 = Resistor(vcc, c) { r: 4.7k };
+    let q1 = Q2n2222(c, b, gnd, gnd);
+}</pre>
+
+<p>The same pencil as before gives the current: 14.34&nbsp;fA times the exponential of 25.13 is 1.18&nbsp;mA, a little more with the Early effect, and about 5.8&nbsp;V across the 4.7&nbsp;kΩ. Over 25.865&nbsp;mV that is a gain near 225.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>The operating point first, then the small-signal sweep, with the 1&nbsp;V of <code>acmag</code> on the base so that the magnitude of <code>c</code> is the gain:</p>
+<pre data-lang="sh">piperine run gp_stage.msl --analysis op --print c --print q1.ic --print q1.ib --print q1.gm --print q1.go --print q1.gpi --print q1.cmu
+piperine run gp_stage.msl --analysis ac --from 1e3 --to 1e8 --per-decade 1 --print c</pre>
+<pre data-lang="text" data-cli-output="piperine run gp_stage.msl --analysis op --print c --print q1.ic --print q1.ib --print q1.gm --print q1.go --print q1.gpi --print q1.cmu">run gp_stage: op, top Stage
+
+signal        value
+Stage.c       6.104826e0
+Stage.q1.ic   1.254292e-3
+Stage.q1.ib   7.790328e-6
+Stage.q1.gm   4.828082e-2
+Stage.q1.go   1.578051e-5
+Stage.q1.gpi  2.720744e-4
+Stage.q1.cmu  3.550032e-12</pre>
+<pre data-lang="text" data-cli-output="piperine run gp_stage.msl --analysis ac --from 1e3 --to 1e8 --per-decade 1 --print c">run gp_stage: ac, top Stage
+
+freq        mag(Stage.c)  phase(Stage.c)
+1.000000e3  2.106753e2    1.799915e2
+1.000000e4  2.106751e2    1.799148e2
+1.000000e5  2.106529e2    1.791478e2
+1.000000e6  2.084669e2    1.715360e2
+1.000000e7  1.190608e2    1.228049e2
+1.000000e8  1.403296e1    7.798785e1</pre>
+</div>
+
+<p>The collector rests at 6.105&nbsp;V with 1.254&nbsp;mA, so the load drops 5.895&nbsp;V. <code>gm</code> is 48.28&nbsp;mS, and times 4.7&nbsp;kΩ that is 226.9. The stage delivers 210.7, which is 92.8&nbsp;% of it, with the phase of 180° of a stage that inverts. The missing part has two owners. The output conductance <code>go</code>, 15.78&nbsp;µS, is a resistance of 63.4&nbsp;kΩ in parallel with the load, which leaves 4.376&nbsp;kΩ and a gain of 211.3. The base resistance of 10&nbsp;Ω in series with the input conductance <code>gpi</code> takes another 0.3&nbsp;%.</p>
+
+<p>The gain holds to 1&nbsp;MHz and is down to 119 at 10&nbsp;MHz. The capacitance of the collector junction, <code>cmu</code>, 3.55&nbsp;pF, acts twice: it loads the collector's 4.4&nbsp;kΩ, and seen from the base it is multiplied by the gain and charged through <code>rb</code>.</p>
+
+<p>The same stage in ngspice is eleven lines, and its operating point is the one above:</p>
+
+<pre data-lang="text">* common-emitter stage on a 2N2222
+V1 vcc 0 DC 12
+V2 b 0 DC 0.65
+R1 vcc c 4.7k
+Q1 c b 0 Q2N2222
+.model Q2N2222 NPN(is=14.34f bf=255.9 nf=1 vaf=74.03 ikf=0.2847 ise=14.34f ne=1.307
++ br=6.092 nr=1 rb=10 rc=1 cje=22.01p vje=0.75 mje=0.377 cjc=7.306p vjc=0.75 mjc=0.3416 fc=0.5
++ tf=411.1p xtf=3 vtf=1.7 itf=0.6 tr=46.91n xtb=1.5)
+.op
+.print op v(c) @q1[ic] @q1[gm]
+.end</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>ngspice prints a page; the two lines that matter are shown.</p>
+<pre data-lang="sh">ngspice -b stage.cir</pre>
+<pre data-lang="text" data-ngspice-output="ngspice -b stage.cir" data-ngspice-lines="2">Index   v(c)            @q1[ic]         @q1[gm]
+0	6.104826e+00	1.254292e-03	4.828082e-02</pre>
+</div>
+
+<p>The collector voltage, the collector current and <code>gm</code> agree with the run above in all seven digits printed.</p>
+
+<h4>Use case: a saturated switch</h4>
+
+<p>How long does a transistor take to turn off after its drive is gone? A bipolar transistor used as a switch is driven with more base current than its load needs, so that it saturates and its collector voltage falls to a few tenths of a volt. The price is paid at turn-off: the extra base current has stored charge in the base, and the transistor keeps conducting until that charge is gone. Save the switch as <code>gp_switch.msl</code>:</p>
+
+<!-- cli-file: gp_switch.msl -->
+<pre data-lang="msl">use std::spice::bipolar::Bjt;
+use std::spice::passive::Resistor;
+use std::spice::source::{VoltageSource, pulse};
+
+/// The 2N2222 card of the previous listing.
+alias Q2n2222 = Bjt {
+    is: 14.34f, bf: 255.9, nf: 1.0, vaf: 74.03, ikf: 0.2847, ise: 14.34f, ne: 1.307,
+    br: 6.092, nr: 1.0, rb: 10.0, rc: 1.0,
+    cje: 22.01p, vje: 0.75, mje: 0.377, cjc: 7.306p, vjc: 0.75, mjc: 0.3416, fc: 0.5,
+    tf: 411.1p, xtf: 3.0, vtf: 1.7, itf: 0.6, tr: 46.91n, xtb: 1.5,
+};
+
+/// The card as a saturated switch: 12 V and 100 Ω on the collector, the base driven from 5 V through 1 kΩ.
+module Switch() {
+    signal vcc: Electrical;
+    signal drive: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = VoltageSource(vcc, gnd) { dc: 12.0 };
+    let v2 = VoltageSource(drive, gnd) { waveform: pulse { v1: 0.0, v2: 5.0, td: 100n, tr: 10n, tf: 10n, pw: 500n } };
+    let r1 = Resistor(vcc, c) { r: 100.0 };
+    let r2 = Resistor(drive, b) { r: 1k };
+    let q1 = Q2n2222(c, b, gnd, gnd);
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run gp_switch.msl --analysis transient --stop 1.2e-6 --print-step 100e-9 --print c --print b</pre>
+<pre data-lang="text" data-cli-output="piperine run gp_switch.msl --analysis transient --stop 1.2e-6 --print-step 100e-9 --print c --print b">run gp_switch: transient, top Switch
+
+time         Switch.c     Switch.b
+0.000000e0   1.200000e1   1.200235e-8
+1.000000e-7  1.200000e1   1.200235e-8
+2.000000e-7  2.174774e-1  8.218467e-1
+3.000000e-7  1.976057e-1  8.227678e-1
+4.000000e-7  1.897970e-1  8.233732e-1
+5.000000e-7  1.856362e-1  8.237830e-1
+6.000000e-7  1.831497e-1  8.240637e-1
+7.000000e-7  1.939370e-1  7.721563e-1
+8.000000e-7  2.157987e-1  7.710329e-1
+9.000000e-7  3.799747e-1  7.698361e-1
+1.000000e-6  1.181055e1   6.466980e-1
+1.100000e-6  1.199978e1   1.982358e-2
+1.200000e-6  1.200000e1   3.696799e-4</pre>
+</div>
+
+<figure class="fig" id="fig-bipolar-gp-switch">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="fig-bipolar-gp-switch-t">
+<title id="fig-bipolar-gp-switch-t">A saturated switch turning on and off</title>
+<line x1="64" y1="248" x2="618" y2="248" class="ax" marker-end="url(#ar-mu)"/>
+<line x1="64" y1="248" x2="64" y2="14" class="ax" marker-end="url(#ar-mu)"/>
+<text x="337" y="292" class="mu sm" text-anchor="middle">time, ns</text>
+<text x="70" y="16" class="mu sm">volts</text>
+<line x1="64.0" y1="248" x2="64.0" y2="253" class="ax"/>
+<text x="64.0" y="268" class="mu sm" text-anchor="middle">0</text>
+<line x1="155.0" y1="248" x2="155.0" y2="253" class="ax"/>
+<text x="155.0" y="268" class="mu sm" text-anchor="middle">200</text>
+<line x1="246.0" y1="248" x2="246.0" y2="253" class="ax"/>
+<text x="246.0" y="268" class="mu sm" text-anchor="middle">400</text>
+<line x1="337.0" y1="248" x2="337.0" y2="253" class="ax"/>
+<text x="337.0" y="268" class="mu sm" text-anchor="middle">600</text>
+<line x1="428.0" y1="248" x2="428.0" y2="253" class="ax"/>
+<text x="428.0" y="268" class="mu sm" text-anchor="middle">800</text>
+<line x1="519.0" y1="248" x2="519.0" y2="253" class="ax"/>
+<text x="519.0" y="268" class="mu sm" text-anchor="middle">1000</text>
+<line x1="610.0" y1="248" x2="610.0" y2="253" class="ax"/>
+<text x="610.0" y="268" class="mu sm" text-anchor="middle">1200</text>
+<line x1="59" y1="248.0" x2="64" y2="248.0" class="ax"/>
+<text x="55" y="252.0" class="mu sm" text-anchor="end">0</text>
+<line x1="59" y1="203.7" x2="64" y2="203.7" class="ax"/>
+<text x="55" y="207.7" class="mu sm" text-anchor="end">2.5</text>
+<line x1="59" y1="159.3" x2="64" y2="159.3" class="ax"/>
+<text x="55" y="163.3" class="mu sm" text-anchor="end">5</text>
+<line x1="59" y1="115.0" x2="64" y2="115.0" class="ax"/>
+<text x="55" y="119.0" class="mu sm" text-anchor="end">7.5</text>
+<line x1="59" y1="70.6" x2="64" y2="70.6" class="ax"/>
+<text x="55" y="74.6" class="mu sm" text-anchor="end">10</text>
+<line x1="59" y1="26.3" x2="64" y2="26.3" class="ax"/>
+<text x="55" y="30.3" class="mu sm" text-anchor="end">12.5</text>
+<polyline points="64.0,35.2 66.3,35.2 68.5,35.2 70.8,35.2 73.1,35.2 75.4,35.2 77.7,35.2 79.9,35.2 82.2,35.2 84.5,35.2 86.8,35.2 89.0,35.2 91.3,35.2 93.6,35.2 95.9,35.2 98.1,35.2 100.4,35.2 102.7,35.2 104.9,35.2 107.2,35.2 109.5,35.2 111.8,34.8 114.1,37.7 116.3,82.5 118.6,128.1 120.9,169.3 123.2,203.5 125.4,228.9 127.7,242.3 130.0,243.1 132.2,243.4 134.5,243.6 136.8,243.7 139.1,243.8 141.3,243.9 143.6,243.9 145.9,244.0 148.2,244.0 150.5,244.1 152.7,244.1 155.0,244.1 157.3,244.2 159.6,244.2 161.8,244.2 164.1,244.3 166.4,244.3 168.7,244.3 170.9,244.3 173.2,244.3 175.5,244.4 177.8,244.4 180.0,244.4 182.3,244.4 184.6,244.4 186.9,244.4 189.1,244.4 191.4,244.5 193.7,244.5 195.9,244.5 198.2,244.5 200.5,244.5 202.8,244.5 205.1,244.5 207.3,244.5 209.6,244.5 211.9,244.5 214.2,244.5 216.4,244.6 218.7,244.6 221.0,244.6 223.2,244.6 225.5,244.6 227.8,244.6 230.1,244.6 232.3,244.6 234.6,244.6 236.9,244.6 239.2,244.6 241.5,244.6 243.7,244.6 246.0,244.6 248.3,244.6 250.6,244.6 252.8,244.6 255.1,244.7 257.4,244.7 259.6,244.7 261.9,244.7 264.2,244.7 266.5,244.7 268.8,244.7 271.0,244.7 273.3,244.7 275.6,244.7 277.9,244.7 280.1,244.7 282.4,244.7 284.7,244.7 286.9,244.7 289.2,244.7 291.5,244.7 293.8,244.7 296.0,244.7 298.3,244.7 300.6,244.7 302.9,244.7 305.2,244.7 307.4,244.7 309.7,244.7 312.0,244.7 314.2,244.7 316.5,244.7 318.8,244.7 321.1,244.7 323.4,244.7 325.6,244.7 327.9,244.7 330.2,244.7 332.4,244.7 334.7,244.8 337.0,244.8 339.3,244.8 341.6,244.8 343.8,244.8 346.1,244.8 348.4,244.8 350.7,244.7 352.9,244.7 355.2,244.7 357.5,244.7 359.8,244.7 362.0,244.7 364.3,244.7 366.6,244.7 368.9,244.6 371.1,244.6 373.4,244.6 375.7,244.6 377.9,244.6 380.2,244.6 382.5,244.6 384.8,244.5 387.1,244.5 389.3,244.5 391.6,244.5 393.9,244.5 396.2,244.5 398.4,244.4 400.7,244.4 403.0,244.4 405.2,244.4 407.5,244.4 409.8,244.4 412.1,244.3 414.4,244.3 416.6,244.3 418.9,244.3 421.2,244.2 423.4,244.2 425.7,244.2 428.0,244.2 430.3,244.1 432.6,244.1 434.8,244.1 437.1,244.1 439.4,244.0 441.6,244.0 443.9,243.9 446.2,243.9 448.5,243.9 450.8,243.8 453.0,243.8 455.3,243.7 457.6,243.6 459.9,243.6 462.1,243.5 464.4,243.4 466.7,243.2 468.9,243.0 471.2,242.7 473.5,241.3 475.8,233.8 478.1,224.9 480.3,214.8 482.6,203.8 484.9,192.2 487.2,180.2 489.4,167.9 491.7,155.7 494.0,143.7 496.3,132.0 498.5,120.5 500.8,109.4 503.1,98.7 505.4,88.4 507.6,78.4 509.9,68.9 512.2,60.0 514.5,51.8 516.7,44.3 519.0,38.5 521.3,35.8 523.6,35.3 525.8,35.2 528.1,35.2 530.4,35.2 532.7,35.2 534.9,35.2 537.2,35.2 539.5,35.2 541.8,35.2 544.0,35.2 546.3,35.2 548.6,35.2 550.8,35.2 553.1,35.2 555.4,35.2 557.7,35.2 560.0,35.2 562.2,35.2 564.5,35.2 566.8,35.2 569.0,35.2 571.3,35.2 573.6,35.2 575.9,35.2 578.1,35.2 580.4,35.2 582.7,35.2 585.0,35.2 587.2,35.2 589.5,35.2 591.8,35.2 594.1,35.2 596.4,35.2 598.6,35.2 600.9,35.2 603.2,35.2 605.5,35.2 607.7,35.2 610.0,35.2" class="ln s-ana w2" fill="none"/>
+<text x="618" y="39.2" class="t-ana sm">v(c)</text>
+<polyline points="64.0,248.0 66.3,248.0 68.5,248.0 70.8,248.0 73.1,248.0 75.4,248.0 77.7,248.0 79.9,248.0 82.2,248.0 84.5,248.0 86.8,248.0 89.0,248.0 91.3,248.0 93.6,248.0 95.9,248.0 98.1,248.0 100.4,248.0 102.7,248.0 104.9,248.0 107.2,248.0 109.5,248.0 111.8,203.7 114.1,159.3 116.3,159.3 118.6,159.3 120.9,159.3 123.2,159.3 125.4,159.3 127.7,159.3 130.0,159.3 132.2,159.3 134.5,159.3 136.8,159.3 139.1,159.3 141.3,159.3 143.6,159.3 145.9,159.3 148.2,159.3 150.5,159.3 152.7,159.3 155.0,159.3 157.3,159.3 159.6,159.3 161.8,159.3 164.1,159.3 166.4,159.3 168.7,159.3 170.9,159.3 173.2,159.3 175.5,159.3 177.8,159.3 180.0,159.3 182.3,159.3 184.6,159.3 186.9,159.3 189.1,159.3 191.4,159.3 193.7,159.3 195.9,159.3 198.2,159.3 200.5,159.3 202.8,159.3 205.1,159.3 207.3,159.3 209.6,159.3 211.9,159.3 214.2,159.3 216.4,159.3 218.7,159.3 221.0,159.3 223.2,159.3 225.5,159.3 227.8,159.3 230.1,159.3 232.3,159.3 234.6,159.3 236.9,159.3 239.2,159.3 241.5,159.3 243.7,159.3 246.0,159.3 248.3,159.3 250.6,159.3 252.8,159.3 255.1,159.3 257.4,159.3 259.6,159.3 261.9,159.3 264.2,159.3 266.5,159.3 268.8,159.3 271.0,159.3 273.3,159.3 275.6,159.3 277.9,159.3 280.1,159.3 282.4,159.3 284.7,159.3 286.9,159.3 289.2,159.3 291.5,159.3 293.8,159.3 296.0,159.3 298.3,159.3 300.6,159.3 302.9,159.3 305.2,159.3 307.4,159.3 309.7,159.3 312.0,159.3 314.2,159.3 316.5,159.3 318.8,159.3 321.1,159.3 323.4,159.3 325.6,159.3 327.9,159.3 330.2,159.3 332.4,159.3 334.7,159.3 337.0,159.3 339.3,159.3 341.6,159.3 343.8,203.7 346.1,248.0 348.4,248.0 350.7,248.0 352.9,248.0 355.2,248.0 357.5,248.0 359.8,248.0 362.0,248.0 364.3,248.0 366.6,248.0 368.9,248.0 371.1,248.0 373.4,248.0 375.7,248.0 377.9,248.0 380.2,248.0 382.5,248.0 384.8,248.0 387.1,248.0 389.3,248.0 391.6,248.0 393.9,248.0 396.2,248.0 398.4,248.0 400.7,248.0 403.0,248.0 405.2,248.0 407.5,248.0 409.8,248.0 412.1,248.0 414.4,248.0 416.6,248.0 418.9,248.0 421.2,248.0 423.4,248.0 425.7,248.0 428.0,248.0 430.3,248.0 432.6,248.0 434.8,248.0 437.1,248.0 439.4,248.0 441.6,248.0 443.9,248.0 446.2,248.0 448.5,248.0 450.8,248.0 453.0,248.0 455.3,248.0 457.6,248.0 459.9,248.0 462.1,248.0 464.4,248.0 466.7,248.0 468.9,248.0 471.2,248.0 473.5,248.0 475.8,248.0 478.1,248.0 480.3,248.0 482.6,248.0 484.9,248.0 487.2,248.0 489.4,248.0 491.7,248.0 494.0,248.0 496.3,248.0 498.5,248.0 500.8,248.0 503.1,248.0 505.4,248.0 507.6,248.0 509.9,248.0 512.2,248.0 514.5,248.0 516.7,248.0 519.0,248.0 521.3,248.0 523.6,248.0 525.8,248.0 528.1,248.0 530.4,248.0 532.7,248.0 534.9,248.0 537.2,248.0 539.5,248.0 541.8,248.0 544.0,248.0 546.3,248.0 548.6,248.0 550.8,248.0 553.1,248.0 555.4,248.0 557.7,248.0 560.0,248.0 562.2,248.0 564.5,248.0 566.8,248.0 569.0,248.0 571.3,248.0 573.6,248.0 575.9,248.0 578.1,248.0 580.4,248.0 582.7,248.0 585.0,248.0 587.2,248.0 589.5,248.0 591.8,248.0 594.1,248.0 596.4,248.0 598.6,248.0 600.9,248.0 603.2,248.0 605.5,248.0 607.7,248.0 610.0,248.0" class="ln s-acc w2" fill="none"/>
+<text x="618" y="252.0" class="t-acc sm">v(drive)</text>
+</svg>
+<figcaption>The base drive and the collector of the saturated switch, from the run. The collector follows the rising drive at once, and the falling drive only after the storage time.</figcaption>
+</figure>
+
+<p>The drive rises at 100&nbsp;ns and the collector is down at 0.22&nbsp;V by 200&nbsp;ns. The drive falls at 610&nbsp;ns, and the collector does not move: at 800&nbsp;ns it is still at 0.22&nbsp;V, and only in the row at 1&nbsp;µs is it back near 12&nbsp;V. The time in between is the storage time.</p>
+
+<p>A pencil gives it from the card and three currents. While the switch is on, the base gets the 5&nbsp;V less the base's 0.82&nbsp;V through 1&nbsp;kΩ: 4.18&nbsp;mA. The load's 118&nbsp;mA needs about 0.70&nbsp;mA, at the gain of 168 the curves gave. When the drive falls to zero the base, still at 0.77&nbsp;V, pushes 0.77&nbsp;mA back out through the same resistor. The stored charge decays toward that reverse current with a time constant that the card fixes:</p>
+
+<pre data-lang="text">tau = aF · (tf + aR · tr) / (1 − aF · aR),    aF = bf / (bf + 1),    aR = br / (br + 1)
+storage time = tau · ln((i_on + i_off) / (i_needed + i_off))</pre>
+
+<p>With <code>bf</code> of 255.9 and <code>br</code> of 6.092 the two factors are 0.996 and 0.859, and with <code>tr</code> of 46.91&nbsp;ns <code>tau</code> is 281&nbsp;ns: <code>tf</code> hardly counts, and the reverse gain stretches <code>tr</code> sixfold. The logarithm is that of 4.95 over 1.47, which is 1.21. The pencil's storage time is 340&nbsp;ns.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Print the turn-off in rows of 20&nbsp;ns:</p>
+<pre data-lang="sh">piperine run gp_switch.msl --analysis transient --stop 1e-6 --from 800e-9 --print-step 20e-9 --print c --print q1.ic</pre>
+<pre data-lang="text" data-cli-output="piperine run gp_switch.msl --analysis transient --stop 1e-6 --from 800e-9 --print-step 20e-9 --print c --print q1.ic">run gp_switch: transient, top Switch
+
+time         Switch.c     Switch.q1.ic
+8.000000e-7  2.158141e-1  1.178419e-1
+8.200000e-7  2.224140e-1  1.177759e-1
+8.400000e-7  2.307174e-1  1.176928e-1
+8.600000e-7  2.422018e-1  1.175780e-1
+8.800000e-7  2.613553e-1  1.173864e-1
+9.000000e-7  3.819680e-1  1.161803e-1
+9.200000e-7  2.495050e0   9.504950e-2
+9.400000e-7  5.206843e0   6.793158e-2
+9.600000e-7  7.818191e0   4.181814e-2
+9.800000e-7  1.010009e1   1.899968e-2
+1.000000e-6  1.182318e1   1.768220e-3</pre>
+</div>
+
+<p>The collector creeps from 0.22&nbsp;V to 0.38&nbsp;V by 900&nbsp;ns and is at 2.50&nbsp;V in the next row: the transistor leaves saturation at about 910&nbsp;ns, 300&nbsp;ns after the drive fell. The pencil said 340&nbsp;ns. Its formula holds the gains and the transit times fixed, and the card lets both move with the current, so one part in eight is what the estimate is worth. From there the collector current falls from 116&nbsp;mA to 1.8&nbsp;mA in 100&nbsp;ns.</p>
+
+<p>The storage time is why fast bipolar switches are kept out of saturation, with a Schottky diode from base to collector or a base drive that follows the load, and why the turn-off of a bipolar power stage needs a negative base current to be quick.</p>
+
+<h4>Reading it back, and limits</h4>
+
+<p>What can you read from a placed <code>Bjt</code>?</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>ic</code>, <code>ib</code>, <code>ie</code></td><td>The currents into the collector, the base and the emitter</td></tr>
+<tr><td><code>gm</code></td><td>The transconductance: collector current per volt of base-emitter voltage</td></tr>
+<tr><td><code>gpi</code>, <code>gmu</code></td><td>The input conductance of the base, and the conductance from base to collector</td></tr>
+<tr><td><code>go</code></td><td>The output conductance of the collector</td></tr>
+<tr><td><code>gx</code></td><td>The conductance of the base resistance at this current</td></tr>
+<tr><td><code>cpi</code>, <code>cmu</code>, <code>cbx</code>, <code>csub</code></td><td>The capacitances: base-emitter, base-collector inside and outside the base resistance, and collector-substrate</td></tr>
+<tr><td><code>p</code></td><td>The dissipated power</td></tr>
+</tbody></table></div>
+
+<p>The current into the substrate is not in the table under the name you would guess. <code>q1.is</code> is the card's saturation current, because a param owns that name; the substrate current is the model's own value of the same name, and its path is <code>q1.analog.is</code>.</p>
+
+<p>The limits of the model are those of its picture of the transistor.</p>
+
+<ul>
+<li>There is no substrate transistor. In saturation a real integrated transistor sends current into the substrate; this model has only the substrate junction's diode. VBIC, in the next section, has the transistor.</li>
+<li>The Early voltage is a constant. The output conductance of a real transistor changes with bias more than this model shows.</li>
+<li>Quasi-saturation, the soft knee of a high-voltage transistor whose lightly doped collector fills with carriers, is present only as the optional terms <code>rco</code>, <code>vo</code>, <code>gamma</code> and <code>qco</code>, which few cards give.</li>
+<li>There is no self-heating. <code>rth0</code> is used only to derate the power limit <code>pd_max</code>.</li>
+<li>There is no avalanche: the model holds any collector voltage. Check the collector voltage against the datasheet yourself, or give the card a limit and read the record, as the run below does.</li>
+</ul>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>The second transistor of <code>gp_first.msl</code> has 5&nbsp;V on its collector. Give it a limit of 3&nbsp;V:</p>
+<pre data-lang="sh">piperine run gp_first.msl --analysis op --param real.vce_max=3 --print real.ic</pre>
+<pre data-lang="text" data-cli-output="piperine run gp_first.msl --analysis op --param real.vce_max=3 --print real.ic">run gp_first: op, top First
+@0.000000e0 First.real log severity=Warning msg="|Vce| has exceeded Vce_max" value=5.000000e0 maximum=3.000000e0
+
+signal         value
+First.real.ic  8.776843e-4</pre>
+</div>
+
+<p>The limit changes no current. It writes a record, above the table, and <code>vbe_max</code>, <code>vbc_max</code>, <code>ic_max</code>, <code>ib_max</code> and <code>pd_max</code> do the same for their own quantities.</p>
+
+<h3>VBIC</h3>
+
+<h4>What it adds</h4>
+
+<p>What does a card with five times the numbers buy? VBIC models the transistor of an integrated bipolar process, built vertically: an emitter at the surface, the base under it, and under the base a lightly doped collector layer, the epitaxial layer, over a heavily doped buried layer that carries the collector current out sideways. All of it sits in a substrate of the opposite type. That structure has consequences the Gummel-Poon model leaves out, and VBIC adds each as a part of its own.</p>
+
+<ul>
+<li><strong>The Early effect follows the bias.</strong> Gummel-Poon writes it with a constant Early voltage; VBIC computes it from the charge of the depletion layers, so the output conductance changes with the bias the way the junction capacitances do.</li>
+<li><strong>The base current has params of its own.</strong> The current gain is not a param: it is the ratio of the transport current to the base current, each with its own saturation current and emission coefficient.</li>
+<li><strong>The substrate transistor.</strong> When the collector junction is forward-biased, the base, the collector and the substrate form a second transistor of the opposite type, which carries current into the substrate.</li>
+<li><strong>Quasi-saturation.</strong> The epitaxial collector is a resistance that changes with the current and with the charge injected into it, so a transistor saturates before its collector-emitter voltage reaches zero.</li>
+<li><strong>Weak avalanche and breakdown.</strong> At a high collector voltage, carriers crossing the collector junction ionize atoms and multiply the current; a reverse-biased emitter junction can break down.</li>
+<li><strong>Excess phase.</strong> The transport current can be delayed by a small network inside the model, the lag a fast transistor shows at high frequency.</li>
+</ul>
+
+<p>VBIC was designed as an extension of Gummel-Poon, so a Gummel-Poon card can be carried over by hand: <code>is</code>, the Early voltages and the knee currents have VBIC params of the same meaning, the gain <code>bf</code> becomes the base saturation current <code>ibei = is / bf</code>, and <code>qbm</code> at 1 gives the base charge its Gummel-Poon form.</p>
+
+<h4>Placing it</h4>
+
+<p>What does a VBIC transistor carry with no card at all? Every param has a default, so the smallest listing places it with none. Save it as <code>vbic_bias.msl</code>:</p>
+
+<!-- cli-file: vbic_bias.msl -->
+<pre data-lang="msl">use std::spice::bipolar::Vbic;
+use std::spice::source::VoltageSource;
+
+/// A VBIC npn with every parameter at its default, biased by two sources.
+module VbicBias() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let base = VoltageSource(b, gnd) { dc: 0.7 };
+    let collector = VoltageSource(c, gnd) { dc: 2.0 };
+    let q1 = Vbic(c, b, gnd, gnd);
+}</pre>
+
+<p>The pencil is the one of the first section. With no Early voltage, no knee current and no resistance worth a millivolt, the collector current is the ideal transport current: the default <code>is</code> of 10<sup>−16</sup>&nbsp;A times the exponential of 0.7 over 0.025865, which is 56.70&nbsp;µA. The base current is the same exponential with <code>ibei</code>, 10<sup>−18</sup>&nbsp;A, in place of <code>is</code>, so the gain is 100. And <code>gm</code> is the current over <code>vt</code>: 2.192&nbsp;mS.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run vbic_bias.msl --analysis op --print q1.ic --print q1.ib --print q1.beta --print q1.gm</pre>
+<pre data-lang="text" data-cli-output="piperine run vbic_bias.msl --analysis op --print q1.ic --print q1.ib --print q1.beta --print q1.gm">run vbic_bias: op, top VbicBias
+@0.000000e0 VbicBias.q1 vbic_operating_region msg="device is in saturation" vbe=7.000000e-1 vbc=1.300000e0
+
+signal            value
+VbicBias.q1.ic    5.670022e-5
+VbicBias.q1.ib    5.670010e-7
+VbicBias.q1.beta  1.000002e2
+VbicBias.q1.gm    2.192163e-3</pre>
+</div>
+
+<p>All four agree with the pencil. The transistor reports its gain by name, <code>beta</code>, since no param holds it.</p>
+
+<p>The line above the table is a record of the stream <code>vbic_operating_region</code>, which the model writes once for the region it finds itself in. It compares the size of each junction voltage with <code>vbefwd</code>, 0.2&nbsp;V by default, and takes no account of the sign. The collector junction here is reverse-biased by 1.3&nbsp;V, the record prints that as <code>vbc=1.300000e0</code>, and the message says saturation for a transistor that is in its forward region. Read the region from the two voltages and from the collector's place between the supply and the base, not from the message. The record comes with every run of a <code>Vbic</code> in this chapter.</p>
+
+<h4>A model card</h4>
+
+<p>The card below is the npn of the test circuits that come with ngspice: a small-signal transistor of an integrated process, with every part of the model switched on. Two tops use it. Save the file as <code>vbic_card.msl</code>:</p>
+
+<!-- cli-file: vbic_card.msl -->
+<pre data-lang="msl">use std::spice::bipolar::Vbic;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+/// A small-signal VBIC npn with its substrate transistor, quasi-saturation, avalanche and excess phase.
+alias Npn = Vbic {
+    // transport and base currents
+    is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 5e-15,
+    // Early effect and high injection
+    vef: 10.0, ver: 4.0, ikf: 2m, ikr: 0.2m,
+    // series resistances
+    rcx: 10.0, rci: 60.0, rbx: 10.0, rbi: 40.0, re: 2.0, rs: 20.0, rbp: 40.0,
+    // quasi-saturation of the epitaxial collector
+    vo: 2.0, gamm: 2e-11, hrcf: 2.0, qco: 1e-12,
+    // the substrate transistor
+    isp: 1e-15, ikp: 0.2m,
+    // junction capacitances
+    cje: 0.1p, cjc: 20f, cjep: 0.1p, cjcp: 0.4p,
+    // weak avalanche
+    avc1: 2.0, avc2: 15.0,
+    // transit times and excess phase
+    tf: 10p, tr: 100p, itf: 80m, xtf: 20.0, td: 20p,
+};
+
+/// A common-emitter stage: the collector fed through 1 kOhm, the base driven by a source with a small signal, the card
+/// without its excess-phase delay so that `q1.gm` reads the transconductance.
+module CommonEmitter() {
+    signal supply: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    let rail = VoltageSource(supply, gnd) { dc: 5.0 };
+    let input = VoltageSource(b, gnd) { dc: 0.75, acmag: 1.0 };
+    let load = Resistor(supply, c) { r: 1k };
+    let q1 = Npn(c, b, gnd, gnd) { td: 0.0 };
+}
+
+/// The same card in the forward region and in saturation, to compare the current each loses to the substrate.
+module Saturation() {
+    signal b: Electrical;
+    signal high: Electrical;
+    signal low: Electrical;
+    let input = VoltageSource(b, gnd) { dc: 0.75 };
+    let forward = VoltageSource(high, gnd) { dc: 3.0 };
+    let saturated = VoltageSource(low, gnd) { dc: 0.1 };
+    let active = Npn(high, b, gnd, gnd);
+    let deep = Npn(low, b, gnd, gnd);
+}</pre>
+
+<h4>The parameters that matter</h4>
+
+<p>The comments of the card name the groups. Each shapes one part of the transistor's behavior.</p>
+
+<ul>
+<li><strong>The transport current</strong>: <code>is</code>, <code>nf</code>, <code>nr</code>. The current from emitter to collector is a forward exponential less a reverse one, divided by the normalized base charge <code>qb</code>.</li>
+<li><strong>The Early effect and high injection</strong>: <code>vef</code>, <code>ver</code>, <code>ikf</code>, <code>ikr</code>. They make <code>qb</code> grow: the first two with the depletion charges of the junctions, the last two with the current. A value of zero means the effect is off.</li>
+<li><strong>The base currents</strong>: <code>ibei</code>, <code>nei</code>, <code>iben</code>, <code>nen</code> for the emitter junction, <code>ibci</code>, <code>nci</code>, <code>ibcn</code>, <code>ncn</code> for the collector junction. Each junction has an ideal current and a non-ideal one that dominates at low current.</li>
+<li><strong>The series resistances</strong>: <code>rbx</code>, <code>rbi</code>, <code>rcx</code>, <code>rci</code>, <code>re</code>, <code>rs</code>, <code>rbp</code>. Base and collector each have an extrinsic and an intrinsic part; <code>rbi</code> falls as the charge at high current makes the base more conductive. <code>rcx</code>, <code>rbx</code>, <code>re</code> and <code>rs</code> add an internal node each when given.</li>
+<li><strong>Quasi-saturation</strong>: <code>rci</code>, <code>vo</code>, <code>gamm</code>, <code>hrcf</code>, <code>qco</code>. The epitaxial collector as a resistance that the injected carriers lower (<code>gamm</code>) and whose current saturates at the carriers' drift velocity (<code>vo</code>, <code>hrcf</code>). With <code>vo</code> at zero, <code>rci</code> is an ordinary resistor.</li>
+<li><strong>The substrate transistor</strong>: <code>isp</code>, <code>ikp</code> and the base currents of its two junctions. <code>isp</code> at zero is no substrate transistor.</li>
+<li><strong>Avalanche</strong>: <code>avc1</code>, <code>avc2</code> for the collector junction; <code>vbbe</code> for the breakdown of the emitter junction.</li>
+<li><strong>Charges and transit time</strong>: the junction capacitances <code>cje</code>, <code>cjc</code>, <code>cjep</code>, <code>cjcp</code>, the transit times <code>tf</code> and <code>tr</code> with <code>xtf</code>, <code>vtf</code> and <code>itf</code>, and the excess-phase delay <code>td</code>.</li>
+</ul>
+
+<p>The params of temperature, of noise and of the safe operating area, and the default and unit of every one of the 122, are in the <a class="ch" href="#spice-reference">appendix A</a>.</p>
+
+<h4>Use case: a gain stage</h4>
+
+<p>Does the rule of the Gummel-Poon stage, <code>gm</code> times the load less what the output conductance takes, hold for a card with all of VBIC's parts? The top <code>CommonEmitter</code> puts the card between a 1&nbsp;kΩ load and a 5&nbsp;V supply, with its base at 0.75&nbsp;V. It places the card without its excess-phase delay, <code>td: 0.0</code>; the limits below say why.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>The file has two tops, so each command names one:</p>
+<pre data-lang="sh">piperine run vbic_card.msl --top CommonEmitter --analysis op --print c --print q1.ic --print q1.gm
+piperine run vbic_card.msl --top CommonEmitter --analysis ac --from 1e3 --to 1e10 --per-decade 1 --print c</pre>
+<pre data-lang="text" data-cli-output="piperine run vbic_card.msl --top CommonEmitter --analysis op --print c --print q1.ic --print q1.gm">run vbic_card: op, top CommonEmitter
+@0.000000e0 CommonEmitter.q1 vbic_operating_region msg="device is in saturation" vbe=7.500000e-1 vbc=3.902459e0
+
+signal               value
+CommonEmitter.c      4.652459e0
+CommonEmitter.q1.ic  3.475410e-4
+CommonEmitter.q1.gm  1.109555e-2</pre>
+<pre data-lang="text" data-cli-output="piperine run vbic_card.msl --top CommonEmitter --analysis ac --from 1e3 --to 1e10 --per-decade 1 --print c">run vbic_card: ac, top CommonEmitter
+@0.000000e0 CommonEmitter.q1 vbic_operating_region msg="device is in saturation" vbe=7.500000e-1 vbc=3.902459e0
+
+freq         mag(CommonEmitter.c)  phase(CommonEmitter.c)
+1.000000e3   1.099918e1            1.799999e2
+1.000000e4   1.099918e1            1.799989e2
+1.000000e5   1.099918e1            1.799890e2
+1.000000e6   1.099916e1            1.798904e2
+1.000000e7   1.099732e1            1.789040e2
+1.000000e8   1.081776e1            1.691554e2
+1.000000e9   5.249324e0            1.142841e2
+1.000000e10  5.962391e-1           6.068736e1</pre>
+</div>
+
+<p>The collector sits at 4.652&nbsp;V, between the supply and the base, with 0.348&nbsp;mA. <code>gm</code> is 11.10&nbsp;mS, less than the 13.4&nbsp;mS of the current over <code>vt</code>: the emitter resistance of 2&nbsp;Ω and the knee current of 2&nbsp;mA are already at work. Times the 1&nbsp;kΩ load <code>gm</code> gives 11.10, and the sweep gives 11.00 at 1&nbsp;kHz, 99.1&nbsp;% of it. The stage holds that gain within 2&nbsp;% to 100&nbsp;MHz and has 5.25 left at 1&nbsp;GHz.</p>
+
+<h4>Use case: saturation wakes the substrate transistor</h4>
+
+<p>Where does the current of a saturated transistor go? The top <code>Saturation</code> holds two copies of the card at one base voltage; one has its collector at 3&nbsp;V, in the forward region, the other at 0.1&nbsp;V, with its collector junction forward-biased.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run vbic_card.msl --top Saturation --analysis op --print active.ic --print active.is_ --print deep.ic --print deep.ib --print deep.is_</pre>
+<pre data-lang="text" data-cli-output="piperine run vbic_card.msl --top Saturation --analysis op --print active.ic --print active.is_ --print deep.ic --print deep.ib --print deep.is_">run vbic_card: op, top Saturation
+@0.000000e0 Saturation.active vbic_operating_region msg="device is in saturation" vbe=7.500000e-1 vbc=2.250000e0
+@0.000000e0 Saturation.deep vbic_operating_region msg="device is in saturation" vbe=7.500000e-1 vbc=6.500000e-1
+
+signal                 value
+Saturation.active.ic   3.064993e-4
+Saturation.active.is_  2.996935e-12
+Saturation.deep.ic     1.683872e-4
+Saturation.deep.ib     7.203906e-5
+Saturation.deep.is_    6.574039e-5</pre>
+</div>
+
+<p>The substrate current is <code>is_</code>, because <code>is</code> is a param's name. In the forward transistor it is a leakage, 3.0&nbsp;pA beside a collector current of 0.306&nbsp;mA. In the saturated one it is 65.7&nbsp;µA, larger by a factor of twenty million, beside a collector current of 0.168&nbsp;mA and a base current of 72.0&nbsp;µA: the forward-biased collector junction is the emitter junction of the substrate transistor, and the card's <code>isp</code> makes it conduct. Nearly all of what the base takes in goes on into the substrate. A Gummel-Poon card has no such path. In a circuit that saturates its transistors, that current flows into the substrate's supply.</p>
+
+<h4>Reading it back, and limits</h4>
+
+<p>What can you read from a placed <code>Vbic</code>?</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>vbe</code>, <code>vbc</code></td><td>The voltages across the intrinsic emitter and collector junctions</td></tr>
+<tr><td><code>ic</code>, <code>ib</code>, <code>ie</code>, <code>is_</code></td><td>The currents into the collector, base, emitter and substrate</td></tr>
+<tr><td><code>p</code></td><td>The power the transistor dissipates</td></tr>
+<tr><td><code>beta</code></td><td><code>ic / ib</code></td></tr>
+<tr><td><code>gm</code>, <code>go</code>, <code>gpi</code>, <code>gmu</code>, <code>gx</code></td><td>The transconductance, the output conductance, the conductances of the emitter and collector junctions, and that of the intrinsic base resistance</td></tr>
+<tr><td><code>cbe</code>, <code>cbex</code>, <code>cbc</code>, <code>cbcx</code>, <code>cbep</code>, <code>cbcp</code></td><td>The capacitances of the intrinsic and extrinsic junctions and of the substrate transistor's two junctions</td></tr>
+<tr><td><code>qbe</code>, <code>qbc</code></td><td>The charges of the intrinsic emitter and collector junctions</td></tr>
+</tbody></table></div>
+
+<p>What to keep in mind:</p>
+
+<ul>
+<li><code>Vbic</code> has no thermal node: <code>rth</code>, <code>cth</code> and <code>selft</code> are accepted and read by nothing. Self-heating is <code>VbicSelfHeating</code>, in the last section.</li>
+<li>With <code>td</code> above zero, <code>q1.gm</code> reads close to zero. The transport current then passes the excess-phase network, and <code>gm</code> is its derivative with the network's nodes held. Read the transconductance of such a card from an AC sweep.</li>
+<li><code>ebbe</code> and <code>vbcfwd</code> are accepted for existing cards and read by nothing.</li>
+<li>The model leaves out what only a model of the charge itself can give, such as the fall of the transit frequency at high current. HICUM, next, has it.</li>
+</ul>
+
+<h3>HICUM level 2</h3>
+
+<h4>What it is</h4>
+
+<p>What limits the speed of a transistor, and where is it fastest? HICUM, the high-current model, describes the transistor through the charge stored in it. Its central quantity is the hole charge <code>Qp</code> of the base: a fixed part <code>qp0</code> at zero bias, plus the charges of the two depletion layers, plus the charge of the carriers in transit. The transfer current is inversely proportional to that charge:</p>
+
+<pre data-lang="text">it = c10 / Qp · (exp(vbiei / (mcf · vt)) − exp(vbici / vt))
+Qp = qp0 + hjei · Qjei + hjci · Qjci + Qf + Qr</pre>
+
+<p>This one relation gives what the Gummel-Poon and VBIC models write as separate effects. The Early effect is the depletion charge <code>Qjci</code> changing <code>Qp</code>; high injection is the transit charge <code>Qf</code> growing with the current. Because the transit charge also sets the delay of the transistor, the same params that bend the current at high injection make the transit frequency fall there.</p>
+
+<p>Choose <code>Hicum2</code> for a silicon-germanium transistor, for circuits that run near the peak of the transit frequency, and whenever the foundry supplies HICUM cards. Its params are extracted with the physical meaning of each charge, so a card does not transfer to VBIC or Gummel-Poon by renaming.</p>
+
+<h4>Placing it</h4>
+
+<p><code>Hicum2</code> has the same four ports, and every param has a default. Save the listing as <code>hicum_bias.msl</code>:</p>
+
+<!-- cli-file: hicum_bias.msl -->
+<pre data-lang="msl">use std::spice::bipolar::Hicum2;
+use std::spice::source::VoltageSource;
+
+/// A HICUM npn with every parameter at its default, biased like the VBIC one.
+module HicumBias() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let base = VoltageSource(b, gnd) { dc: 0.7 };
+    let collector = VoltageSource(c, gnd) { dc: 2.0 };
+    let q1 = Hicum2(c, b, gnd, gnd);
+}</pre>
+
+<p>The pencil has less to hold here. At low current every charge but <code>qp0</code> is small, so the transfer current is close to <code>c10 / qp0 · exp(vbe / vt)</code>, and the defaults, <code>c10</code> of 2·10<sup>−30</sup>&nbsp;A²s and <code>qp0</code> of 2·10<sup>−14</sup>&nbsp;C, make <code>c10 / qp0</code> 10<sup>−16</sup>&nbsp;A: VBIC's <code>is</code>, and so VBIC's 56.70&nbsp;µA, less whatever the other charges take.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run hicum_bias.msl --analysis op --print q1.ic_ --print q1.ib --print q1.betadc</pre>
+<pre data-lang="text" data-cli-output="piperine run hicum_bias.msl --analysis op --print q1.ic_ --print q1.ib --print q1.betadc">run hicum_bias: op, top HicumBias
+
+signal               value
+HicumBias.q1.ic_     5.663197e-5
+HicumBias.q1.ib      5.670335e-7
+HicumBias.q1.betadc  9.987412e1</pre>
+</div>
+
+<p>The collector current is 56.63&nbsp;µA, a tenth of a percent under the pencil: the depletion charges have added that much to <code>Qp</code>. The gain is 99.87, the ratio of the transfer current to a base current whose saturation current <code>ibeis</code> is 10<sup>−18</sup>&nbsp;A. The collector current is <code>ic_</code> and the gain <code>betadc</code>; the mistakes at the end say what <code>q1.ic</code> prints.</p>
+
+<h4>A model card</h4>
+
+<p>The card below is the example npn of the test set of the HICUM model's developers, which ngspice also runs among its tests: a silicon-germanium transistor of a radio-frequency process. Save the file as <code>hicum_card.msl</code>:</p>
+
+<!-- cli-file: hicum_card.msl -->
+<pre data-lang="msl">use std::spice::bipolar::Hicum2;
+use std::spice::source::VoltageSource;
+
+/// A SiGe HBT: the example npn of the HICUM test set, written for version 2.3 of the model.
+alias QaNpn = Hicum2 {
+    // transfer current and hole charge
+    c10: 9.074e-30, qp0: 1.008e-13, hf0: 40.0, hfe: 10.01, hfc: 20.04, hjei: 3.382, hjci: 0.2,
+    ahjei: 3.0, rhjei: 2.0,
+    // base currents, tunnelling and avalanche
+    ibeis: 1.328e-19, mbei: 1.027, ireis: 1.5e-14, ibeps: 1.26e-19, mbep: 1.042, ireps: 1.8e-14, mrep: 1.8,
+    tbhrec: 1.0e-10, ibcis: 4.603e-17, mbci: 1.15, ibets: 0.02035, abet: 24.0,
+    favl: 18.96, qavl: 5.092e-14, alfav: -0.0024, alqav: -0.0006284,
+    // series and base resistances
+    rbi0: 4.444, rbx: 2.568, fgeo: 0.7409, re: 1.511, rcx: 2.483,
+    // depletion capacitances
+    cjei0: 8.869e-15, vdei: 0.714, zei: 0.2489, ajei: 1.65,
+    cjep0: 2.178e-15, vdep: 0.8501, zep: 0.2632, ajep: 1.6,
+    cjci0: 3.58e-15, vdci: 0.8201, zci: 0.2857, vptci: 1.79,
+    cjcx0: 6.299e-15, vdcx: 0.8201, zcx: 0.2863, vptcx: 1.977, fbcpar: 0.3,
+    cjs0: 2.6e-14, vds: 0.9997, zs: 0.4295,
+    cbepar: 2.609e-14, cbcpar: 1.64512e-14,
+    // transit time and the critical current
+    t0: 2.089e-13, dt0h: 8.0e-14, tbvl: 8.25e-14, tef0: 3.271e-13, gtfe: 3.548, thcs: 5.001e-12,
+    ahc: 0.05, fthc: 0.7, rci0: 9.523, vlim: 0.6999, vces: 0.01, vpt: 2.0,
+    vcbar: 0.04, icbar: 0.01, acbar: 1.5,
+    // high-frequency delays
+    alqf: 0.166667, alit: 0.333333,
+    // temperature
+    tnom: 26.85, vgb: 0.91, alt0: 0.004, kt0: 6.588e-05, zetaci: 0.58, alvs: 0.001, alces: -0.2286,
+    zetarbi: 0.3002, zetarbx: 0.06011, zetarcx: -0.02768, zetare: -0.9605, zetacx: 0.0,
+    zetact: 5.0, zetabet: 4.892, zetavgbe: 0.7, zetahjei: -0.5,
+    // the version of the model the card was extracted for
+    flcomp: 2.3,
+};
+
+/// The card at a collector-emitter voltage of 1 V, its base voltage a param a DC sweep steps.
+module TransitFrequency() {
+    vbe: f64 = 0.8;
+    signal b: Electrical;
+    signal c: Electrical;
+    let base = VoltageSource(b, gnd) { dc: vbe };
+    let collector = VoltageSource(c, gnd) { dc: 1.0 };
+    let q1 = QaNpn(c, b, gnd, gnd);
+}</pre>
+
+<p>The comments name the groups again. <code>c10</code> and <code>qp0</code> set the current at low injection, and the <code>h</code> weights scale each charge's share of <code>Qp</code>, because in a silicon-germanium base the charges of the two sides do not slow the electrons equally. HICUM separates the internal emitter junction from its periphery, since the two scale differently with the emitter's size, so the base currents and the capacitances come in pairs.</p>
+
+<p><code>t0</code> is the transit time at low current. The critical current, computed from <code>rci0</code>, <code>vlim</code>, <code>vces</code> and <code>vpt</code>, is where the collector's drift region fills with carriers, and <code>thcs</code>, <code>ahc</code> and <code>fthc</code> say how fast the transit time rises above it. <code>flcomp</code> records the version of the model the card was extracted for. The <a class="ch" href="#spice-reference">appendix A</a> has all 144 params.</p>
+
+<h4>Use case: the transit frequency against the bias</h4>
+
+<p>The transit frequency is the frequency at which the transistor's current gain falls to one, the usual measure of how fast it is. For a small signal it is the transconductance over 2π times the capacitance the base has to charge. The transistor reports the pieces: <code>gmi</code>, the internal transconductance, and the four capacitances <code>cpii</code>, <code>cpix</code>, <code>cmui</code> and <code>cmux</code>. It also reports <code>ft</code>, its own figure, which adds to the capacitance the delay of the collector and emitter resistances.</p>
+
+<p>A sweep of the base voltage gives a table of seven columns and twenty-nine rows, and the answer to the question is one row of it. That is work for a program. It runs the sweep, forms the first figure from the columns, prints every fourth row and finds the peak of the second:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run hicum_card.msl --top TransitFrequency --analysis dc --sweep vbe --from 0.7 --to 1.05 --step 0.0125 --print q1.ic_ --print q1.gmi --print q1.cpii --print q1.cpix --print q1.cmui --print q1.cmux --print q1.ft</pre>
+<pre data-lang="python" data-host-run="ft">import math
+
+import piperine
+
+columns = ["q1.ic_", "q1.gmi", "q1.cpii", "q1.cpix", "q1.cmui", "q1.cmux", "q1.ft"]
+with piperine.Session("hicum_card.msl", top="TransitFrequency", analysis="dc", sweep="vbe",
+                      **{"from": 0.7, "to": 1.05, "step": 0.0125}, print=columns) as session:
+    table = session.run()
+
+current, gm, *capacitances, reported = (table[f"TransitFrequency.{name}"] for name in columns)
+charging = gm / (2.0 * math.pi * sum(capacitances))
+print("      ic     gm / 2 pi C    q1.ft")
+for row in range(0, len(current), 4):
+    print(f"{current[row] * 1e3:8.3f} mA  {charging[row] / 1e9:6.1f} GHz  {reported[row] / 1e9:6.1f} GHz")
+peak = reported.argmax()
+print(f"peak of q1.ft: {reported[peak] / 1e9:.1f} GHz at {current[peak] * 1e3:.1f} mA, vbe {table['TransitFrequency.vbe'][peak]:.4f} V")</pre>
+<pre data-lang="rust" data-host-run="ft">use std::f64::consts::PI;
+use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, TableCell, Verdict};
+
+/// The real number of a cell; a sweep's table holds nothing else.
+fn real(cell: &amp;TableCell) -&gt; f64 {
+    if let TableCell::Real(value) = cell { *value } else { f64::NAN }
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let project = Project::file(Path::new("hicum_card.msl"))?;
+    let columns = ["q1.ic_", "q1.gmi", "q1.cpii", "q1.cpix", "q1.cmui", "q1.cmux", "q1.ft"];
+    let flags = RequestOverrides {
+        top: Some("TransitFrequency".into()),
+        analysis: Some("dc".into()),
+        sweep: Some("vbe".into()),
+        from: Some(0.7),
+        to: Some(1.05),
+        step: Some(0.0125),
+        print: columns.iter().map(|name| name.to_string()).collect(),
+        ..RequestOverrides::default()
+    };
+    let spec = project.request(None, &amp;flags)?;
+    let mut session = Session::open(&amp;project, &amp;spec, &amp;Settings::from_environment()?)?;
+    let table = session.run(&amp;mut Verdict::new())?;
+
+    // Each row: vbe, the collector current, gmi, the four capacitances, and the model's own ft.
+    println!("      ic     gm / 2 pi C    q1.ft");
+    for row in table.rows.iter().step_by(4) {
+        let capacitance: f64 = row[3..7].iter().map(real).sum();
+        let charging = real(&amp;row[2]) / (2.0 * PI * capacitance);
+        println!("{:8.3} mA  {:6.1} GHz  {:6.1} GHz", real(&amp;row[1]) * 1e3, charging / 1e9, real(&amp;row[7]) / 1e9);
+    }
+    if let Some(peak) = table.rows.iter().max_by(|a, b| real(&amp;a[7]).total_cmp(&amp;real(&amp;b[7]))) {
+        println!("peak of q1.ft: {:.1} GHz at {:.1} mA, vbe {:.4} V", real(&amp;peak[7]) / 1e9, real(&amp;peak[1]) * 1e3, real(&amp;peak[0]));
+    }
+    Ok(())
+}</pre>
+</div>
+<pre data-lang="text" data-host-output="ft">      ic     gm / 2 pi C    q1.ft
+   0.032 mA     2.7 GHz     2.7 GHz
+   0.199 mA    16.2 GHz    16.0 GHz
+   1.151 mA    82.1 GHz    77.9 GHz
+   5.129 mA   234.4 GHz   203.3 GHz
+  14.731 mA   343.9 GHz   280.5 GHz
+  29.739 mA   376.6 GHz   301.2 GHz
+  48.189 mA   349.8 GHz   282.9 GHz
+  64.045 mA   216.0 GHz   187.9 GHz
+peak of q1.ft: 301.6 GHz at 34.1 mA, vbe 0.9625 V</pre>
+
+<figure class="fig" id="fig-bipolar-ft">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="fig-bipolar-ft-t">
+<title id="fig-bipolar-ft-t">Transit frequency of the HICUM card against its collector current</title>
+<line x1="64" y1="248" x2="618" y2="248" class="ax" marker-end="url(#ar-mu)"/>
+<line x1="64" y1="248" x2="64" y2="14" class="ax" marker-end="url(#ar-mu)"/>
+<text x="337" y="292" class="mu sm" text-anchor="middle">collector current, mA</text>
+<text x="70" y="16" class="mu sm">frequency, GHz</text>
+<line x1="145.0" y1="248" x2="145.0" y2="253" class="ax"/>
+<text x="145.0" y="268" class="mu sm" text-anchor="middle">0.1</text>
+<line x1="300.0" y1="248" x2="300.0" y2="253" class="ax"/>
+<text x="300.0" y="268" class="mu sm" text-anchor="middle">1</text>
+<line x1="455.0" y1="248" x2="455.0" y2="253" class="ax"/>
+<text x="455.0" y="268" class="mu sm" text-anchor="middle">10</text>
+<line x1="610.0" y1="248" x2="610.0" y2="253" class="ax"/>
+<text x="610.0" y="268" class="mu sm" text-anchor="middle">100</text>
+<line x1="59" y1="248.0" x2="64" y2="248.0" class="ax"/>
+<text x="55" y="252.0" class="mu sm" text-anchor="end">0</text>
+<line x1="59" y1="193.5" x2="64" y2="193.5" class="ax"/>
+<text x="55" y="197.5" class="mu sm" text-anchor="end">100</text>
+<line x1="59" y1="139.0" x2="64" y2="139.0" class="ax"/>
+<text x="55" y="143.0" class="mu sm" text-anchor="end">200</text>
+<line x1="59" y1="84.5" x2="64" y2="84.5" class="ax"/>
+<text x="55" y="88.5" class="mu sm" text-anchor="end">300</text>
+<line x1="59" y1="30.0" x2="64" y2="30.0" class="ax"/>
+<text x="55" y="34.0" class="mu sm" text-anchor="end">400</text>
+<polyline points="69.0,246.5 99.7,245.7 130.4,244.4 161.0,242.3 191.4,239.2 221.7,234.4 251.6,227.3 280.9,217.1 309.5,203.3 337.0,185.6 363.1,164.7 387.6,142.3 410.1,120.3 430.6,100.4 449.2,83.8 466.0,70.6 481.1,60.6 494.7,53.3 507.0,48.1 518.2,44.7 528.4,42.7 537.7,42.2 546.1,43.5 553.9,47.4 560.9,57.4 566.9,77.1 571.9,101.3 576.2,119.5 580.0,130.3" class="ln s-acc w2" fill="none"/>
+<polyline points="69.0,246.5 99.7,245.7 130.4,244.4 161.0,242.4 191.4,239.3 221.7,234.6 251.6,227.8 280.9,218.2 309.5,205.5 337.0,189.9 363.1,172.2 387.6,154.1 410.1,137.2 430.6,122.6 449.2,110.8 466.0,101.8 481.1,95.1 494.7,90.3 507.0,87.1 518.2,85.0 528.4,83.8 537.7,83.6 546.1,84.5 553.9,87.2 560.9,93.8 566.9,107.1 571.9,124.1 576.2,137.4 580.0,145.6" class="ln s-ana w2" fill="none"/>
+<text x="529.7" y="34.2" class="t-acc sm" text-anchor="end">gmi / (2π · C)</text>
+<text x="529.7" y="103.6" class="t-ana sm" text-anchor="end">q1.ft</text>
+</svg>
+<figcaption>The transit frequency of the HICUM card against its collector current, from the sweep: the transconductance over the four capacitances, and the value the model reports, which also counts the series resistances. Both peak near 30&#8239;mA and fall above it.</figcaption>
+</figure>
+
+<p>Up to a milliampere the two columns agree and rise with the current, because <code>gmi</code> does and the capacitances hardly move. Then the transit charge grows. The model's <code>ft</code> peaks at 301.6&nbsp;GHz with 34.1&nbsp;mA in the collector, at a base voltage of 0.9625&nbsp;V, and at 64&nbsp;mA it is down to 188&nbsp;GHz: past the critical current, more current makes the transistor slower. The figure without the resistances peaks at the same current and reads 377&nbsp;GHz there, a quarter too high. A stage that needs this transistor's speed is biased near 30&nbsp;mA, and a few tens of millivolts of base voltage are the whole distance from the peak to the fall.</p>
+
+<h4>Reading it back, and limits</h4>
+
+<p>What can you read from a placed <code>Hicum2</code>?</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>vbe</code>, <code>vbc</code>, <code>vce</code>, <code>vsc</code></td><td>The terminal voltages</td></tr>
+<tr><td><code>ic_</code>, <code>iavl</code>, <code>ib</code>, <code>ibei</code>, <code>ibci</code>, <code>ie</code>, <code>is</code></td><td>The collector current and its avalanche part, the base current and the currents of its two internal junctions, and the emitter and substrate currents</td></tr>
+<tr><td><code>it</code></td><td>The transfer current</td></tr>
+<tr><td><code>betadc</code>, <code>betaac</code></td><td>The current gain at the operating point and for a small signal</td></tr>
+<tr><td><code>gmi</code>, <code>gms</code>, <code>rpii</code>, <code>rpix</code>, <code>rmui</code>, <code>rmux</code>, <code>roi</code></td><td>The transconductances of the transistor and of the substrate transistor, and the small-signal resistances of the internal and external junctions and of the output</td></tr>
+<tr><td><code>cpii</code>, <code>cpix</code>, <code>cmui</code>, <code>cmux</code>, <code>ccs</code></td><td>The capacitances: base-emitter and base-collector, internal and external, and collector-substrate</td></tr>
+<tr><td><code>rcx_t</code>, <code>re_t</code>, <code>rbi</code>, <code>rb</code></td><td>The series resistances at the device temperature</td></tr>
+<tr><td><code>tf</code>, <code>ft</code>, <code>ick</code></td><td>The forward transit time, the transit frequency and the critical current</td></tr>
+<tr><td><code>p</code>, <code>tk</code>, <code>dtsh</code></td><td>The dissipated power, the device temperature and the rise by self-heating</td></tr>
+</tbody></table></div>
+
+<p>The collector current is <code>ic_</code> because <code>ic</code> is a param, the card's initial conditions. The substrate current is <code>is</code>: a HICUM card has no param of that name. The four-terminal <code>Hicum2</code> keeps its thermal node inside, so self-heating is switched on by <code>flsh</code> and read as <code>dtsh</code>; <code>Hicum2SelfHeating</code> brings the node out. With <code>flnqs</code> at 1 the transfer current and the stored charge follow the junction voltage with the delays <code>alit · t0</code> and <code>alqf · t0</code>.</p>
+
+<h3>Self-heating</h3>
+
+<p>How much does a transistor warm itself, and what does that do to its current? A transistor that dissipates power is warmer than its surroundings, and a warmer junction carries more current at the same voltage. The thermal resistance <code>rth</code> says how many kelvins each watt costs:</p>
+
+<pre data-lang="text">rise = p · rth</pre>
+
+<p>The file below has three transistors at one bias. <code>cool</code> is a <code>Vbic</code>, which reads no <code>rth</code>. <code>warm</code> is the same model as <code>VbicSelfHeating</code>, with its fifth port on a node of nature <code>Thermal</code> (<a class="ch" href="#natures">chapter 4</a>), whose value is the rise in kelvins. <code>inside</code> is a <code>Hicum2</code> with <code>flsh</code> at 1. Save it as <code>heating.msl</code>:</p>
+
+<!-- cli-file: heating.msl -->
+<pre data-lang="msl">use std::spice::bipolar::{Hicum2, Vbic, VbicSelfHeating};
+use std::spice::source::VoltageSource;
+
+/// Three transistors at one bias: a VBIC that stays at the ambient temperature, the same VBIC with its rise on the port
+/// `junction`, and a HICUM that keeps its thermal node inside.
+module Heating() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal junction: Thermal;
+    let base = VoltageSource(b, gnd) { dc: 0.7 };
+    let collector = VoltageSource(c, gnd) { dc: 5.0 };
+    let cool = Vbic(c, b, gnd, gnd) { rth: 10k };
+    let warm = VbicSelfHeating(c, b, gnd, gnd, junction) { rth: 10k };
+    let inside = Hicum2(c, b, gnd, gnd) { flsh: 1, rth: 10k };
+}</pre>
+
+<p>The pencil starts from the cool transistor. It carries the 56.70&nbsp;µA of the VBIC section at 5&nbsp;V, 0.28&nbsp;mW, and through 10&nbsp;000&nbsp;K/W that would be a rise of 2.8&nbsp;K. The rise raises the current, and the current the rise, so the answer lies above 2.8&nbsp;K.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run heating.msl --analysis op --print junction --print warm.p --print cool.ic --print warm.ic --print inside.dtsh --print inside.p --print inside.ic_</pre>
+<pre data-lang="text" data-cli-output="piperine run heating.msl --analysis op --print junction --print warm.p --print cool.ic --print warm.ic --print inside.dtsh --print inside.p --print inside.ic_">run heating: op, top Heating
+@0.000000e0 Heating.cool vbic_operating_region msg="device is in saturation" vbe=7.000000e-1 vbc=4.300000e0
+@0.000000e0 Heating.warm vbic_operating_region msg="device is in saturation" vbe=7.000000e-1 vbc=4.300000e0
+
+signal               value
+Heating.junction     3.557232e0
+Heating.warm.p       3.557232e-4
+Heating.cool.ic      5.670022e-5
+Heating.warm.ic      7.104518e-5
+Heating.inside.dtsh  3.647160e0
+Heating.inside.p     3.647160e-4
+Heating.inside.ic_   7.294321e-5</pre>
+</div>
+
+<p><code>junction</code> is the rise of the VBIC transistor: 3.557&nbsp;K, which is <code>warm.p</code>, 0.3557&nbsp;mW, times the 10&nbsp;000&nbsp;K/W. The loop of heating and current has settled with 71.05&nbsp;µA in the collector where the cool transistor carries 56.70&nbsp;µA: a quarter more current for three and a half kelvins. <code>inside.dtsh</code> is the same product for the HICUM transistor, 3.647&nbsp;K from 0.3647&nbsp;mW, with 72.94&nbsp;µA.</p>
+
+<p>The port of <code>VbicSelfHeating</code> is a node like any other. Connect a thermal resistance from it to a heat sink's node and the transistor sees the sink; connect two transistors to one node and each warms the other. Switched off, with <code>selft</code> at zero or <code>rth</code> at zero, the model puts nothing into the port and reads no rise from it, and the rest of the circuit must still hold the node at a defined potential.</p>
+
+<h3>How far to trust them</h3>
+
+<p>The three models are compared with ngspice on 173 pairs of circuits: 63 for <code>Bjt</code>, 54 for <code>Vbic</code> with its self-heating module and 56 for <code>Hicum2</code> with its own. They cover the regions of each model, its charges and capacitances, its temperature behavior, its small-signal response and its noise. The circuits of this chapter are not among them; the gain stage of the first section is the one this chapter ran in both simulators.</p>
+
+<p>Where does a run of these models differ from ngspice on purpose? The cause is the one <a class="ch" href="#spice">chapter 19</a> gave: what a model reports and stamps here is the derivative of its own currents and charges.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Model</th><th>Case</th><th>Here</th><th>ngspice 47</th></tr></thead>
+<tbody>
+<tr><td><code>Bjt</code></td><td>The substrate current at an operating point</td><td>Reported, so that the four terminal currents sum to zero</td><td>Prints zero, while its emitter current carries the substrate's part</td></tr>
+<tr><td><code>Bjt</code></td><td>An AC sweep of a card whose base resistance moves with the current (<code>irb</code>, <code>rbm</code>)</td><td>The slope of the base resistance is in the small-signal circuit</td><td>The base conductance is held constant</td></tr>
+<tr><td><code>Bjt</code>, <code>Vbic</code></td><td>The transient of a card with <code>qco</code> above zero</td><td>The epitaxial charge is integrated like every other charge</td><td>The term of that charge is incomplete, and the answer moves with the step</td></tr>
+<tr><td><code>Vbic</code></td><td>A pnp with excess phase (<code>td</code> above zero)</td><td>The npn mirrored</td><td>Finds no operating point</td></tr>
+<tr><td><code>VbicSelfHeating</code></td><td>The rise of a pnp</td><td>The power times <code>rth</code></td><td>Not held at that product</td></tr>
+<tr><td><code>VbicSelfHeating</code></td><td>The small-signal rise below the thermal corner</td><td>Follows the power</td><td>The opposite sign</td></tr>
+<tr><td><code>Vbic</code></td><td>The noise density of a card with <code>rs</code> or <code>isp</code></td><td>The sum of all thirteen sources</td><td>The sum of eleven; <code>rs</code> and the substrate transistor's shot noise are left out</td></tr>
+<tr><td><code>Hicum2</code></td><td>A pnp</td><td>The npn mirrored</td><td>Applies the type twice and finds no operating point</td></tr>
+<tr><td><code>Hicum2</code></td><td>The reported <code>vbe</code> and <code>vbc</code></td><td>The junction voltages</td><td>Unrelated numbers</td></tr>
+<tr><td><code>Hicum2</code></td><td>The reported <code>ft</code></td><td>The formula of the model's documentation</td><td>A misplaced parenthesis gives another number</td></tr>
+<tr><td><code>Hicum2</code></td><td>The reported <code>gmi</code> at low injection in the reverse region</td><td>The derivative of the transfer current</td><td>Another number</td></tr>
+</tbody></table></div>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+<div class="table-wrap"><table class="codes">
+<thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+<tbody>
+<tr><td>E0312</td><td><code>Bjt(c, b, gnd)</code>, a transistor with three nodes as in most decks</td><td>"<code>Bjt</code> has 4 port(s), found 3 connection(s)". A port is never optional: connect the substrate to ground or to the emitter.</td></tr>
+<tr><td>E0320</td><td><code>beta: 200.0</code> in a <code>Bjt</code> card</td><td>"no param <code>beta</code> in <code>Bjt</code>". The gain's param is <code>bf</code>; <code>beta</code> is what a <code>Vbic</code> reports.</td></tr>
+<tr><td>P0011</td><td><code>piperine run vbic_card.msl</code> with no <code>--top</code></td><td>The file holds two modules without ports. Name one: <code>--top CommonEmitter</code>.</td></tr>
+<tr><td>E0802</td><td><code>--param r2.r=3.3k</code></td><td>"<code>Switch.r2.r</code> refuses the value <code>3.3k</code>: it is not a number". The suffixes belong to MSL source; the command line takes <code>3300</code> or <code>3.3e3</code>.</td></tr>
+<tr><td></td><td><code>--print q1.is</code> for the substrate current of a <code>Bjt</code> or a <code>Vbic</code></td><td>No error: it prints the card's saturation current. The substrate current is <code>q1.analog.is</code> on a <code>Bjt</code> and <code>q1.is_</code> on a <code>Vbic</code>. On a <code>Hicum2</code>, which has no param <code>is</code>, <code>q1.is</code> is the substrate current.</td></tr>
+<tr><td></td><td><code>--print q1.ic</code> on a <code>Hicum2</code></td><td>No error: it prints <code>[None, None, None]</code>, the card's initial conditions. The collector current is <code>q1.ic_</code>.</td></tr>
+</tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Double the load of the Gummel-Poon stage: <code>--param r1.r=9400</code> on its operating point and on one AC point. Does the gain double? (No. It goes from 211 to 369, where <code>gm</code> times the new load is 425. The collector has fallen to 0.97&nbsp;V, the current to 1.17&nbsp;mA, and the 63&nbsp;kΩ of the output conductance now takes 13&nbsp;%. No load gives more than <code>gm / go</code>, about 2900 here: the Early voltage over the thermal voltage.)</p>
+  <p>Drive the switch less hard: <code>--param r2.r=3300</code> on the transient, printed every 20&nbsp;ns. When is the collector back at half the supply? (By 780&nbsp;ns, where it took until 950&nbsp;ns before. The base now gets 1.27&nbsp;mA, less than twice what the load needs, and the collector leaves saturation about 90&nbsp;ns after the drive falls.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You have predicted a bipolar transistor with three pencil rules, the exponential, <code>gm</code> as current over <code>vt</code>, and the stored charge, and seen where each model stops following them: the Early effect and the knee in Gummel-Poon, the substrate in VBIC, the fall of speed in HICUM. <a class="ch" href="#spice-jfet">Chapter 24</a> turns to transistors with no base current at all. A junction FET is controlled by the voltage on a reverse-biased gate, its law is a square and not an exponential, and its <code>gm</code> for the same current is several times smaller.</p>
+
+</section>
