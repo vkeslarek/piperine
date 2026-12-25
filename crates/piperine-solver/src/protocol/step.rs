@@ -9,7 +9,7 @@
 
 
 use super::gradient::GradientView;
-use super::sides::{AnalogSide, DigitalSide, NetId};
+use super::sides::{AnalogSide, DigitalSide, NetId, VariableReading};
 
 /// What a host receives for each accepted step.
 pub trait StepObserver {
@@ -43,14 +43,14 @@ impl<D: DigitalSide> NetRead for StepNets<'_, D> {
 /// type behind `StepView`, as `NetRead` does; `AnalogSide` has an associated `Mark` and is not object safe.
 pub(crate) trait VariableRead {
     /// What the variable gave at the last accepted solution, if the side keeps it: its bytes, or the message of the panic of its function.
-    fn variable(&self, instance: &str, name: &str) -> Option<Result<&[u8], &str>>;
+    fn variable(&self, instance: &str, name: &str) -> Option<VariableReading<'_>>;
 }
 
 /// Adapts an analog side to the type-erased step variable reader.
 pub(super) struct StepVariables<'a, A: AnalogSide>(pub(super) &'a A);
 
 impl<A: AnalogSide> VariableRead for StepVariables<'_, A> {
-    fn variable(&self, instance: &str, name: &str) -> Option<Result<&[u8], &str>> {
+    fn variable(&self, instance: &str, name: &str) -> Option<VariableReading<'_>> {
         self.0.operating_point_variable(instance, name)
     }
 }
@@ -81,7 +81,7 @@ impl TermRead for NoVariables {
 }
 
 impl VariableRead for NoVariables {
-    fn variable(&self, _instance: &str, _name: &str) -> Option<Result<&[u8], &str>> {
+    fn variable(&self, _instance: &str, _name: &str) -> Option<VariableReading<'_>> {
         None
     }
 }
@@ -192,7 +192,7 @@ impl<'a> StepView<'a> {
 
     /// What operating-point variable `name` of instance `instance` gave at this step: its bytes, or the panic of its
     /// function (§21 rule 6). `None` for a variable the analog side does not keep.
-    pub fn variable_value(&self, instance: &str, name: &str) -> Option<Result<&[u8], &str>> {
+    pub fn variable_value(&self, instance: &str, name: &str) -> Option<VariableReading<'_>> {
         self.variables.variable(instance, name)
     }
 

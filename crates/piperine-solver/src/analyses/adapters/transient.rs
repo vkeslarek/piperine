@@ -9,6 +9,7 @@ use super::digital::Settled;
 use crate::analyses::transient::{DeviceMark, DeviceRun, TransientSolver};
 use crate::circuit::result::{ReentryState, TransientStep};
 use crate::protocol::{
+    VariableReading,
     AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, EventNetId, HostCrossing, InstantMotion, Motion, PointMotions, ProposalBound,
     Restart, SideObservation, SideOrigin, SlotMotion, TangentSolve,
 };
@@ -155,7 +156,7 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_solution()
     }
 
-    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<Result<&[u8], &str>> {
+    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<VariableReading<'_>> {
         self.tran.device_variable(instance, name)
     }
 

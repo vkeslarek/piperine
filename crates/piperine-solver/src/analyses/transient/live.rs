@@ -22,6 +22,7 @@ use crate::circuit::forceable::ForceableNode;
 use crate::circuit::instance::CircuitInstance;
 use crate::circuit::result::{Result, TransientAnalysisResult};
 use crate::protocol::{
+    VariableReading,
     CrossingSide, DigitalSide, DigitalWatch, DigitalWatchCondition, Ended, HostCrossing, HostPlace, HostWork, NetId, NetRead, PauseReason, Protocol, ProtocolParts, ProtocolWaits,
     SetOutcome, SideObservation, Sink, StepObserver, StepView, TermRead, Tick, VariableRead,
 };
@@ -713,7 +714,7 @@ impl NetRead for LiveTransient {
 }
 
 impl VariableRead for LiveTransient {
-    fn variable(&self, instance: &str, name: &str) -> Option<Result<&[u8], &str>> {
+    fn variable(&self, instance: &str, name: &str) -> Option<VariableReading<'_>> {
         self.parts.as_ref()?;
         self.circuit.abi.analog.variable(instance, name).map(piperine_analog_solver::device::VariableValue::reading)
     }

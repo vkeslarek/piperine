@@ -13,6 +13,9 @@ use super::sink::SinkInterest;
 /// A discrete instant's time in session ticks.
 pub type Tick = i64;
 
+/// What an operating-point variable gave at a solution: its bytes, or the message of the panic of its function (§21 rule 6).
+pub type VariableReading<'a> = std::result::Result<&'a [u8], &'a str>;
+
 /// A discrete net as the seam names it: its index in the digital side's plan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NetId(pub u32);
@@ -780,7 +783,7 @@ pub trait AnalogSide {
     }
     /// What operating-point variable `name` of instance `instance` gave at the last accepted solution (ABI §6.5), its bytes or the
     /// message of the panic of its function, which the host's step observer reads by path; `None`: the side keeps no such variable.
-    fn operating_point_variable(&self, _instance: &str, _name: &str) -> Option<Result<&[u8], &str>> {
+    fn operating_point_variable(&self, _instance: &str, _name: &str) -> Option<VariableReading<'_>> {
         None
     }
     /// The flow of term `term` of instance `instance` at the last accepted solution, which the host's step observer
