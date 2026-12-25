@@ -88,7 +88,13 @@ impl DigitalLowering<'_, '_, '_> {
         if rest.is_empty() {
             return Some(chosen);
         }
-        let read = self.values().lower_expression(scope, expr)?;
+        // the part at the indexes the run gives, read as a part whose indexes are fixed
+        let mut fixed = ElaboratorScope::sub_scope(scope);
+        for run in indexes {
+            let at = self.values().lower_expression(scope, run.index)?;
+            fixed.digital.array_indexes.insert(run.index, at);
+        }
+        let read = self.values().lower_expression(&mut fixed, expr)?;
         let read = self.statement(Statement::Expression(read));
         let wide = ValueType::UnsignedInteger(64);
         chosen = self.emit(Expression::Cast { expression: chosen, to: wide.clone() }, wide.clone(), origin.clone());
@@ -111,8 +117,9 @@ impl DigitalLowering<'_, '_, '_> {
                 BodyExpressionKind::Parenthesized(inner) => at = inner,
                 BodyExpressionKind::Field { expression, .. } => at = expression,
                 BodyExpressionKind::Index { expression, index } => {
+                    // an index given a value stands for it: the part at one element of the histories
                     let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
-                    if self.state.constants.value(index, &bindings).is_err() {
+                    if !scope.digital.array_indexes.contains_key(&index) && self.state.constants.value(index, &bindings).is_err() {
                         let indexed = match self.typed(expression) {
                             Some(CheckedType::Carrier { value, .. }) => Some(*value),
                             other => other,

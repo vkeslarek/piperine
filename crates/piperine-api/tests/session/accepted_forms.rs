@@ -266,3 +266,15 @@ digital for Top {
         &["one"],
     );
 }
+
+/// An event head is settled before the run, so a part it names takes no index of the run (`E0188`), as an element of an array of
+/// carriers does not.
+#[test]
+fn an_event_head_takes_no_part_a_run_time_index_names() {
+    Required::refused(
+        "module Top() { signal v: Bit<[u8; 2]> = [0; 2]; signal k: Bit<u8> = 0; signal n: Bit<u8> = 0; }
+digital for Top { on v[k].changed() { n <- n + 1; } }
+",
+        &["E0188"],
+    );
+}
