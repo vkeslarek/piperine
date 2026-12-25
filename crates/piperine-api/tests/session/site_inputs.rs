@@ -94,9 +94,9 @@ fn a_delay_in_an_arm_keeps_the_time_it_was_given() {
     RampedBlock::assert_gives(
         "",
         &[
-            ("potential(held) +> 2.0 * v(a); let y = if now() < 0.5m { 1.0 } else { delay(held, 0.25m, None) };", 1.5),
+            ("potential(held) +> 2.0 * v(a); let y = if now() < 0.5m { 1.0 } else { delay(held, 0.25m) };", 1.5),
             ("potential(held) +> 2.0 * v(a); let y = 0.0; if v(a) > 0.5 { let t = 0.125m; y = delay(held, 2.0 * t); }", 1.5),
-            ("potential(held) +> 2.0 * v(a); let y = 0.0; if v(a) > 0.5 { let t = 0.25m * v(a); y = delay(held, t, 0.5m); }", 1.5),
+            ("potential(held) +> 2.0 * v(a); let y = 0.0; if v(a) > 0.5 { let t = 0.25m * v(a); y = delay_within(held, t, 0.5m); }", 1.5),
         ],
         1e-6,
     );
