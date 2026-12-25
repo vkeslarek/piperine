@@ -75,3 +75,5 @@ compare the body of `PowerStage` and ignore a leading `pub`.
 4. Not a defect, a caution for the tests: the limit cycle of the 100-count PWM is sensitive. The same design with the
    check on `settle()` and on `wrap.rise()` gives different late rows (3.299681 against 3.373966 at 12 ms), since the
    set of time points differs. A re-pin after a solver change will move these rows.
+
+Blocks with `data-cli-lines` hold the whole output of their command; the attribute picks the lines the page shows.

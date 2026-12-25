@@ -43,6 +43,7 @@ except the two refused on purpose. The files as run are in `/var/tmp/bk1b/ch7/`.
   there; nothing of it is listed in this chapter.
 - The table "Construct / operating point / AC sweep" keeps the rows of constructs the chapter used (`ddt`, `now()`,
   `limit`, `ac_stim`, `noise`, a digital signal); `idt`, `delay`, `convolve` go with the operators table.
+- The mistakes row E0507 is dropped: no case of this chapter prints it (see the finding below).
 - The `Status` callout was not in this chapter; the mistakes row E0180 (`Logic` in `analog`) moved to chapter 9,
   which has the same row.
 
@@ -51,3 +52,5 @@ except the two refused on purpose. The files as run are in `/var/tmp/bk1b/ch7/`.
 1. A bare exponential that overflows does not raise `E0507` at an operating point: `bias_exp.msl` at 50 V evaluates
    `id=inf` once and the solver recovers by a continuation method, 154 evaluations in all. The old mistakes row says
    "a bare `exp` that overflowed" for E0507; the row is kept, but this case does not show it.
+
+Blocks with `data-cli-lines` hold the whole output of their command; the attribute picks the lines the page shows.
