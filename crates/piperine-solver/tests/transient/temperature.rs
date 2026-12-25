@@ -137,6 +137,20 @@ fn a_temperature_set_before_the_first_analysis_is_the_one_it_runs_at() {
 }
 
 #[test]
+fn each_analysis_of_a_circuit_runs_at_the_temperature_of_its_own_context() {
+    // one circuit, three contexts that give a temperature and one that gives none; then the host's, which a context that gives
+    // one goes before for that analysis alone
+    let (mut circuit, load) = PreparedCircuit::circuit(0.0);
+    for kelvin in [273.15, 348.15, 273.15] {
+        PreparedCircuit::assert_given(&mut circuit, &load, kelvin);
+    }
+    PreparedCircuit::assert_load(&mut circuit, &load, 0.7, Tolerances::default().temperature);
+    circuit.set_temperature(400.0);
+    PreparedCircuit::assert_given(&mut circuit, &load, 348.15);
+    PreparedCircuit::assert_load(&mut circuit, &load, 0.7, 400.0);
+}
+
+#[test]
 fn a_written_param_reaches_a_pin_a_function_writes() {
     // the device draws k mA more: v = (0.7 - k) / (1 + 1 / T). At k = 0 the pin that holds it is zero in every byte, as a pin
     // nothing wrote is
@@ -180,6 +194,14 @@ impl PreparedCircuit {
     /// The voltage of the load where `source` volts drive a kilohm and `1 mS / kelvin`.
     fn expected(source: f64, kelvin: f64) -> f64 {
         source / (1.0 + 1.0 / kelvin)
+    }
+
+    /// Holds the operating point of `circuit` under a context that gives `kelvin` to that voltage.
+    fn assert_given(circuit: &mut CircuitInstance, load: &AnalogReference, kelvin: f64) {
+        let mut context = AnalysisContext::default();
+        context.tolerances.set_temperature(kelvin);
+        let voltage = circuit.dc(context).expect("dc").solve().expect("solve").get_node(&CircuitBuilding::node_id(load)).expect("load");
+        assert!((voltage - Self::expected(0.7, kelvin)).abs() < 1e-9, "given {kelvin} K: {voltage}");
     }
 
     /// Holds the operating point of `circuit` to that voltage.
