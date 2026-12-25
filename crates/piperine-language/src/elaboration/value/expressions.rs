@@ -16,7 +16,6 @@ use super::compound::EnumLayout;
 use super::operand_exits::{ExitArms, HeldOperand};
 use super::state::OuterCall;
 use crate::elaboration::constants::Bindings;
-use crate::elaboration::structure::choices::ReducedArm;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::FunctionLowering;
 use crate::elaboration::functions::instances::ConcreteValue;
@@ -369,7 +368,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, method: method_name, .. } => self.lower_method_expression(scope, expr, *recv, &args.iter().map(|a| a.value).collect::<Vec<_>>(), &method_name.text, ty, origin),
             BodyExpressionKind::Cast { expression: operand, .. } => self.lower_cast(scope, expr, *operand, ty, origin),
             // A scrutinee over the key params folds: only the arm it selects is lowered (`structural.rs`).
-            BodyExpressionKind::Match { scrutinee, arms } if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms).map(ReducedArm::at).or_else(|| self.structure().reduced_arm_of(scope, expr)) => {
+            BodyExpressionKind::Match { scrutinee, arms } if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms).or_else(|| self.structure().reduced_arm_of(scope, expr)) => {
                 let body = arms[selected.position].body;
                 let outside = selected.enter(scope);
                 let lowered = self.lower_expression(scope, body);

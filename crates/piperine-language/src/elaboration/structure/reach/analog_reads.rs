@@ -17,8 +17,9 @@ use std::rc::Rc;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::analog::core_sites::CoreSite;
 use crate::elaboration::structure::StructureLowering;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, LanguageItem, PomResolution, ProbeRole};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, PomResolution, ProbeRole};
 use crate::types::{Builtin, Callee};
 
 use super::analog_slice::AnalogSlice;
@@ -223,7 +224,7 @@ impl StructureLowering<'_, '_, '_> {
                 Some(Callee::Module(_)) => {
                     found.insert(InstanceForm::Module);
                 }
-                Some(Callee::Core(LanguageItem::Noise | LanguageItem::AcStim)) => {
+                Some(Callee::Core(item)) if CoreSite::of(Some(item)).is_some_and(CoreSite::is_source) => {
                     found.insert(InstanceForm::Source);
                 }
                 _ => {}

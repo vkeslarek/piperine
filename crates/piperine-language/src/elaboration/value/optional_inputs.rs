@@ -40,7 +40,7 @@ pub(in crate::elaboration) enum OptionalInput {
 impl ValueLowering<'_, '_, '_> {
     /// The optional input `arg`, lowered as `read` says: `Some(None)` for one left out or given `None`, `Some(Some(value))` for a
     /// value, `None` after a diagnostic. Whether it is given is a choice of structure (§8.1.2): one no fold settles before the
-    /// run is `E0452`, as the `max` of a `delay` is.
+    /// run is `E0188`, as any value a constant is required for is.
     pub(in crate::elaboration) fn optional_input(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, read: OptionalInputRead) -> Option<Option<LoweredExpr>> {
         match self.optional_presence(scope, arg, read)? {
             OptionalInput::Left => Some(None),
@@ -48,7 +48,7 @@ impl ValueLowering<'_, '_, '_> {
             OptionalInput::Unsettled(arg) => {
                 let span = self.state.design.expression_node(arg).span;
                 let message = "whether this optional input is given is not settled before the run; it is decided at elaboration (§8.1.2)".to_string();
-                self.report(scope.values.file, crate::msl::Diagnostic::new("E0452", message, span, "not settled before the run"));
+                self.report(scope.values.file, crate::msl::Diagnostic::new("E0188", message, span, "not settled before the run"));
                 None
             }
             OptionalInput::Refused(_, fault) => {

@@ -208,13 +208,13 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// `emit(stream, fields)` (§19): one site of the body's stream whose name is the text of `stream`, known at
-    /// elaboration (`E0602` otherwise), with the fields the call writes and the ones it forwards, in the order written.
+    /// elaboration (`E0188` otherwise), with the fields the call writes and the ones it forwards, in the order written.
     fn lower_emit_call(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, call: BodyExpressionId) -> bool {
         let span = self.state.design.expression_node(call).span;
         let stream = self.state.types.binding(call).and_then(|slots| slots.first().copied().flatten());
         let Some(name) = stream.and_then(|stream| self.text_of(scope, stream)) else {
             let message = "the stream of an `emit` is not a text known at elaboration (§19)".to_string();
-            self.report(scope.values.file, Diagnostic::new("E0602", message, span, "a stream named by no text"));
+            self.report(scope.values.file, Diagnostic::new("E0188", message, span, "a stream named by no text"));
             return false;
         };
         let spelled = StreamName::new(&name);

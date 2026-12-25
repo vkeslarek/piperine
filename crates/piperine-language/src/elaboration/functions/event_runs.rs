@@ -392,7 +392,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// diagnostic.
     fn selected_arm(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<Option<usize>> {
         if let Some(selected) = self.analog().folded_selection(scope, scrutinee, arms) {
-            return Some(Some(selected));
+            return Some(Some(selected.position));
         }
         for (position, arm) in arms.iter().enumerate() {
             match self.analog().decide(scope, SymbolicSelector::Pattern { subject: scrutinee, pattern: arm.pattern }) {

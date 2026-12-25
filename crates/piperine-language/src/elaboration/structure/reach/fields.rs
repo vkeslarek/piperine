@@ -22,7 +22,6 @@
 use crate::elaboration::structure::StructureLowering;
 use piperine_ir::{BodyNode, Carrier, CarrierRole, ExpressionId as LoweredExpr, NodeRole, IrOrigin, Terminal, ValueType};
 
-use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::carriers::CarrierFrame;
 use crate::elaboration::structure::hoist::PlacementKey;
@@ -206,10 +205,7 @@ impl StructureLowering<'_, '_, '_> {
         if self.state.design.child_bundle_place(expr).is_some() {
             return true;
         }
-        let mut at = self.state.design.inside_parentheses(*receiver);
-        while let BodyExpressionKind::Index { expression: inner, .. } = &self.state.design.expression_node(at).kind {
-            at = self.state.design.inside_parentheses(*inner);
-        }
+        let (at, _) = self.indexed_receiver(*receiver);
         match &self.state.design.expression_node(at).kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
                 Some(PomResolution::Declaration(binding)) => self.is_placement_binding(binding),
@@ -226,13 +222,7 @@ impl StructureLowering<'_, '_, '_> {
     /// made the first time it is read.
     fn child_frame(&mut self, scope: &ElaboratorScope, receiver: BodyExpressionId) -> Option<usize> {
         let span = self.state.design.expression_node(receiver).span;
-        let mut at = self.state.design.inside_parentheses(receiver);
-        let mut indexes = Vec::new();
-        while let BodyExpressionKind::Index { expression: expr, index } = self.state.design.expression_node(at).kind.clone() {
-            indexes.push(index);
-            at = self.state.design.inside_parentheses(expr);
-        }
-        indexes.reverse();
+        let (at, indexes) = self.indexed_receiver(receiver);
         let BodyExpressionKind::Field { expression: inner, name, resolution: res } = self.state.design.expression_node(at).kind.clone() else {
             let (binding, key) = self.receiver_placement(scope, receiver)?;
             // a child of the body placed in generation is made as a child of a child is (`frame_of_iteration`): its placement's
@@ -493,9 +483,8 @@ impl StructureLowering<'_, '_, '_> {
         for flat in 0..count {
             let element = format!("{name}{}", shape.subscripts(u64::from(flat)));
             let origin = self.state.locator.declaration(decl);
-            let spec = BodyNode { name: format!("{prefix}{element}"), nature, role: NodeRole::Reached, initial_value: None, origin: origin.clone() };
-            let plan = NodePlan { name: format!("{prefix}{element}"), role: NodeRole::Reached, nature, initial_value: None, origin };
-            self.state.digital.structure.nodes.push((spec, plan));
+            let spec = BodyNode { name: format!("{prefix}{element}"), nature, role: NodeRole::Reached, initial_value: None, origin };
+            self.state.digital.structure.nodes.push(spec);
             self.state.digital.structure.reaches.push(ReachedSlot { child, kind: ReachedKind::Node, slot: first + flat, name: format!("{below}{element}") });
         }
         self.state.structure.frames[frame].nodes.insert(decl, Terminal::Node(first));
@@ -509,13 +498,7 @@ impl StructureLowering<'_, '_, '_> {
     /// (`E0188`), an instance the generation never made (`E0342`), or a part of a nested array of instances.
     pub(in crate::elaboration) fn receiver_placement(&mut self, scope: &ElaboratorScope, receiver: BodyExpressionId) -> Option<(DeclarationId, PlacementKey)> {
         let span = self.state.design.expression_node(receiver).span;
-        let mut at = self.state.design.inside_parentheses(receiver);
-        let mut indexes = Vec::new();
-        while let BodyExpressionKind::Index { expression: expr, index } = self.state.design.expression_node(at).kind.clone() {
-            indexes.push(index);
-            at = self.state.design.inside_parentheses(expr);
-        }
-        indexes.reverse();
+        let (at, indexes) = self.indexed_receiver(receiver);
         let Some((binding, call)) = self.placement_bound_to(scope.values.frame, at) else {
             self.refer_to_unnamed_instance(scope.values.file, span);
             return None;
@@ -587,9 +570,8 @@ impl StructureLowering<'_, '_, '_> {
         let declared = data.name.as_ref().map_or("", |n| n.text.as_str());
         let name = format!("{}{declared}", self.state.structure.frames[frame].prefix);
         let origin = self.state.locator.declaration(decl);
-        let spec = BodyNode { name: name.clone(), nature, role: NodeRole::Reached, initial_value: None, origin: origin.clone() };
-        let plan = NodePlan { name, role: NodeRole::Reached, nature, initial_value: None, origin };
-        self.state.digital.structure.nodes.push((spec, plan));
+        let spec = BodyNode { name: name.clone(), nature, role: NodeRole::Reached, initial_value: None, origin };
+        self.state.digital.structure.nodes.push(spec);
         let node = self.state.digital.structure.nodes.len() as u32 - 1;
         self.state.digital.structure.reaches.push(ReachedSlot { child, kind: ReachedKind::Node, slot: node, name: format!("{below}{declared}") });
         let terminal = Terminal::Node(node);

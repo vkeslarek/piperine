@@ -33,7 +33,7 @@ use super::body::ModulePlan;
 use crate::elaboration::elaborator::Elaboration;
 use crate::elaboration::elaborator::ElaboratorScope;
 use piperine_ir::Terminal;
-use crate::pom::{BodyArm, FileId, DeclarationId, DeclarationKind, DeclarationOrder, Design, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOperator};
+use crate::pom::{BodyArm, FileId, DeclarationId, DeclarationKind, DeclarationOrder, Design, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOperator};
 use crate::types::Types;
 
 /// A body to lower: a module and the values of its key params, one text per key param in the
@@ -495,7 +495,7 @@ impl ContributionWalk<'_, '_, '_> {
             },
             // A scrutinee over the key params folds like an `if` condition (§11 rule 3): only the
             // arm it selects is written.
-            BodyExpressionKind::Match { scrutinee, arms } => match self.elaboration.structure().folded_arm(&self.keys, &self.placements, scrutinee, &arms).map(ReducedArm::at).or_else(|| self.reduced_arm(expr)) {
+            BodyExpressionKind::Match { scrutinee, arms } => match self.elaboration.structure().folded_arm(&self.keys, &self.placements, scrutinee, &arms).or_else(|| self.reduced_arm(expr)) {
                 Some(arm) => self.within_arm(&arm, |walk| walk.expression(arms[arm.position].body)),
                 None => {
                     self.conditions.push(scrutinee);
@@ -1056,67 +1056,23 @@ impl StructureLowering<'_, '_, '_> {
 }
 
 impl StructureLowering<'_, '_, '_> {
-    /// The position of the arm a `match` on `scrutinee` selects when the scrutinee reads only the
-    /// key params `keys` binds and constants (§11 rule 3: a selector over params only is fixed at
-    /// elaboration, an `if` and a `match` alike). `None` when the scrutinee is not such a value,
-    /// an arm has a guard or a pattern that binds, or no arm matches: the `match` is then lowered
-    /// as written, a run-time selector.
-    pub(in crate::elaboration) fn folded_arm(&mut self, keys: &Bindings, placements: &[BodyExpressionId], scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<usize> {
-        let keys = &self.fold_bindings(keys, placements, scrutinee)?;
-        let subject = self.state.constants.value(scrutinee, keys).ok()?;
-        for (position, arm) in arms.iter().enumerate() {
-            if arm.guard.is_some() {
-                return None;
-            }
-            if self.constant_pattern_holds(keys, arm.pattern, subject)? {
-                return Some(position);
-            }
-        }
-        None
+    /// The arm a `match` on `scrutinee` selects when the scrutinee reads only the key params `keys` binds and constants (§11
+    /// rule 3: a selector over params only is fixed at elaboration, an `if` and a `match` alike). `None` when the `match` is
+    /// lowered as written, a run-time selector.
+    pub(in crate::elaboration) fn folded_arm(&mut self, keys: &Bindings, placements: &[BodyExpressionId], scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<ReducedArm> {
+        let keys = self.fold_bindings(keys, placements, scrutinee)?;
+        self.constant_arm(&keys, scrutinee, arms)
     }
 
-    /// Whether the pattern `pat` accepts the constant `subject`; `None` for a pattern that binds
-    /// or destructures, which no fold can decide.
-    pub(in crate::elaboration) fn constant_pattern_holds(&mut self, keys: &Bindings, pat: PatternId, subject: TypeConstant) -> Option<bool> {
-        match self.state.design.pattern_node(pat).kind.clone() {
-            BodyPatternKind::Wild => Some(true),
-            BodyPatternKind::Literal(expr) => {
-                let named = self.state.constants.value(expr, keys).ok()?;
-                let own = self.state.constants.typed(expr);
-                self.state.constants.scalar_equal(own.as_ref(), subject, named)
-            }
-            BodyPatternKind::Path(path) => {
-                let res = self.state.design.path_node(path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
-                self.named_constant_holds(res, subject)
-            }
-            BodyPatternKind::Identifier { resolution: res, sub: None, .. } => self.named_constant_holds(res, subject),
-            BodyPatternKind::Or(alternatives) => {
-                let mut holds = false;
-                for alternative in alternatives {
-                    holds |= self.constant_pattern_holds(keys, alternative, subject)?;
-                }
-                Some(holds)
-            }
-            BodyPatternKind::Range { low: lo, high: hi, inclusive } => {
-                let own = lo.or(hi).and_then(|bound| self.state.constants.typed(bound));
-                let low = match lo {
-                    Some(bound) => Some(self.state.constants.value(bound, keys).ok()?),
-                    None => None,
-                };
-                let high = match hi {
-                    Some(bound) => Some(self.state.constants.value(bound, keys).ok()?),
-                    None => None,
-                };
-                self.state.constants.in_pattern_range(own.as_ref(), subject, (low, high), inclusive)
-            }
-            _ => None,
-        }
-    }
-
-    /// Whether the `const` or the unit variant `res` names is `subject`, as its type compares them; `None` for any other name.
-    fn named_constant_holds(&mut self, res: PomResolution, subject: TypeConstant) -> Option<bool> {
-        let (named, own) = self.state.constants.named_constant(res)?;
-        self.state.constants.scalar_equal(own.as_ref(), subject, named)
+    /// The arm of `arms` that a `match` on `scrutinee` takes over `bindings` as the evaluator takes it
+    /// (`ConstEval::taken_arm`), with every name its pattern binds a constant of the arm. `None` when the value or a guard is
+    /// not known, no arm is taken, or a name is no constant: one with no constant form, or one a body assigns.
+    pub(in crate::elaboration) fn constant_arm(&mut self, bindings: &Bindings, scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<ReducedArm> {
+        let taken = self.state.constants.taken_arm(scrutinee, arms, bindings)?;
+        let pattern = arms[taken.position].pattern;
+        let arm = self.arm_with_names(scrutinee, taken.position, taken.names);
+        let constant = self.state.design.pattern_bindings(pattern).into_iter().all(|name| arm.names.get(name).is_some() && !self.state.types.is_assigned(name));
+        constant.then_some(arm)
     }
 }
 

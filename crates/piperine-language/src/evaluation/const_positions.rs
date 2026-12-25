@@ -1,6 +1,6 @@
-//! The const positions (P3.5): the positions of T1 rows 1, 2, 5 and 6, the family the evaluator lowers first. A
+//! The const positions (P3.5): the positions of T1 rows 1, 2 and 5, the family the evaluator lowers first. A
 //! `const` initializer, an array length or repeat, the bound of a range index, a const generic argument, a discriminant,
-//! the `where` of a `fn`, an integer or float width, the stream name of `emit` and the argument of `include_str` admit only
+//! the `where` of a `fn`, an integer or float width, the stream name of `emit` admit only
 //! `const`, so each is a required position (P3.3): its expression is evaluated to its known value by [`Evaluator::known`]
 //! and by nothing else. No position keeps an evaluator of its own, so a form or an Appendix H method legal in a reaction is
 //! legal at each of them (an `if`, a block, `checked_add`, `bool::then`, the `f64` methods), with the value a run gives it.
@@ -16,7 +16,7 @@ use crate::types::PositionRow;
 
 use super::{EvaluationEnvironment, Evaluator, KnownValue, PositionClass};
 
-/// A const position: where an expression stands whose value is required at elaboration (T1 rows 1, 2, 5 and 6).
+/// A const position: where an expression stands whose value is required at elaboration (T1 rows 1, 2 and 5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConstPosition {
     /// The initializer of a `const` item.
@@ -35,13 +35,11 @@ pub enum ConstPosition {
     Width,
     /// The stream name of `emit`.
     StreamName,
-    /// The argument of `include_str`.
-    IncludeStrArgument,
 }
 
 impl ConstPosition {
     /// Every const position, in the order of T1.
-    pub const ALL: [ConstPosition; 9] = [
+    pub const ALL: [ConstPosition; 8] = [
         ConstPosition::ConstInitializer,
         ConstPosition::ArrayLength,
         ConstPosition::RangeIndexBound,
@@ -50,16 +48,13 @@ impl ConstPosition {
         ConstPosition::FunctionWhere,
         ConstPosition::Width,
         ConstPosition::StreamName,
-        ConstPosition::IncludeStrArgument,
     ];
 
-    /// The row of T1 the position stands in: the width is row 2, the stream name row 5, the argument of `include_str` row 6,
-    /// every other one row 1.
+    /// The row of T1 the position stands in: the width is row 2, the stream name row 5, every other one row 1.
     pub fn row(self) -> &'static PositionRow {
         match self {
             ConstPosition::Width => PositionRow::numbered(2),
             ConstPosition::StreamName => &PositionRow::STREAM_NAME,
-            ConstPosition::IncludeStrArgument => PositionRow::numbered(6),
             _ => PositionRow::numbered(1),
         }
     }
@@ -75,7 +70,6 @@ impl ConstPosition {
             ConstPosition::FunctionWhere => "the `where` of a `fn`",
             ConstPosition::Width => "a width",
             ConstPosition::StreamName => "the stream name of `emit`",
-            ConstPosition::IncludeStrArgument => "the argument of `include_str`",
         }
     }
 

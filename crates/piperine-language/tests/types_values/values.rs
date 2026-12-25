@@ -3,7 +3,7 @@
 //! `Top` whose `analog` block holds the expressions under test.
 
 
-use piperine_language::pom::{Design, BodyExpressionId, BodyExpressionKind, LanguageItem, Reflect};
+use piperine_language::pom::{Design, BodyExpressionId, BodyExpressionKind, Reflect};
 use piperine_language::types::{Callee, CalleeMethod, CheckedType, Types};
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::checked::CheckedSource;
@@ -617,13 +617,13 @@ fn name09_ac2_type_appendix_h_method_declared_signature_no() {
     // `Fn`. The written result, with the call's types for the names of the signature, is what the checker gives, and no row has
     // another rule: a literal `init` is an inference variable, settled by the uses of `A` (§1.4.9), as for every generic call.
     let samples = [
-        ContractSample { path: LanguageItem::IteratorFold.path(), call: "[1u8, 2].iter().fold(0, |acc, x| acc + x)", expected: ": u8", binds: [("A", "u8"), ("T", "u8")] },
-        ContractSample { path: LanguageItem::IteratorFold.path(), call: "[1u8, 2].iter().fold(0.5, |acc, x| acc + (x as f64))", expected: "", binds: [("A", "f64"), ("T", "u8")] },
-        ContractSample { path: LanguageItem::IteratorSum.path(), call: "[1u8, 2].iter().sum()", expected: "", binds: [("T", "u8"), ("U", "u8")] },
-        ContractSample { path: LanguageItem::IteratorSum.path(), call: "[1.5, 2.5].iter().sum()", expected: "", binds: [("T", "f64"), ("U", "f64")] },
-        ContractSample { path: LanguageItem::IteratorZip.path(), call: "[1u8, 2].iter().zip([1.5, 2.5].iter())", expected: "", binds: [("T", "u8"), ("U", "f64")] },
-        ContractSample { path: LanguageItem::IteratorZip.path(), call: "[1u8, 2].iter().zip([1.5, 2.5])", expected: "", binds: [("T", "u8"), ("U", "f64")] },
-        ContractSample { path: LanguageItem::IteratorZip.path(), call: "[1u8, 2].iter().zip(0u16..4)", expected: "", binds: [("T", "u8"), ("U", "u16")] },
+        ContractSample { path: "sequences::Iterator::fold", call: "[1u8, 2].iter().fold(0, |acc, x| acc + x)", expected: ": u8", binds: [("A", "u8"), ("T", "u8")] },
+        ContractSample { path: "sequences::Iterator::fold", call: "[1u8, 2].iter().fold(0.5, |acc, x| acc + (x as f64))", expected: "", binds: [("A", "f64"), ("T", "u8")] },
+        ContractSample { path: "sequences::Iterator::sum", call: "[1u8, 2].iter().sum()", expected: "", binds: [("T", "u8"), ("U", "u8")] },
+        ContractSample { path: "sequences::Iterator::sum", call: "[1.5, 2.5].iter().sum()", expected: "", binds: [("T", "f64"), ("U", "f64")] },
+        ContractSample { path: "sequences::Iterator::zip", call: "[1u8, 2].iter().zip([1.5, 2.5].iter())", expected: "", binds: [("T", "u8"), ("U", "f64")] },
+        ContractSample { path: "sequences::Iterator::zip", call: "[1u8, 2].iter().zip([1.5, 2.5])", expected: "", binds: [("T", "u8"), ("U", "f64")] },
+        ContractSample { path: "sequences::Iterator::zip", call: "[1u8, 2].iter().zip(0u16..4)", expected: "", binds: [("T", "u8"), ("U", "u16")] },
         ContractSample { path: "option::Option::and_then", call: "Some(1u8).and_then(|x| Some(x + 1))", expected: "", binds: [("T", "u8"), ("U", "u8")] },
     ];
     for sample in &samples {

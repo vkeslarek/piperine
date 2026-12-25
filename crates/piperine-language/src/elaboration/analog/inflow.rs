@@ -150,10 +150,7 @@ impl AnalogLowering<'_, '_, '_> {
             if self.state.types.builtin(expr) != Some(Builtin::Inflow) {
                 continue;
             }
-            let mut root = self.state.design.inside_parentheses(receiver);
-            while let BodyExpressionKind::Index { expression, .. } = self.state.design.expression_node(root).kind {
-                root = self.state.design.inside_parentheses(expression);
-            }
+            let root = self.indexed_receiver(receiver).0;
             let named = match &self.state.design.expression_node(root).kind {
                 BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
                     Some(PomResolution::Declaration(port)) => Some(port),

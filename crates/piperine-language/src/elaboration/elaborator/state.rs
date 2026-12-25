@@ -51,6 +51,8 @@ pub(in crate::elaboration) struct ElaborationState<'d, 't> {
     pub(in crate::elaboration) statistics: super::RunStatistics,
     /// The IR name of every function no `impl` and no trait holds, found when first asked.
     pub(in crate::elaboration) free_function_names: std::cell::OnceCell<super::naming::FreeFunctionNames>,
+    /// The arenas of the design grouped by what the lowerings ask of them, built when first asked.
+    pub(in crate::elaboration) design_index: std::cell::OnceCell<super::design_index::DesignIndex>,
     /// The name of every closure of the design, found when first asked.
     pub(in crate::elaboration) closure_names: std::cell::OnceCell<std::collections::BTreeMap<crate::pom::BodyExpressionId, String>>,
 }
@@ -77,6 +79,7 @@ impl<'d, 't> ElaborationState<'d, 't> {
             statistics: super::RunStatistics::default(),
             free_function_names: std::cell::OnceCell::new(),
             closure_names: std::cell::OnceCell::new(),
+            design_index: std::cell::OnceCell::new(),
         }
     }
 }

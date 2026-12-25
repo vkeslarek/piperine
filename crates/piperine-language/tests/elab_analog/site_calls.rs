@@ -72,7 +72,7 @@ fn a_loop_of_known_count_has_a_stimulus_and_a_step_bound_for_each_pass() {
 #[test]
 fn the_bounds_of_a_loop_hold_a_site() {
     // the bounds are read once, before the first pass, whatever the count of passes; the passes write a local a second site reads
-    for block in ["let s = 0.0; for k in 0..(delay(a, 1n) as i32) { s = s + 1.0; } i(o) +> s + v(o);", "let s = 0.0; if v(a) > 0.0 { for k in 0..(delay(a, 1n) as i32) { s = s + 1.0; } i(o) +> delay(a, 1n * s, 9n) + v(o); }"] {
+    for block in ["let s = 0.0; for k in 0..(delay(a, 1n) as i32) { s = s + 1.0; } i(o) +> s + v(o);", "let s = 0.0; if v(a) > 0.0 { for k in 0..(delay(a, 1n) as i32) { s = s + 1.0; } i(o) +> delay_within(a, 1n * s, 9n) + v(o); }"] {
         SourceElaboration::ir(&SiteDesign::source("", "", block), "Top");
     }
 }

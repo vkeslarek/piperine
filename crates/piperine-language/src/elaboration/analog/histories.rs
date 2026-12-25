@@ -59,7 +59,7 @@ impl AnalogLowering<'_, '_, '_> {
         match item {
             LanguageItem::Ddt => self.lower_derivative(scope, call, branch, origin),
             LanguageItem::LastAccepted => self.lower_last_accepted_option(scope, call, branch, ty, origin),
-            LanguageItem::Delay => self.lower_delay(scope, call, branch, &slots, origin),
+            LanguageItem::Delay | LanguageItem::DelayWithin => self.lower_delay(scope, call, branch, &slots, origin),
             LanguageItem::Convolve => {
                 let arguments = super::convolutions::ConvolveArguments::of(&slots)?;
                 self.lower_convolve(scope, call, branch, &arguments, origin)
@@ -118,7 +118,7 @@ impl AnalogLowering<'_, '_, '_> {
         let end = if plus == Terminal::Ground { minus } else { plus };
         let nature = match (self.state.digital.structure.explicit_nodes.at(end).cloned(), end) {
             (Some(node), _) => self.nature_of_explicit_node(&node)?,
-            (None, Terminal::Node(number)) => self.state.digital.structure.nodes.get(number as usize)?.0.nature,
+            (None, Terminal::Node(number)) => self.state.digital.structure.nodes.get(number as usize)?.nature,
             // an own terminal stands in a child's node slot only, never in a branch
             (None, Terminal::Ground | Terminal::Own(_)) => return None,
         };

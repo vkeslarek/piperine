@@ -5,7 +5,7 @@
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyWalk, CallClass, DeclarationId, NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, PathId, StructClass, SyntaxUnaryOperator};
+use crate::pom::{BodyWalk, CallClass, DeclarationId, NumberFamily, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, PathId, StructClass, SyntaxUnaryOperator};
 use crate::stack::Stack;
 use crate::types::check::TypeCheckContext;
 use crate::types::generics::GenericsSolver;
@@ -525,17 +525,6 @@ impl ExpressionTyping<'_, '_> {
                 None
             }
         }
-    }
-
-    /// `include_str(path)` is the text of a file, a `str`, and a const expression wherever an expression stands (§20 rule 1): its
-    /// one argument is a position of row 6 of T1, so a path later than `const` is `E0611` (the judge says it). Its one
-    /// argument is a `str`.
-    pub(super) fn include_str(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
-        if let [argument] = args {
-            self.state.positions.note(argument.value, 6, "the path of `include_str`");
-        }
-        self.apply(expr, &[CheckedType::Str], args)?;
-        Some(CheckedType::Str)
     }
 
     /// Notes that the value of `expr`, an arithmetic expression through parentheses, is bound by a `let` with no type, so an
