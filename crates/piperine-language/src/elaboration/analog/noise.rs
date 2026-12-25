@@ -6,8 +6,8 @@
 //!
 //! `psd` is lowered where the call stands, as a derivative state is (§14 rule 9): the assembly evaluates
 //! it in a noise sweep at the operating point and the point's frequency. `name` groups the
-//! sources of a report; it is a literal found after inlining (an `Option<str>` input of a hoisted
-//! module is the caller's), anything else is `P0001` naming it. Two sources with one name stay
+//! sources of a report; it is the text the evaluator reads after inlining (an `Option<str>` input of a hoisted
+//! module is the caller's); one it cannot read is that fault. Two sources with one name stay
 //! two inputs: their powers add.
 
 use super::AnalogLowering;
@@ -15,7 +15,8 @@ use super::site_shadow::MarkedSite;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, NoiseSource, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
+use crate::evaluation::{EvaluationEnvironment, Evaluator};
+use crate::pom::BodyExpressionId;
 
 impl AnalogLowering<'_, '_, '_> {
     /// A `noise` call read as a value: `Expr::Noise(k)`. The source is made the first time the call
@@ -37,30 +38,21 @@ impl AnalogLowering<'_, '_, '_> {
         Some(self.site_call(scope, (call, MarkedSite::Noise(source)), vec![density], Expression::Noise(source), origin))
     }
 
-    /// The group name `arg` of a `noise` call stands for: `Some(None)` for one left out or `None`,
-    /// `Some(Some(text))` for a literal (through `Some(..)`, parentheses, a `const` or a hoisted
-    /// module's input the caller gave one), `None` after a diagnostic.
+    /// The group name `arg` of a `noise` call stands for: `Some(None)` for one left out or `None`, `Some(Some(text))` for one the
+    /// evaluator reads the text of over the params of the frame, whatever its form. An input of a hoisted module is what the
+    /// caller gave it, read in the caller's frame. `None` after a diagnostic.
     fn noise_group(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>) -> Option<Option<String>> {
         let Some(arg) = arg else { return Some(None) };
-        let node = self.state.design.expression_node(arg).clone();
-        match &node.kind {
-            BodyExpressionKind::Parenthesized(inner) => return self.noise_group(scope, Some(*inner)),
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(resolution) if self.state.design.language_items().names(resolution, LanguageItem::OptionNone) => return Some(None),
-                Some(PomResolution::Declaration(decl)) => match self.structure().input_of(scope, decl) {
-                    Some(None) => return Some(None),
-                    Some(Some(given)) => return self.structure().in_caller(scope, |this, scope| this.analog().noise_group(scope, Some(given))),
-                    None => {}
-                },
-                _ => {}
-            },
-            BodyExpressionKind::Call { arguments: args, .. } if self.values().is_some_call(arg) => return self.noise_group(scope, args.first().map(|a| a.value)),
-            _ => {}
+        let forwarded = self.state.design.input_it_forwards(arg);
+        if let Some(given) = forwarded.and_then(|input| self.structure().input_of(scope, input)) {
+            let Some(given) = given else { return Some(None) };
+            return self.structure().in_caller(scope, |this, scope| this.analog().noise_group(scope, Some(given)));
         }
-        match self.digital().text_of(scope, arg) {
-            Some(text) => Some(Some(text)),
-            None => {
-                self.broken_invariant(scope.values.file, node.span, "a `noise` name that is not a text literal reached lowering");
+        let environment = EvaluationEnvironment::with_bindings(self.scope_bindings(scope)).substituted(self.state.constants.substitution().clone());
+        match Evaluator::over(&mut self.elaboration.state.constants).known_optional_text(arg, &environment) {
+            Ok(text) => Some(text.map(|text| text.to_string())),
+            Err(fault) => {
+                self.const_fault(&fault, "the name of a `noise`");
                 None
             }
         }

@@ -78,6 +78,16 @@ impl ConstEval<'_, '_> {
         self.text_of(expr, bindings)
     }
 
+    /// The text the `Option<str>` `expr` holds, whatever its form: `None` when it holds none. An `expr` of type `str` holds its own.
+    pub(crate) fn optional_text_of_expression(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<Option<Arc<str>>, ConstFault> {
+        let value = self.fold(expr, bindings)?;
+        let held = match self.composite_of(value) {
+            Some(option) if matches!(option.kind, CompositeKind::Variant(_)) => option.parts.first().copied(),
+            _ => Some(value),
+        };
+        held.map(|text| self.held_text(expr, text).map(|(_, text)| text)).transpose()
+    }
+
     /// The text `expr` stands for and how a diagnostic names it: the `str` value it evaluates to (§1.2.9), whatever its form (a
     /// string literal, an `include_str`, a `const`, a `let`, a call of a function that returns one, an `if` that chooses one).
     fn text_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<(String, Arc<str>), ConstFault> {
