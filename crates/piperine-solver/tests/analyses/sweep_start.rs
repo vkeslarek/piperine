@@ -8,7 +8,7 @@ use piperine_device_fixtures::analog::FixtureModules;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::limiting_report::LimitedDiode;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
-use piperine_solver::prelude::{AnalogReference, AnalysisContext, CircuitBuilder, CircuitInstance};
+use piperine_solver::prelude::{AnalogReference, AnalysisContext, BranchIdentifier, CircuitBuilder, CircuitInstance};
 
 /// A circuit whose source `v1` is swept, and its node `mid`.
 struct SweptCircuit {
@@ -31,6 +31,26 @@ impl SweptCircuit {
     /// `v1` through a kilohm into a diode.
     fn diode() -> SweptCircuit {
         SweptCircuit::with(1.0e3, |builder, mid, ground| CircuitBuilding::add_diode(builder, "d1", 1.0e-14, mid, ground))
+    }
+
+    /// `v1` through 1 ohm into a diode beside a conductance of 1e-12 S, which carries most of the reverse current.
+    fn leaking_diode() -> SweptCircuit {
+        SweptCircuit::with(1.0, |builder, mid, ground| {
+            CircuitBuilding::add_diode(builder, "d1", 1.0e-14, mid, ground);
+            CircuitBuilding::add_resistor(builder, "leak", 1.0e12, mid, ground);
+        })
+    }
+
+    /// The current of `v1` at each of `values`, one sweep.
+    fn source_currents(&mut self, values: &[f64]) -> Vec<f64> {
+        let source = BranchIdentifier::new("v1", "f");
+        let mut current = |index: usize, value: f64| {
+            self.circuit.set("v1", "dc", ParamValue::Real(value)).expect("set");
+            let solver = self.circuit.dc(AnalysisContext::default()).expect("dc");
+            let result = solver.as_a_sweep_point().followed_by_another_point(true).after_another_point(index > 0).solve().expect("solve");
+            result.get_branch(source.clone()).expect("the source current")
+        };
+        values.iter().enumerate().map(|(index, value)| current(index, *value)).collect()
     }
 
     /// `v1` through a kilohm into a diode whose junction voltage is limited, from its critical voltage when nothing is held.
@@ -89,6 +109,18 @@ fn a_sweep_follows_the_branch_of_the_point_before() {
     }
     for (value, (voltage, _)) in down.iter().zip(&falling) {
         assert_eq!(*voltage < 0.0, *value < -0.2722, "falling, {value}: {voltage}");
+    }
+}
+
+#[test]
+fn a_reverse_current_keeps_its_digits_behind_a_large_voltage() {
+    // the saturation current and the conductance, -1 V to -20 V: 1e-12 A to 2e-11 A, where the last digit of 20 V is
+    // 3.6e-15 A through the ohm
+    let values: Vec<f64> = (1..=20).map(|volts| -f64::from(volts)).collect();
+    let currents = SweptCircuit::leaking_diode().source_currents(&values);
+    for (value, current) in values.iter().zip(&currents) {
+        let expected = (1.0e-14 - value * 1.0e-12) / (1.0 + 1.0e-12);
+        assert!((current - expected).abs() < 1e-18, "{value} V: {current:e} A for {expected:e} A");
     }
 }
 
