@@ -132,6 +132,11 @@ impl DigitalLowering<'_, '_, '_> {
         if self.names_a_range(&indexes) {
             return ElementLookup::No;
         }
+        // a part of a value that has a history of its own is an element where the run picks it (`part_histories.rs`)
+        let written = self.state.design.inside_parentheses(expr);
+        if self.state.types.is_part_history(written) {
+            return self.history_element(scope, written);
+        }
         // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
         let generated = self.generated_carrier_levels(scope, at);
         // a field of an element of an array of bundles (`rx[k].valid`) is that element of its leaf (struct of arrays, `bundles.rs`)

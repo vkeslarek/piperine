@@ -318,10 +318,8 @@ impl RefusalLedger {
     /// Plus the two `GAPS.md` L121 and L122 own: a call of a site in a closure called through its value, and a commit that chooses among
     /// too many elements. Two more, a call of a site in a loop of no known count and a `let` that holds one read in such a loop, went
     /// when an `ac_stim` there became `E0416` and a `bound_step` came to run (§11 rule 12, question 58).
-    /// Plus the one `GAPS.md` L127 owns: the history of a part an index of the run names, refused when a part of a composite
-    /// carrier came to have a `changed()` and a `prev()` (§5.1.7).
     fn family_sums() -> [(&'static str, usize); 1] {
-        [("Value", 7)]
+        [("Value", 6)]
     }
 }
 
@@ -338,7 +336,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 7, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
+    assert_eq!(ledger.rows.len(), 6, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
 }
 
 #[test]
