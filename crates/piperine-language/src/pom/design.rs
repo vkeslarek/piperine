@@ -46,13 +46,18 @@ pub struct DesignDiagnostic {
 }
 
 /// A table derived from the design: built on first use, so a design read from JSON has it too, and never part of the
-/// serialized form or of equality, as it follows from the declarations.
-#[derive(Clone)]
+/// serialized form or of equality, as it follows from the declarations; a copy of a design builds its own.
 pub(super) struct Derived<T>(OnceLock<T>);
 
 impl<T> Default for Derived<T> {
     fn default() -> Self {
         Derived(OnceLock::new())
+    }
+}
+
+impl<T> Clone for Derived<T> {
+    fn clone(&self) -> Self {
+        Derived::default()
     }
 }
 
@@ -70,7 +75,6 @@ impl<T> PartialEq for Derived<T> {
 
 /// Declaration ids in arena (source) order under each key: the by-name tables behind `Design::module` and of the signals
 /// of a module.
-#[derive(Clone)]
 pub(super) struct Tables {
     /// Every named declaration, by its name.
     pub by_name: BTreeMap<String, Vec<DeclarationId>>,

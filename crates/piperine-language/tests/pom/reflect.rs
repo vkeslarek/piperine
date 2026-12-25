@@ -531,7 +531,6 @@ fn design_and_storage_types_implement_serde() {
     StorageBound::serde::<Design>();
     StorageBound::serde::<DesignDiagnostic>();
     StorageBound::serde::<SourceFileData>();
-    StorageBound::serde::<SourceFileRepr>();
     StorageBound::serde::<(DeclarationId, BodyExpressionId, BodyStatementId, PatternId, BodyTypeId, PathId, FileId)>();
     StorageBound::serde::<(DeclarationData, DeclarationKind, NamespaceData, NamespaceOrigin, UseData, UseTreeNode, UseTreeKind, ConstData, FnData, FnParamData)>();
     StorageBound::serde::<(StructData, FieldData, EnumData, DeclaredVariantData, TraitData, ImplData, GenericParamData, DeclaredFieldsForm)>();

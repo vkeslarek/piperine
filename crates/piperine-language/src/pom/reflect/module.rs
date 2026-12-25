@@ -1,7 +1,7 @@
 //! Handles over modules: their ports, params, signals, `let` names, definitions and generation.
 
 use super::{Behavior, Declaration, ReflectedExpression, ReflectedInstance, ReflectedNature, ReflectedPattern, Reflect, ReflectedType};
-use crate::pom::body::{BehaviorKind, BodyTypeKind};
+use crate::pom::body::BehaviorKind;
 use crate::pom::declaration::{
     BindingData, BindingOrigin, DeclarationKind, DefinitionData, Direction, GenerationElseNode, GenerationData, LetData,
     ModuleData, ParamData, PortData, SignalData,
@@ -11,7 +11,6 @@ use crate::pom::Design;
 use crate::pom::ids::DeclarationId;
 use crate::pom::resolution::{PortKind, PomResolution};
 use crate::pom::body::LiteralKind;
-use crate::pom::language_items::LanguageItem;
 
 
 

@@ -31,7 +31,6 @@ pub(crate) use recovery::Recovery;
 pub use tokens::Custom;
 pub use expression::ExpressionGrammar;
 pub use msl::ModuleGrammar;
-use super::print::SyntaxPrinter;
 pub(crate) use check::ParseCheck;
 pub(crate) use item::ItemGrammar;
 pub use pattern::PatternGrammar;

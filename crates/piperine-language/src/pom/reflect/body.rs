@@ -9,7 +9,7 @@ use super::super::ids::{BodyExpressionId, DeclarationId, FileId, PatternId, Path
 use super::super::resolution::PomResolution;
 use super::{Declaration, ReflectedAttribute};
 use crate::pom::meta::PomDoc;
-use crate::msl::{Span, ast};
+use crate::msl::Span;
 
 /// A source file of a [`Design`]: its name and text.
 #[derive(Clone, Copy)]

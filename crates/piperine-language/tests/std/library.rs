@@ -1752,7 +1752,7 @@ fn the_behavioral_sources_take_a_law_over_their_controls() {
         let generics: Vec<&str> = module.generics().iter().map(|generic| generic.text()).collect();
         assert_eq!(generics, ["const V: usize", "F: Fn([Electrical; V], BehavioralEnvironment) -> f64"], "{name}'s law is a function of its controls");
         let value = module.param("value").unwrap_or_else(|| panic!("{name} has the param `value`"));
-        assert_eq!((value.value_type().text(), value.is_required()), ("F", true), "{name}'s law is required");
+        assert_eq!((value.value_type().text(), value.default().is_none()), ("F", true), "{name}'s law is required");
         let params: Vec<&str> = module.params().iter().filter_map(|param| param.name()).collect();
         assert_eq!(params, ["value", "temp", "dtemp", "tc1", "tc2", "reciproctc", "m", "reciprocm"], "{name} keeps its params");
     }
@@ -1788,7 +1788,7 @@ fn sm19_ac1_declare_behavioral_sources_controls_param_value_f() {
         let declared: Vec<&str> = module.generics().iter().map(|generic| generic.text()).collect();
         assert_eq!(declared.join(", "), generics, "{name}");
         let value = module.param("value").unwrap_or_else(|| panic!("{name} has the param `value`"));
-        assert_eq!((value.value_type().text(), value.is_required()), ("F", true), "{name}'s law is required");
+        assert_eq!((value.value_type().text(), value.default().is_none()), ("F", true), "{name}'s law is required");
     }
 }
 
