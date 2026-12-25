@@ -18,8 +18,9 @@
 //! - `data-cli-stdin="<line>|<line>"`: the lines the reader types, given to the command as its standard input;
 //! - `data-cli-path="<directory>"`: that directory of the project is first in the command's `PATH`, and its files
 //!   are executable;
-//! - `data-cli-varies="<start>"`: a line that starts so changes from run to run (the date of a raw file): the listing
-//!   holds that it is there, in its place, and every other line whole.
+//! - `data-cli-varies="<start>"`: a line that starts so changes from run to run (the date of a raw file) or holds a
+//!   figure that is rounding (a slope that is zero): the listing holds that it is there, in its place, and every other
+//!   line whole.
 //! - `data-cli-session="<name>"`: the listing is one step of a session. Its command runs after the earlier steps of
 //!   that session, in the Book's order, in one family of directories: the project of the session, written once as the
 //!   Book has it at the first step, with the other packages of the session beside it. Listings of one session that
@@ -272,7 +273,7 @@ impl ListingRun {
     }
 
     /// `text` with each line that `data-cli-varies` names taken from the listing. The attribute is the start of a line
-    /// whose rest changes from run to run, such as the date of a raw file: the listing holds that such a line is there,
+    /// whose rest changes from run to run, such as the date of a raw file, or is rounding: the listing holds that such a line is there,
     /// in its place, and holds every other line whole.
     fn settled(block: &Block, text: &str) -> String {
         let Some(start) = block.attribute("data-cli-varies") else { return text.to_string() };

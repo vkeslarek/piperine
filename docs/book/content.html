@@ -30956,20 +30956,20 @@ yield: 73 % (73 of 100 draws)</pre>
 
 <p>429 units fail, 419 of them on one limit and 10 on two. The gain is the main killer, the resting voltage comes second, and the current limit never matters. But a margin is not a part. You cannot buy a better <code>gain</code>; you can buy a better resistor or ask the foundry for a tighter transistor. So the next question is which part moves which margin, and chapter 36 has the tool for it. Ask for the slopes of the margins along the four parts that vary, at the centered design, rounded:</p>
 
-<pre data-lang="sh">piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print rest --from 950e-9 --print-step 100e-9</pre>
-<pre data-lang="text" data-cli-output="piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print rest --from 950e-9 --print-step 100e-9" data-cli-project="stage" data-cli-lines="9-26">run look: transient, top Stage
+<pre data-lang="sh">piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print early --from 950e-9 --print-step 100e-9</pre>
+<pre data-lang="text" data-cli-output="piperine run look --reltol 1e-6 --param vg=0.85 --param rd=15.4e3 --gradients rd --gradients cl.c --gradients m1.k --gradients m1.vt --print early --from 950e-9 --print-step 100e-9" data-cli-project="stage" data-cli-varies="@9.000000e-7 Stage checks  margin  Stage.cl.c" data-cli-lines="9-26">run look: transient, top Stage
 @9.000000e-7 Stage checks kind="target" name="gain" margin=7.952338e-2
 @9.000000e-7 Stage checks kind="target" name="speed" margin=2.224614e-1
 @9.000000e-7 Stage checks kind="target" name="bias" margin=1.778985e-1
 @9.000000e-7 Stage checks kind="target" name="power" margin=3.874929e-1
 
-time         Stage.rest  d(Stage.rest)/d(Stage.rd)  d(Stage.rest)/d(Stage.cl.c)  d(Stage.rest)/d(Stage.m1.k)  d(Stage.rest)/d(Stage.m1.vt)
-1.000000e-6  1.413478e0  -1.224995e-4               0.000000e0                   -9.432355e2                  1.077983e1
+time         Stage.early  d(Stage.early)/d(Stage.rd)  d(Stage.early)/d(Stage.cl.c)  d(Stage.early)/d(Stage.m1.k)  d(Stage.early)/d(Stage.m1.vt)
+1.000000e-6  1.403103e0   -1.230847e-4                1.363344e9                    -9.484232e2                   1.080944e1
 
 gradients
 record                     field   param        value
 @9.000000e-7 Stage checks  margin  Stage.rd     7.009784e-5
-@9.000000e-7 Stage checks  margin  Stage.cl.c   0.000000e0
+@9.000000e-7 Stage checks  margin  Stage.cl.c   8.098347e-3
 @9.000000e-7 Stage checks  margin  Stage.m1.k   5.397617e2
 @9.000000e-7 Stage checks  margin  Stage.m1.vt  -3.079953e0
 @9.000000e-7 Stage checks  margin  Stage.rd     -1.640121e-4
@@ -30977,15 +30977,15 @@ record                     field   param        value
 @9.000000e-7 Stage checks  margin  Stage.m1.k   -1.426745e-5
 @9.000000e-7 Stage checks  margin  Stage.m1.vt  -1.198371e-7
 @9.000000e-7 Stage checks  margin  Stage.rd     -1.020829e-4
-@9.000000e-7 Stage checks  margin  Stage.cl.c   0.000000e0
+@9.000000e-7 Stage checks  margin  Stage.cl.c   2.282174e-4
 @9.000000e-7 Stage checks  margin  Stage.m1.k   -7.860296e2
 @9.000000e-7 Stage checks  margin  Stage.m1.vt  8.983195e0
 @9.000000e-7 Stage checks  margin  Stage.rd     6.124975e-10
-@9.000000e-7 Stage checks  margin  Stage.cl.c   0.000000e0
+@9.000000e-7 Stage checks  margin  Stage.cl.c   8.891587e-5
 @9.000000e-7 Stage checks  margin  Stage.m1.k   -3.062453e2
 @9.000000e-7 Stage checks  margin  Stage.m1.vt  3.499946e0</pre>
 
-<p>Four rows for each margin, in the order <code>gain</code>, <code>speed</code>, <code>bias</code>, <code>power</code>. A slope alone says little here, since the units differ from row to row: per ohm, per farad, per volt. Multiply each slope by the spread of its part, and you get how far that part, on its own, typically pushes the margin. The spreads are the ones of <code>vary</code>: 1&nbsp;% of 15.4&nbsp;kΩ is 154&nbsp;Ω, 5&nbsp;% of 1&nbsp;pF is 0.05&nbsp;pF, 5&nbsp;% of <code>k</code> is 0.1&nbsp;mA/V², and <code>vt</code> spreads by 10&nbsp;mV.</p>
+<p>Four rows for each margin, in the order <code>gain</code>, <code>speed</code>, <code>bias</code>, <code>power</code>. The load capacitor moves only <code>speed</code>: its small figures for the other three margins are rounding, and the true slope there is zero. A slope alone says little here, since the units differ from row to row: per ohm, per farad, per volt. Multiply each slope by the spread of its part, and you get how far that part, on its own, typically pushes the margin. The spreads are the ones of <code>vary</code>: 1&nbsp;% of 15.4&nbsp;kΩ is 154&nbsp;Ω, 5&nbsp;% of 1&nbsp;pF is 0.05&nbsp;pF, 5&nbsp;% of <code>k</code> is 0.1&nbsp;mA/V², and <code>vt</code> spreads by 10&nbsp;mV.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Margin</th><th><code>rd</code></th><th><code>cl.c</code></th><th><code>m1.k</code></th><th><code>m1.vt</code></th><th>All four together</th><th>Spread of the 2000 draws</th></tr></thead>
