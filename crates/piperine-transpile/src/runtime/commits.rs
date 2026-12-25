@@ -143,6 +143,8 @@ pub struct Commits {
     spill: Vec<InlineCommit>,
     /// Whether a `finish` was reached (§19 Resolution).
     finished: bool,
+    /// The time of an `at` that is no time of any run, `+inf` or NaN, which the flush refuses.
+    unscheduled: Option<f64>,
 }
 
 impl Default for Commits {
@@ -154,7 +156,7 @@ impl Default for Commits {
 impl Commits {
     /// The commits of a reaction, none made yet.
     pub fn new() -> Commits {
-        Commits { run: [InlineCommit::EMPTY; COMMIT_RUN], held: 0, spill: Vec::new(), finished: false }
+        Commits { run: [InlineCommit::EMPTY; COMMIT_RUN], held: 0, spill: Vec::new(), finished: false, unscheduled: None }
     }
 
     /// Keeps `entry` after every commit made before it.
@@ -211,7 +213,7 @@ impl Commits {
     /// too (§16.1 rule 3). Since the statement is `REPLACE`, each arming removes the
     /// firing an earlier one left pending, so a timer never fires for a time it no longer holds.
     pub fn arm(&mut self, statement: u32, at: f64, clock: TimerClock, timed: bool) {
-        let after = if timed { clock.delay(at) } else { f64::INFINITY };
+        let after = self.arming_delay(at, clock, timed);
         self.keep(InlineCommit { fires: true, ..InlineCommit::of(statement, None, 0, CommitPayload::EMPTY, after) });
     }
 
@@ -222,9 +224,21 @@ impl Commits {
         if timed && clock.is_now(at) && clock.is_now(clock.reached) {
             return;
         }
-        let after = if timed { clock.delay(at) } else { f64::INFINITY };
+        let after = self.arming_delay(at, clock, timed);
         self.keep(InlineCommit { fires: true, ..InlineCommit::of(0, None, 0, CommitPayload::EMPTY, after) });
         self.commit(1, at, after);
+    }
+
+    /// The delay an arming for `at` commits its event with: `+inf`, never, in an analysis without time and for a past
+    /// time. An `at` of `+inf` or of a NaN is outside the tick range (§13 rule 4, §15 T2) and is noted for the flush.
+    fn arming_delay(&mut self, at: f64, clock: TimerClock, timed: bool) -> f64 {
+        if !timed {
+            return f64::INFINITY;
+        }
+        if at.is_nan() || at == f64::INFINITY {
+            self.unscheduled = Some(at);
+        }
+        clock.delay(at)
     }
 
     /// `finish(value)` (§19 Resolution): the analysis ends when `value` is true.
@@ -252,8 +266,11 @@ impl Commits {
     }
 
     /// Hands every commit to its commit site of `cx`, in order: an arming fires its event pin, an element commit
-    /// names its element. The first refusal is the fault.
+    /// names its element. The first refusal is the fault, and an `at` of no time of any run is `E0502` before any.
     pub fn flush(self, cx: &ReactionFrameLens<'_>) -> Result<(), Fault> {
+        if let Some(at) = self.unscheduled {
+            return Err(Fault::new(502, format!("E0502: the time of an `at` is {at} s, outside the range of the tick count")));
+        }
         for entry in self.entries() {
             let site = cx.commit_site(CommitSiteIndex::at(entry.statement));
             let site = match entry.element {
@@ -457,6 +474,26 @@ pub(crate) mod tests {
             commits.flush(cx).expect("every arming accepted");
         });
         assert_eq!(rounded, [(0, vec![], 0.0), (1, vec![], f64::INFINITY)]);
+    }
+
+    #[test]
+    fn a_timer_for_no_time_of_any_run_is_refused() {
+        // §13 rule 4 and §15 T2: `+inf` and NaN are outside the tick range, `E0502`; without time nothing is armed
+        let clock = TimerClock { now: 0.0, resolution: 1e-15, reached: f64::NEG_INFINITY };
+        for at in [f64::INFINITY, f64::NAN] {
+            RecordedReaction::react_with(vec![CommitSiteTarget::new(true, 0)], |cx| {
+                let mut commits = Commits::new();
+                commits.arm(0, at, clock, true);
+                let fault = commits.flush(cx).expect_err("no time of any run");
+                assert!(format!("{fault:?}").contains("E0502"), "{fault:?}");
+            });
+            let made = RecordedReaction::react_with(vec![CommitSiteTarget::new(true, 0)], |cx| {
+                let mut commits = Commits::new();
+                commits.arm(0, at, clock, false);
+                commits.flush(cx).expect("nothing is armed without time");
+            });
+            assert_eq!(made, [(0, vec![], f64::INFINITY)]);
+        }
     }
 
     #[test]

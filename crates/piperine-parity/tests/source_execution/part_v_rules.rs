@@ -82,6 +82,12 @@ digital for Far { on at(1e5) { emit(\"never\", t: now()); } }
 module Top() { let far = Far(); }
 ";
 
+/// The template of an `at` whose time is `TIME`, over a zero the model holds.
+const NO_TIME: &str = "\
+module Top() { z: f64 = 0.0; }
+digital for Top { on at(TIME) { emit(\"never\", t: now()); } }
+";
+
 /// A source that drives 0 V while `d` is false and 1 V while it is true, and two thresholds that invert `d`: every
 /// round of the operating point changes what the next one solves.
 const CHASE: &str = "\
@@ -204,6 +210,14 @@ impl PartFive {
         }
     }
 
+    /// §13 rule 4 and §15 T2: an `at` of `+inf` or of a NaN is outside the tick range, `E0502`, never a silent wait.
+    fn times_of_no_run() {
+        for time in ["1.0 / z", "0.0 / z"] {
+            let refused = SourceOutcome::transient(&NO_TIME.replace("TIME", time), 1e-9).err().expect("no time of any run").to_string();
+            assert!(refused.contains("E0502") && refused.contains("Top"), "{time}: {refused}");
+        }
+    }
+
     /// §13 rule 4: the argument of an `at` is rounded to the tick before it is told from the time of the instant, so a
     /// time of the current tick fires at the next microstep and one of an earlier tick never does.
     fn past_times_round_first() {
@@ -264,6 +278,7 @@ fn proof02_ac3_hold_test_source_naming_part_v_rule() {
     PartFive::stop_between_ticks();
     PartFive::time_out_of_range();
     PartFive::past_times_round_first();
+    PartFive::times_of_no_run();
     PartFive::rounds_out_of_bound();
     PartFive::crossing_between_sweep_points();
     PartFive::rejected_steps_leave_no_record();

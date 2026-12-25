@@ -678,7 +678,7 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   meaning there (§13 rule 9). The read takes the second rank of the method lookup of §3.7.8 (the candidates of `Event` first, then those of `bool`). Where an `Event` is read as a `bool` outside a guard and a reaction body the code is `E0441`.
 - **§13 rule 4** **`at` fires once for each value of its argument.**
   1. It is armed at `(0, 0)`, after the initial values settle, with its argument's value, rounded
-     to the tick by rule T2 of §15. A value outside the tick range is `E0502`, which names the
+     to the tick by rule T2 of §15. A value outside the tick range, `+inf` and a NaN included, is `E0502`, which names the
      instance, the `at` and the instant (§15 Errors).
   2. It is re-armed when the carriers and params in the argument change its value.
   3. A time already past does not fire. A time equal to the
