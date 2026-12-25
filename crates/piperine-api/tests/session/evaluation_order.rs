@@ -10,6 +10,9 @@ use piperine_parity::sinks::Kept;
 pub struct Evaluated;
 
 impl Evaluated {
+    /// The `x` that closes a statement's records.
+    const MARK: i128 = 999;
+
     /// The table of `source`, top `Top`, printing `print`, and every record of the run.
     fn run(source: &str, print: &[String]) -> (Result<Table, Failure>, Kept) {
         let directory = tempfile::tempdir().expect("tmp");
@@ -34,20 +37,17 @@ impl Evaluated {
         assert_eq!(found, wanted, "{source}");
     }
 
-    /// The `x` of each record of stream `t`, one list per statement closed by `emit("end", ..)`.
+    /// The `x` of each record of stream `t`, one list per statement closed by the record `MARK`. The records of one stream
+    /// keep their order (part VI §19 rule 8); those of two streams have none between them, so the mark is in the stream.
     fn orders(source: &str) -> Vec<Vec<i128>> {
         let (table, kept) = Self::run(source, &[]);
         table.unwrap_or_else(|f| panic!("{source}: {f}"));
         let mut orders = vec![Vec::new()];
-        for record in &kept.0 {
-            let given = record.fields.iter().find(|(name, _)| name == "x");
-            match (record.stream.rsplit('.').next(), given) {
-                (Some("t"), Some((_, field))) => orders.last_mut().expect("one list").push(match field {
-                    RecordField::Integer(value) => *value,
-                    other => panic!("{other:?}"),
-                }),
-                (Some("end"), _) => orders.push(Vec::new()),
-                _ => {}
+        for record in kept.0.iter().filter(|record| record.stream.rsplit('.').next() == Some("t")) {
+            match record.fields.iter().find(|(name, _)| name == "x") {
+                Some((_, RecordField::Integer(Self::MARK))) => orders.push(Vec::new()),
+                Some((_, RecordField::Integer(value))) => orders.last_mut().expect("one list").push(*value),
+                other => panic!("an integer `x`, found {other:?}"),
             }
         }
         orders.pop();
@@ -162,9 +162,9 @@ fn f(q: u16) -> u16 { let x = [1u16, q, 3, 4]; x[e(1) as usize] += e(2); x[1] }
 module Top() { signal r: Bit<u16> = 0; signal s: Bit<u16> = 0; }
 digital for Top {
     on at(1n) {
-        let x = [1u16, 2, 3, 4]; x[e(1) as usize] += e(2); r <- x[1]; emit(\"end\", x: 0u16);
-        s <- f(2); emit(\"end\", x: 0u16);
-        let y = [[1u16, 2], [3, 4]]; y[e(1) as usize][e(0) as usize] -= e(3); emit(\"t\", x: y[1][0]); emit(\"end\", x: 0u16);
+        let x = [1u16, 2, 3, 4]; x[e(1) as usize] += e(2); r <- x[1]; emit(\"t\", x: 999u16);
+        s <- f(2); emit(\"t\", x: 999u16);
+        let y = [[1u16, 2], [3, 4]]; y[e(1) as usize][e(0) as usize] -= e(3); emit(\"t\", x: y[1][0]); emit(\"t\", x: 999u16);
     }
 }
 ";
@@ -190,7 +190,7 @@ fn the_receiver_of_an_intrinsic_method_runs_before_its_arguments() {
         ("let a = e(5).clamp(e(2), e(7));", vec![5, 2, 7]),
         ("let a = (e(2) == 2).then_some(e(3));", vec![2, 3]),
     ];
-    let body: String = statements.iter().map(|(statement, _)| format!("        {statement} emit(\"end\", x: 0u16);\n")).collect();
+    let body: String = statements.iter().map(|(statement, _)| format!("        {statement} emit(\"t\", x: 999u16);\n")).collect();
     let source = format!("fn e(x: u16) -> u16 {{ emit(\"t\", x: x); x }}\nmodule Top() {{}}\ndigital for Top {{\n    on at(1n) {{\n{body}    }}\n}}\n");
     let found = Evaluated::orders(&source);
     let wanted: Vec<Vec<i128>> = statements.iter().map(|(_, order)| order.clone()).collect();
