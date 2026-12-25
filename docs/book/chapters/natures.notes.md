@@ -35,3 +35,6 @@ command and output), natures#7 (`HotResistor`, `ThermalR`), natures#8 (`Shaft`, 
 - **The host box** (Python and Rust): "what is the highest supply voltage at which the rise stays under 60 K?", a
   bisection over `v1.dc`, after the sweep. Its place is marked by a comment in the file. It is written when
   `/var/tmp/book-kit` has its programs: nothing goes on the page that did not run.
+
+- **Added (2026-12-25, asked by the user):** the natures of quantities inside a module, `Tracked`, `Charge` and `Flux`, after the
+  declarations of the four natures for wires. Claims: each has a potential and no flow; the probes `charge` and `flux`; a tolerance each.

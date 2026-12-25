@@ -172,7 +172,7 @@ time         Step.vin    Step.vout
 
 <p>Go back over the three files. Six things are new.</p>
 
-<p><strong>The capacitor.</strong> <code>q</code> is a signal that holds the charge, <code>c * v(p, n)</code>, and <code>ddt(q)</code> is its time derivative: the capacitor's current. You write the physics; the simulator differentiates and integrates.</p>
+<p><strong>The capacitor.</strong> <code>signal q: Charge</code> declares a quantity inside the part, in coulombs. <code>charge(q) +&gt; …</code> gives it its value, <code>c * v(p, n)</code>, and <code>ddt(q)</code> is its time derivative: the capacitor's current. You write the physics; the simulator differentiates and integrates.</p>
 
 <p><strong>The source.</strong> <code>v(p, n) +&gt; dc;</code> contributes to a voltage instead of a current, which makes the branch a voltage source.</p>
 
@@ -197,11 +197,13 @@ digital for Monitor {
     }
 }</pre>
 
-<p><code>emit</code> is MSL's print. It is the one output function of the language, and you will use it in every chapter of this book as your window into a model. Read the block from the outside in:</p>
+<p><code>emit</code> is MSL's print. It is the one output function of the language, and you will use it in every chapter of this book as your window into a model. Read the monitor from the top:</p>
 
 <ul>
+<li><strong><code>signal over: Tracked;</code></strong> is a quantity you ask the solver to follow. A crossing has a before and an after, so the solver needs a signal it can watch from step to step. An expression such as <code>v(a) - level</code> is only a number at one instant, and <code>cross(v(a) - level)</code> is refused for that reason. <code>Tracked</code> is the type for this job: a plain number that changes over time, with no unit and no current. It connects to nothing, and it does not load the circuit it looks at.</li>
+<li><strong><code>potential(over) +&gt; v(a) - level;</code></strong> says what <code>over</code> follows: the input less the level. It is negative while <code>a</code> is below the level, zero as <code>a</code> passes it, and positive above. <code>potential</code> names the value of any such signal, as <code>v</code> names the voltage of a circuit node.</li>
 <li><strong><code>digital for Monitor { … }</code></strong> is the second kind of behavior block. It holds <strong>reactions</strong>: <code>on event { body }</code> runs the body each time the event fires.</li>
-<li><strong><code>cross(over)</code></strong> is an event that fires when the potential of <code>over</code>, a node or a signal, goes from negative to positive. The solver finds the time of the crossing for you; it is not rounded to a time step.</li>
+<li><strong><code>cross(over)</code></strong> is an event that fires when <code>over</code> goes from negative to positive. The solver finds the time of the crossing for you; it is not rounded to a time step.</li>
 <li><strong><code>"trip"</code></strong> is the name of a <strong>stream</strong>: an ordered list of records. It must be a string literal.</li>
 <li><strong><code>v: v(a)</code></strong> is a <strong>field</strong>: a name, <code>:</code>, any value. An <code>emit</code> takes as many as you like. There is no format string. Each field keeps its type.</li>
 <li><strong><code>require(name, pass)</code></strong> is a check. It is a library function that itself calls <code>check</code>, the one writer of the stream <code>checks</code>. A check that passes is not printed unless you ask for it, which is why the run above shows only the <code>trip</code> record.</li>

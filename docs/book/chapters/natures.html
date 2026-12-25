@@ -7,7 +7,7 @@
   <p><strong>You can already</strong> place parts on electrical nodes, write a contribution, and drive a <code>Bit</code> from one module (chapters <a class="ch" href="#welcome">1</a> and <a class="ch" href="#values">3</a>). <strong>By the end of this chapter</strong> you have answered three questions that volts and bits alone cannot: how hot a resistor runs and what that costs in current, how fast a motor turns under a load, and what a line holds when two modules drive it. <strong>It prepares</strong> <a class="ch" href="#modules">chapter 5</a>, where such parts become a hierarchy, and chapters <a class="ch" href="#digital">8</a> and <a class="ch" href="#mixed">9</a>, which build buses and connect the analog and digital sides.</p>
 </div>
 
-<p>Every wire you have used so far was one of two kinds: a circuit node, <code>Electrical</code>, or a logic signal, <code>Bit</code>. The kind of a wire is its <strong>nature</strong>, and the wire itself, anything that exists over time, is a <strong>carrier</strong>. Two natures take you a long way, and then a design asks for a third. This chapter meets three such designs. In each one the circuit comes first and the nature is what it needs.</p>
+<p>Every wire between two parts so far was one of two kinds: a circuit node, <code>Electrical</code>, or a logic signal, <code>Bit</code>. The kind of a wire is its <strong>nature</strong>, and the wire itself, anything that exists over time, is a <strong>carrier</strong>. Two natures take you a long way, and then a design asks for a third. This chapter meets three such designs. In each one the circuit comes first and the nature is what it needs.</p>
 
 <h3>How hot does it run?</h3>
 
@@ -86,7 +86,7 @@ Heater.v1.dc  signal       value
 
 <h3>What a nature says</h3>
 
-<p>You have now used two continuous natures side by side. These are their declarations in the standard library, with the two others it gives:</p>
+<p>You have now used two continuous natures side by side. These are their declarations in the standard library, with two others for wires:</p>
 
 <pre data-lang="msl">nature Bit<T: Repr = bool>; impl<T: Repr> Discrete<T> for Bit<T> {}                              // prelude; Bit is Bit<bool>
 nature Electrical;
@@ -105,6 +105,13 @@ nature VSignal; impl Potential<Voltage> for VSignal { const UNITS: str = "V"; co
 <li><strong><code>ABSTOL</code> is the solver's floor for that quantity.</strong> A voltage counts as settled to about a microvolt, a current to a picoampere, a temperature to a millikelvin. The 42.70510&nbsp;K above is good to that millikelvin. <code>UNITS</code> is a label for people and is never checked.</li>
 <li><strong><code>VSignal</code> has a potential and no flow.</strong> It is the arrow of a block diagram: a voltage with one source and no current, for an ideal amplifier or a control law.</li>
 <li><strong><code>Bit</code> is the discrete nature</strong> you know. It holds a value of a type, <code>bool</code> unless you write another, and it changes at events and not continuously.</li>
+</ul>
+
+<p>Some signals of the earlier chapters were not wires at all. The library has natures for quantities that live inside a module, and like <code>VSignal</code> they have a potential and no flow:</p>
+
+<ul>
+<li><strong><code>Tracked</code></strong> is any number you want followed over time. The monitor of <a class="ch" href="#welcome">chapter 1</a> needed one because an event such as <code>cross</code> looks at how a signal moves, and an expression has no past. The pattern is always the same two lines: declare <code>signal over: Tracked;</code>, then say what it follows with <code>potential(over) +&gt; …</code>. Its value has no unit, so it takes a voltage less a level as well as a temperature or a ratio.</li>
+<li><strong><code>Charge</code></strong> and <strong><code>Flux</code></strong> are the stored quantities of a capacitor and of an inductor, in coulombs and in webers. They are separate natures for the reason heat is: each has a tolerance of its own size, since a microcoulomb is a large charge and a microvolt a small voltage. Their probes are <code>charge(q)</code> and <code>flux(phi)</code>.</li>
 </ul>
 
 <p>There is no inheritance between natures. A high-voltage net that must not touch the 3.3&nbsp;V logic is a second nature over the same quantities, and the two then connect only where a module has a port of each.</p>
