@@ -7,7 +7,7 @@ check it against the chapter's notes. What a test must assert, the "Try it" answ
 `docs/book/chapters/<id>.notes.md`; this list does not repeat them. No test is written yet.
 
 ## Not in this list
-- Part 4 (`mcu-*`, chapters 29 to 33) and chapter 27 (`spice-soi`, from `part3e`): not in the tree yet. Regenerate or append when they are.
+- Part 4 (`mcu-*`, chapters 29 to 33): not in the tree yet. Regenerate or append when it is.
 - The numbers may still move with the simplification wave.
 
 ## How three writers share it without touching one file
@@ -21,20 +21,13 @@ check it against the chapter's notes. What a test must assert, the "Try it" answ
   tests cross every chapter), `support/`, `rubric_allowances.tsv`, `crates/piperine-cli/tests/book.rs` (its test of every
   command listing holds new `data-cli-output` blocks without an edit).
 
-Totals: 585 kept, 84 changed, 540 new, 85 dropped blocks; 90 claim rows moved chapter, 500 claim rows whose sentence is gone.
+Totals: 585 kept, 84 changed, 555 new, 85 dropped blocks; 90 claim rows moved chapter, 500 claim rows whose sentence is gone.
 
 ## Writer A
 
-Chapters: `welcome`, `values`, `natures`, `types`, `digital`, `simulation`, `errors`, `bipolar`, `spice-mos`, `spice-soi`, `spice-lines`, `types-depth`, `generics`, `nets`, `device-authoring`, `pom`, `structure`.
+Chapters: `values`, `natures`, `types`, `digital`, `errors`, `spice`, `bipolar`, `spice-jfet`, `spice-mos`, `types-depth`, `nets`, `compiler`, `abi`, `coming-from`.
 
-Modules: `device_authoring.rs`, `digital.rs`, `errors.rs`, `generics.rs`, `natures.rs`, `nets.rs` (new), `pom.rs`, `simulation.rs`, `spice_bipolar.rs`, `spice_gummel_poon.rs`, `spice_lines.rs`, `spice_mos.rs`, `spice_soi.rs`, `structure.rs`, `types.rs`, `types_depth.rs` (new), `values.rs`, `welcome.rs`.
-
-### `welcome` -> `welcome.rs`
-
-28 kept, 0 changed, 0 new, 0 dropped; claim rows: 6 gone, 0 moved in. Notes: `docs/book/chapters/welcome.notes.md`.
-
-- Kept, same id: 28 rows, no edit.
-- Claim rows gone: welcome~6e662db9, welcome~e7b611bc, welcome~556d80ab, welcome~f37e42d1
+Modules: `abi.rs`, `coming_from.rs` (new), `compiler.rs`, `digital.rs`, `errors.rs`, `natures.rs`, `nets.rs` (new), `spice_bipolar.rs`, `spice_gummel_poon.rs`, `spice_jfet.rs`, `spice_library.rs`, `spice_mos.rs`, `types.rs`, `types_depth.rs` (new), `values.rs`.
 
 ### `values` -> `values.rs`
 
@@ -96,21 +89,6 @@ Modules: `device_authoring.rs`, `digital.rs`, `errors.rs`, `generics.rs`, `natur
 - Claim rows gone: digital~ce04e7a4, digital~c92f9704, digital~107c5906, digital~7b9de27c, digital~a0ca3f9d, digital~4830dc9c, digital~6406776a, digital~9d7f8cfe, digital~7f3906df, digital~0727161d, digital~11d9312b, digital~1a88b553, digital~f719cb83, digital~4b2beb4c, digital~62def8e9, digital~7043b74c, digital~5b9db6d2, digital~3342854e, digital~0566fbc2
 - Claim rows to move here: values~c57e558e, values~a662dfff, values~18ae081b, natures~52790298, values~c57e558e, values~a662dfff, values~18ae081b
 
-### `simulation` -> `simulation.rs`
-
-21 kept, 3 changed, 5 new, 0 dropped; claim rows: 11 gone, 10 moved in. Notes: `docs/book/chapters/simulation.notes.md`.
-
-- Kept, same id: 8 rows, no edit.
-- Kept, new id (held by `simulation.rs`): simulation#31 -> simulation#9
-- Kept, new id (no test, verdict shown): simulation#32 -> simulation#10, simulation#34 -> simulation#12, simulation#36 -> simulation#22
-- Kept, new id (held by the command-line test): simulation#33 -> simulation#11, simulation#35 -> simulation#13, simulation#37 -> simulation#23
-- Kept, new id (held by `host.rs`): host#1 -> simulation#16, host#2 -> simulation#17, host#3 -> simulation#18, host#4 -> simulation#19, host#5 -> simulation#20, host#6 -> simulation#21
-- Changed (old row no test, verdict shown): mixed#16 -> simulation#25, cli#21 -> simulation#14
-- Changed (old row held by the command-line test): cli#14 -> simulation#15
-- New: sh: simulation#24; text: simulation#26, simulation#29; python: simulation#27; rust: simulation#28
-- Claim rows gone: simulation~20d19489, simulation~700ac9f6, simulation~6b298c51, simulation~e29202af, simulation~691320f6, simulation~03689a15, simulation~d967a27c, simulation~417bb2f8, simulation~e434c548, simulation~f1352d4d, simulation~2c8529bb
-- Claim rows to move here: host~d7e0cbf7, host~950db861, host~1cbc3fc9, host~21de2f0f, host~34f5710a, host~4913d29d, host~0e8fe412, host~829664ec, host~a8c9379c, host~256baabf
-
 ### `errors` -> `errors.rs`
 
 6 kept, 3 changed, 24 new, 3 dropped; claim rows: 14 gone, 0 moved in. Notes: `docs/book/chapters/errors.notes.md`.
@@ -125,6 +103,15 @@ Modules: `device_authoring.rs`, `digital.rs`, `errors.rs`, `generics.rs`, `natur
 - Dropped, row to remove (held by `errors.rs`): errors#1, errors#2, errors#3
 - Claim rows gone: errors~ed0997b0, errors~1f3eeee4, errors~d6787e9a, errors~a1afa480, errors~2db98d22, errors~3a745a24, errors~aa280b8e, errors~4263fe89, errors~e692f0c1, errors~64ee8a1d, errors~cc8e3f8d, errors~385c354c
 
+### `spice` -> `spice_library.rs`
+
+17 kept, 1 changed, 12 new, 0 dropped; claim rows: 1 gone, 0 moved in. Notes: `docs/book/chapters/spice.notes.md`.
+
+- Kept, same id: 17 rows, no edit.
+- Changed (old row held by the command-line test): cli#10 -> spice#24
+- New: sh: spice#18, spice#23, spice#28; python: spice#19; rust: spice#20; text: spice#21, spice#25, spice#26, spice#29, spice#30; msl: spice#22, spice#27
+- Claim rows gone: spice~7aab1e05
+
 ### `bipolar` -> `spice_bipolar.rs`, `spice_gummel_poon.rs`
 
 11 kept, 11 changed, 24 new, 3 dropped; claim rows: 48 gone, 0 moved in. Notes: `docs/book/chapters/bipolar.notes.md`.
@@ -138,6 +125,15 @@ Modules: `device_authoring.rs`, `digital.rs`, `errors.rs`, `generics.rs`, `natur
 - Dropped, row to remove (held by `spice_bipolar.rs`): bipolar#14, bipolar#16
 - Claim rows gone: bipolar~0264dd30, bipolar~33697eff, bipolar~c0ce05c6, bipolar~87f8ee4e, bipolar~a7337d34, bipolar~96b65146, bipolar~e5c280c5, bipolar~30ef0e05, bipolar~0adde632, bipolar~b6494d7f, bipolar~e95d9413, bipolar~b80822e4, bipolar~6a779214, bipolar~258710ca, bipolar~bb51ea4f, bipolar~85dc5e80, bipolar~2fbe8f11, bipolar~c776aaf0, bipolar~b5dd719b, bipolar~810cd079, bipolar~e76f23e1, bipolar~13a594dd, bipolar~b3240d03, bipolar~bd097521, bipolar~a83e2669, bipolar~67397b7a, bipolar~c07ca636, bipolar~762752a7, bipolar~13dedb0e, bipolar~64acdbc1, bipolar~637e5da7, bipolar~25409b4d, bipolar~020d9ca4, bipolar~4bba2124, bipolar~c63769df, bipolar~33000bbf, bipolar~fef8c7d6, bipolar~8a20e25b, bipolar~6b2dd566, bipolar~afb5ca5a, bipolar~ad89744e, bipolar~9f7d165a, bipolar~3a942137, bipolar~96e50985, bipolar~d0280b5c, bipolar~9ec04f6c, bipolar~485f5e59, bipolar~e5361cce
 
+### `spice-jfet` -> `spice_jfet.rs`
+
+9 kept, 0 changed, 15 new, 0 dropped; claim rows: 2 gone, 0 moved in. Notes: `docs/book/chapters/spice-jfet.notes.md`.
+
+- Kept, new id (held by `spice_jfet.rs`): spice-jfet#1 -> spice-jfet#2, spice-jfet#4 -> spice-jfet#5, spice-jfet#7 -> spice-jfet#22
+- Kept, new id (no test, verdict shown): spice-jfet#2 -> spice-jfet#3, spice-jfet#3 -> spice-jfet#4, spice-jfet#5 -> spice-jfet#6, spice-jfet#6 -> spice-jfet#7, spice-jfet#8 -> spice-jfet#23, spice-jfet#9 -> spice-jfet#24
+- New: text: spice-jfet#1, spice-jfet#9, spice-jfet#12, spice-jfet#13, spice-jfet#16, spice-jfet#17, spice-jfet#20, spice-jfet#21; sh: spice-jfet#8, spice-jfet#15, spice-jfet#19; python: spice-jfet#10; rust: spice-jfet#11; msl: spice-jfet#14, spice-jfet#18
+- Claim rows gone: spice-jfet~9e29a58a, spice-jfet~8b5ab6db
+
 ### `spice-mos` -> `spice_mos.rs`
 
 25 kept, 1 changed, 12 new, 0 dropped; claim rows: 1 gone, 0 moved in. Notes: `docs/book/chapters/spice-mos.notes.md`.
@@ -147,22 +143,6 @@ Modules: `device_authoring.rs`, `digital.rs`, `errors.rs`, `generics.rs`, `natur
 - Changed (old row no test, verdict shown): spice-mos#26 -> spice-mos#36
 - New: text: spice-mos#1, spice-mos#11, spice-mos#24, spice-mos#27, spice-mos#30, spice-mos#38; sh: spice-mos#23, spice-mos#29, spice-mos#37; python: spice-mos#25; rust: spice-mos#26; msl: spice-mos#28
 - Claim rows gone: spice-mos~2046ca61
-
-### `spice-soi` -> `spice_soi.rs`
-
-19 kept, 0 changed, 0 new, 0 dropped; claim rows: 0 gone, 0 moved in. No notes file.
-
-- Kept, same id: 19 rows, no edit.
-
-### `spice-lines` -> `spice_lines.rs`
-
-11 kept, 1 changed, 13 new, 0 dropped; claim rows: 14 gone, 0 moved in. Notes: `docs/book/chapters/spice-lines.notes.md`.
-
-- Kept, new id (held by `spice_lines.rs`): spice-lines#1 -> spice-lines#2, spice-lines#4 -> spice-lines#9, spice-lines#7 -> spice-lines#17, spice-lines#10 -> spice-lines#23
-- Kept, new id (no test, verdict shown): spice-lines#2 -> spice-lines#3, spice-lines#3 -> spice-lines#4, spice-lines#5 -> spice-lines#10, spice-lines#6 -> spice-lines#11, spice-lines#8 -> spice-lines#18, spice-lines#11 -> spice-lines#24, spice-lines#12 -> spice-lines#25
-- Changed (old row no test, verdict shown): spice-lines#9 -> spice-lines#19
-- New: text: spice-lines#1, spice-lines#7, spice-lines#8, spice-lines#13, spice-lines#16, spice-lines#22; msl: spice-lines#5, spice-lines#14, spice-lines#20; sh: spice-lines#6, spice-lines#12, spice-lines#15, spice-lines#21
-- Claim rows gone: spice-lines~674b81fc, spice-lines~4dfe5a72, spice-lines~c923ee2b, spice-lines~32b5de53, spice-lines~f896ab9d, spice-lines~b19c04fc, spice-lines~0624839f, spice-lines~dc39d0f1, spice-lines~5c8a5f63, spice-lines~dc134b0d, spice-lines~191eef31, spice-lines~696bd1b0, spice-lines~c3eea41b, spice-lines~fa78e4a1
 
 ### `types-depth` -> `types_depth.rs`
 
@@ -175,17 +155,6 @@ Modules: `device_authoring.rs`, `digital.rs`, `errors.rs`, `generics.rs`, `natur
 - New: msl: types-depth#1, types-depth#3; toml: types-depth#2; text: types-depth#5, types-depth#7, types-depth#9; sh: types-depth#6, types-depth#8; diag: types-depth#14
 - Claim rows to move here: types~61763362, types~e26b60ff
 
-### `generics` -> `generics.rs`
-
-0 kept, 2 changed, 9 new, 8 dropped; claim rows: 10 gone, 0 moved in. Notes: `docs/book/chapters/generics.notes.md`.
-
-- Changed (old row no test, verdict shown): types#2 -> generics#10, cli#77 -> generics#4
-- New: msl: generics#1, generics#2, generics#3, generics#9; text: generics#5, generics#11; diag: generics#6, generics#7, generics#8
-- Dropped, row to remove (held by `generics.rs`): generics#1, generics#2, generics#4, generics#5, generics#6, generics#9
-- Dropped, row to remove (no test, verdict fragment): generics#3
-- Dropped, row to remove (held by the command-line test): generics#8
-- Claim rows gone: generics~872b633d, generics~f43d6021, generics~7b1ada2a, generics~3a14da6c, generics~c212674a, generics~e60a0a07, generics~a6fd5a57, generics~76d9eeda, generics~8faad162
-
 ### `nets` -> `nets.rs`
 
 0 kept, 2 changed, 9 new, 0 dropped; claim rows: 0 gone, 0 moved in. Notes: `docs/book/chapters/nets.notes.md`.
@@ -194,48 +163,47 @@ Modules: `device_authoring.rs`, `digital.rs`, `errors.rs`, `generics.rs`, `natur
 - Changed (old row held by `digital.rs`): digital#22 -> nets#1
 - New: text: nets#3, nets#7, nets#10; diag: nets#4, nets#11; msl: nets#5, nets#8; sh: nets#6, nets#9
 
-### `device-authoring` -> `device_authoring.rs`
+### `compiler` -> `compiler.rs`
 
-24 kept, 1 changed, 2 new, 0 dropped; claim rows: 2 gone, 0 moved in. Notes: `docs/book/chapters/device-authoring.notes.md`.
+1 kept, 1 changed, 5 new, 1 dropped; claim rows: 5 gone, 0 moved in. No notes file.
 
-- Kept, same id: 11 rows, no edit.
-- Kept, new id (held by `device_authoring.rs`): device-authoring#13 -> device-authoring#15, device-authoring#14 -> device-authoring#16, device-authoring#15 -> device-authoring#17, device-authoring#16 -> device-authoring#18, device-authoring#17 -> device-authoring#19, device-authoring#18 -> device-authoring#20, device-authoring#19 -> device-authoring#21, device-authoring#20 -> device-authoring#22, device-authoring#21 -> device-authoring#23, device-authoring#22 -> device-authoring#24, device-authoring#23 -> device-authoring#25
-- Kept, new id (held by the command-line test): device-authoring#24 -> device-authoring#26, device-authoring#25 -> device-authoring#27
-- Changed (old row held by `device_authoring.rs`): device-authoring#12 -> device-authoring#13
-- New: rust: device-authoring#12, device-authoring#14
-- Claim rows gone: device-authoring~8c51fda4, device-authoring~d943f78b
+- Kept, new id (held by `compiler.rs`): compiler#2 -> compiler#7
+- Changed (old row no test, verdict shown): compiler#3 -> compiler#6
+- New: sh: compiler#1, compiler#4; diag: compiler#2; msl: compiler#3; text: compiler#5
+- Dropped, row to remove (held by `compiler.rs`): compiler#1
+- Claim rows gone: compiler~0f9a1fec, compiler~931761f9, compiler~a97392bb, compiler~05f756b4
 
-### `pom` -> `pom.rs`
+### `abi` -> `abi.rs`
 
-3 kept, 0 changed, 4 new, 0 dropped; claim rows: 1 gone, 0 moved in. Notes: `docs/book/chapters/pom.notes.md`.
+8 kept, 0 changed, 11 new, 4 dropped; claim rows: 15 gone, 0 moved in. Notes: `docs/book/chapters/abi.notes.md`.
 
-- Kept, same id: 2 rows, no edit.
-- Kept, new id (no test, verdict shown): pom#3 -> pom#7
-- New: msl: pom#3; sh: pom#4; text: pom#5; rust: pom#6
-- Claim rows gone: pom~d65bb809
+- Kept, same id: 4 rows, no edit.
+- Kept, new id (held by `abi.rs`): abi#5 -> abi#12
+- Kept, new id (held by `abi_structures.rs`): abi#7 -> abi#15, abi#11 -> abi#16
+- Kept, new id (held by `abi_reference.rs`): abi#12 -> abi#17
+- New: msl: abi#5, abi#8; sh: abi#6, abi#9, abi#13, abi#18; text: abi#7, abi#10, abi#11, abi#14, abi#19
+- Dropped, row to remove (held by `abi_structures.rs`): abi#6, abi#8, abi#9, abi#10
+- Claim rows gone: abi~f4c47309, abi~a5680dbb, abi~1fcfffb5, abi~b9bb04be, abi~76fec9c3, abi~e25039a7, abi~63bad3a6, abi~6fea3994, abi~d89a0261, abi~0e38c94c, abi~389343fe, abi~531e4327, abi~1a2e91e3, abi~7d8ba977, abi~5d4f9a29
 
-### `structure` -> `structure.rs`
+### `coming-from` -> `coming_from.rs`
 
-0 kept, 0 changed, 0 new, 0 dropped; claim rows: 3 gone, 0 moved in. No notes file.
+0 kept, 1 changed, 9 new, 0 dropped; claim rows: 0 gone, 0 moved in. Notes: `docs/book/chapters/coming-from.notes.md`.
 
-- Claim rows gone: structure~8857f878, structure~69c2ac4e, structure~ac48f55c
+- Changed (old row held by the command-line test): cli#41 -> coming-from#10
+- New: msl: coming-from#1, coming-from#4, coming-from#8; sh: coming-from#2, coming-from#5, coming-from#9; text: coming-from#3, coming-from#6, coming-from#7
 
 ## Writer B
 
-Chapters: `language`, `mixed`, `packages`, `exploring`, `slopes`, `sizing`, `tolerances`, `converter`, `spice-jfet`, `spice-bsim`, `solver`, `abi`, `coming-from`.
+Chapters: `welcome`, `mixed`, `packages`, `exploring`, `slopes`, `sizing`, `tolerances`, `converter`, `spice-passive`, `spice-sources`, `spice-diode`, `spice-bsim`, `cheatsheet`, `solver`, `pom`, `structure`.
 
-Modules: `abi.rs`, `coming_from.rs` (new), `language.rs`, `mixed_design.rs`, `packages.rs`, `sizing.rs`, `solver.rs`, `spice_bsim.rs`, `spice_bsim_family.rs`, `spice_jfet.rs`.
+Modules: `cheat_sheet.rs`, `mixed_design.rs`, `packages.rs`, `pom.rs`, `sizing.rs`, `solver.rs`, `spice_bsim.rs`, `spice_bsim_family.rs`, `spice_diode.rs`, `spice_passive.rs`, `spice_sources.rs`, `structure.rs`, `welcome.rs`.
 
-### `language` -> `language.rs`
+### `welcome` -> `welcome.rs`
 
-9 kept, 4 changed, 0 new, 0 dropped; claim rows: 4 gone, 0 moved in. Notes: `docs/book/chapters/language.notes.md`.
+28 kept, 0 changed, 0 new, 0 dropped; claim rows: 6 gone, 0 moved in. Notes: `docs/book/chapters/welcome.notes.md`.
 
-- Kept, same id: 7 rows, no edit.
-- Kept, new id (no test, verdict shown): language#11 -> language#12
-- Kept, new id (held by `language.rs`): language#13 -> language#10
-- Changed (old row held by `language.rs`): language#1 -> language#1, language#10 -> language#11
-- Changed (old row held by the command-line test): language#3 -> language#3, language#12 -> language#13
-- Claim rows gone: language~bb3267a4, language~b0e5f677, language~2c6d293e, language~84715108
+- Kept, same id: 28 rows, no edit.
+- Claim rows gone: welcome~6e662db9, welcome~e7b611bc, welcome~556d80ab, welcome~f37e42d1
 
 ### `mixed` -> `mixed_design.rs`
 
@@ -333,14 +301,36 @@ Modules: `abi.rs`, `coming_from.rs` (new), `language.rs`, `mixed_design.rs`, `pa
 - New: python: converter#33; rust: converter#34; text: converter#35
 - Claim rows gone: converter~a1ebfea6, converter~bf7f934d, converter~3af3df7d, converter~4daf2809, converter~59af4870, converter~03722da1
 
-### `spice-jfet` -> `spice_jfet.rs`
+### `spice-passive` -> `spice_passive.rs`
 
-9 kept, 0 changed, 15 new, 0 dropped; claim rows: 2 gone, 0 moved in. Notes: `docs/book/chapters/spice-jfet.notes.md`.
+15 kept, 0 changed, 15 new, 0 dropped; claim rows: 1 gone, 0 moved in. Notes: `docs/book/chapters/spice-passive.notes.md`.
 
-- Kept, new id (held by `spice_jfet.rs`): spice-jfet#1 -> spice-jfet#2, spice-jfet#4 -> spice-jfet#5, spice-jfet#7 -> spice-jfet#22
-- Kept, new id (no test, verdict shown): spice-jfet#2 -> spice-jfet#3, spice-jfet#3 -> spice-jfet#4, spice-jfet#5 -> spice-jfet#6, spice-jfet#6 -> spice-jfet#7, spice-jfet#8 -> spice-jfet#23, spice-jfet#9 -> spice-jfet#24
-- New: text: spice-jfet#1, spice-jfet#9, spice-jfet#12, spice-jfet#13, spice-jfet#16, spice-jfet#17, spice-jfet#20, spice-jfet#21; sh: spice-jfet#8, spice-jfet#15, spice-jfet#19; python: spice-jfet#10; rust: spice-jfet#11; msl: spice-jfet#14, spice-jfet#18
-- Claim rows gone: spice-jfet~9e29a58a, spice-jfet~8b5ab6db
+- Kept, same id: 6 rows, no edit.
+- Kept, new id (held by `spice_passive.rs`): spice-passive#7 -> spice-passive#15, spice-passive#10 -> spice-passive#18, spice-passive#13 -> spice-passive#24
+- Kept, new id (no test, verdict shown): spice-passive#8 -> spice-passive#16, spice-passive#9 -> spice-passive#17, spice-passive#11 -> spice-passive#19, spice-passive#12 -> spice-passive#20, spice-passive#14 -> spice-passive#25, spice-passive#15 -> spice-passive#26
+- New: sh: spice-passive#7, spice-passive#12, spice-passive#22, spice-passive#28; python: spice-passive#8; rust: spice-passive#9; text: spice-passive#10, spice-passive#13, spice-passive#14, spice-passive#23, spice-passive#29, spice-passive#30; msl: spice-passive#11, spice-passive#21, spice-passive#27
+- Claim rows gone: spice-passive~a968161f
+
+### `spice-sources` -> `spice_sources.rs`
+
+14 kept, 1 changed, 12 new, 0 dropped; claim rows: 0 gone, 0 moved in. Notes: `docs/book/chapters/spice-sources.notes.md`.
+
+- Kept, same id: 3 rows, no edit.
+- Kept, new id (held by `spice_sources.rs`): spice-sources#4 -> spice-sources#6, spice-sources#7 -> spice-sources#15, spice-sources#10 -> spice-sources#18
+- Kept, new id (no test, verdict shown): spice-sources#5 -> spice-sources#7, spice-sources#6 -> spice-sources#8, spice-sources#8 -> spice-sources#16, spice-sources#9 -> spice-sources#17, spice-sources#11 -> spice-sources#19, spice-sources#12 -> spice-sources#20, spice-sources#14 -> spice-sources#26, spice-sources#15 -> spice-sources#27
+- Changed (old row held by `spice_sources.rs`): spice-sources#13 -> spice-sources#25
+- New: sh: spice-sources#4, spice-sources#10, spice-sources#13, spice-sources#21; text: spice-sources#5, spice-sources#11, spice-sources#14, spice-sources#24; msl: spice-sources#9, spice-sources#12; python: spice-sources#22; rust: spice-sources#23
+
+### `spice-diode` -> `spice_diode.rs`
+
+15 kept, 1 changed, 9 new, 0 dropped; claim rows: 5 gone, 0 moved in. Notes: `docs/book/chapters/spice-diode.notes.md`.
+
+- Kept, same id: 12 rows, no edit.
+- Kept, new id (held by `spice_diode.rs`): spice-diode#13 -> spice-diode#20
+- Kept, new id (no test, verdict shown): spice-diode#14 -> spice-diode#21, spice-diode#15 -> spice-diode#22
+- Changed (old row no test, verdict shown): cli#58 -> spice-diode#24
+- New: sh: spice-diode#13, spice-diode#18; python: spice-diode#14; rust: spice-diode#15; text: spice-diode#16, spice-diode#19, spice-diode#25; msl: spice-diode#17, spice-diode#23
+- Claim rows gone: spice-diode~92bc777c, spice-diode~74ef33eb, spice-diode~e159c583, spice-diode~3becd037, spice-diode~91d36eed
 
 ### `spice-bsim` -> `spice_bsim.rs`, `spice_bsim_family.rs`
 
@@ -355,6 +345,15 @@ Modules: `abi.rs`, `coming_from.rs` (new), `language.rs`, `mixed_design.rs`, `pa
 - New: text: spice-bsim#1, spice-bsim#4, spice-bsim#8, spice-bsim#11, spice-bsim#14, spice-bsim#17, spice-bsim#20, spice-bsim#21, spice-bsim#23, spice-bsim#24, spice-bsim#26, spice-bsim#27, spice-bsim#29, spice-bsim#30, spice-bsim#32, spice-bsim#33, spice-bsim#36, spice-bsim#39, spice-bsim#42, spice-bsim#45, spice-bsim#47, spice-bsim#50, spice-bsim#52, spice-bsim#55, spice-bsim#57, spice-bsim#59; sh: spice-bsim#10, spice-bsim#16, spice-bsim#19, spice-bsim#22, spice-bsim#25, spice-bsim#28, spice-bsim#31, spice-bsim#35, spice-bsim#38, spice-bsim#46, spice-bsim#51, spice-bsim#54, spice-bsim#56; python: spice-bsim#48; rust: spice-bsim#49; msl: spice-bsim#53
 - Claim rows gone: spice-bsim~19b3da58, spice-bsim~da88921f, spice-bsim~2741ba80, spice-bsim~9cbfde1d, spice-bsim~3d397ae4, spice-bsim~be24244e, spice-bsim~54732827, spice-bsim~689dd7bc, spice-bsim~f6bedcbc, spice-bsim~cbd1ca0f, spice-bsim~aa56a6e6, spice-bsim~4bf7c53d, spice-bsim~a98d5ac2, spice-bsim~0a745432, spice-bsim~0bf48cf3, spice-bsim~060771fe, spice-bsim~c7d50335, spice-bsim~958d4acd, spice-bsim~2d52ceca, spice-bsim~d8436ae5, spice-bsim~b8ef1e6a
 
+### `cheatsheet` -> `cheat_sheet.rs`
+
+14 kept, 1 changed, 0 new, 0 dropped; claim rows: 1 gone, 37 moved in. Notes: `docs/book/chapters/cheatsheet.notes.md`.
+
+- Kept, same id: 14 rows, no edit.
+- Changed (old row no test, verdict shown): cheatsheet#15 -> cheatsheet#15
+- Claim rows gone: cheatsheet~0c4c4497
+- Claim rows to move here: welcome~80317c1d, types~39acbe1d, types~39acbd1d, types~39acbf1d, types~399f441d, generics~399f441d, generics~8031801d, generics~80317e1d, values~80317c1d, values~399bbd1d, modules~80317e1d, analog~5c44ee1d, analog~39ba351d, errors~80317c1d, errors~39a5cf1d, errors~39a5ce1d, errors~39acbe1d, errors~42ae751d, errors~42ae761d, errors~4bcf1b1d, errors~4bcf1a1d, errors~4bd60d1d, errors~39a2cc1d, errors~39a2c81d, errors~4bc81c1d, errors~4bcf191d, errors~4bd9101d, errors~54ec4a1d, errors~64ee8d1d, errors~5c44f01d, errors~5c44ed1d, errors~5c44ec1d, errors~5c44ee1d, errors~5c44e91d, errors~39ba351d, analog~39ba351d, errors~39ba351d
+
 ### `solver` -> `solver.rs`
 
 17 kept, 4 changed, 3 new, 1 dropped; claim rows: 22 gone, 0 moved in. Notes: `docs/book/chapters/solver.notes.md`.
@@ -368,30 +367,37 @@ Modules: `abi.rs`, `coming_from.rs` (new), `language.rs`, `mixed_design.rs`, `pa
 - Dropped, row to remove (held by `solver.rs`): solver#16
 - Claim rows gone: solver~611c58a3, solver~fe59ce49, solver~83cb975b, solver~73d81a62, solver~81105bea, solver~53123473, solver~ce518374, solver~4d1bc10b, solver~c2aa698e, solver~dbaf149d, solver~7c9343cf, solver~452e0c7b, solver~95b86a7c, solver~6826722d, solver~e5a88955, solver~bfc62286, solver~e8f12a9b, solver~08030107, solver~95d8c226, solver~921f6266, solver~def1ed2e
 
-### `abi` -> `abi.rs`
+### `pom` -> `pom.rs`
 
-8 kept, 0 changed, 11 new, 4 dropped; claim rows: 15 gone, 0 moved in. Notes: `docs/book/chapters/abi.notes.md`.
+3 kept, 0 changed, 4 new, 0 dropped; claim rows: 1 gone, 0 moved in. Notes: `docs/book/chapters/pom.notes.md`.
 
-- Kept, same id: 4 rows, no edit.
-- Kept, new id (held by `abi.rs`): abi#5 -> abi#12
-- Kept, new id (held by `abi_structures.rs`): abi#7 -> abi#15, abi#11 -> abi#16
-- Kept, new id (held by `abi_reference.rs`): abi#12 -> abi#17
-- New: msl: abi#5, abi#8; sh: abi#6, abi#9, abi#13, abi#18; text: abi#7, abi#10, abi#11, abi#14, abi#19
-- Dropped, row to remove (held by `abi_structures.rs`): abi#6, abi#8, abi#9, abi#10
-- Claim rows gone: abi~f4c47309, abi~a5680dbb, abi~1fcfffb5, abi~b9bb04be, abi~76fec9c3, abi~e25039a7, abi~63bad3a6, abi~6fea3994, abi~d89a0261, abi~0e38c94c, abi~389343fe, abi~531e4327, abi~1a2e91e3, abi~7d8ba977, abi~5d4f9a29
+- Kept, same id: 2 rows, no edit.
+- Kept, new id (no test, verdict shown): pom#3 -> pom#7
+- New: msl: pom#3; sh: pom#4; text: pom#5; rust: pom#6
+- Claim rows gone: pom~d65bb809
 
-### `coming-from` -> `coming_from.rs`
+### `structure` -> `structure.rs`
 
-0 kept, 1 changed, 9 new, 0 dropped; claim rows: 0 gone, 0 moved in. Notes: `docs/book/chapters/coming-from.notes.md`.
+0 kept, 0 changed, 0 new, 0 dropped; claim rows: 3 gone, 0 moved in. No notes file.
 
-- Changed (old row held by the command-line test): cli#41 -> coming-from#10
-- New: msl: coming-from#1, coming-from#4, coming-from#8; sh: coming-from#2, coming-from#5, coming-from#9; text: coming-from#3, coming-from#6, coming-from#7
+- Claim rows gone: structure~8857f878, structure~69c2ac4e, structure~ac48f55c
 
 ## Writer C
 
-Chapters: `modules`, `analog`, `analyses`, `spice`, `spice-passive`, `spice-sources`, `spice-diode`, `templates`, `cheatsheet`, `core-std`, `cli`, `host`, `compiler`.
+Chapters: `language`, `modules`, `analog`, `simulation`, `analyses`, `spice-soi`, `spice-lines`, `generics`, `templates`, `device-authoring`, `core-std`, `cli`, `host`.
 
-Modules: `analog.rs`, `analyses.rs` (new), `cheat_sheet.rs`, `cli.rs`, `compiler.rs`, `core_std.rs`, `host_reference.rs` (new), `modules.rs`, `spice_diode.rs`, `spice_library.rs`, `spice_passive.rs`, `spice_sources.rs`, `templates.rs` (new).
+Modules: `analog.rs`, `analyses.rs` (new), `cli.rs`, `core_std.rs`, `device_authoring.rs`, `generics.rs`, `host_reference.rs` (new), `language.rs`, `modules.rs`, `simulation.rs`, `spice_lines.rs`, `spice_soi.rs`, `templates.rs` (new).
+
+### `language` -> `language.rs`
+
+9 kept, 4 changed, 0 new, 0 dropped; claim rows: 4 gone, 0 moved in. Notes: `docs/book/chapters/language.notes.md`.
+
+- Kept, same id: 7 rows, no edit.
+- Kept, new id (no test, verdict shown): language#11 -> language#12
+- Kept, new id (held by `language.rs`): language#13 -> language#10
+- Changed (old row held by `language.rs`): language#1 -> language#1, language#10 -> language#11
+- Changed (old row held by the command-line test): language#3 -> language#3, language#12 -> language#13
+- Claim rows gone: language~bb3267a4, language~b0e5f677, language~2c6d293e, language~84715108
 
 ### `modules` -> `modules.rs`
 
@@ -426,6 +432,21 @@ Modules: `analog.rs`, `analyses.rs` (new), `cheat_sheet.rs`, `cli.rs`, `compiler
 - Claim rows gone: analog~8f90421c, analog~750ad45d, analog~bc430e16, analog~c91537fe, analog~53c7822c, analog~a6eeb69c, analog~72e8923f, analog~1466dc01, analog~9e74b878, analog~239192ff, analog~7b3efc50, analog~f8d4880c, analog~a8e493ee, analog~c7df80fe, analog~11b129c4, analog~79b9858a
 - Claim rows to move here: errors~54e5381d, errors~54e53c1d, errors~64ee8b1d, errors~5c44f21d
 
+### `simulation` -> `simulation.rs`
+
+21 kept, 3 changed, 5 new, 0 dropped; claim rows: 11 gone, 10 moved in. Notes: `docs/book/chapters/simulation.notes.md`.
+
+- Kept, same id: 8 rows, no edit.
+- Kept, new id (held by `simulation.rs`): simulation#31 -> simulation#9
+- Kept, new id (no test, verdict shown): simulation#32 -> simulation#10, simulation#34 -> simulation#12, simulation#36 -> simulation#22
+- Kept, new id (held by the command-line test): simulation#33 -> simulation#11, simulation#35 -> simulation#13, simulation#37 -> simulation#23
+- Kept, new id (held by `host.rs`): host#1 -> simulation#16, host#2 -> simulation#17, host#3 -> simulation#18, host#4 -> simulation#19, host#5 -> simulation#20, host#6 -> simulation#21
+- Changed (old row no test, verdict shown): mixed#16 -> simulation#25, cli#21 -> simulation#14
+- Changed (old row held by the command-line test): cli#14 -> simulation#15
+- New: sh: simulation#24; text: simulation#26, simulation#29; python: simulation#27; rust: simulation#28
+- Claim rows gone: simulation~20d19489, simulation~700ac9f6, simulation~6b298c51, simulation~e29202af, simulation~691320f6, simulation~03689a15, simulation~d967a27c, simulation~417bb2f8, simulation~e434c548, simulation~f1352d4d, simulation~2c8529bb
+- Claim rows to move here: host~d7e0cbf7, host~950db861, host~1cbc3fc9, host~21de2f0f, host~34f5710a, host~4913d29d, host~0e8fe412, host~829664ec, host~a8c9379c, host~256baabf
+
 ### `analyses` -> `analyses.rs`
 
 0 kept, 4 changed, 51 new, 0 dropped; claim rows: 0 gone, 2 moved in. Notes: `docs/book/chapters/analyses.notes.md`.
@@ -435,45 +456,35 @@ Modules: `analog.rs`, `analyses.rs` (new), `cheat_sheet.rs`, `cli.rs`, `compiler
 - New: msl: analyses#1, analyses#18, analyses#34; sh: analyses#2, analyses#4, analyses#10, analyses#12, analyses#16, analyses#20, analyses#22, analyses#24, analyses#26, analyses#28, analyses#30, analyses#32, analyses#35, analyses#37, analyses#39, analyses#41, analyses#43, analyses#45, analyses#49, analyses#51; text: analyses#3, analyses#5, analyses#7, analyses#9, analyses#11, analyses#13, analyses#17, analyses#19, analyses#21, analyses#23, analyses#25, analyses#27, analyses#29, analyses#31, analyses#33, analyses#36, analyses#38, analyses#40, analyses#42, analyses#44, analyses#46, analyses#48, analyses#50, analyses#52, analyses#55; toml: analyses#47; python: analyses#53; rust: analyses#54
 - Claim rows to move here: cli~1038f101, cli~ae28d5e2
 
-### `spice` -> `spice_library.rs`
+### `spice-soi` -> `spice_soi.rs`
 
-17 kept, 1 changed, 12 new, 0 dropped; claim rows: 1 gone, 0 moved in. Notes: `docs/book/chapters/spice.notes.md`.
-
-- Kept, same id: 17 rows, no edit.
-- Changed (old row held by the command-line test): cli#10 -> spice#24
-- New: sh: spice#18, spice#23, spice#28; python: spice#19; rust: spice#20; text: spice#21, spice#25, spice#26, spice#29, spice#30; msl: spice#22, spice#27
-- Claim rows gone: spice~7aab1e05
-
-### `spice-passive` -> `spice_passive.rs`
-
-15 kept, 0 changed, 15 new, 0 dropped; claim rows: 1 gone, 0 moved in. Notes: `docs/book/chapters/spice-passive.notes.md`.
-
-- Kept, same id: 6 rows, no edit.
-- Kept, new id (held by `spice_passive.rs`): spice-passive#7 -> spice-passive#15, spice-passive#10 -> spice-passive#18, spice-passive#13 -> spice-passive#24
-- Kept, new id (no test, verdict shown): spice-passive#8 -> spice-passive#16, spice-passive#9 -> spice-passive#17, spice-passive#11 -> spice-passive#19, spice-passive#12 -> spice-passive#20, spice-passive#14 -> spice-passive#25, spice-passive#15 -> spice-passive#26
-- New: sh: spice-passive#7, spice-passive#12, spice-passive#22, spice-passive#28; python: spice-passive#8; rust: spice-passive#9; text: spice-passive#10, spice-passive#13, spice-passive#14, spice-passive#23, spice-passive#29, spice-passive#30; msl: spice-passive#11, spice-passive#21, spice-passive#27
-- Claim rows gone: spice-passive~a968161f
-
-### `spice-sources` -> `spice_sources.rs`
-
-14 kept, 1 changed, 12 new, 0 dropped; claim rows: 0 gone, 0 moved in. Notes: `docs/book/chapters/spice-sources.notes.md`.
+19 kept, 0 changed, 15 new, 0 dropped; claim rows: 0 gone, 0 moved in. Notes: `docs/book/chapters/spice-soi.notes.md`.
 
 - Kept, same id: 3 rows, no edit.
-- Kept, new id (held by `spice_sources.rs`): spice-sources#4 -> spice-sources#6, spice-sources#7 -> spice-sources#15, spice-sources#10 -> spice-sources#18
-- Kept, new id (no test, verdict shown): spice-sources#5 -> spice-sources#7, spice-sources#6 -> spice-sources#8, spice-sources#8 -> spice-sources#16, spice-sources#9 -> spice-sources#17, spice-sources#11 -> spice-sources#19, spice-sources#12 -> spice-sources#20, spice-sources#14 -> spice-sources#26, spice-sources#15 -> spice-sources#27
-- Changed (old row held by `spice_sources.rs`): spice-sources#13 -> spice-sources#25
-- New: sh: spice-sources#4, spice-sources#10, spice-sources#13, spice-sources#21; text: spice-sources#5, spice-sources#11, spice-sources#14, spice-sources#24; msl: spice-sources#9, spice-sources#12; python: spice-sources#22; rust: spice-sources#23
+- Kept, new id (held by `spice_soi.rs`): spice-soi#4 -> spice-soi#10, spice-soi#9 -> spice-soi#17, spice-soi#12 -> spice-soi#20, spice-soi#15 -> spice-soi#23
+- Kept, new id (no test, verdict shown): spice-soi#5 -> spice-soi#13, spice-soi#6 -> spice-soi#14, spice-soi#7 -> spice-soi#15, spice-soi#8 -> spice-soi#16, spice-soi#10 -> spice-soi#18, spice-soi#11 -> spice-soi#19, spice-soi#13 -> spice-soi#21, spice-soi#14 -> spice-soi#22, spice-soi#16 -> spice-soi#24, spice-soi#17 -> spice-soi#25, spice-soi#18 -> spice-soi#26, spice-soi#19 -> spice-soi#27
+- New: sh: spice-soi#4, spice-soi#6, spice-soi#11, spice-soi#28, spice-soi#31, spice-soi#33; text: spice-soi#5, spice-soi#9, spice-soi#12, spice-soi#29, spice-soi#32, spice-soi#34; python: spice-soi#7; rust: spice-soi#8; msl: spice-soi#30
 
-### `spice-diode` -> `spice_diode.rs`
+### `spice-lines` -> `spice_lines.rs`
 
-15 kept, 1 changed, 9 new, 0 dropped; claim rows: 5 gone, 0 moved in. Notes: `docs/book/chapters/spice-diode.notes.md`.
+11 kept, 1 changed, 13 new, 0 dropped; claim rows: 14 gone, 0 moved in. Notes: `docs/book/chapters/spice-lines.notes.md`.
 
-- Kept, same id: 12 rows, no edit.
-- Kept, new id (held by `spice_diode.rs`): spice-diode#13 -> spice-diode#20
-- Kept, new id (no test, verdict shown): spice-diode#14 -> spice-diode#21, spice-diode#15 -> spice-diode#22
-- Changed (old row no test, verdict shown): cli#58 -> spice-diode#24
-- New: sh: spice-diode#13, spice-diode#18; python: spice-diode#14; rust: spice-diode#15; text: spice-diode#16, spice-diode#19, spice-diode#25; msl: spice-diode#17, spice-diode#23
-- Claim rows gone: spice-diode~92bc777c, spice-diode~74ef33eb, spice-diode~e159c583, spice-diode~3becd037, spice-diode~91d36eed
+- Kept, new id (held by `spice_lines.rs`): spice-lines#1 -> spice-lines#2, spice-lines#4 -> spice-lines#9, spice-lines#7 -> spice-lines#17, spice-lines#10 -> spice-lines#23
+- Kept, new id (no test, verdict shown): spice-lines#2 -> spice-lines#3, spice-lines#3 -> spice-lines#4, spice-lines#5 -> spice-lines#10, spice-lines#6 -> spice-lines#11, spice-lines#8 -> spice-lines#18, spice-lines#11 -> spice-lines#24, spice-lines#12 -> spice-lines#25
+- Changed (old row no test, verdict shown): spice-lines#9 -> spice-lines#19
+- New: text: spice-lines#1, spice-lines#7, spice-lines#8, spice-lines#13, spice-lines#16, spice-lines#22; msl: spice-lines#5, spice-lines#14, spice-lines#20; sh: spice-lines#6, spice-lines#12, spice-lines#15, spice-lines#21
+- Claim rows gone: spice-lines~674b81fc, spice-lines~4dfe5a72, spice-lines~c923ee2b, spice-lines~32b5de53, spice-lines~f896ab9d, spice-lines~b19c04fc, spice-lines~0624839f, spice-lines~dc39d0f1, spice-lines~5c8a5f63, spice-lines~dc134b0d, spice-lines~191eef31, spice-lines~696bd1b0, spice-lines~c3eea41b, spice-lines~fa78e4a1
+
+### `generics` -> `generics.rs`
+
+0 kept, 2 changed, 9 new, 8 dropped; claim rows: 10 gone, 0 moved in. Notes: `docs/book/chapters/generics.notes.md`.
+
+- Changed (old row no test, verdict shown): types#2 -> generics#10, cli#77 -> generics#4
+- New: msl: generics#1, generics#2, generics#3, generics#9; text: generics#5, generics#11; diag: generics#6, generics#7, generics#8
+- Dropped, row to remove (held by `generics.rs`): generics#1, generics#2, generics#4, generics#5, generics#6, generics#9
+- Dropped, row to remove (no test, verdict fragment): generics#3
+- Dropped, row to remove (held by the command-line test): generics#8
+- Claim rows gone: generics~872b633d, generics~f43d6021, generics~7b1ada2a, generics~3a14da6c, generics~c212674a, generics~e60a0a07, generics~a6fd5a57, generics~76d9eeda, generics~8faad162
 
 ### `templates` -> `templates.rs`
 
@@ -484,14 +495,16 @@ Modules: `analog.rs`, `analyses.rs` (new), `cheat_sheet.rs`, `cli.rs`, `compiler
 - New: sh: templates#2, templates#5, templates#9, templates#12, templates#16, templates#20, templates#22; text: templates#3, templates#6, templates#10, templates#13, templates#17, templates#21, templates#23; diag: templates#7, templates#14; msl: templates#11, templates#19
 - Claim rows to move here: modules~93b75231, modules~7f3a2810, modules~604243b3, modules~f388a41b, modules~2ac8d9a4, modules~e7bd7c48, modules~e6180adf, modules~93b75231, modules~7f3a2810, modules~604243b3, modules~f388a41b, modules~2ac8d9a4, modules~e7bd7c48, modules~e6180adf, analog~bccb0f78, analog~89fe4a05
 
-### `cheatsheet` -> `cheat_sheet.rs`
+### `device-authoring` -> `device_authoring.rs`
 
-14 kept, 1 changed, 0 new, 0 dropped; claim rows: 1 gone, 37 moved in. Notes: `docs/book/chapters/cheatsheet.notes.md`.
+24 kept, 1 changed, 2 new, 0 dropped; claim rows: 2 gone, 0 moved in. Notes: `docs/book/chapters/device-authoring.notes.md`.
 
-- Kept, same id: 14 rows, no edit.
-- Changed (old row no test, verdict shown): cheatsheet#15 -> cheatsheet#15
-- Claim rows gone: cheatsheet~0c4c4497
-- Claim rows to move here: welcome~80317c1d, types~39acbe1d, types~39acbd1d, types~39acbf1d, types~399f441d, generics~399f441d, generics~8031801d, generics~80317e1d, values~80317c1d, values~399bbd1d, modules~80317e1d, analog~5c44ee1d, analog~39ba351d, errors~80317c1d, errors~39a5cf1d, errors~39a5ce1d, errors~39acbe1d, errors~42ae751d, errors~42ae761d, errors~4bcf1b1d, errors~4bcf1a1d, errors~4bd60d1d, errors~39a2cc1d, errors~39a2c81d, errors~4bc81c1d, errors~4bcf191d, errors~4bd9101d, errors~54ec4a1d, errors~64ee8d1d, errors~5c44f01d, errors~5c44ed1d, errors~5c44ec1d, errors~5c44ee1d, errors~5c44e91d, errors~39ba351d, analog~39ba351d, errors~39ba351d
+- Kept, same id: 11 rows, no edit.
+- Kept, new id (held by `device_authoring.rs`): device-authoring#13 -> device-authoring#15, device-authoring#14 -> device-authoring#16, device-authoring#15 -> device-authoring#17, device-authoring#16 -> device-authoring#18, device-authoring#17 -> device-authoring#19, device-authoring#18 -> device-authoring#20, device-authoring#19 -> device-authoring#21, device-authoring#20 -> device-authoring#22, device-authoring#21 -> device-authoring#23, device-authoring#22 -> device-authoring#24, device-authoring#23 -> device-authoring#25
+- Kept, new id (held by the command-line test): device-authoring#24 -> device-authoring#26, device-authoring#25 -> device-authoring#27
+- Changed (old row held by `device_authoring.rs`): device-authoring#12 -> device-authoring#13
+- New: rust: device-authoring#12, device-authoring#14
+- Claim rows gone: device-authoring~8c51fda4, device-authoring~d943f78b
 
 ### `core-std` -> `core_std.rs`
 
@@ -531,13 +544,42 @@ Modules: `analog.rs`, `analyses.rs` (new), `cheat_sheet.rs`, `cli.rs`, `compiler
 - New: msl: host#1; python: host#2; rust: host#3; text: host#4
 - Claim rows gone: host~2c50fa3c, host~7cfd2eb2, host~47fbff4c, host~cf031d09, host~af78276c, host~4ae24398
 
-### `compiler` -> `compiler.rs`
+## Blocks that are only shown
 
-1 kept, 1 changed, 5 new, 1 dropped; claim rows: 5 gone, 0 moved in. No notes file.
+The rubric lets only a file tree be `shown`. `rubric::only_file_trees_are_shown_in_a_chapter_held_to_the_rubric` is red on the blocks below and no allowance holds them: each writer classifies every block of their chapters (run, holds, refused or diag) until the count of the chapter is zero. The count is taken by the inventory ids as they stand, so it moves when the ids of moved blocks are written.
 
-- Kept, new id (held by `compiler.rs`): compiler#2 -> compiler#7
-- Changed (old row no test, verdict shown): compiler#3 -> compiler#6
-- New: sh: compiler#1, compiler#4; diag: compiler#2; msl: compiler#3; text: compiler#5
-- Dropped, row to remove (held by `compiler.rs`): compiler#1
-- Claim rows gone: compiler~0f9a1fec, compiler~931761f9, compiler~a97392bb, compiler~05f756b4
-
+| chapter | only shown | writer |
+|---|---|---|
+| `welcome` | 12 | B |
+| `language` | 4 | C |
+| `values` | 6 | A |
+| `natures` | 2 | A |
+| `modules` | 2 | C |
+| `types` | 2 | A |
+| `analog` | 4 | C |
+| `digital` | 7 | A |
+| `mixed` | 6 | B |
+| `simulation` | 8 | C |
+| `errors` | 2 | A |
+| `packages` | 17 | B |
+| `exploring` | 8 | B |
+| `slopes` | 7 | B |
+| `sizing` | 20 | B |
+| `tolerances` | 10 | B |
+| `converter` | 20 | B |
+| `spice` | 13 | A |
+| `spice-passive` | 11 | B |
+| `spice-sources` | 10 | B |
+| `spice-diode` | 10 | B |
+| `bipolar` | 17 | A |
+| `spice-jfet` | 6 | A |
+| `spice-mos` | 19 | A |
+| `spice-bsim` | 15 | B |
+| `spice-soi` | 14 | C |
+| `spice-lines` | 8 | C |
+| `cheatsheet` | 5 | B |
+| `cli` | 21 | C |
+| `solver` | 10 | B |
+| `pom` | 2 | B |
+| `compiler` | 1 | A |
+| total | 299 | |
