@@ -24,8 +24,7 @@ nature_decl    ::= attrs 'pub'? 'nature' IDENT generics? ';'
 A nature declaration has no body and no field. It declares a type whose carriers a module owns and connects, and which
 has no values (a `nature` is a type kind, as `struct`, `enum` and `trait` are). A nature takes trait `impl`s
 ([§3.1.9](part_i_values.md#31-impl)); the capability traits below are the ones that say what its carriers hold and how
-they combine. A nature written with a body is a parse error (`E0900`) whose help names the `impl` that replaces each
-field.
+they combine. A nature written with a body is a parse error (`E0900`).
 
 **Static semantics**
 

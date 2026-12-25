@@ -114,8 +114,7 @@ pub const inf: f64 = 1.0 / 0.0;
 > light and the Celsius offset are the exact SI values of 2019; the electric and magnetic constants are the CODATA 2018 values.
 
 > `Q`, `K_B`, `EPS0` and `E` are not names of the prelude: one constant has one name. A model that writes one gets the
-> unresolved-name error, and its help names `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `ELECTRIC_CONSTANT` or
-> `EULER_NUMBER`. No name of this table is a name of `std::spice::constants` (§22.13 rule 5), so a model that forgot its
+> unresolved-name error. No name of this table is a name of `std::spice::constants` (§22.13 rule 5), so a model that forgot its
 > `use` gets an error, never ngspice's digits by accident.
 
 **Dynamic semantics**
