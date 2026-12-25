@@ -54,23 +54,21 @@ impl Assembly {
     /// against the discrete values and the time, and the companion of each charge in its history and in its coefficients.
     /// Called before [`Assembly::push_stage`] of that stage, with the history tangents of the same moment. The time
     /// direction is the same call with a still history, no discrete motion and an end that moves by 1.
-    pub fn stage_tangent(&mut self, at: &StageTangent<'_>, history: &HistoryTangents, right_side: &mut [f64]) -> Result<SensitivityEngine, AnalogError> {
+    pub fn stage_tangent(&mut self, at: &StageTangent<'_>, history: &HistoryTangents, right_side: &mut [f64]) -> Result<(), AnalogError> {
         self.check_direction(at.solution, &at.reads, &[&*right_side])?;
         history.check_moment(self)?;
         self.evaluate_at_solution(at.solution, at.ambient, false)?;
         let time = at.stage.time_motion(at.motion);
         let motion = StageMotion { stage: at.stage, now: at.ambient.time, time, length: at.motion.end - at.motion.start, history };
         let mut side = TangentRightSide { rows: right_side };
-        let mut engine = SensitivityEngine::Analytic;
         for (index, instance) in self.plan.instances.iter().enumerate() {
             let mut moved = self.instance_motion(index, (at.solution, at.ambient), at.reads.along(&[], time))?;
             for (position, term) in Self::solved_terms(instance) {
                 side.take(term, self.stage_flow((index, position), &mut moved, &motion)?);
             }
-            engine = engine.with(moved.engine());
         }
         self.take_forces(&at.reads, at.ambient, &mut side);
-        Ok(engine)
+        Ok(())
     }
 
     /// Records in `history` the tangents of the charges and of their currents at the stage `at`, whose unknowns move by
@@ -215,20 +213,18 @@ impl Assembly {
 
     /// Adds to `right_side`, by equation, what moves in the equilibrium `at` with its unknowns held: the value of a `FLOW` and of a
     /// `DELAY` term, that of a `CONVOLUTION` term times its steady gain, and nothing of the others.
-    pub fn equilibrium_tangent(&mut self, at: &PointTangent<'_>, right_side: &mut [f64]) -> Result<SensitivityEngine, AnalogError> {
+    pub fn equilibrium_tangent(&mut self, at: &PointTangent<'_>, right_side: &mut [f64]) -> Result<(), AnalogError> {
         self.check_direction(at.solution, &at.reads, &[&*right_side])?;
         self.evaluate_at_solution(at.solution, at.ambient, false)?;
         let mut side = TangentRightSide { rows: right_side };
-        let mut engine = SensitivityEngine::Analytic;
         for (index, instance) in self.plan.instances.iter().enumerate() {
             let mut moved = self.instance_motion(index, (at.solution, at.ambient), at.reads.along(&[], at.time))?;
             for (position, _) in Self::terms_of(instance, &[TermOperator::Direct, TermOperator::Delay, TermOperator::Convolution]) {
                 side.take(&instance.terms[position], self.equilibrium_flow((index, position), &mut moved)?);
             }
-            engine = engine.with(moved.engine());
         }
         self.take_forces(&at.reads, at.ambient, &mut side);
-        Ok(engine)
+        Ok(())
     }
 
     /// The moving derivative of `observed` at the accepted point `at`, whose unknowns move by `unknowns`; `history` is that of the
