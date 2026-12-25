@@ -101,8 +101,8 @@ impl PositionRow {
         PositionRow::clause(Stage::Continuous, false, InstancePlacement::Allowed, &["E0188"]),
         PositionRow::clause(Stage::Linearized, false, InstancePlacement::Allowed, &["E0188"]),
     ];
-    /// The clause of row 5 for the stream name of `emit`, which elaboration judges: no site of the judge stands at it.
-    pub(crate) const STREAM_NAME: PositionRow = PositionRow::clause(Stage::Const, false, InstancePlacement::No, &["E0188", "E0607"]);
+    /// The clause of row 5 for the stream name of `emit`: a param it reads is not structural, so it is later than the row admits.
+    pub(crate) const STREAM_NAME: PositionRow = PositionRow::clause(Stage::Const, false, InstancePlacement::Refused("E0352", ""), &["E0188", "E0607"]);
 
     /// One clause of row 5: what a parameter of `stage` admits.
     const fn clause(stage: Stage, structural: bool, places: InstancePlacement, codes: &'static [&'static str]) -> PositionRow {

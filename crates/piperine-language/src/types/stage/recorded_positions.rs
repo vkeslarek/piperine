@@ -13,17 +13,16 @@ pub(in crate::types) struct StagedArguments;
 
 impl StagedArguments {
     /// Record, for each parameter or port of `callee` whose declaration limits its argument, the argument `slots` holds for it:
-    /// `slots` has one entry per parameter, in declaration order. The parameters of a function that writes a record are its
-    /// stream, which elaboration judges.
+    /// `slots` has one entry per parameter, in declaration order. The staged parameter of a function that writes a record is its
+    /// stream.
     pub(in crate::types) fn note(positions: &mut PositionSites, design: &Design, callee: DeclarationId, slots: &[Option<BodyExpressionId>]) {
-        if design.language_items().item(callee).is_some_and(LanguageItem::writes_record) {
-            return;
-        }
+        let writes_record = design.language_items().item(callee).is_some_and(LanguageItem::writes_record);
         let contract = StageContract::of(design, callee);
         let parameters = design.declaration_data(callee).children.iter().filter(|child| matches!(design.declaration_data(**child).kind, DeclarationKind::FnParam(_) | DeclarationKind::Port(_)));
         for (parameter, slot) in parameters.zip(slots) {
             if let (Some(stage), Some(argument)) = (contract.limit(*parameter), slot) {
-                positions.note_staged(*argument, PositionRow::staged(stage), *parameter);
+                let row = if writes_record { &PositionRow::STREAM_NAME } else { PositionRow::staged(stage) };
+                positions.note_staged(*argument, row, *parameter);
             }
         }
     }
