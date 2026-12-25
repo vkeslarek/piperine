@@ -34,11 +34,11 @@ impl StructureLowering<'_, '_, '_> {
     /// The record of every operator of the body, in the order the body placed them, `branches` the branches its code opened.
     pub(super) fn operator_records(&mut self, branches: &BranchTable) -> Vec<Hoisted> {
         let operators: Vec<usize> = (1..self.state.structure.frames.len()).filter(|frame| self.is_operator(*frame)).collect();
-        operators.into_iter().filter_map(|frame| self.operator_record(frame, branches.owned_by(frame))).collect()
+        operators.into_iter().filter_map(|frame| self.operator_record(frame, branches)).collect()
     }
 
-    /// The record of the operator `frame`, which opened `branches`.
-    fn operator_record(&mut self, frame: usize, branches: Vec<u32>) -> Option<Hoisted> {
+    /// The record of the operator `frame`, `branches` the branches of the body.
+    fn operator_record(&mut self, frame: usize, branches: &BranchTable) -> Option<Hoisted> {
         let (call, module) = (self.state.structure.frames[frame].call?, self.state.structure.frames[frame].module);
         let node = self.state.design.expression_node(call);
         let origin = self.state.locator.origin(self.state.design.declaration_data(node.owner).file, node.span);
@@ -46,7 +46,8 @@ impl StructureLowering<'_, '_, '_> {
         let outer = self.state.constants.set_substitution(substitution);
         let params = self.declared_params(module).into_iter().filter_map(|param| self.operator_param(frame, param, call)).collect();
         self.state.constants.set_substitution(outer);
-        Some(Hoisted { name: self.operator_name(frame), module: self.written_name(module), origin, params, branches })
+        let (inflows, branches) = branches.owned_by(frame).into_iter().partition(|branch| self.state.analog.ammeters.iter().any(|ammeter| ammeter.measures_by(*branch)));
+        Some(Hoisted { name: self.operator_name(frame), module: self.written_name(module), origin, params, branches, inflows })
     }
 
     /// The params `module` declares, in source order.

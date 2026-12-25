@@ -43,8 +43,7 @@ impl<'ir> ListedSignal<'ir> {
 
     /// The nodes of `body` its own `analog` block contributes a potential to, those it holds at zero included.
     fn nodes_defined(body: Body<'_>) -> Vec<u32> {
-        let of_operators: std::collections::HashSet<u32> = body.hoisted().iter().flat_map(|operator| operator.branches.iter().copied()).collect();
-        let own = body.branches().iter().enumerate().filter(|(index, branch)| branch.kind != BranchKind::Flow && !of_operators.contains(&(*index as u32)));
+        let own = body.own_branches().into_iter().filter(|(_, branch)| branch.kind != BranchKind::Flow);
         let ends = own.map(|(_, branch)| (branch.plus, branch.minus)).chain(body.merges().iter().map(|Merge { plus, minus }| (*plus, *minus)));
         ends.filter_map(|(plus, minus)| match (plus, minus) {
             (Terminal::Node(index), _) | (Terminal::Ground, Terminal::Node(index)) => Some(index),
@@ -55,7 +54,7 @@ impl<'ir> ListedSignal<'ir> {
 
     /// Whether the node `name` is one of an instance whose items joined `body`.
     fn is_of_an_operator(body: Body<'_>, name: &str) -> bool {
-        body.hoisted().iter().any(|operator| name.strip_prefix(operator.name.as_str()).is_some_and(|rest| rest.starts_with('.')))
+        body.hoisted().iter().any(|operator| operator.holds(name))
     }
 
     /// Where the item `name`, declared at `origin`, stands in a list: by its declaration, the elements of an array by their indexes.

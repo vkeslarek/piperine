@@ -8,6 +8,8 @@ mod variant_reads;
 
 pub use crate::build::fault_free::FaultFree;
 
+use std::collections::HashSet;
+
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{ParamOrigin, TypeVariantData, UnlistedObservable, 
@@ -351,6 +353,14 @@ impl<'a> Body<'a> {
     /// The branches declared by this body.
     pub fn branches(&self) -> &'a [Branch] {
         &self.data().branches
+    }
+
+    /// The branches the `analog` blocks of the body's own module write, each with its index. A branch of an operator placed in the
+    /// body is that instance's (§8.3), and one that measures an `inflow()` is no branch of the source (§6 rule 5).
+    pub fn own_branches(&self) -> Vec<(usize, &'a Branch)> {
+        let placed = self.hoisted().iter().flat_map(|operator| operator.branches.iter().chain(&operator.inflows));
+        let others: HashSet<u32> = placed.copied().chain(self.inflows().iter().map(|inflow| inflow.branch)).collect();
+        self.branches().iter().enumerate().filter(|(index, _)| !others.contains(&(*index as u32))).collect()
     }
 
     /// The body's analog limit sites, in index order.

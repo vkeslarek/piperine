@@ -26,6 +26,7 @@ mod instance_path;
 mod leaf_enums;
 mod observables;
 mod operators;
+mod source_branches;
 mod streams;
 mod tag_width;
 mod observation_reach;
