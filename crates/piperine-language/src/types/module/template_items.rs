@@ -40,7 +40,7 @@ impl ModuleTyping<'_, '_> {
             },
             BodyExpressionKind::Field { expression: receiver, resolution: res, .. } if !matches!(res, PomResolution::Declaration(_)) => {
                 let instance = self.instance_read_through_template(receiver);
-                let read = self.state.modules.template_reads.contains(&expr) || self.placed_through_callable(instance);
+                let read = self.state.modules.template_reads.contains(&expr) || self.placed_through_a_value(instance);
                 read.then_some(expr)
             }
             _ => None,

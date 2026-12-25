@@ -15,6 +15,7 @@ mod check;
 mod generics;
 mod module;
 mod pattern;
+mod placements;
 mod result_table;
 mod stage;
 mod traits;

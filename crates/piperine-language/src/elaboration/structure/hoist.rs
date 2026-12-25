@@ -112,10 +112,9 @@ impl StructureLowering<'_, '_, '_> {
     /// writes, in source order.
     pub(super) fn hoist_placements(&mut self, scope: &mut ElaboratorScope) {
         let module = self.state.structure.frames[scope.values.frame].module;
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return };
         // A placement in a loop is hoisted by the unrolling of the loop, once per iteration.
         let looped = self.analog().looped_placements(module);
-        for call in data.instances.clone() {
+        for call in self.state.types.instances_of(module) {
             if self.hoisted_callee(call).is_none() || looped.contains(&call) {
                 continue;
             }

@@ -127,8 +127,7 @@ impl StructureLowering<'_, '_, '_> {
     /// module with no result, outside its `analog` blocks. One of a module with a result is an operator, lowered in the body
     /// (`hoist.rs`); one of a module the type checker did not reach was refused already.
     fn children_written_by(&self, module: DeclarationId, keys: &Bindings) -> Vec<BodyExpressionId> {
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
-        data.instances.iter().copied().filter(|call| self.placed_module(*call, keys).is_some() && self.hoisted_callee(*call).is_none() && !self.is_written_in_analog(*call)).collect()
+        self.state.types.instances_of(module).into_iter().filter(|call| self.placed_module(*call, keys).is_some() && self.hoisted_callee(*call).is_none() && !self.is_written_in_analog(*call)).collect()
     }
 
     /// The iterations of the generation around the placement `call`, in the generation unrolled now: one with no loop outside
@@ -257,6 +256,8 @@ impl StructureLowering<'_, '_, '_> {
         let written = match &self.state.design.expression_node(head).kind {
             // `T { a } (c) { b }` is `T { a, b } (c)` (P5.5)
             BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => self.state.design.rebound_fields(fields, params.as_deref().unwrap_or(&[])),
+            // the POM links the block of no placement the type of its head decides
+            _ if self.state.types.is_typed_placement(call) => self.state.design.linked_params(module, params.as_deref().unwrap_or(&[]), self.state.design.expression_node(call).owner).0,
             _ => params.clone().unwrap_or_default(),
         };
         self.state.design.fields_through_alias(self.state.design.alias_named_by(head), &written)
@@ -340,7 +341,10 @@ impl StructureLowering<'_, '_, '_> {
     /// Whether the placement `call` is written through an expression that is no name (`(if c { .. } else { .. })(x)`, `(kit.cell)(x)`):
     /// a choice of templates or a part that holds one, whose head folds at elaboration (§8.4.6).
     pub(super) fn has_an_expression_head(&self, call: BodyExpressionId) -> bool {
-        let BodyExpressionKind::Call { callee, class: CallClass::Instance { module: Some(_), via: None }, .. } = &self.state.design.expression_node(call).kind else { return false };
+        let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return false };
+        if !matches!(self.state.types.call_class(call), CallClass::Instance { module: Some(_), via: None }) {
+            return false;
+        }
         !matches!(self.state.design.expression_node(self.state.design.inside_parentheses(*callee)).kind, BodyExpressionKind::Path(_) | BodyExpressionKind::Struct { .. })
     }
 
@@ -392,7 +396,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The values the key params of `module` take at the placement `call`: the template's when the placement goes through one,
     /// else the ones its block writes (`child_key_values`). `None` after a diagnostic.
     pub(super) fn placement_key_values(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, span: crate::msl::Span) -> Option<Bindings> {
-        let BodyExpressionKind::Call { class, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
+        let class = self.state.types.call_class(call);
         let instance = if self.is_generic_module(module) { Some(self.placement_instance(scope, call, module)?) } else { None };
         match self.template_through(scope, call, &class) {
             Err(()) => None,
@@ -444,7 +448,8 @@ impl StructureLowering<'_, '_, '_> {
     fn lower_child(&mut self, scope: &mut ElaboratorScope, (call, module): (BodyExpressionId, DeclarationId), name: String, index: u32) -> Option<(Child, ChildPlan)> {
         let node = self.state.design.expression_node(call).clone();
         let file = self.state.design.declaration_data(node.owner).file;
-        let BodyExpressionKind::Call { arguments: args, class, .. } = &node.kind else { return None };
+        let BodyExpressionKind::Call { arguments: args, .. } = &node.kind else { return None };
+        let class = &self.state.types.call_class(call);
         if !self.is_placement_of(class, module) {
             self.internal_error("a call that places nothing reached the placement of a child");
             return None;

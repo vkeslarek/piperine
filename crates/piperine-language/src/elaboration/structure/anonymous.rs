@@ -9,6 +9,7 @@ use piperine_ir::InstancePathComponent;
 use super::anonymous_heads::PlacementHead;
 use super::StructureLowering;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, Design, PatternId};
+use crate::types::Types;
 
 /// The component of each placement of a module as its source writes it, the indexes of the loops around it aside.
 #[derive(Debug, Clone, Default)]
@@ -18,12 +19,13 @@ pub(super) struct WrittenPlacements {
 
 impl WrittenPlacements {
     /// The component of each placement `module` writes: those of its body first, then those of each behavior block in file order.
-    fn of(design: &Design, module: DeclarationId) -> WrittenPlacements {
+    fn of(design: &Design, types: &Types<'_>, module: DeclarationId) -> WrittenPlacements {
         let DeclarationKind::Module(data) = &design.declaration_data(module).kind else { return WrittenPlacements::default() };
         let mut blocks: BTreeMap<BodyExpressionId, usize> = BTreeMap::new();
         let mut lets = BTreeMap::new();
         let block_position = |block: DeclarationId| data.behaviors.iter().position(|written| *written == block).map_or(0, |position| position + 1);
-        for call in &data.instances {
+        let instances = types.instances_of(module);
+        for call in &instances {
             if let Some(block) = Self::block_around(design, *call) {
                 blocks.insert(*call, block_position(block));
             }
@@ -33,7 +35,7 @@ impl WrittenPlacements {
                 Self::block_lets(design, *block, &mut lets);
             }
         }
-        let placed = data.instances.iter().copied().filter(|call| Self::places_a_module(design, *call));
+        let placed = instances.into_iter().filter(|call| Self::places_a_module(design, *call));
         let mut written: Vec<(usize, usize, BodyExpressionId)> = placed.map(|call| (blocks.get(&call).copied().unwrap_or(0), design.expression_node(call).span.start, call)).collect();
         written.sort_unstable();
         // a `let` of a block names its instance unless an item of the body, or an instance placed before it, has the name (§21 rule 3)
@@ -48,7 +50,7 @@ impl WrittenPlacements {
             let component = match name {
                 Some(name) => InstancePathComponent::Named { name: name.to_string(), loops: Vec::new() },
                 None => {
-                    let module = PlacementHead::of(design, call).name(design);
+                    let module = PlacementHead::of(design, types, call).name(design);
                     let next = positions.entry(module.clone()).or_insert(0);
                     let ordinal = *next;
                     *next += 1;
@@ -124,7 +126,8 @@ impl StructureLowering<'_, '_, '_> {
     /// The placement of `module` whose component, the indexes of the loops around it aside, is `component` (`gate`, `init#[0]`).
     pub(super) fn placement_named(&mut self, module: DeclarationId, component: &str) -> Option<BodyExpressionId> {
         let design = self.state.design;
-        let written = self.state.structure.written_placements.entry(module).or_insert_with(|| WrittenPlacements::of(design, module));
+        let types = self.state.types;
+        let written = self.state.structure.written_placements.entry(module).or_insert_with(|| WrittenPlacements::of(design, types, module));
         written.components.iter().find(|(_, named)| named.to_string() == component).map(|(call, _)| *call)
     }
 
@@ -132,7 +135,8 @@ impl StructureLowering<'_, '_, '_> {
     /// unrolled around it, outermost first.
     pub(super) fn instance_name(&mut self, module: DeclarationId, call: BodyExpressionId, loops: Vec<u64>) -> String {
         let design = self.state.design;
-        let written = self.state.structure.written_placements.entry(module).or_insert_with(|| WrittenPlacements::of(design, module));
+        let types = self.state.types;
+        let written = self.state.structure.written_placements.entry(module).or_insert_with(|| WrittenPlacements::of(design, types, module));
         match written.components.get(&call).cloned() {
             Some(component) => component.within(loops).to_string(),
             None => {

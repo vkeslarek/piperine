@@ -416,7 +416,7 @@ impl ContributionWalk<'_, '_, '_> {
     /// beneath its placement.
     fn module(&mut self, module: DeclarationId) {
         let DeclarationKind::Module(data) = &self.elaboration.state.design.declaration_data(module).kind else { return };
-        let (blocks, calls) = (data.behaviors.clone(), data.instances.clone());
+        let (blocks, calls) = (data.behaviors.clone(), self.elaboration.state.types.instances_of(module));
         for block in blocks {
             if let DeclarationKind::Behavior(behavior) = &self.elaboration.state.design.declaration_data(block).kind.clone()
                 && behavior.kind == crate::pom::BehaviorKind::Analog
@@ -835,8 +835,7 @@ impl StructureLowering<'_, '_, '_> {
             return true;
         }
         visited.push(module);
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return false };
-        let folded = data.instances.iter().any(|call| {
+        let folded = self.state.types.instances_of(module).iter().any(|call| {
             let Some(crate::types::Callee::Module(inner)) = self.state.types.callee(*call) else { return false };
             let BodyExpressionKind::Call { arguments, .. } = &self.state.design.expression_node(*call).kind else { return false };
             let ports = self.state.design.declaration_data(inner).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::Port(_)));
@@ -885,9 +884,8 @@ impl StructureLowering<'_, '_, '_> {
 
     /// [`StructureLowering::params_that_feed_key_params`], `visited` the operators the question came through.
     fn params_that_feed_keys_within(&self, module: DeclarationId, visited: &mut Vec<DeclarationId>) -> Vec<(DeclarationId, DeclarationId)> {
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
         let mut out = Vec::new();
-        for call in &data.instances {
+        for call in &self.state.types.instances_of(module) {
             let Some(crate::types::Callee::Module(child)) = self.state.types.callee(*call) else { continue };
             // an operand that an operator folds at elaboration is given by the argument at its port
             if let BodyExpressionKind::Call { arguments, .. } = &self.state.design.expression_node(*call).kind {
@@ -1116,9 +1114,8 @@ impl StructureLowering<'_, '_, '_> {
         if around.contains(&module) {
             return true;
         }
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return false };
         around.push(module);
-        let found = data.instances.iter().filter_map(|call| self.hoisted_callee(*call)).any(|callee| self.places_itself(callee, around));
+        let found = self.state.types.instances_of(module).iter().filter_map(|call| self.hoisted_callee(*call)).any(|callee| self.places_itself(callee, around));
         around.pop();
         found
     }
@@ -1158,8 +1155,7 @@ impl StructureLowering<'_, '_, '_> {
             pair.sort();
             reads.push(pair);
         }
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return };
-        for call in &data.instances {
+        for call in &self.state.types.instances_of(module) {
             let Some(callee) = self.hoisted_callee(*call) else { continue };
             if placements.iter().any(|p| self.hoisted_callee(*p) == Some(callee)) || callee == module {
                 continue;

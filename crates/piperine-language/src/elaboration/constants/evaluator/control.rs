@@ -867,8 +867,8 @@ impl<'d, 't> ConstEval<'d, 't> {
         } {
             return Ok(function);
         }
-        let what = match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. } => "the result of an instance",
+        let what = match self.types.call_class(expr) {
+            crate::pom::CallClass::Instance { .. } => "the result of an instance",
             _ => "a call that is not a function",
         };
         Err(ConstFault::Dynamic { expression: expr, what: what.to_string() })

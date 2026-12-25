@@ -60,6 +60,9 @@ pub struct Types<'d> {
     pub(super) locals: BTreeMap<DeclarationId, CheckedType>,
     pub(super) methods: BTreeMap<BodyExpressionId, CalleeMethod>,
     pub(super) callees: BTreeMap<BodyExpressionId, Callee>,
+    /// The calls that place a module because the type of their head is a module's, which the POM classifies as no placement
+    /// (§8.4.1), each with the module of the design it stands in (`placements.rs`).
+    pub(super) typed_placements: BTreeMap<BodyExpressionId, DeclarationId>,
     pub(super) bindings: BTreeMap<BodyExpressionId, Vec<Option<BodyExpressionId>>>,
     pub(super) reached: Vec<DeclarationId>,
     /// The `omitted` function each parameter left out of a call takes its value from (§3.2.2), by the call and the slot.
@@ -308,6 +311,7 @@ impl<'d> Types<'d> {
             locals: BTreeMap::new(),
             methods: BTreeMap::new(),
             callees: BTreeMap::new(),
+            typed_placements: BTreeMap::new(),
             bindings: BTreeMap::new(),
             reached: Vec::new(),
             omissions: BTreeMap::new(),
