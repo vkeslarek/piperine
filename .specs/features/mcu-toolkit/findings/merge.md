@@ -86,6 +86,7 @@ R18 of `design.md` said that a reset in process keeps them and that nothing undo
 - Before `all-join`, at 18bbcc4cf: types with no warning on `piperine-embedded`, `-esp32` (without `chip`), `-embassy`, `piperine-mcu`
   with `runner`, and the two host crates of the bench supply; `piperine-embedded` 10 tests, `-esp32` 5, `-embassy` 1, all passed.
 - After it, at ed7c2c110: `cargo check --workspace --all-targets` with no warning; `piperine-mcu` 89 and 95 tests, all passed.
+- `mcu/book-tests` 22eb3d670 and `all-join` 814efa7e5 and e57256780 came in after that; the conflicts were in lists and pins.
 - The rest of the first build is in `build.md`.
 
 ## Not run
