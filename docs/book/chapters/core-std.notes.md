@@ -86,3 +86,7 @@ Records of one instant print sorted by stream name, so each file writes its `emi
 - "Walkthrough: the switched-capacitor integrator" of old chapter 8: a tutorial on a circuit of the modules chapter;
   nothing of it is reference. Not in this chapter.
 - The method-by-method derivative column of spec H.2: left to the spec; the page says calls are differentiated.
+
+## Changed (2026-12-25, asked by the user)
+- "Where a function may be called" gains one sentence: a node or a signal reaches a function only as a parameter of a
+  nature (spec §3 rule 7), with a pointer to chapter 4. No block changed.

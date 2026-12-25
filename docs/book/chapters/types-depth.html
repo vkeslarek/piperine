@@ -196,7 +196,7 @@ time         RampBench.x  RampBench.clk  RampBench.level
 <li><strong>A method,</strong> a function whose first parameter is the bare word <code>self</code>. <code>self</code> is the value the method is called on, and the call is written after that value, with a dot: <code>family.levels(vdd)</code>.</li>
 </ul>
 
-<p><code>f.levels(vdd)</code> and <code>Family::levels(f, vdd)</code> are the same call; the first reads in the order the data flows. That order is what makes the one line of the receiver readable: <code>family.levels(vdd).widened(guard).margin(v(a))</code> takes the family, gets its thresholds, moves them apart, and reads the node against them.</p>
+<p><code>f.levels(vdd)</code> and <code>Family::levels(f, vdd)</code> are the same call; the first reads in the order the data flows. That order is what makes the one line of the receiver readable: <code>family.levels(vdd).widened(guard).margin(v(a))</code> takes the family, gets its thresholds, moves them apart, and reads the voltage of the node against them. <code>margin</code> takes that voltage as a number and not the node, the other form of <a class="ch" href="#natures">chapter 4</a>, because <code>worst</code> puts the same question to a table of voltages that belong to no node.</p>
 
 <p>A type may have several <code>impl</code> blocks. Two limits apply. The built-in types take no <code>impl</code> of yours, because their methods are a fixed list (<a class="ch" href="#core-std">chapter 40</a>). And the <code>impl</code> of a <code>module</code> holds functions of its params, never behavior.</p>
 

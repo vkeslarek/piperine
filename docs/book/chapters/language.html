@@ -261,7 +261,7 @@ fn sum_below(n: u32) -> u32 {
 <ol class="steps">
 <li><strong>The result is the last expression of the body</strong>, written without a semicolon, as in any block. <code>return value;</code> leaves the function early with that result. A function with no <code>-&gt;</code> yields <code>()</code>.</li>
 <li><strong>Arguments are passed in order, each of the type its parameter states.</strong> There is no second function of the same name with other parameters, and a parameter has no default value. <a class="ch" href="#types">Chapter 6</a> shows the one way to make a parameter optional.</li>
-<li><strong>A function is computation and nothing more.</strong> It reads its arguments and yields a result. It keeps no state between calls, writes no signal and places no hardware, so the same arguments always give the same result.</li>
+<li><strong>A function is computation and nothing more.</strong> It reads its arguments and yields a result. It keeps no state between calls, writes no signal and places no hardware, so the same arguments always give the same result. The arguments of this chapter are numbers. <a class="ch" href="#natures">Chapter 4</a> hands a function a circuit node, which the function reads at the moment of the call.</li>
 <li><strong>A function may call any function, itself included.</strong></li>
 </ol>
 

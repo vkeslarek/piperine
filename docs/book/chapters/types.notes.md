@@ -47,3 +47,8 @@ The chapter has one file, `monitor.msl`, that grows: the monitor (s1), + `lamp`/
   "What a model may not do" and the mistakes rows E0101, E0161 (`Clone`, `Vec`), E0143, E0140, E0142: appendix B.
 - From old chapter 4: everything but the reading of `<…>`: to `generics` (35).
 - From old chapter 5: `Logic` to `digital` (8), `SampleHold` to `mixed` (9) (see `writing.md`).
+
+## Changed (2026-12-25, asked by the user)
+- `zone_of` keeps its `f64`: the sampler calls it with a voltage it has read into a local and stores next to the zone.
+  The bullet under the monitor now says that a function may take the node (chapter 4) and why this one takes a number,
+  and the list under `Sampler` has a new first item, "One probe, used twice". No block changed.

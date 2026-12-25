@@ -38,3 +38,7 @@ Base: `content.html` lines 467-813 (old "Language basics"). Runs made with `/var
 - Two `emit` of one reaction to two streams print in the order of the stream names, not of the statements: in a
   variant with `emit("try", …)` written first, the line `try` came after `filter` and `functions`. The page does not
   depend on it. Worth one sentence where record order is taught (chapter 3), if the spec says so (part VI §8 "Order").
+
+## Changed (2026-12-25, asked by the user)
+- Rule 3 of a function gains two sentences: the arguments of this chapter are numbers, and chapter 4 hands a function a
+  node, read at the moment of the call. No block changed. The claim is held by chapter 4's `rated.msl`.

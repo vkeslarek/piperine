@@ -56,7 +56,7 @@ module MonitorTop() {
 
 <ul>
 <li><strong><code>out zone: Bit&lt;Zone&gt; = Zone::Ok</code>.</strong> A <code>Bit&lt;T&gt;</code> carries any <code>Repr</code> type, so the output of the monitor is the enum itself, not an encoding you have to remember.</li>
-<li><strong><code>let z = zone_of(v(a), lo, hi);</code></strong> A <code>let</code> inside a reaction names a value for the rest of the body. The reaction probes <code>v(a)</code>, calls a pure function and gets a value.</li>
+<li><strong><code>let z = zone_of(v(a), lo, hi);</code></strong> A <code>let</code> inside a reaction names a value for the rest of the body. The reaction probes <code>v(a)</code> and hands the number to <code>zone_of</code>. A function may take the node itself and probe it (<a class="ch" href="#natures">chapter 4</a>). This one takes a number because its question is about a number: the sampler further down puts it to a voltage it has read and is about to store.</li>
 <li><strong><code>if z != zone { emit(…) }</code></strong> prints only when the zone changes. <code>zone</code> on the right still reads the old value (the commit one line up has not applied yet), which is exactly what makes <code>from: zone, to: z</code> correct.</li>
 <li><strong>A field can be an enum.</strong> Any value type is a field; the record keeps <code>Zone::Under</code> as that, not as a number.</li>
 </ul>
@@ -300,6 +300,7 @@ module SampleTop() {
 }</pre>
 
 <ul>
+<li><strong>One probe, used twice.</strong> <code>let volts = v(a);</code> reads the node once, and both fields come from that number. So the zone in a <code>Sample</code> is the zone of the voltage stored next to it, which is why <code>zone_of</code> takes a number.</li>
 <li><strong>Building one.</strong> <code>Sample { volts: 0.0, zone: Zone::Under }</code> names every field once, in any order. A local with the name of the field may stand alone: <code>Sample { volts, zone: … }</code>.</li>
 <li><strong>Reading one.</strong> <code>last.volts</code> is the field.</li>
 <li><strong>Each declaration is a type of its own.</strong> Two structs with the same fields are still different types, so a <code>Sample</code> is never taken for another pair of a number and a zone.</li>

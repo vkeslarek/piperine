@@ -37,3 +37,8 @@ Base: the rest of old chapter 3 (`content.html` 814-1223). New design: the packa
 - "Fields of a record" (`..fields: F`): to `core-std` (40), the entry of `emit`.
 - "What a model may not do", the rows E0101, E0161 (`Clone`, `Vec`), and the Status box: appendix B / dropped (D7).
 - Mistakes E0180 and E0184: they are in `types` (6) now.
+
+## Changed (2026-12-25, asked by the user)
+- `Levels::read` and `Levels::margin` keep their `f64`: `worst` puts the same question to a table of numbers. One
+  sentence in "Functions that belong to a type" says so and points to chapter 4 for the form that takes the node. No
+  block changed.

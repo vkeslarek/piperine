@@ -21,7 +21,7 @@ check it against the chapter's notes. What a test must assert, the "Try it" answ
   tests cross every chapter), `support/`, `rubric_allowances.tsv`, `crates/piperine-cli/tests/book.rs` (its test of every
   command listing holds new `data-cli-output` blocks without an edit).
 
-Totals: 585 kept, 84 changed, 679 new, 85 dropped blocks; 90 claim rows moved chapter, 500 claim rows whose sentence is gone.
+Totals: 585 kept, 84 changed, 691 new, 85 dropped blocks; 90 claim rows moved chapter, 500 claim rows whose sentence is gone.
 
 ## Writer A
 
@@ -53,14 +53,14 @@ Modules: `abi.rs`, `cheat_sheet.rs`, `digital.rs`, `errors.rs`, `natures.rs`, `n
 
 ### `natures` -> `natures.rs`
 
-7 kept, 1 changed, 10 new, 1 dropped; claim rows: 17 gone, 0 moved in. Notes: `docs/book/chapters/natures.notes.md`.
+7 kept, 1 changed, 16 new, 1 dropped; claim rows: 17 gone, 0 moved in. Notes: `docs/book/chapters/natures.notes.md`.
 
-- Kept, same id: 1 rows, no edit.
-- Kept, new id (held by `natures.rs`): natures#1 -> natures#7, natures#2 -> natures#18, natures#3 -> natures#15, natures#7 -> natures#1
-- Kept, new id (no test, verdict shown): natures#5 -> natures#16
-- Kept, new id (held by the command-line test): natures#6 -> natures#17
+- Kept, new id (held by `natures.rs`): natures#8 -> natures#14 (moved by the section "A function may take a node")
+- Kept, new id (held by `natures.rs`): natures#1 -> natures#7, natures#2 -> natures#24, natures#3 -> natures#21, natures#7 -> natures#1
+- Kept, new id (no test, verdict shown): natures#5 -> natures#22
+- Kept, new id (held by the command-line test): natures#6 -> natures#23
 - Changed (old row no test, verdict shown): cli#13 -> natures#3
-- New: msl: natures#2, natures#9, natures#13; text: natures#4, natures#6, natures#11; sh: natures#5, natures#10; diag: natures#12, natures#14
+- New: msl: natures#2, natures#8, natures#9, natures#12, natures#15, natures#19; text: natures#4, natures#6, natures#11, natures#17; sh: natures#5, natures#10, natures#16; diag: natures#13, natures#18, natures#20
 - Dropped, row to remove (no test, verdict shown): natures#4
 - Claim rows gone: natures~b91f6505, natures~cd4205d5, natures~c82d9d81, natures~5c7f5269, natures~5e977c14, natures~a5975eb5, natures~9201f85e, natures~8c0221b3, natures~91c3bffe, natures~262000c3, natures~058686a3, natures~bed9fa40
 
@@ -416,16 +416,16 @@ Modules: `analog.rs`, `analyses.rs` (new), `cli.rs`, `core_std.rs`, `device_auth
 
 ### `analog` -> `analog.rs`
 
-8 kept, 5 changed, 23 new, 4 dropped; claim rows: 26 gone, 4 moved in. Notes: `docs/book/chapters/analog.notes.md`.
+8 kept, 5 changed, 26 new, 4 dropped; claim rows: 26 gone, 4 moved in. Notes: `docs/book/chapters/analog.notes.md`.
 
 - Kept, new id (held by `analog.rs`): analog#2 -> analog#4, analog#3 -> analog#5
 - Kept, new id (no test, verdict shown): analog#5 -> analog#6, analog#7 -> analog#10
 - Kept, new id (held by the command-line test): analog#6 -> analog#7
 - Kept, new id (held by `host.rs`): analog#8 -> analog#11, analog#9 -> analog#12, analog#10 -> analog#13
 - Changed (old row held by `analog.rs`): analog#11 -> analog#14, analog#13 -> analog#28, analog#16 -> analog#22
-- Changed (old row no test, verdict shown): cli#40 -> analog#31
-- Changed (old row held by `cli.rs`): cli#53 -> analog#30
-- New: msl: analog#1, analog#20, analog#25; sh: analog#2, analog#8, analog#15, analog#17, analog#23, analog#26, analog#33, analog#35; text: analog#3, analog#9, analog#16, analog#18, analog#19, analog#24, analog#27, analog#32, analog#34, analog#36; diag: analog#21, analog#29
+- Changed (old row no test, verdict shown): cli#40 -> analog#34
+- Changed (old row held by `cli.rs`): cli#53 -> analog#33
+- New: msl: analog#1, analog#20, analog#25, analog#30; sh: analog#2, analog#8, analog#15, analog#17, analog#23, analog#26, analog#31, analog#36, analog#38; text: analog#3, analog#9, analog#16, analog#18, analog#19, analog#24, analog#27, analog#32, analog#35, analog#37, analog#39; diag: analog#21, analog#29
 - Dropped, row to remove (held by `analog.rs`): analog#1, analog#17
 - Dropped, row to remove (no test, verdict shown): analog#4, analog#12
 - Claim rows gone: analog~8f90421c, analog~750ad45d, analog~bc430e16, analog~c91537fe, analog~53c7822c, analog~a6eeb69c, analog~72e8923f, analog~1466dc01, analog~9e74b878, analog~239192ff, analog~7b3efc50, analog~f8d4880c, analog~a8e493ee, analog~c7df80fe, analog~11b129c4, analog~79b9858a
@@ -476,10 +476,10 @@ Modules: `analog.rs`, `analyses.rs` (new), `cli.rs`, `core_std.rs`, `device_auth
 
 ### `generics` -> `generics.rs`
 
-0 kept, 1 changed, 10 new, 8 dropped; claim rows: 10 gone, 0 moved in. Notes: `docs/book/chapters/generics.notes.md`.
+0 kept, 1 changed, 13 new, 8 dropped; claim rows: 10 gone, 0 moved in. Notes: `docs/book/chapters/generics.notes.md`.
 
 - Changed (old row no test, verdict shown): types#2 -> generics#10
-- New: msl: generics#1, generics#2, generics#3, generics#9; sh: generics#4; text: generics#5, generics#11; diag: generics#6, generics#7, generics#8
+- New: msl: generics#1, generics#2, generics#3, generics#9, generics#12; sh: generics#4, generics#13; text: generics#5, generics#11, generics#14; diag: generics#6, generics#7, generics#8
 - Dropped, row to remove (held by `generics.rs`): generics#1, generics#2, generics#4, generics#5, generics#6, generics#9
 - Dropped, row to remove (no test, verdict fragment): generics#3
 - Dropped, row to remove (held by the command-line test): generics#8
@@ -586,10 +586,10 @@ The rubric lets only a file tree be `shown`. `rubric::only_file_trees_are_shown_
 | `welcome` | 12 | A |
 | `language` | 8 | C |
 | `values` | 10 | A |
-| `natures` | 12 | A |
+| `natures` | 18 | A |
 | `modules` | 19 | C |
 | `types` | 10 | A |
-| `analog` | 30 | C |
+| `analog` | 33 | C |
 | `digital` | 54 | A |
 | `mixed` | 35 | B |
 | `simulation` | 13 | C |
@@ -617,7 +617,7 @@ The rubric lets only a file tree be `shown`. `rubric::only_file_trees_are_shown_
 | `mcu-time` | 32 | fourth list |
 | `mcu-targets` | 17 | fourth list |
 | `types-depth` | 11 | A |
-| `generics` | 10 | C |
+| `generics` | 13 | C |
 | `templates` | 18 | C |
 | `nets` | 11 | A |
 | `device-authoring` | 3 | C |
@@ -630,4 +630,4 @@ The rubric lets only a file tree be `shown`. `rubric::only_file_trees_are_shown_
 | `compiler` | 6 | B |
 | `abi` | 11 | A |
 | `coming-from` | 10 | B |
-| total | 1023 | |
+| total | 1035 | |

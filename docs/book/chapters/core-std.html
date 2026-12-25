@@ -127,7 +127,7 @@ onoise_total  0.000000e0</pre>
 
 <h3>Where a function may be called</h3>
 
-<p>A function has no time of its own, but its body may touch things that do: it may read a param, probe a voltage, or write a record. You never declare where a function may be called. The compiler infers a <strong>stage</strong> from what the body reads, and a call is allowed in every position that admits that stage or a later one. The stages, from the earliest to the latest:</p>
+<p>A function has no time of its own, but its body may touch things that do: it may read a param, probe a voltage, or write a record. A node or a signal reaches it only as a parameter of a nature, <code>fn above_normal(p: Electrical)</code> (<a class="ch" href="#natures">chapter 4</a>). You never declare where a function may be called. The compiler infers a <strong>stage</strong> from what the body reads, and a call is allowed in every position that admits that stage or a later one. The stages, from the earliest to the latest:</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>The body …</th><th>Its stage</th><th>Where a call may stand</th></tr></thead>
