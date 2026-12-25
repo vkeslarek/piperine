@@ -9,6 +9,7 @@ use piperine_analog_solver::error::Result;
 use super::cancel::CancelFlags;
 use super::gradient::{InstantMotion, Motion, PointMotions, RecordMotion, SlotMotion, TangentSolve};
 use super::sink::SinkInterest;
+use super::statistics::StepBudget;
 
 /// A discrete instant's time in session ticks.
 pub type Tick = i64;
@@ -751,6 +752,11 @@ pub trait AnalogSide {
     /// value at a scheduled instant); `landing` says the step ends exactly on
     /// `to` (a scheduled instant, as at a breakpoint) and not on this side's own proposal.
     fn attempt(&mut self, to: f64, landing: bool) -> Result<AttemptOutcome>;
+    /// The numbers of a run that has made every attempt it is allowed: the protocol, which knows what ended each step, refuses
+    /// the next one with them.
+    fn spent_budget(&self) -> Option<StepBudget> {
+        None
+    }
     /// Accepts the last converged attempt.
     fn accept(&mut self) -> Result<AcceptedSolution>;
     /// Solves the equilibrium (`STATIC = 1`) and evaluates watches there.

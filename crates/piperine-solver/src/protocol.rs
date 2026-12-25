@@ -25,7 +25,7 @@ pub use cancel::CancelFlags;
 pub use gradient::{GradientView, InstantMotion, MissingGradient, MissingReasons, Motion, PointMotions, RecordGradient, RecordMotion, SlotMotion, TangentSolve, UncertainEvent};
 pub use transient::host::SetOutcome;
 pub use sink::{Sink, SinkInterest};
-pub use statistics::{InstantCause, StepEnd, StepStatistics, ZeroWidthCause};
+pub use statistics::{InstantCause, StepBudget, StepEnd, StepStatistics, ZeroWidthCause};
 pub use step::{StepObserver, StepView, TermRead};
 pub(crate) use step::{NetRead, VariableRead};
 pub(crate) use transient::ProtocolParts;

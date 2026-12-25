@@ -5,6 +5,8 @@
 
 use std::collections::HashMap;
 
+use piperine_analog_solver::error::{AnalogError, SolverDomain};
+
 use super::sides::SideLandingCause;
 
 /// How one accepted step ended: exactly one per step.
@@ -41,6 +43,25 @@ impl StepEnd {
         StepEnd::Stop,
         StepEnd::Proposal,
     ];
+
+    /// Why a step ended there, as a report of the run says it.
+    pub fn reason(self) -> &'static str {
+        match self {
+            StepEnd::Landing(SideLandingCause::AnalogReadChanged) => "a value that `analog` reads changed",
+            StepEnd::Landing(SideLandingCause::ContinuousRead) => "a reaction read a potential or a flow",
+            StepEnd::Landing(SideLandingCause::DeclaredReach) => "a reaction ran that can change what `analog` or a probing reaction reads",
+            StepEnd::Landing(SideLandingCause::Irreversible) => "a reaction ran that cannot be taken back",
+            StepEnd::Landing(SideLandingCause::HostWaiter) => "something the host watches happened",
+            StepEnd::Landing(SideLandingCause::HostStop) => "the host asked for that time",
+            StepEnd::Landing(SideLandingCause::HostCancel) => "the host cancelled the run",
+            StepEnd::Landing(SideLandingCause::Observed) => "a value that an operating-point variable reads changed",
+            StepEnd::Crossing => "a crossing was located",
+            StepEnd::MaxStep => "the step reached the largest one allowed",
+            StepEnd::Cap => "a `bound_step` bounded the step",
+            StepEnd::Stop => "the run ended",
+            StepEnd::Proposal => "the truncation error allowed no longer step",
+        }
+    }
 }
 
 /// Why the protocol ran a discrete instant at an accepted step.
@@ -147,6 +168,79 @@ impl StepStatistics {
     }
 }
 
+/// The numbers of a transient that has made every step attempt it is allowed (`max_steps`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StepBudget {
+    /// The attempts it was allowed.
+    pub attempts: usize,
+    /// The last accepted time, seconds.
+    pub time: f64,
+    /// The start time, seconds.
+    pub start: f64,
+    /// The stop time, seconds.
+    pub stop: f64,
+    /// The step the controller holds, seconds.
+    pub time_step: f64,
+    /// The smallest step taken, seconds.
+    pub smallest_time_step: f64,
+    /// The attempts accepted.
+    pub accepted: usize,
+    /// The attempts rejected, by the truncation error or by Newton.
+    pub rejected: usize,
+    /// The steps retaken at the smallest step allowed.
+    pub floor_hits: usize,
+    /// The steps accepted at the smallest step allowed although their truncation error is too large.
+    pub floor_accepts: usize,
+}
+
+impl StepBudget {
+    /// The failure of the run: where it stopped, its numbers, and from them and from `statistics` what spent the attempts, the
+    /// largest part first. Only a run that reached the smallest step is said to have collapsed onto it.
+    pub fn refusal(&self, statistics: &StepStatistics) -> AnalogError {
+        let progress = (self.time - self.start) / (self.stop - self.start).max(f64::MIN_POSITIVE);
+        let mut message = format!(
+            "exceeded the {} step budget at t = {:.6e} s of {:.6e} s ({:.2}% of the run) with dt = {:.3e} s \
+             (accepted {}, rejected {}, step floor hits {}, accepted at the floor {}, smallest dt seen {:.3e} s). ",
+            self.attempts,
+            self.time,
+            self.stop,
+            progress * 100.0,
+            self.time_step,
+            self.accepted,
+            self.rejected,
+            self.floor_hits,
+            self.floor_accepts,
+            self.smallest_time_step,
+        );
+        message.push_str(&self.spending(statistics));
+        if self.floor_hits + self.floor_accepts > 0 {
+            message.push_str(
+                "The timestep has collapsed onto the smallest one allowed: the circuit is stiff at a switching edge or has a \
+                 discontinuity the solver cannot land on. Soften it (a source that jumps, a hard step across a capacitor, a switch \
+                 with no transition time), or raise `max_steps` to let it run longer.",
+            );
+        } else {
+            message.push_str("Raise `max_steps` to let it run longer.");
+        }
+        AnalogError::simple(SolverDomain::Transient, message)
+    }
+
+    /// The sentence that says what spent the attempts, the largest part first; empty when none was made.
+    fn spending(&self, statistics: &StepStatistics) -> String {
+        let ends = StepEnd::ALL.iter().map(|end| (statistics.ended(*end), end.reason()));
+        let rejected = (self.rejected as u64, "the attempt was rejected and made again");
+        let retaken = (statistics.retaken(), "the attempt went past a crossing and was made again to it");
+        let mut parts: Vec<(u64, &str)> = ends.chain([rejected, retaken]).filter(|(count, _)| *count > 0).collect();
+        // a stable sort: equal parts stay in the order of `StepEnd::ALL`
+        parts.sort_by_key(|(count, _)| std::cmp::Reverse(*count));
+        if parts.is_empty() {
+            return String::new();
+        }
+        let parts: Vec<String> = parts.iter().map(|(count, reason)| format!("{count} because {reason}")).collect();
+        format!("What spent the attempts: {}. ", parts.join(", "))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,6 +258,39 @@ mod tests {
             }
             statistics
         }
+    }
+
+    /// A run of 12 attempts that ended by its budget, with `floor_hits` steps at the smallest one.
+    struct SpentBudget;
+
+    impl SpentBudget {
+        fn with_floor_hits(floor_hits: usize) -> StepBudget {
+            StepBudget { attempts: 12, time: 8e-9, start: 0.0, stop: 1e-7, time_step: 1e-9, smallest_time_step: 1e-10, accepted: 9, rejected: 3, floor_hits, floor_accepts: 0 }
+        }
+
+        /// Seven steps of the largest size and two landings.
+        fn statistics() -> StepStatistics {
+            let mut statistics = StepStatistics::default();
+            (0..7).for_each(|_| statistics.record_end(StepEnd::MaxStep));
+            (0..2).for_each(|_| statistics.record_end(StepEnd::Landing(SideLandingCause::HostWaiter)));
+            statistics
+        }
+    }
+
+    #[test]
+    fn a_spent_budget_says_what_spent_it_the_largest_part_first() {
+        let text = SpentBudget::with_floor_hits(0).refusal(&SpentBudget::statistics()).to_string();
+        assert!(text.contains("exceeded the 12 step budget at t = 8.000000e-9 s of 1.000000e-7 s (8.00% of the run)"), "{text}");
+        let spent = "What spent the attempts: 7 because the step reached the largest one allowed, \
+                     3 because the attempt was rejected and made again, 2 because something the host watches happened. ";
+        assert!(text.contains(spent), "{text}");
+    }
+
+    #[test]
+    fn only_a_run_at_the_smallest_step_is_said_to_have_collapsed() {
+        let refusal = |floor_hits| SpentBudget::with_floor_hits(floor_hits).refusal(&SpentBudget::statistics()).to_string();
+        assert!(!refusal(0).contains("collapsed"), "{}", refusal(0));
+        assert!(refusal(2).contains("collapsed onto the smallest one allowed"), "{}", refusal(2));
     }
 
     #[test]
