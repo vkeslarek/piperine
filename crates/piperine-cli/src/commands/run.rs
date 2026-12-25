@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use piperine_api::{Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputTarget, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
+use piperine_api::{Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
@@ -113,7 +113,7 @@ impl LiveRecords {
             if let Err(error) = to.flush() {
                 self.closed.get_or_insert(error);
             }
-            if let OutputTarget::File(_) = OutputTarget::read(path)
+            if let OutputDestination::File(_) = OutputDestination::read(path)
                 && let Some(error) = self.closed.take()
             {
                 return Err(CommandRunStop::Failed(Failure::Io { path: path.clone(), error }));
@@ -179,7 +179,7 @@ impl RunCommand {
         }
         // DP-38: `--csv` is written as the run goes, a row at a time, unless a plot or a raw file needs the rows kept
         if let (Some(file), None, None) = (&spec.csv, &spec.plot, &spec.raw)
-            && let OutputTarget::File(file) = OutputTarget::read(file)
+            && let OutputDestination::File(file) = OutputDestination::read(file)
         {
             spec.options.table_file = Some(base.join(file));
         }

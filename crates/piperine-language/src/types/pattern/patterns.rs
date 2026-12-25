@@ -166,13 +166,27 @@ impl PatternTyping<'_, '_> {
     fn names_a_placement(&mut self, file: FileId, pat: PatternId, init: BodyExpressionId) -> bool {
         let design = self.state.design;
         let is_name = matches!(design.pattern_node(pat).kind, BodyPatternKind::Identifier { sub: None, resolution: PomResolution::Unresolved, .. });
-        if is_name || !matches!(self.state.result.callees.get(&design.inside_parentheses(init)), Some(Callee::Module(_))) {
-            return false;
-        }
-        let message = "a `let` of the placement of a module names the instance, so its pattern is a name (§8.2.14): name the instance, then take its result apart in another `let`".to_string();
+        let module = match self.state.result.callees.get(&design.inside_parentheses(init)) {
+            Some(Callee::Module(module)) if !is_name => *module,
+            _ => return false,
+        };
+        let message = self.name_the_instance_first(file, (pat, init), module);
         self.coded(file, "E0180", design.pattern_node(pat).span, message, "not the name of the instance");
         design.pattern_bindings(pat).into_iter().for_each(|binding| self.state.values.poison(binding));
         true
+    }
+
+    /// The message of `let pattern = placement;` in `file`, a placement of `module`: it writes the `let` that names the instance and,
+    /// when the module has a result to take apart, the one that does.
+    fn name_the_instance_first(&self, file: FileId, (pattern, placement): (PatternId, BodyExpressionId), module: crate::pom::DeclarationId) -> String {
+        let design = self.state.design;
+        let written = |span: Span| design.file_data(file).text.get(span.range()).unwrap_or("..").split_whitespace().collect::<Vec<_>>().join(" ");
+        let named = format!("`let taken = {};`", written(design.expression_node(placement).span));
+        let then = match design.declares_result(module) {
+            true => format!(", then take its result apart: `let {} = taken;`", written(design.pattern_node(pattern).span)),
+            false => String::new(),
+        };
+        format!("a `let` of the placement of a module names the instance, so its pattern is a name (§8.2.14): name the instance first, {named}{then}")
     }
 
     /// The `else` block of a `let … else` (§1.7.6): it ends in `return`, `break`, `continue` or a

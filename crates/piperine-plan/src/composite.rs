@@ -336,8 +336,7 @@ impl ConstantBytes<'_> {
     fn tag(&mut self, id: piperine_ir::IrTypeId, tag: i128, at: &mut usize) -> Option<()> {
         let ModelTypeKind::Enum { tag_levels, .. } = &self.ir.type_data(id).kind else { return None };
         let width = TagWidth::of(*tag_levels) as usize;
-        // a wide tag holds the pattern of its levels; a narrower one the low bytes of the discriminant
-        let pattern = if *tag_levels > 64 { TypeVariantData::pattern_of(tag, *tag_levels) } else { tag as u128 };
+        let pattern = TypeVariantData::pattern_of(tag, *tag_levels);
         let start = *at;
         *at += width;
         self.out.get_mut(start..start + width)?.copy_from_slice(&pattern.to_le_bytes()[..width]);

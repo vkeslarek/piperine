@@ -17,6 +17,7 @@ use crate::recorder::Recorder;
 use crate::request::{PointLimit, RequestAnalysis};
 use crate::run_control::{Instant, RunPast, SessionCall, SessionState, Stop, StopReason, Wait};
 use crate::run_sink::RunSink;
+use crate::run_stack::RunStack;
 use crate::statistics::TransientStatistics;
 use crate::table::Table;
 use crate::table_file::TableFile;
@@ -152,6 +153,11 @@ impl Session {
     /// or of the time to come, and `E0806` for a stop that is past or after the run's own: each leaves the session as it was. A
     /// failure of the run is the session's end.
     pub fn run_until(&mut self, waits: &[Wait], stop: Option<f64>, sink: &mut dyn RunSink) -> Result<Stop, Failure> {
+        RunStack::lent()?.observed(sink, |sink| self.run_part(waits, stop, sink))
+    }
+
+    /// [`Session::run_until`], on the stack of the run.
+    fn run_part(&mut self, waits: &[Wait], stop: Option<f64>, sink: &mut dyn RunSink) -> Result<Stop, Failure> {
         self.refuse_batch()?;
         self.admit(SessionCall::RunUntil)?;
         if !self.runs_a_transient() {

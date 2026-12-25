@@ -1,0 +1,10 @@
+* BSIM4 default process, Id against Vds
+vd d 0 1
+vg g 0 1
+m1 d g 0 0 nch l=1u w=10u
+.model nch nmos level=54 version=4.8.0
+.control
+dc vd 0 1.2 0.1 vg 0.4 1.2 0.2
+wrdata ngspice_idvd.txt i(vd)
+.endc
+.end

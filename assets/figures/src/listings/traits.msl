@@ -1,0 +1,49 @@
+/// Something that turns a voltage into a logic level.
+trait Receiver {
+    /// The voltage at which it switches, on a supply of `vdd` volts.
+    fn switches_at(self, vdd: f64) -> f64;
+}
+
+#[derive(PartialEq, Repr)]
+enum Family { Cmos, Ttl }
+
+impl Receiver for Family {
+    fn switches_at(self, vdd: f64) -> f64 {
+        match self {
+            Family::Cmos => 0.5 * vdd,
+            Family::Ttl => 1.4,
+        }
+    }
+}
+
+/// An input pin of any logic family: `d` follows `a` across the family's threshold.
+module InputPin<R: Receiver>(a: Electrical, out d: Bit = false) {
+    family: R;
+    vdd: f64 = 3.3;
+    signal rising: Tracked;
+    signal falling: Tracked;
+}
+analog<R> for InputPin<R> {
+    potential(rising) +> v(a) - family.switches_at(vdd);
+    potential(falling) +> family.switches_at(vdd) - v(a);
+}
+digital<R> for InputPin<R> {
+    on above(rising) { d <- true; }
+    on above(falling) { d <- false; }
+}
+
+module Ramp(p: Electrical) { rate: f64 = 1k; }
+analog for Ramp { v(p) +> rate * now(); }
+
+module Bench() {
+    signal pad: Electrical;
+    signal cmos: Bit;
+    signal ttl: Bit;
+    let src = Ramp(pad) { rate: 1M };
+    let a = InputPin(pad, cmos) { family: Family::Cmos };
+    let b = InputPin(pad, ttl) { family: Family::Ttl };
+}
+digital for Bench {
+    on cmos.rise() { emit("high", pin: "cmos", v: v(pad)); }
+    on ttl.rise() { emit("high", pin: "ttl", v: v(pad)); }
+}

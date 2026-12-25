@@ -1,0 +1,10 @@
+/// A digital integer that is absent from 2 us to 3 us.
+module Top() {
+    signal n: Bit<Option<UInt<8>>> = Some(0);
+}
+
+digital for Top {
+    on at(1u) { n <- Some(10); }
+    on at(2u) { n <- None; }
+    on at(3u) { n <- Some(5); }
+}

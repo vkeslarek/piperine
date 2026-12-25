@@ -96,6 +96,10 @@ impl CallPoint for DefinitionPoint<'_, '_> {
         }
     }
 
+    fn tolerance(&self, _source: MovedSource) -> f64 {
+        0.0
+    }
+
     fn outputs(&mut self, moves: &[(MovedSource, f64)]) -> Option<Vec<CallOutput>> {
         let mut ambient = *self.walk.ambient;
         let mark = self.walk.store.mark();

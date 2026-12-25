@@ -1,0 +1,38 @@
+use stage::{Capacitor, Nmos, Resistor, Vsource};
+
+/// A common-source stage with its load, and a 1 mV step at its gate.
+module Stage() {
+    /// Gate bias, in volts.
+    vg: f64 = 0.9 where vg >= 0.3 && vg <= 1.5;
+    /// Drain resistor, in ohms.
+    rd: f64 = 5k where rd >= 1k && rd <= 50k;
+    /// The gain asked for.
+    goal: f64 = 10.0 where goal > 0.0;
+    signal vdd: Electrical;
+    signal gate: Electrical;
+    signal drain: Electrical;
+    signal stepped: Bit = false;
+    signal rest: Bit<f64> = 0.0;
+    signal early: Bit<f64> = 0.0;
+    let supply = Vsource(vdd, gnd) { dc: 3.3 };
+    let load = Resistor(vdd, drain) { r: rd };
+    let m1 = Nmos(drain, gate, gnd);
+    let cl = Capacitor(drain, gnd) { c: 1p };
+}
+
+analog for Stage {
+    v(gate) +> vg + if stepped { 1m } else { 0.0 };
+}
+
+digital for Stage {
+    on at(200n) { rest <- v(drain); stepped <- true; }
+    on at(250n) { early <- v(drain); }
+    on at(900n) {
+        let moved = rest - v(drain);
+        let current = (3.3 - rest) / rd;
+        target("gain", moved / 1m / goal - 1.0);
+        target("speed", 1.0 - (early - v(drain)) / moved / 0.05);
+        target("bias", rest / 1.2 - 1.0);
+        target("power", 1.0 - current / 200u);
+    }
+}

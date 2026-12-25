@@ -1,0 +1,91 @@
+//! The power stage.
+
+/// A constant voltage from `p` to `n`.
+pub module Supply(p: Electrical, n: Electrical) {
+    volts: f64 = 1.0;
+}
+
+analog for Supply {
+    v(p, n) +> volts;
+}
+
+/// Ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+/// Ideal capacitor.
+pub module Capacitor(p: Electrical, n: Electrical) {
+    c: f64 where c > 0.0;
+}
+
+analog for Capacitor {
+    i(p, n) +> c * ddt(p, n);
+}
+
+/// A resistive load.
+pub module Load(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Load {
+    i(p, n) +> v(p, n) / r;
+}
+
+/// A synchronous buck stage with its gate driver: `high` and `low` are logic-level gate commands,
+/// `enable` gates both; each switch is a resistance that follows its command smoothly, and has a body diode, which carries
+/// the current of the coil through the dead time.
+pub module SynchronousBuck(
+    input: Electrical,
+    output: Electrical,
+    high: Electrical,
+    low: Electrical,
+    enable: Electrical,
+    vss: Electrical,
+) {
+    l: f64 where l > 0.0;
+    c: f64 where c > 0.0;
+    ron: f64 = 20m where ron > 0.0;
+    roff: f64 = 1e7 where roff > 0.0;
+    vth: f64 = 1.65;
+    vf: f64 = 0.7 where vf > 0.0;
+    signal switch_node: Electrical;
+    signal linkage: Flux;
+    let enabled = 0.5 + 0.5 * ((v(enable, vss) - vth) * 20.0).tanh();
+    let upper = enabled * (0.5 + 0.5 * ((v(high, vss) - vth) * 20.0).tanh());
+    let lower = enabled * (0.5 + 0.5 * ((v(low, vss) - vth) * 20.0).tanh());
+    let above_input = v(switch_node, input) - vf;
+    let below_ground = v(vss, switch_node) - vf;
+}
+
+analog for SynchronousBuck {
+    i(input, switch_node) +> v(input, switch_node) * (upper / ron + (1.0 - upper) / roff);
+    i(switch_node, vss) +> v(switch_node, vss) * (lower / ron + (1.0 - lower) / roff);
+    i(switch_node, input) +> 0.5 / ron * (above_input + (above_input * above_input + 2.5e-5).sqrt());
+    i(vss, switch_node) +> 0.5 / ron * (below_ground + (below_ground * below_ground + 2.5e-5).sqrt());
+    flux(linkage) +> l * i(switch_node, output);
+    v(switch_node, output) +> ddt(linkage);
+    i(output, vss) +> c * ddt(output, vss);
+}
+
+/// A second load of `r`, connected from `from` to `until`, each edge in 1 µs.
+pub module SteppedLoad(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+    from: f64;
+    until: f64;
+    signal connected: Bit = false;
+    let share = transition(if connected { 1.0 } else { 0.0 }, 0.0, 1u, 1u);
+}
+
+analog for SteppedLoad {
+    i(p, n) +> v(p, n) * share / r;
+}
+
+digital for SteppedLoad {
+    on at(from) { connected <- true; }
+    on at(until) { connected <- false; }
+}

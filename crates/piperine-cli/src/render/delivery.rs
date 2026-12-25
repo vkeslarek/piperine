@@ -4,7 +4,7 @@ use std::fs::File;
 use std::io::{self, Write};
 use std::path::Path;
 
-use piperine_api::{Failure, OutputTarget};
+use piperine_api::{Failure, OutputDestination};
 
 use crate::cli::Out;
 use crate::commands::run::CommandRunStop;
@@ -20,22 +20,22 @@ pub(crate) struct Delivery<'a> {
 impl Delivery<'_> {
     /// A stream for an output written as the run goes: the file at `path`, buffered, or standard output.
     pub(crate) fn stream(&self, path: &Path) -> Result<Box<dyn Write>, Failure> {
-        Ok(match OutputTarget::read(path) {
-            OutputTarget::StandardOutput => Box::new(SharedOutput(self.standard.clone())),
-            OutputTarget::File(file) => Box::new(io::BufWriter::new(File::create(self.base.join(&file)).map_err(|error| Failure::Io { path: file, error })?)),
+        Ok(match OutputDestination::read(path) {
+            OutputDestination::StandardOutput => Box::new(SharedOutput(self.standard.clone())),
+            OutputDestination::File(file) => Box::new(io::BufWriter::new(File::create(self.base.join(&file)).map_err(|error| Failure::Io { path: file, error })?)),
         })
     }
 
     /// Writes a whole output, replacing whatever file was there; `true` when `path` is a file, which the report then names.
     pub(crate) fn whole(&self, path: &Path, bytes: &[u8]) -> Result<bool, CommandRunStop> {
-        match OutputTarget::read(path) {
-            OutputTarget::StandardOutput => {
+        match OutputDestination::read(path) {
+            OutputDestination::StandardOutput => {
                 let mut standard = self.standard.borrow_mut();
                 standard.write_all(bytes)?;
                 standard.flush()?;
                 Ok(false)
             }
-            OutputTarget::File(file) => {
+            OutputDestination::File(file) => {
                 std::fs::write(self.base.join(&file), bytes).map_err(|error| Failure::Io { path: file, error })?;
                 Ok(true)
             }

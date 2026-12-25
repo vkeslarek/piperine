@@ -484,6 +484,7 @@ impl DigitalSide for DigitalSolverAdapter {
             scales: motion.scales.clone(),
             time: motion.time.iter().map(DigitalSolverAdapter::tangent).collect(),
             samples: motion.samples.iter().map(|samples| samples.iter().map(DigitalSolverAdapter::tangent).collect()).collect(),
+            tolerances: motion.tolerances.clone(),
         });
         for uncertain in &motion.uncertain {
             let lost = self.digital.lose_writes(DigitalNetId(uncertain.event.0), uncertain.param, TangentCause::Given(uncertain.reason));

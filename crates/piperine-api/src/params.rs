@@ -313,7 +313,7 @@ impl Params {
                             // A unit enum is its tag (PI-02). The scalar table holds no leaf of a composite:
                             // its place is kept so the declaration order the derive functions read stays,
                             // and `get` reads none.
-                            TypeConstant::Aggregate(_) => ir.discriminant(&param.value_type, *given).map_or(f64::NAN, |tag| tag as f64),
+                            TypeConstant::Aggregate(_) => ir.tag_pattern(&param.value_type, *given).map_or(f64::NAN, |tag| tag as f64),
                             // A float of another width and a wide integer have no `f64` view either: the exact cell reads their bytes.
                             TypeConstant::FloatBits(_) | TypeConstant::Wide(_) => f64::NAN,
                         };

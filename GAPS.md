@@ -22,7 +22,7 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 14 solver and performance points, 4 host gaps, 0 unproven. An entry
+**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 14 solver and performance points, 6 host gaps, 0 unproven. An entry
 leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
@@ -32,7 +32,7 @@ leaves this file in the commit that closes it; the decision and the test that cl
 | §4 Loud | L12, L33, L121, L122, L125, L126; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34 |
-| §7 Host surface | H10, H15, H22, H23 |
+| §7 Host surface | H15, H22, H23, H24, H25, H26 |
 | §8 Unproven | none |
 | §9 Coverage by spec part | — |
 | §10 Reference lists, changed entries, clusters | — |
@@ -302,7 +302,7 @@ step only (60 001 rows peak at about 11 MiB).
 | V31 | The build costs about 0.32 s of `rustc` per distinct module definition: `modules1000` (1 000 leaf modules, each defined once and placed once) prints 6.8 MB of source and builds in 320.9 s on one core, its front end, plan and print in 0.78 s; `modules10000` (about 68 MB of source) is killed at 13 GiB in the build. An instance of one definition costs 0.0005 s (`flops`). Measured only (`COMPILE_BENCH=modules`), no gate | `front-end-scaling/gains.md` "The costs the feature leaves (T40)" | M (owner: `front-end-memory`) |
 | V32 | The analog compile grows with the instances where a digital one does not: `ladder` prints about 113 bytes of source per resistor (147 kB at 1 000, 1.17 MB at 10 000), so `rustc` adds 1.1 ms per resistor, and the bind is super-linear (0.052 s at 1 000, 0.984 s at 10 000 resistors: twice the cost per element in the upper decade). Measured only (`COMPILE_BENCH=ladder`), no gate | `front-end-scaling/gains.md` "The costs the feature leaves (T40)" | M (owner: `front-end-memory`) |
 | V33 | The fused run of `flops10000` was about 7 % slower than at `digital-performance` T23 after `front-end-scaling` T31, alone on the machine (211 573 against 196 130 ns per cycle), with the same unit code; re-measured in T40 under a concurrent build, the spread of either tree (21 % and 72 %) is larger than the residual, so it is neither confirmed nor cleared | `front-end-scaling/profile-100k.md` site 3, `gains.md` T31 and T40 | S (owner: `fusion-widening`, after v1) |
-| V34 | A transient with a charge of tens of coulombs beside a voltage source ends in `E0508` or does not end. Newton solves for the unknowns and not for their change, so the charge row carries the rounding of `q / h`: 26 C over 1 ms is 4e-12 A, above the 1e-12 A the flow of a source is judged by, and a shorter step makes it larger. Half the charge or a step 4 times as long runs. The cause is read from that scaling, not isolated. The cell `reported_charges` of `jfet/jfet` stays red | `piperine_parity` `walk_matrix jfet/jfet 1/1 reported_charges` | M (owner: `spice-models`; a solve for the change touches every transient, so the user decides) |
+| V34 | A transient with a charge of tens of coulombs beside a voltage source ends in `E0508` or does not end. What fails is the update test (§17.1 rule 1) of the flows of the sources: they move by 2e-12 A to 2e-10 A from one iteration to the next, the rounding of `q / h` (26 C over 1 ms is 4e-12 A) carried from the row of the charge, against an `abstol` of 1e-12 A. The residual test (rule 2) passed in each of the 5 553 iterations sampled, so a rounding floor in it (question 70, option a) changes nothing: `reltol` of the largest term is already far above any count of ulps. A floor in rule 1 from the terms of the rows the flow enters was tried and does not settle it either. Half the charge or a step 4 times as long runs. The cell `reported_charges` of `jfet/jfet` stays red, and so do `reported_charges` and `reported_excess_phase` of `bipolar/characteristics`, with the same failure (user decision, question 70) | `piperine_parity` `walk_matrix jfet/jfet 1/1 reported_charges` | M (owner: `spice-models`; a solve for the change touches every transient, so the user decides) |
 
 ---
 
@@ -312,10 +312,12 @@ The host runs ten analyses: `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens`, `
 
 | # | Missing | Spec | Size |
 | - | ------- | ---- | ---- |
-| H10 | Command line: `add`, `remove`, `tree`, `update`, `--locked`, `--offline`, plugin scripts, a REPL, ngspice raw output, a terminal or PNG plot. Owner: `cli-packages` | — | S each |
 | H15 | `pss` of a design whose `transition` holds an absolute time (`ramp.t0`, a `D2A` driven by a discrete clock) never closes its digital periodicity (`digital state is not periodic at T`), so a D2A-driven design cannot shoot; the `pss_rc` twin drives the source from `now()` instead. Any digital state that grows with time breaks it too (the stdlib `every` counter rises +2 per period). Needs time-like state marked through lang, IR, plan, transpile and solver; a `now()`-computed edge also lacks a breakpoint, so it needs a step cap. Owner: `periodic-small-signal` (user, 2026-11-18) | §16.3 | M |
 | H22 | A gradient through a reaction is a difference of the reaction along the motion of its reads (§23.3.4a), exact to about 1e-10, and no derivative the device states: ABI 1.0 carries no sensitivity lane of a commit. A reaction that carries `IRREVERSIBLE` cannot be called again, so one that writes a real carrier has no gradient (`P0010`). Owner: ABI 1.1 | §23.3.4 | M |
 | H23 | No gradient through an `extern "osdi"` instance: a run that asks for one is refused with `E0809` naming the instance (and the model itself does not run yet, L33). Owner: `foreign-models` | §23.3.6, §8.5 | M |
+| H24 | A clamp, a corner or a jump within about 1e-7 of the size of a node that a param moves by less than its rounding may be told as one the node stands on: the entry is `P0010`, though the node's own side has a slope. Never a wrong number. The steps of the difference go down to 2.4e-10 of the size. Owner: ABI 1.1 (H22), whose stated derivatives need no difference | §23.3.4a | S |
+| H25 | A reaction that commits under an `if` whose level lies within about 1e-6 of the size of such a node (`if v(drain) > 1.5 - 1u { a <- .. }` at 1.5 V) is in doubt: `E0808`, though no change of the param reaches the level. The same `if` as a value of an `emit` has its derivative at 1e-6 and 1e-7. Never a wrong number. Owner: ABI 1.1 (H22) | §23.3 | S |
+| H26 | A derivative refuses with `E0459` some code that runs straight on, although the function is known: a tuple whose part is given again after it holds a nested tuple, a function kept in an `Option` or in an array, and a write in an arm that returns. Never a wrong number. Owner: `spec-closure` review | §17.1 | S |
 
 ---
 

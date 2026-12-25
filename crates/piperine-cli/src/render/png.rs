@@ -256,14 +256,14 @@ mod tests {
     }
 
     #[test]
-    fn the_palette_is_the_svgs() {
+    fn the_palette_is_that_of_the_svg() {
         let line = include_str!("svg.rs").lines().find(|line| line.starts_with("const PALETTE")).expect("the SVG's palette");
         let strokes: Vec<[u8; 3]> = line.split("\"#").skip(1).map(|hex| [0, 2, 4].map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("two hex digits"))).collect();
         assert_eq!(strokes, PALETTE);
     }
 
     #[test]
-    fn the_same_plot_is_the_same_bytes() {
+    fn the_same_plot_is_the_same_png() {
         let bytes = || {
             let mut bytes = Vec::new();
             PngPlot::write(&SamplePlot::two_signals(), &mut bytes).expect("a vector takes writes");

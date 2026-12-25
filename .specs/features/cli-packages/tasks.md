@@ -628,7 +628,7 @@ T46 -> T47
 **Executor**: Sonnet implements, Opus verifies (Opus takes over after three failed verifications)
 
 **Done when**:
-- [ ] unit tests `the_header_is_title_date_plotname_flags_counts_and_variables` (the whole header compared as one string), `the_ascii_form_writes_each_point_with_its_index`, `the_ascii_form_writes_a_complex_value_as_re_comma_im`, `the_binary_form_is_little_endian_doubles_point_by_point` (the bytes compared), `nan_is_written_as_nan`, `a_name_with_a_tab_is_refused`, `the_date_is_utc_in_asctime_form` (epoch 0 is `Thu Jan  1 00:00:00 1970`; 1798082102 is checked against `date -u`)
+- [ ] unit tests `the_header_is_title_date_plotname_flags_counts_and_variables` (the whole header compared as one string), `the_ascii_form_writes_each_point_with_its_index`, `the_ascii_form_writes_a_complex_value_as_its_real_part_a_comma_and_its_imaginary_part`, `the_binary_form_is_little_endian_doubles_point_by_point` (the bytes compared), `nan_is_written_as_nan`, `a_name_with_a_tab_is_refused`, `the_date_is_utc_in_asctime_form` (epoch 0 is `Thu Jan  1 00:00:00 1970`; 1798082102 is checked against `date -u`)
 - [ ] the same plot and date give the same bytes
 
 **Tests**: unit, inline in `raw_file.rs`
@@ -752,7 +752,7 @@ T46 -> T47
 **Executor**: Sonnet implements, Opus verifies (Opus takes over after three failed verifications)
 
 **Done when**:
-- [ ] unit tests `text_starts_ends_or_centres_on_its_anchor`, `vertical_text_reads_upward`, `the_png_has_its_signature_and_three_chunks_with_right_crcs`, `the_png_inflates_to_the_canvas` (the test inflates `IDAT` with `flate2` and compares every pixel)
+- [ ] unit tests `text_starts_ends_or_centres_on_its_anchor`, `vertical_text_reads_upward`, `the_png_has_its_signature_and_three_chunks_with_right_checksums`, `the_png_inflates_to_the_canvas` (the test inflates `IDAT` with `flate2` and compares every pixel)
 - [ ] a 2 by 1 canvas of one red and one white pixel is compared with the bytes of its scanline after inflation: `00 ff 00 00 ff ff ff`
 
 **Tests**: unit, inline in `raster.rs`
@@ -773,7 +773,7 @@ T46 -> T47
 **Executor**: Sonnet implements, Opus verifies (Opus takes over after three failed verifications)
 
 **Done when**:
-- [ ] unit tests `the_image_is_the_plots_size`, `the_first_point_of_a_series_is_its_colour_at_its_coordinates` (the two-signal plot of `svg.rs`'s tests: the pixel at (70, 430) is the first colour of the palette, the one at (780, 20) too), `the_panel_frame_is_drawn`, `a_lane_is_drawn_below_the_panel`, `the_palette_is_the_svgs`, `the_same_plot_is_the_same_bytes`, `an_ac_plot_has_two_panels`
+- [ ] unit tests `the_image_is_the_plots_size`, `the_first_point_of_a_series_is_its_colour_at_its_coordinates` (the two-signal plot of `svg.rs`'s tests: the pixel at (70, 430) is the first colour of the palette, the one at (780, 20) too), `the_panel_frame_is_drawn`, `a_lane_is_drawn_below_the_panel`, `the_palette_is_that_of_the_svg`, `the_same_plot_is_the_same_png`, `an_ac_plot_has_two_panels`
 
 **Tests**: unit, inline in `png.rs`
 **Gate**: lane
@@ -1372,10 +1372,10 @@ Proof: run apisession | test packages::a_failed_resolution_restores_the_manifest
 Proof: run apirecords | test raw_files::the_raw_plot_of_an_operating_point_has_one_point ... ok
 
 **C67** - The Book's listings of the package commands are what the binary prints (T42 names its tests here). (CLP-11, AC 1)
-Proof: run book | test result: ok
+Proof: run book | test packages::the_tuner_runs_on_the_packages_the_commands_add ... ok
 
 **C68** - The Book's listings of raw files, plots, external commands and the shell are what the binary prints (T43 names its tests here). (CLP-11, AC 1)
-Proof: run clibook | test result: ok
+Proof: run clibook | test every_cli_listing_of_the_book_is_what_the_binary_prints ... ok
 
 **C69** - `--help` lists the new commands. (CLP-12, AC 2)
 Proof: run cli | test usage::help_lists_exactly_the_commands ... ok

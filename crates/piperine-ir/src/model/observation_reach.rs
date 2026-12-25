@@ -1,6 +1,6 @@
 //! What the value of an observable `let` is computed from (§21 rule 6): the expressions it evaluates and the statements of the
 //! body's observation that give the locals it reads. Its mirrors are made for the first (`ObservedMirrors`), and the plan reads
-//! from both which `let`s can panic apart from the others (`Body::observable_faults`).
+//! from both which `let`s can panic apart from the others (`ObservableFaults::of`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -75,13 +75,13 @@ pub struct ObservableFaults {
     value: Option<ExpressionId>,
 }
 
-impl Body<'_> {
-    /// What can panic when observable `k` is evaluated for the host. A statement of the `analog` block is not of it: the block runs
-    /// whole in every solve, so its panic fails the run whatever the host reads.
-    pub fn observable_faults(&self, k: usize) -> ObservableFaults {
-        let Some(observable) = self.observables().get(k) else { return ObservableFaults::default() };
-        let (ir, root) = (self.ir(), observable.expression);
-        let statements = ObservationReach::of(ir, self.id(), root).givers.into_iter().filter(|statement| ir.statement_can_fault(*statement)).collect();
+impl ObservableFaults {
+    /// What can panic when observable `k` of `body` is evaluated for the host. A statement of the `analog` block is not of it: the block
+    /// runs whole in every solve, so its panic fails the run whatever the host reads.
+    pub fn of(body: Body<'_>, k: usize) -> ObservableFaults {
+        let Some(observable) = body.observables().get(k) else { return ObservableFaults::default() };
+        let (ir, root) = (body.ir(), observable.expression);
+        let statements = ObservationReach::of(ir, body.id(), root).givers.into_iter().filter(|statement| ir.statement_can_fault(*statement)).collect();
         ObservableFaults { statements, value: ir.expression_can_fault(root).then_some(root) }
     }
 }

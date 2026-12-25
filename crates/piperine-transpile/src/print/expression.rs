@@ -75,14 +75,24 @@ impl ExpressionPiece {
     /// block's tail, Rust would read it as a statement and the operator as a leading one (`match m { .. } + 1e-9`), so it is
     /// parenthesized wherever it is an operand.
     pub(crate) fn new(text: String, precedence: Precedence) -> ExpressionPiece {
-        let statement_like = ["{", "match ", "if ", "loop ", "while ", "for ", "unsafe "].iter().any(|head| text.starts_with(head));
-        let precedence = if statement_like { Precedence::Low } else { precedence };
+        let precedence = if ExpressionPiece::is_statement_like(&text) { Precedence::Low } else { precedence };
         ExpressionPiece { text, precedence }
     }
 
     /// The text, parenthesized when it binds weaker than `at_least`.
     pub(crate) fn at(self, at_least: Precedence) -> String {
         if self.precedence < at_least { format!("({})", self.text) } else { self.text }
+    }
+
+    /// The text as what a `match` reads. No statement begins there, so a text that begins as one stands bare (`match match ..`,
+    /// `match { .. }`): rustc warns of parentheses around it.
+    pub(crate) fn scrutinee(self) -> String {
+        if ExpressionPiece::is_statement_like(&self.text) { self.text } else { self.at(Precedence::Atom) }
+    }
+
+    /// Whether `text` begins as a Rust statement does: a block, a `match`, an `if` or a loop.
+    fn is_statement_like(text: &str) -> bool {
+        ["{", "match ", "if ", "loop ", "while ", "for ", "unsafe "].iter().any(|head| text.starts_with(head))
     }
 }
 
@@ -1053,15 +1063,9 @@ impl<'a> ExpressionPrinter<'a> {
                 format!("{}::from_bool({argument})", self.integer_path(target, e)?)
             }
             // an enum without fields converts to its discriminant, which Rust gives as the enum cast to an integer
-            // a tag over 64 levels is read as its `u128` pattern, of which the target keeps its low bits
-            (ValueType::Enum(id), ValueType::UnsignedInteger(_)) => {
-                let read = if self.holds_wide_tag(*id) { format!("({operand} as u128) as u64") } else { format!("({operand} as i64) as u64") };
-                format!("{}::new({read})", self.integer_path(target, e)?)
-            }
-            (ValueType::Enum(id), ValueType::Integer(_)) => {
-                let read = if self.holds_wide_tag(*id) { format!("({operand} as u128) as i64") } else { format!("{operand} as i64") };
-                format!("{}::new({read})", self.integer_path(target, e)?)
-            }
+            // of any width, of which the target keeps the low bits (§1.4.5)
+            (ValueType::Enum(_), ValueType::UnsignedInteger(_)) => format!("{}::new(({operand} as i64) as u64)", self.integer_path(target, e)?),
+            (ValueType::Enum(_), ValueType::Integer(_)) => format!("{}::new({operand} as i64)", self.integer_path(target, e)?),
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), ValueType::F64) => {
                 self.integer_path(source, e)?;
                 if self.plain { format!("{operand}.to_f64()") } else { format!("R::constant({operand}.to_f64())") }
@@ -1070,11 +1074,6 @@ impl<'a> ExpressionPrinter<'a> {
             _ => return Err(self.unsupported(e, &format!("a cast from {from} to {to}"))),
         };
         Ok(ExpressionPiece::new(converted, Precedence::Atom))
-    }
-
-    /// Whether the tag of the enum `id` has more than 64 levels, so that its Rust discriminant is a `u128`.
-    fn holds_wide_tag(&self, id: piperine_ir::IrTypeId) -> bool {
-        matches!(&self.ir.type_data(id).kind, piperine_ir::ModelTypeKind::Enum { tag_levels, .. } if *tag_levels > 64)
     }
 
     /// The width of integer type `ty`, checked to be in 1..=64.

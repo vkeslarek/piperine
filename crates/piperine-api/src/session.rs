@@ -92,6 +92,7 @@ use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::record::{Record, RecordDelivery, Streams};
 use crate::record_file::RecordFile;
 use crate::run_sink::RunSink;
+use crate::run_stack::RunStack;
 use crate::table::Table;
 use crate::table_file::TableFile;
 use crate::project::Project;
@@ -341,6 +342,27 @@ impl ParamPath {
             return Ok(());
         }
         Err(Failure::Host { code: "E0803", message: format!("an initial value reads `{}` and was computed when the design was elaborated, so a write between the open and the start of the run would leave it as it was: give the value as a request param (before `open`), or write it once the run has begun", self.label()) })
+    }
+
+    /// The refusal of a `sens` by this param: a `str` param and one a read took at elaboration, and `P0010` for one an initial value reads
+    /// or others derive from, whose share the solver's difference would leave out.
+    fn refuse_sensitivity(&self, ir: &Ir) -> Result<(), Failure> {
+        // a `str` param has no number to differentiate by, and no write moves it
+        if self.is_text(ir) {
+            return Err(Params::fixed_text(&self.label()));
+        }
+        self.refuse_read_at_elaboration(ir)?;
+        let refused = |message: String| Err(Failure::Host { code: "P0010", message });
+        let started = self.started(ir);
+        if self.gives_an_initial_value(ir) || !started.is_empty() {
+            let items = if started.is_empty() { String::new() } else { format!(" ({})", started.join(", ")) };
+            return refused(format!("`wrt` names `{}`, which an initial value reads{items}: the solver's difference is not taken through an initial value, so the derivative would leave out its share", self.label()));
+        }
+        let derived = self.derived(ir);
+        if !derived.is_empty() {
+            return refused(format!("`wrt` names `{}`, from which the params {} derive: the solver's finite difference writes one instance only, so the derivative would skip them", self.label(), derived.join(", ")));
+        }
+        Ok(())
     }
 
     /// Whether this param's value selects the body at elaboration (the IR marks it a key param): the elaborator takes a
@@ -651,8 +673,14 @@ impl Session {
 
     /// The session of `spec` on `design`, whose names are `request`: a circuit of its own bound, and the request's values
     /// written together with those of `point`, the values a point of a batch gives after them (none outside a batch). `binding`
-    /// is when this session's part of the open began.
+    /// is when this session's part of the open began. The devices are made here, by their own code, so it works on the stack of a
+    /// run.
     pub(crate) fn bound(design: &CompiledDesign, spec: &RunSpec, request: ResolvedRequest<'_>, point: &[(String, HostValue)], binding: std::time::Instant) -> Result<Session, Failure> {
+        RunStack::lent()?.run(|| Session::bound_here(design, spec, request, point, binding))
+    }
+
+    /// [`Session::bound`], on the stack of a run.
+    fn bound_here(design: &CompiledDesign, spec: &RunSpec, request: ResolvedRequest<'_>, point: &[(String, HostValue)], binding: std::time::Instant) -> Result<Session, Failure> {
         let (ir, compiled) = (design.ir(), design.compiled());
         let mut context = Session::context_of(&spec.options);
         let (decision, fusion) = Session::fusion_of(design, spec);
@@ -846,28 +874,7 @@ impl Session {
                     return Err(refusal);
                 }
                 let params = wrt.iter().map(|entry| ParamPath::resolve(ir, top, entry)).collect::<Result<Vec<_>, Failure>>()?;
-                for param in &params {
-                    // a `str` param has no number to differentiate by, and no write moves it
-                    if param.is_text(ir) {
-                        return Err(Params::fixed_text(&param.label()));
-                    }
-                    param.refuse_read_at_elaboration(ir)?;
-                    let started = param.started(ir);
-                    if param.gives_an_initial_value(ir) || !started.is_empty() {
-                        let items = if started.is_empty() { String::new() } else { format!(" ({})", started.join(", ")) };
-                        let message = format!("`wrt` names `{}`, which an initial value reads{items}: the solver's difference is not taken through an initial value, so the derivative would leave out its share", param.label());
-                        return Err(Failure::Host { code: "P0010", message });
-                    }
-                    let derived = param.derived(ir);
-                    if !derived.is_empty() {
-                        let message = format!(
-                            "`wrt` names `{}`, from which the params {} derive: the solver's finite difference writes one instance only, so the derivative would skip them",
-                            param.label(),
-                            derived.join(", ")
-                        );
-                        return Err(Failure::Host { code: "P0010", message });
-                    }
-                }
+                params.iter().try_for_each(|param| param.refuse_sensitivity(ir))?;
                 Ok((None, params))
             }
             // a `noise` run prints its densities and operating-point variables: any other entry of `print` has no column
@@ -1103,7 +1110,15 @@ impl Session {
     /// stop, and the table is the whole run's, whose rows the session holds too without a copy (`Session::table`). A run its `CancelToken` stopped is
     /// `Failure::Cancelled`, and a transient is then suspended. A second run is `P0012` until `continue_to` moves the stop. A
     /// request with a batch key is refused (`P0010`): `Batch::run` runs it.
+    ///
+    /// The run works on a stack of its own, on the thread of the call, so any thread may ask for it; `sink` is called on that thread
+    /// too, on the thread's own stack.
     pub fn run(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {
+        RunStack::lent()?.observed(sink, |sink| self.run_whole(sink))
+    }
+
+    /// [`Session::run`], on the stack of the run.
+    fn run_whole(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {
         self.refuse_batch()?;
         self.admit(SessionCall::Run)?;
         if !self.runs_a_transient() {

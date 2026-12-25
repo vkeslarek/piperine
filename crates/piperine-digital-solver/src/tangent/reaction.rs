@@ -42,6 +42,8 @@ struct ReactionPoint<'p> {
     horizon: DigitalTick,
     /// What it read beside the nets.
     reads: ReactionReads<'p>,
+    /// The absolute tolerance of each sample ([`SampleTangents::tolerances`](super::SampleTangents)).
+    tolerances: &'p [f64],
 }
 
 impl CallPoint for ReactionPoint<'_> {
@@ -50,6 +52,13 @@ impl CallPoint for ReactionPoint<'_> {
             MovedSource::Net { place, previous } => self.engine.store.real(place, previous),
             MovedSource::Sample(sample) => self.reads.samples.get(sample as usize).copied().unwrap_or(0.0),
             MovedSource::Time => self.reads.ambient.time,
+        }
+    }
+
+    fn tolerance(&self, source: MovedSource) -> f64 {
+        match source {
+            MovedSource::Sample(sample) => self.tolerances.get(sample as usize).copied().unwrap_or(0.0),
+            MovedSource::Net { .. } | MovedSource::Time => 0.0,
         }
     }
 
@@ -76,11 +85,12 @@ impl CarrierTangents {
     /// is as the reactions read it, and is left so. What a reaction may have committed and did not is in doubt from here on.
     pub(crate) fn follow_reactions(&mut self, engine: &mut EngineDigital, scratch: &mut MicrostepScratch, reads: ReactionReads<'_>) -> Result<(), DigitalError> {
         let mut lost = Vec::new();
+        let tolerances = self.samples().tolerances.clone();
         for (job, horizon, made) in scratch.calls_mut() {
             let base: Vec<CallOutput> = made.iter().map(CallOutput::of_commit).collect();
             let mut params = Vec::with_capacity(self.params());
             for param in 0..self.params() {
-                let point = ReactionPoint { engine: &mut *engine, job, horizon, reads };
+                let point = ReactionPoint { engine: &mut *engine, job, horizon, reads, tolerances: &tolerances };
                 let call = self.of_reaction(param, &base, point)?;
                 lost.extend(self.lost_by(&engine.plan, job, (base.as_slice(), &call), reads.at.0).map(|(cause, nets)| (param, cause, nets)));
                 params.push(call.outputs);

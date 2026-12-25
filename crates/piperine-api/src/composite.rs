@@ -514,7 +514,7 @@ impl LogicCell {
 struct CompositeTag;
 
 impl CompositeTag {
-    /// The tag in `bytes`, little-endian; a 16-byte one is its pattern read as an `i128`, as
+    /// The tag in `bytes`, little-endian; its pattern read as an `i128`, as
     /// [`CompositeTag::shown`] holds a variant's discriminant.
     fn read(bytes: &[u8]) -> i128 {
         let mut word = [0u8; 16];
@@ -522,10 +522,10 @@ impl CompositeTag {
         u128::from_le_bytes(word) as i128
     }
 
-    /// The discriminant a variant of an enum of `levels` tag levels is matched by: over 64 levels the pattern of its
-    /// levels, which the bytes hold (§1.3.7).
+    /// The discriminant a variant of an enum of `levels` tag levels is matched by: the pattern of its levels, which
+    /// the bytes hold (§1.3.7).
     fn shown(discriminant: i128, levels: u32) -> i128 {
-        if levels > 64 { TypeVariantData::pattern_of(discriminant, levels) as i128 } else { discriminant }
+        TypeVariantData::pattern_of(discriminant, levels) as i128
     }
 }
 

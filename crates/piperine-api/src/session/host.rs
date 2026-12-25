@@ -25,6 +25,7 @@ use crate::gradients::GradientParams;
 use crate::host_value::HostValue;
 use crate::request::RequestAnalysis;
 use crate::run_control::{At, SessionCall};
+use crate::run_stack::RunStack;
 use crate::session::host_carrier::HostCarrier;
 use crate::session::carrier_write::CarrierWrite;
 use crate::session::live::RunStage;
@@ -151,6 +152,11 @@ impl Session {
     /// stop, and for a leaf at a later time, `P0010` for a time after the start in a run with `gradients`: a param with two values in
     /// one run has no single derivative.
     pub fn set(&mut self, path: &str, value: HostValue, at: At) -> Result<(), Failure> {
+        RunStack::lent()?.run(|| self.set_here(path, value, at))
+    }
+
+    /// [`Session::set`], on the stack of a run: the code of a device derives params and judges them.
+    fn set_here(&mut self, path: &str, value: HostValue, at: At) -> Result<(), Failure> {
         self.admit(SessionCall::Set)?;
         let action = format!("the set of `{path}`");
         Session::not_before(at, &action)?;
@@ -224,7 +230,7 @@ impl Session {
         match self.transient_mut() {
             Some(transient) => {
                 let action = action.live(transient.digital_plan())?;
-                Session::given(transient, &action, at, &named)
+                RunStack::lent()?.run(|| Session::given(transient, &action, at, &named))
             }
             None => {
                 self.actions.push(ScheduledAction { action, at, named });

@@ -1,0 +1,27 @@
+use std::spice::diode::Diode;
+use std::spice::passive::{Capacitor, Inductor, Resistor};
+use std::spice::source::{VoltageSource, pulse};
+use std::spice::switch::VoltageControlledSwitch;
+
+/// `.model SMOD SW(vt=2.5 vh=0.5 ron=50m roff=1meg)`
+alias Smod = VoltageControlledSwitch { vt: 2.5, vh: 0.5, ron: 50m, roff: 1M };
+
+/// `.model DMOD D(is=1e-6 n=1.05 rs=20m cjo=300p tt=20n bv=40)`
+alias Dmod = Diode { is: 1e-6, n: 1.05, rs: 20m, cjo: 300p, tt: 20n, bv: 40.0 };
+
+/// A buck stage: 12 V in, a switch at 100 kHz and 40 % duty, 22 µH, 47 µF and a 2 Ω load.
+module Buck() {
+    signal vin: Electrical;
+    signal sw: Electrical;
+    signal load: Electrical;
+    signal gate: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: 12.0 };
+    let v2 = VoltageSource(gate, gnd) {
+        waveform: pulse { v1: 0.0, v2: 5.0, tr: 20n, tf: 20n, pw: 3.98u, per: 10u },
+    };
+    let s1 = Smod(vin, sw, gate, gnd);
+    let d1 = Dmod(gnd, sw);
+    let l1 = Inductor(sw, load) { l: 22u };
+    let c1 = Capacitor(load, gnd) { c: 47u };
+    let r1 = Resistor(load, gnd) { r: 2.0 };
+}

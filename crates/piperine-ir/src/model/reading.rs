@@ -10,7 +10,7 @@ pub use crate::build::fault_free::FaultFree;
 
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
-use crate::model::{ParamOrigin, UnlistedObservable, 
+use crate::model::{ParamOrigin, TypeVariantData, UnlistedObservable, 
     CarrierWindow, ElementNames, EmptyArray, NodeArray,
     BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, LiveDefault, LiveStart, StartItem, Local, Merge, Reach,
     IrNatureData, TypeNames, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
@@ -131,12 +131,12 @@ impl Ir {
         }
     }
 
-    /// The discriminant a constant of the enum type `value_type` holds: the tag a pin carries for it.
-    pub fn discriminant(&self, value_type: &ValueType, value: TypeConstant) -> Option<i128> {
+    /// The tag a pin carries for a constant of the enum type `value_type`: the pattern of its discriminant (§1.3.7).
+    pub fn tag_pattern(&self, value_type: &ValueType, value: TypeConstant) -> Option<i128> {
         let (ValueType::Enum(id), TypeConstant::Aggregate(aggregate)) = (value_type, value) else { return None };
         let variant = self.aggregates.get(aggregate.index())?.variant?;
         match &self.types.get(id.index())?.kind {
-            ModelTypeKind::Enum { variants, .. } => variants.get(variant as usize).map(|v| v.discriminant),
+            ModelTypeKind::Enum { tag_levels, variants } => variants.get(variant as usize).map(|v| TypeVariantData::pattern_of(v.discriminant, *tag_levels) as i128),
             ModelTypeKind::Struct { .. } => None,
         }
     }

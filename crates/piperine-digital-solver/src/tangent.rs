@@ -163,6 +163,8 @@ pub struct SampleTangents {
     /// By param, then by position in the instant's samples: the derivative along the motion of the instant, so at a fixed time
     /// where the instant does not move.
     pub samples: Vec<Vec<RealTangent>>,
+    /// By position in the samples: the absolute tolerance the owner's solve holds each to. One that is not there has none.
+    pub tolerances: Vec<f64>,
 }
 
 /// Which record an observation is: the instance and the statement that made it, when, and which of them when the

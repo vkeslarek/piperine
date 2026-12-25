@@ -34,6 +34,8 @@ pub struct AnalysisMark {
     stage: Option<DdtStage>,
     /// The run's compaction tolerances.
     compaction: CompactionTolerances,
+    /// The absolute tolerance of each unknown.
+    tolerances: Vec<f64>,
     /// Whether the last assembly read a jump.
     jump_read: bool,
 }
@@ -43,7 +45,7 @@ impl Assembly {
     /// histories and the watches of the last accepted solution; its trace records and warnings are its own. Taken before the
     /// analysis builds a solver: reading the pattern of a matrix calls the devices.
     pub fn set_aside(&mut self) -> AnalysisMark {
-        let Assembly { plan: _, slots, written, previous, state, scratch, traces, warnings, iteration, stage, compaction, jump_read } = self;
+        let Assembly { plan: _, slots, written, previous, state, scratch, traces, warnings, iteration, stage, compaction, tolerances, jump_read } = self;
         AnalysisMark {
             slots: slots.clone(),
             written: written.clone(),
@@ -55,13 +57,14 @@ impl Assembly {
             iteration: *iteration,
             stage: *stage,
             compaction: *compaction,
+            tolerances: tolerances.clone(),
             jump_read: *jump_read,
         }
     }
 
     /// Puts back what `set_aside` kept, byte for byte; no device is called.
     pub fn put_back(&mut self, mark: AnalysisMark) {
-        let AnalysisMark { slots, written, previous, state, scratch, traces, warnings, iteration, stage, compaction, jump_read } = mark;
+        let AnalysisMark { slots, written, previous, state, scratch, traces, warnings, iteration, stage, compaction, tolerances, jump_read } = mark;
         self.slots = slots;
         self.written = written;
         self.previous = previous;
@@ -72,6 +75,7 @@ impl Assembly {
         self.iteration = iteration;
         self.stage = stage;
         self.compaction = compaction;
+        self.tolerances = tolerances;
         self.jump_read = jump_read;
     }
 
