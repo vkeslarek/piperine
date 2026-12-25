@@ -517,9 +517,19 @@ solved value, times the param, with the rounding of the value.
   derivative by any param that moves the two apart.
 - Of a crossing that grazes or cannot be told, only the params that move something `e` reads lose the
   derivative (**PARA REVISAO**).
-- **A value on a corner or a jump** (`P0010`, **PARA REVISAO**): what a reaction or a device writes
-  where it jumps or turns a corner has no derivative by a param that moves what it reads, also when
-  the param moves it by less than its rounding.
+- **A value on a corner or a jump** (`P0010`, **PARA REVISAO**): what any body writes, a reaction, a
+  definition or an `analog` block, where it jumps or turns a corner has no derivative by a param that
+  moves what it reads, also when the param moves it by less than its rounding.
+  - The number stays where the two sides have the same derivative, to `1e-6` of it, where the param
+    does not move the value across the corner (a tie nothing moves, two values that meet and move
+    alike), and in every result the corner does not reach.
+  - In an `analog` block the sides are looked at along the motion of the whole solution, up to
+    `1.6e-8` of the value of what moves: a corner that near is told as one the value stands on. A
+    jump of less than `1e-6` of the value is not told, nor is a difference between the sides that is
+    less than the rounding of the solve in every unknown.
+  - On a row of a `transient` the loss is of that row, unless a term keeps the value for a later step
+    (`ddt`, `delay`, `convolve`, `last_accepted`): what that term gives then has none to the end of
+    the run.
 - A diagnostic replaces the number of every record and signal that depends on the named event,
   through whatever reads it, and of no other: the rest of the design keeps its numbers. The
   equations that a missing carrier or a missing event time reaches are those of its connected
@@ -558,8 +568,8 @@ solved value, times the param, with the rounding of the value.
 - `prev()` of a real carrier, or of one element of an array of them, in an `analog` block, once the
   carrier has moved with the param; and a param of `gradients` that reaches an `analog` block by
   its bits or by `prev()`.
-- A value that jumps or has a corner where the param is, in a reaction, a definition or an `analog`
-  block that is differenced: no one number is the derivative there.
+- A value that jumps or turns a corner where the param is, whose derivatives on the two sides differ,
+  in any body: a reaction, a definition or an `analog` block. No one number is the derivative there.
 - A `limit` whose limiter proposes no value, when a param or a carrier moves its input.
 - A real that moves inside a variant of an `enum`.
 - A delay whose `td` moves with the unknowns of the circuit, or that is 0 and moves at a jump; and

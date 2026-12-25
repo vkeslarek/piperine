@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_analog_solver::device::{
-    Assembly, CrossingMotion, CrossingPlace, CrossingSlope, HistoryTangents, JumpPosition, LeafTangent, ObservedValue, PointTangent, ReadTangents, SolveEnvironment, SolvedTangent, StageTangent,
+    Assembly, CrossingMotion, CrossingPlace, CrossingSlope, DdtStage, HistoryTangents, JumpPosition, LeafTangent, ObservedValue, PointTangent, ReadTangents, SolveEnvironment, SolvedTangent, StageTangent,
     StepMotion,
 };
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
@@ -24,6 +24,7 @@ use crate::protocol::{
 };
 
 mod casts;
+mod corners;
 mod linear;
 mod missing;
 mod passed;
@@ -32,6 +33,7 @@ mod solved;
 mod whole_step;
 
 use casts::{CastInstances, MovedReads};
+use corners::PointSolve;
 use linear::TangentLinear;
 pub use linear::TangentCounts;
 use missing::Losses;
@@ -194,6 +196,9 @@ struct ParamDirection {
     /// The instances that rounded something that moved with the param, each with the number of the reason: what they write has no derivative
     /// from there on.
     cast_off: BTreeMap<usize, u32>,
+    /// The terms that keep a value of a point where it stood on a corner, each by its instance and its position there, with the number of the
+    /// reason: what they give has no derivative from there on.
+    turned: BTreeMap<(usize, usize), u32>,
 }
 
 /// The derivatives at the last accepted point: what the tangent of the next step starts from, put back with the rest of a
@@ -229,6 +234,8 @@ struct StepWalk {
     params: Vec<WalkedStages>,
     /// The end alone, moved by 1; its unknowns are then `dx/dt` at the end. `None` in a step whose ends all stay.
     end: Option<WalkedStages>,
+    /// The last stage and its matrix.
+    last: Option<(DdtStage, FactoredMatrix)>,
     /// The histories of that direction with the rates of the unknowns, at the first stage of a step that reads a jump.
     first_rate: Option<HistoryTangents>,
     /// Its stages, in a step whose crossed expressions are looked at as a whole; empty in any other.
@@ -570,6 +577,9 @@ impl ForwardSensitivity {
             for (instance, reason) in &direction.cast_off {
                 analog.instance_equations(*instance).into_iter().for_each(|equation| direction.losses.lose_unknown(equation, *reason));
             }
+            for (term, reason) in &direction.turned {
+                analog.equations_of_kept(*term).into_iter().for_each(|equation| direction.losses.lose_unknown(equation, *reason));
+            }
             direction.losses.spread(self.linear.blocks(), |unknowns, slots| self.casts.equations_reached(analog, unknowns, slots))?;
         }
         Ok(())
@@ -596,7 +606,10 @@ impl ForwardSensitivity {
         let solved = self.equilibrium.take().ok_or_else(|| Self::internal("no equilibrium was solved to be differentiated"))?;
         let stamps = solved.assembled(analog)?;
         let factored = self.linear.factor(&stamps)?;
-        self.state.directions.iter_mut().for_each(|direction| direction.losses.forget_unknowns());
+        for direction in &mut self.state.directions {
+            direction.losses.forget_unknowns();
+            direction.turned.clear();
+        }
         self.spread(analog)?;
         let mut right_sides = Vec::with_capacity(self.params());
         for param in 0..self.params() {
@@ -616,6 +629,10 @@ impl ForwardSensitivity {
             direction.history = HistoryTangents::still(analog);
         }
         self.state.solution.clone_from(&solved.solution);
+        let solve = PointSolve { stage: None, matrix: &factored, held: &solved.held };
+        for param in 0..self.params() {
+            self.turn(param, (&solved.solution, solved.ambient), &solve, analog)?;
+        }
         let point = PointMotions { unknowns: self.unknowns_at_fixed_time(None), observed: self.observed_at_fixed_time((&solved.solution, solved.ambient), None, analog)? };
         self.point = point;
         Ok(self.motion_of_instant(None, Vec::new(), analog))
@@ -641,6 +658,7 @@ impl ForwardSensitivity {
             let at = PointTangent { solution, ambient, time: 0.0, reads: ReadTangents { slots: &direction.slots, scale: self.scale(param) } };
             let history = analog.start_tangent(&at, &direction.unknowns)?;
             self.state.directions[param].history = history;
+            self.turn_histories(param, (solution, ambient), analog)?;
         }
         self.point.unknowns = self.unknowns_at_fixed_time(None);
         self.point.observed = self.observed_at_fixed_time((solution, ambient), None, analog)?;
@@ -658,6 +676,7 @@ impl ForwardSensitivity {
         if solve == TangentSolve::Retake {
             self.pass_to_the_end()?;
         }
+        self.state.directions.iter_mut().for_each(|direction| direction.losses.clear_turned());
         let mut walk = self.walk(&step, self.moves(solve, due), analog)?;
         let (times, uncertain) = match solve {
             TangentSolve::Step => {
@@ -832,6 +851,7 @@ impl ForwardSensitivity {
         let mut walk = StepWalk {
             params: self.state.directions.iter().map(|direction| WalkedStages { unknowns: vec![0.0; size], history: direction.history.clone() }).collect(),
             end: ends_move.then(|| WalkedStages { unknowns: vec![0.0; size], history: HistoryTangents::still(analog) }),
+            last: None,
             first_rate: None,
             looks: Vec::new(),
         };
@@ -875,6 +895,7 @@ impl ForwardSensitivity {
                 walked.unknowns = kept;
             }
             analog.push_stage(&solved.solution, step.ambient_of(solved))?;
+            walk.last = Some((step.stage_of(solved), factored));
         }
         Ok(walk)
     }
@@ -1379,7 +1400,7 @@ impl ForwardSensitivity {
     /// Keeps the derivatives of `walk`, whose step ends at an instant that moves by `times`. Everything in a step is linear in its
     /// length, so what its end moves by adds the end's own direction. Gives that direction back.
     fn keep(&mut self, walk: StepWalk, times: Vec<Motion>, at: (&[f64], SolveEnvironment), analog: &mut Assembly) -> Result<Option<WalkedStages>> {
-        let StepWalk { params, end, .. } = walk;
+        let StepWalk { params, end, last, .. } = walk;
         let starts = self.state.motion.clone();
         self.arrive(times);
         if self.casts.round_the_solution() {
@@ -1399,6 +1420,10 @@ impl ForwardSensitivity {
             analog.keep_accepted_tangent(&at, &walked.unknowns, &mut walked.history)?;
             direction.unknowns = walked.unknowns;
             direction.history = walked.history;
+        }
+        if let Some((stage, matrix)) = &last {
+            let solve = PointSolve { stage: Some(*stage), matrix, held: &[] };
+            (0..self.params()).try_for_each(|param| self.turn(param, at, &solve, analog))?;
         }
         Ok(end)
     }
@@ -1431,7 +1456,7 @@ impl ForwardSensitivity {
                 };
                 let flows_from = |instance: &str| analog.instance_position(instance).and_then(|index| direction.cast_off.get(&index)).copied();
                 let cast_off = if let ObservedValue::Flow { instance, .. } = value { flows_from(instance) } else { None };
-                if let Some(reason) = cast_off {
+                if let Some(reason) = cast_off.map_or_else(|| self.turned_term(param, value, analog), |reason| Ok(Some(reason)))? {
                     reals.push(Err(reason));
                     continue;
                 }
@@ -1444,6 +1469,11 @@ impl ForwardSensitivity {
                     continue;
                 }
                 let moving = analog.observed_tangent(value, &at, &direction.unknowns, &direction.history)?;
+                let corner = analog.observed_corner(value, &at, &direction.unknowns, &direction.history)?;
+                if let Some((_, why)) = corner.filter(|(apart, _)| *apart > Self::AGREES * moving.abs()) {
+                    reals.push(Err(self.corner_reason(&why)));
+                    continue;
+                }
                 reals.push(Ok(self.state.motion.at_fixed_time(param, moving, rates.get(position).copied().unwrap_or(0.0))));
             }
             observed.push(reals);

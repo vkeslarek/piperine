@@ -329,7 +329,7 @@ impl Assembly {
 
     /// Tells `moved`, the motion of instance `index` at a point, how its outputs move there: as `history` keeps them from the last
     /// stage, or worked out at an equilibrium, which gives none.
-    fn note_outputs(&self, index: usize, moved: &mut InstanceMotion<'_>, history: Option<&HistoryTangents>) -> Result<(), AnalogError> {
+    pub(super) fn note_outputs(&self, index: usize, moved: &mut InstanceMotion<'_>, history: Option<&HistoryTangents>) -> Result<(), AnalogError> {
         let Some(history) = history else { return self.output_motions(index, moved, None).map(drop) };
         for &term in &self.plan.instances[index].output_order {
             moved.note_output(term, history.term(index, term).output);

@@ -6,6 +6,7 @@
 //! `set_discrete` (ABI Annex D). A non-finite value or seeded partial that the
 //! solve reads fails it, naming instance, cell and origin (A4).
 
+mod corners;
 mod crossing_motion;
 mod outputs;
 mod reached;
