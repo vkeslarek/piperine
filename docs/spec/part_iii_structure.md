@@ -159,7 +159,8 @@ argument, a generation range or condition, an array length, a param default and 
   `gnd` connects to a port of any continuous nature (§6).
 - **§8.1.11** An `out` port **MUST** be connected to a carrier the parent may hand to one driver: a
   signal of the parent, an `out` port of the parent, or an element or bundle field of one. It takes
-  no expression. The instance then holds the drive, and §5.2 forbids a second one.
+  no expression. The instance then holds the drive, and §5.2 forbids a second one. A node or `gnd` among the elements of an array
+  connected to a port of carriers is `E0250`, as at a single port. *(PARA REVISÃO)*
 - **§8.1.12** An `in` port takes a carrier or a discrete expression (§8.2.10). An expression there
   is an anonymous definition of the parent (§8.2.9). An expression of a stage later than `discrete`
   there is `E0316` at the call, written there or reached through a `let`, a function or a result

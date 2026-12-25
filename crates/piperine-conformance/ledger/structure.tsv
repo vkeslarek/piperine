@@ -16,7 +16,7 @@ note 8/1	definition	43227ab67aa1d053	-	-	see 8/3
 8.1.8	refusable	c76d1c83b5eb0ade	case:structure/rules_at_an_operating_point_run.msl	case:structure/unconnected_port_refused.msl	
 8.1.9	refusable	34b51bc9ad6f3b25	case:structure/rules_at_an_operating_point_run.msl	case:structure/named_required_operand_refused.msl	
 8.1.10	refusable	60c7971991fed046	case:structure/array_of_nodes_port_accept.msl	case:structure/array_port_of_another_length_refused.msl;case:structure/port_of_another_nature_refused.msl	
-8.1.11	refusable	af44f1632c8dad61	case:structure/out_port_given_a_carrier_accept.msl;case:structure/array_range_at_ports_accept.msl	case:structure/out_port_given_an_expression_refused.msl;case:structure/array_range_at_an_out_port_refused.msl;case:structure/array_range_at_a_port_of_nodes_refused.msl	
+8.1.11	refusable	dc104a8e78e5f467	case:structure/out_port_given_a_carrier_accept.msl;case:structure/array_range_at_ports_accept.msl	case:structure/out_port_given_an_expression_refused.msl;case:structure/array_range_at_an_out_port_refused.msl;case:structure/array_range_at_a_port_of_nodes_refused.msl	
 8.1.12	refusable	a6e8daf837d020f3	case:structure/rules_at_an_operating_point_run.msl	case:structure/in_port_given_a_continuous_expression_refused.msl	
 8.1.13	value	69733bbe70582687	case:structure/operand_takes_a_probe_accept.msl	value	
 8.1.14	refusable	7c0481b0d5f335c8	test:piperine-api/host::host_sources::a_dc_source_sets_the_port_at_the_operating_point	test:piperine-api/host::host_sources::an_undriven_node_port_is_e0810;test:piperine-language/elab_values::entry_points::a_top_with_a_result_and_no_value_input_is_e0811	

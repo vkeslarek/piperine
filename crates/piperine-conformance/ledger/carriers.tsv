@@ -18,7 +18,7 @@ note 4/4	value	67decd61b04f056f	case:carriers/nature_rules.msl;test:piperine-par
 5.1.4	refusable	7834ea049b3de76a	case:carriers/discrete_rules.msl	case:carriers/signal_of_a_plain_type.msl;case:carriers/signal_of_a_value_struct.msl;case:carriers/signal_array_of_a_plain_type.msl;case:carriers/signal_of_a_repr_parameter.msl	
 5.1.5	refusable	d35e17079f096278	case:carriers/discrete_rules.msl	case:carriers/initial_value_reads_a_carrier.msl;case:carriers/initial_value_probes_a_node.msl;case:carriers/initial_value_reads_the_environment.msl;case:carriers/initial_value_of_a_type_without_default.msl	
 5.1.6	value	059cd3208f8c062d	case:carriers/discrete_rules.msl	value	
-5.1.7	refusable	7c9ef85505250ab1	case:carriers/discrete_rules.msl	case:carriers/changed_of_an_array.msl;case:carriers/changed_of_a_bundle.msl	
+5.1.7	refusable	3c4e072a89fff99d	case:carriers/discrete_rules.msl	case:carriers/changed_of_an_array.msl;case:carriers/changed_of_a_bundle.msl	
 5.1.11	refusable	ecbe9fd1bdf24096	case:carriers/discrete_rules.msl	case:carriers/where_false_at_elaboration.msl;case:carriers/where_false_at_a_commit.msl;case:carriers/where_on_an_array.msl;case:carriers/where_reads_another_carrier.msl;case:carriers/where_connected_to_an_out_port.msl	
 note 5.1/1	definition	a8f792ffe3e375b3	-	-	see 5.1.5, 5.1.7
 5.1.1	value	998a3ba69da6c502	case:carriers/discrete_rules.msl	value	

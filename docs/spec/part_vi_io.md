@@ -41,7 +41,8 @@ definition and no `!` form (Appendix A.1 rule 4).
 10. `emit` is allowed in a reaction and in `analog`; written anywhere else, or reached through a
     `fn` called anywhere else, it is `E0601` (the effect `emits`, Appendix B.2.1). A `fn` that
     calls it is callable only where `emit` is (§3, Appendix B.2). `emit("s");` among the items
-    of a module body is an expression statement there, `E0404` (§10 rule 8).
+    of a module body is an expression statement there, `E0404` (§10 rule 8). A closure written in a definition that emits is
+    `E0601` whether it is called or not. *(PARA REVISÃO)*
 11. Each field's type implements `RecordValue` (§3.2.13). Field names are distinct within one `emit` (`E0604`).
     `RecordValue` holds for every type with `Repr`, for `str`, and structurally for a tuple, an array, a struct and an enum
     whose every part has it, `()` and a unit struct included (P1.4, P1.12): a field of type `()` is printed `()`. A type that
