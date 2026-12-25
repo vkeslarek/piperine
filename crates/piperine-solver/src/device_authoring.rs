@@ -6,6 +6,7 @@
 pub use piperine_abi::{device, layout, raw, shape, thunk};
 pub use crate::circuit::builder::CircuitBuilder;
 pub use crate::circuit::fused::{FusedDefinitionNets, FusedDevice, FusedParam, FusedMemberNet, FusedStatePin, SliceField, SliceLayout};
+pub use piperine_digital_solver::change_measure::{ChangeMeasure, MeasuredPart, PartMeasure};
 pub use piperine_digital_solver::fused::{FusedMemberPlace, FusedRecordSite};
 pub use crate::circuit::instance::CircuitInstance;
 // Bind: what a netlist of device instances is made of.

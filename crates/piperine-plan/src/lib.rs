@@ -8,6 +8,7 @@
 //! - `prepared`: the values of a body that params alone give, computed once per change of them: a side table beside the `Ir`;
 //! - `derive`, `child_index`: the params a design derives from other params, and a child of a body by name; `netlist`, `bind_index`: the circuit of a design and the tables its bind reads; `fusion`: which
 //!   instances run as one fused unit, a side table beside the `Ir`; `placement`: a fused domain as the netlist places it;
+//! - `net_change`: how the change of a net is measured, for a type its layout does not tell;
 //! - `gradient`: which params have a gradient, and the reads a build is differentiated against.
 //!
 //! Data path: `Ir` → `BodyPlan` (the shape and what each function computes) → `PlanNetlist` → `CircuitInstance`.
@@ -23,6 +24,7 @@ mod digital;
 mod error;
 mod fusion;
 mod gradient;
+mod net_change;
 mod netlist;
 mod pin;
 mod placement;
@@ -43,6 +45,7 @@ pub use fusion::{
 };
 pub use gradient::{BodyGradientReads, CastPlace, GradientObstacle, GradientReach, GradientReads, ImmediateCommit, RoundedCast};
 pub use digital::{CarrierLayout, ReactionMode, ReactionPlan, RecordLayout, StatementPlan, TimerCause, TraceColumn, TraceLog};
+pub use net_change::NetChange;
 pub use netlist::{FusionChoice, Modules, PlanNetlist};
 pub use pin::PinLayout;
 pub use prepared::{PreparedCode, PreparedItem, PreparedStep, PreparedTest, PreparedValues};

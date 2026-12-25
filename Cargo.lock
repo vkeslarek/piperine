@@ -1628,6 +1628,7 @@ dependencies = [
  "piperine-ir",
  "piperine-ir-fixtures",
  "piperine-language-fixtures",
+ "piperine-numbers",
  "piperine-solver",
 ]
 

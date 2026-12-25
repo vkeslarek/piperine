@@ -2,6 +2,7 @@
 //! and binds the device instances (ABI §8.2, §8.3) into a [`CircuitInstance`].
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use piperine_analog_solver::netlist::{AnalogReference, AnalogNetlist, NodeIdentifier};
 use crate::circuit::bind::{ArrayDeclaration, Bind, BindInput, DeviceSpec, ParamValue, BindPort, KeptElements};
@@ -10,6 +11,7 @@ use crate::circuit::instance::CircuitInstance;
 use crate::circuit::ground::GroundName;
 use crate::circuit::result::Result;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
+use piperine_digital_solver::change_measure::ChangeMeasure;
 use piperine_digital_solver::landing::TimePointRule;
 
 // ── CircuitBuilder ────────────────────────────────────────────────────────────
@@ -41,6 +43,8 @@ pub struct CircuitBuilder {
     /// The device instances, bound in [`build`](Self::build).
     devices: Vec<DeviceSpec>,
     arrays: Vec<ArrayDeclaration>,
+    /// The measures declared, by net name.
+    measures: HashMap<String, Arc<ChangeMeasure>>,
     shared_params: Vec<(String, ParamValue)>,
     session_params: Vec<(String, ParamValue)>,
     resolution: f64,
@@ -64,6 +68,7 @@ impl CircuitBuilder {
             nodes: HashMap::new(),
             devices: Vec::new(),
             arrays: Vec::new(),
+            measures: HashMap::new(),
             shared_params: Vec::new(),
             session_params: Vec::new(),
             resolution: piperine_digital_solver::tick::TickResolution::default().seconds_per_tick,
@@ -159,6 +164,13 @@ impl CircuitBuilder {
         self
     }
 
+    /// How the changes of the net `name` are measured (part V §15 S3): declared for a net whose layout does not tell its type, such
+    /// as an `f16`, laid out as a `U16`. A net with none is measured by its layout.
+    pub fn change_measure(&mut self, name: &str, measure: Arc<ChangeMeasure>) -> &mut Self {
+        self.measures.insert(name.to_string(), measure);
+        self
+    }
+
     /// A shared param net (a model card, ABI §5.2): every instance whose
     /// `PARAM` is given `ParamValue::Shared(name)` is bound to it.
     /// Kept for a host that names the net of a param (`tests/bind.rs`).
@@ -205,6 +217,7 @@ impl CircuitBuilder {
         let recipe = crate::circuit::bind::Recipe {
             specs: std::mem::take(&mut self.devices),
             arrays: std::mem::take(&mut self.arrays),
+            measures: Arc::new(std::mem::take(&mut self.measures)),
             shared: std::mem::take(&mut self.shared_params),
             session: std::mem::take(&mut self.session_params),
             resolution: self.resolution,
@@ -217,6 +230,7 @@ impl CircuitBuilder {
         let bound = Bind::run(BindInput {
             specs: recipe.specs.clone(),
             arrays: recipe.arrays.clone(),
+            measures: recipe.measures.clone(),
             shared: recipe.shared.clone(),
             session: recipe.session.clone(),
             netlist: &mut self.netlist,
