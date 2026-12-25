@@ -304,12 +304,15 @@ digital for Edge {
 }</pre>
 <pre data-lang="sh">piperine run dff.msl --analysis transient --stop 2e-6 --print q --print-step 1e-6</pre>
 <pre data-lang="text">run dff: transient, top Edge
+@1.000000e-6 Edge q t=1.000000e-6 q=true
 
 time         Edge.q
 0.000000e0   false
 1.000000e-6  true
 2.000000e-6  true</pre>
-<p><code>q</code> starts low, and after the edge it is high. The record that the bench emits when <code>q</code> changes carries microstep 2: the bench's commit to <code>clk</code> is due at microstep 1 and the flip-flop's commit to <code>q</code> one later, as in step 5. The flip-flop's memory, the bit it holds between edges, is the discrete pin <code>q</code> in the solver's store. If the analog solver rejects the step that led here, the store is put back and the edge is replayed; the flip-flop's code is called again and gives the same answer.</p>
+<p><code>q</code> starts low, and after the edge it is high. The line that begins with <code>@</code> is the record the bench emits when <code>q</code> changes. Its time is printed there and its microstep is not; add <code>--records dff.jsonl</code> to the command, as in <a class="ch" href="#digital">chapter 8</a>, and the file holds the record whole:</p>
+<pre data-lang="text">{"time":1.0000000000000002e-6,"microstep":2,"instance":"Edge","stream":"q","analysis":"transient","fields":{"t":1.0000000000000002e-6,"q":true}}</pre>
+<p>It carries microstep 2: the bench's commit to <code>clk</code> is due at microstep 1 and the flip-flop's commit to <code>q</code> one later, as in step 5. With <code>--records</code> the line with <code>@</code> goes to the file and is not printed. The flip-flop's memory, the bit it holds between edges, is the discrete pin <code>q</code> in the solver's store. If the analog solver rejects the step that led here, the store is put back and the edge is replayed; the flip-flop's code is called again and gives the same answer.</p>
 
 <p>A commit may carry a delay. A commit with a delay to a private event pin is how a device says "wake me then", and it is the only timer the interface has. A reaction may also read the aspect <code>HORIZON</code>: the last tick through which nothing that triggers it, and nothing it reads, can change. A device with a clock of its own uses it to do the work of many of its cycles in one call (<a class="ch" href="#device-authoring">chapter 38</a> builds one).</p>
 

@@ -11,7 +11,7 @@ Program: `/var/tmp/round4-check/piperine-r5`, 2026-12-25. Files as run: `/var/tm
 | --- | --- | --- |
 | `Resistor` and its shape, `Dff` and its shape (unchanged, held by `tests/book/listings/device_shapes.txt`) | as before | as before |
 | `divider.msl` (**new as a listing**: `Source` of 3 V, `Divider` with `r1`, `r2 { r: 2k }`) | `piperine run divider.msl --analysis op --print mid --print 'i(r1)' --print 'i(r2)'` | `Divider.mid 2.000000e0`, both currents `1.000000e-3` (the test `two_resistors_of_one_shape_divide_a_source_by_their_values` holds the 2 V) |
-| `dff.msl` (**new as a listing**: a bench `Edge` that holds `d` and raises `clk` at 1 µs) | `piperine run dff.msl --analysis transient --stop 2e-6 --print q --print-step 1e-6` | `Edge.q` false, true, true; with `--records`, the record `q` has `"microstep":2` at 1 µs (the page says so in words) |
+| `dff.msl` (**new as a listing**: a bench `Edge` that holds `d` and raises `clk` at 1 µs) | `piperine run dff.msl --analysis transient --stop 2e-6 --print q --print-step 1e-6` | the whole output: the record line `@1.000000e-6 Edge q t=1.000000e-6 q=true`, then `Edge.q` false, true, true; with `--records dff.jsonl` the one line of the file, with `"microstep":2` (on the page) |
 | host write refusal (unchanged, held) | as before | as before |
 | the E0802 line (new) | `piperine run divider.msl --analysis op --param r1.r=-5`, with `r: f64 = 1k where r > 0.0` on `Resistor` | the line, whole |
 | `RawShape`, the frames (unchanged regions of `crates/piperine-abi/src/raw/shape.rs` and `frames.rs`; both stand in the source byte for byte) | `abi_structures` | as before |
