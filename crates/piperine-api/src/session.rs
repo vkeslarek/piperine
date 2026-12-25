@@ -75,7 +75,7 @@ use crate::cancel::CancelToken;
 use crate::compiled_design::CompiledDesign;
 use crate::composite::OptionType;
 use crate::failure::Failure;
-use crate::gradients::{GradientParams, SignalNames};
+use crate::gradients::{FloatLeaf, GradientParams, SignalNames};
 use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::NoiseProbe;
 use crate::held::Held;
@@ -97,7 +97,7 @@ use crate::table::Table;
 use crate::table_file::TableFile;
 use crate::project::Project;
 use crate::run_control::{SessionCall, SessionState, StopReason};
-use crate::request::{RequestAnalysis, RequestOptions, RunSpec};
+use crate::request::{PointLimit, RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::compile_timing::{CompileStage, CompileTiming, FrontEndTiming, StageClock};
 use crate::outcome::RunOutcome;
@@ -471,6 +471,53 @@ impl ParamTarget {
         self.param == other.param && (self.leaf.is_none() || self.leaf == other.leaf)
     }
 
+    /// `E0802` for the sweep `from + k * step` up to `to` over this target, when it holds a whole number and one of the points is an
+    /// integer an `f64` does not hold: the point run would be another one.
+    pub(crate) fn refuse_rounded_steps(&self, ir: &Ir, from: f64, to: f64, step: f64) -> Result<(), Failure> {
+        let within = from.abs().max(to.abs()).max(step.abs()) < HostValue::EVERY_INTEGER;
+        if within || !self.holds_an_integer(ir) {
+            return Ok(());
+        }
+        // a sweep of too many points is refused where they are counted
+        let count = PointLimit::sweep(from, to, step).unwrap_or(0);
+        match (0..count).map(|k| k as f64).find(|k| !ParamTarget::is_exact_step(from, *k, step)) {
+            Some(k) => Err(self.rounded_axis(&format!("the point {from:.0} + {k} * {step:.0}"))),
+            None => Ok(()),
+        }
+    }
+
+    /// `E0802` for a `log` scale between `from` and `to` over this target, when it holds a whole number and a point between the two ends
+    /// can be past the integers an `f64` holds each of.
+    pub(crate) fn refuse_rounded_scale(&self, ir: &Ir, from: f64, to: f64, points: u32) -> Result<(), Failure> {
+        if points <= 2 || from.max(to) < HostValue::EVERY_INTEGER || !self.holds_an_integer(ir) {
+            return Ok(());
+        }
+        Err(self.rounded_axis("a point of a `log` scale past 2^53"))
+    }
+
+    /// Whether `from + k * step` is computed with no rounding: what each of the two operations drops is 0.
+    fn is_exact_step(from: f64, k: f64, step: f64) -> bool {
+        let moved = k * step;
+        let point = from + moved;
+        let taken = point - from;
+        k.mul_add(step, -moved) == 0.0 && (from - (point - taken)) + (moved - taken) == 0.0
+    }
+
+    /// The `E0802` of an axis of this target one of whose points, `what`, is rounded.
+    fn rounded_axis(&self, what: &str) -> Failure {
+        let label = self.label();
+        let message = format!("the sweep of `{label}`: {what} is a whole number an `f64` does not hold, and an axis computes its points as `f64`: give each integer as a value of an axis (`--sweeps {label}=<value>,<value>`)");
+        Failure::Host { code: "E0802", message }
+    }
+
+    /// Whether what this target names is a whole number: the param, the value of its `Some`, or the leaf.
+    fn holds_an_integer(&self, ir: &Ir) -> bool {
+        match &self.leaf {
+            Some(leaf) => self.param.declared_type(ir).is_some_and(|ty| FloatLeaf::named(ir, ty, leaf).is_none()),
+            None => self.param.held_type(ir).is_some_and(|ty| ty.is_integer()),
+        }
+    }
+
     /// `value` as a text this leaf reads: the name of a flag, every digit of a whole number, else the shortest decimal.
     pub(crate) fn leaf_text(&self, ir: &Ir, value: f64) -> String {
         let layout = ir.instance_at(&self.param.instance).and_then(|instance| {
@@ -722,11 +769,12 @@ impl Session {
     /// The param, or the leaf of a composite one, a `dc` run sweeps, resolved against the design; none for any other analysis.
     fn swept_of(ir: &Ir, spec: &RunSpec) -> Result<Option<ParamTarget>, Failure> {
         Ok(match &spec.analysis {
-            RequestAnalysis::Dc { sweep, .. } => {
+            RequestAnalysis::Dc { sweep, from, to, step } => {
                 let target = ParamTarget::resolve(ir, ir.top().path(), sweep)?;
                 // a sweep of a key param needs one elaboration per value, which a batch gives (`sweeps`): refused before
                 // anything compiles, and a param an extern descriptor marks once the descriptor is read
                 target.param.refuse_structural(ir, &ExternalStructure::NONE)?;
+                target.refuse_rounded_steps(ir, *from, *to, *step)?;
                 Some(target)
             }
             _ => None,

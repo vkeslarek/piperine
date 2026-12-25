@@ -61,10 +61,12 @@ impl<'py> BatchArguments<'py> {
         match kind.as_str() {
             "linear" => {
                 let (_, param, from, to, step): (String, String, f64, f64, f64) = given.extract().map_err(malformed)?;
+                (2..5).try_for_each(|at| KeywordOverrides::refuse_rounded(&given.get_item(at)?))?;
                 Ok(SweepAxis::Linear { param, from, to, step })
             }
             "log" => {
                 let (_, param, from, to, points): (String, String, f64, f64, u32) = given.extract().map_err(malformed)?;
+                (2..4).try_for_each(|at| KeywordOverrides::refuse_rounded(&given.get_item(at)?))?;
                 Ok(SweepAxis::Log { param, from, to, points })
             }
             "values" => {

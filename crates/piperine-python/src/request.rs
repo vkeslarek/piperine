@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use piperine_api::{CancelToken, Failure, Project, RequestAnalysis, RequestOverrides, RunSpec};
+use piperine_api::{CancelToken, Failure, HostValue, Project, RequestAnalysis, RequestOverrides, RunSpec};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyInt};
 
@@ -228,7 +228,21 @@ impl KeywordOverrides {
 
     /// One real value.
     fn number(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<f64> {
-        value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a number"))
+        let number = value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a number"))?;
+        KeywordOverrides::refuse_rounded(value)?;
+        Ok(number)
+    }
+
+    /// Raises the `E0802` of an integer no `f64` is, where it is read as one.
+    pub(crate) fn refuse_rounded(value: &Bound<'_, PyAny>) -> PyResult<()> {
+        if !value.hasattr("__index__")? {
+            return Ok(());
+        }
+        let digits = value.call_method0("__index__")?.str()?.to_string();
+        match HostValue::number(&digits) {
+            Some(Err(refusal)) => Err(FailureMap::keyword(value.py(), &refusal)),
+            _ => Ok(()),
+        }
     }
 
     /// One real value, or a sequence of them.

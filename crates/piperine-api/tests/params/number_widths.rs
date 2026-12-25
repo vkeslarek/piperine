@@ -1,8 +1,10 @@
 //! Scope: a value given to a param of each numeric width, plain and `Option`, through `set`, the numbers and the texts of a
 //! request and a `dc` sweep: what the host reads back is what the run computes with. A number is rounded to a float width to
-//! the nearest, ties to even (part I §1.1.7, §1.4.5); a number the type does not hold is `E0802`.
+//! the nearest, ties to even (part I §1.1.7, §1.4.5); a number the type does not hold is `E0802`. An axis over an integer gives the
+//! integers asked or refuses: an `f64` does not hold each one past 2^53.
 
-use piperine_api::{At, CompositeCell, Failure, FloatCell, FloatFormat, HostValue, Project, RequestOverrides, Session, Table, TableCell, WideCell};
+use piperine_api::batch::{BatchOptions, Sweep, SweepAxis, Unwatched};
+use piperine_api::{At, CompiledDesign, CompositeCell, Failure, FloatCell, FloatFormat, HostValue, Project, RequestOverrides, Session, Table, TableCell, WideCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -252,4 +254,87 @@ fn a_number_a_width_does_not_hold_is_e0802_at_every_door() {
             code(design.session(swept).and_then(|mut session| session.run(&mut Ignore)).map(drop), "the dc sweep");
         }
     }
+}
+
+/// An integer of 128 bits and a real, each a param of the top that a net shows.
+const WIDE: &str = "module Top() { z: i128 = 0; x: f64 = 0.0; signal s: Bit<i128>; signal r: Bit<f64>; s = z; r = x; }\n";
+
+/// 2^53, from which on an `f64` does not hold each integer.
+const EDGE: f64 = 9_007_199_254_740_992.0;
+
+/// The design [`WIDE`] on disk.
+struct WideAxis {
+    /// The project of the file.
+    project: Project,
+    /// Where the file is.
+    _directory: tempfile::TempDir,
+}
+
+impl WideAxis {
+    /// The design written to a temporary file.
+    fn open() -> WideAxis {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("wide.msl");
+        std::fs::write(&file, WIDE).expect("write");
+        WideAxis { project: Project::file(&file).unwrap_or_else(|f| panic!("{f}")), _directory: directory }
+    }
+
+    /// What `s` holds at each point of a `dc` run of `z`.
+    fn swept(&self, from: f64, to: f64, step: f64) -> Result<Vec<TableCell>, Failure> {
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("dc".into()), sweep: Some("z".into()), from: Some(from), to: Some(to), step: Some(step), print: vec!["s".into()], ..RequestOverrides::default() };
+        let spec = self.project.request(None, &overrides)?;
+        let table = Session::open(&self.project, &spec, &CompileCache::shared().settings())?.run(&mut Ignore)?;
+        Ok(table.rows.iter().map(|row| row[1].clone()).collect())
+    }
+
+    /// What `s` holds at each point of a batch over `axis`.
+    fn batch(&self, axis: SweepAxis) -> Result<Vec<TableCell>, Failure> {
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["s".into()], ..RequestOverrides::default() };
+        let spec = self.project.request(None, &overrides)?;
+        let design = CompiledDesign::build(&self.project, &spec, &CompileCache::shared().settings())?;
+        let table = Sweep { axes: vec![axis] }.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)?;
+        Ok(table.rows.iter().filter_map(|row| row.last().cloned()).collect())
+    }
+
+    /// The axis the flag `--sweeps text` writes.
+    fn axis(&self, text: &str) -> Result<SweepAxis, Failure> {
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), sweeps: vec![text.to_string()], ..RequestOverrides::default() };
+        let spec = self.project.request(None, &overrides)?;
+        let sweep = spec.sweep.unwrap_or_else(|| panic!("`{text}` is an axis"));
+        Ok(sweep.axes[0].clone())
+    }
+
+    /// The cells of the integers `values` of 128 bits.
+    fn cells(values: &[&str]) -> Vec<TableCell> {
+        values.iter().map(|value| Widths::wide(true, 128, value)).collect()
+    }
+
+    /// Asserts that `found` is the `E0802` of an axis.
+    fn assert_refused<T: std::fmt::Debug>(found: Result<T, Failure>, what: &str) {
+        match found {
+            Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("f64"), "{what}: {message}"),
+            other => panic!("{what}: E0802, found {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn an_axis_over_an_integer_gives_the_integers_asked_or_refuses() {
+    let wide = WideAxis::open();
+    // 2^53 + 1 is no `f64`: the sweep would run 2^53 twice
+    WideAxis::assert_refused(wide.swept(EDGE, EDGE + 4.0, 1.0), "a dc step of 1 past 2^53");
+    assert_eq!(wide.swept(EDGE, EDGE + 4.0, 2.0).unwrap_or_else(|f| panic!("{f}")), WideAxis::cells(&["9007199254740992", "9007199254740994", "9007199254740996"]));
+    let linear = |step| SweepAxis::Linear { param: "z".into(), from: EDGE, to: EDGE + 4.0, step };
+    WideAxis::assert_refused(wide.batch(linear(1.0)), "an axis with a step of 1 past 2^53");
+    assert_eq!(wide.batch(linear(4.0)).unwrap_or_else(|f| panic!("{f}")), WideAxis::cells(&["9007199254740992", "9007199254740996"]));
+    let scale = SweepAxis::Log { param: "z".into(), from: 1.0, to: 2f64.powi(60), points: 3 };
+    WideAxis::assert_refused(wide.batch(scale), "a log scale past 2^53");
+}
+
+#[test]
+fn the_digits_of_an_axis_are_kept_or_refused() {
+    let wide = WideAxis::open();
+    WideAxis::assert_refused(wide.axis("z=9007199254740993:9007199254740995:1"), "an end that is no `f64`");
+    let listed = wide.axis("z=9007199254740993,-170141183460469231731687303715884105728,3").unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(wide.batch(listed).unwrap_or_else(|f| panic!("{f}")), WideAxis::cells(&["9007199254740993", "-170141183460469231731687303715884105728", "3"]));
 }

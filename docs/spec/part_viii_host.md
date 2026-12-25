@@ -162,6 +162,9 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
     `Logic<N>` is refused with `E0802`. A `Logic<N>` param (§8.1.15) is written as the same
     pattern, whole (`--param Top.pat=01zx`, or a `set` of the text), or by the path of one plane leaf
     (`Top.pat.binary`), at any `N`: the planes are written exactly, never through an `f64`.
+    A whole number is written exactly too, at any width, or refused. The ends and the step of an axis (a
+    `Dc` sweep's, or one of a batch) are `f64`, so a point of an integer param that no `f64` is, and an end or a
+    step written with digits no `f64` holds, are `E0802`; the values an axis lists are read from their digits.
 
 **Suspended transients.** A **suspended transient** is one that stopped at an instant `(t, n)`
 before its end and can go on from there. A **wait** is what the host asks it to stop at.
