@@ -463,8 +463,7 @@ time          Crosstalk.b1   Crosstalk.a2  Crosstalk.b2
 3.250000e-9   9.942668e-1    4.357632e-4   5.784179e-4
 3.500000e-9   9.942668e-1    4.357632e-4   5.784179e-4
 3.750000e-9   9.942668e-1    4.357632e-4   5.784179e-4
-4.000000e-9   9.961938e-1    4.357632e-4   -1.348595e-3
-210.39s</pre>
+4.000000e-9   9.961938e-1    4.357632e-4   -1.348595e-3</pre>
 </div>
 
 <p>The near end of the victim, <code>a2</code>, stands at 0.07562&nbsp;V from the edge until the waves have gone and come back, 3&nbsp;ns: near-end crosstalk is low and long. The far end, <code>b2</code>, is quiet but for the row of 1.75&nbsp;ns, where it is at −0.287&nbsp;V while the edge passes: far-end crosstalk is short and, on a pair this long with an edge this fast, four times higher. The aggressor's own far end settles at 0.994&nbsp;V, not 1, because 50&nbsp;Ω matches neither mode exactly.</p>
@@ -579,7 +578,7 @@ time         RcLine.end   RcLine.lump
 
 <p>Two differences from ngspice are on purpose. ngspice 47 has no working small-signal model of the <code>Y</code> and <code>P</code> lines: its AC analysis of the first prints nearly zero at every frequency, and of the second stops. Here both have their AC model, the line's own. And <code>LossyTransmissionLine</code> with <code>r</code>, <code>l</code> and <code>c</code> integrates the line's impulse responses exactly where ngspice interpolates them; the two differ by the interpolation error of ngspice's method, which shrinks with the square of the time step.</p>
 
-<p>Every param of the five modules is in the <a class="ch" href="#spice-reference">appendix A</a>.</p>
+<p>Every param of the five modules is in <a class="ch" href="#spice-reference">appendix A</a>.</p>
 
 <div class="callout mistake">
   <p class="callout-label">Common mistakes</p>
