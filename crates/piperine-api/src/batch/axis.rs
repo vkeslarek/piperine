@@ -41,12 +41,9 @@ impl SweepAxis {
         if !(from.is_finite() && to.is_finite() && step.is_finite()) {
             return Err(self.refused("`from`, `to` and `step` must be finite"));
         }
-        if step == 0.0 || (to - from) * step < 0.0 {
-            return Err(self.refused(&format!("`step` {step:e} does not move from {from:e} toward {to:e}")));
-        }
         // counted as the `dc` sweep's points are
-        let count = PointLimit::sweep(from, to, step).and_then(|count| u32::try_from(count).ok());
-        let count = count.ok_or_else(|| self.refused(&format!("`step` {step:e} from {from} to {to} gives more than {} points", PointLimit::MOST)))?;
+        let count = PointLimit::sweep(from, to, step).map_err(|fault| self.refused(fault.message()))?;
+        let count = u32::try_from(count).map_err(|_| self.too_many())?;
         self.collected(count, |k| from + f64::from(k) * step)
     }
 

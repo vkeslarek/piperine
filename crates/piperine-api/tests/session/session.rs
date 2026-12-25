@@ -9,7 +9,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use piperine_api::{CompileStage, SessionBuilt, Failure, RequestOverrides, Project, RunSpec, Session, TableCell, Advanced, At, HostValue};
+use piperine_api::{CompileStage, SessionBuilt, Failure, RequestAnalysis, RequestOverrides, Project, RunSpec, Session, TableCell, Advanced, At, HostValue};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
@@ -1100,6 +1100,26 @@ fn core03_ac3_where_run_key_ttol_dt_min_given() {
             Err(Failure::Host { code: "P0010", message }) => assert!(message.contains(&format!("`{key}`")), "{key}: {message}"),
             Err(other) => panic!("{key}: P0010 naming it, found {other}"),
             Ok(_) => panic!("{key}: accepted"),
+        }
+    }
+}
+
+#[test]
+fn a_dc_request_a_host_wrote_is_held_to_the_rules_of_a_project() {
+    // the request rules a project file and the flags pass by: a step that is not 0 and points toward `to`
+    let (_dir, file) = LoneSource::lone(&format!("{DEVICES}{}", LoneSource::portless("Top")));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let swept = |to: f64, step: f64| {
+        let mut spec = project.request(None, &SessionOpening::flags("op", Some("Top"))).unwrap_or_else(|f| panic!("{f}"));
+        spec.analysis = RequestAnalysis::Dc { sweep: "v1.dc".into(), from: 1.0, to, step };
+        Session::open(&project, &spec, &SessionOpening::shared()).and_then(|mut session| session.run(&mut Ignore))
+    };
+    assert_eq!(swept(3.0, 1.0).unwrap_or_else(|f| panic!("{f}")).rows.len(), 3);
+    assert_eq!(swept(-1.0, -1.0).unwrap_or_else(|f| panic!("{f}")).rows.len(), 3);
+    for (to, step, text) in [(3.0, -1.0, "`step` -1 points away from `to` (1 to 3)"), (-1.0, 1.0, "`step` 1 points away from `to` (1 to -1)"), (3.0, 0.0, "`step` must not be 0")] {
+        match swept(to, step) {
+            Err(Failure::Host { code: "P0010", message }) => assert!(message.contains(text), "{message}"),
+            other => panic!("P0010 for a step of {step} to {to}, found {other:?}"),
         }
     }
 }
