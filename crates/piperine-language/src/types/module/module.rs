@@ -595,8 +595,7 @@ impl ModuleTyping<'_, '_> {
             let kind = if is_core { kind } else { kind.and_then(|_| self.generics().port_type_given(written, Some(value))) };
             self.note_given_terms(value, kind.as_ref());
             match kind {
-                Some(carrier @ CheckedType::Carrier { .. }) => self.while_given(value, |this| this.connect_carrier(value, dir, &carrier)),
-                Some(array @ CheckedType::Array(..)) if array.is_carrier_element() => self.while_given(value, |this| this.connect_array(value, dir, &array)),
+                Some(place @ (CheckedType::Carrier { .. } | CheckedType::Array(..))) if place.is_carrier_element() => self.while_given(value, |this| this.connect_reference(value, dir, &place)),
                 Some(expected @ CheckedType::Node(_)) => {
                     let Some(found) = self.expressions().infer(value) else { continue };
                     let name = self.state.design.declaration_data(port_decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
@@ -692,57 +691,82 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// The connection `arg` of a carrier, a node or an array of them to a discrete port of type `port` and direction `dir`,
-    /// judged as [`ModuleTyping::connections`] judges it, for a placement whose generic arguments it left open.
+    /// One argument at a port holding `port`, a carrier or an array of carriers or of nodes (§8.1.10, §8.1.11), where one
+    /// carrier is the array of no level. It takes a carrier or an array of the port's shape and elements (`E0313`, `E0251`),
+    /// which at an `out` port the parent hands to one driver; and at an `in` port a discrete expression (an anonymous
+    /// definition, §8.2.9). Nothing is judged at any other port. Also how a placement whose generic arguments were left open
+    /// judges what [`ModuleTyping::connections`] judges.
     pub(in crate::types) fn connect_reference(&mut self, arg: BodyExpressionId, dir: Option<Direction>, port: &CheckedType) {
-        match port {
-            CheckedType::Carrier { .. } => self.connect_carrier(arg, dir, port),
-            CheckedType::Array(..) if port.is_carrier_element() => self.connect_array(arg, dir, port),
-            _ => {}
+        if !port.is_carrier_element() || matches!(port, CheckedType::Node(_)) {
+            return;
         }
-    }
-
-    /// One argument at a carrier port holding `value`. At an `in` port a carrier of the same
-    /// type or a discrete expression (an anonymous definition, §8.2.9); at an `out` port a
-    /// carrier the parent may hand to one driver, and nothing else (§8.1.11).
-    fn connect_carrier(&mut self, arg: BodyExpressionId, dir: Option<crate::msl::ast::Direction>, port: &CheckedType) {
         let file = self.file_of_expression(arg);
         let span = self.state.design.expression_node(arg).span;
+        let is_array = matches!(port, CheckedType::Array(..));
+        // an empty array written in place, `[]`, takes its element type from the port, whose length is known (§1.4.4)
+        if is_array && matches!(&self.state.design.expression_node(arg).kind, BodyExpressionKind::Array(items) if items.is_empty()) {
+            self.expressions().check(arg, port);
+            return;
+        }
+        if matches!(port.innermost(), CheckedType::Node(_)) && self.state.design.goes_through_a_range(arg) {
+            let message = "a range of elements is connected to a port of nodes: a range index is an array of values (§1.5.9), and a node port takes nodes, by name or in `[a, b]` (§8.1.11)".to_string();
+            self.coded(file, "E0315", span, message, "names no nodes");
+            return;
+        }
         let carrier = self.carriers().declared_port(arg);
         let found = self.expressions().infer(arg);
         if carrier.is_some() {
             self.carriers().note_chosen_elements(arg, "the index in a connection");
         }
-        match (&carrier, dir) {
-            (Some((_, CheckedType::Node(_))), _) => {
+        if matches!(port.innermost(), CheckedType::Carrier { .. }) {
+            if carrier.as_ref().is_some_and(|(_, held)| matches!(held.innermost(), CheckedType::Node(_))) {
                 self.coded(file, "E0250", span, "a node is connected to a port of a discrete nature (§6.1)".to_string(), "node at a discrete port");
+                return;
             }
-            (None, _) if found == Some(CheckedType::AnyNode) => {
+            if carrier.is_none() && found.as_ref().is_some_and(|found| *found.innermost() == CheckedType::AnyNode) {
                 self.coded(file, "E0250", span, "`gnd` is connected to a port of a discrete nature (§6.1)".to_string(), "`gnd` at a discrete port");
+                return;
             }
-            (Some((decl, held @ CheckedType::Carrier { .. })), dir) => {
-                if !self.generics().carriers_meet(arg, held, port) {
-                    let message = format!("a carrier of `{}` is connected to a port of `{}`", held.name(self.state.design), port.name(self.state.design));
-                    self.coded(file, "E0251", span, message, "carrier of another type");
-                } else if dir == Some(crate::msl::ast::Direction::Out) {
-                    self.hand_over(*decl, arg, span, file);
+        }
+        match carrier {
+            Some((decl, held)) if held.is_carrier_element() => {
+                if !self.same_shape(&held, port) {
+                    self.shape_mismatch(file, span, &held, port);
+                } else if !self.generics().carriers_meet(arg, held.innermost(), port.innermost()) {
+                    self.another_element(file, span, &held, port);
+                } else if dir == Some(Direction::Out) {
+                    self.hand_over(decl, arg, span, file);
                 }
             }
-            // an array of carriers where one carrier goes: the shape differs (§8.1.10)
-            (Some((_, held @ CheckedType::Array(..))), _) if held.is_carrier_element() => self.shape_mismatch(file, span, &held, port),
-            (Some(_), _) => {}
-            (None, Some(crate::msl::ast::Direction::Out)) => {
+            Some((_, held)) if is_array => self.shape_mismatch(file, span, &held, port),
+            Some(_) => {}
+            None if dir == Some(Direction::Out) => {
                 let message = "an expression is connected to an `out` port: it takes only a carrier the parent may hand to one driver (§8.1.11)".to_string();
                 self.coded(file, "E0314", span, message, "expression at an `out` port");
             }
-            // the port joins what drives it with the others' drives, and an expression is no drive
-            (None, _) if self.is_resolved(port) => self.expression_at_a_combined_port(file, span),
-            (None, _) => {
-                let CheckedType::Carrier { value, .. } = port else { return };
-                self.state.positions.note(arg, 13, "an argument of an `in` port");
-                self.expressions().check_as(arg, value, "E0337");
+            None => {
+                // an array of nodes written in place, `[a, b]`, connects element by element (§8.1.10)
+                if let Some(found) = found.filter(|found| is_array && found.is_carrier_element()) {
+                    if !self.same_shape(&found, port) {
+                        self.shape_mismatch(file, span, &found, port);
+                    } else if !self.generics().carriers_meet(arg, found.innermost(), port.innermost()) {
+                        self.another_element(file, span, &found, port);
+                    }
+                // the port joins what drives it with the others' drives, and an expression is no drive
+                } else if self.is_resolved(port) {
+                    self.expression_at_a_combined_port(file, span);
+                } else {
+                    self.state.positions.note(arg, 13, "an argument of an `in` port");
+                    self.expressions().check_as(arg, &port.read_value(), "E0337");
+                }
             }
         }
+    }
+
+    /// `E0251`: what is connected has the shape of the port and elements of another type.
+    fn another_element(&mut self, file: FileId, span: Span, found: &CheckedType, port: &CheckedType) {
+        let message = format!("`{}` is connected to a port of `{}`: another type", found.name(self.state.design), port.name(self.state.design));
+        self.coded(file, "E0251", span, message, "another type");
     }
 
     /// The parent hands the carrier `decl` to an `out` port of an instance: a signal of the
@@ -805,61 +829,6 @@ impl ModuleTyping<'_, '_> {
         }
         let element = self.carriers().judged_element(place, decl, element);
         self.state.carriers.hand_over(decl, element, span, file);
-    }
-
-    /// One argument at an array port (§8.1.10): an array of carriers (or of nodes) of the port's shape, or a part of
-    /// a nested one that has it. Another length or shape is `E0313` naming both; another element type `E0251`.
-    pub(super) fn connect_array(&mut self, arg: BodyExpressionId, dir: Option<crate::msl::ast::Direction>, port: &CheckedType) {
-        let file = self.file_of_expression(arg);
-        let span = self.state.design.expression_node(arg).span;
-        // an empty array written in place, `[]`, takes its element type from the port, whose length is known (§1.4.4)
-        if matches!(&self.state.design.expression_node(arg).kind, BodyExpressionKind::Array(items) if items.is_empty()) {
-            self.expressions().check(arg, port);
-            return;
-        }
-        if matches!(port.innermost(), CheckedType::Node(_)) && self.state.design.goes_through_a_range(arg) {
-            let message = "a range of elements is connected to a port of nodes: a range index is an array of values (§1.5.9), and a node port takes nodes, by name or in `[a, b]` (§8.1.11)".to_string();
-            self.coded(file, "E0315", span, message, "names no nodes");
-            return;
-        }
-        let carrier = self.carriers().declared_port(arg);
-        let found = self.expressions().infer(arg);
-        if carrier.is_some() {
-            self.carriers().note_chosen_elements(arg, "the index in a connection");
-        }
-        match carrier {
-            Some((decl, held)) if held.is_carrier_element() => {
-                if !self.same_shape(&held, port) {
-                    self.shape_mismatch(file, span, &held, port);
-                } else if !self.generics().carriers_meet(arg, held.innermost(), port.innermost()) {
-                    let message = format!("an array of `{}` is connected to a port of `{}`", held.name(self.state.design), port.name(self.state.design));
-                    self.coded(file, "E0251", span, message, "array of another type");
-                } else if dir == Some(crate::msl::ast::Direction::Out) {
-                    self.hand_over(decl, arg, span, file);
-                }
-            }
-            Some((_, held)) => self.shape_mismatch(file, span, &held, port),
-            None if dir == Some(crate::msl::ast::Direction::Out) => {
-                let message = "an expression is connected to an `out` port: it takes only a carrier the parent may hand to one driver (§8.1.11)".to_string();
-                self.coded(file, "E0314", span, message, "expression at an `out` port");
-            }
-            None => {
-                if let Some(found) = found.filter(|f| f.is_carrier_element()) {
-                    // an array of nodes written in place, `[a, b]`, connects element by element (§8.1.10)
-                    if !self.same_shape(&found, port) {
-                        self.shape_mismatch(file, span, &found, port);
-                    } else if !self.generics().carriers_meet(arg, found.innermost(), port.innermost()) {
-                        let message = format!("an array of `{}` is connected to a port of `{}`", found.name(self.state.design), port.name(self.state.design));
-                        self.coded(file, "E0251", span, message, "array of another type");
-                    }
-                } else if self.is_resolved(port) {
-                    self.expression_at_a_combined_port(file, span);
-                } else {
-                    self.state.positions.note(arg, 13, "an argument of an `in` port");
-                    self.expressions().check_as(arg, &port.read_value(), "E0337");
-                }
-            }
-        }
     }
 
     /// `E0315`: an expression at a port of a resolved nature, which takes no direction: it joins a carrier whose drives combine
