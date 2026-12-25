@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use super::declaration::DeclarationKind;
+use super::intrinsic_binding::CalleeMethod;
 use super::Design;
 use super::ids::DeclarationId;
 use super::resolution::PomResolution;
@@ -171,8 +172,6 @@ pub enum LanguageItem {
     GreaterThanFunction,
     /// `std::traits::PartialOrd::ge`, the function of `>=` (H.10).
     GreaterEqualFunction,
-    /// `std::core::Analysis`, the kinds of analysis (§11.1.1).
-    Analysis,
     /// `std::core::Analysis::Dc`, an operating point or a DC sweep (§11.1.1).
     AnalysisDc,
     /// `std::core::Analysis::Transient`, a transient (§11.1.1).
@@ -247,238 +246,6 @@ pub enum LanguageItem {
     OptionNone,
     /// `std::option::Option::Some`, a value (§3.3).
     OptionSome,
-    /// `std::numbers::Float::abs`, the absolute value (H.2).
-    FloatAbs,
-    /// `std::numbers::Float::sqrt`, the square root, NaN below zero (H.2).
-    FloatSqrt,
-    /// `std::numbers::Float::powf`, the value raised to a float power (H.2).
-    FloatPowf,
-    /// `std::numbers::Float::powi`, the value raised to an integer power (H.2).
-    FloatPowi,
-    /// `std::numbers::Float::exp`, `e` raised to the value (H.2).
-    FloatExp,
-    /// `std::numbers::Float::ln`, the natural logarithm (H.2).
-    FloatLn,
-    /// `std::numbers::Float::log10`, the base-10 logarithm (H.2).
-    FloatLog10,
-    /// `std::numbers::Float::log2`, the base-2 logarithm (H.2).
-    FloatLog2,
-    /// `std::numbers::Float::sin`, the sine, in radians (H.2).
-    FloatSin,
-    /// `std::numbers::Float::cos`, the cosine, in radians (H.2).
-    FloatCos,
-    /// `std::numbers::Float::tan`, the tangent, in radians (H.2).
-    FloatTan,
-    /// `std::numbers::Float::asin`, the arcsine (H.2).
-    FloatAsin,
-    /// `std::numbers::Float::acos`, the arccosine (H.2).
-    FloatAcos,
-    /// `std::numbers::Float::atan`, the arctangent (H.2).
-    FloatAtan,
-    /// `std::numbers::Float::atan2`, the angle of the point `(x, self)`, from `-π` to `π` (H.2).
-    FloatAtan2,
-    /// `std::numbers::Float::sinh`, the hyperbolic sine (H.2).
-    FloatSinh,
-    /// `std::numbers::Float::cosh`, the hyperbolic cosine (H.2).
-    FloatCosh,
-    /// `std::numbers::Float::tanh`, the hyperbolic tangent (H.2).
-    FloatTanh,
-    /// `std::numbers::Float::floor`, the greatest integer not above the value (H.2).
-    FloatFloor,
-    /// `std::numbers::Float::ceil`, the least integer not below the value (H.2).
-    FloatCeil,
-    /// `std::numbers::Float::round`, the nearest integer, a tie going away from zero (H.2).
-    FloatRound,
-    /// `std::numbers::Float::trunc`, the integer part, toward zero (H.2).
-    FloatTrunc,
-    /// `std::numbers::Float::fract`, the value minus its `trunc` (H.2).
-    FloatFract,
-    /// `std::numbers::Float::min`, the lesser of the two (H.2).
-    FloatMin,
-    /// `std::numbers::Float::max`, the greater of the two (H.2).
-    FloatMax,
-    /// `std::numbers::Float::clamp`, the value held between `lo` and `hi`; panics if `lo > hi` (H.2).
-    FloatClamp,
-    /// `std::numbers::Float::signum`, `1.0`, `-1.0` or NaN, by the sign of the value (H.2).
-    FloatSignum,
-    /// `std::numbers::Float::rem_euclid`, the remainder `r` with `0 <= r < |d|` (H.2).
-    FloatRemEuclid,
-    /// `std::numbers::Float::hypot`, the square root of the sum of the squares, without overflow (H.2).
-    FloatHypot,
-    /// `std::numbers::Float::is_nan`, whether the value is NaN (H.2).
-    FloatIsNan,
-    /// `std::numbers::Float::is_finite`, whether the value is neither NaN nor an infinity (H.2).
-    FloatIsFinite,
-    /// `std::numbers::Float::is_infinite`, whether the value is an infinity (H.2).
-    FloatIsInfinite,
-    /// `std::numbers::Float::copysign`, the magnitude of the value with the sign of `s` (H.2).
-    FloatCopysign,
-    /// `std::numbers::Float::mul_add`, `self * a + b` rounded once (H.2).
-    FloatMulAdd,
-    /// `std::numbers::Float::to_degrees`, the value times `180 / pi` (H.2).
-    FloatToDegrees,
-    /// `std::numbers::Float::to_radians`, the value times `pi / 180` (H.2).
-    FloatToRadians,
-    /// `std::numbers::Float::div_euclid`, the integer `q` with `x = d * q + r`, `0 <= r < |d|` (H.2).
-    FloatDivEuclid,
-    /// `std::numbers::Float::cbrt`, the real cube root (H.2).
-    FloatCbrt,
-    /// `std::numbers::Float::exp_m1`, `exp(x) - 1`, accurate near zero (H.2).
-    FloatExpM1,
-    /// `std::numbers::Float::ln_1p`, `ln(1 + x)`, accurate near zero (H.2).
-    FloatLn1p,
-    /// `std::numbers::UInt::min`, the lesser of the two (H.1).
-    UnsignedMin,
-    /// `std::numbers::UInt::max`, the greater of the two (H.1).
-    UnsignedMax,
-    /// `std::numbers::UInt::clamp`, the value held between `lo` and `hi`; panics if `lo > hi` (H.1).
-    UnsignedClamp,
-    /// `std::numbers::UInt::pow`, the value raised to `e`, wrapping (H.1).
-    UnsignedPow,
-    /// `std::numbers::UInt::rem_euclid`, the remainder `r` with `0 <= r < |d|`; panics if `d` is zero (H.1).
-    UnsignedRemEuclid,
-    /// `std::numbers::UInt::checked_add`, `Some` of the sum, `None` on overflow (H.1).
-    UnsignedCheckedAdd,
-    /// `std::numbers::UInt::checked_sub`, `Some` of the difference, `None` on overflow (H.1).
-    UnsignedCheckedSub,
-    /// `std::numbers::UInt::checked_mul`, `Some` of the product, `None` on overflow (H.1).
-    UnsignedCheckedMul,
-    /// `std::numbers::UInt::saturating_add`, the sum, clamped at the bounds of the type (H.1).
-    UnsignedSaturatingAdd,
-    /// `std::numbers::UInt::saturating_sub`, the difference, clamped at the bounds of the type (H.1).
-    UnsignedSaturatingSub,
-    /// `std::numbers::UInt::saturating_mul`, the product, clamped at the bounds of the type (H.1).
-    UnsignedSaturatingMul,
-    /// `std::numbers::UInt::abs_diff`, the distance of the two as `UInt<N>`, never wrapping (H.1).
-    UnsignedAbsDiff,
-    /// `std::numbers::UInt::wrapping_add`, the sum modulo `2^N` (H.1).
-    UnsignedWrappingAdd,
-    /// `std::numbers::UInt::wrapping_sub`, the difference modulo `2^N` (H.1).
-    UnsignedWrappingSub,
-    /// `std::numbers::UInt::wrapping_mul`, the product modulo `2^N` (H.1).
-    UnsignedWrappingMul,
-    /// `std::numbers::UInt::leading_zeros`, the zero bits above the highest set bit (H.1).
-    UnsignedLeadingZeros,
-    /// `std::numbers::UInt::trailing_zeros`, the zero bits below the lowest set bit (H.1).
-    UnsignedTrailingZeros,
-    /// `std::numbers::UInt::count_ones`, the set bits (H.1).
-    UnsignedCountOnes,
-    /// `std::numbers::UInt::rotate_left`, the `N` bits rotated toward the high end (H.1).
-    UnsignedRotateLeft,
-    /// `std::numbers::UInt::rotate_right`, the `N` bits rotated toward the low end (H.1).
-    UnsignedRotateRight,
-    /// `std::numbers::UInt::div_euclid`, the integer `q` with `x = q * d + r`, `0 <= r < |d|`; panics if `d` is zero (H.1).
-    UnsignedDivEuclid,
-    /// `std::numbers::Int::abs`, the absolute value; the least value wraps to itself (H.1).
-    SignedAbs,
-    /// `std::numbers::Int::signum`, `-1`, `0` or `1`, by the sign of the value (H.1).
-    SignedSignum,
-    /// `std::numbers::Int::min`, the lesser of the two (H.1).
-    SignedMin,
-    /// `std::numbers::Int::max`, the greater of the two (H.1).
-    SignedMax,
-    /// `std::numbers::Int::clamp`, the value held between `lo` and `hi`; panics if `lo > hi` (H.1).
-    SignedClamp,
-    /// `std::numbers::Int::pow`, the value raised to `e`, wrapping (H.1).
-    SignedPow,
-    /// `std::numbers::Int::rem_euclid`, the remainder `r` with `0 <= r < |d|`; panics if `d` is zero (H.1).
-    SignedRemEuclid,
-    /// `std::numbers::Int::checked_add`, `Some` of the sum, `None` on overflow (H.1).
-    SignedCheckedAdd,
-    /// `std::numbers::Int::checked_sub`, `Some` of the difference, `None` on overflow (H.1).
-    SignedCheckedSub,
-    /// `std::numbers::Int::checked_mul`, `Some` of the product, `None` on overflow (H.1).
-    SignedCheckedMul,
-    /// `std::numbers::Int::saturating_add`, the sum, clamped at the bounds of the type (H.1).
-    SignedSaturatingAdd,
-    /// `std::numbers::Int::saturating_sub`, the difference, clamped at the bounds of the type (H.1).
-    SignedSaturatingSub,
-    /// `std::numbers::Int::saturating_mul`, the product, clamped at the bounds of the type (H.1).
-    SignedSaturatingMul,
-    /// `std::numbers::Int::abs_diff`, the distance of the two as `UInt<N>`, never wrapping (H.1).
-    SignedAbsDiff,
-    /// `std::numbers::Int::wrapping_add`, the sum modulo `2^N` (H.1).
-    SignedWrappingAdd,
-    /// `std::numbers::Int::wrapping_sub`, the difference modulo `2^N` (H.1).
-    SignedWrappingSub,
-    /// `std::numbers::Int::wrapping_mul`, the product modulo `2^N` (H.1).
-    SignedWrappingMul,
-    /// `std::numbers::Int::leading_zeros`, the zero bits above the highest set bit (H.1).
-    SignedLeadingZeros,
-    /// `std::numbers::Int::trailing_zeros`, the zero bits below the lowest set bit (H.1).
-    SignedTrailingZeros,
-    /// `std::numbers::Int::count_ones`, the set bits (H.1).
-    SignedCountOnes,
-    /// `std::numbers::Int::rotate_left`, the `N` bits rotated toward the high end (H.1).
-    SignedRotateLeft,
-    /// `std::numbers::Int::rotate_right`, the `N` bits rotated toward the low end (H.1).
-    SignedRotateRight,
-    /// `std::numbers::Int::div_euclid`, the integer `q` with `x = q * d + r`, `0 <= r < |d|`; panics if `d` is zero (H.1).
-    SignedDivEuclid,
-    /// `std::numbers::bool::then`, `Some(f())` when true, `None` otherwise; `f` is called only when true (H.3).
-    BoolThen,
-    /// `std::numbers::bool::then_some`, `Some(v)` when true, `None` otherwise (H.3).
-    BoolThenSome,
-    /// `std::option::Option::unwrap`, the payload of a `Some`; panics on `None` (§1 rule 11) (H.4).
-    OptionUnwrap,
-    /// `std::sequences::[T; N]::len`, the number of elements, `N` (H.5).
-    ArrayLen,
-    /// `std::sequences::[T; N]::is_empty`, whether the array has no element (H.5).
-    ArrayIsEmpty,
-    /// `std::sequences::[T; N]::iter`, the elements from index 0 upwards, as an iterator that `rev` reverses (H.7 rule 3) (H.5).
-    ArrayIter,
-    /// `std::sequences::[T; N]::contains`, whether some element equals `x` under `==`; `T` implements `PartialEq` (H.5).
-    ArrayContains,
-    /// `std::sequences::[T; N]::first`, `Some` of element 0, `None` for an empty array (H.5).
-    ArrayFirst,
-    /// `std::sequences::[T; N]::last`, `Some` of the last element, `None` for an empty array (H.5).
-    ArrayLast,
-    /// `std::sequences::[T; N]::get`, `Some` of element `i`, `None` past the end; it never panics (H.5).
-    ArrayGet,
-    /// `std::sequences::Range::contains`, whether `x` lies between the bounds the range has (H.6).
-    RangeContains,
-    /// `std::sequences::Range::is_empty`, whether no value lies between the bounds (H.6).
-    RangeIsEmpty,
-    /// `std::sequences::Range::rev`, the elements of an integer range from the last to the first (H.6 rule 3, H.7 rule 3).
-    RangeRev,
-    /// `std::sequences::Range::map`, `f(x)` for each element of an integer range, which stays reversible (H.6 rule 3, H.7 rule 3).
-    RangeMap,
-    /// `std::sequences::Range::enumerate`, `(k, x)` over an integer range, which stays reversible (H.7 rule 3).
-    RangeEnumerate,
-    /// `std::sequences::Range::zip`, the pairs of an integer range with another source, reversible when both are (H.7 rule 3).
-    RangeZip,
-    /// `std::sequences::Range::filter`: the elements of an integer range for which `f` is true (H.7).
-    RangeFilter,
-    /// `std::sequences::Range::fold`: `init` replaced by `f(acc, x)` for each element of an integer range (H.7).
-    RangeFold,
-    /// `std::sequences::Range::count`: the number of elements of an integer range (H.7).
-    RangeCount,
-    /// `std::sequences::Range::any`: whether `f` is true for some element of an integer range (H.7).
-    RangeAny,
-    /// `std::sequences::Range::all`: whether `f` is true for every element of an integer range (H.7).
-    RangeAll,
-    /// `std::sequences::Range::sum`: the elements of an integer range added with `+` from `T::ZERO` (H.7).
-    RangeSum,
-    /// `std::sequences::Iterator::map`, `f(x)` for each element `x` (H.7).
-    IteratorMap,
-    /// `std::sequences::Iterator::filter`, the elements for which `f` is true (H.7).
-    IteratorFilter,
-    /// `std::sequences::Iterator::fold`, `init` replaced by `f(acc, x)` for each element, the last `acc` (H.7).
-    IteratorFold,
-    /// `std::sequences::Iterator::sum`, the elements added with `+` from zero; `T` is an integer or a float type (H.7).
-    IteratorSum,
-    /// `std::sequences::Iterator::count`, the number of elements (H.7).
-    IteratorCount,
-    /// `std::sequences::Iterator::zip`, the pairs of the elements at the same position, ending when either ends (H.7).
-    IteratorZip,
-    /// `std::sequences::Iterator::enumerate`, `(k, x)` with `k` counting from 0 (H.7).
-    IteratorEnumerate,
-    /// `std::sequences::Iterator::rev`, the same elements from the last to the first, on an iterator H.7 rule 3 allows (H.7).
-    IteratorRev,
-    /// `std::sequences::Iterator::any`, whether `f` is true for some element, stopping at the first (H.7).
-    IteratorAny,
-    /// `std::sequences::Iterator::all`, whether `f` is true for every element, stopping at the first for which it is false (H.7).
-    IteratorAll,
     /// `std::core::bool`, the truth value (§1.2).
     Bool,
     /// `std::core::str`, the string (§1.2.9).
@@ -512,7 +279,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 244] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 128] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -590,7 +357,6 @@ impl LanguageItem {
         (LanguageItem::LessEqualFunction, "traits::PartialOrd::le", ItemShape::Function),
         (LanguageItem::GreaterThanFunction, "traits::PartialOrd::gt", ItemShape::Function),
         (LanguageItem::GreaterEqualFunction, "traits::PartialOrd::ge", ItemShape::Function),
-        (LanguageItem::Analysis, "core::Analysis", ItemShape::Enum),
         (LanguageItem::AnalysisDc, "core::Analysis::Dc", ItemShape::Variant),
         (LanguageItem::AnalysisTransient, "core::Analysis::Transient", ItemShape::Variant),
         (LanguageItem::AnalysisAc, "core::Analysis::Ac", ItemShape::Variant),
@@ -628,122 +394,6 @@ impl LanguageItem {
         (LanguageItem::Option, "option::Option", ItemShape::Enum),
         (LanguageItem::OptionNone, "option::Option::None", ItemShape::Variant),
         (LanguageItem::OptionSome, "option::Option::Some", ItemShape::Variant),
-        (LanguageItem::FloatAbs, "numbers::Float::abs", ItemShape::Method),
-        (LanguageItem::FloatSqrt, "numbers::Float::sqrt", ItemShape::Method),
-        (LanguageItem::FloatPowf, "numbers::Float::powf", ItemShape::Method),
-        (LanguageItem::FloatPowi, "numbers::Float::powi", ItemShape::Method),
-        (LanguageItem::FloatExp, "numbers::Float::exp", ItemShape::Method),
-        (LanguageItem::FloatLn, "numbers::Float::ln", ItemShape::Method),
-        (LanguageItem::FloatLog10, "numbers::Float::log10", ItemShape::Method),
-        (LanguageItem::FloatLog2, "numbers::Float::log2", ItemShape::Method),
-        (LanguageItem::FloatSin, "numbers::Float::sin", ItemShape::Method),
-        (LanguageItem::FloatCos, "numbers::Float::cos", ItemShape::Method),
-        (LanguageItem::FloatTan, "numbers::Float::tan", ItemShape::Method),
-        (LanguageItem::FloatAsin, "numbers::Float::asin", ItemShape::Method),
-        (LanguageItem::FloatAcos, "numbers::Float::acos", ItemShape::Method),
-        (LanguageItem::FloatAtan, "numbers::Float::atan", ItemShape::Method),
-        (LanguageItem::FloatAtan2, "numbers::Float::atan2", ItemShape::Method),
-        (LanguageItem::FloatSinh, "numbers::Float::sinh", ItemShape::Method),
-        (LanguageItem::FloatCosh, "numbers::Float::cosh", ItemShape::Method),
-        (LanguageItem::FloatTanh, "numbers::Float::tanh", ItemShape::Method),
-        (LanguageItem::FloatFloor, "numbers::Float::floor", ItemShape::Method),
-        (LanguageItem::FloatCeil, "numbers::Float::ceil", ItemShape::Method),
-        (LanguageItem::FloatRound, "numbers::Float::round", ItemShape::Method),
-        (LanguageItem::FloatTrunc, "numbers::Float::trunc", ItemShape::Method),
-        (LanguageItem::FloatFract, "numbers::Float::fract", ItemShape::Method),
-        (LanguageItem::FloatMin, "numbers::Float::min", ItemShape::Method),
-        (LanguageItem::FloatMax, "numbers::Float::max", ItemShape::Method),
-        (LanguageItem::FloatClamp, "numbers::Float::clamp", ItemShape::Method),
-        (LanguageItem::FloatSignum, "numbers::Float::signum", ItemShape::Method),
-        (LanguageItem::FloatRemEuclid, "numbers::Float::rem_euclid", ItemShape::Method),
-        (LanguageItem::FloatHypot, "numbers::Float::hypot", ItemShape::Method),
-        (LanguageItem::FloatIsNan, "numbers::Float::is_nan", ItemShape::Method),
-        (LanguageItem::FloatIsFinite, "numbers::Float::is_finite", ItemShape::Method),
-        (LanguageItem::FloatIsInfinite, "numbers::Float::is_infinite", ItemShape::Method),
-        (LanguageItem::FloatCopysign, "numbers::Float::copysign", ItemShape::Method),
-        (LanguageItem::FloatMulAdd, "numbers::Float::mul_add", ItemShape::Method),
-        (LanguageItem::FloatToDegrees, "numbers::Float::to_degrees", ItemShape::Method),
-        (LanguageItem::FloatToRadians, "numbers::Float::to_radians", ItemShape::Method),
-        (LanguageItem::FloatDivEuclid, "numbers::Float::div_euclid", ItemShape::Method),
-        (LanguageItem::FloatCbrt, "numbers::Float::cbrt", ItemShape::Method),
-        (LanguageItem::FloatExpM1, "numbers::Float::exp_m1", ItemShape::Method),
-        (LanguageItem::FloatLn1p, "numbers::Float::ln_1p", ItemShape::Method),
-        (LanguageItem::UnsignedMin, "numbers::UInt::min", ItemShape::Method),
-        (LanguageItem::UnsignedMax, "numbers::UInt::max", ItemShape::Method),
-        (LanguageItem::UnsignedClamp, "numbers::UInt::clamp", ItemShape::Method),
-        (LanguageItem::UnsignedPow, "numbers::UInt::pow", ItemShape::Method),
-        (LanguageItem::UnsignedRemEuclid, "numbers::UInt::rem_euclid", ItemShape::Method),
-        (LanguageItem::UnsignedCheckedAdd, "numbers::UInt::checked_add", ItemShape::Method),
-        (LanguageItem::UnsignedCheckedSub, "numbers::UInt::checked_sub", ItemShape::Method),
-        (LanguageItem::UnsignedCheckedMul, "numbers::UInt::checked_mul", ItemShape::Method),
-        (LanguageItem::UnsignedSaturatingAdd, "numbers::UInt::saturating_add", ItemShape::Method),
-        (LanguageItem::UnsignedSaturatingSub, "numbers::UInt::saturating_sub", ItemShape::Method),
-        (LanguageItem::UnsignedSaturatingMul, "numbers::UInt::saturating_mul", ItemShape::Method),
-        (LanguageItem::UnsignedAbsDiff, "numbers::UInt::abs_diff", ItemShape::Method),
-        (LanguageItem::UnsignedWrappingAdd, "numbers::UInt::wrapping_add", ItemShape::Method),
-        (LanguageItem::UnsignedWrappingSub, "numbers::UInt::wrapping_sub", ItemShape::Method),
-        (LanguageItem::UnsignedWrappingMul, "numbers::UInt::wrapping_mul", ItemShape::Method),
-        (LanguageItem::UnsignedLeadingZeros, "numbers::UInt::leading_zeros", ItemShape::Method),
-        (LanguageItem::UnsignedTrailingZeros, "numbers::UInt::trailing_zeros", ItemShape::Method),
-        (LanguageItem::UnsignedCountOnes, "numbers::UInt::count_ones", ItemShape::Method),
-        (LanguageItem::UnsignedRotateLeft, "numbers::UInt::rotate_left", ItemShape::Method),
-        (LanguageItem::UnsignedRotateRight, "numbers::UInt::rotate_right", ItemShape::Method),
-        (LanguageItem::UnsignedDivEuclid, "numbers::UInt::div_euclid", ItemShape::Method),
-        (LanguageItem::SignedAbs, "numbers::Int::abs", ItemShape::Method),
-        (LanguageItem::SignedSignum, "numbers::Int::signum", ItemShape::Method),
-        (LanguageItem::SignedMin, "numbers::Int::min", ItemShape::Method),
-        (LanguageItem::SignedMax, "numbers::Int::max", ItemShape::Method),
-        (LanguageItem::SignedClamp, "numbers::Int::clamp", ItemShape::Method),
-        (LanguageItem::SignedPow, "numbers::Int::pow", ItemShape::Method),
-        (LanguageItem::SignedRemEuclid, "numbers::Int::rem_euclid", ItemShape::Method),
-        (LanguageItem::SignedCheckedAdd, "numbers::Int::checked_add", ItemShape::Method),
-        (LanguageItem::SignedCheckedSub, "numbers::Int::checked_sub", ItemShape::Method),
-        (LanguageItem::SignedCheckedMul, "numbers::Int::checked_mul", ItemShape::Method),
-        (LanguageItem::SignedSaturatingAdd, "numbers::Int::saturating_add", ItemShape::Method),
-        (LanguageItem::SignedSaturatingSub, "numbers::Int::saturating_sub", ItemShape::Method),
-        (LanguageItem::SignedSaturatingMul, "numbers::Int::saturating_mul", ItemShape::Method),
-        (LanguageItem::SignedAbsDiff, "numbers::Int::abs_diff", ItemShape::Method),
-        (LanguageItem::SignedWrappingAdd, "numbers::Int::wrapping_add", ItemShape::Method),
-        (LanguageItem::SignedWrappingSub, "numbers::Int::wrapping_sub", ItemShape::Method),
-        (LanguageItem::SignedWrappingMul, "numbers::Int::wrapping_mul", ItemShape::Method),
-        (LanguageItem::SignedLeadingZeros, "numbers::Int::leading_zeros", ItemShape::Method),
-        (LanguageItem::SignedTrailingZeros, "numbers::Int::trailing_zeros", ItemShape::Method),
-        (LanguageItem::SignedCountOnes, "numbers::Int::count_ones", ItemShape::Method),
-        (LanguageItem::SignedRotateLeft, "numbers::Int::rotate_left", ItemShape::Method),
-        (LanguageItem::SignedRotateRight, "numbers::Int::rotate_right", ItemShape::Method),
-        (LanguageItem::SignedDivEuclid, "numbers::Int::div_euclid", ItemShape::Method),
-        (LanguageItem::BoolThen, "numbers::bool::then", ItemShape::Method),
-        (LanguageItem::BoolThenSome, "numbers::bool::then_some", ItemShape::Method),
-        (LanguageItem::OptionUnwrap, "option::Option::unwrap", ItemShape::Method),
-        (LanguageItem::ArrayLen, "sequences::[T; N]::len", ItemShape::Method),
-        (LanguageItem::ArrayIsEmpty, "sequences::[T; N]::is_empty", ItemShape::Method),
-        (LanguageItem::ArrayIter, "sequences::[T; N]::iter", ItemShape::Method),
-        (LanguageItem::ArrayContains, "sequences::[T; N]::contains", ItemShape::Method),
-        (LanguageItem::ArrayFirst, "sequences::[T; N]::first", ItemShape::Method),
-        (LanguageItem::ArrayLast, "sequences::[T; N]::last", ItemShape::Method),
-        (LanguageItem::ArrayGet, "sequences::[T; N]::get", ItemShape::Method),
-        (LanguageItem::RangeContains, "sequences::Range::contains", ItemShape::Method),
-        (LanguageItem::RangeIsEmpty, "sequences::Range::is_empty", ItemShape::Method),
-        (LanguageItem::RangeRev, "sequences::Range::rev", ItemShape::Method),
-        (LanguageItem::RangeMap, "sequences::Range::map", ItemShape::Method),
-        (LanguageItem::RangeEnumerate, "sequences::Range::enumerate", ItemShape::Method),
-        (LanguageItem::RangeZip, "sequences::Range::zip", ItemShape::Method),
-        (LanguageItem::RangeFilter, "sequences::Range::filter", ItemShape::Method),
-        (LanguageItem::RangeFold, "sequences::Range::fold", ItemShape::Method),
-        (LanguageItem::RangeCount, "sequences::Range::count", ItemShape::Method),
-        (LanguageItem::RangeAny, "sequences::Range::any", ItemShape::Method),
-        (LanguageItem::RangeAll, "sequences::Range::all", ItemShape::Method),
-        (LanguageItem::RangeSum, "sequences::Range::sum", ItemShape::Method),
-        (LanguageItem::IteratorMap, "sequences::Iterator::map", ItemShape::Method),
-        (LanguageItem::IteratorFilter, "sequences::Iterator::filter", ItemShape::Method),
-        (LanguageItem::IteratorFold, "sequences::Iterator::fold", ItemShape::Method),
-        (LanguageItem::IteratorSum, "sequences::Iterator::sum", ItemShape::Method),
-        (LanguageItem::IteratorCount, "sequences::Iterator::count", ItemShape::Method),
-        (LanguageItem::IteratorZip, "sequences::Iterator::zip", ItemShape::Method),
-        (LanguageItem::IteratorEnumerate, "sequences::Iterator::enumerate", ItemShape::Method),
-        (LanguageItem::IteratorRev, "sequences::Iterator::rev", ItemShape::Method),
-        (LanguageItem::IteratorAny, "sequences::Iterator::any", ItemShape::Method),
-        (LanguageItem::IteratorAll, "sequences::Iterator::all", ItemShape::Method),
         (LanguageItem::Bool, "core::bool", ItemShape::Struct),
         (LanguageItem::Str, "core::str", ItemShape::Struct),
         (LanguageItem::Event, "core::Event", ItemShape::Struct),
@@ -782,9 +432,9 @@ impl LanguageItem {
     }
 
     /// Whether this item is an `extern` function whose signature the checker types as it is declared: the writers of the
-    /// reserved streams and `include_str`, which the engine runs (§19, §20), and the intrinsic methods of Appendix H.
+    /// reserved streams and `include_str`, which the engine runs (§19, §20).
     pub fn is_typed_as_declared(self) -> bool {
-        self.reserved_stream().is_some() || self == LanguageItem::IncludeStr || self.is_method()
+        self.reserved_stream().is_some() || self == LanguageItem::IncludeStr
     }
 
     /// Whether this item is one of the five functions of `std` that read the characters of a `str` (§22.1.4, §22.2.15, §22.6.4):
@@ -855,12 +505,6 @@ impl LanguageItem {
         matches!(self, LanguageItem::Range | LanguageItem::Iterator)
     }
 
-    /// Whether the item is a method of an inherent `impl` of `std` (the `extern "intrinsic"` methods of Appendix H, whose
-    /// lowering `IntrinsicBinding` gives).
-    pub fn is_method(self) -> bool {
-        self.shape() == ItemShape::Method
-    }
-
     /// The family of number types this item is: `UInt`, `Int` or `Float` of `std::core`.
     pub fn number_family(self) -> Option<NumberFamily> {
         match self {
@@ -920,9 +564,6 @@ pub enum ItemShape {
     Variant,
     /// A namespace (`mod`).
     Namespace,
-    /// A `fn` of an inherent `impl`: a method of the type the `impl` is written for. Its path names the namespace of the
-    /// `impl`, then the head of the type it is written for (`numbers::Float::sqrt` for `impl<const N: usize> Float<N>`).
-    Method,
 }
 
 impl ItemShape {
@@ -937,7 +578,6 @@ impl ItemShape {
             ItemShape::Enum => matches!(kind, DeclarationKind::Enum(_)),
             ItemShape::Variant => matches!(kind, DeclarationKind::Variant(_)),
             ItemShape::Namespace => matches!(kind, DeclarationKind::Namespace(_)),
-            ItemShape::Method => matches!(kind, DeclarationKind::Fn(_)),
         }
     }
 }
@@ -1024,6 +664,8 @@ pub struct LanguageItems {
     by_item: BTreeMap<LanguageItem, DeclarationId>,
     /// The item each of those declarations is.
     by_declaration: BTreeMap<DeclarationId, LanguageItem>,
+    /// The row of each intrinsic method `std` declares (`pom/intrinsic_binding.rs`).
+    methods: BTreeMap<DeclarationId, CalleeMethod>,
 }
 
 impl LanguageItems {
@@ -1031,16 +673,28 @@ impl LanguageItems {
     pub(crate) fn of(design: &Design) -> LanguageItems {
         let standard = design.std_crate();
         let mut items = LanguageItems::default();
-        for (item, path, shape) in LanguageItem::PATHS {
+        for (item, path, _) in LanguageItem::PATHS {
             let Some(declaration) = standard.find(path).filter(|declaration| item.is_declared_by(declaration.kind())) else { continue };
             items.by_item.insert(item, declaration.id());
             items.by_declaration.insert(declaration.id(), item);
-            // a trait `impl` of `std` that leaves the same method to the core gives the same item: `Reversible::rev(r)` is `r.rev()`
-            if shape == ItemShape::Method {
-                items.by_declaration.extend(standard.intrinsic_trait_methods(path).into_iter().map(|given| (given.id(), item)));
-            }
+        }
+        for (path, row) in CalleeMethod::PATHS {
+            let Some(declaration) = standard.find(path).filter(|declaration| matches!(declaration.kind(), DeclarationKind::Fn(_))) else { continue };
+            items.methods.insert(declaration.id(), row);
+            // a trait `impl` of `std` that leaves the same method to the core gives the same row: `Reversible::rev(r)` is `r.rev()`
+            items.methods.extend(standard.intrinsic_trait_methods(path).into_iter().map(|given| (given.id(), row)));
         }
         items
+    }
+
+    /// The row a call of the intrinsic method `declaration` records; `None` for a declaration that is no intrinsic method.
+    pub fn method(&self, declaration: DeclarationId) -> Option<CalleeMethod> {
+        self.methods.get(&declaration).copied()
+    }
+
+    /// The first method `std` declares that records `row`, `None` when it declares none.
+    pub fn method_declaration(&self, row: CalleeMethod) -> Option<DeclarationId> {
+        self.methods.iter().find(|(_, recorded)| **recorded == row).map(|(declaration, _)| *declaration)
     }
 
     /// The declaration of `item`, `None` when `std` does not declare it.

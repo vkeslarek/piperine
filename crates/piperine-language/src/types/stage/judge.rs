@@ -73,9 +73,6 @@ pub(in crate::types) struct PositionSites {
     /// The param whose default each row 7 expression is: a param read there is structural only when it is declared before that
     /// param (§8.1.2, "the default of a later param"), so the default of a param does not make the param itself structural.
     default_owners: BTreeMap<BodyExpressionId, DeclarationId>,
-    /// The value inputs whose written default was refused (`E0311`): what a position of the callee reads through them is
-    /// derived from that fault and not said again at a caller's argument.
-    refused_inputs: BTreeSet<DeclarationId>,
     /// The events a guard or a reaction body reads, each the whole expression read: a call in one that places a `cross` or an `at` is
     /// judged once every call has its callee (§13 rule 10).
     reaction_events: BTreeSet<BodyExpressionId>,
@@ -84,8 +81,6 @@ pub(in crate::types) struct PositionSites {
 /// What a placement gave one value input of its module: an argument, or nothing when it was left out.
 #[derive(Debug, Clone, Copy)]
 pub(in crate::types) struct JudgedInput {
-    /// The placement, which tells the arguments of one call from those of another.
-    pub(in crate::types) call: BodyExpressionId,
     /// The value input of the module.
     pub(in crate::types) input: DeclarationId,
     /// The argument given, `None` when the input was left out.
@@ -158,19 +153,9 @@ impl PositionSites {
         self.default_owners.get(&expression).copied()
     }
 
-    /// Record that the value input `input` was refused a default.
-    pub(in crate::types) fn note_refused_input(&mut self, input: DeclarationId) {
-        self.refused_inputs.insert(input);
-    }
-
-    /// Whether the value input `input` was refused a default.
-    pub(super) fn is_refused_input(&self, input: DeclarationId) -> bool {
-        self.refused_inputs.contains(&input)
-    }
-
     /// Record that `argument` was given to the value input `input`.
-    pub(in crate::types) fn note_given_input(&mut self, call: BodyExpressionId, input: DeclarationId, argument: Option<BodyExpressionId>) {
-        self.given_inputs.push(JudgedInput { call, input, argument });
+    pub(in crate::types) fn note_given_input(&mut self, input: DeclarationId, argument: Option<BodyExpressionId>) {
+        self.given_inputs.push(JudgedInput { input, argument });
     }
 
     /// Every position recorded so far.

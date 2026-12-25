@@ -4,9 +4,11 @@
 use super::AnalogLowering;
 use super::site_shadow::MarkedSite;
 use super::node_choice::{NodeOperand, NodeProbe, ProbePurpose};
-use piperine_ir::{BinaryOp, UnaryOp, ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
+use piperine_ir::{BinaryOp, UnaryOp, ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, TypeConstant, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::constants::ConstTree;
+use crate::elaboration::value::compound::EnumLayout;
 use crate::elaboration::value::optional_inputs::OptionalInputRead;
 use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, PathId};
 
@@ -254,9 +256,8 @@ impl AnalogLowering<'_, '_, '_> {
             LanguageItem::Frequency => Some(self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ty, origin)),
             LanguageItem::IsStatic => Some(self.emit(Expression::Environment(ValueEnvironment::Static), ty, origin)),
             LanguageItem::IsOperatingPoint => Some(self.lower_is_operating_point(ty, origin)),
-            // The checker lets `analysis` take a variant of `Analysis` alone.
             LanguageItem::AnalysisFunction => {
-                let kind = args.first().and_then(|argument| self.analysis_kind(*argument))?;
+                let kind = args.first().and_then(|argument| self.analysis_kind(scope, *argument))?;
                 Some(self.emit(Expression::Environment(ValueEnvironment::Analysis(kind)), ty, origin))
             }
             LanguageItem::AcStim => self.lower_stimulus(scope, expr, args, ty, origin),
@@ -275,17 +276,37 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// The kind of analysis the argument `expr` of `analysis` names: a variant of `Analysis`.
-    fn analysis_kind(&self, expr: BodyExpressionId) -> Option<ValueAnalysisKind> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.state.design.inside_parentheses(expr)).kind else { return None };
-        let resolution = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)?;
-        match self.state.design.language_items().resolved(resolution)? {
-            LanguageItem::AnalysisDc => Some(ValueAnalysisKind::Dc),
-            LanguageItem::AnalysisTransient => Some(ValueAnalysisKind::Transient),
-            LanguageItem::AnalysisAc => Some(ValueAnalysisKind::Ac),
-            LanguageItem::AnalysisNoise => Some(ValueAnalysisKind::Noise),
-            _ => None,
+    /// The kind of analysis the argument `expr` of `analysis` folds to. The argument is `#[stage(const)]`, so it folds over the
+    /// frame's key params and, beneath a placement, over the values the placement gives. `None` after a diagnostic.
+    fn analysis_kind(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<ValueAnalysisKind> {
+        let chain = self.structure().placement_chain(scope.values.frame);
+        let keys = scope.values.keys.clone();
+        let bindings = match self.structure().fold_bindings(&keys, &chain, expr) {
+            Some(bindings) => bindings,
+            None => self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled),
+        };
+        let tag = match self.state.constants.tree(expr, &bindings) {
+            Ok(ConstTree::Scalar(TypeConstant::Integer(tag))) => Some(tag),
+            Ok(_) => None,
+            Err(fault) => {
+                self.const_fault(&fault, "the kind of an `analysis`");
+                return None;
+            }
+        };
+        let items = self.state.design.language_items();
+        let named = [
+            (LanguageItem::AnalysisDc, ValueAnalysisKind::Dc),
+            (LanguageItem::AnalysisTransient, ValueAnalysisKind::Transient),
+            (LanguageItem::AnalysisAc, ValueAnalysisKind::Ac),
+            (LanguageItem::AnalysisNoise, ValueAnalysisKind::Noise),
+        ]
+        .into_iter()
+        .find(|(item, _)| items.declaration(*item).and_then(|variant| EnumLayout::variant_tag(self.state.design, variant)) == tag)
+        .map(|(_, kind)| kind);
+        if named.is_none() {
+            self.internal_error("the kind of an `analysis` folded to no variant of `Analysis`");
         }
+        named
     }
 
     /// A `limit` read as a value: its node where the call stands, over the potential of the branch it names. Below the top of the

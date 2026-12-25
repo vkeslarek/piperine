@@ -90,7 +90,8 @@ impl ExpressionTyping<'_, '_> {
         // `finish`, `check` and `include_str`, which the engine runs, are typed as any function (§19 rule 4, §20), and so is
         // an `extern "intrinsic"` function of a trait `impl` in `std`, whose body the engine gives; the
         // other `extern` functions keep their refusal
-        let typed_as_declared = self.state.design.language_items().item(decl).is_some_and(LanguageItem::is_typed_as_declared);
+        let items = self.state.design.language_items();
+        let typed_as_declared = items.method(decl).is_some() || items.item(decl).is_some_and(LanguageItem::is_typed_as_declared);
         let intrinsic_of_std = f.is_intrinsic() && self.state.design.is_function_of_a_trait_impl_in_std(decl);
         if f.abi.is_some() && data.generics_span.is_none() && !typed_as_declared && !intrinsic_of_std && !self.state.design.is_core_primitive(decl) {
             self.refuse(data.file, data.span, ValueForm::ExternFunction);

@@ -16,7 +16,7 @@ use crate::types::generics::GenericsSolver;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::traits::reference_ranks::ReferenceRanks;
 use crate::types::{TraitArguments, GenericSignature};
-use crate::types::{Builtin, Callee, CalleeMethod, CheckedType, ConstTerm, GenericBound, GenericValue, Instantiation, IntrinsicBinding, Length, MethodCandidates, Nominal, Substitution};
+use crate::types::{Builtin, Callee, CalleeMethod, CheckedType, ConstTerm, GenericBound, GenericValue, Instantiation, Length, MethodCandidates, Nominal, Substitution};
 
 /// How `open_receiver_choice` words the `E0181` of a call whose receiver two impls take: what is given the open float
 /// (`the method \`f\` is given to`, `the trait function \`eq\` is given`) and the label at the call.
@@ -269,7 +269,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The row of the engine the method `function` is, `None` for a function that has a body of its own.
     pub(super) fn engine_row(&self, function: DeclarationId) -> Option<CalleeMethod> {
-        self.state.design.language_items().item(function).and_then(IntrinsicBinding::method)
+        self.state.design.language_items().method(function)
     }
 
     /// The name and the span a refusal of the method the call `expr` calls is put at, with the arguments after the receiver: the
@@ -873,7 +873,7 @@ impl ExpressionTyping<'_, '_> {
     /// The trait an `impl` of which leaves the method of the row `row` to the core (`extern "intrinsic"`).
     fn trait_of_row(&self, row: CalleeMethod) -> Option<DeclarationId> {
         let design = self.state.design;
-        let leaves = |entry: DeclarationId| design.declaration_data(entry).children.iter().any(|item| design.language_items().item(*item).and_then(IntrinsicBinding::method) == Some(row));
+        let leaves = |entry: DeclarationId| design.declaration_data(entry).children.iter().any(|item| design.language_items().method(*item) == Some(row));
         self.state.traits.impls().iter().filter(|entry| leaves(entry.declaration)).find_map(|entry| entry.trait_declaration)
     }
 
