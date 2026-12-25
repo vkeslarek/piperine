@@ -214,16 +214,18 @@ next microstep under T3. It is an ordinary commit with one fixed due instant.
   ends: the step that arrives at `t_next` is a landing and reads it. Settle commits **continue a
   motion** when no value `analog` reads changes by more than ten times what the settle phase of the time
   point before changed it. The change of a number, of any type, is the difference of the two values; a value
-  that is no number (a `bool`, a `Logic`, an `enum`) changes by 1; a struct, a tuple or an array changes by
-  the largest change of its parts. A change made after a shorter step counts in proportion to the length of
-  the steps. The step that reads commits that continue a motion is an ordinary step: the integrator does not
-  restart, and the step is sized and tested like any other. Any other settle commit is a **jump**: the
-  integrator restarts, and the step that reads it is the step that reads a jump (§15.2 rule 6), first order
-  and sized and tested by that rule. A settle commit that changes a value the settle phase before left as it
-  was is a jump, and so are the first after the operating point and one the operating point holds. A reaction that samples a
-  moving quantity at every time point is thus an explicit lag of one step that costs no restart (§9,
-  example C). *(PARA REVISÃO)* A commit due at `t_next` that is not a settle commit is run after the solve of
-  `t_next` like any other change at `t_next` (§15.2).
+  that is no number (a `bool`, an `enum`) changes by 1; a struct, a tuple or an array changes by the largest
+  change of its parts, so a `Logic<N>` by that of its two planes, which is 1 for one level; a struct whose
+  `Repr` is written by hand changes by the difference of its encodings. A change made after a shorter step
+  counts in proportion to the length of the steps. The step that reads commits that continue a motion is
+  an ordinary step: the integrator does not restart, and the step is sized and tested like any other. Any
+  other settle commit is a **jump**: the integrator restarts, and the step that reads it is the step that
+  reads a jump (§15.2 rule 6), first order and sized and tested by that rule. A settle commit that changes
+  a value the settle phase before left as it was is a jump, and so are the first after the operating point
+  and one the operating point holds. A reaction that samples a moving quantity at every time point is thus
+  an explicit lag of one step that costs no restart (§9, example C). *(PARA REVISÃO)* A commit due at
+  `t_next` that is not a settle commit is run after the solve of `t_next` like any other change at
+  `t_next` (§15.2).
 - **S4.** Event times strictly between `t` and `t_next` read the old value.
 - **S5.** If the step to `t_next` is rejected, the commit moves with `t_next`.
 - **S6.** Where time does not advance, the next time point is the next sweep point (§16.1).

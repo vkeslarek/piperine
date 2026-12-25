@@ -476,6 +476,7 @@ impl CircuitInstance {
         let mut bound = crate::circuit::bind::Bind::run(crate::circuit::bind::BindInput {
             specs: recipe.specs,
             arrays: recipe.arrays,
+            measures: recipe.measures,
             shared: recipe.shared,
             session: recipe.session,
             netlist: &mut netlist,

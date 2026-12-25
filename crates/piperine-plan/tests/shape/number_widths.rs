@@ -8,7 +8,7 @@ use piperine_ir::{AggregateData, BodyId, BodySpec, Carrier, CarrierRole, TypeCon
 use piperine_plan::{BodyPlan, CarrierLayout, CompositeLayout, NumberLayout, PinLayout};
 
 /// The designs of the number-width tests: a body `Num` with carriers, placed once, and the `Pair` struct it may hold.
-struct NumberDesign;
+pub(crate) struct NumberDesign;
 
 impl NumberDesign {
     fn origin(line: u32) -> IrOrigin {
@@ -39,7 +39,7 @@ impl NumberDesign {
     }
 
     /// A checked design of one body with no carrier.
-    fn empty() -> Ir {
+    pub(crate) fn empty() -> Ir {
         let mut b = IrBuilder::new();
         let body = b.body(NumberDesign::spec());
         NumberDesign::design(b, body, &[])

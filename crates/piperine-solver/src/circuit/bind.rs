@@ -10,6 +10,7 @@
 //! hold shares of the one instance.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::function_kind::FunctionKind;
@@ -30,6 +31,7 @@ use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::engine::{EngineDigital, EngineShadow};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
+use piperine_digital_solver::change_measure::ChangeMeasure;
 use piperine_digital_solver::plan::{DigitalBinding, DigitalPlan, DigitalInstancePlan};
 use piperine_digital_solver::tick::{DigitalTick, Due, TickResolution};
 use piperine_digital_solver::limits::DigitalLimits;
@@ -430,6 +432,8 @@ pub struct BindBound {
 pub(crate) struct Recipe {
     pub specs: Vec<DeviceSpec>,
     pub arrays: Vec<ArrayDeclaration>,
+    /// How the changes of the nets whose layout does not tell their type are measured, by net name (part V §15 S3).
+    pub measures: Arc<HashMap<String, Arc<ChangeMeasure>>>,
     pub shared: Vec<(String, ParamValue)>,
     pub session: Vec<(String, ParamValue)>,
     pub resolution: f64,
@@ -700,6 +704,8 @@ pub(crate) struct BindInput<'a> {
     pub specs: Vec<DeviceSpec>,
     /// The array nets: name, element count and initial value.
     pub arrays: Vec<ArrayDeclaration>,
+    /// How the changes of the nets whose layout does not tell their type are measured, by net name (part V §15 S3).
+    pub measures: Arc<HashMap<String, Arc<ChangeMeasure>>>,
     /// Shared param nets: name and seed.
     pub shared: Vec<(String, ParamValue)>,
     /// Session parameters for `NAMED` globals.
@@ -1009,6 +1015,8 @@ impl InstanceInput<'_> {
 pub(crate) struct Bind<'a> {
     /// The array nets the builder declared.
     arrays: Vec<ArrayDeclaration>,
+    /// The measures the builder declared, by net name.
+    measures: Arc<HashMap<String, Arc<ChangeMeasure>>>,
     /// The shared param nets by name, with their seeds.
     shared: HashMap<String, ParamValue>,
     /// The session parameters by name, for `NAMED` globals.
@@ -1043,7 +1051,7 @@ impl Bind<'_> {
 
     /// Binds `input` to its two plans.
     pub(crate) fn run(input: BindInput<'_>) -> Result<BindBound> {
-        let BindInput { specs, arrays, shared, session, netlist, resolution, microsteps, time_point_rule, temperature, forceable } = input;
+        let BindInput { specs, arrays, measures, shared, session, netlist, resolution, microsteps, time_point_rule, temperature, forceable } = input;
         let mut shared_by_name: HashMap<String, ParamValue> = HashMap::new();
         for (name, seed) in shared {
             if shared_by_name.insert(name.clone(), seed).is_some() {
@@ -1052,6 +1060,7 @@ impl Bind<'_> {
         }
         let mut bind = Bind {
             arrays,
+            measures,
             shared: shared_by_name,
             session: session.into_iter().collect(),
             netlist,
@@ -1441,7 +1450,8 @@ impl Bind<'_> {
             .collect::<Result<_>>()?;
         let analog_plan = AnalogPlan::bind(analog_instances, self.netlist)?.with_forces(forces);
         let digital_plan = DigitalPlan::bind_fused(self.nets.specs, digital_instances, TickResolution { seconds_per_tick: self.resolution }, units)
-            .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?;
+            .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?
+            .with_change_measures(&self.measures);
         let constant: Vec<bool> = names.slot_nets.iter().map(|net| digital_plan.is_parameter_net(*net)).collect();
         analog_plan.refuse_kernel_reads(&constant)?;
         let mut analog = Assembly::new(analog_plan);

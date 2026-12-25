@@ -157,3 +157,63 @@ module FlippingBench() {
 }
 analog for FlippingBench { v(o) +> if n { 1.0 } else { 0.0 }; }
 digital for FlippingBench { on settle() { k <- k + 1; if k == 40 { n <- true; } } }
+
+// One carrier a bench, of a type each, that every settle phase changes and phase 40 changes otherwise.
+
+/// An `f16` that falls by 1 mV, through zero between phases 39 and 40.
+module HalfBench() {
+    signal o: Electrical; signal b: Electrical = 0.0;
+    signal n: Bit<f16> = 0.04; signal k: Bit<i32> = 0;
+    let charging = ChargedFrom(o, b);
+}
+analog for HalfBench { v(o) +> n as f64; }
+digital for HalfBench { on settle() { k <- k + 1; n <- ((39 - k) as f16 + 0.5) * 0.001; } }
+
+/// An `f128` that falls by 1 mV, through zero between phases 39 and 40.
+module QuadBench() {
+    signal o: Electrical; signal b: Electrical = 0.0;
+    signal n: Bit<f128> = 0.04; signal k: Bit<i32> = 0;
+    let charging = ChargedFrom(o, b);
+}
+analog for QuadBench { v(o) +> n as f64; }
+digital for QuadBench { on settle() { k <- k + 1; n <- ((39 - k) as f128 + 0.5) * 0.001; } }
+
+/// A `bool` that toggles.
+module BoolBench() {
+    signal o: Electrical; signal b: Electrical = 0.0;
+    signal n: Bit = false; signal k: Bit<i32> = 0;
+    let charging = ChargedFrom(o, b);
+}
+analog for BoolBench { v(o) +> if n { 1e-3 } else { 0.0 }; }
+digital for BoolBench { on settle() { k <- k + 1; n <- !n; } }
+
+/// Thirteen gears, the last twelve levels from the first.
+#[derive(Repr, PartialEq)]
+enum Gear { Park, First, Second, Third, Fourth, Fifth, Sixth, Seventh, Eighth, Ninth, Tenth, Eleventh, Last }
+
+/// An `enum` that goes between its first two variants, and to its last at phase 40.
+module EnumBench() {
+    signal o: Electrical; signal b: Electrical = 0.0;
+    signal n: Bit<Gear> = Gear::Park; signal k: Bit<i32> = 0;
+    let charging = ChargedFrom(o, b);
+}
+analog for EnumBench { v(o) +> if n == Gear::Park { 0.0 } else { 1e-3 }; }
+digital for EnumBench { on settle() { k <- k + 1; n <- if k == 39 { Gear::Last } else if k % 2 == 0 { Gear::First } else { Gear::Park }; } }
+
+/// A `Logic` of one level that toggles.
+module LogicBench() {
+    signal o: Electrical; signal b: Electrical = 0.0;
+    signal n: Bit<Logic> = Logic { binary: 0, value: 0 }; signal k: Bit<i32> = 0;
+    let charging = ChargedFrom(o, b);
+}
+analog for LogicBench { v(o) +> (n.value as f64) * 1e-3; }
+digital for LogicBench { on settle() { k <- k + 1; n <- Logic { binary: 1, value: if k % 2 == 0 { 1 } else { 0 } }; } }
+
+/// A `Logic<4>` that goes between 0 and 1, and to 15 at phase 40.
+module LogicFourBench() {
+    signal o: Electrical; signal b: Electrical = 0.0;
+    signal n: Bit<Logic<4>> = Logic::<4> { binary: 0, value: 0 }; signal k: Bit<i32> = 0;
+    let charging = ChargedFrom(o, b);
+}
+analog for LogicFourBench { v(o) +> (n.value as f64) * 1e-3; }
+digital for LogicFourBench { on settle() { k <- k + 1; n <- Logic::<4> { binary: 15, value: if k == 39 { 15 } else if k % 2 == 0 { 1 } else { 0 } }; } }

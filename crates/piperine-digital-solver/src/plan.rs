@@ -11,9 +11,11 @@ use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::call_plan::{CallPlans, DeviceCalls, SharedScratch};
+use crate::change_measure::ChangeMeasure;
 use crate::dag::Dag;
 use crate::engine::crossing_gate::CrossingGate;
 use crate::run::{MicrostepScratch, Phase};
@@ -645,6 +647,8 @@ pub struct DigitalPlan {
     net_names: NetNames,
     /// Where the layout of each net is read from, taken once at bind.
     net_layouts: NetLayouts,
+    /// The measures the circuit declares for nets whose layout does not tell their type (§15 S3).
+    change_measures: HashMap<DigitalNetId, Arc<ChangeMeasure>>,
     /// The plan of each function's call, taken once at bind.
     pub(crate) call_plans: CallPlans,
     /// The buffers of a function call, reused from call to call, and the shares the engine calls the instances
@@ -762,6 +766,7 @@ impl DigitalPlan {
             names,
             net_names,
             net_layouts,
+            change_measures: HashMap::new(),
             call_plans,
             call_scratch,
             microstep: MicrostepScratch::default(),
@@ -825,6 +830,22 @@ impl DigitalPlan {
     /// The net named `name`, found by index.
     pub fn net_by_name(&self, name: &str) -> Option<DigitalNetId> {
         self.net_names.net(name)
+    }
+
+    /// This plan with the measures `declared` by the names of their nets; a name no net has is one the circuit left out.
+    pub fn with_change_measures(self, declared: &HashMap<String, Arc<ChangeMeasure>>) -> DigitalPlan {
+        if declared.is_empty() {
+            return self;
+        }
+        // the only nets a settle commit is measured on
+        let nets = self.nets.iter().enumerate().filter(|(_, spec)| spec.analog_reads);
+        let change_measures = nets.filter_map(|(net, spec)| Some((DigitalNetId(net as u32), declared.get(&spec.name)?.clone()))).collect();
+        DigitalPlan { change_measures, ..self }
+    }
+
+    /// The measure the circuit declares for `net`.
+    pub(crate) fn change_measure(&self, net: DigitalNetId) -> Option<&Arc<ChangeMeasure>> {
+        self.change_measures.get(&net)
     }
 
     /// The layout of the pins on `net` (P4 made them equal): the first pin's.

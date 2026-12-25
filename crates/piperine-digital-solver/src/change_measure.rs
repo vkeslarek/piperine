@@ -1,12 +1,12 @@
-//! How much a value of a net changed (`docs/spec` part V §15 S3), read from the layout of its pins (ABI §1.6): the difference of a
-//! number, 1 of a value that is no number, the largest of its parts of a composite.
+//! How much a value of a net changed (`docs/spec` part V §15 S3): the difference of a number, 1 of a value that is no number, the
+//! largest of its parts of a composite.
 //!
-//! A layout names no type, so three are measured by what it does say: an `f16` and an `f128` are laid out as an unsigned integer
-//! and are measured by the difference of their patterns, and an integer of a whole number of 64-bit words, two of them or more, may
-//! be signed or not and is measured the shorter way round.
+//! The circuit declares the measure of a net whose type the layout of its pins does not tell (ABI §1.6): an `f16`, an `f128` and an
+//! `enum` are laid out as unsigned integers, and an integer over 64 bits without its sign. The layout says how any other is measured.
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::Arc;
 
 use piperine_abi::raw::{ShapeField, ShapeLayout, leaf};
 
@@ -14,18 +14,20 @@ use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::plan::DigitalPlan;
 
 /// How the change of one part of a value is measured.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PartMeasure {
-    /// The difference of two unsigned integers of at most 64 bits.
+#[derive(Clone, Copy, Debug)]
+pub enum PartMeasure {
+    /// The difference of two unsigned integers of any width, the low byte first.
     Unsigned,
-    /// The difference of two signed integers of at most 64 bits.
+    /// The difference of two integers of any width in two's complement, the low byte first.
     Signed,
-    /// The difference of two integers of several 64-bit words, the low word first.
-    Words,
+    /// The difference of two integers whose sign no one says: the shorter of the two ways round their width.
+    EitherSign,
     /// The difference of two `f32`.
     Single,
     /// The difference of two `f64`.
     Double,
+    /// The difference of two numbers of another format, which the function gives.
+    Difference(fn(&[u8], &[u8]) -> f64),
     /// 1 when the two are not the same: a value that is no number.
     Distinct,
 }
@@ -37,24 +39,17 @@ impl PartMeasure {
             return 0.0;
         }
         match self {
-            PartMeasure::Unsigned | PartMeasure::Signed => {
-                let signed = self == PartMeasure::Signed;
-                // both lie in 64 bits, so the difference is exact
-                (Self::integer(next, signed) - Self::integer(held, signed)).unsigned_abs() as f64
+            PartMeasure::Unsigned => Self::integer_change(held, next, false),
+            PartMeasure::Signed => Self::integer_change(held, next, true),
+            PartMeasure::EitherSign => {
+                let (held, next) = (Self::words(held, false), Self::words(next, false));
+                Self::word_difference(&next, &held).min(Self::word_difference(&held, &next))
             }
-            PartMeasure::Words => Self::word_change(held, next),
             PartMeasure::Single => (Self::single(next) - Self::single(held)).abs(),
             PartMeasure::Double => (Self::double(next) - Self::double(held)).abs(),
+            PartMeasure::Difference(difference) => difference(held, next).abs(),
             PartMeasure::Distinct => 1.0,
         }
-    }
-
-    /// The integer whose little-endian bytes are `bytes`, eight at most.
-    fn integer(bytes: &[u8], signed: bool) -> i128 {
-        let fill = if signed && bytes.last().is_some_and(|high| high & 0x80 != 0) { 0xff } else { 0 };
-        let mut wide = [fill; 16];
-        wide[..bytes.len()].copy_from_slice(bytes);
-        i128::from_le_bytes(wide)
     }
 
     /// The `f32` of `bytes`, as an `f64`.
@@ -67,20 +62,33 @@ impl PartMeasure {
         bytes.try_into().map_or(f64::NAN, f64::from_le_bytes)
     }
 
-    /// The change of an integer of several words: the difference is taken word by word, so a change of 1 of a value over 2^53 is 1. Of
-    /// the two ways round the width, the shorter: that is the difference of any signed value whose sign changes.
-    fn word_change(held: &[u8], next: &[u8]) -> f64 {
-        let (up, down) = (Self::word_difference(next, held), Self::word_difference(held, next));
-        up.min(down)
+    /// The larger of two integers less the smaller. The difference is taken word by word, so a change of 1 of a value over 2^53 is 1.
+    fn integer_change(held: &[u8], next: &[u8], signed: bool) -> f64 {
+        let (held, next) = (Self::words(held, signed), Self::words(next, signed));
+        if held.iter().rev().lt(next.iter().rev()) { Self::word_difference(&next, &held) } else { Self::word_difference(&held, &next) }
+    }
+
+    /// The 64-bit words of an integer, the low one first; those of a `signed` one in the order of its values, the lowest at 0.
+    fn words(bytes: &[u8], signed: bool) -> Vec<u64> {
+        let fill = if signed && bytes.last().is_some_and(|high| high & 0x80 != 0) { 0xff } else { 0 };
+        let word = |chunk: &[u8]| {
+            let mut whole = [fill; 8];
+            whole[..chunk.len()].copy_from_slice(chunk);
+            u64::from_le_bytes(whole)
+        };
+        let mut words: Vec<u64> = bytes.chunks(8).map(word).collect();
+        if let Some(high) = words.last_mut().filter(|_| signed) {
+            *high ^= 1 << 63;
+        }
+        words
     }
 
     /// `one - other` modulo the width of the two, rounded once to an `f64`.
-    fn word_difference(one: &[u8], other: &[u8]) -> f64 {
-        let word = |bytes: &[u8]| bytes.try_into().map_or(0, u64::from_le_bytes);
+    fn word_difference(one: &[u64], other: &[u64]) -> f64 {
         let mut borrow = false;
-        let mut words: Vec<u64> = Vec::with_capacity(one.len() / 8);
-        for (one, other) in one.chunks(8).zip(other.chunks(8)) {
-            let (difference, first) = word(one).overflowing_sub(word(other));
+        let mut words: Vec<u64> = Vec::with_capacity(one.len());
+        for (one, other) in one.iter().zip(other) {
+            let (difference, first) = one.overflowing_sub(*other);
             let (difference, second) = difference.overflowing_sub(u64::from(borrow));
             borrow = first || second;
             words.push(difference);
@@ -90,41 +98,49 @@ impl PartMeasure {
 }
 
 /// One part of a value.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct MeasuredPart {
+#[derive(Clone, Debug)]
+pub struct MeasuredPart {
     /// Its bytes in the value.
-    bytes: Range<usize>,
+    pub bytes: Range<usize>,
     /// How its change is measured.
-    measure: PartMeasure,
+    pub measure: PartMeasure,
 }
 
 /// How the change of a value of one net is measured.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct ChangeMeasure {
+#[derive(Clone, Debug, Default)]
+pub struct ChangeMeasure {
     /// The parts of the value.
     parts: Vec<MeasuredPart>,
 }
 
 impl ChangeMeasure {
-    /// The measure of the net `net` of `plan`; the value of a net with no layout is no number.
-    fn of_net(plan: &DigitalPlan, net: DigitalNetId) -> ChangeMeasure {
+    /// The measure of a value made of `parts`.
+    pub fn new(parts: Vec<MeasuredPart>) -> ChangeMeasure {
+        ChangeMeasure { parts }
+    }
+
+    /// The measure of the net `net` of `plan`: the one the circuit declares, else that of its layout; the value of a net with neither is no
+    /// number.
+    fn of_net(plan: &DigitalPlan, net: DigitalNetId) -> Arc<ChangeMeasure> {
+        if let Some(declared) = plan.change_measure(net) {
+            return declared.clone();
+        }
         let discrete = plan.nets[net.0 as usize].kind == DigitalNetKind::Discrete;
-        discrete.then(|| plan.net_layout(net)).flatten().map_or_else(ChangeMeasure::default, ChangeMeasure::of)
+        Arc::new(discrete.then(|| plan.net_layout(net)).flatten().map_or_else(ChangeMeasure::default, ChangeMeasure::of))
     }
 
     /// The measure of a value of `layout`.
     fn of(layout: &ShapeLayout<'_>) -> ChangeMeasure {
-        let names: Vec<&str> = layout.fields.iter().map(|field| field.name.as_str()).collect();
-        ChangeMeasure { parts: layout.fields.iter().flat_map(|field| Self::parts_of(&names, field)).collect() }
+        ChangeMeasure { parts: layout.fields.iter().flat_map(Self::parts_of).collect() }
     }
 
-    /// The parts of one field, among the fields `names` of its layout.
-    fn parts_of(names: &[&str], field: &ShapeField<'_>) -> Vec<MeasuredPart> {
+    /// The parts of one field of a layout.
+    fn parts_of(field: &ShapeField<'_>) -> Vec<MeasuredPart> {
         let (size, measure) = match field.leaf {
             leaf::U8 => (1, PartMeasure::Unsigned),
             leaf::U16 => (2, PartMeasure::Unsigned),
             leaf::U32 => (4, PartMeasure::Unsigned),
-            leaf::U64 if field.count > 1 => (8 * field.count as usize, PartMeasure::Words),
+            leaf::U64 if field.count > 1 => (8 * field.count as usize, PartMeasure::EitherSign),
             leaf::U64 => (8, PartMeasure::Unsigned),
             leaf::I8 => (1, PartMeasure::Signed),
             leaf::I16 => (2, PartMeasure::Signed),
@@ -135,26 +151,15 @@ impl ChangeMeasure {
             leaf::TEXT_INDEX => (4, PartMeasure::Distinct),
             _ => (1, PartMeasure::Distinct),
         };
-        let count = if measure == PartMeasure::Words { 1 } else { field.count as usize };
-        let measure = if Self::is_of_an_enum(names, field.name.as_str()) { PartMeasure::Distinct } else { measure };
+        // the words of a wide integer are one part
+        let count = if matches!(measure, PartMeasure::EitherSign) { 1 } else { field.count as usize };
         let start = field.offset as usize;
         (0..count).map(|at| MeasuredPart { bytes: start + at * size..start + (at + 1) * size, measure }).collect()
     }
 
-    /// Whether the field `name` belongs to an `enum`: the payloads of the variants share their bytes, so an `enum` is one value that is no
-    /// number. It does when one of the names it is under holds a `tag` and, beside it, nothing but variants, whose names start with a
-    /// capital: a struct that has a field called `tag` holds others beside it.
-    fn is_of_an_enum(names: &[&str], name: &str) -> bool {
-        let mut enclosing = std::iter::once("").chain(name.match_indices('.').map(|(at, _)| &name[..=at]));
-        enclosing.any(|under| {
-            let mut held = names.iter().filter_map(|other| other.strip_prefix(under));
-            held.clone().any(|part| part == "tag") && held.all(|part| part == "tag" || part.starts_with(char::is_uppercase))
-        })
-    }
-
     /// The change from `held` to `next`, two values of the net: that of its part that changed the most, 1 when it is in no part. `None` when it
     /// is not finite: such a value does not move.
-    fn change(&self, held: &[u8], next: &[u8]) -> Option<f64> {
+    pub fn change(&self, held: &[u8], next: &[u8]) -> Option<f64> {
         let of_part = |part: &MeasuredPart| match (held.get(part.bytes.clone()), next.get(part.bytes.clone())) {
             (Some(held), Some(next)) => part.measure.change(held, next),
             _ => 1.0,
@@ -174,7 +179,7 @@ impl ChangeMeasure {
 #[derive(Debug, Default)]
 pub(crate) struct ChangeMeasures {
     /// The measures, by net.
-    nets: HashMap<DigitalNetId, ChangeMeasure>,
+    nets: HashMap<DigitalNetId, Arc<ChangeMeasure>>,
 }
 
 impl ChangeMeasures {
@@ -192,7 +197,7 @@ impl ChangeMeasures {
 
 #[cfg(test)]
 mod tests {
-    use super::ChangeMeasure;
+    use super::{ChangeMeasure, MeasuredPart, PartMeasure};
     use piperine_abi::raw::{List, ShapeField, ShapeLayout, Str, leaf};
 
     /// Changes of values of a layout written as its fields, each a name, a leaf, an offset and a count.
@@ -243,21 +248,16 @@ mod tests {
     fn a_value_that_is_no_number_changes_by_1() {
         assert_eq!(Measured::number(leaf::BOOL, &[0], &[1]), Some(1.0));
         assert_eq!(Measured::number(leaf::TEXT_INDEX, &[0, 0, 0, 0], &[9, 0, 0, 0]), Some(1.0), "the ninth text is no farther than the first");
-        // an enum of variants with no payload, the fourth then the first
-        assert_eq!(Measured::change(&[("tag", leaf::U8, 0, 1)], &[3], &[0]), Some(1.0));
-        // an enum with payloads, whose bytes are shared
-        let option = [("m.tag", leaf::U8, 0, 1), ("m.Some.0", leaf::F64, 1, 1)];
-        let some = |value: f64| [&[1_u8][..], &value.to_le_bytes()].concat();
-        assert_eq!(Measured::change(&option, &some(1.0), &some(1000.0)), Some(1.0));
         assert_eq!(Measured::change(&[], &[1], &[2]), Some(1.0), "a value of no layout");
     }
 
     #[test]
-    fn a_field_called_tag_does_not_make_an_enum_of_a_struct() {
-        let fields = [("tag", leaf::U8, 0, 1), ("value", leaf::F64, 1, 1)];
-        let value = |tag: u8, value: f64| [&[tag][..], &value.to_le_bytes()].concat();
-        assert_eq!(Measured::change(&fields, &value(1, 1.0), &value(1, 51.0)), Some(50.0));
-        assert_eq!(Measured::change(&fields, &value(1, 1.0), &value(8, 1.0)), Some(7.0));
+    fn a_wide_integer_of_a_declared_sign_is_measured_as_it_is() {
+        // from 0 to all ones: the largest unsigned value, or -1
+        let change = |measure| ChangeMeasure::new(vec![MeasuredPart { bytes: 0..16, measure }]).change(&[0; 16], &[0xff; 16]);
+        assert_eq!(change(PartMeasure::Unsigned), Some(2.0_f64.powi(128)));
+        assert_eq!(change(PartMeasure::Signed), Some(1.0));
+        assert_eq!(change(PartMeasure::EitherSign), Some(1.0), "a layout alone does not tell the two apart");
     }
 
     #[test]
