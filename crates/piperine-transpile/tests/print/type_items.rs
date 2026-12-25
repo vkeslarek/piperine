@@ -5,7 +5,7 @@
 use piperine_ir::Ir;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_plan::{BodyPlan, PlanMode};
-use piperine_transpile::print::AnalogPrinter;
+use piperine_transpile::print::{AnalogPrinter, PrintFacts, TypeItems};
 
 /// The two designs of the test, as source, and the count of tables of type items a body's printer builds.
 struct ParamBodies;
@@ -61,4 +61,17 @@ fn a_body_of_real_params_prints_without_the_type_items() {
     assert_eq!(ParamBodies::tables(&reals, "Many"), 0, "a body of real params builds no table of type items");
     let composite = SourceElaboration::ir(&ParamBodies::composite(), "Bench");
     assert_eq!(ParamBodies::tables(&composite, "Source"), 1, "a composite param that holds a real builds the table once");
+}
+
+#[test]
+fn the_carried_impl_of_a_tuple_is_printed_for_the_arities_a_design_holds() {
+    // §2: a tuple concatenates its fields, `.0` lowest
+    let ir = SourceElaboration::ir("module Bench() { signal d: Bit<(u8, bool)> = (3, true); }", "Bench");
+    let items = TypeItems::new(&ir).items(&PrintFacts::of(&ir)).unwrap_or_else(|error| panic!("{error}"));
+    let tuples: Vec<&String> = items.iter().filter(|item| item.contains("A tuple of")).collect();
+    assert_eq!(tuples.len(), 1, "one arity, one impl: {items:?}");
+    let text = tuples[0];
+    assert!(text.contains("impl<T0_: runtime::pin::Carried, T1_: runtime::pin::Carried> runtime::pin::Carried for (T0_, T1_) {"), "{text}");
+    assert!(text.contains("runtime::pin::PinField::write(self.0, out, &mut at);\n        runtime::pin::PinField::write(self.1, out, &mut at);"), "{text}");
+    assert!(text.contains("runtime::pin::LevelWords::concatenate::<2>([runtime::pin::Carried::to_levels(self.0), runtime::pin::Carried::to_levels(self.1)])"), "{text}");
 }
