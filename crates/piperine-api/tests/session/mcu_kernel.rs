@@ -321,10 +321,11 @@ fn an_isolated_firmware_runs_in_a_child_process() {
 
 #[test]
 fn an_isolated_spinner_is_killed_and_leaves_no_process() {
-    // `Spinner` makes no call after its first pass begins, at 1 µs. A thread would stay on a core; the process is killed.
+    // `Spinner` makes no call after its first pass begins, at 1 µs. A thread would live on; the process is killed. The
+    // watchdog is 5 s because a loaded machine may take longer than a short one to start the process.
     McuRunnerProgram::placed();
     let source = format!(
-        "{}#[link(\"{}\")]\nextern \"cosim\" module Core(io: McuIo) {{ watchdog: f64 = 0.2; isolated: bool = true; }}\nmodule Top() {{ signal io: McuIo; let core = Core(io); }}\n",
+        "{}#[link(\"{}\")]\nextern \"cosim\" module Core(io: McuIo) {{ watchdog: f64 = 5.0; isolated: bool = true; }}\nmodule Top() {{ signal io: McuIo; let core = Core(io); }}\n",
         BenchDesigns::INTERFACE,
         McuFixtureLibrary::path(McuFixtureLibrary::SPIN).display()
     );
@@ -332,7 +333,7 @@ fn an_isolated_spinner_is_killed_and_leaves_no_process() {
     let report = KernelBench::written(source).run(3e-3, &[]).expect_err("the firmware spins").report();
     let took = started.elapsed();
     assert!(report.contains("`Top.core`"), "the instance: {report}");
-    let fault = "the firmware made no HAL call for 0.2 s of real time after t = 1e-6 s (a loop with no HAL call?); its process was killed";
+    let fault = "the firmware made no HAL call for 5 s of real time after t = 1e-6 s (a loop with no HAL call?); its process was killed";
     assert!(report.contains(fault), "the watchdog, the last firmware time and the end: {report}");
     assert!(took < std::time::Duration::from_secs(60), "the run ends at the watchdog: {took:?}");
     // The processes of the other tests of this program may be ending: a dead one of theirs is waited for within moments.
