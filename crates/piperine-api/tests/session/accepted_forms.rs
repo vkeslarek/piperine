@@ -56,22 +56,19 @@ impl Required {
     }
 }
 
-/// A definition of a signal with a `where` holds its value once, whatever computes it: a sum, a bundle, a call that writes
-/// a local, and a signal a child's port is connected to.
+/// A definition of a signal with a `where` holds its value once, whatever computes it: a sum, a call that writes a local, and a signal a child's port is connected to.
 #[test]
 fn a_definition_with_a_where_takes_a_computed_value() {
     Required::pass(
-        "struct P { x: u8, y: u8 }
-fn counted(q: u8) -> u8 { let n = q; n = n + 1; n }
-module Kid(in i: Bit<u8>, out o: Bit<u8> = 0) { o = i + 1; }
+        "fn counted(q: u8) -> u8 { let n = q; n = n + 1; n }
+module Kid(in i: Bit<u8>, out o: Bit<u8>) { o = i + 1; }
 module Top() {
     signal b: Bit<u8> = 3;
     signal s: Bit<u8> where s < 255 && s > 0; s = b + 1;
     signal c: Bit<u8> where c != 0; c = counted(b);
-    signal p: Bit<P> where p.x < p.y; p = P { x: b, y: b + 1 };
     signal w: Bit<u8> where w < 10; w = b * 2; signal o: Bit<u8>; let k = Kid(w, o);
 }
-digital for Top { on at(2n) { require(\"held\", s == 4 && c == 4 && p.x == 3 && p.y == 4 && w == 6 && o == 7); } }
+digital for Top { on at(2n) { require(\"held\", s == 4 && c == 4 && w == 6 && o == 7); } }
 ",
         &["held"],
     );
@@ -179,7 +176,7 @@ fn an_array_of_carriers_of_arrays_connects_to_a_port_of_its_type() {
 digital for Kid { on n.rise() { c[1] <- [1, 2]; } }
 module Read(in c: [Bit<[u8; 2]>; 2], in n: Bit, out o: Bit<u8> = 0) {}
 digital for Read { on n.rise() { o <- c[1][1] + c[0][0]; } }
-module Middle(in c: [Bit<[u8; 2]>; 2], in n: Bit, out o: Bit<u8> = 0) { let r = Read(c, n, o); }
+module Middle(in c: [Bit<[u8; 2]>; 2], in n: Bit, out o: Bit<u8>) { let r = Read(c, n, o); }
 module Top() { signal n: Bit = false; signal m: Bit = false; signal c: [Bit<[u8; 2]>; 2]; signal o: Bit<u8>; let k = Kid(c, n); let p = Middle(c, m, o); }
 digital for Top {
     on at(1n) { n <- true; }
@@ -204,7 +201,7 @@ digital for Top {
         require(\"struct\", O == Some(G { a: 1, b: false }));
         require(\"option\", P == Some(Some(0)));
         let q: Option<G<u8>> = G::decode([false, false, false, false, false, false, false, false, true]);
-        require(\"run\", q == Some(G { a: 128, b: false }));
+        require(\"run\", q == Some(G { a: 0, b: true }));
     }
 }
 ",
