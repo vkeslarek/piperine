@@ -166,7 +166,7 @@ note 20/1	value	0da937aea515667c	case:execution/20-files.msl	value
 21/7	value	13f5894f8fcc514e	test:piperine-plan/shape::gradient_reads::a_param_that_reaches_a_contribution_a_probe_or_an_event_has_a_gradient;test:piperine-api/session::gradients::each_param_says_whether_it_has_a_gradient_and_why_not	value	
 21/8	value	3fac830aa77699d3	test:piperine-api/session::metadata::metadata_lists_ports_and_streams;test:piperine-api/params::multiplicity::inst01_ac5_count_reads_param_host_sets_next_analysis	value	
 21/9	value	7a1479e6509961d6	gap:L33	value	
-21/10	value	be70377f35e1ac8c	test:piperine-api/session::gradients::each_param_says_whether_it_has_a_gradient_and_why_not;test:piperine-cli/commands::gradients::info_lists_the_gradient_of_each_param	value	
+21/10	value	2ea83848c0d3f88b	test:piperine-api/session::gradients::each_param_says_whether_it_has_a_gradient_and_why_not;test:piperine-cli/commands::gradients::info_lists_the_gradient_of_each_param;test:piperine-api/session::initial_params::a_derivative_by_a_param_an_initial_value_reads_is_refused_and_never_given_without_its_share	value	
 21/11	value	58e0a0705fafb8ba	test:piperine-api/session::aliases::the_metadata_shows_the_origin_of_every_param_of_an_instance_placed_through_a_two_level_alias;test:piperine-api/session::aliases::a_set_of_an_alias_bound_param_is_checked_and_moves_its_origin_to_the_host;test:piperine-api/session::aliases::a_dc_sweep_and_a_sensitivity_of_an_alias_bound_param_equal_those_of_the_design_written_out	value	
 21/12	value	5d735965a07c7ae1	test:piperine-api/session::aliases::the_alias_list_names_every_instance_in_generation_loops_too	value	
 note 21/1	definition	49f2cbd5e661f95e	-	-	see 21/3, 21/6, 21/8; the reason for the spelling of rule 3, and where the other two are stated

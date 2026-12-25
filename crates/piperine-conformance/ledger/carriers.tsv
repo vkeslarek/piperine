@@ -93,7 +93,7 @@ note 6/4	definition	f2976a3c0592dd7a	-	-	see 6/5
 7/7	value	6ddc1dcb5aa9f48e	case:carriers/bundle_rules.msl	value	
 7/8	refusable	0fd440e149691b38	case:carriers/bundle_rules.msl	case:carriers/literal_with_a_missing_field.msl;case:carriers/whole_array_of_a_literal_with_two_drivers.msl;case:carriers/literal_field_of_another_nature.msl	
 7/9	refusable	cc75fd3d257a833f	case:carriers/bundle_rules.msl	case:carriers/initial_value_on_a_bundle_port.msl;case:carriers/bundle_as_a_param.msl;case:carriers/bundle_as_a_carried_type.msl;case:carriers/bundle_as_an_operand.msl	
-7/10	refusable	46290a20e9aa7b0c	case:carriers/bundle_rules.msl;case:carriers/bundle_array_with_field_initial.msl	case:carriers/initial_value_on_a_bundle_port.msl;case:carriers/initial_value_on_a_field_without_direction.msl	
+7/10	refusable	f632c0fdf7b4e3b8	case:carriers/bundle_rules.msl;case:carriers/bundle_array_with_field_initial.msl	case:carriers/initial_value_on_a_bundle_port.msl;case:carriers/initial_value_on_a_field_without_direction.msl	
 7/11	value	6dc1a67c94c9ec85	case:carriers/bundle_rules.msl;case:carriers/bundle_array_with_field_initial.msl	value	
 7/12	refusable	d8aed6bf87a8517c	case:carriers/bundle_rules.msl	case:carriers/carrier_method_on_a_bundle.msl	
 7/13	refusable	7cd21135d4bbede6	case:carriers/bundle_rules.msl	case:carriers/write_through_a_bundle_in_a_function.msl	
