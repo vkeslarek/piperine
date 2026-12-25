@@ -387,8 +387,8 @@ fn the_position_table_is_the_spec_table() {
         assert_eq!(CodeWords::of(&spec[5]), row.codes, "row {}: the codes of the last cell", row.number);
     }
     // the codes of rows 11 and 5
-    assert_eq!(POSITIONS[10].codes, ["E0318", "E0231"], "row 11 names E0318 and E0231");
-    assert_eq!(POSITIONS[4].codes, ["E0188", "E0602", "E0607", "E0444", "E0510", "E0458"], "row 5 names the code of each item that has its own");
+    assert_eq!(POSITIONS[9].codes, ["E0318", "E0231"], "row 11 names E0318 and E0231");
+    assert_eq!(POSITIONS[4].codes, ["E0188", "E0607", "E0510"], "row 5 names one code for a late argument, and one for each other fault of an item");
 }
 
 #[test]

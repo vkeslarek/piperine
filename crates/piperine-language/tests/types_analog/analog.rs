@@ -267,7 +267,7 @@ fn a_declared_stage_is_the_result_stage() {
     // `at` takes a discrete time (§13 rule 11). A result declared `#[stage(solve)]` reads the solve
     let src = "module Top(p: Electrical) { let e = at(ddt(p)); }";
     let found = MarkedCore::diagnostics("#[stage(solve)]", src);
-    assert_eq!(CheckedSource::codes(&found), ["E0442"], "{found:?}");
+    assert_eq!(CheckedSource::codes(&found), ["E0188"], "{found:?}");
     // a call of an item that declares its stage has the later of that stage and its inputs that write no limit: the carrier is a
     // reference and has no stage, so a result declared `#[stage(param)]` is one, whatever node it reads
     let found = MarkedCore::diagnostics("#[stage(param)]", src);
@@ -275,7 +275,7 @@ fn a_declared_stage_is_the_result_stage() {
     // an input that is an expression is folded in: `noise` declared so over `v(p)` is still `continuous`
     let marked = |attribute: &str, src: &str| MarkedCore::with_attribute("#[stage(continuous)]\n    pub extern \"intrinsic\" module noise(", &format!("{attribute}\n    pub extern \"intrinsic\" module noise("), src);
     let found = marked("#[stage(param)]", "module Top(p: Electrical) { let e = at(noise(v(p), None)); }");
-    assert_eq!(CheckedSource::codes(&found), ["E0442"], "{found:?}");
+    assert_eq!(CheckedSource::codes(&found), ["E0188"], "{found:?}");
     let found = marked("#[stage(param)]", "module Top(p: Electrical) { let e = at(noise(1.0, None)); }");
     assert!(found.is_empty(), "{found:?}");
 }

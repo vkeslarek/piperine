@@ -874,7 +874,7 @@ fn a_kept_case_without_a_reason_is_found() {
 fn include_str_is_a_std_function() {
     // §20 (code-clarity T123): `include_str` is the `extern "intrinsic" fn include_str(#[stage(const)] path: str) -> str` of
     // `std::io`, a language item like `parse_table`; a call of it is a `str` wherever an expression is (`E0610` is retired), a
-    // path later than `const` is `E0611`, and the form `include_str!(` is the macro `E0901`. Re-pinned (T620): the parameter
+    // path later than `const` is `E0188`, and the form `include_str!(` is the macro `E0901`. Re-pinned (T620): the parameter
     // is written `#[stage(const)]`, as §20 declares it
     let design = Design::builder().build();
     assert!(design.language_items().declaration(LanguageItem::IncludeStr).is_some(), "std declares include_str");
@@ -884,10 +884,10 @@ fn include_str_is_a_std_function() {
     assert!(CheckedSource::standard_outcome(in_const).is_empty(), "{:?}", CheckedSource::standard_outcome(in_const));
     let outside = "fn read() -> f64 { let t = include_str(\"data.txt\"); 1.0 }\nmodule Top() { signal a: Electrical; let x = read(); }\n";
     assert!(CheckedSource::standard_outcome(outside).is_empty(), "{:?}", CheckedSource::standard_outcome(outside));
-    // re-pinned: a path read from the run is later than `const`, so it is `E0611`; the path of a `const` is no fault of the check
+    // re-pinned: a path read from the run is later than `const`, so it is `E0188` (from `E0611`, finding 28); the path of a `const` is no fault of the check
     // (the elaborator reads it, T620)
     let not_const = "fn pick() -> str { if now() > 0.0 { \"a\" } else { \"b\" } }\nfn read() -> f64 { let t = include_str(pick()); 1.0 }\nmodule Top() { let x = read(); }\n";
-    assert_eq!(CheckedSource::standard_expected_diagnostics(not_const).iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0611"]);
+    assert_eq!(CheckedSource::standard_expected_diagnostics(not_const).iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0188"]);
     let parsed = piperine_language::msl::parser::SourceParser::parse("const T: str = include_str!(\"data.txt\");");
     assert_eq!(parsed.diagnostics.iter().map(|d| d.code.to_string()).collect::<Vec<_>>(), ["E0901"]);
     assert!(parsed.diagnostics[0].help.as_deref().is_some_and(|help| help.contains("include_str(…)")), "{:?}", parsed.diagnostics[0].help);
