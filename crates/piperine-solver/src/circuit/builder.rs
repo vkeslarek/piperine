@@ -203,17 +203,7 @@ impl CircuitBuilder {
             forceable: Vec::new(),
             run_temperature: None,
         };
-        let bound = Bind::run(BindInput {
-            specs: recipe.specs.clone(),
-            arrays: recipe.arrays.clone(),
-            session: recipe.session.clone(),
-            netlist: &mut self.netlist,
-            resolution: recipe.resolution,
-            microsteps: recipe.microsteps,
-            time_point_rule: recipe.time_point_rule,
-            temperature: recipe.temperature,
-            forceable: recipe.forceable.clone(),
-        })?;
+        let bound = Bind::run(BindInput { recipe: recipe.clone(), netlist: &mut self.netlist })?;
         let ground = self.nodes.get("gnd").cloned();
         let mut node_names: Vec<(String, AnalogReference)> =
             self.nodes.drain().filter(|(_, r)| Some(r) != ground.as_ref()).collect();

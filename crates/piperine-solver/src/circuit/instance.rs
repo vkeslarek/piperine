@@ -458,18 +458,9 @@ impl CircuitInstance {
                 return Err(AnalogError::simple(SolverDomain::Device, "a node was allocated after bind; cannot bind again"));
             }
         }
-        let mut bound = crate::circuit::bind::Bind::run(crate::circuit::bind::BindInput {
-            specs: recipe.specs,
-            arrays: recipe.arrays,
-            session: recipe.session,
-            netlist: &mut netlist,
-            resolution: recipe.resolution,
-            microsteps: recipe.microsteps,
-            time_point_rule: recipe.time_point_rule,
-            temperature: recipe.temperature,
-            forceable: recipe.forceable,
-        })?;
-        if let Some((t, given)) = recipe.run_temperature {
+        let run_temperature = recipe.run_temperature;
+        let mut bound = crate::circuit::bind::Bind::run(crate::circuit::bind::BindInput { recipe, netlist: &mut netlist })?;
+        if let Some((t, given)) = run_temperature {
             bound.set_temperature(t, given);
         }
         bound.keep_writes(&self.abi)?;

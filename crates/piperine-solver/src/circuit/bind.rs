@@ -704,20 +704,10 @@ impl BindBound {
 }
 
 
-/// What the builder hands to [`Bind::run`].
+/// What [`Bind::run`] takes: the recipe, and the netlist its devices add their unknowns to.
 pub(crate) struct BindInput<'a> {
-    pub specs: Vec<DeviceSpec>,
-    /// The array nets: name, element count and initial value.
-    pub arrays: Vec<ArrayDeclaration>,
-    /// Session parameters for `NAMED` globals.
-    pub session: Vec<(String, ParamValue)>,
+    pub recipe: Recipe,
     pub netlist: &'a mut AnalogNetlist,
-    pub resolution: f64,
-    pub microsteps: usize,
-    pub time_point_rule: TimePointRule,
-    pub temperature: f64,
-    /// The nodes the host may hold at a voltage.
-    pub forceable: Vec<ForceableNode>,
 }
 
 /// The analysis a global pin's linkage names.
@@ -1046,7 +1036,8 @@ impl Bind<'_> {
 
     /// Binds `input` to its two plans.
     pub(crate) fn run(input: BindInput<'_>) -> Result<BindBound> {
-        let BindInput { specs, arrays, session, netlist, resolution, microsteps, time_point_rule, temperature, forceable } = input;
+        let BindInput { recipe, netlist } = input;
+        let Recipe { specs, arrays, session, resolution, microsteps, time_point_rule, temperature, forceable, run_temperature: _ } = recipe;
         let mut bind = Bind {
             arrays,
             session: session.into_iter().collect(),
