@@ -8,6 +8,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, ValueType};
 
 use super::ValueLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::constants::ConstTree;
 use crate::elaboration::{ConstFault, GivenInput, ProbedTag};
 use crate::evaluation::InputTags;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, PomResolution};
@@ -160,6 +161,38 @@ impl ValueLowering<'_, '_, '_> {
                 let origin = self.expression_origin(arg);
                 let message = "an optional input the instance gives is `None`".to_string();
                 Some(self.emit(piperine_ir::Expression::Unwrap { expression: option, variant, field: 0, message }, payload, origin))
+            }
+        }
+    }
+
+    /// The payload the optional input `arg` folds to in this instance, for one read at elaboration (the group of a `noise`,
+    /// the order of a `delay`): `Some(None)` for one left out or `None`. A value input of a placed module is what its caller
+    /// gave, read in the caller's frame; a param it reads is structural (§8.1.2), so it folds over the frame's key params
+    /// and, beneath a placement, over the values the placement gives. `what` names the input in a fault. `None` after a
+    /// diagnostic.
+    pub(in crate::elaboration) fn optional_constant(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, what: &str) -> Option<Option<ConstTree>> {
+        let Some(arg) = arg else { return Some(None) };
+        let forwarded = self.state.design.input_it_forwards(arg);
+        if let Some(given) = forwarded.and_then(|input| self.structure().input_of(scope, input)) {
+            return self.structure().in_caller(scope, |this, scope| this.values().optional_constant(scope, given, what));
+        }
+        let chain = self.structure().placement_chain(scope.values.frame);
+        let keys = scope.values.keys.clone();
+        let bindings = match self.structure().fold_bindings(&keys, &chain, arg) {
+            Some(bindings) => bindings,
+            None => self.scope_bindings(scope),
+        };
+        match self.state.constants.tree(arg, &bindings) {
+            Ok(tree) => match tree.as_optional() {
+                Some(payload) => Some(payload.cloned()),
+                None => {
+                    self.internal_error("an optional input folded to no `Option`");
+                    None
+                }
+            },
+            Err(fault) => {
+                self.const_fault(&fault, what);
+                None
             }
         }
     }
