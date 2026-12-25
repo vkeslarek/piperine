@@ -25,11 +25,11 @@ impl TraitTyping<'_, '_> {
             CheckedType::Array(element, _) => vec![("0".to_string(), (**element).clone())],
             CheckedType::Tuple(items) => items.iter().enumerate().map(|(index, item)| (index.to_string(), item.clone())).collect(),
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
-                let key = (nominal.declaration, trait_declaration);
+                let key = (ty.clone(), trait_declaration);
                 if self.state.generics.derives_judged.contains(&key) {
                     return None;
                 }
-                self.state.generics.derives_judged.push(key);
+                self.state.generics.derives_judged.push(key.clone());
                 let missing = self.parts_of(nominal).into_iter().find(|(_, part)| !self.has_trait(part, trait_declaration));
                 self.state.generics.derives_judged.retain(|judged| *judged != key);
                 return missing;
