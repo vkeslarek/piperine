@@ -1,0 +1,1043 @@
+<!-- ===================================================== 11 -->
+<section id="analyses" class="chapter">
+<p class="ch-num">Chapter 11</p>
+<h2>Other questions to ask a circuit</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p><strong>You can already</strong> write analog and mixed models, run an operating point and a transient, and say what the solver does in each (chapters <a class="ch" href="#analog">7</a> to <a class="ch" href="#simulation">10</a>). <strong>By the end of this chapter</strong> you have taken one small circuit, a filter that turns a switching pin into a steady voltage, from "too much ripple" to a design that meets two numbers, and you have its ripple, its harmonics, its gain at each of them, its poles, its output resistance and its noise, each from the analysis made for that question. <strong>It prepares</strong> Part 2, where the same analyses become the measurements of a search (chapters <a class="ch" href="#exploring">14</a> to <a class="ch" href="#converter">18</a>), and Part 3, where they characterize real devices.</p>
+</div>
+
+<p>A transient answers "what happens next?". Many questions about a circuit are not of that kind. How much of a 250&nbsp;kHz wave gets through? How fast does it settle, for any input? What does it look like once it has stopped changing? How quiet can it ever be? Each of these can be dug out of a long transient. Each also has an analysis that answers it directly, in less time and with more digits. This chapter asks them one after another of one circuit, and each answer decides what to ask next.</p>
+
+<h3>The circuit: a voltage from a switching pin</h3>
+
+<p>A microcontroller has no analog output on most of its pins. It has pins that switch, and a timer that can hold a pin high for a chosen share of every period: pulse-width modulation, the PWM of <a class="ch" href="#digital">chapter 8</a>. Put a resistor and a capacitor behind such a pin and the capacitor holds the average: half the time high gives half the supply. It is the cheapest converter from a number to a voltage there is, and it has two faults. The level is never still, because the pin never is: it carries a <strong>ripple</strong>. And it is slow to follow a new duty, because the same filter that smooths also delays.</p>
+
+<p>The task of the chapter is to meet two numbers at once, for a pin that switches between 0&nbsp;V and 1&nbsp;V at 250&nbsp;kHz:</p>
+
+<ul>
+<li>a ripple under 10&nbsp;mV from its lowest to its highest point;</li>
+<li>a level within 1&nbsp;% of its final value 150&nbsp;µs after the duty changes.</li>
+</ul>
+
+<p>Start with the first guess of anyone who has built one: 10&nbsp;kΩ and 1&nbsp;nF. Save this as <code>smooth.msl</code>, in a folder of its own.</p>
+
+<!-- cli-file: smooth.msl -->
+<pre data-lang="msl">/// A resistor with its thermal noise.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor {
+    let kelvin = temperature().unwrap_or(AMBIENT_TEMPERATURE);
+    i(p, n) +> v(p, n) / r + white_noise(4.0 * BOLTZMANN_CONSTANT * kelvin / r, "thermal");
+}
+
+/// Ideal capacitor.
+module Capacitor(p: Electrical, n: Electrical) {
+    signal q: Charge;
+    c: f64 where c > 0.0;
+}
+analog for Capacitor {
+    charge(q) +> c * v(p, n);
+    i(p, n) +> ddt(q);
+}
+
+/// A pin that switches between 0 V and `high`: high for `duty` of every `period`.
+module PwmPin(p: Electrical) {
+    high: f64 = 1.0;
+    duty: f64 = 0.5 where duty > 0.0 && duty < 1.0;
+    period: f64 = 4u;
+    edge: f64 = 10n;
+}
+analog for PwmPin {
+    let phase = now() - period * (now() / period).floor();
+    let width = duty * period;
+    let shape = if phase < edge { phase / edge }
+        else if phase < width { 1.0 }
+        else if phase < width + edge { 1.0 - (phase - width) / edge }
+        else { 0.0 };
+    v(p) +> high * shape + ac_stim(1.0, 0.0);
+}
+
+/// The pin, and one resistor and one capacitor to smooth it.
+module Smooth() {
+    signal pin: Electrical;
+    signal level: Electrical = 0.0;
+    let u1 = PwmPin(pin);
+    let r1 = Resistor(pin, level) { r: 10k };
+    let c1 = Capacitor(level, gnd) { c: 1n };
+}</pre>
+
+<p>The capacitor and the bench are the ones you know. Three things are written for this chapter:</p>
+
+<ul>
+<li><strong><code>white_noise(…, "thermal")</code></strong> makes the resistor a source of noise as well as a conductor. Its argument is the strength of the source, <code>4 k T / r</code> in A²/Hz, and the text is the name its share is reported under. It contributes nothing to an operating point or a transient; only a noise analysis reads it. <code>temperature()</code> is the temperature of the run when the run gives one, and <code>unwrap_or</code> takes the library's ambient, 300.15&nbsp;K, when it gives none.</li>
+<li><strong><code>PwmPin</code></strong> is a source that depends on time alone. <code>phase</code> is the time since the last period began, and <code>shape</code> is a trapezoid of height 1: up in <code>edge</code>, flat, down in <code>edge</code>, zero. The edges take 10&nbsp;ns, as those of a real pin do.</li>
+<li><strong><code>ac_stim(1.0, 0.0)</code></strong> marks the pin as the place where a small-signal analysis puts its sine, 1&nbsp;V at phase 0 (<a class="ch" href="#simulation">chapter 10</a>). Every other analysis reads it as zero.</li>
+</ul>
+
+<h3>The slow way to an answer</h3>
+
+<p>You can already ask the two questions of a transient. Before you do, work out what to expect. The time constant is 10&nbsp;kΩ times 1&nbsp;nF, 10&nbsp;µs. In the first period the pin is high for 2&nbsp;µs, so the capacitor charges to 1&nbsp;−&nbsp;e<sup>−0.2</sup>, 0.181&nbsp;V; then the pin is low for 2&nbsp;µs and the capacitor keeps e<sup>−0.2</sup> of that: 0.148&nbsp;V at the end of the first period. Run fifteen periods and print the end of each:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run smooth.msl --analysis transient --stop 60e-6 --max-step 1e-9 --print-step 4e-6 --print level</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --analysis transient --stop 60e-6 --max-step 1e-9 --print-step 4e-6 --print level">run smooth: transient, top Smooth
+
+time         Smooth.level
+0.000000e0   0.000000e0
+4.000000e-6  1.484858e-1
+8.000000e-6  2.480182e-1
+1.200000e-5  3.147368e-1
+1.600000e-5  3.594596e-1
+2.000000e-5  3.894382e-1
+2.400000e-5  4.095334e-1
+2.800000e-5  4.230037e-1
+3.200000e-5  4.320331e-1
+3.600000e-5  4.380857e-1
+4.000000e-5  4.421428e-1
+4.400000e-5  4.448624e-1
+4.800000e-5  4.466854e-1
+5.200000e-5  4.479074e-1
+5.600000e-5  4.487265e-1
+6.000000e-5  4.492748e-1</pre>
+</div>
+
+<p>The second row is the 0.148&nbsp;V of the pencil. After that the level climbs toward a value near 0.45&nbsp;V and has not stopped at 60&nbsp;µs: the last two rows still differ in the fourth digit. These rows are the end of each period, where the level is lowest. To see the ripple itself, keep only the last period, with <code>--from</code>, and print eight rows of it:</p>
+
+<pre data-lang="sh">piperine run smooth.msl --analysis transient --stop 60e-6 --max-step 1e-9 --print-step 0.5e-6 --from 56e-6 --print level</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --analysis transient --stop 60e-6 --max-step 1e-9 --print-step 0.5e-6 --from 56e-6 --print level">run smooth: transient, top Smooth
+
+time         Smooth.level
+5.600000e-5  4.487265e-1
+5.650000e-5  4.751359e-1
+5.700000e-5  5.007338e-1
+5.750000e-5  5.250833e-1
+5.800000e-5  5.482444e-1
+5.850000e-5  5.219828e-1
+5.900000e-5  4.965254e-1
+5.950000e-5  4.723096e-1
+6.000000e-5  4.492748e-1</pre>
+
+<p>The level swings from 0.449&nbsp;V to 0.548&nbsp;V: about 100&nbsp;mV of ripple, ten times what the task allows. That is an answer, and it has two weaknesses. It is not quite the final ripple, because the start-up is not over: the period begins at 0.4487&nbsp;V and ends at 0.4493&nbsp;V. And it cost 60&nbsp;000 steps to get one period worth reading.</p>
+
+<p>The steps are the price of <code>--max-step 1e-9</code>. The source is written with <code>now()</code>, so nothing tells the solver where its 10&nbsp;ns edges are, and a step that the error control would let grow to hundreds of nanoseconds walks over them. It is the case of <a class="ch" href="#simulation">chapter 10</a> for <code>max_step</code>: something narrow is being stepped over. A tenth of the edge keeps every edge in view.</p>
+
+<h3>What does it look like once it has settled?</h3>
+
+<p>The question was never about the start-up. It is about the wave the circuit ends on, the one that repeats period after period for as long as the duty stays. That wave is the <strong>periodic steady state</strong>, and the analysis <code>pss</code> finds it directly. You give it the period of the drive, and it searches for the starting state from which one period brings the circuit back to that same state. Its table is that one period.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run smooth.msl --analysis pss --period 4e-6 --max-step 1e-9 --print-step 0.5e-6 --print level</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --analysis pss --period 4e-6 --max-step 1e-9 --print-step 0.5e-6 --print level">run smooth: pss, top Smooth
+
+time         Smooth.level
+0.000000e0   4.503945e-1
+5.000000e-7  4.767253e-1
+1.000000e-6  5.022457e-1
+1.500000e-6  5.265215e-1
+2.000000e-6  5.496133e-1
+2.500000e-6  5.232841e-1
+3.000000e-6  4.977632e-1
+3.500000e-6  4.734870e-1
+4.000000e-6  4.503948e-1</pre>
+</div>
+
+<p>The first and the last row agree to six digits: the circuit is back where the period began, which is what "steady" means here. The ripple is 0.5496&nbsp;−&nbsp;0.4504, 99.2&nbsp;mV, around a mean of one half.</p>
+
+<p>The pencil can reach this one. In the steady state the capacitor charges for 2&nbsp;µs toward 1&nbsp;V and discharges for 2&nbsp;µs toward 0&nbsp;V, and ends where it began. Solving those two exponentials for the swing gives tanh(T&nbsp;/&nbsp;4τ), the hyperbolic tangent of 4&nbsp;µs over 40&nbsp;µs: 99.7&nbsp;mV. The run is half a millivolt under it, because the pencil assumed edges that take no time. An edge of 10&nbsp;ns rounds the two corners of the wave where it turns.</p>
+
+<p>Two keys shape a <code>pss</code> run beyond its period. <code>tstab</code> runs an ordinary transient of that length first, for a circuit that needs to get going before a period means anything, such as an oscillator or a converter that starts from zero; this filter needs none. And the keys of time you know, <code>max_step</code> and <code>print_step</code>, do here what they do in a transient.</p>
+
+<h3>What is the wave made of?</h3>
+
+<p>A ripple of 99&nbsp;mV says how much, not what. A wave that repeats is a mean value plus sines at the frequency of the drive and at its multiples: the <strong>harmonics</strong>. The key <code>fourier</code> takes the wave apart. Give it the frequency of the first harmonic, the <em>fundamental</em>: the period is 4&nbsp;µs, so 250&nbsp;kHz. <code>harmonics</code> says how many to list; left out, it is 9.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run smooth.msl --analysis pss --period 4e-6 --max-step 1e-9 --print-step 1e-6 --print level --fourier 250e3 --harmonics 5</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --analysis pss --period 4e-6 --max-step 1e-9 --print-step 1e-6 --print level --fourier 250e3 --harmonics 5">run smooth: pss, top Smooth
+
+time         Smooth.level
+0.000000e0   4.503945e-1
+1.000000e-6  5.022457e-1
+2.000000e-6  5.496133e-1
+3.000000e-6  4.977632e-1
+4.000000e-6  4.503948e-1
+
+fourier Smooth.level
+harmonic  freq        mag          phase         norm_mag     norm_phase
+0         0.000000e0  5.000045e-1  0.000000e0    0.000000e0   0.000000e0
+1         2.500000e5  4.044619e-2  -8.680652e1   1.000000e0   0.000000e0
+2         5.000000e5  2.842973e-7  -5.485070e-1  7.029026e-6  8.625801e1
+3         7.500000e5  4.501742e-3  -9.013117e1   1.113020e-1  -3.324645e0
+4         1.000000e6  1.424274e-7  -3.828089e0   3.521405e-6  8.297843e1
+5         1.250000e6  1.620600e-3  -9.151303e1   4.006805e-2  -4.706507e0
+thd  1.182945e1
+hd2  7.029026e-4
+hd3  1.113020e1</pre>
+</div>
+
+<p>The table of the run is the one you know. The Fourier table comes after it, one for each printed signal. Read it by row:</p>
+
+<ul>
+<li><strong>Row 0 is the mean,</strong> 0.5000&nbsp;V: the duty times the supply. This is the number the circuit exists to make.</li>
+<li><strong>Row 1 is the fundamental,</strong> a sine of 40.4&nbsp;mV amplitude at 250&nbsp;kHz. Most of the ripple is this one sine.</li>
+<li><strong>The odd rows fall off fast.</strong> <code>norm_mag</code> is the size against the fundamental: the third harmonic is 0.111 of it and the fifth 0.040.</li>
+<li><strong>The even rows are nothing,</strong> a few tenths of a microvolt. The second half of this wave mirrors the first, and such a wave has no even harmonics. What is left there is the error of the time steps, and the phase of a row that small has no meaning. Phases are in degrees.</li>
+</ul>
+
+<p>The last three lines are the usual summary of a wave that should have been a pure sine. <code>hd2</code> and <code>hd3</code> are the second and the third harmonic in percent of the fundamental, and <code>thd</code> is all the listed harmonics above the first taken together. Here they describe a ripple, which nobody expects to be a sine. Feed an amplifier a clean sine, and the same three numbers say how much of its output it added by itself: that is <strong>distortion</strong>, and there is no analysis to ask it from but this table. A <code>transient</code> takes the same two keys and uses the last period of its run, so give the circuit the time to settle before the end.</p>
+
+<h3>How much of each frequency gets through?</h3>
+
+<p>Why 40.4&nbsp;mV, and why does the third harmonic keep a ninth of that? The pin sends a square wave, and a square wave between 0 and 1&nbsp;V is itself a mean of one half plus odd harmonics of amplitude 2/π, 2/3π, 2/5π: 0.637&nbsp;V, 0.212&nbsp;V and 0.127&nbsp;V. The filter passes each of them with a gain of its own. That gain is what an AC analysis measures: a small sine at the pin, and its size and delay at the output, frequency by frequency (<a class="ch" href="#simulation">chapter 10</a>). Ask it at exactly the three frequencies of the table. <code>--points 3</code> spreads three points evenly from <code>--from</code> to <code>--to</code>:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run smooth.msl --analysis ac --from 250e3 --to 1250e3 --points 3 --print level</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --analysis ac --from 250e3 --to 1250e3 --points 3 --print level">run smooth: ac, top Smooth
+
+freq        mag(Smooth.level)  phase(Smooth.level)
+2.500000e5  6.353336e-2        -8.635735e1
+7.500000e5  2.121588e-2        -8.878433e1
+1.250000e6  1.273136e-2        -8.927053e1</pre>
+</div>
+
+<p>Multiply. The fundamental: 0.6366 times 0.06353 is 40.45&nbsp;mV, and the Fourier table said 40.446&nbsp;mV. The third: 0.2122 times 0.02122 is 4.502&nbsp;mV against 4.5017&nbsp;mV. The fifth: 0.1273 times 0.01273 is 1.621&nbsp;mV against 1.6206&nbsp;mV. Two analyses that share no code path, one that marches through time and one that never does, agree to four digits. The phases agree as well: −86.4° here, −86.8° in the Fourier table, and the difference is the 5&nbsp;ns by which a 10&nbsp;ns edge delays the wave, 0.45° of a 4&nbsp;µs period.</p>
+
+<p>The pencil for the gain is the one of every RC: the corner is at 1/(2π&nbsp;·&nbsp;10&nbsp;kΩ&nbsp;·&nbsp;1&nbsp;nF), 15.9&nbsp;kHz, and far above the corner the gain is the corner over the frequency. 15.9 over 250 is 0.0637; the run has 0.0635, since "far above" is an approximation.</p>
+
+<p>This is why the AC analysis is the designer's first tool for a filter. The ripple is, to a good approximation, the fundamental, and the fundamental is one multiplication. To have ten times less ripple, the gain at 250&nbsp;kHz must be ten times less. The usual sweep shows where that gain comes from. <code>--per-decade 1</code> gives one point for each factor of ten:</p>
+
+<pre data-lang="sh">piperine run smooth.msl --analysis ac --from 1e3 --to 1e6 --per-decade 1 --print level</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --analysis ac --from 1e3 --to 1e6 --per-decade 1 --print level">run smooth: ac, top Smooth
+
+freq        mag(Smooth.level)  phase(Smooth.level)
+1.000000e3  9.980319e-1        -3.595274e0
+1.000000e4  8.467330e-1        -3.214191e1
+1.000000e5  1.571767e-1        -8.095694e1
+1.000000e6  1.591348e-2        -8.908819e1</pre>
+
+<p>From 100&nbsp;kHz to 1&nbsp;MHz the gain falls by ten: one resistor and one capacitor give a factor of ten for each factor of ten in frequency, and no more. There are two ways to get the missing factor of ten at 250&nbsp;kHz. Move the corner down ten times, with 100&nbsp;kΩ. Or add a second stage, and have the gain fall twice as steeply. Which one costs less of the other number, the 150&nbsp;µs?</p>
+
+<h3>How fast does it settle?</h3>
+
+<p>A linear circuit that is left alone returns to rest as a sum of exponentials, e<sup>pt</sup>, and the numbers p are its <strong>poles</strong>. They belong to the circuit and not to the input: whatever the duty does, the level follows with those exponentials. A pole at −100&nbsp;000 per second is a time constant of 10&nbsp;µs. The analysis <code>pz</code> lists the poles, and the zeros, of the path from a source to a node. <code>--input</code> names the source by its instance and <code>--output</code> the node:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run smooth.msl --analysis pz --input u1 --output level</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --analysis pz --input u1 --output level">run smooth: pz, top Smooth
+
+kind  real         imag
+pole  -1.000000e5  0.000000e0</pre>
+</div>
+
+<p>One pole, real, at −1/RC, in radians per second. Divide by 2π and it is the 15.9&nbsp;kHz corner of the last section: the pole and the corner are one fact seen from two sides. A pole with a negative real part dies out; one with an imaginary part rings while it does.</p>
+
+<p>Now the first way out, 100&nbsp;kΩ. A param of a part is set for one run with <code>--param</code>:</p>
+
+<pre data-lang="sh">piperine run smooth.msl --analysis pz --input u1 --output level --param r1.r=100e3</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --analysis pz --input u1 --output level --param r1.r=100e3">run smooth: pz, top Smooth
+
+kind  real         imag
+pole  -1.000000e4  0.000000e0</pre>
+
+<p>The pole moved to −10&nbsp;000 per second, a time constant of 100&nbsp;µs. After 150&nbsp;µs a level that follows e<sup>−t/100&nbsp;µs</sup> still has e<sup>−1.5</sup>, 22&nbsp;%, of its way to go. The task allows 1&nbsp;%. The ripple would sit right on its limit, tanh(4&nbsp;µs&nbsp;/&nbsp;400&nbsp;µs) being 10.0&nbsp;mV, and the settling fails by a wide margin. No single resistor and capacitor meets both numbers: the ripple wants the pole at 10&nbsp;000 per second or below, and 1&nbsp;% in 150&nbsp;µs wants it above ln(100)/150&nbsp;µs, 30&nbsp;700 per second.</p>
+
+<p>So the second way. Add a top with two stages to the end of <code>smooth.msl</code>:</p>
+
+<!-- cli-file: smooth.msl -->
+<pre data-lang="msl">
+/// The same pin with two stages, each of the same resistor and capacitor.
+module TwoStage() {
+    signal pin: Electrical;
+    signal mid: Electrical = 0.0;
+    signal level: Electrical = 0.0;
+    let u1 = PwmPin(pin);
+    let r1 = Resistor(pin, mid) { r: 10k };
+    let c1 = Capacitor(mid, gnd) { c: 1n };
+    let r2 = Resistor(mid, level) { r: 10k };
+    let c2 = Capacitor(level, gnd) { c: 1n };
+}</pre>
+
+<p>The file now holds two modules without ports, and a run has to say which one it means. Without that the command refuses, and names both:</p>
+
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --analysis pz --input u1 --output level" data-cli-stream="stderr">error: P0011: no top: the crate `smooth` holds several modules without ports (Smooth, TwoStage); name one with `top`</pre>
+
+<p>From here on every command carries <code>--top</code>. Where are the poles of two equal stages? A first guess is "two poles at −100&nbsp;000", one for each stage. Ask:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run smooth.msl --top TwoStage --analysis pz --input u1 --output level</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top TwoStage --analysis pz --input u1 --output level">run smooth: pz, top TwoStage
+
+kind  real         imag
+pole  -2.618034e5  0.000000e0
+pole  -3.819660e4  0.000000e0</pre>
+</div>
+
+<p>Neither pole is at −100&nbsp;000. The second stage draws its current through the first, so the two do not act one after the other: they pull each other's poles apart. The pencil confirms it. Write Kirchhoff's law at <code>mid</code> and at <code>level</code>, and the transfer comes out as 1&nbsp;/&nbsp;(1&nbsp;+&nbsp;3x&nbsp;+&nbsp;x²) with x&nbsp;=&nbsp;sRC. Its roots are x&nbsp;=&nbsp;(−3&nbsp;±&nbsp;√5)/2, which is −0.382 and −2.618: the two rows, in units of 100&nbsp;000 per second.</p>
+
+<p>The slower pole decides the settling: −38&nbsp;197 per second, a time constant of 26.2&nbsp;µs, above the 30&nbsp;700 the task asks for. And the ripple? One more periodic steady state:</p>
+
+<pre data-lang="sh">piperine run smooth.msl --top TwoStage --analysis pss --period 4e-6 --max-step 1e-9 --print-step 0.5e-6 --print level --fourier 250e3 --harmonics 3</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top TwoStage --analysis pss --period 4e-6 --max-step 1e-9 --print-step 0.5e-6 --print level --fourier 250e3 --harmonics 3">run smooth: pss, top TwoStage
+
+time         TwoStage.level
+0.000000e0   4.995431e-1
+5.000000e-7  4.978632e-1
+1.000000e-6  4.975827e-1
+1.500000e-6  4.985074e-1
+2.000000e-6  5.004673e-1
+2.500000e-6  5.021472e-1
+3.000000e-6  5.024277e-1
+3.500000e-6  5.015030e-1
+4.000000e-6  4.995431e-1
+
+fourier TwoStage.level
+harmonic  freq        mag          phase        norm_mag     norm_phase
+0         0.000000e0  5.000052e-1  0.000000e0   0.000000e0   0.000000e0
+1         2.500000e5  2.544236e-3  -1.695936e2  1.000000e0   0.000000e0
+2         5.000000e5  1.052949e-8  -8.172707e1  4.138568e-6  8.786657e1
+3         7.500000e5  9.540044e-5  -1.777032e2  3.749669e-2  -8.109532e0
+thd  3.749669e0
+hd2  4.138568e-4
+hd3  3.749669e0</pre>
+
+<p>The level now moves between 0.4976&nbsp;V and 0.5024&nbsp;V: 4.8&nbsp;mV of ripple, under the 10&nbsp;mV of the task, with the same parts twice. The fundamental is 2.54&nbsp;mV, a sixteenth of what one stage left. The third harmonic is down to 3.7&nbsp;% of the fundamental, so the ripple is nearly a pure sine, and its phase has turned to −170°: the level is now lowest while the pin is high.</p>
+
+<p>The last check is the one the task is written in, a start-up read at the end of each tenth period:</p>
+
+<pre data-lang="sh">piperine run smooth.msl --top TwoStage --analysis transient --stop 160e-6 --max-step 1e-9 --print-step 40e-6 --print level</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top TwoStage --analysis transient --stop 160e-6 --max-step 1e-9 --print-step 40e-6 --print level">run smooth: transient, top TwoStage
+
+time         TwoStage.level
+0.000000e0   0.000000e0
+4.000000e-5  3.773330e-1
+8.000000e-5  4.730192e-1
+1.200000e-4  4.937834e-1
+1.600000e-4  4.982892e-1</pre>
+
+<p>Each row is the start of a period, where the steady wave is at 0.4995&nbsp;V. At 120&nbsp;µs the level is 5.8&nbsp;mV short of it, 1.2&nbsp;%, and at 160&nbsp;µs 1.3&nbsp;mV, a quarter of a percent: it passes 1&nbsp;% in between, before the 150&nbsp;µs. The pole had said so. What is left after a time t is 1.17&nbsp;·&nbsp;e<sup>−38&nbsp;197&nbsp;t</sup>, the 1.17 being the share of the slow pole in a step, and at 120&nbsp;µs that is 1.2&nbsp;%. Both numbers of the task are met.</p>
+
+<h3>What may be connected to it?</h3>
+
+<p>A level is of use only to whatever reads it, and whatever reads it draws some current. How far does a load pull the level down? The analysis <code>tf</code> answers for the circuit at rest. It takes the two keys of <code>pz</code> and gives three numbers: the gain from the source to the node, the resistance the source sees, and the resistance the node shows to the outside.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run smooth.msl --top TwoStage --analysis tf --input u1 --output level</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top TwoStage --analysis tf --input u1 --output level">run smooth: tf, top TwoStage
+
+quantity          value
+gain              1.000000e0
+input_impedance   1.000000e20
+output_impedance  2.000000e4</pre>
+</div>
+
+<ul>
+<li><strong>The gain is 1.</strong> At rest no current flows through the two resistors, so the level is the pin's own.</li>
+<li><strong>The input resistance is 10<sup>20</sup>&nbsp;Ω,</strong> the number the solver has for an open circuit: at rest the capacitors pass nothing, and the pin delivers no current.</li>
+<li><strong>The output resistance is 20&nbsp;kΩ,</strong> the two resistors in series, as the pencil says. This is the number to carry away. A reader of the level with an input of 2&nbsp;MΩ forms a divider with it and reads 1&nbsp;% low. A filter of this kind needs a buffer, or a reader that draws next to nothing.</li>
+</ul>
+
+<p>The source of a <code>tf</code> or a <code>pz</code> is any instance the run can excite, and the kind of instance decides what the gain means:</p>
+
+<ul>
+<li>an instance that sets a voltage, as <code>u1</code> does with <code>v(p) +&gt; …</code>, is driven as a voltage source, and the gain is in volts per volt;</li>
+<li>an instance with one current contribution is driven by a current across the two nodes of that contribution, and the gain is in volts per ampere. With <code>--input r1</code> on the one-stage filter the gain is 10&nbsp;000: an ampere pushed through the place of <code>r1</code> would lift the level by 10&nbsp;kV;</li>
+<li>a name that is no instance is refused, with E0801.</li>
+</ul>
+
+<h3>How quiet can the level be?</h3>
+
+<p>Take the pin away, in thought, and hold it at a perfect, silent voltage. Is the level then still? No. Each resistor is a small random source of its own, the <code>white_noise</code> of the listing, and the capacitors hold what the resistors send. A noise analysis adds up what arrives at one node from every such source (<a class="ch" href="#simulation">chapter 10</a>). It needs the node, <code>--output</code>, and a band of frequencies. Take the one-stage filter first, where the pencil is short:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run smooth.msl --top Smooth --analysis noise --output level --from 1 --to 1e9 --per-decade 1</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top Smooth --analysis noise --output level --from 1 --to 1e9 --per-decade 1">run smooth: noise, top Smooth
+
+freq        onoise
+1.000000e0  1.287481e-8
+1.000000e1  1.287481e-8
+1.000000e2  1.287456e-8
+1.000000e3  1.284947e-8
+1.000000e4  1.090153e-8
+1.000000e5  2.023620e-9
+1.000000e6  2.048830e-10
+1.000000e7  2.049087e-11
+1.000000e8  2.049090e-12
+1.000000e9  2.049090e-13
+onoise_total  1.858987e-6</pre>
+</div>
+
+<p><code>onoise</code> is the noise at the output in each hertz of band, in V/√Hz. At low frequencies it is 12.87&nbsp;nV/√Hz, which is √(4&nbsp;k&nbsp;T&nbsp;R) for 10&nbsp;kΩ at 300.15&nbsp;K: the resistor's own noise, unfiltered. Above the corner it falls as the gain did. At 10&nbsp;kHz it is 10.90&nbsp;nV/√Hz, the 12.87 times the 0.8467 of the AC table: the noise goes through the same filter as the signal.</p>
+
+<p>The last line is the total over the band, in volts: the area under the squared curve, and then the root. For this circuit the pencil has a famous short answer. Integrate 4&nbsp;k&nbsp;T&nbsp;R over the filter's response and the resistor cancels: the total is √(k&nbsp;T&nbsp;/&nbsp;C), 2.036&nbsp;µV for 1&nbsp;nF. The run says 1.859&nbsp;µV, 9&nbsp;% less. The fault is in the question. The total is computed from the points of the table, and one point for each decade is a coarse drawing of a curve that bends between 10&nbsp;kHz and 100&nbsp;kHz. Ask for twenty points a decade and read the last line:</p>
+
+<pre data-lang="sh">piperine run smooth.msl --top Smooth --analysis noise --output level --from 1 --to 1e9 --per-decade 20</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top Smooth --analysis noise --output level --from 1 --to 1e9 --per-decade 20" data-cli-lines="185">run smooth: noise, top Smooth
+
+freq        onoise
+1.000000e0  1.287481e-8
+1.122018e0  1.287481e-8
+1.258925e0  1.287481e-8
+1.412538e0  1.287481e-8
+1.584893e0  1.287481e-8
+1.778279e0  1.287481e-8
+1.995262e0  1.287481e-8
+2.238721e0  1.287481e-8
+2.511886e0  1.287481e-8
+2.818383e0  1.287481e-8
+3.162278e0  1.287481e-8
+3.548134e0  1.287481e-8
+3.981072e0  1.287481e-8
+4.466836e0  1.287481e-8
+5.011872e0  1.287481e-8
+5.623413e0  1.287481e-8
+6.309573e0  1.287481e-8
+7.079458e0  1.287481e-8
+7.943282e0  1.287481e-8
+8.912509e0  1.287481e-8
+1.000000e1  1.287481e-8
+1.122018e1  1.287481e-8
+1.258925e1  1.287481e-8
+1.412538e1  1.287480e-8
+1.584893e1  1.287480e-8
+1.778279e1  1.287480e-8
+1.995262e1  1.287480e-8
+2.238721e1  1.287480e-8
+2.511886e1  1.287479e-8
+2.818383e1  1.287479e-8
+3.162278e1  1.287478e-8
+3.548134e1  1.287478e-8
+3.981072e1  1.287477e-8
+4.466836e1  1.287476e-8
+5.011872e1  1.287475e-8
+5.623413e1  1.287473e-8
+6.309573e1  1.287471e-8
+7.079458e1  1.287468e-8
+7.943282e1  1.287465e-8
+8.912509e1  1.287461e-8
+1.000000e2  1.287456e-8
+1.122018e2  1.287449e-8
+1.258925e2  1.287441e-8
+1.412538e2  1.287430e-8
+1.584893e2  1.287417e-8
+1.778279e2  1.287401e-8
+1.995262e2  1.287380e-8
+2.238721e2  1.287354e-8
+2.511886e2  1.287321e-8
+2.818383e2  1.287279e-8
+3.162278e2  1.287227e-8
+3.548134e2  1.287161e-8
+3.981072e2  1.287078e-8
+4.466836e2  1.286974e-8
+5.011872e2  1.286843e-8
+5.623413e2  1.286678e-8
+6.309573e2  1.286470e-8
+7.079458e2  1.286209e-8
+7.943282e2  1.285880e-8
+8.912509e2  1.285467e-8
+1.000000e3  1.284947e-8
+1.122018e3  1.284293e-8
+1.258925e3  1.283472e-8
+1.412538e3  1.282440e-8
+1.584893e3  1.281144e-8
+1.778279e3  1.279519e-8
+1.995262e3  1.277481e-8
+2.238721e3  1.274930e-8
+2.511886e3  1.271739e-8
+2.818383e3  1.267757e-8
+3.162278e3  1.262796e-8
+3.548134e3  1.256632e-8
+3.981072e3  1.248999e-8
+4.466836e3  1.239585e-8
+5.011872e3  1.228031e-8
+5.623413e3  1.213934e-8
+6.309573e3  1.196859e-8
+7.079458e3  1.176353e-8
+7.943282e3  1.151976e-8
+8.912509e3  1.123340e-8
+1.000000e4  1.090153e-8
+1.122018e4  1.052275e-8
+1.258925e4  1.009769e-8
+1.412538e4  9.629278e-9
+1.584893e4  9.122922e-9
+1.778279e4  8.586227e-9
+1.995262e4  8.028487e-9
+2.238721e4  7.459920e-9
+2.511886e4  6.890820e-9
+2.818383e4  6.330773e-9
+3.162278e4  5.788058e-9
+3.548134e4  5.269292e-9
+3.981072e4  4.779308e-9
+4.466836e4  4.321238e-9
+5.011872e4  3.896714e-9
+5.623413e4  3.506135e-9
+6.309573e4  3.148954e-9
+7.079458e4  2.823934e-9
+7.943282e4  2.529379e-9
+8.912509e4  2.263312e-9
+1.000000e5  2.023620e-9
+1.122018e5  1.808153e-9
+1.258925e5  1.614797e-9
+1.412538e5  1.441523e-9
+1.584893e5  1.286418e-9
+1.778279e5  1.147700e-9
+1.995262e5  1.023726e-9
+2.238721e5  9.129904e-10
+2.511886e5  8.141247e-10
+2.818383e5  7.258879e-10
+3.162278e5  6.471599e-10
+3.548134e5  5.769318e-10
+3.981072e5  5.142972e-10
+4.466836e5  4.584431e-10
+5.011872e5  4.086411e-10
+5.623413e5  3.642395e-10
+6.309573e5  3.246555e-10
+7.079458e5  2.893685e-10
+7.943282e5  2.579133e-10
+8.912509e5  2.298750e-10
+1.000000e6  2.048830e-10
+1.122018e6  1.826069e-10
+1.258925e6  1.627520e-10
+1.412538e6  1.450552e-10
+1.584893e6  1.292823e-10
+1.778279e6  1.152242e-10
+1.995262e6  1.026945e-10
+2.238721e6  9.152716e-11
+2.511886e6  8.157409e-11
+2.818383e6  7.270328e-11
+3.162278e6  6.479708e-11
+3.548134e6  5.775061e-11
+3.981072e6  5.147039e-11
+4.466836e6  4.587311e-11
+5.011872e6  4.088451e-11
+5.623413e6  3.643839e-11
+6.309573e6  3.247578e-11
+7.079458e6  2.894409e-11
+7.943282e6  2.579646e-11
+8.912509e6  2.299113e-11
+1.000000e7  2.049087e-11
+1.122018e7  1.826251e-11
+1.258925e7  1.627648e-11
+1.412538e7  1.450643e-11
+1.584893e7  1.292887e-11
+1.778279e7  1.152287e-11
+1.995262e7  1.026977e-11
+2.238721e7  9.152945e-12
+2.511886e7  8.157571e-12
+2.818383e7  7.270443e-12
+3.162278e7  6.479789e-12
+3.548134e7  5.775118e-12
+3.981072e7  5.147080e-12
+4.466836e7  4.587340e-12
+5.011872e7  4.088471e-12
+5.623413e7  3.643854e-12
+6.309573e7  3.247588e-12
+7.079458e7  2.894416e-12
+7.943282e7  2.579651e-12
+8.912509e7  2.299116e-12
+1.000000e8  2.049090e-12
+1.122018e8  1.826253e-12
+1.258925e8  1.627650e-12
+1.412538e8  1.450644e-12
+1.584893e8  1.292888e-12
+1.778279e8  1.152288e-12
+1.995262e8  1.026978e-12
+2.238721e8  9.152947e-13
+2.511886e8  8.157572e-13
+2.818383e8  7.270444e-13
+3.162278e8  6.479790e-13
+3.548134e8  5.775119e-13
+3.981072e8  5.147080e-13
+4.466836e8  4.587340e-13
+5.011872e8  4.088471e-13
+5.623413e8  3.643854e-13
+6.309573e8  3.247588e-13
+7.079458e8  2.894416e-13
+7.943282e8  2.579651e-13
+8.912509e8  2.299116e-13
+1.000000e9  2.049090e-13
+onoise_total  2.035073e-6</pre>
+
+<p>2.035&nbsp;µV. A total is as good as the grid under it, so give a noise run a fine one; it is one solve per frequency and costs little.</p>
+
+<p>And the two-stage filter, with its second resistor?</p>
+
+<pre data-lang="sh">piperine run smooth.msl --top TwoStage --analysis noise --output level --from 1 --to 1e9 --per-decade 20</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top TwoStage --analysis noise --output level --from 1 --to 1e9 --per-decade 20" data-cli-lines="185">run smooth: noise, top TwoStage
+
+freq        onoise
+1.000000e0  1.820773e-8
+1.122018e0  1.820773e-8
+1.258925e0  1.820773e-8
+1.412538e0  1.820773e-8
+1.584893e0  1.820773e-8
+1.778279e0  1.820773e-8
+1.995262e0  1.820773e-8
+2.238721e0  1.820773e-8
+2.511886e0  1.820773e-8
+2.818383e0  1.820773e-8
+3.162278e0  1.820773e-8
+3.548134e0  1.820773e-8
+3.981072e0  1.820773e-8
+4.466836e0  1.820773e-8
+5.011872e0  1.820772e-8
+5.623413e0  1.820772e-8
+6.309573e0  1.820772e-8
+7.079458e0  1.820772e-8
+7.943282e0  1.820772e-8
+8.912509e0  1.820771e-8
+1.000000e1  1.820771e-8
+1.122018e1  1.820770e-8
+1.258925e1  1.820769e-8
+1.412538e1  1.820768e-8
+1.584893e1  1.820767e-8
+1.778279e1  1.820766e-8
+1.995262e1  1.820764e-8
+2.238721e1  1.820761e-8
+2.511886e1  1.820758e-8
+2.818383e1  1.820754e-8
+3.162278e1  1.820750e-8
+3.548134e1  1.820744e-8
+3.981072e1  1.820736e-8
+4.466836e1  1.820726e-8
+5.011872e1  1.820714e-8
+5.623413e1  1.820699e-8
+6.309573e1  1.820680e-8
+7.079458e1  1.820656e-8
+7.943282e1  1.820626e-8
+8.912509e1  1.820587e-8
+1.000000e2  1.820539e-8
+1.122018e2  1.820479e-8
+1.258925e2  1.820403e-8
+1.412538e2  1.820307e-8
+1.584893e2  1.820187e-8
+1.778279e2  1.820035e-8
+1.995262e2  1.819844e-8
+2.238721e2  1.819603e-8
+2.511886e2  1.819301e-8
+2.818383e2  1.818920e-8
+3.162278e2  1.818442e-8
+3.548134e2  1.817840e-8
+3.981072e2  1.817083e-8
+4.466836e2  1.816131e-8
+5.011872e2  1.814935e-8
+5.623413e2  1.813433e-8
+6.309573e2  1.811548e-8
+7.079458e2  1.809184e-8
+7.943282e2  1.806222e-8
+8.912509e2  1.802515e-8
+1.000000e3  1.797882e-8
+1.122018e3  1.792105e-8
+1.258925e3  1.784915e-8
+1.412538e3  1.775995e-8
+1.584893e3  1.764967e-8
+1.778279e3  1.751392e-8
+1.995262e3  1.734772e-8
+2.238721e3  1.714557e-8
+2.511886e3  1.690159e-8
+2.818383e3  1.660987e-8
+3.162278e3  1.626487e-8
+3.548134e3  1.586204e-8
+3.981072e3  1.539848e-8
+4.466836e3  1.487363e-8
+5.011872e3  1.428994e-8
+5.623413e3  1.365316e-8
+6.309573e3  1.297230e-8
+7.079458e3  1.225911e-8
+7.943282e3  1.152722e-8
+8.912509e3  1.079091e-8
+1.000000e4  1.006392e-8
+1.122018e4  9.358403e-9
+1.258925e4  8.684101e-9
+1.412538e4  8.047970e-9
+1.584893e4  7.454072e-9
+1.778279e4  6.903768e-9
+1.995262e4  6.396099e-9
+2.238721e4  5.928303e-9
+2.511886e4  5.496399e-9
+2.818383e4  5.095786e-9
+3.162278e4  4.721820e-9
+3.548134e4  4.370298e-9
+3.981072e4  4.037814e-9
+4.466836e4  3.721950e-9
+5.011872e4  3.421288e-9
+5.623413e4  3.135277e-9
+6.309573e4  2.863995e-9
+7.079458e4  2.607874e-9
+7.943282e4  2.367447e-9
+8.912509e4  2.143153e-9
+1.000000e5  1.935210e-9
+1.122018e5  1.743564e-9
+1.258925e5  1.567889e-9
+1.412538e5  1.407622e-9
+1.584893e5  1.262016e-9
+1.778279e5  1.130192e-9
+1.995262e5  1.011198e-9
+2.238721e5  9.040448e-10
+2.511886e5  8.077481e-10
+2.818383e5  7.213489e-10
+3.162278e5  6.439325e-10
+3.548134e5  5.746390e-10
+3.981072e5  5.126695e-10
+4.466836e5  4.572883e-10
+5.011872e5  4.078221e-10
+5.623413e5  3.636589e-10
+6.309573e5  3.242440e-10
+7.079458e5  2.890769e-10
+7.943282e5  2.577068e-10
+8.912509e5  2.297287e-10
+1.000000e6  2.047794e-10
+1.122018e6  1.825335e-10
+1.258925e6  1.627000e-10
+1.412538e6  1.450184e-10
+1.584893e6  1.292562e-10
+1.778279e6  1.152057e-10
+1.995262e6  1.026814e-10
+2.238721e6  9.151791e-11
+2.511886e6  8.156754e-11
+2.818383e6  7.269865e-11
+3.162278e6  6.479380e-11
+3.548134e6  5.774829e-11
+3.981072e6  5.146875e-11
+4.466836e6  4.587195e-11
+5.011872e6  4.088368e-11
+5.623413e6  3.643781e-11
+6.309573e6  3.247536e-11
+7.079458e6  2.894379e-11
+7.943282e6  2.579625e-11
+8.912509e6  2.299098e-11
+1.000000e7  2.049077e-11
+1.122018e7  1.826244e-11
+1.258925e7  1.627643e-11
+1.412538e7  1.450640e-11
+1.584893e7  1.292885e-11
+1.778279e7  1.152285e-11
+1.995262e7  1.026976e-11
+2.238721e7  9.152935e-12
+2.511886e7  8.157564e-12
+2.818383e7  7.270438e-12
+3.162278e7  6.479786e-12
+3.548134e7  5.775116e-12
+3.981072e7  5.147078e-12
+4.466836e7  4.587339e-12
+5.011872e7  4.088470e-12
+5.623413e7  3.643853e-12
+6.309573e7  3.247588e-12
+7.079458e7  2.894416e-12
+7.943282e7  2.579651e-12
+8.912509e7  2.299116e-12
+1.000000e8  2.049089e-12
+1.122018e8  1.826253e-12
+1.258925e8  1.627650e-12
+1.412538e8  1.450644e-12
+1.584893e8  1.292888e-12
+1.778279e8  1.152288e-12
+1.995262e8  1.026978e-12
+2.238721e8  9.152947e-13
+2.511886e8  8.157572e-13
+2.818383e8  7.270444e-13
+3.162278e8  6.479790e-13
+3.548134e8  5.775119e-13
+3.981072e8  5.147080e-13
+4.466836e8  4.587340e-13
+5.011872e8  4.088471e-13
+5.623413e8  3.643854e-13
+6.309573e8  3.247588e-13
+7.079458e8  2.894416e-13
+7.943282e8  2.579651e-13
+8.912509e8  2.299116e-13
+1.000000e9  2.049090e-13
+onoise_total  2.035082e-6</pre>
+
+<p>The same 2.035&nbsp;µV. Twice the resistance did not bring twice the noise, nor √2 times: in a network of resistors and capacitors at one temperature, each capacitor to ground ends up with k&nbsp;T&nbsp;/&nbsp;C whatever the resistors are. The resistors decide where in the band the noise lies. Only the capacitor decides how much there is.</p>
+
+<p>For the design the result is a relief. The floor is 2&nbsp;µV, and the ripple is 4.8&nbsp;mV: the level's own noise is two thousand times below what the pin leaves on it. It would start to matter in a converter of twenty bits, not in this one. With <code>--input u1</code> the table gains a column <code>inoise</code>, the output noise divided by the gain from that source: the noise the pin would need to have for a silent filter to give the same output.</p>
+
+<h3>A circuit with more than one answer</h3>
+
+<p>Every analysis above began, out of sight, with an operating point. For this filter there is one, and Newton finds it from any first guess. That stops being true as soon as a circuit can hold a state. Suppose the level goes to a logic input that has a <strong>keeper</strong>, a small cell that pulls its pin toward whichever rail the pin is nearer to, so that an undriven input does not drift. Add it to the end of the file:</p>
+
+<!-- cli-file: smooth.msl -->
+<pre data-lang="msl">
+/// A keeper: it pulls its pin, through `r`, toward the rail the pin is nearer to.
+module Keeper(a: Electrical) {
+    vdd: f64 = 1.0;
+    r: f64 = 5k where r > 0.0;
+}
+analog for Keeper {
+    let rail = 0.5 * vdd * (1.0 + ((v(a) - 0.5 * vdd) / 50m).tanh());
+    i(a) +> (v(a) - rail) / r;
+}
+
+/// The one-stage filter into an input that has a keeper.
+module Held() {
+    signal pin: Electrical;
+    signal level: Electrical;
+    let u1 = PwmPin(pin);
+    let r1 = Resistor(pin, level) { r: 10k };
+    let c1 = Capacitor(level, gnd) { c: 1n };
+    let k1 = Keeper(level);
+}</pre>
+
+<p><code>rail</code> is 0&nbsp;V when the pin is well under half the supply and 1&nbsp;V when it is well over, with a smooth turn of some 50&nbsp;mV between the two, and the keeper is a 5&nbsp;kΩ resistor to that rail. At time zero <code>PwmPin</code> gives 0&nbsp;V, so at rest <code>r1</code> pulls the level to ground. With a pencil: if the level is low, the rail is 0&nbsp;V and both resistors agree on 0&nbsp;V. If the level is high, the rail is 1&nbsp;V, and 5&nbsp;kΩ up against 10&nbsp;kΩ down is a divider that gives two thirds of a volt, which is high. Both are answers. Ask for the operating point:</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run smooth.msl --top Held --analysis op --print level</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top Held --analysis op --print level">run smooth: op, top Held
+
+signal      value
+Held.level  1.374102e-9</pre>
+  <p>The solver found the low one, because its first guess for a node with no value of its own is 0&nbsp;V, and the low answer is the nearest. The key <code>nodeset</code> gives another first guess for a node:</p>
+<pre data-lang="sh">piperine run smooth.msl --top Held --analysis op --print level --nodeset level=1</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top Held --analysis op --print level --nodeset level=1">run smooth: op, top Held
+
+signal      value
+Held.level  6.657891e-1</pre>
+</div>
+
+<p>0.666&nbsp;V, the two thirds of the pencil, a hair low because the rail is not quite at 1&nbsp;V there. A <code>nodeset</code> is a hint and not an equation: it says where Newton starts, never where it ends, and the level did not stay at the 1&nbsp;V of the hint. On the filter without a keeper the same flag changes nothing at all.</p>
+
+<p>There is a third answer between the two, where the keeper's pull exactly balances on its smooth turn. A guess of one half lands on it:</p>
+
+<pre data-lang="sh">piperine run smooth.msl --top Held --analysis op --print level --nodeset level=0.5</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top Held --analysis op --print level --nodeset level=0.5">run smooth: op, top Held
+
+signal      value
+Held.level  5.350624e-1</pre>
+
+<p>It satisfies every equation, and no real circuit rests there: the smallest push to either side grows. An operating point cannot tell you that. The poles can. Ask <code>pz</code> at each of the three points; the seed chooses the point here too, because every analysis takes its operating point the same way:</p>
+
+<pre data-lang="sh">piperine run smooth.msl --top Held --analysis pz --input u1 --output level --nodeset level=0.5</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top Held --analysis pz --input u1 --output level --nodeset level=0.5">run smooth: pz, top Held
+
+kind  real        imag
+pole  9.675647e5  0.000000e0</pre>
+
+<p>A pole with a positive real part: e<sup>pt</sup> grows. The same command without the seed prints a pole at −3.000000e5, and with <code>level=1</code> one at −2.894829e5; both die out. Two of the three answers are places where the circuit stays, and <code>pz</code> is how to tell them from the third.</p>
+
+<p>A transient begins from the operating point, so the seed also chooses which life of the circuit you watch. Run 40&nbsp;µs from the low point and from the high one:</p>
+
+<pre data-lang="sh">piperine run smooth.msl --top Held --analysis transient --stop 40e-6 --max-step 1e-9 --print-step 8e-6 --print level</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top Held --analysis transient --stop 40e-6 --max-step 1e-9 --print-step 8e-6 --print level">run smooth: transient, top Held
+
+time         Held.level
+0.000000e0   1.374102e-9
+8.000000e-6  1.075621e-1
+1.600000e-5  1.173207e-1
+2.400000e-5  1.182061e-1
+3.200000e-5  1.182865e-1
+4.000000e-5  1.182930e-1</pre>
+
+<pre data-lang="sh">piperine run smooth.msl --top Held --analysis transient --stop 40e-6 --max-step 1e-9 --print-step 8e-6 --print level --nodeset level=1</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top Held --analysis transient --stop 40e-6 --max-step 1e-9 --print-step 8e-6 --print level --nodeset level=1">run smooth: transient, top Held
+
+time         Held.level
+0.000000e0   6.657891e-1
+8.000000e-6  7.741358e-1
+1.600000e-5  7.839746e-1
+2.400000e-5  7.848674e-1
+3.200000e-5  7.849484e-1
+4.000000e-5  7.849557e-1</pre>
+
+<p>The same file, the same pin at the same duty of one half, and two different levels for as long as you care to run: near 0.12&nbsp;V at the start of each period in one, near 0.78&nbsp;V in the other. The filter no longer makes half the supply out of half the duty. It remembers where it started. That is the lesson for the design, and it came from asking twice: a keeper has no place on the output of this filter. And it is the lesson for every circuit that can hold a state, a latch, an oscillator, a converter with a start-up path: an operating point is <em>an</em> answer, and when there may be several, say which one you mean.</p>
+
+<h3>Staying with one run: <code>piperine repl</code></h3>
+
+<p>Each command of this chapter opened the design, ran it once and ended. While you are still finding out what to ask, that is a slow conversation. <code>piperine repl</code> opens a run and waits for you: you set a param, run, read a value, move the stop and go on, all on one compiled design. The word is old: a <strong>REPL</strong> is a read, evaluate, print loop, a shell that answers one line at a time. At a terminal each line is asked for with the prompt <code>piperine&gt;</code>.</p>
+
+<p>The shell works on a run of a project, the kind of folder <code>piperine new</code> made in <a class="ch" href="#welcome">chapter 1</a>. Make one by hand: a folder <code>smooth</code>, the file of this chapter as its <code>src/lib.msl</code>, and this <code>Piperine.toml</code> beside <code>src</code>. Its one run is the start-up of the two-stage filter, 80&nbsp;µs of it:</p>
+
+<pre data-lang="toml">[package]
+name = "smooth"
+version = "0.1.0"
+
+[run.start]
+top = "TwoStage"
+analysis = "transient"
+stop = 80e-6
+max_step = 1e-9
+print_step = 40e-6
+print = ["level"]</pre>
+
+<p>A session can be typed, and it can come from a file, which makes it one you can repeat. This one asks what the filter does at a quarter duty. Save it as <code>session.txt</code>:</p>
+
+<pre data-lang="text">set u1.duty=0.25
+run
+print level
+continue 160e-6
+print level
+print mid
+quit</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine repl start < session.txt</pre>
+<pre data-lang="text" data-cli-output="piperine repl start" data-cli-project="smooth" data-cli-stdin="set u1.duty=0.25|run|print level|continue 160e-6|print level|print mid|quit">run start: transient, top TwoStage
+time         TwoStage.level
+0.000000e0   0.000000e0
+4.000000e-5  1.885971e-1
+8.000000e-5  2.355267e-1
+level = 2.355267e-1
+time         TwoStage.level
+1.200000e-4  2.457105e-1
+1.600000e-4  2.479204e-1
+level = 2.479204e-1
+mid = 2.151042e-1</pre>
+</div>
+
+<p>Read it line by line. The first line of the output is the answer to opening <code>start</code>. <code>set</code> prints nothing. <code>run</code> prints the table up to the stop of the run. <code>print level</code> reads the value where the run stands, 0.2355&nbsp;V, on its way to a quarter of a volt. <code>continue 160e-6</code> does not start again: it moves the stop and prints only the new rows. The last line reads a node the run does not print at all: <code>mid</code>, the node between the stages, is at 0.215&nbsp;V at that instant, the bottom of its own, larger ripple.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Line</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>open &lt;run&gt;</code></td><td>Opens a run of the manifest, in place of the one that is open. <code>piperine repl &lt;run&gt;</code> opens one at the start.</td></tr>
+<tr><td><code>set &lt;path&gt;=&lt;value&gt;</code></td><td>Sets a param, as <code>--param</code> does.</td></tr>
+<tr><td><code>run</code></td><td>Runs to the stop, printing the records and then the table.</td></tr>
+<tr><td><code>continue &lt;stop&gt;</code></td><td>Moves the stop of a finished transient and runs on from where it is. Only the new rows are printed.</td></tr>
+<tr><td><code>print &lt;path&gt;</code></td><td>The value of a signal at the instant the run is at.</td></tr>
+<tr><td><code>info</code></td><td>The tables of <code>piperine info</code> for the open run.</td></tr>
+<tr><td><code>quit</code></td><td>Ends the shell. The end of the input does the same.</td></tr>
+</tbody></table></div>
+
+<p>A line that fails is reported on the error output, and the shell goes on to the next line. A second <code>run</code> is such a line: a session runs once, and the message says that <code>continue</code> is what moves the stop. The command exits with 1 when any line failed, and with 0 otherwise.</p>
+
+<h3>Both numbers for a row of parts</h3>
+
+<p>The two stages met the task with 1&nbsp;nF. How much room is there around that value? The answer wants two analyses for each capacitor, a periodic steady state for the ripple and a pole-zero run for the settling, and one table that joins them. No single command makes it. A program does, over the E12 values from 680&nbsp;pF to 2.2&nbsp;nF:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run smooth.msl --top TwoStage --analysis pz --input u1 --output level --param c1.c=1.2e-9 --param c2.c=1.2e-9</pre>
+<pre data-lang="text" data-cli-output="piperine run smooth.msl --top TwoStage --analysis pz --input u1 --output level --param c1.c=1.2e-9 --param c2.c=1.2e-9">run smooth: pz, top TwoStage
+
+kind  real         imag
+pole  -2.181695e5  0.000000e0
+pole  -3.183050e4  0.000000e0</pre>
+<pre data-lang="python" data-host-run="margin">import piperine
+
+E12 = [680e-12, 820e-12, 1.0e-9, 1.2e-9, 1.5e-9, 1.8e-9, 2.2e-9]     # the capacitor of both stages, in farads
+SLOWEST = -30.7e3      # the slow pole must lie to the left of this, in 1/s
+RIPPLE = 10e-3         # the most the level may move in a period, in volts
+
+print("     c    ripple, mV  fundamental, mV  slow pole, 1/s")
+for farads in E12:
+    both = {"c1.c": farads, "c2.c": farads}
+    with piperine.Session("smooth.msl", top="TwoStage", analysis="pss", period=4e-6, max_step=1e-9, print_step=0.1e-6,
+                          print=["level"], fourier=250e3, harmonics=3, params=both) as session:
+        level = session.run()["TwoStage.level"]
+        fundamental = session.outcome.fourier["TwoStage.level"].harmonics[1].magnitude
+    with piperine.Session("smooth.msl", top="TwoStage", analysis="pz", input="u1", output="level", params=both) as session:
+        poles = session.run()["real"]
+    ripple, slow = max(level) - min(level), max(poles)
+    verdict = "meets both" if ripple &lt; RIPPLE and slow &lt; SLOWEST else "too slow" if ripple &lt; RIPPLE else "too much ripple"
+    print(f"{farads * 1e9:4.2f}n  {ripple * 1e3:8.2f}  {fundamental * 1e3:13.2f}  {slow:14.0f}   {verdict}")</pre>
+<pre data-lang="rust" data-host-run="margin" data-host-lines="6-35">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, TableCell, Verdict};
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let e12 = [680e-12, 820e-12, 1.0e-9, 1.2e-9, 1.5e-9, 1.8e-9, 2.2e-9_f64]; // the capacitor of both stages, in farads
+    let slowest = -30.7e3; // the slow pole must lie to the left of this, in 1/s
+    let limit = 10e-3; // the most the level may move in a period, in volts
+    let project = Project::file(Path::new("smooth.msl"))?;
+    let settings = Settings::from_environment()?;
+
+    println!("     c    ripple, mV  fundamental, mV  slow pole, 1/s");
+    for farads in e12 {
+        let both = vec![("c1.c".to_string(), farads), ("c2.c".to_string(), farads)];
+        let steady = RequestOverrides {
+            top: Some("TwoStage".into()), analysis: Some("pss".into()), period: Some(4e-6), max_step: Some(1e-9), print_step: Some(0.1e-6),
+            print: vec!["level".into()], fourier: Some(250e3), harmonics: Some(3), params: both.clone(), ..RequestOverrides::default()
+        };
+        let mut session = Session::open(&amp;project, &amp;project.request(None, &amp;steady)?, &amp;settings)?;
+        let table = session.run(&amp;mut Verdict::new())?;
+        let level: Vec&lt;f64&gt; = table.rows.iter().filter_map(|row| match row.last() { Some(TableCell::Real(volts)) =&gt; Some(*volts), _ =&gt; None }).collect();
+        let ripple = level.iter().cloned().fold(f64::MIN, f64::max) - level.iter().cloned().fold(f64::MAX, f64::min);
+        let fundamental = session.outcome().fourier[0].harmonics[1].magnitude;
+
+        let poles = RequestOverrides {
+            top: Some("TwoStage".into()), analysis: Some("pz".into()), input: Some("u1".into()), output: Some("level".into()), params: both, ..RequestOverrides::default()
+        };
+        let mut session = Session::open(&amp;project, &amp;project.request(None, &amp;poles)?, &amp;settings)?;
+        let table = session.run(&amp;mut Verdict::new())?;
+        // each row is the kind, the real part and the imaginary part
+        let slow = table.rows.iter().filter_map(|row| match row.get(1) { Some(TableCell::Real(real)) =&gt; Some(*real), _ =&gt; None }).fold(f64::MIN, f64::max);
+
+        let verdict = if ripple &gt;= limit { "too much ripple" } else if slow &lt; slowest { "meets both" } else { "too slow" };
+        println!("{:4.2}n  {:8.2}  {:13.2}  {slow:14.0}   {verdict}", farads * 1e9, ripple * 1e3, fundamental * 1e3);
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>A request is the flags of the command line under their own names: <code>top</code>, <code>period</code>, <code>fourier</code>, <code>input</code>. The table of the steady state gives the ripple as the distance from its lowest to its highest row, and the print step is 0.1&nbsp;µs here so that few rows miss the extremes. What a run gives beside its table is in the session's outcome: the Fourier table of each printed signal, whose row 1 is the fundamental. The pole-zero table has the columns <code>kind</code>, <code>real</code> and <code>imag</code>, and the slow pole is the largest real part. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="margin">     c    ripple, mV  fundamental, mV  slow pole, 1/s
+0.68n     10.57           5.42          -56171   too much ripple
+0.82n      7.31           3.76          -46581   meets both
+1.00n      4.94           2.54          -38197   meets both
+1.20n      3.45           1.77          -31831   meets both
+1.50n      2.21           1.14          -25464   too slow
+1.80n      1.54           0.79          -21220   too slow
+2.20n      1.03           0.53          -17362   too slow</pre>
+
+<p>Three values meet both numbers, and the 1&nbsp;nF of the section sits in the middle of them. Below it, 680&nbsp;pF leaves 10.6&nbsp;mV of ripple. Above, 1.5&nbsp;nF puts the slow pole at −25&nbsp;464 per second, right of the −30&nbsp;700 the settling needs. The pencil agrees with each column. The slow pole is 0.382 over RC, so it passes −30&nbsp;700 at 1.24&nbsp;nF, between the two rows where the verdict changes.</p>
+
+<p>Far above its corner a second-order filter passes a share that falls with the square of RC: from 1&nbsp;nF to 2.2&nbsp;nF the fundamental should fall by 2.2², 4.84, and it falls from 2.54&nbsp;mV to 0.53&nbsp;mV, 4.8 times. The row of 1&nbsp;nF says 4.94&nbsp;mV where the section read 4.8&nbsp;mV from nine rows: the finer print step found the peaks between them.</p>
+
+<h3>The analyses, side by side</h3>
+
+<p>You have now asked one circuit eight kinds of question. This table is the chapter in one place: the question, the analysis that answers it, the keys it cannot run without, and what its table holds. A key that the chosen analysis does not read is refused before anything runs, so a setting is never silently ignored.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>The question</th><th><code>analysis</code></th><th>Keys it needs</th><th>Keys it may take</th><th>Its table</th></tr></thead>
+<tbody>
+<tr><td>Where does it rest?</td><td><code>op</code></td><td>none</td><td></td><td>one value for each signal</td></tr>
+<tr><td>What happens next?</td><td><code>transient</code></td><td><code>stop</code></td><td><code>max_step</code>, <code>print_step</code>, <code>from</code>, <code>fourier</code>, <code>harmonics</code></td><td>the signals over time</td></tr>
+<tr><td>What does it repeat, once settled?</td><td><code>pss</code></td><td><code>period</code></td><td><code>tstab</code>, <code>max_step</code>, <code>print_step</code>, <code>fourier</code>, <code>harmonics</code></td><td>one period of the signals</td></tr>
+<tr><td>What is the wave made of?</td><td><code>transient</code> or <code>pss</code></td><td><code>fourier</code></td><td><code>harmonics</code></td><td>after the run's table: the mean, the harmonics, <code>thd</code>, <code>hd2</code>, <code>hd3</code></td></tr>
+<tr><td>How much of each frequency gets through?</td><td><code>ac</code></td><td><code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td></td><td>size and phase of each printed signal, by frequency</td></tr>
+<tr><td>How fast does it settle, and does it stay?</td><td><code>pz</code></td><td><code>input</code>, <code>output</code></td><td></td><td>the poles and zeros, in rad/s</td></tr>
+<tr><td>What may be connected to it?</td><td><code>tf</code></td><td><code>input</code>, <code>output</code></td><td></td><td>gain, input and output resistance, at rest</td></tr>
+<tr><td>How quiet can it be?</td><td><code>noise</code></td><td><code>output</code>, <code>from</code>, <code>to</code>, and one of <code>per_decade</code>, <code>points</code></td><td><code>input</code></td><td>the noise density by frequency, then the total of the band</td></tr>
+</tbody></table></div>
+
+<p>Three analyses are not in it, because their questions belong to later chapters. <code>dc</code> repeats an operating point along one param, and <code>sens</code> gives the slope of a result by each param: both are about how a design moves with its values, the subject of Part 2 (chapters <a class="ch" href="#exploring">14</a> and <a class="ch" href="#slopes">15</a>). <code>sp</code> describes a circuit by the waves it returns and passes, and is met with the transmission lines of <a class="ch" href="#spice-lines">chapter 28</a>. Every key of every analysis, with its default, is in the reference (<a class="ch" href="#solver">chapter 43</a>).</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table class="codes">
+  <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+  <tbody>
+  <tr><td>P0010</td><td><code>--analysis pss --stop 1e-3</code></td><td>Each analysis reads its own keys, and <code>stop</code> is not one of a <code>pss</code>: its length is the <code>period</code>, and a lead-in is <code>tstab</code>.</td></tr>
+  <tr><td>P0011</td><td>a run of a file with two modules without ports, and no <code>--top</code></td><td>The run cannot choose for you. Name the top.</td></tr>
+  <tr><td>E0801</td><td><code>--input c9</code>, <code>--nodeset nope=1</code></td><td>The name is no instance, or no node, of the design. Names are paths below the top: <code>u1</code>, <code>level</code>.</td></tr>
+  <tr><td>P0012</td><td><code>run</code> twice in one <code>repl</code> session</td><td>A session runs once. <code>continue &lt;stop&gt;</code> moves the stop of a finished transient; <code>open</code> starts a fresh run.</td></tr>
+  <tr><td>none</td><td><code>thd  NaN</code> under a Fourier table</td><td>Not an error: with <code>--harmonics 1</code> there is no harmonic above the first to take a distortion from, and the table says so instead of printing 0.</td></tr>
+  <tr><td>none</td><td>a noise total that changes with <code>--per-decade</code></td><td>The total is the area under the points you asked for. Use ten or twenty points a decade, and a band that reaches well past the corner.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Set the one-stage filter to a quarter duty, with <code>--top Smooth --param u1.duty=0.25</code> on the Fourier run of this chapter. Before you run: what is row 0, and do the even rows stay empty? (0.2500&nbsp;V. No: the two halves of the wave no longer mirror each other, and the second harmonic is 10.1&nbsp;mV, 35&nbsp;% of the fundamental. The fourth is still nothing, because a pulse of a quarter period has no fourth harmonic.)</p>
+  <p>Then give the one-stage filter a capacitor of 100&nbsp;pF, with <code>--param c1.c=100e-12</code> on the noise run with twenty points a decade, and work out the total first from √(k&nbsp;T&nbsp;/&nbsp;C). (6.44&nbsp;µV by the pencil and 6.435&nbsp;µV in the run: ten times less capacitance, √10 times more noise.)</p>
+  <p>Last, start the transient of <code>Held</code> from the middle answer, with <code>--nodeset level=0.5</code>. Where does it go, and why that way? (To the high level: 0.7850&nbsp;V at 40&nbsp;µs. The first thing that happens is the pin going high, and the smallest push from the middle point is enough.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>You can now choose the analysis by the question: a steady wave from <code>pss</code>, its content from <code>fourier</code>, a gain from <code>ac</code>, a speed and a verdict on stability from <code>pz</code>, a load from <code>tf</code>, a floor from <code>noise</code>, and a seed when a circuit has more than one resting point. You also saw them check each other, which is the habit to keep: a harmonic against a gain, a settling time against a pole, a total against k&nbsp;T&nbsp;/&nbsp;C.</p>
+
+<p>The design of this chapter was found by hand, two candidates and a pencil. Part 2 hands that work to the machine: the ripple and the settling become margins, the resistor and the capacitor become params a search may move, and the analyses of this chapter are what it measures with. Before that, two chapters finish Part 1. Every run here went well, and yours will not always: <a class="ch" href="#errors">chapter 12</a> is about reading what the program says when a design is refused or a run fails, since from here on the designs are large enough for that to happen every day.</p>
+</section>

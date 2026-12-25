@@ -1,0 +1,561 @@
+<section id="packages" class="chapter">
+<p class="ch-num">Chapter 13</p>
+<h2>Files, modules and packages</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>You can already write a design in one file, run it, and read what the program says when it refuses (chapters <a class="ch" href="#welcome">1</a> to <a class="ch" href="#errors">12</a>). By the end of this chapter you can split a design over several files, share modules between them with <code>mod</code>, <code>use</code> and <code>pub</code>, and make it a library that a second project depends on, with the dependency locked. It prepares every later part: the designs of Part&nbsp;2 are projects, the device models of Part&nbsp;3 are a namespace you reach with <code>use</code>, and Part&nbsp;5 writes models for others to depend on.</p>
+</div>
+
+<p>Until now every example was one file. Real designs are not, and MSL organizes code in three levels: a file is a namespace, a tree of files is a crate, and a directory with a manifest is a package. The example shows all three, and the rules follow it.</p>
+
+<h3>A complete example: one design, three files</h3>
+
+<p>Take the RC low-pass of <a class="ch" href="#welcome">chapter 1</a> and give it a proper home. The parts go in one file, the filter built from them in another, and the crate root declares both and holds the top.</p>
+
+<pre data-lang="text">lowpass/
+├── Piperine.toml
+└── src/
+    ├── lib.msl            the crate root
+    ├── parts.msl          mod parts;
+    └── filter.msl         mod filter;</pre>
+
+<!-- cli-file: lowpass/src/parts.msl -->
+<pre data-lang="msl">// src/parts.msl
+/// Ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// Ideal capacitor.
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+/// A constant voltage on `p`, referred to ground.
+pub module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }</pre>
+
+<!-- cli-file: lowpass/src/filter.msl -->
+<pre data-lang="msl">// src/filter.msl
+use crate::parts::{Capacitor, Resistor};
+
+/// First-order low-pass with corner frequency `fc`.
+pub module LowPass(a: Electrical, b: Electrical) {
+    fc: f64 = 1k where fc > 0.0;
+    r: f64 = 1k where r > 0.0;
+    let r1 = Resistor(a, b) { r };
+    let c1 = Capacitor(b, gnd) { c: 1.0 / (2.0 * PI * r * fc) };   // the capacitor of this corner
+}</pre>
+
+<!-- cli-file: lowpass/src/lib.msl -->
+<pre data-lang="msl">// src/lib.msl
+pub mod parts;              // loads src/parts.msl
+pub mod filter;             // loads src/filter.msl
+
+use crate::filter::LowPass;
+use crate::parts::Vdc;
+
+/// The top: a source and the filter.
+pub module Bench() {
+    signal vin: Electrical;
+    pub signal vout: Electrical;
+    let src = Vdc(vin) { dc: 1.0 };
+    pub let lp = LowPass(vin, vout) { fc: 10k };
+}</pre>
+
+<!-- cli-file: lowpass/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "lowpass"
+version = "0.1.0"
+
+[run.op]
+analysis = "op"</pre>
+
+<p>What each new line does:</p>
+
+<ul>
+<li><strong><code>pub mod parts;</code></strong> in the crate root declares a namespace and loads it from <code>parts.msl</code>. A file that no <code>mod</code> names is not part of the crate.</li>
+<li><strong><code>pub module Resistor</code></strong> makes the module visible outside its file. Without <code>pub</code> it is private to <code>parts</code>.</li>
+<li><strong><code>use crate::parts::{Capacitor, Resistor};</code></strong> brings two names into scope. <code>crate</code> is the root of this crate.</li>
+<li><strong><code>analog for Resistor</code> stays next to <code>module Resistor</code>.</strong> This rule is about hardware only: a hardware module and all its behavior blocks are in the same file, so you never hunt for the equations of a device.</li>
+<li><strong>The manifest</strong> needs only a name and a version. <code>std</code> is not listed: every crate has it. The <code>[run.op]</code> table is for the command line: a run with no <code>bench</code> key takes its top from the library itself.</li>
+</ul>
+
+<p>Splitting a design changes nothing about its instances: the capacitor is still <code>Bench.lp.c1</code>, and a record written inside the filter still carries the path <code>Bench.lp</code>. Paths of instances follow the hierarchy of the design, not the files it is written in.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Commands work from any directory inside the project; the nearest <code>Piperine.toml</code> upward is the project. With one run in the manifest, the name may be left out:</p>
+<pre data-lang="sh">piperine check
+piperine run</pre>
+<pre data-lang="text" data-cli-output="piperine run" data-cli-project="lowpass">run op: op, top Bench
+
+signal      value
+Bench.vin   1.000000e0
+Bench.vout  1.000000e0</pre>
+  <p><code>check</code> reads every file, resolves every name and type-checks the top of each run without simulating; it ends with one <code>ok</code> line, or with the diagnostics. Once the design has more than one test circuit, move <code>Bench</code> out of the library into <code>benches/</code>, as the project of <a class="ch" href="#welcome">chapter 1</a> does, and import the parts with <code>use lowpass::…</code>.</p>
+</div>
+
+<p>Is 1&nbsp;V right? At rest no current flows into a capacitor, so none flows through <code>r1</code>, and <code>vout</code> sits at the source's voltage. That checks the wiring. It does not show that <code>fc: 10k</code>, written in <code>lib.msl</code>, reached the capacitor that <code>parts.msl</code> declares, through the expression in <code>filter.msl</code>. The poles of <a class="ch" href="#analyses">chapter 11</a> show it. An option on the command line replaces the analysis of the run for one call:</p>
+
+<pre data-lang="sh">piperine run op --analysis pz --input src --output vout</pre>
+<pre data-lang="text" data-cli-output="piperine run op --analysis pz --input src --output vout" data-cli-project="lowpass">run op: pz, top Bench
+
+kind  real         imag
+pole  -6.283185e4  0.000000e0</pre>
+
+<p>One pole, at 62&nbsp;831.85&nbsp;rad/s, and 2π&nbsp;×&nbsp;10&nbsp;kHz is 62&nbsp;831.85&nbsp;rad/s. Three files, one filter, the corner it was asked for.</p>
+
+<p>A program opens the same project and can ask it what it holds before it runs anything. The <strong>project</strong> is a value of its own, and a session is opened from it:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine check
+piperine run op</pre>
+<pre data-lang="python" data-host-run="project" data-host-project="lowpass">import piperine
+
+project = piperine.Project.open(".")
+checked = project.check()
+print(f"{project.name}: checked {checked.runs} runs: {', '.join(project.runs)}")
+
+with project.session("op") as session:
+    table = session.run()
+print(f"{table['signal'][0]} = {table['value'][0]:.1f} V")</pre>
+<pre data-lang="rust" data-host-run="project" data-host-project="lowpass" data-host-lines="6-16">use std::path::Path;
+
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    let checked = project.check().map_err(|failures| failures.into_iter().next().expect("a failed check names a failure"))?;
+    let runs: Vec<&str> = project.runs().iter().map(|run| run.name.as_str()).collect();
+    println!("{}: checked {} runs: {}", project.name(), checked.runs, runs.join(", "));
+
+    let spec = project.request(Some("op"), &RequestOverrides::default())?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let table = session.run(&mut Verdict::new())?;
+    if let [TableCell::Text(signal), TableCell::Real(value)] = table.rows[0].as_slice() {
+        println!("{signal} = {value:.1} V");
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p><code>check()</code> is <code>piperine check</code>: every stage up to the type check of each run's top, and no simulation. The project knows its name and its runs, in the order of the manifest. <code>piperine.Session(".", "op")</code> of the earlier chapters is the short form of the two steps <code>Project.open</code> and <code>project.session</code>; a program that opens several sessions keeps the project.</p>
+
+<p>The path is the directory that holds <code>Piperine.toml</code>: a program names its project, where the command looks for it upward. The two programs print:</p>
+
+<pre data-lang="text" data-host-output="project">lowpass: checked 1 runs: op
+Bench.vin = 1.0 V</pre>
+
+<h3>A bigger project on disk</h3>
+
+<p>Where does a file go when the crate grows past three? Here is the package of an ADC. One of its namespaces has a child of its own, and one file holds data:</p>
+
+<pre data-lang="text">adc/
+├── Piperine.toml          the manifest
+├── Piperine.lock          written for you: pinned git commits
+└── src/
+    ├── lib.msl            the crate root
+    ├── frontend.msl       mod frontend;
+    ├── logic/
+    │   ├── mod.msl        mod logic;
+    │   └── sar.msl        pub mod sar;  (in logic/mod.msl)
+    └── data/
+        └── diode_iv.tbl   read by include_str</pre>
+
+<p>The crate root is always <code>src/lib.msl</code>, and sources end in <code>.msl</code>. <code>mod name;</code> loads <code>name.msl</code> or <code>name/mod.msl</code>, looked for beside the file that declares it: <code>mod logic;</code> in the root finds <code>src/logic/mod.msl</code>, and <code>pub mod sar;</code> written there finds <code>src/logic/sar.msl</code>. Having neither file, or both, is E0161, and the message names the two paths it tried.</p>
+
+<h3>Namespaces: <code>mod</code>, <code>use</code>, <code>pub</code></h3>
+
+<p>How does one file name what another file holds? The root of the ADC shows the three words at work:</p>
+
+<pre data-lang="msl">// src/lib.msl
+pub mod frontend;           // src/frontend.msl
+pub mod logic;              // src/logic/mod.msl
+
+use util::filters::Rc;      // `util` is a dependency named in Piperine.toml
+use crate::logic::sar::SarLogic;</pre>
+
+<p>A path names an item through the namespaces that hold it, with <code>::</code> between the segments. <code>use</code> gives an item a short name in the namespace that writes it, <code>pub</code> makes an item visible outside its namespace, and <code>pub use</code> passes a name on under the namespace that re-exports it. <code>crate</code> is the root of your crate, <code>self</code> is the current namespace and <code>super</code> the one above it. From another crate, an item is visible only when it and every namespace on the way to it are <code>pub</code>.</p>
+
+<h3>The manifest</h3>
+
+<p>What may a manifest say? Less than you might expect. Here is the ADC's, with two dependencies:</p>
+
+<pre data-lang="toml">[package]
+name = "adc"
+version = "0.1.0"
+authors = ["Mixed-Signal Team"]
+description = "A SAR ADC and its building blocks"
+
+[dependencies]
+util = { path = "../util" }
+pdk  = { git = "https://example.com/acme/pdk.git", tag = "v1.4.0", version = "1.4" }</pre>
+
+<p>That is the whole format: <code>[package]</code> with <code>name</code> and <code>version</code> (required), <code>authors</code> and <code>description</code> (optional), <code>[dependencies]</code>, and <code>[run]</code>, which belongs to the command (<a class="ch" href="#cli">chapter 41</a>). Any other table or key is E0171.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Dependency key</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>path</code></td><td>A directory, relative to this manifest. Exactly one of <code>path</code> and <code>git</code>.</td></tr>
+<tr><td><code>git</code></td><td>A repository URL; the package is at its root.</td></tr>
+<tr><td><code>branch</code> / <code>tag</code> / <code>rev</code></td><td>At most one, with <code>git</code> only. None means the default branch.</td></tr>
+<tr><td><code>version</code></td><td>A check, by the caret rule of semantic versioning: <code>"1.4"</code> admits <code>>=1.4.0, <2.0.0</code>. It does not pick a version.</td></tr>
+<tr><td><code>package</code></td><td>The real package name when the key differs: a rename.</td></tr>
+</tbody></table></div>
+
+<p>A package name and a dependency name are identifiers: no hyphens, no keywords, never <code>std</code>. The key you write under <code>[dependencies]</code> is the name you use in paths, and it needs no other declaration in the sources. A path never begins with <code>::</code>.</p>
+
+<pre class="mermaid">
+flowchart LR
+  subgraph P["package adc (Piperine.toml)"]
+    L["src/lib.msl<br/>crate root"] --> F["frontend.msl"]
+    L --> G["logic/mod.msl"] --> S["logic/sar.msl"]
+  end
+  P -- "util = { path }" --> U["package util<br/>src/lib.msl"]
+  P -- "pdk = { git, tag }" --> K["package pdk<br/>src/lib.msl"]
+  P -. "always" .-> STD["std<br/>embedded"]
+  U -. "always" .-> STD
+  K -. "always" .-> STD
+</pre>
+
+<h3>The lockfile</h3>
+
+<p>A tag can be moved and a branch moves every day, so which commit of <code>pdk</code> did a run use? <code>Piperine.lock</code> answers. It sits beside the root manifest and records the commit each git dependency resolved to. While a dependency's URL and requested reference stay the same, that commit is used; an explicit update resolves again. A lockfile inside a dependency is ignored. Path dependencies are not recorded: their location pins them.</p>
+
+<pre data-lang="toml">version = 1
+
+[[package]]
+name = "pdk"
+version = "1.4.0"
+source = "git+https://example.com/acme/pdk.git?tag=v1.4.0"
+commit = "3f1c9a0e5b7d2c4e8a6f1b0d9c3e7a5f2b8d4c61"</pre>
+
+<h3>Dependencies from the command line</h3>
+
+<p>You can write <code>[dependencies]</code> by hand, as above. The command line does it too, and it checks what it writes: <code>piperine add</code> refuses a directory that holds no package (E0172), and leaves the manifest as it was. Four commands keep the dependencies of a package: <code>add</code>, <code>remove</code>, <code>tree</code> and <code>update</code>.</p>
+
+<p>To see them work, make a second package beside <code>lowpass</code> that uses its filter: two low-pass sections in a row. The package is called <code>tuner</code>:</p>
+
+<!-- cli-file: tuner/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "tuner"
+version = "0.1.0"
+
+[run.op]
+analysis = "op"</pre>
+
+<!-- cli-file: tuner/src/lib.msl -->
+<pre data-lang="msl">use lowpass::filter::LowPass;
+use lowpass::parts::Vdc;
+
+/// Two low-pass sections in a row.
+pub module Tuner() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    pub signal vout: Electrical;
+    let src = Vdc(vin) { dc: 1.0 };
+    let first = LowPass(vin, mid) { fc: 10k };
+    let second = LowPass(mid, vout) { fc: 1k };
+}</pre>
+
+<p>The source names <code>lowpass</code>, and the manifest does not know that name yet. Add it, from inside <code>tuner</code>, by the directory of the package:</p>
+
+<pre data-lang="sh">piperine add --path ../lowpass</pre>
+<pre data-lang="text" data-cli-output="piperine add --path ../lowpass" data-cli-project="tuner" data-cli-session="tuner" data-cli-beside="lowpass">added lowpass (path ../lowpass)</pre>
+
+<p>The command read the manifest of <code>../lowpass</code>, took the package's own name as the key, and wrote one line. The manifest is now:</p>
+
+<pre data-lang="toml" data-cli-output="piperine add --path ../lowpass" data-cli-project="tuner" data-cli-session="tuner" data-cli-written="Piperine.toml">[package]
+name = "tuner"
+version = "0.1.0"
+
+[run.op]
+analysis = "op"
+
+[dependencies]
+lowpass = { path = "../lowpass" }</pre>
+
+<p>Your own lines stay as you wrote them: the command adds its line, under a <code>[dependencies]</code> table it makes when there is none, and touches nothing else. The key it writes is the name of the package. A key of your own, <code>piperine add filters --path ../lowpass</code>, is a rename, and the line it writes says so with <code>package = "lowpass"</code>. The design runs:</p>
+
+<pre data-lang="sh">piperine run</pre>
+<pre data-lang="text" data-cli-output="piperine run" data-cli-project="tuner" data-cli-session="tuner">run op: op, top Tuner
+
+signal      value
+Tuner.vin   1.000000e0
+Tuner.mid   1.000000e0
+Tuner.vout  1.000000e0</pre>
+
+<p>All three nodes rest at 1&nbsp;V, as before. The poles say more, because here a library's filter is used twice and the two instances are not alone:</p>
+
+<pre data-lang="sh">piperine run op --analysis pz --input src --output vout</pre>
+<pre data-lang="text" data-cli-output="piperine run op --analysis pz --input src --output vout" data-cli-project="tuner" data-cli-session="tuner">run op: pz, top Tuner
+
+kind  real         imag
+pole  -1.288838e5  0.000000e0
+pole  -3.063102e3  0.000000e0</pre>
+
+<p>Not 2π&nbsp;×&nbsp;10&nbsp;kHz and 2π&nbsp;×&nbsp;1&nbsp;kHz, which would be 62&nbsp;832 and 6&nbsp;283. The second section draws its current through the first, as the two stages of <a class="ch" href="#analyses">chapter 11</a> did. By pencil: both resistors are 1&nbsp;kΩ, so the time constants are τ<sub>1</sub>&nbsp;=&nbsp;15.92&nbsp;µs and τ<sub>2</sub>&nbsp;=&nbsp;159.2&nbsp;µs, and the poles solve τ<sub>1</sub>τ<sub>2</sub>&nbsp;s²&nbsp;+&nbsp;(τ<sub>1</sub>&nbsp;+&nbsp;2τ<sub>2</sub>)&nbsp;s&nbsp;+&nbsp;1&nbsp;=&nbsp;0. That gives −3063 and −128&nbsp;884&nbsp;rad/s. The library did what its source says, in a project that holds no line of it.</p>
+
+<h4>A package from a repository</h4>
+
+<p>A git dependency is added by its URL, with <code>--branch</code>, <code>--tag</code> or <code>--rev</code> when you want something else than the default branch. Somebody publishes a small package of amplifiers, <code>amps</code>:</p>
+
+<!-- cli-file: amps/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "amps"
+version = "1.0.0"</pre>
+
+<!-- cli-file: amps/src/lib.msl -->
+<pre data-lang="msl">/// Unity-gain buffer.
+pub module Buffer(a: Electrical, y: Electrical) {}
+analog for Buffer { v(y) +> v(a); }</pre>
+
+<pre data-lang="sh">piperine add --git https://example.com/acme/amps.git --branch main</pre>
+<pre data-lang="text" data-cli-output="piperine add --git https://example.com/acme/amps.git --branch main" data-cli-project="tuner" data-cli-session="tuner" data-cli-repository="amps">added amps (git https://example.com/acme/amps.git branch main)</pre>
+
+<p>This time the command did three things. It fetched the repository, to see that it is there and that its root holds a package. It wrote the line in the manifest. And it wrote the lockfile, with the commit that <code>main</code> names today:</p>
+
+<pre data-lang="toml" data-cli-output="piperine add --git https://example.com/acme/amps.git --branch main" data-cli-project="tuner" data-cli-session="tuner" data-cli-written="Piperine.lock">version = 1
+
+[[package]]
+name = "amps"
+version = "1.0.0"
+source = "git+https://example.com/acme/amps.git?branch=main"
+commit = "b30f97ce81d7dd4224c5e8a1c9f035da743ca92b"</pre>
+
+<p>The path dependency is not in the lockfile: its place on disk pins it. The fetched repository is kept inside the project, under <code>target/deps</code>, one directory for each repository with one checkout for each commit in use. Nothing is kept anywhere else, so <code>piperine clean</code>, which removes <code>target</code>, removes the fetched packages too, and the next command that needs them fetches them again.</p>
+
+<p><code>piperine tree</code> shows what the package depends on, each dependency with its version and where it comes from:</p>
+
+<pre data-lang="sh">piperine tree</pre>
+<pre data-lang="text" data-cli-output="piperine tree" data-cli-project="tuner" data-cli-session="tuner">tuner v0.1.0
+  lowpass v0.1.0 (path ../lowpass)
+  amps v1.0.0 (git https://example.com/acme/amps.git b30f97ce81d7dd4224c5e8a1c9f035da743ca92b)</pre>
+
+<p>A dependency's own dependencies are listed under it, two spaces deeper. A package reached a second time is printed with <code>(*)</code> and not expanded again, and a rename is printed as <code>key: package</code>.</p>
+
+<h4>Builds that do not move: <code>--locked</code> and <code>--offline</code></h4>
+
+<p>A branch moves. Say the authors of <code>amps</code> add an inverter and push it to <code>main</code>:</p>
+
+<!-- cli-file: amps/src/lib.msl -->
+<pre data-lang="msl">/// Inverting buffer.
+pub module Inverter(a: Electrical, y: Electrical) {}
+analog for Inverter { v(y) +> -v(a); }</pre>
+
+<p>Your package does not follow. The lockfile names a commit, and every command keeps using that commit for as long as the manifest asks for the same URL and the same branch. This is the point of a lockfile: what you simulated yesterday is what you simulate today. Moving forward is something you ask for, with <code>piperine update</code>. Two flags say how much a command may change, and every command that reads the dependencies takes them:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Flag</th><th>Promise</th><th>When it cannot be kept</th></tr></thead>
+<tbody>
+<tr><td><code>--locked</code></td><td>The lockfile is not written. The run uses exactly the commits it names.</td><td>E0176: the lockfile is missing an entry, or the command would change one.</td></tr>
+<tr><td><code>--offline</code></td><td>Nothing is fetched. The run uses what is under <code>target/deps</code>.</td><td>E0172: a commit that is needed is not there.</td></tr>
+</tbody></table></div>
+
+<p>An update exists to write the lockfile, so under <code>--locked</code> it is refused outright:</p>
+
+<pre data-lang="sh">piperine update --locked</pre>
+<pre data-lang="text" data-cli-output="piperine update --locked" data-cli-project="tuner" data-cli-session="tuner" data-cli-repository="amps" data-cli-stream="stderr">E0176
+
+  × `--locked` forbids an update
+   ╭─[Piperine.lock:1:1]
+ 1 │ version = 1
+   · ▲
+   · ╰── to be kept as it is
+ 2 │ 
+   ╰────
+
+error: the package failed with 1 error(s): E0176</pre>
+
+<p>The command stops with status 1 and writes nothing. The same code answers <code>piperine add --locked</code>, and any command that meets a dependency the lockfile does not hold. Without the flag, the update moves the lockfile and says what moved, one line for each package:</p>
+
+<pre data-lang="sh">piperine update</pre>
+<pre data-lang="text" data-cli-output="piperine update" data-cli-project="tuner" data-cli-session="tuner">updated amps b30f97ce81d7dd4224c5e8a1c9f035da743ca92b -&gt; 6d231d3369c08538835df991fcaf529bef97a3ee</pre>
+
+<p><code>piperine update amps</code> resolves that one package and leaves the others where they are. An update that finds nothing new prints nothing. Now the build of a machine that must not surprise you, a nightly job or a release, takes both flags:</p>
+
+<pre data-lang="sh">piperine check --locked --offline</pre>
+<pre data-lang="text" data-cli-output="piperine check --locked --offline" data-cli-project="tuner" data-cli-session="tuner">ok: tuner (4 crates, 1 runs)</pre>
+
+<p>It passes, because the update has just fetched the new commit. Remove the fetched packages and ask again without a network:</p>
+
+<pre data-lang="sh">piperine clean
+piperine check --offline</pre>
+<pre data-lang="text" data-cli-output="piperine check --offline" data-cli-project="tuner" data-cli-session="tuner" data-cli-before="piperine clean" data-cli-stream="stderr">E0172
+
+  × dependency `amps` is not cached at commit `6d231d3369c08538835df991fcaf529bef97a3ee` and `--offline` forbids fetching it
+    ╭─[Piperine.toml:10:1]
+  9 │ lowpass = { path = "../lowpass" }
+ 10 │ amps = { git = "https://example.com/acme/amps.git", branch = "main" }
+    · ──┬─
+    ·   ╰── not cached
+    ╰────
+
+error: the package failed with 1 error(s): E0172</pre>
+
+<p>The message names the dependency and the commit that is missing. One command without <code>--offline</code> fetches it again.</p>
+
+<h4>Taking a dependency out</h4>
+
+<p>The buffers were not needed after all:</p>
+
+<pre data-lang="sh">piperine remove amps</pre>
+<pre data-lang="text" data-cli-output="piperine remove amps" data-cli-project="tuner" data-cli-session="tuner">removed amps</pre>
+<pre data-lang="toml" data-cli-output="piperine remove amps" data-cli-project="tuner" data-cli-session="tuner" data-cli-written="Piperine.toml">[package]
+name = "tuner"
+version = "0.1.0"
+
+[run.op]
+analysis = "op"
+
+[dependencies]
+lowpass = { path = "../lowpass" }</pre>
+
+<p>The line is gone, and so is the entry of <code>amps</code> in the lockfile. The command takes the key as the manifest has it, and a name that is no dependency is refused (P0010) with the list of those the package has.</p>
+
+<h3>No search paths, no textual include, no macros</h3>
+
+<p>How does a crate find another crate? Only through a dependency named in its manifest. No implementation may find one through a search path, a registry or an environment variable. There is no <code>-I</code> and no package registry. There is no textual <code>include</code> of source either: code is shared through <code>mod</code> and <code>use</code>, and there is no form with <code>!</code>.</p>
+
+<p>Data is another matter. A measured curve or the contents of a memory is a file of numbers, and the function <code>include_str</code> reads one as text. Take a diode that was measured at five voltages:</p>
+
+<!-- cli-file: diode_iv.tbl -->
+<pre data-lang="text">0.0   0.0
+0.5   0.1e-3
+0.6   1.0e-3
+0.7   10.0e-3
+0.8   100.0e-3</pre>
+
+<!-- cli-file: measured.msl -->
+<pre data-lang="msl">/// Five points of a measured curve: volts, then amperes.
+const IV: [(f64, f64); 5] = parse_table(include_str("diode_iv.tbl"));
+
+/// A diode that follows the measurement, with straight lines between the points.
+module MeasuredDiode(a: Electrical, k: Electrical) {}
+analog for MeasuredDiode { i(a, k) +&gt; table_model(v(a, k), IV, "1E"); }
+
+module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +&gt; dc; }
+
+module Bench() {
+    signal a: Electrical;
+    let v1 = Vdc(a) { dc: 0.65 };
+    let d1 = MeasuredDiode(a, gnd);
+}</pre>
+
+<ul>
+<li><strong><code>include_str("diode_iv.tbl")</code></strong> is the text of the file, a <code>str</code>. The path is relative to the source file that writes the call.</li>
+<li><strong><code>parse_table</code></strong> reads columns separated by blanks. The type on the left says what the text must hold: five rows of two numbers. A file with another count is refused (E0614), and the message says how many rows it found.</li>
+<li><strong><code>table_model(x, table, "1E")</code></strong> interpolates. The first character of the control string picks the curve between the points: <code>1</code> for straight lines, <code>3</code> for a cubic spline. The second says what happens outside the table: <code>E</code> for an error, <code>C</code> to hold the end value, <code>L</code> to go on with the end slope.</li>
+</ul>
+
+<pre data-lang="sh">piperine run measured.msl --analysis op --print "i(v1)"</pre>
+<pre data-lang="text" data-cli-output="piperine run measured.msl --analysis op --print &quot;i(v1)&quot;">run measured: op, top Bench
+
+signal       value
+i(Bench.v1)  -5.500000e-3</pre>
+
+<p>The source holds 0.65&nbsp;V, halfway between the points at 0.6&nbsp;V and 0.7&nbsp;V, and halfway between 1&nbsp;mA and 10&nbsp;mA is 5.5&nbsp;mA. The sign is the source's: the current flows out of its terminal. Ask for a voltage that was never measured, and <code>E</code> keeps its word:</p>
+
+<pre data-lang="sh">piperine run measured.msl --analysis op --print "i(v1)" --param v1.dc=0.9</pre>
+<pre data-lang="text" data-cli-output="piperine run measured.msl --analysis op --print &quot;i(v1)&quot; --param v1.dc=0.9" data-cli-stream="stderr">error: E0705: a model panicked under known control in `Bench.d1` at t = 0e0 s: `table_model` was called at x = 9e-1, outside its table [0e0, 8e-1] under extrapolation `E`, in the call at measured.msl:6:39</pre>
+
+<p>The message names the instance, the value, the range of the table and the place of the call. A model that fails by name beats one that invents a current.</p>
+
+<p>Two rules make this safe. The file is read once, while the design elaborates, and its text becomes part of the design: a run never opens a file. And the path must be known that early, a literal or a <code>const</code>. <code>include_str</code> may stand wherever an expression may, a <code>const</code> as here or the default of a param, and the same rule holds in each place: a path that reads a param is E0611. The other parsers work the same way: <code>parse_hex</code> reads a memory image, one hexadecimal word to a line. <a class="ch" href="#core-std">Chapter 40</a> lists them.</p>
+
+<h3>The standard library and the prelude</h3>
+
+<p>Where do <code>Electrical</code> and <code>parse_table</code> come from, when no file of yours declares them? <code>std</code> is a crate that ships inside Piperine. Every crate depends on it, no manifest names it, and no dependency may be called <code>std</code>. The <strong>prelude</strong>, the <code>pub</code> items of <code>std::prelude</code>, is implied in every file, which is why <code>Bit</code>, <code>Electrical</code>, <code>idt</code> and <code>above</code> need no <code>use</code>. One name needs nothing at all: <code>gnd</code>, the reference node, the one name the language reserves. Everything else that looks built in, <code>Nature</code>, <code>str</code> and the core primitives like <code>ddt</code> and <code>cross</code>, is an ordinary item of <code>std</code> that reaches you through the prelude. <a class="ch" href="#core-std">Chapter 40</a> tours both.</p>
+
+<h3>When names collide</h3>
+
+<p>What does a name mean when two things answer to it? The first segment of a path is looked up in this order, and the first hit wins:</p>
+
+<ol class="steps">
+<li>the enclosing blocks and declarations;</li>
+<li>the items and imports of the enclosing namespace;</li>
+<li>the dependency names of the crate;</li>
+<li>the prelude.</li>
+</ol>
+
+<p>A bare <code>gnd</code> read as a value never takes these steps: it is the reference node before any of them, since no declaration can take its name.</p>
+
+<p>So in an ordinary path, a local item beats a dependency of the same name, silently. In a <code>use</code>, the same clash is an error, never a silent choice. A third package, <code>receiver</code>, depends on <code>lowpass</code> and also has a file of its own with that name:</p>
+
+<!-- cli-file: receiver/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "receiver"
+version = "0.1.0"
+
+[dependencies]
+lowpass = { path = "../lowpass" }</pre>
+
+<!-- cli-file: receiver/src/lowpass.msl -->
+<pre data-lang="msl">/// How many sections the filter of the receiver has.
+pub const SECTIONS: u8 = 2;</pre>
+
+<!-- cli-file: receiver/src/lib.msl -->
+<pre data-lang="msl">mod lowpass;                      // a namespace of this crate: src/lowpass.msl
+use lowpass::filter::LowPass;     // the local `lowpass`, or the dependency?</pre>
+
+<pre data-lang="sh">piperine check</pre>
+<pre data-lang="text" data-cli-output="piperine check" data-cli-project="receiver" data-cli-session="receiver" data-cli-beside="lowpass" data-cli-stream="stderr">E0163
+
+  × `lowpass` names both a dependency and an item of this namespace
+   ╭─[lib.msl:2:5]
+ 1 │ mod lowpass;                      // a namespace of this crate: src/lowpass.msl
+   · ──────┬─────
+   ·       ╰── the local item `lowpass`
+ 2 │ use lowpass::filter::LowPass;     // the local `lowpass`, or the dependency?
+   ·     ────────────┬───────────
+   ·                 ╰── ambiguous name
+   ╰────
+  help: rename the dependency in Piperine.toml (other = { package = "lowpass", .. }) or write crate::lowpass for the local one
+
+error: parse failed with 1 diagnostic(s)</pre>
+
+<p>The diagnostic points at both: the local item and the path that could mean either. Its help gives the two ways out. Rename the dependency in the manifest, and the key you choose is the name the sources use:</p>
+
+<pre data-lang="toml">[dependencies]
+filters = { path = "../lowpass", package = "lowpass" }</pre>
+
+<pre data-lang="msl">mod lowpass;                      // a namespace of this crate: src/lowpass.msl
+use filters::filter::LowPass;     // the dependency, under its new name
+use lowpass::SECTIONS;            // the local namespace</pre>
+
+<p>With these two changes <code>piperine check</code> prints <code>ok: receiver (3 crates, 0 runs)</code>, and <code>piperine tree</code> shows the rename as <code>filters: lowpass v0.1.0 (path ../lowpass)</code>. The other way keeps the manifest and names the local one through the root, which no dependency can be mistaken for:</p>
+
+<pre data-lang="msl">use crate::lowpass::SECTIONS;     // the local namespace, unambiguous</pre>
+
+<p>Only a name that can head a path clashes: a namespace, a type, a nature or a module. A local <code>fn lowpass</code> or <code>const lowpass</code> lives in the value namespace, so <code>lowpass::filter::LowPass</code> still reaches the crate.</p>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+  <div class="table-wrap"><table class="codes">
+  <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+  <tbody>
+  <tr><td>E0161</td><td><code>use crate::parts::Resistor;</code> with <code>module Resistor</code> not <code>pub</code></td><td>The path names a private item. Mark it <code>pub module Resistor</code>.</td></tr>
+  <tr><td>E0161</td><td><code>mod filters;</code> with the file named <code>filter.msl</code></td><td><code>mod name;</code> loads <code>name.msl</code> or <code>name/mod.msl</code>. Match the names.</td></tr>
+  <tr><td>E0401</td><td><code>analog for Resistor { … }</code> in <code>filter.msl</code></td><td>A behavior block lives in the file of its module. Move it to <code>parts.msl</code>.</td></tr>
+  <tr><td>E0162</td><td><code>use crate::parts::Resistor;</code> beside a local <code>module Resistor</code></td><td>One name, two declarations in one namespace. Rename one, or import with <code>as</code>.</td></tr>
+  <tr><td>E0163</td><td><code>mod lowpass;</code> and a dependency <code>lowpass</code>, then <code>use lowpass::…</code></td><td>Ambiguous first segment. <code>crate::lowpass</code>, or rename the dependency.</td></tr>
+  <tr><td>E0171</td><td><code>[dev-dependencies]</code> in <code>Piperine.toml</code></td><td>Not a table of the format. Only <code>[package]</code>, <code>[dependencies]</code> and <code>[run]</code>, which belongs to the command, exist.</td></tr>
+  <tr><td>E0175</td><td>a package with <code>src/main.msl</code> only</td><td>The crate root is always <code>src/lib.msl</code>.</td></tr>
+  <tr><td>E0611</td><td><code>include_str(file)</code> where <code>file</code> is a param</td><td>The path is read while the design elaborates, before any param has a value. Write it as a literal or a <code>const</code>: <code>include_str("diode_iv.tbl")</code>.</td></tr>
+  <tr><td>E0612</td><td><code>include_str("data/diode_iv.tbl")</code> in <code>src/logic/sar.msl</code>, with the file in <code>src/data/</code></td><td>The path starts at the directory of the source file that writes it. From there it is <code>"../data/diode_iv.tbl"</code>.</td></tr>
+  </tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Move <code>Vdc</code> out of <code>parts.msl</code> into a new file <code>src/sources.msl</code>. Which lines change? (Three: add <code>pub mod sources;</code> to the root, change the root's import to <code>use crate::sources::Vdc;</code>, and move the module with its <code>analog</code> block. Nothing in <code>filter.msl</code> changes.)</p>
+  <p>In <code>measured.msl</code>, write <code>"3E"</code> for <code>"1E"</code> and run the operating point again. Is the current between its two neighbours? (No: the run prints <code>-8.821875e-4</code>, which is 0.88&nbsp;mA, under the 1&nbsp;mA of the point at 0.6&nbsp;V. The curve grows tenfold from each point to the next, and a cubic through five such points swings below them on the way. Straight lines cannot. For a curve like this one, measure more points.)</p>
+</div>
+
+<h3>Where this goes</h3>
+
+<p>Part&nbsp;1 ends here. You can write a circuit, analog, digital or both, run it and read the run, ask it the questions of <a class="ch" href="#analyses">chapter 11</a>, repair it from its messages, and keep it as a package that other projects lock to a commit.</p>
+
+<p>The next part stops asking whether a model runs and asks whether the design is good. <a class="ch" href="#exploring">Chapter 14</a> takes one amplifier stage, writes down what is wanted of it as margins, and looks at many values of its params at once: one circuit, many points. Every design from there on is a project with a manifest. The device models of Part&nbsp;3 are a namespace of <code>std</code> that a <code>use</code> reaches, as <code>lowpass::filter</code> was reached here. And when Part&nbsp;5 writes models for others, the package is how they are handed over.</p>
+</section>
