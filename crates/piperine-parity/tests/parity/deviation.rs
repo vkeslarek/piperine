@@ -225,13 +225,12 @@ impl TwinReadings {
     }
 }
 
-/// The twins of `host-ii` whose `parity_*` target measures and prints its own deviation per
-/// quantity (`parity_tf`, `parity_pz`, `parity_sens`, and `parity_noise` for the noise twins, whose rows
-/// are densities under `NOISE`): resistances, eigenvalues and derivatives
-/// are not an operating-point node, a waveform or a sweep this table's rows can hold; the gate is
-/// that target under `ToleranceContract`, and the table does not repeat it. `temp_res` is an
-/// operating point and `pss_rc` a waveform, so both are rows here.
-const OWN_TARGET: [&str; 7] = ["noise_diode", "noise_rc", "noise_switch", "pz_lowpass", "sens_divider", "tf_current", "tf_divider"];
+/// The twins whose own module measures and prints its deviation per quantity: `tf`, `pz`, `sensitivity`, `noise` (its
+/// rows are densities under `NOISE`), `sp` (scattering parameters) and `fourier` (harmonics). A resistance, an
+/// eigenvalue, a derivative, a wave ratio or a harmonic is not an operating-point node, a waveform or a sweep this
+/// table's rows can hold; the gate is that module under `ToleranceContract`, and the table does not repeat it.
+/// `temp_res` is an operating point and `pss_rc` a waveform, so both are rows here.
+const OWN_TARGET: [&str; 9] = ["four_diode", "noise_diode", "noise_rc", "noise_switch", "pz_lowpass", "sens_divider", "sp_lpf", "tf_current", "tf_divider"];
 
 #[test]
 fn the_table_covers_every_twin() {
