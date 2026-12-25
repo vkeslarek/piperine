@@ -231,10 +231,12 @@ impl<'a> ExpressionPrinter<'a> {
     /// takes each local it reads, so each function value it captures from outside is cloned
     /// first (`{ let f = f.clone(); std::rc::Rc::new(move |..| f(..)) }`) and stays usable after.
     pub(super) fn closure_value(&self, e: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
+        let calls = self.records().calls();
         let closure = self.typed_closure(e)?;
         let value = format!("std::rc::Rc::new({closure})");
         let mut lines = Vec::new();
-        if closure.contains("commits_") {
+        if self.records().calls() > calls {
+            self.records().share();
             lines.push(Self::SHARE_COMMITS.to_string());
         }
         for local in self.captured_function_values(e) {

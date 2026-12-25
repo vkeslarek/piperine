@@ -93,10 +93,6 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
         printer.input_block(&mut t, f.mode, &[bound], value)?;
         t.line("}");
         t.line("");
-        let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| printer.write_name(*w)).collect();
-        t.line(&format!("// function {k} `delay{site}.max`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
-        t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = printer.bind_reads(f, &reads)?;
         body.push(format!("let value_ = Self::{name}_block::<f64>({});", printer.block_arguments(&reads)));
         // an explicit bound must be positive (D5); without one the bound is `td`, which may be 0
@@ -112,14 +108,7 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
             }
         }
         body.push("Ok(())".to_string());
-        t.indented(|t| {
-            for line in &body {
-                t.line(line);
-            }
-        });
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        printer.frame_function(&mut t, k, f, &format!("delay{site}.max"), &name, &body);
+        Ok(t.item())
     }
 }

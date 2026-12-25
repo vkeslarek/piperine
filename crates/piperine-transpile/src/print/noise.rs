@@ -50,20 +50,13 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
         let block_reads: Vec<(usize, PlanSource)> = reads.iter().copied().filter(|(_, s)| used.contains(s)).collect();
         let mut t = Text::new();
         self.block(&mut t, f, &densities, &block_reads)?;
-        let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| printer.write_name(*w)).collect();
-        t.line(&format!("// function {k} `noise`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
-        t.line("fn noise_densities(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
         let bound: Vec<(usize, PlanSource)> = reads.iter().copied().filter(|(_, s)| used.contains(s) || *s == PlanSource::Frequency).collect();
         let mut body = printer.bind_reads(f, &bound)?;
         body.push(format!("let densities_ = Self::noise_densities_block::<f64>({});", printer.block_arguments(&block_reads)));
         body.extend(self.write_lines(f)?);
         body.push("Ok(())".to_string());
-        t.indented(|t| body.iter().for_each(|line| t.line(line)));
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        printer.frame_function(&mut t, k, f, "noise", "noise_densities", &body);
+        Ok(t.item())
     }
 
     /// `noise_densities_block`, generic over the real: the statements the `densities` read, then the densities as an array.

@@ -119,15 +119,6 @@ impl<'a> AnalogPrinter<'a> {
         t.line("}");
         t.line("");
 
-        let names: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
-        t.line(&format!(
-            "// function {k} `stim:{site_index}`: reads {}; writes {} @ {}",
-            names.join(", "),
-            writes.join(", "),
-            self.function_origin(k)
-        ));
-        t.line(&format!("fn {name}_stim(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = self.bind_reads(f, &reads)?;
         let call = format!("Self::{name}_stim_block::<f64>({})", self.block_arguments(&reads));
         let (re, im) = if phase.is_some() {
@@ -145,15 +136,8 @@ impl<'a> AnalogPrinter<'a> {
             other => return Err(self.unsupported(&format!("the writes {other:?} of stimulus {name}"))),
         }
         body.push("Ok(())".to_string());
-        t.indented(|t| {
-            for l in &body {
-                t.line(l);
-            }
-        });
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        self.frame_function(&mut t, k, f, &format!("stim:{site_index}"), &format!("{name}_stim"), &body);
+        Ok(t.item())
     }
 
     /// `ttol<e>_block` and `ttol<e>` (or `etol`), for function `k` of the plan, which runs
@@ -184,15 +168,6 @@ impl<'a> AnalogPrinter<'a> {
         t.indented(|t| t.line(&value));
         t.line("}");
         t.line("");
-        let names: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
-        t.line(&format!(
-            "// function {k} `{name}:{e}`: reads {}; writes {} @ {}",
-            names.join(", "),
-            writes.join(", "),
-            self.function_origin(k)
-        ));
-        t.line(&format!("fn {name}{e}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = self.bind_reads(f, &reads)?;
         body.push(format!("let value_ = Self::{name}{e}_block::<f64>({});", self.block_arguments(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
@@ -202,15 +177,8 @@ impl<'a> AnalogPrinter<'a> {
             }
         }
         body.push("Ok(())".to_string());
-        t.indented(|t| {
-            for l in &body {
-                t.line(l);
-            }
-        });
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        self.frame_function(&mut t, k, f, &format!("{name}:{e}"), &format!("{name}{e}"), &body);
+        Ok(t.item())
     }
 
     /// The top-level statement of `bound_step` site `k` of the `analog` block, and its value.
@@ -258,15 +226,6 @@ impl<'a> AnalogPrinter<'a> {
             Some(guard) => self.guard_block(&mut t, &format!("cap{site}_when"), origin, guard)?,
             None => Vec::new(),
         };
-        let names: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
-        t.line(&format!(
-            "// function {k} `cap:{site}`: reads {}; writes {} @ {}",
-            names.join(", "),
-            writes.join(", "),
-            self.function_origin(k)
-        ));
-        t.line(&format!("fn cap{site}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         // every read either block uses, in the plan's order
         let mut bound: Vec<(usize, PlanSource)> = reads.iter().chain(&when_reads).copied().collect();
         bound.sort_by_key(|(i, _)| *i);
@@ -294,15 +253,8 @@ impl<'a> AnalogPrinter<'a> {
             }
         }
         body.push("Ok(())".to_string());
-        t.indented(|t| {
-            for l in &body {
-                t.line(l);
-            }
-        });
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        self.frame_function(&mut t, k, f, &format!("cap:{site}"), &format!("cap{site}"), &body);
+        Ok(t.item())
     }
 
     /// The line that faults `E0509` when an executed `bound_step` at `origin` asks for a step that
@@ -337,16 +289,6 @@ impl<'a> AnalogPrinter<'a> {
         t.indented(|t| t.line(&condition));
         t.line("}");
         t.line("");
-        let names: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
-        t.line(&format!(
-            "// function {k} `{}`: reads {}; writes {} @ {}",
-            param.check_name(),
-            names.join(", "),
-            writes.join(", "),
-            self.function_origin(k)
-        ));
-        t.line(&format!("fn {name}_check(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = self.bind_reads(f, &reads)?;
         body.push(format!("let ok_ = Self::{name}_check_block::<f64>({});", self.block_arguments(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
@@ -356,15 +298,8 @@ impl<'a> AnalogPrinter<'a> {
             }
         }
         body.push("Ok(())".to_string());
-        t.indented(|t| {
-            for l in &body {
-                t.line(l);
-            }
-        });
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        self.frame_function(&mut t, k, f, &param.check_name(), &format!("{name}_check"), &body);
+        Ok(t.item())
     }
 }
 

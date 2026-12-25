@@ -32,6 +32,10 @@ pub struct RecordPrinter {
     /// Whether the code printed so far holds an `emit` on the stream `sim` that sets `finish`:
     /// the reaction then asks its `Commits` for the outcome (`Commits::finish`, `Commits::outcome`, §19 Resolution).
     finishes: Cell<bool>,
+    /// Whether the code printed so far commits one element or a drive: a fused kernel has no place for either.
+    beside_the_kernel: Cell<bool>,
+    /// Whether a closure of the code printed so far makes commits, through a handle it shares with the reaction.
+    shared: Cell<bool>,
 }
 
 impl RecordPrinter {
@@ -40,7 +44,7 @@ impl RecordPrinter {
 
     /// The printer of the record writes of an owner with no body: a function or a type item, which has none.
     pub(crate) fn of_function() -> RecordPrinter {
-        RecordPrinter { carriers: 0, streams: Vec::new(), traces: Vec::new(), logs: false, commits: false, committed: RefCell::new(Vec::new()), finishes: Cell::new(false) }
+        RecordPrinter { carriers: 0, streams: Vec::new(), traces: Vec::new(), logs: false, commits: false, committed: RefCell::new(Vec::new()), finishes: Cell::new(false), beside_the_kernel: Cell::new(false), shared: Cell::new(false) }
     }
 
     /// The printer of the record writes of the code of `body`: its streams, trace sites and carriers, no commit.
@@ -53,6 +57,8 @@ impl RecordPrinter {
             commits: false,
             committed: RefCell::new(Vec::new()),
             finishes: Cell::new(false),
+            beside_the_kernel: Cell::new(false),
+            shared: Cell::new(false),
         }
     }
 
@@ -71,6 +77,26 @@ impl RecordPrinter {
         self.finishes.get()
     }
 
+    /// How many commits and records the code printed so far makes: code that raised it holds a call on `commits_`.
+    pub(crate) fn calls(&self) -> usize {
+        self.committed.borrow().len()
+    }
+
+    /// Whether the code printed so far commits one element or a drive.
+    pub(crate) fn commits_beside_the_kernel(&self) -> bool {
+        self.beside_the_kernel.get()
+    }
+
+    /// Notes a closure that makes commits.
+    pub(crate) fn share(&self) {
+        self.shared.set(true);
+    }
+
+    /// Whether a closure of the code printed so far makes commits.
+    pub(crate) fn shares(&self) -> bool {
+        self.shared.get()
+    }
+
     /// The commit of statement `s` of a reaction: `value` (from `after`, `0.0` when none) to `carrier` through
     /// `target`, numbered as the next statement of the shape.
     pub(crate) fn commit(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, carrier: u32, value: ExpressionId, after: Option<ExpressionId>, target: Option<&CommitTarget>) -> Result<String, TranspileError> {
@@ -85,25 +111,27 @@ impl RecordPrinter {
             return Err(expressions.unsupported(value, "a commit to a carrier out of range"));
         }
         let statement = Self::commit_statement(expressions, value, carrier, after, target)?;
+        let calls = self.calls();
         let value = expressions.expression(value)?;
         let after = match after {
             Some(a) => expressions.expression(a)?,
             None => "0.0".to_string(),
         };
+        let emits = self.calls() > calls;
         let index = {
             let mut done = self.committed.borrow_mut();
             done.push(statement);
             done.len() - 1
         };
-        if value.contains("commits_") || after.contains("commits_") {
+        if emits {
             // a value that emits (a block that holds an `emit`) borrows `commits_`
             // mutably: as an argument of `commits_.commit(..)` it would borrow it twice.
             // The arguments are evaluated first, in the order they print
             let (value, after) = (ExpressionPrinter::indent(&value), ExpressionPrinter::indent(&after));
-            let call = Self::commit_call(expressions, index, carrier, target, "value_", "after_")?;
+            let call = self.commit_call(expressions, index, carrier, target, "value_", "after_")?;
             return Ok(format!("{{\n    let value_ =\n{value};\n    let after_ =\n{after};\n    {call}\n}}"));
         }
-        Self::commit_call(expressions, index, carrier, target, &value, &after)
+        self.commit_call(expressions, index, carrier, target, &value, &after)
     }
 
     /// The statement a commit of `carrier` through `target` goes through: the whole pin, one element, or the range of
@@ -120,15 +148,19 @@ impl RecordPrinter {
 
     /// The call that makes a commit through statement number `index`: an element commit names the element, checked
     /// against the count, every other commit goes through the statement's range.
-    fn commit_call(expressions: &ExpressionPrinter<'_>, index: usize, carrier: u32, target: Option<&CommitTarget>, value: &str, after: &str) -> Result<String, TranspileError> {
+    fn commit_call(&self, expressions: &ExpressionPrinter<'_>, index: usize, carrier: u32, target: Option<&CommitTarget>, value: &str, after: &str) -> Result<String, TranspileError> {
         match target.and_then(|t| t.element) {
             Some(element) => {
                 let facts = &expressions.names.facts[carrier as usize];
                 let count = facts.count.unwrap_or(0);
+                self.beside_the_kernel.set(true);
                 Ok(format!("commits_.commit_element({index}, {}, {count}, {:?}, {value}, {after});", expressions.index_value(element)?, facts.path))
             }
             // a field is committed alone: the drive is present since its initial value
-            None if expressions.names.facts[carrier as usize].resolved && target.is_none_or(|t| t.path.is_empty()) => Ok(format!("commits_.commit_drive({index}, {value}, {after});")),
+            None if expressions.names.facts[carrier as usize].resolved && target.is_none_or(|t| t.path.is_empty()) => {
+                self.beside_the_kernel.set(true);
+                Ok(format!("commits_.commit_drive({index}, {value}, {after});"))
+            }
             None => Ok(format!("commits_.commit({index}, {value}, {after});")),
         }
     }
@@ -220,8 +252,9 @@ impl RecordPrinter {
                     let (Some((offset, _)), Some(declared)) = (layout.fields.get(*field as usize), declared.fields.get(*field as usize)) else {
                         return Err(unsupported(&format!("emit of field {field} of stream `{}`, out of range", declared.name)));
                     };
+                    let calls = self.calls();
                     let mut value = expressions.expression(*value)?;
-                    if value.contains("commits_") {
+                    if self.calls() > calls {
                         // a value that emits is evaluated before the record's own `commits_`
                         // calls, so that two never borrow it at once
                         let name = format!("field{field}_");

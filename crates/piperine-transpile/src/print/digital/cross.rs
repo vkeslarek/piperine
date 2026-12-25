@@ -50,26 +50,14 @@ impl<'a> DigitalPrinter<'a> {
         let names: Vec<String> = f.reads.iter().map(|s| self.names.read_name(*s)).collect();
         let write = self.names.write_name(f.writes.first().copied().unwrap_or(piperine_plan::PlanTarget::Watch(e)));
         let name = self.function_name(f);
-        let args: Vec<String> = reads
-            .iter()
-            .map(|(i, s)| {
-                if *i < f.slots {
-                    format!("RealDual::<{}>::seeded({}, {i})", f.slots, names[*i])
-                } else if let Some(lifted) = self.names.lifted(*s, &names[*i], f.slots) {
-                    lifted
-                } else if self.names.is_plain(*s) {
-                    names[*i].clone()
-                } else {
-                    format!("RealDual::<{}>::constant({})", f.slots, names[*i])
-                }
-            })
-            .collect();
+        let args: Vec<_> = reads.iter().map(|(i, s)| self.names.block_argument(*i, *s, &names[*i], f.slots)).collect();
 
         let tangent = TangentCall { block: format!("{name}_block"), trailing: Vec::new(), fallible: false, binding: "tangent_".to_string(), indexed: false };
         let tangents = ReadTangent::new(&self.names, f, &reads).lines(&tangent)?;
         // with no argument over the dual (a constant, or carriers alone) nothing names the block's number type: the call does, as that
         // of `terms_block` does
-        let number_type = if args.iter().any(|argument| argument.starts_with("RealDual::")) { String::new() } else { format!("::<RealDual<{}>>", f.slots) };
+        let number_type = if args.iter().any(|argument| argument.names_the_real) { String::new() } else { format!("::<RealDual<{}>>", f.slots) };
+        let args: Vec<String> = args.into_iter().map(|argument| argument.text).collect();
 
         let mut t = Text::new();
         t.comment(&format!("{}.cross {e}: the value the watch crosses zero on", Text::body_label(self.body.name())), &event.origin);

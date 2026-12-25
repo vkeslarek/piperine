@@ -154,14 +154,14 @@ impl<'a> KernelPrinter<'a> {
         if lines.values.uses(freq) {
             binds.push(format!("let {freq} = 0.0;"));
         }
-        let statements = lines.lines.join("\n");
-        if ["commits_.commit_element", "commits_.commit_drive", "commits_.arm", "commits_.rearm"].iter().any(|form| statements.contains(form)) {
+        let records = lines.values.records();
+        if records.commits_beside_the_kernel() {
             return Err(self.digital.unsupported(&format!("reaction {k} with an element, drive or timer commit as a kernel")));
         }
         let reads = binds.iter().any(|line| line.contains("work_"));
         let (work, row) = if reads { ("work_", "row_") } else { ("_work", "_row") };
-        let shared = statements.contains(ExpressionPrinter::SHARE_COMMITS);
-        let commits = if shared { "member_commits_" } else if statements.contains("commits_") { "commits_" } else { "_commits" };
+        let shared = records.shares();
+        let commits = if shared { "member_commits_" } else if committed.is_empty() { "_commits" } else { "commits_" };
         let mut t = Text::new();
         t.line(&self.digital.reaction_header(k, plan, &committed));
         t.line("#[inline]");

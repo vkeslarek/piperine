@@ -7,7 +7,7 @@
 
 use piperine_plan::{FunctionPlan, PlanSource, PlanTarget};
 
-use super::AnalogPrinter;
+use super::{AnalogPrinter, BlockArgument};
 use super::read_tangent::{ReadTangent, TangentCall};
 use crate::TranspileError;
 use crate::print::frame::FrameAccess;
@@ -112,8 +112,9 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
     /// The call of the block, with every continuous pin read as 0 when `zero`.
     fn call(&self, zero: bool) -> String {
         let (printer, width) = (self.printer, self.width());
-        let mut arguments: Vec<String> = self.reads.iter().map(|(i, read)| self.argument(*i, *read, zero)).collect();
-        let named = !arguments.iter().any(|argument| argument.starts_with("RealDual::"));
+        let arguments: Vec<_> = self.reads.iter().map(|(i, read)| self.argument(*i, *read, zero)).collect();
+        let named = !arguments.iter().any(|argument| argument.names_the_real);
+        let mut arguments: Vec<String> = arguments.into_iter().map(|argument| argument.text).collect();
         // E0418 is checked at the iterate, not in the evaluation at 0 (see `terms_block`)
         if self.refuses {
             arguments.push((!zero).to_string());
@@ -128,17 +129,14 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
     }
 
     /// The argument of the block for the read `read`, the read `i` of the plan.
-    fn argument(&self, i: usize, read: PlanSource, zero: bool) -> String {
+    fn argument(&self, i: usize, read: PlanSource, zero: bool) -> BlockArgument {
         let (name, width) = (&self.names[i], self.width());
         if i < self.function.slots {
             let value = if zero && read.is_pin() { "0.0" } else { name.as_str() };
-            return if self.is_grouped() { format!("RealDual::<{width}>::seeded_in_group({value}, {i}, group_)") } else { format!("RealDual::<{width}>::seeded({value}, {i})") };
+            let text = if self.is_grouped() { format!("RealDual::<{width}>::seeded_in_group({value}, {i}, group_)") } else { format!("RealDual::<{width}>::seeded({value}, {i})") };
+            return BlockArgument { text, names_the_real: true };
         }
-        match self.printer.lifted(read, name, width) {
-            Some(lifted) => lifted,
-            None if self.printer.is_plain(read) => name.clone(),
-            None => format!("RealDual::<{width}>::constant({name})"),
-        }
+        self.printer.argument_beyond_slots(read, name, width)
     }
 
     /// Writes the evaluations of the block.

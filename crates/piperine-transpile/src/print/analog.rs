@@ -63,6 +63,14 @@ pub struct AnalogPrinter<'a> {
     block_bound: usize,
 }
 
+/// One argument of a call of a block at a `RealDual`.
+pub(crate) struct BlockArgument {
+    /// The Rust text of the argument.
+    pub(crate) text: String,
+    /// Whether it is a `RealDual` of the block's width, which gives Rust the block's number type.
+    pub(crate) names_the_real: bool,
+}
+
 /// What a slice of the `analog` block holds: its top-level statements in source order, and the
 /// reads its expressions use.
 #[derive(Debug, Default)]
@@ -567,6 +575,37 @@ impl<'a> AnalogPrinter<'a> {
     /// enum param is read, then one.
     pub fn type_item_tables(&self) -> usize {
         usize::from(self.values.facts.types_are_built())
+    }
+
+    /// Writes to `t` function `k` of the body, planned as `f`, as the Rust `fn` `name` over its frame, under its comment, which
+    /// names it `label`: `body` holds its lines.
+    pub(crate) fn frame_function(&self, t: &mut Text, k: usize, f: &FunctionPlan, label: &str, name: &str, body: &[String]) {
+        let reads: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
+        let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
+        t.line(&format!("// function {k} `{label}`: reads {}; writes {} @ {}", reads.join(", "), writes.join(", "), self.function_origin(k)));
+        t.line(&format!("fn {name}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
+        t.indented(|t| body.iter().for_each(|line| t.line(line)));
+        t.line("}");
+    }
+
+    /// The argument of a block for read `s`, named `name`, the read `i` of the plan: a real of its own slot when the block
+    /// differentiates by it, else its value at the block's real.
+    pub(crate) fn block_argument(&self, i: usize, s: PlanSource, name: &str, slots: usize) -> BlockArgument {
+        if i < slots {
+            BlockArgument { text: format!("RealDual::<{slots}>::seeded({name}, {i})"), names_the_real: true }
+        } else {
+            self.argument_beyond_slots(s, name, slots)
+        }
+    }
+
+    /// The argument of a block for read `s`, named `name`, that the block does not differentiate by, at `RealDual<slots>`:
+    /// lifted (`lifted`), as it is (`is_plain`) or a constant.
+    pub(crate) fn argument_beyond_slots(&self, s: PlanSource, name: &str, slots: usize) -> BlockArgument {
+        match self.lifted(s, name, slots) {
+            Some(text) => BlockArgument { text, names_the_real: false },
+            None if self.is_plain(s) => BlockArgument { text: name.to_string(), names_the_real: false },
+            None => BlockArgument { text: format!("RealDual::<{slots}>::constant({name})"), names_the_real: true },
+        }
     }
 
     /// Whether a generic block takes read `s` as it is rather than as a `RuntimeReal` (so it is no
