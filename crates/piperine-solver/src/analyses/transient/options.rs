@@ -75,7 +75,7 @@ pub struct TransientAnalysisOptions {
     pub record_from: f64,
 
     /// Simulation start time (default 0). The integrator's clock starts
-    /// here — `$abstime`, breakpoints, and scheduled sets are all absolute
+    /// here — `$abstime`, breakpoints, and a host's timed writes are all absolute
     /// times. Used by a host restarting a transient from `t` after a
     /// structural rebuild; the starting state comes from the
     /// initial operating point overlaid with `apply_initial_conditions`.

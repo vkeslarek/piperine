@@ -13,7 +13,7 @@ use piperine_digital_solver::net::DigitalNetId;
 
 use super::record_waits::{RecordWaits, WaitingSink};
 use super::solver_parts::SolverParts;
-use super::{DeviceMark, DeviceRun, HostCommits, PreparedRun, RunEnd, RunStart, TransientAnalysisOptions, TransientProtocol, TransientRun, TransientSolver};
+use super::{DeviceMark, DeviceRun, PreparedRun, RunEnd, RunStart, TransientAnalysisOptions, TransientProtocol, TransientRun, TransientSolver};
 use crate::analyses::AnalysisContext;
 use crate::analyses::gradient::ForwardSensitivity;
 use crate::analyses::adapters::{DigitalSolverAdapter, Settled, TransientSide};
@@ -200,8 +200,6 @@ struct LiveStart {
     begin: f64,
     /// The operating point the run starts from.
     start: RunStart,
-    /// The scheduled writes of the solver.
-    commits: HostCommits,
     /// What the host did for the start, in order.
     given: Vec<HostWork>,
     /// What the host did for a later time, in order.
@@ -224,7 +222,6 @@ impl LiveStart {
     fn enter(self, protocol: &mut TransientProtocol<'_, '_, '_>) -> Result<()> {
         protocol.give_at_start(self.given);
         self.start.enter(protocol, self.begin)?;
-        self.commits.commit(protocol)?;
         if protocol.has_finished() {
             return Ok(());
         }
@@ -412,9 +409,27 @@ impl LiveTransient {
     }
 
     /// Ends the run where it is and gives its result. The settle commits held there are dropped (§15 S6).
-    pub fn finish(mut self) -> Result<TransientAnalysisResult> {
-        self.refuse_failed()?;
-        let Some(parts) = self.parts.take() else {
+    pub fn finish(self) -> Result<TransientAnalysisResult> {
+        self.close().0
+    }
+
+    /// `finish`, and the circuit given back, its digital engine in it: whatever became of the run, a host that goes on
+    /// with the circuit has it as the run left it.
+    pub fn close(mut self) -> (Result<TransientAnalysisResult>, CircuitInstance) {
+        let result = self.finish_parts();
+        (result, self.circuit)
+    }
+
+    /// Ends the run the parts are of, giving the circuit its engine back.
+    fn finish_parts(&mut self) -> Result<TransientAnalysisResult> {
+        let parts = self.parts.take();
+        if let Err(failed) = self.refuse_failed() {
+            if let Some(parts) = parts {
+                self.circuit.abi.digital = parts.digital.into_digital();
+            }
+            return Err(failed);
+        }
+        let Some(parts) = parts else {
             return Err(LiveTransient::refused("the run has not begun, so it has no result"));
         };
         let RunParts { solver, protocol, mut digital, device, settled: _ } = parts;
@@ -528,12 +543,12 @@ impl LiveTransient {
         }
         let mut tran = TransientSolver::new(&mut self.circuit, self.options.clone(), self.context.clone())?;
         tran.policy = self.policy.clone();
-        let PreparedRun { side, analog: TransientRun { run, settled }, start, commits } = tran.prepare()?;
+        let PreparedRun { side, analog: TransientRun { run, settled }, start } = tran.prepare()?;
         let begin = tran.options.start_time;
         let run_gradients = tran.gradients.as_ref().map(ForwardSensitivity::run_gradients);
         let protocol = ProtocolParts::new(tran.protocol_options(&run)).with_gradients(run_gradients);
         let parts = RunParts { solver: tran.into_parts(), protocol, digital: side, device: run, settled };
-        Ok((parts, LiveStart { begin, start, commits, given, timed }))
+        Ok((parts, LiveStart { begin, start, given, timed }))
     }
 
     /// Puts the run together for the time of `call`, with what the host lends to it, and takes it apart after.

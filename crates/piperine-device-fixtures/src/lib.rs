@@ -34,6 +34,7 @@ pub mod examples;
 pub mod fused;
 pub mod mixed_design;
 pub mod partials;
+pub mod scheduled;
 pub mod scripted;
 pub mod shapes;
 pub mod solver_devices;

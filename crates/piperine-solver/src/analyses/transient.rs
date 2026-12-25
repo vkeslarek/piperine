@@ -1,6 +1,6 @@
 //! Transient (`.tran`) — the options, the nodes held through the operating point
 //! and the adaptive TR-BDF2 driver over the device assembly: Milne-LTE accept
-//! gate, PI timestep control, and live scheduled parameter sets, the time loop
+//! gate, PI timestep control, the time loop
 //! itself run by the owner protocol.
 //!
 //! There is no per-analysis `TransientContext`: MD-03 is superseded
@@ -20,7 +20,6 @@ mod host_crossing;
 mod live;
 mod options;
 mod record_waits;
-mod scheduled_sets;
 mod step_control;
 mod stop;
 mod solver_parts;
@@ -31,7 +30,6 @@ pub(crate) use live::RunParts;
 pub use live::{ActAt, HostHands, HostWait, LiveAction, LiveInstant, LiveOptions, LiveReason, LiveStop, LiveTransient, Until};
 pub use options::{ExactStop, Keep, Reentry, TransientAnalysisOptions};
 pub use stop::StopTick;
-pub use scheduled_sets::ScheduledSet;
 pub use system::TransientSystem;
 
 use piperine_analog_solver::device::{CompactionTolerances, JumpPosition, VariableValue};
@@ -52,7 +50,6 @@ use crate::analyses::adapters::{DigitalSolverAdapter, Settled, TransientSide};
 use crate::circuit::result::{ReentryState, Result};
 use crate::protocol::{Ended, NetId, Protocol, ProtocolOptions, StepStatistics};
 
-use scheduled_sets::{HostCommits, ScheduledWrite};
 use step_control::TimeLoop;
 
 #[cfg(test)]
@@ -106,11 +103,6 @@ pub struct TransientSolver<'a> {
     /// Convergence tunables for this analysis (MD-04). Defaults on
     /// construction; hosts override before [`solve`](Self::solve).
     pub policy: piperine_analog_solver::tolerances::Policy,
-    /// Host-scheduled live parameter writes, in scheduling order:
-    /// last write wins per param.
-    sets: Vec<ScheduledSet>,
-    /// Host-scheduled writes of a value to a discrete net, in scheduling order.
-    net_writes: Vec<ScheduledWrite>,
     /// Full-state re-entry point (PSS shooting enabler): when set, the run
     /// starts from this captured step instead of a DC operating point.
     reentry_state: Option<TransientStep>,
@@ -175,8 +167,6 @@ impl<'a> TransientSolver<'a> {
             initial_conditions: Vec::new(),
             stepper: Default::default(),
             policy,
-            sets: Vec::new(),
-            net_writes: Vec::new(),
             reentry_state: None,
             terms_evaluated: false,
             gradients,
@@ -387,10 +377,9 @@ impl TransientSolver<'_> {
         self.round_steps()?;
         self.round_stop_time()?;
         let resume = self.reentry_point()?;
-        let commits = self.scheduled_commits()?;
         self.check_reentry_binding(&resume)?;
         let (side, run, settled, start) = self.sides(resume)?;
-        Ok(PreparedRun { side, analog: TransientRun { run, settled }, start, commits })
+        Ok(PreparedRun { side, analog: TransientRun { run, settled }, start })
     }
 
     /// How the protocol of `run` maps time and bounds its loops.
@@ -468,11 +457,7 @@ impl TransientSolver<'_> {
         if self.reentry_state.is_some() {
             return refused("a transient that goes on from a captured step has no gradients: the step holds none of the derivatives it was reached with".to_string());
         }
-        let written = |label: &str, param: &str| self.sets.iter().any(|set| set.label == label && set.param == param);
-        match gradients.request().params.iter().find(|param| param.moves.iter().any(|moved| written(&moved.label, &moved.param))) {
-            Some(param) => refused(format!("the gradients with respect to `{}` are refused: a write scheduled in the run gives it another value", param.name)),
-            None => Ok(()),
-        }
+        Ok(())
     }
 
     /// The captured step a re-entry starts from and the state it carries; `None` for a run from an
@@ -566,7 +551,7 @@ impl TransientSolver<'_> {
     /// Runs the protocol of `prepared` from its start to the stop time, the scheduled writes committed after the
     /// start; the digital engine comes back to the circuit whatever the outcome.
     fn run_protocol(&mut self, prepared: PreparedRun) -> RunEnd {
-        let PreparedRun { side, analog, start, commits } = prepared;
+        let PreparedRun { side, analog, start } = prepared;
         // the protocol runs to the stop's tick; the analog side ends the step to it at the stop itself (§15)
         let (begin, stop) = (self.options.start_time, analog.run.time_loop.stop_instant);
         let hooks = self.host.clone();
@@ -581,7 +566,6 @@ impl TransientSolver<'_> {
         }
         let outcome = start
             .enter(&mut protocol, begin)
-            .and_then(|_| commits.commit(&mut protocol))
             .and_then(|_| protocol.transient(stop));
         let statistics = protocol.statistics().clone();
         let time = protocol.now();
@@ -651,8 +635,6 @@ struct PreparedRun {
     analog: TransientRun,
     /// Where the run starts.
     start: RunStart,
-    /// The host's scheduled writes that come after the start.
-    commits: HostCommits,
 }
 
 /// The analog side's state a run hands the protocol: its run and the discrete side's settled state.

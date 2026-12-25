@@ -11,7 +11,6 @@ use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::tolerances::Policy;
 
-use super::scheduled_sets::{ScheduledSet, ScheduledWrite};
 use super::{TransientAnalysisOptions, TransientSolver, TransientSystem};
 use crate::analyses::AnalysisContext;
 use crate::analyses::gradient::ForwardSensitivity;
@@ -33,8 +32,6 @@ pub(crate) struct SolverParts {
     /// Whether the terms hold the last accepted solution.
     pub(crate) terms_evaluated: bool,
     initial_conditions: Vec<InitialValue<AnalogReference, f64>>,
-    sets: Vec<ScheduledSet>,
-    net_writes: Vec<ScheduledWrite>,
     reentry_state: Option<TransientStep>,
     time: f64,
     phase: TrBdf2Phase,
@@ -60,8 +57,6 @@ impl<'a> TransientSolver<'a> {
             policy,
             terms_evaluated,
             initial_conditions,
-            sets,
-            net_writes,
             reentry_state,
             time,
             phase,
@@ -92,8 +87,6 @@ impl<'a> TransientSolver<'a> {
             initial_conditions,
             stepper,
             policy,
-            sets,
-            net_writes,
             reentry_state,
             terms_evaluated,
             gradients,
@@ -110,8 +103,6 @@ impl<'a> TransientSolver<'a> {
             initial_conditions,
             stepper,
             policy,
-            sets,
-            net_writes,
             reentry_state,
             terms_evaluated,
             gradients,
@@ -137,8 +128,6 @@ impl<'a> TransientSolver<'a> {
             policy,
             terms_evaluated,
             initial_conditions,
-            sets,
-            net_writes,
             reentry_state,
             time,
             phase,
