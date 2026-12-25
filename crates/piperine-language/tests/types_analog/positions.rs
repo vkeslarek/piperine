@@ -1167,7 +1167,7 @@ mod input_positions {
             let design = SourceElaboration::design(src);
             let seed = |line: &str| line.split_once(", seed ").map(|(_, rest)| rest.split(')').next().unwrap_or("").to_string());
             match Elaborator::new(&design).run_with("Top", &StructuralOverrides::none().with_texts(&texts)) {
-                Ok(ir) => Ok(ir.to_string().lines().filter(|line| line.contains("limit L")).map(seed).collect()),
+                Ok(ir) => Ok(ir.print_structural().lines().filter(|line| line.contains("limit L") && line.contains("|new, old|")).map(seed).collect()),
                 Err(found) => Err(found.iter().map(|found| found.diagnostic.code.to_string()).collect()),
             }
         }
