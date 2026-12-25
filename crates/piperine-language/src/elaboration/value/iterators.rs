@@ -846,15 +846,9 @@ impl ValueLowering<'_, '_, '_> {
         !self.state.constants.written_in(operand).is_empty()
     }
 
-    /// The operand `operand`, named after `what`, read where the result needs it: held in `statements` when one of the operands
-    /// beside it assigns a local or has an effect (`writes`) or it may fail, for it is evaluated in its order whatever the others give. A scope that
-    /// holds no locals reads it in place. `None` after a diagnostic.
-    fn held_operand(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, (what, operand): (&str, BodyExpressionId), writes: bool, origin: &IrOrigin) -> Option<LoweredExpr> {
-        let value = self.lower_expression(scope, operand)?;
-        Some(self.held_value(scope, statements, (what, value), writes, origin))
-    }
-
-    /// [`Self::held_operand`] of the operand lowered to `value`.
+    /// `value`, named after `what`, read where the result needs it: held in `statements` when one of the operands beside it
+    /// assigns a local or has an effect (`writes`) or it may fail, for it is evaluated in its order whatever the others give. A
+    /// scope that holds no locals reads it in place.
     fn held_value(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, (what, value): (&str, LoweredExpr), writes: bool, origin: &IrOrigin) -> LoweredExpr {
         let state = &mut self.elaboration.state;
         if scope.digital.no_locals || !writes && !state.builder.expression_can_fault(&mut state.values.fault_free, value) {

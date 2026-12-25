@@ -78,7 +78,7 @@ fn trailing_option_inputs_may_be_left_out() {
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     let literals = CheckedSource::expressions_reading(&design, &types, src, "1n");
-    assert!(literals.iter().any(|e| types.implicit_some(*e)), "a value for an `Option` input is `Some` of it");
+    assert!(literals.iter().any(|e| types.lifted(*e).is_some()), "a value for an `Option` input is `Some` of it");
     for (call, at) in [("transition()", "transition()"), ("transition(k, 0.0, 1n, 1n, 2n)", "transition(k, 0.0, 1n, 1n, 2n)")] {
         let src = format!("module Top(in k: Bit<f64>) {{ let a = {call}; }}");
         let d = CheckedSource::standard_expected_diagnostics(&src);
