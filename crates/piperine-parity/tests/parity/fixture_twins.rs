@@ -146,9 +146,13 @@ impl FixtureTwin {
     }
 
     /// The name the twin gives the fixture's `node`: `in` is a keyword with no raw identifier (Appendix A.1 rule 5), so the
-    /// twins write `input` for it.
+    /// twins write `input` for it, and a keyword names no net of a twin, so they write `reference` for `ref`.
     fn twin_node(node: &str) -> &str {
-        if node == "in" { "input" } else { node }
+        match node {
+            "in" => "input",
+            "ref" => "reference",
+            _ => node,
+        }
     }
 
     /// The operating point's node voltages, under `DC_VOLTAGE`.
