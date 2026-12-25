@@ -458,7 +458,7 @@ impl Table {
                         Probe::Empty { .. } => Some(Probe::empty_array()),
                         Probe::Constant { cell, .. } => Some(cell.clone()),
                         Probe::OperatingPointVariable { path, instance, name, value_type, shape, .. } => {
-                            step.variable_value(instance, name).map(|value| ObservablePath::cell(path, value_type, shape.as_ref(), value)).transpose()?
+                            step.variable_value(instance, name).map(|value| ObservablePath::cell(path, value_type, shape.as_ref(), value.reading())).transpose()?
                         }
                     };
                     let missing = || Failure::Backend(format!("the step at {} holds no value for `{}`", step.time(), probe.label()));
