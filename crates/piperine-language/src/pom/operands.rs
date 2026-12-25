@@ -16,7 +16,7 @@ impl Design {
 
     /// Whether a definition or a commit of the design writes a place rooted at `declaration`.
     pub(crate) fn is_written(&self, declaration: DeclarationId) -> bool {
-        !self.index.writers(declaration).is_empty()
+        !self.index().writers(declaration).is_empty()
     }
 
     /// The declaration the path `expression` itself is, `None` for any other expression, a name in parentheses among them: what a

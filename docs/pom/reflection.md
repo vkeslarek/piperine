@@ -119,18 +119,17 @@ assert!(design.check().is_empty());
 assert!(design.dump().starts_with("Namespace"));
 ```
 
-A design is a plain value: it is `Clone`, comparable with `==`, and serializable. The retained
-syntax tree is rebuilt from the text when a design is read back, so it is not part of the JSON. A float literal is serialized as its source text only (the value is recomputed on read), so a design holding `1e999` round-trips. The derived `Deserialize` checks nothing; read untrusted JSON with `Design::from_json`.
+A design is a plain value: it is `Clone`, comparable with `==`, and serializable. Tables that
+follow from the declarations are built on first use, so they are not part of the JSON. A float literal is serialized as its source text only (the value is recomputed on read), so a design holding `1e999` round-trips. The derived `Deserialize` checks nothing; read untrusted JSON with `Design::from_json`.
 
 ```rust
 use piperine_language::pom::Design;
 
 let design = Design::builder().source("top.msl", "module Top() {}").build();
 let json = serde_json::to_string(&design).unwrap();
-assert!(!json.contains("\"ast\""));
 let back: Design = serde_json::from_str(&json).unwrap();
 assert!(back == design);
-assert_eq!(back.files()[0].ast(), design.files()[0].ast());
+assert_eq!(back.files()[0].text(), design.files()[0].text());
 
 // `from_json` also validates.
 assert!(Design::from_json(&json).is_ok());
@@ -189,16 +188,16 @@ assert!(design.modules().is_empty());
 
 ### `SourceFile`
 
-One source file: its text, the syntax tree the parser returned, and the tree rebuilt from the POM.
+One source file: its name and its text.
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `to_ast(self)` | `ast::File` | The syntax tree of this file, rebuilt from the declaration tree and the body arenas, spans included. |
 | `id(self)` | `FileId` | The id of the file. |
 | `name(self)` | `&'d str` | The name it was registered under, or its file name on disk. |
 | `path(self)` | `Option<&'d FsPath>` | The path it was read from, virtual or on disk. |
 | `text(self)` | `&'d str` | The text of the file, verbatim. |
-| `ast(self)` | `&'d ast::File` | The syntax tree the parser returned, errors recovered. |
+| `design(self)` | `&'d Design` | The design that holds the file. |
+| `root(self)` | `DeclarationId` | The `Namespace` declaration of the file. |
 | `owning_crate(self)` | `Crate<'d>` | The crate the file belongs to. |
 
 ```rust
@@ -210,9 +209,6 @@ let file = &design.files()[0];
 assert_eq!(file.name(), "top.msl");
 assert_eq!(file.text(), src);
 assert!(!file.owning_crate().is_std());
-
-// The POM is lossless: the syntax tree rebuilt from it equals the one the parser returned.
-assert_eq!(file.to_ast(), *file.ast());
 ```
 
 ### `Crate`
@@ -808,7 +804,7 @@ assert_eq!(a.value_type().text(), "Bit");
 assert_eq!(m.port("y").unwrap().default().unwrap().text(), "false");
 assert_eq!(m.port("bus").unwrap().kind(), PortKind::Bundle);
 assert!(m.port("k").is_none());           // `k` is a param of the body, not a port
-assert!(m.param("k").unwrap().is_required());
+assert!(m.param("k").unwrap().default().is_none());
 ```
 
 ### `ReflectedParam`
@@ -818,9 +814,8 @@ assert!(m.param("k").unwrap().is_required());
 | Method | Returns | Meaning |
 | --- | --- | --- |
 | `value_type(self)` | `ReflectedType<'d>` | The declared type. |
-| `default(self)` | `Option<ReflectedExpression<'d>>` | The default; none makes the param required (unless the type is an `Option`). |
+| `default(self)` | `Option<ReflectedExpression<'d>>` | The default. Whether a param with none may be left out is a question of its type (§3.2.7), which the checked design answers. |
 | `where_clause(self)` | `Option<ReflectedExpression<'d>>` | The `where` condition. |
-| `is_required(self)` | `bool` | Syntactic: no default, and a type that is not a path ending in `Option`. |
 
 ```rust
 use piperine_language::pom::{Design, Reflect};
@@ -828,9 +823,8 @@ use piperine_language::pom::{Design, Reflect};
 let src = "module M() { r: f64 = 1k; n: f64; m: Option<f64>; }";
 let design = Design::builder().source("top.msl", src).build();
 let m = design.module("M").unwrap();
-assert!(!m.param("r").unwrap().is_required());   // has a default
-assert!(m.param("n").unwrap().is_required());    // no default
-assert!(!m.param("m").unwrap().is_required());   // an Option may be left out
+assert!(m.param("r").unwrap().default().is_some());
+assert!(m.param("n").unwrap().default().is_none());
 assert_eq!(m.param("r").unwrap().value_type().text(), "f64");
 ```
 

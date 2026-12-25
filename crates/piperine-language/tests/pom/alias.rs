@@ -2,6 +2,7 @@
 //! bindings; an alias of an alias of a module is three items, each reached from the one before; a placement keeps the
 //! head it was written with; the design rebuilds its tree and its JSON with aliases present.
 
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
 use piperine_language::msl::parser::SourceParser;
 use piperine_language::pom::{Design, Reflect};
 

@@ -3,6 +3,7 @@
 //! resolution of every path in types, signatures and bodies, with the
 //! binding errors `E0161`, `E0330` and `E0457`.
 
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
 use piperine_language::pom::{DeclarationKind, LanguageItem, NumberFamily, PrimitiveType};
 use piperine_language::types::Stage;
 use piperine_language_fixtures::pom::PomSource;

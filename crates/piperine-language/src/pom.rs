@@ -3,7 +3,7 @@
 //! One call turns MSL sources into an immutable [`Design`]:
 //!
 //! ```text
-//! sources ─► parse ─► lower ─► resolve ─► index ─► Design
+//! sources ─► parse ─► lower ─► resolve ─► Design
 //! ```
 //!
 //! * **Storage.** Arenas of declarations ([`DeclarationData`]), expressions, statements, patterns,
@@ -19,10 +19,11 @@
 //!   `build()` always returns a design.
 //! * **The one rule.** The model's navigability mirrors the source. Hierarchy and generation are
 //!   held as written (a `for` over a thousand items is one declaration), resolution only adds
-//!   links, and a lossless [`SourceFile::to_ast`] proves nothing was dropped. A transform that
-//!   needs another shape is a side artifact built from a design.
-//! * **Serialization.** Every storage type implements `Serialize` and `Deserialize`; the retained
-//!   syntax tree is rebuilt from the file text.
+//!   links, and the syntax tree can be rebuilt from the design, which proves nothing was dropped
+//!   (`piperine-language-fixtures` holds that walk). A transform that needs another shape is a side
+//!   artifact built from a design.
+//! * **Serialization.** Every storage type implements `Serialize` and `Deserialize`. Tables that
+//!   follow from the declarations are built on first use and are not serialized.
 //!
 //! The reference documentation is under `docs/pom/` (overview, storage model, reflection,
 //! construct-to-POM mapping, name resolution), and its `rust` examples are the doctests of
@@ -53,7 +54,7 @@ mod standard_library;
 
 pub use body::*;
 pub use declaration::*; pub(crate) use bundles::{BundleLeaf, BundlePlace, ElementNaming, PlacePart}; pub use bundles::BundleView;
-pub use design::{DesignBuilder, DesignDiagnostic, SourceFileData, SourceFileRepr};
+pub use design::{DesignBuilder, DesignDiagnostic, SourceFileData};
 pub use index::{ImplementationIndex, PomIndex, ReferenceId, WriterId}; pub use language_items::{ItemShape, LanguageItem, LanguageItems, NumberFamily, PrimitiveType}; pub use standard_library::StandardLibrary; pub use intrinsic_binding::{CalleeMethod, IntrinsicBinding};
 pub use crates::{CrateData, CrateGraph, CrateNode, DependencyData, GraphError};
 pub use ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PathId, PatternId, BodyStatementId, BodyTypeId};
@@ -65,7 +66,7 @@ pub use resolution::*;
 pub use source::{DiskSources, MemorySources, SourceProvider};
 
 use serde::{Deserialize, Serialize};
-use design::{ImplementationCell, LanguageItemCell, NameTables};
+use design::{Derived, Tables};
 
 /// The immutable object model of one set of sources. Build it with
 /// [`Design::builder`]; nothing mutates it afterwards.
@@ -83,7 +84,9 @@ pub struct Design {
     types: Vec<TypeNode>,
     paths: Vec<PathNode>,
     diagnostics: Vec<DesignDiagnostic>,
-    index: index::PomIndex,
+    /// The reverse tables (`index::PomIndex`), built on first use and never serialized.
+    #[serde(skip)]
+    index: Derived<index::PomIndex>,
     /// The expression that contains each expression (see `ReflectedExpression::parent`), by `BodyExpressionId`; filled once
     /// after lowering.
     expression_parent: Vec<Option<BodyExpressionId>>,
@@ -98,13 +101,13 @@ pub struct Design {
     constant_names: constant_names::ConstantNames,
     /// The by-name lookup tables, built on first use and never serialized.
     #[serde(skip)]
-    names: NameTables,
+    names: Derived<Tables>,
     /// The declarations of `std` the compiler gives a meaning to: found once when the design is resolved (or, for a
     /// design read from JSON, on first use), never serialized.
     #[serde(skip)]
-    language_items: LanguageItemCell,
+    language_items: Derived<LanguageItems>,
     /// The impls of each type (`index::ImplementationIndex`), built on first use after resolution and never serialized.
     #[serde(skip)]
-    implementations: ImplementationCell,
+    implementations: Derived<ImplementationIndex>,
 }
 

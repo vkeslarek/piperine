@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use super::Lowerer;
-use crate::msl::{Diagnostic, Span, ast, parser};
+use crate::msl::{Diagnostic, Span, parser};
 use crate::pom::declaration::{DeclarationKind, NamespaceData, NamespaceOrigin};
 use crate::pom::design::SourceFileData;
 use crate::pom::ids::DeclarationId;
@@ -15,7 +15,7 @@ impl Lowerer<'_> {
     /// Resolve `mod name;` (the namespace `id`, whose item spans `span`).
     pub(crate) fn load_mod(&mut self, id: DeclarationId, span: Span, name: &str) {
         let candidates = ModLayout::new(&self.path, self.is_root, &self.inline).candidates(name);
-        if self.standard_library.as_ref().is_some_and(|reach| !reach.is_reached(&candidates, self.provider)) {
+        if self.reach.holds_back(&candidates, self.provider) {
             return;
         }
         let found: Vec<(PathBuf, Vec<u8>)> =
@@ -41,15 +41,15 @@ impl Lowerer<'_> {
     /// Parse `bytes` as the file of namespace `id` (or take it as `std` parsed it when it read it) and lower its items.
     fn load_file(&mut self, id: DeclarationId, path: PathBuf, bytes: &[u8]) {
         let provider = self.provider;
-        let read = self.standard_library.as_mut().and_then(|reach| reach.take_parsed(&path, provider));
-        let parsed = read.unwrap_or_else(|| parser::SourceParser::parse_bytes(bytes));
-        let tree = SourceFileData::compact(parsed.file);
+        let parsed = self.reach.take_parsed(&path, provider).unwrap_or_else(|| parser::SourceParser::parse_bytes(bytes));
+        let tree = parsed.file;
+        let text = String::from_utf8_lossy(bytes).into_owned();
+        self.reach.note_project_file(&tree, &text);
         let data = SourceFileData {
             name: path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned()),
             path: Some(path.clone()),
             crate_id: self.design.file_data(self.file).crate_id,
-            text: String::from_utf8_lossy(bytes).into_owned(),
-            ast: ast::File { inner_docs: Vec::new(), items: Vec::new(), span: tree.span },
+            text,
             root: id,
         };
         let file = self.design.push_file(data);
@@ -76,6 +76,5 @@ impl Lowerer<'_> {
         self.is_root = saved_root;
         self.path = saved_path;
         self.file = saved_file;
-        self.design.keep_syntax_tree(file, tree);
     }
 }

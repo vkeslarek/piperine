@@ -1,19 +1,17 @@
 //! Handles over bodies and files: [`SourceFile`] here, expression and
 //! statement handles as the body tasks add them.
 
-mod to_ast;
-
 use std::path::Path as FsPath;
 
 use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, ExpressionNode, BodyPatternKind, PatternNode, PathNode, PathSegment, BodyStatementKind, StatementNode, BodyTypeKind, TypeNode};
 use super::super::Design;
-use super::super::ids::{BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
+use super::super::ids::{BodyExpressionId, DeclarationId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::super::resolution::PomResolution;
 use super::{Declaration, ReflectedAttribute};
 use crate::pom::meta::PomDoc;
 use crate::msl::{Span, ast};
 
-/// A source file of a [`Design`]: its name, text and retained syntax tree.
+/// A source file of a [`Design`]: its name and text.
 #[derive(Clone, Copy)]
 pub struct SourceFile<'d> {
     design: &'d Design,
@@ -32,7 +30,7 @@ impl<'d> SourceFile<'d> {
     }
 
     /// The design that owns this file.
-    pub(crate) fn design(self) -> &'d Design {
+    pub fn design(self) -> &'d Design {
         self.design
     }
 
@@ -51,9 +49,9 @@ impl<'d> SourceFile<'d> {
         &self.design.file_data(self.id).text
     }
 
-    /// The syntax tree the parser returned, errors recovered.
-    pub fn ast(self) -> &'d ast::File {
-        &self.design.file_data(self.id).ast
+    /// The `Namespace` declaration of the file.
+    pub fn root(self) -> DeclarationId {
+        self.design.file_root(self.id)
     }
 
     /// The crate the file belongs to.

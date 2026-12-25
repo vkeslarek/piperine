@@ -22,10 +22,10 @@ A name that cannot be resolved is a hole in the navigation, not a failure: the s
 | 6. Classification | calls, struct expressions, ports, bundles, probe calls | `CallClass`, `StructClass`, `PortKind`, `StructData::bundle` |
 | 7. Members | `e.name` and `e.m()` through declared types | `BodyExpressionKind::Field::resolution`, `BodyExpressionKind::MethodCall::resolution`, `E0343` |
 | 8. Shape | the structural checks that read declarations only: `extern` modules and their ABI strings, function bodies, the capability impls of a nature, bundle fields | `E0370`, `E0371`, `E0125`, `E0201`, `E0260`, `E0261`, `E0262`, `E0264`, `E0321` |
-| 9. Index | `references`, `writers`, `instantiated_by` | the [`Index`](model.md#index) |
 
 Diagnostics are sorted by file, then span start, then code after the last stage, so their order
-does not depend on the stage that found them.
+does not depend on the stage that found them. The reverse tables (`references`, `writers`,
+`instantiated_by`, the [`PomIndex`](model.md#pomindex)) are no stage: they are built the first time a design is asked.
 
 ## Scope order
 
@@ -69,7 +69,7 @@ declaration stays in the tree, its name is in no scope, and no module lists it.
 const, a unit variant, a unit struct or a variant of `std` but `Some` is a path to it: `BodyPatternKind::Identifier::res`
 holds the target, `ReflectedBinding::is_binding()` is `false`, the name enters no scope, and the pattern is
 listed in the target's `references()`. Every other identifier pattern is a binding. The `Binding`
-declaration and the pattern node stay, and `to_ast` still gives `BodyPatternKind::Identifier`.
+declaration and the pattern node stay, and the pattern is still `BodyPatternKind::Identifier`.
 
 **Repeated names.** A lookup of a name declared twice returns the first declaration. Both stay
 in the tree; a repeated member name of a module is reported as `E0330`. A namespace has one type
