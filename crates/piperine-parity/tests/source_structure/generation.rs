@@ -354,16 +354,16 @@ fn ref07_ac1_row_out_port_given_part_of_an_array_drives_those_elements() {
         let table = HostRun::of(&path, "WindowRig", "op").keys(|keys| (keys.top, keys.print) = (Some("WindowRig".into()), vec![net.into()])).table();
         table.rows[0].last().cloned().expect("a cell")
     };
-    for (net, start, changes) in [
-        ("lines[0]", false, vec![(1_000_000_i64, vec![1u8])]),
-        ("lines[1]", true, vec![]),
-        ("grid[0][0]", true, vec![]),
-        ("grid[0][1]", true, vec![]),
-        ("grid[1][0]", false, vec![(3_000_000, vec![1])]),
-        ("grid[1][1]", true, vec![(2_000_000, vec![0])]),
+    // the solver observes an element by its place in the store, row after row (`ElementNames`), a host by its indexes
+    for (net, observed, start, changes) in [
+        ("lines[0]", "lines[0]", false, vec![(1_000_000_i64, vec![1u8])]),
+        ("lines[1]", "lines[1]", true, vec![]),
+        ("grid[0][0]", "grid[0]", true, vec![]),
+        ("grid[0][1]", "grid[1]", true, vec![]),
+        ("grid[1][0]", "grid[2]", false, vec![(3_000_000, vec![1])]),
+        ("grid[1][1]", "grid[3]", true, vec![(2_000_000, vec![0])]),
     ] {
-        let path = format!("WindowRig.{net}");
         assert_eq!(start_of(net), TableCell::Bool(start), "{net} starts at the value of its driver");
-        assert_eq!(NetChanges::transient(&seen, &path), changes, "{net}");
+        assert_eq!(NetChanges::transient(&seen, &format!("WindowRig.{observed}")), changes, "{net}");
     }
 }
