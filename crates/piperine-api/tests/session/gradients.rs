@@ -311,6 +311,24 @@ digital for Top {
 }
 ";
 
+/// A param no device reads at two levels: `Top` has no body and `Wrap` has none, and each hands its own to the instance below. The resistance
+/// at the end is `200 k`.
+const HANDED_DOWN: &str = "\
+module Level(p: Electrical) { dc: f64 = 10.0; }
+analog for Level { v(p) +> dc; }
+module Resistor(a: Electrical, b: Electrical) { r: f64 = 1k; }
+analog for Resistor { i(a, b) +> v(a, b) / r; }
+module Wrap(a: Electrical, b: Electrical) { r: f64 = 1k; let inner = Resistor(a, b) { r: r * 2.0 }; }
+module Top() {
+    k: f64 = 2.0;
+    signal x: Electrical;
+    signal y: Electrical;
+    let source = Level(x);
+    let wrap = Wrap(x, y) { r: 100.0 * k };
+    let low = Resistor(y, gnd) { r: 400.0 };
+}
+";
+
 /// A design written to a directory of its own, and a request of it.
 struct WrittenDesign {
     /// The directory, removed when the test ends.
@@ -606,6 +624,26 @@ fn a_param_that_reaches_the_output_through_another_has_its_gradient() {
     // GRD-04 on `gradient_derived`: `half.unit` gives `half.upper.r = 2 unit`, so dv/d(unit) = -2k / (2 unit + 1k)^2 at 1k
     let run = GradientRun::by("derived", &["half.unit"]);
     GradientRun::holds(-2e3 / 9e6, run.column("d(value)/d(GradientDerived.half.unit)")[0], "half.unit");
+}
+
+#[test]
+fn a_param_no_device_reads_has_the_gradient_of_what_it_hands_down() {
+    // v(y) = 10 * 400 / (200 k + 400): -4000 * 200 / 800^2 at k = 2, and -4000 / 800^2 by the resistance, of which `wrap.r` is half
+    let design = WrittenDesign::of(HANDED_DOWN);
+    let settings = CompileCache::shared().settings();
+    let open = |overrides| Session::open(&design.project, &design.spec(overrides), &settings).unwrap_or_else(|f| panic!("{f}"));
+    let asked = |analysis: &str| RequestOverrides { analysis: Some(analysis.into()), print: vec!["y".into()], gradients: Written::list(&["Top.k", "Top.wrap.r", "Top.wrap.inner.r"]), ..RequestOverrides::default() };
+    let point = GradientRun::of(open(asked("op")));
+    let transient = GradientRun::of(open(RequestOverrides { stop: Some(1e-6), ..asked("transient") }));
+    let swept = GradientRun::of(open(RequestOverrides { sweep: Some("Top.k".into()), from: Some(1.0), to: Some(2.0), step: Some(1.0), ..asked("dc") }));
+    for (param, expected, first) in [("Top.k", -1.25, -4e3 * 200.0 / 3.6e5), ("Top.wrap.r", -0.0125, -8e3 / 3.6e5), ("Top.wrap.inner.r", -0.00625, -4e3 / 3.6e5)] {
+        GradientRun::holds(expected, point.column(&format!("d(value)/d({param})"))[0], param);
+        let column = format!("d(Top.y)/d({param})");
+        transient.column(&column).iter().for_each(|found| GradientRun::holds(expected, *found, param));
+        let sweep = swept.column(&column);
+        GradientRun::holds(first, sweep[0], param);
+        GradientRun::holds(expected, sweep[1], param);
+    }
 }
 
 #[test]

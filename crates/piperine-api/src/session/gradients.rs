@@ -38,10 +38,10 @@ impl Session {
         SignalNames::of(self.ir(), &self.probes, &self.gradients).bound(&self.probes, circuit).map(Some)
     }
 
-    /// What the solver is asked for: the params of the run, with how the design moves with each at the values it holds now, and
-    /// the reals `columns` reads.
-    pub(super) fn gradient_request(&self, columns: &GradientColumns) -> Result<GradientRequest, Failure> {
-        let seeds = GradientSeeds { ir: self.ir(), table: &self.params, derive: self.design.compiled(), reads: self.design.gradient_reads() };
+    /// What the solver is asked for over `circuit`: the params of the run, with how the design moves with each at the values it
+    /// holds now, and the reals `columns` reads.
+    pub(super) fn gradient_request(&self, columns: &GradientColumns, circuit: &CircuitInstance) -> Result<GradientRequest, Failure> {
+        let seeds = GradientSeeds { ir: self.ir(), table: &self.params, derive: self.design.compiled(), reads: self.design.gradient_reads(), pins: circuit };
         Ok(columns.request(seeds.of(&self.gradients)?, self.design.casts()))
     }
 
