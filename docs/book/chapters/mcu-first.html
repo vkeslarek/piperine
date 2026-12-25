@@ -1,22 +1,17 @@
 <section id="mcu-first" class="chapter">
-<p class="ch-num">Chapter 40</p>
+<p class="ch-num">Chapter 29</p>
 <h2>A first firmware</h2>
-
-<div class="callout status">
-  <p class="callout-label">Draft: what was run, and what was not</p>
-  <p>This part is a draft, written from the design of the toolkit before its tests ran together. Since then its listings were compiled and most of them were run, with the simulator of the toolkit's branch. <strong>Run, and shown with their real output:</strong> the blink, the button, the load that is too heavy, the meter and the break input of chapters 40 and 41, the thermometer of chapter 42 with both pull-ups and with the timeout, the watchdog and the two tasks of chapter 43, and the bench supply of chapter 44 with both sets of gains, and once more with a load that steps. <strong>Not run:</strong> the serial echoes of chapter 43 (they compile, and the run of the tasks sent the echo no byte), the table of <code>piperine-mcu limits</code> and the isolated firmware (chapter 43), and everything of the ESP32: that half was never compiled. A block with no run behind it is marked <strong>Expected, not run yet</strong>.</p>
-</div>
 
 <div class="callout goal">
   <p class="callout-label">Goal</p>
-  <p>By the end of this chapter you can write a small firmware in Rust, place it in an MSL circuit as the program of a microcontroller, and run the two together. You know what a pin of the chip is on the circuit's side: a net with a driver, two thresholds and a current limit.</p>
+  <p><strong>You can already</strong> build a circuit with an analog and a digital side and read its run (<a class="ch" href="#mixed">chapter 9</a> and <a class="ch" href="#simulation">chapter 10</a>), and you can read a short Rust program, as in the host boxes since <a class="ch" href="#welcome">chapter 1</a>. <strong>By the end of this chapter</strong> you have run a firmware of fifteen lines on a simulated chip beside a circuit, explained from the pin's driver why its high level is 3.22&nbsp;V and not 3.3&nbsp;V, watched a load that is too heavy fail a check by name, and found the smallest load the pin can drive. <strong>It prepares</strong> <a class="ch" href="#mcu-measure">chapter 30</a>, where a firmware measures and regulates the converter of <a class="ch" href="#converter">chapter 18</a>.</p>
 </div>
 
 <p>Until now every model in this book was written in MSL. Many boards have a part that is not like that: a <strong>microcontroller</strong>, a small computer on one chip, with pins that the circuit is soldered to. What the chip does is decided by its <strong>firmware</strong>, the program stored in it. The circuit cannot be understood without the program, and the program cannot be tested without the circuit: a control loop is only stable or unstable with the inductor and the capacitor it drives.</p>
 
 <p>So the question of this part is: <em>how do you simulate a board whose behavior is a program?</em> You could rewrite the program as an MSL model. Then you would test the copy and ship the original. Piperine does the other thing: it runs the <strong>real firmware</strong>, the same Rust source you will flash into the chip, beside the circuit. The firmware is compiled for your computer, and each time it touches a pin, the simulator makes that happen on a net of the circuit, at the right simulated time.</p>
 
-<p>The five chapters of this part are one path. This one makes a pin blink and looks at what a pin is. Chapter 41 measures a voltage and drives a power stage. Chapter 42 talks to a sensor over a bus, with a driver taken from the Rust community. Chapter 43 is about time and about what goes wrong. Chapter 44 takes one firmware, a bench supply, to two targets: the simulator and an ESP32, a widely used family of microcontroller modules.</p>
+<p>The five chapters of this part are one path. This one makes a pin blink and looks at what a pin is. In <a class="ch" href="#mcu-measure">chapter 30</a> a firmware measures a voltage and regulates the converter of <a class="ch" href="#converter">chapter 18</a>. In <a class="ch" href="#mcu-buses">chapter 31</a> it talks to a sensor over a bus, with a driver taken from the Rust community. <a class="ch" href="#mcu-time">Chapter 32</a> is about time and about what goes wrong. In <a class="ch" href="#mcu-targets">chapter 33</a> one firmware, the whole supply, is built for two targets: the simulator and an ESP32, a widely used family of microcontroller modules.</p>
 
 <h3>Three pieces</h3>
 
@@ -26,7 +21,7 @@
 <thead><tr><th>Piece</th><th>Written in</th><th>What it is</th></tr></thead>
 <tbody>
 <tr><td>The firmware</td><td>Rust</td><td>A library with one function that never returns. It names what it needs of a chip (pins, a converter, a bus), never a chip.</td></tr>
-<tr><td>The simulator's target</td><td>Rust, a few lines</td><td>A small library that hands the firmware to the simulated chip. Chapter 44 adds a second target beside it, for the real chip.</td></tr>
+<tr><td>The simulator's target</td><td>Rust, a few lines</td><td>A small library that hands the firmware to the simulated chip. <a class="ch" href="#mcu-targets">Chapter 33</a> adds a second target beside it, for the real chip.</td></tr>
 <tr><td>The board</td><td>MSL</td><td>The circuit: the chip's package, and everything soldered to its pins.</td></tr>
 </tbody></table></div>
 
@@ -95,9 +90,9 @@ pub extern "C" fn piperine_abi_1() -> *const RawLibrary {
     Simulated::export::<BlinkOnGeneric>()
 }</pre>
 
-<p><code>Simulated</code> is the simulated chip: the type that takes the place of <code>C</code>. A <strong>chip description</strong> is the chip as plain data: how many pins, which of them can do what, how many converters and timers, how much memory. <code>ChipDescription::GENERIC</code> is a made-up chip with 64 pins that can all do everything, good for learning. Chapter 44 uses the description of a real module.</p>
+<p><code>Simulated</code> is the simulated chip: the type that takes the place of <code>C</code>. A <strong>chip description</strong> is the chip as plain data: how many pins, which of them can do what, how many converters and timers, how much memory. <code>ChipDescription::GENERIC</code> is a made-up chip with 64 pins that can all do everything, good for learning. <a class="ch" href="#mcu-targets">Chapter 33</a> uses the description of a real module.</p>
 
-<p>The last function is how the simulator finds the firmware. Every device library that Piperine loads has one entry with that name (chapter 18), and <code>Simulated::export</code> writes everything behind it. The attribute is spelled <code>unsafe(no_mangle)</code> because Rust asks for that word on any exported name. It is the only place in this part where the word appears, and no firmware has it: the firmware crate forbids unsafe code in its second line.</p>
+<p>The last function is how the simulator finds the firmware. Every device library that Piperine loads has one entry with that name (<a class="ch" href="#abi">chapter 45</a>), and <code>Simulated::export</code> writes everything behind it. The attribute is spelled <code>unsafe(no_mangle)</code> because Rust asks for that word on any exported name. It is the only place in this part where the word appears, and no firmware has it: the firmware crate forbids unsafe code in its second line.</p>
 
 <h3>The board</h3>
 
@@ -150,10 +145,10 @@ module Board() {
 piperine run blink --print chip.gpio0 --print-step 0.5e-3</pre>
 
 <pre data-lang="text" data-mcu-output="blink">run blink: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=10771 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=10873 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=208 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=336 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 
 time         Board.chip.gpio0
 0.000000e0   0.000000e0
@@ -168,7 +163,7 @@ time         Board.chip.gpio0
 4.500000e-3  3.219512e0
 5.000000e-3  3.219512e0</pre>
 
-<p>The four lines before the table are records of the stream <code>limits</code>, which every run with a firmware writes at its start: what the firmware takes of the chip's memory, as an estimate. Chapter 43 reads them. Skip them until then.</p>
+<p>The four lines before the table are records of the stream <code>limits</code>, which every run with a firmware writes at its start: what the firmware takes of the chip's memory, as an estimate. <a class="ch" href="#mcu-time">Chapter 32</a> reads them. Skip them until then, and expect other numbers after <code>host=</code> on your machine: they are sizes of the code your compiler made.</p>
 
 <p>The pin is a square wave with a period of 2&nbsp;ms: high for a millisecond, low for a millisecond. The low level is printed as some femtovolts: that is the solver's zero. Note the high level: 3.22&nbsp;V, not the 3.3&nbsp;V of the supply. A real pin has a real driver, and the next section says where the 80&nbsp;mV went.</p>
 
@@ -235,10 +230,10 @@ time         Board.chip.gpio0
 <p>The same run with that load, <code>piperine run blink --print chip.gpio0 --print-step 0.5e-3</code>, ends like this:</p>
 
 <pre data-lang="text" data-mcu-output="overcurrent">run blink: transient, top Board
-@0.000000e0 Board.mcu.chip.core limits host=9876 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=10873 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
-@0.000000e0 Board.mcu.chip.core limits host=256 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
+@0.000000e0 Board.mcu.chip.core limits host=336 estimated=0 limit=0 resource="stack" state="not calibrated (debug)"
 @2.007576e-6 Board.mcu.chip.cells[0] checks kind="require" name="overcurrent" pass=false
 @2.007576e-6 Board.mcu.chip.cells[0] overcurrent amperes=-2.640000e-2 limit=2.000000e-2
 @2.004008e-3 Board.mcu.chip.cells[0] checks kind="require" name="overcurrent" pass=false
@@ -261,7 +256,78 @@ time         Board.chip.gpio0
 
 <p>A failed <code>require</code> is recorded and does not stop the transient: the run goes on to its stop time. The check fails once at every rise of the pin, about 1&nbsp;µs after it, with 26.4&nbsp;mA against a limit of 20&nbsp;mA (negative in the record, since the current leaves the pin). The table shows the high level fallen to 2.64&nbsp;V.</p>
 
-<p>Why wait 1&nbsp;µs? Because short peaks are normal. Every time a pin charges the capacitance of a trace, or pulls a bus line down, the current is high for some nanoseconds. A check with no delay would fail every healthy board. One microsecond lets the edges through and catches the load that is simply too heavy.</p>
+<p>Why wait 1&nbsp;µs? Because short peaks are normal. Every time a pin charges the capacitance of a trace, or pulls a bus line down, the current is high for some nanoseconds. A check with no delay would fail every healthy board. One microsecond lets the edges through and catches the load that is too heavy for as long as it is connected.</p>
+
+<h4>The smallest load, by a program</h4>
+
+<p>How heavy may the load be? A pencil says: the limit is 20&nbsp;mA, and 3.3&nbsp;V&nbsp;/&nbsp;20&nbsp;mA is 165&nbsp;Ω for the driver and the load together, so the load must be at least 140&nbsp;Ω. To ask the board, each run has to choose the next load from the verdict of the one before. That is a loop that decides, the kind you wrote in <a class="ch" href="#exploring">chapter 14</a>, and the firmware changes nothing in it: a board with a chip is a project like any other, with params and a verdict.</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="load" data-host-project="board">import piperine
+
+project = piperine.Project.open(".")
+runs = 0
+
+
+def survives(ohms):
+    """Whether the pin drives a load of `ohms` with every check passed."""
+    global runs
+    runs += 1
+    with project.session("blink", params={"load.r": ohms}) as session:
+        session.run()
+        return session.verdict().passed
+
+
+low, high = 100.0, 1000.0  # the first fails, the second passes
+while high - low &gt; 1.0:
+    middle = (low + high) / 2
+    if survives(middle):
+        high = middle
+    else:
+        low = middle
+print(f"the pin drives {high:.1f} ohms and not {low:.1f}, found in {runs} runs")</pre>
+<pre data-lang="rust" data-host-run="load" data-host-project="board">use std::path::Path;
+
+use piperine::{Project, RequestOverrides, Session, Settings, Unobserved};
+
+/// The board of the blink, run once for each load it is asked about.
+struct Blink {
+    project: Project,
+    settings: Settings,
+    runs: u32,
+}
+
+impl Blink {
+    /// Whether the pin drives a load of `ohms` with every check passed.
+    fn survives(&amp;mut self, ohms: f64) -&gt; Result&lt;bool, Box&lt;dyn std::error::Error&gt;&gt; {
+        self.runs += 1;
+        let flags = RequestOverrides { params: vec![("load.r".into(), ohms)], ..RequestOverrides::default() };
+        let spec = self.project.request(Some("blink"), &amp;flags)?;
+        let mut session = Session::open(&amp;self.project, &amp;spec, &amp;self.settings)?;
+        session.run(&amp;mut Unobserved)?;
+        Ok(session.verdict().passed())
+    }
+}
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+    let mut blink = Blink { project: Project::at(Path::new("."))?, settings: Settings::from_environment()?, runs: 0 };
+    let (mut low, mut high) = (100.0, 1000.0); // the first fails, the second passes
+    while high - low &gt; 1.0 {
+        let middle = (low + high) / 2.0;
+        if blink.survives(middle)? {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    println!("the pin drives {high:.1} ohms and not {low:.1}, found in {} runs", blink.runs);
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="load">the pin drives 140.4 ohms and not 139.6, found in 10 runs</pre>
+
+<p>Ten runs, and the pencil's 140&nbsp;Ω is between the last two loads. The program asks <code>passed</code>, which is false as soon as one <code>require</code> of the run failed: here the pad's own check, which no line of your board wrote.</p>
 
 <div class="callout mistake">
   <p class="callout-label">Common mistake</p>
@@ -294,7 +360,8 @@ impl Follow {
 
 <pre data-lang="sh">piperine run follow.msl --top Board --analysis transient --stop 3e-3 --print chip.gpio1 --print chip.gpio0 --print-step 0.25e-3</pre>
 
-<pre data-lang="text" data-mcu-output="follow">run follow: transient, top Board
+<pre data-lang="text" data-mcu-output="follow">compiling run `follow` (top Board) with rustc
+run follow: transient, top Board
 @0.000000e0 Board.mcu.chip.core limits host=11362 estimated=0 limit=0 resource="flash" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="static ram" state="not calibrated (debug)"
 @0.000000e0 Board.mcu.chip.core limits host=0 estimated=0 limit=0 resource="heap" state="not measured (debug)"
@@ -319,7 +386,7 @@ time         Board.chip.gpio1  Board.chip.gpio0
 
 <p>What matters is that <code>is_low</code> reads the <em>voltage of the net</em> through the thresholds. A button with 50&nbsp;kΩ of dirt on its contacts, against the 45&nbsp;kΩ pull-up, leaves the pin at 1.7&nbsp;V: between the thresholds, never low. The firmware does not see the press, and the simulation shows you why.</p>
 
-<p>This loop has no delay, and it still does not freeze the simulation. Each call to the chip takes a little simulated time, so the loop moves forward. Chapter 43 says how much, and how little that number claims.</p>
+<p>This loop has no delay, and it still does not freeze the simulation. Each call to the chip takes a little simulated time, so the loop moves forward. <a class="ch" href="#mcu-time">Chapter 32</a> says how much, and how little that number claims.</p>
 
 <h3>The chip and its numbers</h3>
 
@@ -339,10 +406,15 @@ time         Board.chip.gpio1  Board.chip.gpio0
 <tr><td><code>rleak</code></td><td>1&nbsp;TΩ</td><td>The leak of the pin to ground.</td></tr>
 </tbody></table></div>
 
-<p><code>GenericPackage</code> uses these defaults. A real chip is a package module of its own with the numbers of its datasheet: <code>std::mcu::esp32</code> has the first one, and chapter 44 places it. To try other numbers on the generic chip, place the module underneath it, <code>std::mcu::Mcu</code>, which takes every one of them as a param.</p>
+<p><code>GenericPackage</code> uses these defaults. A real chip is a package module of its own with the numbers of its datasheet: <code>std::mcu::esp32</code> has the first one, and <a class="ch" href="#mcu-targets">chapter 33</a> places it. To try other numbers on the generic chip, place the module underneath it, <code>std::mcu::Mcu</code>, which takes every one of them as a param.</p>
 
 <div class="callout try">
   <p class="callout-label">Try it</p>
-  <p>Put a 10&nbsp;nF capacitor from <code>chip.gpio0</code> to ground, next to the 1&nbsp;kΩ load, and plot the pin. The square wave now has rounded edges: the driver's 25&nbsp;Ω charges the capacitor with a time constant of about 0.25&nbsp;µs. Then ask yourself what the current of the pin is in the first nanoseconds of an edge, and why the run does not fail.</p>
+  <p>Put a 10&nbsp;nF capacitor from <code>chip.gpio0</code> to ground, next to the 1&nbsp;kΩ load, and print the pin every quarter of a microsecond for the first three: <code>--stop 3e-6 --print chip.gpio0 --print-step 0.25e-6</code>. Before you run, work out the time constant of the edge, and the current of the pin in the first nanoseconds. That current is far over 20&nbsp;mA. Does the run fail?</p>
+  <p>(The driver's 25&nbsp;Ω and the load's 1&nbsp;kΩ in parallel are 24.4&nbsp;Ω, and with 10&nbsp;nF that is 0.24&nbsp;µs. The pin rises at 1&nbsp;µs and the run prints 2.04&nbsp;V a quarter of a microsecond later, 2.80&nbsp;V after two quarters and 3.17&nbsp;V after four: an exponential towards 3.22&nbsp;V. At the start of the edge the empty capacitor takes 3.3&nbsp;V&nbsp;/&nbsp;25&nbsp;Ω, which is 132&nbsp;mA. The run does not fail: no <code>overcurrent</code> record is written in its 5&nbsp;ms, because a microsecond after the edge the current is back at 5&nbsp;mA, and the check waits that long before it judges.)</p>
 </div>
+
+<h3>Where this goes</h3>
+
+<p>You have the three pieces and you know what a pin is. So far the firmware has only talked: it set a level, and nothing it did depended on the circuit beyond a button. The reason to put a program beside a circuit is a loop, where what the program measures changes what it does, and what it does changes what it measures. <a class="ch" href="#mcu-measure">Chapter 30</a> closes one: the firmware reads the output of the converter of <a class="ch" href="#converter">chapter 18</a> with the chip's converter, and commands its switch with a timer.</p>
 </section>
