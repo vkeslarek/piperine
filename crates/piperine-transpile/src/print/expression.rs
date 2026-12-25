@@ -488,9 +488,15 @@ impl<'a> ExpressionPrinter<'a> {
         format!("{}{real}({})", Text::identifier(self.ir.function(*function).name()), printed.join(", "))
     }
 
-    /// Whether `function` is generic over `RuntimeReal`: a real (or a type holding one) is among its params, its return, its
-    /// locals, or it reads an environment real (every read but `analysis(..)`, a `bool`).
+    /// Whether `function` is generic over `RuntimeReal`: it names a real itself, or a function it calls does. A call of a
+    /// generic callee whose real is in neither an argument nor the result names `R` (`call_text`), so the caller binds it.
     pub fn is_generic(ir: &Ir, function: FunctionId) -> bool {
+        Self::reached_functions(ir, function).into_iter().any(|f| Self::names_a_real(ir, f))
+    }
+
+    /// Whether a real (or a type holding one) is among the params, the return or the locals of `function`, its body computes
+    /// one, or it reads an environment real (every read but `analysis(..)`, a `bool`).
+    fn names_a_real(ir: &Ir, function: FunctionId) -> bool {
         let f = ir.function(function);
         let items = TypeItems::new(ir);
         let real = |ty: &ValueType| items.holds_real(ty);
@@ -499,6 +505,29 @@ impl<'a> ExpressionPrinter<'a> {
             || Self::environment_reads(ir, function).iter().any(|e| !matches!(e, ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven))
             || Self::computes_real_value(ir, function)
             || Self::computes_a_float(ir, function)
+    }
+
+    /// `function` and every function it calls or takes as a value, through any number of calls, each once.
+    fn reached_functions(ir: &Ir, function: FunctionId) -> Vec<FunctionId> {
+        let mut seen = BTreeSet::new();
+        let mut reached = Vec::new();
+        let mut functions = vec![function];
+        while let Some(f) = functions.pop() {
+            if !seen.insert(f.index()) {
+                continue;
+            }
+            reached.push(f);
+            let mut exprs = vec![ir.function(f).body()];
+            while let Some(e) = exprs.pop() {
+                match ir.expression(e) {
+                    Expression::Call { function, .. } | Expression::FunctionRef(function) => functions.push(*function),
+                    Expression::Resolve { by_count, .. } => functions.extend(by_count.iter().copied()),
+                    _ => {}
+                }
+                Self::children(ir, ir.expression(e), &mut exprs);
+            }
+        }
+        reached
     }
 
     /// Whether some expression of the body of `function` (a callee's aside) is a float: code that computes one where no param, local or
@@ -576,26 +605,13 @@ impl<'a> ExpressionPrinter<'a> {
     /// `ValueEnvironment` order.
     pub fn environment_reads(ir: &Ir, function: FunctionId) -> Vec<ValueEnvironment> {
         let mut found = BTreeSet::new();
-        let mut seen = BTreeSet::new();
-        let mut functions = vec![function];
-        while let Some(f) = functions.pop() {
-            if !seen.insert(f.index()) {
-                continue;
-            }
+        for f in Self::reached_functions(ir, function) {
             let mut exprs = vec![ir.function(f).body()];
             while let Some(e) = exprs.pop() {
-                match ir.expression(e) {
-                    Expression::Environment(env) => {
-                        found.insert(*env);
-                    }
-                    Expression::Call { function, arguments: args } => {
-                        functions.push(*function);
-                        exprs.extend(args);
-                    }
-                    Expression::FunctionRef(function) => functions.push(*function),
-                    Expression::Resolve { by_count, .. } => functions.extend(by_count.iter().copied()),
-                    other => Self::children(ir, other, &mut exprs),
+                if let Expression::Environment(env) = ir.expression(e) {
+                    found.insert(*env);
                 }
+                Self::children(ir, ir.expression(e), &mut exprs);
             }
         }
         found.into_iter().collect()

@@ -268,7 +268,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// [`ConstEval::bound_elements`], with the locals its own.
     fn elements_by_name(&mut self, pattern: PatternId, iterable: BodyExpressionId, bindings: &Bindings) -> Result<Vec<Vec<(DeclarationId, ArmValue)>>, ConstFault> {
         let sequence = self.fold(iterable, bindings)?;
-        let elements = self.elements_of(iterable, sequence)?;
+        let elements = self.elements_of(iterable, iterable, sequence)?;
         let mut bound = Vec::with_capacity(elements.len());
         for element in elements {
             self.locals.clear();
@@ -281,7 +281,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// The number of elements of `iterable`, an array, a range or an iterator, over `bindings`.
     pub(in crate::elaboration) fn element_count(&mut self, iterable: BodyExpressionId, bindings: &Bindings) -> Result<u64, ConstFault> {
         let outer = std::mem::take(&mut self.locals);
-        let count = self.fold(iterable, bindings).and_then(|sequence| self.elements_of(iterable, sequence)).map(|elements| elements.len() as u64);
+        let count = self.fold(iterable, bindings).and_then(|sequence| self.elements_of(iterable, iterable, sequence)).map(|elements| elements.len() as u64);
         self.locals = outer;
         count
     }
@@ -558,7 +558,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         let (false, &BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive }) = (wide, &self.design.expression_node(iter).kind) else {
             // an array, a named range, an iterator chain or a range of integers past 64 bits: its elements in order (`composite.rs`)
             let sequence = self.fold(iter, bindings)?;
-            let elements = self.elements_of(iter, sequence)?;
+            let elements = self.elements_of(iter, iter, sequence)?;
             let (mut trips, mark) = (0, self.arena_mark());
             for element in elements {
                 self.matches(pat, element, iter, bindings)?;
