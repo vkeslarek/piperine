@@ -40,8 +40,8 @@ Every `data-cli-output` block is held as printed. Beyond the text, the claims of
 | `--input r1` on the one-stage filter gives gain 10 000 (no block) | `piperine run smooth.msl --top Smooth --analysis tf --input r1 --output level` | `gain 1.000000e4` |
 | E0801 for a name that is no instance (no block; row of the mistakes table) | `… --analysis tf --input c9 --output level` | stderr `error: E0801: \`input\` names no instance of the design: \`c9\`` |
 | density 12.87 nV/√Hz = √(4kT·10k) at 300.15 K; 10.90 at 10 kHz | noise, per-decade 1 | 1.287481e-8, 1.090153e-8 |
-| total 1.859 µV at one point a decade, 2.035 µV at twenty; √(kT/C) = 2.0357 µV | noise, per-decade 1 and 20 | 1.858987e-6; line 185 = `onoise_total  2.035073e-6` |
-| two-stage total is the same | noise `--top TwoStage`, per-decade 20 | line 185 = `onoise_total  2.035082e-6` |
+| total 1.859 µV at one point a decade, 2.035 µV at twenty; √(kT/C) = 2.0357 µV | noise, per-decade 1 and 20 | 1.858987e-6; the whole output is in the block, and the page shows its line 185: `onoise_total  2.035073e-6` |
+| two-stage total is the same | noise `--top TwoStage`, per-decade 20 | the whole output is in the block, and the page shows its line 185: `onoise_total  2.035082e-6` |
 | three operating points of `Held` | op, op `--nodeset level=1`, op `--nodeset level=0.5` | 1.374102e-9, 6.657891e-1, 5.350624e-1 |
 | a nodeset changes nothing on the filter without a keeper (no block) | `piperine run smooth.msl --top Smooth --analysis op --nodeset level=1` | `Smooth.level  0.000000e0` |
 | poles at the three points | pz `--top Held` with no seed, `level=1`, `level=0.5` | −3.000000e5 (no block), −2.894829e5 (no block), +9.675647e5 (block) |
