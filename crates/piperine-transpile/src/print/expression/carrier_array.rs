@@ -95,7 +95,7 @@ impl ElementRead {
 impl ExpressionPrinter<'_> {
     /// The facts of carrier `carrier`, or the refusal naming the expression `e`.
     fn carrier_facts(&self, e: ExpressionId, carrier: u32) -> Result<&CarrierFacts, TranspileError> {
-        match self.facts.get(carrier as usize) {
+        match self.names.facts.get(carrier as usize) {
             Some(facts) => Ok(facts),
             None => Err(self.unsupported(e, "an element of a carrier out of range")),
         }

@@ -104,7 +104,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The signal of the frame `frame` that the carrier `carrier` is, with its `where`, when it has one.
     fn signal_where(&self, frame: usize, carrier: u32) -> Option<(DeclarationId, BodyExpressionId)> {
         let carriers = &self.state.structure.frames.get(frame)?.carriers;
-        carriers.iter().filter(|(_, index)| **index == carrier).find_map(|(signal, _)| match &self.state.design.declaration_data(*signal).kind {
+        carriers.declared_as(carrier).iter().find_map(|signal| match &self.state.design.declaration_data(*signal).kind {
             DeclarationKind::Signal(data) => data.where_.map(|condition| (*signal, condition)),
             _ => None,
         })

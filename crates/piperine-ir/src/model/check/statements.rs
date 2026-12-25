@@ -36,9 +36,9 @@ impl TypeCheck<'_> {
 
     /// `let local = initial_value`: `initial_value` has the local's type, and the local is bound once it is evaluated.
     fn let_statement(&mut self, walk: &mut CodeWalk, origin: &IrOrigin, local: u32, initial_value: ExpressionId, position: WalkPosition) {
-        match walk.owner.locals.get(local as usize).cloned() {
+        match walk.owner.locals.types.get(local as usize).cloned() {
             Some(expected) => self.require_type(walk, initial_value, &expected),
-            None => self.findings.report(walk.owner.item.clone(), origin.clone(), format!("let binds local {local}, out of range ({} locals)", walk.owner.locals.len())),
+            None => self.findings.report(walk.owner.item.clone(), origin.clone(), format!("let binds local {local}, out of range ({} locals)", walk.owner.locals.types.len())),
         }
         walk.pending.push(WalkStep::Expression(initial_value, position));
         walk.pending.push(WalkStep::Bind(local));
@@ -47,11 +47,11 @@ impl TypeCheck<'_> {
     /// An assignment `place op= value` (§1.5.12): the target is a place of a `mutable` local, the
     /// value has the target's type, and `op`, when given, is a compound operator the type has.
     fn assignment(&mut self, walk: &CodeWalk, origin: &IrOrigin, place: &Place, op: Option<BinaryOp>, value: ExpressionId) {
-        let Some(target) = walk.owner.locals.get(place.local as usize).cloned() else {
-            self.wrong(walk, origin.clone(), format!("assignment to local {}, out of range ({} locals)", place.local, walk.owner.locals.len()));
+        let Some(target) = walk.owner.locals.types.get(place.local as usize).cloned() else {
+            self.wrong(walk, origin.clone(), format!("assignment to local {}, out of range ({} locals)", place.local, walk.owner.locals.types.len()));
             return;
         };
-        if !walk.owner.mutable.get(place.local as usize).copied().unwrap_or(false) {
+        if !walk.owner.locals.mutable.get(place.local as usize).copied().unwrap_or(false) {
             self.wrong(walk, origin.clone(), format!("assignment to local {}, which is not `mutable`", place.local));
         }
         let Some(target) = self.place_type(walk, origin, place, target) else { return };
@@ -91,7 +91,7 @@ impl TypeCheck<'_> {
             // §11 rule 12: the elaborator unrolls a loop that contributes, so none reaches the IR.
             self.findings.report(walk.owner.item.clone(), origin.clone(), "contribution inside a loop".to_string());
         }
-        match walk.owner.branches.get(branch as usize).copied() {
+        match walk.owner.bounds.branches.get(branch as usize).copied() {
             None if walk.owner.analog => {
                 self.findings.report(walk.owner.item.clone(), origin.clone(), format!("contribution to branch {branch}, out of range"));
             }
@@ -122,8 +122,8 @@ impl TypeCheck<'_> {
             // a function holds no carrier: the differentiator, which copies a function body, relies on it
             self.findings.report(walk.owner.item.clone(), origin.clone(), "commit outside a body".to_string());
         }
-        match walk.owner.carriers.get(carrier as usize).cloned() {
-            Some(held) => match walk.owner.drive_types.get(carrier as usize).cloned().flatten() {
+        match walk.owner.bounds.carriers.get(carrier as usize).cloned() {
+            Some(held) => match walk.owner.bounds.drive_types.get(carrier as usize).cloned().flatten() {
                 // a resolved carrier the body does not drive has no driven type: a commit of it is a drive the body does not hold
                 Some(None) => self.findings.report(walk.owner.item.clone(), origin.clone(), format!("commit to resolved carrier {carrier}, which the body does not drive (no driven type)")),
                 driven => {
@@ -133,7 +133,7 @@ impl TypeCheck<'_> {
                     }
                 }
             },
-            None => self.findings.report(walk.owner.item.clone(), origin.clone(), format!("commit to carrier {carrier}, out of range ({} carriers)", walk.owner.carriers.len())),
+            None => self.findings.report(walk.owner.item.clone(), origin.clone(), format!("commit to carrier {carrier}, out of range ({} carriers)", walk.owner.bounds.carriers.len())),
         }
         walk.pending.push(WalkStep::Expression(value, position));
         if let Some(target) = target {
@@ -153,12 +153,12 @@ impl TypeCheck<'_> {
         } else if position.closure.is_some() {
             self.findings.report(walk.owner.item.clone(), origin.clone(), "a trace inside a closure".to_string());
         }
-        let Some(stream) = walk.owner.traces.get(site as usize).copied() else {
-            self.findings.report(walk.owner.item.clone(), origin.clone(), format!("trace of site {site}, out of range ({} sites)", walk.owner.traces.len()));
+        let Some(stream) = walk.owner.bounds.traces.get(site as usize).copied() else {
+            self.findings.report(walk.owner.item.clone(), origin.clone(), format!("trace of site {site}, out of range ({} sites)", walk.owner.bounds.traces.len()));
             return;
         };
-        let Some(types) = walk.owner.streams.get(stream as usize).cloned() else {
-            self.findings.report(walk.owner.item.clone(), origin.clone(), format!("trace site {site} names stream {stream}, out of range ({} streams)", walk.owner.streams.len()));
+        let Some(types) = walk.owner.bounds.streams.get(stream as usize).cloned() else {
+            self.findings.report(walk.owner.item.clone(), origin.clone(), format!("trace site {site} names stream {stream}, out of range ({} streams)", walk.owner.bounds.streams.len()));
             return;
         };
         for f in fields {
@@ -174,9 +174,9 @@ impl TypeCheck<'_> {
     /// An emit writes the fields of a stream of the body, each of the stream's type. An emit outside
     /// a reaction is named by the class check; its stream is a body's.
     fn emit(&mut self, walk: &mut CodeWalk, origin: &IrOrigin, stream: u32, fields: &[EmitField], position: WalkPosition) {
-        let types = if walk.owner.in_body { walk.owner.streams.get(stream as usize).cloned() } else { None };
+        let types = if walk.owner.in_body { walk.owner.bounds.streams.get(stream as usize).cloned() } else { None };
         if walk.owner.in_body && types.is_none() {
-            self.findings.report(walk.owner.item.clone(), origin.clone(), format!("emit to stream {stream}, out of range ({} streams)", walk.owner.streams.len()));
+            self.findings.report(walk.owner.item.clone(), origin.clone(), format!("emit to stream {stream}, out of range ({} streams)", walk.owner.bounds.streams.len()));
         }
         for f in fields {
             let EmitField::Value { field, value } = f else { continue };

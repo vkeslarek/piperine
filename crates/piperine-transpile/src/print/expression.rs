@@ -30,9 +30,10 @@ pub mod widths;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use piperine_ir::{ValueAnalysisKind,
-    BinaryOp, Body, ValueEnvironment, Expression, ExpressionId, FunctionId, Ir, Local, MathFn, ValueMethod, IrOrigin, BodyParam, StatementId, TypeData,
+    BinaryOp, Body, ValueEnvironment, Expression, ExpressionId, FunctionId, Ir, Local, MathFn, ValueMethod, IrOrigin, StatementId, TypeData,
     PresencePart, Terminal, UnaryOp, ValueType,
 };
 
@@ -41,9 +42,9 @@ use piperine_plan::PreparedValues;
 use crate::print::digital::commit_checks::FaultText;
 use crate::TranspileError;
 use crate::print::analog::carriers::CarrierLift;
-use crate::print::expression::carrier_array::{CarrierFacts, ElementRead};
+use crate::print::expression::carrier_array::ElementRead;
 use crate::print::expression::widths::NumberTypes;
-use crate::print::{ContributionSums, RealLift, RecordPrinter, StatementPrinter, Text, TypeItems};
+use crate::print::{ContributionSums, RealLift, RecordPrinter, StatementPrinter, Text, TypeItems, BodyNames};
 
 /// Binding strength of a printed expression: an operand weaker than its place is parenthesized.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -119,14 +120,12 @@ pub struct ExpressionPrinter<'a> {
     condition: Cell<Option<u32>>,
     /// How many closures' bodies are being printed: a `return` there is Rust's, which leaves the closure (its own exit).
     closures: Cell<u32>,
-    /// The printed name of each param of the owner's body, by index; empty for a function.
-    params: Vec<String>,
-    /// What the printer knows of each carrier of the owner's body, by index (arrays of carriers); empty for a function.
-    pub(crate) facts: Vec<CarrierFacts>,
+    /// The names of the owner's body, shared by the printers of all its code; empty for a function.
+    pub(crate) names: Rc<BodyNames>,
     /// The owner's origin: where an error with no expression of its own points.
     pub(crate) origin: IrOrigin,
     /// How the analog read forms print; `None` outside an `analog` block.
-    analog: Option<ExpressionReads>,
+    analog: Option<Rc<ExpressionReads>>,
     /// A real is a plain `f64` (the digital printers) rather than `R` (an `analog` block, an IR
     /// function).
     pub(crate) plain: bool,
@@ -211,8 +210,7 @@ impl<'a> ExpressionPrinter<'a> {
             loops: Cell::new(0),
             condition: Cell::new(None),
             closures: Cell::new(0),
-            params: Vec::new(),
-            facts: Vec::new(),
+            names: Rc::default(),
             origin,
             analog: None,
             plain: false,
@@ -236,8 +234,7 @@ impl<'a> ExpressionPrinter<'a> {
             loops: Cell::new(0),
             condition: Cell::new(None),
             closures: Cell::new(0),
-            params: Vec::new(),
-            facts: Vec::new(),
+            names: Rc::default(),
             origin: data.origin.clone(),
             analog: None,
             plain,
@@ -252,85 +249,54 @@ impl<'a> ExpressionPrinter<'a> {
     /// The printer of the code of the body named `body`, with its locals and params: its
     /// `analog` block, where a real is `R` and there is no `?`.
     pub fn of_body(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
-        let params: Vec<String> = body.params().iter().map(|p: &BodyParam| Text::identifier(&p.name)).collect();
-        let (path, origin) = (format!("body {}", body.name()), body.origin().clone());
-        let reserved = Self::reserved(&body, &params);
+        Self::over(ir, body, Rc::new(BodyNames::of(body)), body.locals())
+    }
+
+    /// As [`of_body`](Self::of_body), over `names`, those of `body`, and the table of locals `locals`.
+    pub(crate) fn over(ir: &'a Ir, body: Body<'a>, names: Rc<BodyNames>, locals: &[Local]) -> ExpressionPrinter<'a> {
         ExpressionPrinter {
             ir,
-            path,
-            locals: Self::names(body.locals(), &reserved),
+            path: format!("body {}", body.name()),
+            locals: Self::names(locals, &names.reserved),
             returns: None,
             function: None,
             loops: Cell::new(0),
             condition: Cell::new(None),
             closures: Cell::new(0),
-            params,
-            facts: CarrierFacts::of_body(body),
-            origin,
+            names,
+            origin: body.origin().clone(),
             analog: None,
             plain: false,
             used: RefCell::new(BTreeSet::new()),
-            statements: StatementPrinter::of_locals(body.locals()),
+            statements: StatementPrinter::of_locals(locals),
             records: RecordPrinter::of_body(body),
             prepared: None,
             differentiated: BTreeSet::new(),
         }
     }
 
-    /// The printer of the code of a drive or an event of `body`: its locals are the drives' (`Body::drive_locals`), a real is a
-    /// plain `f64`.
-    pub fn of_drive(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
-        Self::of_digital(ir, body).with_locals(body, body.drive_locals())
-    }
-
-    /// The printer of the plain code of `body`: its locals are the body's, a real is a plain `f64`.
-    pub fn of_digital(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
-        ExpressionPrinter { plain: true, ..Self::of_body(ir, body) }
+    /// The printer of the code of a drive or an event of `body`, whose names are `names`: its locals are the drives'
+    /// (`Body::drive_locals`), a real is a plain `f64`.
+    pub(crate) fn of_drive(ir: &'a Ir, body: Body<'a>, names: Rc<BodyNames>) -> ExpressionPrinter<'a> {
+        ExpressionPrinter { plain: true, ..Self::over(ir, body, names, body.drive_locals()) }
     }
 
     /// The printer of an expression a placement gives a child's param (`ChildValue::Expression`): over
     /// the params of `body`, plain reals.
     pub fn of_placement(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
-        Self::of_digital(ir, body)
+        ExpressionPrinter { plain: true, ..Self::of_body(ir, body) }
     }
 
-    /// The printer of reaction `k` of `body`: its own locals, plain reals, and commits.
-    pub fn of_reaction(ir: &'a Ir, body: Body<'a>, k: usize) -> ExpressionPrinter<'a> {
-        let base = Self::of_digital(ir, body);
-        let Some(reaction) = body.reactions().get(k) else { return base };
-        let params: Vec<String> = body.params().iter().map(|p: &BodyParam| Text::identifier(&p.name)).collect();
-        let reserved = Self::reserved(&body, &params);
-        ExpressionPrinter {
-            path: format!("body {} reaction {k}", body.name()),
-            locals: Self::names(&reaction.locals, &reserved),
-            origin: reaction.origin.clone(),
-            statements: StatementPrinter::of_locals(&reaction.locals),
-            records: base.records.committing(),
-            ..base
-        }
-    }
-
-    /// The names a local of `body` must not print as: its params, nodes and carriers.
-    fn reserved(body: &Body<'_>, params: &[String]) -> BTreeSet<String> {
-        params
-            .iter()
-            .cloned()
-            .chain(body.nodes().iter().map(|n| Text::identifier(&n.name)))
-            .chain(body.carriers().iter().map(|c| Text::identifier(&c.name)))
-            .collect()
-    }
-
-    /// This printer over `locals`, a table of locals of `body`'s own besides the body's (a convolution site's): a
-    /// `Local` read indexes it.
-    pub fn with_locals(self, body: Body<'a>, locals: &[piperine_ir::Local]) -> ExpressionPrinter<'a> {
-        let params: Vec<String> = body.params().iter().map(|p: &BodyParam| Text::identifier(&p.name)).collect();
-        let reserved = Self::reserved(&body, &params);
-        ExpressionPrinter { locals: Self::names(locals, &reserved), statements: StatementPrinter::of_locals(locals), ..self }
+    /// The printer of reaction `k` of `body`, whose names are `names`: its own locals, plain reals, and commits.
+    pub(crate) fn of_reaction(ir: &'a Ir, body: Body<'a>, k: usize, names: Rc<BodyNames>) -> ExpressionPrinter<'a> {
+        let Some(reaction) = body.reactions().get(k) else { return ExpressionPrinter { plain: true, ..Self::over(ir, body, names, body.locals()) } };
+        let base = Self::over(ir, body, names, &reaction.locals);
+        ExpressionPrinter { path: format!("body {} reaction {k}", body.name()), origin: reaction.origin.clone(), plain: true, records: base.records.committing(), ..base }
     }
 
     /// This printer with the analog read forms printing as `reads` names them.
-    pub fn with_reads(self, reads: ExpressionReads) -> ExpressionPrinter<'a> {
-        ExpressionPrinter { analog: Some(reads), ..self }
+    pub fn with_reads(self, reads: impl Into<Rc<ExpressionReads>>) -> ExpressionPrinter<'a> {
+        ExpressionPrinter { analog: Some(reads.into()), ..self }
     }
 
     /// This printer with the carriers `differentiated` printing as reals of the code, which no reading lifts to a constant.
@@ -823,7 +789,7 @@ impl<'a> ExpressionPrinter<'a> {
                 Some(name) => atom(self.local_value(name, self.ir.expression_type(e))),
                 None => Err(self.unsupported(e, "a local out of range")),
             },
-            Expression::Param(i) => match self.params.get(*i as usize) {
+            Expression::Param(i) => match self.names.params.get(*i as usize) {
                 Some(name) => atom(self.read(name)),
                 None => Err(self.unsupported(e, "a param read outside a body")),
             },
@@ -841,7 +807,7 @@ impl<'a> ExpressionPrinter<'a> {
                 None => Err(self.unsupported(e, "others() of a resolved carrier")),
             },
             Expression::Resolve { by_count, drives, except } => self.resolve_piece(e, by_count, drives, *except),
-            Expression::Carrier(c) if self.facts.get(*c as usize).is_some_and(|f| f.count.is_some()) => self.whole_piece(e, *c),
+            Expression::Carrier(c) if self.names.facts.get(*c as usize).is_some_and(|f| f.count.is_some()) => self.whole_piece(e, *c),
             Expression::Carrier(c) => match self.analog.as_ref().and_then(|r| r.carriers.get(*c as usize)) {
                 Some(name) if self.differentiated.contains(c) => atom(self.read(name)),
                 Some(name) => Ok(self.carrier_value(e, self.read(name))),

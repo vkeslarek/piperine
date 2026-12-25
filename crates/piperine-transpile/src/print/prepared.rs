@@ -53,7 +53,7 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
         };
         let reads = Self::reads(f);
         let mut t = Text::new();
-        t.comment(&format!("{}: the values its params alone give", printer.body.name()), printer.body.origin());
+        t.comment(&format!("{}: the values its params alone give", Text::body_label(printer.body.name())), printer.body.origin());
         self.block(&mut t, &reads)?;
         t.line("");
         let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();

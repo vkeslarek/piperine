@@ -17,11 +17,11 @@ impl TypeCheck<'_> {
             self.wrong(walk, origin.clone(), format!("{form} outside a body"));
             return;
         }
-        let Some(element) = walk.owner.carriers.get(carrier as usize) else {
-            self.wrong(walk, origin.clone(), format!("{form} of carrier {carrier}, out of range ({} carriers)", walk.owner.carriers.len()));
+        let Some(element) = walk.owner.bounds.carriers.get(carrier as usize) else {
+            self.wrong(walk, origin.clone(), format!("{form} of carrier {carrier}, out of range ({} carriers)", walk.owner.bounds.carriers.len()));
             return;
         };
-        let Some(count) = walk.owner.counts.get(carrier as usize).copied().flatten() else {
+        let Some(count) = walk.owner.bounds.counts.get(carrier as usize).copied().flatten() else {
             self.wrong(walk, origin.clone(), format!("{form} of carrier {carrier}, which is no array of carriers"));
             return;
         };
@@ -102,7 +102,7 @@ impl TypeCheck<'_> {
         element: Option<&dyn ElementOf>,
         path: &[Projection],
     ) -> Option<ValueType> {
-        let count = walk.owner.counts.get(carrier as usize).copied().flatten();
+        let count = walk.owner.bounds.counts.get(carrier as usize).copied().flatten();
         let base = match (count, element) {
             (Some(count), Some(element)) => {
                 element.check(self, walk, origin, count);

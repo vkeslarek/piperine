@@ -73,7 +73,7 @@ impl<'p, 'a> OutputPrinter<'p, 'a> {
         let slice = printer.input_slice(function.mode, &expressions);
         let reads: Vec<(usize, PlanSource)> = function.reads.iter().copied().enumerate().filter(|(_, read)| slice.sources.contains(read)).collect();
         let mut text = Text::new();
-        text.comment(&format!("{}: the input of a site only the host reads", printer.body.name()), site.origin);
+        text.comment(&format!("{}: the input of a site only the host reads", Text::body_label(printer.body.name())), site.origin);
         text.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> [R; {}] {{", printer.block_params(&reads)?, outputs.len()));
         printer.input_block(&mut text, function.mode, &expressions, format!("[{}]", outputs.join(", ")))?;
         text.line("}");

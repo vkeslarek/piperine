@@ -46,7 +46,7 @@ impl<'p, 'a> OperatingPointPrinter<'p, 'a> {
         let slice = printer.input_slice(PlanMode::OperatingPoint, &values);
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
         let mut t = Text::new();
-        t.comment(&format!("{}: its operating-point variables", printer.body.name()), printer.body.origin());
+        t.comment(&format!("{}: its operating-point variables", Text::body_label(printer.body.name())), printer.body.origin());
         self.block(&mut t, &name, &reads, &values, &slice)?;
         t.line("");
         let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
