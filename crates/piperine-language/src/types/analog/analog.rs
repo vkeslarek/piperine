@@ -115,7 +115,7 @@ impl AnalogTyping<'_, '_> {
         let parameters = CallParameters::declared(&mut self.expressions(), function, 0, &params);
         let binding = self.expressions().bind_arguments(expr, &parameters, args);
         let slots = self.expressions().record_binding(expr, binding, None)?;
-        (!self.expressions().refuse_optional_nodes(slots.iter().copied().flatten())).then_some(slots)
+        Some(slots)
     }
 
     /// The function a probe's callee `callee` names: `potential`, `flow` or a probe function written in MSL.
@@ -134,7 +134,7 @@ impl AnalogTyping<'_, '_> {
         let mut natures = Vec::new();
         let mut fits = true;
         for (slot, value) in nodes.iter().enumerate() {
-            match self.expressions().infer(*value) {
+            match self.expressions().node_operand(*value, &natures) {
                 Some(node @ CheckedType::Node(_)) => natures.push(node),
                 Some(CheckedType::AnyNode) => {}
                 Some(generic) if self.modules().is_nature_parameter(&generic) => natures.push(generic),

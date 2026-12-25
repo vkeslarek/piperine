@@ -147,9 +147,14 @@ fn a_value_of_the_run_beside_a_node_is_e0112_and_no_contribution_leaves_by_a_nod
     let chosen = "fn chosen(a: Electrical, b: Electrical?) -> f64 { let g = |m: Electrical?| 1.0; if v(a) > 0.5 { g = |m: Electrical?| 2.0; } g(b) }";
     assert_eq!(BranchReader::codes(chosen, "chosen(p, q)"), Vec::<String>::new());
     assert_eq!(BranchReader::codes(chosen, "chosen(p)"), Vec::<String>::new());
-    // `None` and `Some(..)` are not written for a reference that may be left out (§3.2.8), the parameter of `or` included
+    // `None` and `Some(..)` are written for a reference that may be left out as for any optional parameter (§3.2.10; re-pinned from
+    // `E0180`, finding 31), the node of a probe and the parameter of `or` included
     let either = "fn either(a: Electrical, c: Electrical, b: Electrical?) -> f64 { v(a, b.or(Some(c))) }";
-    assert_eq!(BranchReader::codes(either, "either(p, q)"), ["E0180"]);
+    assert_eq!(BranchReader::codes(either, "either(p, q)"), Vec::<String>::new());
+    let one = "fn one(a: Electrical, b: Electrical?) -> f64 { v(a, b) }";
+    for call in ["one(p, Some(q))", "one(p, None)", "v(p, Some(q))", "v(p, None)"] {
+        assert_eq!(BranchReader::codes(one, call), Vec::<String>::new(), "{call}");
+    }
     // a contribution stands in an `analog` block, where a `?` leaves nothing (§1.5.15), and never in a `fn` (§3 rule 6)
     let block = "module Joins() { signal p: Electrical; signal q: Electrical; }\nanalog for Joins { let b: Electrical? = Some(q); i(p, b?) +> v(p); }";
     let refused = SourceElaboration::run(block, "Joins").expect_err("a `?` in an `analog` block");

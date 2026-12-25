@@ -240,12 +240,6 @@ impl Design {
         matches!(&self.expression_node(value).kind, BodyExpressionKind::Path(path) if self.language_items().names(self.path_resolution(*path), LanguageItem::OptionNone))
     }
 
-    /// Whether `expr` is written `Some(..)`, the present value of the optional enum.
-    pub fn applies_some(&self, expr: BodyExpressionId) -> bool {
-        let BodyExpressionKind::Call { callee, .. } = &self.expression_node(self.same_value(expr)).kind else { return false };
-        matches!(&self.expression_node(*callee).kind, BodyExpressionKind::Path(path) if self.names_some_constructor(self.path_resolution(*path)))
-    }
-
     /// Whether `resolution` names the constructor of the present value of the optional enum (`Some`).
     pub fn names_some_constructor(&self, resolution: PomResolution) -> bool {
         self.language_items().names(resolution, LanguageItem::OptionSome)
