@@ -1,0 +1,851 @@
+<!-- ===================================================== 40 -->
+<section id="core-std" class="chapter">
+<p class="ch-num">Chapter 40</p>
+<h2>Core and standard library</h2>
+
+<p>This chapter lists every name a model may use without declaring it: what it is, how it is called, what it is for, and where the Book builds something with it. Come here with a name in hand, or with a job and the question "is there a part for that?".</p>
+
+<p>Every name you write in a model comes from one of three places: your own files, the <strong>core</strong>, or the <strong>standard library</strong>. The core is what only the simulator can provide: reading a voltage, taking a time derivative, locating a crossing. Everything else, <code>idt</code>, <code>transition</code>, <code>Setup</code>, is ordinary source code written in the language, shipped as the crate <code>std</code>, and you can open it and read it.</p>
+
+<p>Each part below is one namespace of <code>std</code>. Its tables give the signature of every item as the library declares it, so a row is enough to write a call. The last column names the chapter that builds a circuit with the item. Where it says "here", this page is where the Book describes the item, with an example that was run. A parameter of type <code>Option&lt;T&gt;</code> may be left out, and may be passed by its name: <code>cross(a, ttol: 1p)</code>.</p>
+
+<h3>Where a name comes from</h3>
+
+<p>One word is a keyword that names a value: <code>gnd</code>, the reference node, the same net everywhere. It needs no import and cannot be redefined: an item or a binding with that name is error E0457. Every other name the language gives is a declaration of <code>std</code>, and a declaration of yours with the same name hides it. Two of them look as if they were part of the language and are not: <code>Nature</code>, the bound that makes a declaration a nature, and <code>str</code>, the type of text. Both are ordinary items of <code>std::core</code>.</p>
+
+<p>The <strong>prelude</strong> is the namespace <code>std::prelude</code>. It re-exports every <code>pub</code> item of the namespaces of this chapter, and it is implied in every file of every package, so you write <code>Electrical</code> and <code>transition</code> with no <code>use</code>:</p>
+
+<pre data-lang="msl">module Tour(p: Electrical, in clk: Bit) {}
+analog for Tour { i(p) +> 0.0; }
+digital for Tour { on clk.rise() { emit("seen", t: now()); } }</pre>
+
+<p>You may still write the long path, <code>std::analog::transition</code>, when you want to be explicit. Two namespaces are not in the prelude and are read only when a path names them: <code>std::spice</code>, the device models of Part 3 (<a class="ch" href="#spice">chapter 19</a>), and <code>std::mcu</code>, the microcontroller of Part 4 (<a class="ch" href="#mcu-first">chapter 29</a>).</p>
+
+<p>No name ends in <code>!</code>. Output is the ordinary function <code>emit</code>, and <code>include_str</code> is the ordinary function that reads a text file once, at elaboration; <code>emit!(</code> and <code>include_str!(</code> are parse errors (E0901). There are no user macros.</p>
+
+<h3>The core: <code>std::core</code></h3>
+
+<p>These are the functions and modules whose value only the simulator has. The library declares each one with its signature, so they are called like any function, and the simulator supplies the body. A node argument <code>a</code> with an optional <code>b</code> names the branch from <code>a</code> to <code>b</code>; with <code>b</code> left out, the branch goes to the reference.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>Signature</th><th>What it is for</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>potential</code>, <code>flow</code></td><td><code>fn potential&lt;N: Continuous&gt;(a: N, b: Option&lt;N&gt;) -&gt; f64</code>, and the same for <code>flow</code> over <code>N: Conservative</code></td><td>The potential and the flow of a branch, for any nature. The short names of a nature, such as <code>v</code> and <code>i</code>, are functions written over them.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td><code>p.inflow()</code></td><td><code>fn inflow(self) -&gt; f64</code></td><td>The flow into the port <code>p</code> of a nature that has a flow.</td><td>here</td></tr>
+<tr><td><code>ddt</code></td><td><code>fn ddt&lt;N: Continuous&gt;(a: N, b: Option&lt;N&gt;) -&gt; f64</code></td><td>The time derivative of the potential of a node, a signal or a branch.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>delay</code></td><td><code>fn delay&lt;N: Continuous&gt;(a: N, td: f64, max: Option&lt;f64&gt;, order: Option&lt;DelayInterpolation&gt;, b: Option&lt;N&gt;) -&gt; f64</code></td><td>The potential as it was <code>td</code> ago. <code>max</code> bounds a <code>td</code> that changes during the run. <code>order</code> is <code>DelayInterpolation::Linear</code> (when left out), <code>Quadratic</code> or <code>Mixed</code>.</td><td>here</td></tr>
+<tr><td><code>convolve</code></td><td><code>fn convolve&lt;N: Continuous, K: Fn(f64) -&gt; f64, R: Fn(f64) -&gt; (f64, f64)&gt;(a: N, second_integral: K, steady: f64, response: R, reltol: Option&lt;f64&gt;, abstol: Option&lt;f64&gt;, b: Option&lt;N&gt;) -&gt; f64</code></td><td>The potential weighed over its whole past by a memory kernel.</td><td>here, "A memory kernel"</td></tr>
+<tr><td><code>last_accepted</code></td><td><code>fn last_accepted&lt;N: Continuous&gt;(a: N, b: Option&lt;N&gt;) -&gt; Option&lt;f64&gt;</code></td><td>The potential at the last accepted time point; <code>None</code> where no time point precedes.</td><td>here</td></tr>
+<tr><td><code>limit</code></td><td><code>fn limit&lt;N: Continuous, F: Fn(f64, f64) -&gt; f64&gt;(a: N, f: F, seed: Option&lt;f64&gt;, b: Option&lt;N&gt;) -&gt; f64</code></td><td>The potential with its Newton step bounded: <code>f(new, old)</code> gives the value to use, <code>seed</code> the first one.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>cross</code></td><td><code>fn cross&lt;N: Continuous&gt;(a: N, b: Option&lt;N&gt;, ttol: Option&lt;f64&gt;, etol: Option&lt;f64&gt;) -&gt; Event</code></td><td>The located event: fires when the potential goes from <code>&lt;= 0</code> to <code>&gt; 0</code>, found to within <code>ttol</code> in time.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td><code>at</code></td><td><code>module at(t: f64) -&gt; Event</code></td><td>The scheduled event: fires when time reaches <code>t</code>. A module, so it is placed in an event position.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>settle</code></td><td><code>fn settle() -&gt; Event</code></td><td>Fires once per time point, after the instant has gone quiet.</td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>s.changed()</code>, <code>s.prev()</code></td><td><code>fn changed(self) -&gt; bool</code>, <code>fn prev(self) -&gt; V</code></td><td>Whether a discrete carrier changed at this instant, and its value before the instant.</td><td><a class="ch" href="#values">chapter 3</a>, <a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>w.others()</code></td><td><code>fn others(self) -&gt; V</code></td><td>What the other drivers of a net with several drivers combine into.</td><td><a class="ch" href="#nets">chapter 37</a></td></tr>
+<tr><td><code>noise</code></td><td><code>module noise(psd: f64, name: Option&lt;str&gt;) -&gt; f64</code></td><td>A noise source of one-sided power spectral density <code>psd</code>, listed in reports under <code>name</code>.</td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>ddx</code></td><td><code>fn ddx&lt;P: Probe&gt;(e: f64, probe: P) -&gt; f64</code></td><td>The partial derivative of the expression <code>e</code> by the branch quantity that <code>probe</code> reads: <code>ddx(id, v(g, s))</code> is a transconductance.</td><td>here</td></tr>
+<tr><td><code>ac_stim</code></td><td><code>fn ac_stim(mag: f64, phase: Option&lt;f64&gt;) -&gt; f64</code></td><td>The stimulus of a small-signal sweep: a phasor of magnitude <code>mag</code> and <code>phase</code> radians there, 0 in every other analysis.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>bound_step</code></td><td><code>fn bound_step(dt: f64)</code></td><td>Caps the next transient step at <code>dt</code>.</td><td><a class="ch" href="#analog">chapter 7</a>, <a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td><code>now</code>, <code>freq</code></td><td><code>fn now() -&gt; f64</code>, <code>fn freq() -&gt; f64</code></td><td>The time of the solve, and the frequency of the sweep point.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>temperature</code></td><td><code>fn temperature() -&gt; Option&lt;f64&gt;</code></td><td><code>Some</code> of the run's temperature in kelvin when the run set <code>temp</code>, else <code>None</code>.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>simparam</code></td><td><code>fn simparam(name: str) -&gt; Option&lt;f64&gt;</code></td><td><code>Some</code> of the session parameter <code>name</code> when the run gave it (<code>--simparam</code>), else <code>None</code>.</td><td><a class="ch" href="#cli">chapter 41</a></td></tr>
+<tr><td><code>analysis</code></td><td><code>fn analysis(kind: Analysis) -&gt; bool</code></td><td>Whether the analysis is of the kind <code>Analysis::Dc</code>, <code>Analysis::Transient</code>, <code>Analysis::Ac</code> or <code>Analysis::Noise</code>.</td><td>here</td></tr>
+<tr><td><code>is_static</code>, <code>is_operating_point</code></td><td><code>fn is_static() -&gt; bool</code>, <code>fn is_operating_point() -&gt; bool</code></td><td>Whether the solve is an equilibrium solve, and whether it is the operating point of an analysis and not a point of a DC sweep.</td><td><a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td><code>gmin</code>, <code>source_scale</code></td><td><code>fn gmin() -&gt; f64</code>, <code>fn source_scale() -&gt; f64</code></td><td>The two aids the solver uses to find a hard operating point: the conductance it adds on every node, and the factor from 0 to 1 by which it scales the sources.</td><td><a class="ch" href="#simulation">chapter 10</a></td></tr>
+<tr><td><code>panic</code></td><td><code>fn panic&lt;T&gt;(msg: str) -&gt; T</code></td><td>Fails the path that runs it, with <code>msg</code>: E0104 at elaboration, E0105 in a run. It stands where a value of any type is expected.</td><td>here</td></tr>
+</tbody></table></div>
+
+<p>Look at what <code>ddt</code>, <code>delay</code>, <code>convolve</code>, <code>last_accepted</code>, <code>limit</code> and <code>cross</code> take: a node or a signal, never a number. They need to know what the quantity <em>was</em>, a moment ago or an iteration ago, and only a carrier has a past. An expression in that place is error E0187, and the cure is to give the expression a signal of its own and read that (<a class="ch" href="#analog">chapter 7</a>).</p>
+
+<p>One <code>analog</code> block serves every analysis. What each core function with a memory gives in an equilibrium solve and in a small-signal sweep, with <code>x</code> the potential of <code>a</code>:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Construct</th><th>At the operating point</th><th>In an AC sweep</th></tr></thead>
+<tbody>
+<tr><td><code>ddt(a)</code></td><td>0</td><td><code>jω·x</code></td></tr>
+<tr><td><code>idt</code> with an <code>ic</code></td><td>held at <code>ic</code></td><td><code>1/jω</code></td></tr>
+<tr><td><code>delay(a, td)</code></td><td><code>x</code></td><td><code>exp(−jω·td)·x</code></td></tr>
+<tr><td><code>convolve(a, K, steady, response)</code></td><td><code>steady·x</code></td><td><code>response(f)·x</code></td></tr>
+<tr><td><code>now()</code></td><td>0</td><td>0</td></tr>
+<tr><td>a digital carrier</td><td>its settled value</td><td>constant: no response</td></tr>
+</tbody></table></div>
+
+<h4>Two reads of one noise source</h4>
+
+<p>A noise source is an instance of <code>noise</code>. Read one instance in two places and the two readings are the same current, fully correlated; two instances are independent. The two modules below each push two noise currents of 10<sup>−18</sup>&nbsp;A²/Hz into a node that a 1&nbsp;Ω load holds:</p>
+
+<!-- cli-file: hiss.msl -->
+<pre data-lang="msl">/// One noise source read twice: the two currents are the same current.
+module Twice(a: Electrical) {
+    psd: f64 = 1e-18;
+}
+analog for Twice {
+    let n = noise(psd, "one");
+    i(a) +> n;
+    i(a) +> n;          // fully correlated
+}
+
+/// Two noise sources: the two currents are independent.
+module Pair(a: Electrical) {
+    psd: f64 = 1e-18;
+}
+analog for Pair {
+    i(a) +> noise(psd, "first");
+    i(a) +> noise(psd, "second");
+}
+
+module Load(a: Electrical) {}
+analog for Load { i(a) +> v(a) / 1.0; }
+
+module Same() {
+    signal x: Electrical;
+    let r = Load(x);
+    let s = Twice(x);
+}
+module Apart() {
+    signal x: Electrical;
+    let r = Load(x);
+    let s = Pair(x);
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run hiss.msl --top Same --analysis noise --output x --from 1e3 --to 1e3 --points 1
+piperine run hiss.msl --top Apart --analysis noise --output x --from 1e3 --to 1e3 --points 1</pre>
+<pre data-lang="text" data-cli-output="piperine run hiss.msl --top Same --analysis noise --output x --from 1e3 --to 1e3 --points 1">run hiss: noise, top Same
+
+freq        onoise
+1.000000e3  2.000000e-9
+onoise_total  0.000000e0</pre>
+<pre data-lang="text" data-cli-output="piperine run hiss.msl --top Apart --analysis noise --output x --from 1e3 --to 1e3 --points 1">run hiss: noise, top Apart
+
+freq        onoise
+1.000000e3  1.414214e-9
+onoise_total  0.000000e0</pre>
+  <p>One source of 10<sup>−9</sup>&nbsp;A/√Hz across 1&nbsp;Ω is 1&nbsp;nV/√Hz. Read twice it is twice the current, 2&nbsp;nV/√Hz. Two independent sources add as powers, √2&nbsp;nV/√Hz. The total is 0 because a sweep of one point has no band to add over (<a class="ch" href="#analyses">chapter 11</a>).</p>
+</div>
+
+<h3>Where a function may be called</h3>
+
+<p>A function has no time of its own, but its body may touch things that do: it may read a param, probe a voltage, or write a record. You never declare where a function may be called. The compiler infers a <strong>stage</strong> from what the body reads, and a call is allowed in every position that admits that stage or a later one. The stages, from the earliest to the latest:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>The body …</th><th>Its stage</th><th>Where a call may stand</th></tr></thead>
+<tbody>
+<tr><td>uses values and constants</td><td><code>const</code></td><td>everywhere, an array length and a <code>const</code> included</td></tr>
+<tr><td>reads a param</td><td><code>param</code></td><td>wherever a param may be read: a <code>where</code>, a default, any behavior</td></tr>
+<tr><td>reads <code>temperature()</code>, <code>simparam(..)</code>, <code>analysis(..)</code></td><td><code>analysis</code></td><td>any behavior; not in a <code>const</code></td></tr>
+<tr><td>reads a discrete carrier, <code>prev()</code>, <code>others()</code></td><td><code>discrete</code></td><td>definitions, reactions, <code>analog</code></td></tr>
+<tr><td>reads <code>now()</code>, <code>freq()</code>, <code>is_static()</code>, <code>last_accepted(..)</code></td><td><code>solve</code></td><td>reactions and <code>analog</code>; not in a definition</td></tr>
+<tr><td>probes, or calls <code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>cross</code>, <code>convolve</code></td><td><code>continuous</code></td><td><code>analog</code>, and a reaction, which reads the solution of its instant</td></tr>
+<tr><td>calls <code>ddx</code>, <code>ac_stim</code> or <code>bound_step</code></td><td><code>linearized</code></td><td><code>analog</code> and the expressions it reads; never a reaction</td></tr>
+<tr><td>returns <code>Event</code></td><td>that of its event</td><td>where an event stands: the head of <code>on</code></td></tr>
+<tr><td>calls <code>emit</code></td><td>it emits</td><td>a reaction body and <code>analog</code></td></tr>
+</tbody></table></div>
+
+<p>Anything with state is a module, never a function. <code>fn f(x: f64) -&gt; f64 { noise(x) }</code> is error E0350, because each <code>noise</code> is a source of its own and a function places no instance; write <code>module f(x: f64) -&gt; f64 { noise(x) }</code>. <a class="ch" href="#modules">Chapter 5</a> writes modules that return a value. Inside <code>analog</code>, every call is differentiated for you, so a function of a voltage needs no hand-written derivative.</p>
+
+<h3><code>std::constants</code>: physical constants</h3>
+
+<p>Twelve <code>f64</code> constants: nine in SI units, positive infinity, and the two fallbacks of the run settings. <a class="ch" href="#language">Chapter 2</a> uses the first of them.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>Value</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>PI</code></td><td>3.141592653589793</td><td>The circle constant.</td></tr>
+<tr><td><code>EULER_NUMBER</code></td><td>2.718281828459045</td><td>Euler's number.</td></tr>
+<tr><td><code>ELEMENTARY_CHARGE</code></td><td>1.602176634e-19</td><td>The elementary charge, in coulombs.</td></tr>
+<tr><td><code>BOLTZMANN_CONSTANT</code></td><td>1.380649e-23</td><td>Boltzmann's constant, in joules per kelvin.</td></tr>
+<tr><td><code>PLANCK_CONSTANT</code></td><td>6.62607015e-34</td><td>Planck's constant, in joule seconds.</td></tr>
+<tr><td><code>SPEED_OF_LIGHT</code></td><td>299792458.0</td><td>The speed of light in vacuum, in metres per second.</td></tr>
+<tr><td><code>ELECTRIC_CONSTANT</code></td><td>8.8541878128e-12</td><td>The vacuum permittivity, in farads per metre.</td></tr>
+<tr><td><code>MAGNETIC_CONSTANT</code></td><td>1.25663706212e-6</td><td>The vacuum permeability, in henries per metre.</td></tr>
+<tr><td><code>CELSIUS_TO_KELVIN</code></td><td>273.15</td><td>The offset from degrees Celsius to kelvin.</td></tr>
+<tr><td><code>AMBIENT_TEMPERATURE</code></td><td>300.15</td><td>27 °C in kelvin: the value to fall back on when <code>temperature()</code> is <code>None</code>.</td></tr>
+<tr><td><code>DEFAULT_MULTIPLICITY</code></td><td>1.0</td><td>The value to fall back on when <code>multiplicity()</code> is <code>None</code>.</td></tr>
+<tr><td><code>inf</code></td><td><code>1.0 / 0.0</code></td><td>Positive infinity.</td></tr>
+</tbody></table></div>
+
+<pre data-lang="msl">const VT_300K: f64 = BOLTZMANN_CONSTANT * 300.0 / ELEMENTARY_CHARGE;     // the thermal voltage at 300 K</pre>
+
+<p>A record prints seven digits, which is enough to check a constant against a data book:</p>
+
+<!-- cli-file: constants.msl -->
+<pre data-lang="msl">module Constants() {}
+
+digital for Constants {
+    on init() {
+        emit("math", pi: PI, e: EULER_NUMBER, inf: inf);
+        emit("physics", q: ELEMENTARY_CHARGE, k: BOLTZMANN_CONSTANT, h: PLANCK_CONSTANT, c: SPEED_OF_LIGHT,
+             eps0: ELECTRIC_CONSTANT, mu0: MAGNETIC_CONSTANT);
+        emit("run", zero_celsius: CELSIUS_TO_KELVIN, ambient: AMBIENT_TEMPERATURE, m: DEFAULT_MULTIPLICITY,
+             vt: vt(AMBIENT_TEMPERATURE));
+    }
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run constants.msl --analysis op</pre>
+<pre data-lang="text" data-cli-output="piperine run constants.msl --analysis op" data-cli-lines="1-4">run constants: op, top Constants
+@0.000000e0 Constants math pi=3.141593e0 e=2.718282e0 inf=inf
+@0.000000e0 Constants physics q=1.602177e-19 k=1.380649e-23 h=6.626070e-34 c=2.997925e8 eps0=8.854188e-12 mu0=1.256637e-6
+@0.000000e0 Constants run zero_celsius=2.731500e2 ambient=3.001500e2 m=1.000000e0 vt=2.586493e-2
+
+signal  value</pre>
+  <p>The last field is the thermal voltage at 27 °C, 25.865&nbsp;mV: <code>k·T/q</code> with the three values above.</p>
+</div>
+
+<h3><code>std::carriers</code>: natures and the short</h3>
+
+<p>The natures every connection is typed with, their probes, and one module that joins two nodes. <a class="ch" href="#natures">Chapter 4</a> teaches them, and declares a nature the library does not have.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>Declaration</th><th>What it is for</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>Bit</code></td><td><code>nature Bit&lt;T: Repr = bool&gt;</code></td><td>The discrete carrier with one driver. <code>Bit</code> is a bit, <code>Bit&lt;u8&gt;</code> a byte, <code>Bit&lt;f64&gt;</code> a real that changes at instants. Each starts at the value you write; only a type with a <code>Default</code>, such as <code>Logic</code> or <code>Option</code>, may leave it out.</td><td><a class="ch" href="#values">chapter 3</a>, <a class="ch" href="#types">chapter 6</a></td></tr>
+<tr><td><code>Electrical</code></td><td><code>Potential&lt;Voltage&gt;</code>, <code>Flow&lt;Current&gt;</code>; tolerances 1 µV and 1 pA</td><td>A circuit node: voltage across, current through.</td><td><a class="ch" href="#welcome">chapter 1</a></td></tr>
+<tr><td><code>Thermal</code></td><td><code>Potential&lt;Temperature&gt;</code>, <code>Flow&lt;Power&gt;</code>; tolerances 1 mK and 1 nW</td><td>A thermal node: temperature rise and heat flow.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td><code>VSignal</code></td><td><code>Potential&lt;Voltage&gt;</code> alone; tolerance 1 µV</td><td>A voltage that carries no current, for block diagrams.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td><code>Voltage</code>, <code>Current</code>, <code>Temperature</code>, <code>Power</code></td><td>unit structs</td><td>The quantities. Two natures with the same quantities connect.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td><code>v</code>, <code>i</code></td><td><code>fn v&lt;N: Potential&lt;Voltage&gt;&gt;(a: N, b: Option&lt;N&gt;) -&gt; f64</code>, <code>fn i&lt;N: Flow&lt;Current&gt;&gt;(a: N, b: Option&lt;N&gt;) -&gt; f64</code></td><td>The voltage and the current of a branch. Ordinary functions bounded by a quantity, so <code>v</code> reads any nature whose potential is a <code>Voltage</code>, one of yours included.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>temp</code>, <code>pwr</code></td><td>the same over <code>Potential&lt;Temperature&gt;</code> and <code>Flow&lt;Power&gt;</code></td><td>The temperature and the heat flow of a thermal branch.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td><code>Short</code></td><td><code>module Short&lt;N: Continuous&gt;(a: N, b: N)</code></td><td>Makes its two nodes one node.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+</tbody></table></div>
+
+<pre data-lang="msl">module Rc(p: Electrical, n: Electrical) {
+    r: f64 = 1k;
+    c: f64 = 1p;
+    signal mid: Electrical;
+    signal q: Charge;
+}
+analog for Rc {
+    i(p, mid) +> v(p, mid) / r;
+    charge(q) +> c * v(mid, n);
+    i(mid, n) +> ddt(q);
+}</pre>
+
+<h3><code>std::values</code> and <code>std::logic</code>: four-state logic, bit patterns and clocks</h3>
+
+<p>The four-state <code>Logic</code> type and the tools around it, fixed-point numbers, and three small sources of time. <a class="ch" href="#digital">Chapter 8</a> teaches <code>Logic</code> and the events.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>Signature</th><th>What it is for</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>Logic</code></td><td><code>struct Logic&lt;const N: usize = 1&gt;</code></td><td>Four-state logic on <code>N</code> levels, each 0, 1, <code>x</code> (not determined) or <code>z</code> (not driven). It starts at <code>x</code> on every level. <code>Logic::L</code>, <code>Logic::H</code>, <code>Logic::X</code> and <code>Logic::Z</code> are the four values of one level.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>its tests</td><td><code>fn is_high(self) -&gt; bool</code>, <code>is_low</code>, <code>is_x</code>, <code>is_z</code></td><td>True when every level is 1, is 0, is <code>x</code>, is <code>z</code>.</td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td>its conversions</td><td><code>fn to_bits(self) -&gt; Option&lt;UInt&lt;N&gt;&gt;</code>, <code>fn to_bit(self) -&gt; Option&lt;bool&gt;</code>, <code>fn to_volts(self, vdd: f64) -&gt; f64</code>, <code>fn at(self, k: usize) -&gt; LogicState</code></td><td>The value as an integer, <code>None</code> when a level is <code>x</code> or <code>z</code>; one level as a <code>bool</code>; one level as a voltage, <code>vdd / 2</code> when it is neither 0 nor 1; and level <code>k</code> as a <code>LogicState</code>.</td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td><code>Logic::from</code></td><td><code>Logic::from(b)</code> for a <code>bool</code> or a <code>UInt&lt;N&gt;</code></td><td>A <code>Logic</code> with every level known.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td>its operators</td><td><code>&amp;</code>, the vertical bar, <code>^</code>, <code>!</code>, <code>&lt;&lt;</code>, <code>&gt;&gt;</code>, <code>==</code>, <code>!=</code></td><td>The four-state operators: a known 0 decides an <code>&amp;</code> whatever the other side holds. <code>==</code> gives a <code>Logic</code>, which is <code>x</code> when a level is unknown. One side may be a <code>bool</code> or an integer.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>LogicState</code></td><td><code>enum LogicState { X, L, H, Z }</code></td><td>One level of a <code>Logic</code>, for a <code>match</code>.</td><td>here</td></tr>
+<tr><td><code>logic</code></td><td><code>fn logic&lt;const N: usize&gt;(pattern: str) -&gt; Logic&lt;N&gt;</code></td><td>A <code>Logic</code> from a pattern of <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>, one character for each level.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td><code>matches_bits</code></td><td><code>fn matches_bits&lt;const N: usize&gt;(s: Logic&lt;N&gt;, pattern: str) -&gt; bool</code></td><td>Whether a <code>Logic</code> holds exactly the levels of a pattern.</td><td>here</td></tr>
+<tr><td><code>same</code></td><td><code>fn same&lt;T: Repr&gt;(a: T, b: T) -&gt; bool</code></td><td>True when two values have identical levels: on a <code>Logic</code> the four states are compared literally, so an <code>x</code> is the same as an <code>x</code>.</td><td>here</td></tr>
+<tr><td><code>cast</code></td><td><code>fn cast&lt;A: Repr, B: Repr&gt;(a: A) -&gt; Option&lt;B&gt;</code></td><td>Reads the levels of <code>a</code> as a value of another type of the same width; <code>None</code> when that type has no such value.</td><td>here</td></tr>
+<tr><td><code>SFix</code>, <code>UFix</code></td><td><code>struct SFix&lt;const N: usize, const F: usize&gt;</code>, the same for <code>UFix</code></td><td>Signed and unsigned fixed-point numbers of <code>N</code> bits, the last <code>F</code> of them the fraction: the value is <code>raw / 2^F</code>. <code>SFix::from(x)</code> converts an <code>f64</code> toward zero, <code>to_f64()</code> converts back, and <code>raw</code> is the integer itself. <code>+</code> and <code>-</code> wrap as the integers do; <code>*</code> gives the exact product, in <code>N + M</code> bits.</td><td>here</td></tr>
+<tr><td><code>c.rise()</code>, <code>c.fall()</code></td><td><code>fn rise(self) -&gt; Event</code>, <code>fn fall(self) -&gt; Event</code></td><td>A change of a <code>Bit</code> that ends at true, or at false. A <code>Bit</code> that starts high has not risen. On a <code>Bit&lt;Logic&gt;</code> a rise ends at 1 from 0, <code>x</code> or <code>z</code>.</td><td><a class="ch" href="#values">chapter 3</a>, <a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>init</code></td><td><code>module init() -&gt; Event</code></td><td>Fires once, at the start of the analysis.</td><td><a class="ch" href="#values">chapter 3</a></td></tr>
+<tr><td><code>every</code></td><td><code>module every(t0: f64, period: f64) -&gt; Event</code></td><td>Fires at <code>t0</code> and then every <code>period</code>.</td><td><a class="ch" href="#digital">chapter 8</a>, <a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td><code>since</code></td><td><code>module since&lt;T: Repr&gt;(in s: Bit&lt;T&gt;) -&gt; f64</code></td><td>The time elapsed since a carrier last changed.</td><td>here</td></tr>
+</tbody></table></div>
+
+<pre data-lang="msl">module Latch(in clk: Bit, in d: Bit<u8>, out q: Bit<u8> = 0) {}
+digital for Latch { on clk.rise() { q <- d; } }</pre>
+
+<p>The value functions are best met in a run. This file converts a real to fixed point and back, reads two bits as an enum, and tests a bus that is half unknown:</p>
+
+<!-- cli-file: values.msl -->
+<pre data-lang="msl">#[derive(Repr, PartialEq)]
+enum Mode { Idle, Run, Fault }
+
+module Values() {}
+
+digital for Values {
+    on init() {
+        let bus: Logic<4> = logic("10xz");
+        let gain: SFix<8, 4> = SFix::from(2.75);
+        let step: SFix<8, 4> = SFix::from(-0.3);
+        emit("fixed", raw: gain.raw, back: gain.to_f64(), sum: (gain + step).to_f64(), product: (gain * step).to_f64());
+        emit("levels", run: cast::<u2, Mode>(1) == Some(Mode::Run), none: cast::<u2, Mode>(3).is_none(),
+             bits: cast::<Mode, u2>(Mode::Fault));
+        emit("logic", high: bus.is_high(), unknown: bus.is_x(), bits: bus.to_bits(), top: bus.at(3) == LogicState::H,
+             matches: matches_bits(bus, "10xz"), same: same(bus, logic("10xz")), masked: (bus & 0b1100).to_bits());
+    }
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run values.msl --analysis op</pre>
+<pre data-lang="text" data-cli-output="piperine run values.msl --analysis op" data-cli-lines="1-4">run values: op, top Values
+@0.000000e0 Values fixed raw=44 back=2.750000e0 sum=2.500000e0 product=-6.875000e-1
+@0.000000e0 Values levels run=true none=true bits=Some(2)
+@0.000000e0 Values logic high=false unknown=false bits=None top=true matches=true same=true masked=Some(8)
+
+signal  value</pre>
+  <p>With four bits of fraction, 2.75 is the integer 44, since 2.75 × 16 = 44. The step of −0.3 is −4.8 sixteenths, which converts toward zero to −4, or −0.25: so the sum is 2.5 and the product −0.6875, and neither is what the reals give. That is what fixed point costs, and why a model of a digital filter uses these types. A <code>Mode</code> has three values in two bits, so the levels <code>11</code> are no <code>Mode</code> and <code>cast</code> says <code>None</code>. The bus as a whole is neither high nor all <code>x</code>, and it has no integer value; masked with <code>1100</code>, the two unknown levels meet a 0 and the result is known: 8.</p>
+</div>
+
+<h3><code>std::analog</code>: continuous-time building blocks</h3>
+
+<p>The functions and modules a behavioral analog model is made of. Most are modules with a result, written over the core, so each use is an instance with its own state and each has a body you can read. An argument <code>x: f64</code> of such a module is an expression: it may read a probe.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>Signature</th><th>What it is for</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>State</code>, <code>pos</code>, <code>rate</code></td><td><code>nature State</code> with <code>Potential&lt;Value&gt;</code> and <code>Flow&lt;Rate&gt;</code>; <code>fn pos(a, b)</code>, <code>fn rate(a, b)</code></td><td>A unitless node for the internal states of integrators and filters, and its two probes.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td><code>Charge</code>, <code>charge</code></td><td><code>nature Charge</code> with <code>Potential&lt;Coulomb&gt;</code>; <code>fn charge(a, b)</code></td><td>A signal that holds a charge: a capacitor contributes its charge to it and takes its current from the <code>ddt</code> of it.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>Flux</code>, <code>flux</code></td><td><code>nature Flux</code> with <code>Potential&lt;Weber&gt;</code>; <code>fn flux(a, b)</code></td><td>The same for the flux of an inductor.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>Tracked</code></td><td><code>nature Tracked</code> with <code>Potential&lt;Value&gt;</code></td><td>Any other value kept over time: a level to cross, a limited voltage. Read with <code>potential</code>.</td><td><a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td><code>vt</code></td><td><code>fn vt(t: f64) -&gt; f64</code></td><td>The thermal voltage <code>k·t/q</code> at the temperature you pass, in kelvin.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>multiplicity</code></td><td><code>fn multiplicity() -&gt; Option&lt;f64&gt;</code></td><td>The session parameter <code>multiplicity</code>, when the run sets it.</td><td>here</td></tr>
+<tr><td><code>white_noise</code></td><td><code>module white_noise(psd: f64, name: Option&lt;str&gt;) -&gt; f64</code></td><td>A noise source with a flat spectrum.</td><td><a class="ch" href="#analyses">chapter 11</a></td></tr>
+<tr><td><code>flicker_noise</code></td><td><code>module flicker_noise(k: f64, exp: f64, name: Option&lt;str&gt;) -&gt; f64</code></td><td>A noise source of spectrum <code>k / f^exp</code>.</td><td>here</td></tr>
+<tr><td><code>noise_table</code></td><td><code>module noise_table&lt;const N: usize&gt;(name: Option&lt;str&gt;) -&gt; f64</code>, with the param <code>table: [(f64, f64); N]</code></td><td>A noise source whose spectrum is a table of (frequency, density) pairs, joined by straight lines.</td><td>here</td></tr>
+<tr><td><code>limexp</code></td><td><code>module limexp(x: f64) -&gt; f64</code></td><td>An exponential that Newton can live with: its argument moves by at most 1 between two iterations.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>pnjlim</code></td><td><code>fn pnjlim(new: f64, old: f64, nvt: f64, vcrit: f64) -&gt; f64</code></td><td>The junction limiter of SPICE, to pass to <code>limit</code>.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
+<tr><td><code>fetlim</code>, <code>limvds</code></td><td><code>fn fetlim(new: f64, old: f64, vth: f64) -&gt; f64</code>, <code>fn limvds(new: f64, old: f64) -&gt; f64</code></td><td>The gate and the drain limiters of SPICE, used by the transistor models of <code>std::spice</code>.</td><td>here</td></tr>
+<tr><td><code>deltalim</code></td><td><code>fn deltalim(new: f64, old: f64, delta: f64) -&gt; f64</code></td><td>The simplest limiter: at most <code>delta</code> away from the last iterate.</td><td>here</td></tr>
+<tr><td><code>above</code></td><td><code>module above&lt;N: Continuous&gt;(a: N, ttol: Option&lt;f64&gt;, etol: Option&lt;f64&gt;) -&gt; Event</code></td><td>A rising crossing that also fires at the start when the potential is already positive. Prefer it to <code>cross</code> for a comparator.</td><td><a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td><code>absdelta</code></td><td><code>module absdelta&lt;N: Continuous&gt;(a: N, delta: f64) -&gt; Event</code></td><td>Fires at the start, and each time the potential has moved by <code>delta</code> since it last fired: a way to sample a waveform by amplitude.</td><td>here</td></tr>
+<tr><td><code>last_crossing</code></td><td><code>module last_crossing&lt;N: Continuous&gt;(a: N) -&gt; f64</code></td><td>The time of the last rising crossing; −1 before the first.</td><td>here</td></tr>
+<tr><td><code>idt</code></td><td><code>module idt&lt;S: Conservative = State&gt;(x: f64, ic: Option&lt;f64&gt;, reset: Option&lt;bool&gt;) -&gt; f64</code></td><td>The time integral of <code>x</code>, from <code>ic</code>; held at <code>ic</code> while <code>reset</code> is true.</td><td><a class="ch" href="#modules">chapter 5</a></td></tr>
+<tr><td><code>idtmod</code></td><td><code>module idtmod&lt;S: Conservative = State&gt;(x: f64, ic: Option&lt;f64&gt;, modulus: f64, offset: Option&lt;f64&gt;) -&gt; f64</code></td><td>The integral wrapped into the range from <code>offset</code> to <code>offset + modulus</code>: a phase.</td><td>here</td></tr>
+<tr><td><code>slew</code></td><td><code>module slew(x: f64, rise: Option&lt;f64&gt;, fall: Option&lt;f64&gt;) -&gt; f64</code></td><td>Follows <code>x</code> with a bounded rate of change, in units per second. A bound left out is no bound.</td><td>here</td></tr>
+<tr><td><code>transition</code></td><td><code>module transition(in x: Bit&lt;f64&gt;, td: Option&lt;f64&gt;, tr: Option&lt;f64&gt;, tf: Option&lt;f64&gt;) -&gt; f64</code></td><td>Turns the steps of a digital value into ramps: a delay <code>td</code>, a rise time <code>tr</code>, a fall time <code>tf</code>.</td><td><a class="ch" href="#mixed">chapter 9</a></td></tr>
+<tr><td><code>laplace_nd</code></td><td><code>module laplace_nd&lt;const N: usize, const D: usize&gt;(x: f64) -&gt; f64</code>, with the params <code>num: [f64; N]</code> and <code>den: [f64; D]</code></td><td>A continuous-time filter <code>H(s)</code> given by the coefficients of its numerator and its denominator, the constant term first.</td><td>here</td></tr>
+<tr><td><code>laplace_np</code>, <code>laplace_zd</code>, <code>laplace_zp</code></td><td>the same, with <code>poles</code> or <code>zeros</code> in the place of a polynomial: arrays of <code>(real, imaginary)</code></td><td>The same filter given by its roots. A complex root comes with its conjugate.</td><td>here</td></tr>
+<tr><td><code>zi_nd</code></td><td><code>module zi_nd&lt;const N: usize, const D: usize&gt;(x: f64, period: f64) -&gt; f64</code>, with the params <code>num: [f64; N]</code> and <code>den: [f64; D]</code></td><td>A discrete-time filter <code>H(z)</code> that samples <code>x</code> every <code>period</code>: <code>num[k]</code> multiplies the input <code>k</code> samples ago, <code>den[k]</code> the output <code>k + 1</code> samples ago.</td><td>here</td></tr>
+<tr><td><code>zi_np</code>, <code>zi_zd</code>, <code>zi_zp</code></td><td>the same, with <code>poles</code> or <code>zeros</code></td><td>The same filter given by its roots in <code>z</code>.</td><td>here</td></tr>
+<tr><td><code>table_model</code></td><td><code>fn table_model&lt;const N: usize&gt;(x: f64, table: [(f64, f64); N], control: str) -&gt; f64</code></td><td>Interpolates a table of (abscissa, value) pairs. <code>control</code> is one character for the interpolation, <code>1</code> linear, <code>2</code> quadratic, <code>3</code> cubic, <code>D</code> the closest sample, then one or two for what happens outside the table: <code>C</code> constant, <code>L</code> linear, <code>E</code> an error.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td><code>db10</code>, <code>db20</code></td><td><code>fn db10(x: f64) -&gt; f64</code>, <code>fn db20(x: f64) -&gt; f64</code></td><td>A power ratio and an amplitude ratio in decibels.</td><td>here</td></tr>
+<tr><td><code>normal</code></td><td><code>fn normal(rng: u64, mean: f64, sigma: f64) -&gt; (f64, u64)</code></td><td>One draw of a normal distribution and the next state of the generator. A function keeps no state, so the model keeps <code>rng</code> in a signal.</td><td>here</td></tr>
+</tbody></table></div>
+
+<pre data-lang="msl">module DacRamp(in code: Bit<u8>, vout: Electrical) {
+    vref: f64 = 1.0; tedge: f64 = 100p;
+    let ramp = transition(vref * (code as f64) / 256.0, 0.0, tedge, tedge);
+}
+analog for DacRamp { v(vout) +> ramp; }</pre>
+
+<p>Four of the modules that no earlier chapter needed, side by side on one input. The source goes from 0&nbsp;V to 1&nbsp;V at 1&nbsp;ms, in 10&nbsp;µs:</p>
+
+<!-- cli-file: shaping.msl -->
+<pre data-lang="msl">/// A source that goes from 0 V to 1 V at `t0`, in 10 µs.
+module Step(p: Electrical) {
+    t0: f64 = 1m;
+    signal level: Bit<f64> = 0.0;
+    let edge = transition(level, 0.0, 10u, 10u);
+}
+analog for Step { v(p) +> edge; }
+digital for Step { on at(t0) { level <- 1.0; } }
+
+/// Four views of one input, each on a node of its own.
+module Shaping() {
+    signal vin: Electrical;
+    signal slewed: Electrical;
+    signal filtered: Electrical;
+    signal area: Electrical;
+    signal phase: Electrical;
+    let src = Step(vin);
+    let limited = slew(v(vin), 500.0, 500.0);                             // at most 500 V/s, up and down
+    let lowpass = laplace_nd::<1, 2>(v(vin)) { num: [1.0], den: [1.0, 1m] };  // 1 / (1 + s * 1 ms)
+    let integral = idt(v(vin), 0.0);                                      // volt seconds since the start
+    let wrapped = idtmod(300.0, 0.0, 1.0);                                // a phase: 300 turns a second
+}
+analog for Shaping {
+    v(slewed) +> limited;
+    v(filtered) +> lowpass;
+    v(area) +> integral;
+    v(phase) +> wrapped;
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run shaping.msl --analysis transient --stop 4e-3 --print-step 0.5e-3 \
+    --print vin --print slewed --print filtered --print area --print phase</pre>
+<pre data-lang="text" data-cli-output="piperine run shaping.msl --analysis transient --stop 4e-3 --print-step 0.5e-3 --print vin --print slewed --print filtered --print area --print phase">run shaping: transient, top Shaping
+
+time         Shaping.vin  Shaping.slewed  Shaping.filtered  Shaping.area  Shaping.phase
+0.000000e0   0.000000e0   0.000000e0      0.000000e0        0.000000e0    0.000000e0
+5.000000e-4  0.000000e0   0.000000e0      0.000000e0        0.000000e0    1.500000e-1
+1.000000e-3  0.000000e0   0.000000e0      0.000000e0        0.000000e0    3.000000e-1
+1.500000e-3  1.000000e0   2.500000e-1     3.903229e-1       4.950008e-4   4.500000e-1
+2.000000e-3  1.000000e0   5.000000e-1     6.302694e-1       9.950008e-4   6.000000e-1
+2.500000e-3  1.000000e0   7.500000e-1     7.757269e-1       1.495001e-3   7.500000e-1
+3.000000e-3  1.000000e0   1.000000e0      8.640021e-1       1.995001e-3   9.000000e-1
+3.500000e-3  1.000000e0   1.000000e0      9.175080e-1       2.495001e-3   5.000000e-2
+4.000000e-3  1.000000e0   1.000000e0      9.499723e-1       2.995001e-3   2.000000e-1</pre>
+  <p>Check each column by hand. At 500&nbsp;V/s the slewed copy needs 2&nbsp;ms for one volt: 0.25&nbsp;V after half a millisecond, and it arrives at 3&nbsp;ms. The filter has a time constant of 1&nbsp;ms, so half a millisecond after a step it would be at 1 − e<sup>−0.5</sup> = 0.3935; the edge takes 10&nbsp;µs, which delays it by 5&nbsp;µs on average, and 1 − e<sup>−0.495</sup> = 0.3904. The area lacks the same 5&nbsp;µV·s: 0.495&nbsp;mV·s where an ideal step gives 0.5. The phase turns 0.15 every half millisecond and wraps at 1: 0.9, then 0.05.</p>
+</div>
+
+<p>The <code>::&lt;1, 2&gt;</code> after <code>laplace_nd</code> gives the two sizes, of <code>num</code> and of <code>den</code>, which the call does not show (<a class="ch" href="#generics">chapter 35</a>). A <code>slew</code> limits a rate, so it has no effect on a value that jumps in no time: give a digital step an edge with <code>transition</code> first, as <code>Step</code> does.</p>
+
+<h3>A memory kernel: <code>convolve</code></h3>
+
+<p>Some devices remember their whole past. The output of a lossy transmission line now depends on what its input did a moment ago, a little more ago, and so on, each moment weighted by how much of it survives the trip. That weight, as a function of how long ago, is the <strong>kernel</strong> <code>k(τ)</code>, and the output is the input convolved with it: <code>y(t) = ∫ k(τ)·x(t − τ) dτ</code> over every lag <code>τ</code> since the run began. An RC low-pass is such a device too, with the kernel <code>exp(−τ/tau)/tau</code>, but it has a cheaper form: one capacitor holds everything it remembers. A kernel with no such finite state, the line's, cannot be written with <code>ddt</code>. <code>convolve</code> writes it.</p>
+
+<p>The simulator keeps the input's accepted history and joins the points with straight lines. The exact integral of a kernel against a straight piece needs only one function of the kernel at the two ends of the piece: its <strong>second integral</strong> <code>K</code>, with <code>K'' = k</code> and <code>K(0) = 0</code>. So the model gives <code>K</code>, which it knows in closed form, and the simulator never integrates a kernel numerically. An equilibrium solve has no history, only a constant input, so it needs the integral of the kernel, the <em>steady gain</em>; a small-signal sweep needs the kernel's frequency response. The model gives all three:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Argument</th><th>What you give</th><th>Used in</th></tr></thead>
+<tbody>
+<tr><td><code>second_integral</code></td><td>a closure of the lag in seconds: <code>K(lag)</code></td><td>transient steps</td></tr>
+<tr><td><code>steady</code></td><td>the integral of the kernel, the gain for a constant input</td><td>the operating point and DC</td></tr>
+<tr><td><code>response</code></td><td>a closure of the frequency in hertz: the response as <code>(real, imaginary)</code></td><td>AC and noise sweeps</td></tr>
+<tr><td><code>reltol</code>, <code>abstol</code></td><td>optional: how far a sample of the history may sit from the line through its neighbours and still be dropped</td><td>keeping the history short</td></tr>
+</tbody></table></div>
+
+<p>Here is the first-order low-pass written as a convolution. Its kernel <code>exp(−t/tau)/tau</code> integrates twice to <code>t − tau·(1 − exp(−t/tau))</code>, its steady gain is 1, and its response is <code>1/(1 + jω·tau)</code>:</p>
+
+<pre data-lang="msl">module Lowpass(a: Electrical, b: Electrical) {
+    tau: f64 = 1u;
+    let y = convolve(a, |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+}
+analog for Lowpass { v(b) +> y; }</pre>
+
+<p>To see it work, save it as <code>kernel.msl</code> with a source under it that ramps at 1000&nbsp;V/s, and a bench that sets <code>tau</code> to 1&nbsp;ms:</p>
+
+<pre data-lang="msl">/// A ramp of `rate` volts per second, and a unit phasor in an AC sweep.
+module Ramp(p: Electrical) {
+    rate: f64 = 1k;
+}
+analog for Ramp { v(p) +> rate * now() + ac_stim(1.0); }
+
+module Bench() {
+    signal vin: Electrical;
+    signal vout: Electrical;
+    let src = Ramp(vin);
+    let lp = Lowpass(vin, vout) { tau: 1m };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run kernel.msl --analysis transient --stop 3e-3 --print-step 1e-3 --print vin --print vout
+piperine run kernel.msl --analysis ac --from 159.1549431 --to 159.1549431 --points 1 --print vout</pre>
+<pre data-lang="text" data-cli-output="piperine run kernel.msl --analysis transient --stop 3e-3 --print-step 1e-3 --print vin --print vout">run kernel: transient, top Bench
+
+time         Bench.vin    Bench.vout
+0.000000e0   -0.000000e0  0.000000e0
+1.000000e-3  1.000000e0   3.679108e-1
+2.000000e-3  2.000000e0   1.135350e0
+3.000000e-3  3.000000e0   2.049787e0</pre>
+<pre data-lang="text" data-cli-output="piperine run kernel.msl --analysis ac --from 159.1549431 --to 159.1549431 --points 1 --print vout">run kernel: ac, top Bench
+
+freq        mag(Bench.vout)  phase(Bench.vout)
+1.591549e2  7.071068e-1      -4.500000e1</pre>
+  <p>The output follows the ramp one time constant late and bends in at the start. The exact answer is <code>1000·(t − tau·(1 − exp(−t/tau)))</code>: 0.367879&nbsp;V at 1&nbsp;ms, 1.135335 at 2&nbsp;ms and 2.049787 at 3&nbsp;ms. The run is within 0.04&nbsp;mV of it; the difference is the straight lines between the accepted points. At <code>1/(2π·tau)</code>, 159.15&nbsp;Hz, the gain is <code>1/√2</code> and the phase −45°, as the RC network's.</p>
+</div>
+
+<p>Both closures, and <code>steady</code>, may read params and constants but nothing that changes during an analysis: the device describes its kernel once per analysis, not per solve. A closure that reads <code>now()</code>, or a <code>steady</code> that reads a voltage, is error E0458. <code>convolve</code> adds no time point of its own: a kernel that is zero until a lag <code>T</code> looks back exactly <code>T</code>, and a model that needs its steps short caps them with <code>bound_step</code>.</p>
+
+<p>Prefer the cheaper tool when there is one. A kernel whose transfer function is a ratio of polynomials in <code>s</code> is a filter with a finite state: write it with <code>laplace_nd</code> and its family, which keep a few states instead of a history. A kernel that is a single late impulse is <code>delay</code>. <code>convolve</code> is for the rest: its cost grows with the history it keeps, and each step evaluates <code>K</code> once per kept sample. The lossy lines of <a class="ch" href="#spice-lines">chapter 28</a> are built on it.</p>
+
+<h3><code>std::nets</code>: nets with more than one driver</h3>
+
+<p>The library declares no net. A model declares the nature of its net and gives it <code>impl Resolve</code>, as the alarm line of <a class="ch" href="#natures">chapter 4</a> does; this namespace holds what such a nature needs, and the switch-level parts. Each part is generic over any nature <code>W</code> that implements <code>Resolve&lt;Driven&gt;</code>. <a class="ch" href="#nets">Chapter 37</a> is the chapter on such nets.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>Signature</th><th>What it is for</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>Strength</code></td><td><code>enum Strength { HighZ, Weak, Pull, Strong, Supply }</code></td><td>How hard a driver holds its level, in that order.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td><code>Driven</code></td><td><code>struct Driven { v: Logic, s: Strength }</code></td><td>What one module drives into a net that resolves by strength. <code>Driven::strong(b)</code>, <code>Driven::pull(b)</code>, <code>Driven::weak(b)</code> and <code>Driven::supply(b)</code> make one from a <code>bool</code>; <code>Driven::Z</code> is "not driving", and the default.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td><code>Driven::strongest</code></td><td><code>fn strongest&lt;const N: usize&gt;(d: [Driven; N]) -&gt; Driven</code></td><td>The resolution: the strongest drive wins, and equal strongest drives that disagree give <code>x</code>.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td><code>sum</code></td><td><code>fn sum&lt;const N: usize&gt;(d: [f64; N]) -&gt; f64</code></td><td>The resolution of a real-valued net whose drivers add.</td><td><a class="ch" href="#nets">chapter 37</a></td></tr>
+<tr><td><code>Tribuf</code></td><td><code>module Tribuf&lt;W&gt;(w: W, in d: Bit, in oe: Bit)</code></td><td>A tristate buffer: drives <code>d</code> strongly while <code>oe</code> is true.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>Pullup</code>, <code>Pulldown</code></td><td><code>module Pullup&lt;W&gt;(w: W)</code></td><td>Holds a net high, or low, at strength <code>Pull</code>, so that any strong driver wins.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td><code>Keeper</code></td><td><code>module Keeper&lt;W&gt;(w: W)</code></td><td>Holds the last 0 or 1 the others drove, weakly.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>Tran</code></td><td><code>module Tran&lt;W&gt;(a: W, b: W, in en: Bit)</code></td><td>A bidirectional pass gate: while <code>en</code> is true each side drives what the other side's drivers give.</td><td>here</td></tr>
+<tr><td><code>Tgate</code></td><td><code>module Tgate&lt;W&gt;(a: W, y: W, in s: Bit, in sn: Bit)</code></td><td>A CMOS transmission gate: two <code>Tran</code> in parallel, one on <code>s</code>, one on <code>!sn</code>.</td><td>here</td></tr>
+</tbody></table></div>
+
+<h3><code>std::convert</code>: crossing between analog and digital</h3>
+
+<p>A <code>Bit</code> is never connected to an <code>Electrical</code> node for you; you place a converter. <a class="ch" href="#mixed">Chapter 9</a> places both kinds in a converter's loop.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>Signature</th><th>Params</th><th>What it is for</th></tr></thead>
+<tbody>
+<tr><td><code>D2A</code></td><td><code>module D2A(in d: Bit, a: Electrical, vdd: Electrical)</code></td><td><code>rout = 100.0</code>, <code>tr = 20p</code></td><td>Drives the node <code>a</code> from a <code>Bit</code>: the level of <code>vdd</code> or 0 V, through <code>rout</code>, with edges of <code>tr</code>.</td></tr>
+<tr><td><code>A2D</code></td><td><code>module A2D(a: Electrical, out d: Bit = false)</code></td><td><code>vth = 0.6</code>, <code>hyst = 50m</code></td><td>Reads a node into a <code>Bit</code> with hysteresis around <code>vth</code>, right from the operating point.</td></tr>
+<tr><td><code>Bidir</code></td><td><code>module Bidir&lt;W&gt;(d: W, a: Electrical, vdd: Electrical)</code></td><td>those of both</td><td>A pad: one net with several drivers and one node. It drives the node while the net is driven, and reads the node into the net while it is not.</td></tr>
+</tbody></table></div>
+
+<pre data-lang="msl">module Pad(in d: Bit, out q: Bit, node: Electrical, vdd: Electrical) {
+    let drv = D2A(d, node, vdd);
+    let rcv = A2D(node, q);
+}</pre>
+
+<h3><code>std::monitor</code>: temporal checks and delays</h3>
+
+<p>Monitors only report: each is a module that calls <code>require</code> when the property it watches fails, under the check name of the third column. They never write what they watch. <a class="ch" href="#digital">Chapter 8</a> places the first two in a design.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>Signature</th><th>Check</th><th>What it is for</th></tr></thead>
+<tbody>
+<tr><td><code>Never</code></td><td><code>module Never(in clk: Bit, in bad: Bit)</code></td><td><code>never</code></td><td>A condition never holds at a clock edge.</td></tr>
+<tr><td><code>Setup</code></td><td><code>module Setup&lt;T: Repr&gt;(in clk: Bit, in d: Bit&lt;T&gt;, out viol: Bit = false)</code>, param <code>ts</code></td><td><code>setup</code></td><td>The data was stable for <code>ts</code> before the clock edge; <code>viol</code> says whether the last edge broke it.</td></tr>
+<tr><td><code>Hold</code></td><td><code>module Hold&lt;T: Repr&gt;(in clk: Bit, in d: Bit&lt;T&gt;)</code>, param <code>th</code></td><td><code>hold</code></td><td>The data stays stable for <code>th</code> after the clock edge.</td></tr>
+<tr><td><code>AckWithin</code></td><td><code>module AckWithin(in clk: Bit, in req: Bit, in ack: Bit)</code>, param <code>n = 4</code></td><td><code>ack_within_n</code></td><td>Every request is acknowledged within <code>n</code> clock cycles.</td></tr>
+<tr><td><code>Stable</code></td><td><code>module Stable&lt;T: Repr&gt;(in en: Bit, in d: Bit&lt;T&gt;)</code></td><td><code>stable</code></td><td>A signal does not change while it is enabled.</td></tr>
+<tr><td><code>MinPulse</code></td><td><code>module MinPulse(in d: Bit)</code>, param <code>w</code></td><td><code>min_pulse</code></td><td>Every pulse is at least <code>w</code> wide.</td></tr>
+<tr><td><code>inertial</code></td><td><code>module inertial&lt;T: Repr + Default&gt;(in x: Bit&lt;T&gt;, tpd: f64) -&gt; T</code></td><td>none</td><td>An inertial delay: a change passes only after the input has been stable for <code>tpd</code>, so shorter glitches vanish.</td></tr>
+<tr><td><code>TribufDelayed</code></td><td><code>module TribufDelayed&lt;W&gt;(y: W, in d: Bit, in oe: Bit)</code>, params <code>ton = 100p</code>, <code>toff = 300p</code></td><td>none</td><td>A tristate buffer with an inertial delay, slower to release than to drive.</td></tr>
+</tbody></table></div>
+
+<pre data-lang="msl">module Reg(in clk: Bit, in d: Bit, out q: Bit = false) {
+    signal late: Bit;
+    let chk = Setup(clk, d, late) { ts: 100p };
+}
+digital for Reg { on clk.rise() { q <- d; } }</pre>
+
+<h3><code>std::io</code>: records, checks and data files</h3>
+
+<p>Everything a model writes to a stream is a record; these are the functions that write the common ones, and the readers for data files.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>Signature</th><th>What it is for</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>emit</code></td><td><code>fn emit&lt;F: RecordFields&gt;(stream: str, ..fields: F)</code>, in <code>std::records</code></td><td>Writes one record: the stream's name, then any number of named fields.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#values">chapter 3</a></td></tr>
+<tr><td><code>log</code>, <code>Severity</code></td><td><code>fn log(severity: Severity, msg: str)</code>; <code>enum Severity { Info, Warning, Error }</code></td><td>Writes a message with a severity to the stream <code>log</code> of the instance.</td><td><a class="ch" href="#values">chapter 3</a></td></tr>
+<tr><td><code>finish</code></td><td><code>fn finish(failed: Option&lt;bool&gt;, msg: Option&lt;str&gt;)</code></td><td>Ends the analysis. It is the one writer of the reserved stream <code>sim</code>.</td><td><a class="ch" href="#values">chapter 3</a>, <a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>fatal</code></td><td><code>fn fatal(msg: str)</code></td><td>Ends the analysis as failed, with a message.</td><td>here</td></tr>
+<tr><td><code>check</code></td><td><code>fn check(kind: str, name: str, pass: Option&lt;bool&gt;, margin: Option&lt;f64&gt;)</code></td><td>Writes one record of the reserved stream <code>checks</code>. The three below call it.</td><td>here</td></tr>
+<tr><td><code>require</code></td><td><code>fn require(name: str, pass: bool)</code></td><td>A condition that must hold: a pass or a failure, recorded either way.</td><td><a class="ch" href="#welcome">chapter 1</a>, <a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>cover</code></td><td><code>fn cover(name: str, hit: bool)</code></td><td>A situation worth reaching; the host counts the hits.</td><td>here</td></tr>
+<tr><td><code>target</code></td><td><code>fn target(name: str, margin: f64)</code></td><td>A number to keep at or above zero: the margin of a design against a goal.</td><td><a class="ch" href="#exploring">chapter 14</a></td></tr>
+<tr><td><code>include_str</code></td><td><code>fn include_str(path: str) -&gt; str</code></td><td>The text of a file, read at elaboration.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td><code>parse_table</code></td><td><code>fn parse_table&lt;Row: TableRow, const N: usize&gt;(text: str) -&gt; [Row; N]</code></td><td>Reads <code>N</code> rows of columns separated by white space. A row is a number, or a tuple, an array or a struct of numbers.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+<tr><td><code>parse_hex</code></td><td><code>fn parse_hex&lt;T: Integer, const N: usize&gt;(text: str) -&gt; [T; N]</code></td><td>Reads a memory image in hexadecimal into <code>N</code> integers.</td><td><a class="ch" href="#packages">chapter 13</a></td></tr>
+</tbody></table></div>
+
+<pre data-lang="msl">module Probe(in clk: Bit, in ok: Bit) {}
+digital for Probe { on clk.rise() { require("ok_at_edge", ok); log(Severity::Info, "edge"); } }</pre>
+
+<p>None of these is magic. Each is one line over <code>emit</code>, <code>finish</code> or <code>check</code>, which is why they follow the rules of a record: stamped with the instance and the instant, and with no effect on the simulation except the one <code>finish</code> asks for.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Call</th><th>Is the same as</th><th>Stream</th></tr></thead>
+<tbody>
+<tr><td><code>log(sev, msg)</code></td><td><code>emit("log", severity: sev, msg: msg)</code></td><td>the instance's <code>log</code></td></tr>
+<tr><td><code>finish()</code></td><td>one record with the field <code>finish: true</code></td><td><code>sim</code>, reactions only</td></tr>
+<tr><td><code>fatal(msg)</code></td><td><code>finish(failed: true, msg: msg)</code></td><td><code>sim</code>, reactions only</td></tr>
+<tr><td><code>require(name, pass)</code></td><td><code>check("require", name, pass: pass)</code></td><td><code>checks</code>, reactions only</td></tr>
+<tr><td><code>cover(name, hit)</code></td><td><code>check("cover", name, pass: hit)</code></td><td><code>checks</code>, reactions only</td></tr>
+<tr><td><code>target(name, margin)</code></td><td><code>check("target", name, margin: margin)</code></td><td><code>checks</code>, reactions only</td></tr>
+</tbody></table></div>
+
+<p>Together with your own streams they make a debugging kit. This watchdog uses three of them: a record with the numbers, a message, and an end to a run that is going nowhere. The bench under it has a clock of 1&nbsp;MHz and a <code>busy</code> that rises at 2.5&nbsp;µs and never falls. Save the two blocks as <code>watchdog.msl</code>:</p>
+
+<pre data-lang="msl">/// Ends the run when `busy` stays high for more than `limit` clock edges.
+module Watchdog(in clk: Bit, in busy: Bit) {
+    limit: u16 = 1000;
+    signal run: Bit<u16> = 0;
+}
+digital for Watchdog {
+    on clk.rise() {
+        if !busy {
+            run <- 0;
+        } else if run >= limit {
+            emit("stuck", t: now(), edges: run);
+            fatal("busy was never released");
+        } else {
+            run <- run + 1;
+        }
+    }
+}</pre>
+
+<pre data-lang="msl">/// A clock of 1 MHz and a `busy` that rises at 2.5 µs and never falls.
+module Stuck() {
+    signal clk: Bit = false;
+    signal busy: Bit = false;
+    let dog = Watchdog(clk, busy) { limit: 3 };
+}
+digital for Stuck {
+    on every(0.5u, 0.5u) { clk <- !clk; }
+    on at(2.5u) { busy <- true; log(Severity::Info, "busy"); }
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run watchdog.msl --analysis transient --stop 20e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run watchdog.msl --analysis transient --stop 20e-6">run watchdog: transient, top Stuck
+@2.500000e-6 Stuck log severity=Info msg="busy"
+@5.500000e-6 Stuck.dog sim finish=true failed=true msg="busy was never released"
+@5.500000e-6 Stuck.dog stuck t=5.500000e-6 edges=3
+
+time         Stuck.clk  Stuck.busy
+0.000000e0   false      false
+5.500000e-6  true       true
+fatal at 5.500000e-6: busy was never released</pre>
+  <p><code>busy</code> is a <code>bool</code>, so each edge takes exactly one arm. The clock rises at 0.5, 1.5, 2.5&nbsp;µs and so on. The edges at 2.5, 3.5 and 4.5&nbsp;µs find <code>busy</code> high and count; the fourth, at 5.5&nbsp;µs, finds the count at 3. The <code>stuck</code> record carries the time and the count, <code>fatal</code> ends the analysis at that instant, 14.5&nbsp;µs before its <code>stop</code>, and the command exits with status 1.</p>
+</div>
+
+<h4>Fields of a record</h4>
+
+<p><code>emit</code> takes any number of named fields because its last parameter is a <strong>named variadic</strong>, <code>..fields: F</code>, where <code>F</code> is bounded by <code>RecordFields</code>. A function of yours may have one too. A caller writes the fields after the other arguments: <code>name: value</code>, or a bare name such as <code>level</code>, which stands for <code>level: level</code>. The body does not look inside the fields; it hands them on whole, written <code>..fields</code>, to another function with a named variadic:</p>
+
+<!-- cli-file: fields.msl -->
+<pre data-lang="msl">/// One record of the stream `trace`, with the fields of the caller after the name of the part.
+fn trace<F: RecordFields>(part: str, ..fields: F) {
+    emit("trace", part: part, ..fields);
+}
+
+module Fields() {}
+
+digital for Fields {
+    on at(1u) {
+        let level = 0.7;
+        trace("comparator", level, tripped: level > 0.5);
+        trace("counter", count: 3u8);
+    }
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run fields.msl --analysis transient --stop 2e-6</pre>
+<pre data-lang="text" data-cli-output="piperine run fields.msl --analysis transient --stop 2e-6" data-cli-lines="1-3">run fields: transient, top Fields
+@1.000000e-6 Fields trace part="comparator" level=7.000000e-1 tripped=true
+@1.000000e-6 Fields trace part="counter" count=3
+
+time
+0.000000e0
+2.000000e-6</pre>
+</div>
+
+<p>A field may carry any type that implements <code>RecordValue</code>: every type with a <code>Repr</code>, <code>str</code>, and the tuples, arrays, structs and enums made of them. Neither trait is implemented by hand.</p>
+
+<h3>The methods of numbers and <code>bool</code></h3>
+
+<p>The methods you call on a number are a closed list: these tables are all of them, and any other name is error E0161. They are declared in <code>std::numbers</code>, and every one has the same result in a reaction, in <code>analog</code> and in a <code>const</code>. <a class="ch" href="#language">Chapter 2</a> teaches what arithmetic does at the limits of a number; this is the list it points to.</p>
+
+<h4>Integers: <code>u8</code>, <code>i16</code>, <code>usize</code> and every other width</h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Method</th><th>Signature</th><th>What it gives</th></tr></thead>
+<tbody>
+<tr><td><code>min</code>, <code>max</code></td><td><code>fn min(self, o: Self) -&gt; Self</code></td><td>The lesser and the greater of the two.</td></tr>
+<tr><td><code>clamp</code></td><td><code>fn clamp(self, lo: Self, hi: Self) -&gt; Self</code></td><td>The value held between <code>lo</code> and <code>hi</code>. Panics if <code>lo &gt; hi</code>.</td></tr>
+<tr><td><code>abs</code>, <code>signum</code></td><td><code>fn abs(self) -&gt; Self</code>, <code>fn signum(self) -&gt; Self</code></td><td>Signed types only. The absolute value, and −1, 0 or 1. The least value has no positive twin, so its <code>abs</code> is itself.</td></tr>
+<tr><td><code>abs_diff</code></td><td><code>fn abs_diff(self, o: Self) -&gt; UInt&lt;N&gt;</code></td><td>The distance between the two, which never wraps.</td></tr>
+<tr><td><code>pow</code></td><td><code>fn pow(self, e: u32) -&gt; Self</code></td><td>The value raised to <code>e</code>, wrapping.</td></tr>
+<tr><td><code>checked_add</code>, <code>checked_sub</code>, <code>checked_mul</code></td><td><code>fn checked_add(self, o: Self) -&gt; Option&lt;Self&gt;</code></td><td><code>Some</code> of the result when it fits the type, <code>None</code> when it does not.</td></tr>
+<tr><td><code>saturating_add</code>, <code>saturating_sub</code>, <code>saturating_mul</code></td><td><code>fn saturating_add(self, o: Self) -&gt; Self</code></td><td>The result, or the nearest bound of the type when it does not fit.</td></tr>
+<tr><td><code>wrapping_add</code>, <code>wrapping_sub</code>, <code>wrapping_mul</code></td><td><code>fn wrapping_add(self, o: Self) -&gt; Self</code></td><td>The result modulo <code>2^N</code>: what <code>+</code>, <code>-</code> and <code>*</code> already do, said by name.</td></tr>
+<tr><td><code>div_euclid</code>, <code>rem_euclid</code></td><td><code>fn div_euclid(self, d: Self) -&gt; Self</code>, <code>fn rem_euclid(self, d: Self) -&gt; Self</code></td><td>The quotient and the remainder with a remainder that is never negative. Each panics if <code>d</code> is zero.</td></tr>
+<tr><td><code>count_ones</code>, <code>leading_zeros</code>, <code>trailing_zeros</code></td><td><code>fn count_ones(self) -&gt; u32</code></td><td>The set bits; the zero bits above the highest set bit; the zero bits below the lowest.</td></tr>
+<tr><td><code>rotate_left</code>, <code>rotate_right</code></td><td><code>fn rotate_left(self, n: u32) -&gt; Self</code></td><td>The <code>N</code> bits rotated by <code>n</code> places.</td></tr>
+<tr><td><code>T::MIN</code>, <code>T::MAX</code>, <code>T::BITS</code></td><td>constants</td><td>The least and the greatest value of the type, and its width: <code>u8::MAX</code> is 255.</td></tr>
+</tbody></table></div>
+
+<h4>Floats: <code>f64</code>, and <code>f16</code>, <code>f32</code>, <code>f128</code></h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Method</th><th>Signature</th><th>What it gives</th></tr></thead>
+<tbody>
+<tr><td><code>abs</code>, <code>signum</code>, <code>copysign</code></td><td><code>fn abs(self) -&gt; Self</code>, <code>fn signum(self) -&gt; Self</code>, <code>fn copysign(self, s: Self) -&gt; Self</code></td><td>The magnitude; 1.0 or −1.0 by the sign; the magnitude of the value with the sign of <code>s</code>.</td></tr>
+<tr><td><code>min</code>, <code>max</code>, <code>clamp</code></td><td><code>fn min(self, o: Self) -&gt; Self</code>, <code>fn clamp(self, lo: Self, hi: Self) -&gt; Self</code></td><td>As for integers. When one side of <code>min</code> or <code>max</code> is NaN the result is the other side.</td></tr>
+<tr><td><code>floor</code>, <code>ceil</code>, <code>round</code>, <code>trunc</code>, <code>fract</code></td><td><code>fn floor(self) -&gt; Self</code></td><td>Down, up, to the nearest integer with a tie away from zero, toward zero, and what <code>trunc</code> removed.</td></tr>
+<tr><td><code>sqrt</code>, <code>cbrt</code>, <code>hypot</code></td><td><code>fn sqrt(self) -&gt; Self</code>, <code>fn hypot(self, o: Self) -&gt; Self</code></td><td>The square root, NaN below zero; the cube root; <code>sqrt(x² + o²)</code> without overflow in the squares.</td></tr>
+<tr><td><code>powf</code>, <code>powi</code></td><td><code>fn powf(self, e: Self) -&gt; Self</code>, <code>fn powi(self, e: i32) -&gt; Self</code></td><td>The value raised to a real, and to an integer.</td></tr>
+<tr><td><code>exp</code>, <code>exp_m1</code>, <code>ln</code>, <code>ln_1p</code>, <code>log10</code>, <code>log2</code></td><td><code>fn exp(self) -&gt; Self</code></td><td>The exponential and the logarithms. <code>exp_m1</code> is <code>exp(x) − 1</code> and <code>ln_1p</code> is <code>ln(1 + x)</code>, each exact near zero.</td></tr>
+<tr><td><code>sin</code>, <code>cos</code>, <code>tan</code>, <code>asin</code>, <code>acos</code>, <code>atan</code></td><td><code>fn sin(self) -&gt; Self</code></td><td>The trigonometric functions, in radians.</td></tr>
+<tr><td><code>atan2</code></td><td><code>fn atan2(self, x: Self) -&gt; Self</code></td><td><code>y.atan2(x)</code> is the angle of the point <code>(x, y)</code>, from −π to π.</td></tr>
+<tr><td><code>sinh</code>, <code>cosh</code>, <code>tanh</code></td><td><code>fn sinh(self) -&gt; Self</code></td><td>The hyperbolic functions.</td></tr>
+<tr><td><code>rem_euclid</code>, <code>div_euclid</code></td><td><code>fn rem_euclid(self, d: Self) -&gt; Self</code></td><td>The remainder that is never negative, and its quotient. <code>%</code> is the other remainder, with the sign of the dividend.</td></tr>
+<tr><td><code>mul_add</code></td><td><code>fn mul_add(self, a: Self, b: Self) -&gt; Self</code></td><td><code>self · a + b</code> with one rounding.</td></tr>
+<tr><td><code>to_degrees</code>, <code>to_radians</code></td><td><code>fn to_degrees(self) -&gt; Self</code></td><td>An angle converted.</td></tr>
+<tr><td><code>is_nan</code>, <code>is_finite</code>, <code>is_infinite</code></td><td><code>fn is_nan(self) -&gt; bool</code></td><td>The three tests of a value that is not an ordinary number.</td></tr>
+<tr><td><code>f64::EPSILON</code>, <code>MIN_POSITIVE</code>, <code>MAX</code>, <code>MIN</code>, <code>INFINITY</code>, <code>NEG_INFINITY</code>, <code>NAN</code></td><td>constants</td><td>The limits of the format.</td></tr>
+<tr><td><code>f64::PI</code>, <code>TAU</code>, <code>E</code>, <code>SQRT_2</code>, <code>LN_2</code>, <code>LN_10</code>, <code>LOG2_E</code>, <code>LOG10_E</code>, <code>FRAC_1_SQRT_2</code></td><td>constants</td><td>Mathematical constants, rounded to the format.</td></tr>
+</tbody></table></div>
+
+<h4><code>bool</code></h4>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Method</th><th>Signature</th><th>What it gives</th></tr></thead>
+<tbody>
+<tr><td><code>then_some</code></td><td><code>fn then_some&lt;T&gt;(self, v: T) -&gt; Option&lt;T&gt;</code></td><td><code>Some(v)</code> when true, <code>None</code> when false. <code>v</code> is always evaluated.</td></tr>
+<tr><td><code>then</code></td><td><code>fn then&lt;T, F: Fn() -&gt; T&gt;(self, f: F) -&gt; Option&lt;T&gt;</code></td><td><code>Some(f())</code> when true. <code>f</code> is called only then.</td></tr>
+</tbody></table></div>
+
+<!-- cli-file: methods.msl -->
+<pre data-lang="msl">module Methods() {}
+
+digital for Methods {
+    on init() {
+        let x: f64 = -7.5;
+        let n: u8 = 250;
+        let s: i8 = -128;
+        emit("float", abs: x.abs(), floor: x.floor(), round: x.round(), trunc: x.trunc(), fract: x.fract(),
+             rem: x % 2.0, rem_euclid: x.rem_euclid(2.0), clamp: x.clamp(-1.0, 1.0), sqrt: x.sqrt(),
+             hypot: 3.0.hypot(4.0), atan2: 1.0.atan2(1.0), db: 20.0 * 0.5.log10());
+        emit("integer", plus: n + 10, checked: n.checked_add(10), saturating: n.saturating_add(10),
+             wrapping: n.wrapping_add(10), pow: 3u8.pow(5), ones: n.count_ones(), leading: n.leading_zeros(),
+             rotate: n.rotate_left(1));
+        emit("limits", eps: f64::EPSILON, max: f64::MAX, sqrt2: f64::SQRT_2, u8_max: u8::MAX, i8_min: i8::MIN,
+             bits: u8::BITS);
+        emit("signed", abs: s.abs(), signum: s.signum(), abs_diff: s.abs_diff(127), div: (-7i8).div_euclid(2),
+             rem: (-7i8).rem_euclid(2), slash: -7i8 / 2, percent: -7i8 % 2);
+        emit("truth", then_some: (n > 100).then_some(n), not: (n > 251).then_some(n), then: true.then(|| x.abs()));
+    }
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run methods.msl --analysis op</pre>
+<pre data-lang="text" data-cli-output="piperine run methods.msl --analysis op" data-cli-lines="1-6">run methods: op, top Methods
+@0.000000e0 Methods float abs=7.500000e0 floor=-8.000000e0 round=-8.000000e0 trunc=-7.000000e0 fract=-5.000000e-1 rem=-1.500000e0 rem_euclid=5.000000e-1 clamp=-1.000000e0 sqrt=NaN hypot=5.000000e0 atan2=7.853982e-1 db=-6.020600e0
+@0.000000e0 Methods integer plus=4 checked=None saturating=255 wrapping=4 pow=243 ones=6 leading=0 rotate=245
+@0.000000e0 Methods limits eps=2.220446e-16 max=1.797693e308 sqrt2=1.414214e0 u8_max=255 i8_min=-128 bits=8
+@0.000000e0 Methods signed abs=-128 signum=-1 abs_diff=255 div=-4 rem=1 slash=-3 percent=-1
+@0.000000e0 Methods truth then_some=Some(250) not=None then=Some(7.500000e0)
+
+signal  value</pre>
+  <p>Three lines are worth a second look. For −7.5, <code>floor</code> and <code>round</code> give −8 and <code>trunc</code> gives −7, and the two remainders differ: <code>%</code> keeps the sign of the dividend, −1.5, and <code>rem_euclid</code> is never negative, 0.5. For 250 in eight bits, <code>+ 10</code> wraps to 4, <code>checked_add</code> says <code>None</code> and <code>saturating_add</code> stops at 255: three answers to one overflow, and the model chooses. For the signed −128, <code>abs</code> is −128, because +128 does not fit eight bits, while <code>abs_diff</code> to 127 is the true distance, 255.</p>
+</div>
+
+<h3><code>Option</code>, arrays, ranges and iterators</h3>
+
+<p><code>Option&lt;T&gt;</code> is an ordinary enum of the library, with the variants <code>None</code> and <code>Some(T)</code>; the prelude brings in the enum and both variants, which is why you write <code>Some(x)</code> and <code>None</code> bare. <code>T?</code> is another spelling of the type. <a class="ch" href="#types">Chapter 6</a> teaches it, and <a class="ch" href="#types-depth">chapter 34</a> teaches arrays and what follows.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>On</th><th>Method</th><th>Signature</th><th>What it gives</th></tr></thead>
+<tbody>
+<tr><td><code>Option&lt;T&gt;</code></td><td><code>is_some</code>, <code>is_none</code></td><td><code>fn is_some(self) -&gt; bool</code></td><td>Whether a value is there.</td></tr>
+<tr><td></td><td><code>unwrap_or</code></td><td><code>fn unwrap_or(self, d: T) -&gt; T</code></td><td>The value, or <code>d</code> when there is none.</td></tr>
+<tr><td></td><td><code>unwrap_or_else</code></td><td><code>fn unwrap_or_else&lt;F: Fn() -&gt; T&gt;(self, f: F) -&gt; T</code></td><td>The value, or <code>f()</code>, called only when there is none.</td></tr>
+<tr><td></td><td><code>unwrap</code></td><td><code>fn unwrap(self) -&gt; T</code></td><td>The value; a panic on <code>None</code> (E0104 at elaboration, E0105 in a run).</td></tr>
+<tr><td></td><td><code>map</code></td><td><code>fn map&lt;U, F: Fn(T) -&gt; U&gt;(self, f: F) -&gt; Option&lt;U&gt;</code></td><td><code>Some(f(v))</code> for <code>Some(v)</code>, <code>None</code> for <code>None</code>.</td></tr>
+<tr><td></td><td><code>and_then</code></td><td><code>fn and_then&lt;U, F: Fn(T) -&gt; Option&lt;U&gt;&gt;(self, f: F) -&gt; Option&lt;U&gt;</code></td><td><code>f(v)</code> for <code>Some(v)</code>, <code>None</code> for <code>None</code>.</td></tr>
+<tr><td></td><td><code>or</code></td><td><code>fn or(self, o: Option&lt;T&gt;) -&gt; Option&lt;T&gt;</code></td><td>The value when it is a <code>Some</code>, <code>o</code> otherwise.</td></tr>
+<tr><td></td><td><code>x?</code></td><td>the operator</td><td>The value of a <code>Some</code>; on <code>None</code>, the enclosing function returns <code>None</code>.</td></tr>
+<tr><td>an array <code>[T; N]</code></td><td><code>len</code>, <code>is_empty</code></td><td><code>fn len(self) -&gt; usize</code></td><td>The number of elements, <code>N</code>.</td></tr>
+<tr><td></td><td><code>first</code>, <code>last</code>, <code>get</code></td><td><code>fn get(self, i: usize) -&gt; Option&lt;T&gt;</code></td><td>An element, or <code>None</code> when there is none. <code>xs[i]</code> past the end is a panic; <code>get</code> never is.</td></tr>
+<tr><td></td><td><code>contains</code></td><td><code>fn contains(self, x: T) -&gt; bool</code></td><td>Whether some element equals <code>x</code>.</td></tr>
+<tr><td></td><td><code>iter</code></td><td><code>fn iter(self) -&gt; Iterator&lt;T&gt;</code></td><td>The elements in order, as an iterator.</td></tr>
+<tr><td>a range <code>a..b</code>, <code>a..=b</code></td><td><code>contains</code>, <code>is_empty</code></td><td><code>fn contains(self, x: T) -&gt; bool</code></td><td>Whether <code>x</code> lies between the bounds; whether nothing does. A range of integers is also an iterator.</td></tr>
+<tr><td>an iterator</td><td><code>map</code></td><td><code>fn map&lt;U, F: Fn(T) -&gt; U&gt;(self, f: F) -&gt; Iterator&lt;U&gt;</code></td><td><code>f(x)</code> for each element.</td></tr>
+<tr><td></td><td><code>filter</code></td><td><code>fn filter&lt;F: Fn(T) -&gt; bool&gt;(self, f: F) -&gt; Iterator&lt;T&gt;</code></td><td>The elements for which <code>f</code> is true.</td></tr>
+<tr><td></td><td><code>zip</code></td><td><code>fn zip&lt;U, I: IntoIterator&lt;U&gt;&gt;(self, o: I) -&gt; Iterator&lt;(T, U)&gt;</code></td><td>Pairs with the elements of another iterator, range or array, until either ends.</td></tr>
+<tr><td></td><td><code>enumerate</code></td><td><code>fn enumerate(self) -&gt; Iterator&lt;(usize, T)&gt;</code></td><td>Each element with its position, from 0.</td></tr>
+<tr><td></td><td><code>rev</code></td><td><code>fn rev(self) -&gt; Iterator&lt;T&gt;</code></td><td>The elements from the last to the first. Not after a <code>filter</code>.</td></tr>
+<tr><td></td><td><code>fold</code></td><td><code>fn fold&lt;A, F: Fn(A, T) -&gt; A&gt;(self, init: A, f: F) -&gt; A</code></td><td><code>init</code> replaced by <code>f(acc, x)</code> for each element.</td></tr>
+<tr><td></td><td><code>sum</code>, <code>count</code></td><td><code>fn sum(self) -&gt; T</code>, <code>fn count(self) -&gt; usize</code></td><td>The elements added; how many there are.</td></tr>
+<tr><td></td><td><code>any</code>, <code>all</code></td><td><code>fn any&lt;F: Fn(T) -&gt; bool&gt;(self, f: F) -&gt; bool</code></td><td>Whether <code>f</code> is true for some element, for every element.</td></tr>
+</tbody></table></div>
+
+<p><code>o.expect("…")</code> and <code>v.clone()</code> are not on the list. A range and an iterator are values of elaboration and of expressions: a <code>let</code> may name one and a function may take one, and no signal carries one.</p>
+
+<!-- cli-file: sequences.msl -->
+<pre data-lang="msl">const TAPS: [f64; 4] = [0.1, 0.2, 0.3, 0.4];
+
+fn gain(limit: Option<f64>) -> f64 { limit.map(|x| 2.0 * x).unwrap_or(1.0) }
+
+fn next(count: Option<u8>) -> Option<u8> { let n = count?; n.checked_add(1) }
+
+module Sequences() {}
+
+digital for Sequences {
+    on init() {
+        let absent: Option<i32> = None;
+        emit("array", len: TAPS.len(), first: TAPS.first(), past_end: TAPS.get(9), has: TAPS.contains(0.3),
+             sum: TAPS.iter().sum(), big: TAPS.iter().filter(|x| x > 0.15).count());
+        emit("iterator", weighted: TAPS.iter().enumerate().map(|p| p.0 as f64 * p.1).sum(),
+             dot: TAPS.iter().zip(TAPS.iter().rev()).fold(0.0, |acc, p| acc + p.0 * p.1),
+             any: TAPS.iter().any(|x| x > 0.35), all: TAPS.iter().all(|x| x > 0.15));
+        emit("range", squares: (1..=4).map(|k| k * k).sum(), inside: (0.0..1.0).contains(0.4),
+             empty: (3..3).is_empty());
+        emit("some", given: gain(Some(1.5)), left_out: gain(None), or: absent.or(Some(3)),
+             then: Some(2).and_then(|x| (x > 1).then_some(x * 10)), next: next(Some(7)), full: next(Some(255)),
+             none: next(None));
+    }
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run sequences.msl --analysis op</pre>
+<pre data-lang="text" data-cli-output="piperine run sequences.msl --analysis op" data-cli-lines="1-5">run sequences: op, top Sequences
+@0.000000e0 Sequences array len=4 first=Some(1.000000e-1) past_end=None has=true sum=1.000000e0 big=3
+@0.000000e0 Sequences iterator weighted=2.000000e0 dot=2.000000e-1 any=true all=false
+@0.000000e0 Sequences range squares=30 inside=true empty=true
+@0.000000e0 Sequences some given=3.000000e0 left_out=1.000000e0 or=Some(3) then=Some(20) next=Some(8) full=None none=None
+
+signal  value</pre>
+  <p><code>weighted</code> is 0·0.1 + 1·0.2 + 2·0.3 + 3·0.4 = 2.0, and <code>dot</code> pairs the taps with themselves reversed: 2·(0.1·0.4 + 0.2·0.3) = 0.2. <code>gain(None)</code> passes an absent limit, and so would <code>gain()</code>: a last parameter of type <code>Option</code> may be left out. In <code>next</code>, the <code>?</code> hands back <code>None</code> at once when there is no count, and <code>checked_add</code> gives <code>None</code> when 255 has no successor in eight bits.</p>
+</div>
+
+<h3><code>std::traits</code>: the library traits</h3>
+
+<p>The traits you name in a bound, a derive or an <code>impl</code>. Each is an ordinary trait: you can read its items, an <code>impl</code> of it follows the rules of every trait, and a trait of your own with the same name hides it. <a class="ch" href="#generics">Chapter 35</a> teaches traits and bounds.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Trait</th><th>What a type gains by it</th><th>Taught in</th></tr></thead>
+<tbody>
+<tr><td><code>Repr</code></td><td>A layout as levels: <code>WIDTH</code>, <code>encode</code> and <code>decode</code>. It is what lets a signal carry the type. Derived with <code>#[derive(Repr)]</code>.</td><td><a class="ch" href="#types">chapter 6</a></td></tr>
+<tr><td><code>PartialEq</code>, <code>Eq</code></td><td><code>==</code> and <code>!=</code>; <code>Eq</code> adds the promise that every value equals itself, which a float cannot make.</td><td><a class="ch" href="#types">chapter 6</a>, <a class="ch" href="#generics">chapter 35</a></td></tr>
+<tr><td><code>PartialOrd</code>, <code>Ord</code></td><td><code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>; <code>Ord</code> adds that any two values are ordered.</td><td><a class="ch" href="#generics">chapter 35</a></td></tr>
+<tr><td><code>Default</code></td><td><code>T::default()</code>, the value a carrier starts at when you write none. <code>bool</code>, the integers and the floats do not have it.</td><td><a class="ch" href="#values">chapter 3</a></td></tr>
+<tr><td><code>Debug</code>, <code>Hash</code></td><td>Nothing to call: stated by a type, asked for by a bound.</td><td><a class="ch" href="#generics">chapter 35</a></td></tr>
+<tr><td><code>From&lt;T&gt;</code></td><td><code>B::from(a)</code>, a conversion that cannot fail.</td><td><a class="ch" href="#generics">chapter 35</a></td></tr>
+<tr><td><code>Add</code>, <code>Sub</code>, <code>Mul</code>, <code>Div</code>, <code>Rem</code>, <code>Neg</code></td><td>The operators <code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code> and unary <code>-</code> on a type of your own. The right operand and the result are type parameters with defaults, so <code>impl Add for Volts</code> means <code>Add&lt;Volts, Volts&gt;</code>.</td><td><a class="ch" href="#generics">chapter 35</a></td></tr>
+<tr><td><code>BitAnd</code>, <code>BitOr</code>, <code>BitXor</code>, <code>Not</code>, <code>Shl</code>, <code>Shr</code></td><td>The operators <code>&amp;</code>, the vertical bar, <code>^</code>, <code>!</code>, <code>&lt;&lt;</code> and <code>&gt;&gt;</code>, with the same defaults.</td><td><a class="ch" href="#generics">chapter 35</a></td></tr>
+<tr><td><code>LogicalOr</code>, <code>LogicalAnd</code></td><td>The two short-circuit operators: the right operand is passed as a closure, so it runs only when the left one does not decide. The library implements them for <code>bool</code> and for <code>Event</code>.</td><td><a class="ch" href="#digital">chapter 8</a></td></tr>
+<tr><td><code>Try</code>, <code>ControlFlow</code></td><td>The operator <code>?</code>: <code>Try::branch</code> says whether to go on with the value or to return. <code>Option</code> implements it.</td><td>here, <code>sequences.msl</code></td></tr>
+<tr><td><code>Omittable</code>, <code>Lift</code></td><td>What makes a trailing <code>Option</code> parameter one you may leave out, and what turns the argument <code>0.5</code> into <code>Some(0.5)</code>.</td><td>here, <code>sequences.msl</code></td></tr>
+<tr><td><code>Zero</code>, <code>IntoIterator</code>, <code>Reversible</code></td><td>What <code>sum</code> starts from, what <code>zip</code> takes, and what <code>rev</code> needs.</td><td>here</td></tr>
+<tr><td><code>Resolve&lt;X, V&gt;</code></td><td>How a discrete nature combines several drives of type <code>X</code> into one value of type <code>V</code>.</td><td><a class="ch" href="#natures">chapter 4</a>, <a class="ch" href="#nets">chapter 37</a></td></tr>
+<tr><td><code>Nature</code>, <code>Discrete&lt;V&gt;</code>, <code>Potential&lt;Q&gt;</code>, <code>Flow&lt;Q&gt;</code>, <code>Continuous</code>, <code>Conservative</code></td><td>What a nature can do, declared in <code>std::core</code>: carry a value, have a potential, have a flow. A nature with a potential is <code>Continuous</code>, one with a flow also <code>Conservative</code>.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
+<tr><td><code>Fn(A) -&gt; R</code></td><td>The bound of a parameter that takes a function, a closure or a module.</td><td><a class="ch" href="#generics">chapter 35</a>, <a class="ch" href="#templates">chapter 36</a></td></tr>
+<tr><td><code>InstanceMultiplicity</code></td><td>A module that implements <code>fn count(self) -&gt; f64</code> stands for <code>count</code> copies side by side, and the simulator multiplies what one copy adds to a flow.</td><td>here</td></tr>
+<tr><td><code>RecordValue</code>, <code>RecordFields</code>, <code>TableRow</code>, <code>Integer</code></td><td>What a record field, the fields of a call, a row of <code>parse_table</code> and an element of <code>parse_hex</code> may be.</td><td>here, <code>std::io</code></td></tr>
+<tr><td><code>Changes&lt;V&gt;</code>, <code>Shared&lt;V&gt;</code>, <code>Conserved</code>, <code>As&lt;T&gt;</code>, <code>Probe</code>, <code>EnumWithoutFields</code></td><td>The traits behind <code>changed</code> and <code>prev</code>, <code>others</code>, <code>inflow</code>, <code>x as T</code>, the second argument of <code>ddx</code>, and the cast of an enum to its number. You write no <code>impl</code> of them.</td><td>here, the core table</td></tr>
+</tbody></table></div>
+
+<h3><code>std::complex</code>: complex numbers</h3>
+
+<p><code>Complex</code> is a plain struct with the fields <code>re</code> and <code>im</code>, written entirely in MSL. Unlike the other namespaces, the library reads this one only when a file names it or one of its items. The models of coupled transmission lines compute their propagation matrices with it, once for each instance (<a class="ch" href="#spice-lines">chapter 28</a>).</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>Signature</th><th>What it gives</th></tr></thead>
+<tbody>
+<tr><td><code>Complex::new</code>, <code>Complex::from_polar</code></td><td><code>fn new(re: f64, im: f64) -&gt; Complex</code>, <code>fn from_polar(modulus: f64, argument: f64) -&gt; Complex</code></td><td>A complex number from its parts, or from a length and an angle.</td></tr>
+<tr><td><code>conj</code>, <code>abs</code>, <code>arg</code></td><td><code>fn conj(self) -&gt; Complex</code>, <code>fn abs(self) -&gt; f64</code>, <code>fn arg(self) -&gt; f64</code></td><td>The conjugate, the modulus and the angle.</td></tr>
+<tr><td><code>scale</code></td><td><code>fn scale(self, factor: f64) -&gt; Complex</code></td><td>The product with a real.</td></tr>
+<tr><td><code>exp</code>, <code>ln</code>, <code>sqrt</code></td><td><code>fn exp(self) -&gt; Complex</code></td><td>The three functions, on the principal branch.</td></tr>
+<tr><td><code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, unary <code>-</code></td><td>the operator traits</td><td>Arithmetic between two complex numbers.</td></tr>
+<tr><td><code>matrix_product</code></td><td><code>fn matrix_product&lt;const N: usize&gt;(left: [[Complex; N]; N], right: [[Complex; N]; N]) -&gt; [[Complex; N]; N]</code></td><td>The product of two square matrices.</td></tr>
+<tr><td><code>matrix_inverse</code></td><td><code>fn matrix_inverse&lt;const N: usize&gt;(matrix: [[Complex; N]; N]) -&gt; Option&lt;[[Complex; N]; N]&gt;</code></td><td>The inverse; <code>None</code> for a singular matrix.</td></tr>
+<tr><td><code>matrix_square_root</code></td><td>the same signature</td><td>The principal square root; <code>None</code> where there is none.</td></tr>
+<tr><td><code>matrix_exponential</code></td><td><code>fn matrix_exponential&lt;const N: usize&gt;(matrix: [[Complex; N]; N]) -&gt; [[Complex; N]; N]</code></td><td>The exponential of a matrix.</td></tr>
+</tbody></table></div>
+
+<h3>What has no body to read</h3>
+
+<p>Most of the library is MSL that you can open. A few items are declared <code>extern "intrinsic"</code>: you see the signature, and the simulator supplies the body. They are the primitive types <code>bool</code>, <code>str</code>, <code>Event</code>, <code>UInt</code>, <code>Int</code> and <code>Float</code>; the functions and modules of the core table above; <code>emit</code>, <code>finish</code> and <code>check</code>, which write to the streams of the run; <code>include_str</code>, <code>parse_table</code>, <code>parse_hex</code>, <code>logic</code>, <code>matches_bits</code> and <code>table_model</code>, which read the characters of a text; the types <code>Range</code> and <code>Iterator</code>; and the methods of numbers, <code>bool</code>, arrays, ranges and iterators, with <code>Option::unwrap</code>. Only <code>std</code> may declare one: the same line in your package is error E0125.</p>
+
+<h3>Replacing a library item</h3>
+
+<p>A library item has no privilege. Declare an item with the same name in your own namespace and yours is the one the names in that scope find; the library's stays untouched. Only <code>gnd</code> is off limits.</p>
+
+<pre data-lang="msl">pub fn vt(t: f64) -> f64 { 0.0259 }          // this crate's vt, fixed at room temperature</pre>
+
+<div class="callout mistake">
+  <p class="callout-label">Common mistakes</p>
+<div class="table-wrap"><table class="codes">
+<thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
+<tbody>
+<tr><td>E0457</td><td><code>fn gnd() { … }</code></td><td><code>gnd</code>, the reference node, is a keyword and cannot be redefined. Pick another name; every library item, the functions of <code>std::core</code> included, can be replaced.</td></tr>
+<tr><td>E0125</td><td><code>extern "intrinsic" fn my_parse(text: str) -&gt; f64;</code></td><td>Only <code>std</code> declares items whose body the simulator gives. Write the function in MSL.</td></tr>
+<tr><td>E0603</td><td><code>require(…)</code>, <code>finish()</code> or <code>fatal(…)</code> in <code>analog</code></td><td>The reserved streams take records from reactions only. Move the call into <code>on settle() { … }</code> or another reaction.</td></tr>
+<tr><td>E0603</td><td><code>emit("checks", name: 3);</code></td><td>Only <code>finish</code> and <code>check</code> write the reserved streams <code>sim</code> and <code>checks</code>. Use <code>require</code>, <code>cover</code> or <code>target</code>.</td></tr>
+<tr><td>E0350</td><td><code>fn f(x: f64) -&gt; f64 { noise(x) }</code></td><td>A function places no instance, and <code>noise</code>, <code>at</code>, <code>idt</code>, <code>transition</code> and every other module with a result are instances. Make <code>f</code> a module.</td></tr>
+<tr><td>E0458</td><td><code>convolve(a, |lag| lag + now(), 1.0, r)</code></td><td>The kernel, the steady gain and the response describe the device once per analysis. Write them over params and constants.</td></tr>
+<tr><td>E0161</td><td><code>x.recip()</code>, <code>o.expect("…")</code>, or another method the tables do not list</td><td>The methods of the built-in types are a closed list. Write the expression another way: <code>1.0 / x</code>.</td></tr>
+<tr><td>E0702</td><td><code>logic("10q1")</code></td><td>A pattern holds only <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>, one character for each level of the type.</td></tr>
+</tbody></table></div>
+</div>
+
+<div class="callout try">
+  <p class="callout-label">Try it</p>
+  <p>Without looking at the tables: which library module turns a stepped <code>Bit&lt;f64&gt;</code> level into a ramp, which one tells you how long ago a signal last changed, and which one checks that two commands are never high together? (<code>transition</code>, <code>since</code> and <code>Never</code>.) Then run the watchdog with <code>--param dog.limit=5</code> and say when the run ends before you look. (At 7.5&nbsp;µs: the edges at 2.5, 3.5, 4.5, 5.5 and 6.5&nbsp;µs count, the sixth finds the count at 5, and the record reads <code>stuck t=7.500000e-6 edges=5</code>.)</p>
+</div>
+</section>
