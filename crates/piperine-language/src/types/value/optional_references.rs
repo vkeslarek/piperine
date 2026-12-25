@@ -7,21 +7,27 @@ use crate::types::CheckedType;
 use super::ExpressionTyping;
 
 impl ExpressionTyping<'_, '_> {
-    /// The argument `expr` of a parameter of type `expected`, when that is an optional reference: `false` for any other type,
-    /// which the plain argument rule judges. A reference of the payload's type is taken, lifted (§3.2.3).
+    /// The argument `expr` of a parameter of type `expected`, when that is the optional of a discrete reference: `false` for any other type,
+    /// which the plain argument rule judges. A reference of the payload's type is taken, lifted (§3.2.3), or written lifted, `Some(a)`:
+    /// the function takes the optional of what it reads.
     pub(in crate::types) fn optional_reference_argument(&mut self, expr: BodyExpressionId, expected: &CheckedType) -> bool {
         let design = self.state.design;
         let Some(payload) = expected.optional_payload(design).cloned() else { return false };
-        if !matches!(payload, CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode) {
-            return false;
+        let CheckedType::Carrier { value, .. } = &payload else { return false };
+        // `Some(a)` is the call of a constructor, which returns no reference
+        let Some(given) = design.given_to_some(expr) else {
+            let stands = self.reference_stands(expr, &payload);
+            if stands {
+                self.lift_read_reference(expr, value);
+            }
+            return stands;
+        };
+        let Some(read) = CheckedType::optional(design, (**value).clone()) else { return false };
+        let stands = self.reference_stands(given, &payload);
+        if stands {
+            self.check(expr, &read);
         }
-        if let CheckedType::Carrier { value, .. } = &payload
-            && self.reference_stands(expr, &payload)
-        {
-            self.lift_read_reference(expr, value);
-            return true;
-        }
-        false
+        stands
     }
 
     /// The type a parameter of type `ty` has inside its function (§3.2.8): the optional of a discrete reference is read as the

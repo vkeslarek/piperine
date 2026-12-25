@@ -307,6 +307,8 @@ fn a_function_value_that_takes_a_carrier_that_may_be_left_out_is_called_where_a_
         (format!("{function}\n{caller}"), "g(f, b)"),
         (format!("{function}\n{written}"), "g(f, b)"),
         (caller.to_string(), "g(|a| match a { Some(x) => x == 3, None => false }, b)"),
+        // the caller may write the reference lifted (§3.2.10)
+        (function.to_string(), "f(Some(b))"),
     ] {
         ReferenceArguments::gives(&items, call, "bool");
     }
