@@ -82,6 +82,6 @@ impl DiodeNodes {
 fn a_diode_has_an_internal_node_for_each_series_resistance_that_is_positive() {
     let none = DiodeNodes::count("rs: 0.0");
     assert_eq!(DiodeNodes::count("rs: 10.0"), none + 1, "rs above zero adds the anode node");
-    assert_eq!(DiodeNodes::count("pj: 1.0, rs: 10.0, jsw: 1e-14, rsw: Some(3.0)"), none + 2, "rsw given adds the sidewall node");
-    assert_eq!(DiodeNodes::count("pj: 1.0, rs: 0.0, jsw: 1e-14"), none, "no sidewall resistance given: the sidewall shares the junction");
+    assert_eq!(DiodeNodes::count("rs: 10.0, jsw: 1e-14, rsw: Some(3.0)"), none + 2, "rsw given adds the sidewall node");
+    assert_eq!(DiodeNodes::count("rs: 0.0, jsw: 1e-14"), none, "no sidewall resistance given: the sidewall shares the junction");
 }
