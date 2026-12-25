@@ -161,7 +161,7 @@ fn nature_str_and_the_core_primitives_are_items_of_std_in_the_prelude() {
     let ran = Model::written("own.msl", own).run(Faulty::operating_point_of("Top")).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.signal("Top.a"), 42.0, "this crate's ddt hides the library's");
     let faulty = Faulty::elaborating("packages~7694a927", "fn gnd() {}\nmodule Top() { }\n", "Top");
-    assert_eq!(faulty.first("E0903").message, "`gnd` is the reference node and cannot be redefined (§14 rule 1)");
+    assert_eq!(faulty.first("E0903").message, "`gnd` is a reserved keyword and cannot be used as an identifier");
 }
 
 #[test]

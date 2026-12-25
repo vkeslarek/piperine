@@ -322,9 +322,9 @@ fn the_library_declares_the_noise_sources_and_the_monitors_only_report() {
 fn e0903_a_core_name_cannot_be_redefined() {
     // core-std~7ba6d22f and core-std~54d7c51d: "It needs no import and cannot be redefined: an
     // item or a binding with that name is error E0903"; "E0903 fn gnd() { ... }"
-    // re-pinned by T145: `gnd` is the one reserved name, so its message names the reference node, not a core primitive
+    // re-pinned (simplification wave, finding 32): `gnd` is a keyword, so the parser says it as of any reserved word
     let faulty = Faulty::elaborating("core-std~54d7c51d", "fn gnd() {}\nmodule Top() { }\n", "Top");
-    assert_eq!(faulty.first("E0903").message, "`gnd` is the reference node and cannot be redefined (§14 rule 1)");
+    assert_eq!(faulty.first("E0903").message, "`gnd` is a reserved keyword and cannot be used as an identifier");
 }
 
 #[test]
