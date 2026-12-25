@@ -883,6 +883,44 @@ time         Shorted.vout  i(Shorted.s1)
 
 <p>An <code>if</code> on a probe may still choose between <em>expressions</em> of one kind: <code>i(a, b) +&gt; v(a, b) * if v(a, b) &gt; 0.0 { g1 } else { g2 };</code> is a resistor with two slopes, and it is accepted.</p>
 
+<p>That law is a statement about two nodes, so it may be a function that takes them (<a class="ch" href="#natures">chapter 4</a>), and a contribution may call it:</p>
+
+<!-- cli-file: slopes.msl -->
+<pre data-lang="msl">/// The current from `a` to `b` of a branch that conducts `g_on` siemens forward and `g_off` backward.
+fn two_slopes(a: Electrical, b: Electrical, g_on: f64, g_off: f64) -> f64 {
+    v(a, b) * if v(a, b) > 0.0 { g_on } else { g_off }
+}
+
+/// A rectifier with two slopes.
+module Rectifier(a: Electrical, k: Electrical) {
+    g_on: f64 = 10m where g_on > 0.0;
+    g_off: f64 = 1u where g_off > 0.0;
+}
+analog for Rectifier { i(a, k) +> two_slopes(a, k, g_on, g_off); }
+
+/// A source, 1 kΩ, and the rectifier to ground.
+module Slopes() {
+    signal vin: Electrical;
+    pub signal vout: Electrical;
+    let src = Vdc(vin) { dc: 5.0 };
+    let r1 = Resistor(vin, vout) { r: 1k };
+    let d1 = Rectifier(vout, gnd);
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save it as <code>slopes.msl</code>, with <code>Resistor</code> and <code>Vdc</code> above it, and ask for the operating point with the source at −5&nbsp;V and at 5&nbsp;V:</p>
+<pre data-lang="sh">piperine run slopes.msl --analysis op --print vout --print 'i(d1)' --sweeps src.dc=-5,5 --jobs 2</pre>
+<pre data-lang="text" data-cli-output="piperine run slopes.msl --analysis op --print vout --print 'i(d1)' --sweeps src.dc=-5,5 --jobs 2">run slopes: op, top Slopes, 2 points, 2 at once
+Slopes.src.dc  signal        value
+-5.000000e0    Slopes.vout   -4.995005e0
+-5.000000e0    i(Slopes.d1)  -4.995005e-6
+5.000000e0     Slopes.vout   4.545455e-1
+5.000000e0     i(Slopes.d1)  4.545455e-3</pre>
+</div>
+
+<p>Forward, 10&nbsp;mS is 100&nbsp;Ω: 5&nbsp;V over 1.1&nbsp;kΩ is 4.545&nbsp;mA, and the output sits at 0.4545&nbsp;V. Backward, 1&nbsp;µS is 1&nbsp;MΩ, and almost all of the 5&nbsp;V stays on the rectifier. The function was handed the two nodes and not their voltage. It probes them inside the solve, at every iteration, and the solver takes its derivatives through the call as it does through a module. Called from a reaction, the same function would read the accepted solution.</p>
+
 <h3>One block, every analysis: the filter's bandwidth and its noise</h3>
 
 <p>Go back to the RC filter of <a class="ch" href="#welcome">chapter 1</a>, 1&nbsp;kΩ and 1&nbsp;nF, and ask it two questions that have nothing to do with time. How much of a 100&nbsp;kHz signal gets through? And how much noise does the resistor put on the output? You do not write a second model for either. The <code>analog</code> blocks you have serve every analysis; the resistor gains one line, for its noise, and the source says what it does in a small-signal sweep:</p>

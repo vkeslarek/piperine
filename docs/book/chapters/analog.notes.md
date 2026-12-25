@@ -60,3 +60,16 @@ Blocks with `data-cli-lines` hold the whole output of their command; the attribu
 The Python and the Rust program of the box `frame` were run with the kit (`/var/tmp/book-kit/run-python.sh`,
 `run-rust.sh`, commit 8180cdbc0) as they stand on the page: both print the output block, byte for byte. Files:
 `/var/tmp/bk1b/host/frame/`. Nothing on the page changed.
+
+## Added (2026-12-25, asked by the user): a function that takes two nodes, in a contribution
+
+After the sentence on the resistor with two slopes, in "A branch that changes kind". Kit `/var/tmp/book-kit/piperine`
+(commit 8180cdbc0); files in `/var/tmp/lanes/book-nodes/n7/`. Three new blocks, analog#30 to analog#32; the blocks of
+`lowpass.msl` after them move by three.
+
+- **analog#30** `slopes.msl` (`fn two_slopes(a: Electrical, b: Electrical, g_on: f64, g_off: f64)`, `Rectifier`, bench
+  `Slopes`), saved with `Resistor` and `Vdc` (`module Vdc(p: Electrical) { dc: f64 = 1.0; }`, `v(p) +> dc;`) above it.
+- `piperine run slopes.msl --analysis op --print vout --print 'i(d1)' --sweeps src.dc=-5,5 --jobs 2` (analog#31) prints
+  analog#32: `-4.995005e0` and `-4.995005e-6` at -5 V, `4.545455e-1` and `4.545455e-3` at 5 V.
+- Claim: "Called from a reaction, the same function would read the accepted solution": `n7/react.msl`, `on settle()`
+  in `Rectifier` emits `i=4.545455e-3` at the operating point.
