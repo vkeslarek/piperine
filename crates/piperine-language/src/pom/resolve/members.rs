@@ -128,8 +128,11 @@ impl<'a> MemberResolution<'a> {
     fn field(&self, expr: BodyExpressionId, recv: BodyExpressionId, name: &str, owner: DeclarationId) -> (PomResolution, Option<(DeclarationId, bool)>) {
         let deferred = (PomResolution::Deferred(DeferReason::ReceiverTypeUnknown), None);
         match self.receiver(recv) {
+            // a member the result has is that member, before any item of the module (§8.2.14)
+            MemberReceiver::Instance(module) if let Some(field) = self.field_of_result(module, name) => (PomResolution::Declaration(field), None),
             MemberReceiver::Instance(module) => match self.member_of(module, name) {
                 Some(item) if self.visible(item) || self.written_in_impl_of(owner, module) => (PomResolution::Declaration(item), None),
+                _ if self.result_may_have(module, name) => deferred,
                 Some(item) => (PomResolution::Declaration(item), Some((module, false))),
                 None if name == Design::ANALOG_COMPONENT && self.design.is_field_base(expr) => deferred,
                 None => (PomResolution::Unresolved, Some((module, true))),
@@ -229,7 +232,7 @@ impl<'a> MemberResolution<'a> {
                 _ => MemberReceiver::Unknown,
             },
             BodyExpressionKind::Field { expression: inner, name, .. } => match self.receiver(*inner) {
-                MemberReceiver::Instance(m) => match self.member_of(m, &name.text) {
+                MemberReceiver::Instance(m) => match self.field_of_result(m, &name.text).or_else(|| self.member_of(m, &name.text)) {
                     Some(item) => self.of_declaration(item),
                     None if name.text == Design::ANALOG_COMPONENT => MemberReceiver::AnalogLets(m),
                     None => MemberReceiver::Unknown,
@@ -321,6 +324,34 @@ impl<'a> MemberResolution<'a> {
             }
         }
         None
+    }
+
+    /// The field `name` of the struct the result of `module` is (§8.2.14).
+    fn field_of_result(&self, module: DeclarationId, name: &str) -> Option<DeclarationId> {
+        match self.of_type(self.result_type(module)?) {
+            MemberReceiver::Struct(result) => self.child_field(result, name),
+            _ => None,
+        }
+    }
+
+    /// Whether only the checker can say that the result of `module` has the member `name`: a position of a tuple, or a member of a type
+    /// named through an alias or a generic parameter.
+    fn result_may_have(&self, module: DeclarationId, name: &str) -> bool {
+        self.result_type(module).is_some_and(|result| {
+            let named_through = match self.design.type_resolution(result) {
+                PomResolution::Declaration(written) => matches!(self.design.declaration_data(written).kind, DeclarationKind::Alias(_) | DeclarationKind::GenericParam(_)),
+                _ => false,
+            };
+            named_through || name.parse::<usize>().is_ok()
+        })
+    }
+
+    /// The type `module` declares for its result.
+    fn result_type(&self, module: DeclarationId) -> Option<BodyTypeId> {
+        match &self.design.declaration_data(module).kind {
+            DeclarationKind::Module(data) => data.return_type,
+            _ => None,
+        }
     }
 
     /// Is an item of a module readable by its parent (§8.2.8)? A port is the

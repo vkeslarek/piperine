@@ -309,6 +309,28 @@ fn a_member_of_the_result_hides_the_pub_item_of_its_name() {
 }
 
 #[test]
+fn a_member_of_the_result_is_read_whatever_the_module_declares() {
+    // §8.2.14: the member reads the result, 104.25, with no item of its name (`a`), an item that is not `pub` (`b`), an item of
+    // another type (`c`), and through an alias and a tuple
+    let top = |module: &str, placed: &str, read: &str| format!("#[derive(Repr)] struct Three {{ a: f64, b: f64, c: f64 }}\ntype Named = Three;\n{module}\n{}", ReachingTop::top(&format!("let g = {placed};"), &format!("potential(o) +> g.{read};")));
+    let items = "let b = 7.5; pub let c = 7u8;";
+    for (module, placed, read) in [
+        (format!("module G(x: f64) -> Three {{ {items} Three {{ a: 104.25, b: x, c: x }} }}"), "G(1.0)", "a"),
+        (format!("module G(x: f64) -> Three {{ {items} Three {{ a: x, b: 104.25, c: x }} }}"), "G(1.0)", "b"),
+        (format!("module G(x: f64) -> Three {{ {items} Three {{ a: x, b: x, c: 104.25 }} }}"), "G(1.0)", "c"),
+        (format!("module G(x: f64) -> Named {{ {items} Three {{ a: 104.25, b: x, c: x }} }}"), "G(1.0)", "a"),
+        (format!("module G(x: f64) -> Named {{ {items} Three {{ a: x, b: 104.25, c: x }} }}"), "G(1.0)", "b"),
+        (format!("module G(x: f64) -> Named {{ {items} Three {{ a: x, b: x, c: 104.25 }} }}"), "G(1.0)", "c"),
+        ("module G(x: f64) -> (f64, f64) { (x, 104.25) }".to_string(), "G(1.0)", "1"),
+    ] {
+        let source = top(&module, placed, read);
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert_eq!(ir.check(), vec![], "{source}\n{ir}");
+        assert!(ir.print_structural().contains("104.25"), "{source}\n{ir}");
+    }
+}
+
+#[test]
 fn a_name_the_result_does_not_have_is_the_pub_item() {
     // §8.2.8 (question 31): `Pair` has no `scaled`, so it is the item of the module, 3.0 * 2.25
     let printed = NamedResult::read("scaled");

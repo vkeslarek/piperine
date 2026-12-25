@@ -139,11 +139,11 @@ C.2.4/1	definition	30c7ce2065c07902	-	-	see H.2/6
 C.2.4/2	value	71f45993727fdf9f	test:piperine-transpile/compile::cache::the_key_changes_with_any_part;test:piperine-transpile/compile::cache::an_entry_of_the_earlier_contract_is_rebuilt	value	what the key holds; that the system's math library is not in it is the statement itself
 C.2.4/3	definition	1b9c39ac209686b1	-	-	see H.2/6
 note D/1	refusable	8c3157384a5e8130	test:piperine-api/session::galleries::every_fence_of_d_runs;test:piperine-conformance/conformance::gallery_d::d5_a_falling_edge_is_no_time_point	test:piperine-language/std::galleries::the_capacitor_of_the_galleries_has_a_required_param	the gallery_d test arrives with conformance/galleries at the join
-note D.1/1	refusable	eab01ec54d2389ad	test:piperine-api/session::galleries::every_fence_of_d_runs	test:piperine-language/std::galleries::a_gallery_module_placed_with_a_count_its_where_refuses_is_e0304	
+note D.1/1	refusable	eab01ec54d2389ad	test:piperine-api/session::galleries::every_fence_of_d_runs	test:piperine-language/std::galleries::a_gallery_module_placed_with_a_count_its_where_refuses_is_e0317	
 note D.6/1	refusable	128a439b3f16c509	test:piperine-api/session::galleries::every_fence_of_d_runs	case:appendices/d6_integer_literal_for_a_real_refused.msl	
-note E.3/1	refusable	9b8af0f4bca9f0f9	test:piperine-api/session::galleries::every_fence_of_e_runs	test:piperine-language/std::galleries::a_gallery_module_placed_with_a_count_its_where_refuses_is_e0304	
+note E.3/1	refusable	9b8af0f4bca9f0f9	test:piperine-api/session::galleries::every_fence_of_e_runs	test:piperine-language/std::galleries::a_gallery_module_placed_with_a_count_its_where_refuses_is_e0317	
 note F.1/1	refusable	9c3c075ceb24f41d	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	case:appendices/d6_integer_literal_for_a_real_refused.msl	
-note F.2/1	refusable	9eccea5ad9b4166d	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	test:piperine-language/std::galleries::a_gallery_module_placed_with_a_count_its_where_refuses_is_e0304	
+note F.2/1	refusable	9eccea5ad9b4166d	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	test:piperine-language/std::galleries::a_gallery_module_placed_with_a_count_its_where_refuses_is_e0317	
 note F.3/1	value	3c72a576a013442e	test:piperine-api/session::galleries::a_bit_line_above_half_the_supply_at_time_zero_stores_nothing_in_the_behavioral_cell	value	
 note F.3/2	refusable	1f4987bb49eb3ddf	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	test:piperine-api/session::galleries::f3_without_the_behaviour_of_its_cell_is_e0503	
 note F.5/1	value	3f0382e730e6fc16	test:piperine-api/session::galleries::proof02_ac2_feature_merges_buck_s_s1_3_3	value	
