@@ -40,7 +40,8 @@ impl CarrierWrite<'_> {
             (ValueType::F64, HostValue::Real(real)) => Ok(real.to_le_bytes().to_vec()),
             (ValueType::Bool, HostValue::Bool(flag)) => Ok(vec![u8::from(*flag)]),
             (ValueType::F16 | ValueType::F32 | ValueType::F128, HostValue::Real(_)) => self.text(value),
-            (ty, HostValue::Integer(_)) if ty.is_integer() => self.text(value),
+            // a whole number is a value of an integer and of a real alike, as the text `3` is
+            (ty, HostValue::Integer(_)) if ty.is_integer() || ty.is_float() => self.text(value),
             (_, HostValue::Text(_)) => self.text(value),
             _ => Err(self.refused(value, "")),
         }
