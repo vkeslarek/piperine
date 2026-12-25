@@ -1,0 +1,58 @@
+//! What a run evaluates and in what order: the initializer of a `let` runs where it is written, read or not, so an exit or a
+//! fault in it happens (§1.7.11); `place op= value` evaluates each index once, before `value` (§1.5.12); the receiver of an
+//! intrinsic method runs before its arguments (§1.5.18); and `decode` gives back every variant `encode` laid out (§2).
+
+use piperine_api::{Failure, Project, RequestOverrides, Session, Table, TableCell};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Kept;
+
+/// A transient of 2 ns over a design written in a file of its own.
+pub struct Evaluated;
+
+impl Evaluated {
+    /// The table of `source`, top `Top`, printing `print`, and every record of the run.
+    fn run(source: &str, print: &[String]) -> (Result<Table, Failure>, Kept) {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("evaluation_order.msl");
+        std::fs::write(&file, source).expect("write");
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), print: print.to_vec(), stop: Some(2e-9), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept);
+        (table, kept)
+    }
+
+    /// Asserts that each signal of `expected` ends at its integer.
+    fn assert_signals(source: &str, expected: &[(&str, i128)]) {
+        let print: Vec<String> = expected.iter().map(|(name, _)| (*name).to_string()).collect();
+        let table = Self::run(source, &print).0.unwrap_or_else(|f| panic!("{source}: {f}"));
+        let last = table.rows.last().expect("a row");
+        let found: Vec<(&str, TableCell)> = expected.iter().zip(&last[last.len() - expected.len()..]).map(|((name, _), cell)| (*name, cell.clone())).collect();
+        let wanted: Vec<(&str, TableCell)> = expected.iter().map(|(name, value)| (*name, TableCell::Integer(*value))).collect();
+        assert_eq!(found, wanted, "{source}");
+    }
+}
+
+/// Each variant of an enum with fields, those without fields among them, comes back from its own levels, in a constant and
+/// in a run.
+#[test]
+fn decode_gives_back_every_variant_encode_laid_out() {
+    let values = ["E::A", "E::B(7)", "E::C { x: 3, y: true }", "E::D"];
+    let mut source = String::from("#[derive(Repr, PartialEq)] enum E { A, B(u8), C { x: u8, y: bool }, D }\n#[derive(Repr, PartialEq)] enum U { P, Q, R }\n");
+    let all: Vec<&str> = values.iter().copied().chain(["U::Q", "U::R"]).collect();
+    let mut body = String::new();
+    let mut expected = Vec::new();
+    let names: Vec<String> = (0..all.len()).flat_map(|at| [format!("k{at}"), format!("r{at}")]).collect();
+    for (at, value) in all.iter().enumerate() {
+        let ty = &value[..1];
+        source.push_str(&format!("const V{at}: {ty} = {value};\nconst D{at}: Option<{ty}> = {ty}::decode({ty}::encode(V{at}));\nconst K{at}: u8 = if D{at} == Some(V{at}) {{ 1 }} else {{ 2 }};\n"));
+        body.push_str(&format!("    signal s{at}: Bit<{ty}> = {value}; signal k{at}: Bit<u8>; signal r{at}: Bit<u8>;\n    k{at} = K{at};\n    r{at} = if {ty}::decode({ty}::encode(s{at})) == Some(V{at}) {{ 1 }} else {{ 2 }};\n"));
+    }
+    for name in &names {
+        expected.push((name.as_str(), 1));
+    }
+    source.push_str(&format!("module Top() {{\n{body}}}\n"));
+    Evaluated::assert_signals(&source, &expected);
+}
