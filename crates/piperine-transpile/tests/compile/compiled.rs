@@ -199,8 +199,8 @@ fn the_loaded_shape_of_every_golden_body_equals_its_plan() {
 }
 
 // RS-05 AC 2: a library whose shape differs from the plan's is refused with the body and the
-// entry named. The compiler here is a wrapper that renames the pin `p` in the generated source
-// before building it, a printing defect the check exists to catch.
+// entry named. The compiler here is a wrapper that renames the pin `p` in the generated table file
+// (a run of one byte of the byte area) before building it, a printing defect the check exists to catch.
 #[test]
 fn a_shape_that_differs_from_its_plan_is_refused() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
@@ -209,8 +209,8 @@ fn a_shape_that_differs_from_its_plan_is_refused() {
     let script = "#!/bin/sh\nREAL=$(command -v rustc)\n\
         if [ \"$1\" = \"-vV\" ]; then exec \"$REAL\" -vV; fi\n\
         for a in \"$@\"; do shift; case \"$a\" in\n\
-          *design.rs) sed 's/ContinuousPinSpecification::new(\"p\", /ContinuousPinSpecification::new(\"pp\", /' \"$a\" > \"$(dirname \"$a\")/mutated.rs\"\n\
-                      set -- \"$@\" \"$(dirname \"$a\")/mutated.rs\";;\n\
+          *design.rs) sed -i 's/\\x01\\x00\\x00\\x00p/\\x01\\x00\\x00\\x00q/' \"$(dirname \"$a\")/tables.bin\"\n\
+                      set -- \"$@\" \"$a\";;\n\
           *) set -- \"$@\" \"$a\";; esac; done\nexec \"$REAL\" \"$@\"\n";
     std::fs::write(&wrapper, script).unwrap();
     std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -224,7 +224,7 @@ fn a_shape_that_differs_from_its_plan_is_refused() {
     let TranspileError::ShapeMismatch { body, entry } = &err else { panic!("{err:?}") };
     assert_eq!(body, "Resistor");
     assert!(entry.starts_with("continuous_pins 0:"), "the entry is named: {entry}");
-    assert!(entry.contains("\"p\"") && entry.contains("\"pp\""), "both sides are shown: {entry}");
+    assert!(entry.contains("\"p\"") && entry.contains("\"q\""), "both sides are shown: {entry}");
     assert!(err.to_string().contains("transpiler defect"), "{err}");
 }
 

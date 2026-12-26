@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::spice::twin_trace::{TwinNoiseProbe, TwinTrace};
-use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions};
 
 use super::family_matrix::FamilyMatrix;
 use super::host_operating_point::{ExceededLimit, HostOperatingPoint};
@@ -179,6 +179,27 @@ fn the_acnqs_bsim3_carries_no_current_when_every_terminal_moves_together() {
         let point = Point::new("acnqs_common_mode", "|i(vd)|", Coordinate::Frequency(frequency));
         ToleranceContract::AC_MAGNITUDE.assert(&point, 0.0, current);
     }
+}
+
+#[test]
+fn a_bsim4_v7_card_whose_drain_density_is_negative_is_refused() {
+    // deviation BSIM4-10: the card of `coverage_noise_drain` with `rnoic` where BSIM4.7.0 gives `ctnoi` above 1, so the
+    // density of the drain source is negative: the sweep refuses it, where ngspice prints the negative value
+    let matrix = BsimMatrix::directory("bsim4_v7");
+    let read = |name: &str| std::fs::read_to_string(matrix.join(name)).unwrap_or_else(|error| panic!("{name}: {error}"));
+    let twin = read("coverage_noise_drain.msl");
+    let card = twin.replace("rnoic: 0.08295,", "rnoic: 1.24425,");
+    assert_ne!(card, twin, "the card of the cell");
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    std::fs::write(scratch.path().join("devices.msl"), read("devices.msl")).expect("the devices are written");
+    let path = scratch.path().join("ctnoi_above_one.msl");
+    std::fs::write(&path, card).expect("the twin is written");
+    let mut bench = Bench::load_file("ctnoi_above_one", &path);
+    let sweep_options = AcSweepAnalysisOptions { start_frequency: 1e8, stop_frequency: 1e11, steps: 16, logarithmic: true };
+    let options = NoiseAnalysisOptions { sweep_options, output_node: bench.node("d"), reference_node: NodeIdentifier::Gnd, input_source_name: Some(bench.path("v2")), output_flow: None };
+    let refused = bench.circuit().noise(options, AnalysisContext::default()).and_then(|mut noise| noise.solve().map(|_| ()));
+    let message = refused.expect_err("a negative density ran").to_string();
+    assert!(message.contains("E0454") && message.contains("`id`"), "{message}");
 }
 
 /// The safe-operating-area records of `Bsim3` (`b3soachk.c` 36-341) on the twins `safe_operating_area` (n-channel) and

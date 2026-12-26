@@ -21,6 +21,7 @@ pub mod output;
 pub mod prepared;
 pub mod record;
 pub mod shape;
+pub mod static_rows;
 pub mod statement;
 pub mod tables;
 pub mod text;

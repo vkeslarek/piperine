@@ -7,8 +7,7 @@ use piperine_abi::layout::{HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::{RawDeviceType, RawLibrary};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
-use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, TermIndex, WritePosition};
-use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
+use piperine_abi::shape::index::{FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::thunk::Thunk;
 use runtime::{RealDual, RuntimeReal};
 use std::sync::OnceLock;
@@ -25,32 +24,8 @@ pub mod resistor {
             static SHAPE: OnceLock<SharedShape> = OnceLock::new();
             SHAPE.get_or_init(|| {
                 let mut s = ShapeBuilder::new();
-                // pin 1 `p` @ devices.msl:5:21
-                s.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)).origin("devices.msl:5:21").potential_tolerance(1e-6).flow_tolerance(1e-12));
-                // pin 2 `n` @ devices.msl:5:36
-                s.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)).origin("devices.msl:5:36").potential_tolerance(1e-6).flow_tolerance(1e-12));
-                // discrete pins 0 `r` to 1 `check:r` @ the table file, section (owner 0, kind 1)
-                library_tables_().pins(0).unwrap_or_else(|fault| panic!("the discrete pins of the table file are refused: {}", fault.message)).declare(&mut s);
-                // term 0 `b0.flow` @ devices.msl:8:32
-                s.term(TermSpecification::new("b0.flow", TermOperator::Direct, TermEnd::Pin(ContinuousPinIndex::at(0)), TermEnd::Pin(ContinuousPinIndex::at(1))).origin("devices.msl:8:32"));
-                // function 0 `terms` @ devices.msl:5:1
-                s.function({
-                    let mut function = FunctionSpecification::new("terms").origin("devices.msl:5:1");
-                    function.read_bytes(Read::continuous_pin_value(ContinuousPinIndex::at(0)), 8); // p
-                    function.read_bytes(Read::continuous_pin_value(ContinuousPinIndex::at(1)), 8); // n
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(0)), 8); // r
-                    function.write_bytes(Write::term_value(TermIndex::at(0)), 8); // b0.flow
-                    function.partial_at(WritePosition::at(0), 0, ReadPosition::at(0), 0); // d b0.flow / d p
-                    function.partial_at(WritePosition::at(0), 0, ReadPosition::at(1), 0); // d b0.flow / d n
-                    function
-                });
-                // function 1 `check:r` @ devices.msl:6:5
-                s.function({
-                    let mut function = FunctionSpecification::new("check:r").origin("devices.msl:6:5");
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(0)), 8); // r
-                    function.write_bytes(Write::discrete_pin_value(DiscretePinIndex::at(1)), 1); // check:r
-                    function
-                });
+                // the rows of the shape @ the table file, section (owner 0, kind 23)
+                runtime::shape_table::ShapeRecord::declare(library_tables_(), 0, &mut s).unwrap_or_else(|fault| panic!("the shape of the table file is refused: {}", fault.message));
                 s.freeze().unwrap_or_else(|refused| panic!("the shape the plan froze is refused: {refused}"))
             })
         }
