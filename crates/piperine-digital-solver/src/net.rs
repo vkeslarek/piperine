@@ -45,6 +45,9 @@ pub struct DigitalNetSpec {
     /// A param's pin: what it holds when an analysis starts is its value, not a change, so `CHANGED`
     /// is false and `PREVIOUS` is the value until the first `set` during the run (§5.3.1).
     pub param: bool,
+    /// A commit site's least delay is read from this net (ABI §7.5): bind sets it, and a value the net starts with is
+    /// held from the start, not committed.
+    pub bounds_delay: bool,
     /// The first commit at (0, 0); empty for none. An array net holds one element's bytes (every element starts
     /// there) or every element's bytes.
     pub initial_value: Vec<u8>,
@@ -75,6 +78,7 @@ impl DigitalNetSpec {
             crossing: false,
             structural: false,
             param: false,
+            bounds_delay: false,
             initial_value: Vec::new(),
             element_runs: ElementRuns::default(),
             count: 0,

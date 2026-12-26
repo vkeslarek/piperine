@@ -186,7 +186,7 @@ mod tests {
         fn capture(
             &self,
             #[read(discrete_pin_value(Self::D))] d: u8,
-            #[commit_site(discrete_pin_value(Self::Q), length = 1, minimum_delay = 1.0e-9, replaces_pending)] q: CommitSiteHandle<'_, '_>,
+            #[commit_site(discrete_pin_value(Self::Q), length = 1, minimum_delay = Self::LEAST, replaces_pending)] q: CommitSiteHandle<'_, '_>,
         ) -> Result<ReactionOutcome, Fault> {
             q.commit(&d, 0.0)?;
             Ok(ReactionOutcome::Continue)

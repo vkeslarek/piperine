@@ -26,7 +26,7 @@ use crate::tick::TickResolution;
 use crate::error::DigitalError;
 use crate::fused::{FusedPasses, FusedTable, FusedUnit, NetSlice};
 use crate::pin_tables::{PinPlace, PinTables};
-use crate::reading::{CellReading, InstanceReading, PinKind};
+use crate::reading::{CellReading, InstanceReading, PinKind, StatementReading};
 use crate::writers::NetWriters;
 
 /// What one pin of an instance is bound to.
@@ -222,8 +222,12 @@ pub struct PlanAnalysis {
     /// Per net: the `(first, length)` runs of elements a function writes (the whole net for a pin not in a window).
     function_runs: Vec<Vec<(u64, u64)>>,
     functions: Vec<FnNode>,
-    /// `[instance][reaction][statement]`: whether the statement keeps `LATER`.
+    /// `[instance][reaction][statement]`: where the promised least delay of the statement is read from.
+    bounds: Vec<Vec<Vec<Option<DelayBound>>>>,
+    /// `[instance][reaction][statement]`: whether the statement keeps `LATER`, by the values the pins of `bounds` hold.
     later: Vec<Vec<Vec<bool>>>,
+    /// The session's tick: a promise under it promises nothing.
+    resolution: TickResolution,
     start_nets: Vec<DigitalNetId>,
     settle_nets: Vec<DigitalNetId>,
     /// Per net: some pin on it has role `PARAM` or `GLOBAL`.
@@ -371,7 +375,12 @@ impl PlanAnalysis {
         nets.iter().map(|net| DigitalNetSpec { analog_reads: net.is_only_observed(), ..net.clone() }).collect()
     }
 
-    /// Whether a statement still carries `LATER` after bind (C1, C18).
+    /// Where the promised least delay of a statement is read from, when its site promises one.
+    pub(crate) fn bound(&self, instance: u32, reaction: u32, statement: u32) -> Option<DelayBound> {
+        *self.bounds.get(instance as usize)?.get(reaction as usize)?.get(statement as usize)?
+    }
+
+    /// Whether a statement carries `LATER` (C1, C18): its promise is a tick or more now.
     pub fn later(&self, instance: u32, reaction: u32, statement: u32) -> bool {
         self.later
             .get(instance as usize)
@@ -379,6 +388,37 @@ impl PlanAnalysis {
             .and_then(|s| s.get(statement as usize))
             .copied()
             .unwrap_or(false)
+    }
+}
+
+/// The net a commit site's promised least delay is read from, a real at byte 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct DelayBound {
+    /// The net.
+    pub net: DigitalNetId,
+    /// The element of an array net the pin is bound to.
+    pub element: Option<u64>,
+}
+
+impl DelayBound {
+    /// The bound of the pin bound as `binding`, when it is one carrier or one element.
+    fn of(binding: DigitalBinding, nets: &[DigitalNetSpec]) -> Option<DelayBound> {
+        match binding {
+            DigitalBinding::Net(net) if nets[net.0 as usize].count == 0 => Some(DelayBound { net, element: None }),
+            DigitalBinding::ArrayElement { net, element } => Some(DelayBound { net, element: Some(element) }),
+            _ => None,
+        }
+    }
+
+    /// The least delay `bytes` promise at `resolution`: none under one tick, zero and NaN included (ABI §7.5).
+    fn promised(bytes: &[u8], resolution: &TickResolution) -> Option<f64> {
+        let seconds = f64::from_le_bytes(bytes.get(..8)?.try_into().ok()?);
+        (seconds > 0.0 && seconds >= resolution.seconds_per_tick).then_some(seconds)
+    }
+
+    /// The least delay `store` promises at `resolution`.
+    pub(crate) fn kept(&self, store: &Store, resolution: &TickResolution) -> Option<f64> {
+        Self::promised(store.value_at(self.net, self.element), resolution)
     }
 }
 
@@ -717,7 +757,7 @@ impl DigitalPlan {
 
     /// `bind`, with the table of each fused unit among `instances` (`units`: the instance's position and its table),
     /// each checked against the instance's shape (`FusedTable::bind`).
-    pub fn bind_fused(nets: Vec<DigitalNetSpec>, mut instances: Vec<DigitalInstancePlan>, resolution: TickResolution, units: Vec<(usize, FusedUnit)>) -> Result<DigitalPlan, DigitalError> {
+    pub fn bind_fused(mut nets: Vec<DigitalNetSpec>, mut instances: Vec<DigitalInstancePlan>, resolution: TickResolution, units: Vec<(usize, FusedUnit)>) -> Result<DigitalPlan, DigitalError> {
         let inputs: Vec<ShapeInput<'_>> =
             instances.iter().map(|i| ShapeInput { path: &i.path, shape: i.handle.shape(), pins: &i.pins }).collect();
         let readings = Self::read_shapes(&inputs)?;
@@ -725,6 +765,9 @@ impl DigitalPlan {
         let fused = FusedTable::bind(&nets, &instances, &readings, units)?;
         let dag = Dag::build(analysis.functions(), &nets)?;
         let (cone, parameter_nets) = Self::parameter_cone(&nets, &instances, &readings, &analysis, &dag);
+        for bound in analysis.bounds.iter().flatten().flatten().flatten() {
+            nets[bound.net.0 as usize].bounds_delay = true;
+        }
         let names = Arc::new(ObservationNames::with_streams(
             nets.iter().map(|net| net.name.clone()).collect(),
             instances.iter().map(|instance| instance.path.clone()).collect(),
@@ -737,7 +780,7 @@ impl DigitalPlan {
         let (call_plans, frames) = CallPlans::of(&readings, callers.iter())
             .map_err(|(instance, refusal)| Self::bind_error("frames", vec![format!("{}: {}", instances[instance].path, refusal.message)]))?;
         let call_scratch = SharedScratch::new(call_plans.scratch(DeviceCalls { frames, handles: callers }));
-        Ok(DigitalPlan {
+        let plan = DigitalPlan {
             nets,
             instances,
             resolution,
@@ -755,7 +798,9 @@ impl DigitalPlan {
             fused,
             passes: FusedPasses::default(),
             parameter_nets,
-        })
+        };
+        plan.refuse_moving_delays(&plan.readings, &plan.instances, &plan.parameter_nets)?;
+        Ok(plan)
     }
 
     /// The record streams of the fused units, each named by the record net its port is bound to: the member's stream,
@@ -943,7 +988,8 @@ impl DigitalPlan {
         Self::check_layouts(nets, &bound)?;
         let (writers, function_runs) = Self::find_writers(nets, &bound)?;
         let functions = Self::function_nodes(nets, &bound);
-        let later = Self::deferred_flags(&bound, resolution);
+        let bounds = Self::delay_bounds(nets, &bound)?;
+        let later = Self::initial_flags(nets, &bounds, resolution);
         let samples = Self::sample_reads(&bound);
         let reachability = Reachability { nets, inputs: &bound, functions: &functions };
         let probes = reachability.probes(&later, &samples);
@@ -952,7 +998,9 @@ impl DigitalPlan {
             writers,
             function_runs,
             functions,
+            bounds,
             later,
+            resolution,
             start_nets: Self::global_nets(&bound, LinkageKind::Start),
             settle_nets: Self::global_nets(&bound, LinkageKind::Settle),
             param_nets: Self::param_nets(nets, &bound),
@@ -987,19 +1035,76 @@ impl DigitalPlan {
         functions
     }
 
-    /// `[instance][reaction][statement]`: whether the statement still carries `LATER` at this resolution.
-    fn deferred_flags(inputs: &[BoundShape<'_>], resolution: TickResolution) -> Vec<Vec<Vec<bool>>> {
-        inputs
-            .iter()
-            .map(|input| {
-                input
-                    .reading
-                    .reactions
-                    .iter()
-                    .map(|r| r.statements.iter().map(|s| s.minimum_delay > 0.0 && s.minimum_delay >= resolution.seconds_per_tick).collect())
-                    .collect()
+    /// `[instance][reaction][statement]`: where each statement's promised least delay is read from. A site may name one
+    /// carrier or one element, on a net.
+    fn delay_bounds(nets: &[DigitalNetSpec], inputs: &[BoundShape<'_>]) -> Result<Vec<Vec<Vec<Option<DelayBound>>>>, DigitalError> {
+        let of_site = |input: &BoundShape<'_>, statement: &StatementReading| {
+            let Some(pin) = statement.minimum_delay else { return Ok(None) };
+            let found = DelayBound::of(input.pins[pin], nets);
+            found.map(Some).ok_or_else(|| Self::bind_error("delay", vec![format!("{}: a least delay is read from a pin on one value of a net", input.pin_name(pin))]))
+        };
+        let of_instance = |input: &BoundShape<'_>| input.reading.reactions.iter().map(|reaction| reaction.statements.iter().map(|statement| of_site(input, statement)).collect()).collect();
+        inputs.iter().map(of_instance).collect()
+    }
+
+    /// The `LATER` flags by the values the nets start with: a constant least delay is known at bind, a computed one is not
+    /// yet.
+    fn initial_flags(nets: &[DigitalNetSpec], bounds: &[Vec<Vec<Option<DelayBound>>>], resolution: TickResolution) -> Vec<Vec<Vec<bool>>> {
+        let initial = |bound: &Option<DelayBound>| {
+            bound.is_some_and(|bound| {
+                let net = &nets[bound.net.0 as usize];
+                bound.element.is_none() && DelayBound::promised(&net.initial_value, &resolution).is_some()
             })
-            .collect()
+        };
+        bounds.iter().map(|reactions| reactions.iter().map(|sites| sites.iter().map(initial).collect()).collect()).collect()
+    }
+
+    /// Refuses a site whose least delay is read from a net that may change during an analysis: it must be a parameter net,
+    /// a session net or one a function of the parameter cone writes, or be written by nothing and linked by no port (ABI
+    /// §7.5, Annex D).
+    fn refuse_moving_delays(&self, readings: &[InstanceReading], instances: &[DigitalInstancePlan], parameter_nets: &[bool]) -> Result<(), DigitalError> {
+        let ports: std::collections::HashSet<DigitalNetId> = instances
+            .iter()
+            .zip(readings)
+            .flat_map(|(instance, reading)| reading.pins.iter().filter(|(_, pin)| pin.is_port()).filter_map(|(place, _)| instance.pins[place].net()))
+            .collect();
+        for (instance, reactions) in self.analysis.bounds.iter().enumerate() {
+            for (reaction, sites) in reactions.iter().enumerate() {
+                for (statement, bound) in sites.iter().enumerate() {
+                    let Some(bound) = bound else { continue };
+                    let constant = parameter_nets[bound.net.0 as usize] || (self.analysis.writer(bound.net) == NetWriter::Host && !ports.contains(&bound.net));
+                    if !constant {
+                        let name = &readings[instance].reactions[reaction].name;
+                        return Err(Self::bind_error("delay", vec![format!(
+                            "{}: commit site {statement} of reaction `{name}` reads its least delay from net `{}`, which is no parameter, session net or \
+                             net of the parameter cone (ABI §7.5)",
+                            instances[instance].path, self.nets[bound.net.0 as usize].name
+                        )]));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Takes the `LATER` flags from the values `store` holds now and, when one changed, works out again which reactions
+    /// touch the analog side (R4). A commit already pending keeps its due time.
+    pub(crate) fn follow_delays(&mut self, store: &Store) {
+        let mut changed = false;
+        for ((bounds, later), _) in self.analysis.bounds.iter().zip(&mut self.analysis.later).zip(&self.instances) {
+            for (bounds, later) in bounds.iter().zip(later) {
+                for (bound, later) in bounds.iter().zip(later) {
+                    let holds = bound.is_some_and(|bound| bound.kept(store, &self.analysis.resolution).is_some());
+                    changed |= std::mem::replace(later, holds) != holds;
+                }
+            }
+        }
+        if !changed {
+            return;
+        }
+        let inputs: Vec<BoundShape<'_>> = self.instances.iter().zip(&self.readings).map(|(instance, reading)| BoundShape { path: &instance.path, pins: &instance.pins, reading }).collect();
+        let reachability = Reachability { nets: &self.nets, inputs: &inputs, functions: &self.analysis.functions };
+        self.analysis.probes = reachability.probes(&self.analysis.later, &self.analysis.samples);
     }
 
     /// The nets of the global event `which`, each once.

@@ -76,6 +76,8 @@ struct NetBytes {
     /// The next write is the net's initial value: it is a change whatever it holds, and `PREVIOUS` takes its bytes
     /// (part II 5.3, D8).
     first: bool,
+    /// A commit site's least delay is read from the net: a change of it is noted (`Store::take_delay_moves`).
+    bounds_delay: bool,
 }
 
 impl NetBytes {
@@ -171,6 +173,18 @@ impl MovedNets {
     }
 }
 
+/// Whether a net a least delay is read from was written, rewound or replaced since it was last asked: what bind worked
+/// out from those nets is then worked out again.
+#[derive(Clone, Copy, Debug, Default)]
+struct DelayMoves(bool);
+
+impl PartialEq for DelayMoves {
+    /// A note for the engine, not part of what the store holds.
+    fn eq(&self, _: &DelayMoves) -> bool {
+        true
+    }
+}
+
 /// Where a store stood when it was marked: the length of its log and its microstep.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoreMark {
@@ -207,6 +221,8 @@ pub struct Store {
     fired: MovedNets,
     /// The nets whose `changed_at` stamp moved, the current microstep's last.
     changed: MovedNets,
+    /// Whether a net a least delay is read from moved.
+    delays: DelayMoves,
 }
 
 impl Store {
@@ -227,11 +243,26 @@ impl Store {
                 let previous_len = if quiet { 0 } else { len };
                 let at = end;
                 end += NetBytes::span(len, previous_len);
-                NetBytes { kind: s.kind, quiet, at, len, previous_len, changed_at: 0, fired_at: 0, first: false }
+                NetBytes { kind: s.kind, quiet, at, len, previous_len, changed_at: 0, fired_at: 0, first: false, bounds_delay: s.bounds_delay }
             })
             .collect();
         let journal = NetJournal { log: Journal::default(), arena: Vec::new(), epoch: 1, stamped: vec![0; nets.len()] };
-        Store { nets, bytes: Aligned::zeroed(end), arrays, elements: Journal::default(), forces: ForceOverlay::default(), step: 1, journal, fired: MovedNets::default(), changed: MovedNets::default() }
+        let mut store = Store { nets, bytes: Aligned::zeroed(end), arrays, elements: Journal::default(), forces: ForceOverlay::default(), step: 1, journal, fired: MovedNets::default(), changed: MovedNets::default(), delays: DelayMoves(true) };
+        // a least delay no function computes is the value its pin starts with, from the start: no change
+        for (net, spec) in specs.iter().enumerate().filter(|(_, spec)| spec.bounds_delay && spec.count == 0 && !spec.initial_value.is_empty()) {
+            store.seed(DigitalNetId(net as u32), &spec.initial_value);
+        }
+        store
+    }
+
+    /// Whether a net a least delay is read from was written, rewound or replaced since the last call.
+    pub(crate) fn take_delay_moves(&mut self) -> bool {
+        std::mem::take(&mut self.delays.0)
+    }
+
+    /// Notes that the whole of the store was replaced, by a checkpoint's or by one set aside.
+    pub(crate) fn note_replaced(&mut self) {
+        self.delays.0 = true;
     }
 
     /// Starts journaling: from here to the matching `release`, the first previous state of each
@@ -254,6 +285,7 @@ impl Store {
             net.changed_at = saved.changed_at;
             net.fired_at = saved.fired_at;
             net.first = saved.first;
+            self.delays.0 |= net.bounds_delay;
         }
         while let Some(undo) = self.elements.pop_above(mark.elements) {
             if let Some(array) = self.arrays.get_mut(&undo.net) {
@@ -293,6 +325,7 @@ impl Store {
 
     /// Keeps `net`'s state before its first change under the innermost mark.
     fn journal_net(&mut self, net: usize) {
+        self.delays.0 |= self.nets[net].bounds_delay;
         if self.journal.log.is_open() && self.journal.stamped[net] != self.journal.epoch {
             self.journal.stamped[net] = self.journal.epoch;
             let n = &self.nets[net];

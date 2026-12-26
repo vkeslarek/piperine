@@ -15,7 +15,7 @@ use piperine_abi::shape::index::{
 };
 use piperine_abi::shape::specification::{
     CommitSiteSpecification, ContinuousPinSpecification, CrossingSpecification, DelayInterpolation, EventPinSpecification,
-    FunctionSpecification, LimitSpecification, Linkage, OperatingPointVariableSpecification, Read, ReactionSpecification,
+    FunctionSpecification, LeastDelay, LimitSpecification, Linkage, OperatingPointVariableSpecification, Read, ReactionSpecification,
     SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, ToleranceSource,
     TraceSpecification, Write,
 };
@@ -285,7 +285,11 @@ impl<'t, 'a> ShapeCursor<'t, 'a> {
         for _ in 0..self.word()? {
             let target = self.write()?;
             let (offset, length, replaces) = (self.word()?, self.word()?, self.word()?);
-            let mut site = CommitSiteSpecification::new(target, offset, length).minimum_delay(self.real()?);
+            let mut site = CommitSiteSpecification::new(target, offset, length);
+            let least_delay = self.word()?;
+            if least_delay != LeastDelay::NO_LEAST_DELAY {
+                site = site.minimum_delay(DiscretePinIndex::at(least_delay));
+            }
             if replaces == 1 {
                 site = site.replaces_pending();
             }

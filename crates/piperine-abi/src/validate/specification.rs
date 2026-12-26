@@ -10,7 +10,7 @@ use super::aspect_facts::{AspectBytes, AspectFacts};
 use super::entries::{AspectUse, Entry};
 use super::{ValidationRefusal, Rule};
 use crate::raw::{
-    RawLinkage, RawShape, SESSION_DEFAULT, ShapeField, ShapeLayout, WHOLE_ARRAY, GROUND, commit_site_flag, discrete_pin_flag, function_flag,
+    RawLinkage, RawShape, NO_LEAST_DELAY, SESSION_DEFAULT, ShapeField, ShapeLayout, WHOLE_ARRAY, GROUND, commit_site_flag, discrete_pin_flag, function_flag,
     delay_interpolation, leaf, linkage_flag, linkage_kind, reaction_flag, small_signal_source_kind, term_operator,
 };
 
@@ -234,7 +234,15 @@ impl<'s> Validator<'s> {
     /// A triggering event of `reaction` that is not an event pin, or a commit site range outside its target.
     fn reaction_out_of_range(&self, reaction: &crate::raw::RawReaction<'_>) -> Option<String> {
         let events = reaction.triggering_events.iter().enumerate().find_map(|(at, event)| Self::beyond(&format!("triggering event {at}"), *event, self.shape.event_pins.len()));
-        events.or_else(|| self.site_range_out_of_range(reaction))
+        events.or_else(|| self.site_range_out_of_range(reaction)).or_else(|| self.least_delay_out_of_range(reaction))
+    }
+
+    /// A commit site whose least delay is neither `NO_LEAST_DELAY` nor a discrete pin.
+    fn least_delay_out_of_range(&self, reaction: &crate::raw::RawReaction<'_>) -> Option<String> {
+        let pins = self.shape.discrete_pins.len();
+        reaction.commit_sites.iter().enumerate().find_map(|(at, site)| {
+            if site.minimum_delay == NO_LEAST_DELAY { None } else { Self::beyond(&format!("commit site {at} minimum_delay"), site.minimum_delay, pins) }
+        })
     }
 
     /// A commit site whose byte range is not inside the bytes of its target.
@@ -434,6 +442,7 @@ impl<'s> Validator<'s> {
                 .or_else(|| self.bound_not_real("compaction_absolute_tolerance", term.compaction_absolute_tolerance)),
             Entry::Crossing(crossing) => self.bound_not_real("time_tolerance", crossing.time_tolerance).or_else(|| self.bound_not_real("value_tolerance", crossing.value_tolerance)),
             Entry::Function(function) => self.partial_not_real(function),
+            Entry::Reaction(reaction) => reaction.commit_sites.iter().enumerate().find_map(|(at, site)| self.bound_not_real(&format!("commit site {at} minimum_delay"), site.minimum_delay)),
             _ => None,
         }
     }

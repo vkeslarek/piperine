@@ -316,7 +316,7 @@ impl ShapeRows<'_> {
         self.count(reaction.commit_sites.len());
         for site in &reaction.commit_sites {
             self.cells.extend([site.target.aspect().value(), site.target.index(), site.offset, site.length, u32::from(site.replaces_pending)]);
-            self.long(site.minimum_delay.to_bits());
+            self.cells.push(site.minimum_delay.value());
         }
     }
 }

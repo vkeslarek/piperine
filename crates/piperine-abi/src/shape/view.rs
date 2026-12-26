@@ -10,14 +10,14 @@ use std::fmt;
 use crate::function_kind::FunctionKind;
 use crate::raw::{
     List, RawCommitSite, RawContinuousPin, RawCrossing, RawDiscretePin, RawEventPin, RawFunction, RawLinkage, RawPartial, RawRead, RawReaction,
-    RawShape, RawTerm, RawWrite, SESSION_DEFAULT, commit_site_flag, function_flag, linkage_flag, reaction_flag,
+    RawShape, RawTerm, RawWrite, NO_LEAST_DELAY, SESSION_DEFAULT, commit_site_flag, function_flag, linkage_flag, reaction_flag,
 };
 use crate::shape::builder::{AspectLengths, SizedRows};
 use crate::shape::index::{
     ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, LimitIndex, OperatingPointVariableIndex, ReactionIndex,
     ReadPosition, SmallSignalSourceIndex, TermIndex, TraceIndex, WritePosition,
 };
-use crate::shape::specification::{
+use crate::shape::specification::{LeastDelay, 
     Aspect, CommitSiteSpecification, ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification,
     FunctionSpecification, LimitSpecification, Linkage, LinkageKind, OperatingPointVariableSpecification, PartialSpecification, Read,
     ReactionSpecification, ShapeTables, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, DelayInterpolation,
@@ -249,6 +249,11 @@ impl<'a> ShapeView<'a> {
         if value == SESSION_DEFAULT { ToleranceSource::SessionDefault } else { ToleranceSource::Pin(DiscretePinIndex::at(value)) }
     }
 
+    /// The promise of a commit site: none for `NO_LEAST_DELAY`.
+    fn least_delay(value: u32) -> LeastDelay {
+        if value == NO_LEAST_DELAY { LeastDelay::Unpromised } else { LeastDelay::Pin(DiscretePinIndex::at(value)) }
+    }
+
     /// A row of the term table.
     fn term(term: &'a RawTerm<'a>) -> Result<TermSpecification<'a>, UnreadableShape> {
         let entry = format!("term {}", term.name.as_str());
@@ -330,7 +335,7 @@ impl<'a> ShapeView<'a> {
             offset: site.offset,
             length: site.length,
             replaces_pending: site.flags & commit_site_flag::REPLACES_PENDING != 0,
-            minimum_delay: site.minimum_delay,
+            minimum_delay: Self::least_delay(site.minimum_delay),
         })
     }
 
@@ -536,7 +541,7 @@ mod tests {
         sample.read_array(Read::discrete_pin_value(bank));
         sample.read::<f64>(Read::discrete_pin_value(bank).element(2));
         sample.read::<u64>(Read::tick());
-        sample.commit_site(CommitSiteSpecification::discrete_pin(stored, 0, 8).replaces_pending().minimum_delay(1e-9));
+        sample.commit_site(CommitSiteSpecification::discrete_pin(stored, 0, 8).replaces_pending().minimum_delay(stored));
         sample.commit_site(CommitSiteSpecification::new(Write::discrete_pin_value(bank), 8, 8));
         sample.commit_site(CommitSiteSpecification::event_pin(fall));
         sample.irreversible();

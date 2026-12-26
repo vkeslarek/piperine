@@ -7,7 +7,7 @@ use core::mem::{align_of, offset_of, size_of};
 
 use super::{Bytes, List, ShapeField, ShapeLayout, Str};
 use super::{aspect, commit_site_flag, delay_interpolation, discrete_pin_flag, function_flag, leaf, linkage_flag, linkage_kind, reaction_flag, small_signal_source_kind, status, term_operator};
-use super::{GROUND, SESSION_DEFAULT, WHOLE_ARRAY};
+use super::{GROUND, NO_LEAST_DELAY, SESSION_DEFAULT, WHOLE_ARRAY};
 use super::{
     RawArrayView, RawCommitQueue, RawCommitSite, RawContinuousPin, RawCreated, RawCrossing, RawDeviceType, RawDiscretePin, RawEventPin, RawFailureMessage,
     RawFunction, RawFunctionFrame, RawInstance, RawLibrary, RawLimit, RawLinkage, RawOperatingPointVariable, RawParameterValue, RawPartial, RawRead,
@@ -345,9 +345,9 @@ impl SpecifiedConstants {
         all
     }
 
-    /// The three named values: `GROUND`, `SESSION_DEFAULT` and `WHOLE_ARRAY`.
+    /// The named values: `GROUND`, `SESSION_DEFAULT`, `NO_LEAST_DELAY` and `WHOLE_ARRAY`.
     pub fn named_values() -> Vec<(&'static str, u64)> {
-        vec![("GROUND", GROUND as u64), ("SESSION_DEFAULT", SESSION_DEFAULT as u64), ("WHOLE_ARRAY", WHOLE_ARRAY)]
+        vec![("GROUND", GROUND as u64), ("SESSION_DEFAULT", SESSION_DEFAULT as u64), ("NO_LEAST_DELAY", NO_LEAST_DELAY as u64), ("WHOLE_ARRAY", WHOLE_ARRAY)]
     }
 
     /// A group from its constants.

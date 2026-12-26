@@ -6,7 +6,7 @@
 use piperine_abi::function_kind::FunctionKind;
 use piperine_abi::raw::{RawShape, WHOLE_ARRAY};
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex};
-use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, FunctionSpecification, Linkage, LinkageKind, TypedRead, TypedWrite};
+use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, FunctionSpecification, LeastDelay, Linkage, LinkageKind, TypedRead, TypedWrite};
 use piperine_abi::shape::view::ShapeView;
 
 use crate::pin_tables::{PinPlace, PinTables};
@@ -127,8 +127,8 @@ pub(crate) struct StatementReading {
     pub length: u32,
     /// Whether each commit removes every pending commit of the site.
     pub replaces_pending: bool,
-    /// The promised least delay of every commit, in seconds; 0 promises nothing.
-    pub minimum_delay: f64,
+    /// The discrete pin holding the promised least delay of every commit, when the site promises one.
+    pub minimum_delay: Option<PinPlace>,
 }
 
 /// A reaction of the shape.
@@ -227,7 +227,7 @@ impl InstanceReading {
     fn check_places(&self) -> Result<(), String> {
         let cells = self.functions.iter().flat_map(|function| function.reads.iter().chain(&function.writes)).chain(self.reactions.iter().flat_map(|reaction| &reaction.reads));
         let triggers = self.reactions.iter().flat_map(|reaction| reaction.on.iter().copied());
-        let sites = self.reactions.iter().flat_map(|reaction| reaction.statements.iter().map(|statement| statement.pin));
+        let sites = self.reactions.iter().flat_map(|reaction| reaction.statements.iter().flat_map(|statement| [Some(statement.pin), statement.minimum_delay].into_iter().flatten()));
         match cells.filter_map(CellReading::pin).chain(triggers).chain(sites).find(|place| self.pins.get(*place).is_none()) {
             Some(place) => Err(format!("{place:?} is outside its table")),
             None => Ok(()),
@@ -316,6 +316,10 @@ impl InstanceReading {
             Aspect::EventPinFired => PinPlace::Event(EventPinIndex::at(index)),
             other => return Err(format!("a commit site on {other:?} is no pin")),
         };
-        Ok(StatementReading { pin, offset: site.offset, length: site.length, replaces_pending: site.replaces_pending, minimum_delay: site.minimum_delay.max(0.0) })
+        let minimum_delay = match site.minimum_delay {
+            LeastDelay::Pin(pin) => Some(PinPlace::Discrete(pin)),
+            LeastDelay::Unpromised => None,
+        };
+        Ok(StatementReading { pin, offset: site.offset, length: site.length, replaces_pending: site.replaces_pending, minimum_delay })
     }
 }

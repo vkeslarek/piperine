@@ -4,7 +4,7 @@
 //! by hand and reads its shape entry by entry; every expected entry is written from the device ABI specification (the
 //! section cited at its assertion), and every shape passes the validator.
 
-use super::shape_entry::ShapeEntry;
+use super::shape_entry::{Promise, ShapeEntry};
 use piperine_abi::raw::{
     RawRead, RawWrite, aspect, commit_site_flag, discrete_pin_flag, leaf, linkage_kind, term_operator,
 };
@@ -76,8 +76,8 @@ impl AmendedShapeProbe {
     }
 
     /// A commit site on the value of a discrete pin, as `ShapeEntry::reaction` lists it.
-    fn commit(index: u32, length: u32) -> (RawWrite, u32, u32, u32, f64) {
-        (ShapeEntry::write(aspect::DISCRETE_PIN_VALUE, index), 0, length, 0, 0.0)
+    fn commit(index: u32, length: u32) -> (RawWrite, u32, u32, u32, Promise) {
+        (ShapeEntry::write(aspect::DISCRETE_PIN_VALUE, index), 0, length, 0, Promise::Never)
     }
 
     /// Two `Electrical` ports `p`, `n` of a body declared at line 1.
@@ -267,7 +267,7 @@ fn an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement() {
     // TIME (ABI §7.2: a reaction reads TIME); one commit site that replaces what is pending on the pin the timer
     // fires, length 0 (a commit site on an event pin), no minimum delay (a delay of 0 is legal)
     let time = AmendedShapeProbe::ambient(aspect::TIME);
-    let rearm = |pin: u32| (AmendedShapeProbe::fire(pin), 0, 0, commit_site_flag::REPLACES_PENDING, 0.0);
+    let rearm = |pin: u32| (AmendedShapeProbe::fire(pin), 0, 0, commit_site_flag::REPLACES_PENDING, Promise::Never);
     let value = |pin: u32| AmendedShapeProbe::discrete(pin, aspect::DISCRETE_PIN_VALUE);
     // and whether a transient is running: an `at` is armed in one alone (§16.1 rule 3)
     let timed = value(ShapeEntry::discrete_pin(shape, "analysis:tran"));
@@ -275,7 +275,7 @@ fn an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement() {
     // it back with the resolution: a time is armed once (§13 rule 4)
     let (reached0, reached1) = (ShapeEntry::discrete_pin(shape, "at:0:reached"), ShapeEntry::discrete_pin(shape, "at:1:reached"));
     let resolution = value(ShapeEntry::discrete_pin(shape, "at:resolution"));
-    let keep = |pin: u32| (ShapeEntry::write(aspect::DISCRETE_PIN_VALUE, pin), 0, 8, commit_site_flag::REPLACES_PENDING, 0.0);
+    let keep = |pin: u32| (ShapeEntry::write(aspect::DISCRETE_PIN_VALUE, pin), 0, 8, commit_site_flag::REPLACES_PENDING, Promise::Never);
     assert_eq!(
         ShapeEntry::reaction(shape, "at:0"),
         (vec![start, rearm_t0, rearm_dt], vec![value(t0), value(dt), value(reached0), time, resolution, timed], vec![rearm(event0), keep(reached0)])

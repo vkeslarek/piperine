@@ -204,6 +204,8 @@ impl EngineDigital {
             self.dirty.log_walk();
         }
         let ran = self.function_run().run(here, ambient);
+        // the cone runs before the reactions: they are judged and tested by the promises it just gave
+        self.follow_delays();
         let Some(tangents) = &mut self.tangents else { return ran };
         let log = self.dirty.take_log();
         ran?;

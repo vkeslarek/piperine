@@ -56,7 +56,7 @@ fn every_constant_has_the_value_of_the_specification() {
         assert_eq!(&rust, listed, "the constants of {}", group.name);
     }
     let named: std::collections::BTreeMap<String, u64> = SpecifiedConstants::named_values().into_iter().map(|(name, value)| (name.to_string(), value)).collect();
-    assert_eq!(named, specification.named_values, "GROUND, SESSION_DEFAULT and WHOLE_ARRAY");
+    assert_eq!(named, specification.named_values, "GROUND, SESSION_DEFAULT, NO_LEAST_DELAY and WHOLE_ARRAY");
 }
 
 #[test]

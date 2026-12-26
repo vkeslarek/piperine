@@ -78,6 +78,7 @@ impl<'a> DigitalPrinter<'a> {
             PlanMode::Event(k) => format!("event{k}"),
             PlanMode::Cross(k) => format!("cross{k}"),
             PlanMode::Ttol(k) => format!("ttol{k}"),
+            PlanMode::LeastDelay(after) => format!("after{}", after.index()),
             PlanMode::Etol(k) => format!("etol{k}"),
             PlanMode::Rearm { event, cause } => format!("at{event}_{}_changed", Text::identifier(&cause.name(self.body))),
             PlanMode::Cap(site) => format!("cap{site}"),
@@ -274,6 +275,32 @@ impl<'a> DigitalPrinter<'a> {
         lines.push(t.finish().trim_end().to_string());
         lines.push(format!("let value_ = {value};"));
         Ok(FunctionBody { lines })
+    }
+
+    /// The function `k` of the plan, which runs `PlanMode::LeastDelay`: the delay, computed as the reaction computes it,
+    /// to the pin its commit sites promise it from.
+    pub fn least_delay(&self, k: usize) -> Result<String, TranspileError> {
+        let Some((f, PlanMode::LeastDelay(after))) = self.plan.functions().get(k).map(|f| (f, f.mode)) else {
+            return Err(self.unsupported(&format!("function {k} as a least delay")));
+        };
+        let values = ExpressionPrinter::of_drive(self.names.values.facts.clone(), self.body, self.body_names.clone()).with_reads(self.reads.clone());
+        let value = values.expression(after)?;
+        let lines = self.binds(&values, &ReadAccess::Frame("cx_"), &f.reads, &[])?;
+        let mut t = Text::new();
+        self.header(&mut t, k, f);
+        t.line(&format!("fn {}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{", self.function_name(f)));
+        t.indented(|t| {
+            for line in &lines {
+                t.line(line);
+            }
+            t.line(&format!("let value_ = {value};"));
+            t.line(&FrameAccess::write_bytes(0, "runtime::Carried::write_pin(value_, out_)"));
+            t.line("Ok(())");
+        });
+        t.line("}");
+        let mut text = t.finish();
+        text.pop();
+        Ok(text)
     }
 
     /// The function `k` of the plan, which runs `PlanMode::Event` or `PlanMode::DelayedEvent`: the

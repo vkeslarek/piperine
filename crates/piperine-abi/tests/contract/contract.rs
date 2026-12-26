@@ -34,6 +34,7 @@ fn every_constant_has_its_pinned_value() {
     assert_eq!(GROUND, u32::MAX);
     assert_eq!(SESSION_DEFAULT, u32::MAX - 1);
     assert_ne!(GROUND, SESSION_DEFAULT);
+    assert_eq!(NO_LEAST_DELAY, u32::MAX - 2);
     assert_eq!(MAJOR, 1);
     // the contract is unreleased: major 1, edited in place, minor 0 (ABI §11)
     assert_eq!(MINOR, 0);

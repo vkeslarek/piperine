@@ -59,6 +59,8 @@ pub mod status {
 pub const WHOLE_ARRAY: u64 = u64::MAX;
 /// `SESSION_DEFAULT`: the index that stands for the session's own tolerance or bound (ABI §6).
 pub const SESSION_DEFAULT: u32 = u32::MAX - 1;
+/// `NO_LEAST_DELAY`: the `minimum_delay` of a commit site that promises nothing (ABI §7.5).
+pub const NO_LEAST_DELAY: u32 = u32::MAX - 2;
 
 /// `discrete_pin_flag::*` (ABI §4.2).
 pub mod discrete_pin_flag {

@@ -1267,6 +1267,8 @@ struct CommitCheck<'c> {
     made: Vec<Planned>,
     /// The first commit refused, if any.
     failure: Option<DigitalError>,
+    /// The store the call reads: a site's promise is read from it.
+    store: &'c Store,
     /// Whether a `LATER` bound is held: not in a call whose reads were moved to take a difference.
     keeps_bounds: bool,
     /// The queue's buffers, which the bytes of a commit too long to be held inline are copied into.
@@ -1362,12 +1364,13 @@ impl CommitCheck<'_> {
                 s.offset as u64 + s.length as u64
             )));
         }
-        let later = self.analysis.later(self.job.instance as u32, reaction as u32, c.commit_site);
-        if later && self.keeps_bounds && c.after < s.minimum_delay {
-            return Err(self.reject(format!(
-                "reaction {reaction} statement {} is LATER with a bound of {} s and committed after {} s",
-                c.commit_site, s.minimum_delay, c.after
-            )));
+        // the promise is the one of the snapshot the call reads
+        let bound = self.analysis.bound(self.job.instance as u32, reaction as u32, c.commit_site).and_then(|bound| bound.kept(self.store, self.resolution));
+        if let Some(seconds) = bound
+            && self.keeps_bounds
+            && c.after < seconds
+        {
+            return Err(self.reject(format!("reaction {reaction} statement {} is LATER with a bound of {seconds} s and committed after {} s", c.commit_site, c.after)));
         }
         Ok(s)
     }
@@ -1626,7 +1629,7 @@ impl ReactionRun<'_> {
         let read = reads.region(call_plan.read_bytes);
         let made = spare.pop().unwrap_or_default();
         let spare_bytes = self.queue.spare_bytes();
-        let mut check = CommitCheck { job, at, path, pins, statements: &reaction.statements, reading_pins: &reading.pins, nets, analysis, resolution, fused, group: 0, made, failure: None, keeps_bounds, spare_bytes };
+        let mut check = CommitCheck { job, at, path, pins, statements: &reaction.statements, reading_pins: &reading.pins, nets, analysis, resolution, fused, group: 0, made, failure: None, store, keeps_bounds, spare_bytes };
         let DeviceCalls { frames, handles } = devices;
         let result = frames.reaction_call(&mut handles[job.instance], call_plan.frame).and_then(|mut call| {
             for (position, cell) in call_plan.reads.iter().enumerate() {

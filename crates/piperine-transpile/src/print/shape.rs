@@ -45,7 +45,7 @@ impl ShapePrinter {
 #[cfg(test)]
 mod tests {
     use crate::runtime::shape_table::ShapeRecord;
-    use piperine_abi::layout::BIT;
+    use piperine_abi::layout::{BIT, F64};
     use piperine_abi::raw::{List, ShapeField, ShapeLayout, Str, leaf};
     use piperine_abi::shape::builder::ShapeBuilder;
     use piperine_abi::shape::specification::{
@@ -117,10 +117,11 @@ mod tests {
         let x = s.continuous_pin(ContinuousPinSpecification::new("x", Linkage::port(1)).origin("dff.msl:1:40").unit("V").hold_potential(1.5).flow_tolerance(1e-12));
         let ev = s.event_pin(EventPinSpecification::new("event:0", Linkage::private()).origin("dff.msl:3:5"));
         s.crossing(CrossingSpecification::new("cross:0", ev).origin("dff.msl:3:9"));
+        let least = s.discrete_pin(DiscretePinSpecification::new("after:0", &F64, Linkage::private()).origin("dff.msl:4:9"));
         let mut reaction = ReactionSpecification::new("on clk").origin("dff.msl:4:5");
         reaction.triggered_by(ev);
         reaction.read::<f64>(Read::continuous_pin_value(x));
-        reaction.commit_site(CommitSiteSpecification::discrete_pin(clk, 0, 1).minimum_delay(1e-9).replaces_pending());
+        reaction.commit_site(CommitSiteSpecification::discrete_pin(clk, 0, 1).minimum_delay(least).replaces_pending());
         reaction.irreversible();
         s.reaction(reaction);
         ShapeRoundTrip::holds_every_row("the D flip-flop", &s);

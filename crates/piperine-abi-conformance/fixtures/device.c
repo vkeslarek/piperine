@@ -120,7 +120,7 @@ struct Read { uint32_t aspect, index; uint64_t element; };
 struct Write { uint32_t aspect, index; };
 struct Partial { uint32_t write, write_offset, read, read_offset; };
 struct Function { struct Str name, origin; uint32_t flags; struct List reads, writes, partials; };
-struct CommitSite { struct Write target; uint32_t offset, length, flags; double minimum_delay; };
+struct CommitSite { struct Write target; uint32_t offset, length, flags, minimum_delay; };
 struct Reaction { struct Str name, origin; uint32_t flags; struct List triggering_events, reads, commit_sites; };
 
 /* 8: the frames. */
@@ -207,10 +207,10 @@ OFFSET(Function, partials, 88);
 SIZE(Reaction, 112);
 OFFSET(Reaction, triggering_events, 40);
 OFFSET(Reaction, commit_sites, 88);
-SIZE(CommitSite, 32);
+SIZE(CommitSite, 24);
 OFFSET(CommitSite, offset, 8);
 OFFSET(CommitSite, flags, 16);
-OFFSET(CommitSite, minimum_delay, 24);
+OFFSET(CommitSite, minimum_delay, 20);
 SIZE(FunctionFrame, 48);
 OFFSET(FunctionFrame, reads, 8);
 OFFSET(FunctionFrame, message, 40);
@@ -230,6 +230,7 @@ enum { TERM_DIRECT = 1 };
 enum { INTERPOLATION_LINEAR = 1 };
 enum { CONTINUOUS_PIN_VALUE = 1, DISCRETE_PIN_VALUE = 2, TERM_VALUE = 6, CROSSING_VALUE = 14 };
 #define SESSION_DEFAULT (UINT32_MAX - 1)
+#define NO_LEAST_DELAY (UINT32_MAX - 2)
 
 #define STR(text) { (text), sizeof(text) - 1 }
 #define NOTHING STR("")
@@ -323,7 +324,7 @@ static const struct Function FUNCTIONS[] = {
 };
 
 static const uint32_t COMPARE_EVENTS[] = { EVENT_SETTLE, EVENT_RISEN, EVENT_FALLEN };
-static const struct CommitSite COMPARE_SITES[] = { { .target = { DISCRETE_PIN_VALUE, PIN_ABOVE }, .offset = 0, .length = 1 } };
+static const struct CommitSite COMPARE_SITES[] = { { .target = { DISCRETE_PIN_VALUE, PIN_ABOVE }, .offset = 0, .length = 1, .minimum_delay = NO_LEAST_DELAY } };
 static const struct Reaction REACTIONS[] = {
     { .name = STR("compare"), .origin = NOTHING, .triggering_events = LIST(COMPARE_EVENTS), .reads = LIST(THRESHOLD_READS), .commit_sites = LIST(COMPARE_SITES) },
 };

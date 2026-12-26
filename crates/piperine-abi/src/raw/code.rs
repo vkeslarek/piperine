@@ -88,7 +88,8 @@ pub struct RawCommitSite {
     pub length: u32,
     /// `commit_site_flag::*` bits.
     pub flags: u32,
-    /// The least delay of every commit through the site, in seconds.
-    pub minimum_delay: f64,
+    /// A discrete pin holding a real at byte 0, the least delay of every commit through the site in seconds, or
+    /// `NO_LEAST_DELAY` (ABI §7.5).
+    pub minimum_delay: u32,
 }
 // end listing
