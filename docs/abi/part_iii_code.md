@@ -32,7 +32,7 @@ This part is normative. The words MUST, MUST NOT, MAY and SHOULD are used as in 
     pub offset: u32,            // @8   the first byte commits through the site may write
     pub length: u32,            // @12  the number of such bytes; an event pin has none
     pub flags: u32,             // @16  commit_site_flag::REPLACES_PENDING 1
-    pub minimum_delay: f64,     // @24  seconds      size 32
+    pub minimum_delay: u32,     // @20  a discrete pin holding a real at byte 0, or NO_LEAST_DELAY      size 24
 }
 ```
 
@@ -186,11 +186,21 @@ never again.
 **7.5 Commit sites.** A reaction makes commits only through its commit sites. A site names its target
 as a `Write` does, and gives the byte range that commits through it MAY write; the range lies inside
 the target's bytes, so it is empty for an event pin. `REPLACES_PENDING`: each commit through the site
-removes every pending commit of the site. `minimum_delay` is a promise that every commit through the
-site has a delay of at least that many seconds. A promise under one tick of the session, zero included,
-promises nothing and is ignored at bind; a commit that breaks a kept promise is a fault. A site's index
-is its position in the reaction's `commit_sites`; the producer numbers them in the source order of the
-commits (9.2).
+removes every pending commit of the site. A site's index is its position in the reaction's
+`commit_sites`; the producer numbers them in the source order of the commits (9.2).
+
+*The least delay.* `minimum_delay` names a discrete pin holding a real at byte 0, the least delay in
+seconds, or holds `NO_LEAST_DELAY`, which is `u32::MAX − 2` and promises nothing. The pin is a promise
+that every commit through the site has a delay of at least the number of seconds it holds when the
+commit is made. Its value MUST be constant during an analysis but for a host write: its net is a
+parameter net or a session net, or is written by a function of the parameter cone, or is written by
+nothing and linked by no `PORT` (it keeps its initial value). Bind refuses a pin that is none of these
+(Annex D), and a shape that names a row past `discrete_pins` or a pin without a real at byte 0 is not
+valid. A promise is kept while the value of the pin is at least one tick of the session; under one tick,
+zero, a negative value and a NaN included, it promises nothing. A commit that breaks a kept promise is a
+fault. The solver reads the pin from the store, so a host write that changes it changes the promise of
+the commits made after the functions that compute it have run, in the instant of the write; the due time
+of a commit already pending does not move.
 
 ## 8. Entry points
 
@@ -338,7 +348,7 @@ time, gives it an exact horizon, and calls it once.
 
 *Preconditions.* It is called inside the `react` call that received this queue. `offset` and `length`
 lie inside the site's declared range. `element` is 0 for a single value and for an event pin, and below the
-element count for an array. `after` is not NaN, and is at least the site's kept `minimum_delay`.
+element count for an array. `after` is not NaN, and is at least the site's kept least delay (7.5).
 
 *Effect.* With `after ≤ 0`, or a delay that rounds to no tick, the commit is due at the next microstep.
 Otherwise it is due at microstep 0 of the tick nearest to the present time plus `after`. Positive

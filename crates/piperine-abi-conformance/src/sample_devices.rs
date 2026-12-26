@@ -181,7 +181,9 @@ impl SampleDevice {
             let mut compare = ReactionSpecification::new("compare");
             compare.triggered_by(rises);
             compare.read::<f64>(Read::continuous_pin_value(p));
-            compare.commit_site(CommitSiteSpecification::discrete_pin(output, 0, 1).minimum_delay(Self::DELAY));
+            let delay = Self::DELAY.to_le_bytes();
+            let least = builder.discrete_pin(DiscretePinSpecification::new("least", &F64, Linkage::private()).initial_value(&delay));
+            compare.commit_site(CommitSiteSpecification::discrete_pin(output, 0, 1).minimum_delay(least));
             if defect == SampleDefect::Irreversible {
                 compare.irreversible();
             }

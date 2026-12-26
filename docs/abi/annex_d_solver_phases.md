@@ -16,11 +16,16 @@ directly and through the partials of a limit's proposed value; the pattern depen
 only and is fixed here. Each analog function is classified, by the aspects it writes, into the solves
 that need it. From the digital functions and the reactions the digital solver derives the one writer
 of every net, orders the digital functions, computes the **parameter cone** (the digital functions
-whose inputs derive only from parameters and session nets), and ignores every minimum delay under one
-tick. Then the analog solver checks that every discrete pin read by a function that writes
+whose inputs derive only from parameters and session nets), and refuses the bind, naming the instance
+and the site, when the pin of a commit site's least delay is not a parameter net, a session net, a net
+such a function writes, or a net nothing writes and no `PORT` links (ABI §7.5). Then the analog solver checks that every discrete pin read by a function that writes
 `TERM_KERNEL_VALUE`, `TERM_STEADY_GAIN` or `TERM_RESPONSE` is a parameter, a session net, or written
 by a function of the parameter cone (ABI §7.3, condition 4), and refuses the bind naming the function
 when one is not: a kernel is constant during an analysis.
+
+**The least delay of a commit.** The solver keeps no copy of a promise: it reads the pin from the store
+when it checks a commit, and, when a pin of a least delay has changed (a write, a restore or a rewind of
+the store), it works out again which reactions can touch the analog side.
 
 **A DC solve.** Each Newton iteration calls `evaluate` on the analog functions in two passes per instance: first the
 functions that write a limit, then those that write terms. A function is called only when the bytes it

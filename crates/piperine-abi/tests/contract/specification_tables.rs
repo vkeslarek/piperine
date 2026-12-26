@@ -245,11 +245,12 @@ impl ConstantReader {
         }
     }
 
-    /// `GROUND`, `SESSION_DEFAULT` and `WHOLE_ARRAY` as the text defines them.
+    /// `GROUND`, `SESSION_DEFAULT`, `NO_LEAST_DELAY` and `WHOLE_ARRAY` as the text defines them.
     fn named_values(parts: &[String]) -> BTreeMap<String, u64> {
         let mut found = BTreeMap::new();
         found.insert("GROUND".to_string(), Self::defined(&parts[1], "`GROUND` is `"));
         found.insert("SESSION_DEFAULT".to_string(), Self::defined(&parts[1], "`SESSION_DEFAULT` is `"));
+        found.insert("NO_LEAST_DELAY".to_string(), Self::defined(&parts[2], "`NO_LEAST_DELAY`, which is `"));
         found.insert("WHOLE_ARRAY".to_string(), Self::defined(&parts[2], "`WHOLE_ARRAY` (`"));
         found
     }

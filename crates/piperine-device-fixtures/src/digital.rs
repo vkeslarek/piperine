@@ -857,7 +857,7 @@ impl DeviceImplementation for Stub {
 
 /// A reaction that misbehaves in a way each event picks.
 ///
-/// pins: out=0 (PORT BIT); e0..e2=1..3 (PORT event)
+/// pins: out=0 (PORT BIT), least=1 (private F64, 1 ns); e0..e2=1..3 (PORT event)
 /// reaction k on [e_k], sites [S0 {out}] (reaction 0: S0 {out, min_after 1 ns}):
 ///   0  commits after 0.5 ns through the site above
 ///   1  returns FINISH
@@ -870,13 +870,15 @@ impl Odd {
     fn shape() -> SharedShape {
         let mut builder = ShapeBuilder::new();
         let out = builder.discrete_pin(DiscretePinSpecification::new("out", &BIT, Linkage::port(0)));
+        let nanosecond = 1e-9_f64.to_le_bytes();
+        let least = builder.discrete_pin(DiscretePinSpecification::new("least", &F64, Linkage::private()).initial_value(&nanosecond));
         for position in 0..3u32 {
             let name = format!("e{position}");
             let event = builder.event_pin(EventPinSpecification::new(&name, Linkage::port(position + 1)));
             let mut odd = ReactionSpecification::new("odd");
             odd.triggered_by(event);
             let site = CommitSiteSpecification::discrete_pin(out, 0, 1);
-            odd.commit_site(if position == 0 { site.minimum_delay(1e-9) } else { site });
+            odd.commit_site(if position == 0 { site.minimum_delay(least) } else { site });
             builder.reaction(odd);
         }
         builder.freeze().expect("the odd shape freezes")
@@ -1249,7 +1251,7 @@ impl DeviceImplementation for SettleEvent {
 
 /// A statement that promises a delay of at least 1 ns (`LATER`) and commits after 2 ns.
 ///
-/// pins: go=0 (PORT event); out=1 (PORT BIT)
+/// pins: go=0 (PORT event); out=1 (PORT BIT), least (private F64, 1 ns)
 /// reaction 0: on [go] writes [S0 {out, min_after 1 ns}]; out <- HIGH after 2 ns
 pub struct LaterDelayed;
 static DELAYED: OnceLock<RawDeviceType> = OnceLock::new();
@@ -1262,7 +1264,9 @@ impl LaterDelayed {
         let out = builder.discrete_pin(DiscretePinSpecification::new("out", &BIT, Linkage::port(1)));
         let mut later_reaction = ReactionSpecification::new("later");
         later_reaction.triggered_by(go);
-        later_reaction.commit_site(CommitSiteSpecification::discrete_pin(out, 0, 1).minimum_delay(1e-9));
+        let nanosecond = 1e-9_f64.to_le_bytes();
+        let least = builder.discrete_pin(DiscretePinSpecification::new("least", &F64, Linkage::private()).initial_value(&nanosecond));
+        later_reaction.commit_site(CommitSiteSpecification::discrete_pin(out, 0, 1).minimum_delay(least));
         builder.reaction(later_reaction);
         builder.freeze().expect("the delayed shape freezes")
     }

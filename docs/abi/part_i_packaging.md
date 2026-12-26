@@ -16,7 +16,7 @@ group is 1. Flags start at bit 0. A zero where an enumeration is expected is nev
 **1.4 Absence.** There are two encodings, chosen by the type of the field and by nothing else.
 
 - *A field that holds an index* is absent when it holds a named value that no index can equal: `GROUND`
-  or `SESSION_DEFAULT` (section 6).
+  or `SESSION_DEFAULT` (section 6), or `NO_LEAST_DELAY` (section 7.5).
 - *A field that holds a value* is absent when its bit of `present` is clear. Two structs have such
   fields, `ContinuousPin` and `DiscretePin`. Their optional fields are marked *optional 0*, *optional 1*
   and so on in the listing; bit *n* of `present: u32` set means that optional field *n* holds a value.
