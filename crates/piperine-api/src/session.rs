@@ -890,8 +890,7 @@ impl Session {
     /// failure when `deny_warnings`.
     fn checked_design(design: Design, spec: &RunSpec, deny_warnings: bool) -> Result<(Design, String, Vec<String>), Failure> {
         if !design.diagnostics().is_empty() {
-            let found = design.diagnostics().to_vec();
-            return Err(Failure::Diagnostics { stage: "parse", design: Box::new(design), found });
+            return Err(Failure::from_load(design));
         }
         let warnings = match Types::review_model(&design) {
             Ok(warnings) => warnings,

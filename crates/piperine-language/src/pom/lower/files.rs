@@ -56,7 +56,7 @@ impl Lowerer<'_> {
         };
         let file = self.design.push_file(data);
         for diagnostic in parsed.diagnostics {
-            self.design.push_diagnostic(file, diagnostic);
+            self.design.push_syntax_diagnostic(file, diagnostic);
         }
         let decl = self.design.declaration_mut(id);
         decl.kind = DeclarationKind::Namespace(NamespaceData { origin: NamespaceOrigin::External { file: Some(file) } });
