@@ -166,6 +166,8 @@ impl<E: NumberScalar> SolveWorkspace<E> {
             factored.solve_in_place_with_conj(Conj::No, self.vector.as_mat_mut(), parallelism, stack);
             solution.iter_mut().zip(self.vector.iter()).for_each(|(value, moved)| *value += *moved);
         }
+        // the pivots give a zero the sign of the order of elimination, which is no part of the answer
+        solution.iter_mut().for_each(|value| *value += num_traits::zero());
         Ok(())
     }
 }
@@ -399,7 +401,8 @@ mod tests {
             let matrix = SparseColMat::try_new_from_triplets(4, 4, system.triplets()).expect("a matrix");
             let factors = faer::sparse::linalg::solvers::Lu::try_new_with_symbolic(symbolic.shared().expect("an analysis"), matrix.as_ref()).expect("factors");
             let solution = factors.solve(&Col::from_fn(4, |row| system.right_hand_side_vector[row]));
-            solution.iter().map(|value| value.to_bits()).collect()
+            // a zero has no sign in a solution of this crate
+            solution.iter().map(|value| (value + 0.0).to_bits()).collect()
         }
 
         /// The solution of `system`, stamped again with `stamps`.
@@ -427,6 +430,16 @@ mod tests {
             }
             assert_eq!(RepeatedStamps::kept(&mut system, &symbolic, &stamps), RepeatedStamps::alone(&symbolic, &stamps), "system {seed}");
         }
+    }
+
+    #[test]
+    fn an_unknown_solved_to_zero_has_no_sign() {
+        let stamps: Vec<Stamp<usize, f64>> = vec![Stamp::Matrix(0, 0, -1.0), Stamp::Matrix(1, 1, -1.0), Stamp::RightHandSide(1, 2.0)];
+        let mut system = FaerSparseLinearSystem::new(2);
+        system.apply_stamps_from(&stamps);
+        let symbolic = FaerSymbolicMatrix::new(2, stamps).expect("the pattern is regular");
+        let solution = system.solve_with_backend(&symbolic).expect("a solution");
+        assert_eq!([solution[0].to_bits(), solution[1].to_bits()], [0.0_f64.to_bits(), (-2.0_f64).to_bits()]);
     }
 
     #[test]
