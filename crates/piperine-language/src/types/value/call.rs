@@ -55,7 +55,8 @@ impl ExpressionTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, params, class } = &node.kind else { return None };
-        if params.is_some() && !matches!(class, CallClass::Instance { module: Some(_), .. }) {
+        // a param block binds a module or a template: one the POM names, or a head whose type is a module's (§8.4.4)
+        if params.is_some() && !matches!(class, CallClass::Instance { module: Some(_), .. }) && !matches!(self.infer(*callee), Some(CheckedType::Module(_))) {
             self.mismatch_text(file, node.span, "a module or a template, whose params a block binds (§8.4.4)", "a call with a param block");
             return None;
         }
@@ -187,6 +188,8 @@ impl ExpressionTyping<'_, '_> {
                 self.apply_function_value(expr, "the function value".to_string(), &params, args)?;
                 Some(*result)
             }
+            // a template places its module, whatever expression gives it (§8.4.1, §8.4.4)
+            Some(CheckedType::Module(module)) => self.modules().placement(expr, module.declaration),
             found => {
                 if let Some(found) = found {
                     let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(callee).span);

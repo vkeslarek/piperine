@@ -7,7 +7,7 @@ use piperine_ir::IrOrigin;
 use super::Elaborator;
 use super::origin::Locator;
 use crate::elaboration::constants::ConstEval;
-use crate::pom::{AttributeInputNode, BodyExpressionId, BodyExpressionKind, BodyStatementId, CallClass, Declaration, DeclarationId, DeclarationKind, Design, ParamData, PomMetadata, Reflect, ReflectedAttribute};
+use crate::pom::{AttributeInputNode, BodyExpressionId, BodyExpressionKind, BodyStatementId, Declaration, DeclarationId, DeclarationKind, Design, ParamData, PomMetadata, Reflect, ReflectedAttribute};
 use crate::types::AttributeCatalogue;
 
 /// A declaration with doc comments.
@@ -127,7 +127,7 @@ impl Elaborator<'_> {
             origins.push(locator.declaration(binding.id()));
             let Some(value) = ConstEval::body_let_value(design, binding.id()) else { continue };
             let node = design.expression_node(design.inside_parentheses(value));
-            if matches!(node.kind, BodyExpressionKind::Call { class: CallClass::Instance { .. }, .. }) {
+            if matches!(node.kind, BodyExpressionKind::Call { .. }) {
                 origins.push(locator.origin(design.declaration_data(node.owner).file, node.span));
             }
         }

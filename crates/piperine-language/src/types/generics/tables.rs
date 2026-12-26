@@ -4,14 +4,14 @@ use std::collections::BTreeMap;
 
 use crate::pom::{BodyExpressionId, DeclarationId};
 
-use crate::types::{ConstTerm, Substitution};
+use crate::types::{CheckedType, ConstTerm, Substitution};
 
 /// What typing generic items (§3.8) is under: the generic item being checked and the substitutions in force.
 #[derive(Default)]
 pub(in crate::types) struct GenericsTables {
-    /// The derives being judged at an instance (a generic struct or enum with its trait), outermost first: a part that
+    /// The derives being judged (the type with its arguments and the trait), outermost first: a part that
     /// reaches one again holds by the derive being judged, so a type that holds itself through an `Option` ends.
-    pub(in crate::types) derives_judged: Vec<(DeclarationId, DeclarationId)>,
+    pub(in crate::types) derives_judged: Vec<(CheckedType, DeclarationId)>,
     /// The generic function whose definition is being checked or whose signature is being typed:
     /// what a definition defers is recorded under it.
     pub(super) generic_item: Option<DeclarationId>,

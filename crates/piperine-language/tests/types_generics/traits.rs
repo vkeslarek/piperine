@@ -830,3 +830,22 @@ fn a_bound_gives_the_supertrait_it_names() {
     assert_eq!(GenericSources::standard_codes(&format!("{traits}impl<T: A> B for T {{}}\n")), Vec::<String>::new());
     assert_eq!(GenericSources::standard_codes(&format!("{traits}impl<T: Repr> B for T {{}}\n")), ["E0187"]);
 }
+
+#[test]
+fn a_derive_is_judged_for_each_type_and_not_once_for_a_declaration() {
+    // H.8 rule 6: `G<G<Bare>>` has `Debug` when its field `G<Bare>` has it, which `Bare` denies
+    let head = "struct Bare { a: u8 }\n#[derive(Debug)]\nstruct G<T> { t: T }\nfn needs<T: Debug>(x: T) -> u8 { 1 }\n";
+    for value in ["G { t: Bare { a: 0 } }", "G { t: G { t: Bare { a: 0 } } }", "G { t: [G { t: (G { t: Bare { a: 0 } }, 1u8) }] }"] {
+        assert_eq!(GenericSources::standard_codes(&format!("{head}fn top() -> u8 {{ needs({value}) }}")), ["E0187"], "{value}");
+    }
+    assert_eq!(GenericSources::standard_codes(&format!("{head}fn top() -> u8 {{ needs(G {{ t: G {{ t: 1u8 }} }}) }}")), Vec::<String>::new());
+}
+
+#[test]
+fn a_derive_over_a_type_that_contains_itself_ends() {
+    // §1.3.8: the type is refused where it is written, and judging its derive ends
+    for field in ["Option<L<T>>", "[L<T>; 2]", "Option<L<(T, T)>>"] {
+        let source = format!("#[derive(Debug)]\nstruct L<T> {{ v: T, next: {field} }}\nfn needs<T: Debug>(x: T) -> u8 {{ 1 }}\nfn top(x: L<u8>) -> u8 {{ needs(x) }}");
+        assert!(GenericSources::standard_codes(&source).iter().any(|code| code == "E0186"), "{field}");
+    }
+}

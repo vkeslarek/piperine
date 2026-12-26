@@ -410,6 +410,7 @@ impl ModuleTyping<'_, '_> {
             // a placement in a reaction body or a function body is a position of row 22 or 24 of T1, which the judge reports
             // (`E0350`); the module is recorded for it, since the callee may be a template value
             self.state.result.callees.insert(expr, Callee::Module(module));
+            self.state.result.note_typed_placement(expr);
             let context = self.state.values.context();
             MisplacedPlacement::note(&mut self.state.positions, context, expr);
             for arg in args {
@@ -417,6 +418,7 @@ impl ModuleTyping<'_, '_> {
             }
             return None;
         }
+        self.state.result.note_typed_placement(expr);
         let callee_node = self.state.design.expression_node(*callee).clone();
         let mut through_value = false;
         let fields: Vec<BodyFieldInitializer> = match &callee_node.kind {
@@ -437,7 +439,17 @@ impl ModuleTyping<'_, '_> {
             // further: `cell(c) { p }` is `cell { p } (c)` (P5.5)
             _ if self.callee_is_template_of(*callee, module) => {
                 through_value = true;
-                params.clone().unwrap_or_default()
+                let written = params.clone().unwrap_or_default();
+                // the block of a placement the type of its head decides was linked to no param by the POM
+                if self.state.result.is_typed_placement(expr) {
+                    let (linked, diagnostics) = self.state.design.linked_params(module, &written, node.owner);
+                    for (at, diagnostic) in diagnostics {
+                        self.report(at, diagnostic);
+                    }
+                    linked
+                } else {
+                    written
+                }
             }
             // the head's value is no template of the module: a value of another type is a mismatch (§1.5); a head that has no
             // type was refused where it is typed, and the placement adds nothing to that

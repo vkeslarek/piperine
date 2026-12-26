@@ -222,6 +222,10 @@ its authored shape.
 | `struct S { .. }` | `StructData::bundle` | `Some(true)` | a field is a carrier, an array of carriers or a bundle |
 | | | `Some(false)` | no field is: a plain value struct |
 
+A call whose head is a module only by the type of the expression (a name a tuple pattern or a generic function's result binds,
+a method's result, `Some(t).unwrap()`) is a `CallClass::Function` in the POM: no declaration says it places. The checker
+places it (§8.4.1) and keeps it beside the POM, so a tool that reads the POM alone does not list it among the instances.
+
 `StructData::bundle` is `None` only on a design that has not been resolved; after `build()`
 every struct carries `Some(_)`. A named argument of an instance (`n: b`) links to the port it
 names (`BodyArgument::resolution`), and a name in a param block links to the param (`BodyFieldInitializer::resolution`).

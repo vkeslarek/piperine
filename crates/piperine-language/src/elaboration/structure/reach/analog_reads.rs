@@ -229,8 +229,8 @@ impl StructureLowering<'_, '_, '_> {
                 }
                 _ => {}
             }
-            if let BodyExpressionKind::Call { callee, class, .. } = &self.state.design.expression_node(expression).kind
-                && !matches!(class, CallClass::Instance { .. })
+            if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expression).kind
+                && !matches!(self.state.types.call_class(expression), CallClass::Instance { .. })
                 && self.names_flow_probe(*callee)
             {
                 found.insert(InstanceForm::Flow);

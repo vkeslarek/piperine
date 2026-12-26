@@ -305,7 +305,7 @@ impl ValueLowering<'_, '_, '_> {
                 CalledOperator::Unary(op, operand) => self.lower_unary(scope, op, operand, ty, origin),
                 CalledOperator::Binary(op, lhs, rhs) => self.lower_engine_binary(scope, (expr, op), (lhs, rhs), ty, origin),
             },
-            BodyExpressionKind::Call { arguments: args, class, .. } => self.lower_call(scope, expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), *class, ty, origin),
+            BodyExpressionKind::Call { arguments: args, .. } => self.lower_call(scope, expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), self.state.types.call_class(expr), ty, origin),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, method: method_name, .. } => self.lower_method_expression(scope, expr, *recv, &args.iter().map(|a| a.value).collect::<Vec<_>>(), &method_name.text, ty, origin),
             BodyExpressionKind::Cast { expression: operand, .. } => self.lower_cast(scope, expr, *operand, ty, origin),
             // A scrutinee over the key params folds: only the arm it selects is lowered (`structural.rs`).
