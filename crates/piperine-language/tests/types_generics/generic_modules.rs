@@ -210,6 +210,18 @@ fn behavior_names_that_differ_are_e0403_naming_both_lists() {
 
 
 #[test]
+fn a_block_header_that_declares_its_names_is_told_it_repeats_them() {
+    // §10 rule 6: `const N: usize` in a header is the module's declaration written again, not a reserved word out of place
+    for header in ["digital<C, const N: usize> for M<C, N> { }", "analog<C: Nature, N> for M<C, N> { }"] {
+        let src = format!("module M<C: Nature, const N: usize>(a: C) {{ }}\n{header}\n");
+        let design = Design::builder().source("top.msl", format!("{}{src}", GenericSources::HEAD)).build();
+        let messages: Vec<_> = design.diagnostics().iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
+        assert_eq!(messages.len(), 1, "{header}: {messages:?}");
+        assert!(messages[0].0 == "E0403" && messages[0].1.contains("a block header repeats the generic names of its module only"), "{header}: {messages:?}");
+    }
+}
+
+#[test]
 fn const_expressions_in_written_types_are_accepted_everywhere() {
     // GN-14 AC 1 (§1.2.5, §3.8.5): a const expression in a written type is accepted outside a generic function too: an
     // integer width in a generic function's signature, an array length in a generic module's items; none is `P0001`
