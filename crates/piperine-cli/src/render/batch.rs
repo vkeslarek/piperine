@@ -110,6 +110,11 @@ impl BatchLines {
         )
     }
 
+    /// `targets: <name> = <margin>, ..`: the last margins of a judged run, written as an optimization writes margins.
+    pub fn targets(margins: &[(String, f64)]) -> String {
+        format!("targets: {}", BatchLines::margins(margins))
+    }
+
     /// `at a bound: <path>, ..`: the varied params whose best value lies on a bound of their `where`; `None` when there is none.
     pub fn at_bounds(paths: &[String]) -> Option<String> {
         (!paths.is_empty()).then(|| format!("at a bound: {}", paths.join(", ")))

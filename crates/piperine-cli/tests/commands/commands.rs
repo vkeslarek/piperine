@@ -326,12 +326,13 @@ fn test_prints_target_margins_after_the_run_line() {
     // Book claims held here: cli~3bb4a4a0, cli~f6eae41a
     // HII-16 AC 1 to 3 (decision X3): `margins` writes `gain` twice (0.5, then -0.25) and `power`
     // twice (2, then 1.5); the last of each is printed in the order of the first, after the
-    // PASS line, and the negative margin does not fail the run
+    // PASS line, written as an optimization writes margins; no target counts as a check and the
+    // negative margin does not fail the run (the user's ruling, 2026-12-25)
     let out = PiperineProcess::piperine_shared(&ProjectDirectory::fixture("fatal_and_target"), &["test", "margins"]);
     assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
     assert_eq!(
         PiperineProcess::text(&out.stdout),
-        "PASS margins (4 checks)\n  target Margins.m.gain margin=-2.500000e-1\n  target Margins.m.power margin=1.500000e0\n1 runs, 1 passed, 0 failed\n"
+        "PASS margins (0 checks)\n  targets: Margins.m.gain = -2.500000e-1, Margins.m.power = 1.500000e0\n1 runs, 1 passed, 0 failed\n"
     );
 }
 
