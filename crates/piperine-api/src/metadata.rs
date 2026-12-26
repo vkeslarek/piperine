@@ -345,8 +345,9 @@ impl Metadata {
         }
         for carrier in body.carriers().iter().filter(|c| matches!(c.role, CarrierRole::In | CarrierRole::Out | CarrierRole::Reached)) {
             let direction = if carrier.role == CarrierRole::In { "in" } else { "out" };
-            // a port of an array of carriers shows its length: `[bool; 4]`
-            let ty = carrier.count.map_or_else(|| carrier.value_type.to_string(), |count| format!("[{}; {count}]", carrier.value_type));
+            // the type as the source writes it (`Bit`, `Bit<u8>`); a port of an array of carriers shows its length: `[Bit; 4]`
+            let element = docs.port_type(&carrier.origin, &carrier.name, ir.written(&carrier.value_type));
+            let ty = carrier.count.map_or_else(|| element.clone(), |count| format!("[{element}; {count}]"));
             declared.push((&carrier.origin, PortInfo { name: carrier.name.clone(), direction, value_type: ty, docs: docs.at(&carrier.origin, &["Port"]) }));
         }
         declared.sort_by_key(|(origin, _)| (origin.file.clone(), origin.line, origin.column));

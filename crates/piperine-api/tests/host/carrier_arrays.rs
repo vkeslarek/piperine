@@ -262,7 +262,7 @@ fn the_metadata_lists_the_length_of_an_array_port() {
     // CV-28: a discrete port that is an array of carriers is listed with its length in the type, not as one element
     let session = Run::session_of("Bank", &[]).unwrap_or_else(|f| panic!("{f}"));
     let ports: Vec<(String, &str, String)> = session.metadata().ports.into_iter().map(|p| (p.name, p.direction, p.value_type)).collect();
-    assert_eq!(ports, [("lanes".to_string(), "in", "[bool; 4]".to_string()), ("cells".to_string(), "out", "[u8; 2]".to_string())]);
+    assert_eq!(ports, [("lanes".to_string(), "in", "[Bit; 4]".to_string()), ("cells".to_string(), "out", "[Bit<u8>; 2]".to_string())]);
 }
 
 #[test]
