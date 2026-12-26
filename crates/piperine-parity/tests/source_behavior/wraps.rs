@@ -108,6 +108,41 @@ fn idtmod_wraps_its_integral_into_the_range_at_every_wrap() {
     }
 }
 
+/// The bench of `wraps/idtmod_park.msl`.
+struct IdtmodPark;
+
+impl IdtmodPark {
+    /// The integral of the rate: up to 1 at 1 us, there until 2 us, then down.
+    fn integral(time: f64) -> f64 {
+        (time.min(1e-6) - (time - 2e-6).max(0.0)) * 1e6
+    }
+
+    /// How far apart `one` and `other` are on the circle of length 1 the phase goes round.
+    fn distance(one: f64, other: f64) -> f64 {
+        let apart = (one - other).rem_euclid(1.0);
+        apart.min(1.0 - apart)
+    }
+}
+
+#[test]
+fn idtmod_never_reads_the_top_of_its_range() {
+    // §22.2.9: the result lies in `[lo, lo + modulus)`. No crossing wraps an integral that only reaches the top, so
+    // the reading itself does: 0 while the integral rests at 1, and down from 1 when the rate turns negative
+    let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/wraps/idtmod_park.msl");
+    let built = BuiltDesign::of(&ParityProject::new(&path), "IdtmodPark");
+    let (_, result) = built.run_with(2.75e-6, 0.125e-6);
+    let node = NodeIdentifier::Anonymous(built.ir.node_at("IdtmodPark.phase").expect("the node of the phase").id().index());
+    let mut parked = 0;
+    for point in result.iter() {
+        let (time, phase) = (point.time(), point.get_node(&node).expect("v(phase)"));
+        let wanted = IdtmodPark::integral(time);
+        assert!((0.0..1.0).contains(&phase), "at {time:e} s the phase {phase} is outside [0, 1)");
+        assert!(IdtmodPark::distance(phase, wanted) < 1e-8, "at {time:e} s: {phase}, the integral is {wanted}");
+        parked += usize::from(time > 1.1e-6 && time < 1.9e-6);
+    }
+    assert!(parked > 0, "the run has points while the integral rests on the top");
+}
+
 /// The bench of `wraps/glitch.msl`.
 struct GlitchBench;
 
