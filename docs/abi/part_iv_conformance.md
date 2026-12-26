@@ -121,10 +121,12 @@ each element; a newer solver refuses an older library's list. This asymmetry is 
 
 **11.5 The revision.** While the contract is unreleased and changes in place (11.1), `piperine-abi` carries a
 revision number, `REVISION`, raised at every change of the sources of its `raw` module; a test of the crate holds
-the number to a digest of those sources, recorded beside each number. A Rust producer that links `piperine-abi`
-writes `piperine-abi r<N>` in `Library.build`, `<N>` its `REVISION` (`RawLibrary::revised`). A loader MUST refuse
-a library whose build string has that form and names another revision than its own, naming both. A build string
-of another form, such as the transpiler's `piperine-transpile`, names no revision and is checked by 11.3 alone.
+the number to a digest of those sources, recorded beside each number. Every producer writes `piperine-abi r<N>` in
+`Library.build`, `<N>` the `REVISION` it was built against: a Rust producer that links `piperine-abi` with
+`RawLibrary::revised`, a producer in another language as the text itself. A loader MUST refuse a library whose
+build string names another revision than its own, naming both, and one whose build string names none, naming the
+string and its own revision: while the contract changes in place, a library that does not say which one it was
+built against cannot be read (an element of an older `List` may be long enough for V1 and mean something else).
 *(PARA REVISÃO, pending user review)*
 
 ## 12. Threading

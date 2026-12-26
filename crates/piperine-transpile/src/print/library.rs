@@ -207,7 +207,7 @@ impl LibraryPrinter {
                 });
                 t.line("});");
             }
-            t.line(&format!("LIBRARY.get_or_init(|| RawLibrary::of({design:?}, \"piperine-transpile\", modules))"));
+            t.line(&format!("LIBRARY.get_or_init(|| RawLibrary::revised({design:?}, modules))"));
         });
         t.line("}");
         if let Some(derive) = DerivePrinter::text(&facts, derived)? {

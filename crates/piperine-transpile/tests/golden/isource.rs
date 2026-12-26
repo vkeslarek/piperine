@@ -114,5 +114,5 @@ pub extern "C" fn piperine_abi_1() -> *const RawLibrary {
             Thunk::<isource::Isource>::implemented("Isource"),
         ]
     });
-    LIBRARY.get_or_init(|| RawLibrary::of("Isource", "piperine-transpile", modules))
+    LIBRARY.get_or_init(|| RawLibrary::revised("Isource", modules))
 }

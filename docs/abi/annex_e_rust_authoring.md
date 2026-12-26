@@ -92,8 +92,9 @@ caller gave (ABI §8.2); `evaluate(function, frame)` runs the function at an ind
 the same contract over a `&'static` value instead of a type, so that one Rust type serves many
 device types: its `create`, `evaluate` and `react` take the factory or the instance it made.
 `Thunk::implemented::<D>(name)` and `Thunk::made(name, &factory)` turn either into the
-`RawDeviceType` whose four entries are the `extern "C"` thunks, and `RawLibrary::of` collects the
-device types into the library that exports `piperine_abi_1` (ABI §2).
+`RawDeviceType` whose four entries are the `extern "C"` thunks, and `RawLibrary::revised` collects the
+device types into the library that exports `piperine_abi_1` (ABI §2), naming the revision a loader requires
+(ABI §11.5).
 
 A device reports an error as a `Fault`: `Fault::new(code, message)` is a `FAULT`, and
 `Fault::reshape(message)` (also `needs_another_shape`) is the status `RESHAPE` (ABI §9.3).

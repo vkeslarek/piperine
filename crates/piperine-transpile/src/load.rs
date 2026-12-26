@@ -70,9 +70,8 @@ impl Loaded {
         Ok(Loaded { file, library, derive })
     }
 
-    /// The library `piperine_abi_1` returned, once its `size` and `minor` are accepted (ABI §11.3), the revision its
-    /// build string names, when it names one, is this host's (ABI §11.5), and its module list is readable; otherwise
-    /// the cause.
+    /// The library `piperine_abi_1` returned, once its `size` and `minor` are accepted (ABI §11.3), its build string
+    /// names this host's revision (ABI §11.5), and its module list is readable; otherwise the cause.
     fn checked(library: *const RawLibrary) -> Result<&'static RawLibrary, String> {
         if library.is_null() || !library.is_aligned() {
             return Err(format!("{} returned no library", raw::SYMBOL));
@@ -91,8 +90,10 @@ impl Loaded {
         // handle was leaked by `export`, so the pointee is valid for `'static`; `size` was just
         // checked to cover every field of this host's `Library`.
         let library: &'static RawLibrary = unsafe { &*library };
-        if let Some(revision) = RawLibrary::build_revision(library.build.as_str()).filter(|revision| *revision != raw::REVISION) {
-            return Err(format!("it was built against piperine-abi r{revision}, and this host reads piperine-abi r{}", raw::REVISION));
+        match RawLibrary::build_revision(library.build.as_str()) {
+            Some(raw::REVISION) => {}
+            Some(revision) => return Err(format!("it was built against piperine-abi r{revision}, and this host reads piperine-abi r{}", raw::REVISION)),
+            None => return Err(format!("its build string `{}` names no revision of piperine-abi, and this host reads piperine-abi r{}", library.build.as_str(), raw::REVISION)),
         }
         if !library.device_types.is_readable() {
             return Err("its module list is not readable by this host".to_string());

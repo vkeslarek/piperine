@@ -8,6 +8,7 @@
  *   BREAK_SYMBOL     2.1    the library exports another symbol than `piperine_abi_1`
  *   BREAK_SIZE       11.3   `Library.size` stops before the device types
  *   BREAK_MINOR      11.3   `Library.minor` is one no loader knows
+ *   BREAK_REVISION   11.5   the library is built against the commit site of an older revision and names none
  *   BREAK_CONSTANT   2.2    the default shape breaks rule V2 of section 10: the term's `interpolation` is left at 0, which no enumeration has
  *   BREAK_ENTRY      2.3    `react` is null
  *   BREAK_SHAPE      3.2    `destroy` spoils the shape every instance has, the living ones too
@@ -120,7 +121,16 @@ struct Read { uint32_t aspect, index; uint64_t element; };
 struct Write { uint32_t aspect, index; };
 struct Partial { uint32_t write, write_offset, read, read_offset; };
 struct Function { struct Str name, origin; uint32_t flags; struct List reads, writes, partials; };
+#ifdef BREAK_REVISION
+/* The header before revision 4: the least delay was seconds, at byte 24 of an element of 32. */
+struct CommitSite { struct Write target; uint32_t offset, length, flags; double minimum_delay; };
+#define BUILD "a C compiler"
+#define PROMISES_NOTHING 0.0
+#else
 struct CommitSite { struct Write target; uint32_t offset, length, flags, minimum_delay; };
+#define BUILD "piperine-abi r5"
+#define PROMISES_NOTHING NO_LEAST_DELAY
+#endif
 struct Reaction { struct Str name, origin; uint32_t flags; struct List triggering_events, reads, commit_sites; };
 
 /* 8: the frames. */
@@ -207,10 +217,12 @@ OFFSET(Function, partials, 88);
 SIZE(Reaction, 112);
 OFFSET(Reaction, triggering_events, 40);
 OFFSET(Reaction, commit_sites, 88);
-SIZE(CommitSite, 24);
 OFFSET(CommitSite, offset, 8);
 OFFSET(CommitSite, flags, 16);
+#ifndef BREAK_REVISION
+SIZE(CommitSite, 24);
 OFFSET(CommitSite, minimum_delay, 20);
+#endif
 SIZE(FunctionFrame, 48);
 OFFSET(FunctionFrame, reads, 8);
 OFFSET(FunctionFrame, message, 40);
@@ -324,7 +336,7 @@ static const struct Function FUNCTIONS[] = {
 };
 
 static const uint32_t COMPARE_EVENTS[] = { EVENT_SETTLE, EVENT_RISEN, EVENT_FALLEN };
-static const struct CommitSite COMPARE_SITES[] = { { .target = { DISCRETE_PIN_VALUE, PIN_ABOVE }, .offset = 0, .length = 1, .minimum_delay = NO_LEAST_DELAY } };
+static const struct CommitSite COMPARE_SITES[] = { { .target = { DISCRETE_PIN_VALUE, PIN_ABOVE }, .offset = 0, .length = 1, .minimum_delay = PROMISES_NOTHING } };
 static const struct Reaction REACTIONS[] = {
     { .name = STR("compare"), .origin = NOTHING, .triggering_events = LIST(COMPARE_EVENTS), .reads = LIST(THRESHOLD_READS), .commit_sites = LIST(COMPARE_SITES) },
 };
@@ -555,7 +567,7 @@ static const struct Library LIBRARY = {
     .minor = UINT32_MAX,
 #endif
     .name = STR("comparing_resistor"),
-    .build = STR("a C compiler"),
+    .build = STR(BUILD),
 #ifdef NO_DEVICE_TYPE
     .device_types = { DEVICE_TYPES, 0, sizeof(struct DeviceType) },
 #else

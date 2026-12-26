@@ -330,5 +330,5 @@ pub extern "C" fn piperine_abi_1() -> *const RawLibrary {
             Thunk::<diode::Diode>::implemented("Diode"),
         ]
     });
-    LIBRARY.get_or_init(|| RawLibrary::of("Diode", "piperine-transpile", modules))
+    LIBRARY.get_or_init(|| RawLibrary::revised("Diode", modules))
 }

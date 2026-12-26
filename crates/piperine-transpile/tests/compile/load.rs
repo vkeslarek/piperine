@@ -77,7 +77,7 @@ impl LibrarySource {
     pub extern "C" fn piperine_abi_1() -> *const RawLibrary {{
         static LIBRARY: OnceLock<RawLibrary> = OnceLock::new();
         LIBRARY.get_or_init(|| {{
-            let mut library = RawLibrary::of("test", "load.rs", &[]);
+            let mut library = RawLibrary::revised("test", &[]);
             {statement}
             library
         }})
