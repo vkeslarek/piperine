@@ -839,7 +839,8 @@ stmt           ::= ';'
 - **§1.7.7** Every local may be assigned again, with a value of its type
   ([§1.5.12](#15-expressions)). An assignment keeps the variable; a later `let` of the same
   name declares a new one (§1.7.3).
-- **§1.7.8** `expr;` evaluates the expression and drops its value. An `if`, a `match`, a loop
+- **§1.7.8** `expr;` evaluates the expression and drops its value; in an `analog` block a value dropped by a statement that does
+  nothing else is `E0404` (§10 rule 8). An `if`, a `match`, a loop
   or a block written as a statement needs no `;`; its type is then `()`, unless it is the
   final expression of its block.
 - **§1.7.9** A block may hold items: `fn`, `const`, `struct`, `enum`, `trait`, `impl` and

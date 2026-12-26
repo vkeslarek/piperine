@@ -107,7 +107,7 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    scheduled time: a drive is a commit that enters that instant at step 2 of §15; a `set`
    is a host commit due at `(t, 0)`, collected at step 2 of §15 (§15.2). The row at the instant of a
    `set` shows the param's new value, whether or not a device holds the param; a quantity the solver had accepted at that instant
-   keeps the value it was accepted with. A probe is a path, `i(<instance>)` or `v(<node>)`, wherever a probe is read. `v(<node>)` is the
+   keeps the value it was accepted with. A probe is a path, `i(<instance>)`, `i(<end>, <end>)` (§8.3) or `v(<node>)`, wherever a probe is read. `v(<node>)` is the
    potential of a node and `v(<node>, <node>)` the potential of the first against the second, in `print` as in the `output` of a
    `noise` run and a wait on a crossing; in an `ac` run it is the difference of the two phasors, and in a `sens` run of the two
    derivatives. A node the solver holds no unknown for is read against `gnd` alone (`E0801`). A column printed as `v(<node>)` is
@@ -124,7 +124,8 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    given before any point runs; so is the param a `Dc` sweep of the same run steps, given again as
    an axis, a draw or a searched param. A judged batch that simulated nothing does not pass.
    A point is judged on all the records of its run: the streams the request keeps choose what
-   the host is shown, never what a check, a target or a `fatal` says.
+   else the host is shown, never what a check, a target or a `fatal` says. What fails a verdict, a
+   `fatal` and a check that does not pass, is shown whatever streams the request keeps.
 6. A `set` is checked against every `where` it reaches: the `where` of the param, the `where`
    of every param that reads it, and the `where` of the module whose params it reads (§8.1.1),
    for a scalar and for each leaf of a composite alike, immediate or scheduled. A `set` that

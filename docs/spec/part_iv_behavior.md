@@ -64,7 +64,14 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
   appears anywhere else, nor inside a closure or a `fn`. `<-`, `+>`, `on` and
   `signal` written in a block or body that is not theirs, a module body included, are `E0404`;
   inside a `fn` body, a closure in it included, the code is `E0121`. A module body holds no
-  expression statement either (a call such as `bound_step(dt);` or `emit("s");`, `E0404`). `bound_step` is a
+  expression statement either (a call such as `bound_step(dt);` or `emit("s");`, `E0404`). A statement of an
+  `analog` block, at any depth outside a closure, MUST NOT compute a value and throw it away (`E0404`):
+  `v(z) == 0.5 * v(z) + k;` contributes nothing. A statement stands when its value is `()` or `!`, when it is an
+  `Event` (§13 rule 10), when it is `e?`, an assignment or a loop, or when it is a call that writes a record,
+  bounds the step, places a module or panics, itself or through what it calls (a function value whose source is
+  not known counts). An operation that can fault (§1 rule 11: an index, an integer division or remainder, a shift,
+  `unwrap`) is a value like any other. The value of an `if`, a `match` or a block written as a statement is judged
+  through its tail values. `let _ = e;` discards on purpose, and runs `e` for its fault. `bound_step` is a
   function (§14.10): where it may be called is the class of its namespace (§14 rule 2).
 - **§10 rule 9** A block places no item in the netlist. Signals, params and named instances are
   declared in the body. A placement inside a block is an anonymous instance of the module (§8.3.4).
@@ -93,7 +100,7 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
 | `E0401` | a block whose path names no module of the same file | elaboration |
 | `E0402` | a block for an `extern` module | elaboration |
 | `E0403` | generic names that do not match the module's generic parameters (§10 rule 6) | elaboration |
-| `E0404` | a well-formed statement in a block or body of the wrong kind: `<-` or `on` in `analog`; `+>` in `digital` or a reaction; `signal` in `analog`, a reaction or a closure outside a `fn`; `<-`, `+>`, `on`, `signal` or an expression statement in a module body (§10 rule 8). Inside a `fn` body `E0121` is the code reported (§3 rule 6). A `+>` or `<-` inside an expression is `E0907`. A call of `bound_step` in a reaction body is `E0450` (§14.10.1) | parse |
+| `E0404` | a well-formed statement in a block or body of the wrong kind: `<-` or `on` in `analog`; `+>` in `digital` or a reaction; `signal` in `analog`, a reaction or a closure outside a `fn`; `<-`, `+>`, `on`, `signal` or an expression statement in a module body, and a statement of an `analog` block whose value nothing reads (§10 rule 8). Inside a `fn` body `E0121` is the code reported (§3 rule 6). A `+>` or `<-` inside an expression is `E0907`. A call of `bound_step` in a reaction body is `E0450` (§14.10.1) | parse, type check |
 
 ---
 
