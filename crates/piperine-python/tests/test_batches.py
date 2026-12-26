@@ -33,6 +33,17 @@ class Bench:
     SIZE_RC = {"top": "SizeRc", "analysis": "transient", "stop": 2e-6}
 
     @staticmethod
+    def yield_search(repository: Path, tmp_path: Path) -> Path:
+        """A package whose run ``centre`` searches ``vth`` for the largest yield of 40 draws."""
+        run = (
+            '[run.centre]\ntop = "Centre"\nanalysis = "transient"\nstop = 2e-6\n'
+            'mc = { draws = 40, seed = 11 }\nvary = [{ param = "cmp.offset", dist = "normal", sigma = 0.01 }]\n'
+            'optimize = { vary = ["vth"], objective = "yield", max_iterations = 1 }\n'
+        )
+        source = (repository / FIXTURES / "batch_centre.msl").read_text()
+        return write_project(tmp_path, "centre", run, {"src/lib.msl": source})
+
+    @staticmethod
     def open(repository: Path, name: str) -> piperine.Project:
         """The lone file of the fixture ``name``."""
         return piperine.Project.open(repository / FIXTURES / f"batch_{name}.msl")
@@ -217,13 +228,7 @@ def test_an_optimization_reports_its_best(repository: Path) -> None:
 
 
 def test_an_optimization_of_a_yield_draws_at_every_candidate(repository: Path, tmp_path: Path) -> None:
-    run = (
-        '[run.centre]\ntop = "Centre"\nanalysis = "transient"\nstop = 2e-6\n'
-        'mc = { draws = 40, seed = 11 }\nvary = [{ param = "cmp.offset", dist = "normal", sigma = 0.01 }]\n'
-        'optimize = { vary = ["vth"], objective = "yield", max_iterations = 1 }\n'
-    )
-    source = (repository / FIXTURES / "batch_centre.msl").read_text()
-    package = write_project(tmp_path, "centre", run, {"src/lib.msl": source})
+    package = Bench.yield_search(repository, tmp_path)
     shares: list[float | None] = []
 
     def keep(index: int, values: dict[str, object], outcome: object) -> None:
@@ -297,7 +302,7 @@ def test_an_exception_of_on_point_is_raised(repository: Path) -> None:
         Bench.drawn(repository, jobs=1, on_point=fail)
 
 
-def test_a_batch_that_cannot_start_is_refused(repository: Path) -> None:
+def test_a_batch_that_cannot_start_is_refused(repository: Path, tmp_path: Path) -> None:
     family = Bench.open(repository, "family")
     with pytest.raises(piperine.RequestError) as raised:
         family.sweep(**Bench.FAMILY)
@@ -313,7 +318,5 @@ def test_a_batch_that_cannot_start_is_refused(repository: Path) -> None:
             Bench.drawn(repository, **arguments)
         assert raised.value.code == "P0010" and named in raised.value.message, arguments
     with pytest.raises(piperine.Failure) as raised:
-        Bench.open(repository, "size_rc").optimize(
-            vary=["r", "c"], objectives=["bw_margin"], method="gradient", objective="yield", **Bench.SIZE_RC
-        )
+        piperine.Project.open(Bench.yield_search(repository, tmp_path)).optimize("centre", method="gradient")
     assert raised.value.code == "P0010" and "gradient" in raised.value.message
