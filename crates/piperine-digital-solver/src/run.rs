@@ -1237,7 +1237,7 @@ impl Job {
 }
 
 /// The commits of one call of a reaction as the engine checks them (statement range, `LATER` bound,
-/// `Resolution::due`, the element a pin has, P1 per element), each kept as a `Planned` commit. The first
+/// `TickResolution::due`, the element a pin has, P1 per element), each kept as a `Planned` commit. The first
 /// commit it refuses is the call's failure: every later one is refused too.
 struct CommitCheck<'c> {
     /// The reaction call whose commits are checked.

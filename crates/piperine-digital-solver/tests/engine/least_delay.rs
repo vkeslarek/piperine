@@ -173,7 +173,7 @@ fn a_pending_commit_keeps_its_due_time() {
 }
 
 #[test]
-fn a_delay_of_zero_promises_nothing() {
+fn a_delay_of_zero_makes_no_promise() {
     let mut engine = Oscillator::engine();
     Oscillator::set(&mut engine, "o.f", f64::INFINITY, DigitalTick(10 * NS));
     Oscillator::instant(&mut engine, DigitalTick(10 * NS)).unwrap();

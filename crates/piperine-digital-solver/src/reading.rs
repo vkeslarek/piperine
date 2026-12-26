@@ -318,7 +318,7 @@ impl InstanceReading {
         };
         let minimum_delay = match site.minimum_delay {
             LeastDelay::Pin(pin) => Some(PinPlace::Discrete(pin)),
-            LeastDelay::Unpromised => None,
+            LeastDelay::NotPromised => None,
         };
         Ok(StatementReading { pin, offset: site.offset, length: site.length, replaces_pending: site.replaces_pending, minimum_delay })
     }

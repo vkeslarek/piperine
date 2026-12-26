@@ -496,7 +496,7 @@ pub enum LeastDelay {
     /// A discrete pin holding a real at byte 0, the least delay in seconds.
     Pin(DiscretePinIndex),
     /// No promise.
-    Unpromised,
+    NotPromised,
 }
 
 impl LeastDelay {
@@ -507,7 +507,7 @@ impl LeastDelay {
     pub const fn value(self) -> u32 {
         match self {
             LeastDelay::Pin(pin) => pin.position(),
-            LeastDelay::Unpromised => Self::NO_LEAST_DELAY,
+            LeastDelay::NotPromised => Self::NO_LEAST_DELAY,
         }
     }
 }
@@ -1278,17 +1278,17 @@ impl CommitSiteSpecification {
     /// A site on `target`, committing `length` bytes from `offset`: the form the attributes write, which name the
     /// target by its aspect.
     pub const fn new(target: Write, offset: u32, length: u32) -> Self {
-        Self { target, offset, length, replaces_pending: false, minimum_delay: LeastDelay::Unpromised }
+        Self { target, offset, length, replaces_pending: false, minimum_delay: LeastDelay::NotPromised }
     }
 
     /// A site that commits `length` bytes from `offset` of a discrete pin.
     pub const fn discrete_pin(pin: DiscretePinIndex, offset: u32, length: u32) -> Self {
-        Self { target: Write::discrete_pin_value(pin), offset, length, replaces_pending: false, minimum_delay: LeastDelay::Unpromised }
+        Self { target: Write::discrete_pin_value(pin), offset, length, replaces_pending: false, minimum_delay: LeastDelay::NotPromised }
     }
 
     /// A site that fires an event pin.
     pub const fn event_pin(pin: EventPinIndex) -> Self {
-        Self { target: Write::event_pin_fired(pin), offset: 0, length: 0, replaces_pending: false, minimum_delay: LeastDelay::Unpromised }
+        Self { target: Write::event_pin_fired(pin), offset: 0, length: 0, replaces_pending: false, minimum_delay: LeastDelay::NotPromised }
     }
 
     /// The same site, each commit replacing the pending commits of the site.
@@ -1911,7 +1911,7 @@ mod tests {
     #[test]
     fn a_commit_site_keeps_its_minimum_delay() {
         let site = CommitSiteSpecification::event_pin(EventPinIndex::at(0));
-        assert_eq!(site.minimum_delay, LeastDelay::Unpromised);
+        assert_eq!(site.minimum_delay, LeastDelay::NotPromised);
         assert_eq!(site.minimum_delay(DiscretePinIndex::at(3)).minimum_delay, LeastDelay::Pin(DiscretePinIndex::at(3)));
         assert_eq!(LeastDelay::NO_LEAST_DELAY, crate::raw::NO_LEAST_DELAY);
     }

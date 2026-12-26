@@ -251,7 +251,7 @@ impl<'a> ShapeView<'a> {
 
     /// The promise of a commit site: none for `NO_LEAST_DELAY`.
     fn least_delay(value: u32) -> LeastDelay {
-        if value == NO_LEAST_DELAY { LeastDelay::Unpromised } else { LeastDelay::Pin(DiscretePinIndex::at(value)) }
+        if value == NO_LEAST_DELAY { LeastDelay::NotPromised } else { LeastDelay::Pin(DiscretePinIndex::at(value)) }
     }
 
     /// A row of the term table.
