@@ -34,6 +34,7 @@ pub use system::TransientSystem;
 
 use piperine_analog_solver::device::{CompactionTolerances, JumpPosition, VariableValue};
 use piperine_analog_solver::netlist::AnalogReference;
+use piperine_analog_solver::tolerances::UnknownTolerances;
 use crate::analyses::AnalysisContext;
 use crate::analyses::gradient::ForwardSensitivity;
 use crate::circuit::instance::CircuitInstance;
@@ -93,6 +94,8 @@ mod step_tests {
 pub struct TransientSolver<'a> {
     pub system: TransientSystem<'a>,
     pub solver: NewtonRaphsonSolver<AnalogReference, f64>,
+    /// The tolerances of the run by unknown, made once.
+    unknown_tolerances: UnknownTolerances,
     pub options: TransientAnalysisOptions,
     /// User-supplied initial node voltages (host `run_tran` `ic`
     /// `TranConfig.ic`), pushed after the DC operating point so the t=0
@@ -150,6 +153,7 @@ impl<'a> TransientSolver<'a> {
         system.circuit.abi.analog.set_compaction_tolerances(compaction);
         let absolute = tolerances.absolute(system.circuit.netlist());
         system.circuit.abi.analog.set_unknown_tolerances(absolute);
+        let unknown_tolerances = tolerances.of_unknowns(system.circuit.netlist());
         system.context.tolerances = tolerances;
 
         let solver = match NewtonRaphsonSolver::new(&mut system, size, 4) {
@@ -160,6 +164,7 @@ impl<'a> TransientSolver<'a> {
         Ok(Self {
             system,
             solver,
+            unknown_tolerances,
             options,
             initial_conditions: Vec::new(),
             stepper: Default::default(),

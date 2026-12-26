@@ -146,7 +146,7 @@ fn temp_is_celsius_read_by_temperature() {
     let default = AnalysisContext::default().tolerances.temperature;
     let cold = OperatingPointReading::value(&OptionsSession::run(&OptionsSource::with_parts(THERMOMETER), OptionsSession::op(&["a"])).unwrap_or_else(|f| panic!("{f}")).0, "Top.a");
     // The operating point stops Newton when the update is within `reltol * |x| + vntol` (the
-    // solver's convergence criterion, `Tolerances::has_converged`), so a reading is exact only
+    // solver's convergence criterion, `UnknownTolerances::has_converged`), so a reading is exact only
     // to that bound: with `--reltol 1e-9 --vntol 1e-12` the same run reads 300.15 exactly. Each
     // reading is held to that bound at its own value, and the two to the sum of their bounds.
     let t = AnalysisContext::default().tolerances;

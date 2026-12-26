@@ -98,7 +98,7 @@ fn a_potential_abstol_of_one_millivolt_reaches_its_node() {
         bound.tighten(&mut tolerances);
         let mut residual = vec![0.0; unknowns];
         residual[at] = residual_at_node;
-        tolerances.residual_test(netlist, &residual, &scale)
+        tolerances.of_unknowns(netlist).residual_test(&residual, &scale)
     };
     assert!(!accepts(1e-6, 5e-4), "the nature's 1 mV does not loosen the session's 1 uV");
     assert!(accepts(1e-2, 5e-4), "a looser --vntol loosens it down to the nature's 1 mV");
@@ -131,11 +131,11 @@ fn a_flow_abstol_of_one_nanoampere_reaches_its_branch() {
     let mut residual = vec![0.0; unknowns];
     residual[at] = 5e-10;
     let scale = vec![0.0; unknowns];
-    assert!(tolerances.has_converged(Some(still.view()), &moved.view(), netlist), "the update is within 1n");
-    assert!(tolerances.residual_test(netlist, &residual, &scale), "the residual is within 1n");
+    assert!(tolerances.of_unknowns(netlist).has_converged(still.view(), &moved.view()), "the update is within 1n");
+    assert!(tolerances.of_unknowns(netlist).residual_test(&residual, &scale), "the residual is within 1n");
     let flat = Tolerances::default();
-    assert!(!flat.has_converged(Some(still.view()), &moved.view(), netlist), "the control: 1 pA rejects the update");
-    assert!(!flat.residual_test(netlist, &residual, &scale), "the control: 1 pA rejects the residual");
+    assert!(!flat.of_unknowns(netlist).has_converged(still.view(), &moved.view()), "the control: 1 pA rejects the update");
+    assert!(!flat.of_unknowns(netlist).residual_test(&residual, &scale), "the control: 1 pA rejects the residual");
 }
 
 #[test]
@@ -158,7 +158,7 @@ fn a_nature_only_tightens_the_session_abstol_of_a_branch() {
         bound.tighten(&mut tolerances);
         let mut residual = vec![0.0; unknowns];
         residual[at] = residual_at_branch;
-        tolerances.residual_test(netlist, &residual, &scale)
+        tolerances.of_unknowns(netlist).residual_test(&residual, &scale)
     };
     assert!(!accepts(1e-6, 5e-10), "a looser session abstol does not loosen the nature's 1 pA");
     assert!(accepts(1e-6, 5e-13), "1 pA still holds");

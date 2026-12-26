@@ -9,6 +9,7 @@ use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::integration::TrBdf2Phase;
 use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
 use piperine_analog_solver::netlist::AnalogReference;
+use piperine_analog_solver::tolerances::UnknownTolerances;
 
 use super::{TransientAnalysisOptions, TransientSolver, TransientSystem};
 use crate::analyses::AnalysisContext;
@@ -20,6 +21,8 @@ use crate::circuit::result::TransientStep;
 pub(crate) struct SolverParts {
     /// The Newton solver, with the last solutions.
     pub(crate) solver: NewtonRaphsonSolver<AnalogReference, f64>,
+    /// The tolerances of the run by unknown.
+    unknown_tolerances: UnknownTolerances,
     /// What the run was asked for.
     pub(crate) options: TransientAnalysisOptions,
     /// The run configuration, its tolerances tightened by the circuit's natures.
@@ -48,6 +51,7 @@ impl<'a> TransientSolver<'a> {
     pub(super) fn from_parts(circuit: &'a mut CircuitInstance, parts: SolverParts) -> TransientSolver<'a> {
         let SolverParts {
             solver,
+            unknown_tolerances,
             options,
             context,
             stepper,
@@ -79,6 +83,7 @@ impl<'a> TransientSolver<'a> {
         TransientSolver {
             system,
             solver,
+            unknown_tolerances,
             options,
             initial_conditions,
             stepper,
@@ -94,6 +99,7 @@ impl<'a> TransientSolver<'a> {
         let TransientSolver {
             system,
             solver,
+            unknown_tolerances,
             options,
             initial_conditions,
             stepper,
@@ -116,6 +122,7 @@ impl<'a> TransientSolver<'a> {
         } = system;
         SolverParts {
             solver,
+            unknown_tolerances,
             options,
             context,
             stepper,

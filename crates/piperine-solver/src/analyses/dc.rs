@@ -5,6 +5,7 @@ use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::device::{AssemblySnapshot, LimitState, SolveEnvironment};
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::HomotopyDriver;
+use piperine_analog_solver::tolerances::UnknownTolerances;
 use crate::analyses::AnalysisContext;
 use crate::analyses::gradient::{ForwardSensitivity, GradientRequest, SolvedEquilibrium};
 use crate::analyses::given_start::GivenStart;
@@ -287,6 +288,8 @@ pub struct DcSolver<'a> {
     pub system: DcSystem<'a>,
     /// The Newton iteration that solves the system.
     pub solver: NewtonRaphsonSolver<AnalogReference, f64>,
+    /// The tolerances of the analysis by unknown, made once.
+    unknown_tolerances: UnknownTolerances,
     /// How many plain-Newton attempts the operating point drove (1 = no
     /// homotopy). `SolverStats::homotopy_levels` is this minus the first.
     newton_calls: usize,
@@ -378,6 +381,7 @@ impl<'a> DcSolver<'a> {
 
         let start_values = Self::start_values(circuit, &context);
         let start = GivenStart::new(&start_values, &held.rows());
+        let unknown_tolerances = context.tolerances.of_unknowns(netlist);
         let mut system = DcSystem {
             circuit,
             context,
@@ -398,6 +402,7 @@ impl<'a> DcSolver<'a> {
         let mut dc = Self {
             system,
             solver,
+            unknown_tolerances,
             newton_calls: 0,
             first_non_finite: None,
             assembly_checkpoint: None,
@@ -524,8 +529,7 @@ impl<'a> DcSolver<'a> {
     fn newton_from_latest(&mut self) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
         self.system.context.refuse_cancelled(self.system.time)?;
         let policy = self.system.context.policy.clone();
-        let tolerances = self.system.context.tolerances.clone();
-        let solved = self.solver.solve_to_tolerances(&mut self.system, &tolerances, &policy);
+        let solved = self.solver.solve_to_tolerances(&mut self.system, &self.unknown_tolerances, &policy);
         solved.map_err(|error| self.system.held.named(error))
     }
 
@@ -713,10 +717,9 @@ impl HomotopyDriver for DcSolver<'_> {
         let rows = self.solver.state_snapshot();
         let devices = self.system.circuit.abi.analog.snapshot();
         let policy = self.system.context.policy.clone();
-        let tolerances = self.system.context.tolerances.clone();
         self.solver.solve_to_tolerances(
             &mut self.system,
-            &tolerances,
+            &self.unknown_tolerances,
             &policy,
         )
         .inspect_err(|error| {

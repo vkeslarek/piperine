@@ -1,6 +1,7 @@
 //! Run tolerances and per-analysis convergence tunables: `Tolerances` (immutable
-//! per-run numerics plus the convergence tests that read only them) and
-//! `Policy` (the mutable convergence tunables a driver owns, MD-04).
+//! per-run numerics), `UnknownTolerances` (those numerics laid out by unknown,
+//! with the convergence tests) and `Policy` (the mutable convergence tunables a
+//! driver owns, MD-04).
 //!
 //! Distinct from `configuration.rs`, which is pure data — the tunable
 //! schedule/gain/trace literals with no logic beyond construction.
@@ -48,8 +49,7 @@ pub struct Tolerances {
     pub gshunt: f64,
     /// Per-node potential-`abstol` override (§6.5.8) — a
     /// node present here uses this value instead of `vntol` in both
-    /// `has_converged`'s update test and `residual_test`'s residual
-    /// check, which is what makes a tighter nature `abstol` *observably*
+    /// the update test and the residual test, which is what makes a tighter nature `abstol` *observably*
     /// tighten convergence rather than merely being carried and ignored.
     /// Empty by default (every node uses the flat `vntol`, unchanged
     /// behavior). A node absent here is unaffected — `None` means "no
@@ -142,112 +142,68 @@ impl Tolerances {
         absolute
     }
 
-    /// The update test of one unknown: `|new − old| ≤ reltol·max(|old|, |new|) + abs`; the rate of a `ddt` state is not tested.
-    fn update_within(&self, reference: &crate::netlist::AnalogReference, old_v: f64, new_v: f64) -> bool {
-        if reference.index().is_some_and(|index| self.rates.contains(&index)) {
-            return true;
+    /// These tolerances laid out for the unknowns of `netlist`: what an analysis makes once and every iteration of it reads.
+    pub fn of_unknowns(&self, netlist: &AnalogNetlist) -> UnknownTolerances {
+        let size = netlist.max_index().map_or(0, |last| last + 1);
+        let mut unknowns = UnknownTolerances { relative: self.reltol, update: vec![None; size], residual: vec![f64::INFINITY; size] };
+        for reference in netlist.all_references() {
+            let Some(index) = reference.index() else { continue };
+            unknowns.residual[index] = self.absolute_of(reference);
+            if !self.rates.contains(&index) {
+                unknowns.update[index] = Some(unknowns.residual[index]);
+            }
         }
-        let abs_limit = self.absolute_of(reference);
-        let magnitude = old_v.abs().max(new_v.abs());
-        let allowed_error = self.reltol * magnitude + abs_limit;
-        (new_v - old_v).abs() <= allowed_error
+        unknowns
+    }
+}
+
+/// The tolerances of each unknown of a circuit, by index.
+#[derive(Debug, Clone)]
+pub struct UnknownTolerances {
+    /// The relative tolerance, the same for all.
+    relative: f64,
+    /// The absolute part of the update test; `None` for an unknown that is not tested: the rate of a `ddt` state follows from
+    /// the state, which is (§17.1 rule 1).
+    update: Vec<Option<f64>>,
+    /// The absolute part of the residual test of the unknown's row; infinite for a row of no unknown.
+    residual: Vec<f64>,
+}
+
+impl UnknownTolerances {
+    /// The update test of one unknown: `|new − old| ≤ reltol·max(|old|, |new|) + abs`.
+    fn update_within(&self, absolute: Option<f64>, old: f64, new: f64) -> bool {
+        absolute.is_none_or(|absolute| (new - old).abs() <= self.relative * old.abs().max(new.abs()) + absolute)
     }
 
     /// The residual test of one row: `|residual| ≤ abs + reltol·scale`.
-    fn residual_within(&self, reference: &crate::netlist::AnalogReference, residual: f64, scale: f64) -> bool {
-        let abs_limit = if reference.variable().is_branch() {
-            self.abstol_for(reference.variable())
-        } else {
-            self.vntol_for(reference.variable())
-        };
-        !(residual.abs() > abs_limit + self.reltol * scale)
+    fn residual_within(&self, absolute: f64, residual: f64, scale: f64) -> bool {
+        !(residual.abs() > absolute + self.relative * scale)
     }
 
-    /// The convergence test that used to be `Context::has_converged` — moved
-    /// here because it only reads tolerance fields. Same logic, same output.
-    pub fn has_converged(
-        &self,
-        old_values_opt: Option<ArrayView1<f64>>,
-        new_values: &ArrayView1<f64>,
-        netlist: &AnalogNetlist,
-    ) -> bool {
-        let Some(old_values) = old_values_opt else { return false; };
-
-        netlist
-            .all_references()
-            .iter()
-            .filter_map(|reference| reference.index().map(|index| (reference, index)))
-            .all(|(reference, index)| {
-                if index >= old_values.len() || index >= new_values.len() {
-                    return true;
-                }
-
-                self.update_within(reference, old_values[index], new_values[index])
-            })
+    /// The update test of every unknown, which moved from `old_values` to `new_values`.
+    pub fn has_converged(&self, old_values: ArrayView1<f64>, new_values: &ArrayView1<f64>) -> bool {
+        self.update.iter().zip(old_values).zip(new_values).all(|((absolute, old), new)| self.update_within(*absolute, *old, *new))
     }
 
     /// ngspice `NIconvTest`: every node's current imbalance (and every branch
     /// row's equation residual) must be within tolerance.
-    pub fn residual_test(
-        &self,
-        netlist: &AnalogNetlist,
-        residual: &[f64],
-        scale: &[f64],
-    ) -> bool {
-        use crate::math::linear::AsIndex;
-        for r in netlist.all_references() {
-            let Some(i) = r.as_index() else { continue };
-            if i >= residual.len() {
-                continue;
-            }
-            if !self.residual_within(r, residual[i], scale[i]) {
-                return false;
-            }
-        }
-        true
+    pub fn residual_test(&self, residual: &[f64], scale: &[f64]) -> bool {
+        self.residual.iter().zip(residual).zip(scale).all(|((absolute, residual), scale)| self.residual_within(*absolute, *residual, *scale))
     }
 
     /// Whether a Newton iteration has converged, moving from `previous` to `guess`: the update test and the current
     /// residual test (ngspice `NIconvTest`), both. Device limiting is judged apart, by the loop.
-    pub fn newton_converged(
-        &self,
-        previous: Option<ArrayView1<f64>>,
-        guess: &ArrayView1<f64>,
-        netlist: &AnalogNetlist,
-        residual: &[f64],
-        scale: &[f64],
-    ) -> bool {
-        self.has_converged(previous, guess, netlist) && self.residual_test(netlist, residual, scale)
+    pub fn newton_converged(&self, previous: ArrayView1<f64>, guess: &ArrayView1<f64>, residual: &[f64], scale: &[f64]) -> bool {
+        self.has_converged(previous, guess) && self.residual_test(residual, scale)
     }
 
     /// The unknowns that fail the update test of [`has_converged`](Self::has_converged)
     /// or the residual test of [`residual_test`](Self::residual_test), in index
     /// order: what a Newton exhaustion names (§17.1).
-    pub fn failing(
-        &self,
-        old_values: ArrayView1<f64>,
-        new_values: &ArrayView1<f64>,
-        netlist: &AnalogNetlist,
-        residual: &[f64],
-        scale: &[f64],
-    ) -> Vec<usize> {
-        use crate::math::linear::AsIndex;
-        let mut failing: Vec<usize> = netlist
-            .all_references()
-            .into_iter()
-            .filter_map(|reference| {
-                let i = reference.as_index()?;
-                let update_fails = i < old_values.len()
-                    && i < new_values.len()
-                    && !self.update_within(reference, old_values[i], new_values[i]);
-                let residual_fails = i < residual.len()
-                    && i < scale.len()
-                    && !self.residual_within(reference, residual[i], scale[i]);
-                (update_fails || residual_fails).then_some(i)
-            })
-            .collect();
-        failing.sort_unstable();
-        failing
+    pub fn failing(&self, old_values: ArrayView1<f64>, new_values: &ArrayView1<f64>, residual: &[f64], scale: &[f64]) -> Vec<usize> {
+        let updates = self.update.iter().zip(old_values).zip(new_values).map(|((absolute, old), new)| self.update_within(*absolute, *old, *new));
+        let rows = self.residual.iter().zip(residual).zip(scale).map(|((absolute, residual), scale)| self.residual_within(*absolute, *residual, *scale));
+        updates.zip(rows).enumerate().filter(|(_, (update, row))| !(*update && *row)).map(|(index, _)| index).collect()
     }
 }
 

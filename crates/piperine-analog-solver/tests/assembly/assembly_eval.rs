@@ -317,6 +317,7 @@ impl<'a> Reusing<'a> {
         let mut solver = piperine_device_fixtures::assembly::Solver::new(self, 1, 4).expect("a pattern");
         self.iterates.clear();
         let (tolerances, policy) = (piperine_analog_solver::tolerances::Tolerances::default(), piperine_analog_solver::tolerances::Policy::default());
+        let tolerances = tolerances.of_unknowns(piperine_analog_solver::math::newton_raphson::NonLinearSystem::netlist(self));
         solver.solve_to_tolerances(self, &tolerances, &policy).expect("the solve converges")[0].to_bits()
     }
 }
