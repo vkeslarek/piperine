@@ -194,7 +194,7 @@ impl TraitTyping<'_, '_> {
             }
         };
         if !found.fits(&wanted) {
-            self.checker.coded(file, "E0187", span, format!("{head}: `{name}` has the type `{}`, the trait gives it `{}` (§3.7.4)", found.name(self.checker.state.design), wanted.name(self.checker.state.design)), "a signature the trait does not give");
+            self.checker.coded(file, "E0187", span, format!("{head}: `{name}` has the type {}, the trait gives it {} (§3.7.4)", found.quoted(self.checker.state.design), wanted.quoted(self.checker.state.design)), "a signature the trait does not give");
         }
     }
 

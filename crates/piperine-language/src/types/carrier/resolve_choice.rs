@@ -46,14 +46,14 @@ impl<'checker, 'design> ResolveChoice<'checker, 'design> {
         let design = self.checker.state.design;
         let impls = ResolveImpls::new(self.checker).of_carrier(nature, carried);
         let nature_name = design.declaration_data(nature).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let takes = impls.iter().map(|candidate| format!("`{}`", candidate.driven.name(design))).collect::<Vec<_>>().join(", ");
+        let takes = impls.iter().map(|candidate| candidate.driven.quoted(design)).collect::<Vec<_>>().join(", ");
         let (file, span) = (self.checker.file_of_expression(value), design.expression_node(value).span);
         let picked = match impls.as_slice() {
             [] => return None,
             [only] => {
                 let mark = self.checker.state.diagnostics.count();
                 self.checker.expressions().check_as(value, &written(&only.driven), "E0180");
-                self.checker.state.diagnostics.annotate_since(mark, "E0180", &format!(": a drive of `{nature_name}` is a `{}` (its `impl Resolve`, §5.2.15)", only.driven.name(design)));
+                self.checker.state.diagnostics.annotate_since(mark, "E0180", &format!(": a drive of `{nature_name}` is a {} (its `impl Resolve`, §5.2.15)", only.driven.quoted(design)));
                 only.clone()
             }
             several => {
@@ -78,7 +78,7 @@ impl<'checker, 'design> ResolveChoice<'checker, 'design> {
                         (*one).clone()
                     }
                     ambiguous => {
-                        let names = ambiguous.iter().map(|candidate| format!("`{}`", candidate.driven.name(design))).collect::<Vec<_>>().join(", ");
+                        let names = ambiguous.iter().map(|candidate| candidate.driven.quoted(design)).collect::<Vec<_>>().join(", ");
                         let message = format!("this literal fits more than one `impl Resolve` of `{nature_name}`: {names}; write its type (§5.2.15)");
                         self.checker.coded(file, "E0181", span, message, "an ambiguous literal");
                         self.checker.expressions().infer(value);

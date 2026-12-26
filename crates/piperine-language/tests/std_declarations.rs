@@ -129,7 +129,7 @@ fn a_trait_with_default_type_parameters_declares_and_an_omitted_argument_takes_i
     // the default is the trait's, so an `impl` whose function takes another type is held to it
     let wrong = StdCrate::declaring(trait_item, &format!("struct W {{ a: u8 }}\nimpl Plus for W {{ fn plus(self, rhs: bool) -> W {{ self }} }}\n{TOP}analog for Top {{ let x = W {{ a: 1 }}.plus(true); }}"));
     assert_eq!(wrong.codes(), ["E0187"]);
-    assert!(wrong.findings()[0].1.contains("the trait gives it `fn(struct `W`, struct `W`) -> struct `W``"), "{:?}", wrong.findings());
+    assert!(wrong.findings()[0].1.contains("the trait gives it `fn(struct W, struct W) -> struct W`"), "{:?}", wrong.findings());
 }
 
 #[test]

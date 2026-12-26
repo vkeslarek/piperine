@@ -103,7 +103,7 @@ impl TraitTyping<'_, '_> {
             let found = CheckedType::Fn(params, Box::new(ret), Capture::nothing());
             if !found.fits(&wanted) {
                 let (item_file, item_span) = (self.state.design.declaration_data(item).file, self.state.design.declaration_data(item).span);
-                self.checker.coded(item_file, "E0187", item_span, format!("{head}: `{name}` has the type `{}`, §2 gives it `{}`", found.name(self.checker.state.design), wanted.name(self.checker.state.design)), "a signature §2 does not give");
+                self.checker.coded(item_file, "E0187", item_span, format!("{head}: `{name}` has the type {}, §2 gives it {}", found.quoted(self.checker.state.design), wanted.quoted(self.checker.state.design)), "a signature §2 does not give");
             }
         }
     }

@@ -179,7 +179,7 @@ impl ExpressionTyping<'_, '_> {
         };
         let Some((item, recv_ty)) = found.map(|(items, receiver)| (items[0], receiver)) else {
             let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-            self.checker.coded(file, "E0187", span, format!("`{}` does not implement the trait that gives `{name}` (§3.7.8)", read_ty.name(self.checker.state.design)), "a type that does not implement the trait");
+            self.checker.coded(file, "E0187", span, format!("{} does not implement the trait that gives `{name}` (§3.7.8)", read_ty.quoted(self.checker.state.design)), "a type that does not implement the trait");
             for arg in rest {
                 self.infer_refused_argument(arg.value);
             }
@@ -445,7 +445,7 @@ impl ExpressionTyping<'_, '_> {
         if !part_history && self.carriers().declared_port(receiver).is_none() && self.modules().param_receiver(receiver).is_none() && self.modules().bundle_named_type(receiver).is_none() && let Some(read_ty) = self.infer(receiver).filter(CheckedType::is_value) {
             let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
             let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-            self.checker.coded(file, "E0187", span, format!("`{}` does not implement the trait that gives `{name}` (§3.7.8)", read_ty.name(self.checker.state.design)), "a type that does not implement the trait");
+            self.checker.coded(file, "E0187", span, format!("{} does not implement the trait that gives `{name}` (§3.7.8)", read_ty.quoted(self.checker.state.design)), "a type that does not implement the trait");
             for arg in rest {
                 self.infer(arg.value);
             }
