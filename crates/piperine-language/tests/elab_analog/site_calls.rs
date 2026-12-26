@@ -181,3 +181,14 @@ fn a_body_let_that_keeps_a_state_is_one_site_beside_a_loop_and_an_early_return()
         assert_eq!(SiteCounts::of(&SiteDesign::source(pick, "let held = limit(a, |x, y| x);", block)), [1, 0, 0, 0, 0, 0], "{block}");
     }
 }
+
+#[test]
+fn a_body_let_that_calls_a_function_with_a_match_in_it_is_still_one_site() {
+    // a variant read inside a called function, or inside a `match` of the value itself, stands under its test wherever the value
+    // is computed: neither makes the `let` one that faults, so the limits that read it are not copied into the arms
+    let arms = "let s = 0.0; if v(a) > 0.0 { s = held; } else if v(a) < -1.0 { s = 2.0 * held; } else { s = -held; } i(o) +> s;";
+    for scale in ["Some(v(o)).unwrap_or(1.0)", "match Some(v(o)) { Some(x) => x, None => 1.0 }"] {
+        let lets = format!("let scale = {scale}; let held = scale * limit(a, |x, y| x);");
+        assert_eq!(SiteCounts::of(&SiteDesign::source("", &lets, arms)), [1, 0, 0, 0, 0, 0], "{lets}");
+    }
+}

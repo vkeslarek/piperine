@@ -38,6 +38,8 @@ pub(in crate::elaboration) struct ExpressionTables {
     pub(in crate::elaboration) type_arena: TypeArena,
     /// The expressions found to raise no fault (`bound_lets.rs`, `site_shadow.rs`).
     pub(in crate::elaboration) fault_free: piperine_ir::FaultFree,
+    /// The values of body `let`s found to raise no fault, each searched whole.
+    pub(in crate::elaboration) whole_fault_free: piperine_ir::FaultFree,
     /// The closure groups lowered as enums over their leaves, and their enums (`leaf_values.rs`).
     pub(in crate::elaboration) leaf_values: super::leaf_values::LeafEnumTables,
     /// The function types whose values are held as a number (`numbered_types.rs`).
