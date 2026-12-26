@@ -32,7 +32,7 @@ fn every_constant_has_its_pinned_value() {
         ContractReading::assert_group(name, &values);
     }
     assert_eq!(GROUND, u32::MAX);
-    assert_eq!(NO_LEAST_DELAY, SESSION_DEFAULT, u32::MAX - 1);
+    assert_eq!(SESSION_DEFAULT, u32::MAX - 1);
     assert_ne!(GROUND, SESSION_DEFAULT);
     assert_eq!(NO_LEAST_DELAY, u32::MAX - 2);
     assert_eq!(MAJOR, 1);

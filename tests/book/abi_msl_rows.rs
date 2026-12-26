@@ -4,7 +4,7 @@
 //! entry the row names, for a host that reads every named `let` of the module. Each test opens with the inventory ids it holds, from
 //! `tests/book/inventory.tsv`.
 
-use piperine_abi::raw::{
+use piperine_abi::raw::{NO_LEAST_DELAY, 
     RawShape, aspect, discrete_pin_flag, linkage_kind, small_signal_source_kind, term_operator,
 };
 use piperine_abi::validate::Validator;
@@ -111,8 +111,8 @@ impl Entries {
 
     /// A commit site with no delay and one with a delay.
     fn commit_sites_with_and_without_delay(shape: &RawShape<'_>) -> bool {
-        let delays: Vec<f64> = shape.reactions.iter().flat_map(|reaction| reaction.commit_sites.iter().map(|site| site.minimum_delay)).collect();
-        delays.contains(&0.0) && delays.iter().any(|delay| *delay > 0.0)
+        let delays: Vec<u32> = shape.reactions.iter().flat_map(|reaction| reaction.commit_sites.iter().map(|site| site.minimum_delay)).collect();
+        delays.contains(&NO_LEAST_DELAY) && delays.iter().any(|delay| *delay != NO_LEAST_DELAY)
     }
 
     /// A parameter pin, a where-condition pin and the function that computes the condition.

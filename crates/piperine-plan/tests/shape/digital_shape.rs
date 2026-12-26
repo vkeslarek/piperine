@@ -4,7 +4,7 @@
 //! the device ABI specification (ABI §4.2, §6.4, §7, §8.5, §8.6), cited at each assertion; the bodies are the
 //! hand-built buck slice of `piperine-ir/tests/support/digital.rs`.
 
-use super::shape_entry::ShapeEntry;
+use super::shape_entry::{Promise, ShapeEntry};
 use piperine_abi::layout::{BIT, BYTE, F64, LOW};
 use piperine_abi::raw::{RawDiscretePin, RawRead, RawShape, RawWrite, ShapeLayout, aspect, discrete_pin_flag, leaf, linkage_kind};
 use piperine_abi::validate::Validator;
@@ -93,7 +93,7 @@ impl DigitalShapeProbe {
     }
 
     /// A commit site on the value of the discrete pin at row `index`, as `ShapeEntry::reaction` lists it.
-    fn commit(index: u32, length: u32, minimum_delay: f64) -> (RawWrite, u32, u32, u32, f64) {
+    fn commit(index: u32, length: u32, minimum_delay: Promise) -> (RawWrite, u32, u32, u32, Promise) {
         (DigitalShapeProbe::set(index), 0, length, 0, minimum_delay)
     }
 
@@ -538,13 +538,13 @@ fn a_delayed_drive_is_a_pin_an_event_and_a_reaction() {
     assert_eq!(reads, [DigitalShapeProbe::pin(now, value), DigitalShapeProbe::pin(now, changed_byte)]);
     assert_eq!(writes, [DigitalShapeProbe::fire(changed)]);
     // The reaction: on that event, reading the undelayed value and what the delay reads (`tpd`),
-    // one commit site on the whole of `hs_gate` (`BIT`); `tpd` is no literal: no minimum delay.
+    // one commit site on the whole of `hs_gate` (`BIT`); `tpd` is a param: a function computes the least delay from it.
     let (on, reads, statements) = ShapeEntry::reaction(shape, "drive:hs_gate");
     assert_eq!(on, [changed]);
     let mut got = reads.clone();
     got.sort_by_key(|c| c.index);
     assert_eq!(got, [DigitalShapeProbe::pin(tpd, value), DigitalShapeProbe::pin(now, value)]);
-    assert_eq!(statements, [DigitalShapeProbe::commit(hs_gate, 1, 0.0)]);
+    assert_eq!(statements, [DigitalShapeProbe::commit(hs_gate, 1, Promise::Computed(vec!["tpd".into()]))]);
     assert_eq!(shape.reactions.len(), 2, "one reaction per delayed drive");
     assert!(plan.reactions().iter().all(|r| r.statements.len() == 1), "one statement each");
 
@@ -564,7 +564,7 @@ fn a_reaction_lists_its_events_reads_and_statements() {
     let (on, reads, statements) = ShapeEntry::reaction(shape, "reaction:0");
     assert_eq!(on, [0], "on the event pin `rise`");
     assert_eq!(reads, [DigitalShapeProbe::pin(1, aspect::DISCRETE_PIN_VALUE)], "reads `d`");
-    assert_eq!(statements, [DigitalShapeProbe::commit(2, 1, 0.0)], "S0 {{q}}");
+    assert_eq!(statements, [DigitalShapeProbe::commit(2, 1, Promise::Never)], "S0 {{q}}");
     assert_eq!(shape.reactions.get(0).map(|r| (r.origin.as_str(), r.flags)), Some(("dff.msl:2:5", 0)));
 
     // The Dpwm's `on clk.rise()` (dpwm.msl:56-70): it reads the carriers its MSL text names and
@@ -605,7 +605,7 @@ fn a_reaction_lists_its_events_reads_and_statements() {
     let (_, reads, statements) = ShapeEntry::reaction(shape, "reaction:0");
     let value = |name| DigitalShapeProbe::pin(ShapeEntry::discrete_pin(shape, name), aspect::DISCRETE_PIN_VALUE);
     assert_eq!(reads, [value("run"), value("target"), value("reference")]);
-    assert_eq!(statements, [DigitalShapeProbe::commit(reference, 2, 0.0); 3]);
+    assert_eq!(statements, vec![DigitalShapeProbe::commit(reference, 2, Promise::Never); 3]);
 }
 
 #[test]
@@ -617,29 +617,33 @@ fn an_if_lists_its_then_statement_before_its_else() {
     // `b`'s `Bit<u8>` pin is 1 byte; commit site 0 is the `then` commit (at least 1 ns later), site 1 the `else`
     // commit (at least 2 ns later)
     let (_, _, statements) = ShapeEntry::reaction(shape, "reaction:0");
-    assert_eq!(statements, [DigitalShapeProbe::commit(b, 1, 1e-9), DigitalShapeProbe::commit(b, 1, 2e-9)]);
+    assert_eq!(statements, [DigitalShapeProbe::commit(b, 1, Promise::Held(1e-9)), DigitalShapeProbe::commit(b, 1, Promise::Held(2e-9))]);
     let mins: Vec<(PlanTarget, Option<f64>)> = plan.reactions()[0].statements.iter().map(|st| (st.target, st.min_after)).collect();
     assert_eq!(mins, [(PlanTarget::Carrier(2), Some(1e-9)), (PlanTarget::Carrier(2), Some(2e-9))]);
 }
 
 #[test]
-fn only_a_literal_positive_delay_is_later() {
+fn a_literal_positive_delay_and_a_delay_of_params_are_promised() {
     let (ir, body) = Alone::design(ShapeBodies::delays);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
     let shape = plan.shape();
     let (_, _, statements) = ShapeEntry::reaction(shape, "reaction:0");
-    let flags: Vec<(u32, f64)> = statements.iter().map(|st| (st.3, st.4)).collect();
-    assert_eq!(flags, [(0, 2e-9), (0, 0.0), (0, 0.0), (0, 0.0), (0, 0.0), (0, 0.0)], "a minimum delay for the literal positive delay alone");
+    let of_t = || Promise::Computed(vec!["t".into()]);
+    let flags: Vec<(u32, Promise)> = statements.iter().map(|st| (st.3, st.4.clone())).collect();
+    let never = || (0, Promise::Never);
+    // `2e-9` is held from the start; `0.0`, `-1e-9` and no delay promise nothing; `t` and `0.5 / t` are computed
+    assert_eq!(flags, [(0, Promise::Held(2e-9)), never(), never(), never(), (0, of_t()), (0, of_t())]);
+    // fusion reads the literal alone
     let mins: Vec<Option<f64>> = plan.reactions()[0].statements.iter().map(|st| st.min_after).collect();
     assert_eq!(mins, [Some(2e-9), None, None, None, None, None]);
     // the delayed drive's reaction follows the same rule
     let (_, _, statements) = ShapeEntry::reaction(shape, "drive:y");
-    assert_eq!(statements, [DigitalShapeProbe::commit(ShapeEntry::discrete_pin(shape, "y"), 1, 3e-9)]);
-    // the oscillator's `after 0.5 / f` reads a param: no minimum delay
+    assert_eq!(statements, [DigitalShapeProbe::commit(ShapeEntry::discrete_pin(shape, "y"), 1, Promise::Held(3e-9))]);
+    // the oscillator's `after 0.5 / f` reads a param: its pin follows `f`
     let (ir, body) = Alone::design(Buck::oscillator);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
     let (_, _, statements) = ShapeEntry::reaction(plan.shape(), "reaction:0");
-    assert_eq!(statements.iter().map(|st| (st.3, st.4)).collect::<Vec<_>>(), [(0, 0.0)]);
+    assert_eq!(statements.iter().map(|st| (st.3, st.4.clone())).collect::<Vec<_>>(), [(0, Promise::Computed(vec!["f".into()]))]);
 }
 
 #[test]
@@ -657,7 +661,7 @@ fn a_probing_reaction_reads_the_continuous_pin() {
     assert!(plan.reactions()[0].reads.contains(&PlanSource::Node(0)));
     // code (a `u10`: 4 bytes), done, done: the three commits in source order
     let (code, done) = (ShapeEntry::discrete_pin(shape, "code"), ShapeEntry::discrete_pin(shape, "done"));
-    assert_eq!(statements, [DigitalShapeProbe::commit(code, 2, 0.0), DigitalShapeProbe::commit(done, 1, 0.0), DigitalShapeProbe::commit(done, 1, 0.0)]);
+    assert_eq!(statements, [DigitalShapeProbe::commit(code, 2, Promise::Never), DigitalShapeProbe::commit(done, 1, Promise::Never), DigitalShapeProbe::commit(done, 1, Promise::Never)]);
     // a reaction that probes nothing reads no continuous pin: the flip-flop's
     let (ir, body) = Alone::design(Buck::dff);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
@@ -704,8 +708,8 @@ fn a_cross_event_is_a_watch_with_partials() {
     assert_eq!(Find::function_names(shape), ["cross:0", "cross:1"], "no function writes an event pin: the watches do (P1)");
     assert_eq!(plan.functions()[0].mode, PlanMode::Cross(0));
     // reaction 0: on [up] writes [S0 {out}]; reaction 1: on [down] writes [S0 {out}]
-    assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![up], vec![], vec![DigitalShapeProbe::commit(d, 1, 0.0)]));
-    assert_eq!(ShapeEntry::reaction(shape, "reaction:1"), (vec![down], vec![], vec![DigitalShapeProbe::commit(d, 1, 0.0)]));
+    assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![up], vec![], vec![DigitalShapeProbe::commit(d, 1, Promise::Never)]));
+    assert_eq!(ShapeEntry::reaction(shape, "reaction:1"), (vec![down], vec![], vec![DigitalShapeProbe::commit(d, 1, Promise::Never)]));
 
     let (ir, body) = Alone::design(ShapeBodies::watch_guarded);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");

@@ -9,7 +9,7 @@ use piperine_solver::prelude::NetKey;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use piperine_abi::caller::{CallError, DeviceHandle, RequestedCommit};
-use piperine_abi::raw::{List, RawCommitSite, RawDeviceType, RawRead, RawShape, aspect, status};
+use piperine_abi::raw::{NO_LEAST_DELAY, List, RawCommitSite, RawDeviceType, RawRead, RawShape, aspect, status};
 use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::view::ShapeView;
@@ -330,8 +330,10 @@ fn a_reaction_commits_in_source_order() {
     assert!(sites.iter().all(|s| s.target.aspect == aspect::DISCRETE_PIN_VALUE), "every site commits to a discrete pin");
     let pins: Vec<String> = sites.iter().map(|s| ReactionRun::items(&shape.discrete_pins)[s.target.index as usize].name.as_str().to_string()).collect();
     assert_eq!(pins, ["a", "b", "b", "c"], "one commit site per commit, in source order");
-    let later: Vec<(bool, f64)> = sites.iter().map(|s| (s.minimum_delay > 0.0, s.minimum_delay)).collect();
-    assert_eq!(later, [(false, 0.0), (false, 0.0), (false, 0.0), (true, 1e-9)]);
+    // a promised delay is named by the pin that holds it from the start
+    let held = |pin: u32| <[u8; 8]>::try_from(ReactionRun::items(&shape.discrete_pins)[pin as usize].initial_value.as_slice()).map(f64::from_le_bytes).ok();
+    let later: Vec<Option<f64>> = sites.iter().map(|s| (s.minimum_delay != NO_LEAST_DELAY).then(|| held(s.minimum_delay)).flatten()).collect();
+    assert_eq!(later, [None, None, None, Some(1e-9)]);
 
     // clk high: the `then` arm; every commit in the order the source makes them, the bytes of
     // each carrier's pin (its value), the delay as written
