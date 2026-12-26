@@ -146,6 +146,21 @@ impl Verdict {
     pub fn is_fatal(record: &Record) -> bool {
         ReservedStream::Simulation.is(&record.stream) && record.holds(ReservedField::Failed.name())
     }
+
+    /// Whether `record` fails the verdict of its run: a `fatal`, or a check that did not pass. What fails a verdict is shown to
+    /// the host whatever streams it keeps.
+    pub(crate) fn fails(record: &Record) -> bool {
+        Verdict::is_fatal(record) || Verdict::is_failed_check(record)
+    }
+
+    /// Whether `record` is a check that did not pass: one of `checks` whose `pass` is not true. A `cover` counts hits and fails
+    /// nothing.
+    fn is_failed_check(record: &Record) -> bool {
+        let field = |name: &str| record.fields.iter().find(|(n, _)| n == name).map(|(_, f)| f);
+        ReservedStream::Checks.is(&record.stream)
+            && field("kind") != Some(&RecordField::Text("cover".into()))
+            && field(ReservedField::Pass.name()).is_some_and(|pass| *pass != RecordField::Bool(true))
+    }
 }
 
 impl Default for Verdict {
@@ -197,7 +212,7 @@ impl RunSink for Verdict {
                 None => self.requires.push((name.clone(), passed)),
             }
         }
-        if field(ReservedField::Pass.name()).is_some_and(|pass| *pass != RecordField::Bool(true)) {
+        if Verdict::is_failed_check(record) {
             self.failed.push(record.clone());
         }
     }

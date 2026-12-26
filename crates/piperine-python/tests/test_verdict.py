@@ -180,7 +180,8 @@ def test_the_verdict_reads_the_checks_a_session_does_not_keep(tmp_path: Path) ->
     package = write_project(tmp_path, "kept", NEGATIVE_TARGET_RUN, {"src/lib.msl": KEPT_SOURCE})
     session = piperine.Project.open(package).session("main", streams=["seen"])
     session.run()
-    assert [record.stream for record in session.records] == ["seen"]
+    # what fails the verdict is shown whatever streams the session keeps
+    assert [record.stream for record in session.records] == ["seen", "checks"]
     verdict = session.verdict()
     assert verdict.passed is False
     assert [failed.field("name") for failed in verdict.failed] == ["low"]

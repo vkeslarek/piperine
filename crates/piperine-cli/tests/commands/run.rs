@@ -469,6 +469,20 @@ fn a_stream_filter_never_changes_the_exit_status() {
 }
 
 #[test]
+fn a_stream_filter_still_shows_a_check_that_fails_the_verdict() {
+    // the user's ruling (2026-12-25): what fails the verdict is shown whatever `--stream` keeps, as `fatal` is. The run
+    // keeps `trip` alone: the failing `require` still prints, and the passing one, the target and the cover stay hidden
+    let design = "module Top() { signal a: Bit = false; }\ndigital for Top { on at(1u) { emit(\"trip\", x: 1u8); require(\"broken\", false); require(\"held\", true); target(\"room\", -1.0); cover(\"seen\", false); } }\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("checks.msl"), design).expect("checks.msl");
+    let args = ["run", "checks.msl", "--analysis", "transient", "--stop", "5e-6", "--stream", "trip", "--all-checks"];
+    let out = PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &args);
+    let stdout = PiperineProcess::stdout_of(&out);
+    assert!(stdout.contains(" trip ") && stdout.contains(" name=\"broken\" pass=false"), "{stdout}");
+    assert_eq!(stdout.matches(" checks ").count(), 1, "{stdout}");
+}
+
+#[test]
 fn a_guarded_record_prints_when_its_guard_holds_and_no_record_carries_a_maybe() {
     // US-05 AC 1, 2 (explicit-unknowns T29): `d` starts false and is never driven, so `if d { emit(..) }` does
     // not run and writes no record; the `emit` outside the guard is a plain record: no line prints `maybe`

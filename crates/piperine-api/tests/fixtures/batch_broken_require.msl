@@ -1,0 +1,17 @@
+//! One rising margin over `x`, and a `require` that the design's own `x` breaks.
+
+/// A constant voltage from `p` to `n`.
+pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+
+module Broken() {
+    x: f64 = 0.1 where x >= 0.0 && x <= 1.0;
+    signal along: Electrical;
+    let first = Vsource(along, gnd) { dc: x };
+}
+digital for Broken {
+    on at(1u) {
+        target("rise", x);
+        require("high", x > 0.5);
+    }
+}
