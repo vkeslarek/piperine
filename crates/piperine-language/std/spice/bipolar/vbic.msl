@@ -1591,14 +1591,18 @@ digital for Vbic {
         if substrate_forward > vsubfwd {
             emit("vbic_substrate_forward_bias", voltage: substrate_forward, limit: vsubfwd);
         }
-        // ngspice compares the B-C voltage with `vbefwd` too; `vbcfwd` is read by nothing
-        if vbe_magnitude <= vbefwd && vbc_magnitude <= vbefwd {
+        // a junction is forward biased by its voltage in the frame of the polarity; ngspice compares magnitudes and calls
+        // a forward transistor saturated (deviation VBIC-6). It compares the B-C voltage with `vbefwd` too: `vbcfwd` is
+        // read by nothing
+        let vbe_forward = polarity_sign * v(b, e);
+        let vbc_forward = polarity_sign * v(b, c);
+        if vbe_forward <= vbefwd && vbc_forward <= vbefwd {
             emit("vbic_operating_region", msg: "device is off", vbe: vbe_magnitude, vbc: vbc_magnitude);
-        } else if vbe_magnitude > vbefwd && vbc_magnitude > vbefwd {
+        } else if vbe_forward > vbefwd && vbc_forward > vbefwd {
             emit("vbic_operating_region", msg: "device is in saturation", vbe: vbe_magnitude, vbc: vbc_magnitude);
-        } else if vbe_magnitude > vbefwd && vbc_magnitude <= vbefwd {
+        } else if vbe_forward > vbefwd && vbc_forward <= vbefwd {
             emit("vbic_operating_region", msg: "device is forward biased", vbe: vbe_magnitude, vbc: vbc_magnitude);
-        } else if vbe_magnitude <= vbefwd && vbc_magnitude > vbefwd {
+        } else if vbe_forward <= vbefwd && vbc_forward > vbefwd {
             emit("vbic_operating_region", msg: "device is reverse biased", vbe: vbe_magnitude, vbc: vbc_magnitude);
         }
     }
@@ -2327,14 +2331,18 @@ digital for VbicSelfHeating {
         if substrate_forward > vsubfwd {
             emit("vbic_substrate_forward_bias", voltage: substrate_forward, limit: vsubfwd);
         }
-        // ngspice compares the B-C voltage with `vbefwd` too; `vbcfwd` is read by nothing
-        if vbe_magnitude <= vbefwd && vbc_magnitude <= vbefwd {
+        // a junction is forward biased by its voltage in the frame of the polarity; ngspice compares magnitudes and calls
+        // a forward transistor saturated (deviation VBIC-6). It compares the B-C voltage with `vbefwd` too: `vbcfwd` is
+        // read by nothing
+        let vbe_forward = polarity_sign * v(b, e);
+        let vbc_forward = polarity_sign * v(b, c);
+        if vbe_forward <= vbefwd && vbc_forward <= vbefwd {
             emit("vbic_operating_region", msg: "device is off", vbe: vbe_magnitude, vbc: vbc_magnitude);
-        } else if vbe_magnitude > vbefwd && vbc_magnitude > vbefwd {
+        } else if vbe_forward > vbefwd && vbc_forward > vbefwd {
             emit("vbic_operating_region", msg: "device is in saturation", vbe: vbe_magnitude, vbc: vbc_magnitude);
-        } else if vbe_magnitude > vbefwd && vbc_magnitude <= vbefwd {
+        } else if vbe_forward > vbefwd && vbc_forward <= vbefwd {
             emit("vbic_operating_region", msg: "device is forward biased", vbe: vbe_magnitude, vbc: vbc_magnitude);
-        } else if vbe_magnitude <= vbefwd && vbc_magnitude > vbefwd {
+        } else if vbe_forward <= vbefwd && vbc_forward > vbefwd {
             emit("vbic_operating_region", msg: "device is reverse biased", vbe: vbe_magnitude, vbc: vbc_magnitude);
         }
     }
