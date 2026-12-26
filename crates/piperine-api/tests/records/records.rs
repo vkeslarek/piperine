@@ -652,6 +652,18 @@ fn core02_ac1_cover_never_hit_test_not_fail_verdict() {
 }
 
 #[test]
+fn a_check_of_a_kind_of_its_own_is_judged_and_counted_when_it_carries_a_pass() {
+    // the rule of a verdict holds no list of kinds: a record of `checks` that carries a `pass` is judged and counted, a
+    // `cover` counts hits alone, and one with no `pass`, as a `target`, is neither
+    let m = "module M() {}\ndigital for M { on at(1u) { check(\"mine\", \"x\", pass: false); cover(\"seen\", false); target(\"gain\", -1.0); } }\n";
+    let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
+    let verdict = Verdict::judge(&all);
+    assert!(!verdict.passed(), "{all:?}");
+    assert_eq!((verdict.checks(), verdict.failed().len()), (1, 1), "{all:?}");
+    assert_eq!(verdict.requires(), [("x".to_string(), false)]);
+}
+
+#[test]
 fn strm02_ac1_write_record_time_t_time_point_microstep() {
     // STRM-02 AC 1 (§19 rule 1): every record carries `t`, `n` and the path of its instance. The reaction at 1 us runs in
     // microstep 0 of that instant; its commit to `k` wakes the second reaction in microstep 1 of the same instant. `k.changed()`

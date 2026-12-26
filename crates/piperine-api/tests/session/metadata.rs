@@ -141,6 +141,25 @@ fn metadata_lists_ports_and_streams() {
     assert_eq!(ports.iter().map(|p| (p.name.as_str(), p.direction, p.value_type.as_str())).collect::<Vec<_>>(), [("clk", "in", "Bit"), ("q", "out", "Bit<u8>")]);
 }
 
+/// A top with one port, two signals of its own and a child whose signal it reads.
+const WRITTEN_TYPES: &str = "module Child() { pub signal s: Bit = false; }\n\
+module Top(out q: Bit) { pub signal flag: Bit = false; pub signal word: Bit<u8> = 0; let c = Child(); q = c.s; }\n";
+
+#[test]
+fn metadata_writes_a_carrier_s_type_as_the_source_does_and_lists_no_child_signal_as_a_port() {
+    // §21: the items and the carriers carry the type the source writes, as the ports do; a child's signal the top reads is
+    // an item of the child and no port of the top
+    let metadata = MetadataRun::opened(WRITTEN_TYPES, MetadataRun::op(&[])).metadata();
+    let ports: Vec<(&str, &str, &str)> = metadata.ports.iter().map(|p| (p.name.as_str(), p.direction, p.value_type.as_str())).collect();
+    assert_eq!(ports, [("q", "out", "Bit")]);
+    let items: Vec<(&str, Option<&str>)> = metadata.items.iter().filter(|item| item.kind == "carrier").map(|item| (item.path.as_str(), item.value_type.as_deref())).collect();
+    assert_eq!(items, [("Top.flag", Some("Bit")), ("Top.word", Some("Bit<u8>")), ("Top.c.s", Some("Bit"))]);
+    for (path, written) in [("Top.q", "Bit"), ("Top.flag", "Bit"), ("Top.word", "Bit<u8>"), ("Top.c.s", "Bit")] {
+        let carrier = metadata.carriers.iter().find(|carrier| carrier.path == path).unwrap_or_else(|| panic!("no {path} in {:?}", metadata.carriers));
+        assert_eq!(carrier.value_type, written, "{path}");
+    }
+}
+
 #[test]
 fn metadata_runs_no_analysis() {
     // HII-10 AC 3: the session answers before `run`, and a run afterwards still gives its table
