@@ -319,10 +319,11 @@ fn gen02_ac3_let_host_reach_item_metadata_pub_not() {
     assert_eq!((&table.rows[4][1], &table.rows[5][1]), (&TableCell::Integer(3), &TableCell::Integer(4)));
     let Err(Failure::Host { code, .. }) = MetadataRun::run_text(ITEMS, MetadataRun::op(&["c.nothing"])) else { panic!("a name of no item is refused") };
     assert_eq!(code, "E0801");
-    // §21's table: the `pub` items and the `emit` sites are listed, in the order of the instances
+    // §21's table: the `pub` items and the `emit` sites are listed, in the order of the instances; an item's type is the one
+    // the source writes, as a port's is (`signal n: Bit<u8>`, listed as `u8` before)
     let metadata = MetadataRun::opened(ITEMS, MetadataRun::op(&[])).metadata();
     let items: Vec<(&str, &str, Option<&str>)> = metadata.items.iter().map(|item| (item.path.as_str(), item.kind, item.value_type.as_deref())).collect();
-    assert_eq!(items, [("Top.c", "instance", Some("Cell")), ("Top.c.sn", "node", Some("Electrical")), ("Top.c.gain", "let", Some("f64")), ("Top.d.n", "carrier", Some("u8"))]);
+    assert_eq!(items, [("Top.c", "instance", Some("Cell")), ("Top.c.sn", "node", Some("Electrical")), ("Top.c.gain", "let", Some("f64")), ("Top.d.n", "carrier", Some("Bit<u8>"))]);
     assert_eq!(metadata.sites.len(), 1, "{:?}", metadata.sites);
     assert_eq!(metadata.sites[0].stream, "Top.d.tick");
     assert_eq!(metadata.sites[0].fields, [("n".to_string(), "u8".to_string()), ("note".to_string(), "str".to_string())]);
