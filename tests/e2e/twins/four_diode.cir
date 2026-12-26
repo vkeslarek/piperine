@@ -8,5 +8,10 @@ D1 out 0 DMOD
 .control
 tran 2e-9 3e-6
 fourier 1e6 v(out)
+* the waveform on the command's print grid, for the scenario test: the steps are ten times finer, for `linearize`
+* draws lines between them, and on lines 2 ns long the sine is 6 uV off at its trough (0.3 V, 1 MHz)
+tran 2e-8 3e-6 0 2e-10
+linearize v(out)
+wrdata four_diode_tran v(out)
 .endc
 .end
