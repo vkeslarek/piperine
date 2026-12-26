@@ -398,6 +398,10 @@ impl EngineDigital {
                 self.store.seed(DigitalNetId(i as u32), &net.initial_value);
                 continue;
             }
+            // the store holds a constant least delay from the start
+            if net.bounds_delay {
+                continue;
+            }
             self.call += 1;
             self.store.expect_initial(DigitalNetId(i as u32));
             let pending = Pending {
@@ -426,6 +430,7 @@ impl EngineDigital {
         for net in self.plan.analysis().start_nets().to_vec() {
             self.fire(net, tick)?;
         }
+        self.follow_delays();
         self.refresh_tangents();
         Ok(())
     }
@@ -695,6 +700,7 @@ impl EngineDigital {
         self.store.rewind(&mark.store);
         self.queue.rewind(&mark.queue);
         mark.position.restore(self);
+        self.follow_delays();
     }
 
     /// Ends the newest open mark; the journals empty with the outermost.
@@ -732,8 +738,18 @@ impl EngineDigital {
     /// and no device is called. Observations already drained stay drained.
     pub fn restore(&mut self, cp: &EngineCheckpoint) {
         self.store = cp.store.clone();
+        self.store.note_replaced();
         self.queue = cp.queue.clone();
         cp.position.restore(self);
+        self.follow_delays();
+    }
+
+    /// Works out again what rests on the promised least delays, when a net one is read from moved: after the functions
+    /// of a microstep, a restore or a rewind. The store is the only state.
+    pub(crate) fn follow_delays(&mut self) {
+        if self.store.take_delay_moves() {
+            self.plan.follow_delays(&self.store);
+        }
     }
 
     /// Checks a host write to a `PARAM` or `GLOBAL` net before it is committed (ABI §9.3, §9.4): the

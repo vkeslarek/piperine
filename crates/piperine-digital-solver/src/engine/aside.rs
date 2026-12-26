@@ -164,6 +164,7 @@ impl EngineDigital {
             tangents,
         } = aside;
         self.store = store;
+        self.store.note_replaced();
         self.queue = queue;
         self.observation = observation;
         self.dirty = dirty;
@@ -183,6 +184,7 @@ impl EngineDigital {
         self.at_instant = at_instant;
         self.plan.passes = passes;
         self.tangents = tangents;
+        self.follow_delays();
     }
 
     /// Whether the last instant entered is still to go on: it is suspended, or a commit is due at it.
