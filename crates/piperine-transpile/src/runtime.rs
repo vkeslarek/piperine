@@ -12,6 +12,7 @@ pub mod pin;
 pub mod prepared;
 pub mod integer;
 pub mod real;
+pub mod shape_table;
 pub mod numbers;
 pub mod table;
 pub mod tables;
@@ -40,6 +41,9 @@ pub const TABLE: &str = include_str!("runtime/table.rs");
 /// The text of `runtime/tables.rs`, the readers of the library's table file, as every design compiles it: inline, as
 /// the module `tables` of its root `runtime.rs`, so the files of an entry are what they were.
 pub const TABLES: &str = include_str!("runtime/tables.rs");
+
+/// The text of `runtime/shape_table.rs`, the reader of a shape's rows.
+pub const SHAPE_TABLE: &str = include_str!("runtime/shape_table.rs");
 
 /// The files of `piperine-numbers`, as `runtime/numbers/<file>.rs`: embedded verbatim, so a design's runtime holds the
 /// one implementation of every operation that elaboration, the host and the generated code share.
@@ -72,7 +76,7 @@ const ROOT: &str = "\
 //! The runtime of every design: reals and their derivatives (real.rs), integers
 //! that wrap at their width (integer.rs), the types a pin carries (pin.rs), raising a panic and the
 //! bounds of a model's own values (control.rs), the values the params alone give (prepared.rs), the commits of a reaction (commits.rs), the
-//! interpolant of a `table_model` (table.rs) and, inline below, the readers of the library's table file.
+//! interpolant of a `table_model` (table.rs), the rows of a shape (shape_table.rs) and, inline below, the readers of the library's table file.
 
 pub mod array;
 pub mod commits;
@@ -81,6 +85,7 @@ pub mod pin;
 pub mod prepared;
 pub mod integer;
 pub mod real;
+pub mod shape_table;
 pub mod table;
 
 pub use array::{CarrierArray, ElementIndex};
@@ -144,7 +149,7 @@ impl Runtime {
     /// `runtime::Panic`). The same files for every design, so they cost one cache key.
     pub fn files() -> Vec<(&'static str, &'static str)> {
         let mut files = vec![("runtime.rs", Self::root())];
-        files.extend([("runtime/real.rs", REAL), ("runtime/integer.rs", INT), ("runtime/pin.rs", PIN), ("runtime/control.rs", CONTROL), ("runtime/commits.rs", COMMITS), ("runtime/array.rs", ARRAY), ("runtime/table.rs", TABLE), ("runtime/prepared.rs", PREPARED)]);
+        files.extend([("runtime/real.rs", REAL), ("runtime/integer.rs", INT), ("runtime/pin.rs", PIN), ("runtime/control.rs", CONTROL), ("runtime/commits.rs", COMMITS), ("runtime/array.rs", ARRAY), ("runtime/table.rs", TABLE), ("runtime/prepared.rs", PREPARED), ("runtime/shape_table.rs", SHAPE_TABLE)]);
         files.push(("runtime/numbers.rs", NUMBERS_ROOT));
         files.extend(NUMBER_FILES);
         files.push(("runtime/widths.rs", WIDTHS));

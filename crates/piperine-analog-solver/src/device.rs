@@ -28,6 +28,7 @@ pub use assembly::{SolveEnvironment, Assembly, AssemblySnapshot, CrossingPlace, 
 pub use convolution::CompactionTolerances;
 pub use crossing_motion::{CrossingMotion, CrossingSlope};
 pub use delay::Delayed;
+pub use differentiation::HostReads;
 pub use dependence::{Dependence, TranscendentalEntry};
 pub use ddt::{JumpPosition, DdtStage};
 pub use force::ForceRow;

@@ -6,7 +6,7 @@
 //! left the branch open. A param is so recorded when it is read as a value on some path, never only on the path a default
 //! picks.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use piperine_ir::TypeConstant;
 
@@ -34,13 +34,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// evaluation goes.
     pub(super) fn decided_by(&mut self, fault: &ConstFault) {
         let (ConstFault::UnboundParam { param, .. }, Some(probe)) = (fault, self.probe.as_mut()) else { return };
-        let (mut pending, mut seen) = (vec![*param], BTreeSet::new());
-        while let Some(next) = pending.pop() {
-            if seen.insert(next) {
-                probe.deciding.push(next);
-                pending.extend(probe.beside.get(&next).into_iter().flatten().copied());
-            }
-        }
+        probe.record_read(*param);
     }
 
     /// How many reads of a param were recorded so far: where a branch opens.
@@ -54,7 +48,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         let Some(probe) = self.probe.as_mut().filter(|probe| probe.flow.is_some()) else { return };
         let read = probe.deciding.split_off(opened.min(probe.deciding.len()));
         match cause {
-            ConstFault::UnboundParam { param, .. } => probe.beside.entry(*param).or_default().extend(read),
+            ConstFault::UnboundParam { param, .. } => probe.put_beside(*param, read),
             _ => probe.beside_the_run.extend(read),
         }
     }

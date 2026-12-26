@@ -70,7 +70,7 @@ impl<'d> Crate<'d> {
     /// `impl<const N: usize> Float<N>`).
     pub fn find(self, path: &str) -> Option<Declaration<'d>> {
         let walked = path.split("::").try_fold(self.root().declaration(), |at, segment| at.children().into_iter().find(|c| c.name() == Some(segment)));
-        walked.or_else(|| self.declarations().into_iter().find(|d| d.qualified_name() == path)).or_else(|| self.inherent_method(path))
+        walked.or_else(|| self.declarations().into_iter().find(|d| d.is_printed_as(path))).or_else(|| self.inherent_method(path))
     }
 
     /// The method at `namespace::Type::method`, an item of an inherent `impl` (see [`Crate::find`]).
@@ -137,5 +137,24 @@ impl Design {
     /// The standard library.
     pub fn std_crate(&self) -> Crate<'_> {
         Crate::new(self, self.std_crate)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::{Design, LanguageItems};
+    use super::super::handle::NamesPrinted;
+
+    /// Finding the language items, several of which no walk of the namespaces reaches, prints fewer names than `std` has
+    /// declarations: a lookup prints only those that can answer it.
+    #[test]
+    fn a_lookup_prints_only_the_names_that_can_answer_it() {
+        let design = Design::builder().source("top.msl", "module Top() { }").build();
+        let declarations = design.std_crate().declarations().len();
+        let before = NamesPrinted::count();
+        let items = LanguageItems::of(&design);
+        let printed = NamesPrinted::count() - before;
+        assert_eq!(&items, design.language_items());
+        assert!(printed < declarations, "{printed} names printed for {declarations} declarations");
     }
 }

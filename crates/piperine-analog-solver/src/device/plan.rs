@@ -21,7 +21,7 @@ use piperine_abi::shape::view::ShapeView;
 use crate::error::AnalogError;
 use crate::netlist::{AnalogReference, AnalogNetlist};
 
-use super::differentiation::{ChainRefusal, DerivativeClassification};
+use super::differentiation::DerivativeClassification;
 use super::force::ForceRow;
 
 /// What the owner bound one pin of an instance to.
@@ -494,15 +494,25 @@ impl FnPlan {
     /// Whether write `write` depends on one of the reads `reads` holds for: on one the function declares a partial of the write
     /// against, or one no partial says anything of.
     fn write_reads(&self, write: usize, reads: impl Fn(&DevicePlanSource) -> bool) -> bool {
-        self.reads.iter().enumerate().filter(|(_, (source, _))| reads(source)).any(|(read, _)| {
+        self.write_sources(write).any(|source| reads(&source))
+    }
+
+    /// The reads write `write` depends on, as [`Self::write_reads`] judges each.
+    fn write_sources(&self, write: usize) -> impl Iterator<Item = DevicePlanSource> + '_ {
+        let depends = move |read: usize| {
             let mut declared = self.partial_places.iter().filter(|place| place.read == read).peekable();
-            let undescribed = declared.peek().is_none() || !self.differentiated_writes[write];
-            undescribed || declared.any(|place| place.write == write)
-        })
+            declared.peek().is_none() || !self.differentiated_writes[write] || declared.any(|place| place.write == write)
+        };
+        self.reads.iter().enumerate().filter(move |(read, _)| depends(*read)).map(|(_, (source, _))| *source)
     }
 }
 
 impl DeviceInstancePlan {
+    /// The reads what function `function` writes at `write` depends on.
+    pub(crate) fn sources_of(&self, (function, write): (usize, usize)) -> impl Iterator<Item = DevicePlanSource> + '_ {
+        self.functions[function].write_sources(write)
+    }
+
     /// Whether what function `function` writes at `write` depends on one of the reads `marked`, or on a limit that does by `limits`.
     pub(crate) fn reads_marked(&self, (function, write): (usize, usize), marked: MarkedReads<'_>, limits: &[bool]) -> bool {
         self.functions[function].write_reads(write, |source| match source {
@@ -546,8 +556,6 @@ pub struct AnalogPlan {
     /// instance, reaction and read order; `None` for ground.
     pub(crate) samples: Vec<Option<usize>>,
     pattern: Vec<(AnalogReference, AnalogReference)>,
-    /// The chain of derivatives a transient refuses (§17.2 Resolution "a derivative of a derivative"), if any.
-    pub(crate) chain: Option<ChainRefusal>,
     /// The rows of the nodes the host may hold at a voltage; none in a circuit with no such node.
     pub(crate) forces: Vec<ForceRow>,
     /// The unknowns that are the rate of a `ddt` state, which the update test leaves out (§17.1 rule 1).
@@ -565,7 +573,6 @@ impl AnalogPlan {
         for inst in instances {
             bound.push(Self::bind_instance(inst, netlist, &mut slots, &mut samples)?);
         }
-        let chain = DerivativeClassification::chain(&bound);
         let rates = Arc::new(DerivativeClassification::rates(&bound));
         let mut seen = HashSet::new();
         let mut pattern = Vec::new();
@@ -586,7 +593,7 @@ impl AnalogPlan {
             }
         }
         let slots = slots.into_iter().map(|s| s.unwrap_or(0)).collect();
-        Ok(AnalogPlan { instances: bound, slots, samples, pattern, chain, forces: Vec::new(), rates })
+        Ok(AnalogPlan { instances: bound, slots, samples, pattern, forces: Vec::new(), rates })
     }
 
     /// The plan with the rows `forces`, one per node the host may hold: the slot of each is sized and its positions

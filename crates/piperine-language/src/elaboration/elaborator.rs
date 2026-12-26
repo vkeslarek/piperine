@@ -122,6 +122,12 @@ pub struct RunStatistics {
     /// How many visits the searches for loops of undelayed drives (part III §8.2.3) made, of drives and of the parts of carriers they
     /// read: each is entered once and left once.
     pub loop_steps: usize,
+    /// How many expressions the searches for what the selectors of a branch read visited (Part IV §11 rule 3): a function walked
+    /// with arguments that read the same is walked once.
+    pub probe_steps: usize,
+    /// How many conditions that choose an arm were evaluated to find which params a module reads: once for each condition and
+    /// what it reads.
+    pub choices_evaluated: usize,
 }
 
 /// One run: its state and the order of its passes. A concern's lowering is a view of it (`values`, `functions`, `analog`,
@@ -182,6 +188,8 @@ impl<'d, 't> Elaboration<'d, 't> {
         statistics.key_steps += self.state.structure.keys.steps();
         statistics.shadow_statements += self.state.statistics.shadow_statements;
         statistics.loop_steps += self.state.statistics.loop_steps;
+        statistics.probe_steps += self.state.statistics.probe_steps;
+        statistics.choices_evaluated += self.state.constants.choices_evaluated();
         statistics.tangent_statements += self.state.statistics.tangent_statements;
         (result, std::mem::take(&mut self.state.structure.nested_demands))
     }

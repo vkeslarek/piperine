@@ -57,7 +57,18 @@ impl Bindings {
 impl ConstEval<'_, '_> {
     /// What `evaluate` gives where a name of hardware is the constant of it.
     pub(in crate::elaboration) fn naming_nodes<T>(&mut self, evaluate: impl FnOnce(&mut Self) -> T) -> T {
-        let outer = self.probe.replace(PresenceProbe::naming_nodes());
+        self.probed(PresenceProbe::naming_nodes(), evaluate)
+    }
+
+    /// What `evaluate` gives where a param nothing binds is an unknown that only a read of it as a value refuses, and a local of a body
+    /// is what its `let` gives it.
+    pub(in crate::elaboration) fn past_unbound<T>(&mut self, evaluate: impl FnOnce(&mut Self) -> T) -> T {
+        self.probed(PresenceProbe::default(), evaluate)
+    }
+
+    /// What `evaluate` gives while `probe` runs.
+    fn probed<T>(&mut self, probe: PresenceProbe, evaluate: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = self.probe.replace(probe);
         let found = evaluate(self);
         self.probe = outer;
         found

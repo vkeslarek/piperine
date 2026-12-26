@@ -6,6 +6,7 @@
 //! (`ConstEval::taken_arm`), and an `if let` as the `match` of one pattern it is. The names the pattern of the taken arm binds are
 //! constants of that arm: its placements and its code read what they hold ([`ReducedArm`]), the condition of a choice inside it too.
 
+use super::chosen_arms::Evaluating;
 use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::TypeConstant;
@@ -94,7 +95,7 @@ impl StructureLowering<'_, '_, '_> {
                     if !self.reads_known(bindings, expression) {
                         return None;
                     }
-                    let taken = self.state.constants.taken_let(pattern, expression, bindings)?;
+                    let taken = self.state.constants.past_unbound(|constants| constants.taken_let(pattern, expression, bindings))?;
                     Some(self.arm_with_names(expression, taken.position, taken.names))
                 }
                 _ => match self.constant_of(bindings, condition)? {
@@ -106,7 +107,7 @@ impl StructureLowering<'_, '_, '_> {
                 if !self.reads_known(bindings, scrutinee) {
                     return None;
                 }
-                let taken = self.state.constants.taken_arm(scrutinee, &arms, bindings)?;
+                let taken = self.state.constants.past_unbound(|constants| constants.taken_arm(scrutinee, &arms, bindings))?;
                 Some(self.arm_with_names(scrutinee, taken.position, taken.names))
             }
             _ => None,
@@ -216,12 +217,14 @@ impl StructureLowering<'_, '_, '_> {
         if !self.reads_known(bindings, expression) {
             return None;
         }
-        self.state.constants.value(expression, bindings).ok()
+        self.state.constants.past_unbound(|constants| constants.value(expression, bindings)).ok()
     }
 
     /// Whether `expression` reads only constants, and params and names of taken arms `bindings` holds.
-    fn reads_known(&self, bindings: &Bindings, expression: BodyExpressionId) -> bool {
-        let read = StructuralParamReads::new(self.state.design, self.state.types).knowing(bindings).of(expression);
+    pub(super) fn reads_known(&mut self, bindings: &Bindings, expression: BodyExpressionId) -> bool {
+        let state = &mut self.state;
+        let chooser = Evaluating::new(&mut state.constants);
+        let read = StructuralParamReads::new(state.design, state.types).knowing(bindings).choosing(&chooser, bindings).of(expression);
         read.is_some_and(|read| read.iter().all(|param| bindings.get(*param).is_some()))
     }
 }

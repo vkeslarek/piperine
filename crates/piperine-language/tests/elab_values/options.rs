@@ -135,6 +135,81 @@ module Top() { signal x: Electrical; let m1 = M { r: Some(3.0) }(x, gnd); let m2
     assert!(merges.contains(&0) && merges.contains(&1), "the `None` body merges one branch, the `Some` body none: {merges:?}\n{ir}");
 }
 
+/// The bodies of a module `M` whose selectors read a `let` of its `analog` block, by the params that are structural and how many pairs
+/// of nodes each merges.
+struct SelectorBodies;
+
+impl SelectorBodies {
+    /// The structural params of `M` and the merges of each of its bodies, `lets` the `let`s of its `analog` block, `condition` what
+    /// selects the kind of the branch, `placements` the instances of `Top`.
+    fn of(lets: &str, condition: &str, placements: &[&str]) -> (Vec<String>, Vec<usize>) {
+        let placed: String = placements.iter().enumerate().map(|(at, params)| format!("    let m{at} = M {{ {params} }}(x, gnd);\n")).collect();
+        let source = format!(
+            "\
+struct Card {{ area: f64, rate: f64, series: Option<f64> }}
+fn recovers(card: Card) -> bool {{ card.rate != 0.0 && has_series(card) }}
+fn has_series(card: Card) -> bool {{ card.series.is_some() }}
+module M(a: Electrical, k: Electrical) {{
+    area: f64 = 1.0;
+    rate: f64 = 0.0;
+    r: Option<f64> = None;
+    signal s: Electrical;
+    let card = Card {{ area: area * 2.0, rate: rate, series: r }};
+}}
+analog for M {{
+    {lets}
+    if {condition} {{
+        i(a, s) +> v(a, s) / 3.0;
+    }} else {{
+        v(a, s) +> 0.0;
+    }}
+    i(s, k) +> area * v(s, k) / 10.0;
+}}
+module Top() {{
+    signal x: Electrical;
+{placed}}}
+"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert_eq!(ir.check(), vec![], "the design elaborates to a well-formed IR:\n{ir}");
+        let bodies: Vec<_> = ir.bodies().filter(|body| body.name() == "M" || body.name().starts_with("M~")).collect();
+        let structural = bodies[0].params().iter().filter(|param| param.structural).map(|param| param.name.clone()).collect();
+        let mut merges: Vec<usize> = bodies.iter().map(|body| body.merges().len()).collect();
+        merges.sort_unstable();
+        (structural, merges)
+    }
+}
+
+#[test]
+fn a_selector_through_a_let_of_the_analog_block_reads_what_the_let_reads() {
+    // §11 rule 3: what a selector depends on does not change with the names on the way to it. `given` depends on `r` alone, as
+    // `r.is_some()` does, and the instance without `r` merges `a` and `s`
+    let written = SelectorBodies::of("", "r.is_some()", &["r: Some(3.0)", ""]);
+    assert_eq!(written, (vec!["r".to_string()], vec![0, 1]));
+    assert_eq!(SelectorBodies::of("let given = r.is_some();", "given", &["r: Some(3.0)", ""]), written);
+    assert_eq!(SelectorBodies::of("let given = r.is_some(); let kept = !given;", "!kept", &["r: Some(3.0)", ""]), written);
+    assert_eq!(SelectorBodies::of("let (given, _) = (r.is_some(), v(a, k));", "r.is_some()", &["r: Some(3.0)", ""]), written);
+}
+
+#[test]
+fn a_selector_that_reads_a_part_of_a_composite_makes_only_that_part_structural() {
+    // §8.1.2: only a param the selector depends on is structural. `recovers(card)` reads two fields of `card`, through a second
+    // function, and `area`, which a third is written from, stays a param of the run
+    let read = vec!["rate".to_string(), "r".to_string()];
+    let instances = ["rate: 1.0, r: Some(3.0)", "rate: 1.0"];
+    assert_eq!(SelectorBodies::of("", "recovers(card)", &instances), (read.clone(), vec![0, 1]));
+    assert_eq!(SelectorBodies::of("let recovery = recovers(card);", "recovery", &instances), (read, vec![0, 1]));
+    assert_eq!(SelectorBodies::of("", "card.rate != 0.0", &instances), (vec!["rate".to_string()], vec![0]));
+}
+
+#[test]
+fn a_selector_through_a_let_that_is_assigned_or_reads_the_run_is_lowered_as_written() {
+    // §11 rule 3: a `let` that a statement assigns is no constant of its initializer, and `now()` is constant only during a solve
+    for lets in ["let given = r.is_some(); if now() > 1.0 { given = false; }", "let given = r.is_some() && now() > 1.0;"] {
+        assert_eq!(SelectorBodies::of(lets, "given", &["r: Some(3.0)", ""]), (Vec::new(), vec![0]), "{lets}");
+    }
+}
+
 #[test]
 fn a_selector_through_a_function_that_reads_the_environment_is_not_structural() {
     // §11 rule 3: a selector through a call depends on the params only when the function reads nothing but its arguments. A
@@ -159,4 +234,82 @@ module Top() {{ signal x: Electrical; let m = M {{ r: Some(3.0) }}(x); }}
         let params: Vec<bool> = ir.bodies().flat_map(|body| body.params().iter().filter(|param| param.name == "r").map(|param| param.structural)).collect();
         assert_eq!(params, [false], "`r` is read through a function that reads the environment:\n{ir}");
     }
+}
+
+/// Instances of a module whose selector reads `w` in one arm of a selector that `acm` decides, by whether `w` is structural and
+/// how many bodies the module has.
+struct ChosenArms;
+
+impl ChosenArms {
+    /// The structural params of the bodies of `M` and their number, `lets` the `let`s of the `analog` block, `r` what the
+    /// selector compares with zero, `functions` the functions of the module, two instances of different `w` under `acm`.
+    fn of(functions: &str, lets: &str, acm: i32) -> (Vec<String>, usize) {
+        let source = format!(
+            "\
+{functions}
+module M(a: Electrical, k: Electrical) {{
+    acm: i32 = 0;
+    rsh: f64 = 1.0;
+    w: f64 = 1.0;
+    signal s: Electrical;
+}}
+analog for M {{
+    {lets}
+    if r != 0.0 {{
+        i(a, s) +> v(a, s) / 3.0;
+    }} else {{
+        v(a, s) +> 0.0;
+    }}
+    i(s, k) +> w * v(s, k);
+}}
+module Top() {{
+    signal x: Electrical;
+    let m0 = M {{ acm: {acm}, w: 1.0 }}(x, gnd);
+    let m1 = M {{ acm: {acm}, w: 2.0 }}(x, gnd);
+}}
+"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert_eq!(ir.check(), vec![], "the design elaborates to a well-formed IR:\n{ir}");
+        let bodies: Vec<_> = ir.bodies().filter(|body| body.name() == "M" || body.name().starts_with("M~")).collect();
+        let structural = bodies[0].params().iter().filter(|param| param.structural).map(|param| param.name.clone()).collect();
+        (structural, bodies.len())
+    }
+}
+
+#[test]
+fn of_a_selector_the_params_decide_only_the_chosen_arm_counts() {
+    // §11 rule 3: under `acm` 0 the arm that reads `w` is not taken, so `w` fixes nothing and both instances share a body; under
+    // `acm` 1 it does. The same through an `if`, a `match` and a function, whose own `let`s count where they are read
+    let area = "fn area(acm: i32, rsh: f64, w: f64) -> f64 { let wide = rsh / w; if acm == 0 { rsh } else { wide } }";
+    let forms = [
+        ("", "let r = if acm == 0 { rsh } else { rsh / w };"),
+        ("", "let r = match acm { 0 => rsh, _ => rsh / w };"),
+        (area, "let r = area(acm, rsh, w);"),
+        (area, "let inner = w; let r = if acm == 0 { rsh } else { area(acm, rsh, inner) };"),
+    ];
+    let names = |names: &[&str]| names.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+    for (functions, lets) in forms {
+        assert_eq!(ChosenArms::of(functions, lets, 0), (names(&["acm", "rsh"]), 1), "{lets}");
+        assert_eq!(ChosenArms::of(functions, lets, 1), (names(&["acm", "rsh", "w"]), 2), "{lets}");
+    }
+}
+
+#[test]
+fn two_bsim3v32_of_different_width_share_one_body_under_acm_0() {
+    // the card of `acm` 0 takes its series resistances from the squares, so `w` is no part of a selector; `acm` 2 takes them
+    // from the width
+    let bodies = |acm: i32| {
+        let source = format!(
+            "use std::spice::bsim::Bsim3V32;\nmodule Top() {{\n    signal d: Electrical;\n    signal g: Electrical;\n    \
+             let m0 = Bsim3V32 {{ acm: {acm}, w: 1e-6, l: 1e-6 }}(d, g, gnd, gnd);\n    \
+             let m1 = Bsim3V32 {{ acm: {acm}, w: 2e-6, l: 1e-6 }}(d, g, gnd, gnd);\n}}\n"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        let bodies: Vec<_> = ir.bodies().filter(|body| body.name().starts_with("Bsim3V32")).collect();
+        let structural = bodies[0].params().iter().any(|param| param.structural && param.name == "w");
+        (bodies.len(), structural)
+    };
+    assert_eq!(bodies(0), (1, false));
+    assert_eq!(bodies(2), (2, true));
 }
