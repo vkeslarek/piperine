@@ -1559,12 +1559,12 @@ fn a_literal_index_past_the_end_of_a_commit_target_panics_only_if_reached() {
 fn a_fault_no_contribution_reads_fails_the_run() {
     let items = "fn quotient(d: i32) -> i32 { 7 / d }";
     for (statement, text) in [
-        ("let o = if v(p, n) > 5.0 { Some(1.0) } else { None }; o.unwrap();", "called `Option::unwrap()` on a `None` value"),
-        ("let xs = [1.0, 2.0]; xs[(v(p, n) * 0.0 + 5.0) as i32];", "the index 5 is out of range for a length of 2"),
-        ("let d = (v(p, n) * 0.0) as i32; 7 / d;", "integer division by zero"),
+        ("let o = if v(p, n) > 5.0 { Some(1.0) } else { None }; let _ = o.unwrap();", "called `Option::unwrap()` on a `None` value"),
+        ("let xs = [1.0, 2.0]; let _ = xs[(v(p, n) * 0.0 + 5.0) as i32];", "the index 5 is out of range for a length of 2"),
+        ("let d = (v(p, n) * 0.0) as i32; let _ = 7 / d;", "integer division by zero"),
         ("let d = (v(p, n) * 0.0) as i32; let unread = 7 % d;", "integer remainder by zero"),
-        ("1u8 << (v(p, n) * 0.0 - 1.0) as i8;", "a shift by a negative amount"),
-        ("quotient((v(p, n) * 0.0) as i32);", "integer division by zero"),
+        ("let _ = 1u8 << (v(p, n) * 0.0 - 1.0) as i8;", "a shift by a negative amount"),
+        ("let _ = quotient((v(p, n) * 0.0) as i32);", "integer division by zero"),
     ] {
         BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement(items, statement), "op", text);
     }

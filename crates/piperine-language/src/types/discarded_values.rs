@@ -1,14 +1,13 @@
 //! A statement of an `analog` block that computes a value and throws it away is refused (`E0404`, Part IV §10 rule 8): it is
 //! most often a contribution written with `==`. A statement stands when its value is `()` or `!` (or an `Event`, which places
-//! what gives it, §13 rule 10), when it leaves the block early (`?`), when it is an operation that can fault (an index, an
-//! integer division, a shift: §1 rule 11 has it run whether or not anything reads it), or when it is a call that does
-//! something: it writes a record, bounds the step, faults or places a module, itself or through what it calls. Of
-//! the methods the core runs, `unwrap`, `clamp`, `rem_euclid` and `div_euclid` fault.
+//! what gives it, §13 rule 10), when it leaves the block early (`?`), or when it is a call that does something: it writes a
+//! record, bounds the step, panics or places a module, itself or through what it calls. An operation that can only fault
+//! (an index, an integer division, a shift, `unwrap`) is a value like any other: `let _ = ..;` runs it for the fault.
 
 use std::collections::BTreeSet;
 
 use crate::msl::ast::BinaryOperator;
-use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, LanguageItem, CalleeMethod, PomResolution};
+use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, LanguageItem, PomResolution};
 
 use super::check::Checker;
 use super::{Callee, CheckedType};
@@ -134,7 +133,7 @@ impl<'c, 'd> DiscardedValues<'c, 'd> {
     /// `E0404` at `expression`, a value nothing reads, unless it is no value or computing it does something.
     fn value(&mut self, expression: BodyExpressionId) {
         let typed = self.checker.state.result.expressions.get(expression.index()).and_then(Option::as_ref);
-        if matches!(typed, None | Some(CheckedType::Unit | CheckedType::Never | CheckedType::Event)) || self.can_fault(expression) || self.does_something(expression) {
+        if matches!(typed, None | Some(CheckedType::Unit | CheckedType::Never | CheckedType::Event)) || self.does_something(expression) {
             return;
         }
         let node = self.checker.state.design.expression_node(expression);
@@ -144,16 +143,6 @@ impl<'c, 'd> DiscardedValues<'c, 'd> {
         let file = self.checker.file_of_expression(expression);
         let message = "this statement computes a value that nothing reads (§10 rule 8)".to_string();
         self.checker.report(file, crate::msl::Diagnostic::new("E0404", message, span, "a value thrown away").with_help(help));
-    }
-
-    /// Whether the operation `expression` itself can fault (§1 rule 11): an index, an integer division or remainder, a shift.
-    fn can_fault(&self, expression: BodyExpressionId) -> bool {
-        match &self.checker.state.design.expression_node(expression).kind {
-            BodyExpressionKind::Index { .. } => true,
-            BodyExpressionKind::Binary { op: BinaryOperator::Div | BinaryOperator::Rem, .. } => self.checker.state.result.expressions.get(expression.index()).and_then(Option::as_ref).is_some_and(CheckedType::is_integer),
-            BodyExpressionKind::Binary { op: BinaryOperator::Shl | BinaryOperator::Shr, .. } => true,
-            _ => false,
-        }
     }
 
     /// Whether the call `call` does something beyond giving a value. A function value whose source is not known here is
@@ -170,7 +159,7 @@ impl<'c, 'd> DiscardedValues<'c, 'd> {
             let mut inside = Vec::new();
             walk.descendants_depth_first(root, &mut inside);
             for expression in inside {
-                if self.acts(expression) || self.can_fault(expression) {
+                if self.acts(expression) {
                     return true;
                 }
                 for declaration in self.run_by(expression) {
@@ -194,12 +183,8 @@ impl<'c, 'd> DiscardedValues<'c, 'd> {
         false
     }
 
-    /// Whether `expression` itself does something: it writes a record, bounds the step, faults or places a module.
+    /// Whether `expression` itself does something: it writes a record, bounds the step, panics or places a module.
     fn acts(&self, expression: BodyExpressionId) -> bool {
-        // the methods the core runs whose documentation says they panic (§1 rule 11): they have no body to read
-        if matches!(self.checker.state.result.method(expression), Some(CalleeMethod::Unwrap | CalleeMethod::Clamp | CalleeMethod::RemEuclid | CalleeMethod::DivEuclid)) {
-            return true;
-        }
         if matches!(self.checker.state.design.expression_node(expression).kind, BodyExpressionKind::Call { class: CallClass::Instance { .. }, .. }) || self.checker.state.result.is_typed_placement(expression) {
             return true;
         }

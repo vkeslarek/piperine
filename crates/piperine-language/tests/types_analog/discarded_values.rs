@@ -12,7 +12,8 @@ impl Statements {
         fn outer(x: f64) -> f64 { noisy(x) }\n\
         fn bounded(x: f64) -> f64 { bound_step(x); x }\n\
         fn twice(x: f64) -> f64 { 2.0 * x }\n\
-        fn quotient(d: i32) -> i32 { 7 / d }";
+        fn quotient(d: i32) -> i32 { 7 / d }\n\
+        fn positive(x: f64) -> f64 { if x < 0.0 { panic(\"negative\") } x }";
 
     /// The codes of the check of `Top` with `body` as its `analog` block.
     fn codes(body: &str) -> Vec<String> {
@@ -38,6 +39,14 @@ fn a_value_nothing_reads_is_refused() {
         "for k in 0..2 { k == 1; }",
         "let y = { v(a, gnd) == 1.0; 2.0 };",
         "let xs = [1.0, 2.0]; v(a, gnd) == xs[1];",
+        // an operation that can fault is a value like any other
+        "let xs = [1.0, 2.0]; xs[1];",
+        "let d = 1; 7 / d;",
+        "let d = 1; 7 % d;",
+        "1u8 << 1;",
+        "let o = Some(1.0); o.unwrap();",
+        "1.5.clamp(0.0, 1.0);",
+        "quotient(1);",
         "{ (1.0, 2.0) };",
     ] {
         assert!(Statements::codes(body).contains(&"E0404".to_string()), "{body}: {:?}", Statements::codes(body));
@@ -58,13 +67,12 @@ fn a_statement_that_does_something_is_accepted() {
         "if true { emit(\"tick\", x: 1.0); }",
         "let _ = twice(1.0);",
         "cross(a);",
-        // an operation that can fault runs whether or not anything reads it (§1 rule 11)
-        "let xs = [1.0, 2.0]; xs[1];",
-        "let d = 1; 7 / d;",
-        "let d = 1; 7 % d;",
-        "1u8 << 1;",
-        "let o = Some(1.0); o.unwrap();",
-        "quotient(1);",
+        // a fault wanted for itself is discarded on purpose; `panic` is the call that exists to fault
+        "let xs = [1.0, 2.0]; let _ = xs[1];",
+        "let d = 1; let _ = 7 / d;",
+        "let o = Some(1.0); let _ = o.unwrap();",
+        "let _ = quotient(1);",
+        "positive(1.0);",
     ] {
         assert_eq!(Statements::codes(body), Vec::<String>::new(), "{body}");
     }
