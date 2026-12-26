@@ -680,3 +680,13 @@ fn the_dependencies_of_a_long_let_chain_are_those_of_the_scan() {
     let walked = ir.body(BodyId(0)).dependencies(DependencyTarget::Flow(0));
     assert_eq!(walked, Want::dependencies(&nodes.into_iter().collect::<Vec<_>>(), &params.into_iter().collect::<Vec<_>>(), &[], &[], &[]));
 }
+
+#[test]
+fn the_locals_an_expression_writes_are_walked_for_once() {
+    // a printer asks it of the same expressions once for each site whose inputs it writes
+    let ir = piperine_ir_fixtures::circuits::HandCircuits::diode();
+    assert_eq!(ir.written_local_walks(), 0);
+    let first = ir.written_locals(piperine_ir::ExpressionId(0));
+    assert_eq!(ir.written_locals(piperine_ir::ExpressionId(0)), first);
+    assert_eq!(ir.written_local_walks(), 1);
+}
