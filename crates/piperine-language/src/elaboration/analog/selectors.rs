@@ -157,6 +157,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let mut flow = ProbeFlow::through(self, scope, block);
         let reads: Vec<Option<String>> = selected.iter().map(|record| record.conditions.iter().find_map(|condition| flow.condition(condition.expression))).collect();
+        self.state.statistics.probe_steps += flow.steps();
         for (record, read) in selected.iter().zip(reads) {
             let Some(probe) = read else { continue };
             let name = self.branch_name(scope, record.branch);
