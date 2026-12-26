@@ -206,16 +206,12 @@ contract = "AC_PHASE"
 [[cell]]
 condition = "the size-dependent terms of the charge parameters in micrometres, in saturation with the charges of capmod 0: clc, cle and cf with a length, a width and a cross term: the magnitude"
 analysis = "ac"
-case = "binning_charges_capmod_zero"
-quantities = ["v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case binning_charges_capmod_zero, kept as written; accepted 2026-12-25): BSIM3V1-7: `b3v1ld.c` 1216 takes the slope of the poly depletion twice: `arg v(d)` at 1.25892541e9 Hz is 1.261474e0 where the library gives 1.261582e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the size-dependent terms of the charge parameters in micrometres, in saturation with the charges of capmod 0: clc, cle and cf with a length, a width and a cross term: the phase"
 analysis = "ac"
-case = "binning_charges_capmod_zero"
-quantities = ["v(d)"]
-contract = "AC_PHASE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case binning_charges_capmod_zero, kept as written; accepted 2026-12-25): BSIM3V1-7: `b3v1ld.c` 1216 takes the slope of the poly depletion twice: `arg v(d)` at 1.25892541e9 Hz is 1.261474e0 where the library gives 1.261582e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the size-dependent terms of vfbcv in micrometres, the gate in depletion (0 V) with the charges of capmod 0, where the flat-band voltage of the charges sets the gate capacitance: the magnitude"
@@ -344,16 +340,12 @@ contract = "AC_PHASE"
 [[cell]]
 condition = "the small-signal response in the linear region with the charges of capmod 0: the magnitude"
 analysis = "ac"
-case = "charges_capmod_zero_linear"
-quantities = ["v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case charges_capmod_zero_linear, kept as written; accepted 2026-12-25): BSIM3V1-6: `b3v1ld.c` 1381-1382 adds `T11` to `cbdb` where `T10` belongs: `arg v(d)` at 5.01187234e8 Hz is 3.829310e-1 where the library gives 3.828126e-1; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the small-signal response in the linear region with the charges of capmod 0: the phase"
 analysis = "ac"
-case = "charges_capmod_zero_linear"
-quantities = ["v(d)"]
-contract = "AC_PHASE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case charges_capmod_zero_linear, kept as written; accepted 2026-12-25): BSIM3V1-6: `b3v1ld.c` 1381-1382 adds `T11` to `cbdb` where `T10` belongs: `arg v(d)` at 5.01187234e8 Hz is 3.829310e-1 where the library gives 3.828126e-1; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the small-signal response below threshold and in accumulation with the charges of capmod 0: the magnitude"

@@ -669,7 +669,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "a bottom junction capacitance that is not positive with tcj (T - tnom) below -1 at 150 C, release 3.2.2: kept in place (b3v32temp.c 104-131), the drain junction at zero bias"
+condition = "a bottom junction capacitance that is not positive with tcj (T - tnom) below -1 at 150 C, release 3.2.2: kept in place (b3v32temp.c 104-131), the drain junction at -1 mV, beside the step of its capacitance at 0 V"
 analysis = "ac"
 case = "junction_negative_capacitance_v322"
 quantities = ["v(d)"]
@@ -809,9 +809,7 @@ contract = "DC_CURRENT"
 [[cell]]
 condition = "the small-signal gain, capmod 0, of a card with poly depletion (ngate 3e19) that gives vth0 and not vfb: vfb from vth0 (b3v32temp.c 791-800) sets the poly depletion, and the card has its own vfbcv"
 analysis = "ac"
-case = "transfer_threshold_only"
-quantities = ["v(vout)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case transfer_threshold_only, kept as written; accepted 2026-12-25): BSIM3V1-7: `b3v32ld.c` 1385 takes the slope of the poly depletion twice: `arg v(vout)` at 3.16227766e8 Hz is 2.690592e0 where the library gives 2.690699e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the output characteristic of a bare n-channel card (tox only): every default of b3v32set.c, the given-dependent ones included"

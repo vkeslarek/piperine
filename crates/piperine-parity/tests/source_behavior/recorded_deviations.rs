@@ -1,6 +1,8 @@
 //! The small-signal values of the library where a recorded deviation of ngspice-47 leaves its twin without a reference
 //! (`.specs/features/spice-models/deviations.md`): held to a value derived without ngspice's small-signal
-//! load, and shown to be apart from the number ngspice prints.
+//! load, and shown to be apart from the number ngspice prints. Where the reference is a corrected build of ngspice, kept as a
+//! proof under `ngspice-faults/`, the twin is run against ngspice itself and each point that differs is held to both numbers
+//! (`tests/spice/recorded_deviations.tsv`).
 
 use std::path::Path;
 
@@ -8,7 +10,10 @@ use piperine_api::{Project, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::deep_stack::DeepStack;
+use piperine_parity::ngspice::Ngspice;
 use piperine_parity::sinks::Ignore;
+use piperine_parity::spice::recorded::RecordedPoints;
+use piperine_parity::spice::walker::{MatrixWalker, TwinRun};
 
 /// A twin whose matrix cell records a deviation.
 struct RecordedTwin {
@@ -149,4 +154,90 @@ fn a_small_signal_sweep_is_taken_at_the_operating_point_whatever_vbsusr_is() {
     });
     // SOI-2
     RecordedSlope { twin: RecordedTwin { file: "soi/bsim3_soi_pd/ac_vbsusr.msl", top: "AcVbsusr" }, probe: "d", frequency: 1e-3, slope: 0.0235179542, ngspice: 0.0198882409 }.hold();
+}
+
+/// A case of a matrix whose cells record a deviation of ngspice at some points: run against ngspice as a cell is, those
+/// points held to their numbers and every other to the contract.
+struct RecordedCase {
+    /// `family/model`, below `tests/spice`.
+    matrix: &'static str,
+    /// The case.
+    case: &'static str,
+    /// Its analysis.
+    analysis: &'static str,
+    /// The quantities of its cells.
+    quantities: &'static [&'static str],
+    /// The contract of its cells; an AC run holds magnitude and phase under either AC class.
+    contract: ToleranceContract,
+}
+
+impl RecordedCase {
+    /// An AC case.
+    fn small_signal(matrix: &'static str, case: &'static str, quantities: &'static [&'static str]) -> RecordedCase {
+        RecordedCase { matrix, case, analysis: "ac", quantities, contract: ToleranceContract::AC_MAGNITUDE }
+    }
+
+    /// A noise case.
+    fn noise(matrix: &'static str, case: &'static str, quantities: &'static [&'static str]) -> RecordedCase {
+        RecordedCase { matrix, case, analysis: "noise", quantities, contract: ToleranceContract::NOISE }
+    }
+
+    /// Runs the case on a stack that fits the elaboration of a model.
+    fn hold(self) {
+        DeepStack::run(move || {
+            let spice = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice");
+            let named = format!("{}/{}", self.matrix, self.case);
+            let points = RecordedPoints::read(&spice.join("recorded_deviations.tsv"), &named).unwrap_or_else(|refusal| panic!("{refusal}"));
+            let walker = MatrixWalker::new(&spice.join(self.matrix), Ngspice::from_environment()).unwrap_or_else(|refusal| panic!("{refusal}"));
+            let quantities: Vec<String> = self.quantities.iter().map(|quantity| quantity.to_string()).collect();
+            let twin = TwinRun { analysis: self.analysis, case: self.case, quantities: &quantities, contract: self.contract, input: None };
+            walker.walk_recorded(&twin, points).unwrap_or_else(|refusal| panic!("{named}: {refusal}"));
+        });
+    }
+}
+
+#[test]
+fn the_lateral_spreading_of_hicum2_takes_the_whole_slope_of_the_base_resistance() {
+    // HIC-1, ngspice-faults/hicum2 (slopes-of-rbi.patch): `hicumL2.cpp` 894 passes `calc_rbi` no derivatives
+    for case in ["ac_lateral_spreading", "ac_lateral_spreading_length", "ac_lateral_spreading_legacy", "ac_lateral_spreading_length_legacy"] {
+        RecordedCase::small_signal("bipolar/hicum2", case, &["v(c)"]).hold();
+    }
+    let sources = &["onoise(q1.rcx)", "onoise(q1.rbx)", "onoise(q1.rbi)", "onoise(q1.re)", "onoise(q1.iavl)", "onoise(q1.ibci)", "onoise(q1.ibep)", "onoise(q1.ijbcx)", "onoise(q1.ijsc)", "onoise(q1.it)", "onoise(q1.ibei)"];
+    RecordedCase::noise("bipolar/hicum2", "noise_full", sources).hold();
+}
+
+#[test]
+fn the_non_quasi_static_charge_of_hicum2_responds_with_its_own_slope() {
+    // HIC-2 (and HIC-1 in the lateral case), ngspice-faults/hicum2 (capacitance-qjci.patch): `hicumL2.cpp` 2549
+    RecordedCase::small_signal("bipolar/hicum2", "ac_vertical_nqs", &["v(c)"]).hold();
+    RecordedCase::small_signal("bipolar/hicum2", "ac_lateral_nqs", &["v(c)"]).hold();
+}
+
+#[test]
+fn the_drain_conductance_of_bsim2_below_threshold_is_the_slope_of_its_current() {
+    // BSIM2-1, ngspice-faults/bsim2 (gds-floor.patch): `b2eval.c` 386 reads a negative `gds` as 1e-20
+    RecordedCase::small_signal("bsim/bsim2", "gate_ac_subthreshold", &["v(g)", "v(d)"]).hold();
+}
+
+#[test]
+fn the_capmod_zero_capacitances_of_bsim3_are_the_slopes_of_its_charges() {
+    // BSIM3V1-6, ngspice-faults/bsim3_capmod0: `b3v1ld.c` 1381-1382 adds `T11` to `cbdb` where `T10` belongs
+    RecordedCase::small_signal("bsim/bsim3_v1", "charges_capmod_zero_linear", &["v(d)"]).hold();
+    // BSIM3V1-7, the same folder: `b3v1ld.c` 1216, `b3v32ld.c` 1385 take the poly depletion's slope twice
+    RecordedCase::small_signal("bsim/bsim3_v1", "binning_charges_capmod_zero", &["v(d)"]).hold();
+    RecordedCase::small_signal("bsim/bsim3_v32", "transfer_threshold_only", &["v(vout)"]).hold();
+}
+
+#[test]
+fn the_body_network_of_bsim4_v5_responds_with_the_slope_of_its_junctions() {
+    // BSIM4-9, ngspice-faults/bsim4_v5: `b4v5ld.c` 3106, 3365 have `(1.0 - T5)` where 4.6.2 has `(T4 - T5)`
+    RecordedCase::small_signal("bsim/bsim4_v5", "rbodymod_1", &["v(d)"]).hold();
+    RecordedCase::small_signal("bsim/bsim4_v5", "rbodymod_2", &["v(d)"]).hold();
+}
+
+#[test]
+fn the_noise_of_a_diode_with_a_separate_sidewall_is_referred_by_its_own_gain() {
+    // DIO-6, ngspice-faults/diode_noise_sidewall: `dioload.c` 387 reads the sidewall's voltage on one node and 828-832 stamp
+    // its slope on another
+    RecordedCase::noise("diode/diodes", "noise_sidewall", &["onoise", "inoise", "onoise_total"]).hold();
 }
