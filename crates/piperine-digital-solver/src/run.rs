@@ -5,6 +5,7 @@
 //! Both read and write through `Store` and call devices only through
 //! `piperine_abi::caller::DeviceHandle`.
 
+use std::collections::BTreeSet;
 use piperine_abi::caller::{CallError, ElementSource, RequestedCommit, ViewHandle};
 use piperine_abi::device::ReactionOutcome;
 use piperine_abi::raw::{aspect, status};
@@ -616,7 +617,7 @@ impl<'a> FunctionRun<'a> {
     /// until the order is done (ABI §4.2, §9.1). A fault, or a `RESHAPE` (which a committed
     /// store never produces, P6), is a `Fault`.
     pub fn run(&mut self, at: Instant, ambient: &InstantEnvironment) -> Result<(), DigitalError> {
-        match self.walk(at, ambient, None) {
+        match self.walk(at, ambient, None, &mut BTreeSet::new()) {
             Ok(()) => Ok(()),
             Err(RunStop::Error(e)) => Err(e),
             Err(RunStop::Reshape(instance)) => unreachable!("a walk without a cone filter turns RESHAPE into a fault: {instance}"),
@@ -624,10 +625,11 @@ impl<'a> FunctionRun<'a> {
     }
 
     /// D restricted to the parameter cone, for a shadow of the store (ABI §9.3, §9.4): the path of the instance
-    /// whose function returned `RESHAPE`, if one did.
-    pub fn run_cone(&mut self, at: Instant, ambient: &InstantEnvironment) -> Result<Option<String>, DigitalError> {
+    /// whose function returned `RESHAPE`, if one did. A fault does not end the walk: the nets no function could compute
+    /// are added to `unjudged`, and the first fault is the error.
+    pub fn run_cone(&mut self, at: Instant, ambient: &InstantEnvironment, unjudged: &mut BTreeSet<DigitalNetId>) -> Result<Option<String>, DigitalError> {
         let plan = self.plan;
-        match self.walk(at, ambient, Some(plan.cone())) {
+        match self.walk(at, ambient, Some(plan.cone()), unjudged) {
             Ok(()) => Ok(None),
             Err(RunStop::Error(e)) => Err(e),
             Err(RunStop::Reshape(instance)) => Ok(Some(instance)),
@@ -636,16 +638,23 @@ impl<'a> FunctionRun<'a> {
 
     /// Runs the dirty functions the dag orders, those of `cone` only when it is given: a `RESHAPE` is a `RunStop::Reshape`
     /// inside a cone and a fault outside it.
-    fn walk(&mut self, at: Instant, ambient: &InstantEnvironment, cone: Option<&[bool]>) -> Result<(), RunStop> {
-        let walked = self.walk_steps(at, ambient, cone);
+    fn walk(&mut self, at: Instant, ambient: &InstantEnvironment, cone: Option<&[bool]>, unjudged: &mut BTreeSet<DigitalNetId>) -> Result<(), RunStop> {
+        let walked = self.walk_steps(at, ambient, cone, unjudged);
         self.dirty.end_walk();
         walked
     }
 
     /// The steps of `walk`, popped from the dirty order: a step outside `cone` stays dirty for the next walk.
-    fn walk_steps(&mut self, at: Instant, ambient: &InstantEnvironment, cone: Option<&[bool]>) -> Result<(), RunStop> {
+    fn walk_steps(
+        &mut self,
+        at: Instant,
+        ambient: &InstantEnvironment,
+        cone: Option<&[bool]>,
+        unjudged: &mut BTreeSet<DigitalNetId>,
+    ) -> Result<(), RunStop> {
         let allowed = |f: &usize| cone.is_none_or(|c| c[*f]);
         let plan = self.plan;
+        let mut failed = None;
         while let Some(position) = self.dirty.next_step() {
             let step = &plan.dag().order()[position as usize];
             let runs = match step {
@@ -658,12 +667,36 @@ impl<'a> FunctionRun<'a> {
             }
             self.dirty.clear(position);
             self.dirty.note_run(position);
-            match step {
-                DagStep::Run(f) => self.call_function(at, ambient, *f, cone.is_some(), Landing::Observed)?,
-                DagStep::Relax { functions: fns, nets } => self.relax(at, ambient, fns, nets, cone.is_some())?,
+            let members = match step {
+                DagStep::Run(f) => std::slice::from_ref(f),
+                DagStep::Relax { functions, .. } => functions.as_slice(),
+            };
+            // what reads a net a faulted function writes is not run: it would judge bytes that are not of these params
+            if members.iter().any(|f| plan.dag().function(*f).reads.iter().any(|net| unjudged.contains(net))) {
+                Self::leave_unjudged(plan, members, unjudged);
+                continue;
+            }
+            let stepped = match step {
+                DagStep::Run(f) => self.call_function(at, ambient, *f, cone.is_some(), Landing::Observed),
+                DagStep::Relax { functions: fns, nets } => self.relax(at, ambient, fns, nets, cone.is_some()),
+            };
+            match stepped {
+                Ok(()) => {}
+                // a cone goes on past a fault: a `where` that refuses the params the fault came from is computed by a
+                // function of its own, and it is the refusal to report
+                Err(fault @ RunStop::Error(_)) if cone.is_some() => {
+                    Self::leave_unjudged(plan, members, unjudged);
+                    failed = failed.or(Some(fault));
+                }
+                Err(stop) => return Err(stop),
             }
         }
-        Ok(())
+        failed.map_or(Ok(()), Err)
+    }
+
+    /// Adds to `unjudged` the nets `members` write.
+    fn leave_unjudged(plan: &DigitalPlan, members: &[usize], unjudged: &mut BTreeSet<DigitalNetId>) {
+        unjudged.extend(members.iter().flat_map(|f| plan.dag().function(*f).writes.iter().copied()));
     }
 
     /// Calls function `f` of the dag on the store's current bytes and lands what it wrote as `landing` says. The call
