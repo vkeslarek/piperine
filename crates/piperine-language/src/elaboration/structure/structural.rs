@@ -1174,7 +1174,7 @@ impl StructureLowering<'_, '_, '_> {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StructuralOverrides {
     /// The bindings, in the order given.
-    entries: Vec<(String, StructuralGiven)>,
+    entries: Vec<(String, String)>,
     /// The paths of the variables the host reads after the run, in full or relative to the top (`with_observed`).
     observed: Vec<String>,
     /// The names of the signals the host reads as nodes, each the last of its path with no index (`with_read_nodes`).
@@ -1183,47 +1183,22 @@ pub struct StructuralOverrides {
     first_point: Option<(String, f64)>,
 }
 
-/// A value a host binds to a key param before the run: a number, or a text the elaborator reads by the param's type.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) enum StructuralGiven {
-    /// A number, as the type of the param's default holds it.
-    Number(f64),
-    /// A text: an integer literal, a variant name, `None`, `Some(value)`, a value of `T` for an `Option<T>`.
-    Text(String),
-}
-
-impl std::fmt::Display for StructuralGiven {
-    /// The value as the host wrote it.
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            StructuralGiven::Number(number) => write!(formatter, "{number}"),
-            StructuralGiven::Text(text) => formatter.write_str(text),
-        }
-    }
-}
-
 impl StructuralOverrides {
     /// No binding: what `Elaborator::run` elaborates with.
     pub fn none() -> StructuralOverrides {
         StructuralOverrides::default()
     }
 
-    /// The bindings `entries` (`<instance>.<param>`, value), in the order given; a later entry for
-    /// the same param wins, as it does when the host writes them in order.
-    pub fn new(entries: &[(String, f64)]) -> StructuralOverrides {
-        StructuralOverrides { entries: entries.iter().map(|(entry, value)| (entry.clone(), StructuralGiven::Number(*value))).collect(), ..StructuralOverrides::default() }
+    /// The bindings `entries`, as [`Self::with_values`] adds them.
+    pub fn new<V: ToString>(entries: &[(String, V)]) -> StructuralOverrides {
+        StructuralOverrides::none().with_values(entries)
     }
 
-    /// These bindings and the numbers `numbers` (`<instance>.<param>`, value) after them.
-    pub fn with_numbers(mut self, numbers: &[(String, f64)]) -> StructuralOverrides {
-        self.entries.extend(numbers.iter().map(|(entry, value)| (entry.clone(), StructuralGiven::Number(*value))));
-        self
-    }
-
-    /// These bindings and the texts `texts` (`<instance>.<param>`, text) after them: each read by the type of its param, so a
-    /// unit enum's variant name, `None` and `Some(value)` select the variant of their value.
-    pub fn with_texts(mut self, texts: &[(String, String)]) -> StructuralOverrides {
-        self.entries.extend(texts.iter().map(|(entry, text)| (entry.clone(), StructuralGiven::Text(text.clone()))));
+    /// These bindings and the values `entries` (`<instance>.<param>`, value) after them, each as the host writes it: the type of the
+    /// param or of the leaf it is given to reads it, so a number is a real, an integer or a flag, and a variant name, `None` and
+    /// `Some(value)` are the value they write. A later entry for the same param wins, as it does when the host writes them in order.
+    pub fn with_values<V: ToString>(mut self, entries: &[(String, V)]) -> StructuralOverrides {
+        self.entries.extend(entries.iter().map(|(entry, value)| (entry.clone(), value.to_string())));
         self
     }
 
@@ -1281,14 +1256,14 @@ impl StructuralOverrides {
 
     /// What the host gave to `param` of the instance at `instance`, in the order given: the path of a leaf of it as written (`.x`, `[2]`),
     /// empty for the whole param, and the value.
-    fn given_to(&self, instance: &str, param: &str) -> Vec<(String, StructuralGiven)> {
+    fn given_to(&self, instance: &str, param: &str) -> Vec<(String, String)> {
         let path = format!("{instance}.{param}");
         let entries = self.entries.iter().filter_map(|(entry, value)| Some((Self::below(entry, &path)?, value)));
         entries.filter(|(leaf, _)| leaf.is_empty() || leaf.starts_with(['.', '['])).map(|(leaf, value)| (leaf.to_string(), value.clone())).collect()
     }
 
     /// The leaves the host gave of `param` of the instance at `instance` after the last value it gave the whole param, in the order given.
-    fn leaves_given_to(&self, instance: &str, param: &str) -> Vec<(String, StructuralGiven)> {
+    fn leaves_given_to(&self, instance: &str, param: &str) -> Vec<(String, String)> {
         let mut given = self.given_to(instance, param);
         let whole = given.iter().rposition(|(leaf, _)| leaf.is_empty()).map_or(0, |at| at + 1);
         given.split_off(whole)
@@ -1301,22 +1276,22 @@ impl StructuralOverrides {
 
     /// The value bound to `param` of the instance at `instance`, written in full or relative to
     /// `top` (the first segment of every instance path); a name with no dot is a param of `top` itself.
-    fn value(&self, top: &str, instance: &str, param: &str) -> Option<&StructuralGiven> {
+    fn value(&self, top: &str, instance: &str, param: &str) -> Option<&String> {
         self.entries.iter().rev().find_map(|(entry, value)| Self::names(entry, (top, instance, param)).then_some(value))
     }
 
     /// The value the first point of a `dc` sweep gives `param` of the instance at `instance`, when it is the param swept.
-    fn at_first_point(&self, top: &str, instance: &str, param: &str) -> Option<StructuralGiven> {
+    fn at_first_point(&self, top: &str, instance: &str, param: &str) -> Option<String> {
         let (entry, value) = self.first_point.as_ref()?;
-        Self::names(entry, (top, instance, param)).then_some(StructuralGiven::Number(*value))
+        Self::names(entry, (top, instance, param)).then(|| value.to_string())
     }
 
     /// The leaf of `param` of the instance at `instance` a `dc` run sweeps, with its value at the first point; `None` when it sweeps
     /// no leaf of it.
-    fn leaf_at_first_point(&self, instance: &str, param: &str) -> Option<(String, StructuralGiven)> {
+    fn leaf_at_first_point(&self, instance: &str, param: &str) -> Option<(String, String)> {
         let (entry, value) = self.first_point.as_ref()?;
         let leaf = Self::below(entry, &format!("{instance}.{param}")).filter(|leaf| leaf.starts_with(['.', '[']))?;
-        Some((leaf.to_string(), StructuralGiven::Number(*value)))
+        Some((leaf.to_string(), value.to_string()))
     }
 
     /// Whether `entry` names `param` of the instance at `instance`, in full or relative to `top`.
@@ -1333,7 +1308,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn host_constant(&mut self, path: &str, name: &str, param: DeclarationId, like: TypeConstant) -> Option<TypeConstant> {
         let mut held = None;
         for (leaf, given) in self.state.overrides.given_to(path, name) {
-            held = if leaf.is_empty() { self.whole_constant(param, given, like) } else { self.constant_with_leaf(param, held.unwrap_or(like), &leaf, &given).ok().or(held) };
+            held = if leaf.is_empty() { self.constant_of_text(param, &given).ok() } else { self.constant_with_leaf(param, held.unwrap_or(like), &leaf, &given).ok().or(held) };
         }
         held
     }
@@ -1343,16 +1318,6 @@ impl StructureLowering<'_, '_, '_> {
     pub(super) fn unread_leaf(&mut self, path: &str, name: &str, param: DeclarationId, value: TypeConstant) -> Option<(String, String)> {
         let given = self.state.overrides.given_to(path, name);
         given.into_iter().filter(|(leaf, _)| !leaf.is_empty()).find_map(|(leaf, given)| self.constant_with_leaf(param, value, &leaf, &given).err().map(|why| (leaf, why)))
-    }
-
-    /// The value `given` of the whole param `param`, which holds `like`; `None` for one it does not read.
-    fn whole_constant(&mut self, param: DeclarationId, given: StructuralGiven, like: TypeConstant) -> Option<TypeConstant> {
-        match (given, like) {
-            (StructuralGiven::Text(text), _) => self.constant_of_text(param, &text).ok(),
-            (StructuralGiven::Number(number), TypeConstant::Bool(_)) => Some(TypeConstant::Bool(number != 0.0)),
-            (StructuralGiven::Number(number), TypeConstant::Integer(_)) => (number.fract() == 0.0).then(|| TypeConstant::Integer(number as i128)),
-            (StructuralGiven::Number(number), _) => Some(TypeConstant::Real(piperine_ir::IrReal::new(number))),
-        }
     }
 
     /// The value the host bound before the run (`overrides`) to the key param `plans[index]` of the instance `path` of `module`,
@@ -1399,7 +1364,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Reports why the leaf `leaf` of the param `plan` of the instance `path`, which holds `held`, does not take the value `given`.
-    fn refuse_leaf(&mut self, path: &str, plan: &super::body::ParamPlan, held: TypeConstant, (leaf, given): (&str, &StructuralGiven), why: &str, at: (FileId, crate::msl::Span)) {
+    fn refuse_leaf(&mut self, path: &str, plan: &super::body::ParamPlan, held: TypeConstant, (leaf, given): (&str, &str), why: &str, at: (FileId, crate::msl::Span)) {
         let param = format!("{path}.{}", plan.name);
         let (code, message) = match self.has_leaf(plan.declaration, held, leaf) {
             true => ("E0802", format!("`{param}{leaf}` refuses the value `{given}`: {why}")),
@@ -1410,14 +1375,14 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Whether the param `plan` of the instance `path` is of a type whose values are fixed at elaboration, so that the host cannot
     /// give it `given`: `E0803` is reported (§8.1.19, §23.1 rule 7).
-    fn refuse_fixed_param(&mut self, path: &str, plan: &super::body::ParamPlan, given: &StructuralGiven, at: (FileId, crate::msl::Span)) -> bool {
+    fn refuse_fixed_param(&mut self, path: &str, plan: &super::body::ParamPlan, given: &str, at: (FileId, crate::msl::Span)) -> bool {
         let (key, name) = (plan.declaration, format!("{path}.{}", plan.name));
         let (message, label) = if self.is_text_param(key) {
             (format!("`{name}` is a `str` param: a param of an elaboration-value type is fixed at elaboration, so a host cannot set it"), "a `str` param is bound in the source")
         } else if self.is_held_param(key) {
             (format!("`{name}` holds a `str` or a template: a param of an elaboration-value type is fixed at elaboration, so a host cannot set it"), "a param of an elaboration-value type is bound in the source")
         } else if self.is_template_param(key) {
-            (format!("`{name}` is a param of a module or a function type: it is bound in the source, a host cannot give it the value {given:?}"), "a param of a module or a function type is bound in the source")
+            (format!("`{name}` is a param of a module or a function type: it is bound in the source, a host cannot give it the value `{given}`"), "a param of a module or a function type is bound in the source")
         } else {
             return false;
         };
@@ -1426,35 +1391,21 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// What the host bound before the run to the param `name` of the instance `path`.
-    pub(super) fn host_given(&self, path: &str, name: &str) -> Option<StructuralGiven> {
+    pub(super) fn host_given(&self, path: &str, name: &str) -> Option<String> {
         let top = path.split('.').next().unwrap_or(path);
         self.state.overrides.value(top, path, name).cloned()
     }
 
-    /// The value `given` of the host as a value of the param `plan` of the instance `path`: a number as the param's default holds
-    /// it, or, with no default to say so, as the param's type reads it. `None` after `E0802` for one the type does not hold.
-    pub(super) fn given_constant(&mut self, path: &str, plan: &super::body::ParamPlan, given: &StructuralGiven, at: (FileId, crate::msl::Span)) -> Option<TypeConstant> {
-        let text = match (given, plan.default) {
-            (StructuralGiven::Number(given), Some(TypeConstant::Bool(_))) => return Some(TypeConstant::Bool(*given != 0.0)),
-            (StructuralGiven::Number(given), Some(TypeConstant::Integer(_))) => return Some(TypeConstant::Integer(*given as i128)),
-            (StructuralGiven::Number(given), Some(_)) => return Some(TypeConstant::Real(piperine_ir::IrReal::new(*given))),
-            (StructuralGiven::Number(given), None) if self.is_flag_param(plan.declaration) => return Some(TypeConstant::Bool(*given != 0.0)),
-            (StructuralGiven::Number(given), None) => given.to_string(),
-            (StructuralGiven::Text(text), _) => text.clone(),
-        };
-        match self.constant_of_text(plan.declaration, &text) {
+    /// The value `given` of the host as a value of the param `plan` of the instance `path`, read by the param's type. `None` after `E0802`
+    /// for one the type does not hold.
+    pub(super) fn given_constant(&mut self, path: &str, plan: &super::body::ParamPlan, given: &str, at: (FileId, crate::msl::Span)) -> Option<TypeConstant> {
+        match self.constant_of_text(plan.declaration, given) {
             Ok(value) => Some(value),
             Err(why) => {
-                let message = format!("`{path}.{}` refuses the value `{text}`: {why}", plan.name);
+                let message = format!("`{path}.{}` refuses the value `{given}`: {why}", plan.name);
                 self.report(at.0, crate::msl::Diagnostic::new("E0802", message, at.1, "the value a host gave"));
                 None
             }
         }
-    }
-
-    /// Whether the param `param` is a `bool`.
-    fn is_flag_param(&self, param: DeclarationId) -> bool {
-        let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return false };
-        self.typed_written(declared.value_type) == Some(crate::types::CheckedType::Bool)
     }
 }

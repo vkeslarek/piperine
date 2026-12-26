@@ -1152,7 +1152,7 @@ mod input_positions {
             use piperine_language::elaboration::{Elaborator, StructuralOverrides};
             let texts: Vec<(String, String)> = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
             let design = SourceElaboration::design(src);
-            match Elaborator::new(&design).run_with("Top", &StructuralOverrides::none().with_texts(&texts)) {
+            match Elaborator::new(&design).run_with("Top", &StructuralOverrides::none().with_values(&texts)) {
                 Ok(ir) => Ok(ir.to_string().lines().filter(|line| line.contains("delay0(")).map(|line| line.trim().split(" \"delay0\"").next().unwrap_or("").to_string()).collect()),
                 Err(found) => Err(found.iter().map(|found| found.diagnostic.code.to_string()).collect()),
             }
@@ -1166,7 +1166,7 @@ mod input_positions {
             let texts: Vec<(String, String)> = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
             let design = SourceElaboration::design(src);
             let seed = |line: &str| line.split_once(", seed ").map(|(_, rest)| rest.split(')').next().unwrap_or("").to_string());
-            match Elaborator::new(&design).run_with("Top", &StructuralOverrides::none().with_texts(&texts)) {
+            match Elaborator::new(&design).run_with("Top", &StructuralOverrides::none().with_values(&texts)) {
                 Ok(ir) => Ok(ir.print_structural().lines().filter(|line| line.contains("limit L") && line.contains("|new, old|")).map(seed).collect()),
                 Err(found) => Err(found.iter().map(|found| found.diagnostic.code.to_string()).collect()),
             }

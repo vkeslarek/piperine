@@ -924,10 +924,8 @@ impl Session {
     /// A checked design elaborated at `top`. The before-run bindings of key params are elaboration inputs: the
     /// elaborator lowers the variant of their values; every other binding is written after.
     fn elaborated(design: Design, top: String, spec: &RunSpec) -> Result<(Arc<Ir>, String, DeclaredItems), Failure> {
-        let bound = spec.params.iter().fold(piperine_language::elaboration::StructuralOverrides::none(), |bound, (entry, value)| match value {
-            HostValue::Real(number) => bound.with_numbers(&[(entry.clone(), *number)]),
-            other => bound.with_texts(&[(entry.clone(), other.shown())]),
-        });
+        let given: Vec<(String, String)> = spec.params.iter().map(|(entry, value)| (entry.clone(), value.written())).collect();
+        let bound = piperine_language::elaboration::StructuralOverrides::new(&given);
         let bound = bound.with_observed(&spec.print);
         let bound = bound.with_read_nodes(spec.named_nodes().map(|(_, entry)| entry));
         let bound = match &spec.analysis {

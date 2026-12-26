@@ -56,10 +56,18 @@ impl HostValue {
         }
     }
 
+    /// The text the elaborator reads it from: that of [`Self::shown`], a real with every digit, so a whole one is an integer literal.
+    pub(crate) fn written(&self) -> String {
+        match self {
+            HostValue::Real(value) => value.to_string(),
+            other => other.shown(),
+        }
+    }
+
     /// The value as the refusal of a write shows it: a real bare, any other value in backticks, as the host wrote it.
     pub(crate) fn refused_as(&self) -> String {
         match self {
-            HostValue::Real(value) => value.to_string(),
+            HostValue::Real(_) => self.written(),
             other => format!("`{}`", other.shown().trim()),
         }
     }

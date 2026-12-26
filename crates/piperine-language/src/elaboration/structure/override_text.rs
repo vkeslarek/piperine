@@ -1,9 +1,8 @@
-//! The text of a `--param` of a structural param (D24): the elaborator reads it by the param's type, because the
+//! The value a host gives a structural param (D24), as it writes it: the elaborator reads it by the param's type, because the
 //! value selects the body's variant before any host can write it. An integer literal (decimal, `0x`, `0b`, `_`), a variant name of a
 //! unit enum, `None`, `Some(value)` or a plain value of `T` for an `Option<T>`, a number, a flag.
 
 use super::StructureLowering;
-use super::structural::StructuralGiven;
 use crate::msl::words::LiteralWord;
 use piperine_ir::{AggregateData, TypeConstant, IrReal};
 
@@ -48,7 +47,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The value `value` of the param `param` with its leaf `leaf` (`.x`, `[2]`, `.law.k`) as the host gave it; the reason there is none
     /// otherwise.
-    pub(super) fn constant_with_leaf(&mut self, param: DeclarationId, value: TypeConstant, leaf: &str, given: &StructuralGiven) -> Result<TypeConstant, String> {
+    pub(super) fn constant_with_leaf(&mut self, param: DeclarationId, value: TypeConstant, leaf: &str, given: &str) -> Result<TypeConstant, String> {
         let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return Err("it is no param".to_string()) };
         let ty = self.typed_written(declared.value_type).ok_or_else(|| "its type has no leaves".to_string())?;
         self.constant_with_part(&ty, value, &Self::leaf_steps(leaf), given)
@@ -77,13 +76,9 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The value `value` of `ty` with the part `steps` lead to as the host gave it.
-    fn constant_with_part(&mut self, ty: &CheckedType, value: TypeConstant, steps: &[&str], given: &StructuralGiven) -> Result<TypeConstant, String> {
+    fn constant_with_part(&mut self, ty: &CheckedType, value: TypeConstant, steps: &[&str], given: &str) -> Result<TypeConstant, String> {
         let Some((step, rest)) = steps.split_first() else {
-            return match given {
-                StructuralGiven::Number(number) if *ty == CheckedType::Bool => Ok(TypeConstant::Bool(*number != 0.0)),
-                StructuralGiven::Number(number) => self.constant_as(ty, &number.to_string()),
-                StructuralGiven::Text(text) => self.constant_as(ty, text.trim()),
-            };
+            return self.constant_as(ty, given.trim());
         };
         let missing = || format!("`{step}` names no field or element of it whose value is known while the design is elaborated: give the param in the source");
         let (index, part) = self.part_named(ty, step).ok_or_else(missing)?;
@@ -113,7 +108,11 @@ impl StructureLowering<'_, '_, '_> {
     fn constant_as(&mut self, ty: &CheckedType, text: &str) -> Result<TypeConstant, String> {
         match ty {
             CheckedType::F64 => text.parse::<f64>().map(|value| TypeConstant::Real(IrReal::new(value))).map_err(|_| "it is not a number".to_string()),
-            CheckedType::Bool => LiteralWord::boolean(text).map(TypeConstant::Bool).ok_or_else(|| "a `bool` is `true` or `false`".to_string()),
+            CheckedType::Bool => match text {
+                "0" => Ok(TypeConstant::Bool(false)),
+                "1" => Ok(TypeConstant::Bool(true)),
+                _ => LiteralWord::boolean(text).map(TypeConstant::Bool).ok_or_else(|| "a `bool` is 0 or 1, `true` or `false`".to_string()),
+            },
             // A.8 rule 8: the nearest value of the type's own format, never through an `f64`; one past its range is refused
             CheckedType::F32 | CheckedType::F16 | CheckedType::F128 => {
                 let format = match ty {

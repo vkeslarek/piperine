@@ -434,7 +434,7 @@ impl KeyLeaves {
         let numbers: Vec<(String, f64)> = numbers.iter().map(|(entry, value)| (entry.to_string(), *value)).collect();
         let texts: Vec<(String, String)> = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
         let design = SourceElaboration::design(KeyLeaves::SOURCE);
-        let elaborated = Elaborator::new(&design).run_with("Top", &StructuralOverrides::new(&numbers).with_texts(&texts));
+        let elaborated = Elaborator::new(&design).run_with("Top", &StructuralOverrides::new(&numbers).with_values(&texts));
         elaborated.map_err(|found| found.iter().map(|diagnostic| (diagnostic.diagnostic.code.to_string(), diagnostic.diagnostic.message.clone())).collect())
     }
 
@@ -815,5 +815,30 @@ fn an_unrolled_loop_over_a_range_wider_than_64_bits_names_its_count_past_the_bou
         let (codes, _, message) = Device::refusal(&format!("for k in {range} {{ i(p, n) +> 0.0; }}"));
         assert_eq!(codes, ["E0104"], "{range}");
         assert!(message.contains(count), "{range}: {message}");
+    }
+}
+
+/// Modules whose key params have defaults: each selects the kind of a branch, so a value a host gives one is an elaboration input.
+const HOST_KEYS: &str = "module Count(a: Electrical, b: Electrical) { n: u8 = 1; }\nanalog for Count { if n > 0 { v(a, b) +> 1.0; } else { i(a, b) +> 0.0; } }\n\
+    module Flag(a: Electrical, b: Electrical) { closed: bool = false; }\nanalog for Flag { if closed { v(a, b) +> 0.0; } else { i(a, b) +> 0.0; } }\n\
+    module Held(a: Electrical, b: Electrical) { drop: Option<f64> = None; }\nanalog for Held { if drop.is_some() { v(a, b) +> 1.0; } else { i(a, b) +> 0.0; } }\n\
+    module Top() { signal s: Electrical; let c = Count(s, gnd); let f = Flag(s, gnd); let h = Held(s, gnd); }\n";
+
+#[test]
+fn a_number_a_host_gives_a_key_param_is_read_by_the_params_type_whatever_its_default() {
+    // §8.1.17, §23.1: the type of the param reads what the host gives, never its default's: 2.5 is no `u8` and 2 is no `bool`, and a
+    // number of an `Option<f64>` is the value `Some` of it
+    use piperine_language::elaboration::{Elaborator, StructuralOverrides};
+    let design = SourceElaboration::design(HOST_KEYS);
+    for (entry, value) in [("Top.c.n", 2.5), ("Top.f.closed", 2.0)] {
+        let refused = Elaborator::new(&design).run_with("Top", &StructuralOverrides::new(&[(entry.to_string(), value)])).expect_err(entry);
+        assert!(refused.iter().any(|found| found.diagnostic.code.as_ref() == "E0802"), "{entry}: {refused:?}");
+    }
+    let ir = Elaborator::new(&design).run_with("Top", &StructuralOverrides::new(&[("Top.h.drop".to_string(), 3.0)])).expect("elaborates");
+    let held = ir.instance_at("Top.h").expect("h");
+    assert_eq!(held.body().branches()[0].kind, BranchKind::Potential, "the variant of a value that is present");
+    match held.param(0) {
+        Some(piperine_ir::TypeConstant::Aggregate(id)) => assert_eq!(ir.aggregate(*id).parts, vec![piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(3.0))]),
+        other => panic!("an `Option`, found {other:?}"),
     }
 }
