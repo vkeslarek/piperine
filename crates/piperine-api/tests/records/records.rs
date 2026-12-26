@@ -642,7 +642,7 @@ fn an_anonymous_instance_records_under_its_own_path() {
 #[test]
 fn core02_ac1_cover_never_hit_test_not_fail_verdict() {
     // CORE-02 AC 1 (§22.6.3): a `cover` is a hit count. `rare` is never hit, `seen` is hit once of two
-    // records: neither fails the run, none counts as a check (`require` records alone do) and the hits are kept by name
+    // records: neither fails the run, none counts as a check (a `cover` counts hits alone) and the hits are kept by name
     let m = "module M() {}\ndigital for M { on at(1u) { cover(\"rare\", false); cover(\"seen\", true); } on at(2u) { cover(\"seen\", false); } }\n";
     let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
     let verdict = Verdict::judge(&all);

@@ -10,8 +10,8 @@ from .record import Record
 
 @dataclass(frozen=True)
 class Verdict:
-    """The outcome of a completed run; ``checks`` and ``failed`` are of its ``require`` records alone, a target's margin
-    and a cover's hits are no checks and never fail a run.
+    """The outcome of a completed run; ``checks`` and ``failed`` are of its ``checks`` records that carry a ``pass``, a
+    ``require`` among them; a target's margin and a cover's hits are no checks and never fail a run.
 
     ``targets`` pairs the full path of each target, its instance's and its name (``Top.mon.gain``), with its last margin."""
 
