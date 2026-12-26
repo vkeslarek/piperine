@@ -7,7 +7,7 @@ use crate::math::linear::{AsIndex, Stamp};
 use crate::math::number::NumberScalar;
 use faer::dyn_stack::{MemBuffer, MemStack, StackReq};
 use faer::prelude::{Solve, SparseColMat};
-use faer::sparse::linalg::LuError;
+use faer::sparse::linalg::{LuError, SupernodalThreshold};
 use faer::sparse::linalg::lu::{self, NumericLu};
 use faer::sparse::linalg::solvers::SymbolicLu;
 use faer::sparse::{Pair, SparseColMatRef, SymbolicSparseColMat, Triplet};
@@ -56,7 +56,10 @@ impl FaerSymbolicMatrix {
             ));
         }
         let (structure, _) = SymbolicSparseColMat::try_new_from_indices(size, size, &positions).map_err(|error| failed(Box::new(error)))?;
-        let analysis = lu::factorize_symbolic_lu(structure.as_ref(), Default::default()).map_err(|error| failed(Box::new(error)))?;
+        // simplicial always: the library's own choice by the count of operations takes the supernodal factorization for a chain of
+        // devices on one supply, hundreds of times slower there, and nowhere faster where it is the one chosen
+        let method = lu::LuSymbolicParams { supernodal_flop_ratio_threshold: SupernodalThreshold::FORCE_SIMPLICIAL, ..Default::default() };
+        let analysis = lu::factorize_symbolic_lu(structure.as_ref(), method).map_err(|error| failed(Box::new(error)))?;
         Ok(Self { size, structure: Arc::new(structure), analysis: Arc::new(analysis), shared: OnceLock::new() })
     }
 
@@ -427,6 +430,18 @@ mod tests {
             }
             assert_eq!(RepeatedStamps::kept(&mut system, &symbolic, &stamps), RepeatedStamps::alone(&symbolic, &stamps), "system {seed}");
         }
+    }
+
+    #[test]
+    fn a_chain_on_one_supply_is_factored_column_by_column() {
+        // node 0 is the supply: every stage reads it and gives it a current, a dense row and column
+        let stamps: Vec<Stamp<usize, f64>> = (1..1000)
+            .flat_map(|node| {
+                [(node, node), (node, node - 1), (node, 0), (0, node - 1), (0, 0), (node - 1, node)].map(|(row, column)| Stamp::Matrix(row, column, 1.0))
+            })
+            .collect();
+        let symbolic = FaerSymbolicMatrix::new(1000, stamps).expect("the pattern is regular");
+        assert!(format!("{:?}", symbolic.analysis).contains("raw: Simplicial"));
     }
 
     #[test]
