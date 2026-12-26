@@ -340,7 +340,7 @@ fn every_case_of_every_rule_is_refused_with_its_rule_entry_and_origin() {
         let refusal = SpecifiedShape::valid().tables_changed(plant).unwrap_or_else(|| panic!("{label} is not refused"));
         assert_eq!((refusal.rule, refusal.table, refusal.name.as_str()), (Rule::UnreadableList, "shape", list), "{label}");
     }
-    assert_eq!(cases.len() + Cases::unreadable().len(), 27, "the 23 cases of V1 to V7 and V9, two more of V3: WHOLE_ARRAY on a single value and a commit site range, and two more of V2: a delay interpolation outside its group (SM-25) and a linkage kind outside its group (SC28)");
+    assert_eq!(cases.len() + Cases::unreadable().len(), 29, "the 23 cases of V1 to V7 and V9, two more of V3: WHOLE_ARRAY on a single value and a commit site range, and two more of V2: a delay interpolation outside its group (SM-25) and a linkage kind outside its group (SC28), and two of a least delay (ABI §7.5): a pin past the table and a pin that is no real");
     for rule in Rule::ALL.into_iter().filter(|rule| *rule != Rule::AccessNotAllowed && *rule != Rule::UnreadableList) {
         assert!(cases.iter().any(|case| case.rule == rule), "a case of {rule}");
     }

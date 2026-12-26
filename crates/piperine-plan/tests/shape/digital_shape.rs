@@ -659,9 +659,14 @@ fn a_probing_reaction_reads_the_continuous_pin() {
     let parameter = |name| DigitalShapeProbe::pin(ShapeEntry::discrete_pin(shape, name), aspect::DISCRETE_PIN_VALUE);
     assert_eq!(reads, [DigitalShapeProbe::pin(ain, aspect::CONTINUOUS_PIN_VALUE), parameter("vref"), parameter("tconv"), parameter("tstrobe")]);
     assert!(plan.reactions()[0].reads.contains(&PlanSource::Node(0)));
-    // code (a `u10`: 4 bytes), done, done: the three commits in source order
+    // code (a `u10`: 4 bytes), done, done: the three commits in source order; each delay reads params alone, so each is
+    // promised from a pin a function computes
     let (code, done) = (ShapeEntry::discrete_pin(shape, "code"), ShapeEntry::discrete_pin(shape, "done"));
-    assert_eq!(statements, [DigitalShapeProbe::commit(code, 2, Promise::Never), DigitalShapeProbe::commit(done, 1, Promise::Never), DigitalShapeProbe::commit(done, 1, Promise::Never)]);
+    assert_eq!(statements, [
+        DigitalShapeProbe::commit(code, 2, Promise::Computed(vec!["tconv".into()])),
+        DigitalShapeProbe::commit(done, 1, Promise::Computed(vec!["tconv".into()])),
+        DigitalShapeProbe::commit(done, 1, Promise::Computed(vec!["tconv".into(), "tstrobe".into()])),
+    ]);
     // a reaction that probes nothing reads no continuous pin: the flip-flop's
     let (ir, body) = Alone::design(Buck::dff);
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");

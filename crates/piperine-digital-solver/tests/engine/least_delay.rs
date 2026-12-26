@@ -130,7 +130,7 @@ impl DeviceImplementation for Oscillator {
     fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
         let f = frame.read::<f64>(ReadPosition::at(0))?;
         let scale = frame.read::<f64>(ReadPosition::at(1))?;
-        frame.commit_site(CommitSiteIndex::at(0)).commit(&[1], scale * (0.5 / f))?;
+        frame.commit_site(CommitSiteIndex::at(0)).commit(&1u8, scale * (0.5 / f))?;
         Ok(ReactionOutcome::Continue)
     }
 }
