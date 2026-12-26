@@ -175,6 +175,9 @@ impl ConstEval<'_, '_> {
         } else if let Some(known) = self.let_values.get(&read) {
             return Ok(*known);
         }
+        if let Some(known) = self.remembered_let(&read, bindings) {
+            return Ok(known);
+        }
         self.open_lets.push(decl);
         self.let_depth += 1;
         let outer = std::mem::take(&mut self.locals);
@@ -183,12 +186,13 @@ impl ConstEval<'_, '_> {
         self.locals = outer;
         self.let_depth -= 1;
         self.open_lets.pop();
-        // a composite may belong to a region that ends inside the read: it is built again
-        if let Ok(found) = &result
-            && self.composite_of(*found).is_none()
-        {
-            self.let_values.insert(read, *found);
-        }
+        let result = result.map(|found| {
+            // a composite of this evaluation may belong to a region that ends inside the read: a probe builds it again
+            if self.composite_of(found).is_none() {
+                self.let_values.insert(read.clone(), found);
+            }
+            self.remember_let(read, bindings, found)
+        });
         result.map_err(|fault| match fault {
             ConstFault::Dynamic { what, .. } => ConstFault::Dynamic { expression: expr, what: format!("the `let` `{name}`, which reads {what}") },
             other => other,

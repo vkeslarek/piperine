@@ -6,7 +6,7 @@ use piperine_ir::TypeConstant;
 
 use super::shared_table::SharedTable;
 use super::{ConstTree, InstanceItem, InstanceItems};
-use crate::pom::{BodyExpressionId, DeclarationId};
+use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, Design};
 use crate::types::PlacedTerm;
 
 /// What an operand that ran before the expression that reads it is to a fold.
@@ -91,6 +91,18 @@ impl Bindings {
     /// The constant bound to the key param `param` of a body, whether every fold reads it or those of initial values alone.
     pub(in crate::elaboration) fn key_value(&self, param: DeclarationId) -> Option<TypeConstant> {
         self.get(param).or_else(|| self.initial.get(param).map(|(value, _)| *value))
+    }
+
+    /// Whether `self` and `other` bind for a module-body `let` what one instance binds: equal in everything but the names the
+    /// loops and patterns of a behavior bind, which no `let` of the module reads.
+    pub(in crate::elaboration) fn binds_the_instance_of(&self, other: &Bindings, design: &Design) -> bool {
+        let of_instance = |name: &DeclarationId| !matches!(design.declaration_data(*name).kind, DeclarationKind::Binding(_));
+        self.values.iter().filter(|(name, _)| of_instance(name)).eq(other.values.iter().filter(|(name, _)| of_instance(name)))
+            && self.trees.iter().filter(|(name, _)| of_instance(name)).eq(other.trees.iter().filter(|(name, _)| of_instance(name)))
+            && self.initial.iter().filter(|(name, _)| of_instance(name)).eq(other.initial.iter().filter(|(name, _)| of_instance(name)))
+            && self.held == other.held
+            && self.placed == other.placed
+            && self.instance_items == other.instance_items
     }
 
     /// Each name bound, with its constant.

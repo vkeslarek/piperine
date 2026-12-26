@@ -442,3 +442,28 @@ fn a_request_adds_the_tangents_and_leaves_the_values_as_they_are() {
     assert!(asked.contains(tangent), "{asked}");
     assert_eq!(PinnedBodies::without_tangents(&asked), today);
 }
+
+/// The borrow check of `rustc` costs the square of the branches of one body: a `terms` of many reads, a loop over groups of
+/// them, keeps the partials of each group in a body of its own.
+#[test]
+fn a_grouped_terms_function_checks_the_partials_of_each_group_apart() {
+    let ports = ["a", "b", "c", "d", "e", "f", "g", "h", "j"];
+    let declared: Vec<String> = ports.iter().map(|port| format!("{port}: Electrical")).collect();
+    let contributions: Vec<String> = ports.windows(2).map(|pair| format!("i({}) +> v({}) * v({}) * gain;", pair[0], pair[0], pair[1])).collect();
+    let signals: String = ports.iter().map(|port| format!("signal n{port}: Electrical; ")).collect();
+    let bound: Vec<String> = ports.iter().map(|port| format!("n{port}")).collect();
+    let source = format!(
+        "pub module M({}) {{ gain: f64 = 0.5; }}\nanalog for M {{ {} }}\nmodule Top() {{ {signals}let m = M({}); }}",
+        declared.join(", "),
+        contributions.join(" "),
+        bound.join(", ")
+    );
+    let generated = Request::transpiler(&source, &["Top.m.gain"]).source().expect("the source");
+    let lines: Vec<&str> = generated.lines().map(str::trim).collect();
+    // the first `group_ == 0` holds the values, every other one the partials of its group
+    let partials: Vec<usize> = (0..lines.len() - 1).filter(|at| lines[*at].starts_with("if group_ == ") && !lines[at + 1].starts_with("cx_.write(") && !lines[at + 1].starts_with("// term")).collect();
+    assert!(partials.len() > 1, "the reads are grouped:\n{generated}");
+    for at in partials {
+        assert_eq!(lines[at + 1], "(|| -> Result<(), Fault> {", "the partials of `{}` stand in the body of `terms`", lines[at]);
+    }
+}

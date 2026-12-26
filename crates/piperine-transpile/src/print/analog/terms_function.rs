@@ -242,7 +242,9 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
         t.line("}");
     }
 
-    /// Writes the partials by the reads of the group `group`, and what those of an affine term add to it.
+    /// Writes the partials by the reads of the group `group`, and what those of an affine term add to it, in a closure called
+    /// where it stands: the borrow check of `rustc` costs the square of the branches of one body, and a body of a thousand
+    /// reads holds tens of thousands.
     fn partials_of_group(&self, t: &mut Text, group: usize) {
         let partials = &self.function.partials;
         let own: Vec<usize> = (0..partials.len()).filter(|p| partials[*p].1 / Self::GROUP == group).collect();
@@ -251,13 +253,18 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
         }
         t.line(&format!("if group_ == {group} {{"));
         t.indented(|t| {
-            for p in own {
-                let (w, slot) = partials[p];
-                if self.is_slope(w, slot) {
-                    t.line(&format!("slopes_{w}_ += {} * {};", self.derivative(w, slot), self.names[slot]));
+            t.line("(|| -> Result<(), Fault> {");
+            t.indented(|t| {
+                for p in own {
+                    let (w, slot) = partials[p];
+                    if self.is_slope(w, slot) {
+                        t.line(&format!("slopes_{w}_ += {} * {};", self.derivative(w, slot), self.names[slot]));
+                    }
+                    self.partial(t, p);
                 }
-                self.partial(t, p);
-            }
+                t.line("Ok(())");
+            });
+            t.line("})()?;");
         });
         t.line("}");
     }
