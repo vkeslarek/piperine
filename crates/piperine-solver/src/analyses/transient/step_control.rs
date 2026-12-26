@@ -168,7 +168,7 @@ impl TransientSolver<'_> {
     /// Advance one TR-BDF2 step over `[t_n, t_n + dt]`, times in seconds since the clock's `origin`
     /// (devices and the recorded step read `origin` added back). Two Newton solves:
     /// phase 1 (Trapezoidal over `γ·dt`) → `x_{n+γ}`; phase 2 (BDF2 over
-    /// `(1−γ)·dt`) → `x_{n+1}`, warm-started from `x_{n+γ}`. Either phase
+    /// `(1−γ)·dt`) → `x_{n+1}`. Each starts from the line through the two points before it. Either phase
     /// failing rejects the whole step. The Newton buffer's push
     /// semantics line the history up naturally: phase 1 reads `x_n` at
     /// `view(1)`; phase 2 reads `x_{n+γ}` at `view(1)` and `x_n` at `view(2)`.
@@ -189,17 +189,24 @@ impl TransientSolver<'_> {
         // accepted rows — x_n at view(0), x_{n−1+γ} at view(1), separated by
         // (1−γ)·prev_h — forward γ·dt to the TR-stage target. Only when the
         // previous step was accepted and didn't land on a breakpoint
-        // (prev_h > 0); phase 2 warm-starts from x_{n+γ} and needs none.
+        // (prev_h > 0).
         if use_predictor && self.system.prev_time_step > 0.0 {
             let r = TrBdf2::GAMMA * dt / ((1.0 - TrBdf2::GAMMA) * self.system.prev_time_step);
             self.solver.set_predictor_ratio(r);
         }
         self.solve_stage()?;
 
-        // Phase 2 — BDF2 over (1−γ)·dt → final point x_{n+1} (warm-start x_{n+γ}).
+        // Phase 2 — BDF2 over (1−γ)·dt → final point x_{n+1}.
         self.system.phase = TrBdf2Phase::Bdf2;
         self.system.time_step = dt;
         self.system.time = origin + t_next;
+        // Its seed is the line through x_n and x_{n+γ}, on the same condition as phase 1's. From x_{n+γ} alone the first update
+        // is of the order of the step: it passes the update test at once and leaves a nonlinear charge an error of the order of
+        // the step squared, which the steps of a run add up to the first order. From the line it is of the order of the step
+        // squared, and one iteration is enough for a second-order rule. An unknown that jumped at x_n is left where phase 1 put it.
+        if use_predictor && self.system.prev_time_step > 0.0 {
+            self.solver.follow_line_that_held((1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA);
+        }
         self.solve_stage()?;
 
         // `prev_h` is set by the caller once the global-LTE accept gate passes.
@@ -208,21 +215,23 @@ impl TransientSolver<'_> {
 
     /// Solves the stage the system stands at. In a step that reads a jump of the design, the inputs of the convolutions are first
     /// taken as moving in a line; when one is found to jump, the stage is solved again with that jump, until no other is found
-    /// (docs/spec §14.14.6): each round finds one more, so there are at most as many as convolutions.
+    /// (docs/spec §14.14.6): each round finds one more, so there are at most as many as convolutions. Every round starts from
+    /// the seed of the first: the line of the history before the stage.
     pub(super) fn solve_stage(&mut self) -> crate::circuit::result::Result<()> {
         let policy = self.system.context.policy.clone();
         let may_repeat = self.system.jump == JumpPosition::Reads && self.system.circuit.abi.analog.has_convolutions();
-        let mut before = may_repeat.then(|| (self.solver.state_snapshot(), self.system.circuit.abi.analog.snapshot()));
+        let mut before = may_repeat.then(|| (self.solver.state_snapshot(), self.solver.seed_snapshot(), self.system.circuit.abi.analog.snapshot()));
         loop {
             self.solver.converge(&mut self.system, &self.unknown_tolerances, &policy)?;
             self.system.take_callback_error()?;
             let time = self.system.time;
             let analog = &mut self.system.circuit.abi.analog;
-            let Some((newton, histories)) = before.as_mut().filter(|_| analog.find_input_jumps(time)) else { return Ok(()) };
+            let Some((newton, seed, histories)) = before.as_mut().filter(|_| analog.find_input_jumps(time)) else { return Ok(()) };
             // the solve recorded the states of its stage: both histories go back, with the jumps it found
             histories.take_input_jumps(analog);
             analog.restore(histories);
             self.solver.restore_state_from(newton);
+            self.solver.restore_seed(seed);
         }
     }
 
