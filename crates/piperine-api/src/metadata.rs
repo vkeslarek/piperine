@@ -343,10 +343,10 @@ impl Metadata {
         for node in body.nodes().iter().filter(|n| n.role == NodeRole::Port) {
             declared.push((&node.origin, PortInfo { name: node.name.clone(), direction: "inout", value_type: ir.nature(node.nature).name().to_string(), docs: docs.at(&node.origin, &["Port"]) }));
         }
-        for carrier in body.carriers().iter().filter(|c| matches!(c.role, CarrierRole::In | CarrierRole::Out | CarrierRole::Reached)) {
+        for carrier in body.carriers().iter().filter(|c| matches!(c.role, CarrierRole::In | CarrierRole::Out)) {
             let direction = if carrier.role == CarrierRole::In { "in" } else { "out" };
             // the type as the source writes it (`Bit`, `Bit<u8>`); a port of an array of carriers shows its length: `[Bit; 4]`
-            let element = docs.port_type(&carrier.origin, &carrier.name, ir.written(&carrier.value_type));
+            let element = docs.carrier_type(&carrier.origin, &carrier.name, ir.written(&carrier.value_type));
             let ty = carrier.count.map_or_else(|| element.clone(), |count| format!("[{element}; {count}]"));
             declared.push((&carrier.origin, PortInfo { name: carrier.name.clone(), direction, value_type: ty, docs: docs.at(&carrier.origin, &["Port"]) }));
         }

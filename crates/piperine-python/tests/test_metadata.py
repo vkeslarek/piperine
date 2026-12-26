@@ -334,7 +334,7 @@ def test_metadata_carries_the_docs_and_paths_of_every_netlist_item(tmp_path: Pat
     assert (param.default, param.settable) == ("1.0", True)
     assert [(node.path, node.nature, node.docs) for node in metadata.nodes] == [("Top.mid", "Electrical", (" The output node.",))]
     carrier = next(carrier for carrier in metadata.carriers if carrier.path == "Top.clk")
-    assert (carrier.value_type, carrier.docs) == ("bool", (" The clock.",))
+    assert (carrier.value_type, carrier.docs) == ("Bit", (" The clock.",))
     drive = next(drive for drive in metadata.drives if drive.path == "Top.c.y")
     assert drive.docs == (" Follows the input.",)
     assert next(variable for variable in metadata.operating_point_variables if variable.path == "Top.twice").docs == (" Twice the node.",)

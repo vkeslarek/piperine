@@ -20,7 +20,7 @@ mod state;
 mod typing;
 
 pub(super) use intrinsic_reach::IntrinsicReach;
-pub use documented_items::{DocumentedItem, WrittenPortType};
+pub use documented_items::{DocumentedItem, WrittenCarrierType};
 pub(super) use scope::ElaboratorScope;
 pub(super) use state::ElaborationState;
 

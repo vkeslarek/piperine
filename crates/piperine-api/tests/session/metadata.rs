@@ -158,6 +158,10 @@ fn metadata_writes_a_carrier_s_type_as_the_source_does_and_lists_no_child_signal
         let carrier = metadata.carriers.iter().find(|carrier| carrier.path == path).unwrap_or_else(|| panic!("no {path} in {:?}", metadata.carriers));
         assert_eq!(carrier.value_type, written, "{path}");
     }
+    // a field of a bundle signal is written as its `struct` writes it
+    let bundle = MetadataRun::opened(STREAM, MetadataRun::op(&[])).metadata();
+    let fields: Vec<(&str, &str)> = bundle.carriers.iter().filter(|c| c.path.starts_with("Top.s.")).map(|c| (c.path.as_str(), c.value_type.as_str())).collect();
+    assert_eq!(fields, [("Top.s.valid", "Bit"), ("Top.s.ready", "Bit"), ("Top.s.data", "Bit<u8>")]);
 }
 
 #[test]
@@ -502,7 +506,7 @@ fn the_netlist_lists_every_instance_node_branch_carrier_and_definition() {
     branches.sort_unstable();
     assert_eq!(branches, [("Top.load", "Top.mid", "gnd", "flow"), ("Top.s", "Top.mid", "gnd", "potential")]);
     assert_eq!(found.drives.iter().map(|drive| drive.path.as_str()).collect::<Vec<_>>(), ["Top.c.y"]);
-    assert!(found.carriers.iter().any(|carrier| carrier.path == "Top.copied" && carrier.value_type == "bool"), "{:?}", found.carriers);
+    assert!(found.carriers.iter().any(|carrier| carrier.path == "Top.copied" && carrier.value_type == "Bit"), "{:?}", found.carriers);
 }
 
 /// A `str` param, an elaboration-value type.
