@@ -670,7 +670,8 @@ mod tests {
             let unknowns = (0..3).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index + 1))).collect();
             let mut system = Self { netlist, unknowns, volts };
             let mut solver = Solver::new(&mut system, 3, 3).expect("a pattern");
-            solver.solve_to_tolerances(&mut system, &Tolerances::default(), &Policy::default()).expect("a linear circuit")[2]
+            let tolerances = Tolerances::default().of_unknowns(system.netlist());
+            solver.solve_to_tolerances(&mut system, &tolerances, &Policy::default()).expect("a linear circuit")[2]
         }
     }
 
