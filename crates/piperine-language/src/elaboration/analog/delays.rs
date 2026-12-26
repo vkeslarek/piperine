@@ -1,6 +1,6 @@
 //! `delay(a, td, order, b)` and `delay_within(a, td, max, order, b)` (Part IV §14.6, design mechanism 2): one site per
 //! call and branch, whose output is the private pin `delay<k>.value`; every read of the call is
-//! `Expr::Delay(k)`, so `0.5 * delay(src, 1u)` needs no rule of its own. A call written in a function or a closure is a site at
+//! `Expression::History`, so `0.5 * delay(src, 1u)` needs no rule of its own. A call written in a function or a closure is a site at
 //! each expansion, since the `td` it is given may differ.
 //!
 //! The potential of the branch is computed at the top of the block (`histories.rs`), `td` and `max` where the call stands, as the
@@ -13,17 +13,17 @@ use super::histories::HistoryBranch;
 use super::site_shadow::MarkedSite;
 use crate::elaboration::constants::ConstTree;
 use crate::elaboration::value::compound::EnumLayout;
-use piperine_ir::{HistoryInterpolation, DelaySite, Expression, ExpressionId as LoweredExpr, IrOrigin, TypeConstant, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, HistoryInterpolation, HistoryOperator, HistoryRole, HistorySite, IrOrigin, TypeConstant, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::{BodyExpressionId, LanguageItem};
 
 impl AnalogLowering<'_, '_, '_> {
-    /// A `delay` or `delay_within` call over the branch `branch` read as a value: `Expr::Delay(k)`. The site is made the first time
+    /// A `delay` or `delay_within` call over the branch `branch` read as a value: `Expression::History`. The site is made the first time
     /// the call is read in the frame; `None` after a diagnostic.
     pub(super) fn lower_delay(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, branch: HistoryBranch, slots: &[Option<BodyExpressionId>], origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].delays.get(&(call, branch)).copied() {
-            return Some(self.emit(Expression::Delay(site), ValueType::F64, origin));
+            return Some(self.emit(Expression::History(HistoryOperator::Delay.site(site)), ValueType::F64, origin));
         }
         // one slot per parameter: `a`, `td`, the `max` of a `delay_within`, `order`, `b`
         let (time, maximum, order) = match *slots {
@@ -44,13 +44,15 @@ impl AnalogLowering<'_, '_, '_> {
             Some((input, time, maximum))
         })?;
         let interpolation = self.delay_interpolation(scope, order)?;
-        let site = self.state.digital.structure.delays.len() as u32;
-        self.state.digital.structure.delays.push(DelaySite { name: format!("delay{site}"), input, time, maximum, locals: Vec::new(), interpolation, origin: origin.clone() });
+        let mut given = HistorySite::new(HistoryOperator::Delay, "", input, origin.clone()).with(HistoryRole::Time, time).with(HistoryRole::Maximum, maximum);
+        given.interpolation = interpolation;
+        let id = self.add_history_site(given);
+        let site = id.index;
         if !self.is_written_in_a_function(call) {
             self.state.structure.frames[scope.values.frame].delays.insert((call, branch), site);
         }
         let inputs = [input, time].into_iter().chain(maximum).collect();
-        Some(self.site_call(scope, (call, MarkedSite::Delay(site)), inputs, Expression::Delay(site), origin))
+        Some(self.site_call(scope, (call, MarkedSite::Delay(site)), inputs, Expression::History(id), origin))
     }
 
     /// The order `order` of a `delay` folds to (§14.6): `Linear` when it is left out or `None`

@@ -252,7 +252,7 @@ fn the_delta_sigma_modulator_averages_its_input_and_starts_held_at_zero() {
     let singular = Refusal::of(model.run(Faulty::operating_point_of("Top")), "mixed~ac0aefe3");
     assert_eq!(singular.len(), 1, "{singular:?}");
     assert_eq!(singular[0].0, "E0503");
-    assert!(singular[0].1.contains("node of Top.m.x"), "a Dc solve is singular and names x: {}", singular[0].1);
+    assert!(singular[0].1.contains("node Top.m.x"), "a Dc solve is singular and names x: {}", singular[0].1);
 }
 
 #[test]

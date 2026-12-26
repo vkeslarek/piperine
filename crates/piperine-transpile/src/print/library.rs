@@ -24,7 +24,7 @@ use crate::TranspileError;
 use crate::print::analog::chunks::BlockChunks;
 use crate::runtime::tables::TableSection;
 use crate::print::fused::{FusedUnitPrinter, FusedUnits};
-use crate::print::{AnalogPrinter, ConvolutionPrinter, DelayPrinter, DerivativePrinter, NoisePrinter, OperatingPointPrinter, PreparedPrinter, DerivePrinter, DigitalPrinter, ShapePrinter, TableWriter, Text, ExpressionPrinter, PrintFacts};
+use crate::print::{AnalogPrinter, HistoryPrinter, NoisePrinter, OperatingPointPrinter, PreparedPrinter, DerivePrinter, DigitalPrinter, ShapePrinter, TableWriter, Text, ExpressionPrinter, PrintFacts};
 
 /// Prints a design.
 #[derive(Debug)]
@@ -272,16 +272,13 @@ impl LibraryPrinter {
                 PlanMode::Cross { .. } => (digital.cross(k)?, digital.function_name(f)),
                 PlanMode::Ttol(_) | PlanMode::Etol(_) => (analog.tolerance(k)?, digital.function_name(f)),
                 PlanMode::Cap(_) => (analog.cap(k)?, digital.function_name(f)),
-                PlanMode::DerivativeAbstol(_) => (DerivativePrinter::new(&analog).abstol(k)?, digital.function_name(f)),
+                PlanMode::History(..) => (HistoryPrinter::new(&analog).function(k)?, digital.function_name(f)),
                 PlanMode::Noise => (NoisePrinter::new(&analog).densities(k)?, digital.function_name(f)),
-                PlanMode::DelayMaximum(_) => (DelayPrinter::new(&analog).maximum(k)?, digital.function_name(f)),
-                PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_) => (ConvolutionPrinter::new(&analog).kernel(k)?, digital.function_name(f)),
-                PlanMode::ConvolutionTolerances(_) => (ConvolutionPrinter::new(&analog).tolerances(k)?, digital.function_name(f)),
             };
             if matches!(f.mode, PlanMode::Terms | PlanMode::Signals | PlanMode::Output(_) | PlanMode::Limit(_) | PlanMode::Cross { .. }) {
                 uses.insert("runtime::RealDual");
             }
-            if matches!(f.mode, PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Signals | PlanMode::Output(_) | PlanMode::Prepared | PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Check(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::Cap(_) | PlanMode::DerivativeAbstol(_) | PlanMode::DelayMaximum(_) | PlanMode::Noise | PlanMode::Cross { .. }) || matches!(f.mode, PlanMode::ConvolutionKernel(_) | PlanMode::ConvolutionSteady(_) | PlanMode::ConvolutionResponse(_) | PlanMode::ConvolutionTolerances(_)) {
+            if matches!(f.mode, PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Signals | PlanMode::Output(_) | PlanMode::Prepared | PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Check(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::Cap(_) | PlanMode::History(..) | PlanMode::Noise | PlanMode::Cross { .. }) {
                 uses.insert("runtime::RuntimeReal");
             }
             functions.push(text);
@@ -315,10 +312,10 @@ impl LibraryPrinter {
             uses.insert(path);
         }
         // a function reads and writes its frame by position (`print/frame.rs`)
-        if functions.iter().any(|f| f.contains("ReadPosition::at(")) {
+        if plan.functions().iter().map(|f| &f.reads).chain(plan.reactions().iter().map(|r| &r.reads)).any(|reads| !reads.is_empty()) {
             uses.insert("piperine_abi::shape::index::ReadPosition");
         }
-        if functions.iter().any(|f| f.contains("WritePosition::at(")) {
+        if plan.functions().iter().any(|f| !f.writes.is_empty()) {
             uses.insert("piperine_abi::shape::index::WritePosition");
         }
         // a trace's record is written through `Carried`; a session parameter's pin is decoded in place
@@ -480,10 +477,7 @@ impl LibraryPrinter {
                 exprs.extend(Self::statement_expressions(ir, &r.statements));
             }
             exprs.extend(body.noise_sources().iter().map(|source| source.density));
-            exprs.extend(body.derivatives().iter().flat_map(|site| [site.state].into_iter().chain(site.abstol)));
-            exprs.extend(body.delays().iter().flat_map(|site| [site.input, site.time].into_iter().chain(site.maximum)));
-            exprs.extend(body.convolutions().iter().flat_map(|site| [site.input, site.second_integral, site.steady, site.response].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance)));
-            exprs.extend(body.last_accepted().iter().map(|site| site.input));
+            exprs.extend(body.history_sites().expressions());
             exprs.extend(body.limits().iter().chain(body.stimuli()).filter_map(|site| site.enabled));
             // the value of an operating-point variable the plan carries may call a function nothing else of the body calls
             let carried = piperine_plan::BodyPlan::carried_observables(body);

@@ -4,6 +4,9 @@
 //! four-state pattern of §22.1.4 (`10xz`) for a `Logic<N>`.
 //! Anything else is `E0802` naming the param and the value, and for an enum listing its variants.
 
+use std::borrow::Cow;
+
+use piperine_language::msl::lexer::NumberLiteral;
 use piperine_ir::{Ir, ModelTypeKind, TypeVariantData, ValueType};
 use piperine_language::elaboration::LiteralText;
 use piperine_language::types::LogicPattern;
@@ -138,7 +141,7 @@ impl ParamTextReading<'_> {
     /// The text as a value of the one-valued type `ty`.
     fn scalar(&self, ty: &ValueType) -> Result<ParamTextScalar, Failure> {
         match ty {
-            ValueType::F64 => self.text.parse::<f64>().map(ParamTextScalar::Real).map_err(|_| self.refused("it is not a number".to_string())),
+            ValueType::F64 => self.plain("f64").parse::<f64>().map(ParamTextScalar::Real).map_err(|_| self.refused("it is not a number".to_string())),
             ValueType::Bool => match self.text {
                 "true" => Ok(ParamTextScalar::Real(1.0)),
                 "false" => Ok(ParamTextScalar::Real(0.0)),
@@ -152,10 +155,15 @@ impl ParamTextReading<'_> {
         }
     }
 
+    /// The text as plain digits where it is a number literal of the type named `ty`, else as it is.
+    fn plain(&self, ty: &str) -> Cow<'_, str> {
+        NumberLiteral::plain_host_text(self.text, ty).map_or(Cow::Borrowed(self.text), Cow::Owned)
+    }
+
     /// An integer literal of `ty`: decimal, `0x` or `0b`, `_` between digits, a `-` for a signed type.
     fn integer(&self, ty: &ValueType) -> Result<i128, Failure> {
         let (low, high) = ty.integer_range().ok_or_else(|| self.refused(format!("{ty} is no integer type")))?;
-        let value = LiteralText::integer(self.text).ok_or_else(|| self.refused(format!("it is not an integer literal of {ty}, from {low} to {high}")))?;
+        let value = LiteralText::integer(&self.plain(&ty.to_string())).ok_or_else(|| self.refused(format!("it is not an integer literal of {ty}, from {low} to {high}")))?;
         if !(low..=high).contains(&value) {
             return Err(self.refused(format!("it is outside the range of {ty}, from {low} to {high}")));
         }

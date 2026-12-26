@@ -31,9 +31,9 @@ impl TracePrinter {
         body.analog().unwrap_or(&[]).iter().copied().filter(|id| StatementTree::holds(ir, *id, &trace)).collect()
     }
 
-    /// The parameter of `terms_block` that takes the records of `body`.
-    pub fn parameter(body: Body<'_>) -> String {
-        format!("{}: &mut {}", RecordPrinter::TRACES, Self::buffer(body))
+    /// The parameter of `terms_block` that takes the records of `body`: its name and its type.
+    pub fn parameter(body: Body<'_>) -> (String, String) {
+        (RecordPrinter::TRACES.to_string(), format!("&mut {}", Self::buffer(body)))
     }
 
     /// The declaration of an empty buffer for the records of `body`.

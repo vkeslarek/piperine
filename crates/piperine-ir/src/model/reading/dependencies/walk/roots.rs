@@ -1,9 +1,11 @@
 //! The roots of a body's walk: its param checks, drives, events, sites and reactions, and the
 //! analog block. Each root is walked in a scope of its own, the analog block in one scope.
 
+use std::collections::BTreeMap;
+
 use super::{WalkScope, Task, DependencyWalk};
 use crate::ids::{ExpressionId, StatementId};
-use crate::model::{BodyData, EventSource, Ir, Statement};
+use crate::model::{BodyData, EventSource, HistoryRole, HistorySiteId, Ir, Statement};
 
 use super::super::{BodyDependencies, Sources};
 
@@ -25,13 +27,7 @@ struct EventRoots {
 /// The sources of the inputs of a body's sites, each read where the `analog` block ends: a read of a local is what the
 /// block bound it to, with what the statements that wrote it only ran with it kept apart (`SourceSets::ran`).
 struct SiteInputSources {
-    derivative_states: Vec<Sources>,
-    derivative_abstols: Vec<Sources>,
-    delay_inputs: Vec<Sources>,
-    delay_times: Vec<Sources>,
-    delay_maxima: Vec<Sources>,
-    convolutions: Vec<[Sources; 6]>,
-    last_accepted_inputs: Vec<Sources>,
+    histories: BTreeMap<(HistorySiteId, HistoryRole), Sources>,
     noise_densities: Vec<Sources>,
 }
 
@@ -51,17 +47,12 @@ impl<'a> DependencyWalk<'a> {
         let [flow_partials, charge_partials, limit_partials] = walk.flatten_runs();
         let noise_densities = inputs.noise_densities.into_iter().map(|density| walk.at_solution(density)).collect();
         let observables = observables.into_iter().map(|value| walk.at_solution(value)).collect();
-        let flowing = |values: &[Sources]| values.iter().map(Sources::flowing).collect();
-        let [derivative_partials, delay_partials, last_accepted_partials] = [flowing(&inputs.derivative_states), flowing(&inputs.delay_inputs), flowing(&inputs.last_accepted_inputs)];
-        let convolution_partials = inputs.convolutions.iter().map(|[input, ..]| input.flowing()).collect();
+        let history_partials = inputs.histories.iter().filter(|((_, role), _)| *role == HistoryRole::Input).map(|((site, _), input)| (*site, input.flowing())).collect();
         BodyDependencies {
             flow_partials,
             charge_partials,
             limit_partials,
-            derivative_partials,
-            delay_partials,
-            convolution_partials,
-            last_accepted_partials,
+            history_partials,
             flow: walk.flow,
             charge: walk.charge,
             affine: walk.affine,
@@ -77,13 +68,7 @@ impl<'a> DependencyWalk<'a> {
             caps: walk.caps,
             ttols: events.time_tolerances,
             etols: events.error_tolerances,
-            derivative_states: inputs.derivative_states.into_iter().map(Sources::flattened).collect(),
-            derivative_abstols: inputs.derivative_abstols.into_iter().map(Sources::flattened).collect(),
-            delay_inputs: inputs.delay_inputs.into_iter().map(Sources::flattened).collect(),
-            delay_times: inputs.delay_times.into_iter().map(Sources::flattened).collect(),
-            delay_maxima: inputs.delay_maxima.into_iter().map(Sources::flattened).collect(),
-            convolutions: inputs.convolutions.into_iter().map(|parts| parts.map(Sources::flattened)).collect(),
-            last_accepted_inputs: inputs.last_accepted_inputs.into_iter().map(Sources::flattened).collect(),
+            histories: inputs.histories.into_iter().map(|(key, sources)| (key, sources.flattened())).collect(),
             noise_densities,
             traces: walk.traces,
             faults: walk.faults.flattened(),
@@ -175,19 +160,16 @@ impl<'a> DependencyWalk<'a> {
         self.pop().sources
     }
 
-    /// What the inputs of every derivative, delay, convolution and last-accepted site and of every noise source read.
+    /// What the arguments of every history site and the density of every noise source read.
     fn site_inputs(&mut self, data: &BodyData, owner: &str) -> SiteInputSources {
-        let optional = |walk: &mut Self, root: Option<ExpressionId>, locals: usize| root.map_or_else(Sources::default, |root| walk.site_sources(owner, root, locals));
-        SiteInputSources {
-            derivative_states: data.derivatives.iter().map(|site| self.block_end_sources(site.state)).collect(),
-            derivative_abstols: data.derivatives.iter().map(|site| optional(self, site.abstol, 0)).collect(),
-            delay_inputs: data.delays.iter().map(|site| self.site_sources(owner, site.input, site.locals.len())).collect(),
-            delay_times: data.delays.iter().map(|site| self.site_sources(owner, site.time, site.locals.len())).collect(),
-            delay_maxima: data.delays.iter().map(|site| optional(self, site.maximum, site.locals.len())).collect(),
-            convolutions: self.convolution_sources(data, owner),
-            last_accepted_inputs: data.last_accepted.iter().map(|site| self.block_end_sources(site.input)).collect(),
-            noise_densities: data.noise_sources.iter().map(|source| self.block_end_sources(source.density)).collect(),
+        let mut histories = BTreeMap::new();
+        for (id, site) in data.history_sites.iter() {
+            for (role, _) in site.operator.roles() {
+                let sources = site.argument(*role).map_or_else(Sources::default, |root| self.site_sources(owner, root, site.locals.len()));
+                histories.insert((id, *role), sources);
+            }
         }
+        SiteInputSources { histories, noise_densities: data.noise_sources.iter().map(|source| self.block_end_sources(source.density)).collect() }
     }
 
     /// `sources` as a function evaluated at a solution reads them: it reads a `limit` as its input (§14.7.4), so each
@@ -250,18 +232,6 @@ impl<'a> DependencyWalk<'a> {
             events.guards.push(read(event.guard));
         }
         events
-    }
-
-    /// What each convolution site reads: its input, second integral, steady gain, response and two tolerances.
-    fn convolution_sources(&mut self, data: &BodyData, owner: &str) -> Vec<[Sources; 6]> {
-        data.convolutions
-            .iter()
-            .map(|c| {
-                let [relative, absolute] = [c.relative_tolerance, c.absolute_tolerance].map(|root| root.map_or_else(Sources::default, |root| self.block_end_sources(root)));
-                let [input, second_integral, steady, response] = [c.input, c.second_integral, c.steady, c.response].map(|root| self.site_sources(owner, root, c.locals.len()));
-                [input, second_integral, steady, response, relative, absolute]
-            })
-            .collect()
     }
 
     /// Every source of every expression each reaction's statements evaluate.

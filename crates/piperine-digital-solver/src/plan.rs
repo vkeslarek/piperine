@@ -533,11 +533,6 @@ impl PathOrder {
         }
         (name, indexes, rest)
     }
-
-    /// The record stream `a` against `b`, each the instance path of its site and its pin: by the path, then by the pin (§19 rule 8).
-    fn compare_streams(a: &(&str, &str), b: &(&str, &str)) -> Ordering {
-        PathOrder::compare(a.0, b.0).then_with(|| a.1.cmp(b.1))
-    }
 }
 
 /// A record stream of a fused unit, named by the net its pin is bound to: the member's stream, as the member's own pin would
@@ -554,51 +549,38 @@ pub struct UnitStream {
     pub site: usize,
 }
 
-impl UnitStream {
-    /// The path of the member and its pin.
-    fn parts(&self) -> (&str, &str) {
-        (&self.name[..self.site], self.name[self.site..].trim_start_matches('.'))
-    }
-}
-
 /// The rank of every name an observation is ordered by, computed once at bind: each net name and each instance path in the
-/// order of `PathOrder::compare`, and each record stream (for every pin of every instance) in that of
-/// `PathOrder::compare_streams`. Equal names of one kind have equal ranks, so comparing ranks is comparing names.
+/// order of `PathOrder::compare`, and each record stream (for every pin of every instance) by the path of the instance that
+/// writes it, so that the records of one instance keep the order they were written in (§19 rules 3 and 8). Equal names of
+/// one kind have equal ranks, so comparing ranks is comparing names.
 #[derive(Debug, Default)]
 pub struct NameRanks {
     /// The rank of each net's name, by id.
     nets: Vec<u32>,
     /// The rank of each instance's path, by position.
     instances: Vec<u32>,
-    /// The rank of each stream `instance.pin`, by instance position and pin place.
+    /// The rank of the path that writes each stream, by instance position and pin place.
     streams: Vec<PinTables<u32>>,
 }
 
 impl NameRanks {
     /// The ranks of the names of `nets`, of `instances` and of the streams of their `pins`, a stream of `renamed` by the
-    /// name given.
+    /// path of its member.
     pub fn of(nets: &[String], instances: &[String], pins: &[PinTables<String>], renamed: &[UnitStream]) -> NameRanks {
-        let mut streams: Vec<PinTables<(&str, &str)>> = instances.iter().zip(pins).map(|(path, table)| NameRanks::sites(path, table)).collect();
+        let mut streams: Vec<PinTables<&str>> = instances.iter().zip(pins).map(|(path, table)| table.map(|_| path.as_str())).collect();
         for stream in renamed {
             if let Some(site) = streams.get_mut(stream.instance as usize).and_then(|table| table.get_mut(stream.pin)) {
-                *site = stream.parts();
+                *site = &stream.name[..stream.site];
             }
         }
-        let path_order = |a: &&str, b: &&str| PathOrder::compare(a, b);
-        let paths = NameRanks::sorted(nets.iter().chain(instances).map(String::as_str).collect(), path_order);
-        let sites = streams.iter().flat_map(|table| table.continuous.iter().chain(&table.discrete).chain(&table.event)).copied().collect();
-        let sites = NameRanks::sorted(sites, PathOrder::compare_streams);
+        let sites = streams.iter().flat_map(|table| table.continuous.iter().chain(&table.discrete).chain(&table.event)).copied();
+        let paths = NameRanks::sorted(nets.iter().chain(instances).map(String::as_str).chain(sites).collect(), |a, b| PathOrder::compare(a, b));
+        let rank = |name: &str| NameRanks::rank(&paths, |held| PathOrder::compare(held, name));
         NameRanks {
-            nets: nets.iter().map(|name| NameRanks::rank(&paths, |held| PathOrder::compare(held, name))).collect(),
-            instances: instances.iter().map(|path| NameRanks::rank(&paths, |held| PathOrder::compare(held, path))).collect(),
-            streams: streams.iter().map(|table| table.map(|site| NameRanks::rank(&sites, |held| PathOrder::compare_streams(held, site)))).collect(),
+            nets: nets.iter().map(|name| rank(name)).collect(),
+            instances: instances.iter().map(|path| rank(path)).collect(),
+            streams: streams.iter().map(|table| table.map(|site| rank(site))).collect(),
         }
-    }
-
-    /// The streams of the instance at `path` with the pins `table`, each its path and its pin.
-    fn sites<'a>(path: &'a str, table: &'a PinTables<String>) -> PinTables<(&'a str, &'a str)> {
-        let sites = |names: &'a [String]| names.iter().map(|pin| (path, pin.as_str())).collect();
-        PinTables { continuous: sites(&table.continuous), discrete: sites(&table.discrete), event: sites(&table.event) }
     }
 
     /// `names`, each once, in the order of `compare`.

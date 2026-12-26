@@ -68,13 +68,20 @@ impl SpiceNoticeRules {
     /// `B4TERMS_OF_USE`, and the files are written as changes to `bsim4.msl`.
     pub const HEADER_LICENCE_BSIM4_TERMS: &'static str = "// Copyright 2004 - 2006 Regents of the University of California, and (c) 2025 University of California. BSIM4 terms of use and Educational Community License, Version 2.0; see `std/spice/NOTICE`.";
 
+    /// The second line of the header of `mesfet/mesa.msl`: the copyright line of the `mesa/` sources of ngspice-47, under
+    /// ngspice's Modified BSD licence.
+    pub const HEADER_LICENCE_MESA: &'static str = "// Copyright 1993: T. Ytterdal, K. Lee, M. Shur and T. A. Fjeldly. All rights reserved. Modified BSD licence of ngspice; see `std/spice/NOTICE`.";
+
     /// The second line the header of the model file at `path` (relative to `std/spice/`) must carry: the ECL line for
-    /// `bsim/bsim4.msl`, the terms line for the earlier versions `bsim/bsim4_v*.msl`, ngspice's BSD line for every other file.
+    /// `bsim/bsim4.msl`, the terms line for the earlier versions `bsim/bsim4_v*.msl`, MESA's line for `mesfet/mesa.msl`, ngspice's
+    /// BSD line for every other file.
     pub fn header_licence(path: &str) -> &'static str {
         if path == "bsim/bsim4.msl" {
             SpiceNoticeRules::HEADER_LICENCE_BSIM4
         } else if path.starts_with("bsim/bsim4_v") && path.ends_with(".msl") {
             SpiceNoticeRules::HEADER_LICENCE_BSIM4_TERMS
+        } else if path == "mesfet/mesa.msl" {
+            SpiceNoticeRules::HEADER_LICENCE_MESA
         } else {
             SpiceNoticeRules::HEADER_LICENCE
         }

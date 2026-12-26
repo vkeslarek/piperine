@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use piperine_ir::IrOrigin;
-use piperine_language::elaboration::{DocumentedItem, Elaborator};
+use piperine_language::elaboration::{DocumentedItem, Elaborator, WrittenCarrierType};
 use piperine_language::pom::Design;
 
 /// A declaration of the design's own source that has doc comments: a module, a nature, a quantity, a reaction, a definition, a
@@ -39,6 +39,8 @@ pub(crate) struct DeclaredDocs {
     defaults: HashMap<Place, String>,
     /// The `where` of each param that writes one, as spelled.
     conditions: HashMap<Place, String>,
+    /// The written type of each port and signal, by its place and its name: the fields of a bundle share a place.
+    carrier_types: HashMap<(Place, String), WrittenCarrierType>,
 }
 
 impl DeclaredDocs {
@@ -54,7 +56,8 @@ impl DeclaredDocs {
         }
         let by_place = |texts: Vec<(IrOrigin, String)>| texts.into_iter().map(|(origin, text)| (Self::place(&origin), text)).collect();
         let (defaults, conditions) = (by_place(elaborator.param_defaults()), by_place(elaborator.param_conditions()));
-        DeclaredDocs { items, places, defaults, conditions }
+        let carrier_types = elaborator.written_carrier_types().into_iter().map(|written| ((Self::place(&written.origin), written.name.clone()), written)).collect();
+        DeclaredDocs { items, places, defaults, conditions, carrier_types }
     }
 
     /// The place of `origin`.
@@ -81,6 +84,19 @@ impl DeclaredDocs {
     /// The `where` the param at `origin` writes, as spelled; `None` for one with none.
     pub(super) fn condition_at(&self, origin: &IrOrigin) -> Option<String> {
         self.conditions.get(&Self::place(origin)).cloned()
+    }
+
+    /// The type of the port or signal `name` at `origin`, whose carrier holds a value spelled `held`: the nature the source
+    /// names, with `held` as its argument where the source gives one, so an argument written as a generic parameter reads as
+    /// the type it took. `held` itself for a carrier the source does not declare. An element of an array kept as separate
+    /// carriers (`xs[1]`) is found under its array's name.
+    pub(super) fn carrier_type(&self, origin: &IrOrigin, name: &str, held: String) -> String {
+        let declared = name.split('[').next().unwrap_or(name);
+        match self.carrier_types.get(&(Self::place(origin), declared.to_string())) {
+            Some(written) if written.has_arguments => format!("{}<{held}>", written.nature),
+            Some(written) => written.nature.clone(),
+            None => held,
+        }
     }
 
     /// Every documented declaration outside the standard library, in declaration order.

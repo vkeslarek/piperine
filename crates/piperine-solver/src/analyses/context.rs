@@ -59,7 +59,7 @@ pub struct AnalysisContext {
     pub policy: Policy,
     /// The bound on the rounds of an operating point (`E0506`); 20 unless the host says otherwise.
     pub max_rounds: u32,
-    /// The first Newton iterate of every operating point the analysis takes: node values the
+    /// Where every operating point the analysis takes starts: node values the circuit is first settled around, which the
     /// host's `nodeset` gives (ngspice `.nodeset`). Empty leaves the solver's own start. The
     /// solution still converges to the circuit's own equation; only the start moves.
     pub nodeset: Vec<InitialValue<AnalogReference, f64>>,

@@ -16,7 +16,7 @@ use crate::types::{ConstTerm, Nominal};
 use super::control::{ControlArgument, FnValue};
 use std::cmp::Ordering;
 
-use piperine_ir::{TypeConstant, IrReal, WideData, WideId};
+use piperine_ir::{TypeConstant, IrReal, ValueMethod, WideData, WideId};
 use piperine_numbers::convert::NumberConversion;
 use piperine_numbers::decimal::DecimalText;
 use piperine_numbers::format::BinaryFormat;
@@ -294,14 +294,15 @@ impl ConstEval<'_, '_> {
     /// The H.2 row `method` of the float type `T` over its receiver and arguments: the one path of every float format, `f64`
     /// included, so a row at elaboration calls the routine the run calls (Appendix C.2.4).
     pub(super) fn float_row<T: Ieee754>(expr: BodyExpressionId, method: CalleeMethod, pattern: u128, arguments: &[u128], exponent: Option<i32>) -> Result<TypeConstant, ConstFault> {
+        let CalleeMethod::Numeric(method) = method else { return Err(ConstFault::without_row(expr, "this method of a float")) };
         let x = T::from_pattern(pattern);
         let float = |value: T| Ok(value.constant());
         match (method, arguments) {
-            (CalleeMethod::IsNan, []) => Ok(TypeConstant::Bool(x.is_nan())),
-            (CalleeMethod::IsFinite, []) => Ok(TypeConstant::Bool(x.is_finite())),
-            (CalleeMethod::IsInfinite, []) => Ok(TypeConstant::Bool(x.is_infinite())),
-            (CalleeMethod::Powi, []) => exponent.map_or_else(|| Err(ConstFault::without_row(expr, "`powi` by a non-constant exponent")), |e| float(x.power_integer(e))),
-            (CalleeMethod::Clamp, [low, high]) => {
+            (ValueMethod::IsNan, []) => Ok(TypeConstant::Bool(x.is_nan())),
+            (ValueMethod::IsFinite, []) => Ok(TypeConstant::Bool(x.is_finite())),
+            (ValueMethod::IsInfinite, []) => Ok(TypeConstant::Bool(x.is_infinite())),
+            (ValueMethod::Powi, []) => exponent.map_or_else(|| Err(ConstFault::without_row(expr, "`powi` by a non-constant exponent")), |e| float(x.power_integer(e))),
+            (ValueMethod::Clamp, [low, high]) => {
                 let (low, high) = (T::from_pattern(*low), T::from_pattern(*high));
                 x.clamp(low, high).map_or_else(|| Err(ConstFault::crossed_float_clamp(expr, &low.shown(), &high.shown())), float)
             },
@@ -317,32 +318,32 @@ impl ConstEval<'_, '_> {
         let Some(x) = self.integer_of(ty, receiver) else { return Err(ConstFault::mistyped(expr, "a method of an integer over a non-integer")) };
         let same: Vec<DynamicInteger> = values.iter().filter_map(|value| self.integer_of(ty, *value)).collect();
         let result = match (method, same.as_slice()) {
-            (CalleeMethod::Pow, _) => {
+            (CalleeMethod::Numeric(ValueMethod::Pow), _) => {
                 let exponent = values.first().zip(arg_types.first()).and_then(|(value, ty)| self.integer_of(ty, *value)).and_then(|e| e.shift_amount());
                 x.power(exponent.ok_or_else(|| ConstFault::mistyped(expr, "`pow` by a non-constant exponent"))?)
             }
-            (CalleeMethod::Min, [y]) => x.minimum(y),
-            (CalleeMethod::Max, [y]) => x.maximum(y),
-            (CalleeMethod::Clamp, [low, high]) => x.clamp(low, high).ok_or_else(|| ConstFault::crossed_clamp(expr, &low.to_decimal_string(), &high.to_decimal_string()))?,
-            (CalleeMethod::RemEuclid, [d]) => x.remainder_euclid(d).ok_or_else(|| Self::panic(expr, "a `rem_euclid` by zero"))?,
-            (CalleeMethod::IntegerAbs, []) => x.absolute(),
-            (CalleeMethod::Signum, []) => x.signum(),
-            (CalleeMethod::AbsDiff, [y]) => x.abs_diff(y),
+            (CalleeMethod::Numeric(ValueMethod::Min), [y]) => x.minimum(y),
+            (CalleeMethod::Numeric(ValueMethod::Max), [y]) => x.maximum(y),
+            (CalleeMethod::Numeric(ValueMethod::Clamp), [low, high]) => x.clamp(low, high).ok_or_else(|| ConstFault::crossed_clamp(expr, &low.to_decimal_string(), &high.to_decimal_string()))?,
+            (CalleeMethod::Numeric(ValueMethod::RemEuclid), [d]) => x.remainder_euclid(d).ok_or_else(|| Self::panic(expr, "a `rem_euclid` by zero"))?,
+            (CalleeMethod::Numeric(ValueMethod::Abs), []) => x.absolute(),
+            (CalleeMethod::Numeric(ValueMethod::Signum), []) => x.signum(),
+            (CalleeMethod::Numeric(ValueMethod::AbsDiff), [y]) => x.abs_diff(y),
             (CalleeMethod::WrappingAdd, [y]) => x.wrapping_add(y),
             (CalleeMethod::WrappingSub, [y]) => x.wrapping_sub(y),
             (CalleeMethod::WrappingMul, [y]) => x.wrapping_mul(y),
-            (CalleeMethod::LeadingZeros, []) => return Ok(Self::count(x.leading_zeros())),
-            (CalleeMethod::TrailingZeros, []) => return Ok(Self::count(x.trailing_zeros())),
-            (CalleeMethod::CountOnes, []) => return Ok(Self::count(x.count_ones())),
-            (CalleeMethod::RotateLeft | CalleeMethod::RotateRight, _) => {
+            (CalleeMethod::Numeric(ValueMethod::LeadingZeros), []) => return Ok(Self::count(x.leading_zeros())),
+            (CalleeMethod::Numeric(ValueMethod::TrailingZeros), []) => return Ok(Self::count(x.trailing_zeros())),
+            (CalleeMethod::Numeric(ValueMethod::CountOnes), []) => return Ok(Self::count(x.count_ones())),
+            (CalleeMethod::Numeric(ValueMethod::RotateLeft | ValueMethod::RotateRight), _) => {
                 let amount = values.first().zip(arg_types.first()).and_then(|(value, ty)| self.integer_of(ty, *value)).and_then(|n| n.shift_amount());
                 let amount = amount.ok_or_else(|| ConstFault::without_row(expr, "this method of an integer"))?;
-                if method == CalleeMethod::RotateLeft { x.rotate_left(amount) } else { x.rotate_right(amount) }
+                if method == CalleeMethod::Numeric(ValueMethod::RotateLeft) { x.rotate_left(amount) } else { x.rotate_right(amount) }
             }
-            (CalleeMethod::DivEuclid, [d]) => x.divide_euclid(d).ok_or_else(|| Self::panic(expr, "a `div_euclid` by zero"))?,
-            (CalleeMethod::SaturatingAdd, [y]) => x.saturating_add(y),
-            (CalleeMethod::SaturatingSub, [y]) => x.saturating_sub(y),
-            (CalleeMethod::SaturatingMul, [y]) => x.saturating_mul(y),
+            (CalleeMethod::Numeric(ValueMethod::DivEuclid), [d]) => x.divide_euclid(d).ok_or_else(|| Self::panic(expr, "a `div_euclid` by zero"))?,
+            (CalleeMethod::Numeric(ValueMethod::SaturatingAdd), [y]) => x.saturating_add(y),
+            (CalleeMethod::Numeric(ValueMethod::SaturatingSub), [y]) => x.saturating_sub(y),
+            (CalleeMethod::Numeric(ValueMethod::SaturatingMul), [y]) => x.saturating_mul(y),
             _ => return Err(ConstFault::without_row(expr, "this method of an integer")),
         };
         Ok(self.integer_constant(&result))

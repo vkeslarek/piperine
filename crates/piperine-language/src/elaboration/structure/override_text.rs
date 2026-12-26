@@ -2,6 +2,7 @@
 //! value selects the body's variant before any host can write it. An integer literal (decimal, `0x`, `0b`, `_`), a variant name of a
 //! unit enum, `None`, `Some(value)` or a plain value of `T` for an `Option<T>`, a number, a flag.
 
+use crate::msl::lexer::NumberLiteral;
 use super::StructureLowering;
 use crate::msl::words::LiteralWord;
 use piperine_ir::{AggregateData, TypeConstant, IrReal};
@@ -106,6 +107,8 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The constant `text` is as a value of `ty`.
     fn constant_as(&mut self, ty: &CheckedType, text: &str) -> Result<TypeConstant, String> {
+        let plain = NumberLiteral::plain_host_text(text, &ty.name(self.state.design));
+        let text = plain.as_deref().unwrap_or(text);
         match ty {
             CheckedType::F64 => text.parse::<f64>().map(|value| TypeConstant::Real(IrReal::new(value))).map_err(|_| "it is not a number".to_string()),
             CheckedType::Bool => match text {

@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use super::TypeCheck;
 use super::walk::{CodeWalk, ExpressionVisit, WalkPosition, WalkStep};
 use crate::ids::{ExpressionId, FunctionId};
-use crate::model::{BinaryOp, DispatchArm, ValueEnvironment, Expression, IrOrigin, ModelTypeKind, PresencePart, Terminal, TypeVariantData, UnaryOp, ValueType};
+use crate::model::{BinaryOp, DispatchArm, ValueEnvironment, Expression, HistorySiteId, IrOrigin, ModelTypeKind, PresencePart, Terminal, TypeVariantData, UnaryOp, ValueType};
 use crate::real::IrReal;
 use crate::typing::Typing;
 
@@ -62,10 +62,7 @@ impl<'a> TypeCheck<'a> {
             Expression::Method { method, receiver, arguments: args } => self.method_call(walk, visit, *method, *receiver, args),
             Expression::LevelCast { expression, to, part, .. } => self.level_cast(walk, visit, *expression, to, *part),
             Expression::ParamPrevious(p) => self.param_previous(walk, visit, *p),
-            Expression::Derivative(k) => self.derivative_read(walk, visit, *k),
-            Expression::Delay(k) => self.delay_read(walk, visit, *k),
-            Expression::Convolution(k) => self.convolution_read(walk, visit, *k),
-            Expression::LastAccepted(k) => self.last_accepted_read(walk, visit, *k),
+            Expression::History(site) => self.history_read(walk, visit, *site),
             Expression::Noise(k) => self.noise_read(walk, visit, *k),
             Expression::SessionParameter { parameter, part } => self.session_parameter_read(walk, visit, *parameter, *part),
             Expression::Fired(e) => self.fired(walk, visit, *e),
@@ -500,55 +497,17 @@ impl<'a> TypeCheck<'a> {
         }
     }
 
-    /// A read of derivative site `k`: an `f64` of a site of the body.
-    fn derivative_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, k: u32) {
+    /// A read of the output of the history site `site`: an `f64` of a site of the body.
+    fn history_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, site: HistorySiteId) {
         if !visit.first {
             return;
         }
         self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
+        let (operator, count) = (site.operator.name(), walk.owner.bounds.histories.get(&site.operator).copied().unwrap_or(0));
         if !walk.owner.in_body {
-            self.wrong(walk, visit.origin.clone(), "a derivative read outside a body".to_string());
-        } else if k as usize >= walk.owner.bounds.derivatives {
-            self.wrong(walk, visit.origin.clone(), format!("derivative read of site {k}, out of range ({} sites)", walk.owner.bounds.derivatives));
-        }
-    }
-
-    /// A read of delay site `k`: an `f64` of a site of the body.
-    fn delay_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, k: u32) {
-        if !visit.first {
-            return;
-        }
-        self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
-        if !walk.owner.in_body {
-            self.wrong(walk, visit.origin.clone(), "a delay read outside a body".to_string());
-        } else if k as usize >= walk.owner.bounds.delays {
-            self.wrong(walk, visit.origin.clone(), format!("delay read of site {k}, out of range ({} sites)", walk.owner.bounds.delays));
-        }
-    }
-
-    /// A read of convolution site `k`: an `f64` of a site of the body.
-    fn convolution_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, k: u32) {
-        if !visit.first {
-            return;
-        }
-        self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
-        if !walk.owner.in_body {
-            self.wrong(walk, visit.origin.clone(), "a convolution read outside a body".to_string());
-        } else if k as usize >= walk.owner.bounds.convolutions {
-            self.wrong(walk, visit.origin.clone(), format!("convolution read of site {k}, out of range ({} sites)", walk.owner.bounds.convolutions));
-        }
-    }
-
-    /// A read of last-accepted site `k`: an `f64` of a site of the body.
-    fn last_accepted_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, k: u32) {
-        if !visit.first {
-            return;
-        }
-        self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
-        if !walk.owner.in_body {
-            self.wrong(walk, visit.origin.clone(), "a last-accepted read outside a body".to_string());
-        } else if k as usize >= walk.owner.bounds.last_accepted {
-            self.wrong(walk, visit.origin.clone(), format!("last-accepted read of site {k}, out of range ({} sites)", walk.owner.bounds.last_accepted));
+            self.wrong(walk, visit.origin.clone(), format!("a {operator} read outside a body"));
+        } else if site.index as usize >= count {
+            self.wrong(walk, visit.origin.clone(), format!("{operator} read of site {}, out of range ({count} sites)", site.index));
         }
     }
 

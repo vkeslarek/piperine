@@ -56,21 +56,13 @@ impl ConstEval<'_, '_> {
     /// operator); else the function a written `impl` gives, the structural operator, or nothing. An operator through a bound
     /// whose receiver has no type picks no `impl`: it is `Missing`, refused by name, never read as the built-in operator.
     pub(in crate::elaboration) fn operator_implementation(&mut self, expr: BodyExpressionId, lhs: BodyExpressionId) -> Option<OperatorImplementation> {
-        let (picked, trait_item) = match self.types.callee(expr)? {
-            Callee::Method(function) => (Some(function), None),
-            Callee::Bound { item } => {
-                let Some(receiver) = self.typed(lhs) else { return Some(OperatorImplementation::Missing) };
-                (self.bound_implementation(expr, item, &receiver), Some((item, receiver)))
-            }
-            _ => return None,
-        };
-        Some(match picked {
-            Some(function) if self.is_intrinsic_function(function) => OperatorImplementation::Structural,
+        if !matches!(self.types.callee(expr)?, Callee::Method(_) | Callee::Bound { .. }) {
+            return None;
+        }
+        Some(match self.operator_function(expr, lhs) {
+            Some(function) if self.is_engine_function(function) => OperatorImplementation::Structural,
             Some(_) => OperatorImplementation::Written,
-            None => match trait_item {
-                Some((item, receiver)) if self.has_derived_trait(item, &receiver) => OperatorImplementation::Structural,
-                _ => OperatorImplementation::Missing,
-            },
+            None => OperatorImplementation::Missing,
         })
     }
 
@@ -112,20 +104,14 @@ impl ConstEval<'_, '_> {
         }
     }
 
+    /// Whether the engine runs `function`: an `extern "intrinsic"` one, or the trait's own with no body, which a derive gives.
+    fn is_engine_function(&self, function: DeclarationId) -> bool {
+        self.is_intrinsic_function(function) || self.design.is_trait_function(function) && matches!(&self.design.declaration_data(function).kind, DeclarationKind::Fn(data) if data.body.is_none())
+    }
+
     /// Whether the function `function` is `extern "intrinsic"`: its body is the engine's operator.
     pub(super) fn is_intrinsic_function(&self, function: DeclarationId) -> bool {
         matches!(&self.design.declaration_data(function).kind, DeclarationKind::Fn(data) if data.is_intrinsic())
-    }
-
-    /// Whether the type `ty` has the trait of the function `item` by a derive: a struct or an enum that lists it, and the
-    /// types whose parts a trait is read through (the unit, a tuple, an array).
-    fn has_derived_trait(&self, item: DeclarationId, ty: &CheckedType) -> bool {
-        let Some(wanted) = self.design.declaration_data(item).parent.and_then(|owner| self.design.language_items().item(owner)) else { return false };
-        match ty {
-            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => self.types.derives(nominal.declaration, wanted),
-            CheckedType::Unit | CheckedType::Tuple(_) | CheckedType::Array(..) => true,
-            _ => false,
-        }
     }
 
     /// The function a written plain `impl PartialEq` gives `own`, never an `extern "intrinsic"` one of `std`.

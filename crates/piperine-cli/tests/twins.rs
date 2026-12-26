@@ -133,7 +133,8 @@ fn tran_rc_prints_the_bytes_it_printed_before_the_long_run() {
 #[test]
 fn every_twin_prints_the_bytes_it_printed_before_the_long_run() {
     // LR-14 AC 1: each of the seven twins' standard output after the header line is the file captured from the binary of `a5f23ea4` (the commit before the long
-    // run), through the same flags
+    // run), through the same flags; `diode_iv` and `diode_rev` were captured again after the second solve on the compensated
+    // remainder (517b9b63a), which brings them to the closed form of the diode with its gmin
     for twin in Twin::all().iter().filter(|twin| BEFORE_THE_LONG_RUN.contains(&twin.name.as_str())) {
         let golden = std::fs::read_to_string(Corpus::of_repository().twin(&twin.name).expected_stdout()).expect("the golden file");
         let after_header = TwinRuns::of(&twin.name).stdout.split_once('\n').map(|(_, rest)| rest).unwrap_or_default();

@@ -233,16 +233,128 @@ pub(crate) struct NamedFlow<'a> {
 }
 
 impl<'a> NamedFlow<'a> {
-    /// The current of the instance `name` names, in full or relative to `top`, which `entry` asks for. `None` when no instance has
-    /// that path; `E0801` for one with no current of its own (`Probe::source_flow`).
+    /// The current `name` names, which `entry` asks for: that of an instance, or of one branch of it written by its two ends
+    /// (`x.p, x.n`), each in full or relative to `top`. `None` when no instance has that path; `E0801` for an instance with no
+    /// current of its own or with more than one branch (`Probe::source_flow`), and for two ends that bound no branch.
     pub(crate) fn of(ir: &'a Ir, top: &str, entry: &str, name: &str) -> Option<Result<NamedFlow<'a>, Failure>> {
+        let name = name.strip_prefix("i(").and_then(|rest| rest.strip_suffix(')')).unwrap_or(name);
+        if let Some((plus, minus)) = name.split_once(',') {
+            return BranchEnds::read(ir, top, plus.trim(), minus.trim()).map(|ends| ends.flow(entry));
+        }
         [name.to_string(), format!("{top}.{name}")].into_iter().find_map(|path| {
-            let (holder, branches): (_, Vec<(usize, &piperine_ir::Branch)>) = match ir.instance_at(&path) {
-                Some(instance) => (instance, instance.body().source_branches()),
-                None => ir.operator_at(&path).map(|operator| (operator.placer(), operator.source_branches()))?,
-            };
-            Some(Probe::source_flow(entry, &path, &branches).map(|source| NamedFlow { path, holder, source }))
+            let holder = SourceHolder::at(ir, &path)?;
+            Some(Probe::source_flow(entry, name, &holder).map(|source| NamedFlow { path, holder: holder.instance, source }))
         })
+    }
+}
+
+/// An instance whose current a host may read: one of the tree, or an operator with its placer, whose body holds its code.
+struct SourceHolder<'a> {
+    /// Full path of the instance.
+    path: String,
+    /// The instance whose body holds the branches: itself, or the placer of the operator.
+    instance: piperine_ir::InstanceHandle<'a>,
+    /// The operator; `None` for an instance of the tree.
+    operator: Option<piperine_ir::OperatorHandle<'a>>,
+}
+
+impl<'a> SourceHolder<'a> {
+    /// The instance at the full path `path`.
+    fn at(ir: &'a Ir, path: &str) -> Option<SourceHolder<'a>> {
+        match ir.instance_at(path) {
+            Some(instance) => Some(SourceHolder { path: path.to_string(), instance, operator: None }),
+            None => ir.operator_at(path).map(|operator| SourceHolder { path: path.to_string(), instance: operator.placer(), operator: Some(operator) }),
+        }
+    }
+
+    /// The branches the current of the instance is sought among (Part III 8.3).
+    fn sought(&self) -> Vec<(usize, &'a piperine_ir::Branch)> {
+        match &self.operator {
+            Some(operator) => operator.source_branches(),
+            None => self.instance.body().source_branches(),
+        }
+    }
+
+    /// Every branch the module of the instance writes.
+    fn written(&self) -> Vec<(usize, &'a piperine_ir::Branch)> {
+        let body = self.instance.body();
+        match &self.operator {
+            Some(operator) => operator.written_branches(),
+            None => body.own_branches(),
+        }
+    }
+
+    /// The name the end `terminal` of a branch is written with after the instance's path, and `gnd` alone; `None` for an end on a
+    /// terminal of a child, which no host names.
+    fn end_name(&self, terminal: piperine_ir::Terminal) -> Option<String> {
+        match terminal {
+            piperine_ir::Terminal::Ground => Some("gnd".to_string()),
+            piperine_ir::Terminal::Node(index) => {
+                let name = self.instance.body().nodes().get(index as usize)?.name.as_str();
+                // a node of the operator's own is named below the operator's path
+                let own = self.operator.as_ref().and_then(|operator| format!("{}.{name}", self.instance.path()).strip_prefix(&format!("{}.", operator.path())).map(str::to_string));
+                Some(own.unwrap_or_else(|| name.to_string()))
+            }
+            piperine_ir::Terminal::Own(_) => None,
+        }
+    }
+
+    /// How a host writes the branch: `i(x.p, x.n)`, `x` as `name` writes the instance.
+    fn written_form(&self, name: &str, branch: &piperine_ir::Branch) -> Option<String> {
+        let end = |terminal| self.end_name(terminal).map(|end| if end == "gnd" { end } else { format!("{name}.{end}") });
+        Some(format!("`i({}, {})`", end(branch.plus)?, end(branch.minus)?))
+    }
+}
+
+/// A branch written by its two ends, `x.p, x.n`, one of which may be `gnd`.
+struct BranchEnds<'a> {
+    /// The instance both ends are of.
+    holder: SourceHolder<'a>,
+    /// The name of the end the current leaves, after the instance's path.
+    plus: String,
+    /// The name of the end it enters.
+    minus: String,
+}
+
+impl<'a> BranchEnds<'a> {
+    /// The ends `plus` and `minus`, each in full or relative to `top`: the instance is the longest path before a `.` of an end
+    /// that is not `gnd`. `None` when neither end has one, or the two are of different instances.
+    fn read(ir: &'a Ir, top: &str, plus: &str, minus: &str) -> Option<BranchEnds<'a>> {
+        let split = |written: &str| {
+            [written.to_string(), format!("{top}.{written}")].into_iter().find_map(|path| {
+                path.rmatch_indices('.').find_map(|(dot, _)| {
+                    let holder = SourceHolder::at(ir, &path[..dot])?;
+                    let end = &path[dot + 1..];
+                    let named = holder.written().iter().any(|(_, branch)| [branch.plus, branch.minus].into_iter().any(|terminal| holder.end_name(terminal).as_deref() == Some(end)));
+                    named.then(|| (holder, end.to_string()))
+                })
+            })
+        };
+        let ground = |written: &str| written == "gnd";
+        match (ground(plus), ground(minus)) {
+            (false, false) => {
+                let (holder, plus) = split(plus)?;
+                let (other, minus) = split(minus)?;
+                (holder.path == other.path).then_some(BranchEnds { holder, plus, minus })
+            }
+            (false, true) => split(plus).map(|(holder, plus)| BranchEnds { holder, plus, minus: "gnd".to_string() }),
+            (true, false) => split(minus).map(|(holder, minus)| BranchEnds { holder, plus: "gnd".to_string(), minus }),
+            (true, true) => None,
+        }
+    }
+
+    /// The current of the branch between the two ends, from the first to the second.
+    fn flow(self, entry: &str) -> Result<NamedFlow<'a>, Failure> {
+        let ends = |branch: &piperine_ir::Branch| (self.holder.end_name(branch.plus), self.holder.end_name(branch.minus));
+        let written = self.holder.written();
+        let wanted = (Some(self.plus.clone()), Some(self.minus.clone()));
+        if let Some((index, branch)) = written.iter().find(|(_, branch)| ends(branch) == wanted) {
+            let source = SourceFlow { branch: *index, private: branch.kind != BranchKind::Flow };
+            let full = |end: &str| if end == "gnd" { end.to_string() } else { format!("{}.{end}", self.holder.path) };
+            return Ok(NamedFlow { path: format!("{},{}", full(&self.plus), full(&self.minus)), holder: self.holder.instance, source });
+        }
+        let forms: Vec<String> = written.iter().filter_map(|(_, branch)| self.holder.written_form(&self.holder.path, branch)).collect();
+        Err(Probe::nothing(entry, &format!("`{}` writes no branch from `{}` to `{}`; its branches, each in the direction it is written, are {}", self.holder.path, self.plus, self.minus, forms.join(", "))))
     }
 }
 
@@ -944,11 +1056,17 @@ impl Probe {
         let Probe::Term { instance, term, .. } = self else { return Ok(Vec::new()) };
         let branch = term.split_once('.').map_or(term.as_str(), |(branch, _)| branch);
         let (declared, _) = circuit.bound().analog.observable_names(instance).ok_or_else(|| Failure::Backend(format!("the circuit has no instance `{instance}`")))?;
-        let found: Vec<String> = [format!("{branch}.flow"), format!("{branch}.charge")].into_iter().filter(|name| declared.contains(&name.as_str())).collect();
+        let found: Vec<String> = Probe::flow_term_names(term).into_iter().filter(|name| declared.contains(&name.as_str())).collect();
         if found.is_empty() {
             return Err(Probe::nothing(&self.label(), &format!("the branch `{branch}` of `{instance}` has no flow and no charge")));
         }
         Ok(found)
+    }
+
+    /// The names the terms of the current of the branch of `term` (`b<k>.flow`) can have: its flow and its charge.
+    pub(crate) fn flow_term_names(term: &str) -> Vec<String> {
+        let branch = term.split_once('.').map_or(term, |(branch, _)| branch);
+        vec![format!("{branch}.flow"), format!("{branch}.charge")]
     }
 
     /// [`Probe::flow_terms`] as the solver is asked for them: empty for a probe of any other kind than a flow term.
@@ -971,30 +1089,16 @@ impl Probe {
         circuit.netlist().reference_for(&variable)?.index()
     }
 
-    /// The branch whose private flow unknown is the current of a source among `branches`: its potential branch, else a branch whose
-    /// potential contribution is under a condition (`if is_static() { v(p, n) +> .. } else { v(p, n) +> .. }`, a `Switch`, §11
-    /// rule 2), whose private flow is shaped like a potential branch's: the rule of Part III 8.3, the first in the body's order of
-    /// either kind. `None` when the body has neither, and `Probe::resolve` then reads the one flow contribution or refuses by name.
-    pub(crate) fn source_branch(branches: &[(usize, &piperine_ir::Branch)]) -> Option<usize> {
-        let first = |kind: BranchKind| branches.iter().find(|(_, branch)| branch.kind == kind).map(|(index, _)| *index);
-        first(BranchKind::Potential).or_else(|| first(BranchKind::Switch))
-    }
-
-    /// The branch whose flow is the current of the instance `instance`, which `entry` names and `branches` are the branches of, as `i(source)` and the input of a
-    /// transfer analysis read it (Part III 8.3): its potential branch, else its switch branch, else its one flow contribution; `E0801`
-    /// for none and for several flow contributions with no potential branch.
-    pub(crate) fn source_flow(entry: &str, instance: &str, branches: &[(usize, &piperine_ir::Branch)]) -> Result<SourceFlow, Failure> {
-        if let Some(branch) = Probe::source_branch(branches) {
-            return Ok(SourceFlow { branch, private: true });
-        }
-        // no potential contribution: the instance's single flow contribution is the flow
-        let flows: Vec<usize> = branches.iter().filter(|(_, b)| b.kind == BranchKind::Flow).map(|(i, _)| *i).collect();
-        match flows.as_slice() {
-            [only] => Ok(SourceFlow { branch: *only, private: false }),
+    /// The branch whose flow is the current of the instance `holder`, which `entry` names `name`, as `i(source)` and the input of a
+    /// transfer analysis read it (Part III 8.3): the one branch it is sought among, a potential, switch or flow one. `E0801` for
+    /// none, and for several, naming each by its ends.
+    fn source_flow(entry: &str, name: &str, holder: &SourceHolder<'_>) -> Result<SourceFlow, Failure> {
+        match holder.sought().as_slice() {
+            [(index, only)] => Ok(SourceFlow { branch: *index, private: only.kind != BranchKind::Flow }),
             [] => Err(Probe::nothing(entry, "the instance has no potential branch and no flow contribution, so no flow to read")),
             several => {
-                let named: Vec<String> = several.iter().map(|i| format!("b{i}.flow")).collect();
-                Err(Probe::nothing(entry, &format!("the instance `{instance}` has several flow contributions and no potential one ({}): name one by its own node", named.join(", "))))
+                let forms: Vec<String> = several.iter().filter_map(|(_, branch)| holder.written_form(name, branch)).collect();
+                Err(Probe::nothing(entry, &format!("the instance `{}` has more than one branch: name one by its two ends, {}", holder.path, forms.join(" or "))))
             }
         }
     }

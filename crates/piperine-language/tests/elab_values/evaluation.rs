@@ -207,6 +207,34 @@ fn eval07_ac1_required_evaluation_passes_step_limit_appendix_c() {
 }
 
 #[test]
+fn a_composite_let_of_a_module_is_computed_once_for_each_instance_that_reads_it() {
+    // §8.1.19, Appendix C.1.1: a module-body `let` is one value of its instance. The loop of `setup` is 101 steps, its call one
+    // of them: a limit of 150 fits one evaluation of the `let` and not two, within one required evaluation and across several,
+    // and a limit of 5 fits none, so what passes under it read the value already computed. Another value of the param the `let`
+    // reads is another instance, and computes its own.
+    let items = "fn setup(n: u32) -> (u32, u32) { let s = 0u32; for i in 0..100u32 { s += n; } (s, s + 1) }";
+    let params = "n: u32 = 1; a: u32 = table.0 + table.1; b: u32 = table.1; let table = setup(n);";
+    let source = EvaluatedSource::new(items, params);
+    let types = Types::check(&source.design, "Top").expect("the source is in the subset");
+    let mut engine = Evaluator::engine(&source.design, &types);
+    let limits = EvaluationLimits::default();
+    let bound = |value: i128| {
+        let mut bindings = Bindings::new();
+        bindings.bind(source.param("n"), TypeConstant::Integer(value));
+        EvaluationEnvironment::with_bindings(bindings)
+    };
+    let mut read = |name: &str, value: i128, steps: u64| {
+        engine.set_limits(EvaluationLimits { steps, ..limits });
+        let known = Evaluator::over(&mut engine).known(source.default_of(name), &bound(value));
+        known.expect("within the limit").scalar()
+    };
+    assert_eq!(read("a", 1, 150), Some(TypeConstant::Integer(201)));
+    assert_eq!(read("b", 1, 5), Some(TypeConstant::Integer(101)));
+    assert_eq!(read("b", 2, 150), Some(TypeConstant::Integer(201)));
+    assert_eq!(read("a", 2, 5), Some(TypeConstant::Integer(401)));
+}
+
+#[test]
 fn edge7_recursion_s_type_const_arguments_grow_level() {
     // Edge case 7: a recursion whose const arguments grow at each level has no end; it stops at the specialisation limit of one
     // function, `E0106` naming the function, never a hang and never a raw panic.

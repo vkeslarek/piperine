@@ -403,7 +403,7 @@ fn e0503_a_node_only_capacitors_touch_is_singular_at_dc() {
     let given = Refusal::of(Model::written("floating.msl", source).run(Commands::operating_point()), "analog~5c44f21d");
     assert_eq!(given.len(), 1, "{given:?}");
     assert_eq!(given[0].0, "E0503");
-    assert!(given[0].1.contains("node of Top.x.p"), "the run error names the node: {}", given[0].1);
+    assert!(given[0].1.contains("node Top.a (Top.x.p)"), "the run error names the node: {}", given[0].1);
 }
 
 #[test]

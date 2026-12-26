@@ -4,14 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PatternId, PortData, PomResolution, SignalData, StructClass, BodyTypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PatternId, PortData, PomResolution, SignalData, BodyTypeId};
 
 use crate::types::check::TypeCheckContext;
 use crate::types::stage::MisplacedPlacement;
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
 use crate::types::carrier::initial_values::UnstartedPort;
-use crate::types::traits::derives::DerivedTrait;
 use crate::types::analog::nature_rules::NatureRules;
 use crate::types::{Callee, Substitution, CheckedType};
 use crate::types::value::call::CallParameters;
@@ -411,6 +410,7 @@ impl ModuleTyping<'_, '_> {
             // a placement in a reaction body or a function body is a position of row 22 or 24 of T1, which the judge reports
             // (`E0350`); the module is recorded for it, since the callee may be a template value
             self.state.result.callees.insert(expr, Callee::Module(module));
+            self.state.result.note_typed_placement(expr);
             let context = self.state.values.context();
             MisplacedPlacement::note(&mut self.state.positions, context, expr);
             for arg in args {
@@ -418,18 +418,19 @@ impl ModuleTyping<'_, '_> {
             }
             return None;
         }
+        self.state.result.note_typed_placement(expr);
         let callee_node = self.state.design.expression_node(*callee).clone();
         let mut through_value = false;
         let fields: Vec<BodyFieldInitializer> = match &callee_node.kind {
             // through an alias, its chain's bindings come first and the block's replace them (§8.6.6)
             // `T { a } (c) { b }` is `T { a, b } (c)` (P5.5); a head that applies a value again reads it
-            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => {
-                if let Some(base) = self.state.design.template_base(*callee) {
+            BodyExpressionKind::Struct { .. } if let Some((m, fields)) = self.state.result.template_expression(*callee).map(|(m, fields)| (m, fields.to_vec())) && m == module => {
+                if let Some(base) = self.state.result.template_base(*callee) {
                     self.expressions().template_base_type(*callee, base);
                     self.state.positions.note_template_head(*callee);
                     through_value = true;
                 }
-                let written = self.state.design.rebound_fields(fields, params.as_deref().unwrap_or(&[]));
+                let written = self.state.design.rebound_fields(&fields, params.as_deref().unwrap_or(&[]));
                 self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), &written)
             }
             BodyExpressionKind::Path(_) if matches!(self.state.design.declaration_data(module).kind, DeclarationKind::Module(_)) && self.callee_is(*callee, module) => self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), params.as_deref().unwrap_or(&[])),
@@ -438,7 +439,17 @@ impl ModuleTyping<'_, '_> {
             // further: `cell(c) { p }` is `cell { p } (c)` (P5.5)
             _ if self.callee_is_template_of(*callee, module) => {
                 through_value = true;
-                params.clone().unwrap_or_default()
+                let written = params.clone().unwrap_or_default();
+                // the block of a placement the type of its head decides was linked to no param by the POM
+                if self.state.result.is_typed_placement(expr) {
+                    let (linked, diagnostics) = self.state.design.linked_params(module, &written, node.owner);
+                    for (at, diagnostic) in diagnostics {
+                        self.report(at, diagnostic);
+                    }
+                    linked
+                } else {
+                    written
+                }
             }
             // the head's value is no template of the module: a value of another type is a mismatch (§1.5); a head that has no
             // type was refused where it is typed, and the placement adds nothing to that
@@ -963,7 +974,7 @@ impl ModuleTyping<'_, '_> {
             if !self.carriers().has_initial(decl) {
                 self.reach_written_defaults(&value);
             }
-            if !is_carrier || self.state.carriers.is_hand_over_refused(decl) || self.carriers().has_initial(decl) || !NatureRules::of_carrier(&self.state.traits, nature, &value).one_driver || self.trait_typing().implements(&value, DerivedTrait::Default) {
+            if !is_carrier || self.state.carriers.is_hand_over_refused(decl) || self.carriers().has_initial(decl) || !NatureRules::of_carrier(&self.state.traits, nature, &value).one_driver || BoundCheck::new(self.checker).has(&value, crate::pom::LanguageItem::Default) {
                 continue;
             }
             // each element needs its own driver: the elements no driver names have neither value nor initial value (§3.3.4, §8.2.20)

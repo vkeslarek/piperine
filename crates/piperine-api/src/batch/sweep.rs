@@ -9,7 +9,7 @@ use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::request::{PointLimit, RunSpec};
 use crate::session::ParamTrial;
-use crate::table::Table;
+use crate::table::{TableColumn, Table};
 
 impl Sweep {
     /// How many points the sweep has, the product of its axes' values, read without a design: what a host says before it
@@ -120,7 +120,7 @@ struct SweepTable {
 impl SweepTable {
     /// A table with the axis columns `labels` and no row.
     fn new(labels: &[String]) -> SweepTable {
-        SweepTable { labels: labels.to_vec(), columns: None, rows: Table { columns: labels.to_vec(), rows: Default::default() } }
+        SweepTable { labels: labels.to_vec(), columns: None, rows: Table::new(labels.to_vec(), Default::default()) }
     }
 
     /// Adds the rows of `point`, the table of the point that sets `values`, each after those values. `P0010` naming both
@@ -128,7 +128,8 @@ impl SweepTable {
     fn push(&mut self, values: &[(String, HostValue)], point: &Table) -> Result<(), Failure> {
         match &self.columns {
             None => {
-                self.rows.columns = self.labels.iter().chain(&point.columns).cloned().collect();
+                let axes = self.labels.iter().map(TableColumn::from);
+                self.rows = Table::of(axes.chain(point.named_columns()).collect(), Default::default());
                 self.columns = Some(point.columns.clone());
             }
             Some(first) if *first != point.columns => {
@@ -141,8 +142,9 @@ impl SweepTable {
             }
             Some(_) => {}
         }
-        for row in &point.rows {
-            self.rows.rows.push(values.iter().map(|(_, value)| value.cell()).chain(row.iter().cloned()).collect());
+        for (at, row) in point.rows.iter().enumerate() {
+            let cells = values.iter().map(|(_, value)| value.cell()).chain(row.iter().cloned()).collect();
+            self.rows.push_row(cells, point.row_shown(at).clone());
         }
         Ok(())
     }
@@ -167,10 +169,7 @@ mod tests {
     impl Points {
         /// A table of one row of reals under `columns`.
         fn table(columns: &[&str]) -> Table {
-            Table {
-                columns: columns.iter().map(|name| name.to_string()).collect(),
-                rows: std::iter::once(columns.iter().map(|_| TableCell::Real(1.0)).collect()).collect(),
-            }
+            Table::new(columns.iter().map(|name| name.to_string()).collect(), std::iter::once(columns.iter().map(|_| TableCell::Real(1.0)).collect()).collect())
         }
 
         /// The values of a point that sets `Top.r` to `value`.

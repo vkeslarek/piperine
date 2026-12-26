@@ -1,6 +1,7 @@
 //! `HostValue`: a value a host gives a param or a port, of any kind the language has. A batch carries the values of its points
 //! as these: `JointParams::value` reads the ones a session opens with, and `Session::set` and `Session::drive` take one later.
 
+use piperine_language::msl::lexer::NumberLiteral;
 use crate::failure::Failure;
 use crate::table::TableCell;
 
@@ -24,8 +25,10 @@ impl HostValue {
     /// The number `text` writes, for a key that is read as an `f64`. `None` for a text that is no number; `E0802` for a whole number written
     /// digit by digit that no `f64` is: it would become another one.
     pub fn number(text: &str) -> Option<Result<f64, Failure>> {
-        let number = text.parse::<f64>().ok()?;
-        if HostValue::holds_digits(text, number) {
+        let plain = NumberLiteral::plain_host_text(text, "f64");
+        let digits = plain.as_deref().unwrap_or(text);
+        let number = digits.parse::<f64>().ok()?;
+        if HostValue::holds_digits(digits, number) {
             return Some(Ok(number));
         }
         let message = format!("`{text}` is a whole number an `f64` does not hold, and it is read as one: the nearest is {number:.0}. An axis that lists its values holds every digit");

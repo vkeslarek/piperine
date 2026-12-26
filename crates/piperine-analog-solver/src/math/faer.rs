@@ -1,12 +1,17 @@
 //! The `faer` sparse LU linear system: symbolic analysis + numeric
 //! factorization.
-use crate::error::AnalogError;
+use std::sync::{Arc, OnceLock};
+
+use crate::error::{AnalogError, SolverDomain};
 use crate::math::linear::{AsIndex, Stamp};
 use crate::math::number::NumberScalar;
+use faer::dyn_stack::{MemBuffer, MemStack, StackReq};
 use faer::prelude::{Solve, SparseColMat};
-use faer::sparse::Triplet;
+use faer::sparse::linalg::LuError;
+use faer::sparse::linalg::lu::{self, NumericLu};
 use faer::sparse::linalg::solvers::SymbolicLu;
-use faer::Col;
+use faer::sparse::{Pair, SparseColMatRef, SymbolicSparseColMat, Triplet};
+use faer::{Col, Conj};
 
 use crate::math::singular::StructuralRank;
 use ndarray::Array1;
@@ -15,7 +20,12 @@ use ndarray::Array1;
 #[derive(Clone)]
 pub struct FaerSymbolicMatrix {
     size: usize,
-    pattern: SymbolicLu<usize>,
+    /// The positions of the pattern.
+    structure: Arc<SymbolicSparseColMat<usize>>,
+    /// The analysis a [`FaerSparseLinearSystem`] factors against.
+    analysis: Arc<lu::SymbolicLu<usize>>,
+    /// The analysis a [`FactoredMatrix`] keeps, made when the first one is asked for.
+    shared: OnceLock<SymbolicLu<usize>>,
 }
 
 impl FaerSymbolicMatrix {
@@ -29,46 +39,150 @@ impl FaerSymbolicMatrix {
         size: usize,
         stamps: Vec<Stamp<A, E>>,
     ) -> crate::error::Result<Self> {
-        let mut triplets = Vec::new();
-
-        for stamp in stamps {
-            if let Stamp::Matrix(r, c, val) = stamp
-                && let (Some(ri), Some(ci)) = (r.as_index(), c.as_index()) {
-                    triplets.push(Triplet::new(ri, ci, val));
-                }
-        }
-
-        if !StructuralRank::is_full(size, triplets.iter().map(|entry| (entry.row, entry.col))) {
+        let failed = |cause: Box<dyn std::error::Error + Send + Sync>| {
+            AnalogError::cause(SolverDomain::SpaceMatrix, "The library threw an error while trying to create the symbolic matrix", cause)
+        };
+        let positions: Vec<Pair<usize, usize>> = stamps
+            .iter()
+            .filter_map(|stamp| match stamp {
+                Stamp::Matrix(row, column, _) => Some(Pair { row: row.as_index()?, col: column.as_index()? }),
+                Stamp::RightHandSide(..) => None,
+            })
+            .collect();
+        if !StructuralRank::is_full(size, positions.iter().map(|entry| (entry.row, entry.col))) {
             return Err(AnalogError::simple(
-                crate::error::SolverDomain::SpaceMatrix,
+                SolverDomain::SpaceMatrix,
                 "the pattern of the matrix is structurally singular: its rows cannot be matched with its columns",
             ));
         }
+        let (structure, _) = SymbolicSparseColMat::try_new_from_indices(size, size, &positions).map_err(|error| failed(Box::new(error)))?;
+        let analysis = lu::factorize_symbolic_lu(structure.as_ref(), Default::default()).map_err(|error| failed(Box::new(error)))?;
+        Ok(Self { size, structure: Arc::new(structure), analysis: Arc::new(analysis), shared: OnceLock::new() })
+    }
 
-        let mat = SparseColMat::try_new_from_triplets(size, size, &triplets).map_err(|err| {
-            AnalogError::cause(
-                crate::error::SolverDomain::SpaceMatrix,
-                "The library threw an error while trying to create the symbolic matrix",
-                Box::new(err),
-            )
+    /// The analysis a factorization that outlives the system keeps.
+    fn shared(&self) -> Result<SymbolicLu<usize>, faer::sparse::FaerError> {
+        if let Some(shared) = self.shared.get() {
+            return Ok(shared.clone());
+        }
+        let shared = SymbolicLu::try_new(self.structure.as_ref().as_ref())?;
+        Ok(self.shared.get_or_init(|| shared).clone())
+    }
+}
+
+/// The matrix of a system and which of the stamped entries each of its values adds up.
+struct MatrixSlots<E: NumberScalar> {
+    /// The entries in the order they are added, each with whether it is the first of its position: by column and row, the entries
+    /// of one position in the order `SparseColMat::try_new_from_triplets` adds them.
+    order: Vec<(usize, bool)>,
+    /// The matrix, its values those of the last [`fill`](Self::fill).
+    matrix: SparseColMat<usize, E>,
+}
+
+impl<E: NumberScalar> MatrixSlots<E> {
+    /// The slots of `entries` in a matrix of order `size`, its values all 0.
+    fn of(size: usize, entries: &[Triplet<usize, usize, E>]) -> crate::error::Result<Self> {
+        let positions: Vec<Pair<usize, usize>> = entries.iter().map(|entry| Pair { row: entry.row, col: entry.col }).collect();
+        let (structure, _) = SymbolicSparseColMat::try_new_from_indices(size, size, &positions).map_err(|error| {
+            AnalogError::cause(SolverDomain::SpaceMatrix, "The library threw an error while trying to create the LHS of the sparse matrix", Box::new(error))
         })?;
+        let place = |entry: usize| (positions[entry].col, positions[entry].row);
+        let mut sorted: Vec<usize> = (0..positions.len()).collect();
+        // the sort of the library, by the same key: the order of the entries of one position is the one it adds them in, and with
+        // another the last digits of a sum would be others
+        sorted.sort_unstable_by_key(|entry| place(*entry));
+        let is_first = |at: usize| at == 0 || place(sorted[at - 1]) != place(sorted[at]);
+        let order = sorted.iter().enumerate().map(|(at, entry)| (*entry, is_first(at))).collect();
+        let values = vec![num_traits::zero(); structure.row_idx().len()];
+        Ok(Self { order, matrix: SparseColMat::new(structure, values) })
+    }
 
-        let pattern = SymbolicLu::try_new(mat.symbolic()).map_err(|err| {
-            AnalogError::cause(
-                crate::error::SolverDomain::SpaceMatrix,
-                "The library threw an error while trying to create the symbolic matrix",
-                Box::new(err),
-            )
-        })?;
+    /// Gives the matrix the values of `entries`, which are at the positions the slots were made of.
+    fn fill(&mut self, entries: &[Triplet<usize, usize, E>]) {
+        let mut slots = self.matrix.val_mut().iter_mut();
+        let mut slot = None;
+        for (entry, is_first) in &self.order {
+            let value = entries[*entry].val;
+            if *is_first {
+                slot = slots.next();
+                if let Some(slot) = &mut slot {
+                    **slot = value;
+                }
+            } else if let Some(slot) = &mut slot {
+                **slot += value;
+            }
+        }
+    }
+}
 
-        Ok(Self { size, pattern })
+/// The factors, the working memory and the vector of the solves of one system, kept from one to the next.
+struct SolveWorkspace<E: NumberScalar> {
+    factors: NumericLu<usize, E>,
+    memory: MemBuffer,
+    /// What `memory` was made for.
+    required: StackReq,
+    /// The right side a solve is given and the solution it leaves in its place.
+    vector: Col<E>,
+    /// What the first solution leaves of the right side.
+    remainder: Vec<E>,
+}
+
+impl<E: NumberScalar> SolveWorkspace<E> {
+    /// The workspace of a system of order `size`.
+    fn new(size: usize) -> Self {
+        Self {
+            factors: NumericLu::new(),
+            memory: MemBuffer::new(StackReq::EMPTY),
+            required: StackReq::EMPTY,
+            vector: Col::zeros(size),
+            remainder: vec![num_traits::zero(); size],
+        }
+    }
+
+    /// Solves `matrix * solution = right` against `symbolic`, then once more with the same factors for the remainder that
+    /// `remainder` writes; when it answers `false` the solution stays as the factors gave it.
+    fn solve(
+        &mut self,
+        symbolic: &FaerSymbolicMatrix,
+        matrix: SparseColMatRef<'_, usize, E>,
+        right: &[E],
+        solution: &mut [E],
+        remainder: impl FnOnce(&[E], &mut [E]) -> bool,
+    ) -> Result<(), LuError> {
+        let analysis = symbolic.analysis.as_ref();
+        let parallelism = faer::get_global_parallelism();
+        let required = analysis.factorize_numeric_lu_scratch::<E>(parallelism, Default::default()).or(analysis.solve_in_place_scratch::<E>(1, parallelism));
+        if self.required != required {
+            self.memory = MemBuffer::try_new(required).map_err(|_| faer::sparse::FaerError::OutOfMemory)?;
+            self.required = required;
+        }
+        let stack = MemStack::new(&mut self.memory);
+        let factored = analysis.factorize_numeric_lu(&mut self.factors, matrix, parallelism, stack, Default::default())?;
+        self.vector.iter_mut().zip(right).for_each(|(value, right)| *value = *right);
+        factored.solve_in_place_with_conj(Conj::No, self.vector.as_mat_mut(), parallelism, stack);
+        solution.iter_mut().zip(self.vector.iter()).for_each(|(value, solved)| *value = *solved);
+        if remainder(solution, &mut self.remainder) {
+            self.vector.iter_mut().zip(&self.remainder).for_each(|(value, left)| *value = *left);
+            factored.solve_in_place_with_conj(Conj::No, self.vector.as_mat_mut(), parallelism, stack);
+            solution.iter_mut().zip(self.vector.iter()).for_each(|(value, moved)| *value += *moved);
+        }
+        Ok(())
     }
 }
 
 /// Stamped sparse matrix and right-hand side for a numeric LU solve.
+///
+/// What a solve needs beside the values is kept for the next: while the stamps come at the same positions and in the same order,
+/// a value is written over the last one and nothing is sorted or allocated.
 pub struct FaerSparseLinearSystem<E: NumberScalar> {
-    /// Matrix contributions, including entries at repeated coordinates.
-    pub triplets: Vec<Triplet<usize, usize, E>>,
+    /// The matrix entries stamped since the last reset, repeated positions included, then those of an earlier stamping not
+    /// written over yet.
+    entries: Vec<Triplet<usize, usize, E>>,
+    /// How many entries were stamped since the last reset.
+    stamped: usize,
+    /// The matrix `entries` fill; `None` once their positions have changed.
+    slots: Option<MatrixSlots<E>>,
+    workspace: SolveWorkspace<E>,
     /// Accumulated right-hand-side contributions by row.
     pub right_hand_side_vector: Vec<E>,
     /// Number of unknowns and equations.
@@ -76,30 +190,25 @@ pub struct FaerSparseLinearSystem<E: NumberScalar> {
 }
 
 impl<E: NumberScalar> FaerSparseLinearSystem<E> {
-    /// Clear the stamped triplets and the RHS vector in-place, without
-    /// reallocating, so the buffer is reused across Newton iterations.
-    ///
-    /// The symbolic LU (`SymbolicLu`) is already reused for a whole run; this
-    /// closes the other half of per-iteration allocation cost — the `Vec`
-    /// rebuild that `FaerSparseLinearSystem::new` would do. Call this instead of
-    /// reconstructing the system each iteration.
-    pub fn reset(&mut self) {
-        self.triplets.clear();
-        self.right_hand_side_vector.fill(E::zero());
-    }
-}
+    /// The largest remainder of a row that balances, relative to its largest term: half the digits of a double.
+    const BALANCED_ROW: f64 = 1.5e-8;
 
-impl FaerSparseLinearSystem<f64> {
-}
-
-impl<E: NumberScalar> FaerSparseLinearSystem<E> {
     /// An empty system of order `size`.
     pub fn new(size: usize) -> Self {
         Self {
-            triplets: Vec::with_capacity(size * 4),
+            entries: Vec::with_capacity(size * 4),
+            stamped: 0,
+            slots: None,
+            workspace: SolveWorkspace::new(size),
             right_hand_side_vector: vec![E::zero(); size],
             size,
         }
+    }
+
+    /// Starts another stamping: no entry, and a right side of zeros. The positions of the last one are kept to be written over.
+    pub fn reset(&mut self) {
+        self.stamped = 0;
+        self.right_hand_side_vector.fill(E::zero());
     }
 
     /// Adds every stamp of `stamps`, which the caller keeps (and can refill) afterwards.
@@ -108,7 +217,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
             match stamp {
                 Stamp::Matrix(r, c, val) => {
                     if let (Some(ri), Some(ci)) = (r.as_index(), c.as_index()) {
-                        self.triplets.push(Triplet::new(ri, ci, *val));
+                        self.apply_entry(ri, ci, *val);
                     }
                 }
                 Stamp::RightHandSide(r, val) => {
@@ -120,89 +229,90 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
         }
     }
 
+    /// Adds `value` at `row` and `column` of the matrix.
+    fn apply_entry(&mut self, row: usize, column: usize, value: E) {
+        match self.entries.get_mut(self.stamped) {
+            Some(kept) if kept.row == row && kept.col == column => kept.val = value,
+            Some(kept) => {
+                *kept = Triplet::new(row, column, value);
+                self.slots = None;
+            }
+            None => {
+                self.entries.push(Triplet::new(row, column, value));
+                self.slots = None;
+            }
+        }
+        self.stamped += 1;
+    }
+
     /// Adds every stamp of `stamps`.
     pub fn apply_stamps<A: AsIndex>(&mut self, stamps: Vec<Stamp<A, E>>) {
         self.apply_stamps_from(&stamps);
     }
 
+    /// The matrix entries stamped since the last reset, repeated positions included.
+    pub fn triplets(&self) -> &[Triplet<usize, usize, E>] {
+        &self.entries[..self.stamped]
+    }
+
     /// The matrix entries stamped since the last reset, as `(row, column, value)`: what a
     /// singularity diagnosis reads after a failed solve.
     pub fn matrix_entries(&self) -> Vec<(usize, usize, E)> {
-        self.triplets.iter().map(|t| (t.row, t.col, t.val)).collect()
+        self.triplets().iter().map(|t| (t.row, t.col, t.val)).collect()
     }
-}
-
-impl<E: NumberScalar> FaerSparseLinearSystem<E> {
-    /// The largest remainder of a row that balances, relative to its largest term: half the digits of a double.
-    const BALANCED_ROW: f64 = 1.5e-8;
 
     /// Solves the stamped system against `symbolic`, the analysis of its pattern.
     pub fn solve_with_backend(
-        &self,
+        &mut self,
         symbolic: &FaerSymbolicMatrix,
     ) -> crate::error::Result<Array1<E>> {
-        self.solve_refined(symbolic, |solution| self.uneven_remainder(solution))
+        let mut solution = vec![E::zero(); self.size];
+        self.solve_refined(symbolic, &mut solution, Self::uneven_remainder)?;
+        Ok(Array1::from(solution))
     }
 
-    /// Solves the stamped system against `symbolic`, then once more with the same factors for what `remainder` says that
-    /// solution leaves of the right-hand side, `b - A x`; `None` leaves the solution as the factors gave it.
+    /// Solves the stamped system against `symbolic` into `solution`, then once more with the same factors for what that solution
+    /// leaves of the right-hand side, `b - A x`. `remainder` is given the entries, the right side and the solution, and writes
+    /// it; when it answers `false` the solution stays as the factors gave it.
     pub fn solve_refined(
-        &self,
+        &mut self,
         symbolic: &FaerSymbolicMatrix,
-        remainder: impl FnOnce(&Array1<E>) -> Option<Vec<E>>,
-    ) -> crate::error::Result<Array1<E>> {
+        solution: &mut [E],
+        remainder: impl FnOnce(&[Triplet<usize, usize, E>], &[E], &[E], &mut [E]) -> bool,
+    ) -> crate::error::Result<()> {
         // a circuit whose every node is explicit has no equation: its solution is empty
         if self.size == 0 {
-            return Ok(Array1::zeros(0));
+            return Ok(());
         }
-        let a = SparseColMat::try_new_from_triplets(self.size, self.size, &self.triplets).map_err(
-            |err| AnalogError::cause(crate::error::SolverDomain::SpaceMatrix,
-                               "The library threw an error while trying to create the LHS of the sparse matrix", Box::new(err))
-        )?;
-
-        let b = Col::from_fn(self.size, |i| self.right_hand_side_vector[i]);
-
-        // REUSE Symbolic
-        let lu = faer::sparse::linalg::solvers::Lu::try_new_with_symbolic(
-            symbolic.pattern.clone(),
-            a.as_ref(),
-        )
-        .map_err(|err| {
-            AnalogError::cause(
-                crate::error::SolverDomain::SpaceMatrix,
-                "The library threw an error while trying to create the RHS of the sparse matrix",
-                Box::new(err),
-            )
-        })?;
-
-        let mut solution: Array1<E> = lu.solve(&b).as_ref().iter().cloned().collect();
-        if let Some(remainder) = remainder(&solution) {
-            let correction = lu.solve(&Col::from_fn(self.size, |row| remainder[row]));
-            for (value, moved) in solution.iter_mut().zip(correction.as_ref().iter()) {
-                *value += *moved;
-            }
-        }
-        Ok(solution)
+        let entries = &self.entries[..self.stamped];
+        let slots = match self.slots.take().filter(|slots| slots.order.len() == entries.len()) {
+            Some(slots) => self.slots.insert(slots),
+            None => self.slots.insert(MatrixSlots::of(self.size, entries)?),
+        };
+        slots.fill(entries);
+        let right = &self.right_hand_side_vector;
+        self.workspace.solve(symbolic, slots.matrix.as_ref(), right, solution, |solution, left| remainder(entries, right, solution, left)).map_err(|err| {
+            AnalogError::cause(SolverDomain::SpaceMatrix, "The library threw an error while trying to create the RHS of the sparse matrix", Box::new(err))
+        })
     }
 
-    /// What `solution` leaves of the right-hand side, `b - A x`, when it is not small beside the terms of some row; `None`
-    /// when every row balances, and the solution stands as the factors gave it.
+    /// Writes to `remainder` what `solution` leaves of the right-hand side, `b - A x`, and answers whether it is not small beside
+    /// the terms of some row; when every row balances the solution stands as the factors gave it.
     ///
     /// The error of a factorization is small beside the largest entries of the matrix, not beside those of each row: next
     /// to a companion row of `1 / h`, a node whose one flow is 0 is given a flow of 1e-9. One step of iterative refinement
     /// with the same factors makes the error small beside each row's own terms (R. D. Skeel, "Iterative refinement implies
     /// numerical stability for Gaussian elimination", Math. Comp. 35, 1980).
-    fn uneven_remainder(&self, solution: &Array1<E>) -> Option<Vec<E>> {
-        let mut remainder = self.right_hand_side_vector.clone();
+    fn uneven_remainder(entries: &[Triplet<usize, usize, E>], right: &[E], solution: &[E], remainder: &mut [E]) -> bool {
+        remainder.copy_from_slice(right);
         let mut largest: Vec<f64> = remainder.iter().map(|value| NumberScalar::abs(*value)).collect();
-        for entry in &self.triplets {
+        for entry in entries {
             let term = entry.val * solution[entry.col];
             remainder[entry.row] -= term;
             largest[entry.row] = largest[entry.row].max(NumberScalar::abs(term));
         }
         let unbalanced = remainder.iter().zip(&largest).any(|(left, term)| NumberScalar::abs(*left) > Self::BALANCED_ROW * term);
-        let finite = remainder.iter().all(NumberScalar::is_finite);
-        (unbalanced && finite).then_some(remainder)
+        unbalanced && remainder.iter().all(NumberScalar::is_finite)
     }
 }
 
@@ -249,8 +359,9 @@ impl FaerSparseLinearSystem<f64> {
     /// The stamped matrix factored against `symbolic`, the analysis of its pattern; the right side is not read.
     pub fn factor(&self, symbolic: &FaerSymbolicMatrix) -> crate::error::Result<FactoredMatrix> {
         let failed = |cause: Box<dyn std::error::Error + Send + Sync>| AnalogError::cause(crate::error::SolverDomain::SpaceMatrix, "the Jacobian could not be factored", cause);
-        let matrix = SparseColMat::try_new_from_triplets(self.size, self.size, &self.triplets).map_err(|error| failed(Box::new(error)))?;
-        let factors = faer::sparse::linalg::solvers::Lu::try_new_with_symbolic(symbolic.pattern.clone(), matrix.as_ref()).map_err(|error| failed(Box::new(error)))?;
+        let matrix = SparseColMat::try_new_from_triplets(self.size, self.size, self.triplets()).map_err(|error| failed(Box::new(error)))?;
+        let shared = symbolic.shared().map_err(|error| failed(Box::new(error)))?;
+        let factors = faer::sparse::linalg::solvers::Lu::try_new_with_symbolic(shared, matrix.as_ref()).map_err(|error| failed(Box::new(error)))?;
         Ok(FactoredMatrix { factors, size: self.size })
     }
 }
@@ -259,38 +370,75 @@ impl FaerSparseLinearSystem<f64> {
 mod tests {
     use super::*;
 
+    /// Stamps of a matrix of order 4 whose positions repeat, drawn from a fixed sequence, and how they are solved.
+    struct RepeatedStamps;
+
+    impl RepeatedStamps {
+        /// Sixty entries over ten positions, in an order that is not theirs, whose sums depend on the order they are made in.
+        fn drawn(seed: u64) -> Vec<Stamp<usize, f64>> {
+            let mut state = seed;
+            let mut draw = || {
+                state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                state >> 33
+            };
+            let mut stamps: Vec<Stamp<usize, f64>> = (0..60)
+                .map(|entry| {
+                    let row = entry * 7 % 4;
+                    let column = [row, (row + 1) % 4, 0][entry % 3];
+                    Stamp::Matrix(row, column, (draw() as f64 / 1e9 - 1.0) * 10f64.powi((draw() % 9) as i32 - 4))
+                })
+                .collect();
+            stamps.extend((0..4).map(|row| Stamp::RightHandSide(row, draw() as f64 / 1e9)));
+            stamps
+        }
+
+        /// The solution as the library alone gives it, everything made for this one solve.
+        fn alone(symbolic: &FaerSymbolicMatrix, stamps: &[Stamp<usize, f64>]) -> Vec<u64> {
+            let mut system = FaerSparseLinearSystem::new(4);
+            system.apply_stamps_from(stamps);
+            let matrix = SparseColMat::try_new_from_triplets(4, 4, system.triplets()).expect("a matrix");
+            let factors = faer::sparse::linalg::solvers::Lu::try_new_with_symbolic(symbolic.shared().expect("an analysis"), matrix.as_ref()).expect("factors");
+            let solution = factors.solve(&Col::from_fn(4, |row| system.right_hand_side_vector[row]));
+            solution.iter().map(|value| value.to_bits()).collect()
+        }
+
+        /// The solution of `system`, stamped again with `stamps`.
+        fn kept(system: &mut FaerSparseLinearSystem<f64>, symbolic: &FaerSymbolicMatrix, stamps: &[Stamp<usize, f64>]) -> Vec<u64> {
+            let mut solution = [0.0; 4];
+            system.reset();
+            system.apply_stamps_from(stamps);
+            system.solve_refined(symbolic, &mut solution, |_, _, _, _| false).expect("a solution");
+            solution.iter().map(|value| value.to_bits()).collect()
+        }
+    }
+
     #[test]
-    fn reset_clears_stamps_without_reallocating() {
-        use crate::math::linear::{AsIndex, Stamp};
-
-        #[derive(Clone, Copy)]
-        struct FaerIndex(usize);
-        impl AsIndex for FaerIndex {
-            fn as_index(&self) -> Option<usize> { Some(self.0) }
+    fn a_kept_system_gives_the_bits_of_one_made_anew() {
+        let symbolic = FaerSymbolicMatrix::new(4, RepeatedStamps::drawn(1)).expect("the pattern is regular");
+        let mut system = FaerSparseLinearSystem::new(4);
+        for seed in 1..200 {
+            let mut stamps = RepeatedStamps::drawn(seed);
+            // every third system has fewer entries, and every fifth the same in another order
+            if seed % 3 == 0 {
+                stamps.truncate(50);
+            }
+            if seed % 5 == 0 {
+                stamps.reverse();
+            }
+            assert_eq!(RepeatedStamps::kept(&mut system, &symbolic, &stamps), RepeatedStamps::alone(&symbolic, &stamps), "system {seed}");
         }
+    }
 
-        let mut sys: FaerSparseLinearSystem<f64> = FaerSparseLinearSystem::new(4);
-        // Stamp a matrix entry and an RHS entry.
-        sys.apply_stamps(vec![
-            Stamp::Matrix(FaerIndex(0), FaerIndex(1), 3.0),
-            Stamp::RightHandSide(FaerIndex(2), -7.0),
-        ]);
-        assert_eq!(sys.triplets.len(), 1);
-        assert_eq!(sys.right_hand_side_vector[2], -7.0);
-        let cap_before = sys.triplets.capacity();
-
-        sys.reset();
-
-        // Cleared: no triplets, RHS back to zero.
-        assert!(sys.triplets.is_empty(), "triplets not cleared");
-        for v in &sys.right_hand_side_vector {
-            assert_eq!(*v, 0.0, "b_vec not zeroed");
-        }
-        // Capacity retained (no reallocation) — the whole point of reset().
-        assert!(
-            sys.triplets.capacity() >= cap_before,
-            "capacity dropped: {} < {}", sys.triplets.capacity(), cap_before
-        );
+    #[test]
+    fn a_reset_empties_the_system() {
+        let mut system: FaerSparseLinearSystem<f64> = FaerSparseLinearSystem::new(4);
+        system.apply_stamps(vec![Stamp::Matrix(0, 1, 3.0), Stamp::Matrix(1, 1, 2.0), Stamp::RightHandSide(2, -7.0)]);
+        assert_eq!((system.triplets().len(), system.right_hand_side_vector[2]), (2, -7.0));
+        system.reset();
+        assert!(system.triplets().is_empty() && system.matrix_entries().is_empty());
+        assert_eq!(system.right_hand_side_vector, [0.0; 4]);
+        system.apply_stamps(vec![Stamp::Matrix(0, 1, 5.0)]);
+        assert_eq!(system.matrix_entries(), [(0, 1, 5.0)], "an entry of the last stamping is not read");
     }
 
     #[test]

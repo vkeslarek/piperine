@@ -362,10 +362,7 @@ impl Plot {
             .iter()
             .enumerate()
             .flat_map(|(m, member)| {
-                (1..member.table.columns.len()).step_by(2).map(move |c| {
-                    let name = &member.table.columns[c];
-                    (m, member.label(name.strip_prefix("mag(").and_then(|n| n.strip_suffix(')')).unwrap_or(name)), c)
-                })
+                (1..member.table.columns.len()).filter_map(move |c| member.table.phasor(c).map(|(signal, _)| (m, member.label(signal), c)))
             })
             .collect();
         let decibels = |m: f64| (m > 0.0).then(|| 20.0 * m.log10());
@@ -405,7 +402,7 @@ mod tests {
 
     impl PlotInput {
         fn real_table(columns: &[&str], rows: &[&[TableCell]]) -> Table {
-            Table { columns: columns.iter().map(|c| c.to_string()).collect(), rows: rows.iter().map(|r| r.to_vec()).collect() }
+            Table::new(columns.iter().map(|c| c.to_string()).collect(), rows.iter().map(|r| r.to_vec()).collect())
         }
 
         fn transient() -> RequestAnalysis {
@@ -428,7 +425,7 @@ mod tests {
         // x = 70, y = 20, w = 800 - 70 - 20 = 710, h = 480 - 20 - 50 = 410 (right edge 780,
         // bottom edge 430). Time 0..4 s maps onto x 70..780, v 0..8 onto y 430..20.
         let r = |t: f64, v: f64| vec![TableCell::Real(t), TableCell::Real(v)];
-        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![r(0.0, 0.0), r(1.0, 2.0), r(2.0, 4.0), r(3.0, 6.0), r(4.0, 8.0)].into() };
+        let table = Table::new(vec!["time".into(), "v".into()], vec![r(0.0, 0.0), r(1.0, 2.0), r(2.0, 4.0), r(3.0, 6.0), r(4.0, 8.0)].into());
         let plot = Plot::of(&table, &PlotInput::transient()).expect("a plot");
         assert_eq!((plot.width, plot.height), (800.0, 480.0));
         let panel = &plot.panels[0];
@@ -527,7 +524,7 @@ mod tests {
         // at y = 20 (bottom 285), the second at y = 20 + 265 + 40 = 325 (bottom 590)
         let row = |f: f64, m: f64, p: f64| vec![TableCell::Real(f), TableCell::Real(m), TableCell::Real(p)];
         let corner = std::f64::consts::FRAC_1_SQRT_2;
-        let table = Table { columns: vec!["freq".into(), "mag(AcRc.out)".into(), "phase(AcRc.out)".into()], rows: vec![row(1e3, 1.0, 0.0), row(1e5, corner, -45.0), row(1e7, 0.01, -90.0)].into() };
+        let table = Table::of(vec!["freq".into(), crate::table::TableColumn::magnitude("AcRc.out", Some(0)), crate::table::TableColumn::phase("AcRc.out", Some(0))], vec![row(1e3, 1.0, 0.0), row(1e5, corner, -45.0), row(1e7, 0.01, -90.0)].into());
         let ac = RequestAnalysis::Ac { from: 1e3, to: 1e7, grid: RequestGrid::PerDecade(1) };
         let plot = Plot::of(&table, &ac).expect("a plot");
         assert_eq!((plot.width, plot.height), (800.0, 640.0));
@@ -555,7 +552,7 @@ mod tests {
         assert_eq!(plot.panels[1].vertical_axis.title, "phase (degrees)");
         assert!(PlotCloseness::near(plot.panels[1].series[0].runs[0][1].1, 457.5));
         // a zero magnitude has no decibels: the path breaks there
-        let broken = Table { columns: table.columns.clone(), rows: vec![row(1e3, 1.0, 0.0), row(1e5, 0.0, -45.0), row(1e7, 1.0, -90.0)].into() };
+        let broken = Table::of(table.named_columns().collect(), vec![row(1e3, 1.0, 0.0), row(1e5, 0.0, -45.0), row(1e7, 1.0, -90.0)].into());
         let plot = Plot::of(&broken, &ac).expect("a plot");
         assert_eq!(plot.panels[0].series[0].runs.len(), 2);
         // a linear grid has a linear axis
@@ -564,9 +561,22 @@ mod tests {
     }
 
     #[test]
+    fn an_operating_point_variable_of_an_ac_table_is_no_curve() {
+        // the variable stands before the phasor: the curves are those of the magnitude and phase columns, wherever they are
+        let columns = vec!["freq".into(), "AcRc.r.gm".into(), crate::table::TableColumn::magnitude("AcRc.out", Some(1)), crate::table::TableColumn::phase("AcRc.out", Some(1))];
+        let row = |f: f64, m: f64, p: f64| [f, 1e-3, m, p].map(TableCell::Real).to_vec();
+        let table = Table::of(columns, vec![row(1e3, 1.0, 0.0), row(1e5, 0.5, -45.0)].into());
+        let analysis = RequestAnalysis::Ac { from: 1e3, to: 1e5, grid: RequestGrid::Points(2) };
+        let plot = Plot::of(&table, &analysis).unwrap_or_else(|f| panic!("{f}"));
+        for panel in &plot.panels {
+            assert_eq!(panel.series.iter().map(|series| series.label.as_str()).collect::<Vec<_>>(), ["AcRc.out"]);
+        }
+    }
+
+    #[test]
     fn a_noise_plot_draws_its_densities_over_the_frequency() {
         let row = |f: f64, density: f64| vec![TableCell::Real(f), TableCell::Real(density)];
-        let table = Table { columns: vec!["freq".into(), "onoise".into()], rows: vec![row(1e3, 4e-9), row(1e5, 1e-9)].into() };
+        let table = Table::new(vec!["freq".into(), "onoise".into()], vec![row(1e3, 4e-9), row(1e5, 1e-9)].into());
         let noise = |grid| RequestAnalysis::Noise { output: "out".into(), input: None, from: 1e3, to: 1e5, grid };
         let plot = Plot::of(&table, &noise(RequestGrid::PerDecade(1))).expect("a plot");
         assert_eq!(plot.panels.len(), 1);
@@ -578,7 +588,7 @@ mod tests {
     #[test]
     fn an_operating_point_has_nothing_to_plot() {
         // CLI-22 AC 8: P0010 saying so
-        let table = Table { columns: vec!["signal".into(), "value".into()], rows: vec![vec![TableCell::Text("a".into()), TableCell::Real(1.0)]].into() };
+        let table = Table::new(vec!["signal".into(), "value".into()], vec![vec![TableCell::Text("a".into()), TableCell::Real(1.0)]].into());
         match Plot::of(&table, &RequestAnalysis::Op) {
             Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("nothing to plot"), "{message}"),
             other => panic!("expected P0010, found {other:?}"),
@@ -589,7 +599,7 @@ mod tests {
     fn a_non_finite_value_breaks_the_run() {
         // CLI-22 AC 9: v is 0, NaN, 2, 3: two runs, the first of one point, the second of two
         let r = |t: f64, v: TableCell| vec![TableCell::Real(t), v];
-        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![r(0.0, TableCell::Real(0.0)), r(1.0, TableCell::Real(f64::NAN)), r(2.0, TableCell::Real(2.0)), r(3.0, TableCell::Real(3.0))].into() };
+        let table = Table::new(vec!["time".into(), "v".into()], vec![r(0.0, TableCell::Real(0.0)), r(1.0, TableCell::Real(f64::NAN)), r(2.0, TableCell::Real(2.0)), r(3.0, TableCell::Real(3.0))].into());
         let plot = Plot::of(&table, &PlotInput::transient()).expect("a plot");
         let lengths: Vec<usize> = plot.panels[0].series[0].runs.iter().map(Vec::len).collect();
         assert_eq!(lengths, [1, 2]);

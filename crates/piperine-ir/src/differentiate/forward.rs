@@ -244,8 +244,7 @@ impl Differentiation<'_> {
             Expression::Probe { plus, minus } => Flat { moves: self.signals.reverses(self.variable, plus, minus).is_some() || self.signal_tangent(plus, minus, &origin)? != Tangent::Zero, acts: false },
             Expression::Flow { branch } => Flat { moves: self.variable == Variable::Flow { branch }, acts: false },
             Expression::Local(local) => Flat { moves: self.local(local, &origin)? != Tangent::Zero, acts: false },
-            Expression::Derivative(site) => Flat { moves: self.rate_tangent(site, &origin)? != Tangent::Zero, acts: false },
-            Expression::Delay(site) => Flat { moves: self.delay_tangent(site, &origin)? != Tangent::Zero, acts: false },
+            Expression::History(site) => Flat { moves: self.history_tangent(site, &origin)? != Tangent::Zero, acts: false },
             // the parts of a pair have their tangents one by one (`widening`): the local has none
             Expression::Field { expression: base, index } if let Some(tangent) = self.pair_part_tangent(base, index, &value_type, &origin) => Flat { moves: tangent != Tangent::Zero, acts: false },
             // the body of a closure is copied into its tangent and into its calls, never changed where it is

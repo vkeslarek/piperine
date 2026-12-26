@@ -7,7 +7,7 @@
 use crate::pom::{Declaration, DeclarationId, DeclarationKind, LanguageItem, Reflect, PomResolution};
 
 use super::TraitTyping;
-use super::derives::DerivedTrait;
+use crate::types::generics::bounds::BoundCheck;
 use crate::types::CheckedType;
 
 impl TraitTyping<'_, '_> {
@@ -23,7 +23,7 @@ impl TraitTyping<'_, '_> {
             self.inherent_overlap_rule(decl);
         } else {
             self.intrinsic_impl_rule(decl);
-            crate::types::generics::bounds::BoundCheck::new(self).record_impl_header(decl);
+            BoundCheck::new(self).record_impl_header(decl);
             self.trait_impl_rules(decl);
             self.overlap_rule(decl);
         }
@@ -31,22 +31,16 @@ impl TraitTyping<'_, '_> {
 
     /// §3.7.6: for one trait and one type at most one `impl` applies, used or not. Two `impl`s of a
     /// trait that have a type in common, and write the trait with the same arguments, are `E0187`
-    /// at the later one, naming the trait and the type.
+    /// at the later one, naming the trait and the type. A derive is an `impl` of its trait for the type (H.8 rule 6), so a written
+    /// one beside it is refused in whichever order they are written.
     fn overlap_rule(&mut self, decl: DeclarationId) {
         let table = std::rc::Rc::clone(&self.state.traits);
         let Some(position) = table.impls().iter().position(|entry| entry.declaration == decl) else { return };
         let current = table.impls()[position].clone();
         let Some(trait_declaration) = current.trait_declaration else { return };
-        // a hand-written `Repr` is held to its own rule (§2 rule 2), so it is judged here against a derive only: a derive
-        // is an `impl` too, and two of one trait for one type are `E0187` (§3.7.6)
-        let repr = current.language_trait == Some(LanguageItem::Repr);
-        if self.overlaps_a_derive(decl, &current) {
-            return;
-        }
         let (file, span) = (self.state.design.declaration_data(decl).file, self.state.design.declaration_data(decl).span);
-        let others: Vec<_> = if repr { table.impls().iter().filter(|entry| entry.derived).cloned().collect() } else { table.impls()[..position].to_vec() };
-        for earlier in &others {
-            if earlier.trait_declaration != current.trait_declaration || !table.overlap(earlier, &current, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
+        for earlier in table.impls()[..position].iter().chain(table.impls().iter().filter(|entry| entry.derived)) {
+            if earlier.trait_declaration != current.trait_declaration || !table.overlap(earlier, &current, &mut BoundCheck::new(self)) {
                 continue;
             }
             // the arguments are compared by the one comparison, types and constants by position, the defaults filled with `Self`
@@ -54,7 +48,7 @@ impl TraitTyping<'_, '_> {
             // `impl A<3, u8>` of one type are two instances of `A`, `impl<T> A<T>` and `impl A<u8>` overlap; for a trait of `std`
             // the one argument that tells two `impl`s apart is the `Rhs` (H.10 rule 2), or the source of a `From`
             let first_only = self.state.design.is_declared_in_std(trait_declaration);
-            if !crate::types::generics::bounds::BoundCheck::new(self).impl_arguments_overlap((earlier.declaration, decl), trait_declaration, first_only) {
+            if !BoundCheck::new(self).impl_arguments_overlap((earlier.declaration, decl), trait_declaration, first_only) {
                 continue;
             }
             let name = current.trait_declaration.and_then(|tr| self.state.design.declaration_data(tr).name.as_ref()).map(|n| n.text.clone()).unwrap_or_default();
@@ -63,29 +57,10 @@ impl TraitTyping<'_, '_> {
                 crate::types::ImplTarget::Primitive(ty) => ty.name(self.state.design),
                 _ => "a type its bound admits".to_string(),
             };
-            self.coded(file, "E0187", span, format!("two `impl`s of `{name}` apply to `{target}`: at most one may (§3.7.6)"), "an impl that overlaps an earlier one");
+            let (which, label) = if earlier.derived { (format!("its `#[derive({name})]` is one, and "), "an impl beside a derive of the same trait") } else { (String::new(), "an impl that overlaps an earlier one") };
+            self.coded(file, "E0187", span, format!("two `impl`s of `{name}` apply to `{target}`: {which}at most one may (§3.7.6)"), label);
             return;
         }
-    }
-
-    /// A derive is an `impl` of its trait for the type (H.8 rule 6), so a written `impl` of a trait of H.8 beside the type's own
-    /// `#[derive(..)]` of it is the overlap of §3.7.6, in whichever order they are written: `E0187` at the written `impl`, when the
-    /// arguments that tell the two apart (the `Rhs`) are the same. The derive of a trait a type does not list is no `impl`.
-    fn overlaps_a_derive(&mut self, decl: DeclarationId, written: &crate::types::ImplEntry) -> bool {
-        let design = self.state.design;
-        let (Some(item), Some(trait_declaration), crate::types::ImplTarget::Declared(type_declaration)) = (written.language_trait, written.trait_declaration, &written.target) else { return false };
-        let is_type = matches!(design.declaration_data(*type_declaration).kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_));
-        if !is_type || super::derives::DerivedTrait::of_item(item).is_none() || !super::derives::DerivedTrait::is_listed(design, *type_declaration, item) {
-            return false;
-        }
-        if !crate::types::generics::bounds::BoundCheck::new(self).impl_arguments_overlap((*type_declaration, decl), trait_declaration, true) {
-            return false;
-        }
-        let (file, span) = (design.declaration_data(decl).file, design.declaration_data(decl).span);
-        let name = design.declaration_data(trait_declaration).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let target = design.declaration_data(*type_declaration).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        self.coded(file, "E0187", span, format!("two `impl`s of `{name}` apply to `{target}`: its `#[derive({name})]` is one, and at most one may (§3.7.6, H.8 rule 6)"), "an impl beside a derive of the same trait");
-        true
     }
 
     /// The rules of `impl Tr for T` (§3.7.3, §3.7.4, §3.7.7, §3.7.11), each `E0187` naming the trait and
@@ -158,13 +133,11 @@ impl TraitTyping<'_, '_> {
     fn supertrait_rule(&mut self, trait_decl: DeclarationId, self_ty: &crate::types::CheckedType, head: &str, file: crate::pom::FileId, span: crate::msl::Span) {
         let table = std::rc::Rc::clone(&self.state.traits);
         for supertrait in table.supertraits(trait_decl) {
-            let given_by_a_bound = matches!(self_ty, crate::types::CheckedType::Param(param) if crate::types::generics::bounds::BoundCheck::new(self).supertrait_of_a_bound(*param, supertrait));
+            // a type parameter has what its bounds name, whatever arguments they write
+            let given_by_a_bound = matches!(self_ty, crate::types::CheckedType::Param(param) if BoundCheck::new(self).is_named_by_a_bound(*param, supertrait));
             // `Nature` the engine implements for each nature (§4): the bound it gives says which types have it
-            let given_by_the_engine = self.state.design.language_items().item(supertrait) == Some(crate::pom::LanguageItem::NatureBound) && crate::types::generics::bounds::BoundCheck::new(self).satisfies(self_ty, &crate::types::generics::generics::GenericBound::Nature);
-            // a derive is an impl of the trait it names, here as for coherence (H.8): `#[derive(PartialEq)]` gives the supertrait of
-            // a written `impl PartialOrd`, as does a structural type's (H.8 rule 7)
-            let given_by_a_derive = self.state.design.language_items().item(supertrait).and_then(DerivedTrait::of_item).is_some_and(|which| self.trait_typing().implements(self_ty, which));
-            if !given_by_a_bound && !given_by_the_engine && !given_by_a_derive && !table.implements(self_ty, supertrait, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
+            let given_by_the_engine = self.state.design.language_items().item(supertrait) == Some(crate::pom::LanguageItem::NatureBound) && BoundCheck::new(self).satisfies(self_ty, &crate::types::generics::generics::GenericBound::Nature);
+            if !given_by_a_bound && !given_by_the_engine && !table.implements(self_ty, supertrait, &mut BoundCheck::new(self)) {
                 let name = self.state.design.declaration_data(supertrait).name.as_ref().map_or_else(String::new, |n| n.text.clone());
                 self.checker.coded(file, "E0187", span, format!("{head}: `{}` does not implement the supertrait `{name}` (§3.7.3)", self_ty.source_name(self.checker.state.design)), "a supertrait that is not implemented");
             }

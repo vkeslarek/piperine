@@ -320,6 +320,13 @@ impl ExpressionTyping<'_, '_> {
         self.modules().template_value(expr, module, &fields, None)
     }
 
+    /// The declaration `path` names when it holds a value.
+    fn value_named_by(&self, path: crate::pom::PathId) -> Option<crate::pom::DeclarationId> {
+        let Some(PomResolution::Declaration(named)) = self.state.design.path_node(path).segments.last().map(|segment| segment.resolution) else { return None };
+        use crate::pom::DeclarationKind;
+        matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Binding(_) | DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Port(_)).then_some(named)
+    }
+
     /// The type of the value the template expression `expr` applies again (P5.5): the read of the declaration `base`.
     pub(in crate::types) fn template_base_type(&mut self, expr: BodyExpressionId, base: crate::pom::DeclarationId) -> Option<CheckedType> {
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
@@ -517,8 +524,15 @@ impl ExpressionTyping<'_, '_> {
                             let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(expr), fields);
                             self.modules().template_value(expr, *module, &fields, None)
                         }
-            // a name that is no struct: the diagnostic says what it is
-            BodyExpressionKind::Struct { path, fields, class: StructClass::Unclassified } => self.struct_expression(expr, *path, fields),
+            // a value of module type takes a block as a template written out does (`one { r: 1k }`, P5.5); any other name that is
+            // no struct gets the diagnostic that says what it is
+            BodyExpressionKind::Struct { path, fields, class: StructClass::Unclassified } => match self.value_named_by(*path) {
+                Some(head) => match self.template_base_type(expr, head)? {
+                    CheckedType::Module(held) => self.modules().typed_template(expr, held.declaration, fields),
+                    _ => self.struct_expression(expr, *path, fields),
+                },
+                None => self.struct_expression(expr, *path, fields),
+            },
             // a `let` is read by the condition it is (§1.8.2), and a malformed expression has the parser's diagnostic
             BodyExpressionKind::Let { .. } | BodyExpressionKind::Error => {
                 self.broken_invariant(file, node.span, "an expression no rule types reached the checker");
@@ -671,7 +685,7 @@ impl ExpressionTyping<'_, '_> {
         let name = design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         // the impls that apply to the source: written for it, or blanket with every bound met (an enum without fields, `EnumWithoutFields`)
         let table = std::rc::Rc::clone(&self.state.traits);
-        let owners: Vec<DeclarationId> = table.implementing(source, trait_declaration, &mut |candidate, bound| BoundCheck::new(&mut *self).satisfies(candidate, bound)).iter().map(|entry| entry.declaration).collect();
+        let owners: Vec<DeclarationId> = table.implementing(source, trait_declaration, &mut BoundCheck::new(self)).iter().map(|entry| entry.declaration).collect();
         owners.into_iter().any(|owner| {
             let Some((Some(self_type), arguments)) = BoundCheck::new(self).impl_header(owner, trait_declaration, source) else { return false };
             let Some(GenericValue::Type(wanted)) = arguments.first() else { return false };

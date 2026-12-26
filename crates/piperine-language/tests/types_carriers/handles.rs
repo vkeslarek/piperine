@@ -593,15 +593,16 @@ fn elab07_ac3_event_read_bool_outside_guard_reaction_body() {
 #[test]
 fn elab11_ac1_none_some_n_written_parameter_type_option() {
     // ELAB-11 AC 1 (§3.2.10): `None` is written for an optional reference parameter as for any optional one (re-pinned from
-    // `E0180`, finding 31). `Some(..)` of a discrete carrier stays `E0180`: its payload is typed as the value read, not the reference
+    // `E0180`, finding 31), and so is `Some(a)`, the reference lifted (re-pinned from `E0180`: a node took it and a carrier did not);
+    // `Some(1)` gives no reference
     let held = |argument: &str| {
         let src = format!("fn held(c: Bit<u8>?) -> u8 {{ 0 }}\nmodule Top(in clk: Bit, in a: Bit<u8>, out d: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ d <- held({argument}); }} }}\n");
         CheckedSource::standard_findings(&src).into_iter().map(|(code, _)| code).collect::<Vec<_>>()
     };
-    for argument in ["a", "None", "(None)"] {
+    for argument in ["a", "Some(a)", "(Some(a))", "None", "(None)"] {
         assert_eq!(held(argument), Vec::<String>::new(), "{argument}");
     }
-    for argument in ["Some(a)", "Some(1)"] {
+    for argument in ["1", "Some(1)", "Some(clk)"] {
         assert_eq!(held(argument), ["E0180"], "{argument}");
     }
 }

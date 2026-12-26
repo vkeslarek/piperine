@@ -11,7 +11,7 @@ use crate::circuit::result::{ReentryState, TransientStep};
 use crate::protocol::{
     VariableReading,
     AcceptedSolution, AnalogSide, AttemptOutcome, DeliveredChange, EventNetId, HostCrossing, InstantMotion, Motion, PointMotions, ProposalBound,
-    Restart, SideObservation, SideOrigin, SlotMotion, TangentSolve,
+    Restart, SideObservation, SideOrigin, SlotMotion, StepBudget, TangentSolve,
 };
 
 /// The analog side of a transient: the transient driver and the assembly.
@@ -94,6 +94,10 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_attempt(&mut self.run, to, landing)
     }
 
+    fn spent_budget(&self) -> Option<StepBudget> {
+        self.tran.device_spent_budget(&self.run)
+    }
+
     fn accept(&mut self) -> Result<AcceptedSolution> {
         self.tran.device_accept(&mut self.run)
     }
@@ -121,8 +125,12 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.gradients().map(|gradients| gradients.point().clone())
     }
 
-    fn mark(&self) -> DeviceMark {
+    fn mark(&mut self) -> DeviceMark {
         self.tran.device_mark()
+    }
+
+    fn release(&mut self, mark: DeviceMark) {
+        self.tran.device_release(mark);
     }
 
     fn restore(&mut self, mark: &DeviceMark) {

@@ -1,7 +1,7 @@
 //! Scope: the lowering of the functions over a carrier (Part IV §14 rule 3a): the site each gives is of the carrier's branch, one
 //! for every read of it, wherever the call is written; the tolerance of a state is that of the carrier's nature.
 
-use piperine_ir::{Expression, Ir};
+use piperine_ir::{Expression, Ir, HistoryOperator};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// The designs of the tests: a module `M` over the nodes `a` and `o`, placed once by `Top`.
@@ -17,16 +17,17 @@ impl Histories {
         SourceElaboration::ir(&source, "Top")
     }
 
-    /// The states of the derivative sites of `M` as printed, one per site.
+    /// The state of each derivative site of `M` as printed, with the tolerance it gives.
     fn derivative_states(ir: &Ir) -> Vec<String> {
         let text = ir.print_structural();
-        text.lines().filter(|line| line.trim_start().starts_with("derivative D")).map(|line| line.split(" state ").nth(1).expect("a state").to_string()).collect()
+        let sites = text.lines().map(str::trim_start).filter(|line| line.starts_with("derivative"));
+        sites.filter_map(|line| Some(line.split_once('(')?.1.rsplit_once(") \"")?.0.to_string())).collect()
     }
 
     /// Whether each derivative site of `M` rests at 0 in the analyses that read it nowhere, in the order of the sites.
     fn resting(ir: &Ir) -> Vec<bool> {
         let body = ir.bodies().find(|body| body.name() == "M").expect("the body M");
-        body.derivatives().iter().map(|site| matches!(ir.expression(site.state), Expression::If { otherwise, .. } if matches!(ir.expression(*otherwise), Expression::Real(value) if value.get() == 0.0))).collect()
+        body.history_sites().of(HistoryOperator::Derivative).iter().map(|site| matches!(ir.expression(site.input), Expression::If { otherwise, .. } if matches!(ir.expression(*otherwise), Expression::Real(value) if value.get() == 0.0))).collect()
     }
 
     /// What the events of the `cross`es of `M` watch, as printed, in order.
@@ -65,7 +66,7 @@ fn hist01_ac3_fn_closure_receives_carrier_calls_ddt() {
     let function = Histories::design("fn rate_of<N: Continuous>(n: N) -> f64 { ddt(n) }", "", "i(o, gnd) +> c * rate_of(a);");
     let closure = Histories::design("", "", "let rate_of = |n: Electrical| ddt(n); i(o, gnd) +> c * rate_of(a);");
     for (form, ir) in [("written", &written), ("a fn", &function), ("a closure", &closure)] {
-        assert_eq!(Histories::derivative_states(ir), ["probe(a, gnd) abstol 1e-6"], "{form}");
+        assert_eq!(Histories::derivative_states(ir), ["probe(a, gnd), 1e-6"], "{form}");
     }
     // a call places nothing: `Top` holds `M` and no other instance
     assert_eq!(function.instances().count(), written.instances().count());
@@ -84,7 +85,7 @@ fn hist01_ac4_two_reads_ddt_q_one_history() {
     assert_eq!(Histories::derivative_states(&ir).len(), 2);
     // `last_accepted` keeps one value for the branch
     let ir = Histories::design("", "", "i(o, gnd) +> c * (last_accepted(a).unwrap_or(0.0) + last_accepted(a, gnd).unwrap_or(1.0));");
-    assert_eq!(ir.bodies().find(|body| body.name() == "M").expect("the body M").last_accepted().len(), 1);
+    assert_eq!(ir.bodies().find(|body| body.name() == "M").expect("the body M").history_sites().of(HistoryOperator::LastAccepted).len(), 1);
 }
 
 #[test]
@@ -98,7 +99,7 @@ fn hist01_ac5_truncation_abstol_nature_no_tolerance_argument() {
     let node = Histories::design("", "", "i(a, o) +> ddt(a, o);");
     assert_eq!(Histories::whole_tolerances(&node), [Some(1e-6)], "the potential of an electrical branch");
     let site = Histories::design(fine, "signal q: Fine;", "charge(q) +> c * v(a, o); i(a, o) +> 2.0 * ddt(q);");
-    assert_eq!(Histories::derivative_states(&site), ["q abstol 1e-18"]);
+    assert_eq!(Histories::derivative_states(&site), ["q, 1e-18"]);
 }
 
 #[test]

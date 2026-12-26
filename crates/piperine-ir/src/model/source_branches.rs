@@ -85,4 +85,9 @@ impl<'a> OperatorHandle<'a> {
     pub fn source_branches(&self) -> Vec<(usize, &'a Branch)> {
         SourceBranches { body: self.placer().body(), operator: Some(self.record()) }.sought()
     }
+
+    /// Every branch the module of the operator writes, each with its index in the body of its placer.
+    pub fn written_branches(&self) -> Vec<(usize, &'a Branch)> {
+        SourceBranches { body: self.placer().body(), operator: Some(self.record()) }.written()
+    }
 }

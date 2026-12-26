@@ -114,7 +114,7 @@ impl Netlist {
     fn add_body(&mut self, ir: &Ir, instance: &InstanceHandle<'_>, body: Body<'_>, docs: &DeclaredDocs) {
         let path = instance.path();
         for carrier in body.carriers().iter().filter(|carrier| carrier.role != CarrierRole::Reached) {
-            let element = ir.written(&carrier.value_type);
+            let element = docs.carrier_type(&carrier.origin, &carrier.name, ir.written(&carrier.value_type));
             let value_type = carrier.count.map_or_else(|| element.clone(), |count| format!("[{element}; {count}]"));
             self.carriers.push(CarrierInfo { path: format!("{path}.{}", carrier.name), value_type, docs: docs.at(&carrier.origin, &["Signal", "Port"]) });
         }

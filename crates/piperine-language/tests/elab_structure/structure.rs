@@ -5,7 +5,7 @@
 //! at its assertion (`docs/spec/part_iv_behavior.md` §11).
 
 
-use piperine_ir::{BranchKind, Ir, QuantityRole};
+use piperine_ir::{BranchKind, Ir, QuantityRole, HistoryOperator};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// A source of one device `M(p, n, in en: Bit)` with `analog` as its `analog` block, placed in `Top`.
@@ -356,11 +356,11 @@ fn a_body_let_of_ddt_read_as_an_addend_gives_the_inline_rows() {
     let inline = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge;", "charge(q) +> c * v(p, n); i(p, n) +> ddt(q) + v(p, n) / 1k;", ""), "Top");
     let through = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge; let rate = ddt(q);", "charge(q) +> c * v(p, n); i(p, n) +> rate + v(p, n) / 1k;", ""), "Top");
     assert_eq!(StructureReading::rows(&through), StructureReading::rows(&inline));
-    assert!(StructureReading::body(&through, "M").derivatives().is_empty() && StructureReading::body(&inline, "M").derivatives().is_empty());
+    assert!(StructureReading::body(&through, "M").history_sites().of(HistoryOperator::Derivative).is_empty() && StructureReading::body(&inline, "M").history_sites().of(HistoryOperator::Derivative).is_empty());
     assert_eq!(StructureReading::rows(&inline)[0].1, [(piperine_ir::Operator::Ddt, false), (piperine_ir::Operator::Direct, false)]);
     // Read anywhere else (here also as a factor) it is a site, and the contribution reads its rate.
     let site = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge; let rate = ddt(q);", "charge(q) +> c * v(p, n); i(p, n) +> 2.0 * rate;", ""), "Top");
-    assert_eq!(StructureReading::body(&site, "M").derivatives().len(), 1);
+    assert_eq!(StructureReading::body(&site, "M").history_sites().of(HistoryOperator::Derivative).len(), 1);
     assert_eq!(StructureReading::rows(&site)[0].1, [(piperine_ir::Operator::Direct, false)]);
 }
 
@@ -370,7 +370,7 @@ fn a_ddt_read_in_analog_and_in_an_event_is_one_site() {
     // instance: one derivative site whose rate both reads name.
     let src = StructureSources::charge_device("let dv = ddt(p);", "i(p, n) +> 2.0 * dv;", "on clk.rise() { r <- dv; }");
     let ir = SourceElaboration::ir(&src, "Top");
-    assert_eq!(StructureReading::body(&ir, "M").derivatives().len(), 1);
+    assert_eq!(StructureReading::body(&ir, "M").history_sites().of(HistoryOperator::Derivative).len(), 1);
 }
 
 #[test]

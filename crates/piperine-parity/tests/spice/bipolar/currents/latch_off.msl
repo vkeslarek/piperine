@@ -1,0 +1,19 @@
+//! Twin of `latch_off.cir`: two cross-coupled transistors, the second given off, which chooses the operating point where it does not conduct.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module LatchOff() {
+    signal b1: Electrical;
+    signal b2: Electrical;
+    signal c1: Electrical;
+    signal c2: Electrical;
+    signal vcc: Electrical;
+    let v1 = Source { dc: 5.0 }(vcc, gnd);
+    let rc1 = Resistor { r: 1000.0 }(vcc, c1);
+    let rc2 = Resistor { r: 1000.0 }(vcc, c2);
+    let rb1 = Resistor { r: 10000.0 }(c2, b1);
+    let rb2 = Resistor { r: 10000.0 }(c1, b2);
+    let q1 = Bjt { is: 1e-14, bf: 100.0 }(c1, b1, gnd, gnd);
+    let q2 = Bjt { is: 1e-14, bf: 100.0, off: true }(c2, b2, gnd, gnd);
+}

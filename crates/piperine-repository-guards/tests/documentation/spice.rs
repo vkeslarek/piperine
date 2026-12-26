@@ -94,7 +94,7 @@ mod notice {
     #[test]
     fn a_model_file_under_a_bsim4_licence_carries_its_own_licence_line() {
         let notice = NoticeText::listing(&["a.c"]);
-        for (path, line) in [("bsim/bsim4.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4), ("bsim/bsim4_v7.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4_TERMS)] {
+        for (path, line) in [("bsim/bsim4.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4), ("bsim/bsim4_v7.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4_TERMS), ("mesfet/mesa.msl", SpiceNoticeRules::HEADER_LICENCE_MESA)] {
             let text = ModelText::clean("a.c").replace(SpiceNoticeRules::HEADER_LICENCE, line);
             assert!(SpiceNoticeRules::violations(&[SpiceSource::new(path, &text)], &notice, NGSPICE_LICENCE).is_empty(), "{path}: {line}");
         }
@@ -109,6 +109,8 @@ mod notice {
             ("bsim/bsim4_v5.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4),
             ("passive/capacitor.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4),
             ("diode/diode.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4_TERMS),
+            ("mesfet/mesa.msl", SpiceNoticeRules::HEADER_LICENCE),
+            ("mesfet/hfet1.msl", SpiceNoticeRules::HEADER_LICENCE_MESA),
         ] {
             let text = ModelText::clean("a.c").replace(SpiceNoticeRules::HEADER_LICENCE, line);
             let found = SpiceNoticeRules::violations(&[SpiceSource::new(path, &text)], &notice, NGSPICE_LICENCE);

@@ -443,25 +443,18 @@ impl ResolveContext<'_> {
             DeclarationKind::Enum(_) => self
                 .variant(owner, name)
                 .or_else(|| self.associated(owner, name))
-                .or_else(|| self.derivable_member(name))
                 .map(|v| (PomResolution::Declaration(v), true))
-                .or_else(|| self.default_member(name)),
+                .or_else(|| self.derivable_member(name)),
             // `Self::NAME` in a trait: its own items, then each supertrait in the order written.
             DeclarationKind::Trait(t) => match self.associated(owner, name) {
                 Some(item) => Some((PomResolution::Declaration(item), true)),
                 None => self.through_bounds(&t.supertraits, name, self.parent_namespace(owner).unwrap_or(from), visiting),
             },
-            DeclarationKind::Struct(_) => self.associated(owner, name).or_else(|| self.derivable_member(name)).map(|v| (PomResolution::Declaration(v), true)).or_else(|| self.default_member(name)),
+            DeclarationKind::Struct(_) => self.associated(owner, name).map(|v| (PomResolution::Declaration(v), true)).or_else(|| self.derivable_member(name)),
             DeclarationKind::Nature(_) | DeclarationKind::Module(_) => self.associated(owner, name).map(|v| (PomResolution::Declaration(v), true)),
             DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) => self.through_bounds(bounds, name, from, visiting),
             _ => None,
         }
-    }
-
-    /// `Point::default()` reads `Default::default` through the type (App. H.8): left for the checker,
-    /// which refuses a type that does not implement `Default`.
-    fn default_member(&self, name: &str) -> Option<(PomResolution, bool)> {
-        self.design.is_library_name(name, LanguageItem::DefaultFunction).then_some((PomResolution::Deferred(DeferReason::BuiltinTraitMember), true))
     }
 
     /// `name` after a generic: an item of a trait it is bounded by (the items of `Repr` among them), or - through a
@@ -518,10 +511,14 @@ impl ResolveContext<'_> {
 
     /// The item `name` of a library trait a derive gives a struct or an enum with no `impl` to name it by, read through the type's
     /// name: `Mode::WIDTH` and `encode` of `Repr` (§2), `Point::eq` and `Point::lt` of the comparison traits (H.8). The check
-    /// refuses a type that does not have the trait. `None` for any other name.
-    fn derivable_member(&self, name: &str) -> Option<DeclarationId> {
-        let traits = [LanguageItem::Repr, LanguageItem::PartialEq, LanguageItem::PartialOrd];
-        traits.into_iter().filter_map(|item| self.design.language_items().declaration(item)).find_map(|declared| self.associated(declared, name))
+    /// refuses a type that does not have the trait. A function with no value to read its type from (`Point::default()`) is left
+    /// for the checker, which has the type the path names. `None` for any other name.
+    fn derivable_member(&self, name: &str) -> Option<(PomResolution, bool)> {
+        if self.design.is_library_name(name, LanguageItem::DefaultFunction) {
+            return Some((PomResolution::Deferred(DeferReason::BuiltinTraitMember), true));
+        }
+        let mut declared = LanguageItem::DERIVABLE_TRAITS.into_iter().filter_map(|item| self.design.language_items().declaration(item));
+        declared.find_map(|declared| self.associated(declared, name)).map(|item| (PomResolution::Declaration(item), true))
     }
 
     /// The associated constant or function `name` of `owner`: an item of the trait itself, or of one of its `impl` blocks, the

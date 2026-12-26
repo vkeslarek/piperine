@@ -256,7 +256,7 @@ impl StructureLowering<'_, '_, '_> {
             analog.get_or_insert_with(Vec::new).splice(0..0, ammeters);
         }
         // a count that is no number of copies ends the run before anything it multiplies is read; a body that multiplies nothing has none
-        if analog.is_some() || matches!(&data.kind, DeclarationKind::Module(module) if !module.instances.is_empty()) {
+        if analog.is_some() || !self.state.types.instances_of(module).is_empty() {
             let judged = self.analog().judge_counts(&mut scope);
             if !judged.is_empty() {
                 analog.get_or_insert_with(Vec::new).splice(0..0, judged);

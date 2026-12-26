@@ -1015,7 +1015,7 @@ fn the_new_method_rows_type_their_operands_and_results() {
         (M::IsNan, "is_nan", f.clone(), vec![], ValueType::Bool),
         (M::IsFinite, "is_finite", f.clone(), vec![], ValueType::Bool),
         (M::IsInfinite, "is_infinite", f.clone(), vec![], ValueType::Bool),
-        (M::IntegerAbs, "abs", i8_.clone(), vec![], i8_.clone()),
+        (M::Abs, "abs", i8_.clone(), vec![], i8_.clone()),
         (M::Pow, "pow", i8_.clone(), vec![u32_.clone()], i8_.clone()),
         (M::Pow, "pow", u8_.clone(), vec![u32_.clone()], u8_.clone()),
         (M::SaturatingAdd, "saturating_add", u8_.clone(), vec![u8_.clone()], u8_.clone()),
@@ -1126,7 +1126,7 @@ fn the_new_method_rows_type_their_operands_and_results() {
     let wrong: Vec<(M, ValueType, Vec<ValueType>, ValueType)> = vec![
         (M::Powi, f.clone(), vec![f.clone()], f.clone()),
         (M::Pow, i8_.clone(), vec![i32_.clone()], i8_.clone()),
-        (M::IntegerAbs, u8_.clone(), vec![], u8_.clone()),
+        (M::Abs, u8_.clone(), vec![], u8_.clone()),
         (M::Signum, u8_.clone(), vec![], u8_.clone()),
         (M::Sin, i8_.clone(), vec![], i8_.clone()),
         (M::SaturatingAdd, f.clone(), vec![f.clone()], f.clone()),

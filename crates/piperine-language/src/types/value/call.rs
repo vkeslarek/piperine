@@ -55,7 +55,8 @@ impl ExpressionTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, params, class } = &node.kind else { return None };
-        if params.is_some() && !matches!(class, CallClass::Instance { module: Some(_), .. }) {
+        // a param block binds a module or a template: one the POM names, or a head whose type is a module's (§8.4.4)
+        if params.is_some() && !matches!(class, CallClass::Instance { module: Some(_), .. }) && !matches!(self.infer(*callee), Some(CheckedType::Module(_))) {
             self.mismatch_text(file, node.span, "a module or a template, whose params a block binds (§8.4.4)", "a call with a param block");
             return None;
         }
@@ -187,6 +188,8 @@ impl ExpressionTyping<'_, '_> {
                 self.apply_function_value(expr, "the function value".to_string(), &params, args)?;
                 Some(*result)
             }
+            // a template places its module, whatever expression gives it (§8.4.1, §8.4.4)
+            Some(CheckedType::Module(module)) => self.modules().placement(expr, module.declaration),
             found => {
                 if let Some(found) = found {
                     let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(callee).span);
@@ -713,15 +716,7 @@ impl ExpressionTyping<'_, '_> {
             return None;
         };
         let found = self.param_name_method(expr, *recv, name, None).or_else(|| self.method_of(expr, &declared, name));
-        // the derive, or the parts, of the type is a candidate too, and the argument chooses (H.8)
-        let found = found.filter(|(function, receiver)| self.function_by_parts(*function, receiver, args).is_none());
         let Some((function, receiver)) = found else {
-            // a type that has the trait by its derive or its parts, with no `impl` to look up (H.8)
-            if let Some(function) = self.structural_function(name)
-                && let Some(called) = self.structural_method_call(expr, (*recv, &declared), function, args)
-            {
-                return called;
-            }
             // a method the receiver's `let`-defaulted width keeps out is a later use that needs another float type
             if self.refused_by_a_let_default(*recv, &as_found, |this| this.method_taking(expr, &as_found, name)) {
                 for arg in args {

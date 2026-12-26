@@ -23,6 +23,7 @@ use super::traits::TraitTyping;
 use super::generics::GenericsSolver;
 use super::generics::instance_limit::InstanceLimit;
 use super::pattern::PatternTyping;
+use super::discarded_values::DiscardedValues;
 use super::stage::{PositionJudge, PositionSites, StageInference, StructuralParams, StructuralSites};
 use super::{CheckedType, Types};
 
@@ -209,6 +210,7 @@ impl<'d> Checker<'d> {
         self.report_misplaced_attributes();
         self.reach(top);
         self.drain();
+        DiscardedValues::new(&mut self).judge_blocks();
         let settled = self.state.literals.settled();
         self.state.result.settle_float_widths(&settled);
         self.state.result.settled_literals = super::Substitution::new();
@@ -270,6 +272,7 @@ impl<'d> Checker<'d> {
             self.reach(*item);
         }
         self.drain();
+        DiscardedValues::new(&mut self).judge_blocks();
         PositionJudge::new(&mut self).judge();
         InstanceLimit::new(&mut self).judge_recorded();
         self.generic_lists_of_types();
@@ -297,18 +300,19 @@ impl<'d> Checker<'d> {
         }
         self.drain();
         self.generic_lists_of_types();
+        DiscardedValues::new(&mut self).judge_blocks();
         InstanceLimit::new(&mut self).judge_written();
         self.expressions().judge_constant_values();
         self.sorted_diagnostics()
     }
 
-    /// The header of every trait `impl` of the design and what the bounds of its parameters write, reached or not, read by a checker of their
+    /// The header of every trait `impl` of the design, what a bare use of every trait stands for, and what the bounds of its parameters write, reached or not, read by a checker of their
     /// own so the table of the top reaches nothing more: the elaborator chooses among all the `impl`s that apply to a type, so
     /// what it reads may not depend on which ones the check of the top happened to reach.
     pub(super) fn every_impl_header(mut self) -> Types<'d> {
         for index in 0..self.state.design.declaration_count() {
             let decl = DeclarationId(index as u32);
-            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_)) {
+            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)) {
                 crate::types::generics::bounds::BoundCheck::new(&mut self).record_impl_header(decl);
             }
         }

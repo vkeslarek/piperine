@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, Terminal};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, HistoryOperator, Terminal};
 
 use super::AnalogLowering;
 use super::site_uses::SiteUses;
@@ -44,7 +44,7 @@ impl AnalogLowering<'_, '_, '_> {
             return;
         }
         // the operand of a `delay` stands in the table of its site
-        let inputs: Vec<LoweredExpr> = self.state.digital.structure.delays.iter().flat_map(|site| SiteUses::expressions_in(&self.state.builder, site.input)).collect();
+        let inputs: Vec<LoweredExpr> = self.state.digital.structure.history_sites.of(HistoryOperator::Delay).iter().flat_map(|site| SiteUses::expressions_in(&self.state.builder, site.input)).collect();
         for at in expressions.iter().copied().chain(inputs) {
             let Some(Expression::Probe { plus, minus }) = self.state.builder.expression_kind(at).cloned() else { continue };
             let [plus, minus] = [plus, minus].map(|end| match end {

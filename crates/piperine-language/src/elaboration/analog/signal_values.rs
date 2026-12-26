@@ -22,7 +22,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{Addend, BinaryOp, DelayedValue, Expression, ExpressionId as LoweredExpr, IrBuilder, Local, Operator, Place, QuantityRole, SignalValues, Statement, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType, Variable};
+use piperine_ir::{Addend, BinaryOp, DelayedValue, Expression, ExpressionId as LoweredExpr, HistoryOperator, HistoryRole, HistorySiteId, IrBuilder, Local, Operator, Place, QuantityRole, SignalValues, Statement, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType, Variable};
 
 use super::AnalogLowering;
 use super::branches::BranchTable;
@@ -135,7 +135,7 @@ impl SignalWalk<'_> {
             match kind {
                 Expression::Ddx { value, variable } => self.reads.differentiated.push((*value, *variable)),
                 Expression::Probe { plus, minus } => self.reads.probed.entry(at).or_default().extend(SignalReads::nodes_of([*plus, *minus])),
-                Expression::Derivative(_) | Expression::Delay(_) => {
+                Expression::History(HistorySiteId { operator: HistoryOperator::Derivative | HistoryOperator::Delay, .. }) => {
                     let inputs = FactsWalk::inputs_read_by(self.sites, kind);
                     for input in inputs.into_iter().flat_map(|input| SiteUses::expressions_in(self.builder, input)) {
                         if let Some(Expression::Probe { plus, minus }) = self.builder.expression_kind(input) {
@@ -216,7 +216,7 @@ impl SignalReads {
                             open.extend(signals.get(&node).into_iter().flat_map(|signal| &signal.addends).map(|addend| addend.value));
                         }
                     }
-                    Expression::Derivative(_) | Expression::Delay(_) => open.extend(FactsWalk::inputs_read_by(sites, kind)),
+                    Expression::History(HistorySiteId { operator: HistoryOperator::Derivative | HistoryOperator::Delay, .. }) => open.extend(FactsWalk::inputs_read_by(sites, kind)),
                     _ => {}
                 }
             }
@@ -334,8 +334,9 @@ impl AnalogLowering<'_, '_, '_> {
     /// the operands of `delay`s that run code, which locals of `statements` hold.
     fn learn_sites(&mut self, scope: &mut ElaboratorScope, statements: Vec<LoweredStmt>, values: &mut SignalValues) -> Vec<LoweredStmt> {
         let sites = &self.state.digital.structure;
-        values.states.extend(sites.derivatives.iter().skip(values.states.len()).map(|site| site.state));
-        values.delays.extend(sites.delays.iter().skip(values.delays.len()).map(|site| DelayedValue { input: site.input, time: site.time }));
+        values.states.extend(sites.history_sites.of(HistoryOperator::Derivative).iter().skip(values.states.len()).map(|site| site.input));
+        let delays = sites.history_sites.of(HistoryOperator::Delay).iter().skip(values.delays.len());
+        values.delays.extend(delays.filter_map(|site| Some(DelayedValue { input: site.input, time: site.argument(HistoryRole::Time)? })));
         let mut read = self.expressions_of_statements(&statements);
         read.extend(values.delays.iter().flat_map(|delayed| SiteUses::expressions_in(&self.state.builder, delayed.input)));
         values.results.extend(self.name_results(&read));
@@ -478,7 +479,7 @@ impl AnalogLowering<'_, '_, '_> {
         let mut found = Vec::with_capacity(statements.len());
         for statement in statements {
             for at in self.expressions_of_statements(&[statement]) {
-                let Some(Expression::Delay(site)) = self.state.builder.expression_kind(at).cloned() else { continue };
+                let Some(Expression::History(HistorySiteId { operator: HistoryOperator::Delay, index: site })) = self.state.builder.expression_kind(at).cloned() else { continue };
                 let Some(delayed) = values.delays.get(site as usize).copied().filter(|delayed| self.runs_code(delayed.input)) else { continue };
                 if held.insert(site) {
                     let again = self.read_again(delayed.input);

@@ -92,7 +92,7 @@ fn smo13_ac11_one_line_per_candidate() {
 fn a_failed_candidate_says_the_error_the_run_alone_gives() {
     // from `gain = -1` the search climbs past 0, where the solve has no root
     let alone = BatchProject::piperine(&["run", "stalled_alone"]);
-    let error = "the transient analysis failed: Newton: E0505: Newton failed to converge after 500 iterations: node of Stall.out";
+    let error = "the transient analysis failed: Newton: E0505: Newton failed to converge after 500 iterations: node Stall.out";
     assert!(PiperineProcess::text(&alone.stderr).lines().any(|line| line == format!("error: {error}")), "{}", PiperineProcess::text(&alone.stderr));
     let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "stalled_search"]));
     let line = format!("candidate 8: Stall.gain = 0.15000000000000102 | failed: {error}");
@@ -111,6 +111,7 @@ fn a_search_on_a_flat_plateau_does_not_say_converged() {
 
 #[test]
 fn a_candidate_whose_margin_is_nan_fails_by_name() {
+    // Book claim held here: sizing~692ffb30 (the line of a candidate whose margin is no number)
     // `room` is the root of a negative number past `x = 0.5`
     let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "reach"]));
     assert!(out.lines().any(|line| line == "candidate 3: Reach.x = 0.55 | failed: the margin of `room` is NaN"), "{out}");

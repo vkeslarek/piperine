@@ -387,6 +387,14 @@ impl Failure {
 }
 
 impl Failure {
+    /// The failure of the load of `design`, which has diagnostics: of the stage `parse` when the grammar refuses a file, and
+    /// `resolve` when every file parses and something in them names nothing.
+    pub(crate) fn from_load(design: Design) -> Failure {
+        let stage = if design.syntax_refused() { "parse" } else { "resolve" };
+        let found = design.diagnostics().to_vec();
+        Failure::Diagnostics { stage, design: Box::new(design), found }
+    }
+
     /// The failure of the read of the `let` at `path`, whose evaluation for the host panicked with `message` at `time` (§21 rule 6).
     pub(crate) fn from_let(path: &str, message: &str, time: f64) -> Failure {
         Failure::Host { code: "E0105", message: format!("the `let` `{path}` panicked when it was evaluated for the host at t = {time:e} s: {message}") }

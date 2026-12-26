@@ -35,7 +35,7 @@ impl NativeVerdict {
         self.verdict.checks()
     }
 
-    /// The failing checks, in the order they were written.
+    /// The checks that failed, in the order they were written.
     #[getter]
     fn failed(&self, py: Python<'_>) -> PyResult<Vec<Py<NativeRecord>>> {
         NativeRecords::of(py, self.verdict.failed())

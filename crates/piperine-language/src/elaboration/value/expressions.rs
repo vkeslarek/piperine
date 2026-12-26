@@ -8,7 +8,7 @@
 
 use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, FunctionId, Local, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, FunctionId, Local, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::digital::references::{ReferenceName, ReferenceSelection};
@@ -80,66 +80,6 @@ impl ValueTypes<'_, '_> {
 }
 
 impl ValueLowering<'_, '_, '_> {
-    /// The IR method a numeric row of Appendix H lowers to; `None` for the rows that lower
-    /// elsewhere (`checked_*` and the `Option` and `bool`
-    /// rows are pairs).
-    pub(super) fn ir_method(method: CalleeMethod) -> Option<IrMethod> {
-        Some(match method {
-            CalleeMethod::Exp => IrMethod::Exp,
-            CalleeMethod::Ln => IrMethod::Ln,
-            CalleeMethod::Sqrt => IrMethod::Sqrt,
-            CalleeMethod::Abs => IrMethod::Abs,
-            CalleeMethod::Min => IrMethod::Min,
-            CalleeMethod::Max => IrMethod::Max,
-            CalleeMethod::Clamp => IrMethod::Clamp,
-            CalleeMethod::Floor => IrMethod::Floor,
-            CalleeMethod::Sin => IrMethod::Sin,
-            CalleeMethod::Cos => IrMethod::Cos,
-            CalleeMethod::Tan => IrMethod::Tan,
-            CalleeMethod::Asin => IrMethod::Asin,
-            CalleeMethod::Acos => IrMethod::Acos,
-            CalleeMethod::Atan => IrMethod::Atan,
-            CalleeMethod::Atan2 => IrMethod::Atan2,
-            CalleeMethod::Sinh => IrMethod::Sinh,
-            CalleeMethod::Cosh => IrMethod::Cosh,
-            CalleeMethod::Tanh => IrMethod::Tanh,
-            CalleeMethod::Powf => IrMethod::Powf,
-            CalleeMethod::Powi => IrMethod::Powi,
-            CalleeMethod::Log10 => IrMethod::Log10,
-            CalleeMethod::Log2 => IrMethod::Log2,
-            CalleeMethod::Ceil => IrMethod::Ceil,
-            CalleeMethod::Round => IrMethod::Round,
-            CalleeMethod::Trunc => IrMethod::Trunc,
-            CalleeMethod::Fract => IrMethod::Fract,
-            CalleeMethod::Signum => IrMethod::Signum,
-            CalleeMethod::RemEuclid => IrMethod::RemEuclid,
-            CalleeMethod::Hypot => IrMethod::Hypot,
-            CalleeMethod::IsNan => IrMethod::IsNan,
-            CalleeMethod::IsFinite => IrMethod::IsFinite,
-            CalleeMethod::IsInfinite => IrMethod::IsInfinite,
-            CalleeMethod::IntegerAbs => IrMethod::IntegerAbs,
-            CalleeMethod::Pow => IrMethod::Pow,
-            CalleeMethod::SaturatingAdd => IrMethod::SaturatingAdd,
-            CalleeMethod::SaturatingSub => IrMethod::SaturatingSub,
-            CalleeMethod::SaturatingMul => IrMethod::SaturatingMul,
-            CalleeMethod::AbsDiff => IrMethod::AbsDiff,
-            CalleeMethod::LeadingZeros => IrMethod::LeadingZeros,
-            CalleeMethod::TrailingZeros => IrMethod::TrailingZeros,
-            CalleeMethod::CountOnes => IrMethod::CountOnes,
-            CalleeMethod::RotateLeft => IrMethod::RotateLeft,
-            CalleeMethod::RotateRight => IrMethod::RotateRight,
-            CalleeMethod::DivEuclid => IrMethod::DivEuclid,
-            CalleeMethod::Copysign => IrMethod::Copysign,
-            CalleeMethod::MulAdd => IrMethod::MulAdd,
-            CalleeMethod::ToDegrees => IrMethod::ToDegrees,
-            CalleeMethod::ToRadians => IrMethod::ToRadians,
-            CalleeMethod::Cbrt => IrMethod::Cbrt,
-            CalleeMethod::ExpM1 => IrMethod::ExpM1,
-            CalleeMethod::Ln1p => IrMethod::Ln1p,
-            _ => return None,
-        })
-    }
-
     /// `expr` lowered, or `None` after the diagnostics of what could not be: the residual the evaluator gives it at the
     /// position the scope stands in (`residual_lowering.rs`). An expression that fails while nothing has been reported is refused
     /// by name here, so no position (a statement, a definition, an event expression, a value input) can drop it silently.
@@ -365,7 +305,7 @@ impl ValueLowering<'_, '_, '_> {
                 CalledOperator::Unary(op, operand) => self.lower_unary(scope, op, operand, ty, origin),
                 CalledOperator::Binary(op, lhs, rhs) => self.lower_engine_binary(scope, (expr, op), (lhs, rhs), ty, origin),
             },
-            BodyExpressionKind::Call { arguments: args, class, .. } => self.lower_call(scope, expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), *class, ty, origin),
+            BodyExpressionKind::Call { arguments: args, .. } => self.lower_call(scope, expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), self.state.types.call_class(expr), ty, origin),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, method: method_name, .. } => self.lower_method_expression(scope, expr, *recv, &args.iter().map(|a| a.value).collect::<Vec<_>>(), &method_name.text, ty, origin),
             BodyExpressionKind::Cast { expression: operand, .. } => self.lower_cast(scope, expr, *operand, ty, origin),
             // A scrutinee over the key params folds: only the arm it selects is lowered (`structural.rs`).
@@ -518,8 +458,7 @@ impl ValueLowering<'_, '_, '_> {
             CalleeMethod::WrappingAdd => self.lower_wrapping(scope, BinaryOp::Add, (recv, args), ty, origin),
             CalleeMethod::WrappingSub => self.lower_wrapping(scope, BinaryOp::Sub, (recv, args), ty, origin),
             CalleeMethod::WrappingMul => self.lower_wrapping(scope, BinaryOp::Mul, (recv, args), ty, origin),
-            row if Self::ir_method(row).is_some() => {
-                let method = Self::ir_method(row)?;
+            CalleeMethod::Numeric(method) => {
                 let receiver = self.lower_expression(scope, recv);
                 let mut lowered = Vec::new();
                 for arg in args {

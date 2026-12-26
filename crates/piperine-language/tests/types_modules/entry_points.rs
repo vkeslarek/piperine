@@ -3,6 +3,7 @@
 //! design twice, and for a `const` read by several expressions. The M1 corpus joins later.
 
 
+use piperine_ir::ValueMethod;
 use piperine_language::pom::{DeclarationKind, Design, Reflect};
 use piperine_language::types::{CheckedType, Types};
 use piperine_language_fixtures::pom::PomSource;
@@ -136,7 +137,7 @@ fn the_reachable_set_of_a_twin_is_typed() {
     let design = TwinSource::design("diode_iv");
     let types = Types::check(&design, "DiodeIv").expect("the diode twin");
     let exp = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| matches!(&design.expression_node(*e).kind, BodyExpressionKind::MethodCall { method, .. } if method.text == "exp")).expect("`.exp()` of the diode");
-    assert_eq!(types.method(exp), Some(piperine_language::types::CalleeMethod::Exp));
+    assert_eq!(types.method(exp), Some(piperine_language::types::CalleeMethod::Numeric(ValueMethod::Exp)));
     assert_eq!(types.value_type(exp), Some(&CheckedType::F64));
 
     // For `DiodeIv` the reachable set is the three devices, the two library items they call, the

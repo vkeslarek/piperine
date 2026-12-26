@@ -56,8 +56,10 @@ impl<'a, 'd> TemplateItems<'a, 'd> {
             at = self.design.inside_parentheses(*expression);
         }
         let value = self.design.inside_parentheses(self.bindings.value_of(self.design.name_or_item(at)?)?);
-        match &self.design.expression_node(value).kind {
-            BodyExpressionKind::Call { callee, class: CallClass::Instance { module: None, .. }, .. } => Some(*callee),
+        let BodyExpressionKind::Call { callee, .. } = &self.design.expression_node(value).kind else { return None };
+        match self.types.call_class(value) {
+            CallClass::Instance { module: None, .. } => Some(*callee),
+            CallClass::Instance { .. } if self.types.is_typed_placement(value) => Some(*callee),
             _ => None,
         }
     }

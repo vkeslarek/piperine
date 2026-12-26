@@ -259,6 +259,20 @@ fn a_placement_on_a_nature_without_the_resolve_impl_is_e0187_naming_nature_and_b
     assert!(found.iter().any(|(code, message)| code == "E0187" && message.contains("Plain") && message.contains("Resolve<Driven>")), "{found:?}");
 }
 
+/// `Resolve<X>` is `Resolve<X, X>` (§4 rule 8, §3.8.7): a net that resolves its drives to another type does not meet it, and meets the
+/// bound that writes that type; more than two arguments, or none, are `E0187`.
+#[test]
+fn a_resolve_bound_that_writes_no_value_wants_the_drive_type() {
+    let nets = "nature Any; impl Discrete<bool> for Any {}\n\
+                impl Resolve<Driven, bool> for Any { fn resolve<const N: usize>(drives: [Driven; N]) -> bool { true } }\n";
+    let placed = |bound: &str| GenericModuleCheck::pairs(&format!("{nets}module Drive<W: Nature + {bound}>(w: W) {{ w = Driven::pull(true); }}\nmodule Top() {{ signal n: Any; let d = Drive(n); }}\n"));
+    assert_eq!(placed("Resolve<Driven, bool>"), vec![]);
+    for bound in ["Resolve<Driven>", "Resolve<Driven, bool, bool>", "Resolve"] {
+        let found = placed(bound);
+        assert!(!found.is_empty() && found.iter().all(|(code, _)| code == "E0187"), "{bound}: {found:?}");
+    }
+}
+
 #[test]
 fn a_resolve_bound_takes_one_or_two_arguments_and_a_nature() {
     // §4 rule 8: `Resolve` with no argument or with three is `E0187`

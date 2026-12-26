@@ -1,5 +1,7 @@
 //! What a dependency query is asked about, and the indexes it names.
 
+use crate::model::{HistoryRole, HistorySiteId};
+
 /// The index of a branch in its body (`Body::branches`).
 pub type BranchIndex = u32;
 /// The index of a `limit` or `ac_stim` site in its body's list.
@@ -39,30 +41,9 @@ pub enum DependencyTarget {
     Ttol(u32),
     /// The `etol` of a `Cross` event; empty when the event has none or is not a `Cross`.
     Etol(u32),
-    /// The state of a derivative site (`Body::derivatives`): the quantity it differentiates.
-    Derivative(u32),
-    /// The `abstol` of a derivative site; empty when the site has none.
-    DerivativeAbstol(u32),
-    /// The delayed quantity of a delay site (`Body::delays`).
-    DelayInput(u32),
-    /// The delay time of a delay site.
-    DelayTime(u32),
-    /// The `max` of a delay site; empty when the site has none.
-    DelayMaximum(u32),
-    /// The remembered quantity of a last-accepted site (`Body::last_accepted`).
-    LastAcceptedInput(u32),
-    /// The convolved quantity of a convolution site (`Body::convolutions`).
-    ConvolutionInput(u32),
-    /// The second integral of a convolution site's kernel: what its closure reads besides the lag.
-    ConvolutionSecondIntegral(u32),
-    /// The steady gain of a convolution site.
-    ConvolutionSteady(u32),
-    /// The frequency response of a convolution site: what its closure reads besides the frequency.
-    ConvolutionResponse(u32),
-    /// The relative compaction tolerance of a convolution site; empty when the site has none.
-    ConvolutionRelativeTolerance(u32),
-    /// The absolute compaction tolerance of a convolution site; empty when the site has none.
-    ConvolutionAbsoluteTolerance(u32),
+    /// The argument a history site (`Body::history_sites`) gives as one of its operator's roles: what a closure reads besides its
+    /// parameter; empty when the site has none.
+    History(HistorySiteId, HistoryRole),
     /// The power density of a noise source (`Body::noise_sources`).
     NoiseDensity(u32),
     /// Everything a trace site (`Body::traces`) writes: the values of its fields, and what decides that its statement runs, which a record of

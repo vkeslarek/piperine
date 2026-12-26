@@ -8,9 +8,9 @@ use piperine_abi::layout::{BIT, F64};
 use piperine_abi::raw::{GROUND, List, ShapeField, ShapeLayout, Str, leaf};
 use piperine_abi::shape::specification::{
     ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, Linkage, LimitSpecification, SmallSignalSourceKind,
-    SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, ToleranceSource,
+    SmallSignalSourceSpecification, TermOperator, TermSpecification, ToleranceSource,
 };
-use piperine_ir::{ValueAnalysisKind, Body, BranchKind, TypeConstant, DependencyTarget as Query, ValueType};
+use piperine_ir::{ValueAnalysisKind, Body, BranchKind, HistoryOperator, TypeConstant, DependencyTarget as Query, ValueType};
 
 use super::{BodyPlan, FunctionPlan, InterfacePort, OutputSites, PlanMode, PlanPins, PlanShape, ReadSet, PlanReceived, PlanSource, PlanTarget, PlanTerm};
 use crate::digital::{CarrierLayout, PlanDigital, ReactionPlan};
@@ -95,10 +95,7 @@ impl<'a> BodyPlanBuilder<'a> {
         self.node_pins();
         let branches = self.branch_pins();
         let outputs = OutputSites::of(body);
-        let derivatives = self.derivative_pins(&outputs);
-        let delays = BodyPlan::delay_pins(&mut self.shape, body, &outputs);
-        let convolutions = BodyPlan::convolution_pins(&mut self.shape, body, &outputs);
-        let last_accepted = BodyPlan::last_accepted_pins(&mut self.shape, body, &outputs);
+        let histories = BodyPlan::history_pins(&mut self.shape, body, &outputs);
         let globals = self.global_pins();
         let checks = self.check_pins();
         let s = &mut self.shape;
@@ -111,11 +108,10 @@ impl<'a> BodyPlanBuilder<'a> {
         let rearms = PlanDigital::rearm_pins(s, body);
         let records = PlanDigital::record_pins(s, body)?;
         let tolerances = PlanDigital::tolerance_pins(s, body);
-        let derivative_abstols = PlanDigital::derivative_abstol_pins(s, body);
+        let mut history_arguments = BodyPlan::history_argument_pins(s, body, &[HistoryOperator::Derivative]);
         let charge_abstols = self.charge_abstol_pins();
         let s = &mut self.shape;
-        let delay_maxima = PlanDigital::delay_maximum_pins(s, body);
-        let convolution_tolerances = BodyPlan::convolution_tolerance_pins(s, body);
+        history_arguments.extend(BodyPlan::history_argument_pins(s, body, &[HistoryOperator::Delay, HistoryOperator::Convolution, HistoryOperator::LastAccepted]));
         let settle = PlanDigital::settle_pin(s, body);
         let element_drives = PlanDigital::element_drive_pins(s, body);
         let resolved = PlanDigital::resolved_pins(s, body)?;
@@ -131,9 +127,7 @@ impl<'a> BodyPlanBuilder<'a> {
         Ok(PlanPins {
             nodes,
             branches,
-            derivatives,
-            delays,
-            convolutions,
+            histories,
             temperature: globals.temperature,
             temperature_given: globals.temperature_given,
             analysis: globals.analysis,
@@ -151,11 +145,8 @@ impl<'a> BodyPlanBuilder<'a> {
             records,
             tolerances,
             caps,
-            derivative_abstols,
+            history_arguments: history_arguments.into_iter().collect(),
             charge_abstols,
-            delay_maxima,
-            convolution_tolerances,
-            last_accepted,
             settle,
             element_drives,
             resolved,
@@ -263,23 +254,6 @@ impl<'a> BodyPlanBuilder<'a> {
         branches
     }
 
-    /// One private rate pin per derivative site, after the branch flow pins (ABI §6.1); `GROUND` for one of `outputs`.
-    fn derivative_pins(&mut self, outputs: &OutputSites) -> Vec<u32> {
-        let shape = &mut self.shape;
-        self.body
-            .derivatives()
-            .iter()
-            .enumerate()
-            .map(|(k, site)| {
-                if outputs.holds(PlanSource::Derivative(k as u32)) {
-                    return GROUND;
-                }
-                let at = BodyPlan::origin_text(&site.origin);
-                shape.continuous_pin(ContinuousPinSpecification::new(&format!("d{k}.rate"), Linkage::private()).origin(&at))
-            })
-            .collect()
-    }
-
     /// The private `F64` pin `b<k>.charge.abstol` of each branch whose `ddt` addends give a tolerance (§14.5.2), a constant of the
     /// body: the pin holds it from the start.
     fn charge_abstol_pins(&mut self) -> Vec<Option<u32>> {
@@ -347,16 +321,12 @@ impl<'a> BodyPlanBuilder<'a> {
 
     // ---- terms and inputs ---------------------------------------------------------------------
 
-    /// Every term, in the order the shape lists them: the branch terms, the derivative sites'
-    /// rate and state terms, then the delay sites', then the convolution sites', then the last-accepted sites', then
-    /// the readouts of the explicit nodes the host reads.
+    /// Every term, in the order the shape lists them: the branch terms, those of the history sites, then the readouts of the explicit
+    /// nodes the host reads.
     fn terms(&mut self, pins: &PlanPins) -> Result<Vec<PlanTerm>, PlanError> {
         let mut terms = Vec::new();
         self.branch_terms(pins, &mut terms)?;
-        self.derivative_terms(pins, &mut terms);
-        BodyPlan::delay_terms(&mut self.shape, self.body, pins, &mut terms);
-        BodyPlan::convolution_terms(&mut self.shape, self.body, pins, &mut terms);
-        BodyPlan::last_accepted_terms(&mut self.shape, self.body, pins, &mut terms);
+        BodyPlan::history_terms(&mut self.shape, self.body, pins, &mut terms);
         BodyPlan::signal_terms(&mut self.shape, self.body, &mut terms);
         Ok(terms)
     }
@@ -400,25 +370,6 @@ impl<'a> BodyPlanBuilder<'a> {
         Ok(())
     }
 
-    /// Derivative sites: the rate term `u` and the state term `-x`, after the branch terms. A site only the host reads has the state
-    /// term alone, of value `x`, which names no pin.
-    fn derivative_terms(&mut self, pins: &PlanPins, terms: &mut Vec<PlanTerm>) {
-        for (k, site) in self.body.derivatives().iter().enumerate() {
-            let (k, at) = (k as u32, BodyPlan::origin_text(&site.origin));
-            let rate = self.shape.term_end(pins.derivative(k));
-            let tolerance = self.shape.tolerance(pins.derivative_abstol(k));
-            let shape = &mut self.shape;
-            let mut term = |name: &str, operator: TermOperator, tolerance: ToleranceSource, what: PlanTerm| {
-                shape.term(TermSpecification::new(name, operator, rate, TermEnd::Ground).origin(&at).state_tolerance(tolerance));
-                terms.push(what);
-            };
-            if !pins.is_output(PlanTerm::DerivativeState(k)) {
-                term(&format!("d{k}.rate"), TermOperator::Direct, ToleranceSource::SessionDefault, PlanTerm::DerivativeRate(k));
-            }
-            term(&format!("d{k}.state"), TermOperator::TimeDerivative, tolerance, PlanTerm::DerivativeState(k));
-        }
-    }
-
     /// Inputs: limits, then stimuli, each named after its site, then the noise sources.
     fn inputs(&mut self) {
         let body = self.body;
@@ -435,8 +386,8 @@ impl<'a> BodyPlanBuilder<'a> {
 
     // ---- functions ----------------------------------------------------------------------------
 
-    /// Functions: one per site, then the terms, the outputs only the host reads, the operating-point variables and the readouts, then one per check, bound step and derivative
-    /// tolerance, then the digital ones and the delay bounds, last the one that computes the prepared values.
+    /// Functions: one per site, then the terms, the outputs only the host reads, the operating-point variables and the readouts, then one per check and bound step,
+    /// then the digital ones and those of the history sites, last the one that computes the prepared values.
     fn functions(&mut self, pins: &PlanPins, terms: &[PlanTerm]) -> Vec<FunctionPlan> {
         let body = self.body;
         let mut functions = Vec::new();
@@ -450,9 +401,7 @@ impl<'a> BodyPlanBuilder<'a> {
         self.check_functions(pins, terms, &mut functions);
         self.cap_functions(pins, terms, &mut functions);
         functions.extend(PlanDigital::functions(&mut self.shape, pins, body, &self.gradient));
-        self.derivative_abstol_functions(pins, terms, &mut functions);
-        BodyPlan::delay_functions(&mut self.shape, pins, terms, body, &mut functions);
-        BodyPlan::convolution_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
+        BodyPlan::history_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
         self.prepared_function(pins, terms, &mut functions);
         functions
     }
@@ -524,18 +473,6 @@ impl<'a> BodyPlanBuilder<'a> {
             let plan = BodyPlan::function(PlanMode::Cap(*site), &self.prepared.read_by(PlanMode::Cap(*site), set), vec![(PlanTarget::Cap(*site), None)]);
             let at = BodyPlan::origin_text(body.origin());
             BodyPlan::declare(&mut self.shape, pins, terms, body, &format!("cap:{site}"), &at, &plan);
-            functions.push(plan);
-        }
-    }
-
-    /// `d<k>.abstol` per derivative site that gives an absolute tolerance.
-    fn derivative_abstol_functions(&mut self, pins: &PlanPins, terms: &[PlanTerm], functions: &mut Vec<FunctionPlan>) {
-        let body = self.body;
-        for (k, site) in body.derivatives().iter().enumerate().filter(|(_, site)| site.abstol.is_some()) {
-            let k = k as u32;
-            let set = ReadSet::target(body, Query::DerivativeAbstol(k));
-            let plan = BodyPlan::function(PlanMode::DerivativeAbstol(k), &set, vec![(PlanTarget::DerivativeAbstol(k), None)]);
-            BodyPlan::declare(&mut self.shape, pins, terms, body, &format!("d{k}.abstol"), &BodyPlan::origin_text(&site.origin), &plan);
             functions.push(plan);
         }
     }

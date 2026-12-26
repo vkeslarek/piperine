@@ -27,6 +27,7 @@ mod presence;
 mod arena_marks;
 mod callable_values;
 mod kept_region;
+mod let_memo;
 pub(in crate::elaboration) mod sequences;
 mod levels;
 mod table_cells;
@@ -58,11 +59,13 @@ pub struct ConstEval<'d, 't> {
     depth: usize,
     /// The module-body `let`s being evaluated, innermost last: a read of one of them is a cycle.
     open_lets: Vec<DeclarationId>,
-    /// The values of the module-body `let`s the outermost read of one evaluated so far: within that read every `let`
-    /// of a chain is evaluated once.
+    /// The scalar values of the module-body `let`s the outermost read of one evaluated so far: under a presence probe,
+    /// which `let_memo` does not serve, every `let` of a chain is evaluated once within that read.
     let_values: BTreeMap<generated::LetRead, TypeConstant>,
     /// How deep the reads of module-body `let`s nest.
     let_depth: u32,
+    /// The values of the module-body `let`s across reads, by instance (`let_memo.rs`).
+    let_memo: let_memo::LetMemo,
     /// The function values the evaluation holds, each named by a composite of the kind `CompositeKind::Function` (`control.rs`).
     functions: Vec<FnValue>,
     /// The value that holds each named `fn` held as a value so far: a name is held by one entry of the kept region, however
@@ -113,7 +116,7 @@ pub struct ConstEval<'d, 't> {
 
 use std::sync::Arc;
 
-use crate::pom::{ConstData, DeclarationKind, GenericArgumentNode, GenericParamData, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
+use crate::pom::{ConstData, DeclarationKind, GenericArgumentNode, GenericParamData, BodyExpressionId, BodyExpressionKind, PomResolution, BodyTypeId};
 use crate::types::{CheckedType, ConstTerm, FoldValues, GenericValue, RangeLength, WrittenNumber};
 
 /// The most nested calls an evaluation follows: a call past it is a panic (§1 rule 11, Q5).
@@ -414,7 +417,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, wide_handles: std::collections::HashMap::new(), substitution: crate::types::Substitution::new(), given_levels: BTreeMap::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), held_trees: crate::elaboration::structure::templates::HeldTrees::default(), impls: types.impl_table(), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, let_memo: let_memo::LetMemo::default(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, wide_handles: std::collections::HashMap::new(), substitution: crate::types::Substitution::new(), given_levels: BTreeMap::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), held_trees: crate::elaboration::structure::templates::HeldTrees::default(), impls: types.impl_table(), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
     }
 
     /// Remembers that a `str` param bound to `index` holds `text`.
@@ -587,7 +590,10 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyExpressionKind::Array(items) => self.array_value(items, bindings),
             BodyExpressionKind::ArrayRepeat { element: elem, len } => self.repeat_value(expr, *elem, *len, bindings),
             // `Alias { .. }`: the chain's bindings, then the fields written (§8.6.9)
-            BodyExpressionKind::Struct { class: StructClass::Template(module), fields, .. } => self.template_literal(expr, *module, &self.design.fields_through_alias(self.design.alias_named_by(expr), fields), bindings),
+            BodyExpressionKind::Struct { .. } if let Some((module, fields)) = self.types.template_expression(expr) => {
+                let fields = self.design.fields_through_alias(self.design.alias_named_by(expr), fields);
+                self.template_literal(expr, module, &fields, bindings)
+            }
             BodyExpressionKind::Struct { path, fields, .. } => self.struct_value(expr, *path, fields, bindings),
             // an item of a placed instance (`instance_reads.rs`)
             BodyExpressionKind::Field { .. } if let Some(item) = self.instance_item(expr, bindings) => item,

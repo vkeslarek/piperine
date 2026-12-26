@@ -116,6 +116,11 @@ impl StatementPrinter {
         Ok(format!("{keyword} {name}{annotation} = {init};"))
     }
 
+    /// Whether the `let` of `local` says already that nothing may read it.
+    pub(crate) fn allows_unread(&self, local: u32) -> bool {
+        [&self.mutable, &self.synthesized].iter().any(|marked| marked.get(local as usize).copied().unwrap_or(false))
+    }
+
     /// Whether the value of `e` is the value of a `loop`: the loop itself, or a block whose result ends in one.
     fn ends_in_loop(ir: &piperine_ir::Ir, e: ExpressionId) -> bool {
         match ir.expression(e) {

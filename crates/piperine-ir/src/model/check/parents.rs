@@ -63,12 +63,7 @@ impl ParentCheck<'_, '_> {
             ChildValue::Const(_) => None,
         }));
         roots.extend(body.limits.iter().chain(&body.stimuli).filter_map(|site| site.enabled));
-        roots.extend(body.derivatives.iter().flat_map(|site| [site.state].into_iter().chain(site.abstol)));
-        roots.extend(body.delays.iter().flat_map(|site| [site.input, site.time].into_iter().chain(site.maximum)));
-        roots.extend(body.convolutions.iter().flat_map(|site| {
-            [site.input, site.second_integral, site.steady, site.response].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance)
-        }));
-        roots.extend(body.last_accepted.iter().map(|site| site.input));
+        roots.extend(body.history_sites.expressions());
         roots.extend(body.noise_sources.iter().map(|source| source.density));
         roots.extend(body.observables.iter().map(|observable| observable.expression));
         roots.extend(body.drives.iter().flat_map(|drive| {

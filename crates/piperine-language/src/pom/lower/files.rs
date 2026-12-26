@@ -2,7 +2,7 @@
 //! children of the namespace `b`, or reports `E0161` and leaves it empty. In
 //! `std`, a `mod` item no file read names is not read and stays empty (§3.6.2).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::Lowerer;
 use crate::msl::{Diagnostic, Span, parser};
@@ -20,12 +20,14 @@ impl Lowerer<'_> {
         }
         let found: Vec<(PathBuf, Vec<u8>)> =
             candidates.iter().filter_map(|c| self.provider.read(c).map(|bytes| (c.clone(), bytes))).collect();
+        let beside = self.path.parent().map(Path::to_path_buf).unwrap_or_default();
+        let written = |path: &Path| path.strip_prefix(&beside).unwrap_or(path).display().to_string();
         let [first, second] = &candidates;
         let message = match found.as_slice() {
-            [] => format!("cannot find module `{name}`: neither `{}` nor `{}` exists", first.display(), second.display()),
-            [_, _] => format!("module `{name}` is ambiguous: both `{}` and `{}` exist", first.display(), second.display()),
+            [] => format!("cannot find module `{name}`: neither `{}` nor `{}` exists", written(first), written(second)),
+            [_, _] => format!("module `{name}` is ambiguous: both `{}` and `{}` exist", written(first), written(second)),
             [(path, _)] if self.chain.contains(&self.provider.canonical(path)) => {
-                format!("the modules form a cycle: `{}` is already being loaded", path.display())
+                format!("the modules form a cycle: `{}` is already being loaded", written(path))
             }
             [(path, bytes)] => {
                 let (path, bytes) = (path.clone(), bytes.clone());
@@ -54,7 +56,7 @@ impl Lowerer<'_> {
         };
         let file = self.design.push_file(data);
         for diagnostic in parsed.diagnostics {
-            self.design.push_diagnostic(file, diagnostic);
+            self.design.push_syntax_diagnostic(file, diagnostic);
         }
         let decl = self.design.declaration_mut(id);
         decl.kind = DeclarationKind::Namespace(NamespaceData { origin: NamespaceOrigin::External { file: Some(file) } });

@@ -1,0 +1,19 @@
+//! Twin of `latch_nodeset.cir`: two cross-coupled transistors whose collectors are given start values, which choose one of the three operating points.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module LatchNodeset() {
+    signal b1: Electrical;
+    signal b2: Electrical;
+    signal c1: Electrical = 0.07;
+    signal c2: Electrical = 4.6;
+    signal vcc: Electrical;
+    let v1 = Source { dc: 5.0 }(vcc, gnd);
+    let rc1 = Resistor { r: 1000.0 }(vcc, c1);
+    let rc2 = Resistor { r: 1000.0 }(vcc, c2);
+    let rb1 = Resistor { r: 10000.0 }(c2, b1);
+    let rb2 = Resistor { r: 10000.0 }(c1, b2);
+    let q1 = Bjt { is: 1e-14, bf: 100.0 }(c1, b1, gnd, gnd);
+    let q2 = Bjt { is: 1e-14, bf: 100.0 }(c2, b2, gnd, gnd);
+}

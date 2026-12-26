@@ -192,7 +192,8 @@ def test_metadata_lists_ports_and_streams(meta_package: Path) -> None:
     assert top.ports == ()
     assert [(stream.path, stream.fields) for stream in top.streams] == [("Top.c.tick", (("n", "u8"),))]
     counter = piperine.Project.open(meta_package).session("main", top="Counter", print=["clk"]).metadata()
-    assert [(port.name, port.direction, port.value_type) for port in counter.ports] == [("clk", "in", "bool"), ("q", "out", "u8")]
+    # A port is listed with its type as the source writes it (user, 2026-12-25), not by the carried value.
+    assert [(port.name, port.direction, port.value_type) for port in counter.ports] == [("clk", "in", "Bit"), ("q", "out", "Bit<u8>")]
     assert [(stream.path, stream.fields) for stream in counter.streams] == [("Counter.tick", (("n", "u8"),))]
 
 
@@ -333,7 +334,7 @@ def test_metadata_carries_the_docs_and_paths_of_every_netlist_item(tmp_path: Pat
     assert (param.default, param.settable) == ("1.0", True)
     assert [(node.path, node.nature, node.docs) for node in metadata.nodes] == [("Top.mid", "Electrical", (" The output node.",))]
     carrier = next(carrier for carrier in metadata.carriers if carrier.path == "Top.clk")
-    assert (carrier.value_type, carrier.docs) == ("bool", (" The clock.",))
+    assert (carrier.value_type, carrier.docs) == ("Bit", (" The clock.",))
     drive = next(drive for drive in metadata.drives if drive.path == "Top.c.y")
     assert drive.docs == (" Follows the input.",)
     assert next(variable for variable in metadata.operating_point_variables if variable.path == "Top.twice").docs == (" Twice the node.",)

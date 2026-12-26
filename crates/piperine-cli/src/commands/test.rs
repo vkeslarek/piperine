@@ -1,13 +1,13 @@
 //! `TestCommand`: `piperine test`. Every run of the project, or the runs
 //! named, is executed and judged by its `checks` records: a `PASS` or `FAIL` line each, the
-//! failing records under a `FAIL`, then a line per target margin (which never fails a run), no
-//! table and no other record, then the count line. A run that called `fatal` is
+//! failing records under a `FAIL`, then one `targets:` line with the margins (which are no
+//! check and never fail a run), no table and no other record, then the count line. A run that called `fatal` is
 //! `FAIL <name> (fatal at <t>: <msg>)`. A run with a batch key is judged by `BatchCommand`.
 
 use std::io::Write;
 use std::path::PathBuf;
 
-use piperine_api::{Resolution, Batch, TableCell, Failure, Project, RenderNumber, RunSpec, Session, Verdict};
+use piperine_api::{Resolution, Batch, Failure, Project, RunSpec, Session, Verdict};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
@@ -15,6 +15,7 @@ use crate::commands::batch::BatchCommand;
 use crate::commands::run::RunCommand;
 use crate::commands::{Locate, Select, Warnings};
 use crate::exit::CliExit;
+use crate::render::batch::BatchLines;
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::record::RecordLine;
 
@@ -79,8 +80,9 @@ impl TestCommand {
                         }
                     }
                     // HII-16 AC 2: a target only informs, whatever its sign (decision X3)
-                    for target in verdict.targets() {
-                        let _ = writeln!(text, "  target {} margin={}", target.label(), RenderNumber::text(&TableCell::Real(target.margin)));
+                    let margins: Vec<(String, f64)> = verdict.targets().iter().map(|target| (target.label(), target.margin)).collect();
+                    if !margins.is_empty() {
+                        let _ = writeln!(text, "  {}", BatchLines::targets(&margins));
                     }
                     text
                 }

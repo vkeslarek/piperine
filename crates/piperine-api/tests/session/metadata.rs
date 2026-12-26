@@ -87,11 +87,10 @@ fn the_flow_of_a_single_flow_contribution_prints() {
 
 #[test]
 fn a_flow_of_several_contributions_is_e0801() {
-    // HII-09 AC 3: `pr` has two flow contributions and no potential one: E0801 naming the instance
-    // and its contributions
+    // HII-09 AC 3: `pr` has two flow branches: E0801 naming the instance and each branch by its ends
     let Err(Failure::Host { code, message }) = MetadataRun::run(MetadataRun::op(&["i(pr)"])) else { panic!("several flow contributions are refused") };
     assert_eq!(code, "E0801");
-    assert!(message.contains("Top.pr") && message.contains("b0.flow") && message.contains("b1.flow"), "{message}");
+    assert!(message.contains("Top.pr") && message.contains("`i(pr.a, gnd)`") && message.contains("`i(pr.b, gnd)`"), "{message}");
 }
 
 /// A design with a discrete port and a stream: a counter with a bounded param.
@@ -139,7 +138,30 @@ fn metadata_lists_ports_and_streams() {
     let spec = project.request(None, &RequestOverrides { ..as_top }).unwrap_or_else(|f| panic!("{f}"));
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     let ports = session.metadata().ports;
-    assert_eq!(ports.iter().map(|p| (p.name.as_str(), p.direction, p.value_type.as_str())).collect::<Vec<_>>(), [("clk", "in", "bool"), ("q", "out", "u8")]);
+    assert_eq!(ports.iter().map(|p| (p.name.as_str(), p.direction, p.value_type.as_str())).collect::<Vec<_>>(), [("clk", "in", "Bit"), ("q", "out", "Bit<u8>")]);
+}
+
+/// A top with one port, two signals of its own and a child whose signal it reads.
+const WRITTEN_TYPES: &str = "module Child() { pub signal s: Bit = false; }\n\
+module Top(out q: Bit) { pub signal flag: Bit = false; pub signal word: Bit<u8> = 0; let c = Child(); q = c.s; }\n";
+
+#[test]
+fn metadata_writes_a_carrier_s_type_as_the_source_does_and_lists_no_child_signal_as_a_port() {
+    // §21: the items and the carriers carry the type the source writes, as the ports do; a child's signal the top reads is
+    // an item of the child and no port of the top
+    let metadata = MetadataRun::opened(WRITTEN_TYPES, MetadataRun::op(&[])).metadata();
+    let ports: Vec<(&str, &str, &str)> = metadata.ports.iter().map(|p| (p.name.as_str(), p.direction, p.value_type.as_str())).collect();
+    assert_eq!(ports, [("q", "out", "Bit")]);
+    let items: Vec<(&str, Option<&str>)> = metadata.items.iter().filter(|item| item.kind == "carrier").map(|item| (item.path.as_str(), item.value_type.as_deref())).collect();
+    assert_eq!(items, [("Top.flag", Some("Bit")), ("Top.word", Some("Bit<u8>")), ("Top.c.s", Some("Bit"))]);
+    for (path, written) in [("Top.q", "Bit"), ("Top.flag", "Bit"), ("Top.word", "Bit<u8>"), ("Top.c.s", "Bit")] {
+        let carrier = metadata.carriers.iter().find(|carrier| carrier.path == path).unwrap_or_else(|| panic!("no {path} in {:?}", metadata.carriers));
+        assert_eq!(carrier.value_type, written, "{path}");
+    }
+    // a field of a bundle signal is written as its `struct` writes it
+    let bundle = MetadataRun::opened(STREAM, MetadataRun::op(&[])).metadata();
+    let fields: Vec<(&str, &str)> = bundle.carriers.iter().filter(|c| c.path.starts_with("Top.s.")).map(|c| (c.path.as_str(), c.value_type.as_str())).collect();
+    assert_eq!(fields, [("Top.s.valid", "Bit"), ("Top.s.ready", "Bit"), ("Top.s.data", "Bit<u8>")]);
 }
 
 #[test]
@@ -178,7 +200,7 @@ fn a_bundle_field_is_named_by_its_dotted_path() {
     let ports = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")).metadata().ports;
     assert_eq!(
         ports.iter().map(|p| (p.name.as_str(), p.direction, p.value_type.as_str())).collect::<Vec<_>>(),
-        [("tx.valid", "out", "bool"), ("tx.ready", "in", "bool"), ("tx.data", "out", "u8")]
+        [("tx.valid", "out", "Bit"), ("tx.ready", "in", "Bit"), ("tx.data", "out", "Bit<u8>")]
     );
 }
 
@@ -207,6 +229,32 @@ fn a_field_of_an_element_of_an_array_of_bundles_is_named_element_first() {
     assert_eq!(table.rows[2][1], TableCell::Bool(false), "the echo of lane 1 follows its `a`");
     assert!((RealCell::real(&table.rows[3][1]) - 2.0).abs() < 1e-9, "tap 1 is held at 2 V: {:?}", table.rows[3][1]);
     assert!((RealCell::real(&table.rows[4][1]) - 1.0).abs() < 1e-9, "tap 0 is held at 1 V: {:?}", table.rows[4][1]);
+}
+
+#[test]
+fn a_param_is_given_with_the_suffixes_of_a_literal() {
+    // Appendix A.2: the text a host gives a number is read as the language reads a literal, an SI suffix and a type suffix too
+    assert_eq!(HostValue::number("3.3k").and_then(Result::ok), Some(3300.0));
+    assert_eq!(HostValue::number("-2u").and_then(Result::ok), Some(-2e-6));
+    assert_eq!(HostValue::number("1_000f64").and_then(Result::ok), Some(1000.0));
+    assert!(HostValue::number("3kk").is_none(), "no literal");
+    assert!(HostValue::number("3u8").is_none(), "a literal of another type than a real");
+    let set = RequestOverrides { params: vec![("r2.r".into(), HostValue::Text("3.3k".into()))], ..MetadataRun::op(&[]) };
+    let params = MetadataRun::opened(DESIGN, set).metadata().params;
+    assert_eq!(params.iter().find(|param| param.path == "Top.r2.r").map(|param| &param.value), Some(&TableCell::Real(3300.0)));
+}
+
+#[test]
+fn a_param_inside_a_template_is_refused_by_the_name_written() {
+    // §8.1.19: a template is bound in the source. The refusal names what the host wrote and says how to reach the number,
+    // and shows nothing of the compiler's own types
+    let text = "use std::spice::source::VoltageSource;\nuse std::spice::source::waveform::pulse;\nuse std::spice::passive::Resistor;\nmodule Top() { signal x: Electrical; let source = VoltageSource(x, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1u, tr: 10n, tf: 10n, pw: Some(2u) } }; let r = Resistor(x, gnd) { r: 1k }; }\n";
+    let given = RequestOverrides { params: vec![("source.waveform.v2".into(), HostValue::number("0.1").and_then(Result::ok).map(HostValue::Real).expect("a number"))], ..MetadataRun::op(&[]) };
+    let Err(Failure::Diagnostics { found, .. }) = MetadataRun::run_text(text, given) else { panic!("a param inside a template is refused") };
+    let message = &found[0].diagnostic.message;
+    assert_eq!(found[0].diagnostic.code, "E0803", "{message}");
+    assert!(message.starts_with("`Top.source.waveform.v2` cannot be set: `Top.source.waveform` is a param of a module or a function type"), "{message}");
+    assert!(!message.contains("Text(") && !message.contains("Number("), "{message}");
 }
 
 #[test]
@@ -271,14 +319,15 @@ fn gen02_ac3_let_host_reach_item_metadata_pub_not() {
     assert_eq!((&table.rows[4][1], &table.rows[5][1]), (&TableCell::Integer(3), &TableCell::Integer(4)));
     let Err(Failure::Host { code, .. }) = MetadataRun::run_text(ITEMS, MetadataRun::op(&["c.nothing"])) else { panic!("a name of no item is refused") };
     assert_eq!(code, "E0801");
-    // §21's table: the `pub` items and the `emit` sites are listed, in the order of the instances
+    // §21's table: the `pub` items and the `emit` sites are listed, in the order of the instances; an item's type is the one
+    // the source writes, as a port's is (`signal n: Bit<u8>`, listed as `u8` before)
     let metadata = MetadataRun::opened(ITEMS, MetadataRun::op(&[])).metadata();
     let items: Vec<(&str, &str, Option<&str>)> = metadata.items.iter().map(|item| (item.path.as_str(), item.kind, item.value_type.as_deref())).collect();
-    assert_eq!(items, [("Top.c", "instance", Some("Cell")), ("Top.c.sn", "node", Some("Electrical")), ("Top.c.gain", "let", Some("f64")), ("Top.d.n", "carrier", Some("u8"))]);
+    assert_eq!(items, [("Top.c", "instance", Some("Cell")), ("Top.c.sn", "node", Some("Electrical")), ("Top.c.gain", "let", Some("f64")), ("Top.d.n", "carrier", Some("Bit<u8>"))]);
     assert_eq!(metadata.sites.len(), 1, "{:?}", metadata.sites);
     assert_eq!(metadata.sites[0].stream, "Top.d.tick");
     assert_eq!(metadata.sites[0].fields, [("n".to_string(), "u8".to_string()), ("note".to_string(), "str".to_string())]);
-    assert_eq!(metadata.streams[0].fields, [("n".to_string(), "u8".to_string())], "a stream has the fields that cross the device's boundary");
+    assert_eq!(metadata.streams[0].fields, metadata.sites[0].fields, "a stream is the union of the fields of its sites (§19 rule 12), a text a site writes among them");
 }
 
 /// Two devices `g1` and `g2` of a module whose body binds `conducting` and whose `analog` block binds `id`.
@@ -458,7 +507,7 @@ fn the_netlist_lists_every_instance_node_branch_carrier_and_definition() {
     branches.sort_unstable();
     assert_eq!(branches, [("Top.load", "Top.mid", "gnd", "flow"), ("Top.s", "Top.mid", "gnd", "potential")]);
     assert_eq!(found.drives.iter().map(|drive| drive.path.as_str()).collect::<Vec<_>>(), ["Top.c.y"]);
-    assert!(found.carriers.iter().any(|carrier| carrier.path == "Top.copied" && carrier.value_type == "bool"), "{:?}", found.carriers);
+    assert!(found.carriers.iter().any(|carrier| carrier.path == "Top.copied" && carrier.value_type == "Bit"), "{:?}", found.carriers);
 }
 
 /// A `str` param, an elaboration-value type.

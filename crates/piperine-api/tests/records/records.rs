@@ -642,13 +642,25 @@ fn an_anonymous_instance_records_under_its_own_path() {
 #[test]
 fn core02_ac1_cover_never_hit_test_not_fail_verdict() {
     // CORE-02 AC 1 (§22.6.3): a `cover` is a hit count. `rare` is never hit, `seen` is hit once of two
-    // records: neither fails the run, the three records count as checks and the hits are kept by name
+    // records: neither fails the run, none counts as a check (a `cover` counts hits alone) and the hits are kept by name
     let m = "module M() {}\ndigital for M { on at(1u) { cover(\"rare\", false); cover(\"seen\", true); } on at(2u) { cover(\"seen\", false); } }\n";
     let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
     let verdict = Verdict::judge(&all);
     assert!(verdict.passed(), "{all:?}");
-    assert_eq!((verdict.checks(), verdict.failed().len()), (3, 0), "{all:?}");
+    assert_eq!((verdict.checks(), verdict.failed().len()), (0, 0), "{all:?}");
     assert_eq!(verdict.covers(), [("rare".to_string(), 0), ("seen".to_string(), 1)]);
+}
+
+#[test]
+fn a_check_of_a_kind_of_its_own_is_judged_and_counted_when_it_carries_a_pass() {
+    // the rule of a verdict holds no list of kinds: a record of `checks` that carries a `pass` is judged and counted, a
+    // `cover` counts hits alone, and one with no `pass`, as a `target`, is neither
+    let m = "module M() {}\ndigital for M { on at(1u) { check(\"mine\", \"x\", pass: false); cover(\"seen\", false); target(\"gain\", -1.0); } }\n";
+    let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
+    let verdict = Verdict::judge(&all);
+    assert!(!verdict.passed(), "{all:?}");
+    assert_eq!((verdict.checks(), verdict.failed().len()), (1, 1), "{all:?}");
+    assert_eq!(verdict.requires(), [("x".to_string(), false)]);
 }
 
 #[test]

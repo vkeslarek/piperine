@@ -354,6 +354,33 @@ Katsuhiro Shimohigashi, President&CEO, STARC
 June 2008 (revised October 2011) 
 *************************************************************************/
 
+---
+
+MESA (std/spice/mesfet/mesa.msl), from ngspice-47's src/spicelib/devices/mesa/. ngspice-47's COPYING says: "The ngspice license is the `Modified BSD' license. This is adopted for all of its source code, test and example files except for the files listed below." That list names no file of mesa/, hfet1/ or hfet2/. The header of mesaload.c, mesasetup.c, mesatemp.c and mesaacl.c, verbatim:
+
+Copyright 1993: T. Ytterdal, K. Lee, M. Shur and T. A. Fjeldly. All rights reserved.
+Author: Trond Ytterdal
+
+The header of mesaask.c carries, verbatim:
+
+Copyright 1990 Regents of the University of California.  All rights reserved.
+
+---
+
+HFET1 and HFET2 (std/spice/mesfet/hfet1.msl, hfet2.msl), from ngspice-47's src/spicelib/devices/hfet1/ and hfet2/. The headers of hfetload.c, hfetsetup.c, hfettemp.c, hfet.c, hfet2load.c, hfet2setup.c, hfet2temp.c and hfet2.c carry no copyright line; they read, verbatim:
+
+Imported from MacSpice3f4 - Antony Wilson
+Modified: Paolo Nenzi
+
+The headers of hfetask.c and hfet2ask.c carry, verbatim:
+
+Copyright 1990 Regents of the University of California.  All rights reserved.
+
+src/spicelib/devices/hfet2/hfet2ext.h, a file this library does not list as derived from, carries, verbatim:
+
+Copyright 1993: T. Ytterdal, K. Lee, M. Shur and T. A. Fjeldly. All rights reserved.
+Author: Trond Ytterdal
+
 Files this library derives from:
 - src/frontend/trannoise/1-f-code.c
 - src/include/ngspice/1-f-code.h

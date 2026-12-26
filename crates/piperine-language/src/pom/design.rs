@@ -215,6 +215,12 @@ impl Design {
         &self.diagnostics
     }
 
+    /// Whether the grammar refused one of the files: the diagnostics of a design whose files all parse are of names,
+    /// files and declarations.
+    pub fn syntax_refused(&self) -> bool {
+        self.syntax_refused
+    }
+
     /// Returns the stored source file for an id belonging to this design.
     pub(crate) fn file_data(&self, id: FileId) -> &SourceFileData {
         &self.files[id.index()]
@@ -234,6 +240,12 @@ impl Design {
     /// Records a diagnostic together with the file containing its spans.
     pub(crate) fn push_diagnostic(&mut self, file: FileId, diagnostic: Diagnostic) {
         self.diagnostics.push(DesignDiagnostic { file, diagnostic });
+    }
+
+    /// Records a diagnostic of the grammar, as [`Design::push_diagnostic`] does.
+    pub(crate) fn push_syntax_diagnostic(&mut self, file: FileId, diagnostic: Diagnostic) {
+        self.syntax_refused = true;
+        self.push_diagnostic(file, diagnostic);
     }
 
     /// Adds a declaration to the arena and returns its id.
@@ -591,6 +603,7 @@ impl DesignBuilder {
             types: Vec::new(),
             paths: Vec::new(),
             diagnostics: Vec::new(),
+            syntax_refused: false,
             index: Derived::default(),
             expression_parent: Vec::new(),
             expression_statement: Vec::new(),
@@ -678,7 +691,7 @@ impl Design {
         let id = FileId(self.files.len() as u32);
         let parsed = reach.take_parsed(&path, provider).unwrap_or_else(|| msl::parser::SourceParser::parse_bytes(bytes));
         for diagnostic in parsed.diagnostics {
-            self.diagnostics.push(DesignDiagnostic { file: id, diagnostic });
+            self.push_syntax_diagnostic(id, diagnostic);
         }
         let tree = parsed.file;
         let text = String::from_utf8_lossy(bytes).into_owned();

@@ -395,7 +395,7 @@ impl ContributionWalk<'_, '_, '_> {
     /// beneath its placement.
     fn module(&mut self, module: DeclarationId) {
         let DeclarationKind::Module(data) = &self.elaboration.state.design.declaration_data(module).kind else { return };
-        let (blocks, calls) = (data.behaviors.clone(), data.instances.clone());
+        let (blocks, calls) = (data.behaviors.clone(), self.elaboration.state.types.instances_of(module));
         for block in blocks {
             if let DeclarationKind::Behavior(behavior) = &self.elaboration.state.design.declaration_data(block).kind.clone()
                 && behavior.kind == crate::pom::BehaviorKind::Analog
@@ -814,8 +814,7 @@ impl StructureLowering<'_, '_, '_> {
             return true;
         }
         visited.push(module);
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return false };
-        let folded = data.instances.iter().any(|call| {
+        let folded = self.state.types.instances_of(module).iter().any(|call| {
             let Some(crate::types::Callee::Module(inner)) = self.state.types.callee(*call) else { return false };
             let BodyExpressionKind::Call { arguments, .. } = &self.state.design.expression_node(*call).kind else { return false };
             let ports = self.state.design.declaration_data(inner).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::Port(_)));
@@ -864,9 +863,8 @@ impl StructureLowering<'_, '_, '_> {
 
     /// [`StructureLowering::params_that_feed_key_params`], `visited` the operators the question came through.
     fn params_that_feed_keys_within(&self, module: DeclarationId, visited: &mut Vec<DeclarationId>) -> Vec<(DeclarationId, DeclarationId)> {
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
         let mut out = Vec::new();
-        for call in &data.instances {
+        for call in &self.state.types.instances_of(module) {
             let Some(crate::types::Callee::Module(child)) = self.state.types.callee(*call) else { continue };
             // an operand that an operator folds at elaboration is given by the argument at its port
             if let BodyExpressionKind::Call { arguments, .. } = &self.state.design.expression_node(*call).kind {
@@ -1113,9 +1111,8 @@ impl StructureLowering<'_, '_, '_> {
         if around.contains(&module) {
             return true;
         }
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return false };
         around.push(module);
-        let found = data.instances.iter().filter_map(|call| self.hoisted_callee(*call)).any(|callee| self.places_itself(callee, around));
+        let found = self.state.types.instances_of(module).iter().filter_map(|call| self.hoisted_callee(*call)).any(|callee| self.places_itself(callee, around));
         around.pop();
         found
     }
@@ -1155,8 +1152,7 @@ impl StructureLowering<'_, '_, '_> {
             pair.sort();
             reads.push(pair);
         }
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return };
-        for call in &data.instances {
+        for call in &self.state.types.instances_of(module) {
             let Some(callee) = self.hoisted_callee(*call) else { continue };
             if placements.iter().any(|p| self.hoisted_callee(*p) == Some(callee)) || callee == module {
                 continue;
@@ -1332,7 +1328,7 @@ impl StructureLowering<'_, '_, '_> {
             false => None,
         };
         let given = first_point.or_else(|| self.host_given(path, &plans[index].name))?;
-        if self.refuse_fixed_param(path, &plans[index], &given, at) {
+        if self.refuse_fixed_param(path, &plans[index], "", at) {
             return None;
         }
         self.given_constant(path, &plans[index], &given, at)
@@ -1349,7 +1345,7 @@ impl StructureLowering<'_, '_, '_> {
         let mut held = value;
         let swept = self.state.overrides.leaf_at_first_point(path, &plan.name).filter(|_| self.state.structure.keys.is_initial(plan.declaration));
         for (leaf, given) in self.state.overrides.leaves_given_to(path, &plan.name).into_iter().chain(swept) {
-            if self.refuse_fixed_param(path, plan, &given, at) {
+            if self.refuse_fixed_param(path, plan, &leaf, at) {
                 return None;
             }
             match self.constant_with_leaf(plan.declaration, held, &leaf, &given) {
@@ -1373,16 +1369,17 @@ impl StructureLowering<'_, '_, '_> {
         self.report(at.0, crate::msl::Diagnostic::new(code, message, at.1, "the value a host gave"));
     }
 
-    /// Whether the param `plan` of the instance `path` is of a type whose values are fixed at elaboration, so that the host cannot
-    /// give it `given`: `E0803` is reported (§8.1.19, §23.1 rule 7).
-    fn refuse_fixed_param(&mut self, path: &str, plan: &super::body::ParamPlan, given: &str, at: (FileId, crate::msl::Span)) -> bool {
+    /// Whether the param `plan` of the instance `path` is of a type whose values are fixed at elaboration, so that the host
+    /// cannot give it, or `leaf` of it (empty for the whole param), a value: `E0803` is reported (§8.1.19, §23.1 rule 7).
+    fn refuse_fixed_param(&mut self, path: &str, plan: &super::body::ParamPlan, leaf: &str, at: (FileId, crate::msl::Span)) -> bool {
         let (key, name) = (plan.declaration, format!("{path}.{}", plan.name));
         let (message, label) = if self.is_text_param(key) {
             (format!("`{name}` is a `str` param: a param of an elaboration-value type is fixed at elaboration, so a host cannot set it"), "a `str` param is bound in the source")
         } else if self.is_held_param(key) {
             (format!("`{name}` holds a `str` or a template: a param of an elaboration-value type is fixed at elaboration, so a host cannot set it"), "a param of an elaboration-value type is bound in the source")
         } else if self.is_template_param(key) {
-            (format!("`{name}` is a param of a module or a function type: it is bound in the source, a host cannot give it the value `{given}`"), "a param of a module or a function type is bound in the source")
+            let message = format!("`{name}{leaf}` cannot be set: `{name}` is a param of a module or a function type, bound in the source. To set a number inside it, bind that number in the source to a param of the module that places the template, and set that param");
+            (message, "a param of a module or a function type is bound in the source")
         } else {
             return false;
         };

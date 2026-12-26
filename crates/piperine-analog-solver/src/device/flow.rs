@@ -4,7 +4,7 @@
 //! (`minus`, `j`), `−(v − Σ g_j·x_j)` to the right side of `plus` and its
 //! negative to `minus`. A `GROUND` side has no row.
 
-use crate::math::linear::Stamp;
+use crate::math::linear::{Stamp, StampList};
 use crate::netlist::AnalogReference;
 
 use super::assembly::InstanceState;
@@ -93,29 +93,29 @@ impl<'a> FlowStamp<'a> {
 
     /// Adds `weight·g_j` at (`plus`, `j`) and its negative at (`minus`, `j`),
     /// and `rhs` to the right side of `plus` and its negative to `minus`.
-    pub fn rows(&self, weight: f64, rhs: f64, out: &mut Vec<Stamp<AnalogReference, f64>>) {
+    pub fn rows(&self, weight: f64, rhs: f64, out: &mut StampList<AnalogReference, f64>) {
         for (c, g) in self.linear.cols() {
             let g = weight * g;
             if let Some(p) = &self.term.plus {
-                out.push(Stamp::Matrix(p.clone(), c.clone(), g));
+                out.matrix(p, c, g);
             }
             if let Some(m) = &self.term.minus {
-                out.push(Stamp::Matrix(m.clone(), c.clone(), -g));
+                out.matrix(m, c, -g);
             }
         }
         if let Some(p) = &self.term.plus {
-            out.push(Stamp::RightHandSide(p.clone(), rhs));
+            out.right_hand_side(p, rhs);
         }
         if let Some(m) = &self.term.minus {
-            out.push(Stamp::RightHandSide(m.clone(), -rhs));
+            out.right_hand_side(m, -rhs);
         }
     }
 
     /// Zeros at the positions of a `DDT` term, whose value and partials an equilibrium does not read: they may be no number.
-    pub fn zeros(&self, out: &mut Vec<Stamp<AnalogReference, f64>>) {
-        let first = out.len();
+    pub fn zeros(&self, out: &mut StampList<AnalogReference, f64>) {
+        let first = out.as_slice().len();
         self.rows(0.0, 0.0, out);
-        for stamp in &mut out[first..] {
+        for stamp in &mut out.as_mut_slice()[first..] {
             match stamp {
                 Stamp::Matrix(_, _, value) | Stamp::RightHandSide(_, value) => *value = 0.0,
             }
@@ -123,7 +123,7 @@ impl<'a> FlowStamp<'a> {
     }
 
     /// The Norton stamps of a `FLOW` term at iterate `x`.
-    pub fn norton(&self, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) {
+    pub fn norton(&self, x: &[f64], out: &mut StampList<AnalogReference, f64>) {
         self.rows(1.0, -(self.linear.value - self.linear.dot(x)), out);
     }
 }

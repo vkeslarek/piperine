@@ -463,6 +463,7 @@ impl CircuitInstance {
             bound.set_temperature(t, given);
         }
         bound.keep_writes(&self.abi)?;
+        bound.names.nodes = std::mem::take(&mut self.abi.names.nodes);
         self.netlist = netlist;
         self.abi = bound;
         Ok(())

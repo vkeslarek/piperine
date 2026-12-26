@@ -72,6 +72,19 @@ fn check_runs_every_stage_and_builds_no_design() {
 }
 
 #[test]
+fn a_name_that_resolves_to_nothing_fails_at_resolve_and_not_at_parse() {
+    // the source parses: what fails is the resolution of its names
+    let directory = tempfile::tempdir().expect("tmp");
+    let file = directory.path().join("undeclared.msl");
+    std::fs::write(&file, "module Top() { let r = Nothing(); }\n").expect("write");
+    let cache = tempfile::tempdir().expect("tmp");
+    let out = PiperineProcess::piperine_with(directory.path(), cache.path(), None, &["check", "undeclared.msl"]);
+    let err = PiperineProcess::text(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert!(err.contains("error: resolve failed") && !err.contains("parse failed"), "{err}");
+}
+
+#[test]
 fn check_prints_ok_with_the_counts() {
     // CLI-14 AC 2: `ok: <package> (<c> crates, <r> runs)` on standard output, exit 0, nothing
     // on standard error. `rc` is two crates (itself and the embedded `std`) with two runs; `with_dependency` is
@@ -310,15 +323,16 @@ fn test_prints_fail_fatal_with_the_message() {
 
 #[test]
 fn test_prints_target_margins_after_the_run_line() {
-    // Book claims held here: cli~3bb4a4a0, cli~f6eae41a
+    // Book claims held here: cli~bfef1472, cli~c61afba3
     // HII-16 AC 1 to 3 (decision X3): `margins` writes `gain` twice (0.5, then -0.25) and `power`
     // twice (2, then 1.5); the last of each is printed in the order of the first, after the
-    // PASS line, and the negative margin does not fail the run
+    // PASS line, written as an optimization writes margins; no target counts as a check and the
+    // negative margin does not fail the run (the user's ruling, 2026-12-25)
     let out = PiperineProcess::piperine_shared(&ProjectDirectory::fixture("fatal_and_target"), &["test", "margins"]);
     assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
     assert_eq!(
         PiperineProcess::text(&out.stdout),
-        "PASS margins (4 checks)\n  target Margins.m.gain margin=-2.500000e-1\n  target Margins.m.power margin=1.500000e0\n1 runs, 1 passed, 0 failed\n"
+        "PASS margins (0 checks)\n  targets: Margins.m.gain = -2.500000e-1, Margins.m.power = 1.500000e0\n1 runs, 1 passed, 0 failed\n"
     );
 }
 

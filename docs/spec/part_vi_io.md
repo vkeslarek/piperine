@@ -116,7 +116,9 @@ definition and no `!` form (Appendix A.1 rule 4).
 8. **Order.** Records of one stream are ordered by instant `(t, n)`. Within one microstep they
    are ordered by the instance path of the site, then by source order (§12.1.2). Records of
    the settle phase follow those of every microstep of their time point. Two sites in different
-   instances of one stream interleave in this order.
+   instances of one stream interleave in this order. The records of different streams that one
+   instance writes in one microstep are delivered in the order written (rule 3): the run of records
+   is ordered by instant, then instance path, then source order, whatever their streams.
 9. **No feedback.** No expression reads a stream. A record has no effect on any carrier,
    solve or event, except rule 5.
 
@@ -133,7 +135,11 @@ A transient that ended on a `finish` record is not continued (§16.4 rule 5).
 
 **Checks.** A **check** is a record on `checks`. It is written by an ordinary reaction,
 through `require`, `cover` or `target` (§22.6). The language gives a check no meaning; the
-host does (§23.2). A `require` record is a pass or a fail: its `pass` field is a `bool`.
+host does (§23.2). A `require` record is a pass or a fail: its `pass` field is a `bool`. A verdict
+(`piperine test`, a host's `Verdict`) judges and counts the records of `checks` that carry a
+`pass`, a `require` among them. A `cover` is a hit count and is not one of them, and a record with
+no `pass`, as a `target`, which reports a margin, is none either: neither is counted nor fails a
+run; a host may show the margins beside the verdict.
 
 > **Amendment.** (question 28, decided 2026-12-24 by delegation) §19: a failed `require` is a record; it does not by itself fail a run. `piperine run` ends with code 0 and `piperine test` judges the record. *(PARA REVISÃO)*
 
@@ -323,11 +329,11 @@ A **path** is the hierarchical name of an item of the elaborated design:
 | --- | --- | --- |
 | params | the body: type, default, `where`, structural or not, `///`; per instance, the origin of the value (rule 11) | `list`, `get`, `set` (checked) |
 | aliases | every alias of the design (§8.6): its path, its target, its bindings as written, `///`, the paths of the instances placed through it (rule 12) | `list` |
-| ports | the port list | `list` |
+| ports | the port list, each with its direction and its type as the source writes it (`Bit`, `Bit<u8>`, `[Bit; 4]`; an argument written as a generic parameter reads as the type it took); the items and the carriers of the netlist write their types the same way, and a signal of a child the top reads is no port of the top | `list` |
 | public items | `pub` | `list`, probe |
 | every node, branch, carrier, drive and instance | the elaborated netlist | probe and record by path, read-only |
 | operating-point variables | every named `let` at the top level of the body or of the `analog` block (§11 rule 6), of a type with `Repr`, a `let` of the `analog` block also under `analog` (rule 5); every signal the `analog` block defines, since a `print` reads it *(PARA REVISÃO: the coordinator's ruling of 2026-12-24)*; an OSDI model's opvars (§8.5) | `get` after an analysis |
-| streams and checks | every `emit` site, with field names and types (§19); a stream is one for the design, and the metadata lists it once for each instance that writes it, by the path of the instance and the name of the stream (`Top.p.beat`), which tells the host who can write it *(question 63, decided 2026-12-24 by delegation, PARA REVISÃO)* | `list`, subscribe before the run |
+| streams and checks | every `emit` site, with field names and types (§19); a stream is one for the design, and the metadata lists it once for each instance that writes it, by the path of the instance and the name of the stream (`Top.p.beat`), which tells the host who can write it *(question 63, decided 2026-12-24 by delegation, PARA REVISÃO)*; its fields are listed as the union of those of its sites (§19 rule 12), a text a site writes among them | `list`, subscribe before the run |
 | gradients | every gradient param | `∂(record)/∂p` after an analysis (§23.3) |
 
 6. The host reads an operating-point variable (§11 rule 6) by path after an analysis. Its

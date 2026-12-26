@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use piperine_analog_solver::error::{AnalogError, RunCode};
-use piperine_analog_solver::math::linear::Stamp;
+use piperine_analog_solver::math::linear::{Stamp, StampList};
 use piperine_analog_solver::netlist::AnalogReference;
 
 use crate::circuit::bind::Hold;
@@ -33,13 +33,13 @@ impl HeldNodes {
 
     /// Replaces the row of each held node in `stamps` with `v = value`. The entries of the row stay, as zeros, so the pattern
     /// of the matrix is the same at every iteration.
-    pub(crate) fn hold(&mut self, stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
+    pub(crate) fn hold(&mut self, stamps: &mut StampList<AnalogReference, f64>) {
         let held: BTreeSet<usize> = self.holds.iter().filter_map(|hold| hold.reference.index()).collect();
         if held.is_empty() {
             return;
         }
         self.balances.clear();
-        for stamp in stamps.iter_mut() {
+        for stamp in stamps.as_mut_slice() {
             match stamp {
                 Stamp::Matrix(row, column, value) => {
                     let Some(node) = row.index().filter(|node| held.contains(node)) else { continue };
@@ -56,8 +56,8 @@ impl HeldNodes {
             }
         }
         for hold in &self.holds {
-            stamps.push(Stamp::Matrix(hold.reference.clone(), hold.reference.clone(), 1.0));
-            stamps.push(Stamp::RightHandSide(hold.reference.clone(), hold.value));
+            stamps.matrix(&hold.reference, &hold.reference, 1.0);
+            stamps.right_hand_side(&hold.reference, hold.value);
         }
     }
 

@@ -245,6 +245,14 @@ impl Design {
         self.language_items().names(resolution, LanguageItem::OptionSome)
     }
 
+    /// What `expr` gives `Some`, when it is the present value of an optional written in place (`Some(a)`).
+    pub fn given_to_some(&self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
+        let BodyExpressionKind::Call { callee, arguments, .. } = &self.expression_node(self.same_value(expr)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return None };
+        let [argument] = arguments.as_slice() else { return None };
+        self.names_some_constructor(self.path_resolution(*path)).then_some(argument.value)
+    }
+
     /// The value input of the enclosing module that `expr` forwards: a port of a value type that `expr` is, once what only
     /// passes a value on is looked through. A param, a `let` or a `const` is no value input.
     pub fn input_it_forwards(&self, expr: BodyExpressionId) -> Option<DeclarationId> {

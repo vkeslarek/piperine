@@ -22,7 +22,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, FaultFree, IrOrigin, Local, Place, Projection, Statement, StatementId as LoweredStmt, UnaryOp, ValueMethod, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, FaultFree, HistoryOperator, HistoryRole, HistorySiteId, IrOrigin, Local, Place, Projection, Statement, StatementId as LoweredStmt, UnaryOp, ValueMethod, ValueType};
 
 use super::AnalogLowering;
 use super::analysis_constants::AnalysisConstants;
@@ -647,14 +647,11 @@ impl AnalogLowering<'_, '_, '_> {
             }
             MarkedSite::Delay(k) => {
                 // the greatest time is fixed before the run, and so is a time given no greatest one
-                let whole = if self.state.digital.structure.delays[k as usize].maximum.is_some() { WhereOff::Finite } else { WhereOff::Same };
+                let whole = if self.state.digital.structure.history_sites.get(HistoryOperator::Delay.site(k)).is_some_and(|site| site.argument(HistoryRole::Maximum).is_some()) { WhereOff::Finite } else { WhereOff::Same };
                 let input = inputs.next().map(|input| self.input(scope, walk, arm, (input, format!("delay{k}_input")), WhereOff::Finite));
                 let time = inputs.next().map(|time| self.input(scope, walk, arm, (time, format!("delay{k}_time")), whole));
                 let maximum = inputs.next().map(|maximum| self.input(scope, walk, arm, (maximum, format!("delay{k}_maximum")), WhereOff::Same));
-                let table = &mut self.state.digital.structure.delays[k as usize];
-                table.input = input.unwrap_or(table.input);
-                table.time = time.unwrap_or(table.time);
-                table.maximum = maximum;
+                self.give_history(HistoryOperator::Delay.site(k), [(HistoryRole::Input, input), (HistoryRole::Time, time), (HistoryRole::Maximum, maximum)]);
             }
             MarkedSite::Convolution(k) => self.give_convolution(scope, walk, arm, k, inputs),
             MarkedSite::BoundStep(site) => {
@@ -679,7 +676,8 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Gives the `convolve` site `k` its inputs: the values are bound as any input is, a closure is kept as one.
     fn give_convolution(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &ShadowArm, k: u32, mut inputs: std::vec::IntoIter<LoweredExpr>) {
-        let given = self.state.digital.structure.convolutions[k as usize].clone();
+        let id = HistoryOperator::Convolution.site(k);
+        let [has_relative, has_absolute] = [HistoryRole::RelativeTolerance, HistoryRole::AbsoluteTolerance].map(|role| self.state.digital.structure.history_sites.get(id).is_some_and(|site| site.argument(role).is_some()));
         // an arm that is off for the whole analysis asks for no past and no kernel: one that is not finite there is none of its own (§14.14.11)
         let never = arm.on.filter(|on| AnalysisConstants::new(&self.state.builder, &self.state.functions.variants, &scope.values).holds_local(*on));
         let past = if never.is_some() { WhereOff::Zero } else { WhereOff::Finite };
@@ -690,15 +688,24 @@ impl AnalogLowering<'_, '_, '_> {
         });
         let second_integral = inputs.next().map(|kernel| self.bare_closure(walk, kernel)).map(|kernel| self.closure_zero_where_off(never, kernel));
         let response = inputs.next().map(|response| self.bare_closure(walk, response)).map(|response| self.closure_zero_where_off(never, response));
-        let relative = given.relative_tolerance.and_then(|_| inputs.next()).map(|tolerance| self.input(scope, walk, arm, (tolerance, format!("convolution{k}_reltol")), WhereOff::Same));
-        let absolute = given.absolute_tolerance.and_then(|_| inputs.next()).map(|tolerance| self.input(scope, walk, arm, (tolerance, format!("convolution{k}_abstol")), WhereOff::Same));
-        let table = &mut self.state.digital.structure.convolutions[k as usize];
-        table.input = input.unwrap_or(given.input);
-        table.steady = steady.unwrap_or(given.steady);
-        table.second_integral = second_integral.unwrap_or(given.second_integral);
-        table.response = response.unwrap_or(given.response);
-        table.relative_tolerance = relative;
-        table.absolute_tolerance = absolute;
+        let relative = has_relative.then(|| inputs.next()).flatten().map(|tolerance| self.input(scope, walk, arm, (tolerance, format!("convolution{k}_reltol")), WhereOff::Same));
+        let absolute = has_absolute.then(|| inputs.next()).flatten().map(|tolerance| self.input(scope, walk, arm, (tolerance, format!("convolution{k}_abstol")), WhereOff::Same));
+        self.give_history(id, [
+            (HistoryRole::Input, input),
+            (HistoryRole::SecondIntegral, second_integral),
+            (HistoryRole::Steady, steady),
+            (HistoryRole::Response, response),
+            (HistoryRole::RelativeTolerance, relative),
+            (HistoryRole::AbsoluteTolerance, absolute),
+        ]);
+    }
+
+    /// Gives the history site `id` the `arguments` its mark held; one it held none for stays as it is.
+    fn give_history<const COUNT: usize>(&mut self, id: HistorySiteId, arguments: [(HistoryRole, Option<LoweredExpr>); COUNT]) {
+        let Some(site) = self.state.digital.structure.history_sites.get_mut(id) else { return };
+        for (role, argument) in arguments {
+            site.set(role, argument.or(site.argument(role)));
+        }
     }
 
     /// The closure `closure` with the copies of the locals it captured (§1.5.14) bound ahead of the statement.

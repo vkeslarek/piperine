@@ -1,5 +1,5 @@
-//! [`InputBindings`]: the `let`s `terms_block` binds the inputs of its sites with (a derivative's state, a delay's input,
-//! time and bound, the input of a convolution or of a last-accepted site), one per input, under the name its term writes.
+//! [`InputBindings`]: the `let`s `terms_block` binds the inputs of its sites with (a history site's input, a delay's
+//! time and bound), one per input, under the name its term writes.
 //!
 //! An input that reads no local of the body is bound first, before the block and outside every condition. One that reads a
 //! local is bound after the block: the elaborator binds what the call reads to a top-level local where the call stands, so
@@ -34,12 +34,5 @@ impl InputBindings {
         let line = format!("let {name} = {};", printer.site_input(PlanMode::Terms, own, e)?);
         if locals.is_empty() { self.lines.push(line) } else { self.after_block.push(line) }
         Ok(())
-    }
-
-    /// Adds the bindings of `other` after these.
-    pub fn extend(&mut self, other: InputBindings) {
-        self.lines.extend(other.lines);
-        self.after_block.extend(other.after_block);
-        self.sources.extend(other.sources);
     }
 }

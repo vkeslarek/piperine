@@ -48,6 +48,8 @@ pub(in crate::types) struct StructuralParams<'a, 'd> {
     bindings: &'a BindingValues,
     /// The items the reads through templates name.
     templates: TemplateItems<'a, 'd>,
+    /// What each call of the design places.
+    types: &'a crate::types::Types<'d>,
 }
 
 /// Whether a walk reads the block of a template literal (`M { g: gain }`). The block is row 8, which carries no †, so a param it binds a
@@ -68,7 +70,7 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
 
     /// A reader over `table` and `bindings`, the design checked as `types`.
     pub(in crate::types) fn new(design: &'d Design, types: &'a crate::types::Types<'d>, table: &'a StageTable, bindings: &'a BindingValues) -> Self {
-        StructuralParams { design, table, bindings, templates: TemplateItems::new(design, types, bindings) }
+        StructuralParams { design, table, bindings, templates: TemplateItems::new(design, types, bindings), types }
     }
 
     /// The params read by `roots`, each an expression standing at a † row. One of `heads`, the templates at the head of a placement,
@@ -122,7 +124,7 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
                 continue;
             }
             // `g.n` reads the param `n` of the instance `g`, and nothing else its placement gives
-            if let Some(read) = InstanceItemRead::of(self.design, at) {
+            if let Some(read) = InstanceItemRead::of(self.design, self.types, at) {
                 found.instance_items.push(at);
                 pending.extend(read.indexes);
                 if let Some(item) = read.item {
@@ -141,10 +143,10 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
             }
             let kind = &self.design.expression_node(at).kind;
             // `t { h: other }` applies the template `t` holds
-            if let Some(declaration) = self.design.path_declaration(at).or_else(|| self.design.template_base(at)) {
+            if let Some(declaration) = self.design.path_declaration(at).or_else(|| self.types.template_base(at)) {
                 self.take(declaration, &mut found.params, &mut pending);
             }
-            if blocks == TemplateBlocks::Read || !matches!(kind, BodyExpressionKind::Struct { class: StructClass::Template(_), .. }) {
+            if blocks == TemplateBlocks::Read || self.types.template_expression(at).is_none() {
                 pending.extend(BodyWalk::new(self.design).expression_children(kind));
             }
         }

@@ -284,7 +284,7 @@ mod tests {
     impl Drawn {
         /// A `transient` plot of `rows` under `columns`.
         fn transient(columns: &[&str], rows: Vec<Vec<TableCell>>) -> Plot {
-            let table = Table { columns: columns.iter().map(|name| name.to_string()).collect(), rows: rows.into() };
+            let table = Table::new(columns.iter().map(|name| name.to_string()).collect(), rows.into());
             let analysis = RequestAnalysis::Transient { stop: 4.0, max_step: None, print_step: None, from: None };
             Plot::of(&table, &analysis).expect("a plot")
         }
@@ -434,7 +434,7 @@ mod tests {
     #[test]
     fn an_ac_plot_is_two_frames() {
         let row = |f: f64, m: f64, p: f64| Drawn::reals(&[f, m, p]);
-        let table = Table { columns: vec!["freq".into(), "mag(T.o)".into(), "phase(T.o)".into()], rows: vec![row(1e3, 1.0, 0.0), row(1e5, 0.5, -45.0), row(1e7, 0.1, -90.0)].into() };
+        let table = Table::of(vec!["freq".into(), piperine_api::TableColumn::magnitude("T.o", Some(0)), piperine_api::TableColumn::phase("T.o", Some(0))], vec![row(1e3, 1.0, 0.0), row(1e5, 0.5, -45.0), row(1e7, 0.1, -90.0)].into());
         let ac = RequestAnalysis::Ac { from: 1e3, to: 1e7, grid: RequestGrid::PerDecade(1) };
         let text = Drawn::text(&Plot::of(&table, &ac).expect("a plot"));
         let lines: Vec<&str> = text.lines().collect();

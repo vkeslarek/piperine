@@ -321,6 +321,17 @@ fn std_files_are_numbered_last() {
 }
 
 #[test]
+fn a_module_file_that_is_not_loaded_is_named_from_the_file_that_declares_it() {
+    // a diagnostic names the two candidates by the way from the declaring file, so it reads the same wherever the
+    // project stands
+    let messages = |design: Design| design.diagnostics().iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>();
+    let missing = Design::builder().source("/somewhere/deep/top.msl", "mod filters;\n").build();
+    assert_eq!(messages(missing), ["cannot find module `filters`: neither `filters.msl` nor `filters/mod.msl` exists"]);
+    let doubled = Design::builder().source("/somewhere/deep/top.msl", "mod filters;\n").source("/somewhere/deep/filters.msl", "").source("/somewhere/deep/filters/mod.msl", "").build();
+    assert_eq!(messages(doubled), ["module `filters` is ambiguous: both `filters.msl` and `filters/mod.msl` exist"]);
+}
+
+#[test]
 fn std_files_see_the_prelude() {
     let std = format!("pub mod prelude {{ pub const P: u32 = 1; }}\npub mod other {{ pub const Z: u32 = P; }}\n{CORE_UINT}");
     let design = Design::builder().std_source("lib.msl", &std).source("top.msl", "").build();

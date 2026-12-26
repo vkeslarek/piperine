@@ -3,7 +3,8 @@
 //! and its statistics, the normative failure rules, limiting, settled values, the settle subscriber,
 //! mixed-signal sources, convolution terms, the operating point, temperature, the environment, array windows, the device
 //! lifecycle, the cancel flag, a run that lives between two calls and what a host does to it, last-accepted terms, the rate
-//! of a term a reaction reads and the device library against analytic values. Each former target is a module of this one.
+//! of a term a reaction reads, the order of accuracy on a nonlinear charge and the device library against analytic values.
+//! Each former target is a module of this one.
 
 mod array_windows;
 mod cancel;
@@ -27,6 +28,7 @@ mod live;
 mod mixed_signal;
 mod node_force;
 mod operating_point;
+mod order_of_accuracy;
 mod settled_value;
 mod sink_interest;
 mod step_observer;

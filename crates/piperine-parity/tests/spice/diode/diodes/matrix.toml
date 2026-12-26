@@ -311,9 +311,7 @@ contract = "NOISE"
 [[cell]]
 condition = "the six noise sources of a diode with a separate sidewall"
 analysis = "noise"
-case = "noise_sidewall"
-quantities = ["onoise", "inoise", "onoise_total"]
-contract = "NOISE"
+reason = "recorded deviation of ngspice-47, not of the library (NOISE of the case noise_sidewall, kept as written; accepted 2026-12-25): DIO-6: `dioload.c` 387 reads the voltage of the sidewall on one node and 828-832 stamp its slope on another: `inoise` at 7.94328235e2 Hz is 2.546363e-7 where the library gives 2.496046e-7; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the noise of a reverse diode: shot noise of its leakage"

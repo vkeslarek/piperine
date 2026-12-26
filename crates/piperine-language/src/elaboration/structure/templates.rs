@@ -18,7 +18,7 @@ use piperine_ir::{AggregateData, AggregateId, TypeConstant, ValueType};
 use crate::elaboration::constants::{Bindings, CompositeKind, ConstFault, ConstTree, GivenLength};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::ConcreteValue;
-use crate::pom::{DeclarationId, DeclarationKind, BodyFieldInitializer, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass};
+use crate::pom::{DeclarationId, DeclarationKind, BodyFieldInitializer, BodyExpressionId, PomResolution};
 use crate::types::Substitution;
 
 /// A template folded: the module it names and the value each param of its block gives.
@@ -290,7 +290,7 @@ impl StructureLowering<'_, '_, '_> {
             return self.fold_held_value(expr, bindings);
         }
         let as_written = self.state.types.lifted(expr).is_none();
-        let (BodyExpressionKind::Struct { fields: written, class: StructClass::Template(module), .. }, true) = (self.state.design.expression_node(expr).kind.clone(), as_written) else {
+        let (Some((module, written)), true) = (self.state.types.template_expression(expr).map(|(module, fields)| (module, fields.to_vec())), as_written) else {
             // a closure or a function: the number of the function value it is (`callables.rs`)
             if matches!(self.folded_type(expr), Some(crate::types::CheckedType::Fn(..))) {
                 return self.state.constants.callable_value(expr, bindings);
@@ -314,7 +314,7 @@ impl StructureLowering<'_, '_, '_> {
             return self.state.constants.value(expr, bindings);
         };
         // `t { .. }` with `t` holding a template: its value bound further (P5.5)
-        if let Some(base) = self.state.design.template_base(expr) {
+        if let Some(base) = self.state.types.template_base(expr) {
             return self.fold_applied_template(expr, base, &written, bindings);
         }
         // `Alias { .. }`: the chain's bindings, then the fields written (§8.6.9)

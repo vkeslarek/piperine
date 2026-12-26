@@ -177,7 +177,7 @@ impl AssemblySolves {
             .filter_map(|r| r.index().map(|i| InitialValue { reference: r.clone(), value: start[i] }))
             .collect();
         solver.push_initial_conditions(ivs);
-        solver.solve_to_tolerances(&mut sys, tol, &Policy::default()).expect("the Newton solve converges")
+        solver.solve_to_tolerances(&mut sys, &tol.of_unknowns(net), &Policy::default()).expect("the Newton solve converges")
     }
 
     /// Solves one transient stage with the engine's own Newton loop, then
@@ -185,7 +185,7 @@ impl AssemblySolves {
     pub fn solve_stage(solver: &mut Solver, assembly: &mut Assembly, net: &AnalogNetlist, ambient: SolveEnvironment, stage: DdtStage) -> Array1<f64> {
         let mut sys = Tran { assembly, net, ambient, stage };
         let x = solver
-            .solve_to_tolerances(&mut sys, &Tolerances::default(), &Policy::default())
+            .solve_to_tolerances(&mut sys, &Tolerances::default().of_unknowns(net), &Policy::default())
             .expect("the stage converges");
         sys.assembly.push_stage(x.as_slice().expect("contiguous"), ambient).expect("push the stage");
         x

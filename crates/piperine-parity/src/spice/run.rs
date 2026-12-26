@@ -8,6 +8,7 @@ use piperine_solver::prelude::{
 
 use crate::bench::Bench;
 use crate::contract::{Coordinate, Point, ToleranceContract};
+use crate::spice::recorded::RecordedPoints;
 use crate::golden::{Complex, Golden};
 use crate::ngspice::NgspiceReference;
 use crate::observed_variable::ObservedVariable;
@@ -129,6 +130,8 @@ pub struct CellRun {
     pub temperature: Option<f64>,
     /// The tolerances the deck's `.options` states, which the twin is solved with as ngspice is.
     pub tolerances: DeckTolerances,
+    /// The points ngspice is recorded to be wrong at.
+    pub recorded: RecordedPoints,
 }
 
 impl CellRun {
@@ -522,12 +525,12 @@ impl SmallSignalComparison<'_> {
     /// The magnitude and, where the magnitude clears its floor, the phase of one point; the comparisons made.
     fn compare_point(&self, golden: &Golden, quantity: &Quantity, frequency: f64, wanted: &Complex, norm: f64, arg: f64) -> usize {
         let magnitude_name = format!("|{}|", quantity.vector());
-        self.run.contract.of_magnitude().assert(&self.run.point(golden, &magnitude_name, Coordinate::Frequency(frequency)), wanted.magnitude(), norm);
+        self.run.recorded.judge(self.run.contract.of_magnitude(), &self.run.point(golden, &magnitude_name, Coordinate::Frequency(frequency)), wanted.magnitude(), norm);
         if !ToleranceContract::phase_applies(wanted.magnitude()) {
             return 1;
         }
         let phase_name = format!("arg {}", quantity.vector());
-        ToleranceContract::AC_PHASE.assert(&self.run.point(golden, &phase_name, Coordinate::Frequency(frequency)), wanted.phase(), ToleranceContract::phase_beside(wanted.phase(), arg));
+        self.run.recorded.judge(&ToleranceContract::AC_PHASE, &self.run.point(golden, &phase_name, Coordinate::Frequency(frequency)), wanted.phase(), ToleranceContract::phase_beside(wanted.phase(), arg));
         2
     }
 }
@@ -720,14 +723,14 @@ impl NoiseComparison<'_> {
         golden.same_grid(export, frequencies);
         let rows = golden.real(export);
         for ((frequency, wanted), actual_squared) in rows.iter().zip(squared) {
-            self.run.contract.assert(&self.run.point(golden, name, Coordinate::Frequency(*frequency)), *wanted, actual_squared.sqrt());
+            self.run.recorded.judge(&self.run.contract, &self.run.point(golden, name, Coordinate::Frequency(*frequency)), *wanted, actual_squared.sqrt());
         }
         rows.len()
     }
 
     /// A band total.
     fn compare_total(&self, golden: &Golden, name: &str, export: &str, band: Coordinate, actual: f64) -> usize {
-        self.run.contract.assert(&self.run.point(golden, name, band), golden.real(export)[0].1, actual);
+        self.run.recorded.judge(&self.run.contract, &self.run.point(golden, name, band), golden.real(export)[0].1, actual);
         1
     }
 }

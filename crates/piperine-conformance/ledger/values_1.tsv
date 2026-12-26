@@ -117,7 +117,7 @@ note 1.5/1	definition	7141f6e98620f192	-	-	see 1.5.18, 1.5.20, 1.5.21
 1.7.5	refusable	864a0b4ad25c796f	case:values_1/1.6-1.8-control.msl	case:values_1/1.7-unassigned.msl	
 1.7.6	refusable	39bb07418347516a	case:values_1/1.6-1.8-control.msl	case:values_1/1.7-else-completes.msl	
 1.7.7	refusable	718efcb25bb76c48	case:values_1/1.6-1.8-control.msl	case:values_1/1.7-assign-other-type.msl	
-1.7.8	value	a21f2f9c855bb125	case:values_1/1.6-1.8-control.msl	value	
+1.7.8	value	7c9917796077f052	case:values_1/1.6-1.8-control.msl	value	
 1.7.9	refusable	5c9dc737230da1c9	case:values_1/1.6-1.8-control.msl	case:values_1/1.7-item-sees-no-local.msl	
 1.7.10	refusable	0a1c5ee4c0b51b5d	case:values_1/1.6-1.8-control.msl	case:values_1/1.7-commit-in-fn.msl	
 1.7.11	value	c5137d6eae80950d	case:values_1/1.6-1.8-control.msl	value	

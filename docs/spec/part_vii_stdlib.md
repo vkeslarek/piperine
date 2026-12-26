@@ -155,7 +155,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `finish`, `fatal` | `fn` | §22.6.2 | `emit` |
 | `check`, `require`, `cover`, `target` | `fn` | §22.6.3 | `emit` |
 | `include_str`, `parse_table`, `parse_hex` | `fn` | §22.6.4 | — |
-| `TableRow`, `Integer` | trait | §22.6.4 | `parse_table`, `parse_hex` |
+| `TableRow`, `Integer` | intrinsic trait | §22.6.4 | `parse_table`, `parse_hex` |
 | `Repr` | trait | §22.7 | §2 |
 | `PartialEq`, `Eq`, `PartialOrd`, `Ord` | trait | §22.7 | H.8 |
 | `Default`, `Debug`, `Hash`, `From` | trait | §22.7 | H.8 |
@@ -190,7 +190,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `cross` | `fn` over a carrier, result `Event` | §22.8.1 | §13, §14.9 |
 | `noise` | core module, result `f64` | §22.8.4 | §14.8 |
 | `last_accepted` | `fn` over a carrier, result `Option<f64>` | §22.8.2, §22.8.5 | §14.15 |
-| `RecordValue` | trait | §22.9.1 | — |
+| `RecordValue` | intrinsic trait | §22.9.1 | — |
 | `emit` | `fn` | §22.9.2 | — |
 | `Range`, `Iterator` | intrinsic struct | §22.10 | §1.5.11, H.6, H.7 |
 | the methods of arrays, ranges and iterators (`Range::contains`, `Iterator::map`, `Iterator::fold`, …) | `extern "intrinsic"` methods | §22.10 | H.5 to H.7 |
@@ -2478,10 +2478,10 @@ pub extern "intrinsic" fn include_str(
 
 /// The rows `parse_table` reads: the number types, `bool` and `Option<T>` by the impls below, and structurally (P1.12) a
 /// tuple, an array and a struct whose every part has it.
-pub trait TableRow {}
+pub extern "intrinsic" trait TableRow {}
 
 /// The elements `parse_hex` reads: the integer types, by the impls below.
-pub trait Integer {}
+pub extern "intrinsic" trait Integer {}
 
 /// An unsigned integer cell of a table row.
 impl<const N: usize> TableRow for UInt<N> {}
@@ -3244,10 +3244,10 @@ The traits of the named variadic (§3.2.11 to §3.2.15), with which a function t
 
 `RecordFields` is declared in `std::core` (§22.8.1); `RecordValue` is declared here.
 
-```rust,complete
+```rust
 /// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: `std` implements it for every type
 /// with `Repr` and for `str`, and the structural impls give it to a tuple, an array, a struct and an enum made of them, `()` included.
-pub trait RecordValue {}
+pub extern "intrinsic" trait RecordValue {}
 
 /// An unsigned integer is a record field (§3.2.13).
 impl<const N: usize> RecordValue for UInt<N> {}

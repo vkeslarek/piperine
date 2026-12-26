@@ -1,5 +1,5 @@
 //! Items of a child read through a template (§8.4.8): `c0.cs`, where `c0` is placed through a callable param (`cell: C`,
-//! `C: Fn(..)`), names an item of a module only elaboration knows. A node read needs no type of its own (`v(c0.sn)`); any other
+//! `C: Fn(..)`), names an item of a module the POM does not name (only elaboration knows the one of a callable param). A node read needs no type of its own (`v(c0.sn)`); any other
 //! item takes the type the context wants of it, the way an open literal does (§1.4.4): a typed `let`, a contribution, a
 //! condition, the other operand of an operator, or the use that fixes a `let` bound to the read. That type is recorded
 //! (`Types::template_item`), and the elaborator checks the concrete item has it, an instantiation error (§3 rule 9) when it
@@ -40,7 +40,7 @@ impl ModuleTyping<'_, '_> {
             },
             BodyExpressionKind::Field { expression: receiver, resolution: res, .. } if !matches!(res, PomResolution::Declaration(_)) => {
                 let instance = self.instance_read_through_template(receiver);
-                let read = self.state.modules.template_reads.contains(&expr) || self.placed_through_callable(instance);
+                let read = self.state.modules.template_reads.contains(&expr) || self.placed_through_a_value(instance);
                 read.then_some(expr)
             }
             _ => None,
@@ -249,8 +249,9 @@ impl ModuleTyping<'_, '_> {
 
     /// `E0181` at the read through a template at `span` of `file`, which no context gave a type.
     fn report_untyped_template_read(&mut self, file: FileId, span: Span) {
-        let message = "the type of an item of a child placed through a template cannot be inferred here: only elaboration names its \
-                       module (§8.4.8); use it where a type is wanted, as an argument of a function or in a typed `let` of a block"
+        let message = "the type of an item of a child placed through a value cannot be inferred here: the text of the placement names no \
+                       module, so the item takes its type from its use (§8.4.8); use it where a type is wanted, as an argument of a \
+                       function or in a typed `let` of a block"
             .to_string();
         self.report(file, Diagnostic::new("E0181", message, span, "type not inferred"));
     }

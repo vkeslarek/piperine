@@ -9,6 +9,7 @@ use piperine_analog_solver::error::Result;
 use super::cancel::CancelFlags;
 use super::gradient::{InstantMotion, Motion, PointMotions, RecordMotion, SlotMotion, TangentSolve};
 use super::sink::SinkInterest;
+use super::statistics::StepBudget;
 
 /// A discrete instant's time in session ticks.
 pub type Tick = i64;
@@ -751,14 +752,21 @@ pub trait AnalogSide {
     /// value at a scheduled instant); `landing` says the step ends exactly on
     /// `to` (a scheduled instant, as at a breakpoint) and not on this side's own proposal.
     fn attempt(&mut self, to: f64, landing: bool) -> Result<AttemptOutcome>;
+    /// The numbers of a run that has made every attempt it is allowed: the protocol, which knows what ended each step, refuses
+    /// the next one with them.
+    fn spent_budget(&self) -> Option<StepBudget> {
+        None
+    }
     /// Accepts the last converged attempt.
     fn accept(&mut self) -> Result<AcceptedSolution>;
     /// Solves the equilibrium (`STATIC = 1`) and evaluates watches there.
     fn equilibrium(&mut self) -> Result<AcceptedSolution>;
-    /// Captures analog state for a possible rejected step or retake.
-    fn mark(&self) -> Self::Mark;
+    /// Captures analog state for a possible rejected step or retake. It may write over a mark that was released.
+    fn mark(&mut self) -> Self::Mark;
     /// Restores analog state to a previously captured mark.
     fn restore(&mut self, mark: &Self::Mark);
+    /// Ends a mark, which nothing restores any more; a side that keeps no buffer for the next needs nothing.
+    fn release(&mut self, _mark: Self::Mark) {}
     /// Solves once more at the time of the last accepted solution, on the discrete values delivered
     /// since (docs/spec §15.2 rule 4): a backward-Euler step of width ε = 1e-6 tick from that
     /// solution, its time kept there. Every `ddt` state moves by at most ε times its derivative,

@@ -73,6 +73,31 @@ impl Design {
         }
     }
 
+    /// The nearest module around a declaration; a behavior block belongs to the
+    /// module it is bound to.
+    pub(crate) fn enclosing_module(&self, mut at: DeclarationId) -> Option<DeclarationId> {
+        loop {
+            let data = self.declaration_data(at);
+            match &data.kind {
+                DeclarationKind::Module(_) => return Some(at),
+                DeclarationKind::Behavior(b) => return b.module,
+                _ => at = data.parent?,
+            }
+        }
+    }
+
+    /// The param block `fields` of a placement of `module` written in `from`, each name linked to the param it names, with the
+    /// diagnostics of the names that name none or repeat (`E0320`). For a placement the type of its head decides, whose block
+    /// the POM links to nothing.
+    pub(crate) fn linked_params(&self, module: DeclarationId, fields: &[BodyFieldInitializer], from: DeclarationId) -> (Vec<BodyFieldInitializer>, Vec<(FileId, Diagnostic)>) {
+        let mut diagnostics = Vec::new();
+        let mut linked = fields.to_vec();
+        for (at, resolution) in Classifier::new(self).param_block(module, fields, from, &mut diagnostics) {
+            linked[at].resolution = resolution;
+        }
+        (linked, diagnostics)
+    }
+
     /// The type under arrays and `flip`: the element a carrier type is made of.
     pub(crate) fn peel_type(&self, mut ty: BodyTypeId) -> BodyTypeId {
         loop {
@@ -239,7 +264,7 @@ impl<'design> Classifier<'design> {
                 DeclarationKind::Alias(data) => {
                     // a target that is no module, or a chain that depends on itself, was reported by name resolution
                     if let Some(module) = self.design.alias_module(id) {
-                        let links = self.param_block(module, data.bindings.as_deref().unwrap_or(&[]), id, &mut out);
+                        let links = self.param_block(module, data.bindings.as_deref().unwrap_or(&[]), id, &mut out.diagnostics);
                         out.alias_bindings.push((id, links));
                     }
                 }
@@ -488,20 +513,6 @@ impl<'design> Classifier<'design> {
 
 
     // ---- calls and instances ----------------------------------------------------------------------
-
-    /// The nearest module around a declaration; a behavior block belongs to the
-    /// module it is bound to.
-    fn enclosing_module(&self, mut at: DeclarationId) -> Option<DeclarationId> {
-        loop {
-            let data = self.design.declaration_data(at);
-            match &data.kind {
-                DeclarationKind::Module(_) => return Some(at),
-                DeclarationKind::Behavior(b) => return b.module,
-                _ => at = data.parent?,
-            }
-        }
-    }
-
 
     /// Is `generic` a generic parameter with an `Fn(..)` bound?
     fn is_fn_bounded(&self, generic: DeclarationId) -> bool {
@@ -849,13 +860,13 @@ impl<'design> Classifier<'design> {
 
 
     /// What the param block of an instance names: params of the module, each once.
-    fn param_block(&self, module: DeclarationId, params: &[BodyFieldInitializer], from: DeclarationId, out: &mut Classified) -> Vec<(usize, PomResolution)> {
+    fn param_block(&self, module: DeclarationId, params: &[BodyFieldInitializer], from: DeclarationId, diagnostics: &mut Vec<(FileId, Diagnostic)>) -> Vec<(usize, PomResolution)> {
         let mut links = Vec::new();
         for (k, f) in params.iter().enumerate() {
             match self.child_named(module, &f.name.text, Self::is_param) {
-                Some(_) if params[..k].iter().any(|e| e.name.text == f.name.text) => out.diagnostics.push(self.repeated_binding("E0320", "param", &f.name, from)),
+                Some(_) if params[..k].iter().any(|e| e.name.text == f.name.text) => diagnostics.push(self.repeated_binding("E0320", "param", &f.name, from)),
                 Some(d) => links.push((k, PomResolution::Declaration(d))),
-                None => out.diagnostics.push(self.missing_binding("E0320", module, "param", &f.name, from)),
+                None => diagnostics.push(self.missing_binding("E0320", module, "param", &f.name, from)),
             }
         }
         links
@@ -875,13 +886,13 @@ impl<'design> Classifier<'design> {
                     expression: expr,
                     class,
                     arguments: self.named_arguments(module, args),
-                    params: self.param_block(module, params.as_deref().unwrap_or(&[]), from, out),
+                    params: self.param_block(module, params.as_deref().unwrap_or(&[]), from, &mut out.diagnostics),
                 },
                 Some((func, DeclarationKind::Fn(_))) => CallFacts { expression: expr, class, arguments: self.named_arguments(func, args), params: Vec::new() },
                 _ => CallFacts { expression: expr, class, arguments: Vec::new(), params: Vec::new() },
             };
             if matches!(class, CallClass::Instance { .. }) {
-                if let Some(module) = self.enclosing_module(node.owner) {
+                if let Some(module) = self.design.enclosing_module(node.owner) {
                     out.instances.push((module, expr));
                 }
             }

@@ -9,9 +9,7 @@ use piperine_numbers::arithmetic::NativeFloats;
 use piperine_numbers::half::Float16;
 use piperine_numbers::quad::Float128;
 
-use piperine_ir::{IrReal, TypeConstant};
-
-use crate::types::CalleeMethod;
+use piperine_ir::{IrReal, TypeConstant, ValueMethod};
 
 /// An IEEE 754 binary float the evaluator folds: `f64`, `f32`, `f16` or `f128`.
 pub(in crate::elaboration) trait Ieee754: Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> + Rem<Output = Self> + Neg<Output = Self> + PartialOrd {
@@ -90,57 +88,57 @@ pub(in crate::elaboration) trait Ieee754: Copy + Add<Output = Self> + Sub<Output
     /// `mul_add`.
     const MUL_ADD: fn(Self, Self, Self) -> Self;
     /// A row of H.2 with no argument that gives a float; `None` for any other row.
-    fn unary(self, method: CalleeMethod) -> Option<Self> {
+    fn unary(self, method: ValueMethod) -> Option<Self> {
         let operation = match method {
-            CalleeMethod::Abs => Self::ABS,
-            CalleeMethod::Sqrt => Self::SQRT,
-            CalleeMethod::Exp => Self::EXP,
-            CalleeMethod::Ln => Self::LN,
-            CalleeMethod::Log10 => Self::LOG10,
-            CalleeMethod::Log2 => Self::LOG2,
-            CalleeMethod::Sin => Self::SIN,
-            CalleeMethod::Cos => Self::COS,
-            CalleeMethod::Tan => Self::TAN,
-            CalleeMethod::Asin => Self::ASIN,
-            CalleeMethod::Acos => Self::ACOS,
-            CalleeMethod::Atan => Self::ATAN,
-            CalleeMethod::Sinh => Self::SINH,
-            CalleeMethod::Cosh => Self::COSH,
-            CalleeMethod::Tanh => Self::TANH,
-            CalleeMethod::Floor => Self::FLOOR,
-            CalleeMethod::Ceil => Self::CEIL,
-            CalleeMethod::Round => Self::ROUND,
-            CalleeMethod::Trunc => Self::TRUNC,
-            CalleeMethod::Fract => Self::FRACT,
-            CalleeMethod::Signum => Self::SIGNUM,
-            CalleeMethod::ToDegrees => Self::TO_DEGREES,
-            CalleeMethod::ToRadians => Self::TO_RADIANS,
-            CalleeMethod::Cbrt => Self::CBRT,
-            CalleeMethod::ExpM1 => Self::EXP_M1,
-            CalleeMethod::Ln1p => Self::LN_ONE_PLUS,
+            ValueMethod::Abs => Self::ABS,
+            ValueMethod::Sqrt => Self::SQRT,
+            ValueMethod::Exp => Self::EXP,
+            ValueMethod::Ln => Self::LN,
+            ValueMethod::Log10 => Self::LOG10,
+            ValueMethod::Log2 => Self::LOG2,
+            ValueMethod::Sin => Self::SIN,
+            ValueMethod::Cos => Self::COS,
+            ValueMethod::Tan => Self::TAN,
+            ValueMethod::Asin => Self::ASIN,
+            ValueMethod::Acos => Self::ACOS,
+            ValueMethod::Atan => Self::ATAN,
+            ValueMethod::Sinh => Self::SINH,
+            ValueMethod::Cosh => Self::COSH,
+            ValueMethod::Tanh => Self::TANH,
+            ValueMethod::Floor => Self::FLOOR,
+            ValueMethod::Ceil => Self::CEIL,
+            ValueMethod::Round => Self::ROUND,
+            ValueMethod::Trunc => Self::TRUNC,
+            ValueMethod::Fract => Self::FRACT,
+            ValueMethod::Signum => Self::SIGNUM,
+            ValueMethod::ToDegrees => Self::TO_DEGREES,
+            ValueMethod::ToRadians => Self::TO_RADIANS,
+            ValueMethod::Cbrt => Self::CBRT,
+            ValueMethod::ExpM1 => Self::EXP_M1,
+            ValueMethod::Ln1p => Self::LN_ONE_PLUS,
             _ => return None,
         };
         Some(operation(self))
     }
     /// A row of H.2 with one argument of the type that gives a float; `None` for any other row.
-    fn binary(self, method: CalleeMethod, other: Self) -> Option<Self> {
+    fn binary(self, method: ValueMethod, other: Self) -> Option<Self> {
         let operation = match method {
-            CalleeMethod::Powf => Self::POWF,
-            CalleeMethod::Atan2 => Self::ATAN2,
-            CalleeMethod::Min => Self::SMALLER,
-            CalleeMethod::Max => Self::LARGER,
-            CalleeMethod::RemEuclid => Self::REM_EUCLID,
-            CalleeMethod::Hypot => Self::HYPOT,
-            CalleeMethod::Copysign => Self::COPYSIGN,
-            CalleeMethod::DivEuclid => Self::DIV_EUCLID,
+            ValueMethod::Powf => Self::POWF,
+            ValueMethod::Atan2 => Self::ATAN2,
+            ValueMethod::Min => Self::SMALLER,
+            ValueMethod::Max => Self::LARGER,
+            ValueMethod::RemEuclid => Self::REM_EUCLID,
+            ValueMethod::Hypot => Self::HYPOT,
+            ValueMethod::Copysign => Self::COPYSIGN,
+            ValueMethod::DivEuclid => Self::DIV_EUCLID,
             _ => return None,
         };
         Some(operation(self, other))
     }
     /// A row of H.2 with two arguments of the type that gives a float (`mul_add`); `None` for any other row.
-    fn ternary(self, method: CalleeMethod, first: Self, second: Self) -> Option<Self> {
+    fn ternary(self, method: ValueMethod, first: Self, second: Self) -> Option<Self> {
         match method {
-            CalleeMethod::MulAdd => Some(Self::MUL_ADD(self, first, second)),
+            ValueMethod::MulAdd => Some(Self::MUL_ADD(self, first, second)),
             _ => None,
         }
     }

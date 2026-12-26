@@ -247,86 +247,62 @@ contract = "AC_PHASE"
 [[cell]]
 condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb above latl (latb 3, latl 1): magnitude"
 analysis = "ac"
-case = "ac_lateral_spreading"
-quantities = ["v(c)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_lateral_spreading, kept as written; accepted 2026-12-25): HIC-1: `hicumL2.cpp` 894 gives `calc_rbi` no derivatives of `Qjci` and `ibei`: `arg v(c)` at 1.58489319e9 Hz is 2.810207e0 where the library gives 2.810087e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb above latl (latb 3, latl 1): phase"
 analysis = "ac"
-case = "ac_lateral_spreading"
-quantities = ["v(c)"]
-contract = "AC_PHASE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case ac_lateral_spreading, kept as written; accepted 2026-12-25): HIC-1: `hicumL2.cpp` 894 gives `calc_rbi` no derivatives of `Qjci` and `ibei`: `arg v(c)` at 1.58489319e9 Hz is 2.810207e0 where the library gives 2.810087e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb at most latl (latb 1, latl 3): magnitude"
 analysis = "ac"
-case = "ac_lateral_spreading_length"
-quantities = ["v(c)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_lateral_spreading_length, kept as written; accepted 2026-12-25): HIC-1: `hicumL2.cpp` 894 gives `calc_rbi` no derivatives of `Qjci` and `ibei`: `arg v(c)` at 1.58489319e9 Hz is 2.811986e0 where the library gives 2.811866e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb at most latl (latb 1, latl 3): phase"
 analysis = "ac"
-case = "ac_lateral_spreading_length"
-quantities = ["v(c)"]
-contract = "AC_PHASE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case ac_lateral_spreading_length, kept as written; accepted 2026-12-25): HIC-1: `hicumL2.cpp` 894 gives `calc_rbi` no derivatives of `Qjci` and `ibei`: `arg v(c)` at 1.58489319e9 Hz is 2.811986e0 where the library gives 2.811866e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb above latl under flcomp 2.2, whose transit-time factor is HICFCT's: magnitude"
 analysis = "ac"
-case = "ac_lateral_spreading_legacy"
-quantities = ["v(c)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_lateral_spreading_legacy, kept as written; accepted 2026-12-25): HIC-1: `hicumL2.cpp` 894 gives `calc_rbi` no derivatives of `Qjci` and `ibei`: `arg v(c)` at 1.58489319e9 Hz is 2.788597e0 where the library gives 2.788480e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb above latl under flcomp 2.2, whose transit-time factor is HICFCT's: phase"
 analysis = "ac"
-case = "ac_lateral_spreading_legacy"
-quantities = ["v(c)"]
-contract = "AC_PHASE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case ac_lateral_spreading_legacy, kept as written; accepted 2026-12-25): HIC-1: `hicumL2.cpp` 894 gives `calc_rbi` no derivatives of `Qjci` and `ibei`: `arg v(c)` at 1.58489319e9 Hz is 2.788597e0 where the library gives 2.788480e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb at most latl under flcomp 2.2, whose transit-time factor is its own: magnitude"
 analysis = "ac"
-case = "ac_lateral_spreading_length_legacy"
-quantities = ["v(c)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_lateral_spreading_length_legacy, kept as written; accepted 2026-12-25): HIC-1: `hicumL2.cpp` 894 gives `calc_rbi` no derivatives of `Qjci` and `ibei`: `arg v(c)` at 1.58489319e9 Hz is 2.790335e0 where the library gives 2.790217e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb at most latl under flcomp 2.2, whose transit-time factor is its own: phase"
 analysis = "ac"
-case = "ac_lateral_spreading_length_legacy"
-quantities = ["v(c)"]
-contract = "AC_PHASE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case ac_lateral_spreading_length_legacy, kept as written; accepted 2026-12-25): HIC-1: `hicumL2.cpp` 894 gives `calc_rbi` no derivatives of `Qjci` and `ibei`: `arg v(c)` at 1.58489319e9 Hz is 2.790335e0 where the library gives 2.790217e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the stage with the vertical NQS network (QA card `npn_vert_nqs`) in AC: magnitude"
 analysis = "ac"
-case = "ac_vertical_nqs"
-quantities = ["v(c)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_vertical_nqs, kept as written; accepted 2026-12-25): HIC-2: `hicumL2.cpp` 2549 takes the capacitance of `Qjci` from a formula that is not the slope of that charge: `arg v(c)` at 6.30957344e10 Hz is 2.984742e0 where the library gives 2.984848e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the stage with the vertical NQS network (QA card `npn_vert_nqs`) in AC: phase"
 analysis = "ac"
-case = "ac_vertical_nqs"
-quantities = ["v(c)"]
-contract = "AC_PHASE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case ac_vertical_nqs, kept as written; accepted 2026-12-25): HIC-2: `hicumL2.cpp` 2549 takes the capacitance of `Qjci` from a formula that is not the slope of that charge: `arg v(c)` at 6.30957344e10 Hz is 2.984742e0 where the library gives 2.984848e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the stage with the shunt capacitance across rbi (QA card `npn_lat_nqs`, fcrbi) in AC: magnitude"
 analysis = "ac"
-case = "ac_lateral_nqs"
-quantities = ["v(c)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_lateral_nqs, kept as written; accepted 2026-12-25): HIC-1 and HIC-2: `hicumL2.cpp` 894 and 2549 take wrong slopes of `rbi` and of `Qjci`: `arg v(c)` at 3.98107171e10 Hz is 2.937667e0 where the library gives 2.937781e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the stage with the shunt capacitance across rbi (QA card `npn_lat_nqs`, fcrbi) in AC: phase"
 analysis = "ac"
-case = "ac_lateral_nqs"
-quantities = ["v(c)"]
-contract = "AC_PHASE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case ac_lateral_nqs, kept as written; accepted 2026-12-25): HIC-1 and HIC-2: `hicumL2.cpp` 894 and 2549 take wrong slopes of `rbi` and of `Qjci`: `arg v(c)` at 3.98107171e10 Hz is 2.937667e0 where the library gives 2.937781e0; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the stage with the substrate network rsu, csu and the bias-dependent peripheral C-S capacitance (QA card `npn_full_subcoupl_peri_bias`) in AC: magnitude"
@@ -380,9 +356,7 @@ contract = "NOISE"
 [[cell]]
 condition = "the noise of the full card at the collector, source by source: the thermal noise of rcx, rbx, rbi, re and the shot noise of each junction and of the avalanche current (the per-source spectra of hicum2noise.c)"
 analysis = "noise"
-case = "noise_full"
-quantities = ["onoise(q1.rcx)", "onoise(q1.rbx)", "onoise(q1.rbi)", "onoise(q1.re)", "onoise(q1.iavl)", "onoise(q1.ibci)", "onoise(q1.ibep)", "onoise(q1.ijbcx)", "onoise(q1.ijsc)", "onoise(q1.it)", "onoise(q1.ibei)"]
-contract = "NOISE"
+reason = "recorded deviation of ngspice-47, not of the library (NOISE of the case noise_full, kept as written; accepted 2026-12-25): HIC-1: `hicumL2.cpp` 894 gives `calc_rbi` no derivatives of `Qjci` and `ibei`: `onoise(q1.rcx)` at 1e3 Hz is 2.202825e-13 where the library gives 2.182292e-13; `recorded_deviations` of `source_behavior` holds every point that differs to both numbers; proof: `.specs/features/spice-models/ngspice-faults/`"
 
 [[cell]]
 condition = "the flicker noise of the base current on the peripheral junction (cfbe -2) and of re"

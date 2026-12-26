@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use piperine_ir::{Addend, Body, CommitTarget, ConvolutionSite, DelaySite, DispatchArm, EmitField, EventSource, Expression, ExpressionId, FunctionId, Ir, Operator, Statement, StatementId, Terminal, ValueEnvironment, ValueType};
+use piperine_ir::{Addend, Body, CommitTarget, DispatchArm, EmitField, EventSource, Expression, ExpressionId, FunctionId, HistoryRole, HistorySite, HistorySiteId, Ir, Operator, Statement, StatementId, Terminal, ValueEnvironment, ValueType};
 
 use super::body::{BodyFlow, MovingRead, RoundedValue};
 use super::callables::{Callable, CallableTable};
@@ -158,11 +158,9 @@ impl<'ir> FlowWalk<'ir> {
         self.statements(body.analog().unwrap_or(&[]));
         // an early exit is of the block's code, not of what is read after it
         self.scope.exits = SourceBits::default();
-        self.found.derivatives = body.derivatives().iter().map(|site| self.site_value(site.state, 0)).collect();
-        self.found.delays = body.delays().iter().map(|site| self.site_value(site.input, site.locals.len())).collect();
-        self.found.delay_times = body.delays().iter().map(|site| self.delay_time(site)).collect();
-        self.found.convolutions = (0u32..).zip(body.convolutions()).map(|(index, site)| self.convolution_input(index, site)).collect();
-        self.found.last_accepted = body.last_accepted().iter().map(|site| self.site_value(site.input, 0)).collect();
+        for (id, site) in body.history_sites().iter() {
+            self.history_site(id, site);
+        }
         for source in body.noise_sources() {
             self.site_value(source.density, 0);
         }
@@ -197,25 +195,21 @@ impl<'ir> FlowWalk<'ir> {
         value
     }
 
-    /// What the delay of `site` follows: `min(td, max)`.
-    fn delay_time(&mut self, site: &DelaySite) -> ReadFlow {
-        let mut value = self.site_value(site.time, site.locals.len());
-        if let Some(maximum) = site.maximum {
-            value.join(&self.site_value(maximum, site.locals.len()));
+    /// What the arguments of the history site `id` follow, but its tolerances, which are no value of the circuit. The delay of a site is
+    /// `min(td, max)`. The kernel of a convolution is a value the body writes too, whose functions declare no partial (ABI §7.3,
+    /// condition 4).
+    fn history_site(&mut self, id: HistorySiteId, site: &HistorySite) {
+        for (role, argument) in site.arguments().filter(|(role, _)| !role.is_tolerance()) {
+            // the lag is from a past sample to the present time, so it moves when an event moves either
+            let called = if role == HistoryRole::SecondIntegral { ReadFlow::read(self.found.sources.index(MovingRead::Time)) } else { ReadFlow::default() };
+            let part = if role == HistoryRole::Maximum { HistoryRole::Time } else { role };
+            let value = self.site_call(argument, site.locals.len(), &called);
+            if role.is_kernel() {
+                self.note_rounded(RoundedValue::Kernel(id), &value);
+            } else {
+                self.found.histories.entry((id, part)).or_default().join(&value);
+            }
         }
-        value
-    }
-
-    /// What the input of `site`, the convolution `index`, follows. Its kernel is a value the body writes too, whose functions declare no partial (ABI
-    /// §7.3, condition 4).
-    fn convolution_input(&mut self, index: u32, site: &ConvolutionSite) -> ReadFlow {
-        // the lag is from a past sample to the present time, so it moves when an event moves either
-        let lag = ReadFlow::read(self.found.sources.index(MovingRead::Time));
-        for (root, argument) in [(site.second_integral, lag), (site.steady, ReadFlow::default()), (site.response, ReadFlow::default())] {
-            let kernel = self.site_call(root, site.locals.len(), &argument);
-            self.note_rounded(RoundedValue::Kernel(index), &kernel);
-        }
-        self.site_value(site.input, site.locals.len())
     }
 
     /// The definitions, the events and the reactions, each in a scope of its own.
@@ -426,7 +420,7 @@ impl<'ir> FlowWalk<'ir> {
             Expression::Previous(carrier) => self.previous_read(MovingRead::Carrier(*carrier)),
             Expression::Environment(ValueEnvironment::Time) => ReadFlow::read(self.found.sources.index(MovingRead::Time)),
             Expression::Probe { plus, minus } => self.potential(*plus, *minus),
-            Expression::Flow { .. } | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) => ReadFlow::read(self.found.sources.site()),
+            Expression::Flow { .. } | Expression::History(_) => ReadFlow::read(self.found.sources.site()),
             Expression::Limit { site, unlimited, .. } => self.limit(*site, *unlimited),
             // the read of the site is its own input, which is 0 in a solve: the strength is written by a function of its own
             Expression::Stimulus { magnitude, phase, .. } => {

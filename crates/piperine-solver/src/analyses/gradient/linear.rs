@@ -72,9 +72,9 @@ impl TangentLinear {
     pub(super) fn factor(&mut self, stamps: &[Stamp<AnalogReference, f64>]) -> Result<FactoredMatrix> {
         let mut system: FaerSparseLinearSystem<f64> = FaerSparseLinearSystem::new(self.size);
         system.apply_stamps_from(stamps);
-        let positions: Vec<(usize, usize)> = system.triplets.iter().map(|entry| (entry.row, entry.col)).collect();
+        let positions: Vec<(usize, usize)> = system.triplets().iter().map(|entry| (entry.row, entry.col)).collect();
         let is_rounded = |row: usize, value: f64| value == 0.0 && self.rounding.binary_search(&row).is_ok();
-        let joining: Vec<(usize, usize)> = system.triplets.iter().filter(|entry| !is_rounded(entry.row, entry.val)).map(|entry| (entry.row, entry.col)).collect();
+        let joining: Vec<(usize, usize)> = system.triplets().iter().filter(|entry| !is_rounded(entry.row, entry.val)).map(|entry| (entry.row, entry.col)).collect();
         let pattern = match self.pattern.take().filter(|pattern| pattern.positions == positions) {
             Some(pattern) if pattern.joining == joining => pattern,
             Some(pattern) => Pattern { blocks: MatrixBlocks::of(self.size, &joining), joining, ..pattern },

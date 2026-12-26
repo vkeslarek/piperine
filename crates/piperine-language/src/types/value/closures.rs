@@ -204,19 +204,17 @@ impl ExpressionTyping<'_, '_> {
             Some(CheckedType::Param(param)) => self.generics().callable_of(param).or(Some(CheckedType::Param(param))),
             other => other,
         };
+        // a template places its module, whatever bound the name (§8.4.1, §8.4.4)
+        if let Some(CheckedType::Module(module)) = &local
+            && !self.modules().binds_an_instance(decl)
+        {
+            return self.modules().placement(expr, module.declaration);
+        }
         let Some(CheckedType::Fn(params, result, capture)) = local else {
             match local {
                 // the name of an instance without a result is only the head of `inst.name` (§8.2.14)
-                Some(CheckedType::Module(module)) if self.modules().binds_an_instance(decl) => {
+                Some(CheckedType::Module(module)) => {
                     self.modules().instance_as_value(file, span, decl, module.declaration);
-                }
-                // a template's type is placed through (§8.4.4): the module of a `let` that holds one is read from its text, and what
-                // hides it has its own diagnostic
-                Some(CheckedType::Module(_)) if self.state.diagnostics.count() > 0 => {}
-                Some(CheckedType::Module(_)) => {
-                    let name = self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-                    let message = format!("`{name}` is a template whose module its text does not name, so nothing is placed: a template is written in place, or read from a name, a field or a function of module type (§8.4.4)");
-                    self.coded(file, "E0180", span, message, "a template of no known module");
                 }
                 // the callee's position requires a function (or a template, which places): any other type is a mismatch (§1.5)
                 Some(found) => {

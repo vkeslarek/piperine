@@ -251,13 +251,15 @@ const SWITCH_AND_FLOW_SOURCE: &str = "pub module Resistor(p: Electrical, n: Elec
     module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let x = LeakySource(a, gnd, b);\n    let r1 = Resistor(a, gnd) { r: 2k };\n    let r2 = Resistor(b, gnd) { r: 1k };\n}\n";
 
 #[test]
-fn the_current_of_a_source_is_its_potential_branch_else_its_switch_branch_else_its_one_flow() {
-    // Part III 8.3 (the instance with a value input), §11 rule 2: `i(x)` is read from the potential branch, else the switch branch, else the
-    // one flow contribution. This source has a switch branch and one unconditional flow: the switch wins, so `i(x)` is the current
-    // the source supplies (1 V over 2 kOhm and over the leak and 1 kOhm in series, 0.5 mA through the leak: 1 mA, negative from
-    // `p` to `n` inside the source), not the leak's 0.5 mA
-    let table = PlacerRun::open(SWITCH_AND_FLOW_SOURCE, &["i(x)"]).unwrap_or_else(|f| panic!("{f}"));
-    assert!((ValueInputRun::value(&table, "i(Top.x)") + 1.0e-3).abs() < 1e-9, "{table:?}");
+fn a_source_with_a_switch_branch_and_a_flow_names_one_by_its_ends() {
+    // Part III 8.3: the source has a switch branch and one unconditional flow, so `i(x)` names no one current. `i(x.p, x.n)` is the
+    // one the source supplies (1 V over 2 kOhm and over the leak and 1 kOhm in series, 0.5 mA through the leak: 1 mA, negative from
+    // `p` to `n` inside the source) and `i(x.p, x.q)` the leak's 0.5 mA
+    let Err(refused) = PlacerRun::open(SWITCH_AND_FLOW_SOURCE, &["i(x)"]) else { panic!("two branches are refused") };
+    assert!(refused.to_string().contains("`i(x.p, x.q)`") && refused.to_string().contains("`i(x.p, x.n)`"), "{refused}");
+    let table = PlacerRun::open(SWITCH_AND_FLOW_SOURCE, &["i(x.p, x.n)", "i(x.p, x.q)"]).unwrap_or_else(|f| panic!("{f}"));
+    assert!((ValueInputRun::value(&table, "i(Top.x.p,Top.x.n)") + 1.0e-3).abs() < 1e-9, "{table:?}");
+    assert!((ValueInputRun::value(&table, "i(Top.x.p,Top.x.q)") - 0.5e-3).abs() < 1e-9, "{table:?}");
 }
 
 #[test]
@@ -298,7 +300,7 @@ impl TransferRun {
 }
 
 /// `Top`: a 1 V source of the switch-and-flow kind at `a`, a plain resistor `r1` with one flow contribution, a module `Quiet`
-/// with no branch and a module `Twin` with two flow contributions to two branches and no potential branch.
+/// with no branch and a module `Twin` with two flow branches.
 const TRANSFER_INPUTS: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
     pub module Quiet(p: Electrical) { k: f64 = 1.0; }\n\
     pub module Twin(p: Electrical, n: Electrical, q: Electrical) { r: f64 = 1k; }\nanalog for Twin { i(p, n) +> v(p, n) / r; i(p, q) +> v(p, q) / r; }\n\
@@ -350,9 +352,9 @@ fn a_current_source_is_the_input_of_a_pole_zero_run() {
 }
 
 #[test]
-fn the_input_of_a_transfer_with_no_branch_or_several_flows_is_e0801_as_the_current_is() {
-    // none of the three: E0801 for `i(q)` and for the input `q`; several flow contributions and no potential branch: E0801 naming them
-    for (instance, needle) in [("q", "no potential branch and no flow contribution"), ("t", "several flow contributions")] {
+fn the_input_of_a_transfer_with_no_branch_or_several_is_e0801_as_the_current_is() {
+    // no branch: E0801 for `i(q)` and for the input `q`; more than one: E0801 naming each by its ends
+    for (instance, needle) in [("q", "no potential branch and no flow contribution"), ("t", "more than one branch")] {
         let (code, message) = TransferRun::refusal(TransferRun::open(TRANSFER_INPUTS, instance));
         assert_eq!(code, "E0801", "{message}");
         assert!(message.contains(needle), "{message}");

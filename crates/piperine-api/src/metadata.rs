@@ -155,7 +155,8 @@ pub struct PortInfo {
 pub struct StreamInfo {
     /// Full path of the stream: the instance whose code writes it, and its name.
     pub path: String,
-    /// Value field names and their types.
+    /// The fields of its records and their types: those of every `emit` site of the instance, a text a site writes among
+    /// them (§19 rule 12).
     pub fields: Vec<(String, String)>,
 }
 
@@ -216,14 +217,15 @@ impl Metadata {
     pub(crate) fn of(ir: &Ir, held: &Params, declared: &DeclaredItems, excluded: &[ParamPath]) -> Metadata {
         let docs = declared.docs();
         let netlist = netlist::Netlist::of(ir, docs);
+        let sites = SiteInfo::of(ir);
         Metadata {
             params: Self::params_of(ir, held, docs, excluded),
             ports: Self::ports_of(ir, docs),
-            streams: Self::streams_of(ir),
+            streams: Self::streams_of(ir, &sites),
             aliases: Self::aliases(ir, &declared.aliases, docs),
             operating_point_variables: Self::operating_point_variables(ir, docs),
             items: declared.items(ir),
-            sites: SiteInfo::of(ir),
+            sites,
             instances: netlist.instances,
             nodes: netlist.nodes,
             carriers: netlist.carriers,
@@ -341,23 +343,33 @@ impl Metadata {
         for node in body.nodes().iter().filter(|n| n.role == NodeRole::Port) {
             declared.push((&node.origin, PortInfo { name: node.name.clone(), direction: "inout", value_type: ir.nature(node.nature).name().to_string(), docs: docs.at(&node.origin, &["Port"]) }));
         }
-        for carrier in body.carriers().iter().filter(|c| matches!(c.role, CarrierRole::In | CarrierRole::Out | CarrierRole::Reached)) {
+        for carrier in body.carriers().iter().filter(|c| matches!(c.role, CarrierRole::In | CarrierRole::Out)) {
             let direction = if carrier.role == CarrierRole::In { "in" } else { "out" };
-            // a port of an array of carriers shows its length: `[bool; 4]`
-            let ty = carrier.count.map_or_else(|| carrier.value_type.to_string(), |count| format!("[{}; {count}]", carrier.value_type));
+            // the type as the source writes it (`Bit`, `Bit<u8>`); a port of an array of carriers shows its length: `[Bit; 4]`
+            let element = docs.carrier_type(&carrier.origin, &carrier.name, ir.written(&carrier.value_type));
+            let ty = carrier.count.map_or_else(|| element.clone(), |count| format!("[{element}; {count}]"));
             declared.push((&carrier.origin, PortInfo { name: carrier.name.clone(), direction, value_type: ty, docs: docs.at(&carrier.origin, &["Port"]) }));
         }
         declared.sort_by_key(|(origin, _)| (origin.file.clone(), origin.line, origin.column));
         declared.into_iter().map(|(_, port)| port).collect()
     }
 
-    /// Every record stream of every instance.
-    fn streams_of(ir: &Ir) -> Vec<StreamInfo> {
+    /// Every record stream of every instance, `sites` being those of the design.
+    fn streams_of(ir: &Ir, sites: &[SiteInfo]) -> Vec<StreamInfo> {
         let mut streams = Vec::new();
         for instance in ir.instances() {
             for stream in instance.body().streams() {
-                let fields = stream.fields.iter().map(|f| (f.name.clone(), ir.written(&f.value_type))).collect();
-                streams.push(StreamInfo { path: stream.path(instance.path()), fields });
+                let path = stream.path(instance.path());
+                // a stream with no site, as one of an extern device, has the fields it is declared with
+                let written = sites.iter().filter(|site| site.stream == path).flat_map(|site| site.fields.iter().cloned());
+                let declared = stream.fields.iter().map(|f| (f.name.clone(), ir.written(&f.value_type)));
+                let mut fields: Vec<(String, String)> = Vec::new();
+                for field in written.chain(declared) {
+                    if fields.iter().all(|(name, _)| *name != field.0) {
+                        fields.push(field);
+                    }
+                }
+                streams.push(StreamInfo { path, fields });
             }
         }
         streams

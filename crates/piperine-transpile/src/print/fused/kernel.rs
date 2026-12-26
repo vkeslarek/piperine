@@ -149,6 +149,7 @@ impl<'a> KernelPrinter<'a> {
         let columns = KernelColumns::reaction(plan.reads.len(), plan.statements.len());
         let access = ReadAccess::Slots(SlotAccess { base: columns.reads });
         let mut binds = self.digital.binds(&lines.values, &access, &plan.reads, &DigitalPrinter::forced_sources(plan))?;
+        let reads = !binds.is_empty();
         // `freq()` read through a function: no `FREQ` cell in a reaction, the value is 0 (§14.4.4)
         let freq = ExpressionPrinter::environment_name(ValueEnvironment::Frequency);
         if lines.values.uses(freq) {
@@ -158,7 +159,6 @@ impl<'a> KernelPrinter<'a> {
         if records.commits_beside_the_kernel() {
             return Err(self.digital.unsupported(&format!("reaction {k} with an element, drive or timer commit as a kernel")));
         }
-        let reads = binds.iter().any(|line| line.contains("work_"));
         let (work, row) = if reads { ("work_", "row_") } else { ("_work", "_row") };
         let shared = records.shares();
         let commits = if shared { "member_commits_" } else if committed.is_empty() { "_commits" } else { "commits_" };

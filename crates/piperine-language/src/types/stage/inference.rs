@@ -522,7 +522,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// What the read `expr` of a param of an instance (`g.n`, §8.2.8), or of an item of one placed through a template (§8.4.8), carries:
     /// the item and the indexes that name the instance, and nothing else its placement gives. `None` for any other expression.
     fn item_of_an_instance(&mut self, expr: BodyExpressionId) -> Option<Staged> {
-        let read = InstanceItemRead::of(self.design, expr)?;
+        let read = InstanceItemRead::of(self.design, self.types, expr)?;
         let items = match read.item {
             Some(item) if matches!(self.design.declaration_data(item).kind, DeclarationKind::Param(_)) => vec![item],
             Some(_) => return None,

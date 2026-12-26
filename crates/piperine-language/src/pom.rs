@@ -84,6 +84,9 @@ pub struct Design {
     types: Vec<TypeNode>,
     paths: Vec<PathNode>,
     diagnostics: Vec<DesignDiagnostic>,
+    /// Whether the grammar refused one of the files.
+    #[serde(default)]
+    syntax_refused: bool,
     /// The reverse tables (`index::PomIndex`), built on first use and never serialized.
     #[serde(skip)]
     index: Derived<index::PomIndex>,

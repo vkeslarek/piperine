@@ -7,9 +7,7 @@ use piperine_ir_fixtures::devices;
 use devices::{Devices, ExpressionBuilder};
 use piperine_ir_fixtures::operators::Operators;
 use piperine_ir::{
-    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, Child, Condition, TypeConstant, IrContribution, Derivative, Drive, EventSource, Expression, ExpressionId, BuildFunctionSpec, Hoisted, Inflow, Merge, Reach, ReachedItem,
-    InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NodeSpec, Operator, IrOrigin, BodyParam, QuantityRole, Event, DigitalReaction, IrReal, AnalogSite, Statement, StatementId, DependencyTarget, Terminal,
-    ValueType,
+    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, Child, Condition, TypeConstant, IrContribution, Drive, EventSource, Expression, ExpressionId, BuildFunctionSpec, Hoisted, Inflow, Merge, Reach, ReachedItem, InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NodeSpec, Operator, IrOrigin, BodyParam, QuantityRole, Event, DigitalReaction, IrReal, AnalogSite, Statement, StatementId, DependencyTarget, Terminal, ValueType, HistoryOperator, HistoryRole, HistorySite,
 };
 
 /// The small designs every test of this target builds.
@@ -121,7 +119,7 @@ fn an_own_terminal_that_names_a_port_is_broken() {
 #[derive(Default)]
 struct Written {
     analog: Vec<StatementId>,
-    derivatives: Vec<Derivative>,
+    derivatives: Vec<HistorySite>,
     limits: Vec<AnalogSite>,
     stimuli: Vec<AnalogSite>,
 }
@@ -179,7 +177,7 @@ impl Switching {
 
     /// `ir`, with the derivative sites `write` returns beside the `analog` block. The body has one
     /// param `tol: f64` (index 0).
-    fn ir_with_derivatives(kind: BranchKind, write: impl FnOnce(&mut IrBuilder) -> (Vec<StatementId>, Vec<Derivative>)) -> Ir {
+    fn ir_with_derivatives(kind: BranchKind, write: impl FnOnce(&mut IrBuilder) -> (Vec<StatementId>, Vec<HistorySite>)) -> Ir {
         Self::ir_with_sites(kind, |b| {
             let (analog, derivatives) = write(b);
             Written { analog, derivatives, ..Written::default() }
@@ -208,7 +206,7 @@ impl Switching {
         });
         b.carrier(body, Carrier { name: "en".into(), value_type: ValueType::Bool, role: CarrierRole::In, initial_value: None, origin: origin.clone(), count: None }).expect("a body this builder handed out");
         for site in derivatives {
-            b.derivative(body, site).expect("a body this builder handed out");
+            b.history(body, site).expect("a body this builder handed out");
         }
         let top = b.next_instance_id();
         let net = b.net(BuildNetSpec { path: "Sw.en".into(), value_type: ValueType::Bool, declared_by: top, initial_value: None, origin: origin.clone() });
@@ -218,10 +216,10 @@ impl Switching {
         b.finish(top)
     }
 
-    /// `i(a, gnd) +> 2.0 * rate(D<k>);`
+    /// `i(a, gnd) +> 2.0 * derivative<k>.value;`
     fn contribute_twice_the_rate(b: &mut IrBuilder, k: u32) -> StatementId {
         let origin = IrOrigin { file: Self::FILE.into(), line: 3, column: 5 };
-        let rate = b.expression(Expression::Derivative(k), ValueType::F64, origin);
+        let rate = b.expression(Expression::History(HistoryOperator::Derivative.site(k)), ValueType::F64, origin);
         let mut e = Self::expression_builder(b);
         let two = e.real(2.0);
         let value = e.binary(BinaryOp::Mul, two, rate);
@@ -229,8 +227,8 @@ impl Switching {
     }
 
     /// The site `ddt(<state>, <abstol>)` named `q`.
-    fn site(state: ExpressionId, abstol: Option<ExpressionId>) -> Derivative {
-        Derivative { name: "q".into(), state, abstol, origin: IrOrigin { file: Self::FILE.into(), line: 3, column: 5 } }
+    fn site(state: ExpressionId, abstol: Option<ExpressionId>) -> HistorySite {
+        HistorySite::new(HistoryOperator::Derivative, "q", state, IrOrigin { file: Self::FILE.into(), line: 3, column: 5 }).with(HistoryRole::AbsoluteTolerance, abstol)
     }
 
     /// Whether any entry of `broken` says `what`.
@@ -394,7 +392,7 @@ fn a_nested_contribution_reads_its_conditions_in_its_branch_dependencies() {
 
 #[test]
 fn a_derivative_site_prints_and_round_trips() {
-    // `i(a, gnd) +> 2.0 * ddt(v(a), tol)`: the `ddt` is off a whole addend, so a site D0.
+    // `i(a, gnd) +> 2.0 * ddt(v(a), tol)`: the `ddt` is off a whole addend, so a derivative site.
     let ir = Switching::ir_with_derivatives(BranchKind::Flow, |b| {
         let state = Switching::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
         let abstol = b.expression(Expression::Param(0), ValueType::F64, IrOrigin { file: Switching::FILE.into(), line: 3, column: 5 });
@@ -402,16 +400,16 @@ fn a_derivative_site_prints_and_round_trips() {
     });
     assert_eq!(ir.check(), vec![], "{}", ir);
     let text = ir.to_string();
-    assert!(text.contains("derivative D0 \"q\" state probe(a, gnd) abstol tol"), "{text}");
-    assert!(text.contains("b0.flow +> direct (2.0 * rate(D0))"), "{text}");
-    assert_eq!(ir.bodies().next().expect("a body").derivatives().len(), 1);
+    assert!(text.contains("derivative0(probe(a, gnd), tol) \"q\""), "{text}");
+    assert!(text.contains("b0.flow +> direct (2.0 * derivative0.value)"), "{text}");
+    assert_eq!(ir.bodies().next().expect("a body").history_sites().of(HistoryOperator::Derivative).len(), 1);
     let back: Ir = serde_json::from_str(&serde_json::to_string(&ir).expect("serialize")).expect("deserialize");
     assert_eq!(back, ir);
 }
 
 #[test]
 fn a_derivative_read_out_of_range_is_broken() {
-    // `rate(D1)` with one site, and `rate(D0)` in a body with none.
+    // `derivative1.value` with one site, and `derivative0.value` in a body with none.
     let one_site = Switching::ir_with_derivatives(BranchKind::Flow, |b| {
         let state = Switching::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
         (vec![Switching::contribute_twice_the_rate(b, 1)], vec![Switching::site(state, None)])
@@ -434,19 +432,19 @@ fn a_derivative_abstol_that_reads_a_probe_is_broken() {
 
 #[test]
 fn a_derivative_state_reads_are_its_dependencies() {
-    // D0: `ddt(v(a), tol)`: the state reads node 0, the tolerance reads param 0, and
-    // the contribution that reads `rate(D0)` lists the site.
+    // `ddt(v(a), tol)`: the state reads node 0, the tolerance reads param 0, and
+    // the contribution that reads `derivative0.value` lists the site.
     let ir = Switching::ir_with_derivatives(BranchKind::Flow, |b| {
         let state = Switching::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
         let abstol = b.expression(Expression::Param(0), ValueType::F64, IrOrigin { file: Switching::FILE.into(), line: 3, column: 5 });
         (vec![Switching::contribute_twice_the_rate(b, 0)], vec![Switching::site(state, Some(abstol))])
     });
     let body = ir.bodies().next().expect("a body");
-    assert_eq!(body.dependencies(DependencyTarget::Derivative(0)).nodes, vec![0]);
-    assert!(body.dependencies(DependencyTarget::Derivative(0)).params.is_empty());
-    assert_eq!(body.dependencies(DependencyTarget::DerivativeAbstol(0)).params, vec![0]);
-    assert!(body.dependencies(DependencyTarget::DerivativeAbstol(0)).nodes.is_empty());
-    assert_eq!(body.derivative_reads(DependencyTarget::Flow(0)), vec![0]);
+    assert_eq!(body.dependencies(DependencyTarget::History(HistoryOperator::Derivative.site(0), HistoryRole::Input)).nodes, vec![0]);
+    assert!(body.dependencies(DependencyTarget::History(HistoryOperator::Derivative.site(0), HistoryRole::Input)).params.is_empty());
+    assert_eq!(body.dependencies(DependencyTarget::History(HistoryOperator::Derivative.site(0), HistoryRole::AbsoluteTolerance)).params, vec![0]);
+    assert!(body.dependencies(DependencyTarget::History(HistoryOperator::Derivative.site(0), HistoryRole::AbsoluteTolerance)).nodes.is_empty());
+    assert_eq!(body.history_reads(DependencyTarget::Flow(0)), vec![HistoryOperator::Derivative.site(0)]);
     // The rate is an unknown like a flow: it reaches the sum affinely.
     assert!(body.is_affine(0));
 }
