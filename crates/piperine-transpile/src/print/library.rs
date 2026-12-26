@@ -270,6 +270,7 @@ impl LibraryPrinter {
                 PlanMode::Drive(_) => (digital.drive(k)?, digital.function_name(f)),
                 PlanMode::Event(_) | PlanMode::DelayedEvent(_) | PlanMode::Rearm { .. } => (digital.event(k)?, digital.function_name(f)),
                 PlanMode::Cross { .. } => (digital.cross(k)?, digital.function_name(f)),
+                PlanMode::LeastDelay(_) => (digital.least_delay(k)?, digital.function_name(f)),
                 PlanMode::Ttol(_) | PlanMode::Etol(_) => (analog.tolerance(k)?, digital.function_name(f)),
                 PlanMode::Cap(_) => (analog.cap(k)?, digital.function_name(f)),
                 PlanMode::History(..) => (HistoryPrinter::new(&analog).function(k)?, digital.function_name(f)),

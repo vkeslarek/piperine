@@ -12,7 +12,7 @@ use piperine_abi::layout::{BIT, BYTE, F64, NONE};
 use piperine_abi::raw::{ShapeField, ShapeLayout, leaf};
 use piperine_abi::shape::builder::{AuthoredPin, ShapeBuilder};
 use piperine_abi::shape::specification::{
-    Aspect, CommitSiteSpecification, ContinuousPinSpecification, DelayInterpolation, FunctionSpecification, Linkage,
+    Aspect, CommitSiteSpecification, LeastDelay, ContinuousPinSpecification, DelayInterpolation, FunctionSpecification, Linkage,
     LinkageKind, Read, ReactionSpecification, TermEnd, TermOperator, ToleranceSource, TypedRead, Write,
 };
 
@@ -383,8 +383,8 @@ impl ShapePrinter {
         if site.replaces_pending {
             call.push_str(".replaces_pending()");
         }
-        if site.minimum_delay != 0.0 {
-            call.push_str(&format!(".minimum_delay({})", Text::real(site.minimum_delay)));
+        if let LeastDelay::Pin(pin) = site.minimum_delay {
+            call.push_str(&format!(".minimum_delay({})", self.index("DiscretePinIndex", pin.position())));
         }
         call
     }
@@ -532,7 +532,7 @@ impl ShapePrinter {
 
 #[cfg(test)]
 mod tests {
-    use piperine_abi::layout::BIT;
+    use piperine_abi::layout::{BIT, F64};
     use piperine_abi::raw::{List, ShapeField, ShapeLayout, Str, leaf};
     use piperine_abi::shape::builder::{AuthoredPin, ShapeBuilder};
     use piperine_abi::shape::specification::{
@@ -630,14 +630,15 @@ mod tests {
         let x = s.continuous_pin(ContinuousPinSpecification::new("x", Linkage::port(1)).origin("dff.msl:1:40"));
         let ev = s.event_pin(EventPinSpecification::new("event:0", Linkage::private()).origin("dff.msl:3:5"));
         s.crossing(CrossingSpecification::new("cross:0", ev).origin("dff.msl:3:9"));
+        let least = s.discrete_pin(DiscretePinSpecification::new("after:0", &F64, Linkage::private()).origin("dff.msl:4:9"));
         let mut reaction = ReactionSpecification::new("on clk").origin("dff.msl:4:5");
         reaction.triggered_by(ev);
         reaction.read::<f64>(Read::continuous_pin_value(x));
-        reaction.commit_site(CommitSiteSpecification::discrete_pin(clk, 0, 1).minimum_delay(1e-9));
+        reaction.commit_site(CommitSiteSpecification::discrete_pin(clk, 0, 1).minimum_delay(least));
         s.reaction(reaction);
         let text = ShapeCalls::one_call_per_entry("the D flip-flop", &s);
         assert!(text.contains("s.event_pin(EventPinSpecification::new(\"event:0\", Linkage::private())"), "{text}");
-        assert!(text.contains("CommitSiteSpecification::discrete_pin(DiscretePinIndex::at(0), 0, 1).minimum_delay(1e-9)"), "{text}");
+        assert!(text.contains("CommitSiteSpecification::discrete_pin(DiscretePinIndex::at(0), 0, 1).minimum_delay(DiscretePinIndex::at(2))"), "{text}");
         // the custom layout of the discrete pin `count` is a row of the table file, not a literal of the text
         assert!(!text.contains("leaf::U16"), "{text}");
         let mut writer = crate::print::TableWriter::new();

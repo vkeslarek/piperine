@@ -293,6 +293,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::Trace(k) => format!("trace:{k}"),
             PlanTarget::OperatingPointVariable(k) => self.body.observables().get(k as usize).map_or_else(|| format!("observable {k}"), |x| x.host_name()),
             PlanTarget::Prepared => "prepared:values".to_string(),
+            PlanTarget::LeastDelay(after) => format!("after:{}", after.index()),
         }
     }
 
