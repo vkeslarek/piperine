@@ -10,6 +10,8 @@ ItemInfo	ItemInfo	bound	a `pub` item
 ItemInfo	ItemInfo.kind	bound	a field of the item
 ItemInfo	ItemInfo.path	bound	a field of the item
 ItemInfo	ItemInfo.value_type	bound	a field of the item
+Shown	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
+Shown::probe	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
 SiteInfo	SiteInfo	bound	an `emit` site
 SiteInfo	SiteInfo.fields	bound	a field of the site
 SiteInfo	SiteInfo.stream	bound	a field of the site
@@ -49,6 +51,14 @@ HostValue::cell	-	exception	a value a host gives is a plain Python value
 HostValue::number	-	exception	the number a text writes; a Python number is a number already
 HostValue::shown	-	exception	a value a host gives is a plain Python value
 RecordField	-	exception	record fields arrive as typed Python values, not mirror classes
+Table::new	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::of	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::row_shown	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
+Table::shown	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
+TableColumn	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
+TableColumn::magnitude	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
+TableColumn::phase	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
+TableColumn::probe	-	exception	what a column shows is for the library's and the command line's plots and raw files; Python reads the column names of the finished table
 TargetMargin	-	exception	a target is the pair of its full path and its margin in `Verdict.targets` and `Draw.targets`
 TargetMargin::label	-	exception	the path is the first of the pair in `Verdict.targets`
 TargetMargin::is_met	-	exception	the rule of a margin; Python reads the margins and `Verdict.passed`
