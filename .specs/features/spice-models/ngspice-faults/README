@@ -1,5 +1,5 @@
-Proofs behind the cells that stay red because ngspice-47 takes a wrong derivative; one folder per model. PARA O USUARIO:
-nothing here is accepted as a deviation. Each holds what is wrong and where, the correction of that line, and the figures.
+Proofs behind the cells that stay red because ngspice-47 takes a wrong derivative; one folder per model. All were accepted
+as deviations on 2026-12-25 (the ledger is deviations.md). Each holds what is wrong and where, the correction of that line, and the figures.
 
 The build scripts copy two trees and never write to them: /var/tmp/ngspice-47-src, the sources of ngspice-47 as released,
 and /var/tmp/ngspice-47-build, a build of them. When they are gone, unpack the release and configure it there again.

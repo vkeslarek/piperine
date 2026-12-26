@@ -1,10 +1,10 @@
-//! `Verdict`: pass or fail of one run under `piperine test`. The records of the
-//! reserved `checks` stream are the checks; a check whose `pass` is not true fails
-//! the run, except a `cover`, which counts its hits by name and never fails.
-//! Every check record counts, a passing one too: what a terminal hides never reaches
-//! this type's input as a filter. A `sim` record with `failed = true` (what `fatal` writes) fails
-//! the run with its `msg`. The last
-//! margin of each `target` of each instance is kept and never fails it (the user's decision X3: a target informs, `require` is the constraint).
+//! `Verdict`: pass or fail of one run under `piperine test`. The checks of a verdict are
+//! the `require` records of the reserved `checks` stream: one whose `pass` is not true
+//! fails the run. Every one counts, a passing one too: what a terminal hides never reaches
+//! this type's input as a filter. A `sim` record with `failed = true` (what `fatal` writes)
+//! fails the run with its `msg`. A `cover` counts its hits by name, and the last margin of
+//! each `target` of each instance is kept: neither is a check nor fails the run (the user's
+//! decision X3: a target informs, `require` is the constraint).
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -92,9 +92,8 @@ impl Verdict {
         Verdict { checks: 0, failed: Vec::new(), fatal: None, targets: Vec::new(), covers: Vec::new(), requires: Vec::new() }
     }
 
-    /// Judges `records`, the whole record stream of a run, through the sink: counts those of
-    /// the `checks` stream and keeps those whose `pass` is not true. A `checks` record
-    /// with no `pass` field (a `target`, which reports a margin) counts and does not fail.
+    /// Judges `records`, the whole record stream of a run, through the sink: counts the `require`
+    /// records of the `checks` stream and keeps those whose `pass` is not true.
     pub fn judge(records: &[Record]) -> Verdict {
         let mut verdict = Verdict::new();
         for record in records {
@@ -103,7 +102,7 @@ impl Verdict {
         verdict
     }
 
-    /// Whether no check failed and no `fatal` was called.
+    /// Whether no `require` failed and no `fatal` was called.
     pub fn passed(&self) -> bool {
         self.failed.is_empty() && self.fatal.is_none()
     }
@@ -130,7 +129,7 @@ impl Verdict {
         &self.requires
     }
 
-    /// How many checks the run wrote, passing ones included.
+    /// How many `require` records the run wrote, passing ones included.
     pub fn checks(&self) -> usize {
         self.checks
     }
@@ -146,6 +145,18 @@ impl Verdict {
     pub fn is_fatal(record: &Record) -> bool {
         ReservedStream::Simulation.is(&record.stream) && record.holds(ReservedField::Failed.name())
     }
+
+    /// Whether `record` fails the verdict of its run: a `fatal`, or a `require` that did not pass. What fails a verdict is shown
+    /// to the host whatever streams it keeps.
+    pub(crate) fn fails(record: &Record) -> bool {
+        Verdict::is_fatal(record) || Verdict::is_failed_require(record)
+    }
+
+    /// Whether `record` is a `require` that did not pass: one whose `pass` is not true.
+    fn is_failed_require(record: &Record) -> bool {
+        let is_require = record.fields.iter().any(|(name, field)| name == "kind" && matches!(field, RecordField::Text(kind) if kind == "require"));
+        ReservedStream::Checks.is(&record.stream) && is_require && !record.holds(ReservedField::Pass.name())
+    }
 }
 
 impl Default for Verdict {
@@ -155,10 +166,9 @@ impl Default for Verdict {
 }
 
 impl RunSink for Verdict {
-    /// A record of the `checks` stream is counted, and kept when its `pass` is not true (a
-    /// `target` keeps its margin instead, a `cover` counts a hit when its `pass` is true); the first `sim` record whose `failed` is true is kept
-    /// as the fatal one; every other record is dropped, so a run's memory
-    /// holds the failures only.
+    /// A `require` of the `checks` stream is counted, and kept when its `pass` is not true; a `target` keeps its margin and a
+    /// `cover` counts a hit when its `pass` is true; the first `sim` record whose `failed` is true is kept as the fatal one;
+    /// every other record is dropped, so a run's memory holds the failures only.
     fn record(&mut self, record: &Record) {
         if self.fatal.is_none() && Verdict::is_fatal(record) {
             self.fatal = Some(record.clone());
@@ -166,39 +176,38 @@ impl RunSink for Verdict {
         if !ReservedStream::Checks.is(&record.stream) {
             return;
         }
-        self.checks += 1;
         let field = |name: &str| record.fields.iter().find(|(n, _)| n == name).map(|(_, f)| f);
-        if field("kind") == Some(&RecordField::Text("cover".into())) {
-            let Some(RecordField::Text(name)) = field("name") else { return };
-            let hit = usize::from(field(ReservedField::Pass.name()) == Some(&RecordField::Bool(true)));
-            match self.covers.iter_mut().find(|(n, _)| n == name) {
-                Some(kept) => kept.1 += hit,
-                None => self.covers.push((name.clone(), hit)),
+        let (Some(RecordField::Text(kind)), Some(RecordField::Text(name))) = (field("kind"), field("name")) else { return };
+        match kind.as_str() {
+            "cover" => {
+                let hit = usize::from(record.holds(ReservedField::Pass.name()));
+                match self.covers.iter_mut().find(|(n, _)| n == name) {
+                    Some(kept) => kept.1 += hit,
+                    None => self.covers.push((name.clone(), hit)),
+                }
             }
-            return;
-        }
-        if field("kind") == Some(&RecordField::Text("target".into())) {
-            let Some(RecordField::Text(name)) = field("name") else { return };
-            let margin = match field(ReservedField::Margin.name()) {
-                Some(RecordField::Real(margin)) => *margin,
-                _ => f64::NAN,
-            };
-            match self.targets.iter_mut().find(|kept| kept.instance == record.instance && kept.name == *name) {
-                Some(kept) => kept.margin = margin,
-                None => self.targets.push(TargetMargin { instance: record.instance.clone(), name: name.clone(), margin }),
+            "target" => {
+                let margin = match field(ReservedField::Margin.name()) {
+                    Some(RecordField::Real(margin)) => *margin,
+                    _ => f64::NAN,
+                };
+                match self.targets.iter_mut().find(|kept| kept.instance == record.instance && kept.name == *name) {
+                    Some(kept) => kept.margin = margin,
+                    None => self.targets.push(TargetMargin { instance: record.instance.clone(), name: name.clone(), margin }),
+                }
             }
-        }
-        if let (Some(RecordField::Text(kind)), Some(RecordField::Text(name))) = (field("kind"), field("name"))
-            && kind == "require"
-        {
-            let passed = field(ReservedField::Pass.name()) == Some(&RecordField::Bool(true));
-            match self.requires.iter_mut().find(|(n, _)| n == name) {
-                Some(kept) => kept.1 &= passed,
-                None => self.requires.push((name.clone(), passed)),
+            "require" => {
+                self.checks += 1;
+                let failed = Verdict::is_failed_require(record);
+                match self.requires.iter_mut().find(|(n, _)| n == name) {
+                    Some(kept) => kept.1 &= !failed,
+                    None => self.requires.push((name.clone(), !failed)),
+                }
+                if failed {
+                    self.failed.push(record.clone());
+                }
             }
-        }
-        if field(ReservedField::Pass.name()).is_some_and(|pass| *pass != RecordField::Bool(true)) {
-            self.failed.push(record.clone());
+            _ => {}
         }
     }
 }
@@ -262,10 +271,11 @@ mod tests {
         // a run with no check at all passes with zero
         let none = Verdict::judge(&[VerdictRecord::other("trip")]);
         assert!(none.passed() && none.checks() == 0);
-        // a `target` has no `pass`: it counts and does not fail
-        let target = Record { fields: vec![("kind".into(), RecordField::Text("target".into())), ("margin".into(), RecordField::Real(0.1))], ..VerdictRecord::check("m", RecordField::Bool(true)) };
+        // a `target` is no check of the verdict: it neither counts nor fails (the user's ruling, 2026-12-25, which
+        // corrects this pin of CLI-16 AC 1: `test` judges and counts `require` only)
+        let target = VerdictRecord::target("m", RecordField::Real(0.1));
         let verdict = Verdict::judge(&[target]);
-        assert!(verdict.passed() && verdict.checks() == 1);
+        assert!(verdict.passed() && verdict.checks() == 0);
         // a false `pass` fails, and the failing record is kept as written, in order
         let (first, second) = (VerdictRecord::check("c", RecordField::Bool(false)), VerdictRecord::check("d", RecordField::Bool(false)));
         let verdict = Verdict::judge(&[VerdictRecord::check("a", RecordField::Bool(true)), first.clone(), VerdictRecord::check("b", RecordField::Bool(true)), second.clone()]);
@@ -362,6 +372,8 @@ mod tests {
         let cover = Record { fields: vec![("kind".into(), RecordField::Text("cover".into())), ("name".into(), RecordField::Text("seen".into())), ("pass".into(), failed.clone())], ..VerdictRecord::check("seen", failed.clone()) };
         let records = [VerdictRecord::check("a", passed.clone()), VerdictRecord::check("b", failed.clone()), VerdictRecord::check("a", failed), VerdictRecord::target("t", RecordField::Real(0.5)), cover];
         assert_eq!(Verdict::judge(&records).requires(), [("a".to_string(), false), ("b".to_string(), false)]);
+        // the `require` records alone are counted and listed: neither the target nor the cover is
+        assert_eq!((Verdict::judge(&records).checks(), Verdict::judge(&records).failed().len()), (3, 2));
         let twice = [VerdictRecord::check("a", passed.clone()), VerdictRecord::check("a", passed)];
         assert_eq!(Verdict::judge(&twice).requires(), [("a".to_string(), true)]);
     }
@@ -372,6 +384,6 @@ mod tests {
         let verdict = Verdict::judge(&[VerdictRecord::target("gain", RecordField::Real(-3.0))]);
         assert!(verdict.passed());
         assert_eq!(verdict.targets(), [VerdictRecord::margin("Top.mon", "gain", -3.0)]);
-        assert_eq!(verdict.checks(), 1);
+        assert_eq!(verdict.checks(), 0);
     }
 }

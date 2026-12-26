@@ -7,7 +7,7 @@ use piperine_ir::IrOrigin;
 use super::Elaborator;
 use super::origin::Locator;
 use crate::elaboration::constants::ConstEval;
-use crate::pom::{AttributeInputNode, BodyExpressionId, BodyExpressionKind, BodyStatementId, Declaration, DeclarationId, DeclarationKind, Design, ParamData, PomMetadata, Reflect, ReflectedAttribute};
+use crate::pom::{AttributeInputNode, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyTypeKind, Declaration, DeclarationId, DeclarationKind, Design, ParamData, PomMetadata, Reflect, ReflectedAttribute};
 use crate::types::AttributeCatalogue;
 
 /// A declaration with doc comments.
@@ -27,7 +27,45 @@ pub struct DocumentedItem {
     pub standard: bool,
 }
 
+/// The type of a port as the source writes it, down to the nature it connects: array lengths, `flip` and `?` left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WrittenPortType {
+    /// Where the elaborated design places the port.
+    pub origin: IrOrigin,
+    /// The port's name; a field of a bundle port is named by its path (`tx.valid`).
+    pub port: String,
+    /// The path of the nature as written, without its arguments (`Bit`).
+    pub nature: String,
+    /// Whether the source gives the nature arguments (`Bit<u8>`).
+    pub has_arguments: bool,
+}
+
 impl Elaborator<'_> {
+    /// The written type of every port whose type names a nature, a field of a bundle port as its `struct` writes it.
+    pub fn written_port_types(&self) -> Vec<WrittenPortType> {
+        let locator = Locator::new(self.design);
+        (0..self.design.declaration_count())
+            .map(|index| DeclarationId(index as u32))
+            .filter_map(|id| {
+                let data = self.design.declaration_data(id);
+                let DeclarationKind::Port(port) = &data.kind else { return None };
+                let name = data.name.as_ref()?;
+                let mut written = port.value_type;
+                let path = loop {
+                    match &self.design.type_node(written).kind {
+                        BodyTypeKind::Path(path) => break self.design.path_node(*path),
+                        BodyTypeKind::Array { element, .. } => written = *element,
+                        BodyTypeKind::Flip(inner) | BodyTypeKind::Optional(inner) => written = *inner,
+                        BodyTypeKind::Tuple(_) | BodyTypeKind::FnPointer { .. } | BodyTypeKind::Infer => return None,
+                    }
+                };
+                let nature = path.segments.iter().map(|segment| segment.name.text.as_str()).collect::<Vec<_>>().join("::");
+                let has_arguments = path.segments.last().is_some_and(|segment| segment.arguments.is_some());
+                Some(WrittenPortType { origin: locator.declaration(id), port: name.text.clone(), nature, has_arguments })
+            })
+            .collect()
+    }
+
     /// Every declaration of the design that has a doc comment, in declaration order.
     pub fn documented_items(&self) -> Vec<DocumentedItem> {
         let locator = Locator::new(self.design);

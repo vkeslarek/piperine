@@ -139,7 +139,7 @@ fn metadata_lists_ports_and_streams() {
     let spec = project.request(None, &RequestOverrides { ..as_top }).unwrap_or_else(|f| panic!("{f}"));
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     let ports = session.metadata().ports;
-    assert_eq!(ports.iter().map(|p| (p.name.as_str(), p.direction, p.value_type.as_str())).collect::<Vec<_>>(), [("clk", "in", "bool"), ("q", "out", "u8")]);
+    assert_eq!(ports.iter().map(|p| (p.name.as_str(), p.direction, p.value_type.as_str())).collect::<Vec<_>>(), [("clk", "in", "Bit"), ("q", "out", "Bit<u8>")]);
 }
 
 #[test]
@@ -178,7 +178,7 @@ fn a_bundle_field_is_named_by_its_dotted_path() {
     let ports = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")).metadata().ports;
     assert_eq!(
         ports.iter().map(|p| (p.name.as_str(), p.direction, p.value_type.as_str())).collect::<Vec<_>>(),
-        [("tx.valid", "out", "bool"), ("tx.ready", "in", "bool"), ("tx.data", "out", "u8")]
+        [("tx.valid", "out", "Bit"), ("tx.ready", "in", "Bit"), ("tx.data", "out", "Bit<u8>")]
     );
 }
 

@@ -129,7 +129,7 @@ module JunctionNegativeCapacitanceV322() {
     signal a: Electrical;
     signal d: Electrical;
     signal g: Electrical;
-    let vin = Source { dc: 0.0, ac: 1.0 }(a, gnd);
+    let vin = Source { dc: -0.001, ac: 1.0 }(a, gnd);
     let rin = NoisyResistor { r: 1000.0 }(a, d);
     let vg = Source { dc: 0.0 }(g, gnd);
     let m1 = QaNmosNegativeCjV322 { l: 1.0e-05, w: 1.0e-05, ad: Some(1.0e-09), pd: Some(2.0e-05) }(d, g, gnd, gnd);

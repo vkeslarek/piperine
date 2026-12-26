@@ -1,5 +1,5 @@
 // Derived from ngspice-47: src/spicelib/devices/mesa/mesaload.c, src/spicelib/devices/mesa/mesasetup.c, src/spicelib/devices/mesa/mesatemp.c, src/spicelib/devices/mesa/mesaacl.c, src/spicelib/devices/mesa/mesaask.c.
-// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+// Copyright 1993: T. Ytterdal, K. Lee, M. Shur and T. A. Fjeldly. All rights reserved. Modified BSD licence of ngspice; see `std/spice/NOTICE`.
 
 //! The MESA model of a GaAs MESFET of ngspice (`Z`, levels 2, 3 and 4, Ytterdal): the channel current with its knee and
 //! its subthreshold tail, the two gate junctions with their reverse leakage, the gate charges of the three levels, the

@@ -529,9 +529,10 @@ impl<'a> Candidates<'a> {
         }
     }
 
-    /// `point` without the records of `checks` the host's request does not keep, nor their gradients.
+    /// `point` without the records of `checks` the host's request does not keep, nor their gradients; one that fails the
+    /// verdict stays.
     fn shown_of(&self, mut point: PointResult) -> PointResult {
-        point.records.retain(|record| self.shows(&record.instance, &record.stream));
+        point.records.retain(|record| Verdict::fails(record) || self.shows(&record.instance, &record.stream));
         if let Some(gradients) = &mut point.outcome.gradients {
             gradients.entries.retain(|entry| self.shows(&entry.instance, &entry.stream));
         }

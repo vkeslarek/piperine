@@ -12,6 +12,7 @@ pub mod harmonics;
 pub mod matrix;
 pub mod matrix_walk;
 pub mod oracle;
+pub mod recorded;
 pub mod run;
 pub mod shared_twin;
 pub mod twin_trace;

@@ -152,6 +152,20 @@ fn a_candidate_shows_the_checks_the_request_keeps_with_either_method() {
 }
 
 #[test]
+fn a_candidate_shows_its_failing_check_whatever_the_request_keeps() {
+    // what fails the verdict is shown (the user's ruling, 2026-12-25): the first candidate breaks the `require`
+    let request = RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), streams: vec!["sim".into()], ..RequestOverrides::default() };
+    let followed = Followed::on("batch_broken_require.msl", &request);
+    for method in [Method::Gradient, Method::NelderMead] {
+        let optimize = Optimize { method, max_iterations: 1, ..Followed::asked(&["x"], &["rise"], &[]) };
+        let mut seen = SeenChecks::default();
+        // no candidate meets the `require`, so the search itself ends in its refusal
+        let _refused = optimize.run(&followed.design, &followed.spec, &BatchOptions::default(), &mut seen);
+        assert_eq!(seen.0.first().map(|at| at.0), Some(1), "{method:?}: {seen:?}");
+    }
+}
+
+#[test]
 fn a_hill_ends_at_its_top() {
     // `1 - (x - 0.3)^2 - (y - 0.6)^2`
     let (report, _) = Followed::transient("batch_corner.msl", &[]).converged(&Followed::asked(&["x", "y"], &["hill"], &[]));

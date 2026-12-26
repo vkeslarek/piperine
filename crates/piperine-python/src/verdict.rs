@@ -29,13 +29,13 @@ impl NativeVerdict {
         self.verdict.passed()
     }
 
-    /// How many checks the run wrote, passing ones included.
+    /// How many `require` records the run wrote, passing ones included.
     #[getter]
     fn checks(&self) -> usize {
         self.verdict.checks()
     }
 
-    /// The failing checks, in the order they were written.
+    /// The failing `require` records, in the order they were written.
     #[getter]
     fn failed(&self, py: Python<'_>) -> PyResult<Vec<Py<NativeRecord>>> {
         NativeRecords::of(py, self.verdict.failed())
