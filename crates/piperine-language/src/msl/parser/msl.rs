@@ -513,7 +513,25 @@ impl ModuleGrammar {
 
     /// `analog [<names>] for Path { stmts }` or `digital [<names>] for Path { reactions }`.
     pub(crate) fn behavior_block<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
-        let names = TokenInput::identifier()
+        // a header repeats the names alone (§10 rule 6): the declaration of a const generic is read here, to be refused
+        let name = TokenInput::keyword(Keyword::Const)
+            .or_not()
+            .then(TokenInput::identifier())
+            .then(TokenInput::punctuation(Punctuation::Colon).ignore_then(h.value_type.clone()).or_not())
+            .validate(|((const_, name), bound), e, emitter| {
+                if const_.is_some() || bound.is_some() {
+                    emitter.emit(Rich::custom(
+                        e.span(),
+                        Custom {
+                            code: "E0403",
+                            message: format!("a block header repeats the generic names of its module only (§10 rule 6): write `{}`", name.name),
+                            help: Some("the module declares what each name is and bounds it".into()),
+                        },
+                    ));
+                }
+                name
+            });
+        let names = name
             .separated_by(TokenInput::punctuation(Punctuation::Comma))
             .at_least(1)
             .collect::<Vec<_>>()

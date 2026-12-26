@@ -2,6 +2,9 @@
 //! walked against the real oracle, every cell compared under its contract.
 
 use std::path::Path;
+use piperine_api::{HostValue, Project, RequestOverrides, Session};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Kept;
 
 use piperine_parity::deep_stack::DeepStack;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -636,8 +639,9 @@ impl LineRefusal {
         Self::outcome(placement).expect_err("the line is refused")
     }
 
-    /// The operating point of `Top` placing `placement`: nothing, or the text of its refusal. A line computes its setup, and
-    /// refuses what it cannot model, when it is run and not when it is elaborated.
+    /// The operating point of `Top` placing `placement`: nothing, or the text of its refusal. A single line refuses what it
+    /// cannot model by the `where` of a param, when it is elaborated; a coupled one computes its setup, and refuses, when it
+    /// is run.
     fn outcome(placement: &str) -> Result<(), String> {
         let scratch = tempfile::tempdir().expect("a scratch directory");
         let path = scratch.path().join("refusal.msl");
@@ -645,6 +649,25 @@ impl LineRefusal {
         let text = format!("use std::spice::line::{{CoupledTransmissionLines, SingleLossyTransmissionLine}};\nuse std::spice::passive::Resistor;\nmodule Top() {{ {signals}{placement} }}\n");
         std::fs::write(&path, text).expect("the design is written");
         ParityProject::new(&path).operating_point("Top")
+    }
+
+    /// The text of the refusal of the `assignments` set on a `txl` line `y1` before its operating point.
+    fn of_set(assignments: &[(&str, f64)]) -> String {
+        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let path = scratch.path().join("set.msl");
+        let text = format!(
+            "use std::spice::line::SingleLossyTransmissionLine;\nuse std::spice::passive::Resistor;\nmodule Top() {{ signal a1: Electrical; signal b1: Electrical; let ra = Resistor {{ r: 50.0 }}(a1, gnd); let rb = Resistor {{ r: 50.0 }}(b1, gnd); {} }}\n",
+            Self::single("4.0", "0.0", "1.0")
+        );
+        std::fs::write(&path, text).expect("the design is written");
+        let project = Project::file(&path).unwrap_or_else(|failure| panic!("{failure}"));
+        let params = assignments.iter().map(|&(param, value)| (param.to_string(), HostValue::Real(value))).collect();
+        let overrides = RequestOverrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), params, ..RequestOverrides::default() };
+        let request = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
+        match Session::open(&project, &request, &CompileCache::shared().settings()) {
+            Ok(mut session) => session.run(&mut Kept::default()).expect_err("the set is refused").to_string(),
+            Err(failure) => failure.to_string(),
+        }
     }
 
     /// A coupled pair of the asymmetric `L` and `C` of the twins with `r`, `g` and `length`.
@@ -679,7 +702,7 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
             (LineRefusal::pair("[[5.0, 8.0], [8.0, 5.0]]", "[[0.0, 0.0], [0.0, 0.0]]", "0.3"), "cpl: the resistance matrix of the multiconductor system is not positive semidefinite"),
             (LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", "[[1e-3, 5e-3], [5e-3, 1e-3]]", "0.3"), "cpl: the conductance matrix of the multiconductor system is not positive semidefinite"),
             (LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", "[[1e-3, 2e-4], [2e-4, 1e-3]]", "300.0"), "cpl: the equilibrium of the leaky lines attenuates beyond the accuracy of its chain matrix"),
-            ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2.0, g: 2.0, c: 1.0, length: 1.0 }(a1, b1);".to_string(), "txl: a distortionless lossy line (G/C = R/L)"),
+            ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2.0, g: 2.0, c: 1.0, length: 1.0 }(a1, b1);".to_string(), "`Top.y1.c` is false for"),
             // ngspice's own two refusals of the modes (finding 68), the same messages measured on ngspice-47's cpl
             (
                 "let p1 = CoupledTransmissionLines::<2> { r: [[1e-4, 0.0], [0.0, 1e-4]], l: [[3e-7, 6e-8], [6e-8, 3e-7]], g: [[0.0, 0.0], [0.0, 0.0]], c: [[1e-10, 2e-10], [2e-10, 1e-10]], length: 0.3 }([a1, a2], [b1, b2]);".to_string(),
@@ -694,11 +717,11 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
                 "let p1 = CoupledTransmissionLines::<1> { r: [[4.0]], l: [[2e-6]], g: [[-2e-3]], c: [[1e-10]], length: 1.0 }([a1], [b1]);".to_string(),
                 "cpl: a lossy mode with a negative R or G",
             ),
-            ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2e-6, g: -2e-3, c: 1e-10, length: 1.0 }(a1, b1);".to_string(), "txl: a lossy line with a negative R or G"),
+            ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2e-6, g: -2e-3, c: 1e-10, length: 1.0 }(a1, b1);".to_string(), "`Top.y1.g` is false for"),
             // finding 73: lossy by `g` alone, ngspice stops at the initial timepoint
-            ("let y1 = SingleLossyTransmissionLine { r: 0.0, l: 2e-6, g: 0.02, c: 1e-10, length: 1.0 }(a1, b1);".to_string(), "txl: a line lossy by its conductance alone (R = 0)"),
+            ("let y1 = SingleLossyTransmissionLine { r: 0.0, l: 2e-6, g: 0.02, c: 1e-10, length: 1.0 }(a1, b1);".to_string(), "`Top.y1.g` is false for"),
             // finding 75: the Padé form is the model and has poles at +3.02e9 and +2.54e8 1/s, where ngspice runs to 6.3e69 V
-            ("let y1 = SingleLossyTransmissionLine { r: 1.6667, l: 2.5e-7, g: 0.46667, c: 1e-10, length: 0.3 }(a1, b1);".to_string(), "txl: the Pade form of the line has a pole in the right half plane"),
+            ("let y1 = SingleLossyTransmissionLine { r: 1.6667, l: 2.5e-7, g: 0.46667, c: 1e-10, length: 0.3 }(a1, b1);".to_string(), "`Top.y1.length` is false for"),
             (
                 "let p1 = CoupledTransmissionLines::<1> { r: [[1.6667]], l: [[2.5e-7]], g: [[0.46667]], c: [[1e-10]], length: 0.3 }([a1], [b1]);".to_string(),
                 "cpl: the Pade form of a mode has a pole in the right half plane",
@@ -707,6 +730,22 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
         for (placement, message) in cases {
             let refused = LineRefusal::of(&placement);
             assert!(refused.contains(message), "{placement}\nrefused with:\n{refused}");
+        }
+    });
+}
+
+#[test]
+fn a_param_set_the_single_lossy_line_refuses_is_refused_by_its_where() {
+    DeepStack::run(|| {
+        // §23.1 rule 6: a set that makes a `where` false is `E0802`, the setup the same params would fault in notwithstanding
+        for (assignments, param) in [
+            (vec![("y1.r", 0.0), ("y1.g", 0.02)], "Top.y1.g"),
+            (vec![("y1.g", -2e-3)], "Top.y1.g"),
+            (vec![("y1.r", 400.0), ("y1.g", 0.16)], "Top.y1.c"),
+            (vec![("y1.r", 1.6667), ("y1.g", 0.46667), ("y1.length", 0.3)], "Top.y1.length"),
+        ] {
+            let refused = LineRefusal::of_set(&assignments);
+            assert!(refused.contains("E0802") && refused.contains(&format!("where condition {param}")), "{assignments:?}\nrefused with:\n{refused}");
         }
     });
 }
@@ -730,7 +769,7 @@ fn a_line_whose_growing_pade_pole_a_zero_cancels_runs() {
             LineRefusal::runs(&LineRefusal::single(r, g, length));
         }
         let refused = LineRefusal::of(&LineRefusal::single("1714.0", "0.0", "0.3"));
-        assert!(refused.contains("txl: the Pade form of the line has a pole in the right half plane"), "{refused}");
+        assert!(refused.contains("`Top.y1.length` is false for"), "{refused}");
     });
 }
 

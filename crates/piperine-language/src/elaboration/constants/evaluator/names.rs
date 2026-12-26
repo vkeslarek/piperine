@@ -163,7 +163,9 @@ impl ConstEval<'_, '_> {
     /// [`Self::body_let`] of the element `indexes` name of a `let` written in generation (`generated.rs`); no index reads the whole.
     pub(super) fn body_let_element(&mut self, expr: BodyExpressionId, decl: DeclarationId, indexes: &[i128], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let Some(value) = Self::body_let_source(self.design, decl) else {
-            return Err(ConstFault::Dynamic { expression: expr, what: "a name with no value yet".to_string() });
+            // a `let` of a behaviour block is one of these: it may be assigned, so it is no constant
+            let what = self.design.declaration_data(decl).name.as_ref().map_or_else(|| "a name with no value yet".to_string(), |n| format!("the local `{}`, which is neither a param nor a constant", n.text));
+            return Err(ConstFault::Dynamic { expression: expr, what });
         };
         let name = self.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         if self.open_lets.contains(&decl) {

@@ -58,7 +58,7 @@ impl Session {
     pub(crate) fn require_computed(&self, path: &str, probe: &Probe) -> Result<(), Failure> {
         match probe {
             Probe::OperatingPointVariable { instance, name, .. } => self.require_printed(path, instance, name),
-            Probe::Flow { .. } | Probe::Term { .. } => self.require_accurate(probe),
+            Probe::Flow { .. } | Probe::Current { .. } => self.require_accurate(probe),
             _ => Ok(()),
         }
     }

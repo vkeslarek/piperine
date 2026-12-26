@@ -239,6 +239,11 @@ impl IrBuilder {
         NatureId(self.natures.len() as u32 - 1)
     }
 
+    /// Whether the nature `nature` is conservative: it has a flow.
+    pub fn nature_has_flow(&self, nature: NatureId) -> bool {
+        self.natures.get(nature.0 as usize).is_some_and(|data| data.flow.is_some())
+    }
+
     /// The `ABSTOL` of the potential of `nature`; `None` for a nature that is not here.
     pub fn potential_tolerance(&self, nature: NatureId) -> Option<IrReal> {
         self.natures.get(nature.0 as usize).map(|data| data.potential.abstol)

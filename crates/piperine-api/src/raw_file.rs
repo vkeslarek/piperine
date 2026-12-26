@@ -280,7 +280,7 @@ impl RawVector {
             // the label of a difference is written `v(a,b)` already
             Some(Probe::Node { minus: None, .. }) => (format!("v({signal})"), RawKind::Voltage),
             Some(Probe::Node { .. }) => (signal.to_string(), RawKind::Voltage),
-            Some(Probe::Flow { .. } | Probe::Term { .. }) => (signal.to_string(), RawKind::Current),
+            Some(Probe::Flow { .. } | Probe::Current { .. }) => (signal.to_string(), RawKind::Current),
             _ => (signal.to_string(), RawKind::NoType),
         };
         RawVector { variable: RawVariable { name, kind }, signal: signal.to_string(), place }
@@ -424,7 +424,7 @@ mod tests {
 
         /// The current of the instance `path`, which has no potential branch.
         fn term(path: &str) -> Probe {
-            Probe::Term { path: path.into(), instance: path.into(), term: "b0.flow".into() }
+            Probe::Current { path: path.into(), parts: Vec::new() }
         }
 
         /// The discrete net `path` of type `value_type`.

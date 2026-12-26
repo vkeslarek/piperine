@@ -34,9 +34,14 @@ impl Circuit {
 
     /// A session of a transient of the circuit with `b` there, printing `print`.
     fn open(b: &str, current: &str, print: &str) -> Session {
+        Circuit::open_source(&Circuit::source(b, current), print)
+    }
+
+    /// A session of a transient of `source`, printing `print`.
+    fn open_source(source: &str, print: &str) -> Session {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("reads.msl");
-        std::fs::write(&file, Circuit::source(b, current)).expect("write");
+        std::fs::write(&file, source).expect("write");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(4e-9), max_step: Some(1e-9), print: vec![print.into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -52,6 +57,22 @@ impl Circuit {
 
 /// The current of the reader as a term of its own and as a sum that reads the rate of the `ddt`.
 const CURRENTS: [&str; 2] = ["ddt(q)", "2.0 * ddt(q)"];
+
+/// `i(<instance>)` of two terminals adds the unknown of a potential branch to the flow of another: the unknown is read through
+/// the sum as through its own probe (Part III §8.3).
+#[test]
+fn a_summed_current_that_holds_such_a_ddt_is_refused_when_the_run_prints_it() {
+    let clamped = |print: &str| {
+        let source = format!(
+            "{}module Clamp(p: Electrical, n: Electrical) {{}}\n\
+             analog for Clamp {{ v(p, n) +> 0.5; i(p, gnd) +> 1e-3 * v(p, gnd); }}\n",
+            Circuit::source("y", "ddt(q)").replace("let reader = Reader(x, y, gnd);", "let reader = Reader(x, y, gnd);\n let clamp = Clamp(y, gnd);")
+        );
+        Circuit::open_source(&source, print)
+    };
+    clamped("x").run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    Circuit::refused(clamped("i(clamp)").run(&mut Ignore));
+}
 
 #[test]
 fn a_ddt_that_enters_no_equation_is_no_part_of_a_chain() {

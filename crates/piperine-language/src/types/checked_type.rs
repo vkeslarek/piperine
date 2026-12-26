@@ -1170,6 +1170,16 @@ impl CheckedType {
         self.spell(design, TypeSpelling::Message)
     }
 
+    /// [`CheckedType::name`] as a message quotes it: between backticks, the word that says what a name is (`struct`, `module`)
+    /// left outside them, so that no quote stands inside another.
+    pub fn quoted(&self, design: &Design) -> String {
+        let name = self.name(design);
+        match self {
+            CheckedType::Struct(_) | CheckedType::Module(_) if name.ends_with('`') => name,
+            _ => format!("`{}`", name.replace('`', "")),
+        }
+    }
+
     /// The type with the declarations in it spelled as `spelling` says.
     pub fn spell(&self, design: &Design, spelling: TypeSpelling) -> String {
         match self {

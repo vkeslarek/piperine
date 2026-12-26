@@ -234,10 +234,13 @@ impl VbicSafeOperatingArea {
         ("qc", "vbic_substrate_forward_bias", 0.4, 0.3),
     ];
 
-    /// The operating regions ngspice prints under `warn=2`; qb's B-C voltage of 0.3 V is above its `vbcfwd` of 0.1 V
-    /// but under its `vbefwd` of 0.5 V, which ngspice reads for both junctions, so qb is forward biased.
+    /// The operating region of each junction pair, in the frame of the polarity. ngspice-47 compares magnitudes, so it
+    /// prints `device is in saturation` for qa, whose B-C junction is 2.3 V reverse biased (deviation VBIC-6); qa is
+    /// forward biased. The others agree with ngspice: qb's B-C voltage of 0.3 V is above its `vbcfwd` of 0.1 V but under
+    /// its `vbefwd` of 0.5 V, which both read for both junctions, so qb is forward biased; qc, a pnp, has both junctions
+    /// forward.
     const REGIONS: [(&'static str, &'static str); 4] = [
-        ("qa", "device is in saturation"),
+        ("qa", "device is forward biased"),
         ("qb", "device is forward biased"),
         ("qc", "device is in saturation"),
         ("qd", "device is off"),
@@ -258,7 +261,7 @@ fn the_vbic_writes_a_record_for_each_bound_ngspice_warns_of() {
     }
     let regions = written.regions();
     let wanted: Vec<(String, String)> = VbicSafeOperatingArea::REGIONS.iter().map(|(instance, message)| (instance.to_string(), message.to_string())).collect();
-    assert_eq!(regions, wanted, "the operating regions are those ngspice prints under warn=2");
+    assert_eq!(regions, wanted, "the operating regions of the junctions in the frame of the polarity");
 }
 
 #[test]

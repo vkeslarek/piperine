@@ -9,6 +9,7 @@ pub mod instant;
 pub mod observed;
 mod tangent;
 
+use std::collections::BTreeSet;
 use std::borrow::Cow;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -774,17 +775,22 @@ impl EngineDigital {
             dirty.mark_net(&self.plan, net);
         }
         let ambient = self.ambient(self.now);
-        if let Some(instance) = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone(here, &ambient)? {
-            return Ok(EngineShadow::Reshape { instance });
+        let mut unjudged = BTreeSet::new();
+        let walked = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone(here, &ambient, &mut unjudged);
+        match (walked, self.first_false_check(&store, &unjudged)) {
+            (Ok(Some(instance)), _) => Ok(EngineShadow::Reshape { instance }),
+            (_, Some(check)) => Ok(EngineShadow::Refused { check }),
+            (walked, None) => walked.map(|_| EngineShadow::Accept),
         }
-        Ok(self.first_false_check(&store).map_or(EngineShadow::Accept, |check| EngineShadow::Refused { check }))
     }
 
-    /// The path of the first `check` pin of the design that reads false in `store`, if any.
-    fn first_false_check(&self, store: &Store) -> Option<String> {
+    /// The path of the first `check` pin of the design that reads false in `store`, if any; a pin on a net of `unjudged`
+    /// was not computed and is not read.
+    fn first_false_check(&self, store: &Store, unjudged: &BTreeSet<DigitalNetId>) -> Option<String> {
         for (inst, reading) in self.plan.instances.iter().zip(&self.plan.readings) {
             for (place, pin) in reading.pins.iter().filter(|(_, pin)| pin.where_condition) {
                 if let DigitalBinding::Net(c) = inst.pins[place]
+                    && !unjudged.contains(&c)
                     && store.value(c).first() == Some(&0)
                 {
                     return Some(format!("{}.{}", inst.path, pin.name));
@@ -802,8 +808,12 @@ impl EngineDigital {
         let mut dirty = self.dirty.clone();
         let mut obs = ObservationBuffer::with_watch(WatchSet::nothing());
         let ambient = self.ambient(self.now);
-        FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone((self.now, 0), &ambient)?;
-        Ok(self.first_false_check(&store))
+        let mut unjudged = BTreeSet::new();
+        let walked = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs).run_cone((self.now, 0), &ambient, &mut unjudged);
+        match self.first_false_check(&store, &unjudged) {
+            Some(check) => Ok(Some(check)),
+            None => walked.map(|_| None),
+        }
     }
 
     /// Every net whose value differs from the present one when the param on `net` holds `bytes`, with the bytes the analog
