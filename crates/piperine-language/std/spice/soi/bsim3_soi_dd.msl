@@ -894,13 +894,7 @@ fn source_partition_charge(xpart: f64, abulk_cv: f64, vdseff_cv: f64, vgsteff: f
 /// ngspice-47 `b3soiddld.c` 3445-3474.
 fn sidewall_junction_charge(voltage: f64, potential: f64, grading: f64) -> f64 {
     if voltage < 0.0 {
-        let arg = 1.0 - voltage / potential;
-        let power = if grading == 0.5 {
-            1.0 / arg.sqrt()
-        } else {
-            (-grading * arg.ln()).exp()
-        };
-        (1.0 - arg * power) * potential / (1.0 - grading)
+        -((1.0 - grading) * (-voltage / potential).ln_1p()).exp_m1() * potential / (1.0 - grading)
     } else {
         voltage * (1.0 + 0.5 * grading * voltage / potential)
     }

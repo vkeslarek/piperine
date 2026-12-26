@@ -189,9 +189,7 @@ fn forward_diffusion_current(
 /// `v czero (1 + m v / (2 pot))` (ngspice's substrate junction has no `fc` linearization). From ngspice-47 `bjtload.c`.
 fn substrate_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64) -> f64 {
     if voltage < 0.0 {
-        let arg = 1.0 - voltage / potential;
-        let sarg = (-grading * arg.ln()).exp();
-        potential * capacitance * (1.0 - arg * sarg) / (1.0 - grading)
+        potential * capacitance * -((1.0 - grading) * (-voltage / potential).ln_1p()).exp_m1() / (1.0 - grading)
     } else {
         voltage * capacitance * (1.0 + grading * voltage / (2.0 * potential))
     }

@@ -2521,9 +2521,7 @@ fn junction_current(j: JunctionSide, v: f64) -> f64 {
 /// The depletion charge of one junction part of zero-bias capacitance `cz`, potential `pb` and grading `mj` at a reverse
 /// bias `v < 0` (`hsmhv2eval_dio.c` 342-347). From ngspice-47 `hsmhv2eval_dio.c` 342-347; see `std/spice/NOTICE`.
 fn depletion_part(cz: f64, pb: f64, mj: f64, v: f64) -> f64 {
-    let arg = 1.0 - v / pb;
-    let sarg = if mj == 0.5 { 1.0 / arg.sqrt() } else { arg.powf(-mj) };
-    pb * cz * (1.0 - arg * sarg) / (1.0 - mj)
+    pb * cz * -((1.0 - mj) * (-v / pb).ln_1p()).exp_m1() / (1.0 - mj)
 }
 
 /// The charge of one bulk junction at its bias `v` (`hsmhv2eval_dio.c` 318-434 for the source, 437-556 for the drain):

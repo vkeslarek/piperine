@@ -3900,12 +3900,10 @@ struct JunctionSide {
 }
 
 /// The depletion charge of one component of a junction for `vj < 0`: `pb cz (1 - arg^{1 - mj}) / (1 - mj)`,
-/// `arg = 1 - vj / pb`, with `1 / sqrt(arg)` for `mj = 0.5`.
+/// `arg = 1 - vj / pb`, written without the cancellation near `vj = 0`.
 /// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 6827-6833; see `std/spice/NOTICE`.
 fn reverse_junction_charge(cz: f64, vj: f64, pb: f64, mj: f64) -> f64 {
-    let arg = 1.0 - vj / pb;
-    let sarg = if mj == 0.5 { 1.0 / arg.sqrt() } else { power_or_zero(arg, -mj) };
-    pb * cz * (1.0 - arg * sarg) / (1.0 - mj)
+    pb * cz * -((1.0 - mj) * (-vj / pb).ln_1p()).exp_m1() / (1.0 - mj)
 }
 
 /// The charge of one source/drain-bulk junction at its node-based bias `vj`, per finger set (before `M`): the bottom,

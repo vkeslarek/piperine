@@ -198,13 +198,7 @@ fn bulk_diode_current(voltage: f64, saturation: f64, nvtm: f64, gmin: f64) -> f6
 /// `b3v1ld.c` (the reverse branches of `qbs` and `qbd`).
 fn reverse_depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64) -> f64 {
     if capacitance > 0.0 {
-        let argument = 1.0 - voltage / potential;
-        let power = if grading == 0.5 {
-            1.0 / argument.sqrt()
-        } else {
-            (-grading * argument.ln()).exp()
-        };
-        potential * capacitance * (1.0 - argument * power) / (1.0 - grading)
+        potential * capacitance * -((1.0 - grading) * (-voltage / potential).ln_1p()).exp_m1() / (1.0 - grading)
     } else {
         0.0
     }
