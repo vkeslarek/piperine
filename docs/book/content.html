@@ -242,7 +242,7 @@ time         Step.vin    Step.vout
 4.000000e-6  1.000000e0  9.816886e-1
 5.000000e-6  1.000000e0  9.932653e-1</pre>
 
-<p>Both records belong to the same instant, and they come in the order the solver hands them over, which here puts the check first. The filter is for your eyes only: a records file (chapter 15) keeps every record, and <code>piperine test</code> counts every check, passing or not.</p>
+<p>Both records belong to the same instant, and they come in the order the solver hands them over, which here puts the check first. The filter is for your eyes only: a records file (chapter 15) keeps every record, and <code>piperine test</code> counts every <code>require</code>, passing or not.</p>
 
 <p>When a design prints more than you want to read, keep one stream:</p>
 
@@ -8960,7 +8960,7 @@ built step: cached</pre>
 
 <p>With <code>--verbose</code> each compiled or cached line is followed by the path of the generated Rust source, which is yours to read: it is what actually runs.</p>
 
-<p><strong><code>piperine test</code></strong> executes every run of the project in the order of the manifest, or the runs you name, and judges them by their <code>checks</code> records. It prints no table and no other record.</p>
+<p><strong><code>piperine test</code></strong> executes every run of the project in the order of the manifest, or the runs you name, and judges them by the <code>checks</code> records that carry a <code>pass</code>, those of <code>require</code> among them. It prints no table and no other record.</p>
 
 <pre data-lang="sh">piperine test</pre>
 
@@ -8980,7 +8980,7 @@ PASS step (1 checks)
 <tr><td><code>&lt;r&gt; runs, &lt;p&gt; passed, &lt;f&gt; failed</code></td><td>Always the last line.</td></tr>
 </tbody></table></div>
 
-<p>A <code>target</code> is an objective that reports and never fails. After the line of a run, <code>piperine test</code> prints one line per target, <code>  target &lt;name&gt; margin=&lt;value&gt;</code>, holding the last margin the run wrote, in the order the targets first wrote one; a negative margin is shown and does not turn the run red. The name is written with the path of the instance in front, as in <code>Top.mon.gain</code>, so two monitors of one kind have a line each. A <code>require</code> is the constraint that fails.</p>
+<p>A <code>target</code> is an objective that reports and never fails, and it is no check: it has no <code>pass</code>. After the line of a run that wrote one, <code>piperine test</code> prints the line <code>  targets: &lt;name&gt; = &lt;value&gt;, ..</code>, holding the last margin the run wrote for each, in the order the targets first wrote one; a negative margin is shown and does not turn the run red. The name is written with the path of the instance in front, as in <code>Top.mon.gain</code>, so two monitors of one kind have an entry each. A <code>require</code> is the constraint that fails.</p>
 
 <p><strong><code>piperine py init</code></strong> prepares a project for the Python host of chapter 1. It creates the virtual environment <code>.venv</code> in the project, or reuses the one that is there, installs the <code>piperine</code> package and <code>pytest</code> into it, and writes a first test, <code>test_piperine.py</code> in the project's directory <code>tests</code>, unless the file exists. With <code>--run &lt;name&gt;</code> that test also runs the named run. It never changes <code>Piperine.toml</code> and never runs a test itself: <code>.venv/bin/python -m pytest</code> does. Chapter 23 has its other arguments.</p>
 
@@ -13719,7 +13719,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <thead><tr><th>In Rust: <code>Verdict</code></th><th>In Python: <code>Verdict</code></th><th>What it holds</th></tr></thead>
 <tbody>
 <tr><td><code>passed()</code></td><td><code>passed</code></td><td>True when no check failed and the model called no <code>fatal</code>.</td></tr>
-<tr><td><code>checks()</code></td><td><code>checks</code></td><td>How many records the run wrote to <code>checks</code>, passing ones included.</td></tr>
+<tr><td><code>checks()</code></td><td><code>checks</code></td><td>How many checks the run wrote, passing ones included: the records of <code>checks</code> that carry a <code>pass</code>.</td></tr>
 <tr><td><code>failed()</code></td><td><code>failed</code></td><td>The records of the checks whose <code>pass</code> was not true.</td></tr>
 <tr><td><code>fatal()</code></td><td><code>fatal</code></td><td>The record of the model's <code>fatal</code>, with its message among the fields, or none.</td></tr>
 <tr><td><code>targets()</code></td><td><code>targets</code></td><td>The last margin of each <code>target</code> of each instance, by the target's full path, in the order of first writing. A margin informs; it never fails a run.</td></tr>
