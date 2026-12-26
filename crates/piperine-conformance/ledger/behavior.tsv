@@ -7,7 +7,7 @@
 10/5	refusable	5a8af0402cff7f56	case:behavior/section_10.msl	case:behavior/10_05_block_of_no_module.msl;case:behavior/10_05_block_of_extern_module.msl;case:behavior/10_05_block_of_a_std_module.msl	
 10/6	refusable	273f70cc297af1e6	case:behavior/section_10.msl	case:behavior/10_06_other_names.msl	
 10/7	refusable	c04acb60a26aba68	case:behavior/section_10.msl;test:piperine-language/elab_analog::analog::two_analog_blocks_keep_their_locals_apart	case:behavior/10_07_local_of_other_block.msl	
-10/8	refusable	81306d1b52370515	case:behavior/section_10.msl	case:behavior/10_08_commit_in_analog.msl;case:behavior/10_08_contribution_in_reaction.msl;case:behavior/10_08_contribution_in_fn.msl;case:behavior/10_08_call_statement_in_module_body.msl;test:piperine-language/msl::errors::statements_of_the_wrong_block_kind_report_e0404	
+10/8	refusable	1d9a08c41699998e	case:behavior/section_10.msl	case:behavior/10_08_commit_in_analog.msl;case:behavior/10_08_contribution_in_reaction.msl;case:behavior/10_08_contribution_in_fn.msl;case:behavior/10_08_call_statement_in_module_body.msl;test:piperine-language/msl::errors::statements_of_the_wrong_block_kind_report_e0404	
 10/9	refusable	51f73b17e0e73169	case:behavior/section_10.msl;test:piperine-api/session::value_input_instances::a_plain_module_placed_inside_an_analog_block_draws_its_current	case:behavior/10_09_signal_in_analog.msl	
 note 10/1	definition	336b6ab760131b40	-	-	see 10/6
 note 10/2	definition	4b462eda37c6a1e8	-	-	see 10/4, 10/7
