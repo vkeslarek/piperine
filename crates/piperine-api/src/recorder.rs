@@ -39,12 +39,11 @@ use crate::table_file::TableFile;
 pub(crate) type Read<'a> = dyn Fn(&Column) -> Result<Option<TableCell>, Failure> + 'a;
 
 /// The print grid of a run: the multiples `k*h` of `h` from the first not before `from` to the
-/// last not past `stop`, and what it holds while the run goes. The bounds and the slack are the
+/// last not past `stop`, and what it holds while the run goes. The bounds are the
 /// ones `Table::on_grid` computes, so the rows are the same bits.
 struct RecorderGrid {
     step: f64,
     step_limit: u64,
-    slack: f64,
     /// The next multiple to make a row for.
     multiple: u64,
     /// The previous step: its time and one cell per column. The only step held.
@@ -53,7 +52,7 @@ struct RecorderGrid {
 
 /// The changes of printed nets since the previous step, folded: of the changes of one column that reach the same
 /// grid row only the latest is kept, and with no grid only the latest of the column. A change reaches the first row
-/// whose time plus the slack is not before it, and every row after it until a later change of the column, so the
+/// whose end (`RecorderGrid::row_end`) is not before it, and every row after it until a later change of the column, so the
 /// latest change at or before a row is all that row reads. A column therefore holds at most one change per grid
 /// row still to be made, however many changes the run makes; a change of a whole array column holds at most one value per
 /// element, so it is never larger than the row it makes.
@@ -71,7 +70,13 @@ impl RecorderGrid {
     fn new(step: f64, from: f64, stop: f64) -> RecorderGrid {
         // the tolerance on the multiple absorbs the rounding of `from / step`
         let multiple = (from / step - 1e-9).ceil().max(0.0) as u64;
-        RecorderGrid { step, step_limit: RecorderGrid::last_multiple(step, stop), slack: 1e-9 * step, multiple, prev: None }
+        RecorderGrid { step, step_limit: RecorderGrid::last_multiple(step, stop), multiple, prev: None }
+    }
+
+    /// The last time that is still the row's of the multiple `at` of `step`: `at` and what its product may have rounded away,
+    /// which is nothing at 0.
+    fn row_end(step: f64, at: f64) -> f64 {
+        at + 1e-9 * step.min(at)
     }
 
     /// The last multiple of `step` not past `stop`; the tolerance absorbs the rounding of `stop / step`.
@@ -86,22 +91,23 @@ impl PendingChanges {
         PendingChanges { per_column: vec![Vec::new(); columns], columns_with_changes: Vec::new(), reached: vec![false; columns] }
     }
 
-    /// The first multiple `k` of `step` with `k * step + slack` not before `time`: the first row the change reaches.
-    fn first_row(time: f64, step: f64, slack: f64) -> u64 {
-        let mut k = ((time - slack) / step).ceil().max(0.0) as u64;
-        while (k as f64 * step + slack) < time {
+    /// The first multiple `k` of `step` whose row does not end before `time`: the first row the change reaches.
+    fn first_row(time: f64, step: f64) -> u64 {
+        let row_end = |k: u64| RecorderGrid::row_end(step, k as f64 * step);
+        let mut k = (time / step).ceil().max(0.0) as u64;
+        while row_end(k) < time {
             k += 1;
         }
-        while k > 0 && (((k - 1) as f64) * step + slack) >= time {
+        while k > 0 && row_end(k - 1) >= time {
             k -= 1;
         }
         k
     }
 
-    /// The change `change` of `column` at `time`; `grid` is the step and the slack of the print grid, if the run has one.
+    /// The change `change` of `column` at `time`; `step` is the one of the print grid, if the run has one.
     /// It joins the column's last change when that reaches the same row.
-    fn push(&mut self, column: usize, time: f64, change: CellChange, grid: Option<(f64, f64)>) {
-        let key = grid.map_or(0, |(step, slack)| PendingChanges::first_row(time, step, slack));
+    fn push(&mut self, column: usize, time: f64, change: CellChange, step: Option<f64>) {
+        let key = step.map_or(0, |step| PendingChanges::first_row(time, step));
         let entries = &mut self.per_column[column];
         if entries.is_empty() {
             self.columns_with_changes.push(column);
@@ -163,19 +169,19 @@ struct PendingRows<'r> {
     dropped: usize,
     /// The place among all rows and the time of each.
     pending: &'r [(usize, f64)],
-    /// How far past a row's time a change still reaches it.
-    slack: f64,
+    /// The step of the print grid.
+    step: f64,
     /// The derivatives after the printed signals of each row.
     gradients: Option<&'r GradientRows>,
 }
 
 impl PendingRows<'_> {
-    /// The change `change` of `column` at `time` reaches every row already made whose time plus the slack is not before
+    /// The change `change` of `column` at `time` reaches every row already made that does not end before
     /// it: the row shows the net as the last instant within rounding of it left it. The derivative of the net after the change
     /// is not known yet, and the one before it is no longer the row's.
     fn reach(self, column: usize, time: f64, change: &CellChange) {
         for &(row, at) in self.pending {
-            if time <= at + self.slack {
+            if time <= RecorderGrid::row_end(self.step, at) {
                 let row = &mut self.rows[row - self.dropped];
                 change.clone().apply(&mut row[column + 1]);
                 if let Some(gradients) = self.gradients {
@@ -202,9 +208,8 @@ pub(crate) struct Recorder {
     changes: PendingChanges,
     /// Whether a step has been seen: the first seeds `held` from the net reader.
     started: bool,
-    /// The rows already made whose time plus the slack is still past the last step: the place among all rows
-    /// and the time. A change that arrives with a time inside one's slack reaches it, so
-    /// at most the rows of one slack window are held here.
+    /// The rows already made that end past the last step (`RecorderGrid::row_end`): the place among all rows
+    /// and the time. A change that arrives before one's end reaches it.
     pending: Vec<(usize, f64)>,
     /// The file the rows go to as they settle, when the run names one: a row leaves `table` once it is written and handed on.
     file: Option<TableFile>,
@@ -298,7 +303,7 @@ impl Recorder {
     /// column prints is not the recorder's.
     pub(crate) fn change(&mut self, path: &str, time: f64, bytes: &[u8]) {
         let Some((at, element)) = Recorder::changed_columns(&self.by_path, path) else { return };
-        let slack = self.grid.as_ref().map_or(0.0, |grid| grid.slack);
+        let step = self.grid.as_ref().map(|grid| grid.step);
         if self.failure.is_some() {
             return;
         }
@@ -306,9 +311,9 @@ impl Recorder {
             match CellChange::of(&self.columns[column], element, bytes) {
                 Ok(None) => {}
                 Ok(Some(change)) => {
-                    let pending = PendingRows { rows: &mut self.table.rows, dropped: self.dropped, pending: &self.pending, slack, gradients: self.gradients.as_ref() };
+                    let pending = PendingRows { rows: &mut self.table.rows, dropped: self.dropped, pending: &self.pending, step: step.unwrap_or_default(), gradients: self.gradients.as_ref() };
                     pending.reach(column, time, &change);
-                    self.changes.push(column, time, change, self.grid.as_ref().map(|grid| (grid.step, grid.slack)));
+                    self.changes.push(column, time, change, step);
                 }
                 Err(failure) => {
                     self.failure = Some(failure);
@@ -381,7 +386,7 @@ impl Recorder {
         let Some((last, cells)) = &grid.prev else { return Ok(()) };
         while grid.multiple <= grid.step_limit {
             let at = grid.multiple as f64 * grid.step;
-            if at > last + grid.slack && !self.stop.is_some_and(|stop| stop.reaches(*last, at)) {
+            if at > RecorderGrid::row_end(grid.step, *last) && !self.stop.is_some_and(|stop| stop.reaches(*last, at)) {
                 return Err(Failure::Backend(format!("the print grid reaches {at}, past the last step of the run at {last}")));
             }
             let row = Recorder::row(at, cells.clone());
@@ -541,9 +546,9 @@ impl Recorder {
     /// expression; a net is its value after the last change at or before the multiple.
     fn on_grid(&mut self, time: f64, cells: &[TableCell]) {
         let Some(grid) = self.grid.as_ref() else { return };
-        let (h, kmax, slack) = (grid.step, grid.step_limit, grid.slack);
+        let (h, kmax) = (grid.step, grid.step_limit);
         let mut k = grid.multiple;
-        self.pending.retain(|(_, at)| at + slack > time);
+        self.pending.retain(|(_, at)| RecorderGrid::row_end(h, *at) > time);
         if grid.prev.is_none() {
             while k <= kmax && (k as f64 * h) < time {
                 k += 1;
@@ -571,7 +576,7 @@ impl Recorder {
                 _ => RowPlace::Step,
             };
             let row = self.with_derivatives(Recorder::row(at, values.collect()), place);
-            if at + slack > time {
+            if RecorderGrid::row_end(h, at) > time {
                 self.pending.push((self.made(), at));
             }
             self.table.rows.push(row);
@@ -1003,6 +1008,18 @@ mod tests {
             assert_eq!(RecordedTable::cells(&table)[1], TableCell::Bool(at_row), "a change {late} past the row");
             assert_eq!(RecordedTable::cells(&table)[2], TableCell::Bool(true));
         }
+    }
+
+    #[test]
+    fn a_change_after_time_0_is_not_in_the_row_of_time_0() {
+        // no product is rounded at 0: a change one tick later belongs to the next row, however long the step of the grid
+        let ty = ValueType::Bool;
+        let mut recorder = RecorderBuild::with_net(&ty, 1e-3, 1e-3);
+        recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Bool(false)]));
+        recorder.change("T.q", 1e-15, &RecordedTable::bytes(&ty, &TableCell::Bool(true)));
+        recorder.step(1e-3, &SolverReading::reading(0.0, &[TableCell::Bool(true)]));
+        let table = RecordedTable::of(recorder).expect("table");
+        assert_eq!(RecordedTable::cells(&table), [TableCell::Bool(false), TableCell::Bool(true)]);
     }
 
     #[test]
