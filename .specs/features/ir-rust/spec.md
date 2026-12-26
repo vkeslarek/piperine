@@ -110,7 +110,8 @@ Phase A is complete and mergeable without phase B.
 
 **Acceptance Criteria**:
 
-1. The system SHALL print, on the line before every generated `mod`, `fn`, shape entry and function arm, a comment holding the item's IR path and its origin as `file:line:col`.
+1. The system SHALL print, on the line before every generated `mod`, `fn` and function arm, a comment holding the item's IR path and its origin as `file:line:col`. A shape entry is no statement of the source: it is a row of the table file `tables.bin`, which holds the entry's name and origin, and the one statement that declares the rows stands under a comment that names the section of the table they are.
+   (Amended 2026-12-26: the shapes left the source for the table file; the rule of one call per entry under its comment is retired.)
 2. The system SHALL name each generated item after its MSL identifier, written as a raw identifier when it is a Rust keyword.
 3. The system SHALL print with 4-space indentation, one statement per line, and every real literal in the shortest decimal form that parses back to the same bits.
 4. WHEN a design is built THEN the system SHALL keep the generated source in the cache entry beside the library and SHALL report its path.
