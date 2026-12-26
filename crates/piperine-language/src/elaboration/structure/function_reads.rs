@@ -5,7 +5,11 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, Design};
+use piperine_ir::TypeConstant;
+
+use super::chosen_arms::Chooser;
+use crate::elaboration::constants::Bindings;
+use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, Design};
 use crate::types::{Callee, Types};
 
 /// The parts of one argument a function reads, each by the names of the fields that lead to it, outermost first; the empty one is the
@@ -52,6 +56,37 @@ impl<'a, 'd> FunctionReads<'a, 'd> {
         let read = Rc::new(read);
         self.parts.borrow_mut().insert((function, position), Rc::clone(&read));
         read
+    }
+
+    /// The parts of each argument the pure function `function` reads where its arguments hold the constants `arguments` (the receiver
+    /// of a method the first; `None` for one with no constant): of an `if` or a `match` they decide, the chosen arm alone, and of
+    /// a `let` of the body, what the reads of its name take.
+    pub(super) fn parts_chosen(&self, function: DeclarationId, arguments: &[Option<TypeConstant>], chooser: &dyn Chooser) -> Vec<PartsRead> {
+        self.chosen_within(function, arguments, chooser, &mut Vec::new())
+    }
+
+    /// [`Self::parts_chosen`], `open` the functions the walk came through: one that calls itself reads what every arm reads.
+    fn chosen_within(&self, function: DeclarationId, arguments: &[Option<TypeConstant>], chooser: &dyn Chooser, open: &mut Vec<DeclarationId>) -> Vec<PartsRead> {
+        let parameters: Vec<DeclarationId> = self.design.declaration_data(function).children.iter().copied().filter(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).collect();
+        let body = match &self.design.declaration_data(function).kind {
+            DeclarationKind::Fn(data) if !open.contains(&function) => data.body.as_ref(),
+            _ => None,
+        };
+        let Some(body) = body else {
+            return (0..arguments.len()).map(|position| self.parts_read(function, position)).collect();
+        };
+        let mut bindings = Bindings::new();
+        for (parameter, value) in parameters.iter().zip(arguments) {
+            if let Some(value) = value {
+                bindings.bind(*parameter, *value);
+            }
+        }
+        open.push(function);
+        let mut walk = ChosenWalk { functions: self, chooser, bindings, found: vec![BTreeSet::new(); arguments.len()], parameters, visited: BTreeSet::new(), open };
+        walk.block(body, &[]);
+        let found = walk.found;
+        open.pop();
+        found.into_iter().map(Rc::new).collect()
     }
 
     /// The parts of a parameter that the expression around `name`, a read of it, takes.
@@ -148,5 +183,115 @@ impl<'a, 'd> FunctionReads<'a, 'd> {
         }
         let written = self.types.implementations_of(function);
         written.into_iter().filter(|own| *own != function).all(|own| self.pure_operator(own, called))
+    }
+}
+
+/// One walk of a function body over the arms its arguments choose.
+struct ChosenWalk<'w, 'a, 'd> {
+    functions: &'w FunctionReads<'a, 'd>,
+    chooser: &'w dyn Chooser,
+    /// The parameters that hold a constant.
+    bindings: Bindings,
+    parameters: Vec<DeclarationId>,
+    /// The parts read of the parameter at each position.
+    found: Vec<BTreeSet<Vec<String>>>,
+    /// The parts of each `let` of the body walked so far.
+    visited: BTreeSet<(DeclarationId, Vec<String>)>,
+    /// The functions the walk came through.
+    open: &'w mut Vec<DeclarationId>,
+}
+
+impl ChosenWalk<'_, '_, '_> {
+    /// Walks the statements of `block`, whose value is read as `part`: a `let` is walked where its name is read.
+    fn block(&mut self, block: &BlockNode, part: &[String]) {
+        let design = self.functions.design;
+        for statement in &block.statements {
+            match &design.statement_node(*statement).kind {
+                BodyStatementKind::Let { else_: None, .. } => {}
+                BodyStatementKind::Expression { expression, semi: false } => self.expression(*expression, part),
+                _ => {
+                    for child in crate::pom::BodyWalk::new(design).statement_children(*statement) {
+                        self.expression(child, &[]);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Walks `expression`, of whose value `part` is read.
+    fn expression(&mut self, expression: BodyExpressionId, part: &[String]) {
+        crate::stack::Stack::deep(|| self.walk(expression, part));
+    }
+
+    /// [`Self::expression`] on the stack it runs on.
+    fn walk(&mut self, expression: BodyExpressionId, part: &[String]) {
+        let design = self.functions.design;
+        match &design.expression_node(expression).kind {
+            BodyExpressionKind::Path(_) => self.name(expression, part),
+            BodyExpressionKind::Parenthesized(inner) => self.expression(*inner, part),
+            BodyExpressionKind::Field { expression: whole, name, .. } => {
+                let read: Vec<String> = std::iter::once(name.text.clone()).chain(part.iter().cloned()).collect();
+                self.expression(*whole, &read);
+            }
+            BodyExpressionKind::Block(block) => self.block(block, part),
+            BodyExpressionKind::If { condition, then, else_ } => {
+                self.expression(*condition, &[]);
+                let holds = self.chooser.holds(*condition, &self.bindings);
+                if holds != Some(false) {
+                    self.block(then, part);
+                }
+                if holds != Some(true)
+                    && let Some(other) = else_
+                {
+                    self.expression(*other, part);
+                }
+            }
+            BodyExpressionKind::Match { scrutinee, arms } => {
+                self.expression(*scrutinee, &[]);
+                let taken = self.chooser.taken(*scrutinee, arms, &self.bindings);
+                for (position, arm) in arms.iter().enumerate().filter(|(position, _)| taken.is_none_or(|taken| *position <= taken)) {
+                    if let Some(guard) = arm.guard {
+                        self.expression(guard, &[]);
+                    }
+                    if taken.is_none_or(|taken| position == taken) {
+                        self.expression(arm.body, part);
+                    }
+                }
+            }
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if let Some(function) = self.functions.pure_callee(expression) => {
+                let operands = design.called_operands(expression);
+                let values: Vec<Option<TypeConstant>> = operands.iter().map(|operand| self.chooser.value(*operand, &self.bindings)).collect();
+                let parts = self.functions.chosen_within(function, &values, self.chooser, self.open);
+                for (operand, parts) in operands.into_iter().zip(parts) {
+                    for read in parts.iter() {
+                        self.expression(operand, read);
+                    }
+                }
+            }
+            kind => {
+                for child in crate::pom::BodyWalk::new(design).expression_children(kind) {
+                    self.expression(child, &[]);
+                }
+            }
+        }
+    }
+
+    /// Walks the read of the name `expression`: a parameter is read, a `let` of the body is walked through to what it is made of.
+    fn name(&mut self, expression: BodyExpressionId, part: &[String]) {
+        let design = self.functions.design;
+        let Some(declaration) = design.path_declaration(expression) else { return };
+        if let Some(position) = self.parameters.iter().position(|parameter| *parameter == declaration) {
+            if let Some(found) = self.found.get_mut(position) {
+                found.insert(part.to_vec());
+            }
+            return;
+        }
+        let Some(statement) = design.let_statement(declaration) else { return };
+        let BodyStatementKind::Let { initial_value: Some(value), .. } = design.statement_node(statement).kind else { return };
+        // a name a pattern takes out of the value reads the whole of it
+        let part = if design.single_name_let(statement).is_some() { part } else { &[] };
+        if self.visited.insert((declaration, part.to_vec())) {
+            self.expression(value, part);
+        }
     }
 }

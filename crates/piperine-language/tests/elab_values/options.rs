@@ -235,3 +235,81 @@ module Top() {{ signal x: Electrical; let m = M {{ r: Some(3.0) }}(x); }}
         assert_eq!(params, [false], "`r` is read through a function that reads the environment:\n{ir}");
     }
 }
+
+/// Instances of a module whose selector reads `w` in one arm of a selector that `acm` decides, by whether `w` is structural and
+/// how many bodies the module has.
+struct ChosenArms;
+
+impl ChosenArms {
+    /// The structural params of the bodies of `M` and their number, `lets` the `let`s of the `analog` block, `r` what the
+    /// selector compares with zero, `functions` the functions of the module, two instances of different `w` under `acm`.
+    fn of(functions: &str, lets: &str, acm: i32) -> (Vec<String>, usize) {
+        let source = format!(
+            "\
+{functions}
+module M(a: Electrical, k: Electrical) {{
+    acm: i32 = 0;
+    rsh: f64 = 1.0;
+    w: f64 = 1.0;
+    signal s: Electrical;
+}}
+analog for M {{
+    {lets}
+    if r != 0.0 {{
+        i(a, s) +> v(a, s) / 3.0;
+    }} else {{
+        v(a, s) +> 0.0;
+    }}
+    i(s, k) +> w * v(s, k);
+}}
+module Top() {{
+    signal x: Electrical;
+    let m0 = M {{ acm: {acm}, w: 1.0 }}(x, gnd);
+    let m1 = M {{ acm: {acm}, w: 2.0 }}(x, gnd);
+}}
+"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert_eq!(ir.check(), vec![], "the design elaborates to a well-formed IR:\n{ir}");
+        let bodies: Vec<_> = ir.bodies().filter(|body| body.name() == "M" || body.name().starts_with("M~")).collect();
+        let structural = bodies[0].params().iter().filter(|param| param.structural).map(|param| param.name.clone()).collect();
+        (structural, bodies.len())
+    }
+}
+
+#[test]
+fn of_a_selector_the_params_decide_only_the_chosen_arm_counts() {
+    // §11 rule 3: under `acm` 0 the arm that reads `w` is not taken, so `w` fixes nothing and both instances share a body; under
+    // `acm` 1 it does. The same through an `if`, a `match` and a function, whose own `let`s count where they are read
+    let area = "fn area(acm: i32, rsh: f64, w: f64) -> f64 { let wide = rsh / w; if acm == 0 { rsh } else { wide } }";
+    let forms = [
+        ("", "let r = if acm == 0 { rsh } else { rsh / w };"),
+        ("", "let r = match acm { 0 => rsh, _ => rsh / w };"),
+        (area, "let r = area(acm, rsh, w);"),
+        (area, "let inner = w; let r = if acm == 0 { rsh } else { area(acm, rsh, inner) };"),
+    ];
+    let names = |names: &[&str]| names.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+    for (functions, lets) in forms {
+        assert_eq!(ChosenArms::of(functions, lets, 0), (names(&["acm", "rsh"]), 1), "{lets}");
+        assert_eq!(ChosenArms::of(functions, lets, 1), (names(&["acm", "rsh", "w"]), 2), "{lets}");
+    }
+}
+
+#[test]
+fn two_bsim3v32_of_different_width_share_one_body_under_acm_0() {
+    // the card of `acm` 0 takes its series resistances from the squares, so `w` is no part of a selector; `acm` 2 takes them
+    // from the width
+    let bodies = |acm: i32| {
+        let source = format!(
+            "use std::spice::bsim::Bsim3V32;\nmodule Top() {{\n    signal d: Electrical;\n    signal g: Electrical;\n    \
+             let m0 = Bsim3V32 {{ acm: {acm}, w: 1e-6, l: 1e-6 }}(d, g, gnd, gnd);\n    \
+             let m1 = Bsim3V32 {{ acm: {acm}, w: 2e-6, l: 1e-6 }}(d, g, gnd, gnd);\n}}\n"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        let bodies: Vec<_> = ir.bodies().filter(|body| body.name().starts_with("Bsim3V32")).collect();
+        let structural = bodies[0].params().iter().any(|param| param.structural && param.name == "w");
+        (bodies.len(), structural)
+    };
+    assert_eq!(bodies(0), (1, false));
+    assert_eq!(bodies(2), (2, true));
+}

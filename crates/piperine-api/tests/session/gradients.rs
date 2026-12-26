@@ -445,6 +445,12 @@ impl GradientRun {
         self.table.rows.iter().map(|row| GradientRun::real(&row[at])).collect()
     }
 
+    /// The value of the signal `name` in the table of an operating point.
+    fn of_point(table: &Table, name: &str) -> f64 {
+        let row = table.rows.iter().find(|row| matches!(&row[0], TableCell::Text(signal) if signal == name)).unwrap_or_else(|| panic!("no signal `{name}` in {:?}", table.rows));
+        GradientRun::real(&row[1])
+    }
+
     /// The real a cell holds.
     fn real(cell: &TableCell) -> f64 {
         match cell {
@@ -963,4 +969,38 @@ fn a_clamp_that_a_param_of_zero_does_not_reach_is_no_corner() {
     GradientRun::entry_holds(second, -1.85e-3);
     // where the clamp is at 0 it is a corner
     assert_eq!(corner.value.as_ref().err().map(NoGradient::code), Some("P0010"), "{corner:?}");
+}
+
+/// A BSIM3 v3.2 of the default `acm` 0 in conduction, its drain behind 1 kOhm.
+const WIDTH: &str = "\
+use std::spice::bsim::Bsim3V32;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+module Top() {
+    signal supply: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = VoltageSource { dc: Some(1.0) }(supply, gnd);
+    let v2 = VoltageSource { dc: Some(3.0) }(g, gnd);
+    let r1 = Resistor { r: 1000.0 }(supply, d);
+    let m0 = Bsim3V32 { w: 1e-6, l: 1e-6 }(d, g, gnd, gnd);
+}
+";
+
+#[test]
+fn the_width_of_a_bsim3v32_of_acm_0_is_written_and_has_a_gradient() {
+    // §11 rule 3: under `acm` 0 no selector reads `w`, so a host writes it and takes a gradient by it
+    let design = WrittenDesign::of(WIDTH);
+    let drain = |width: f64| {
+        let spec = design.spec(RequestOverrides { analysis: Some("op".into()), print: Written::list(&["d"]), ..RequestOverrides::default() });
+        let mut session = Session::open(&design.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        session.set("m0.w", HostValue::Real(width), At::Start).unwrap_or_else(|f| panic!("{f}"));
+        GradientRun::of_point(&session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}")), "Top.d")
+    };
+    let spec = design.spec(RequestOverrides { analysis: Some("op".into()), print: Written::list(&["d"]), gradients: Written::list(&["m0.w"]), ..RequestOverrides::default() });
+    let run = GradientRun::of(Session::open(&design.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+    let step = 1e-10;
+    let difference = (drain(1e-6 + step) - drain(1e-6 - step)) / (2.0 * step);
+    assert_ne!(difference, 0.0, "the width moves the drain");
+    GradientRun::holds(difference, GradientRun::real(&run.table.rows[0][2]), "by the width");
 }

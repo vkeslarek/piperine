@@ -384,7 +384,8 @@ impl StructureLowering<'_, '_, '_> {
             None => None,
         };
         // a `str` param is fixed at elaboration (§8.1.19), so no host writes it, a key of its body or not
-        let is_key = self.state.structure.keys.is_key(module, param);
+        let at = self.state.structure.keys.of(module).iter().position(|key| *key == param);
+        let is_key = at.is_some_and(|at| self.state.structure.lowering.as_ref().is_none_or(|key| key.values.get(at).is_none_or(Option::is_some)));
         let is_initial = is_key && self.state.structure.keys.is_initial(param);
         let structural = ty == ValueType::Text || (is_key && !is_initial);
         if is_initial {

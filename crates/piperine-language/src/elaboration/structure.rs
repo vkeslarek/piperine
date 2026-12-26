@@ -8,6 +8,7 @@ pub(super) mod bundles;
 pub(super) mod bundle_references;
 pub(super) mod callables;
 mod children;
+mod chosen_arms;
 pub(super) mod choices;
 pub(super) mod frame_params;
 mod function_reads;
