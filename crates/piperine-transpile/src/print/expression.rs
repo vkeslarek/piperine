@@ -105,6 +105,8 @@ pub struct ExpressionPrinter<'a> {
     pub(crate) ir: &'a Ir,
     /// What the printers of the design share.
     pub(crate) facts: Rc<PrintFacts<'a>>,
+    /// The body whose code is printed; `None` for a function or a type item.
+    pub(crate) body: Option<Body<'a>>,
     /// The owner's IR path, prefixed to an expression's id in an error: `fn pnjlim`.
     pub(crate) path: String,
     /// The printed name of each local of the owner, by index.
@@ -190,6 +192,7 @@ impl<'a> ExpressionPrinter<'a> {
         ExpressionPrinter {
             ir,
             facts,
+            body: None,
             path,
             locals: Self::names(f.locals(), &BTreeSet::new()),
             returns: Some(f.return_type().clone()),
@@ -215,6 +218,7 @@ impl<'a> ExpressionPrinter<'a> {
         ExpressionPrinter {
             ir: facts.ir(),
             facts,
+            body: None,
             path: format!("type {}", data.path),
             locals: Vec::new(),
             returns: None,
@@ -245,6 +249,7 @@ impl<'a> ExpressionPrinter<'a> {
         ExpressionPrinter {
             ir: facts.ir(),
             facts,
+            body: Some(body),
             path: format!("body {}", body.name()),
             locals: Self::names(locals, &names.reserved),
             returns: None,

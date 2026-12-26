@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use piperine_abi::raw::aspect;
-use piperine_ir::{Body, CarrierRole, EventSource, ValueType};
+use piperine_ir::{Body, CarrierRole, EventSource, Statement, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
@@ -283,9 +283,28 @@ impl<'a> DigitalPrinter<'a> {
         let Some((f, PlanMode::LeastDelay(after))) = self.plan.functions().get(k).map(|f| (f, f.mode)) else {
             return Err(self.unsupported(&format!("function {k} as a least delay")));
         };
-        let values = ExpressionPrinter::of_drive(self.names.values.facts.clone(), self.body, self.body_names.clone()).with_reads(self.reads.clone());
+        let Some(reads) = self.body.parameter_reads(after) else {
+            return Err(self.unsupported(&format!("function {k}: a least delay of a value that is not constant")));
+        };
+        let (facts, names) = (self.names.values.facts.clone(), self.body_names.clone());
+        let values = match reads.reaction {
+            Some(reaction) => ExpressionPrinter::of_reaction(facts, self.body, reaction as usize, names),
+            None => ExpressionPrinter::of_drive(facts, self.body, names),
+        }
+        .with_reads(self.reads.clone());
+        // the `let`s the delay is computed through, as the reaction binds them
+        let mut lets = Vec::new();
+        for id in reads.lets {
+            if let Statement::Let { local, initial_value } = self.body.ir().statement(id) {
+                let Some(name) = values.local(*local) else {
+                    return Err(self.unsupported(&format!("a `let` of local {local} in a least delay")));
+                };
+                lets.push(format!("let {name} = {};", values.expression(*initial_value)?));
+            }
+        }
         let value = values.expression(after)?;
-        let lines = self.binds(&values, &ReadAccess::Frame("cx_"), &f.reads, &[])?;
+        let mut lines = self.binds(&values, &ReadAccess::Frame("cx_"), &f.reads, &[])?;
+        lines.extend(lets);
         let mut t = Text::new();
         self.header(&mut t, k, f);
         t.line(&format!("fn {}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{", self.function_name(f)));

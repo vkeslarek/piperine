@@ -49,9 +49,14 @@ struct Clock {
 impl Clock {
     /// The session whose clock waits `delay`.
     fn delayed_by(delay: &str) -> Clock {
+        Clock::of(&SOURCE.replace("DELAY", delay))
+    }
+
+    /// The session of the design `source`.
+    fn of(source: &str) -> Clock {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let file = directory.path().join("clock.msl");
-        std::fs::write(&file, SOURCE.replace("DELAY", delay)).expect("write the design");
+        std::fs::write(&file, source).expect("write the design");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(STOP), max_step: Some(73e-9), print: vec!["vo".into()], ..RequestOverrides::default() };
         let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -111,6 +116,18 @@ fn a_delay_of_a_param_lands_where_the_literal_delay_lands() {
     assert_eq!(Clock::falling_edges_landed(&literal), 0);
     assert_eq!(Clock::falling_edges_landed(&computed), 0);
     assert_eq!(Clock::falling_edges_landed(&read), 6);
+}
+
+#[test]
+fn a_delay_read_through_a_let_of_params_lands_where_the_direct_delay_lands() {
+    let (direct, _) = Clock::delayed_by("0.5 / f").run();
+    let in_reaction = SOURCE.replace("clk <- !clk after DELAY;", "let h = 0.5 / f; let d = 1.0 * h; clk <- !clk after d;");
+    let of_the_module = SOURCE.replace("signal half: Bit<f64> = 50n;", "let d = 0.5 / f;").replace("after DELAY", "after d");
+    for source in [in_reaction, of_the_module] {
+        let (table, _) = Clock::of(&source).run();
+        assert_eq!(Clock::points(&table), Clock::points(&direct), "{source}");
+        assert_eq!(Clock::falling_edges_landed(&table), 0, "{source}");
+    }
 }
 
 #[test]

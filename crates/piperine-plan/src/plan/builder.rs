@@ -286,7 +286,7 @@ impl<'a> BodyPlanBuilder<'a> {
         let mut pins: Vec<(ExpressionId, u32)> = Vec::new();
         let mut literals: BTreeMap<u64, u32> = BTreeMap::new();
         for after in afters {
-            if !StatementPlan::is_promised(ir, after) || pins.iter().any(|(held, _)| *held == after) {
+            if !StatementPlan::is_promised(body, after) || pins.iter().any(|(held, _)| *held == after) {
                 continue;
             }
             let literal = StatementPlan::min_after(ir, after);

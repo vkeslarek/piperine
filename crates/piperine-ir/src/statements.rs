@@ -49,13 +49,31 @@ impl Statements {
 
     /// The commits, emits and traces found by walking `statements` and selected operands, in order.
     pub(crate) fn of(ir: &Ir, statements: &[StatementId]) -> Vec<StatementId> {
+        Self::walk(ir, statements, false)
+    }
+
+    /// Every statement the walk of `statements` visits, `let`s and assignments among them, in order.
+    pub(crate) fn every(ir: &Ir, statements: &[StatementId]) -> Vec<StatementId> {
+        Self::walk(ir, statements, true)
+    }
+
+    /// The walk of `statements`: the sites it finds, or each statement it visits when `every`.
+    fn walk(ir: &Ir, statements: &[StatementId], every: bool) -> Vec<StatementId> {
         let mut out = Vec::new();
         let mut stack: Vec<StatementStep> = statements.iter().rev().map(|s| StatementStep::Statement(*s)).collect();
         while let Some(step) = stack.pop() {
             let mut next: Vec<StatementStep> = Vec::new();
             match step {
-                StatementStep::Count(id) => out.push(id),
-                StatementStep::Statement(id) => match ir.statements.get(id.index()) {
+                StatementStep::Count(id) => {
+                    if !every {
+                        out.push(id);
+                    }
+                }
+                StatementStep::Statement(id) => match ir.statements.get(id.index()).inspect(|_| {
+                    if every {
+                        out.push(id);
+                    }
+                }) {
                     Some(Statement::Let { initial_value, .. } | Statement::Assign { value: initial_value, .. }) => next.push(StatementStep::Expression(*initial_value)),
                     Some(Statement::Expression(e) | Statement::BoundStep { value: e, .. }) => next.push(StatementStep::Expression(*e)),
                     Some(Statement::Contribute { addends, .. }) => next.extend(addends.iter().map(|a| StatementStep::Expression(a.value))),

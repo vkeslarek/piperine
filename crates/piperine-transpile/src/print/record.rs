@@ -141,7 +141,10 @@ impl RecordPrinter {
             return Err(expressions.unsupported(e, "a commit to a carrier out of range"));
         };
         let path = target.map_or(&[][..], |t| t.path.as_slice());
-        let statement = StatementPlan::commit_through(expressions.ir, carrier, &held.value_type, held.count, after, path);
+        let Some(body) = expressions.body else {
+            return Err(expressions.unsupported(e, "a commit in the code of no body"));
+        };
+        let statement = StatementPlan::commit_through(body, carrier, &held.value_type, held.count, after, path);
         // a commit of a resolved carrier writes its drive pin
         Ok(if held.resolved { StatementPlan { target: PlanTarget::ResolvedDrive(carrier), ..statement } } else { statement })
     }
