@@ -2,12 +2,14 @@
 //! program `walk_matrix`, and at most [`WalkSlot::LIMIT`] of them run at once in a test process, whatever its threads. The
 //! memory of a matrix is thus that of a few cases. A part that ends in the middle of a case, or is stopped above
 //! [`PartProcess::MEMORY_LIMIT_KIBIBYTES`], fails that case, and a new process walks the cases after it: no case is dropped.
+//! The lines of a case are written out as the case ends ([`CaseEcho`]), so a walk that is stopped loses no case that ended.
 
 use std::collections::VecDeque;
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::io::Write;
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use crate::spice::case_report::CaseReport;
@@ -18,7 +20,11 @@ pub struct MatrixWalk {
     program: PathBuf,
     matrix: String,
     cases: Vec<String>,
+    echo: Echo,
 }
+
+/// Where the lines of an ended case go.
+type Echo = Arc<dyn Fn(&str) + Send + Sync>;
 
 impl MatrixWalk {
     /// The cases one process walks. A part starts one process and reads the library once, so a small matrix is one part.
@@ -33,7 +39,17 @@ impl MatrixWalk {
             return Err(incomplete.join("\n"));
         }
         let cases = read.cases().into_iter().map(String::from).collect();
-        Ok(MatrixWalk { program: program.to_path_buf(), matrix: matrix.to_string(), cases })
+        // written to the handle itself: the capture of a test takes what `print!` writes and drops it with a stopped run
+        let echo: Echo = Arc::new(|line: &str| {
+            let _ = writeln!(std::io::stderr(), "{line}");
+        });
+        Ok(MatrixWalk { program: program.to_path_buf(), matrix: matrix.to_string(), cases, echo })
+    }
+
+    /// The walk whose ended cases are written by `echo`, in the place of the standard error of the process.
+    pub fn echoing_to(mut self, echo: impl Fn(&str) + Send + Sync + 'static) -> MatrixWalk {
+        self.echo = Arc::new(echo);
+        self
     }
 
     /// The walk without the cases `split`, which other tests walk. A name no case has is refused, so a renamed case is not
@@ -88,7 +104,7 @@ impl MatrixWalk {
         while !left.is_empty() {
             let ended = {
                 let _slot = WalkSlot::take();
-                PartProcess::run(&self.program, &self.matrix, &left)
+                PartProcess::run(&self.program, &self.matrix, &left, CaseEcho::new(&self.matrix, self.echo.clone()))
             };
             let walked = ended.reports(&left);
             left.retain(|case| !walked.iter().any(|report| &report.case == case));
@@ -182,17 +198,18 @@ impl PartProcess {
     const QUOTED_LINES: usize = 20;
 
     /// Runs `program` on `cases` of `matrix` and waits for its end.
-    fn run(program: &Path, matrix: &str, cases: &[String]) -> PartProcess {
-        Self::watched(program, matrix, cases).unwrap_or_else(|error| PartProcess { output: String::new(), ending: format!("{} did not run: {error}", program.display()), peak_kibibytes: 0 })
+    fn run(program: &Path, matrix: &str, cases: &[String], echo: CaseEcho) -> PartProcess {
+        Self::watched(program, matrix, cases, echo).unwrap_or_else(|error| PartProcess { output: String::new(), ending: format!("{} did not run: {error}", program.display()), peak_kibibytes: 0 })
     }
 
     /// Runs `program`, its output and errors into files, so that nothing waits on a full pipe.
-    fn watched(program: &Path, matrix: &str, cases: &[String]) -> std::io::Result<PartProcess> {
+    fn watched(program: &Path, matrix: &str, cases: &[String], mut echo: CaseEcho) -> std::io::Result<PartProcess> {
         let directory = tempfile::tempdir()?;
         let (output, errors) = (directory.path().join("output"), directory.path().join("errors"));
         let mut child = Command::new(program).arg(matrix).arg("1/1").args(cases).stdin(Stdio::null()).stdout(File::create(&output)?).stderr(File::create(&errors)?).spawn()?;
         let mut peak_kibibytes = 0;
-        let (status, stopped) = Self::wait(&mut child, &mut peak_kibibytes)?;
+        let (status, stopped) = Self::wait(&mut child, &mut peak_kibibytes, || echo.follow(&output))?;
+        echo.follow(&output);
         let written = String::from_utf8_lossy(&std::fs::read(&errors)?).into_owned();
         let lines: Vec<&str> = written.lines().collect();
         let quoted = lines[lines.len().saturating_sub(Self::QUOTED_LINES)..].join("\n");
@@ -202,8 +219,9 @@ impl PartProcess {
 
     /// Waits for the end of `child`, reading its memory on the way, and stops it, and the programs it runs, above the limit;
     /// returns how it ended and whether it was stopped.
-    fn wait(child: &mut Child, peak_kibibytes: &mut u64) -> std::io::Result<(ExitStatus, bool)> {
+    fn wait(child: &mut Child, peak_kibibytes: &mut u64, mut at_each_reading: impl FnMut()) -> std::io::Result<(ExitStatus, bool)> {
         loop {
+            at_each_reading();
             if let Some(status) = child.try_wait()? {
                 return Ok((status, false));
             }
@@ -233,6 +251,35 @@ impl PartProcess {
         }
         reports.extend(broken.into_iter().map(|case| CaseReport { case: case.clone(), cells: 0, comparisons: 0, seconds: 0.0, peak_kibibytes: self.peak_kibibytes, failure: Some(self.ending.clone()) }));
         reports
+    }
+}
+
+/// What follows the output of one part as it grows and writes out the lines of each case that ended.
+struct CaseEcho {
+    matrix: String,
+    echo: Echo,
+    /// The bytes of the output already written out or passed over.
+    followed: usize,
+}
+
+impl CaseEcho {
+    /// The echo of one part of `matrix` through `echo`, nothing followed yet.
+    fn new(matrix: &str, echo: Echo) -> CaseEcho {
+        CaseEcho { matrix: matrix.to_string(), echo, followed: 0 }
+    }
+
+    /// Writes out what the file `output` gained since the last call: the whole lines of the reports, the line a case begins
+    /// with and a line not yet whole left out.
+    fn follow(&mut self, output: &Path) {
+        let Ok(written) = std::fs::read(output) else { return };
+        let gained = &written[self.followed.min(written.len())..];
+        let Some(end) = gained.iter().rposition(|byte| *byte == b'\n') else { return };
+        for line in String::from_utf8_lossy(&gained[..end]).lines() {
+            if !CaseReport::is_start(line) {
+                (self.echo)(&format!("{}/{line}", self.matrix));
+            }
+        }
+        self.followed += end + 1;
     }
 }
 

@@ -56,6 +56,32 @@ fn a_report_is_read_back_as_it_was_written() {
 }
 
 #[test]
+fn the_lines_of_a_case_are_written_out_when_it_ends_not_when_the_walk_does() {
+    // the first case the script walks is ended only when the walk has written its line out: the script waits for the mark the
+    // echo leaves, and fails the case when none comes
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let mark = scratch.path().join("echoed");
+    let program = scratch.path().join("walk");
+    let mark_path = mark.display();
+    let script = format!("#!/bin/sh\nshift 2\nfirst=$1\necho \"passed $first cells=1 comparisons=3 seconds=0.1 peak_kibibytes=7\"\nshift\nfor wait in $(seq 100); do [ -e {mark_path} ] && break; sleep 0.1; done\n[ -e {mark_path} ] || exit 1\nfor case in \"$@\"; do echo \"passed $case cells=1 comparisons=3 seconds=0.1 peak_kibibytes=7\"; done\n");
+    std::fs::write(&program, script).expect("write the script");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("the script runs");
+    let walk = MatrixWalk::new(&program, "scaffold/analyses", &ScriptedWalk::directory()).expect("the matrix is complete");
+    let written = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = written.clone();
+    let walked = walk
+        .echoing_to(move |line| {
+            std::fs::write(&mark, "").expect("leave the mark");
+            kept.lock().expect("the lines").push(line.to_string());
+        })
+        .walk();
+    assert!(walked.reports().iter().all(|report| report.failure.is_none()), "{:?}", walked.reports());
+    let written = written.lock().expect("the lines");
+    assert_eq!(written.len(), ScriptedWalk::cases().len(), "{written:?}");
+    assert!(written.iter().all(|line| line.starts_with("scaffold/analyses/passed ")), "{written:?}");
+}
+
+#[test]
 fn a_process_that_breaks_fails_its_case_and_the_cases_after_it_are_walked() {
     let walked = ScriptedWalk::walk("echo \"started $case\"\nif [ \"$case\" = ac ]; then echo broken >&2; kill -SEGV $$; fi\necho \"passed $case cells=1 comparisons=3 seconds=0.1 peak_kibibytes=7\"");
     assert_eq!(ScriptedWalk::names(&walked), ScriptedWalk::sorted_cases(), "every case has one report");
