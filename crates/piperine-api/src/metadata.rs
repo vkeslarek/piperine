@@ -137,14 +137,14 @@ pub struct ParamInfo {
     pub docs: Vec<String>,
 }
 
-/// A port of the top: a discrete `in` or `out` of a type, or an analog port of a nature.
+/// A port of the top: a discrete `in` or `out` of a type, or a port of a nature, analog or resolved.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PortInfo {
     /// Port name on the top instance.
     pub name: String,
-    /// `in` or `out` for a discrete port, `inout` for an analog one.
+    /// `in` or `out` for a discrete port, `inout` for a port of an analog or a resolved nature.
     pub direction: &'static str,
-    /// The type of a discrete port, the nature of an analog one.
+    /// The type of a discrete port, the nature of an `inout` one.
     pub value_type: String,
     /// The doc comments of the port, as written.
     pub docs: Vec<String>,
@@ -343,8 +343,14 @@ impl Metadata {
         for node in body.nodes().iter().filter(|n| n.role == NodeRole::Port) {
             declared.push((&node.origin, PortInfo { name: node.name.clone(), direction: "inout", value_type: ir.nature(node.nature).name().to_string(), docs: docs.at(&node.origin, &["Port"]) }));
         }
-        for carrier in body.carriers().iter().filter(|c| matches!(c.role, CarrierRole::In | CarrierRole::Out)) {
-            let direction = if carrier.role == CarrierRole::In { "in" } else { "out" };
+        for carrier in body.carriers() {
+            // a port of a resolved nature is written with no direction and both reads and drives its net
+            let direction = match carrier.role {
+                CarrierRole::In => "in",
+                CarrierRole::Out => "out",
+                CarrierRole::Resolved { port: true, .. } => "inout",
+                _ => continue,
+            };
             // the type as the source writes it (`Bit`, `Bit<u8>`); a port of an array of carriers shows its length: `[Bit; 4]`
             let element = docs.carrier_type(&carrier.origin, &carrier.name, ir.written(&carrier.value_type));
             let ty = carrier.count.map_or_else(|| element.clone(), |count| format!("[{element}; {count}]"));
