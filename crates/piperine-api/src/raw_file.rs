@@ -9,7 +9,7 @@ use crate::probe::Probe;
 use crate::request::{RawFormat, RequestAnalysis, ResultAxis};
 use crate::run_control::SessionState;
 use crate::session::Session;
-use crate::table::{Table, TableCell};
+use crate::table::{TableColumn, Table, TableCell};
 
 /// The type ngspice gives a vector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,14 +104,14 @@ impl RawPlot {
     fn one_point(table: &Table) -> Result<Table, Failure> {
         let mut columns = Vec::with_capacity(table.rows.len());
         let mut values = Vec::with_capacity(table.rows.len());
-        for row in &table.rows {
+        for (at, row) in table.rows.iter().enumerate() {
             let [TableCell::Text(signal), value] = row.as_slice() else {
                 return Err(Failure::Backend(format!("a row of an operating point is a signal and its value, found {row:?}")));
             };
-            columns.push(signal.clone());
+            columns.push(TableColumn { name: signal.clone(), shown: table.row_shown(at).clone() });
             values.push(value.clone());
         }
-        Ok(Table { columns, rows: vec![values].into() })
+        Ok(Table::of(columns, vec![values].into()))
     }
 
     /// The file: the header, then `Values:` or `Binary:`. A text that would break a line of the header, or end a name before
@@ -259,14 +259,14 @@ impl RawVector {
         let mut vectors = Vec::with_capacity(table.columns.len());
         let mut at = 0;
         while let Some(column) = table.columns.get(at) {
-            let phasor = if form.complex { RawVector::phasor_signal(column, table.columns.get(at + 1)) } else { None };
+            let phasor = if form.complex { table.phasor(at) } else { None };
             if let (0, Some(variable)) = (at, form.scale_variable(column)) {
                 vectors.push(RawVector { variable, signal: column.clone(), place: RawPlace::Value(0) });
-            } else if let Some(signal) = phasor {
-                vectors.push(RawVector::of_signal(signal, probes, RawPlace::Phasor(at)));
+            } else if let Some((signal, probe)) = phasor {
+                vectors.push(RawVector::of_signal(signal, probe.and_then(|probe| probes.get(probe)), RawPlace::Phasor(at)));
                 at += 1;
             } else if !RawVector::has_no_leaf(table, at) {
-                vectors.push(RawVector::of_signal(column, probes, RawPlace::Value(at)));
+                vectors.push(RawVector::of_signal(column, table.shown(at).probe().and_then(|probe| probes.get(probe)), RawPlace::Value(at)));
             }
             at += 1;
         }
@@ -275,9 +275,8 @@ impl RawVector {
 
     /// The vector of `signal`, a column of the table or a leaf of one: a potential is `v(<path>)`, a flow is a current under
     /// the table's own label `i(<path>)`, and any other signal has no type and its own name.
-    fn of_signal(signal: &str, probes: &[Probe], place: RawPlace) -> RawVector {
-        let shown = ShownLeaf::of(signal, probes);
-        let (name, kind) = match shown.as_ref().map(|shown| shown.probe) {
+    fn of_signal(signal: &str, probe: Option<&Probe>, place: RawPlace) -> RawVector {
+        let (name, kind) = match probe {
             // the label of a difference is written `v(a,b)` already
             Some(Probe::Node { minus: None, .. }) => (format!("v({signal})"), RawKind::Voltage),
             Some(Probe::Node { .. }) => (signal.to_string(), RawKind::Voltage),
@@ -285,12 +284,6 @@ impl RawVector {
             _ => (signal.to_string(), RawKind::NoType),
         };
         RawVector { variable: RawVariable { name, kind }, signal: signal.to_string(), place }
-    }
-
-    /// The signal whose magnitude and phase are the columns `first` and `second` of an `ac` table; `None` for any other pair.
-    fn phasor_signal<'t>(first: &'t str, second: Option<&String>) -> Option<&'t str> {
-        let signal = first.strip_prefix("mag(")?.strip_suffix(')')?;
-        (*second? == format!("phase({signal})")).then_some(signal)
     }
 
     /// Whether the column `at` holds a composite value with no leaf (an array of no element), which has nothing to write. The
@@ -345,27 +338,6 @@ impl RawVector {
     fn refused(&self, text: &str) -> Failure {
         let message = format!("`raw` cannot hold `{}`: its value is the text `{text}`, and a raw file holds numbers; `print` the signals to write", self.signal);
         Failure::Host { code: "P0010", message }
-    }
-}
-
-/// A leaf of what a probe shows.
-struct ShownLeaf<'a> {
-    /// The probe.
-    probe: &'a Probe,
-    /// The leaf's path from the probe's own column; empty for the column itself.
-    leaf: &'a str,
-}
-
-impl<'a> ShownLeaf<'a> {
-    /// The leaf `signal` names among what `probes` show: the probe of that column, else the one with the longest label the
-    /// name goes on from.
-    fn of(signal: &'a str, probes: &'a [Probe]) -> Option<ShownLeaf<'a>> {
-        probes.iter().filter_map(|probe| Some(ShownLeaf { probe, leaf: ShownLeaf::below(signal, &probe.label())? })).min_by_key(|shown| shown.leaf.len())
-    }
-
-    /// What follows `name` in `path` when `path` is `name` or a part of it.
-    fn below<'p>(path: &'p str, name: &str) -> Option<&'p str> {
-        path.strip_prefix(name).filter(|rest| rest.is_empty() || rest.starts_with(['.', '[']))
     }
 }
 
@@ -430,6 +402,7 @@ mod tests {
     use piperine_solver::prelude::{BranchIdentifier, NodeIdentifier};
 
     use super::*;
+    use crate::table::Shown;
     use crate::composite::CompositeCell;
     use crate::number_cell::{FloatCell, FloatFormat};
     use crate::request::RequestGrid;
@@ -487,12 +460,17 @@ mod tests {
 
         /// A table of the columns `columns`.
         fn table(columns: &[&str], rows: Vec<Vec<TableCell>>) -> Table {
-            Table { columns: columns.iter().map(|column| column.to_string()).collect(), rows: rows.into() }
+            Table::new(columns.iter().map(|column| column.to_string()).collect(), rows.into())
+        }
+
+        /// A table of `columns`, each saying what it shows.
+        fn shown(columns: Vec<TableColumn>, rows: Vec<Vec<TableCell>>) -> Table {
+            Table::of(columns, rows.into())
         }
 
         /// The plot of a transient whose one row is `cell` at time 0, shown by `probe`.
         fn at_zero(probe: Probe, cell: TableCell) -> Result<RawPlot, Failure> {
-            let table = Written::table(&["time", &probe.label()], vec![vec![TableCell::Real(0.0), cell]]);
+            let table = Written::shown(vec!["time".into(), TableColumn::probe(probe.label(), 0)], vec![vec![TableCell::Real(0.0), cell]]);
             RawPlot::of_table("t", &Written::transient(), &[probe], &table)
         }
 
@@ -513,7 +491,7 @@ mod tests {
     fn a_transient_is_time_then_one_vector_per_column() {
         let probes = [Written::node("Top.a"), Written::net("Top.n", ValueType::UnsignedInteger(8))];
         let rows = vec![vec![TableCell::Real(0.0), TableCell::Real(1.5), TableCell::Integer(3)], vec![TableCell::Real(1e-6), TableCell::Real(-2.0), TableCell::Integer(4)]];
-        let table = Written::table(&["time", "Top.a", "Top.n"], rows);
+        let table = Written::shown(vec!["time".into(), TableColumn::probe("Top.a", 0), TableColumn::probe("Top.n", 1)], rows);
         let plot = RawPlot::of_table("run step: transient, top Top", &Written::transient(), &probes, &table).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!((plot.title.as_str(), plot.plot_name, plot.complex), ("run step: transient, top Top", "Transient Analysis", false));
         assert_eq!(Written::variables(&plot), [("time", RawKind::Time), ("v(Top.a)", RawKind::Voltage), ("Top.n", RawKind::NoType)]);
@@ -554,7 +532,10 @@ mod tests {
             vec![TableCell::Text("Top.p".into()), TableCell::Composite(Box::new(parts))],
             vec![TableCell::Text("i(Top.v1)".into()), TableCell::Real(-0.25)],
         ];
-        let table = Written::table(&["signal", "value"], rows);
+        let mut table = Written::table(&["signal", "value"], Vec::new());
+        for (at, row) in rows.into_iter().enumerate() {
+            table.push_row(row, Shown::Probe(at));
+        }
         let plot = RawPlot::of_table("t", &RequestAnalysis::Op, &probes, &table).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!((plot.plot_name, plot.complex), ("Operating Point", false));
         assert_eq!(
@@ -566,10 +547,10 @@ mod tests {
 
     #[test]
     fn an_ac_pair_is_one_complex_vector() {
-        let columns = ["freq", "mag(Top.a)", "phase(Top.a)", "mag(i(Top.v1))", "phase(i(Top.v1))"];
+        let columns = vec!["freq".into(), TableColumn::magnitude("Top.a", Some(0)), TableColumn::phase("Top.a", Some(0)), TableColumn::magnitude("i(Top.v1)", Some(1)), TableColumn::phase("i(Top.v1)", Some(1))];
         let rows = vec![vec![TableCell::Real(1e3), TableCell::Real(2.0), TableCell::Real(90.0), TableCell::Real(3.0), TableCell::Real(180.0)]];
         let probes = [Written::node("Top.a"), Written::flow("Top.v1")];
-        let plot = RawPlot::of_table("t", &Written::ac(), &probes, &Written::table(&columns, rows)).unwrap_or_else(|f| panic!("{f}"));
+        let plot = RawPlot::of_table("t", &Written::ac(), &probes, &Written::shown(columns, rows)).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!((plot.plot_name, plot.complex), ("AC Analysis", true));
         assert_eq!(Written::variables(&plot), [("frequency", RawKind::Frequency), ("v(Top.a)", RawKind::Voltage), ("i(Top.v1)", RawKind::Current)]);
         let [frequency, voltage, current] = plot.points[0].as_slice() else { panic!("three values, found {:?}", plot.points) };
@@ -582,9 +563,9 @@ mod tests {
     #[test]
     fn an_operating_point_variable_in_an_ac_table_is_real() {
         let variable = Probe::OperatingPointVariable { path: "Top.m1.gm".into(), instance: "Top.m1".into(), name: "gm".into(), value_type: ValueType::F64, shape: None, is_signal: false };
-        let columns = ["freq", "Top.m1.gm", "mag(Top.a)", "phase(Top.a)"];
+        let columns = vec!["freq".into(), TableColumn::probe("Top.m1.gm", 0), TableColumn::magnitude("Top.a", Some(1)), TableColumn::phase("Top.a", Some(1))];
         let rows = vec![vec![TableCell::Real(1.0), TableCell::Real(0.02), TableCell::Real(5.0), TableCell::Real(0.0)]];
-        let plot = RawPlot::of_table("t", &Written::ac(), &[variable, Written::node("Top.a")], &Written::table(&columns, rows)).unwrap_or_else(|f| panic!("{f}"));
+        let plot = RawPlot::of_table("t", &Written::ac(), &[variable, Written::node("Top.a")], &Written::shown(columns, rows)).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(Written::variables(&plot), [("frequency", RawKind::Frequency), ("Top.m1.gm", RawKind::NoType), ("v(Top.a)", RawKind::Voltage)]);
         assert_eq!(plot.points, [vec![[1.0, 0.0], [0.02, 0.0], [5.0, 0.0]]]);
     }
@@ -669,7 +650,7 @@ mod tests {
     fn a_dc_sweep_is_scaled_by_its_param() {
         let dc = RequestAnalysis::Dc { sweep: "v1.dc".into(), from: 0.0, to: 1.0, step: 1.0 };
         let rows = vec![vec![TableCell::Real(0.0), TableCell::Real(0.0)], vec![TableCell::Real(1.0), TableCell::Real(-1e-3)]];
-        let plot = RawPlot::of_table("t", &dc, &[Written::flow("Top.v1")], &Written::table(&["Top.v1.dc", "i(Top.v1)"], rows)).unwrap_or_else(|f| panic!("{f}"));
+        let plot = RawPlot::of_table("t", &dc, &[Written::flow("Top.v1")], &Written::shown(vec!["Top.v1.dc".into(), TableColumn::probe("i(Top.v1)", 0)], rows)).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!((plot.plot_name, plot.complex), ("DC transfer characteristic", false));
         assert_eq!(Written::variables(&plot), [("Top.v1.dc", RawKind::NoType), ("i(Top.v1)", RawKind::Current)]);
         assert_eq!(plot.points, [vec![[0.0, 0.0], [0.0, 0.0]], vec![[1.0, 0.0], [-1e-3, 0.0]]]);

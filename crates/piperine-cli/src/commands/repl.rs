@@ -222,7 +222,7 @@ impl ReplShell {
         let table = table?;
         let rows: Vec<_> = table.rows.range(open.printed..table.rows.len()).cloned().collect();
         open.printed = table.rows.len();
-        TextTable::write(&Table { columns: table.columns.clone(), rows: rows.into() }, &mut *out.borrow_mut())?;
+        TextTable::write(&Table::new(table.columns.clone(), rows.into()), &mut *out.borrow_mut())?;
         if let Some(fatal) = records.fatal {
             self.failed = true;
             let _ = writeln!(err, "{}", RunCommand::fatal_line(&fatal));

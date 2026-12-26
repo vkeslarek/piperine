@@ -247,7 +247,8 @@ impl Recorder {
         // every net column is seeded by the first step, and no other column reads `held`
         let held = vec![TableCell::Real(0.0); columns.len()];
         let changes = PendingChanges::new(columns.len());
-        let table = Table { columns: std::iter::once("time".to_string()).chain(labels).collect(), rows: Default::default() };
+        let shown = labels.into_iter().enumerate().map(|(at, label)| crate::table::TableColumn::probe(label, at));
+        let table = Table::of(std::iter::once(crate::table::TableColumn::from("time")).chain(shown).collect(), Default::default());
         Recorder {
             columns,
             table,
@@ -272,7 +273,7 @@ impl Recorder {
 
     /// The recorder with the derivatives `gradients` after the printed signals of each row.
     pub(crate) fn with_gradients(mut self, gradients: GradientRows) -> Recorder {
-        self.table.columns.extend_from_slice(gradients.names());
+        self.table.extend_columns(gradients.names().iter().map(crate::table::TableColumn::from));
         self.gradients = Some(gradients);
         self
     }
@@ -864,10 +865,7 @@ mod tests {
         // LR-06 AC 1: the recorder's rows are the rows `on_grid` makes of the table of every step,
         // compared by bits, with and without `from`, for grids that miss and hit the steps
         let steps = RecorderBuild::irregular();
-        let all = Table {
-            columns: vec!["time".into(), "v".into()],
-            rows: steps.iter().map(|(t, v)| vec![TableCell::Real(*t), TableCell::Real(*v)]).collect(),
-        };
+        let all = Table::new(vec!["time".into(), "v".into()], steps.iter().map(|(t, v)| vec![TableCell::Real(*t), TableCell::Real(*v)]).collect());
         for (h, from) in [(0.01, 0.0), (0.0137, 0.0), (0.01, 0.25), (0.0137, 0.3331), (0.1, 0.0), (0.25, 0.2)] {
             let expected = all.on_grid(h, from, 1.0).unwrap_or_else(|f| panic!("{f}"));
             let table = RecordedTable::of(RecorderBuild::gridded(&steps, h, from, 1.0)).unwrap_or_else(|f| panic!("{f}"));
@@ -970,10 +968,7 @@ mod tests {
         let steps = RecorderBuild::irregular();
         for ty in [ValueType::Bool, ValueType::Integer(32)] {
             let cell = |n: usize| if ty == ValueType::Bool { TableCell::Bool(n / 7 % 2 == 1) } else { TableCell::Integer((n / 7) as i128) };
-            let all = Table {
-                columns: vec!["time".into(), "v".into(), "T.q".into()],
-                rows: steps.iter().enumerate().map(|(n, (t, v))| vec![TableCell::Real(*t), TableCell::Real(*v), cell(n)]).collect(),
-            };
+            let all = Table::new(vec!["time".into(), "v".into(), "T.q".into()], steps.iter().enumerate().map(|(n, (t, v))| vec![TableCell::Real(*t), TableCell::Real(*v), cell(n)]).collect());
             for (h, from) in [(0.01, 0.0), (0.0137, 0.3331), (0.25, 0.2)] {
                 let mut recorder = Recorder::new(vec![ColumnSample::unknown(0), ColumnSample::net(0, ty.clone())], vec!["v".into(), "T.q".into()], from).with_grid(h, 1.0);
                 for (n, (t, v)) in steps.iter().enumerate() {
@@ -1268,7 +1263,7 @@ mod tests {
         assert_eq!(recorder.close().expect("the second stop"), Some(3));
         recorder.hand_settled(&mut sink);
         let mut whole = Vec::new();
-        let table = Table { columns: vec!["time".into(), "v".into()], rows: sink.0.into() };
+        let table = Table::new(vec!["time".into(), "v".into()], sink.0.into());
         crate::csv_table::CsvTable::write(&table, &mut whole).expect("a vector takes writes");
         assert_eq!(std::fs::read(&path).expect("the file"), whole);
     }

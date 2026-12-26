@@ -81,7 +81,7 @@ impl FourierWindow {
             .iter()
             .map(|(time, cells)| std::iter::once(TableCell::Real(*time)).chain(cells.iter().cloned()).collect())
             .collect();
-        let table = Table { columns, rows };
+        let table = Table::new(columns, rows);
         self.labels.iter().map(|label| Fourier::of(&table, label, &self.request)).collect()
     }
 }

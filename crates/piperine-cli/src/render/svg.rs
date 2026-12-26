@@ -125,7 +125,7 @@ mod tests {
         /// time 0..4 and two real signals `a` (0..8) and `b` (8..0).
         fn two_signals() -> Table {
             let rows = (0..5).map(|k| vec![TableCell::Real(f64::from(k)), TableCell::Real(f64::from(2 * k)), TableCell::Real(f64::from(8 - 2 * k))]).collect();
-            Table { columns: vec!["time".into(), "Top.a".into(), "Top.b".into()], rows }
+            Table::new(vec!["time".into(), "Top.a".into(), "Top.b".into()], rows)
         }
 
         fn transient() -> RequestAnalysis {
@@ -173,7 +173,7 @@ mod tests {
         assert!(text.contains(">time</text>"));
         // an ac plot has two panels, so two of each axis, `freq` titling both x axes
         let row = |f: f64, m: f64, p: f64| vec![TableCell::Real(f), TableCell::Real(m), TableCell::Real(p)];
-        let table = Table { columns: vec!["freq".into(), "mag(T.o)".into(), "phase(T.o)".into()], rows: vec![row(1e3, 1.0, 0.0), row(1e5, 0.5, -45.0), row(1e7, 0.1, -90.0)].into() };
+        let table = Table::of(vec!["freq".into(), piperine_api::TableColumn::magnitude("T.o", Some(0)), piperine_api::TableColumn::phase("T.o", Some(0))], vec![row(1e3, 1.0, 0.0), row(1e5, 0.5, -45.0), row(1e7, 0.1, -90.0)].into());
         let ac = SamplePlot::svg(&table, &RequestAnalysis::Ac { from: 1e3, to: 1e7, grid: RequestGrid::PerDecade(1) });
         assert_eq!(ac.matches("<rect class=\"panel\"").count(), 2);
         assert_eq!(ac.matches("class=\"axis-title x\"").count(), 2);
@@ -187,7 +187,7 @@ mod tests {
     impl SampleLane {
         fn path(cells: Vec<TableCell>) -> String {
             let rows: Vec<Vec<TableCell>> = cells.into_iter().enumerate().map(|(k, cell)| vec![TableCell::Real(k as f64), cell]).collect();
-            let table = Table { columns: vec!["time".into(), "n".into()], rows: rows.into() };
+            let table = Table::new(vec!["time".into(), "n".into()], rows.into());
             let text = SamplePlot::svg(&table, &SamplePlot::transient());
             let line = text.lines().find(|l| l.starts_with("<path class=\"lane\"")).expect("a lane");
             let from = line.find(" d=\"").expect("a path") + 4;
@@ -218,7 +218,7 @@ mod tests {
         assert_eq!(SamplePlot::svg(&SamplePlot::two_signals(), &SamplePlot::transient()), SamplePlot::svg(&SamplePlot::two_signals(), &SamplePlot::transient()));
         // a name with markup is escaped, never written raw
         let rows = vec![vec![TableCell::Real(0.0), TableCell::Real(1.0)], vec![TableCell::Real(1.0), TableCell::Real(2.0)]];
-        let table = Table { columns: vec!["time".into(), "a<b&\"c\"".into()], rows: rows.into() };
+        let table = Table::new(vec!["time".into(), "a<b&\"c\"".into()], rows.into());
         let text = SamplePlot::svg(&table, &SamplePlot::transient());
         assert!(text.contains("data-signal=\"a&lt;b&amp;&quot;c&quot;\""), "{text}");
     }

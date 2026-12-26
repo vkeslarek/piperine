@@ -162,10 +162,7 @@ mod tests {
     impl Tables {
         /// A trace of `buck.vout` over `(time, value)` rows.
         fn trace(rows: &[(f64, f64)]) -> Trace {
-            let table = Table {
-                columns: vec!["time".into(), "buck.vout".into()],
-                rows: rows.iter().map(|&(time, value)| vec![TableCell::Real(time), TableCell::Real(value)]).collect(),
-            };
+            let table = Table::new(vec!["time".into(), "buck.vout".into()], rows.iter().map(|&(time, value)| vec![TableCell::Real(time), TableCell::Real(value)]).collect());
             Trace::of(&table, "vout")
         }
     }

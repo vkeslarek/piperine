@@ -39,10 +39,12 @@ mod tests {
     impl Members {
         /// The point that sets `Top.r` to `r`, with `rows` of reals under `columns`.
         fn point(r: f64, columns: &[&str], rows: &[&[f64]]) -> (Vec<(String, HostValue)>, Table) {
-            let table = Table {
-                columns: columns.iter().map(|name| name.to_string()).collect(),
-                rows: rows.iter().map(|row| row.iter().map(|v| TableCell::Real(*v)).collect()).collect(),
+            let column = |name: &&str| match (name.strip_prefix("mag(").and_then(|rest| rest.strip_suffix(')')), name.strip_prefix("phase(").and_then(|rest| rest.strip_suffix(')'))) {
+                (Some(signal), _) => crate::table::TableColumn::magnitude(signal, Some(0)),
+                (_, Some(signal)) => crate::table::TableColumn::phase(signal, Some(0)),
+                _ => crate::table::TableColumn::from(*name),
             };
+            let table = Table::of(columns.iter().map(column).collect(), rows.iter().map(|row| row.iter().map(|v| TableCell::Real(*v)).collect()).collect());
             (vec![("Top.r".to_string(), HostValue::Real(r))], table)
         }
     }

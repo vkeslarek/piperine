@@ -38,7 +38,7 @@ impl GradientTable {
             .iter()
             .map(|entry| vec![Self::record(entry), TableCell::Text(entry.field.clone()), TableCell::Text(entry.param.clone()), Self::value(entry)])
             .collect();
-        Table { columns, rows }
+        Table::new(columns, rows)
     }
 
     /// The record of an entry, as a record line begins: `@<stamp> <instance> <stream>`.
