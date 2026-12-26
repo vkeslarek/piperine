@@ -278,7 +278,7 @@ fn gen02_ac3_let_host_reach_item_metadata_pub_not() {
     assert_eq!(metadata.sites.len(), 1, "{:?}", metadata.sites);
     assert_eq!(metadata.sites[0].stream, "Top.d.tick");
     assert_eq!(metadata.sites[0].fields, [("n".to_string(), "u8".to_string()), ("note".to_string(), "str".to_string())]);
-    assert_eq!(metadata.streams[0].fields, [("n".to_string(), "u8".to_string())], "a stream has the fields that cross the device's boundary");
+    assert_eq!(metadata.streams[0].fields, metadata.sites[0].fields, "a stream is the union of the fields of its sites (§19 rule 12), a text a site writes among them");
 }
 
 /// Two devices `g1` and `g2` of a module whose body binds `conducting` and whose `analog` block binds `id`.
