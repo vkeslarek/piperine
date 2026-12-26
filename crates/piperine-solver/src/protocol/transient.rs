@@ -379,11 +379,12 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
         Ok(())
     }
 
-    /// Ends a checkpoint: the discrete side's journal closes (the analog side's snapshot is dropped).
+    /// Ends a checkpoint: the discrete side's journal closes, and the analog side may write over its snapshot.
     fn release(&mut self, c: TransientCheckpoint<D::Mark, A::Mark>) {
         if let Some(discrete) = c.discrete {
             self.discrete.release(discrete);
         }
+        self.analog.release(c.analog);
     }
 
     /// Continues from a state both sides were put back to (a transient

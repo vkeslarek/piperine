@@ -778,14 +778,30 @@ impl TransientSolver<'_> {
     }
 
     /// A checkpoint of the analog side: the Newton history, the assembly's and the derivatives of a run that carries some.
-    pub(crate) fn device_mark(&self) -> DeviceMark {
-        let bound = &self.system.circuit.abi;
-        DeviceMark { newton: self.solver.state_snapshot(), assembly: bound.analog.snapshot(), tangents: self.gradients.as_ref().map(|gradients| gradients.state().clone()) }
+    /// It is written over the last one released, when there is one.
+    pub(crate) fn device_mark(&mut self) -> DeviceMark {
+        let analog = &self.system.circuit.abi.analog;
+        let tangents = self.gradients.as_ref().map(|gradients| gradients.state().clone());
+        match self.released_mark.take() {
+            Some(mut mark) => {
+                let DeviceMark { newton, assembly, tangents: kept_tangents } = &mut mark;
+                newton.clone_from(self.solver.state());
+                analog.snapshot_into(assembly);
+                *kept_tangents = tangents;
+                mark
+            }
+            None => DeviceMark { newton: self.solver.state_snapshot(), assembly: analog.snapshot(), tangents },
+        }
+    }
+
+    /// Keeps the buffers of `mark`, which nothing restores any more, for the next one.
+    pub(crate) fn device_release(&mut self, mark: DeviceMark) {
+        self.released_mark = Some(mark);
     }
 
     /// Puts the analog side back at the checkpoint `mark`.
     pub(crate) fn device_restore(&mut self, mark: &DeviceMark) {
-        self.solver.restore_state(mark.newton.clone());
+        self.solver.restore_state_from(&mark.newton);
         if let (Some(gradients), Some(state)) = (&mut self.gradients, &mark.tangents) {
             gradients.restore(state);
         }

@@ -164,7 +164,7 @@ impl<K: KernelRead> KernelMotion<K> {
 }
 
 /// The accepted samples of one `CONVOLUTION` term, in time order, the first at the operating point.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub(crate) struct Convolved {
     /// The kept `(t, x)` samples.
     samples: Vec<(f64, f64)>,
@@ -176,6 +176,21 @@ pub(crate) struct Convolved {
     /// The solve times of the step being taken at which the value was found to jump ([`Self::find_jump`]), and that of the
     /// last accepted one.
     jumps: Vec<f64>,
+}
+
+impl Clone for Convolved {
+    fn clone(&self) -> Self {
+        let Self { samples, corridor, step, jumps } = self;
+        Self { samples: samples.clone(), corridor: *corridor, step: *step, jumps: jumps.clone() }
+    }
+
+    /// Copies into the buffers it has: a checkpoint is taken at every step.
+    fn clone_from(&mut self, source: &Self) {
+        let Self { samples, corridor, step, jumps } = source;
+        self.samples.clone_from(samples);
+        (self.corridor, self.step) = (*corridor, *step);
+        self.jumps.clone_from(jumps);
+    }
 }
 
 impl Default for Convolved {

@@ -21,10 +21,23 @@ use super::history_tangent::SampleTangent;
 use super::plan::TermPlan;
 
 /// The accepted `(t, v)` of one `DELAY` term, in time order.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Delayed {
     /// The accepted points, oldest first.
     points: Vec<(f64, f64)>,
+}
+
+impl Clone for Delayed {
+    fn clone(&self) -> Self {
+        let Self { points } = self;
+        Self { points: points.clone() }
+    }
+
+    /// Copies into the buffer it has: a checkpoint is taken at every step.
+    fn clone_from(&mut self, source: &Self) {
+        let Self { points } = source;
+        self.points.clone_from(points);
+    }
 }
 
 /// What recording one accepted value does to the points of a `Delayed`.

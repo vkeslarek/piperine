@@ -11,7 +11,7 @@ use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::tolerances::UnknownTolerances;
 
-use super::{TransientAnalysisOptions, TransientSolver, TransientSystem};
+use super::{DeviceMark, TransientAnalysisOptions, TransientSolver, TransientSystem};
 use crate::analyses::AnalysisContext;
 use crate::analyses::gradient::ForwardSensitivity;
 use crate::circuit::instance::CircuitInstance;
@@ -42,6 +42,8 @@ pub(crate) struct SolverParts {
     /// The stop of the run.
     pub(super) tfinal: f64,
     callback_error: Option<AnalogError>,
+    /// The last checkpoint released, whose buffers the next one is written to.
+    released_mark: Option<DeviceMark>,
     /// The derivatives the run carries.
     pub(super) gradients: Option<ForwardSensitivity>,
 }
@@ -66,6 +68,7 @@ impl<'a> TransientSolver<'a> {
             last_read_jump,
             tfinal,
             callback_error,
+            released_mark,
             gradients,
         } = parts;
         let system = TransientSystem {
@@ -89,6 +92,7 @@ impl<'a> TransientSolver<'a> {
             stepper,
             reentry_state,
             terms_evaluated,
+            released_mark,
             gradients,
             host: Default::default(),
         }
@@ -105,6 +109,7 @@ impl<'a> TransientSolver<'a> {
             stepper,
             reentry_state,
             terms_evaluated,
+            released_mark,
             gradients,
             host: _,
         } = self;
@@ -137,6 +142,7 @@ impl<'a> TransientSolver<'a> {
             last_read_jump,
             tfinal,
             callback_error,
+            released_mark,
             gradients,
         }
     }

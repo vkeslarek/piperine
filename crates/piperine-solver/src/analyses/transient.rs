@@ -110,6 +110,8 @@ pub struct TransientSolver<'a> {
     /// Whether the assembly's terms were last evaluated at the last accepted solution: not so at the start of a run
     /// re-entered from a captured step, whose terms hold the last evaluation of an earlier run.
     terms_evaluated: bool,
+    /// The last checkpoint of the analog side released, whose buffers the next one is written to.
+    released_mark: Option<DeviceMark>,
     /// The derivatives the run carries; `None` in a run asked for none.
     gradients: Option<ForwardSensitivity>,
     /// The host's sink, for a circuit of devices.
@@ -170,6 +172,7 @@ impl<'a> TransientSolver<'a> {
             stepper: Default::default(),
             reentry_state: None,
             terms_evaluated: false,
+            released_mark: None,
             gradients,
             host: Default::default(),
         })

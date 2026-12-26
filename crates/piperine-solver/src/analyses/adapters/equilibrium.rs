@@ -88,7 +88,7 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
         self.dc.sensitivity().map(|gradients| gradients.point().clone())
     }
 
-    fn mark(&self) -> AssemblySnapshot {
+    fn mark(&mut self) -> AssemblySnapshot {
         self.dc.system.circuit.abi.analog.snapshot()
     }
 

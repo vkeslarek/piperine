@@ -222,7 +222,7 @@ impl TransientSolver<'_> {
             // the solve recorded the states of its stage: both histories go back, with the jumps it found
             histories.take_input_jumps(analog);
             analog.restore(histories);
-            self.solver.restore_state(newton.clone());
+            self.solver.restore_state_from(newton);
         }
     }
 

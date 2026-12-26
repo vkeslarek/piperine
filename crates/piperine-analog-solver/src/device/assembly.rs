@@ -1087,6 +1087,21 @@ impl Assembly {
         }
     }
 
+    /// [`snapshot`](Self::snapshot) into `kept`, a snapshot of this assembly that nothing restores any more: its buffers are written
+    /// over.
+    pub fn snapshot_into(&self, kept: &mut AssemblySnapshot) {
+        let AssemblySnapshot { ddt, held, delay, convolution, last_accepted, outputs, watched } = kept;
+        for (i, state) in self.state.iter().enumerate() {
+            ddt[i].clone_from(&state.ddt);
+            held[i].clone_from(&state.held);
+            delay[i].clone_from(&state.delay);
+            convolution[i].clone_from(&state.convolution);
+            last_accepted[i].clone_from(&state.last_accepted);
+            outputs[i].clone_from(&state.outputs);
+            watched[i].clone_from(&state.watched);
+        }
+    }
+
     /// Returns every term history and limit state to `snap`.
     pub fn restore(&mut self, snap: &AssemblySnapshot) {
         for (i, st) in self.state.iter_mut().enumerate() {

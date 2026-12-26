@@ -421,6 +421,11 @@ where
         self.state = snapshot;
     }
 
+    /// [`restore_state`](Self::restore_state) of a snapshot that is kept: the history is written over with it.
+    pub fn restore_state_from(&mut self, snapshot: &CircularArrayBuffer2<f64>) {
+        self.state.clone_from(snapshot);
+    }
+
     /// Newton solve to the update-and-residual test of `tolerances` ([`UnknownTolerances::newton_converged`]). Junction
     /// limiting is per device (`LIMIT` inputs). The DC and transient drivers call this; a linear system
     /// is solved once ([`solve_linear`](Self::solve_linear)).
