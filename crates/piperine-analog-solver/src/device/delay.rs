@@ -13,7 +13,7 @@
 use piperine_abi::shape::specification::DelayInterpolation;
 
 use crate::error::AnalogError;
-use crate::math::linear::Stamp;
+use crate::math::linear::StampList;
 use crate::netlist::AnalogReference;
 
 use super::flow::{FlowStamp, Linear};
@@ -21,10 +21,23 @@ use super::history_tangent::SampleTangent;
 use super::plan::TermPlan;
 
 /// The accepted `(t, v)` of one `DELAY` term, in time order.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Delayed {
     /// The accepted points, oldest first.
     points: Vec<(f64, f64)>,
+}
+
+impl Clone for Delayed {
+    fn clone(&self) -> Self {
+        let Self { points } = self;
+        Self { points: points.clone() }
+    }
+
+    /// Copies into the buffer it has: a checkpoint is taken at every step.
+    fn clone_from(&mut self, source: &Self) {
+        let Self { points } = source;
+        self.points.clone_from(points);
+    }
 }
 
 /// What recording one accepted value does to the points of a `Delayed`.
@@ -282,7 +295,7 @@ pub(crate) struct DelayStamp<'a> {
 impl DelayStamp<'_> {
     /// The stamps of a `DELAY` term of current value `linear` at time `now` with
     /// delay `td` and bound `max`, in a transient stage.
-    pub fn stamp(&self, x: &[f64], out: &mut Vec<Stamp<AnalogReference, f64>>) -> Result<(), AnalogError> {
+    pub fn stamp(&self, x: &[f64], out: &mut StampList<AnalogReference, f64>) -> Result<(), AnalogError> {
         FlowStamp::new(self.term, self.delayed()?).norton(x, out);
         Ok(())
     }

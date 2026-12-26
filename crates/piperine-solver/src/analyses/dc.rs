@@ -5,6 +5,7 @@ use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::device::{AssemblySnapshot, LimitState, SolveEnvironment};
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::HomotopyDriver;
+use piperine_analog_solver::tolerances::UnknownTolerances;
 use crate::analyses::AnalysisContext;
 use crate::analyses::gradient::{ForwardSensitivity, GradientRequest, SolvedEquilibrium};
 use crate::analyses::given_start::GivenStart;
@@ -12,7 +13,7 @@ use crate::analyses::held_nodes::HeldNodes;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::initial_value::InitialValue;
-use piperine_analog_solver::math::linear::Stamp;
+use piperine_analog_solver::math::linear::{Stamp, StampList};
 use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinearSystem};
 use crate::prelude::DcAnalysisResult;
 use crate::protocol::{DeliveredChange, GradientView, InstantMotion, Motion, SlotMotion, StepObserver, StepView, TangentSolve, Tick};
@@ -35,8 +36,8 @@ pub(crate) struct PortTermination {
 
 impl PortTermination {
     /// Adds the conductance to `stamps`.
-    fn stamp(&self, stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
-        stamps.push(Stamp::Matrix(self.node.clone(), self.node.clone(), self.conductance));
+    fn stamp(&self, stamps: &mut StampList<AnalogReference, f64>) {
+        stamps.matrix(&self.node, &self.node, self.conductance);
     }
 }
 
@@ -164,16 +165,22 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
         &mut self,
         state: &CircularArrayBuffer2<f64>,
     ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, f64>>> {
-        self.assemble_device(state)
+        let mut stamps = StampList::default();
+        self.assemble_device(state, &mut stamps)?;
+        Ok(stamps.into_vec())
+    }
+
+    fn assemble_into(&mut self, state: &CircularArrayBuffer2<f64>, out: &mut StampList<AnalogReference, f64>) -> crate::circuit::result::Result<()> {
+        self.assemble_device(state, out)
     }
 
     /// The positions the devices declare and those of what the solver adds: no device is called before the discrete side
     /// starts, which gives the discrete pins its functions write (the values params alone give among them).
     fn positions(&mut self, _state: &CircularArrayBuffer2<f64>) -> crate::circuit::result::Result<Vec<(AnalogReference, AnalogReference)>> {
         let mut positions = self.circuit.abi.analog.plan().pattern();
-        let mut added = Vec::new();
+        let mut added = StampList::default();
         self.push_solver_stamps(&mut added);
-        positions.extend(added.into_iter().filter_map(|stamp| match stamp {
+        positions.extend(added.into_vec().into_iter().filter_map(|stamp| match stamp {
             Stamp::Matrix(row, column, _) => Some((row, column)),
             Stamp::RightHandSide(..) => None,
         }));
@@ -210,7 +217,7 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
 }
 
 impl DcSystem<'_> {
-    /// The stamps of an equilibrium solve of a circuit of devices (ABI Annex D):
+    /// Fills `out` with the stamps of an equilibrium solve of a circuit of devices (ABI Annex D):
     /// the assembly's `FLOW`/`DELAY` rows at the iterate, with the homotopy's
     /// continuation values as the `GMIN` and `SOURCE_SCALE` ambient inputs,
     /// then the solver's own shunts and the held nodes. There is no stamp
@@ -218,19 +225,20 @@ impl DcSystem<'_> {
     fn assemble_device(
         &mut self,
         state: &CircularArrayBuffer2<f64>,
-    ) -> crate::circuit::result::Result<Vec<Stamp<AnalogReference, f64>>> {
+        out: &mut StampList<AnalogReference, f64>,
+    ) -> crate::circuit::result::Result<()> {
         let x: Vec<f64> = match state.latest() {
             Some(row) => row.to_vec(),
             None => vec![0.0; state.size()],
         };
         let amb = self.ambient();
         let bound = &mut self.circuit.abi;
-        let mut all_stamps = bound.analog.assemble_dc(&x, amb)?;
-        if let Some(err) = piperine_analog_solver::stamp_validation::StampValidation::non_finite_error("devices", &all_stamps) {
+        bound.analog.assemble_dc_into(&x, amb, out)?;
+        if let Some(err) = piperine_analog_solver::stamp_validation::StampValidation::non_finite_error("devices", out.as_slice()) {
             return Err(err);
         }
-        self.push_solver_stamps(&mut all_stamps);
-        Ok(all_stamps)
+        self.push_solver_stamps(out);
+        Ok(())
     }
 
     /// The coordinates of an equilibrium solve (ABI §7.1): `STATIC` but at a transient's last instant, with
@@ -248,12 +256,12 @@ impl DcSystem<'_> {
 
     /// What the solver adds to every circuit: the gmin-stepping shunt, the
     /// user's `gshunt`, the start values while they are held, the held nodes and the port terminations.
-    fn push_solver_stamps(&mut self, all_stamps: &mut Vec<Stamp<AnalogReference, f64>>) {
+    fn push_solver_stamps(&mut self, all_stamps: &mut StampList<AnalogReference, f64>) {
         if self.gmin_extra > 0.0 {
             let g = self.gmin_extra;
             for r in self.circuit.netlist().all_references() {
                 if r.variable().is_node() && !r.variable().is_ground() {
-                    all_stamps.push(Stamp::Matrix(r.clone(), r.clone(), g));
+                    all_stamps.matrix(r, r, g);
                 }
             }
         }
@@ -261,7 +269,7 @@ impl DcSystem<'_> {
         if gshunt > 0.0 {
             for r in self.circuit.netlist().all_references() {
                 if r.variable().is_node() && !r.variable().is_ground() {
-                    all_stamps.push(Stamp::Matrix(r.clone(), r.clone(), gshunt));
+                    all_stamps.matrix(r, r, gshunt);
                 }
             }
         }
@@ -280,6 +288,8 @@ pub struct DcSolver<'a> {
     pub system: DcSystem<'a>,
     /// The Newton iteration that solves the system.
     pub solver: NewtonRaphsonSolver<AnalogReference, f64>,
+    /// The tolerances of the analysis by unknown, made once.
+    unknown_tolerances: UnknownTolerances,
     /// How many plain-Newton attempts the operating point drove (1 = no
     /// homotopy). `SolverStats::homotopy_levels` is this minus the first.
     newton_calls: usize,
@@ -371,6 +381,7 @@ impl<'a> DcSolver<'a> {
 
         let start_values = Self::start_values(circuit, &context);
         let start = GivenStart::new(&start_values, &held.rows());
+        let unknown_tolerances = context.tolerances.of_unknowns(netlist);
         let mut system = DcSystem {
             circuit,
             context,
@@ -391,6 +402,7 @@ impl<'a> DcSolver<'a> {
         let mut dc = Self {
             system,
             solver,
+            unknown_tolerances,
             newton_calls: 0,
             first_non_finite: None,
             assembly_checkpoint: None,
@@ -517,8 +529,7 @@ impl<'a> DcSolver<'a> {
     fn newton_from_latest(&mut self) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
         self.system.context.refuse_cancelled(self.system.time)?;
         let policy = self.system.context.policy.clone();
-        let tolerances = self.system.context.tolerances.clone();
-        let solved = self.solver.solve_to_tolerances(&mut self.system, &tolerances, &policy);
+        let solved = self.solver.solve_to_tolerances(&mut self.system, &self.unknown_tolerances, &policy);
         solved.map_err(|error| self.system.held.named(error))
     }
 
@@ -560,9 +571,9 @@ impl<'a> DcSolver<'a> {
 
     /// What the derivatives of the equilibrium just solved, `solution`, are taken over.
     pub(crate) fn solved_equilibrium(&mut self, solution: &ndarray::Array1<f64>) -> SolvedEquilibrium {
-        let mut added = Vec::new();
+        let mut added = StampList::default();
         self.system.push_solver_stamps(&mut added);
-        SolvedEquilibrium { solution: solution.to_vec(), ambient: self.system.ambient(), added, held: self.system.held.rows() }
+        SolvedEquilibrium { solution: solution.to_vec(), ambient: self.system.ambient(), added: added.into_vec(), held: self.system.held.rows() }
     }
 
     /// Keeps the equilibrium just solved for its derivatives, when the solve carries some.
@@ -706,10 +717,9 @@ impl HomotopyDriver for DcSolver<'_> {
         let rows = self.solver.state_snapshot();
         let devices = self.system.circuit.abi.analog.snapshot();
         let policy = self.system.context.policy.clone();
-        let tolerances = self.system.context.tolerances.clone();
         self.solver.solve_to_tolerances(
             &mut self.system,
-            &tolerances,
+            &self.unknown_tolerances,
             &policy,
         )
         .inspect_err(|error| {

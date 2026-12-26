@@ -2,19 +2,18 @@
 //! iteration loop with predictor seed, and the solution-history buffer it owns.
 use crate::device::LimitState;
 use crate::error::{AnalogError, RunCode, SolverDomain};
-use crate::netlist::AnalogNetlist;
 use crate::math::singular::SingularityReport;
 use crate::math::circular_array::CircularArrayBuffer2;
 use crate::math::initial_value::InitialValue;
 use crate::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
-use crate::math::linear::{AsIndex, Stamp};
+use crate::math::linear::{AsIndex, Stamp, StampList};
 use crate::math::number::NumberScalar;
-use crate::tolerances::{Policy, Tolerances};
-use ndarray::{Array1, ArrayView1};
+use crate::tolerances::{Policy, UnknownTolerances};
+use ndarray::{Array1, ArrayView1, Zip};
 use tracing::debug;
 
 /// Supplies stamps, convergence checks and iteration hooks to the Newton solver.
-pub trait NonLinearSystem<A: AsIndex, E: NumberScalar> {
+pub trait NonLinearSystem<A: AsIndex + Clone, E: NumberScalar> {
     /// Returns linearized stamps for the given solution history.
     fn assemble(
         &mut self,
@@ -27,9 +26,9 @@ pub trait NonLinearSystem<A: AsIndex, E: NumberScalar> {
     fn assemble_into(
         &mut self,
         state: &CircularArrayBuffer2<E>,
-        out: &mut Vec<Stamp<A, E>>,
+        out: &mut StampList<A, E>,
     ) -> crate::error::Result<()> {
-        *out = self.assemble(state)?;
+        out.replace(self.assemble(state)?);
         Ok(())
     }
 
@@ -130,10 +129,26 @@ impl SolveTimer {
     }
 }
 
+/// The two iterates a solve to tolerances works on, kept from one solve to the next.
+#[derive(Default)]
+struct WorkingIterates<E> {
+    /// The iterate being made.
+    next: Array1<E>,
+    /// The one before the latest, once there is one.
+    before: Array1<E>,
+}
+
+impl<E: NumberScalar> WorkingIterates<E> {
+    /// The iterates of a system of order `size`.
+    fn new(size: usize) -> Self {
+        Self { next: Array1::zeros(size), before: Array1::zeros(size) }
+    }
+}
+
 /// Newton iteration state, sparse linear system and solution history.
 pub struct NewtonRaphsonSolver<A, E>
 where
-    A: AsIndex,
+    A: AsIndex + Clone,
     E: NumberScalar,
 {
     linear_system: FaerSparseLinearSystem<E>,
@@ -147,7 +162,8 @@ where
     /// Per-row absolute-contribution sum for the relative tolerance term.
     scale: Vec<f64>,
     /// The stamps of the iteration, refilled by `assemble_into` and kept between iterations.
-    stamps: Vec<Stamp<A, E>>,
+    stamps: StampList<A, E>,
+    iterates: WorkingIterates<E>,
     last_iterations: usize,
     total_iterations: usize,
     /// Cumulative wall-clock time of assembly + stamping and of the sparse LU solve.
@@ -161,7 +177,7 @@ where
 
 impl<A, E> NewtonRaphsonSolver<A, E>
 where
-    A: AsIndex,
+    A: AsIndex + Clone,
     E: NumberScalar,
 {
     /// Builds a solver over the matrix pattern of `system` ([`NonLinearSystem::positions`]).
@@ -184,7 +200,8 @@ where
             residual: vec![E::zero(); size],
             rounded_away: vec![E::zero(); size],
             scale: vec![0.0; size],
-            stamps: Vec::new(),
+            stamps: StampList::default(),
+            iterates: WorkingIterates::new(size),
             last_iterations: 0,
             total_iterations: 0,
             timer: SolveTimer::new(false),
@@ -258,12 +275,12 @@ where
     ///
     /// Each row is a compensated sum (D. E. Knuth, "The Art of Computer Programming", vol. 2, §4.2.2): over a step `h` the row of
     /// a charge adds terms of `q / h` that cancel, and a plain sum would leave their rounding, which can pass the current itself.
-    fn compute_residual(&mut self, stamps: &[Stamp<A, E>]) {
+    fn compute_residual(&mut self) {
         self.residual.fill(E::zero());
         self.rounded_away.fill(E::zero());
         self.scale.fill(0.0);
         let Some(latest) = self.state.latest() else { return };
-        Self::for_each_term(stamps, latest, |row, term| {
+        Self::for_each_term(self.stamps.as_slice(), latest, |row, term| {
             Self::add_exactly(&mut self.residual[row], &mut self.rounded_away[row], term);
             self.scale[row] += term.abs();
         });
@@ -348,7 +365,7 @@ where
 
 impl<A> NewtonRaphsonSolver<A, f64>
 where
-    A: AsIndex,
+    A: AsIndex + Clone,
 {
     /// Iterations taken by the last `solve` / `solve_to_tolerances` call.
     /// Drivers read this to populate `SolverStats`.
@@ -404,93 +421,113 @@ where
         self.state = snapshot;
     }
 
-    /// Newton solve to the update-and-residual test of `tolerances` ([`Tolerances::newton_converged`]). Junction
+    /// [`restore_state`](Self::restore_state) of a snapshot that is kept: the history is written over with it.
+    pub fn restore_state_from(&mut self, snapshot: &CircularArrayBuffer2<f64>) {
+        self.state.clone_from(snapshot);
+    }
+
+    /// Newton solve to the update-and-residual test of `tolerances` ([`UnknownTolerances::newton_converged`]). Junction
     /// limiting is per device (`LIMIT` inputs). The DC and transient drivers call this; a linear system
     /// is solved once ([`solve_linear`](Self::solve_linear)).
     pub fn solve_to_tolerances(
         &mut self,
         system: &mut dyn NonLinearSystem<A, f64>,
-        tolerances: &Tolerances,
+        tolerances: &UnknownTolerances,
         policy: &Policy,
     ) -> crate::error::Result<Array1<f64>> {
-        let guess = self.seed_guess();
+        self.converge(system, tolerances, policy)?;
+        Ok(self.current_guess().map(|solution| solution.to_owned()).unwrap_or_default())
+    }
+
+    /// [`solve_to_tolerances`](Self::solve_to_tolerances) for a driver that reads the solution where the solver keeps it, as the
+    /// [`current_guess`](Self::current_guess).
+    pub fn converge(&mut self, system: &mut dyn NonLinearSystem<A, f64>, tolerances: &UnknownTolerances, policy: &Policy) -> crate::error::Result<()> {
+        // lent to the iterations, which read the solver beside them
+        let mut iterates = std::mem::take(&mut self.iterates);
+        let converged = self.iterate_to_tolerances(system, tolerances, policy, &mut iterates);
+        self.iterates = iterates;
+        converged
+    }
+
+    /// The iterations of a solve, over the kept `iterates`.
+    fn iterate_to_tolerances(
+        &mut self,
+        system: &mut dyn NonLinearSystem<A, f64>,
+        tolerances: &UnknownTolerances,
+        policy: &Policy,
+        iterates: &mut WorkingIterates<f64>,
+    ) -> crate::error::Result<()> {
+        let WorkingIterates { next: guess, before } = iterates;
+        self.seed(guess);
         self.state.push(&guess.view());
         self.timer.enable(policy.trace.timing);
 
-
         let max_iter = policy.max_iter;
         let mut failing = Vec::new();
-        let mut before: Option<Array1<f64>> = None;
 
         for iter in 0..max_iter {
             system.before_iter_callback(&self.state, iter);
             debug!("Newton Iteration {}", iter + 1);
 
-            let current_guess = self.iterate_timed(system)?;
+            self.iterate_timed(system, guess)?;
 
-            debug!("New guess: {:?}", current_guess);
+            debug!("New guess: {:?}", guess);
 
             // Device limiting gate: the tolerances check update+residual;
             // limiting_report is a system-level check done per iteration.
             if !system.any_limiting_report()
-                && tolerances.newton_converged(
-                    self.state.view(0),
-                    &current_guess.view(),
-                    system.netlist(),
-                    &self.residual,
-                    &self.scale,
-                ) {
-                self.commit(&current_guess.view())?;
-                system.convergence_success_callback(&self.state, &current_guess.view());
+                && self.state.latest().is_some_and(|latest| tolerances.newton_converged(latest, &guess.view(), &self.residual, &self.scale))
+            {
+                self.commit(&guess.view())?;
+                system.convergence_success_callback(&self.state, &guess.view());
                 debug!("Converged in {} iterations", iter + 1);
                 self.last_iterations = iter + 1;
                 self.total_iterations += iter + 1;
-                return Ok(current_guess);
+                return Ok(());
             }
 
             if iter + 1 == max_iter {
-                failing = self.failing_unknowns(system, tolerances, &current_guess);
+                failing = self.failing_unknowns(tolerances, guess);
             }
 
-            let latest = self.state.latest().map(|row| row.to_owned());
-            let next = Self::out_of_cycle(current_guess, before.as_ref(), latest.as_ref(), tolerances, system.netlist());
-            before = latest;
-            self.commit(&next.view())?;
+            if let Some(latest) = self.state.latest() {
+                if iter > 0 && tolerances.has_converged(before.view(), &guess.view()) {
+                    Self::leave_cycle(guess, &latest);
+                }
+                before.assign(&latest);
+            }
+            self.commit(&guess.view())?;
         }
 
         Err(self.exhausted_after(system, max_iter, failing))
     }
 
-    /// Where the iteration goes on from after `guess`, which has not converged: `guess`, or halfway to it from the `latest`
-    /// iterate when it is back at the iterate `before` that one. Each iterate is a function of the last one alone, so an
-    /// iteration that comes back goes round for ever, over a solution that lies between its two sides. The convergence test
-    /// always reads the whole step, so a halved one never passes for a small one.
-    fn out_of_cycle(guess: Array1<f64>, before: Option<&Array1<f64>>, latest: Option<&Array1<f64>>, tolerances: &Tolerances, netlist: &AnalogNetlist) -> Array1<f64> {
-        match (before, latest) {
-            (Some(before), Some(latest)) if tolerances.has_converged(Some(before.view()), &guess.view(), netlist) => (guess + latest) * 0.5,
-            _ => guess,
-        }
+    /// Moves `guess`, which has not converged and is back at the iterate before the `latest` one, halfway to it from the latest.
+    /// Each iterate is a function of the last one alone, so an iteration that comes back goes round for ever, over a solution
+    /// that lies between its two sides. The convergence test always reads the whole step, so a halved one never passes for a
+    /// small one.
+    fn leave_cycle(guess: &mut Array1<f64>, latest: &ArrayView1<'_, f64>) {
+        guess.zip_mut_with(latest, |guess, latest| *guess = (*guess + latest) * 0.5);
     }
 
     /// The unknowns of `guess` that fail the tolerances against the latest row, for the report of an exhausted solve.
-    fn failing_unknowns(&self, system: &dyn NonLinearSystem<A, f64>, tolerances: &Tolerances, guess: &Array1<f64>) -> Vec<usize> {
+    fn failing_unknowns(&self, tolerances: &UnknownTolerances, guess: &Array1<f64>) -> Vec<usize> {
         match self.state.latest() {
-            Some(previous) => tolerances.failing(previous, &guess.view(), system.netlist(), &self.residual, &self.scale),
+            Some(previous) => tolerances.failing(previous, &guess.view(), &self.residual, &self.scale),
             None => Vec::new(),
         }
     }
 
-    /// The seed of a solve to tolerances: first-order extrapolation when the driver armed the
-    /// predictor and two history rows exist; else the latest
-    /// accepted point; else zeros (cold start).
-    fn seed_guess(&mut self) -> Array1<f64> {
+    /// Writes the seed of a solve to tolerances to `guess`: first-order extrapolation when the driver armed the predictor and two
+    /// history rows exist; else the latest accepted point; else zeros (cold start).
+    fn seed(&mut self, guess: &mut Array1<f64>) {
         let predictor = self.predictor_ratio.take();
         match (predictor, self.state.view(0), self.state.view(1)) {
-            (Some(r), Some(x0), Some(x1)) if r.is_finite() => {
-                &x0 + &((&x0 - &x1) * r)
+            (Some(ratio), Some(latest), Some(earlier)) if ratio.is_finite() => {
+                Zip::from(guess).and(latest).and(earlier).for_each(|guess, latest, earlier| *guess = latest + (latest - earlier) * ratio);
             }
-            (_, Some(x0), _) => x0.to_owned(),
-            _ => Array1::zeros(self.state.size()),
+            (_, Some(latest), _) => guess.assign(&latest),
+            _ => guess.fill(0.0),
         }
     }
 
@@ -500,48 +537,51 @@ where
     /// companion row of `1 / h` carries it: it would move by more than the tolerance at each iteration. The second solve
     /// brings the error to the last digits of each unknown's own row. The iterate is a function of the stamps alone and not of
     /// the iterate before it: the same stamps give the same bits, so an iteration that one node needs does not move another.
-    fn solve_stamped(&self) -> crate::error::Result<Array1<f64>> {
-        self.linear_system.solve_refined(&self.symbolic, |solution| {
-            let mut left = vec![0.0; solution.len()];
-            let mut rounded_away = vec![0.0; solution.len()];
-            Self::for_each_term(&self.stamps, solution.view(), |row, term| Self::add_exactly(&mut left[row], &mut rounded_away[row], -term));
-            left.iter_mut().zip(&rounded_away).for_each(|(left, rounded_away)| *left += *rounded_away);
-            left.iter().all(|value| value.is_finite()).then_some(left)
+    fn solve_stamped(&mut self, solution: &mut [f64]) -> crate::error::Result<()> {
+        let (stamps, rounded_away) = (self.stamps.as_slice(), &mut self.rounded_away);
+        self.linear_system.solve_refined(&self.symbolic, solution, |_, _, solution, left| {
+            left.fill(0.0);
+            rounded_away.fill(0.0);
+            Self::for_each_term(stamps, ArrayView1::from(solution), |row, term| Self::add_exactly(&mut left[row], &mut rounded_away[row], -term));
+            left.iter_mut().zip(rounded_away.iter()).for_each(|(left, rounded_away)| *left += *rounded_away);
+            left.iter().all(|value| value.is_finite())
         })
     }
 
-    /// [`iterate`](Self::iterate) with the assembly and the sparse solve timed apart (and the stamp buffer reused).
+    /// One iteration from the latest iterate, its assembly and its sparse solve timed apart: writes the next iterate to `guess`.
     fn iterate_timed(
         &mut self,
         system: &mut dyn NonLinearSystem<A, f64>,
-    ) -> crate::error::Result<Array1<f64>> {
+        guess: &mut Array1<f64>,
+    ) -> crate::error::Result<()> {
         let assembly_started = self.timer.start();
-        let mut stamps = std::mem::take(&mut self.stamps);
-        system.assemble_into(&self.state, &mut stamps)?;
-        self.compute_residual(&stamps);
+        system.assemble_into(&self.state, &mut self.stamps)?;
+        self.compute_residual();
 
         self.linear_system.reset();
-        self.linear_system.apply_stamps_from(&stamps);
-        self.stamps = stamps;
+        self.linear_system.apply_stamps_from(self.stamps.as_slice());
         self.timer.add(assembly_started, TimedPart::Assembly);
 
         let solve_started = self.timer.start();
-        let solved = self.solve_stamped();
+        let solved = match guess.as_slice_mut() {
+            Some(guess) => self.solve_stamped(guess),
+            None => return Err(self.singular("the iterate is not one run of values")),
+        };
         self.timer.add(solve_started, TimedPart::Solve);
-        let current_guess = solved.map_err(|cause| {
-            self.singular(&format!("the Jacobian is singular ({})", Self::cause_text(&cause)))
-        })?;
+        solved.map_err(|cause| self.singular(&format!("the Jacobian is singular ({})", Self::cause_text(&cause))))?;
 
-        if current_guess.iter().any(|x| !x.is_finite()) {
+        if guess.iter().any(|x| !x.is_finite()) {
             return Err(self.singular("the linear solve returned a non-finite value"));
         }
-        Ok(current_guess)
+        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tolerances::Tolerances;
+    use crate::netlist::AnalogNetlist;
     use crate::netlist::{AnalogReference, NodeIdentifier};
 
     type Solver = NewtonRaphsonSolver<AnalogReference, f64>;
@@ -589,9 +629,10 @@ mod tests {
         // 1e-320 S against a 1e300 A source: every stamp is finite, the
         // solution 1e620 is not.
         let mut system = Diagonal::new(vec![1e-320], |_, _| 1e300);
+        let tolerances = Tolerances::default().of_unknowns(system.netlist());
         let mut solver = Solver::new(&mut system, 1, 3).expect("a pattern");
         let err = solver
-            .solve_to_tolerances(&mut system, &Tolerances::default(), &Policy::default())
+            .solve_to_tolerances(&mut system, &tolerances, &Policy::default())
             .expect_err("the solution is not finite");
         assert_eq!(err.code(), Some(RunCode::E0503), "{err}");
         assert!(!err.to_string().contains("returned NaN"), "{err}");
@@ -601,10 +642,11 @@ mod tests {
     fn exhaustion_names_the_unknowns_that_failed() {
         // Unknown 0 solves x = x + 1 (it never settles); unknown 1 solves x = 0 (settled from the zero seed).
         let mut system = Diagonal::new(vec![1.0, 1.0], |i, previous| if i == 0 { previous + 1.0 } else { 0.0 });
+        let tolerances = Tolerances::default().of_unknowns(system.netlist());
         let mut solver = Solver::new(&mut system, 2, 3).expect("a pattern");
         let policy = Policy { max_iter: 6, ..Policy::default() };
         let err = solver
-            .solve_to_tolerances(&mut system, &Tolerances::default(), &policy)
+            .solve_to_tolerances(&mut system, &tolerances, &policy)
             .expect_err("unknown 0 never settles");
         let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
         assert_eq!(run.code, RunCode::E0505);
@@ -660,10 +702,11 @@ mod tests {
     fn an_iteration_that_comes_back_goes_on_from_halfway() {
         // x = -x from 1 goes 1, -1, 1 for ever; the solution, 0, is halfway
         let mut system = Diagonal::new(vec![1.0], |_, previous| -previous);
+        let tolerances = Tolerances::default().of_unknowns(system.netlist());
         let mut solver = Solver::new(&mut system, 1, 3).expect("a pattern");
         let start = InitialValue { reference: system.nodes[0].clone(), value: 1.0 };
         solver.push_initial_conditions(vec![start]);
-        let solution = solver.solve_to_tolerances(&mut system, &Tolerances::default(), &Policy::default()).expect("a solution");
+        let solution = solver.solve_to_tolerances(&mut system, &tolerances, &Policy::default()).expect("a solution");
         assert_eq!(solution[0], 0.0);
         assert_eq!(solver.last_iterations(), 3, "there, back, and the solution");
     }
@@ -672,8 +715,9 @@ mod tests {
     fn a_halved_step_is_not_taken_for_a_small_one() {
         // x = 1 or x = 0 by the side of 1/2 the last iterate is on: the two sides exclude each other and nothing solves it
         let mut system = Diagonal::new(vec![1.0], |_, previous| if previous > 0.5 { 0.0 } else { 1.0 });
+        let tolerances = Tolerances::default().of_unknowns(system.netlist());
         let mut solver = Solver::new(&mut system, 1, 3).expect("a pattern");
-        let error = solver.solve_to_tolerances(&mut system, &Tolerances::default(), &Policy::default()).expect_err("no solution");
+        let error = solver.solve_to_tolerances(&mut system, &tolerances, &Policy::default()).expect_err("no solution");
         assert_eq!(error.code(), Some(RunCode::E0505), "{error}");
     }
 
@@ -716,9 +760,10 @@ mod tests {
 
         /// The iterations of the solve from zero.
         fn iterations(mut self) -> crate::error::Result<usize> {
+            let tolerances = Tolerances::default().of_unknowns(self.netlist());
             let mut solver = Solver::new(&mut self, 6, 3)?;
             let policy = Policy { max_iter: 50, ..Policy::default() };
-            solver.solve_to_tolerances(&mut self, &Tolerances::default(), &policy)?;
+            solver.solve_to_tolerances(&mut self, &tolerances, &policy)?;
             Ok(solver.last_iterations())
         }
     }
@@ -783,13 +828,14 @@ mod tests {
         /// One converging solve of a unit diagonal system, with timing on or off.
         fn solver_after_one_solve(timing: bool) -> Solver {
             let mut system = Diagonal::new(vec![1.0], |_, _| 1.0);
+            let tolerances = Tolerances::default().of_unknowns(system.netlist());
             let mut solver = Solver::new(&mut system, 1, 3).expect("a pattern");
             let policy = Policy {
                 trace: crate::configuration::TraceFlags { timing, ..Default::default() },
                 ..Policy::default()
             };
             solver
-                .solve_to_tolerances(&mut system, &Tolerances::default(), &policy)
+                .solve_to_tolerances(&mut system, &tolerances, &policy)
                 .expect("the system converges");
             solver
         }

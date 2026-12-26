@@ -211,11 +211,10 @@ impl TransientSolver<'_> {
     /// (docs/spec §14.14.6): each round finds one more, so there are at most as many as convolutions.
     pub(super) fn solve_stage(&mut self) -> crate::circuit::result::Result<()> {
         let policy = self.system.context.policy.clone();
-        let tolerances = self.system.context.tolerances.clone();
         let may_repeat = self.system.jump == JumpPosition::Reads && self.system.circuit.abi.analog.has_convolutions();
         let mut before = may_repeat.then(|| (self.solver.state_snapshot(), self.system.circuit.abi.analog.snapshot()));
         loop {
-            self.solver.solve_to_tolerances(&mut self.system, &tolerances, &policy)?;
+            self.solver.converge(&mut self.system, &self.unknown_tolerances, &policy)?;
             self.system.take_callback_error()?;
             let time = self.system.time;
             let analog = &mut self.system.circuit.abi.analog;
@@ -223,7 +222,7 @@ impl TransientSolver<'_> {
             // the solve recorded the states of its stage: both histories go back, with the jumps it found
             histories.take_input_jumps(analog);
             analog.restore(histories);
-            self.solver.restore_state(newton.clone());
+            self.solver.restore_state_from(newton);
         }
     }
 

@@ -202,7 +202,7 @@ impl Criterion {
         netlist.connect_node(NodeIdentifier::Anonymous(0));
         let previous = Array1::from(vec![0.0]);
         let guess = Array1::from(vec![update]);
-        Tolerances::default().newton_converged(Some(previous.view()), &guess.view(), &netlist, &[residual], &[0.0])
+        Tolerances::default().of_unknowns(&netlist).newton_converged(previous.view(), &guess.view(), &[residual], &[0.0])
     }
 }
 

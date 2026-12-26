@@ -8,11 +8,25 @@ use ndarray::{Array1, Array2, ArrayView1, ArrayViewMut1};
 use num_traits::Zero;
 
 /// Fixed-capacity history of equally sized solution rows, newest first by lookback.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct CircularArrayBuffer2<V> {
     buffer: Array2<V>,
     cursor: usize,
     count: usize,
+}
+
+impl<V: Clone> Clone for CircularArrayBuffer2<V> {
+    fn clone(&self) -> Self {
+        let Self { buffer, cursor, count } = self;
+        Self { buffer: buffer.clone(), cursor: *cursor, count: *count }
+    }
+
+    /// Copies into the rows it has: a checkpoint is taken at every step.
+    fn clone_from(&mut self, source: &Self) {
+        let Self { buffer, cursor, count } = source;
+        self.buffer.clone_from(buffer);
+        (self.cursor, self.count) = (*cursor, *count);
+    }
 }
 
 impl<V: Zero + Clone> CircularArrayBuffer2<V> {

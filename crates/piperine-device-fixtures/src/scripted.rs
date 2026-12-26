@@ -376,7 +376,7 @@ impl AnalogSide for ScriptedAnalog {
         self.record(Call::Equilibrium);
         Ok(self.equilibria.pop_front().unwrap_or_default())
     }
-    fn mark(&self) -> u32 {
+    fn mark(&mut self) -> u32 {
         let m = self.marks.get();
         self.marks.set(m + 1);
         self.record(Call::AnalogMark(m));

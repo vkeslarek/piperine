@@ -13,7 +13,7 @@ pub use crate::circuit::instance::CircuitInstance;
 pub use crate::circuit::bind::{BindBound, Hold, NameMap, NetKey, NetName, ParamValue, BindPort, BoundNet};
 // What a host names about a device
 // Naming
-pub use piperine_analog_solver::math::linear::{AsIndex, Stamp};
+pub use piperine_analog_solver::math::linear::{AsIndex, Stamp, StampList};
 pub use piperine_analog_solver::math::initial_value::InitialValue;
 pub use piperine_analog_solver::netlist::{
     AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier, GND,

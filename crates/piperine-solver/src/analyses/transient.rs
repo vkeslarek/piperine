@@ -34,6 +34,7 @@ pub use system::TransientSystem;
 
 use piperine_analog_solver::device::{CompactionTolerances, JumpPosition, VariableValue};
 use piperine_analog_solver::netlist::AnalogReference;
+use piperine_analog_solver::tolerances::UnknownTolerances;
 use crate::analyses::AnalysisContext;
 use crate::analyses::gradient::ForwardSensitivity;
 use crate::circuit::instance::CircuitInstance;
@@ -93,6 +94,8 @@ mod step_tests {
 pub struct TransientSolver<'a> {
     pub system: TransientSystem<'a>,
     pub solver: NewtonRaphsonSolver<AnalogReference, f64>,
+    /// The tolerances of the run by unknown, made once.
+    unknown_tolerances: UnknownTolerances,
     pub options: TransientAnalysisOptions,
     /// User-supplied initial node voltages (host `run_tran` `ic`
     /// `TranConfig.ic`), pushed after the DC operating point so the t=0
@@ -107,6 +110,8 @@ pub struct TransientSolver<'a> {
     /// Whether the assembly's terms were last evaluated at the last accepted solution: not so at the start of a run
     /// re-entered from a captured step, whose terms hold the last evaluation of an earlier run.
     terms_evaluated: bool,
+    /// The last checkpoint of the analog side released, whose buffers the next one is written to.
+    released_mark: Option<DeviceMark>,
     /// The derivatives the run carries; `None` in a run asked for none.
     gradients: Option<ForwardSensitivity>,
     /// The host's sink, for a circuit of devices.
@@ -150,6 +155,7 @@ impl<'a> TransientSolver<'a> {
         system.circuit.abi.analog.set_compaction_tolerances(compaction);
         let absolute = tolerances.absolute(system.circuit.netlist());
         system.circuit.abi.analog.set_unknown_tolerances(absolute);
+        let unknown_tolerances = tolerances.of_unknowns(system.circuit.netlist());
         system.context.tolerances = tolerances;
 
         let solver = match NewtonRaphsonSolver::new(&mut system, size, 4) {
@@ -160,11 +166,13 @@ impl<'a> TransientSolver<'a> {
         Ok(Self {
             system,
             solver,
+            unknown_tolerances,
             options,
             initial_conditions: Vec::new(),
             stepper: Default::default(),
             reentry_state: None,
             terms_evaluated: false,
+            released_mark: None,
             gradients,
             host: Default::default(),
         })

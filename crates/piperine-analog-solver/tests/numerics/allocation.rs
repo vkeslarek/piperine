@@ -1,6 +1,7 @@
 //! The cost of an assembly: once an `Assembly` has
 //! evaluated a circuit, evaluating it again at another iterate allocates nothing, and stamping a
-//! transient stage into a buffer that already holds the stage's shape allocates nothing, in both stages of a step. The circuit is one instance of a hand-written module with a
+//! transient stage into a buffer that already holds the stage's shape allocates nothing, in both stages of a step; nor does
+//! solving a linear system again with other values at the same positions. The circuit is one instance of a hand-written module with a
 //! `FLOW`, a `DDT` and a `DELAY` term whose `evaluate` does nothing, so a count is the assembly's own
 //! (the in-tree device thunk cuts its own frame). The allocator is counted per
 //! thread, so the other tests' threads never add to a count.
@@ -19,7 +20,9 @@ use piperine_abi::shape::specification::{
 };
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Unknown};
 use piperine_analog_solver::device::{SolveEnvironment, AnalogInstance, AnalogPlan, Assembly, JumpPosition, DdtStage};
+use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
 use piperine_analog_solver::math::integration::TrBdf2Phase;
+use piperine_analog_solver::math::linear::{Stamp, StampList};
 use piperine_analog_solver::netlist::{AnalogNetlist, NodeIdentifier};
 
 thread_local! {
@@ -154,16 +157,45 @@ fn the_second_stamping_of_each_stage_into_a_kept_buffer_allocates_nothing() {
         assembly.push_stage(&[0.25; 3], SolveEnvironment { time: 0.0, ..Probe::ambient() }).expect("a row of history");
         let stage = DdtStage { phase, time_step: 1e-6, prev_time_step: 1e-6, jump: JumpPosition::None };
         let ambient = SolveEnvironment { time: 1e-6, ..Probe::ambient() };
-        let mut stamps = Vec::new();
+        let mut stamps = StampList::default();
         assembly.assemble_tran_into(&[0.5; 3], ambient, stage, &mut stamps).expect("the first stamping");
-        let first = stamps.len();
+        let first = stamps.as_slice().len();
 
         let allocations = Probe::allocations_during(|| {
             assembly.assemble_tran_into(&[0.75; 3], ambient, stage, &mut stamps).expect("the second stamping");
         });
 
         assert_eq!(allocations, 0, "the second stamping of the {phase:?} stage allocated");
-        assert_eq!(stamps.len(), first, "the same stage has the same stamps");
+        assert_eq!(stamps.as_slice().len(), first, "the same stage has the same stamps");
         assert!(first >= 4, "the three terms and the parameter's partial stamp: {first}");
     }
+}
+
+#[test]
+fn the_second_solve_of_a_system_with_other_values_allocates_nothing() {
+    // a tridiagonal matrix of order 40, each diagonal in two stamps
+    let stamps = |scale: f64| -> Vec<Stamp<usize, f64>> {
+        let row = |row: usize| {
+            let own = [Stamp::Matrix(row, row, 2.0 * scale), Stamp::Matrix(row, row, 0.5), Stamp::RightHandSide(row, 1.0)];
+            own.into_iter().chain((row > 0).then(|| Stamp::Matrix(row, row - 1, -scale))).chain((row < 39).then_some(Stamp::Matrix(row, row + 1, -1.0)))
+        };
+        (0..40).flat_map(row).collect()
+    };
+    let symbolic = FaerSymbolicMatrix::new(40, stamps(1.0)).expect("the pattern is regular");
+    let (first, second) = (stamps(1.0), stamps(1.1));
+    let mut system = FaerSparseLinearSystem::new(40);
+    let mut solution = vec![0.0; 40];
+    let mut solve = |stamps: &[Stamp<usize, f64>]| {
+        system.reset();
+        system.apply_stamps_from(stamps);
+        system.solve_refined(&symbolic, &mut solution, |_, right, _, left| {
+            left.copy_from_slice(right);
+            true
+        })
+    };
+    solve(&first).expect("the first solve");
+
+    let allocations = Probe::allocations_during(|| solve(&second).expect("the second solve"));
+
+    assert_eq!(allocations, 0, "the second solve allocated");
 }

@@ -125,8 +125,12 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.gradients().map(|gradients| gradients.point().clone())
     }
 
-    fn mark(&self) -> DeviceMark {
+    fn mark(&mut self) -> DeviceMark {
         self.tran.device_mark()
+    }
+
+    fn release(&mut self, mark: DeviceMark) {
+        self.tran.device_release(mark);
     }
 
     fn restore(&mut self, mark: &DeviceMark) {

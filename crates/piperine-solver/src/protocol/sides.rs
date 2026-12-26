@@ -761,10 +761,12 @@ pub trait AnalogSide {
     fn accept(&mut self) -> Result<AcceptedSolution>;
     /// Solves the equilibrium (`STATIC = 1`) and evaluates watches there.
     fn equilibrium(&mut self) -> Result<AcceptedSolution>;
-    /// Captures analog state for a possible rejected step or retake.
-    fn mark(&self) -> Self::Mark;
+    /// Captures analog state for a possible rejected step or retake. It may write over a mark that was released.
+    fn mark(&mut self) -> Self::Mark;
     /// Restores analog state to a previously captured mark.
     fn restore(&mut self, mark: &Self::Mark);
+    /// Ends a mark, which nothing restores any more; a side that keeps no buffer for the next needs nothing.
+    fn release(&mut self, _mark: Self::Mark) {}
     /// Solves once more at the time of the last accepted solution, on the discrete values delivered
     /// since (docs/spec §15.2 rule 4): a backward-Euler step of width ε = 1e-6 tick from that
     /// solution, its time kept there. Every `ddt` state moves by at most ε times its derivative,
