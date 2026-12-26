@@ -197,7 +197,7 @@ impl RecordedCase {
 }
 
 #[test]
-fn the_lateral_spreading_of_hicum2_takes_the_whole_slope_of_the_base_resistance() {
+fn the_collector_charge_of_hicum_takes_the_whole_slope_of_the_base_resistance() {
     // HIC-1, ngspice-faults/hicum2 (slopes-of-rbi.patch): `hicumL2.cpp` 894 passes `calc_rbi` no derivatives
     for case in ["ac_lateral_spreading", "ac_lateral_spreading_length", "ac_lateral_spreading_legacy", "ac_lateral_spreading_length_legacy"] {
         RecordedCase::small_signal("bipolar/hicum2", case, &["v(c)"]).hold();
@@ -220,7 +220,7 @@ fn the_drain_conductance_of_bsim2_below_threshold_is_the_slope_of_its_current() 
 }
 
 #[test]
-fn the_capmod_zero_capacitances_of_bsim3_are_the_slopes_of_its_charges() {
+fn the_first_charge_model_capacitances_of_bsim3_are_the_slopes_of_its_charges() {
     // BSIM3V1-6, ngspice-faults/bsim3_capmod0: `b3v1ld.c` 1381-1382 adds `T11` to `cbdb` where `T10` belongs
     RecordedCase::small_signal("bsim/bsim3_v1", "charges_capmod_zero_linear", &["v(d)"]).hold();
     // BSIM3V1-7, the same folder: `b3v1ld.c` 1216, `b3v32ld.c` 1385 take the poly depletion's slope twice
@@ -229,14 +229,14 @@ fn the_capmod_zero_capacitances_of_bsim3_are_the_slopes_of_its_charges() {
 }
 
 #[test]
-fn the_body_network_of_bsim4_v5_responds_with_the_slope_of_its_junctions() {
+fn the_body_network_of_the_bsim_transistor_responds_with_the_slope_of_each_junction() {
     // BSIM4-9, ngspice-faults/bsim4_v5: `b4v5ld.c` 3106, 3365 have `(1.0 - T5)` where 4.6.2 has `(T4 - T5)`
     RecordedCase::small_signal("bsim/bsim4_v5", "rbodymod_1", &["v(d)"]).hold();
     RecordedCase::small_signal("bsim/bsim4_v5", "rbodymod_2", &["v(d)"]).hold();
 }
 
 #[test]
-fn the_noise_of_a_diode_with_a_separate_sidewall_is_referred_by_its_own_gain() {
+fn the_noise_of_a_diode_with_a_separate_side_wall_is_referred_by_its_own_gain() {
     // DIO-6, ngspice-faults/diode_noise_sidewall: `dioload.c` 387 reads the sidewall's voltage on one node and 828-832 stamp
     // its slope on another
     RecordedCase::noise("diode/diodes", "noise_sidewall", &["onoise", "inoise", "onoise_total"]).hold();
