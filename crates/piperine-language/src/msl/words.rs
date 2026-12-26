@@ -74,6 +74,15 @@ impl LiteralWord {
         }
     }
 
+    /// The `bool` a host's text spells: `true` or `false`, and `1` or `0` as a command line writes a flag.
+    pub fn flag(text: &str) -> Option<bool> {
+        match text {
+            "0" => Some(false),
+            "1" => Some(true),
+            _ => Self::boolean(text),
+        }
+    }
+
     /// Whether `text` spells the absent value of an `Option`.
     pub fn is_none(text: &str) -> bool {
         text == "None"

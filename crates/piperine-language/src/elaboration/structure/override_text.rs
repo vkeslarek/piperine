@@ -111,11 +111,7 @@ impl StructureLowering<'_, '_, '_> {
         let text = plain.as_deref().unwrap_or(text);
         match ty {
             CheckedType::F64 => text.parse::<f64>().map(|value| TypeConstant::Real(IrReal::new(value))).map_err(|_| "it is not a number".to_string()),
-            CheckedType::Bool => match text {
-                "0" => Ok(TypeConstant::Bool(false)),
-                "1" => Ok(TypeConstant::Bool(true)),
-                _ => LiteralWord::boolean(text).map(TypeConstant::Bool).ok_or_else(|| "a `bool` is 0 or 1, `true` or `false`".to_string()),
-            },
+            CheckedType::Bool => LiteralWord::flag(text).map(TypeConstant::Bool).ok_or_else(|| "a `bool` is 0 or 1, `true` or `false`".to_string()),
             // A.8 rule 8: the nearest value of the type's own format, never through an `f64`; one past its range is refused
             CheckedType::F32 | CheckedType::F16 | CheckedType::F128 => {
                 let format = match ty {
