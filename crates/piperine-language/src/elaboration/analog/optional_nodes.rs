@@ -112,7 +112,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         match self.held_nodes(scope, source) {
             Ok(value) => return InlinedArgument::HeldNodes { parameter: name, value },
-            Err(fault @ ConstFault::Panic { .. }) => self.refuse_unknown_node(scope, source, &fault),
+            Err(fault @ ConstFault::Panic { .. }) => self.refuse_unknown_node(source, &fault),
             Err(_) => {}
         }
         InlinedArgument::Handle { parameter: name, target: source }
@@ -124,7 +124,7 @@ impl AnalogLowering<'_, '_, '_> {
             Ok(OptionalNode::Given(node)) => self.lower_terminal(scope, node),
             Ok(OptionalNode::LeftOut) => Some(Terminal::Ground),
             Err(fault) => {
-                self.refuse_unknown_node(scope, expr, &fault);
+                self.refuse_unknown_node(expr, &fault);
                 None
             }
         }
@@ -132,18 +132,20 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Refuses the read of `expr`, a value with an optional node in a part, that `fault` keeps from folding: what panics is `E0104`,
     /// an optional node the run chooses `E0133`, and a value of the run beside the node `E0112`.
-    pub(in crate::elaboration) fn refuse_unknown_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId, fault: &ConstFault) {
+    pub(in crate::elaboration) fn refuse_unknown_node(&mut self, expr: BodyExpressionId, fault: &ConstFault) {
         if matches!(fault, ConstFault::Panic { .. } | ConstFault::Internal { .. }) {
             self.const_fault(fault, "a node that may be left out");
             return;
         }
         let (held, span) = (self.typed(expr), self.state.design.expression_node(expr).span);
+        // the file of the expression, not of the body that reads it: a method of `std` reads the value the author wrote
+        let file = self.state.design.declaration_data(self.state.design.expression_node(expr).owner).file;
         if !self.is_optional_node(held.as_ref()) {
-            self.refuse_type_with_no_value(scope.values.file, span, held.as_ref());
+            self.refuse_type_with_no_value(file, span, held.as_ref());
             return;
         }
         let message = "whether this node is given does not fold at elaboration: a node is hardware, chosen at elaboration or named (§1.4.7)".to_string();
-        self.report(scope.values.file, Diagnostic::new("E0133", message, span, "a node chosen at run time"));
+        self.report(file, Diagnostic::new("E0133", message, span, "a node chosen at run time"));
     }
 
     /// What the names of `pattern` hold when it matches `source`, a value with an optional node in a part: `Some(None)` when it does
@@ -156,7 +158,7 @@ impl AnalogLowering<'_, '_, '_> {
         let bindings = self.scope_bindings(scope);
         // what is matched is known, or refused, before the pattern reads it
         if let Err(fault) = self.state.constants.value_with_nodes(source, &bindings) {
-            self.refuse_unknown_node(scope, source, &fault);
+            self.refuse_unknown_node(source, &fault);
             return None;
         }
         match self.state.constants.naming_nodes(|constants| constants.taken_let(pattern, source, &bindings)) {
@@ -265,7 +267,7 @@ impl AnalogLowering<'_, '_, '_> {
             Ok(OptionalNode::LeftOut) => ConstFault::Panic { expression: expr, what: ConstFault::UNWRAPPED_NONE.to_string() },
             Err(fault) => fault,
         };
-        self.refuse_unknown_node(scope, expr, &fault);
+        self.refuse_unknown_node(expr, &fault);
         None
     }
 

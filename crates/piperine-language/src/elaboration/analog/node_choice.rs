@@ -147,7 +147,8 @@ impl AnalogLowering<'_, '_, '_> {
             // a condition that does not fold reads what only the run knows, through a function the checker cannot see into
             let message = "a node chosen by a condition that does not fold at elaboration chooses hardware at run time: a node is hardware, chosen at elaboration or named (§1.4.7)".to_string();
             let span = self.state.design.expression_node(expr).span;
-            self.report(scope.values.file, crate::msl::Diagnostic::new("E0133", message, span, "a node chosen at run time"));
+            let file = self.state.design.declaration_data(self.state.design.expression_node(expr).owner).file;
+            self.report(file, crate::msl::Diagnostic::new("E0133", message, span, "a node chosen at run time"));
         }
         Some(chosen)
     }

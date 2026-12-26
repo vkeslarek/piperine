@@ -127,6 +127,29 @@ fn a_node_left_out_has_no_payload_and_the_run_does_not_choose_whether_it_is_give
 }
 
 #[test]
+fn a_node_the_run_chooses_is_refused_at_the_authors_line() {
+    // a method of `std` reads the choice: the refusal stands where the author wrote it, not in `std/option.msl`
+    let asked = "fn asked(a: Electrical, b: Electrical?) -> f64 { let c = if v(a) > 0.5 { b } else { None }; if c.is_some() { 1.0 } else { 0.0 } }";
+    let source = BranchReader::source(asked, "asked(p, q)");
+    let design = SourceElaboration::design(&source);
+    let found = SourceElaboration::run(&source, "Top").expect_err("the run chooses the node");
+    assert_eq!(SourceElaboration::codes(&found), ["E0133"]);
+    let file = design.files().into_iter().find(|file| file.id() == found[0].file).expect("the file of the diagnostic");
+    let span = found[0].diagnostic.primary.0;
+    assert_eq!((file.name(), &file.text()[span.range()]), ("top.msl", "if v(a) > 0.5 { b } else { None }"));
+}
+
+#[test]
+fn a_table_bound_by_a_let_of_a_block_is_refused_naming_the_let() {
+    let source = "module Looked(p: Electrical, n: Electrical) {}\n\
+                  analog for Looked { let points = [(0.0, 0.0), (1.0, 2.0)]; v(p, n) +> table_model(0.5, points, \"1C\"); }\n\
+                  module Top() { signal a: Electrical; let m = Looked(a, gnd); }\n";
+    let found = SourceElaboration::run(source, "Top").expect_err("a `let` is no param and no constant");
+    assert_eq!(SourceElaboration::codes(&found), ["E0321"]);
+    assert!(found[0].diagnostic.message.contains("it reads the local `points`, which is neither a param nor a constant"), "{}", found[0].diagnostic.message);
+}
+
+#[test]
 fn a_probe_function_also_named_as_a_value_is_still_a_probe() {
     // §14.1: a call of it reads the branch its arguments name, the second node left out included, whatever else names the function
     let volts = "fn volts<N: Potential<Voltage>>(a: N, b: N?) -> f64 { potential(a, b) }\nfn named() -> f64 { let held: fn(Electrical, Electrical?) -> f64 = volts; 2.0 }";
