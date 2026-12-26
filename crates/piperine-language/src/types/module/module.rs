@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PatternId, PortData, PomResolution, SignalData, StructClass, BodyTypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PatternId, PortData, PomResolution, SignalData, BodyTypeId};
 
 use crate::types::check::TypeCheckContext;
 use crate::types::stage::MisplacedPlacement;
@@ -424,13 +424,13 @@ impl ModuleTyping<'_, '_> {
         let fields: Vec<BodyFieldInitializer> = match &callee_node.kind {
             // through an alias, its chain's bindings come first and the block's replace them (§8.6.6)
             // `T { a } (c) { b }` is `T { a, b } (c)` (P5.5); a head that applies a value again reads it
-            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => {
-                if let Some(base) = self.state.design.template_base(*callee) {
+            BodyExpressionKind::Struct { .. } if let Some((m, fields)) = self.state.result.template_expression(*callee).map(|(m, fields)| (m, fields.to_vec())) && m == module => {
+                if let Some(base) = self.state.result.template_base(*callee) {
                     self.expressions().template_base_type(*callee, base);
                     self.state.positions.note_template_head(*callee);
                     through_value = true;
                 }
-                let written = self.state.design.rebound_fields(fields, params.as_deref().unwrap_or(&[]));
+                let written = self.state.design.rebound_fields(&fields, params.as_deref().unwrap_or(&[]));
                 self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), &written)
             }
             BodyExpressionKind::Path(_) if matches!(self.state.design.declaration_data(module).kind, DeclarationKind::Module(_)) && self.callee_is(*callee, module) => self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), params.as_deref().unwrap_or(&[])),

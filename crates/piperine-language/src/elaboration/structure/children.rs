@@ -21,7 +21,7 @@ use crate::elaboration::functions::instances::FunctionInstance;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::templates::TemplateValue;
 use crate::msl::Diagnostic;
-use crate::pom::{BehaviorKind, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution, StructClass};
+use crate::pom::{BehaviorKind, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution};
 use crate::types::{CheckedType, Substitution};
 
 /// A placement, as instance placement needs it.
@@ -255,7 +255,7 @@ impl StructureLowering<'_, '_, '_> {
         let head = self.state.design.same_value(*callee);
         let written = match &self.state.design.expression_node(head).kind {
             // `T { a } (c) { b }` is `T { a, b } (c)` (P5.5)
-            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => self.state.design.rebound_fields(fields, params.as_deref().unwrap_or(&[])),
+            BodyExpressionKind::Struct { .. } if let Some((m, fields)) = self.state.types.template_expression(head) && m == module => self.state.design.rebound_fields(fields, params.as_deref().unwrap_or(&[])),
             // the POM links the block of no placement the type of its head decides
             _ if self.state.types.is_typed_placement(call) => self.state.design.linked_params(module, params.as_deref().unwrap_or(&[]), self.state.design.expression_node(call).owner).0,
             _ => params.clone().unwrap_or_default(),
@@ -390,7 +390,7 @@ impl StructureLowering<'_, '_, '_> {
     fn applied_head(&self, call: BodyExpressionId) -> Option<(BodyExpressionId, DeclarationId)> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return None };
         let head = self.state.design.inside_parentheses(*callee);
-        self.state.design.template_base(head).map(|base| (head, base))
+        self.state.types.template_base(head).map(|base| (head, base))
     }
 
     /// The values the key params of `module` take at the placement `call`: the template's when the placement goes through one,

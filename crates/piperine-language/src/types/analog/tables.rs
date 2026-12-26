@@ -1,6 +1,6 @@
 //! The state of analog behaviour: the value each binding stands for.
 
-use crate::pom::{BodyExpressionId, DeclarationId, Design};
+use crate::pom::{BodyExpressionId, BodyFieldInitializer, DeclarationId, Design};
 use crate::types::stage::BindingValues;
 
 use super::AnalogTyping;
@@ -17,6 +17,11 @@ impl AnalogTables {
     /// The empty state of a check of `design`.
     pub(in crate::types) fn new(design: &Design) -> Self {
         AnalogTables { bindings: BindingValues::new(design), blocks: Vec::new() }
+    }
+
+    /// Notes what the template `expr`, one the type of its head decides, gives the params of `module`.
+    pub(in crate::types) fn note_template(&mut self, design: &Design, module: DeclarationId, expr: BodyExpressionId, fields: &[BodyFieldInitializer]) {
+        self.bindings.place_fields(design, module, expr, fields);
     }
 
     /// Notes that the `analog` block `behavior` is typed.

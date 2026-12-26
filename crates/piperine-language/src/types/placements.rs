@@ -1,13 +1,47 @@
-//! What a call places once its head is typed (§8.4.1, §8.4.4). The POM classifies the calls its declarations decide; a
+//! What a call places, and what a template applies to, once the head is typed (§8.4.1, §8.4.4, P5.5). The POM classifies the calls its declarations decide; a
 //! template goes wherever a value of its type goes, so a head of any other form places the module its type names. The check
 //! keeps those calls here, beside the POM, and every reader of the class of a call or of the placements of a module asks
-//! [`Types`].
+//! [`Types`]. So is a block applied to a value of module type (`one { r: 1k }`).
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, CallClass, DeclarationId, DeclarationKind};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, CallClass, DeclarationId, DeclarationKind, PomResolution, StructClass};
 
 use super::{Callee, Types};
 
+/// A template applied to a value whose module the type alone names.
+#[derive(Debug, Clone)]
+pub(super) struct TypedTemplate {
+    /// The module of the type of the value.
+    pub(super) module: DeclarationId,
+    /// The params the block binds, linked to those of the module.
+    pub(super) fields: Vec<BodyFieldInitializer>,
+}
+
 impl Types<'_> {
+    /// The module of the template expression `expr` and the params its block binds, whether the POM classifies it as a
+    /// template or the type of its head decides. `None` for any other expression.
+    pub(crate) fn template_expression(&self, expr: BodyExpressionId) -> Option<(DeclarationId, &[BodyFieldInitializer])> {
+        let BodyExpressionKind::Struct { fields, class, .. } = &self.design.expression_node(expr).kind else { return None };
+        match class {
+            StructClass::Template(module) => Some((*module, fields)),
+            _ => self.typed_templates.get(&expr).map(|typed| (typed.module, typed.fields.as_slice())),
+        }
+    }
+
+    /// The value the template expression `expr` applies again (`t { p: v }`; P5.5): [`Design::template_base`], or the head of
+    /// a template the type decides.
+    ///
+    /// [`Design::template_base`]: crate::pom::Design::template_base
+    pub(crate) fn template_base(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        if !self.typed_templates.contains_key(&expr) {
+            return self.design.template_base(expr);
+        }
+        let BodyExpressionKind::Struct { path, .. } = &self.design.expression_node(expr).kind else { return None };
+        match self.design.path_node(*path).segments.last()?.resolution {
+            PomResolution::Declaration(head) => Some(head),
+            _ => None,
+        }
+    }
+
     /// Records that the call `call`, which the POM classifies as no placement, places a module.
     pub(super) fn note_typed_placement(&mut self, call: BodyExpressionId) {
         let node = self.design.expression_node(call);
