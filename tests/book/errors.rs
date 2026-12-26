@@ -407,7 +407,7 @@ fn e0188_is_an_emit_whose_stream_is_no_text_known_at_elaboration() {
     // errors~39ba3d1d: "E0188: `emit` whose stream is a string only known when the model runs"
     let source = "fn pick(b: bool) -> str { if b { \"x\" } else { \"y\" } }\nmodule Top() { signal b: Bit = false; }\ndigital for Top { on at(1u) { emit(pick(b), a: 1.0); } }\n";
     let faulty = Faulty::elaborating("errors~39ba3d1d", source, "Top");
-    assert_eq!(faulty.first("E0188").message, "the stream of an `emit` is not a text known at elaboration (§19)");
+    assert_eq!(faulty.first("E0188").message, "the argument of the parameter `stream` admits at most `const`, and this expression is `discrete`: it reads `b` (Appendix B.2.1, row 5)");
 }
 
 #[test]
