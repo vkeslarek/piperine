@@ -265,6 +265,26 @@ fn the_sensitivity_of_a_summed_current_is_the_sum_of_its_branches() {
 }
 
 #[test]
+fn the_noise_of_a_summed_current_is_that_of_its_branches() {
+    // `i(x)` into two resistors to the 0 V of a source: 1 k and 2 k in parallel, `sqrt(4 k T / R)`; into a capacitor, which
+    // makes none and has a charge and no flow, 0. It was `has no term b0.flow`
+    let design = "module Noisy(p: Electrical, n: Electrical) { r: f64 = 1k; }\nanalog for Noisy { i(p, n) +> v(p, n) / r + white_noise(4.0 * 1.380649e-23 * 300.15 / r, \"t\"); }\n\
+        module Both(p: Electrical, n: Electrical) { let r1 = Noisy(p, n); let r2 = Noisy(p, n) { r: 2k }; }\n\
+        module Cap(p: Electrical, n: Electrical) { }\nanalog for Cap { i(p, n) +> 1n * ddt(p, n); }\n\
+        module Top() { signal a: Electrical; let v1 = VoltageSource(a, gnd) { acmag: 1.0 }; let x = Both(a, gnd); let c = Cap(a, gnd); }\n";
+    let density = |output: &str| {
+        let request = RequestOverrides { from: Some(1e3), to: Some(1e4), points: Some(2), output: Some(output.into()), ..CurrentRun::printing("noise", &[]) };
+        let table = CurrentRun::table(&design, request).unwrap_or_else(|failure| panic!("{output}: {failure}"));
+        CurrentRun::real(&table.rows[0][1])
+    };
+    // 27 degrees Celsius, the exact Boltzmann constant of the SI
+    let expected = (4.0 * 1.380649e-23 * 300.15 * 1.5e-3_f64).sqrt();
+    let found = density("i(x)");
+    assert!((found - expected).abs() <= 1e-4 * expected, "{found} against {expected}");
+    assert_eq!(density("i(c)"), 0.0);
+}
+
+#[test]
 fn a_current_no_branch_says_is_refused() {
     let design = "module Shorted(p: Electrical, n: Electrical) { }\nanalog for Shorted { v(p, n) +> 0.0; }\n\
         module Sensing(p: Electrical, n: Electrical) { }\nanalog for Sensing { i(n, gnd) +> v(n) / 1k; }\n\
