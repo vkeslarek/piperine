@@ -182,7 +182,8 @@ impl ConstEval<'_, '_> {
         self.let_depth += 1;
         let outer = std::mem::take(&mut self.locals);
         // a `let` written in generation: the iteration's value, or the array of them outside its loops (`generated.rs`)
-        let result = self.generated_let(&GeneratedRead { expression: expr, binding: decl, value, indexes }, bindings);
+        // a link of a chain of `let`s is read inside the one after it, as deep as the chain is long
+        let result = crate::stack::Stack::deep(|| self.generated_let(&GeneratedRead { expression: expr, binding: decl, value, indexes }, bindings));
         self.locals = outer;
         self.let_depth -= 1;
         self.open_lets.pop();

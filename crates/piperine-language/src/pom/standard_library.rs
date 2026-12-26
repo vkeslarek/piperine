@@ -4,12 +4,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use super::language_items::LanguageItem;
 use super::source::{ModLayout, SourceProvider};
+use super::standard_parses::StandardParses;
 use crate::msl::ast;
 use crate::msl::lexer::Token;
-use crate::msl::parser::{ParseResult, SourceParser};
+use crate::msl::parser::ParseResult;
 use crate::msl::words::AttributeWord;
 use crate::msl::{Lexer, Span};
 
@@ -141,7 +143,7 @@ pub(crate) struct StandardLibraryReach {
     /// The canonical candidate files of every `mod` item reached: the lowering reads (or refuses, `E0161`) only these.
     reached: BTreeSet<PathBuf>,
     /// The files of `std` reached and read, parsed, by canonical path, until the lowering takes them.
-    parsed: BTreeMap<PathBuf, ParseResult>,
+    parsed: BTreeMap<PathBuf, Arc<ParseResult>>,
     /// The namespaces of `std` marked `#[on_demand]`: the re-export of the prelude is no use of their name.
     on_demand: BTreeSet<String>,
     /// Whether the root of `std` was read: the files lowered before are the project's.
@@ -190,7 +192,7 @@ impl StandardLibraryReach {
     }
 
     /// The file at `path` as parsed when it was read, once.
-    pub(crate) fn take_parsed(&mut self, path: &Path, provider: &dyn SourceProvider) -> Option<ParseResult> {
+    pub(crate) fn take_parsed(&mut self, path: &Path, provider: &dyn SourceProvider) -> Option<Arc<ParseResult>> {
         self.parsed.remove(&provider.canonical(path))
     }
 
@@ -212,12 +214,12 @@ impl StandardLibraryReach {
 
     /// Parse the file of `std` at `path`, keep it for the lowering and take its names and its `mod` items.
     fn read(&mut self, path: &Path, bytes: &[u8], is_root: bool, provider: &dyn SourceProvider) {
-        let parsed = SourceParser::parse_bytes(bytes);
+        let parsed = StandardParses::of(bytes);
         self.visit(&parsed.file, &String::from_utf8_lossy(bytes), Some((path, is_root)));
         self.parsed.insert(provider.canonical(path), parsed);
         for waiting in self.waiting.iter_mut().filter(|waiting| waiting.on_demand && waiting.items.is_empty()) {
             let sources = waiting.candidates.iter().filter_map(|candidate| provider.read(candidate));
-            waiting.items = sources.flat_map(|bytes| Self::public_names(&SourceParser::parse_bytes(&bytes).file)).collect();
+            waiting.items = sources.flat_map(|bytes| Self::public_names(&StandardParses::of(&bytes).file)).collect();
         }
     }
 

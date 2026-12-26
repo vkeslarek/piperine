@@ -178,11 +178,14 @@ impl ValueLowering<'_, '_, '_> {
         }
         let chain = self.structure().placement_chain(scope.values.frame);
         let keys = scope.values.keys.clone();
-        let bindings = match self.structure().fold_bindings(&keys, &chain, arg) {
-            Some(bindings) => bindings,
-            None => self.scope_bindings(scope),
+        let folded = match self.structure().folded_tree(&keys, &chain, arg) {
+            Some(tree) => Ok(tree),
+            None => {
+                let bindings = self.scope_bindings(scope);
+                self.state.constants.tree(arg, &bindings)
+            }
         };
-        match self.state.constants.tree(arg, &bindings) {
+        match folded {
             Ok(tree) => match tree.as_optional() {
                 Some(payload) => Some(payload.cloned()),
                 None => {

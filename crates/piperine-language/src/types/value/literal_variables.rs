@@ -933,6 +933,12 @@ impl LiteralVariables {
     /// written.
     pub(in crate::types) fn takes_as(&self, ty: &CheckedType, own: &CheckedType) -> bool {
         let read = self.read_for_choice(ty);
+        // with no literal open on either side a meet writes nothing and conflicts with nothing: no copy of the table is needed
+        if read.inferred_widths().is_empty() && own.inferred_widths().is_empty() {
+            return read.fits(own);
+        }
+        #[cfg(test)]
+        TrialCopies::add();
         let mut trial = self.clone();
         let met = trial.meet(&read, own);
         let agreed = met.is_ok() || (self.values_skipped && matches!(met, Err(LiteralConflict::OutOfRange)));
@@ -1144,9 +1150,39 @@ impl ExpressionTyping<'_, '_> {
     }
 }
 
+/// The copies of the table [`LiteralVariables::takes_as`] made on this thread, which its tests count.
+#[cfg(test)]
+struct TrialCopies;
+
+#[cfg(test)]
+impl TrialCopies {
+    thread_local!(static COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+    /// One more copy is made.
+    fn add() {
+        Self::COUNT.with(|count| count.set(count.get() + 1));
+    }
+
+    /// The copies made so far.
+    fn count() -> usize {
+        Self::COUNT.with(std::cell::Cell::get)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_choice_over_closed_types_copies_no_table() {
+        let TwoLiterals { literals, integer, .. } = TwoLiterals::open();
+        let before = TrialCopies::count();
+        assert!(literals.takes_as(&CheckedType::Bool, &CheckedType::Bool));
+        assert!(!literals.takes_as(&CheckedType::Bool, &CheckedType::Str));
+        assert_eq!(TrialCopies::count(), before, "nothing is open, nothing is copied");
+        assert!(literals.takes_as(&integer, &CheckedType::UnsignedInteger(8)));
+        assert_eq!(TrialCopies::count(), before + 1);
+    }
 
     /// A table with one float literal and one integer literal typed in it.
     struct TwoLiterals {

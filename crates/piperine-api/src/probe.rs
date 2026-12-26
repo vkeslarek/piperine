@@ -6,7 +6,7 @@
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BranchKind, InstancePathComponent, Ir, ValueType};
 use piperine_plan::BodyPlan;
-use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, GroundName, NodeIdentifier};
+use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, GroundName, HostReads, NodeIdentifier};
 
 use crate::composite::{ArrayPart, CellShape};
 use crate::failure::Failure;
@@ -1082,6 +1082,18 @@ impl Probe {
             Probe::OperatingPointVariable { instance, name, is_signal: true, .. } => Ok(vec![FlowTerm { instance: instance.clone(), term: BodyPlan::signal_term(name) }]),
             _ => self.flow_outputs(circuit),
         }
+    }
+
+    /// What `probes` read of the analog solve of `circuit`: the flows of the branches and the flow terms they name.
+    pub(crate) fn host_reads<'p>(probes: impl IntoIterator<Item = &'p Probe>, circuit: &CircuitInstance) -> Result<HostReads, Failure> {
+        let mut reads = HostReads::default();
+        for probe in probes {
+            if let Probe::Flow { branch, .. } = probe {
+                reads.flows.push(branch.clone());
+            }
+            reads.terms.extend(probe.flow_outputs(circuit)?.into_iter().map(|flow| (flow.instance, flow.term)));
+        }
+        Ok(reads)
     }
 
     /// Resolves an analog variable to its circuit unknown column, if present.

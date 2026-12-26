@@ -38,6 +38,9 @@ pub(super) struct PresenceProbe {
     pub(super) flow: Option<usize>,
     /// The params that decide beside a param, for the branches the flow met: whoever reads what such a branch left reads them all.
     pub(super) beside: BTreeMap<DeclarationId, BTreeSet<DeclarationId>>,
+    /// A param and every param that decides beside it, through `beside`, in the order a read of it records them; found once
+    /// for each param until `beside` grows.
+    recorded_with: BTreeMap<DeclarationId, std::rc::Rc<[DeclarationId]>>,
     /// The params that decide beside a read of the run, for the branches the flow met.
     pub(super) beside_the_run: Vec<DeclarationId>,
     /// Whether the evaluation names nodes (`nodes.rs`): it takes the one way a choice goes, past what it does not know and nothing reads.
@@ -51,6 +54,32 @@ impl PresenceProbe {
     /// The index of the first unknown value: in the kept region, past every entry it holds, so no arena reads it as a
     /// composite and no scope reclaims it.
     const FIRST_UNKNOWN: u32 = KeptRegion::BIT | (1 << 30);
+
+    /// Records a read of `param`: it and every param that decides beside it, or beside one of those, each once.
+    pub(super) fn record_read(&mut self, param: DeclarationId) {
+        let beside = &self.beside;
+        let recorded = self.recorded_with.entry(param).or_insert_with(|| {
+            let (mut pending, mut seen, mut reached) = (vec![param], BTreeSet::new(), Vec::new());
+            while let Some(next) = pending.pop() {
+                if seen.insert(next) {
+                    reached.push(next);
+                    pending.extend(beside.get(&next).into_iter().flatten().copied());
+                }
+            }
+            reached.into()
+        });
+        self.deciding.extend_from_slice(recorded);
+    }
+
+    /// Puts the params `read` beside `param`: a read of `param` records them too from here on.
+    pub(super) fn put_beside(&mut self, param: DeclarationId, read: Vec<DeclarationId>) {
+        let beside = self.beside.entry(param).or_default();
+        let before = beside.len();
+        beside.extend(read);
+        if beside.len() != before {
+            self.recorded_with.clear();
+        }
+    }
 
     /// The probe of an evaluation that names nodes.
     pub(super) fn naming_nodes() -> PresenceProbe {
@@ -218,5 +247,28 @@ impl ConstEval<'_, '_> {
             Err(fault) if !matches!(fault, ConstFault::Leaves { .. }) => Ok(self.unknown_from(fault)),
             other => other,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PresenceProbe;
+    use crate::pom::DeclarationId;
+
+    /// What a read of a param records is found once, and again only when a param is put beside one it reaches.
+    #[test]
+    fn what_a_read_records_is_found_once_until_the_params_beside_it_grow() {
+        let [first, second, third] = [1, 2, 3].map(DeclarationId);
+        let mut probe = PresenceProbe::default();
+        probe.put_beside(first, vec![second]);
+        probe.record_read(first);
+        let found = probe.recorded_with[&first].clone();
+        probe.put_beside(first, vec![second]);
+        probe.record_read(first);
+        assert!(std::rc::Rc::ptr_eq(&found, &probe.recorded_with[&first]), "nothing new is beside it");
+        probe.put_beside(second, vec![third]);
+        probe.record_read(first);
+        assert_eq!(probe.recorded_with[&first].to_vec(), [first, second, third]);
+        assert_eq!(probe.deciding, [first, second, first, second, first, second, third]);
     }
 }

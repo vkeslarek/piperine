@@ -6,7 +6,9 @@
 //! none. A loop is walked until what its locals read settles, and a call through the body of its function, so a function that reads
 //! only such a flag (`Option::is_some`) reads no probe either.
 
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
 
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, FunctionId, Place, Projection, Statement, StatementId as LoweredStmt};
 
@@ -23,33 +25,60 @@ enum ValuePart {
     Payload(u32, u32),
 }
 
-/// What one value depends on.
-#[derive(Clone, Default, PartialEq)]
+/// What one value depends on. A copy is two shared pointers: an aggregate of hundreds of fields is never copied to read one of
+/// them.
+#[derive(Clone, Default, PartialEq, Eq)]
 struct ProbeReads {
     /// What the whole of it was computed from, as a diagnostic names it.
-    whole: Option<String>,
-    /// What each part of it was computed from besides.
-    parts: BTreeMap<ValuePart, ProbeReads>,
+    whole: Option<Rc<str>>,
+    /// What each part of it was computed from besides; none where no part is held.
+    parts: Option<Rc<PartReads>>,
 }
+
+/// What the parts of an aggregate depend on.
+#[derive(Clone, Default)]
+struct PartReads {
+    /// The reads of each part.
+    by_part: BTreeMap<ValuePart, ProbeReads>,
+    /// The first thing a part depends on, once asked.
+    first: OnceCell<Option<Rc<str>>>,
+}
+
+impl PartialEq for PartReads {
+    fn eq(&self, other: &Self) -> bool {
+        self.by_part == other.by_part
+    }
+}
+
+impl Eq for PartReads {}
 
 impl ProbeReads {
     /// A value computed as one from `read`.
-    fn of(read: Option<String>) -> ProbeReads {
-        ProbeReads { whole: read, parts: BTreeMap::new() }
+    fn of(read: Option<Rc<str>>) -> ProbeReads {
+        ProbeReads { whole: read, parts: None }
+    }
+
+    /// A value made of `parts`.
+    fn made_of(parts: BTreeMap<ValuePart, ProbeReads>) -> ProbeReads {
+        let parts = (!parts.is_empty()).then(|| Rc::new(PartReads { by_part: parts, first: OnceCell::new() }));
+        ProbeReads { whole: None, parts }
     }
 
     /// The first thing the value or a part of it depends on.
-    fn any(&self) -> Option<String> {
-        self.whole.clone().or_else(|| self.parts.values().find_map(ProbeReads::any))
+    fn any(&self) -> Option<Rc<str>> {
+        self.whole.clone().or_else(|| {
+            let parts = self.parts.as_ref()?;
+            parts.first.get_or_init(|| parts.by_part.values().find_map(ProbeReads::any)).clone()
+        })
     }
 
     /// The part `part` of the value.
     fn part(&self, part: ValuePart) -> ProbeReads {
-        self.parts.get(&part).cloned().unwrap_or_default().under(self.whole.clone())
+        self.parts.as_ref().and_then(|parts| parts.by_part.get(&part)).cloned().unwrap_or_default().under(self.whole.clone())
     }
 
     /// The value where `choice` decided that it is this one.
-    fn under(mut self, choice: Option<String>) -> ProbeReads {
+    fn under(mut self, choice: Option<Rc<str>>) -> ProbeReads {
         self.whole = self.whole.or(choice);
         self
     }
@@ -57,9 +86,19 @@ impl ProbeReads {
     /// The value that is this one or `other`.
     fn or(mut self, other: ProbeReads) -> ProbeReads {
         self.whole = self.whole.or(other.whole);
-        for (part, reads) in other.parts {
-            let joined = self.parts.remove(&part).unwrap_or_default().or(reads);
-            self.parts.insert(part, joined);
+        match (&mut self.parts, other.parts) {
+            (_, None) => {}
+            (none @ None, given) => *none = given,
+            // one table of parts twice over is that table
+            (Some(held), Some(given)) if Rc::ptr_eq(held, &given) => {}
+            (Some(held), Some(given)) => {
+                let held = Rc::make_mut(held);
+                held.first = OnceCell::new();
+                for (part, reads) in &given.by_part {
+                    let joined = held.by_part.remove(part).unwrap_or_default().or(reads.clone());
+                    held.by_part.insert(*part, joined);
+                }
+            }
         }
         self
     }
@@ -69,13 +108,27 @@ impl ProbeReads {
         match path.split_first() {
             None => given,
             Some((Some(part), rest)) => {
-                let held = self.parts.remove(part).unwrap_or_default().with(rest, given);
-                self.parts.insert(*part, held);
+                let parts = Rc::make_mut(self.parts.get_or_insert_default());
+                parts.first = OnceCell::new();
+                let held = parts.by_part.remove(part).unwrap_or_default().with(rest, given);
+                parts.by_part.insert(*part, held);
                 self
             }
             Some((None, _)) => self.under(given.any()),
         }
     }
+}
+
+/// What the calls walked so far gave: a function walked with arguments that read the same gives the same value, so its body is
+/// walked once for them.
+#[derive(Default)]
+struct CallsWalked {
+    /// The arguments and the value of each walk of a function that cut no recursion.
+    by_function: HashMap<FunctionId, Vec<(Vec<ProbeReads>, ProbeReads)>>,
+    /// How many recursive calls were cut: a walk that cut one depends on the calls around it and is not kept.
+    cut: usize,
+    /// How many expressions the walk and the calls under it read.
+    steps: usize,
 }
 
 /// The walk of an `analog` block.
@@ -90,37 +143,45 @@ pub(super) struct ProbeFlow<'p, 'e, 'd, 't> {
     /// that had no value.
     written: Vec<BTreeMap<u32, Option<ProbeReads>>>,
     /// What the choices around the code being walked depend on.
-    choices: Vec<Option<String>>,
+    choices: Vec<Option<Rc<str>>>,
     /// What decides whether each open loop is left early, and what a `break` gives, the innermost last.
-    exits: Vec<Option<String>>,
+    exits: Vec<Option<Rc<str>>>,
     /// What each condition of an `if` depends on.
-    conditions: HashMap<LoweredExpr, Option<String>>,
+    conditions: HashMap<LoweredExpr, Option<Rc<str>>>,
     /// The functions whose bodies are being walked, the innermost last; none in the block itself.
     calls: Vec<FunctionId>,
     /// What each `return` of the function being walked gives.
     returned: ProbeReads,
+    /// The calls walked, shared by every walk of the block.
+    walked: Rc<RefCell<CallsWalked>>,
 }
 
 impl<'p, 'e, 'd, 't> ProbeFlow<'p, 'e, 'd, 't> {
     /// The walk of `block`, read in `scope`, to its end.
     pub(super) fn through(analog: &'p AnalogLowering<'e, 'd, 't>, scope: &'p ElaboratorScope, block: &[LoweredStmt]) -> Self {
-        let mut flow = ProbeFlow::over(analog, scope, BTreeMap::new(), Vec::new());
+        let mut flow = ProbeFlow::over(analog, scope, BTreeMap::new(), Vec::new(), Rc::default());
         flow.run(block);
         flow
     }
 
     /// A walk of code whose locals are `locals`, inside the bodies of `calls`, with nothing walked.
-    fn over(analog: &'p AnalogLowering<'e, 'd, 't>, scope: &'p ElaboratorScope, locals: BTreeMap<u32, ProbeReads>, calls: Vec<FunctionId>) -> Self {
-        ProbeFlow { analog, scope, locals, written: Vec::new(), choices: Vec::new(), exits: Vec::new(), conditions: HashMap::new(), calls, returned: ProbeReads::default() }
+    fn over(analog: &'p AnalogLowering<'e, 'd, 't>, scope: &'p ElaboratorScope, locals: BTreeMap<u32, ProbeReads>, calls: Vec<FunctionId>, walked: Rc<RefCell<CallsWalked>>) -> Self {
+        ProbeFlow { analog, scope, locals, written: Vec::new(), choices: Vec::new(), exits: Vec::new(), conditions: HashMap::new(), calls, returned: ProbeReads::default(), walked }
     }
 
     /// What `condition` depends on where it chooses an arm. The flag of an exit of an unrolled loop stands for no `if` of its own:
     /// it is read as the block left it.
     pub(super) fn condition(&mut self, condition: LoweredExpr) -> Option<String> {
-        match self.conditions.get(&condition) {
+        let read = match self.conditions.get(&condition) {
             Some(read) => read.clone(),
             None => self.value(condition).any(),
-        }
+        };
+        read.map(|read| read.to_string())
+    }
+
+    /// How many expressions the walk read, its calls included.
+    pub(super) fn steps(&self) -> usize {
+        self.walked.borrow().steps
     }
 
     /// Walks `statements` in order.
@@ -216,12 +277,13 @@ impl<'p, 'e, 'd, 't> ProbeFlow<'p, 'e, 'd, 't> {
     fn value_of_form(&mut self, expression: LoweredExpr) -> ProbeReads {
         let analog = self.analog;
         let Some(form) = analog.state.builder.expression_kind(expression) else { return ProbeReads::default() };
+        self.walked.borrow_mut().steps += 1;
         // the derivative of a value linear in the probe is a number, and still a result of `ddx`
         if analog.state.analog.derivatives.contains(&expression) {
-            return ProbeReads::of(Some("a `ddx` result".to_string()));
+            return ProbeReads::of(Some("a `ddx` result".into()));
         }
         if let Some(read) = analog.solve_read(self.scope, form) {
-            return ProbeReads::of(Some(read));
+            return ProbeReads::of(Some(read.into()));
         }
         match form {
             Expression::Local(local) => self.local(*local),
@@ -279,17 +341,30 @@ impl<'p, 'e, 'd, 't> ProbeFlow<'p, 'e, 'd, 't> {
         if read.is_none() {
             return ProbeReads::default();
         }
-        let Some(body) = self.analog.state.functions.variants.body(&self.analog.state.builder, function).filter(|_| !self.calls.contains(&function)) else { return ProbeReads::of(read) };
+        let Some(body) = self.analog.state.functions.variants.body(&self.analog.state.builder, function) else { return ProbeReads::of(read) };
+        if self.calls.contains(&function) {
+            self.walked.borrow_mut().cut += 1;
+            return ProbeReads::of(read);
+        }
+        let known = self.walked.borrow().by_function.get(&function).and_then(|walks| walks.iter().find(|(arguments, _)| *arguments == given).map(|(_, value)| value.clone()));
+        if let Some(value) = known {
+            return value;
+        }
+        let cut = self.walked.borrow().cut;
         let calls = self.calls.iter().copied().chain([function]).collect();
-        let mut callee = ProbeFlow::over(self.analog, self.scope, (0u32..).zip(given).collect(), calls);
+        let mut callee = ProbeFlow::over(self.analog, self.scope, (0u32..).zip(given.iter().cloned()).collect(), calls, Rc::clone(&self.walked));
         let value = callee.value(body);
-        value.or(callee.returned)
+        let value = value.or(callee.returned);
+        if self.walked.borrow().cut == cut {
+            self.walked.borrow_mut().by_function.entry(function).or_default().push((given, value.clone()));
+        }
+        value
     }
 
     /// An aggregate of `parts`, each standing at the place `at` gives for its position.
     fn aggregate(&mut self, parts: &[LoweredExpr], at: impl Fn(u32) -> ValuePart) -> ProbeReads {
         let parts = (0u32..).zip(parts).map(|(position, part)| (at(position), self.value(*part))).collect();
-        ProbeReads { whole: None, parts }
+        ProbeReads::made_of(parts)
     }
 
     /// `if condition { then } else { otherwise }`: the value and each local written in an arm are those of either arm, and
@@ -324,7 +399,7 @@ impl<'p, 'e, 'd, 't> ProbeFlow<'p, 'e, 'd, 't> {
 
     /// The loop of `body`, run while `condition` holds, whose trips depend on `range`: walked until what its locals depend on settles.
     /// Its value is what a `break` gives.
-    fn looped(&mut self, range: Option<String>, condition: Option<LoweredExpr>, body: &[LoweredStmt]) -> ProbeReads {
+    fn looped(&mut self, range: Option<Rc<str>>, condition: Option<LoweredExpr>, body: &[LoweredStmt]) -> ProbeReads {
         self.exits.push(None);
         let mut decided = range;
         loop {
@@ -352,7 +427,7 @@ impl<'p, 'e, 'd, 't> ProbeFlow<'p, 'e, 'd, 't> {
     }
 
     /// An exit that gives a value of `given` and leaves the innermost `loops` loops, or the trip of one, where the choices around it lead to it.
-    fn leave(&mut self, given: Option<String>, loops: usize) -> ProbeReads {
+    fn leave(&mut self, given: Option<Rc<str>>, loops: usize) -> ProbeReads {
         let read = given.or(self.choices.iter().flatten().next().cloned());
         for exit in self.exits.iter_mut().rev().take(loops) {
             *exit = exit.take().or(read.clone());

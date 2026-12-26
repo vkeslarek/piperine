@@ -447,7 +447,7 @@ impl TransientSolver<'_> {
     /// Refuses, before the operating point, a circuit in which a differentiating `ddt` reads the derivative of
     /// another (§17.2 Resolution "a derivative of a derivative"): `E0512`, naming both.
     fn refuse_chain(&self) -> Result<()> {
-        match self.system.circuit.abi.analog.chain_refusal() {
+        match self.system.circuit.abi.analog.chain_refusal(&self.system.context.host_reads) {
             Some(detail) => Err(AnalogError::run(piperine_analog_solver::error::RunCode::E0512, SolverDomain::Transient, detail)),
             None => Ok(()),
         }

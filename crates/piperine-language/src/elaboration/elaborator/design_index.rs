@@ -2,14 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{BodyExpressionId, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, Design};
+use crate::pom::{BodyExpressionId, BodyStatementId, BodyStatementKind, DeclarationId, Design};
 
 /// The arenas of a design grouped by what is asked of them.
 pub(in crate::elaboration) struct DesignIndex {
     /// The expressions each declaration owns, in the order of their ids.
     expressions: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
-    /// The `let` statement that binds each name a `let` binds alone.
-    lets: BTreeMap<DeclarationId, BodyStatementId>,
     /// The left side of every contribution.
     contribution_targets: BTreeSet<BodyExpressionId>,
 }
@@ -21,21 +19,13 @@ impl DesignIndex {
         for expression in (0..design.expression_count() as u32).map(BodyExpressionId) {
             expressions.entry(design.expression_node(expression).owner).or_default().push(expression);
         }
-        let (mut lets, mut contribution_targets) = (BTreeMap::new(), BTreeSet::new());
+        let mut contribution_targets = BTreeSet::new();
         for statement in (0..design.statement_count() as u32).map(BodyStatementId) {
-            match &design.statement_node(statement).kind {
-                BodyStatementKind::Contribution { left, .. } => {
-                    contribution_targets.insert(*left);
-                }
-                BodyStatementKind::Let { pattern, .. } => {
-                    if let BodyPatternKind::Identifier { binding, sub: None, .. } = design.pattern_node(*pattern).kind {
-                        lets.entry(binding).or_insert(statement);
-                    }
-                }
-                _ => {}
+            if let BodyStatementKind::Contribution { left, .. } = &design.statement_node(statement).kind {
+                contribution_targets.insert(*left);
             }
         }
-        DesignIndex { expressions, lets, contribution_targets }
+        DesignIndex { expressions, contribution_targets }
     }
 
     /// The expressions `owner` owns, in the order of their ids.
@@ -48,11 +38,6 @@ impl DesignIndex {
         let mut found: Vec<BodyExpressionId> = self.expressions.iter().filter(|(owner, _)| keep(**owner)).flat_map(|(_, owned)| owned.iter().copied()).collect();
         found.sort_unstable_by_key(|expression| expression.0);
         found
-    }
-
-    /// The `let` statement that binds `local` with a name.
-    pub(in crate::elaboration) fn let_of(&self, local: DeclarationId) -> Option<BodyStatementId> {
-        self.lets.get(&local).copied()
     }
 
     /// Whether `expression` is the left side of a contribution.

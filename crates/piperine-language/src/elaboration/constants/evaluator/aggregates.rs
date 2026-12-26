@@ -67,7 +67,8 @@ impl ConstEval<'_, '_> {
             let Some(at) = at else {
                 return Err(ConstFault::mistyped(expr, "a field the struct does not have"));
             };
-            parts[at] = Some(self.carried(init.value, bindings)?);
+            // as an argument of a constructor: a probe reads no field until something reads it (`presence.rs`)
+            parts[at] = Some(self.payload_of(|this| this.carried(init.value, bindings))?);
         }
         let Some(parts) = parts.into_iter().collect::<Option<Vec<_>>>() else {
             return Err(ConstFault::mistyped(expr, "a struct expression that leaves a field out"));
