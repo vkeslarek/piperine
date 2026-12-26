@@ -831,9 +831,7 @@ pub fn effective_flat_band(vfb: f64, vgs_eff: f64, vbseff_cv: f64) -> f64 {
 pub fn depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64) -> f64 {
     if voltage < 0.0 {
         if capacitance > 0.0 {
-            let arg = 1.0 - voltage / potential;
-            let sarg = if grading == 0.5 { 1.0 / arg.sqrt() } else { (-grading * arg.ln()).exp() };
-            potential * capacitance * (1.0 - arg * sarg) / (1.0 - grading)
+            potential * capacitance * -((1.0 - grading) * (-voltage / potential).ln_1p()).exp_m1() / (1.0 - grading)
         } else {
             0.0
         }

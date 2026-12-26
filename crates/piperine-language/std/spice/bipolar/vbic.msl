@@ -493,7 +493,7 @@ fn depletion_charge_extended(voltage: f64, potential: f64, grading: f64, coeffic
 /// The depletion charge, normalized, of a junction below `fc` times its potential, with no smoothing (`qlo`, `qhi =
 /// 0`).
 fn depletion_charge_reverse(voltage: f64, potential: f64, grading: f64) -> f64 {
-    let qlo = potential * (1.0 - (1.0 - voltage / potential).powf(1.0 - grading)) / (1.0 - grading);
+    let qlo = potential * -((1.0 - grading) * (-voltage / potential).ln_1p()).exp_m1() / (1.0 - grading);
     let qhi = 0.0;
     qlo + qhi
 }
@@ -555,13 +555,13 @@ fn reach_through_charge_smoothed(
         / (((vn0 - 1.0) * (vn0 - 1.0) + 4.0 * smoothing * smoothing).sqrt()
             + ((vn0 + 1.0) * (vn0 + 1.0) + 4.0 * reach_through_smoothing * reach_through_smoothing).sqrt());
     let vl0 = 0.5 * (vnl0 * (reach_through - dv0) - reach_through - dv0);
-    let qlo0 = potential * (1.0 - (1.0 - vl0 / potential).powf(1.0 - grading)) / (1.0 - grading);
+    let qlo0 = potential * -((1.0 - grading) * (-vl0 / potential).ln_1p()).exp_m1() / (1.0 - grading);
     let vn = (2.0 * voltage + reach_through + dv0) / (reach_through - dv0);
     let vnl = 2.0 * vn
         / (((vn - 1.0) * (vn - 1.0) + 4.0 * smoothing * smoothing).sqrt()
             + ((vn + 1.0) * (vn + 1.0) + 4.0 * reach_through_smoothing * reach_through_smoothing).sqrt());
     let vl = 0.5 * (vnl * (reach_through - dv0) - reach_through - dv0);
-    let qlo = potential * (1.0 - (1.0 - vl / potential).powf(1.0 - grading)) / (1.0 - grading);
+    let qlo = potential * -((1.0 - grading) * (-vl / potential).ln_1p()).exp_m1() / (1.0 - grading);
     let sel = 0.5 * (vnl + 1.0);
     let crt = (1.0 + reach_through / potential).powf(-grading);
     let cmx = (1.0 + dv0 / potential).powf(-grading);

@@ -736,13 +736,13 @@ block	converter#5	9359d6cd338ae1b3	shown	-	-	-
 block	converter#6	165f7e243561d6fb	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test start
 block	converter#7	50ffe11bf5bebab3	shown	-	-	-
 block	converter#8	ca9e922b4f2270ac	shown	-	-	-
-block	converter#9	c287208384b72653	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test slow
+block	converter#9	43a23828952b3393	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test slow
 block	converter#10	b9cdc70a6f4fe58e	shown	-	-	-
 block	converter#11	bf5ee826e2c52783	shown	-	-	-
 block	converter#12	8cea2d73c46d7d5d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test check
 block	converter#13	2288265631cf6fc1	shown	-	-	-
 block	converter#14	bbf56143396066df	shown	-	-	-
-block	converter#15	f79f1e0f8c79fc52	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test tune
+block	converter#15	83b6bc1cf37aa94e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test tune
 block	converter#16	09fe89f9abf2a14d	shown	-	-	-
 block	converter#17	3c3f23f1c94abd33	shown	-	-	-
 block	converter#18	26b36a68ab5d5f4e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test final
@@ -750,18 +750,18 @@ block	converter#19	b58c299ce519c6f9	shown	-	-	-
 block	converter#20	99cd058320cfc994	shown	-	-	-
 block	converter#21	2570a1f293d811fb	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test boards
 block	converter#22	40d7093ef2a58238	shown	-	-	-
-block	converter#23	ab4f4605b22b8a7a	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run check --gradients kp --gradients ki --gradients kd --print high.vout --from 199e-6 --print-step 1e-6
+block	converter#23	4fc857c932fdd82c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run check --gradients kp --gradients ki --gradients kd --print high.vout --from 199e-6 --print-step 1e-6
 block	converter#24	1e4c7acc595bd1a8	shown	-	-	-
 block	converter#25	990a13ac47624a08	shown	-	-	-
-block	converter#26	89b8c81cc66479a9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test quick
+block	converter#26	b2f62edddcc97935	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test quick
 block	converter#27	e3bd74b4a105cb67	shown	-	-	-
 block	converter#28	40b8805f86c40fd8	shown	-	-	-
 block	converter#29	5b5c6039d178b3b1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test quick_boards
 block	converter#30	d3d7d62c669ce38e	shown	-	-	-
 block	converter#31	1c20309b3d7ed127	shown	-	-	-
-block	converter#32	8ac5d9191032009f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test wide wide_boards
+block	converter#32	99334095f205aaae	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test wide wide_boards
 block	converter#33	cebd7549d01b6781	shown	-	-	-
-block	converter#34	bb1ff7a8a07289b2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run quick --param ipeak=2.8
+block	converter#34	9a5921f5254e6d93	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run quick --param ipeak=2.8
 claim	welcome~58ff8428	58ff8428acc3b471	holds	piperine/book::welcome::si_suffixes_are_f64_and_a_plain_number_is_an_integer	-	1k is 103 and 1n is 10−9.
 claim	welcome~bc2a836b	bc2a836b135b01f9	holds	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	Step has no ports and no behavior of its own. signal vin: Electrical; declares a node. let r1 = Resistor(vin, vout) { r: 1k }; places a resistor: the call connects the ports in order, and the braces bind params by name. gnd is the reference node, available everywhere.
 claim	welcome~72129ad3	72129ad3e0b569f8	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	A check that passes is not printed unless you ask for it, which is why the run above shows only the trip record.

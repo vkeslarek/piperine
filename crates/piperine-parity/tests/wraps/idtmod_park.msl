@@ -1,0 +1,27 @@
+//! The stdlib `idtmod` (Part VII §22.2.9) over [0, 1) with an integral that rests exactly on the top: 1 MV/s until
+//! 1 us, nothing until 2 us, then -1 MV/s. The range excludes its top, so the parked phase reads 0 and leaves it
+//! downward from 1. The test computes the phase in Rust.
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+module IdtmodPark() {
+    signal phase: Electrical;
+    signal rate: Bit<f64> = 1M;
+    let load = Resistor { r: 1k }(phase, gnd);
+    let wrapped = idtmod(rate, Some(0.0), 1.0, None);
+}
+analog for IdtmodPark {
+    v(phase) +> wrapped;
+}
+digital for IdtmodPark {
+    on at(1u) {
+        rate <- 0.0;
+    }
+    on at(2u) {
+        rate <- -1M;
+    }
+}

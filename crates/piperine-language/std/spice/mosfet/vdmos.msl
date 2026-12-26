@@ -251,9 +251,7 @@ fn body_diode_depletion_charge(
     third: f64,
 ) -> f64 {
     if voltage < edge {
-        let distance = 1.0 - voltage / potential;
-        let power = (-grading * distance.ln()).exp();
-        potential * capacitance * (1.0 - distance * power) / (1.0 - grading)
+        potential * capacitance * -((1.0 - grading) * (-voltage / potential).ln_1p()).exp_m1() / (1.0 - grading)
     } else {
         let reduced = capacitance / second;
         capacitance * first + reduced * (third * (voltage - edge) + (grading / (potential + potential)) * (voltage * voltage - edge * edge))
