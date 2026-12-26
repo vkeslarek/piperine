@@ -29543,12 +29543,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 </div>
 
 <pre data-lang="text" data-host-output="starts">from vg = 0.9 V, rd = 5 k: gain margin 0.186 after 498 candidates
-from vg = 0.4 V, rd = 5 k: gain margin 0.186 after 379 candidates
-from vg = 1.4 V, rd = 45 k: gain margin -1.000 after 391 candidates</pre>
+from vg = 0.4 V, rd = 5 k: gain margin 0.186 after 406 candidates
+from vg = 1.4 V, rd = 45 k: gain margin 0.186 after 693 candidates</pre>
 
-<p>Two starts agree and the third does not. From <code>vg</code>&nbsp;=&nbsp;1.4&nbsp;V and <code>rd</code>&nbsp;=&nbsp;45&nbsp;kΩ the search ends with a gain margin of −1: no gain at all. It says <code>converged</code>, and it is wrong about the circuit and right about what it saw. At that start the transistor is pushed so hard that the drain lies on the ground, and the first thing the search did was to back away from the broken <code>bias</code>. It backed into the region where the transistor is off. There the drain rests at 3.3&nbsp;V, no current flows, every constraint is met, and the gain margin is −1 at every candidate around. A plain where every neighbor is as good as you are looks, to a search that only compares, like a top.</p>
+<p>All three end at the same gain margin, and the third took the longest way. From <code>vg</code>&nbsp;=&nbsp;1.4&nbsp;V and <code>rd</code>&nbsp;=&nbsp;45&nbsp;kΩ the transistor is pushed so hard that the drain lies on the ground, and the first thing the search did was to back away from the broken <code>bias</code>. It backed too far, into the region where the transistor is off, which is where the second start begins. There the drain rests at 3.3&nbsp;V, no current flows, and the gain margin is −1 at every candidate around. A plain where every neighbor is as good as you are looks, to a search that only compares, like a top.</p>
 
-<p>The second start is as dead as that, with <code>vg</code> below the threshold, and the search got out: some of the candidates it tried landed in the live region. That was luck of geometry, not a promise. Look at its first candidates in the list, too: the <code>speed</code> margin of candidate 0 is 41, and that of candidate 2 is <code>inf</code>. The step moved the drain by nothing, and the reaction divided by that nothing. A margin should still mean something when the circuit is broken; this one does not, and a search that had trusted it would have been misled.</p>
+<p>Look at the <code>speed</code> margin of those candidates in the list. The step moved the drain by nothing but rounding, and the reaction divided by that nothing, so the margin jumps from one candidate to the next and means nothing. Where the division gives no number, the candidate fails, and its line names the target: <code>failed: the margin of `speed` is inf</code>. The search puts a failed candidate below all the others, looks further around, and here it left the plain. Do not count on that. A plain without a slope gives a search nothing to follow, and it may also stop there and say <code>converged</code>.</p>
 
 <p>What to take from the three starts:</p>
 

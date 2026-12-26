@@ -705,7 +705,7 @@ block	sizing#28	aeafc9abe2d7006e	held	piperine-cli/book::every_cli_listing_of_th
 block	sizing#29	9cf27b5983b3058a	shown	-	-	-
 block	sizing#30	97d58e3d42872dfb	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	sizing#31	7a961b02d24a1304	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	sizing#32	fb042c74220f7a0c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	sizing#32	ebeba8a3265918b7	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	sizing#33	7f0ed7c1df2b3ab5	shown	-	-	-
 block	sizing#34	6fa834cd1f081a6c	shown	-	-	-
 block	sizing#35	100010079a9110cb	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test steep
@@ -3153,8 +3153,8 @@ claim	sizing~00c1a879	00c1a8791a6127cf	prose	-	-	Suppose the gain of 10 is enoug
 claim	sizing~986e5e8c	986e5e8cae301a98	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The command exits with status 1, and a host in Python or in Rust gets the failure Infeasible.
 claim	sizing~869ca6be	869ca6be44512fa6	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	With sum the search gives up 0.07 of gain margin and takes 0.07 of power margin: near the top the two trade almost one for one, the sum barely changes, and the search wanders along that flat ridge until its budget ends.
 claim	sizing~47ccabe6	47ccabe6b7465fa9	prose	-	-	The search starts from the values the design has, or from the ones the run or a --param gives them.
-claim	sizing~60b81ce6	60b81ce6de4a9834	holds	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	From vg = 1.4 V and rd = 45 kΩ the search ends with a gain margin of −1: no gain at all.
-claim	sizing~3c08f329	3c08f32986afc515	prose	-	-	There the drain rests at 3.3 V, no current flows, every constraint is met, and the gain margin is −1 at every candidate around.
+claim	sizing~12ef2705	12ef2705568d39e3	prose	-	-	From vg = 1.4 V and rd = 45 kΩ the transistor is pushed so hard that the drain lies on the ground, and the first thing the search did was to back away from the broken bias.
+claim	sizing~14767c87	14767c87a191a9ef	prose	-	-	There the drain rests at 3.3 V, no current flows, and the gain margin is −1 at every candidate around.
 claim	sizing~b3627e8a	b3627e8a708fc2b6	prose	-	-	Everything else is the same: the same box, the same start, the same order of candidates, the same lines printed, the same report.
 claim	sizing~6445b626	6445b626d73acba8	prose	-	-	The same corner: vg = 0.8547 V, rd = 16.69 kΩ, a gain margin of 0.186, with speed and bias at zero.
 claim	sizing~d93f25ce	d93f25ced880e1c0	prose	-	-	Its bench writes two margins at the edge: late is zero when the edge comes at 1 ms and positive after it, and soon grows as the edge comes earlier.
