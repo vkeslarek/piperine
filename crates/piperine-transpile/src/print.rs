@@ -20,6 +20,7 @@ pub mod observable;
 pub mod output;
 pub mod prepared;
 pub mod record;
+pub mod row_table;
 pub mod shape;
 pub mod statement;
 pub mod tables;

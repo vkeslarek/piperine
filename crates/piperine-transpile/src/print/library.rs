@@ -102,7 +102,7 @@ impl LibraryPrinter {
             ir.bodies().filter_map(|b| LibraryPrinter::printed_plan(b, plans).map(|p| (b, p))).collect();
 
         let mut uses: BTreeSet<&'static str> = BTreeSet::new();
-        let mut shapes = ShapePrinter::new();
+        let mut shapes = ShapePrinter::new().with_bound(bound);
 
         // The IR functions the running bodies reach, in arena order.
         let functions = Self::reached(ir, &running, derived);

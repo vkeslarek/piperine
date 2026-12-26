@@ -3,7 +3,8 @@
 //!
 //! A real of the block carries one derivative per differentiable read. A body of more reads than [`TermsFunction::GROUP`] would make
 //! each of its reals kilobytes, and the frames of the block more than the stack of a thread, so its block is evaluated once per group of that many reads,
-//! each evaluation giving the partials by the reads of its group; the values are those of the first.
+//! each evaluation giving the partials by the reads of its group; the values are those of the first. A list of more partials,
+//! or of more plain terms, than the printer's bound is printed as a table and a loop (`RowTable`).
 
 use piperine_ir::HistoryRole;
 use piperine_plan::{FunctionPlan, PlanSource, PlanTarget};
@@ -12,6 +13,7 @@ use super::{AnalogPrinter, BlockArgument};
 use super::read_tangent::{ReadTangent, TangentCall};
 use crate::TranspileError;
 use crate::print::frame::FrameAccess;
+use crate::print::row_table::RowTable;
 use crate::print::{HistoryPrinter, RecordPrinter, Text, TracePrinter};
 
 /// The `terms` or the `signals` function of a body as it is printed.
@@ -165,20 +167,55 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
     /// Writes the body of a function whose block is evaluated once.
     fn whole(&self, t: &mut Text) {
         self.evaluations(t);
-        for (w, name) in self.writes.iter().enumerate() {
-            if self.is_affine(w) {
-                let slopes = self.function.partials.iter().filter(|(written, slot)| *written == w && self.is_pin(*slot));
-                let fold: String = slopes.map(|(_, slot)| format!(" + at_zero_[{w}].derivatives[{slot}] * {}", self.names[*slot])).collect();
-                let sum = if fold.is_empty() { "0.0".to_string() } else { format!("(0.0{fold})") };
-                t.line(&format!("// term {w} `{name}`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0"));
-                t.line(&FrameAccess::write_operation(w, &format!("at_zero_[{w}].value + {sum}")));
-            } else {
-                self.value_at_iterate(t, w);
+        self.terms(t, |t, w| self.folded(t, w));
+        if self.tables_partials() {
+            self.partial_loop(t, &self.rows(0..self.function.partials.len(), false));
+            self.partial_loop(t, &self.rows(0..self.function.partials.len(), true));
+        } else {
+            for p in 0..self.function.partials.len() {
+                self.partial(t, p);
             }
         }
-        for p in 0..self.function.partials.len() {
-            self.partial(t, p);
+    }
+
+    /// Writes the affine term `w` of a function whose block is evaluated once: `c + Σ g·x` from the evaluation at 0.
+    fn folded(&self, t: &mut Text, w: usize) {
+        let slopes = self.function.partials.iter().filter(|(written, slot)| *written == w && self.is_pin(*slot));
+        let fold: String = slopes.map(|(_, slot)| format!(" + at_zero_[{w}].derivatives[{slot}] * {}", self.names[*slot])).collect();
+        let sum = if fold.is_empty() { "0.0".to_string() } else { format!("(0.0{fold})") };
+        t.line(&format!("// term {w} `{}`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0", self.writes[w]));
+        t.line(&FrameAccess::write_operation(w, &format!("at_zero_[{w}].value + {sum}")));
+    }
+
+    /// Writes every term in write order: `affine` writes an affine one, the others are their values at the iterate, those
+    /// that are only that in one loop per run of them when there are more than the bound.
+    fn terms(&self, t: &mut Text, affine: impl Fn(&mut Text, usize)) {
+        let tabled = (0..self.function.writes.len()).filter(|w| self.is_plain_term(*w)).count() > self.printer.block_bound;
+        let mut run = Vec::new();
+        for w in 0..self.function.writes.len() {
+            if tabled && self.is_plain_term(w) {
+                run.push([w as u32]);
+                continue;
+            }
+            Self::value_loop(t, std::mem::take(&mut run));
+            if self.is_affine(w) { affine(t, w) } else { self.value_at_iterate(t, w) }
         }
+        Self::value_loop(t, run);
+    }
+
+    /// Whether the term `w` is its value at the iterate and nothing else.
+    fn is_plain_term(&self, w: usize) -> bool {
+        !self.is_affine(w) && !matches!(self.function.writes[w], PlanTarget::Trace(_) | PlanTarget::HistoryArgument(_, HistoryRole::Time))
+    }
+
+    /// Writes the loop that gives each term of `run` its value at the iterate, when it has one.
+    fn value_loop(t: &mut Text, run: Vec<[u32; 1]>) {
+        let run = RowTable::new(run);
+        if run.is_empty() {
+            return;
+        }
+        t.line("// the terms that are their values at the iterate, a row each: the write");
+        run.run(t, ["w_"], |t| t.line("cx_.write(WritePosition::at(w_), &at_iterate_[w_ as usize].value)?;"));
     }
 
     /// Writes the term `w` by its value at the iterate.
@@ -191,6 +228,39 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
         if let PlanTarget::HistoryArgument(site, HistoryRole::Time) = self.function.writes[w] {
             t.line(&HistoryPrinter::time_fault(w, site));
         }
+    }
+
+    /// Whether the partials are printed as tables.
+    fn tables_partials(&self) -> bool {
+        self.function.partials.len() > self.printer.block_bound
+    }
+
+    /// The rows of the partials `partials` taken from the evaluation at 0 (`slope`) or at the iterate: the partial, its write
+    /// and the derivative of the write that holds it.
+    fn rows(&self, partials: impl IntoIterator<Item = usize>, slope: bool) -> RowTable<3> {
+        let rows = partials.into_iter().filter_map(|p| {
+            let (w, slot) = self.function.partials[p];
+            (self.is_slope(w, slot) == slope).then(|| [p as u32, w as u32, (slot % self.width()) as u32])
+        });
+        RowTable::new(rows.collect())
+    }
+
+    /// Writes the loop over `rows`, partials of one evaluation: that at 0 when its first row is a slope.
+    fn partial_loop(&self, t: &mut Text, rows: &RowTable<3>) {
+        let Some(from) = rows.first().map(|[p, _, _]| self.evaluation_of(p as usize)) else { return };
+        t.line("// partials, a row each: the partial, the write and the derivative of the write");
+        rows.run(t, ["p_", "w_", "d_"], |t| t.line(&Self::row_partial(from)));
+    }
+
+    /// The statement that gives the partial of a row its value from the evaluation `from`.
+    fn row_partial(from: &str) -> String {
+        format!("if cx_.wanted(p_ as usize) {{\n    cx_.partial(p_ as usize, {from}[w_ as usize].derivatives[d_ as usize])?;\n}}")
+    }
+
+    /// The evaluation that holds the partial `p`.
+    fn evaluation_of(&self, p: usize) -> &'static str {
+        let (w, slot) = self.function.partials[p];
+        if self.is_slope(w, slot) { "at_zero_" } else { "at_iterate_" }
     }
 
     /// Writes the partial `p`, from the evaluation that holds it.
@@ -217,8 +287,12 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
         t.indented(|t| {
             self.evaluations(t);
             self.values_of_first_group(t);
-            for group in 0..self.function.slots.div_ceil(Self::GROUP) {
-                self.partials_of_group(t, group);
+            if self.tables_partials() {
+                self.partials_by_rows(t);
+            } else {
+                for group in 0..self.function.slots.div_ceil(Self::GROUP) {
+                    self.partials_of_group(t, group);
+                }
             }
         });
         t.line("}");
@@ -235,9 +309,70 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
         }
         t.line("if group_ == 0 {");
         t.indented(|t| {
-            for w in 0..self.function.writes.len() {
-                if self.is_affine(w) { t.line(&format!("constant_{w}_ = at_zero_[{w}].value;")) } else { self.value_at_iterate(t, w) }
+            self.terms(t, |t, w| t.line(&format!("constant_{w}_ = at_zero_[{w}].value;")));
+        });
+        t.line("}");
+    }
+
+    /// Writes the partials of the group the loop is at from one table per evaluation, its rows in group order with the end of
+    /// each group's, and what the slopes of its affine terms add.
+    fn partials_by_rows(&self, t: &mut Text) {
+        let groups = self.function.slots.div_ceil(Self::GROUP);
+        let mut own = vec![Vec::new(); groups];
+        for p in 0..self.function.partials.len() {
+            own[self.function.partials[p].1 / Self::GROUP].push(p);
+        }
+        for (group, partials) in own.iter().enumerate() {
+            self.slopes_of_group(t, group, partials);
+        }
+        for slope in [false, true] {
+            self.grouped_loop(t, &own, slope);
+        }
+    }
+
+    /// Writes what the slopes of the affine terms add in the group `group`, whose partials are `partials`: the names of the
+    /// reads they multiply are of the text, not numbers of a table.
+    fn slopes_of_group(&self, t: &mut Text, group: usize, partials: &[usize]) {
+        let slopes: Vec<usize> = partials.iter().copied().filter(|p| self.is_slope(self.function.partials[*p].0, self.function.partials[*p].1)).collect();
+        if slopes.is_empty() {
+            return;
+        }
+        t.line(&format!("if group_ == {group} {{"));
+        t.indented(|t| {
+            for p in slopes {
+                self.slope(t, p);
             }
+        });
+        t.line("}");
+    }
+
+    /// Writes what the partial `p`, a slope, adds to its affine term.
+    fn slope(&self, t: &mut Text, p: usize) {
+        let (w, slot) = self.function.partials[p];
+        t.line(&format!("slopes_{w}_ += {} * {};", self.derivative(w, slot), self.names[slot]));
+    }
+
+    /// Writes the tables of the partials of every group taken from the evaluation at 0 (`slope`) or at the iterate, and the
+    /// loop over the rows of the group the loop is at.
+    fn grouped_loop(&self, t: &mut Text, own: &[Vec<usize>], slope: bool) {
+        let mut rows = Vec::new();
+        let mut ends = vec![[0]];
+        for partials in own {
+            rows.extend(partials.iter().filter_map(|p| {
+                let (w, slot) = self.function.partials[*p];
+                (self.is_slope(w, slot) == slope).then(|| [*p as u32, w as u32, (slot % self.width()) as u32])
+            }));
+            ends.push([rows.len() as u32]);
+        }
+        let Some(from) = rows.first().map(|[p, _, _]| self.evaluation_of(*p as usize)) else { return };
+        t.line("// partials, a row each: the partial, the write and the derivative of the write; the rows of group `g` end at `ENDS[g + 1]`");
+        t.line("{");
+        t.indented(|t| {
+            RowTable::new(rows).declare(t, "ROWS");
+            RowTable::new(ends).declare(t, "ENDS");
+            t.line("for &[p_, w_, d_] in &ROWS[ENDS[group_][0] as usize..ENDS[group_ + 1][0] as usize] {");
+            t.indented(|t| t.line(&Self::row_partial(from)));
+            t.line("}");
         });
         t.line("}");
     }
@@ -258,7 +393,7 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
                 for p in own {
                     let (w, slot) = partials[p];
                     if self.is_slope(w, slot) {
-                        t.line(&format!("slopes_{w}_ += {} * {};", self.derivative(w, slot), self.names[slot]));
+                        self.slope(t, p);
                     }
                     self.partial(t, p);
                 }

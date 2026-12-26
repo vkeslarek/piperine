@@ -16,7 +16,8 @@ use piperine_abi::shape::specification::{
     LinkageKind, Read, ReactionSpecification, TermEnd, TermOperator, ToleranceSource, TypedRead, Write,
 };
 
-use crate::print::{LibraryPrinter, Text};
+use crate::print::row_table::RowTable;
+use crate::print::{BlockChunks, LibraryPrinter, Text};
 use crate::runtime::tables::TableSection;
 
 /// A named `u32` constant of the ABI.
@@ -112,15 +113,28 @@ impl RowNames {
 }
 
 /// Prints a builder's calls as `ShapeBuilder` calls and records the ABI items the calls name.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct ShapePrinter {
     uses: BTreeSet<&'static str>,
+    /// The most partials a function declares a statement each.
+    bound: usize,
+}
+
+impl Default for ShapePrinter {
+    fn default() -> ShapePrinter {
+        ShapePrinter { uses: BTreeSet::new(), bound: BlockChunks::BOUND }
+    }
 }
 
 impl ShapePrinter {
     /// A shape printer with no recorded imports.
     pub fn new() -> ShapePrinter {
         ShapePrinter::default()
+    }
+
+    /// The printer with `bound` in place of `BlockChunks::BOUND`.
+    pub fn with_bound(self, bound: usize) -> ShapePrinter {
+        ShapePrinter { bound, ..self }
     }
 
     /// The paths of every ABI item a printed shape names, sorted: what its file imports.
@@ -320,20 +334,33 @@ impl ShapePrinter {
                 self.uses.insert("piperine_abi::shape::index::ReadPosition");
                 self.uses.insert("piperine_abi::shape::index::WritePosition");
             }
-            for partial in &function.partials {
-                let of = function.writes.get(partial.write.position() as usize).map_or_else(String::new, |w| names.aspect(w.write.aspect(), w.write.index()));
-                let by = function.reads.get(partial.read.position() as usize).map_or_else(String::new, |r| names.aspect(r.read.aspect(), r.read.index()));
-                t.line(&format!(
-                    "function.partial_at(WritePosition::at({}), {}, ReadPosition::at({}), {}); // d {of} / d {by}",
-                    partial.write.position(),
-                    partial.write_offset,
-                    partial.read.position(),
-                    partial.read_offset
-                ));
+            if function.partials.len() > self.bound {
+                Self::partial_table(t, function);
+            } else {
+                for partial in &function.partials {
+                    let of = function.writes.get(partial.write.position() as usize).map_or_else(String::new, |w| names.aspect(w.write.aspect(), w.write.index()));
+                    let by = function.reads.get(partial.read.position() as usize).map_or_else(String::new, |r| names.aspect(r.read.aspect(), r.read.index()));
+                    t.line(&format!(
+                        "function.partial_at(WritePosition::at({}), {}, ReadPosition::at({}), {}); // d {of} / d {by}",
+                        partial.write.position(),
+                        partial.write_offset,
+                        partial.read.position(),
+                        partial.read_offset
+                    ));
+                }
             }
             t.line("function");
         });
         t.line("});");
+    }
+
+    /// The partials of `function` from a table and a loop, in their order.
+    fn partial_table(t: &mut Text, function: &FunctionSpecification<'_>) {
+        let rows = function.partials.iter().map(|partial| [partial.write.position(), partial.write_offset, partial.read.position(), partial.read_offset]).collect();
+        t.line("// partials, a row each: the write and its byte, the read and its byte");
+        RowTable::new(rows).run(t, ["write_", "write_offset_", "read_", "read_offset_"], |t| {
+            t.line("function.partial_at(WritePosition::at(write_), write_offset_, ReadPosition::at(read_), read_offset_);");
+        });
     }
 
     /// A reaction: what triggers it, its reads, and its commit sites.
