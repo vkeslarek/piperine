@@ -111,6 +111,7 @@ fn a_search_on_a_flat_plateau_does_not_say_converged() {
 
 #[test]
 fn a_candidate_whose_margin_is_nan_fails_by_name() {
+    // Book claim held here: sizing~692ffb30 (the line of a candidate whose margin is no number)
     // `room` is the root of a negative number past `x = 0.5`
     let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "reach"]));
     assert!(out.lines().any(|line| line == "candidate 3: Reach.x = 0.55 | failed: the margin of `room` is NaN"), "{out}");
