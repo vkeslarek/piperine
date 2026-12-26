@@ -399,3 +399,10 @@ fn arrays_and_tuples_have_the_repr_of_their_parts() {
     // 2 * (2 + 2) + 3 + (3 + 32)
     assert_eq!(IrReading::param_values(&format!("{items}\nmodule Top() {{ {params} }}")), ["true", "true", "46", "true"]);
 }
+
+#[test]
+fn a_chain_of_lets_longer_than_a_stack_segment_is_read() {
+    // each link is read inside the one after it: the walk takes stack as it goes, however long the chain is
+    let links: String = (1..=20_000).map(|link| format!("let x{link} = x{} + 1.0;\n", link - 1)).collect();
+    SourceElaboration::ir(&format!("module Top() {{\nlet x0 = 1.0;\n{links}signal c: Bit<f64> = x20000;\n}}"), "Top");
+}
