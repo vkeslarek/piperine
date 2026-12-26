@@ -777,7 +777,7 @@ impl Session {
     }
 
     /// What the `tf`, `pz` and `sens` requests name, resolved against `ir` before anything compiles:
-    /// the voltage source `input` (`E0801` for an instance with no source flow, or several, as `i(source)`), the node `output` (`E0801`), the `wrt` params (`E0801`; `P0010` for one a child
+    /// the voltage source `input` (`E0801` for an instance with no branch, or more than one, as `i(source)`), the node `output` (`E0801`), the `wrt` params (`E0801`; `P0010` for one a child
     /// derives a param from), and for `sens` that no printed signal is a discrete net (`P0010`).
     fn small_signal_of(ir: &Ir, spec: &RunSpec, probes: &[Probe]) -> Result<Option<Transfer>, Failure> {
         let top = ir.top().path();
