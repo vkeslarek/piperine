@@ -210,6 +210,19 @@ fn a_field_of_an_element_of_an_array_of_bundles_is_named_element_first() {
 }
 
 #[test]
+fn a_param_is_given_with_the_suffixes_of_a_literal() {
+    // Appendix A.2: the text a host gives a number is read as the language reads a literal, an SI suffix and a type suffix too
+    assert_eq!(HostValue::number("3.3k").and_then(Result::ok), Some(3300.0));
+    assert_eq!(HostValue::number("-2u").and_then(Result::ok), Some(-2e-6));
+    assert_eq!(HostValue::number("1_000f64").and_then(Result::ok), Some(1000.0));
+    assert!(HostValue::number("3kk").is_none(), "no literal");
+    assert!(HostValue::number("3u8").is_none(), "a literal of another type than a real");
+    let set = RequestOverrides { params: vec![("r2.r".into(), HostValue::Text("3.3k".into()))], ..MetadataRun::op(&[]) };
+    let params = MetadataRun::opened(DESIGN, set).metadata().params;
+    assert_eq!(params.iter().find(|param| param.path == "Top.r2.r").map(|param| &param.value), Some(&TableCell::Real(3300.0)));
+}
+
+#[test]
 fn a_param_inside_a_template_is_refused_by_the_name_written() {
     // §8.1.19: a template is bound in the source. The refusal names what the host wrote and says how to reach the number,
     // and shows nothing of the compiler's own types
