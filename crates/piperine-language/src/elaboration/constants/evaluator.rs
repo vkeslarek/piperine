@@ -28,6 +28,7 @@ mod arena_marks;
 mod callable_values;
 mod kept_region;
 mod let_memo;
+mod choice_memo;
 pub(in crate::elaboration) mod sequences;
 mod levels;
 mod table_cells;
@@ -66,6 +67,8 @@ pub struct ConstEval<'d, 't> {
     let_depth: u32,
     /// The values of the module-body `let`s across reads, by instance (`let_memo.rs`).
     let_memo: let_memo::LetMemo,
+    /// The values of the choosing conditions (`choice_memo.rs`).
+    choice_memo: choice_memo::ChoiceMemo,
     /// The function values the evaluation holds, each named by a composite of the kind `CompositeKind::Function` (`control.rs`).
     functions: Vec<FnValue>,
     /// The value that holds each named `fn` held as a value so far: a name is held by one entry of the kept region, however
@@ -417,7 +420,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, let_memo: let_memo::LetMemo::default(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, wide_handles: std::collections::HashMap::new(), substitution: crate::types::Substitution::new(), given_levels: BTreeMap::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), held_trees: crate::elaboration::structure::templates::HeldTrees::default(), impls: types.impl_table(), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, let_memo: let_memo::LetMemo::default(), choice_memo: choice_memo::ChoiceMemo::default(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, wide_handles: std::collections::HashMap::new(), substitution: crate::types::Substitution::new(), given_levels: BTreeMap::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), held_trees: crate::elaboration::structure::templates::HeldTrees::default(), impls: types.impl_table(), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
     }
 
     /// Remembers that a `str` param bound to `index` holds `text`.

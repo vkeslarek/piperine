@@ -39,7 +39,7 @@ impl<'a, 'd, 't> Evaluating<'a, 'd, 't> {
 
 impl Chooser for Evaluating<'_, '_, '_> {
     fn value(&self, expression: BodyExpressionId, bindings: &Bindings) -> Option<TypeConstant> {
-        self.constants.borrow_mut().past_unbound(|constants| constants.value(expression, bindings)).ok()
+        self.constants.borrow_mut().choosing_value(expression, bindings)
     }
 
     fn taken(&self, scrutinee: BodyExpressionId, arms: &[BodyArm], bindings: &Bindings) -> Option<usize> {
