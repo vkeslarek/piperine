@@ -50,7 +50,7 @@ fn every_node_with_no_path_to_gnd_is_named() {
     match GroundRun::operating_point(top, &[]) {
         Err(failure) => {
             let text = format!("{failure}");
-            assert!(text.contains("E0503") && text.contains("node of Top.ca.p") && text.contains("node of Top.cb.p"), "{text}");
+            assert!(text.contains("E0503") && text.contains("node Top.a (Top.ca.p)") && text.contains("node Top.b (Top.cb.p)"), "{text}");
             assert!(!text.contains("Top.rc") && !text.contains("Top.v1"), "`c` has a path: {text}");
         }
         Ok(table) => panic!("two nodes with no path to `gnd` solved: {table:?}"),

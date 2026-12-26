@@ -37,14 +37,14 @@ fn a_loop_of_two_voltage_sources_from_source_is_e0503() {
     assert!(text.contains("SourceLoop.v2"), "names v2: {text}");
 }
 
-/// A node reached only through capacitors fails `E0503` naming the node by its pins.
+/// A node reached only through capacitors fails `E0503` naming the node by its declared name and pins.
 #[test]
 fn a_floating_node_from_source_is_e0503() {
     let text = OperatingPointRefusal::operating_point_error("floating");
     assert!(text.contains("E0503"), "{text}");
     assert!(
-        text.contains("node of Floating.c1.p, Floating.c2.p"),
-        "the node is named by the pins bound to it: {text}"
+        text.contains("node Floating.a (Floating.c1.p, Floating.c2.p)"),
+        "the node is named by its declared name and the pins bound to it: {text}"
     );
 }
 

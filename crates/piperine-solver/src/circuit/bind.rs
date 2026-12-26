@@ -256,6 +256,8 @@ pub struct NameMap {
     pub window_slots: HashMap<(DigitalNetId, u32, u32), u32>,
     /// The nodes the host may hold at a voltage: their unknowns and their nets are the last of the design.
     pub forces: Vec<BoundForce>,
+    /// The name each node was declared with.
+    pub nodes: HashMap<NodeIdentifier, String>,
 }
 
 impl NameMap {
@@ -351,7 +353,7 @@ impl NameMap {
         self.forces.iter().any(|force| force.current == *reference)
     }
 
-    /// The unknown `unknown` by what the author wrote: a node by every pin
+    /// The unknown `unknown` by what the author wrote: a node by its declared name and every pin
     /// bound to it (an instance once, its pins joined by `+`), a flow by the
     /// instance and the private pin that carries it; the row of a node the
     /// host may hold is `force(<node>)`. `None` when no pin is bound to that
@@ -361,6 +363,7 @@ impl NameMap {
             return Some(force.node.label());
         }
         let mut nodes: Vec<(&str, Vec<&str>)> = Vec::new();
+        let mut declared = None;
         for (instance, sites) in self.pins.iter().enumerate() {
             for (pin, site) in sites.iter() {
                 let BoundNet::Unknown(reference) = site else { continue };
@@ -372,6 +375,9 @@ impl NameMap {
                 if let AnalogVariable::Branch(_) = reference.variable().as_ref() {
                     return Some(format!("flow of {path} ({pin_name})"));
                 }
+                if let AnalogVariable::Node(id) = reference.variable().as_ref() {
+                    declared = self.nodes.get(id);
+                }
                 match nodes.last_mut() {
                     Some((last, pins)) if *last == path => pins.push(pin_name),
                     _ => nodes.push((path, vec![pin_name])),
@@ -381,8 +387,11 @@ impl NameMap {
         if nodes.is_empty() {
             return None;
         }
-        let pins: Vec<String> = nodes.iter().map(|(path, pins)| format!("{path}.{}", pins.join("+"))).collect();
-        Some(format!("node of {}", pins.join(", ")))
+        let mut pins: Vec<String> = nodes.iter().map(|(path, pins)| format!("{path}.{}", pins.join("+"))).collect();
+        let Some(name) = declared else { return Some(format!("node of {}", pins.join(", "))) };
+        // a signal of the top is itself a pin of the top instance: its name is written once
+        pins.retain(|pin| pin != name);
+        Some(if pins.is_empty() { format!("node {name}") } else { format!("node {name} ({})", pins.join(", ")) })
     }
 }
 
