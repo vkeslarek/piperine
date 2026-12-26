@@ -320,8 +320,6 @@ impl ValueLowering<'_, '_, '_> {
         (scope.values.inline_exits, scope.values.loops) = left;
         scope.values.named.return_into(inner);
         let read = read?;
-        // whether a value can fault is read in the functions it calls
-        self.functions().flush_functions();
         // a `limit` moved here is active in an iteration whose loop reads it in no pass (§14.7.4): the converged value is the same
         if bound.iter().all(|value| self.runs_unread(*value)) {
             return Some(read);
@@ -425,8 +423,10 @@ impl ValueLowering<'_, '_, '_> {
     /// Whether the lowered `expression` does nothing but give its value, so it may be evaluated where no read of it is: it
     /// raises no fault and writes no record.
     fn runs_unread(&mut self, expression: LoweredExpr) -> bool {
+        // whether a value can fault is read in the functions it calls, and one the builder does not hold yet is taken to fault
+        self.functions().flush_functions();
         let state = &mut self.elaboration.state;
-        if state.builder.expression_can_fault(&mut state.values.fault_free, expression) {
+        if state.builder.whole_value_can_fault(&mut state.values.whole_fault_free, expression) {
             return false;
         }
         self.lowered_under(expression).into_iter().all(|at| {
