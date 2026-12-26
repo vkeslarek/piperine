@@ -11,8 +11,11 @@ pub struct GradientTable;
 
 impl GradientTable {
     /// An empty line, the line `gradients`, then the columns `record`, `field`, `param` and `value` with one row per entry, in
-    /// the order the run gives them. A run with no record writes the header alone.
+    /// the order the run gives them; nothing for a run with no entry, whose signals' derivatives are columns of its table.
     pub fn write(gradients: &Gradients, out: &mut dyn Write) -> io::Result<()> {
+        if gradients.entries.is_empty() {
+            return Ok(());
+        }
         writeln!(out)?;
         writeln!(out, "gradients")?;
         TextTable::write(&Self::table(gradients), out)
@@ -87,6 +90,6 @@ mod tests {
             "",
         ];
         assert_eq!(text, want.join("\n"));
-        assert_eq!(SampleGradients::laid_out(&Gradients::default()), "\ngradients\nrecord  field  param  value\n");
+        assert_eq!(SampleGradients::laid_out(&Gradients::default()), "");
     }
 }
