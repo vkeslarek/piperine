@@ -192,7 +192,8 @@ def test_metadata_lists_ports_and_streams(meta_package: Path) -> None:
     assert top.ports == ()
     assert [(stream.path, stream.fields) for stream in top.streams] == [("Top.c.tick", (("n", "u8"),))]
     counter = piperine.Project.open(meta_package).session("main", top="Counter", print=["clk"]).metadata()
-    assert [(port.name, port.direction, port.value_type) for port in counter.ports] == [("clk", "in", "bool"), ("q", "out", "u8")]
+    # A port is listed with its type as the source writes it (user, 2026-12-25), not by the carried value.
+    assert [(port.name, port.direction, port.value_type) for port in counter.ports] == [("clk", "in", "Bit"), ("q", "out", "Bit<u8>")]
     assert [(stream.path, stream.fields) for stream in counter.streams] == [("Counter.tick", (("n", "u8"),))]
 
 
