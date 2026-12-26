@@ -72,16 +72,16 @@ pub enum RequestAnalysis {
         /// Earliest time retained in the result, if specified.
         from: Option<f64>,
     },
-    /// The DC transfer function (ngspice `.tf`) from the voltage source `input` to the node `output`.
+    /// The DC transfer function (ngspice `.tf`) from the instance `input` to the node `output`.
     Tf {
-        /// Path of the input voltage source.
+        /// Path of the instance that excites.
         input: String,
         /// Path of the output node.
         output: String,
     },
-    /// The poles and zeros (ngspice `.pz`) of the transfer from the voltage source `input` to the node `output`.
+    /// The poles and zeros (ngspice `.pz`) of the transfer from the instance `input` to the node `output`.
     Pz {
-        /// Path of the input voltage source.
+        /// Path of the instance that excites.
         input: String,
         /// Path of the output node.
         output: String,

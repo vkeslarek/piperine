@@ -78,7 +78,7 @@ pub struct RequestOverrides {
     pub ttol: Option<f64>,
     /// Smallest step of a transient in seconds.
     pub dt_min: Option<f64>,
-    /// `--input`: the voltage source a `tf` or `pz` run excites.
+    /// `--input`: the instance a `tf` or `pz` run excites: a source, or a two-terminal element such as a resistor.
     pub input: Option<String>,
     /// `--output`: the node a `tf` or `pz` run measures.
     pub output: Option<String>,
