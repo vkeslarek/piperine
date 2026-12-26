@@ -296,12 +296,12 @@ impl<'t, 'a> ShapeCursor<'t, 'a> {
     }
 }
 
-impl<'a> LibraryTables<'a> {
-    /// Declares into `shape` every row of the shape `owner` has, in the order the plan made them, so each row keeps its
-    /// index. A record the runtime cannot read is a fault naming the section and the offset.
-    pub fn declare_shape(&self, owner: u32, shape: &mut ShapeBuilder) -> Result<(), Fault> {
-        let rows = self.rows(TableSection::new(owner, TableSection::SHAPE))?;
-        let mut cursor = ShapeCursor { tables: self, rows, at: 0 };
+impl ShapeRecord {
+    /// Declares into `shape` every row of the shape `owner` has in `tables`, in the order the plan made them, so each row
+    /// keeps its index. A record the runtime cannot read is a fault naming the section and the offset.
+    pub fn declare(tables: &LibraryTables<'_>, owner: u32, shape: &mut ShapeBuilder) -> Result<(), Fault> {
+        let rows = tables.rows(TableSection::new(owner, TableSection::SHAPE))?;
+        let mut cursor = ShapeCursor { tables, rows, at: 0 };
         while !cursor.is_done() {
             match cursor.word()? {
                 ShapeRecord::CONTINUOUS_PIN => cursor.continuous_pin(shape)?,
@@ -309,7 +309,7 @@ impl<'a> LibraryTables<'a> {
                     let (name, origin) = (cursor.text()?, cursor.text()?);
                     shape.event_pin(EventPinSpecification::new(name, cursor.linkage()?).origin(origin));
                 }
-                ShapeRecord::DISCRETE_PINS => self.pins(owner)?.declare(shape),
+                ShapeRecord::DISCRETE_PINS => tables.pins(owner)?.declare(shape),
                 ShapeRecord::TERM => cursor.term(shape)?,
                 ShapeRecord::LIMIT => {
                     let (name, origin) = (cursor.text()?, cursor.text()?);

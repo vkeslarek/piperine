@@ -32,7 +32,7 @@ impl ShapePrinter {
         t.line("let mut s = ShapeBuilder::new();");
         t.line(&format!("// the rows of the shape @ the table file, {}", TableSection::new(owner, TableSection::SHAPE)));
         t.line(&format!(
-            "{}().declare_shape({owner}, &mut s).unwrap_or_else(|fault| panic!(\"the shape of the table file is refused: {{}}\", fault.message));",
+            "runtime::shape_table::ShapeRecord::declare({}(), {owner}, &mut s).unwrap_or_else(|fault| panic!(\"the shape of the table file is refused: {{}}\", fault.message));",
             Text::generated(LibraryPrinter::TABLES)
         ));
         t.line("s.freeze().unwrap_or_else(|refused| panic!(\"the shape the plan froze is refused: {refused}\"))");
@@ -44,6 +44,7 @@ impl ShapePrinter {
 
 #[cfg(test)]
 mod tests {
+    use crate::runtime::shape_table::ShapeRecord;
     use piperine_abi::layout::BIT;
     use piperine_abi::raw::{List, ShapeField, ShapeLayout, Str, leaf};
     use piperine_abi::shape::builder::ShapeBuilder;
@@ -69,7 +70,7 @@ mod tests {
             let bytes = writer.finish();
             let tables = LibraryTables::open(&bytes).unwrap_or_else(|fault| panic!("{}", fault.message));
             let mut read = ShapeBuilder::new();
-            tables.declare_shape(3, &mut read).unwrap_or_else(|fault| panic!("{}", fault.message));
+            ShapeRecord::declare(&tables, 3, &mut read).unwrap_or_else(|fault| panic!("{}", fault.message));
             let (pins, expected) = (read.tables(), builder.tables());
             assert_eq!(pins.continuous_pins, expected.continuous_pins, "{what}: continuous pins");
             assert_eq!(pins.discrete_pins, expected.discrete_pins, "{what}: discrete pins");

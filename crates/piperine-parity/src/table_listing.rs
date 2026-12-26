@@ -6,6 +6,7 @@
 use piperine_abi::device::Fault;
 use piperine_abi::shape::builder::{AuthoredPin, ShapeBuilder};
 use piperine_abi::shape::specification::{DiscretePinSpecification, Linkage, LinkageKind};
+use piperine_transpile::runtime::shape_table::ShapeRecord;
 use piperine_transpile::runtime::tables::{TableSection, LibraryTables};
 
 /// The decoded tables of a design as text.
@@ -22,7 +23,7 @@ impl TableListing {
             if section.kind() == TableSection::SHAPE {
                 text.push_str(&format!("{section}: {} words\n", rows.count()));
                 let mut shape = ShapeBuilder::new();
-                tables.declare_shape(section.owner(), &mut shape)?;
+                ShapeRecord::declare(&tables, section.owner(), &mut shape)?;
                 text.push_str(&TableListing::shape(&shape));
                 continue;
             }

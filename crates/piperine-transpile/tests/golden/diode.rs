@@ -128,7 +128,7 @@ pub mod diode {
             SHAPE.get_or_init(|| {
                 let mut s = ShapeBuilder::new();
                 // the rows of the shape @ the table file, section (owner 0, kind 23)
-                library_tables_().declare_shape(0, &mut s).unwrap_or_else(|fault| panic!("the shape of the table file is refused: {}", fault.message));
+                runtime::shape_table::ShapeRecord::declare(library_tables_(), 0, &mut s).unwrap_or_else(|fault| panic!("the shape of the table file is refused: {}", fault.message));
                 s.freeze().unwrap_or_else(|refused| panic!("the shape the plan froze is refused: {refused}"))
             })
         }
