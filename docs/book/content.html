@@ -242,7 +242,7 @@ time         Step.vin    Step.vout
 4.000000e-6  1.000000e0  9.816886e-1
 5.000000e-6  1.000000e0  9.932653e-1</pre>
 
-<p>Both records belong to the same instant, and they come in the order the solver hands them over, which here puts the check first. The filter is for your eyes only: a records file (chapter 15) keeps every record, and <code>piperine test</code> counts every <code>require</code>, passing or not.</p>
+<p>Both records belong to the same instant, and they come in the order the monitor writes them: here the <code>trip</code> first, then the check. The filter is for your eyes only: a records file (chapter 15) keeps every record, and <code>piperine test</code> counts every <code>require</code>, passing or not.</p>
 
 <p>When a design prints more than you want to read, keep one stream:</p>
 
@@ -8408,7 +8408,7 @@ time         Step.vin    Step.vout
 4.000000e-6  1.000000e0  9.816886e-1
 5.000000e-6  1.000000e0  9.932653e-1</pre>
 
-<p>At one instant the records come in the order the solver delivers them, not necessarily the order of the statements: here the check, written second, prints first. To print the stream you are debugging and nothing else, filter it:</p>
+<p>At one instant the records of one instance come in the order it writes them, whatever their streams: here the check, written second, prints second. To print the stream you are debugging and nothing else, filter it:</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>You want</th><th>Write</th></tr></thead>

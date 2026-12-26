@@ -134,13 +134,14 @@ fn the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response(
 }
 
 #[test]
-fn the_records_of_one_instant_come_in_the_order_the_solver_delivers_them() {
-    // cli~18bf4b5d "At one instant the records come in the order the solver delivers them, not necessarily
-    // the order of the statements: here the check, written second, prints first." (cli#20's listing)
+fn the_records_of_one_instant_come_in_the_order_the_instance_writes_them() {
+    // "At one instant the records of one instance come in the order it writes them, whatever their streams:
+    // here the check, written second, prints second." (cli#20's listing; §19 rule 8). The row pinned the order by
+    // stream name until `sc-host-defects` delivered the records of an instant as written
     let chapter = Chapter::read();
     let step = RcProject::ran(&chapter, "step", RequestOverrides::default());
     let streams: Vec<&str> = step.records.iter().map(|record| record.stream.as_str()).collect();
-    assert_eq!(streams, ["checks", "trip"], "the `require`, written second, is delivered first: {:?}", step.records);
+    assert_eq!(streams, ["trip", "checks"], "the `require`, written second, is delivered second: {:?}", step.records);
     assert_eq!(step.records[0].time.expect("a time"), step.records[1].time.expect("a time"), "at the same instant");
 }
 
