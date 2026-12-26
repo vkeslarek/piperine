@@ -359,7 +359,7 @@ TableRowsIterator	-	exception	the rows of a table in Rust; Python reads a table 
 TransientStatistics	TransientStatistics	bound	a frozen dataclass of the protocol count and the analog count
 TransientStatistics::analog	TransientStatistics.analog	bound	AnalogCounts: iterations, accepted and rejected attempts with their causes, jump steps
 TransientStatistics::new	-	exception	the session builds the counts; a host never constructs them
-TransientStatistics::steps	TransientStatistics.steps	bound	StepCounts: accepted steps, instants, retaken steps, zero-width solves
+TransientStatistics::steps	TransientStatistics.steps	bound	StepCounts: accepted steps, instants_run, retaken steps, zero-width solves
 RunOutcome	Outcome	bound	what a run gives beside its table; the Rust fields `timing` (the bench's measurement: a Python host times its own run) and `fusion` (the Rust host's diagnostic: a Python member waits for question D2's run key) have no member
 RunOutcome	Outcome.noise	bound	the noise report, `None` for another analysis
 RunOutcome	Outcome.fourier	bound	a mapping by signal, empty until the runs compute the tables
