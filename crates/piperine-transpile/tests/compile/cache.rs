@@ -376,21 +376,22 @@ fn the_manifest_records_the_hash_of_the_table_file() {
     assert!(text.lines().any(|line| line == format!("tables-sha256: {}", manifest.tables_sha256)), "{text}");
 }
 
-// FS-24 (T24): a design with no row (its body has no discrete pin) writes a table file of a header and no section; its
+// FS-24 (T24): a design with no discrete pin writes a table file that holds the rows of its shape and no pin section; its
 // source brings the file in by `include_bytes!` and opens it once, and the library built from both loads and binds.
 #[test]
-fn a_design_without_rows_loads_with_an_empty_table() {
+fn a_design_without_discrete_pins_loads_with_its_shape_rows_alone() {
     let root = tempfile::tempdir().unwrap();
     let settings = Settings::new(None, root.path().to_path_buf());
     let transpiler = CachedResistor::fixed();
     let printed = transpiler.printed().expect("the design prints");
     let tables = piperine_transpile::runtime::tables::LibraryTables::open(&printed.tables).unwrap_or_else(|f| panic!("{}", f.message));
-    assert!(tables.sections().is_empty(), "no section yet");
+    let shape = piperine_transpile::runtime::tables::TableSection::new(0, piperine_transpile::runtime::tables::TableSection::SHAPE);
+    assert_eq!(tables.sections(), [shape], "the shape and no pin section");
     assert_eq!(&printed.tables[..4], b"PIPT");
     assert!(printed.source.contains("include_bytes!(\"tables.bin\")"), "the source brings the file in");
     assert_eq!(printed.source.matches("runtime::LibraryTables::open(").count(), 1, "the source opens the file once");
     let compiled = transpiler.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
-    assert!(compiled.circuit().is_ok(), "the library built with the empty table loads and binds");
+    assert!(compiled.circuit().is_ok(), "the library built with the table loads and binds");
 }
 
 // FS-P7 AC 13 (T46): a cold open prints the design once: the print that keys the cache is the text `rustc` builds, and

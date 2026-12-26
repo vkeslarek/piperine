@@ -7,8 +7,7 @@ use piperine_abi::layout::{HIGH, LOW};
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::{RawDeviceType, RawLibrary};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
-use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, LimitIndex, ReactionIndex, ReadPosition, TermIndex, WritePosition};
-use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, LimitSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
+use piperine_abi::shape::index::{FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::thunk::Thunk;
 use runtime::{RealDual, RuntimeReal};
 use std::sync::OnceLock;
@@ -128,85 +127,8 @@ pub mod diode {
             static SHAPE: OnceLock<SharedShape> = OnceLock::new();
             SHAPE.get_or_init(|| {
                 let mut s = ShapeBuilder::new();
-                // pin 3 `a` @ devices.msl:31:18
-                s.continuous_pin(ContinuousPinSpecification::new("a", Linkage::port(0)).origin("devices.msl:31:18").potential_tolerance(1e-6).flow_tolerance(1e-12));
-                // pin 4 `k` @ devices.msl:31:33
-                s.continuous_pin(ContinuousPinSpecification::new("k", Linkage::port(1)).origin("devices.msl:31:33").potential_tolerance(1e-6).flow_tolerance(1e-12));
-                // discrete pins 0 `is` to 8 `prepared:values` @ the table file, section (owner 0, kind 1)
-                library_tables_().pins(0).unwrap_or_else(|fault| panic!("the discrete pins of the table file are refused: {}", fault.message)).declare(&mut s);
-                // term 0 `b0.flow` @ devices.msl:41:17
-                s.term(TermSpecification::new("b0.flow", TermOperator::Direct, TermEnd::Pin(ContinuousPinIndex::at(0)), TermEnd::Pin(ContinuousPinIndex::at(1))).origin("devices.msl:41:17"));
-                // term 1 `b0.charge` @ devices.msl:41:17
-                s.term(TermSpecification::new("b0.charge", TermOperator::TimeDerivative, TermEnd::Pin(ContinuousPinIndex::at(0)), TermEnd::Pin(ContinuousPinIndex::at(1))).origin("devices.msl:41:17"));
-                // limit 0 `vd` @ devices.msl:39:17
-                s.limit(LimitSpecification::new("vd").origin("devices.msl:39:17"));
-                // function 0 `limit:vd` @ devices.msl:39:17
-                s.function({
-                    let mut function = FunctionSpecification::new("limit:vd").origin("devices.msl:39:17");
-                    function.read_bytes(Read::continuous_pin_value(ContinuousPinIndex::at(0)), 8); // a
-                    function.read_bytes(Read::continuous_pin_value(ContinuousPinIndex::at(1)), 8); // k
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(0)), 8); // is
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(1)), 8); // n
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(3)), 8); // temperature
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(4)), 1); // temperature_given
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(8)), 16); // prepared:values
-                    function.read_bytes(Read::limit_previous(LimitIndex::at(0)), 8); // vd.previous
-                    function.read_bytes(Read::limit_age(LimitIndex::at(0)), 1); // vd.age
-                    function.read_bytes(Read::equilibrium(), 1); // equilibrium
-                    function.write_bytes(Write::limit_proposed(LimitIndex::at(0)), 8); // vd.proposed
-                    function.write_bytes(Write::limit_value(LimitIndex::at(0)), 8); // vd
-                    function.partial_at(WritePosition::at(0), 0, ReadPosition::at(0), 0); // d vd.proposed / d a
-                    function.partial_at(WritePosition::at(0), 0, ReadPosition::at(1), 0); // d vd.proposed / d k
-                    function
-                });
-                // function 1 `terms` @ devices.msl:31:1
-                s.function({
-                    let mut function = FunctionSpecification::new("terms").origin("devices.msl:31:1");
-                    function.read_bytes(Read::limit_value(LimitIndex::at(0)), 8); // vd
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(0)), 8); // is
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(1)), 8); // n
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(2)), 8); // cj0
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(3)), 8); // temperature
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(4)), 1); // temperature_given
-                    function.read_bytes(Read::minimum_conductance(), 8); // minimum_conductance
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(8)), 16); // prepared:values
-                    function.write_bytes(Write::term_value(TermIndex::at(0)), 8); // b0.flow
-                    function.write_bytes(Write::term_value(TermIndex::at(1)), 8); // b0.charge
-                    function.partial_at(WritePosition::at(0), 0, ReadPosition::at(0), 0); // d b0.flow / d vd
-                    function.partial_at(WritePosition::at(1), 0, ReadPosition::at(0), 0); // d b0.charge / d vd
-                    function
-                });
-                // function 2 `check:is` @ devices.msl:32:5
-                s.function({
-                    let mut function = FunctionSpecification::new("check:is").origin("devices.msl:32:5");
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(0)), 8); // is
-                    function.write_bytes(Write::discrete_pin_value(DiscretePinIndex::at(5)), 1); // check:is
-                    function
-                });
-                // function 3 `check:n` @ devices.msl:33:5
-                s.function({
-                    let mut function = FunctionSpecification::new("check:n").origin("devices.msl:33:5");
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(1)), 8); // n
-                    function.write_bytes(Write::discrete_pin_value(DiscretePinIndex::at(6)), 1); // check:n
-                    function
-                });
-                // function 4 `check:cj0` @ devices.msl:34:5
-                s.function({
-                    let mut function = FunctionSpecification::new("check:cj0").origin("devices.msl:34:5");
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(2)), 8); // cj0
-                    function.write_bytes(Write::discrete_pin_value(DiscretePinIndex::at(7)), 1); // check:cj0
-                    function
-                });
-                // function 5 `prepared:values` @ devices.msl:31:1
-                s.function({
-                    let mut function = FunctionSpecification::new("prepared:values").origin("devices.msl:31:1");
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(0)), 8); // is
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(1)), 8); // n
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(3)), 8); // temperature
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(4)), 1); // temperature_given
-                    function.write_bytes(Write::discrete_pin_value(DiscretePinIndex::at(8)), 16); // prepared:values
-                    function
-                });
+                // the rows of the shape @ the table file, section (owner 0, kind 23)
+                library_tables_().declare_shape(0, &mut s).unwrap_or_else(|fault| panic!("the shape of the table file is refused: {}", fault.message));
                 s.freeze().unwrap_or_else(|refused| panic!("the shape the plan froze is refused: {refused}"))
             })
         }

@@ -68,18 +68,17 @@ impl LibraryPrinter {
         Ok(PrintedDesign { source, tables: LibraryPrinter::tables(ir, plans, units).finish() })
     }
 
-    /// The table file of the design: the discrete pins of each body that runs (owned by its body index) and of each
-    /// fused unit (owned by `TableSection::unit_owner`), each in the order of its shape, and the run tables of each
-    /// fused unit.
+    /// The table file of the design: the shape of each body that runs (owned by its body index) and of each fused
+    /// unit (owned by `TableSection::unit_owner`), and the run tables of each fused unit.
     fn tables(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>) -> TableWriter {
         let mut tables = TableWriter::new();
         for body in ir.bodies() {
             if let Some(plan) = LibraryPrinter::printed_plan(body, plans) {
-                tables.shape_pins(body.id().index() as u32, plan.builder());
+                tables.shape(body.id().index() as u32, plan.builder());
             }
         }
         for (k, unit) in units.map_or(&[][..], |units| &units.shapes).iter().enumerate() {
-            tables.shape_pins(TableSection::unit_owner(k as u32), &unit.builder);
+            tables.shape(TableSection::unit_owner(k as u32), &unit.builder);
         }
         for module in units.map_or(&[][..], |units| &units.modules) {
             tables.sections(&module.rows);
@@ -102,7 +101,7 @@ impl LibraryPrinter {
             ir.bodies().filter_map(|b| LibraryPrinter::printed_plan(b, plans).map(|p| (b, p))).collect();
 
         let mut uses: BTreeSet<&'static str> = BTreeSet::new();
-        let mut shapes = ShapePrinter::new().with_bound(bound);
+        let mut shapes = ShapePrinter::new();
 
         // The IR functions the running bodies reach, in arena order.
         let functions = Self::reached(ir, &running, derived);
@@ -322,7 +321,7 @@ impl LibraryPrinter {
         if !body.traces().is_empty() {
             uses.insert("runtime::Carried");
         }
-        let shape = shapes.prototype(plan.builder(), body.id().index() as u32);
+        let shape = shapes.prototype(body.id().index() as u32);
 
         let mut t = Text::new();
         t.comment(&format!("body {name}"), at);
