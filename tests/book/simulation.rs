@@ -161,7 +161,7 @@ fn a_circuit_with_no_operating_point_stops_with_e0505_naming_its_unknowns() {
     // "The number in the middle is the bound: one solve is allowed 500 iterations."; simulation~5c44ec1d
     // "E0505"
     let model = Chapter::read().marked("stuck.msl", "simulation#31");
-    Refusal::expect(model.run(Faulty::operating_point_of("Stuck")), "simulation#31", "E0505", "the op analysis failed: Newton: E0505: Newton failed to converge after 500 iterations: node of Stuck.r1.p, Stuck.c1.p");
+    Refusal::expect(model.run(Faulty::operating_point_of("Stuck")), "simulation#31", "E0505", "the op analysis failed: Newton: E0505: Newton failed to converge after 500 iterations: node Stuck.n (Stuck.r1.p, Stuck.c1.p)");
 }
 
 #[test]
