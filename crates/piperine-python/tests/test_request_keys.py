@@ -101,7 +101,9 @@ def test_streams_replace_the_streams_the_run_records(repository: Path) -> None:
     project = piperine.Project.open(repository / "examples" / "rc")
     both = project.session("step")
     both.run()
-    assert [record.stream for record in both.records] == ["checks", "trip"]
+    # the streams one instance writes in one microstep come in the order written (§19 rules 3 and 8): `step` emits
+    # `trip` before it requires
+    assert [record.stream for record in both.records] == ["trip", "checks"]
     only = project.session("step", streams=["trip"])
     only.run()
     assert [record.stream for record in only.records] == ["trip"]

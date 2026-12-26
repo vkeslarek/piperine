@@ -558,17 +558,18 @@ fn charge_drain_voltage(vdsat_cv: f64, vds: f64) -> f64 {
 /// to `0.9 pbswg`, continued linearly above. From ngspice-47 `b3soipdld.c` 3374-3401.
 fn sidewall_charge(voltage: f64, potential: f64, grading: f64) -> f64 {
     let limit = 0.9 * potential;
-    let arg = 1.0 - (if voltage > limit {
+    let reached = if voltage > limit {
         limit
     } else {
         voltage
-    }) / potential;
+    };
+    let arg = 1.0 - reached / potential;
     let slope = if grading == 0.5 {
         1.0 / arg.sqrt()
     } else {
         (-grading * arg.ln()).exp()
     };
-    let charge = (1.0 - arg * slope) * potential / (1.0 - grading);
+    let charge = -((1.0 - grading) * (-reached / potential).ln_1p()).exp_m1() * potential / (1.0 - grading);
     if voltage > limit {
         charge + slope * (voltage - limit)
     } else {

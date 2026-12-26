@@ -95,8 +95,9 @@ fn a_body_let_pattern_takes_each_name_out_of_one_value() {
                   analog for M { i(a, gnd) +> v(a) * p * q + s * left + r; }\nmodule Top() { signal a: Electrical; let m = M(a); }";
     let ir = SourceElaboration::ir(source, "Top");
     let text = ir.print_structural();
-    // once in the `analog` block and once in what lists the variables at an accepted solution
-    assert_eq!((text.matches(" = parts(g)").count(), text.matches(" = ((pair(").count()), (2, 2), "each whole is computed once: {text}");
+    // once, in the `analog` block: neither call can fault, so each whole is bound at the top of the block, and what lists the
+    // variables at an accepted solution reads that local
+    assert_eq!((text.matches(" = parts(g)").count(), text.matches(" = ((pair(").count()), (1, 1), "each whole is computed once: {text}");
     let load = ir.instance_at("Top.m.inner").expect("the instance").params().iter().map(|value| value.to_string()).collect::<Vec<_>>();
     assert_eq!(load, ["11.0"], "q + left = 6 + 5");
     let (_, observables) = ObservableLines::split(&text);

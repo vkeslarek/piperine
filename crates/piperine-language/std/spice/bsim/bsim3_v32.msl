@@ -370,13 +370,7 @@ fn junction_capacitances(
 /// with `arg = 1 - voltage / phi`, zero when the capacitance is not positive. From ngspice-47 `b3v32ld.c`.
 fn reverse_depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64) -> f64 {
     if capacitance > 0.0 {
-        let argument = 1.0 - voltage / potential;
-        let power = if grading == 0.5 {
-            1.0 / argument.sqrt()
-        } else {
-            (-grading * argument.ln()).exp()
-        };
-        potential * capacitance * (1.0 - argument * power) / (1.0 - grading)
+        potential * capacitance * -((1.0 - grading) * (-voltage / potential).ln_1p()).exp_m1() / (1.0 - grading)
     } else {
         0.0
     }

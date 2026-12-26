@@ -483,17 +483,18 @@ fn overlap_charge(overlap_capacitance: f64, fringe_capacitance: f64, ckappa: f64
 /// and 9081-9134 (drain).
 fn sidewall_junction_charge(potential: f64, grading: f64, voltage: f64) -> f64 {
     let maximum = 0.9 * potential;
-    let argument = 1.0 - (if voltage > maximum {
+    let reached = if voltage > maximum {
         maximum
     } else {
         voltage
-    }) / potential;
+    };
+    let argument = 1.0 - reached / potential;
     let slope = if grading == 0.5 {
         1.0 / argument.sqrt()
     } else {
         (-grading * argument.ln()).exp()
     };
-    let charge = (1.0 - argument * slope) * potential / (1.0 - grading);
+    let charge = -((1.0 - grading) * (-reached / potential).ln_1p()).exp_m1() * potential / (1.0 - grading);
     if voltage > maximum {
         charge + slope * (voltage - maximum)
     } else {

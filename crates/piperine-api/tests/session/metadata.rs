@@ -164,6 +164,21 @@ fn metadata_writes_a_carrier_s_type_as_the_source_does_and_lists_no_child_signal
     assert_eq!(fields, [("Top.s.valid", "Bit"), ("Top.s.ready", "Bit"), ("Top.s.data", "Bit<u8>")]);
 }
 
+/// A top with a resolved port between an `in` and an `out`, and a resolved signal of its own.
+const RESOLVED_PORT: &str = "nature Total;\n\
+impl Discrete<f64> for Total {}\n\
+impl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }\n\
+module Top(in a: Bit<f64>, w: Total, out q: Bit<f64>) { signal inner: Total; inner = a; w = a; q = w; }\n";
+
+#[test]
+fn metadata_lists_a_resolved_port_as_inout_of_its_nature() {
+    // §21: the top's ports with their direction and type, in declaration order; a port of a resolved nature is one of them,
+    // and a resolved signal of the body is none
+    let ports = MetadataRun::opened(RESOLVED_PORT, MetadataRun::op(&[])).metadata().ports;
+    let listed: Vec<(&str, &str, &str)> = ports.iter().map(|p| (p.name.as_str(), p.direction, p.value_type.as_str())).collect();
+    assert_eq!(listed, [("a", "in", "Bit<f64>"), ("w", "inout", "Total"), ("q", "out", "Bit<f64>")]);
+}
+
 #[test]
 fn metadata_runs_no_analysis() {
     // HII-10 AC 3: the session answers before `run`, and a run afterwards still gives its table

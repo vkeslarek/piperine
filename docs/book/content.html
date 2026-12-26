@@ -31246,9 +31246,9 @@ streams = ["sim"]
 optimize = { vary = ["kp", "ki", "kd"], objectives = ["low.tracking"], constraints = ["low.overshoot", "low.inrush", "low.settled"], max_iterations = 250 }</pre>
 
 <pre data-lang="sh">piperine test slow</pre>
-<pre data-lang="text" data-cli-output="piperine test slow" data-cli-project="supply">PASS slow (499 candidates)
-best: Startup.kp = 0.22360450551810174, Startup.ki = 0.02263092324303978, Startup.kd = 1.2916005351227364 | low.tracking = 7.934396e-1, low.overshoot = 7.039249e-3, low.inrush = 5.763153e-6, low.settled = 8.766773e-1
-stopped: max_iterations (250 iterations) after 499 candidates
+<pre data-lang="text" data-cli-output="piperine test slow" data-cli-project="supply">PASS slow (491 candidates)
+best: Startup.kp = 0.22384585391570458, Startup.ki = 0.022714859339059985, Startup.kd = 1.2969568333039532 | low.tracking = 7.934052e-1, low.overshoot = 6.065336e-3, low.inrush = 2.212870e-6, low.settled = 8.769874e-1
+stopped: max_iterations (250 iterations) after 491 candidates
 1 runs, 1 passed, 0 failed</pre>
 
 <p>A candidate of this search is two converters switching for 200&nbsp;µs, a hundred periods each, so the budget matters: 250 moves instead of the 600 that three params would get. The result is a fine start-up at the weak corner, with the inductor current exactly at its limit. Now look at both corners with these gains. A run with <code>params</code> and no search prints all eight margins:</p>
@@ -31283,9 +31283,9 @@ optimize = { vary = ["kp", "ki", "kd"], objectives = ["tracking"], constraints =
 <p>The search is asked to stay under 3.36&nbsp;V and 5&nbsp;A, where the board allows 3.4&nbsp;V and 6&nbsp;A. It starts from the gains of the first search, because that is the best design you have: infeasible at the lively corner, and close.</p>
 
 <pre data-lang="sh">piperine test tune</pre>
-<pre data-lang="text" data-cli-output="piperine test tune" data-cli-project="supply">PASS tune (424 candidates)
-best: Startup.kp = 0.19723781746370678, Startup.ki = 0.009597284199817396, Startup.kd = 1.9418009524610635 | tracking = 6.701715e-1, overshoot = 2.054608e-6, inrush = 1.005590e-5, settled = 5.473814e-1
-stopped: converged after 424 candidates
+<pre data-lang="text" data-cli-output="piperine test tune" data-cli-project="supply">PASS tune (433 candidates)
+best: Startup.kp = 0.19723982701142478, Startup.ki = 0.009597248394527302, Startup.kd = 1.9418110314090675 | tracking = 6.701721e-1, overshoot = 1.005654e-6, inrush = 1.282363e-6, settled = 5.485107e-1
+stopped: max_iterations (250 iterations) after 433 candidates
 1 runs, 1 passed, 0 failed</pre>
 
 <p>Less proportional gain, less than half the integral gain, and more derivative gain: a calmer loop. The margins on this line are against the tightened limits, and two are at zero, as always. Against the real limits, with the gains typed in:</p>
@@ -31406,42 +31406,42 @@ yield: 99 % (198 of 200 draws)
 @1.990000e-4 Startup.high checks kind="target" name="tracking" margin=8.416799e-1
 @1.990000e-4 Startup.high checks kind="target" name="overshoot" margin=-2.762687e-2
 @1.990000e-4 Startup.high checks kind="target" name="inrush" margin=-2.754237e-1
-@1.990000e-4 Startup.high checks kind="target" name="settled" margin=7.261177e-1
+@1.990000e-4 Startup.high checks kind="target" name="settled" margin=7.264048e-1
 @1.990000e-4 Startup.low checks kind="target" name="tracking" margin=7.934156e-1
 @1.990000e-4 Startup.low checks kind="target" name="overshoot" margin=7.024182e-3
 @1.990000e-4 Startup.low checks kind="target" name="inrush" margin=1.586394e-4
-@1.990000e-4 Startup.low checks kind="target" name="settled" margin=8.765860e-1
+@1.990000e-4 Startup.low checks kind="target" name="settled" margin=8.766791e-1
 
 time         Startup.high.vout  d(Startup.high.vout)/d(Startup.kp)  d(Startup.high.vout)/d(Startup.ki)  d(Startup.high.vout)/d(Startup.kd)
-1.990000e-4  3.309038e0         -7.350852e-4                        1.013185e-2                         2.409002e-5
-2.000000e-4  3.300003e0         -7.394924e-4                        9.683872e-3                         3.248753e-5
+1.990000e-4  3.309029e0         -7.360139e-4                        1.016222e-2                         2.556835e-5
+2.000000e-4  3.299988e0         -7.449574e-4                        9.710565e-3                         2.662727e-5
 
 gradients
 record                            field   param       value
-@1.990000e-4 Startup.high checks  margin  Startup.kp  5.927145e-1
-@1.990000e-4 Startup.high checks  margin  Startup.ki  2.070353e-1
-@1.990000e-4 Startup.high checks  margin  Startup.kd  -2.409285e-2
+@1.990000e-4 Startup.high checks  margin  Startup.kp  5.927148e-1
+@1.990000e-4 Startup.high checks  margin  Startup.ki  2.070369e-1
+@1.990000e-4 Startup.high checks  margin  Startup.kd  -2.409288e-2
 @1.990000e-4 Startup.high checks  margin  Startup.kp  1.343927e0
 @1.990000e-4 Startup.high checks  margin  Startup.ki  -7.062180e0
 @1.990000e-4 Startup.high checks  margin  Startup.kd  -4.253314e-2
 @1.990000e-4 Startup.high checks  margin  Startup.kp  -5.920378e0
 @1.990000e-4 Startup.high checks  margin  Startup.ki  -9.372129e0
 @1.990000e-4 Startup.high checks  margin  Startup.kd  2.869960e-1
-@1.990000e-4 Startup.high checks  margin  Startup.kp  2.227530e-2
-@1.990000e-4 Startup.high checks  margin  Startup.ki  -3.070257e-1
-@1.990000e-4 Startup.high checks  margin  Startup.kd  -7.300036e-4
-@1.990000e-4 Startup.low checks   margin  Startup.kp  4.715986e-1
-@1.990000e-4 Startup.low checks   margin  Startup.ki  1.523504e0
-@1.990000e-4 Startup.low checks   margin  Startup.kd  -5.143019e-2
+@1.990000e-4 Startup.high checks  margin  Startup.kp  2.230346e-2
+@1.990000e-4 Startup.high checks  margin  Startup.ki  -3.079462e-1
+@1.990000e-4 Startup.high checks  margin  Startup.kd  -7.748021e-4
+@1.990000e-4 Startup.low checks   margin  Startup.kp  4.715992e-1
+@1.990000e-4 Startup.low checks   margin  Startup.ki  1.523502e0
+@1.990000e-4 Startup.low checks   margin  Startup.kd  -5.143032e-2
 @1.990000e-4 Startup.low checks   margin  Startup.kp  6.524071e-1
 @1.990000e-4 Startup.low checks   margin  Startup.ki  -7.479144e0
 @1.990000e-4 Startup.low checks   margin  Startup.kd  -9.510816e-2
 @1.990000e-4 Startup.low checks   margin  Startup.kp  -3.847631e0
 @1.990000e-4 Startup.low checks   margin  Startup.ki  -9.446977e0
 @1.990000e-4 Startup.low checks   margin  Startup.kd  3.213718e-1
-@1.990000e-4 Startup.low checks   margin  Startup.kp  -4.410162e-2
-@1.990000e-4 Startup.low checks   margin  Startup.ki  4.149423e-1
-@1.990000e-4 Startup.low checks   margin  Startup.kd  3.306994e-3</pre>
+@1.990000e-4 Startup.low checks   margin  Startup.kp  -4.409608e-2
+@1.990000e-4 Startup.low checks   margin  Startup.ki  4.138499e-1
+@1.990000e-4 Startup.low checks   margin  Startup.kd  3.161860e-3</pre>
 
 <p>These are the twelve rows of the lively corner: three for each of <code>tracking</code>, <code>overshoot</code>, <code>inrush</code> and <code>settled</code>, in that order. The two broken margins are the second and the third. To compare the three gains, multiply each slope by a step you could take, a tenth of each range:</p>
 
@@ -31453,7 +31453,7 @@ record                            field   param       value
 <tr><td><code>kd</code> up by 0.2</td><td>−0.009</td><td>+0.057</td></tr>
 </tbody></table></div>
 
-<p>The inrush margin is short by 0.28, and one move fixes most of it: less proportional gain. But that move costs overshoot, which is short too, and the only thing that helps the overshoot is less integral gain. So the answer has to be less of both, and that is what the simplex found after 424 candidates. A table of slopes does not replace the search. It tells you what the search is going to do, and lets you notice when it does something else.</p>
+<p>The inrush margin is short by 0.28, and one move fixes most of it: less proportional gain. But that move costs overshoot, which is short too, and the only thing that helps the overshoot is less integral gain. So the answer has to be less of both, and that is what the simplex found in its 433 candidates. A table of slopes does not replace the search. It tells you what the search is going to do, and lets you notice when it does something else.</p>
 
 <p>Now the search itself. It is <code>tune</code> with one more entry:</p>
 
@@ -31467,12 +31467,12 @@ params = { kp = 0.2236, ki = 22.63e-3, kd = 1.292, vpeak = 3.36, ipeak = 5.0 }
 optimize = { vary = ["kp", "ki", "kd"], objectives = ["tracking"], constraints = ["overshoot", "inrush", "settled"], max_iterations = 250, method = "gradient" }</pre>
 
 <pre data-lang="sh">piperine test quick</pre>
-<pre data-lang="text" data-cli-output="piperine test quick" data-cli-project="supply">PASS quick (43 candidates)
-best: Startup.kp = 0.14762344599934052, Startup.ki = 0.012315644811388067, Startup.kd = 0.994684761746093 | tracking = 7.253956e-1, overshoot = 4.201697e-9, inrush = 7.051553e-7, settled = 7.225608e-1
-stopped: converged after 43 candidates
+<pre data-lang="text" data-cli-output="piperine test quick" data-cli-project="supply">PASS quick (36 candidates)
+best: Startup.kp = 0.14762418715244732, Startup.ki = 0.012315597214715228, Startup.kd = 0.9946935723681447 | tracking = 7.253952e-1, overshoot = 3.308351e-9, inrush = 3.319506e-6, settled = 7.222638e-1
+stopped: converged after 36 candidates
 1 runs, 1 passed, 0 failed</pre>
 
-<p>43 candidates where the simplex took 424, and a better answer: a <code>tracking</code> margin of 0.73 against 0.67, with the same two limits at zero. Less proportional and less integral gain, as the table said. The simplex had stopped on the same two edges, further back along them: it converged, by its own rule, at a design that was not the best one. Neither search told a lie. The second start that chapter 37 asks for can be a second method.</p>
+<p>36 candidates where the simplex took 433, and a better answer: a <code>tracking</code> margin of 0.73 against 0.67, with the same two limits at zero. Less proportional and less integral gain, as the table said. The simplex ended on the same two edges, further back along them: it spent its budget at a design that was not the best one. Neither search told a lie. The second start that chapter 37 asks for can be a second method.</p>
 
 <h4>A better score is not yet a better design</h4>
 
@@ -31498,7 +31498,7 @@ yield: 92 % (184 of 200 draws)
 
 <p>92&nbsp;%, where the slower design had 99&nbsp;% on the same two hundred boards. The faster start was bought with room: both designs were tuned against the same tightened limits, but a guard band is a guess about how far real parts push a margin, and the two designs are pushed differently. Chapter 38 showed how to find out what fails: the table of the run has a column for each margin of each corner. In this one, all sixteen failing boards break the same limit, <code>inrush</code> at the lively corner, and none breaks any other.</p>
 
-<p>So the band on the current was too thin for this design, and the band on the voltage was enough. Widen the one that failed, from 5&nbsp;A to 4.7&nbsp;A, and search again. At forty candidates a search, you can afford to:</p>
+<p>So the band on the current was too thin for this design, and the band on the voltage was enough. Widen the one that failed, from 5&nbsp;A to 4.7&nbsp;A, and search again. At some three dozen candidates a search, you can afford to:</p>
 
 <!-- cli-file: supply/Piperine.toml -->
 <pre data-lang="toml">[run.wide]
@@ -31522,9 +31522,9 @@ vary = [
 ]</pre>
 
 <pre data-lang="sh">piperine test wide wide_boards</pre>
-<pre data-lang="text" data-cli-output="piperine test wide wide_boards" data-cli-project="supply">PASS wide (31 candidates)
-best: Startup.kp = 0.14008658587702172, Startup.ki = 0.011575499223705706, Startup.kd = 1.008610795634463 | tracking = 7.108423e-1, overshoot = 2.853455e-9, inrush = 5.481018e-9, settled = 7.216947e-1
-stopped: converged after 31 candidates
+<pre data-lang="text" data-cli-output="piperine test wide wide_boards" data-cli-project="supply">PASS wide (33 candidates)
+best: Startup.kp = 0.14007475306774106, Startup.ki = 0.011575761503319895, Startup.kd = 1.0085070603516653 | tracking = 7.108421e-1, overshoot = 2.287116e-8, inrush = 1.392617e-7, settled = 7.222986e-1
+stopped: converged after 33 candidates
 PASS wide_boards (200 draws)
 yield: 99.5 % (199 of 200 draws)
 2 runs, 2 passed, 0 failed</pre>
@@ -31534,9 +31534,9 @@ yield: 99.5 % (199 of 200 draws)
 <div class="table-wrap"><table>
 <thead><tr><th>Design</th><th>Candidates</th><th><code>tracking</code> at its worst corner</th><th>Boards that pass, of 200</th></tr></thead>
 <tbody>
-<tr><td>simplex, limit at 5&nbsp;A (<code>tune</code>)</td><td>424</td><td>0.67</td><td>198</td></tr>
-<tr><td>gradient, limit at 5&nbsp;A (<code>quick</code>)</td><td>43</td><td>0.73</td><td>184</td></tr>
-<tr><td>gradient, limit at 4.7&nbsp;A (<code>wide</code>)</td><td>31</td><td>0.71</td><td>199</td></tr>
+<tr><td>simplex, limit at 5&nbsp;A (<code>tune</code>)</td><td>433</td><td>0.67</td><td>198</td></tr>
+<tr><td>gradient, limit at 5&nbsp;A (<code>quick</code>)</td><td>36</td><td>0.73</td><td>184</td></tr>
+<tr><td>gradient, limit at 4.7&nbsp;A (<code>wide</code>)</td><td>33</td><td>0.71</td><td>199</td></tr>
 </tbody></table></div>
 
 <p>A search gives the best answer to the question in the run. Whether that was the right question is found out by a check the search never saw, and when the check fails you change the question, not the answer. The loop of search, boards and a wider band is the real design loop, and it is only pleasant when a search is cheap.</p>
@@ -31547,7 +31547,7 @@ yield: 99.5 % (199 of 200 draws)
 
 <pre data-lang="sh">piperine run quick --param ipeak=2.8</pre>
 <pre data-lang="text" data-cli-output="piperine run quick --param ipeak=2.8" data-cli-project="supply" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2">compiling run `quick` (top Startup) with rustc
-error: no candidate meets every constraint: `overshoot` is -0.0037799814182113423 at the best one (Startup.kp = 0.10969439332452717, Startup.ki = 0.006033463274004834, Startup.kd = 1.62201708984375)</pre>
+error: no candidate meets every constraint: `overshoot` is -0.0038414845966261435 at the best one (Startup.kp = 0.10979815302746108, Startup.ki = 0.006033200121844821, Startup.kd = 1.62451953125)</pre>
 
 <p>The search ends with status 1 and names no winner. As on the amplifier, read the message as a measurement. The closest the three gains can get breaks <code>overshoot</code> by 0.4&nbsp;% of the tightened limit of 3.36&nbsp;V: 13&nbsp;mV. The current limit itself is met at that candidate. So the smaller inductor is not impossible by its current. What stands in the way is the voltage. The likely reason: a start gentle enough for this inductor is slow, a slow start gives the integrator time to run ahead, and the output then swings past its limit.</p>
 

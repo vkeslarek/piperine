@@ -299,15 +299,9 @@ fn binned(base: f64, length: f64, width: f64, product: f64, lbin: f64, wbin: f64
 }
 
 /// The depletion charge of one junction component reverse biased, `pb cz (1 - arg^(1 - mj)) / (1 - mj)` with
-/// `arg = 1 - v / pb`, the square root taken when `mj` is one half (`hsmhveval.c` 5528-5561).
+/// `arg = 1 - v / pb`, written without the cancellation near `v = 0` (`hsmhveval.c` 5528-5561).
 fn junction_reverse_charge(v: f64, cz: f64, pb: f64, mj: f64) -> f64 {
-    let arg = 1.0 - v / pb;
-    let sarg = if mj == 0.5 {
-        1.0 / arg.sqrt()
-    } else {
-        arg.powf(-mj)
-    };
-    pb * cz * (1.0 - arg * sarg) / (1.0 - mj)
+    pb * cz * -((1.0 - mj) * (-v / pb).ln_1p()).exp_m1() / (1.0 - mj)
 }
 
 /// The resistance of a temperature law floored at `C_rdtemp_min` of its parameter (`Fn_SL` of `hsmhvtemp_eval.h` 204,

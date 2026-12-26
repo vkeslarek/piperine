@@ -8,11 +8,14 @@
 //! into a local and every later read in that block, or in one inside it, reads the local. So a chain of `let`s, each read twice by
 //! the next, costs one expression a link however its reads are laid out.
 //!
-//! * In an `analog` block a value that cannot fault is bound as far out as what it reads allows, at the top of the block for one
-//!   that reads params, probes and other such `let`s: every arm reads the same local.
-//! * One that can fault, that makes a `limit` or an `ac_stim` or that writes a statement is bound in the innermost block, where the
-//!   read is: it is evaluated only where a read is (FS-P7 AC 10), and an arm that closes forgets it. Outside an `analog` block every
-//!   value is, so an event evaluates no more than its arms read.
+//! * In an `analog` block a value that cannot fault and writes no record is bound as far out as what it reads allows, at the top
+//!   of the block for one that reads params, probes and other such `let`s: every arm reads the same local. A call that keeps a
+//!   state (`limit`, `delay`, `ac_stim`, a noise source, a `convolve`) is no exception: the `let` that binds it is written outside
+//!   every arm, so it is one site however many arms read the name (§14.7.2a "equal calls are one site"), with the conditions its
+//!   own value writes and no other.
+//! * One that can fault or that writes a record is bound in the innermost block, where the read is: it is evaluated only where a
+//!   read is (FS-P7 AC 10), and an arm that closes forgets it, so another arm lowers it again, with sites of its own. Outside an
+//!   `analog` block every value is, so an event evaluates no more than its arms read.
 //! * One whose own code makes a site is bound outside every loop of the run its read stands in ([`ValueLowering::lower_outside_the_loops`]):
 //!   the site has one result per solve, which every pass reads (§14 rule 5).
 //! * A value that is one leaf (a param, a probe, a literal) is written where it is read, and so is a function, whose name stands
@@ -317,8 +320,6 @@ impl ValueLowering<'_, '_, '_> {
         (scope.values.inline_exits, scope.values.loops) = left;
         scope.values.named.return_into(inner);
         let read = read?;
-        // whether a value can fault is read in the functions it calls
-        self.functions().flush_functions();
         // a `limit` moved here is active in an iteration whose loop reads it in no pass (§14.7.4): the converged value is the same
         if bound.iter().all(|value| self.runs_unread(*value)) {
             return Some(read);
@@ -356,7 +357,7 @@ impl ValueLowering<'_, '_, '_> {
     fn binding_block(&mut self, scope: &ElaboratorScope, lowered: LoweredExpr, defines_a_node: bool) -> usize {
         let innermost = scope.values.named.blocks.len() - 1;
         // the contribution that defines an explicit node runs whichever arms do: so does its value (`explicit_nodes.rs`)
-        if !scope.analog.in_analog_block || !defines_a_node && !self.evaluates_anywhere(lowered) {
+        if !scope.analog.in_analog_block || !defines_a_node && !self.runs_unread(lowered) {
             return innermost;
         }
         scope.values.named.outermost_for(&self.free_locals(lowered)).min(innermost)
@@ -419,17 +420,13 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether the lowered `expression` may be evaluated where no read of it is: it runs there and makes no `limit` and no
-    /// `ac_stim`, whose sites are on where they are read.
-    fn evaluates_anywhere(&mut self, expression: LoweredExpr) -> bool {
-        let is_read = |kind: &Expression| matches!(kind, Expression::Limit { .. } | Expression::Stimulus { .. });
-        self.runs_unread(expression) && !self.lowered_under(expression).into_iter().any(|at| self.state.builder.expression_kind(at).is_none_or(is_read))
-    }
-
-    /// Whether the lowered `expression` does nothing but give its value: it raises no fault and writes no record.
+    /// Whether the lowered `expression` does nothing but give its value, so it may be evaluated where no read of it is: it
+    /// raises no fault and writes no record.
     fn runs_unread(&mut self, expression: LoweredExpr) -> bool {
+        // whether a value can fault is read in the functions it calls, and one the builder does not hold yet is taken to fault
+        self.functions().flush_functions();
         let state = &mut self.elaboration.state;
-        if state.builder.expression_can_fault(&mut state.values.fault_free, expression) {
+        if state.builder.whole_value_can_fault(&mut state.values.whole_fault_free, expression) {
             return false;
         }
         self.lowered_under(expression).into_iter().all(|at| {

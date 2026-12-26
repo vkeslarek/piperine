@@ -66,8 +66,9 @@ def test_a_twin_matches_the_rust_host_values(repository: Path, name: str, overri
 
 
 def test_the_oracle_resolves_the_reverse_currents_a_loose_tolerance_would_hide() -> None:
-    """``diode_rev`` currents are about 1e-12 A: a Python value of 1.5e-12 is not the Rust host's 1.0100809078039674e-12."""
+    """``diode_rev`` currents are about 1e-12 A: a Python value of 1.5e-12 is not the Rust host's 1.0099999999989898e-12.
+    At -1 V the closed form is IS + gmin * 1 V = 1e-14 + 1e-12 A, which is 1.01e-12."""
     _, rows, _ = oracle("diode_rev")
-    assert float(rows[0][1]) == 1.0100809078039674e-12
+    assert float(rows[0][1]) == 1.0099999999989898e-12
     assert float(rows[0][1]) != 1.5e-12
     assert float(rows[1][1]) != 1.2e-12

@@ -380,16 +380,10 @@ fn gate_edge_capacitance(acm: i32, perimeter: f64, width: f64, gate: f64) -> f64
 }
 
 /// The charge of one part of a reverse-biased junction, `b3ld.c` 2327-2365: `pb cz (1 - (1 - v/pb)^(1 - mj)) / (1 - mj)`,
-/// with the square root ngspice takes for `mj = 0.5`; 0 when the capacitance is not positive.
+/// written without the cancellation near `v = 0`; 0 when the capacitance is not positive.
 fn reverse_depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64) -> f64 {
     if capacitance > 0.0 {
-        let argument = 1.0 - voltage / potential;
-        let power = if grading == 0.5 {
-            1.0 / argument.sqrt()
-        } else {
-            (-grading * argument.ln()).exp()
-        };
-        potential * capacitance * (1.0 - argument * power) / (1.0 - grading)
+        potential * capacitance * -((1.0 - grading) * (-voltage / potential).ln_1p()).exp_m1() / (1.0 - grading)
     } else {
         0.0
     }

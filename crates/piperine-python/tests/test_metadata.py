@@ -235,7 +235,7 @@ def test_metadata_lists_the_public_items_and_the_sites(tmp_path: Path) -> None:
         ("Top.c", "instance", "Cell"),
         ("Top.c.sn", "node", "Electrical"),
         ("Top.c.gain", "let", "f64"),
-        ("Top.d.n", "carrier", "u8"),
+        ("Top.d.n", "carrier", "Bit<u8>"),
     ]
     assert all(isinstance(site, piperine.SiteInfo) for site in metadata.sites)
     assert [(site.stream, site.fields) for site in metadata.sites] == [("Top.d.tick", (("n", "u8"), ("note", "str")))]

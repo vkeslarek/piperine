@@ -2,7 +2,7 @@
 //! name (`E0416`), but a `bound_step`, whose passes ask for one cap (§14.10.2); one written
 //! in a closure called through its value is `P0001` (GAPS L122), and a body `let` the closure or the loop reads is bound outside it.
 
-use piperine_ir::{DependencyTarget, Statement};
+use piperine_ir::{DependencyTarget, HistoryOperator, Statement};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// The designs of the tests: `M` over the node `a` a source holds.
@@ -124,4 +124,71 @@ fn a_site_a_loop_of_the_run_may_not_evaluate_ahead_of_it_is_refused_by_name() {
     SiteDesign::assert_refused(&source, "E0416", "limit");
     let found = SourceElaboration::run(&source, "Top").map(|_| ()).expect_err("a value that can fault");
     assert!(found[0].diagnostic.message.contains("is read inside a loop"), "{}", found[0].diagnostic.message);
+}
+
+/// How many sites each kind of state has in the body `M` of `source`: `limit`, `ac_stim`, `delay`, `convolve`, noise sources and `ddt`.
+struct SiteCounts;
+
+impl SiteCounts {
+    fn of(source: &str) -> [usize; 6] {
+        let ir = SourceElaboration::ir(source, "Top");
+        let body = ir.bodies().find(|body| body.name() == "M").expect("the body M");
+        let history = |operator| body.history_sites().of(operator).len();
+        [body.limits().len(), body.stimuli().len(), history(HistoryOperator::Delay), history(HistoryOperator::Convolution), body.noise_sources().len(), history(HistoryOperator::Derivative)]
+    }
+}
+
+#[test]
+fn a_body_let_that_keeps_a_state_is_one_site_however_many_arms_read_it() {
+    // §14.7.2a: "The result is a named value. It may be read by any number of expressions, and every read is the same value"; "equal
+    // calls are one site". The `let` is written outside every arm, so the arms that read it make no site of their own.
+    let arms = "let s = 0.0; if v(a) > 0.0 { s = held; } else if v(a) < -1.0 { s = 2.0 * held; } else { s = -held; } if v(o) > 0.0 { s = s + held; } i(o) +> s;";
+    let through = "let s = 0.0; if v(a) > 0.0 { s = twice; } else { s = once + twice; } if v(o) > 0.0 { s = s + once; } i(o) +> s;";
+    let kept = [("limit(a, |x, y| x)", 0), ("ac_stim(1.0)", 1), ("delay(a, 1n)", 2), (SiteDesign::CONVOLVE, 3), ("noise(1.0e-18)", 4), ("ddt(a)", 5)];
+    for (held, kind) in kept {
+        for (lets, block) in [(format!("let held = {held};"), arms), (format!("let held = {held}; let once = 2.0 * held; let twice = once + held;"), through)] {
+            let mut expected = [0; 6];
+            expected[kind] = 1;
+            assert_eq!(SiteCounts::of(&SiteDesign::source("", &lets, block)), expected, "{lets} {block}");
+        }
+    }
+}
+
+#[test]
+fn a_body_let_of_two_guarded_limits_read_in_arms_is_two_sites() {
+    // the arms written in the `let` keep each their condition; the arms that read the `let` add none
+    let lets = "let held = if v(a) >= 0.0 { limit(a, |x, y| x) } else { -limit(o, |x, y| x) };";
+    let block = "let s = 0.0; if v(a) > 1.0 { s = held; } else { s = -held; } if v(o) > 0.0 { s = s + held; } i(o) +> s;";
+    let ir = SourceElaboration::ir(&SiteDesign::source("", lets, block), "Top");
+    let body = ir.bodies().find(|body| body.name() == "M").expect("the body M");
+    let guarded: Vec<bool> = body.limits().iter().map(|site| site.enabled.is_some()).collect();
+    assert_eq!(guarded, [true, true], "{ir}");
+}
+
+#[test]
+fn a_body_let_that_keeps_a_state_and_is_never_read_makes_no_site() {
+    assert_eq!(SiteCounts::of(&SiteDesign::source("", "let held = limit(a, |x, y| x);", "i(o) +> v(o);")), [0; 6]);
+}
+
+#[test]
+fn a_body_let_that_keeps_a_state_is_one_site_beside_a_loop_and_an_early_return() {
+    let pick = "fn pick(x: f64, held: f64) -> f64 { if x > 0.0 { return held; } 2.0 * held }";
+    for block in [
+        "let s = 0.0; for k in 0..3 { if v(a) > k as f64 { s = s + held; } } i(o) +> s;",
+        "let s = 0.0; let n = 0; while n < 2 { n = n + 1; if v(a) > 0.0 { s = s + held; } } i(o) +> s + held;",
+        "let s = 0.0; if v(a) > 0.0 { s = pick(v(o), held); } else { s = pick(held, held); } i(o) +> s + held;",
+    ] {
+        assert_eq!(SiteCounts::of(&SiteDesign::source(pick, "let held = limit(a, |x, y| x);", block)), [1, 0, 0, 0, 0, 0], "{block}");
+    }
+}
+
+#[test]
+fn a_body_let_that_calls_a_function_with_a_match_in_it_is_still_one_site() {
+    // a variant read inside a called function, or inside a `match` of the value itself, stands under its test wherever the value
+    // is computed: neither makes the `let` one that faults, so the limits that read it are not copied into the arms
+    let arms = "let s = 0.0; if v(a) > 0.0 { s = held; } else if v(a) < -1.0 { s = 2.0 * held; } else { s = -held; } i(o) +> s;";
+    for scale in ["Some(v(o)).unwrap_or(1.0)", "match Some(v(o)) { Some(x) => x, None => 1.0 }"] {
+        let lets = format!("let scale = {scale}; let held = scale * limit(a, |x, y| x);");
+        assert_eq!(SiteCounts::of(&SiteDesign::source("", &lets, arms)), [1, 0, 0, 0, 0, 0], "{lets}");
+    }
 }
