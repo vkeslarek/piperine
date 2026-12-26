@@ -10,10 +10,10 @@ use piperine_abi::shape::specification::{
     ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, Linkage, LimitSpecification, SmallSignalSourceKind,
     SmallSignalSourceSpecification, TermOperator, TermSpecification, ToleranceSource,
 };
-use piperine_ir::{ValueAnalysisKind, Body, BranchKind, HistoryOperator, TypeConstant, DependencyTarget as Query, ValueType};
+use piperine_ir::{ValueAnalysisKind, Body, BranchKind, ExpressionId, HistoryOperator, Statement, TypeConstant, DependencyTarget as Query, ValueType};
 
 use super::{BodyPlan, FunctionPlan, InterfacePort, OutputSites, PlanMode, PlanPins, PlanShape, ReadSet, PlanReceived, PlanSource, PlanTarget, PlanTerm};
-use crate::digital::{CarrierLayout, PlanDigital, ReactionPlan};
+use crate::digital::{CarrierLayout, PlanDigital, ReactionPlan, StatementPlan};
 use crate::error::PlanError;
 use crate::gradient::{BodyGradientReads, GradientPartials};
 use crate::pin::PinLayout;
@@ -118,6 +118,7 @@ impl<'a> BodyPlanBuilder<'a> {
         let session_parameters = BodyPlan::session_parameter_pins(s, body);
         let reached = PlanDigital::reached_pins(s, body);
         let resolution = PlanDigital::resolution_pin(s, body);
+        let least_delays = self.least_delay_pins();
         let prepared = self.prepared_pin();
         let s = &mut self.shape;
         let watches = PlanDigital::watches(s, body, &events, &crossed, &tolerances);
@@ -152,6 +153,7 @@ impl<'a> BodyPlanBuilder<'a> {
             resolved,
             traces,
             session_parameters,
+            least_delays,
             prepared,
             outputs,
             output_terms: BTreeMap::new(),
@@ -268,6 +270,44 @@ impl<'a> BodyPlanBuilder<'a> {
                 Some(shape.discrete_pin(DiscretePinSpecification::new(&name, &F64, Linkage::private()).origin(&at).initial_value(&bytes)))
             })
             .collect()
+    }
+
+    /// The private `F64` pin `after:<n>` of each promised delay of a commit (ABI §7.5), in the order the statements and
+    /// then the drives write them. A literal is held from the start, one pin per value.
+    fn least_delay_pins(&mut self) -> Vec<(ExpressionId, u32)> {
+        let body = self.body;
+        let ir = body.ir();
+        let statements = (0..body.reactions().len() as u32).flat_map(|k| body.reaction_statements(k));
+        let committed = statements.filter_map(|id| match ir.statement(id) {
+            Statement::Commit { after, .. } => *after,
+            _ => None,
+        });
+        let afters = committed.chain(body.drives().iter().filter_map(|drive| drive.after));
+        let mut pins: Vec<(ExpressionId, u32)> = Vec::new();
+        let mut literals: BTreeMap<u64, u32> = BTreeMap::new();
+        for after in afters {
+            if !StatementPlan::is_promised(ir, after) || pins.iter().any(|(held, _)| *held == after) {
+                continue;
+            }
+            let literal = StatementPlan::min_after(ir, after);
+            if let Some(&pin) = literal.and_then(|seconds| literals.get(&seconds.to_bits())) {
+                pins.push((after, pin));
+                continue;
+            }
+            let name = format!("after:{}", after.index());
+            let at = BodyPlan::origin_text(body.origin());
+            let bytes = literal.map(f64::to_le_bytes);
+            let pin = DiscretePinSpecification::new(&name, &F64, Linkage::private()).origin(&at);
+            let pin = self.shape.discrete_pin(match &bytes {
+                Some(bytes) => pin.initial_value(bytes),
+                None => pin,
+            });
+            if let Some(seconds) = literal {
+                literals.insert(seconds.to_bits(), pin);
+            }
+            pins.push((after, pin));
+        }
+        pins
     }
 
     /// The `GLOBAL` pins the body reads: `temperature()`, whether the run set it, and one `BIT`

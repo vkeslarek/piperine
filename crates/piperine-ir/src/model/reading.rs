@@ -1,6 +1,7 @@
 //! Reading: `Copy` handles that pair a borrow of the [`Ir`] with an id.
 
 pub(crate) mod carrier_uses;
+pub(crate) mod constant_reads;
 pub(crate) mod dependencies;
 pub(crate) mod fault_reach;
 pub(crate) mod net_windows;

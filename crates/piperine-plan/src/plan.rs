@@ -32,7 +32,7 @@ use piperine_abi::raw::{RawShape, SESSION_DEFAULT, ShapeField, GROUND, ShapeLayo
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::specification::{DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, Write};
 use piperine_abi::shape::index::{TermIndex, WritePosition};
-use piperine_ir::{ValueAnalysisKind, Body, EventSource, Branch, BranchKind, Dependencies, ValueEnvironment, HistoryRole, HistorySiteId, Operator, IrOrigin, IrReal, Statement, DependencyTarget as Query, Terminal};
+use piperine_ir::{ValueAnalysisKind, Body, EventSource, Branch, BranchKind, Dependencies, ValueEnvironment, HistoryRole, HistorySiteId, Operator, ExpressionId, IrOrigin, IrReal, Statement, DependencyTarget as Query, Terminal};
 
 mod authored;
 mod builder;
@@ -120,6 +120,8 @@ pub enum PlanMode {
     Etol(u32),
     /// The values that params alone give, computed once per change of them (`PreparedValues`): the pin `prepared:values`.
     Prepared,
+    /// The least delay the commit sites of this `after` expression promise: its pin.
+    LeastDelay(ExpressionId),
     /// The `changed` event of drive `k`'s undelayed pin.
     DelayedEvent(u32),
     /// The `changed` event of `cause`, which the time of `at` event `event` reads: it fires
@@ -136,7 +138,7 @@ impl PlanMode {
     /// Whether a function of this mode is a function of the digital half (a definition, an event head, the event of a
     /// delayed drive or the re-arming of a timer), which the engine orders and calls.
     pub fn is_digital(self) -> bool {
-        matches!(self, PlanMode::Drive(_) | PlanMode::Event(_) | PlanMode::DelayedEvent(_) | PlanMode::Rearm { .. })
+        matches!(self, PlanMode::Drive(_) | PlanMode::Event(_) | PlanMode::DelayedEvent(_) | PlanMode::Rearm { .. } | PlanMode::LeastDelay(_))
     }
 
     /// Whether a function of this mode is evaluated at a solution alone, never in a Newton iteration: a `limit` read there
@@ -334,6 +336,8 @@ pub enum PlanTarget {
     Record(u32),
     /// The operating-point variable of observable `k` of the body (`Body::observables`; a write of `operating_point`).
     OperatingPointVariable(u32),
+    /// The private pin of the least delay of the `after` expression.
+    LeastDelay(ExpressionId),
     /// The private pin of the prepared values.
     Prepared,
 }
@@ -533,6 +537,9 @@ pub struct PlanPins {
     /// The `GLOBAL NAMED` pin of each session parameter the body reads, named the parameter,
     /// after every pin but those of `reached`, the resolution and the prepared one.
     pub session_parameters: Vec<u32>,
+    /// The private `F64` pin of each promised `after` expression, after every pin but the prepared one: a literal's holds
+    /// its value from the start, and a computed one's is written by its function.
+    pub least_delays: Vec<(ExpressionId, u32)>,
     /// The private pin `prepared:values` of the values params alone give, after every other pin; `None` for a body that
     /// prepares none.
     pub prepared: Option<u32>,
@@ -562,6 +569,11 @@ pub struct DelayedPins {
 }
 
 impl PlanPins {
+    /// The pin holding the least delay the sites of `after` promise; `None` when they promise none.
+    pub fn least_delay(&self, after: ExpressionId) -> Option<u32> {
+        self.least_delays.iter().find(|(held, _)| *held == after).map(|(_, pin)| *pin)
+    }
+
     /// The pin of body node `i`.
     pub fn node(&self, i: u32) -> u32 {
         self.nodes + i
@@ -900,6 +912,7 @@ impl BodyPlan {
             PlanTarget::Trace(k) => s.watch_write(pins.trace(k)),
             PlanTarget::OperatingPointVariable(k) => s.variable_write(k),
             PlanTarget::Prepared => s.pin_write(pins.prepared.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
+            PlanTarget::LeastDelay(after) => s.pin_write(pins.least_delay(after).unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::NoiseDensity(k) => s.input_write(limits + stims + k, aspect::SMALL_SIGNAL_SOURCE_STRENGTH),
             PlanTarget::HistoryArgument(site, role) => {
                 let term = |aspect: u32| s.term_write(Self::term_position(terms, PlanTerm::History(site)), aspect);
