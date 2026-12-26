@@ -72,6 +72,19 @@ fn check_runs_every_stage_and_builds_no_design() {
 }
 
 #[test]
+fn a_name_that_resolves_to_nothing_fails_at_resolve_and_not_at_parse() {
+    // the source parses: what fails is the resolution of its names
+    let directory = tempfile::tempdir().expect("tmp");
+    let file = directory.path().join("undeclared.msl");
+    std::fs::write(&file, "module Top() { let r = Nothing(); }\n").expect("write");
+    let cache = tempfile::tempdir().expect("tmp");
+    let out = PiperineProcess::piperine_with(directory.path(), cache.path(), None, &["check", "undeclared.msl"]);
+    let err = PiperineProcess::text(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{err}");
+    assert!(err.contains("error: resolve failed") && !err.contains("parse failed"), "{err}");
+}
+
+#[test]
 fn check_prints_ok_with_the_counts() {
     // CLI-14 AC 2: `ok: <package> (<c> crates, <r> runs)` on standard output, exit 0, nothing
     // on standard error. `rc` is two crates (itself and the embedded `std`) with two runs; `with_dependency` is

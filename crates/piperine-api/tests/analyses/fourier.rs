@@ -27,10 +27,7 @@ impl Synthesized {
 
     /// The columns `time` and `v` of `signal` at `times`.
     fn over(times: &[f64], signal: impl Fn(f64) -> f64) -> Table {
-        Table {
-            columns: vec!["time".into(), "v".into()],
-            rows: times.iter().map(|time| vec![TableCell::Real(*time), TableCell::Real(signal(*time))]).collect(),
-        }
+        Table::new(vec!["time".into(), "v".into()], times.iter().map(|time| vec![TableCell::Real(*time), TableCell::Real(signal(*time))]).collect())
     }
 
     /// The times `i / (200 f)` of `periods` periods, both ends included: the grid points themselves.

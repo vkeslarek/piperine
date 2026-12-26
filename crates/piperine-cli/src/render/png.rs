@@ -145,7 +145,7 @@ mod tests {
     impl SamplePlot {
         /// The plot of `rows` of a transient under `columns`.
         fn transient(columns: &[&str], rows: Vec<Vec<TableCell>>) -> Plot {
-            let table = Table { columns: columns.iter().map(|c| c.to_string()).collect(), rows: rows.into() };
+            let table = Table::new(columns.iter().map(|c| c.to_string()).collect(), rows.into());
             Plot::of(&table, &RequestAnalysis::Transient { stop: 4.0, max_step: None, print_step: None, from: None }).expect("a plot")
         }
 
@@ -277,7 +277,7 @@ mod tests {
         // 800 by 640, the panels y 20..285 and 325..590; dB of 1, 0.5, 0.1 is 0, -6, -20 over the range -20..0, the
         // phase 0, -45, -90 over -90..0, so both curves start at the top left of their panel and end at its bottom right
         let row = |f: f64, m: f64, p: f64| vec![TableCell::Real(f), TableCell::Real(m), TableCell::Real(p)];
-        let table = Table { columns: vec!["freq".into(), "mag(T.o)".into(), "phase(T.o)".into()], rows: vec![row(1e3, 1.0, 0.0), row(1e5, 0.5, -45.0), row(1e7, 0.1, -90.0)].into() };
+        let table = Table::of(vec!["freq".into(), piperine_api::TableColumn::magnitude("T.o", Some(0)), piperine_api::TableColumn::phase("T.o", Some(0))], vec![row(1e3, 1.0, 0.0), row(1e5, 0.5, -45.0), row(1e7, 0.1, -90.0)].into());
         let plot = Plot::of(&table, &RequestAnalysis::Ac { from: 1e3, to: 1e7, grid: RequestGrid::PerDecade(1) }).expect("a plot");
         let raster = PngPlot::draw(&plot);
         assert_eq!((raster.width(), raster.height()), (800, 640));

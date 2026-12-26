@@ -210,6 +210,32 @@ fn a_field_of_an_element_of_an_array_of_bundles_is_named_element_first() {
 }
 
 #[test]
+fn a_param_is_given_with_the_suffixes_of_a_literal() {
+    // Appendix A.2: the text a host gives a number is read as the language reads a literal, an SI suffix and a type suffix too
+    assert_eq!(HostValue::number("3.3k").and_then(Result::ok), Some(3300.0));
+    assert_eq!(HostValue::number("-2u").and_then(Result::ok), Some(-2e-6));
+    assert_eq!(HostValue::number("1_000f64").and_then(Result::ok), Some(1000.0));
+    assert!(HostValue::number("3kk").is_none(), "no literal");
+    assert!(HostValue::number("3u8").is_none(), "a literal of another type than a real");
+    let set = RequestOverrides { params: vec![("r2.r".into(), HostValue::Text("3.3k".into()))], ..MetadataRun::op(&[]) };
+    let params = MetadataRun::opened(DESIGN, set).metadata().params;
+    assert_eq!(params.iter().find(|param| param.path == "Top.r2.r").map(|param| &param.value), Some(&TableCell::Real(3300.0)));
+}
+
+#[test]
+fn a_param_inside_a_template_is_refused_by_the_name_written() {
+    // §8.1.19: a template is bound in the source. The refusal names what the host wrote and says how to reach the number,
+    // and shows nothing of the compiler's own types
+    let text = "use std::spice::source::VoltageSource;\nuse std::spice::source::waveform::pulse;\nuse std::spice::passive::Resistor;\nmodule Top() { signal x: Electrical; let source = VoltageSource(x, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1u, tr: 10n, tf: 10n, pw: Some(2u) } }; let r = Resistor(x, gnd) { r: 1k }; }\n";
+    let given = RequestOverrides { params: vec![("source.waveform.v2".into(), HostValue::number("0.1").and_then(Result::ok).map(HostValue::Real).expect("a number"))], ..MetadataRun::op(&[]) };
+    let Err(Failure::Diagnostics { found, .. }) = MetadataRun::run_text(text, given) else { panic!("a param inside a template is refused") };
+    let message = &found[0].diagnostic.message;
+    assert_eq!(found[0].diagnostic.code, "E0803", "{message}");
+    assert!(message.starts_with("`Top.source.waveform.v2` cannot be set: `Top.source.waveform` is a param of a module or a function type"), "{message}");
+    assert!(!message.contains("Text(") && !message.contains("Number("), "{message}");
+}
+
+#[test]
 fn elab09_ac3_fix_param_elaboration_value_type_elaboration_metadata() {
     // ELAB-09 AC 3, §23.1 rule 7: a `str` param is listed with its text and as not settable, it prints that text, and a
     // `set` of it, before or during a run, is E0803
@@ -278,7 +304,7 @@ fn gen02_ac3_let_host_reach_item_metadata_pub_not() {
     assert_eq!(metadata.sites.len(), 1, "{:?}", metadata.sites);
     assert_eq!(metadata.sites[0].stream, "Top.d.tick");
     assert_eq!(metadata.sites[0].fields, [("n".to_string(), "u8".to_string()), ("note".to_string(), "str".to_string())]);
-    assert_eq!(metadata.streams[0].fields, [("n".to_string(), "u8".to_string())], "a stream has the fields that cross the device's boundary");
+    assert_eq!(metadata.streams[0].fields, metadata.sites[0].fields, "a stream is the union of the fields of its sites (§19 rule 12), a text a site writes among them");
 }
 
 /// Two devices `g1` and `g2` of a module whose body binds `conducting` and whose `analog` block binds `id`.

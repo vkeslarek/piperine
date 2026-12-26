@@ -45,6 +45,16 @@ fn strm01_ac1_records_of_one_microstep_come_in_the_order_of_paths() {
 }
 
 #[test]
+fn records_of_one_reaction_come_in_the_order_written_whatever_their_streams_are_named() {
+    // §19 rules 3 and 8: every record in the order written; inside one microstep and one instance, the order of the source
+    let modules = "module M() {}\ndigital for M { on at(1u) { emit(\"b\", k: 1u8); emit(\"a\", k: 2u8); emit(\"b\", k: 3u8); } }\n";
+    let text = RecordSource::design(modules, "    let m = M();\n");
+    let records = RecordRun::kept_records(&text, &["a", "b"]).unwrap_or_else(|failure| panic!("{failure}"));
+    let written: Vec<(&str, &RecordField)> = records.iter().map(|record| (record.stream.as_str(), &record.fields[0].1)).collect();
+    assert_eq!(written, [("b", &RecordField::Integer(1)), ("a", &RecordField::Integer(2)), ("b", &RecordField::Integer(3))]);
+}
+
+#[test]
 fn strm01_ac6_model_writes_emit_log_accept_log_not() {
     // STRM-01 AC 6 (§19 rule 12): `log` is an ordinary stream. A model writes it with a field `std`'s `log` does not
     // have, and both sites are records of the one stream

@@ -91,7 +91,7 @@ use crate::record::{Record, RecordDelivery, Streams};
 use crate::record_file::RecordFile;
 use crate::run_sink::RunSink;
 use crate::run_stack::RunStack;
-use crate::table::Table;
+use crate::table::{TableColumn, Table};
 use crate::table_file::TableFile;
 use crate::project::Project;
 use crate::run_control::{SessionCall, SessionState, StopReason};
@@ -638,10 +638,14 @@ impl Session {
         let compile_timing = design.compile_timing().with_bind(binding.elapsed());
         // the columns of a transient are its probes; every other table names its own
         let columns = match &spec.analysis {
-            RequestAnalysis::Transient { .. } => std::iter::once("time".to_string()).chain(probes.iter().map(Probe::label)).chain(SignalNames::of(ir, &probes, &gradients).columns()).collect(),
+            RequestAnalysis::Transient { .. } => {
+                let shown = probes.iter().enumerate().map(|(at, probe)| TableColumn::probe(probe.label(), at));
+                let derived = SignalNames::of(ir, &probes, &gradients).columns().into_iter().map(TableColumn::from);
+                std::iter::once(TableColumn::from("time")).chain(shown).chain(derived).collect()
+            }
             _ => Vec::new(),
         };
-        let rows = Table { columns, rows: Default::default() };
+        let rows = Table::of(columns, Default::default());
         Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams: Arc::new(streams), rows, context, transfer, noise, gradients, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), compile_timing, table_rows: None, verdict: RunVerdict::default() })
     }
 
@@ -890,8 +894,7 @@ impl Session {
     /// failure when `deny_warnings`.
     fn checked_design(design: Design, spec: &RunSpec, deny_warnings: bool) -> Result<(Design, String, Vec<String>), Failure> {
         if !design.diagnostics().is_empty() {
-            let found = design.diagnostics().to_vec();
-            return Err(Failure::Diagnostics { stage: "parse", design: Box::new(design), found });
+            return Err(Failure::from_load(design));
         }
         let warnings = match Types::review_model(&design) {
             Ok(warnings) => warnings,

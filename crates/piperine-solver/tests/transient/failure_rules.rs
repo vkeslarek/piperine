@@ -169,7 +169,7 @@ fn an_equilibrium_that_never_converges_is_e0505_with_its_unknowns() {
     let err = FailureCircuit::dc_error(&mut circuit);
     assert_eq!(err.code(), Some(RunCode::E0505), "{err}");
     let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
-    assert_eq!(run.names, vec!["node of r.p, osc.p".to_string()], "the one unknown that never settles: {err}");
+    assert_eq!(run.names, vec!["node a (r.p, osc.p)".to_string()], "the one unknown that never settles: {err}");
 }
 
 /// A node reached only through capacitors stamps nothing at DC;
@@ -186,7 +186,7 @@ fn a_singular_solve_names_the_pins_of_its_node() {
     let err = FailureCircuit::dc_error(&mut circuit);
     assert_eq!(err.code(), Some(RunCode::E0503), "{err}");
     let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
-    assert_eq!(run.names, vec!["node of c1.p, c2.p".to_string()], "{err}");
+    assert_eq!(run.names, vec!["node a (c1.p, c2.p)".to_string()], "{err}");
 }
 
 /// Two potential sources across the same pair of nodes are a
@@ -223,7 +223,7 @@ fn an_instance_is_named_once_in_a_singular_report() {
 
     let err = FailureCircuit::dc_error(&mut circuit);
     let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
-    assert_eq!(run.names, vec!["node of c1.p, c2.p+n".to_string()], "{err}");
+    assert_eq!(run.names, vec!["node a (c1.p, c2.p+n)".to_string()], "{err}");
     assert_eq!(err.to_string().matches("c2").count(), 1, "{err}");
 }
 const LATE_SOURCE_AT: f64 = 2.0e-7;
@@ -244,7 +244,7 @@ fn a_step_that_fails_newton_at_the_floor_is_e0508_with_its_time() {
     let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
     let t = run.time.expect("the time of the failing step");
     assert!(t > 2.0e-7 && t <= 1.0e-6, "the failing step lies after the trip time: {t:e}");
-    assert_eq!(run.names, vec!["node of r.p, late.p".to_string()], "{err}");
+    assert_eq!(run.names, vec!["node a (r.p, late.p)".to_string()], "{err}");
 }
 
 /// The transient step: a second potential source appears across the nodes of the first
@@ -284,7 +284,7 @@ fn a_singular_ac_point_is_e0503_naming_the_node() {
         .expect_err("a node with no small-signal path must be singular");
     assert_eq!(err.code(), Some(RunCode::E0503), "{err}");
     let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
-    assert_eq!(run.names, vec!["node of g1.p".to_string()], "{err}");
+    assert_eq!(run.names, vec!["node a (g1.p)".to_string()], "{err}");
 }
 
 /// The step that reads a jump (the first after a `Restart::Integrator`

@@ -213,7 +213,7 @@ impl MonteCarloReport {
                 row
             })
             .collect();
-        Table { columns, rows }
+        Table::new(columns, rows)
     }
 
     /// Whether every draw ran, with no failing `require` and no `fatal`. A target only reports (X3).

@@ -54,7 +54,7 @@ impl NoiseProbe {
             NoiseOutput::Potential { plus, minus } => (plus.clone(), minus.clone(), None),
             NoiseOutput::Flow(flow) => (NodeIdentifier::Gnd, NodeIdentifier::Gnd, Some(flow.clone())),
             NoiseOutput::Signal { instance, name } => {
-                let reading = FlowOutput::Term { instance: instance.clone(), term: BodyPlan::signal_term(name) };
+                let reading = FlowOutput::Terms { instance: instance.clone(), terms: vec![BodyPlan::signal_term(name)] };
                 (NodeIdentifier::Gnd, NodeIdentifier::Gnd, Some(reading))
             }
         };
@@ -82,7 +82,7 @@ impl NoiseProbe {
         if text.starts_with("i(") {
             return match Probe::resolve(ir, top, text)? {
                 Probe::Flow { branch, .. } => Ok(NoiseOutput::Flow(FlowOutput::Branch(branch))),
-                Probe::Term { instance, term, .. } => Ok(NoiseOutput::Flow(FlowOutput::Term { instance, term })),
+                Probe::Term { instance, term, .. } => Ok(NoiseOutput::Flow(FlowOutput::Terms { instance, terms: Probe::flow_term_names(&term) })),
                 other => Err(NoiseProbe::nothing(entry, &format!("`{}` is not a flow", other.label()))),
             };
         }

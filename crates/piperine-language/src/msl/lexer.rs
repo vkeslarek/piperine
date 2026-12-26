@@ -9,6 +9,7 @@
 //! `>` is always a single [`Punctuation::GreaterThan`] token (so `Vec<Vec<T>>` needs no
 //! splitting); the parser joins `>>`, `>=` and `>>=` from adjacent spans.
 
+use crate::msl::words::LiteralWord;
 use logos::Logos;
 
 use super::diagnostic::Diagnostic;
@@ -998,6 +999,44 @@ impl<'text> NumberLiteral<'text> {
         let letter = suffix.chars().next()?;
         let (_, exponent) = SI_SUFFIXES.iter().find(|(symbol, _)| *symbol == letter)?;
         (suffix.chars().count() == 1).then_some(*exponent)
+    }
+
+    /// The number a host wrote as `text` for a value of the type named `ty` (`3.3k`, `-2u`, `1_000`, `8u8`) as plain digits,
+    /// read by the rules of Appendix A.2: the sign, then the literal without underscores, an SI suffix as its exponent and a
+    /// suffix that names `ty` dropped. `None` when `text` is no number literal of that type: the caller reads it as it stands.
+    pub fn plain_host_text(text: &str, ty: &str) -> Option<String> {
+        let body = text.strip_prefix(['-', '+']).unwrap_or(text);
+        let sign = &text[..text.len() - body.len()];
+        if !body.starts_with(|first: char| first.is_ascii_digit()) {
+            return None;
+        }
+        let literal = NumberLiteral::new(body);
+        let plain = match literal.classify(Span::default()).ok()? {
+            Token::Float { .. } if matches!(ty, "f16" | "f32" | "f64" | "f128") => {
+                let suffix = literal.float_suffix();
+                let number = body[..body.len() - suffix.len()].replace('_', "");
+                match NumberLiteral::si_exponent(suffix) {
+                    Some(exponent) => format!("{number}e{exponent}"),
+                    None if suffix.is_empty() || suffix == ty => number,
+                    None => return None,
+                }
+            }
+            Token::Integer(_) => {
+                let suffix = literal.integer_suffix_text();
+                if !suffix.is_empty() && suffix != ty {
+                    return None;
+                }
+                // decimal digits lose their underscores; a `0x` or `0b` literal is read by the integer reader, as it stands
+                let digits = &body[..body.len() - suffix.len()];
+                let (radix, value) = LiteralWord::radix_prefix(digits);
+                if value.starts_with('_') || value.ends_with('_') {
+                    return None;
+                }
+                if radix == 10 { digits.replace('_', "") } else { digits.to_string() }
+            }
+            _ => return None,
+        };
+        Some(format!("{sign}{plain}"))
     }
 
     /// The nearest `f64` to `number` scaled by `10^exponent`: the exact decimal

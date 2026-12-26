@@ -36,10 +36,10 @@ from .verdict import Verdict
 
 @dataclass(frozen=True)
 class StepCounts:
-    """The protocol's count of a transient: ``accepted`` steps, ``instants`` run, steps ``retaken`` toward a crossing and ``zero_width_solves``."""
+    """The protocol's count of a transient: ``accepted`` steps, ``instants_run``, steps ``retaken`` toward a crossing and ``zero_width_solves``."""
 
     accepted: int
-    instants: int
+    instants_run: int
     retaken: int
     zero_width_solves: int
 

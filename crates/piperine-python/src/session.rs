@@ -247,7 +247,7 @@ impl StatisticsSnapshot {
         let steps = statistics.steps();
         let analog = statistics.analog();
         StatisticsSnapshot {
-            steps: HashMap::from([("accepted", steps.accepted()), ("instants", steps.instants_run()), ("retaken", steps.retaken()), ("zero_width_solves", steps.zero_width_solves())]),
+            steps: HashMap::from([("accepted", steps.accepted()), ("instants_run", steps.instants_run()), ("retaken", steps.retaken()), ("zero_width_solves", steps.zero_width_solves())]),
             analog: HashMap::from([
                 ("newton_iterations", analog.newton_iterations as u64),
                 ("steps_accepted", analog.steps_accepted as u64),

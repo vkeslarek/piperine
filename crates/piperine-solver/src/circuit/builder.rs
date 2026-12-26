@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use piperine_analog_solver::netlist::{AnalogReference, AnalogNetlist, NodeIdentifier};
+use piperine_analog_solver::netlist::{AnalogReference, AnalogNetlist, AnalogVariable, NodeIdentifier};
 use crate::circuit::bind::{ArrayDeclaration, Bind, BindInput, DeviceSpec, ParamValue, BindPort, KeptElements};
 use crate::circuit::fused::FusedDevice;
 use crate::circuit::instance::CircuitInstance;
@@ -222,6 +222,13 @@ impl CircuitBuilder {
             self.nodes.drain().filter(|(_, r)| Some(r) != ground.as_ref()).collect();
         node_names.sort_by(|a, b| a.0.cmp(&b.0));
         let mut instance = CircuitInstance::from_netlist(self.title, self.netlist, bound, recipe);
+        instance.abi.names.nodes = node_names
+            .iter()
+            .filter_map(|(name, reference)| match reference.variable().as_ref() {
+                AnalogVariable::Node(id) => Some((id.clone(), name.clone())),
+                _ => None,
+            })
+            .collect();
         instance.node_names = node_names;
         Ok(instance)
     }

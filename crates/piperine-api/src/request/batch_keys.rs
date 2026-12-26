@@ -106,8 +106,8 @@ impl EntryValue {
         if let Ok(whole) = text.parse::<i128>() {
             return EntryValue::Number { real: whole as f64, whole: Some(whole) };
         }
-        match text.parse::<f64>() {
-            Ok(real) if real.is_finite() => EntryValue::Number { real, whole: None },
+        match HostValue::number(text) {
+            Some(Ok(real)) if real.is_finite() => EntryValue::Number { real, whole: None },
             _ => EntryValue::Text(text.to_string()),
         }
     }
@@ -115,11 +115,9 @@ impl EntryValue {
     /// The value the flag of an axis wrote as `text`: a number is a real, `true` and `false` are flags, anything else is the
     /// text the param's type reads. So is a whole number no `f64` is: its digits are the value.
     fn flagged_value(text: &str) -> HostValue {
-        match (text.parse::<f64>(), text.parse::<bool>()) {
-            (Ok(real), _) if !HostValue::holds_digits(text, real) => HostValue::Text(text.to_string()),
-            (Ok(real), _) if real.is_finite() => HostValue::Real(real),
-            (_, Ok(flag)) => HostValue::Bool(flag),
-            _ => HostValue::Text(text.to_string()),
+        match HostValue::number(text) {
+            Some(Ok(real)) if real.is_finite() => HostValue::Real(real),
+            _ => text.parse::<bool>().map_or_else(|_| HostValue::Text(text.to_string()), HostValue::Bool),
         }
     }
 

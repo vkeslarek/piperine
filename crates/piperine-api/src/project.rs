@@ -188,8 +188,7 @@ impl Project {
             if let Some(packages) = &self.packages {
                 let design = Design::load_crates(packages.graph.clone());
                 if !design.diagnostics().is_empty() {
-                    let found = design.diagnostics().to_vec();
-                    failures.push(Failure::Diagnostics { stage: "parse", design: Box::new(design), found });
+                    failures.push(Failure::from_load(design));
                 } else {
                     // a library has no top to reach: every item is typed (S3, GN-08)
                     match Types::review_model(&design) {

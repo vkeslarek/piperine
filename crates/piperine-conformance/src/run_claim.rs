@@ -312,7 +312,7 @@ mod tests {
                 analysis: None,
             };
             let records = vec![record("trace", vec![("f", RecordField::Real(0.0))]), record("other", Vec::new()), record("trace", vec![("f", RecordField::Real(5.0)), ("on", RecordField::Bool(true))])];
-            RunObservation { table: Table { columns, rows }, records, verdict: Verdict::new() }
+            RunObservation { table: Table::new(columns, rows), records, verdict: Verdict::new() }
         }
 
         /// What of the `row:` entry the run does not hold.

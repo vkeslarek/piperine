@@ -49,14 +49,14 @@ pub enum FlowOutput {
     /// The current of a branch unknown (a potential contribution's private flow pin): the
     /// adjoint's unit sits at that unknown.
     Branch(BranchIdentifier),
-    /// The value of one term of an instance, for a flow contribution with no potential branch:
-    /// the term's linearization is the adjoint's right side, and its direct partials against
-    /// the noise inputs add to each source's transfer.
-    Term {
+    /// The sum of terms of an instance, for a flow contribution with no potential branch: the
+    /// linearizations are the adjoint's right side, and their direct partials against the noise
+    /// inputs add to each source's transfer.
+    Terms {
         /// The path of the instance.
         instance: String,
-        /// The name of the term.
-        term: String,
+        /// The names of the terms; those the instance does not have add nothing, and it has one at least.
+        terms: Vec<String>,
     },
 }
 
@@ -66,8 +66,8 @@ enum OutputTarget {
     Potential { out: AnalogReference, reference: AnalogReference },
     /// The current of a branch unknown.
     Branch(AnalogReference),
-    /// A term's value.
-    Term { instance: String, term: String },
+    /// The sum of the values of terms the instance has.
+    Terms { instance: String, terms: Vec<String> },
 }
 
 /// The output as a linear functional of the small-signal solution at one frequency: it reads
@@ -161,7 +161,7 @@ impl<'a> NoiseSolver<'a> {
         context: AnalysisContext,
         small_signal: LinearizedCircuit,
     ) -> crate::circuit::result::Result<Self> {
-        let output = Self::resolve_output(circuit, &small_signal, &options)?;
+        let output = Self::resolve_output(circuit, &options)?;
         if let Some(path) = &options.input_source_name {
             Self::require_stimulus(circuit, &small_signal, path, &options)?;
         }
@@ -318,8 +318,9 @@ impl<'a> NoiseSolver<'a> {
                 .direct
                 .as_ref()
                 .filter(|(instance, _)| *instance == column.instance)
-                .and_then(|(_, inputs)| inputs.iter().find(|(input, _)| *input == column.input))
-                .map_or(Complex::new(0.0, 0.0), |(_, h)| *h);
+                .map_or(Complex::new(0.0, 0.0), |(_, inputs)| {
+                    inputs.iter().filter(|(input, _)| *input == column.input).fold(Complex::new(0.0, 0.0), |sum, (_, h)| sum + *h)
+                });
             let transfer = direct - through_circuit;
             let (element, source) = column.name.rsplit_once('.').unwrap_or(("", column.name.as_str()));
             out.push((element.to_string(), source.to_string(), transfer.norm_sqr() * column.psd));
@@ -414,7 +415,6 @@ impl<'a> NoiseSolver<'a> {
     /// by name), else the `output_node`/`reference_node` pair.
     fn resolve_output(
         circuit: &mut CircuitInstance,
-        small_signal: &LinearizedCircuit,
         options: &NoiseAnalysisOptions,
     ) -> crate::circuit::result::Result<OutputTarget> {
         let refuse = |detail: String| {
@@ -430,11 +430,13 @@ impl<'a> NoiseSolver<'a> {
                 .reference_for(&AnalogVariable::Branch(branch.clone()))
                 .map(|reference| OutputTarget::Branch(reference.clone()))
                 .ok_or_else(|| refuse(format!("output branch `{branch:?}` not found"))),
-            Some(FlowOutput::Term { instance, term }) => {
-                let (operating_point, ambient) = small_signal.evaluated_at(options.sweep_options.start_frequency);
-                let bound = &mut circuit.abi;
-                bound.analog.term_linearization(operating_point, ambient, instance, term)?;
-                Ok(OutputTarget::Term { instance: instance.clone(), term: term.clone() })
+            Some(FlowOutput::Terms { instance, terms }) => {
+                let analog = &circuit.abi.analog;
+                let held: Vec<String> = terms.iter().filter(|term| analog.term_index(instance, term).is_ok()).cloned().collect();
+                if held.is_empty() {
+                    return Err(refuse(format!("instance `{instance}` has none of the terms {}", terms.join(", "))));
+                }
+                Ok(OutputTarget::Terms { instance: instance.clone(), terms: held })
             }
         }
     }
@@ -449,12 +451,17 @@ impl<'a> NoiseSolver<'a> {
             OutputTarget::Branch(branch) => {
                 Ok(OutputFunctional { unknowns: vec![(branch.clone(), Complex::new(1.0, 0.0))], direct: None })
             }
-            OutputTarget::Term { instance, term } => {
-                let (instance, term) = (instance.clone(), term.clone());
+            OutputTarget::Terms { instance, terms } => {
+                let (instance, terms) = (instance.clone(), terms.clone());
                 let (operating_point, ambient) = self.small_signal.evaluated_at(frequency);
                 let bound = &mut self.circuit.abi;
-                let linearization = bound.analog.term_linearization(operating_point, ambient, &instance, &term)?;
-                Ok(OutputFunctional { unknowns: linearization.unknowns, direct: Some((instance, linearization.noise)) })
+                let (mut unknowns, mut noise) = (Vec::new(), Vec::new());
+                for term in &terms {
+                    let linearization = bound.analog.term_linearization(operating_point, ambient, &instance, term)?;
+                    unknowns.extend(linearization.unknowns);
+                    noise.extend(linearization.noise);
+                }
+                Ok(OutputFunctional { unknowns, direct: Some((instance, noise)) })
             }
         }
     }

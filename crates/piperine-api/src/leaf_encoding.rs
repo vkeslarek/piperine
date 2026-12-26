@@ -32,7 +32,7 @@ impl LeafEncoding<'_> {
         }
         match (self.leaf.leaf, input) {
             (leaf::F64, HostValue::Real(value)) => Ok(value.to_le_bytes().to_vec()),
-            (leaf::F64, other) => other.shown().trim().parse::<f64>().map(|value| value.to_le_bytes().to_vec()).map_err(|_| "it is not a number".to_string()),
+            (leaf::F64, other) => HostValue::number(other.shown().trim()).and_then(Result::ok).ok_or(()).map(|value| value.to_le_bytes().to_vec()).map_err(|_| "it is not a number".to_string()),
             (leaf::BOOL, HostValue::Real(value)) if *value == 0.0 || *value == 1.0 => Ok(vec![u8::from(*value == 1.0)]),
             (leaf::BOOL, HostValue::Real(_)) => Err("the leaf holds a whole number from 0 to 1".to_string()),
             (leaf::BOOL, other) => match other.shown().trim() {

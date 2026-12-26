@@ -92,7 +92,7 @@ fn smo13_ac11_one_line_per_candidate() {
 fn a_failed_candidate_says_the_error_the_run_alone_gives() {
     // from `gain = -1` the search climbs past 0, where the solve has no root
     let alone = BatchProject::piperine(&["run", "stalled_alone"]);
-    let error = "the transient analysis failed: Newton: E0505: Newton failed to converge after 500 iterations: node of Stall.out";
+    let error = "the transient analysis failed: Newton: E0505: Newton failed to converge after 500 iterations: node Stall.out";
     assert!(PiperineProcess::text(&alone.stderr).lines().any(|line| line == format!("error: {error}")), "{}", PiperineProcess::text(&alone.stderr));
     let out = PiperineProcess::stdout_of(&BatchProject::piperine(&["run", "stalled_search"]));
     let line = format!("candidate 8: Stall.gain = 0.15000000000000102 | failed: {error}");

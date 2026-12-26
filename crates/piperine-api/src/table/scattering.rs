@@ -2,7 +2,7 @@
 
 use piperine_solver::prelude::SpResult;
 
-use crate::table::{Table, TableCell};
+use crate::table::{TableColumn, Table, TableCell};
 
 impl Table {
     /// The rows of `result`: the column `freq`, then `mag(S<i><j>)` and `phase(S<i><j>)` for `i` and `j` over the ports in
@@ -11,11 +11,12 @@ impl Table {
     pub fn scattering(result: &SpResult) -> Table {
         let ports = result.port_count;
         let separator = if ports > 9 { "_" } else { "" };
-        let mut columns = vec!["freq".to_string()];
+        let mut columns = vec![TableColumn::from("freq")];
         for i in 1..=ports {
             for j in 1..=ports {
-                columns.push(format!("mag(S{i}{separator}{j})"));
-                columns.push(format!("phase(S{i}{separator}{j})"));
+                let entry = format!("S{i}{separator}{j}");
+                columns.push(TableColumn::magnitude(entry.clone(), None));
+                columns.push(TableColumn::phase(entry, None));
             }
         }
         let rows = result
@@ -34,7 +35,7 @@ impl Table {
                 row
             })
             .collect();
-        Table { columns, rows }
+        Table::of(columns, rows)
     }
 }
 
