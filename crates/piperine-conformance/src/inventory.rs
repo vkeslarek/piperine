@@ -514,7 +514,7 @@ mod tests {
         ("part_iii_structure.md", 130, 31, 49),
         ("part_iv_behavior.md", 167, 24, 23),
         ("part_v_execution.md", 105, 25, 12),
-        ("part_vi_io.md", 34, 6, 11),
+        ("part_vi_io.md", 34, 6, 9),
         ("part_vii_stdlib.md", 303, 18, 5),
         ("part_viii_host.md", 47, 12, 15),
     ];

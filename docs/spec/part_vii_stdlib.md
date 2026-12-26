@@ -3244,7 +3244,7 @@ The traits of the named variadic (§3.2.11 to §3.2.15), with which a function t
 
 `RecordFields` is declared in `std::core` (§22.8.1); `RecordValue` is declared here.
 
-```rust,complete
+```rust
 /// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: `std` implements it for every type
 /// with `Repr` and for `str`, and the structural impls give it to a tuple, an array, a struct and an enum made of them, `()` included.
 pub extern "intrinsic" trait RecordValue {}
