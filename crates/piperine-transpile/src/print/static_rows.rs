@@ -1,4 +1,4 @@
-//! [`RowTable`]: a long list of statements that differ only in the numbers they name, printed as a `static` of those numbers
+//! [`StaticRows`]: a long list of statements that differ only in the numbers they name, printed as a `static` of those numbers
 //! and one loop. `rustc` checks and builds a body at a cost that grows faster than its branches, and each statement of such a
 //! list is one (an early return): the lists of a device of a thousand reads, tens of thousands long, are tables, whose cost is
 //! their data. A function prints a list as statements up to the bound of the printer (`BlockChunks::BOUND`), as it prints its
@@ -7,18 +7,18 @@
 use crate::print::Text;
 
 /// The rows of one table, each of `W` numbers.
-pub(crate) struct RowTable<const W: usize> {
+pub(crate) struct StaticRows<const W: usize> {
     /// The rows, in the order the loop takes them.
     rows: Vec<[u32; W]>,
 }
 
-impl<const W: usize> RowTable<W> {
+impl<const W: usize> StaticRows<W> {
     /// The rows a line of the table holds.
     const PER_LINE: usize = 8;
 
     /// The table of `rows`.
-    pub(crate) fn new(rows: Vec<[u32; W]>) -> RowTable<W> {
-        RowTable { rows }
+    pub(crate) fn new(rows: Vec<[u32; W]>) -> StaticRows<W> {
+        StaticRows { rows }
     }
 
     /// Whether it has no row.

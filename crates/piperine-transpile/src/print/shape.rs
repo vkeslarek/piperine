@@ -16,7 +16,7 @@ use piperine_abi::shape::specification::{
     LinkageKind, Read, ReactionSpecification, TermEnd, TermOperator, ToleranceSource, TypedRead, Write,
 };
 
-use crate::print::row_table::RowTable;
+use crate::print::static_rows::StaticRows;
 use crate::print::{BlockChunks, LibraryPrinter, Text};
 use crate::runtime::tables::TableSection;
 
@@ -358,7 +358,7 @@ impl ShapePrinter {
     fn partial_table(t: &mut Text, function: &FunctionSpecification<'_>) {
         let rows = function.partials.iter().map(|partial| [partial.write.position(), partial.write_offset, partial.read.position(), partial.read_offset]).collect();
         t.line("// partials, a row each: the write and its byte, the read and its byte");
-        RowTable::new(rows).run(t, ["write_", "write_offset_", "read_", "read_offset_"], |t| {
+        StaticRows::new(rows).run(t, ["write_", "write_offset_", "read_", "read_offset_"], |t| {
             t.line("function.partial_at(WritePosition::at(write_), write_offset_, ReadPosition::at(read_), read_offset_);");
         });
     }
