@@ -30,6 +30,29 @@ impl FlowTerm {
     }
 }
 
+/// One signed part of a current that is the sum of branch currents.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowPart {
+    /// Whether the current of the branch is taken off the sum, not added.
+    pub negated: bool,
+    /// Where the current of the branch is.
+    pub source: FlowSource,
+}
+
+/// Where the current of one branch is read.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FlowSource {
+    /// A branch unknown of the solution: a potential or switch branch's private flow pin.
+    Unknown(BranchIdentifier),
+    /// The sum of terms of an instance: a flow contribution with no unknown of its own.
+    Terms {
+        /// The path of the instance.
+        instance: String,
+        /// The names of the terms; those the instance does not have add nothing.
+        terms: Vec<String>,
+    },
+}
+
 /// Per-analysis convergence + performance diagnostics. Accumulated during
 /// the solve; returned on the result type. Always-on (counter increments
 /// are negligible); `Default::default()` zeroes everything for analyses

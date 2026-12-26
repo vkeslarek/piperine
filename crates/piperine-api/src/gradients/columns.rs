@@ -6,7 +6,7 @@
 //! has a printed param, which is an input of the run. Where a derivative is missing its code stands in the cell.
 
 use piperine_ir::Ir;
-use piperine_solver::prelude::{CircuitInstance, FlowTerm, GradientRequest, GradientView, MissingGradient, NetId, ObservedReal};
+use piperine_solver::prelude::{CircuitInstance, GradientRequest, GradientView, MissingGradient, NetId, ObservedReal};
 
 use super::{FloatLeaf, GradientParams, NoGradient};
 use crate::failure::Failure;
@@ -73,7 +73,7 @@ impl PrintedReal {
     fn of(ir: &Ir, at: usize, probe: &Probe) -> Vec<PrintedReal> {
         let whole = |offset| vec![PrintedReal { probe: at, label: probe.label(), leaf: None, offset }];
         match probe {
-            Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. } => whole(Some(0)),
+            Probe::Node { .. } | Probe::Flow { .. } | Probe::Current { .. } => whole(Some(0)),
             Probe::Net { value_type, .. } | Probe::OperatingPointVariable { value_type, shape: None, .. } => FloatLeaf::of(ir, value_type).first().map(|float| whole(float.offset)).unwrap_or_default(),
             Probe::Shaped { path, leaf, .. } => {
                 // a composite param is an input, and no net
@@ -124,7 +124,17 @@ struct SignalColumn {
 enum SignalRead {
     /// An unknown of the solution less another, each by its index; `None` for ground.
     Unknown(Option<usize>, Option<usize>),
-    /// The sum of `count` observed reals, from `first` on: the terms of a flow, or one real.
+    /// A current that is a sum: unknowns of the solution and observed reals from `first` on, one for each of `negated`, each
+    /// taken off when its flag says so.
+    Current {
+        /// The unknowns, by index.
+        unknowns: Vec<(bool, usize)>,
+        /// The place of the first observed real in the request.
+        first: usize,
+        /// Whether each observed real is taken off.
+        negated: Vec<bool>,
+    },
+    /// The sum of `count` observed reals, from `first` on.
     Observed {
         /// The place of the first in the request.
         first: usize,
@@ -161,7 +171,11 @@ impl GradientColumns {
                 Column::Unknown { index, minus } => read = SignalRead::Unknown(index, minus),
                 // a constant of the design has no derivative asked (`PrintedReal::of`): this one is the potential of ground
                 Column::Constant { .. } => read = SignalRead::Zero,
-                Column::Term { instance, terms } => self.observed.extend(terms.into_iter().map(|term| ObservedReal::Flow(FlowTerm { instance: instance.clone(), term }))),
+                Column::Current { unknowns, terms } => {
+                    let negated = terms.iter().map(|(negated, _)| *negated).collect();
+                    read = SignalRead::Current { unknowns, first: self.observed.len(), negated };
+                    self.observed.extend(terms.into_iter().map(|(_, term)| ObservedReal::Flow(term)));
+                }
                 Column::Net { id, .. } | Column::Shaped { id, .. } => {
                     rule = ColumnRule::Held;
                     self.observed.push(ObservedReal::Net { net: NetId(id), leaf });
@@ -180,7 +194,7 @@ impl GradientColumns {
             }
         }
         let count = self.observed.len() - first;
-        if count > 0 {
+        if count > 0 && !matches!(read, SignalRead::Current { .. }) {
             read = SignalRead::Observed { first, count };
         }
         self.signals.push(SignalColumn { probe: signal.probe, leaf: signal.leaf, read, rule });
@@ -263,6 +277,11 @@ impl SignalRead {
                 SignalRead::sum([read(plus), read(minus).map(|found| found.map(|value| -value))].into_iter())
             }
             SignalRead::Observed { first, count } => SignalRead::sum((*first..first + count).map(|position| view.observed(param, position))),
+            SignalRead::Current { unknowns, first, negated } => {
+                let solved = unknowns.iter().map(|(negated, at)| view.unknown(param, *at).map(|found| found.map(|value| if *negated { -value } else { value })));
+                let seen = negated.iter().zip(*first..).map(|(negated, position)| view.observed(param, position).map(|found| found.map(|value| if *negated { -value } else { value })));
+                SignalRead::sum(solved.chain(seen))
+            }
             SignalRead::Zero => Some(Ok(0.0)),
             SignalRead::NotCarried => None,
         };

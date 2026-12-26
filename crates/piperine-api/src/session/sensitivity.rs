@@ -1,6 +1,6 @@
 //! The DC sensitivity of the printed signals to params.
 
-use piperine_solver::prelude::{CircuitNet, MissingGradient, NodeIdentifier, SensitivityAnalysisOptions, SensitivityResult, Solver, VariableOutput};
+use piperine_solver::prelude::{CurrentOutput, CircuitNet, MissingGradient, NodeIdentifier, SensitivityAnalysisOptions, SensitivityResult, Solver, VariableOutput};
 
 use super::{ParamPath, Session};
 use super::run::AnalysisRun;
@@ -23,16 +23,18 @@ impl<'s> SensitivityRunner<'s> {
     pub(super) fn solve(self) -> Result<Table, Failure> {
         let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
         let nets = circuit.nets();
-        // a printed signal is a solved net, or the current of a branch that is no potential branch, which the solver
-        // differentiates through its terms and keeps under `i(<instance>)`, the probe's own label, or an explicit node, whose
-        // value it differentiates and keeps under the probe's label too
-        let flows = session.probes.iter().map(|probe| probe.flow_outputs(&circuit)).collect::<Result<Vec<_>, Failure>>()?;
+        // a printed signal is a solved net, or a current that is a sum, which the solver differentiates through its parts and
+        // keeps under the probe's own label, or an explicit node, whose value it differentiates and keeps under that label too
         let mut outputs: Vec<CircuitNet> = Vec::new();
         let mut variables = Vec::new();
+        let mut currents = Vec::new();
         let mut keys = Vec::with_capacity(session.probes.len());
         let mut differences = Vec::new();
-        for (probe, terms) in session.probes.iter().zip(&flows) {
-            if let Probe::OperatingPointVariable { instance, name, is_signal: true, .. } = probe {
+        for probe in &session.probes {
+            if let Probe::Current { .. } = probe {
+                keys.push(probe.label());
+                currents.push(CurrentOutput { label: probe.label(), parts: probe.current_parts(&circuit)? });
+            } else if let Probe::OperatingPointVariable { instance, name, is_signal: true, .. } = probe {
                 keys.push(probe.label());
                 variables.push(VariableOutput { instance: instance.clone(), name: name.clone(), label: probe.label() });
             } else if probe.is_ground() {
@@ -56,21 +58,19 @@ impl<'s> SensitivityRunner<'s> {
                         outputs.push(net);
                     }
                 }
-            } else if terms.is_empty() {
+            } else {
                 let net = Session::net_of(&nets, probe)?;
                 keys.push(net.label().to_string());
                 if outputs.iter().all(|held| held.label() != net.label()) {
                     outputs.push(net);
                 }
-            } else {
-                keys.push(probe.label());
             }
         }
         let params = session.gradients.paths().iter().map(|path| (path.instance.clone(), path.param.clone())).collect();
         let moved = session.moved_design(&circuit)?;
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         let mut result = solver
-            .sensitivity(SensitivityAnalysisOptions::new(outputs, params).with_terms(flows.concat()).with_variables(variables).with_design(moved))
+            .sensitivity(SensitivityAnalysisOptions::new(outputs, params).with_currents(currents).with_variables(variables).with_design(moved))
             .and_then(|sens| sens.solve())
             .map_err(|error| Failure::from_fault("sens", error, None, &design))?;
         // every difference is read from the derivatives the solver gave before any is written under a probe's label

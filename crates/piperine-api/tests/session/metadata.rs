@@ -86,11 +86,11 @@ fn the_flow_of_a_single_flow_contribution_prints() {
 }
 
 #[test]
-fn a_flow_of_several_contributions_is_e0801() {
-    // HII-09 AC 3: `pr` has two flow branches: E0801 naming the instance and each branch by its ends
-    let Err(Failure::Host { code, message }) = MetadataRun::run(MetadataRun::op(&["i(pr)"])) else { panic!("several flow contributions are refused") };
-    assert_eq!(code, "E0801");
-    assert!(message.contains("Top.pr") && message.contains("`i(pr.a, gnd)`") && message.contains("`i(pr.b, gnd)`"), "{message}");
+fn a_flow_of_several_contributions_of_two_terminals_is_what_enters_the_first() {
+    // `pr` has two terminals and two flow branches, each to ground: `i(pr)` is what enters `a`, 10 V over 1 kOhm, and the
+    // other branch is read by its ends. A module of more terminals with several branches is refused (`instance_currents`)
+    let table = MetadataRun::run(MetadataRun::op(&["i(pr)", "i(pr.a, gnd)"])).unwrap_or_else(|f| panic!("{f}"));
+    assert!(table.rows.iter().all(|row| (RealCell::real(&row[1]) - 10e-3).abs() < 1e-12), "{table:?}");
 }
 
 /// A design with a discrete port and a stream: a counter with a bounded param.

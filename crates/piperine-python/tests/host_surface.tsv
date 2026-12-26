@@ -241,7 +241,6 @@ Probe	-	exception	probe resolution is internal to the result runner
 Probe::column	-	exception	probe resolution is internal to the result runner
 Probe::column_with	-	exception	probe resolution is internal to the result runner
 Probe::defaults	-	exception	probe resolution is internal to the result runner
-Probe::flow_terms	-	exception	the terms a run adds up for `i(<instance>)` are internal to it
 Probe::label	-	exception	probe resolution is internal to the result runner
 Probe::resolve	-	exception	probe resolution is internal to the result runner
 Probe::resolve_all	-	exception	probe resolution is internal to the result runner

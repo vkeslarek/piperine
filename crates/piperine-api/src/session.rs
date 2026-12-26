@@ -1223,7 +1223,7 @@ impl Session {
             Probe::Node { id, .. } => AnalogVariable::Node(id.clone()),
             Probe::Flow { branch, .. } => AnalogVariable::Branch(branch.clone()),
             Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } => return Err(Failure::Backend(format!("`{path}` is a discrete net or a param: it has no solved analog net"))),
-            Probe::Term { path, .. } => return Err(Failure::Backend(format!("`i({path})` is a flow term: it has no solved analog net"))),
+            Probe::Current { path, .. } => return Err(Failure::Backend(format!("`i({path})` is a sum of branch currents: it has no solved analog net"))),
             Probe::OperatingPointVariable { path, .. } => return Err(Failure::Backend(format!("`{path}` is an operating-point variable: it has no solved analog net"))),
         };
         let found = nets.iter().find(|net| net.analog_variable().is_some_and(|v| **v == variable));

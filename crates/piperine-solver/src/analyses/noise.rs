@@ -9,11 +9,12 @@
 //! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
 use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::math::integration::Integrator;
-use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, NodeIdentifier};
+use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
 use crate::analyses::AnalysisContext;
 use crate::analyses::ac::AcSweepAnalysisOptions;
 use crate::analyses::small_signal::LinearizedCircuit;
 use crate::circuit::instance::CircuitInstance;
+use crate::circuit::result::{FlowPart, FlowSource};
 use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
 use piperine_analog_solver::math::linear::Stamp;
 use crate::prelude::DcAnalysisResult;
@@ -38,32 +39,30 @@ pub struct NoiseAnalysisOptions {
     /// carries the input-referred noise (`inoise`). An instance with no `STIM` input is refused
     /// when the solver is built.
     pub input_source_name: Option<String>,
-    /// A flow output: when present it replaces the `output_node`/`reference_node` pair, and
-    /// `onoise` reads in A/√Hz.
-    pub output_flow: Option<FlowOutput>,
-}
-
-/// A flow (current) output of the noise analysis.
-#[derive(Clone, Debug, PartialEq)]
-pub enum FlowOutput {
-    /// The current of a branch unknown (a potential contribution's private flow pin): the
-    /// adjoint's unit sits at that unknown.
-    Branch(BranchIdentifier),
-    /// The sum of terms of an instance, for a flow contribution with no potential branch: the
-    /// linearizations are the adjoint's right side, and their direct partials against the noise
-    /// inputs add to each source's transfer.
-    Terms {
-        /// The path of the instance.
-        instance: String,
-        /// The names of the terms; those the instance does not have add nothing, and it has one at least.
-        terms: Vec<String>,
-    },
+    /// A flow output, the signed sum of its parts: when present it replaces the `output_node`/`reference_node` pair, and
+    /// `onoise` reads in A/√Hz. A branch unknown puts the adjoint's unit at that unknown; a term's linearization is the
+    /// adjoint's right side, and its direct partials against the noise inputs add to each source's transfer.
+    pub output_flow: Option<Vec<FlowPart>>,
 }
 
 /// The output of a noise run, resolved against the circuit.
 enum OutputTarget {
     /// `v(out) − v(reference)`: a unit at `out`, its negative at `reference`.
     Potential { out: AnalogReference, reference: AnalogReference },
+    /// The signed sum of the currents of branches.
+    Flow(Vec<FlowTarget>),
+}
+
+/// One signed part of a flow output, resolved against the circuit.
+struct FlowTarget {
+    /// Whether it is taken off the sum.
+    negated: bool,
+    /// Where the current is.
+    source: FlowReference,
+}
+
+/// Where the current of one part of a flow output is.
+enum FlowReference {
     /// The current of a branch unknown.
     Branch(AnalogReference),
     /// The sum of the values of terms the instance has.
@@ -75,9 +74,9 @@ enum OutputTarget {
 struct OutputFunctional {
     /// The coefficient of each unknown: the adjoint system's right side.
     unknowns: Vec<(AnalogReference, Complex<f64>)>,
-    /// The instance whose noise inputs the output reads directly, and the coefficient of each
-    /// input by position (empty unless the output is a term).
-    direct: Option<(String, Vec<(usize, Complex<f64>)>)>,
+    /// The noise inputs the output reads directly, each by its instance and position, with its coefficient (empty unless a
+    /// part of the output is a term).
+    direct: Vec<(String, usize, Complex<f64>)>,
 }
 
 
@@ -314,13 +313,8 @@ impl<'a> NoiseSolver<'a> {
             let through_circuit = column.rows.iter().fold(Complex::new(0.0, 0.0), |sum, (r, b)| {
                 sum + r.index().map_or(Complex::new(0.0, 0.0), |i| adjoint[i]) * *b
             });
-            let direct = functional
-                .direct
-                .as_ref()
-                .filter(|(instance, _)| *instance == column.instance)
-                .map_or(Complex::new(0.0, 0.0), |(_, inputs)| {
-                    inputs.iter().filter(|(input, _)| *input == column.input).fold(Complex::new(0.0, 0.0), |sum, (_, h)| sum + *h)
-                });
+            let read = functional.direct.iter().filter(|(instance, input, _)| *instance == column.instance && *input == column.input);
+            let direct = read.fold(Complex::new(0.0, 0.0), |sum, (_, _, h)| sum + *h);
             let transfer = direct - through_circuit;
             let (element, source) = column.name.rsplit_once('.').unwrap_or(("", column.name.as_str()));
             out.push((element.to_string(), source.to_string(), transfer.norm_sqr() * column.psd));
@@ -425,45 +419,62 @@ impl<'a> NoiseSolver<'a> {
                 let (out, reference) = Self::resolve_nodes(circuit, options)?;
                 Ok(OutputTarget::Potential { out, reference })
             }
-            Some(FlowOutput::Branch(branch)) => circuit
-                .netlist()
-                .reference_for(&AnalogVariable::Branch(branch.clone()))
-                .map(|reference| OutputTarget::Branch(reference.clone()))
-                .ok_or_else(|| refuse(format!("output branch `{branch:?}` not found"))),
-            Some(FlowOutput::Terms { instance, terms }) => {
-                let analog = &circuit.abi.analog;
-                let held: Vec<String> = terms.iter().filter(|term| analog.term_index(instance, term).is_ok()).cloned().collect();
+            Some(parts) => {
+                let found = parts.iter().map(|part| Self::resolve_part(circuit, part)).collect::<crate::circuit::result::Result<Vec<_>>>()?;
+                let held: Vec<FlowTarget> = found.into_iter().flatten().collect();
                 if held.is_empty() {
-                    return Err(refuse(format!("instance `{instance}` has none of the terms {}", terms.join(", "))));
+                    return Err(refuse(format!("the output flow has no term and no branch unknown: {parts:?}")));
                 }
-                Ok(OutputTarget::Terms { instance: instance.clone(), terms: held })
+                Ok(OutputTarget::Flow(held))
             }
         }
     }
 
+    /// One part of a flow output against the circuit; `None` for terms the instance has none of.
+    fn resolve_part(circuit: &CircuitInstance, part: &FlowPart) -> crate::circuit::result::Result<Option<FlowTarget>> {
+        let source = match &part.source {
+            FlowSource::Unknown(branch) => {
+                let found = circuit.netlist().reference_for(&AnalogVariable::Branch(branch.clone()));
+                let refuse = || piperine_analog_solver::error::AnalogError::simple(piperine_analog_solver::error::SolverDomain::Noise, format!("output branch `{branch:?}` not found"));
+                FlowReference::Branch(found.ok_or_else(refuse)?.clone())
+            }
+            FlowSource::Terms { instance, terms } => {
+                let held: Vec<String> = terms.iter().filter(|term| circuit.abi.analog.term_index(instance, term).is_ok()).cloned().collect();
+                if held.is_empty() {
+                    return Ok(None);
+                }
+                FlowReference::Terms { instance: instance.clone(), terms: held }
+            }
+        };
+        Ok(Some(FlowTarget { negated: part.negated, source }))
+    }
+
     /// The output as a functional of the solution at `frequency`.
     fn output_functional(&mut self, frequency: f64) -> crate::circuit::result::Result<OutputFunctional> {
-        match &self.output {
-            OutputTarget::Potential { out, reference } => Ok(OutputFunctional {
-                unknowns: vec![(out.clone(), Complex::new(1.0, 0.0)), (reference.clone(), Complex::new(-1.0, 0.0))],
-                direct: None,
-            }),
-            OutputTarget::Branch(branch) => {
-                Ok(OutputFunctional { unknowns: vec![(branch.clone(), Complex::new(1.0, 0.0))], direct: None })
+        let parts = match &self.output {
+            OutputTarget::Potential { out, reference } => {
+                let unknowns = vec![(out.clone(), Complex::new(1.0, 0.0)), (reference.clone(), Complex::new(-1.0, 0.0))];
+                return Ok(OutputFunctional { unknowns, direct: Vec::new() });
             }
-            OutputTarget::Terms { instance, terms } => {
-                let (instance, terms) = (instance.clone(), terms.clone());
-                let (operating_point, ambient) = self.small_signal.evaluated_at(frequency);
-                let bound = &mut self.circuit.abi;
-                let (mut unknowns, mut noise) = (Vec::new(), Vec::new());
-                for term in &terms {
-                    let linearization = bound.analog.term_linearization(operating_point, ambient, &instance, term)?;
-                    unknowns.extend(linearization.unknowns);
-                    noise.extend(linearization.noise);
+            OutputTarget::Flow(parts) => parts,
+        };
+        let (operating_point, ambient) = self.small_signal.evaluated_at(frequency);
+        let bound = &mut self.circuit.abi;
+        let mut functional = OutputFunctional { unknowns: Vec::new(), direct: Vec::new() };
+        for part in parts {
+            let sign = |coefficient: Complex<f64>| if part.negated { -coefficient } else { coefficient };
+            match &part.source {
+                FlowReference::Branch(branch) => functional.unknowns.push((branch.clone(), sign(Complex::new(1.0, 0.0)))),
+                FlowReference::Terms { instance, terms } => {
+                    for term in terms {
+                        let linearization = bound.analog.term_linearization(operating_point, ambient, instance, term)?;
+                        functional.unknowns.extend(linearization.unknowns.into_iter().map(|(unknown, c)| (unknown, sign(c))));
+                        functional.direct.extend(linearization.noise.into_iter().map(|(input, c)| (instance.clone(), input, sign(c))));
+                    }
                 }
-                Ok(OutputFunctional { unknowns, direct: Some((instance, noise)) })
             }
         }
+        Ok(functional)
     }
 
     /// Resolves output and reference node identifiers to circuit references.

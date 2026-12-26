@@ -403,7 +403,7 @@ impl Table {
                         let part = ArrayPart::of(shape, leaf.as_deref());
                         net(path, Some(part.range())).map(|bytes| Probe::shown(&part.shape, part.leaf.as_deref(), &bytes)).transpose()?
                     }
-                    Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|asked| term(&asked.instance, &asked.term)).sum::<Option<f64>>().map(TableCell::Real),
+                    Probe::Current { .. } => probe.summed(Table::current_terms(probe, flows, at)?, |asked| term(&asked.instance, &asked.term), |branch| result.get_branch(branch.clone())).map(TableCell::Real),
                     Probe::Empty { .. } => Some(Probe::empty_array()),
                     Probe::Constant { cell, .. } => Some(cell.clone()),
                     Probe::OperatingPointVariable { path, instance, name, value_type, shape, .. } => variable(instance, name).map(|value| ObservablePath::cell(path, value_type, shape.as_ref(), value.reading())).transpose()?,
@@ -511,7 +511,8 @@ impl Table {
                     let phasor = match probe {
                         Probe::Node { id, minus, .. } => Probe::potential(id, minus.as_ref(), |node| step.get_node(node).copied()),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()).copied(),
-                        Probe::Term { .. } | Probe::OperatingPointVariable { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_phasor(term)).sum(),
+                        Probe::Current { .. } => probe.summed(Table::current_terms(probe, flows, at)?, |term| step.term_phasor(term), |branch| step.get_branch(branch.clone()).copied()),
+                        Probe::OperatingPointVariable { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_phasor(term)).sum(),
                         Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Empty { .. } | Probe::Constant { .. } => None,
                     };
                     let phasor = phasor.ok_or_else(|| Failure::Backend(format!("the step at {} Hz holds no value for `{}`", step.frequency, probe.label())))?;
@@ -610,7 +611,7 @@ impl Table {
                             Some(bytes) => Some(TableCell::of_param(path, ty, bytes)?),
                             None => held.iter().find(|h| h.path == *path).map(|h| h.cell_at(step.time())),
                         },
-                        Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_value(term)).sum::<Option<f64>>().map(TableCell::Real),
+                        Probe::Current { .. } => probe.summed(Table::current_terms(probe, flows, at)?, |term| step.term_value(term), |branch| step.get_branch(branch.clone())).map(TableCell::Real),
                         Probe::Empty { .. } => Some(Probe::empty_array()),
                         Probe::Constant { cell, .. } => Some(cell.clone()),
                         Probe::OperatingPointVariable { path, instance, name, value_type, shape, .. } => {
@@ -626,7 +627,12 @@ impl Table {
         Ok(Table::of(columns, rows.into()))
     }
 
-    /// The terms `flows` holds for `probe`, a flow term or an explicit node, at the place `at`. None is a refusal, never a sum of nothing.
+    /// The terms of the current `probe` at the place `at`: none for a current that is branch unknowns alone.
+    fn current_terms<'f>(probe: &Probe, flows: &'f [Vec<FlowTerm>], at: usize) -> Result<&'f [FlowTerm], Failure> {
+        if probe.has_flow_terms() { Table::terms_of(probe, flows, at) } else { Ok(&[]) }
+    }
+
+    /// The terms `flows` holds for `probe`, a current or an explicit node, at the place `at`. None is a refusal, never a sum of nothing.
     fn terms_of<'f>(probe: &Probe, flows: &'f [Vec<FlowTerm>], at: usize) -> Result<&'f [FlowTerm], Failure> {
         let missing = || Failure::Host { code: "E0801", message: format!("`{}` is read from the terms of its instance and this result records none for it", probe.label()) };
         flows.get(at).map(Vec::as_slice).filter(|terms| !terms.is_empty()).ok_or_else(missing)

@@ -3,7 +3,7 @@
 
 use piperine_ir::Ir;
 use piperine_plan::BodyPlan;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, FlowOutput, GroundName, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, FlowPart, FlowSource, GroundName, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult};
 
 use crate::failure::Failure;
 use crate::probe::{Potential, Probe};
@@ -19,7 +19,7 @@ pub enum NoiseOutput {
         minus: NodeIdentifier,
     },
     /// A flow: the current of an instance's branch, or of its one flow term.
-    Flow(FlowOutput),
+    Flow(Vec<FlowPart>),
     /// The potential of an explicit node against ground, one the solver holds no unknown for.
     Signal {
         /// Full path of the instance.
@@ -54,7 +54,7 @@ impl NoiseProbe {
             NoiseOutput::Potential { plus, minus } => (plus.clone(), minus.clone(), None),
             NoiseOutput::Flow(flow) => (NodeIdentifier::Gnd, NodeIdentifier::Gnd, Some(flow.clone())),
             NoiseOutput::Signal { instance, name } => {
-                let reading = FlowOutput::Terms { instance: instance.clone(), terms: vec![BodyPlan::signal_term(name)] };
+                let reading = vec![FlowPart { negated: false, source: FlowSource::Terms { instance: instance.clone(), terms: vec![BodyPlan::signal_term(name)] } }];
                 (NodeIdentifier::Gnd, NodeIdentifier::Gnd, Some(reading))
             }
         };
@@ -81,8 +81,8 @@ impl NoiseProbe {
         }
         if text.starts_with("i(") {
             return match Probe::resolve(ir, top, text)? {
-                Probe::Flow { branch, .. } => Ok(NoiseOutput::Flow(FlowOutput::Branch(branch))),
-                Probe::Term { instance, term, .. } => Ok(NoiseOutput::Flow(FlowOutput::Terms { instance, terms: Probe::flow_term_names(&term) })),
+                Probe::Flow { branch, .. } => Ok(NoiseOutput::Flow(vec![FlowPart { negated: false, source: FlowSource::Unknown(branch) }])),
+                Probe::Current { parts, .. } => Ok(NoiseOutput::Flow(parts)),
                 other => Err(NoiseProbe::nothing(entry, &format!("`{}` is not a flow", other.label()))),
             };
         }
