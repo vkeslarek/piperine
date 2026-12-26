@@ -113,7 +113,7 @@ pub struct ConstEval<'d, 't> {
 
 use std::sync::Arc;
 
-use crate::pom::{ConstData, DeclarationKind, GenericArgumentNode, GenericParamData, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
+use crate::pom::{ConstData, DeclarationKind, GenericArgumentNode, GenericParamData, BodyExpressionId, BodyExpressionKind, PomResolution, BodyTypeId};
 use crate::types::{CheckedType, ConstTerm, FoldValues, GenericValue, RangeLength, WrittenNumber};
 
 /// The most nested calls an evaluation follows: a call past it is a panic (§1 rule 11, Q5).
@@ -587,7 +587,10 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyExpressionKind::Array(items) => self.array_value(items, bindings),
             BodyExpressionKind::ArrayRepeat { element: elem, len } => self.repeat_value(expr, *elem, *len, bindings),
             // `Alias { .. }`: the chain's bindings, then the fields written (§8.6.9)
-            BodyExpressionKind::Struct { class: StructClass::Template(module), fields, .. } => self.template_literal(expr, *module, &self.design.fields_through_alias(self.design.alias_named_by(expr), fields), bindings),
+            BodyExpressionKind::Struct { .. } if let Some((module, fields)) = self.types.template_expression(expr) => {
+                let fields = self.design.fields_through_alias(self.design.alias_named_by(expr), fields);
+                self.template_literal(expr, module, &fields, bindings)
+            }
             BodyExpressionKind::Struct { path, fields, .. } => self.struct_value(expr, *path, fields, bindings),
             // an item of a placed instance (`instance_reads.rs`)
             BodyExpressionKind::Field { .. } if let Some(item) = self.instance_item(expr, bindings) => item,

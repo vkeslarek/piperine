@@ -186,3 +186,42 @@ fn a_module_with_no_branch_at_a_port_has_the_first_of_those_it_writes() {
         module Top() { signal t: Electrical; let r1 = Resistor(t, gnd); let x = Closed(t); }\n";
     CurrentRun::holds_at_the_operating_point(design, &[("x", -1e-3)]);
 }
+
+/// A current-controlled current source on a sense branch of 1 mA: `i(p, n)` is twice the current `cp` to `cn` senses.
+const CONTROLLED: &str = "module Cccs(cp: Electrical, cn: Electrical, p: Electrical, n: Electrical) { gain: f64 = 2.0; }\nanalog for Cccs { v(cp, cn) +> 0.0; i(p, n) +> gain * i(cp, cn); }\nmodule Top() { signal a: Electrical; signal b: Electrical; signal c: Electrical; let v1 = VoltageSource(a, gnd) { dc: Some(1.0) }; let r1 = Resistor(a, b); let f = Cccs(b, gnd, c, gnd); let r2 = Resistor(c, gnd); }\n";
+
+#[test]
+fn the_current_of_an_instance_with_two_branches_is_refused_and_each_is_named_by_its_ends() {
+    let Err(Failure::Host { code, message }) = CurrentRun::table(CONTROLLED, CurrentRun::printing("op", &["i(f)"])) else { panic!("two branches are refused") };
+    assert_eq!(code, "E0801");
+    assert!(message.contains("`i(f.cp, f.cn)`") && message.contains("`i(f.p, f.n)`"), "{message}");
+    let print = ["i(f.cp, f.cn)", "i(f.p, f.n)"];
+    let op = CurrentRun::table(CONTROLLED, CurrentRun::printing("op", &print)).unwrap_or_else(|failure| panic!("{failure}"));
+    let sensed = CurrentRun::value(&op, "i(Top.f.cp,Top.f.cn)");
+    let driven = CurrentRun::value(&op, "i(Top.f.p,Top.f.n)");
+    assert!((sensed - 1e-3).abs() < 1e-9 && (driven - 2e-3).abs() < 1e-9, "sensed {sensed}, driven {driven}");
+    // the same names in a transient and an `ac` run
+    let request = RequestOverrides { stop: Some(2e-9), print_step: Some(1e-9), ..CurrentRun::printing("transient", &print) };
+    let tran = CurrentRun::table(CONTROLLED, request).unwrap_or_else(|failure| panic!("{failure}"));
+    assert!(tran.rows.iter().all(|row| (CurrentRun::real(&row[2]) - 2e-3).abs() < 1e-9), "{tran:?}");
+    let request = RequestOverrides { from: Some(1e3), to: Some(1e4), points: Some(2), ..CurrentRun::printing("ac", &print) };
+    CurrentRun::table(CONTROLLED, request).unwrap_or_else(|failure| panic!("ac: {failure}"));
+}
+
+#[test]
+fn a_pair_of_ends_that_bounds_no_branch_is_refused() {
+    for entry in ["i(f.n, f.p)", "i(f.p, f.cn)", "i(f.p, r2.n)", "i(gnd, gnd)"] {
+        let Err(Failure::Host { code, message }) = CurrentRun::table(CONTROLLED, CurrentRun::printing("op", &[entry])) else { panic!("{entry} is refused") };
+        assert_eq!(code, "E0801", "{entry}: {message}");
+    }
+}
+
+#[test]
+fn a_noise_output_and_a_transfer_input_name_one_branch_by_its_ends() {
+    let noisy = RequestOverrides { from: Some(1e3), to: Some(1e4), points: Some(2), output: Some("i(f.p, f.n)".into()), input: Some("v1".into()), ..CurrentRun::printing("noise", &[]) };
+    CurrentRun::table(CONTROLLED, noisy).unwrap_or_else(|failure| panic!("noise: {failure}"));
+    let transfer = RequestOverrides { analysis: Some("tf".into()), input: Some("v1.p, v1.n".into()), output: Some("c".into()), ..RequestOverrides::default() };
+    let table = CurrentRun::table(CONTROLLED, transfer).unwrap_or_else(|failure| panic!("tf: {failure}"));
+    let ambiguous = RequestOverrides { analysis: Some("tf".into()), input: Some("f".into()), output: Some("c".into()), ..RequestOverrides::default() };
+    assert!(matches!(CurrentRun::table(CONTROLLED, ambiguous), Err(Failure::Host { code: "E0801", .. })), "{table:?}");
+}

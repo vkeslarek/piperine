@@ -23,6 +23,7 @@ mod checked_type;
 mod value;
 pub(crate) mod stream_names;
 mod crate_check;
+mod discarded_values;
 mod evaluated_instances;
 mod folded_lengths;
 mod reference_handles;

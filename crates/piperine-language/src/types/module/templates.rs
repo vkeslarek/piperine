@@ -6,6 +6,7 @@ use crate::msl::Diagnostic;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, PomResolution};
 
 use super::ModuleTyping;
+use crate::types::placements::TypedTemplate;
 use crate::types::{Nominal, ParamRequirement, CheckedType};
 
 impl ModuleTyping<'_, '_> {
@@ -13,7 +14,7 @@ impl ModuleTyping<'_, '_> {
     /// inferred, `Name<G>` (§8.4.3), so a template of another module, or of the same module with other arguments, where a module
     /// type is expected is a mismatch (`E0180`) naming both. An argument left out is taken from the `expected` type first.
     pub(in crate::types) fn template_value(&mut self, expr: BodyExpressionId, module: DeclarationId, fields: &[BodyFieldInitializer], expected: Option<&CheckedType>) -> Option<CheckedType> {
-        if let Some(base) = self.state.design.template_base(expr) {
+        if let Some(base) = self.state.result.template_base(expr) {
             return self.applied_template(expr, base, fields);
         }
         self.require_head_arguments(expr, module);
@@ -49,6 +50,20 @@ impl ModuleTyping<'_, '_> {
         let ty = CheckedType::Module(Nominal { declaration: module, arguments });
         self.state.result.expressions[expr.index()] = Some(ty.clone());
         Some(ty)
+    }
+
+    /// `t { p: v }` where the text does not name the module of `t`, `module` its type's: the params are linked to the module's
+    /// here, kept beside the POM, and the template is the one `t` holds bound further.
+    pub(in crate::types) fn typed_template(&mut self, expr: BodyExpressionId, module: DeclarationId, fields: &[BodyFieldInitializer]) -> Option<CheckedType> {
+        let owner = self.state.design.expression_node(expr).owner;
+        let (linked, diagnostics) = self.state.design.linked_params(module, fields, owner);
+        for (file, diagnostic) in diagnostics {
+            self.report(file, diagnostic);
+        }
+        self.state.result.typed_templates.insert(expr, TypedTemplate { module, fields: linked.clone() });
+        let design = self.state.design;
+        self.state.analog.note_template(design, module, expr, &linked);
+        self.template_value(expr, module, &linked, None)
     }
 
     /// `t { p: v }` with `t` holding a template (P5.5): the template bound further. Its type is the one of `t`; the params `t`

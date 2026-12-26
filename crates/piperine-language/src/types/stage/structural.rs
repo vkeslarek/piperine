@@ -143,10 +143,10 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
             }
             let kind = &self.design.expression_node(at).kind;
             // `t { h: other }` applies the template `t` holds
-            if let Some(declaration) = self.design.path_declaration(at).or_else(|| self.design.template_base(at)) {
+            if let Some(declaration) = self.design.path_declaration(at).or_else(|| self.types.template_base(at)) {
                 self.take(declaration, &mut found.params, &mut pending);
             }
-            if blocks == TemplateBlocks::Read || !matches!(kind, BodyExpressionKind::Struct { class: StructClass::Template(_), .. }) {
+            if blocks == TemplateBlocks::Read || self.types.template_expression(at).is_none() {
                 pending.extend(BodyWalk::new(self.design).expression_children(kind));
             }
         }

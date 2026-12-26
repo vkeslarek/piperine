@@ -80,7 +80,7 @@ impl ConstEval<'_, '_> {
         let values: Vec<BodyExpressionId> = folded.iter().map(|(_, _, value)| *value).collect();
         let written = self.written_fields(&values, bindings);
         // `t { .. }` with `t` holding a template: its value bound further (P5.5)
-        if let Some(base) = self.design.template_base(expr) {
+        if let Some(base) = self.types.template_base(expr) {
             let number = self.template_of_declaration(expr, base, bindings)?;
             let held = self.templates.get(number).cloned().ok_or_else(|| ConstFault::mistyped(expr, "a template applied again that is no template"))?;
             return Ok(self.intern_template(held.bound_again(folded, written)));

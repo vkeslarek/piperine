@@ -43,6 +43,12 @@ fn a_template_places_whatever_expression_gives_it() {
         // a param block binds the template again (P5.5), and generation places through it
         "let (one, two) = (Resistor { r: 2k }, Resistor { r: 2k }); let r = one(a, gnd) { r: 1k };",
         "let (one, two) = (Resistor { r: 2k }, Resistor { r: 2k }); for k in 0..2 { let r = one(a, gnd); }",
+        // the same block applies to the value wherever it came from
+        "let (one, two) = (Resistor { r: 2k }, Resistor { r: 2k }); let t = one { r: 1k }; let r = t(a, gnd);",
+        "let (one, two) = (Resistor { r: 2k }, Resistor { r: 2k }); let r = (one { r: 1k })(a, gnd);",
+        "let (one, two) = (Resistor { r: 2k }, Resistor { r: 2k }); let t = one { }; let u = t { r: 1k }; let r = u(a, gnd);",
+        "let one = same(Resistor { r: 2k }); let t = one { r: 1k }; let r = t(a, gnd);",
+        "let holder = Holder { template: Resistor { r: 2k } }; let one = holder.pick(); let t = one { r: 1k }; let r = t(a, gnd);",
     ] {
         let TableCell::Real(potential) = PlacedResistor::potential(placement) else { panic!("a number: {placement}") };
         assert!((potential - 1.0).abs() < 1e-9, "{placement}: {potential}");

@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{BlockNode, BodyWalk, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, GenerationData, PatternId, PomResolution, StructClass};
+use crate::pom::{BlockNode, BodyWalk, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, GenerationData, PatternId, PomResolution, StructClass};
 
 use super::held::PartStep;
 
@@ -177,8 +177,13 @@ impl BindingValues {
             }
             _ => return,
         };
+        self.place_fields(design, module, head, &written);
+    }
+
+    /// Records what a placement of `module` whose head is `head` gives its params with the block `written`.
+    pub(in crate::types) fn place_fields(&mut self, design: &Design, module: DeclarationId, head: BodyExpressionId, written: &[BodyFieldInitializer]) {
         self.placed.insert(module);
-        let fields = design.fields_through_alias(design.alias_named_by(head), &written);
+        let fields = design.fields_through_alias(design.alias_named_by(head), written);
         // the value of each param the placement writes, the first of a param written twice
         let mut written_for: BTreeMap<DeclarationId, BodyExpressionId> = BTreeMap::new();
         for field in &fields {

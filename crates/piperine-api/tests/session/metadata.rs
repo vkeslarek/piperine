@@ -87,11 +87,10 @@ fn the_flow_of_a_single_flow_contribution_prints() {
 
 #[test]
 fn a_flow_of_several_contributions_is_e0801() {
-    // HII-09 AC 3: `pr` has two flow contributions and no potential one: E0801 naming the instance
-    // and its contributions
+    // HII-09 AC 3: `pr` has two flow branches: E0801 naming the instance and each branch by its ends
     let Err(Failure::Host { code, message }) = MetadataRun::run(MetadataRun::op(&["i(pr)"])) else { panic!("several flow contributions are refused") };
     assert_eq!(code, "E0801");
-    assert!(message.contains("Top.pr") && message.contains("b0.flow") && message.contains("b1.flow"), "{message}");
+    assert!(message.contains("Top.pr") && message.contains("`i(pr.a, gnd)`") && message.contains("`i(pr.b, gnd)`"), "{message}");
 }
 
 /// A design with a discrete port and a stream: a counter with a bounded param.

@@ -23,6 +23,7 @@ use super::traits::TraitTyping;
 use super::generics::GenericsSolver;
 use super::generics::instance_limit::InstanceLimit;
 use super::pattern::PatternTyping;
+use super::discarded_values::DiscardedValues;
 use super::stage::{PositionJudge, PositionSites, StageInference, StructuralParams, StructuralSites};
 use super::{CheckedType, Types};
 
@@ -209,6 +210,7 @@ impl<'d> Checker<'d> {
         self.report_misplaced_attributes();
         self.reach(top);
         self.drain();
+        DiscardedValues::new(&mut self).judge_blocks();
         let settled = self.state.literals.settled();
         self.state.result.settle_float_widths(&settled);
         self.state.result.settled_literals = super::Substitution::new();
@@ -270,6 +272,7 @@ impl<'d> Checker<'d> {
             self.reach(*item);
         }
         self.drain();
+        DiscardedValues::new(&mut self).judge_blocks();
         PositionJudge::new(&mut self).judge();
         InstanceLimit::new(&mut self).judge_recorded();
         self.generic_lists_of_types();
@@ -297,6 +300,7 @@ impl<'d> Checker<'d> {
         }
         self.drain();
         self.generic_lists_of_types();
+        DiscardedValues::new(&mut self).judge_blocks();
         InstanceLimit::new(&mut self).judge_written();
         self.expressions().judge_constant_values();
         self.sorted_diagnostics()
