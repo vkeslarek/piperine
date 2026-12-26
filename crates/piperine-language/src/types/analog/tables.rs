@@ -9,12 +9,24 @@ use super::AnalogTyping;
 pub(in crate::types) struct AnalogTables {
     /// The expression each binding stands for: a `let`, a pattern of an `if let`, a `match` arm.
     bindings: BindingValues,
+    /// The `analog` blocks typed, whose discarded values are judged once every declaration is (`discarded_values.rs`).
+    blocks: Vec<DeclarationId>,
 }
 
 impl AnalogTables {
     /// The empty state of a check of `design`.
     pub(in crate::types) fn new(design: &Design) -> Self {
-        AnalogTables { bindings: BindingValues::new(design) }
+        AnalogTables { bindings: BindingValues::new(design), blocks: Vec::new() }
+    }
+
+    /// Notes that the `analog` block `behavior` is typed.
+    pub(in crate::types) fn note_block(&mut self, behavior: DeclarationId) {
+        self.blocks.push(behavior);
+    }
+
+    /// The `analog` blocks typed so far, taken.
+    pub(in crate::types) fn take_blocks(&mut self) -> Vec<DeclarationId> {
+        std::mem::take(&mut self.blocks)
     }
 
     /// The expression each binding of the design stands for (`types/stage/bindings.rs`).

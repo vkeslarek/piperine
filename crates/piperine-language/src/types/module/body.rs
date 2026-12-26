@@ -190,6 +190,8 @@ impl ModuleTyping<'_, '_> {
                     self.state.values.set_context(TypeCheckContext::Analog);
                     self.expressions().statements(&bd.body, None);
                     self.state.values.set_context(TypeCheckContext::Module);
+                    // judged once what the block calls is typed too
+                    self.state.analog.note_block(behavior);
                 }
                 BehaviorKind::Digital => self.carriers().digital_block(behavior),
             }
