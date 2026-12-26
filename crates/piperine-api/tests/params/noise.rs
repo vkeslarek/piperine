@@ -62,6 +62,7 @@ pub mod resolution {
 
     use piperine_api::{Failure, RequestOverrides, Project, Session};
     use piperine_parity::compile_cache::CompileCache;
+    use piperine_parity::sinks::Ignore;
 
     /// The AC RC twin, opened for noise runs.
     pub struct Twin;
@@ -87,6 +88,23 @@ pub mod resolution {
             };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
             Session::open(&project, &spec, &CompileCache::shared().settings())
+        }
+    }
+
+    #[test]
+    fn the_noise_of_a_current_that_is_a_charge_is_the_current_of_the_branch() {
+        // §15.3: `i(c1)` is the current through the capacitor, whose only term is its charge: its density is that of
+        // the node across it times `2 pi f C`
+        let report = |output: &str| {
+            let mut session = Twin::open(output, Some("v1")).unwrap_or_else(|failure| panic!("{output}: {failure}"));
+            session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{output}: {failure}"));
+            session.outcome().noise.clone().expect("a noise report")
+        };
+        let (voltage, current) = (report("out"), report("i(c1)"));
+        assert_eq!(voltage.frequencies, current.frequencies);
+        for ((frequency, volts), amperes) in voltage.frequencies.iter().zip(&voltage.output).zip(&current.output) {
+            let want = 2.0 * std::f64::consts::PI * frequency * 1.5915494309189535e-9 * volts;
+            assert!((amperes - want).abs() <= 1e-9 * want, "at {frequency} Hz: {amperes} A, want {want} A");
         }
     }
 

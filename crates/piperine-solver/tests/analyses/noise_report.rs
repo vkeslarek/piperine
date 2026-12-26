@@ -178,7 +178,7 @@ fn a_flow_output_reads_amperes_per_root_hertz() {
     // through the source (branch `f` of `v1`) and through the resistor's own term `i`
     // (value = v/r + noise, v = 0): both read √(4kT/R) A/√Hz at every frequency.
     let expected = (4.0 * K_B * Tolerances::default().temperature / 1.0e3).sqrt();
-    for flow in [FlowOutput::Branch(BranchIdentifier::new("v1", "f")), FlowOutput::Term { instance: "r1".into(), term: "i".into() }] {
+    for flow in [FlowOutput::Branch(BranchIdentifier::new("v1", "f")), FlowOutput::Terms { instance: "r1".into(), terms: vec!["i".into()] }] {
         let result = ShortedResistor::run(flow.clone());
         for (point, density) in result.out_noise_squared.iter().enumerate() {
             let amperes = density.sqrt();
@@ -220,7 +220,7 @@ fn a_term_output_adds_its_direct_noise_to_the_circuit_path() {
     let transfers = [g[1] * g[2] / det, g[0] * g[2] / det, g[0] * g[1] / det];
     let expected: f64 =
         (0..3).map(|index| 4.0 * K_B * Tolerances::default().temperature * g[index] * transfers[index] * transfers[index]).sum();
-    let result = ResistorLoop::run(3, |noise_options, _| noise_options.output_flow = Some(FlowOutput::Term { instance: "r2".into(), term: "i".into() }));
+    let result = ResistorLoop::run(3, |noise_options, _| noise_options.output_flow = Some(FlowOutput::Terms { instance: "r2".into(), terms: vec!["i".into()] }));
     for (point, got) in result.out_noise_squared.iter().enumerate() {
         assert!((got - expected).abs() <= 1.0e-9 * expected, "point {point}: {got:e} against {expected:e}");
     }

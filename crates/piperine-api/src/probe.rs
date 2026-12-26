@@ -944,11 +944,17 @@ impl Probe {
         let Probe::Term { instance, term, .. } = self else { return Ok(Vec::new()) };
         let branch = term.split_once('.').map_or(term.as_str(), |(branch, _)| branch);
         let (declared, _) = circuit.bound().analog.observable_names(instance).ok_or_else(|| Failure::Backend(format!("the circuit has no instance `{instance}`")))?;
-        let found: Vec<String> = [format!("{branch}.flow"), format!("{branch}.charge")].into_iter().filter(|name| declared.contains(&name.as_str())).collect();
+        let found: Vec<String> = Probe::flow_term_names(term).into_iter().filter(|name| declared.contains(&name.as_str())).collect();
         if found.is_empty() {
             return Err(Probe::nothing(&self.label(), &format!("the branch `{branch}` of `{instance}` has no flow and no charge")));
         }
         Ok(found)
+    }
+
+    /// The names the terms of the current of the branch of `term` (`b<k>.flow`) can have: its flow and its charge.
+    pub(crate) fn flow_term_names(term: &str) -> Vec<String> {
+        let branch = term.split_once('.').map_or(term, |(branch, _)| branch);
+        vec![format!("{branch}.flow"), format!("{branch}.charge")]
     }
 
     /// [`Probe::flow_terms`] as the solver is asked for them: empty for a probe of any other kind than a flow term.
