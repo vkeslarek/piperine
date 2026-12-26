@@ -5,7 +5,7 @@
 
 use piperine_abi::shape::specification::TermOperator;
 
-use super::{Assembly, AssemblyReads, InstanceState, SolveEnvironment};
+use super::{Assembly, AssemblyReads, InstanceState, Partials, SolveEnvironment};
 use crate::device::convolution::CompactionTolerances;
 use crate::device::ddt::{DdtStage, JumpPosition};
 use crate::device::delay::DelayStamp;
@@ -55,7 +55,7 @@ impl Assembly {
                 let InstanceState { functions, held, outputs, .. } = state;
                 let read = AssemblyReads { solution: x, ambient, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, held, outputs, lag: 0.0 };
                 for (function, _) in [instance.terms[term].value, instance.terms[term].delay].into_iter().flatten() {
-                    functions[function].call(instance, &instance.functions[function], &read)?;
+                    functions[function].call(instance, &instance.functions[function], &read, Partials::Seeded)?;
                 }
             }
         }
@@ -71,7 +71,7 @@ impl InstanceState {
         for (function, _) in written.into_iter().flatten() {
             let InstanceState { functions, held, outputs, .. } = self;
             let read = AssemblyReads { solution: reads.solution, ambient: reads.ambient, slots: reads.slots.bytes, previous: reads.previous, revision: reads.revision, held, outputs, lag: 0.0 };
-            functions[function].call(instance, &instance.functions[function], &read)?;
+            functions[function].call(instance, &instance.functions[function], &read, Partials::Seeded)?;
         }
         let value = Limits::new(instance).linear(term, self).value;
         match (term.operator, reads.stage) {

@@ -78,6 +78,13 @@ pub(crate) struct FnState {
     packed_revision: u64,
     /// Whether `out` and `jac` hold a call's results.
     valid: bool,
+    /// Whether that call asked for the partials a Newton solve seeds: a call for the values alone leaves `jacobian` zero.
+    seeded: bool,
+    /// Whether a request for values alone came since the last one for partials.
+    asked_values: bool,
+    /// Whether the first request for partials after the last one for values alone found the same bytes: the next request
+    /// for values alone then asks for the partials too.
+    reused: bool,
     /// The message of the panic of the last call, of a function that only observes (`FnPlan::observes`).
     pub panicked: Option<String>,
     /// One buffer per write, by write position.
@@ -89,7 +96,7 @@ pub(crate) struct FnState {
 impl FnState {
     /// Whether the outputs and the seeded partials are those of a call that read `bytes`.
     pub fn answers(&self, bytes: &[u8]) -> bool {
-        self.valid && self.read == bytes
+        self.valid && self.seeded && self.read == bytes
     }
 
     /// The `F64` at byte 0 of write `w`.
@@ -97,28 +104,48 @@ impl FnState {
         RealCell::read(&self.out[w])
     }
 
-    /// Calls function `f` of `inst` unless its read bytes are those of its last call (F3);
-    /// whether it was called and gave its results. Its `TRACE` buffers start each call empty (A5). The panic of a function that only
+    /// Calls function `f` of `inst` unless its read bytes are those of its last call (F3) and that call gave what `asked` asks;
+    /// whether it was called on new bytes and gave its results. Its `TRACE` buffers start each call empty (A5). The panic of a function that only
     /// observes is kept in `panicked` and is no error (§21 rule 6).
-    pub fn call(&mut self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>) -> Result<bool, AnalogError> {
+    pub fn call(&mut self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>, asked: Partials) -> Result<bool, AnalogError> {
         let changed = ctx.repack(&f.layout, &mut self.read, &mut self.packed_revision);
-        if (self.valid || self.panicked.is_some()) && !changed {
+        // a call for values alone is worth it only where the partials it leaves out are not asked for on the same bytes next
+        match asked {
+            Partials::None => self.asked_values = true,
+            Partials::Seeded if std::mem::take(&mut self.asked_values) => self.reused = self.valid && !changed,
+            Partials::Seeded => {}
+        }
+        let holds = self.valid && (self.seeded || asked == Partials::None);
+        if (holds || self.panicked.is_some()) && !changed {
             return Ok(false);
         }
+        // the same bytes give the same writes and traces (ABI §8.4, purity): such a call only adds the partials
+        let again = self.valid && !changed;
         for (slot, _) in &f.traces {
             self.out[*slot].fill(0);
         }
         self.jacobian.fill(0.0);
         (self.valid, self.panicked) = (false, None);
-        if let Err(e) = inst.handle.evaluate_packed(f.function_index, &self.read, &mut self.out, &f.seed, &mut self.jacobian) {
+        self.seeded = asked == Partials::Seeded || self.reused;
+        let wanted = if self.seeded { &f.seed } else { &f.unseeded };
+        if let Err(e) = inst.handle.evaluate_packed(f.function_index, &self.read, &mut self.out, wanted, &mut self.jacobian) {
             self.panicked = e.panic().filter(|_| f.observes).map(str::to_string);
             if self.panicked.is_none() {
                 return Err(AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin)));
             }
         }
         self.valid = self.panicked.is_none();
-        Ok(self.valid)
+        Ok(self.valid && !again)
     }
+}
+
+/// Which partials a call of a function asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Partials {
+    /// Those a Newton solve seeds (`FnPlan::seed`).
+    Seeded,
+    /// None: the values alone are read.
+    None,
 }
 
 /// The mutable side of one instance.
@@ -245,7 +272,7 @@ impl InstanceState {
         let held: &[AssemblyHeld] = held;
         convolution[ti].step(reads.ambient.time, gain, jump, |lag| {
             let at = AssemblyReads { lag, held, ..*reads };
-            functions[kf].call(inst, &inst.functions[kf], &at)?;
+            functions[kf].call(inst, &inst.functions[kf], &at, Partials::Seeded)?;
             let value = functions[kf].f64(kw);
             if value.is_finite() {
                 Ok(value)
@@ -397,6 +424,9 @@ impl Assembly {
                         read: vec![0; f.layout.length],
                         packed_revision: 0,
                         valid: false,
+                        seeded: false,
+                        asked_values: false,
+                        reused: false,
                         panicked: None,
                         out: f.write_lengths.iter().map(|n| vec![0; *n]).collect(),
                         jacobian: vec![0.0; f.seed.len()],
@@ -478,7 +508,7 @@ impl Assembly {
             for fi in inst.limit_order.iter().copied().chain(rest) {
                 let f = &inst.functions[fi];
                 let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, held: &st.held, outputs: &st.outputs, lag: 0.0 };
-                if st.functions[fi].call(inst, f, &ctx)? {
+                if st.functions[fi].call(inst, f, &ctx, need.asked_of(inst))? {
                     Watches::new(inst).record_traces(f, &st.functions[fi], self.iteration, &mut self.traces);
                 }
                 if f.limits {
@@ -598,7 +628,7 @@ impl Assembly {
             for (function, _) in inst.variables.iter().filter_map(|variable| variable.value) {
                 let f = &inst.functions[function];
                 let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, held: &st.held, outputs: &st.outputs, lag: 0.0 };
-                st.functions[function].call(inst, f, &ctx)?;
+                st.functions[function].call(inst, f, &ctx, Partials::None)?;
             }
             Watches::new(inst).accept_variables(st, &mut self.warnings);
         }
@@ -1037,7 +1067,8 @@ impl Assembly {
     /// Newton state buffer gains its row (a stage, an operating point, an
     /// initial-condition row), so the two stay aligned.
     pub fn push_stage(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
-        self.evaluate_for(x, amb, Need { small_signal: true, terms: TermReads::TimeDerivatives, ..Need::NEWTON })?;
+        // the row is the values at the solution: with every limit at `x̂ = x` no partial enters one
+        self.evaluate_for(x, amb, Need { small_signal: true, terms: TermReads::TimeDerivatives, partials: Partials::None, ..Need::NEWTON })?;
         self.iteration = 0;
         let stage = self.stage.take();
         self.settle_outputs(x, amb, stage)?;
@@ -1133,6 +1164,8 @@ pub(crate) struct Need {
     pub terms: TermReads,
     /// The unlinked terms (`TermPlan::unlinked`): one is evaluated where it is asked for alone.
     pub unlinked: bool,
+    /// The partials it reads.
+    pub partials: Partials,
 }
 
 /// The terms an evaluation reads the values of: only they are checked to be finite (ABI §9.5).
@@ -1159,6 +1192,18 @@ impl TermReads {
 }
 
 impl Need {
+    /// The partials the calls for `instance` ask for. A need that reads values alone still reads the partials through which a
+    /// limit's distance moves a value a history keeps ([`Limits::linear`]), but for a small-signal solve, whose distances are 0.
+    fn asked_of(self, instance: &DeviceInstancePlan) -> Partials {
+        let history = [TermOperator::Delay, TermOperator::Convolution, TermOperator::LastAccepted];
+        let through = |term: &TermPlan| history.contains(&term.operator) && !term.via.is_empty();
+        if self.partials == Partials::None && !self.small_signal && instance.terms.iter().any(through) {
+            Partials::Seeded
+        } else {
+            self.partials
+        }
+    }
+
     /// Whether a solve with this need calls `function`.
     fn calls(self, function: &FnPlan) -> bool {
         !function.output && self.calls_in_solve(function)
@@ -1180,12 +1225,12 @@ impl Need {
         Need { unlinked: term.unlinked, ..self }
     }
 
-    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, terms: TermReads::All, unlinked: false };
+    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, terms: TermReads::All, unlinked: false, partials: Partials::Seeded };
     pub const EQUILIBRIUM: Need = Need { terms: TermReads::Equilibrium, ..Need::NEWTON };
     pub const LINEARIZATION: Need = Need { small_signal: true, ..Need::EQUILIBRIUM };
     pub const AC: Need = Need { stimulus: true, small_signal: true, response: true, ..Need::NEWTON };
     pub const NOISE: Need = Need { noise: true, small_signal: true, response: true, ..Need::NEWTON };
-    pub const ACCEPT: Need = Need { watch: true, ..Need::NEWTON };
+    pub const ACCEPT: Need = Need { watch: true, partials: Partials::None, ..Need::NEWTON };
 }
 
 /// Everything a read cell's bytes come from.

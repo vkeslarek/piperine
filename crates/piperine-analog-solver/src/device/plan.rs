@@ -208,6 +208,8 @@ pub(crate) struct FnPlan {
     /// One byte per partial: 1 when a Newton solve seeds it (against a
     /// continuous pin or a held value; never against a param).
     pub seed: Vec<u8>,
+    /// One zero byte per partial: what a call for the values alone asks.
+    pub unseeded: Vec<u8>,
     /// Writes a term with an end or a limit, or is called for itself (ABI §7.2): needed by every Newton solve.
     pub rows: bool,
     /// Writes unlinked terms and no other (`TermPlan::unlinked`): needed where one of them is asked for, and in no solve.
@@ -1116,6 +1118,7 @@ impl AnalogPlan {
             layout: ReadLayout::of(&reads),
             reads,
             write_lengths: specification.writes.iter().map(|typed| typed.byte_length as usize).collect(),
+            unseeded: vec![0; seed.len()],
             seed,
             rows: limits || (has_terms && !unlinked) || FunctionKind::is_called_for_itself(specification.writes.iter().map(|typed| typed.write.aspect())),
             unlinked,
