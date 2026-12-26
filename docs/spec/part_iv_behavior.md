@@ -134,6 +134,12 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
     read, no module and no function value, and only functions of which the same holds) depends
     on what its arguments depend on: `r.is_some()` depends on `r` only. *(PARA REVISÃO,
     pending user review)*
+  - A name bound by a `let`, of the module's body or of an `analog` block, depends on what its value depends on, unless a
+    statement assigns it. Of a composite, only the part that is read counts: with `let card = Card { rate: rate, area: area };`,
+    `card.rate` depends on `rate` only, and so does `f(card)` where the body of `f` reads `card.rate` alone. *(PARA REVISÃO,
+    pending user review)*
+  - Of an `if` or a `match` whose selector the params decide, only the arm those params choose counts for what a name depends
+    on, through `let`s and called functions. *(PARA REVISÃO, pending user review)*
   - A fixed potential branch whose contributions are all the constant zero merges its two nodes.
     It keeps a flow unknown only if the module probes that flow, directly or through `inflow()`.
   - Every other potential-capable branch keeps its flow unknown.
@@ -1240,7 +1246,10 @@ Newton moves the potential of the branch from `a` to `b` per iteration. §18 def
 
 - **§14.7.3** State: the last value returned. A jump leaves it untouched (§15.2.5).
 - **§14.7.4** An active site vetoes convergence (§17.1.3, §18 rule 5). A site whose result is
-  not read in an iteration is inactive in it and keeps its state.
+  not read in an iteration is inactive in it and keeps its state. A body `let` is a value computed once, outside every
+  branch: a site in its value is read in every iteration that reads the `analog` block, whichever arm reads the name. A
+  condition written inside the value guards the site as anywhere else. A `let` no code reads makes no site, and one whose
+  value can fault the run is evaluated only where it is read. *(PARA REVISÃO, pending user review)*
 - **§14.7.5** Read in a reaction or an event argument, the result is the potential of the branch from `a` to `b`, the unlimited value:
   a reaction or an event argument may read the result of a `limit`, which is no error there.
 - **§14.7.5a** A `limit` inside a loop that is not unrolled is `E0416`, as a contribution is (§11 rule 12): a site has one result per

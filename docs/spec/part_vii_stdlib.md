@@ -1217,7 +1217,8 @@ pub module idtmod<S: Conservative = State>(x: f64, ic: Option<f64>, modulus: f64
     let lo = offset.unwrap_or(0.0);
     let start = lo + (ic.unwrap_or(0.0) - lo).rem_euclid(modulus);
     let acc = idt::<S>(x, base.unwrap_or(start), reset: seat);
-    acc
+    // `acc` rests on the excluded top until the crossing of `over` passes it: both ends are one value of the range
+    if acc >= lo + modulus { acc - modulus } else { acc }
 }
 
 analog<S> for idtmod<S> {
@@ -1290,8 +1291,8 @@ pub module slew(x: f64, rise: Option<f64>, fall: Option<f64>) -> f64 {
 
 analog for slew {
     potential(xin) +> x;
-    potential(climb) +> dx - r;
-    potential(fall_away) +> -dx - f;
+    potential(climb) +> if rise.is_some() { dx - r } else { -1.0 };
+    potential(fall_away) +> if fall.is_some() { -dx - f } else { -1.0 };
     potential(gap) +> pos(y) - x;
     potential(gap_back) +> x - pos(y);
     match mode {

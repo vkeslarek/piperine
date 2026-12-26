@@ -791,7 +791,12 @@ three hold:
    - a reaction that counts there probes, in its guard or body, or can change, at that
      instant, a carrier that `analog` or a probing reaction reads. A commit whose delay
      always advances time by at least one tick changes nothing at the instant that makes
-     it; its due time is a scheduled time tested on its own;
+     it; its due time is a scheduled time tested on its own. A delay always advances time when it is a literal above zero,
+     or an expression of params and the temperature of the session alone, written there or through `let`s of the reaction
+     that are never assigned, which cannot fault, whose value is a tick or more. Such an expression is read again when a
+     param it reads changes, in a run too; a commit already pending keeps its due time. A delay that reads anything else
+     (a carrier, a potential, the time, another local of the code around the commit) is not known to advance time
+     *(PARA REVISÃO, pending user review)*;
    - a host action there probes (rule 6).
 
    The operating point, the stop time, every located crossing (§17.3) and the instant at
@@ -877,6 +882,10 @@ A digital clock that nothing analog depends on costs the solver nothing.
 > `ddt`s by instance and source position. A small-signal analysis runs a chain, each `ddt`
 > being `jω` times its argument. A derivative of a derivative that integrates, a second-order equation
 > written on its own unknown, is no chain and runs.
+> A `ddt` whose value enters no equation is no part of a chain, unless the run prints or records it, directly or inside a
+> current that contains it; then the chain is refused. A value enters no equation when nothing it is added to is read: its
+> branch has both ends on one net, or it feeds only unknowns (the current of an ideal source, a kept output) that no
+> equation, crossing, step bound or host reads. *(PARA REVISÃO, pending user review)*
 
 **Errors**
 

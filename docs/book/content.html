@@ -8311,7 +8311,7 @@ time         Step.vin    Step.vout
 
 <p>A long run with many unknowns would hold a great deal if it kept every step, so it does not: a run writes each row of its table as the solver reaches it and keeps none of the steps, which makes the memory of a run the size of its table, however long the run is. <code>from</code> trims the start of that table: the solver integrates from 0 as always, and the table starts at <code>from</code>. Records are not affected; every one prints. With <code>print_step</code> too, the first row is the first multiple of <code>print_step</code> at or after <code>from</code>, interpolated between the solver steps around it. The buck converter at the end of this chapter prints its whole start on a grid, with no <code>from</code> at all.</p>
 
-<p><strong>What you can print.</strong> A node gives its voltage, a digital signal its value, and <code>i(&lt;instance&gt;)</code> the current through an instance such as a source. Each is named by its path, written in full or relative to the top: <code>vout</code> and <code>Step.vout</code> are the same signal. A column is always headed by the full path. With no <code>print</code>, the table shows the top module's own signals and ports, in the order they are declared.</p>
+<p><strong>What you can print.</strong> A node gives its voltage, a digital signal its value, and <code>i(&lt;instance&gt;)</code> the current of an instance: for one with two analog terminals, what enters the first, so the current of a source that drives a load is negative. Each is named by its path, written in full or relative to the top: <code>vout</code> and <code>Step.vout</code> are the same signal. A column is always headed by the full path. With no <code>print</code>, the table shows the top module's own signals and ports, in the order they are declared.</p>
 
 <p>The instance does not have to be a source. Any part that joins two nodes can be asked for its current, so there is no need to put a zero-volt source in series only to measure it. Here is the resistor of the step response, beside the voltage it is charging:</p>
 
@@ -11056,7 +11056,7 @@ pub struct RawDeviceType {
     pub(crate) react: ReactFunction,
 }</pre>
 
-<p><strong>A library</strong> is what the function <code>piperine_abi_1</code> hands over. <code>size</code> is the size of the structure as the library was built, and <code>minor</code> its minor version; a loader refuses a library that is shorter than it expects or newer than it knows. The major version is the <code>1</code> in the symbol's name. <code>name</code> and <code>build</code> identify the library to a person, and <code>device_types</code> is the list of what it offers.</p>
+<p><strong>A library</strong> is what the function <code>piperine_abi_1</code> hands over. <code>size</code> is the size of the structure as the library was built, and <code>minor</code> its minor version; a loader refuses a library that is shorter than it expects or newer than it knows. The major version is the <code>1</code> in the symbol's name. <code>name</code> identifies the library to a person, <code>build</code> names the revision of the contract the library was built against, as <code>piperine-abi r5</code>, and a loader refuses a library that names another or none (ABI §11.5), and <code>device_types</code> is the list of what it offers.</p>
 
 <p><strong>A device type</strong> is a name, a pointer to its default shape, and the four entry points as pointers to code. A pointer written <code>*const RawShape&lt;'static&gt;</code> is an address of a shape that the holder may read and may not change. <code>data</code> is the producer's own: the solver passes it along and never interprets it. None of the four entry points may be missing; a device type with no reaction points <code>react</code> at code that answers <code>FAULT</code>.</p>
 
@@ -11373,8 +11373,9 @@ pub struct RawCommitSite {
     pub length: u32,
     /// `commit_site_flag::*` bits.
     pub flags: u32,
-    /// The least delay of every commit through the site, in seconds.
-    pub minimum_delay: f64,
+    /// A discrete pin holding a real at byte 0, the least delay of every commit through the site in seconds, or
+    /// `NO_LEAST_DELAY` (ABI §7.5).
+    pub minimum_delay: u32,
 }</pre>
 
 <p><strong>A read</strong> is an aspect and an index: "the value of continuous pin 0". Its third field, <code>element</code>, picks one element when the pin is an array and is 0 otherwise. <strong>A write</strong> is an aspect and an index.</p>
@@ -11385,7 +11386,7 @@ pub struct RawCommitSite {
 
 <p><strong>A reaction</strong> lists the event pins that trigger it, what it reads, and its commit sites. Its one flag, <code>IRREVERSIBLE</code>, is for a reaction whose effect the solver cannot take back because it reaches outside the solver's storage: it talks to a program that cannot be rewound, for example. The solver then never runs it ahead of the accepted analog time and calls it exactly once, which costs speed and is the price of the exception.</p>
 
-<p><strong>A commit site</strong> is one place a reaction may commit to. <code>target</code> names a discrete pin, to change its bytes, or an event pin, to fire it. <code>offset</code> and <code>length</code> give the range of bytes that commits through the site may write, so a reaction can change one field of a larger value. <code>REPLACES_PENDING</code> says that each new commit through the site removes the ones still waiting, which is how a timer is re-armed. <code>minimum_delay</code> is a promise that every commit through the site has at least that delay; when the promise is at least one tick, the solver knows the commit cannot change anything at the instant that made it, and can plan further ahead.</p>
+<p><strong>A commit site</strong> is one place a reaction may commit to. <code>target</code> names a discrete pin, to change its bytes, or an event pin, to fire it. <code>offset</code> and <code>length</code> give the range of bytes that commits through the site may write, so a reaction can change one field of a larger value. <code>REPLACES_PENDING</code> says that each new commit through the site removes the ones still waiting, which is how a timer is re-armed. <code>minimum_delay</code> names a discrete pin that holds, in seconds, a delay every commit through the site has at least, or is <code>NO_LEAST_DELAY</code>, which promises nothing. When the value is at least one tick, the solver knows the commit cannot change anything at the instant that made it, and can plan further ahead. The pin is a constant of the analysis: a value it starts with, or one a function computes from parameters, so it follows a parameter the host sets.</p>
 
 <h4>The frames</h4>
 
@@ -11898,7 +11899,7 @@ impl DeviceImplementation for Resistor {
 
 <p>There is no <code>destroy</code> to write: the instance is an ordinary value, and it is released when the solver is done with it.</p>
 
-<p>Last, the device type and the library. <code>DeviceType::implemented_by::&lt;Resistor&gt;("Resistor")</code> makes a device type out of your type: it produces the four entry points in the binary form the solver calls, which unpack the raw frame into a lens, call your trait's methods, and turn a <code>Fault</code> into the status <code>FAULT</code> with its message. A failure that would abort the program inside your code is caught there too and becomes a <code>FAULT</code>, so nothing ever travels across the boundary but a status. <code>Library::of(name, build, device_types)</code> collects device types into the library that the symbol <code>piperine_abi_1</code> hands to the solver.</p>
+<p>Last, the device type and the library. <code>DeviceType::implemented_by::&lt;Resistor&gt;("Resistor")</code> makes a device type out of your type: it produces the four entry points in the binary form the solver calls, which unpack the raw frame into a lens, call your trait's methods, and turn a <code>Fault</code> into the status <code>FAULT</code> with its message. A failure that would abort the program inside your code is caught there too and becomes a <code>FAULT</code>, so nothing ever travels across the boundary but a status. <code>Library::revised(name, device_types)</code> collects device types into the library that the symbol <code>piperine_abi_1</code> hands to the solver, and names in it the revision of the contract it was built against.</p>
 
 <p>Place two of these in a divider across 3 V, with 1 kΩ on top and 2 kΩ below, and the solver calls <code>create</code> twice and <code>evaluate</code> on each at every iteration, as chapter 18 followed.</p>
 
