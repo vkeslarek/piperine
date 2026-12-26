@@ -975,6 +975,7 @@ impl IrBuilder {
             carrier_uses: Memo::default(),
             paths: Memo::default(),
             broken: Memo::default(),
+            written: Memo::default(),
         }
     }
 }

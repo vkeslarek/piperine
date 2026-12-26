@@ -107,6 +107,9 @@ pub struct Ir {
     /// The memo of the broken invariants (`Ir::check`): derived, as `carrier_uses`.
     #[serde(skip)]
     pub(crate) broken: Memo<Vec<check::Broken>>,
+    /// The memo of the locals each expression writes (`Ir::written_locals`): derived, as `carrier_uses`.
+    #[serde(skip)]
+    pub(crate) written: Memo<written_locals::WrittenLocals>,
 }
 
 /// The authored path of a node that a merge (a fixed zero-potential branch) removed from the arena,
