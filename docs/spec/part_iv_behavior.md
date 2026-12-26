@@ -100,7 +100,7 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
 | `E0401` | a block whose path names no module of the same file | elaboration |
 | `E0402` | a block for an `extern` module | elaboration |
 | `E0403` | generic names that do not match the module's generic parameters (§10 rule 6) | elaboration |
-| `E0404` | a well-formed statement in a block or body of the wrong kind: `<-` or `on` in `analog`; `+>` in `digital` or a reaction; `signal` in `analog`, a reaction or a closure outside a `fn`; `<-`, `+>`, `on`, `signal` or an expression statement in a module body, and a statement of an `analog` block whose value nothing reads (§10 rule 8). Inside a `fn` body `E0121` is the code reported (§3 rule 6). A `+>` or `<-` inside an expression is `E0907`. A call of `bound_step` in a reaction body is `E0450` (§14.10.1) | parse, type check |
+| `E0404` | a well-formed statement in a block or body of the wrong kind: `<-` or `on` in `analog`; `+>` in `digital` or a reaction; `signal` in `analog`, a reaction or a closure outside a `fn`; `<-`, `+>`, `on`, `signal` or an expression statement in a module body, and a statement of an `analog` block whose value nothing reads (§10 rule 8). Inside a `fn` body `E0121` is the code reported (§3 rule 6). A `+>` or `<-` inside an expression is `E0907`. A call of `bound_step` in a reaction body is `E0450` (§14.10.1) | parse; type check |
 
 ---
 
