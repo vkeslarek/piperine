@@ -3,6 +3,7 @@
 //! `std`, a `mod` item no file read names is not read and stays empty (§3.6.2).
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use super::Lowerer;
 use crate::msl::{Diagnostic, Span, parser};
@@ -43,10 +44,10 @@ impl Lowerer<'_> {
     /// Parse `bytes` as the file of namespace `id` (or take it as `std` parsed it when it read it) and lower its items.
     fn load_file(&mut self, id: DeclarationId, path: PathBuf, bytes: &[u8]) {
         let provider = self.provider;
-        let parsed = self.reach.take_parsed(&path, provider).unwrap_or_else(|| parser::SourceParser::parse_bytes(bytes));
-        let tree = parsed.file;
+        let parsed = self.reach.take_parsed(&path, provider).unwrap_or_else(|| Arc::new(parser::SourceParser::parse_bytes(bytes)));
+        let tree = &parsed.file;
         let text = String::from_utf8_lossy(bytes).into_owned();
-        self.reach.note_project_file(&tree, &text);
+        self.reach.note_project_file(tree, &text);
         let data = SourceFileData {
             name: path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned()),
             path: Some(path.clone()),
@@ -55,8 +56,8 @@ impl Lowerer<'_> {
             root: id,
         };
         let file = self.design.push_file(data);
-        for diagnostic in parsed.diagnostics {
-            self.design.push_syntax_diagnostic(file, diagnostic);
+        for diagnostic in &parsed.diagnostics {
+            self.design.push_syntax_diagnostic(file, diagnostic.clone());
         }
         let decl = self.design.declaration_mut(id);
         decl.kind = DeclarationKind::Namespace(NamespaceData { origin: NamespaceOrigin::External { file: Some(file) } });

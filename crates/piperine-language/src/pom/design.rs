@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
@@ -689,13 +689,13 @@ impl Design {
     /// is taken as `reach` parsed it when it read it; the names of a project's file are told to `reach`.
     fn add_file(&mut self, name: &str, path: PathBuf, bytes: &[u8], crate_id: CrateId, provider: &dyn SourceProvider, reach: &mut StandardLibraryReach) -> FileId {
         let id = FileId(self.files.len() as u32);
-        let parsed = reach.take_parsed(&path, provider).unwrap_or_else(|| msl::parser::SourceParser::parse_bytes(bytes));
-        for diagnostic in parsed.diagnostics {
-            self.push_syntax_diagnostic(id, diagnostic);
+        let parsed = reach.take_parsed(&path, provider).unwrap_or_else(|| Arc::new(msl::parser::SourceParser::parse_bytes(bytes)));
+        for diagnostic in &parsed.diagnostics {
+            self.push_syntax_diagnostic(id, diagnostic.clone());
         }
-        let tree = parsed.file;
+        let tree = &parsed.file;
         let text = String::from_utf8_lossy(bytes).into_owned();
-        reach.note_project_file(&tree, &text);
+        reach.note_project_file(tree, &text);
         let root = self.push_declaration(DeclarationData {
             kind: DeclarationKind::Namespace(NamespaceData { origin: NamespaceOrigin::Root }),
             name: None,
@@ -714,7 +714,7 @@ impl Design {
             text,
             root,
         });
-        Lowerer::lower_file(self, id, root, &tree, provider, path, reach);
+        Lowerer::lower_file(self, id, root, tree, provider, path, reach);
         id
     }
 }
