@@ -27,7 +27,7 @@ impl Bodies {
     fn delayed(maximum: Option<f64>) -> Ir {
         Operators::ir(|b| {
             let site = Operators::delay_site(b, maximum);
-            OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![site], ..OperatorWrites::default() }
+            OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], histories: vec![site], ..OperatorWrites::default() }
         })
     }
 

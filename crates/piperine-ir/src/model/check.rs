@@ -63,8 +63,13 @@ pub struct Broken {
 }
 
 impl Ir {
-    /// The broken invariants of this IR; empty when it is well formed.
+    /// The broken invariants of this IR; empty when it is well formed. They are found once: an IR never changes after it is built.
     pub fn check(&self) -> Vec<Broken> {
+        self.broken.of(|| self.find_broken()).clone()
+    }
+
+    /// Runs the four checks.
+    fn find_broken(&self) -> Vec<Broken> {
         let reader = IrReader { ir: self };
         let mut findings = BrokenInvariants { list: Vec::new() };
         IdCheck { reader, findings: &mut findings }.run();

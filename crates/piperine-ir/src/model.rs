@@ -11,8 +11,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{BodyId, InstanceId, NatureId, IrNetId, NodeId};
 use crate::real::IrReal;
-use crate::model::reading::carrier_uses::CarrierUsesMemo;
-use crate::model::reading::path_index::PathIndexMemo;
+use crate::model::reading::carrier_uses::CarrierUses;
+use crate::model::reading::memo::Memo;
+use crate::model::reading::path_index::PathIndex;
 
 pub(crate) mod check;
 pub(crate) mod print;
@@ -23,6 +24,7 @@ mod body;
 mod digital;
 mod function;
 mod function_names;
+mod history;
 mod instance_path;
 mod leaf_enums;
 mod observables;
@@ -34,13 +36,14 @@ mod observed_mirrors;
 mod types;
 mod value;
 
-pub use analog::{ConvolutionSite, HistoryInterpolation, DelaySite, LastAcceptedSite, Derivative, NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite, WholeDerivative};
+pub use analog::{NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite, WholeDerivative};
 pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, ExternalAbi, ExternalBody, FrozenParam, Inflow, Local, Merge, NodeRole, BodyParam, ParamProvenance, Reach, ReachedItem, Terminal};
 pub use digital::{Carrier, CarrierRole, CarrierWindow, CommitTarget, Drive, EmitField, ElementNames, EmptyArray, Event, EventSource, NodeArray, DigitalReaction, Stream, StreamField};
 pub(crate) use observables::ObservableIndex;
 pub use observation_reach::ObservableFaults;
 pub use observables::{Observable, ObservableScope, UnlistedObservable, UnlistedPlacement};
 pub use operators::{Hoisted, HoistedParam, OperatorHandle};
+pub use history::{HistoryInterpolation, HistoryOperator, HistoryRole, HistorySite, HistorySiteId, HistorySites};
 pub use function::{FunctionData, GenericInstance};
 pub use function_names::FunctionName;
 pub use instance_path::InstancePathComponent;
@@ -95,10 +98,13 @@ pub struct Ir {
     /// The memo of where each carrier is met by others (`Body::is_reached`, `Body::is_bound_by_child`): derived, so
     /// outside equality and serialization.
     #[serde(skip)]
-    pub(crate) carrier_uses: CarrierUsesMemo,
+    pub(crate) carrier_uses: Memo<CarrierUses>,
     /// The memo of where each path stands (`Ir::instance_at`, `Ir::node_at`, `Ir::net_at`): derived, as `carrier_uses`.
     #[serde(skip)]
-    pub(crate) paths: PathIndexMemo,
+    pub(crate) paths: Memo<PathIndex>,
+    /// The memo of the broken invariants (`Ir::check`): derived, as `carrier_uses`.
+    #[serde(skip)]
+    pub(crate) broken: Memo<Vec<check::Broken>>,
 }
 
 /// The authored path of a node that a merge (a fixed zero-potential branch) removed from the arena,

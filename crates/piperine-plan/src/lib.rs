@@ -49,6 +49,6 @@ pub use net_change::NetChange;
 pub use netlist::{FusionChoice, Modules, PlanNetlist};
 pub use pin::PinLayout;
 pub use prepared::{PreparedCode, PreparedItem, PreparedStep, PreparedTest, PreparedValues};
-pub use plan::{BodyPlan, DelayedPins, FunctionPlan, InterfaceDirection, InterfacePort, PlanMode, PlanPins, ReadPartial, ResolvedPins, PlanSource, PlanTarget, PlanTerm};
+pub use plan::{BodyPlan, DelayedPins, FunctionPlan, HistoryFunction, HistoryNames, InterfaceDirection, InterfacePort, PlanMode, PlanPins, ReadPartial, ResolvedPins, PlanSource, PlanTarget, PlanTerm};
 pub use resolved::DriveLayout;
 pub use widths::NumberLayout;

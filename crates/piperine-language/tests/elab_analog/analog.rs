@@ -3,6 +3,7 @@
 //! numbered in source order, and later branches and the split of a contribution.
 
 
+use piperine_ir::HistoryOperator;
 use std::path::PathBuf;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::arena_paths::ArenaPaths;
@@ -397,7 +398,7 @@ fn a_ddt_off_the_top_of_a_flow_contribution_is_refused() {
         let src = format!("module M(p: Electrical, n: Electrical) {{ }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}");
         let ir = SourceElaboration::ir(&src, "Top");
         let m = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-        assert_eq!(m.derivatives().len(), 1, "{body}");
+        assert_eq!(m.history_sites().of(HistoryOperator::Derivative).len(), 1, "{body}");
     }
 }
 
@@ -506,7 +507,7 @@ fn last_accepted_lowers_to_its_term() {
     let src = "module M(a: Electrical, o: Electrical) {}\nanalog for M { let y = last_accepted(a, gnd); v(o, gnd) +> y.unwrap_or(0.0) + y.unwrap_or(1.0); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M {}(a, o); }";
     let ir = SourceElaboration::ir(src, "Top");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-    assert_eq!(body.last_accepted().len(), 1);
+    assert_eq!(body.history_sites().of(HistoryOperator::LastAccepted).len(), 1);
     let text = ir.to_string();
     assert!(text.contains("last_accepted0(probe(a, gnd))"), "{text}");
     assert!(text.contains("last_accepted0.value"), "{text}");

@@ -5,13 +5,14 @@
 //! each of its reals kilobytes, and the frames of the block more than the stack of a thread, so its block is evaluated once per group of that many reads,
 //! each evaluation giving the partials by the reads of its group; the values are those of the first.
 
+use piperine_ir::HistoryRole;
 use piperine_plan::{FunctionPlan, PlanSource, PlanTarget};
 
 use super::{AnalogPrinter, BlockArgument};
 use super::read_tangent::{ReadTangent, TangentCall};
 use crate::TranspileError;
 use crate::print::frame::FrameAccess;
-use crate::print::{DelayPrinter, RecordPrinter, Text, TracePrinter};
+use crate::print::{HistoryPrinter, RecordPrinter, Text, TracePrinter};
 
 /// The `terms` or the `signals` function of a body as it is printed.
 pub(crate) struct TermsFunction<'p, 'a> {
@@ -170,7 +171,7 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
                 let fold: String = slopes.map(|(_, slot)| format!(" + at_zero_[{w}].derivatives[{slot}] * {}", self.names[*slot])).collect();
                 let sum = if fold.is_empty() { "0.0".to_string() } else { format!("(0.0{fold})") };
                 t.line(&format!("// term {w} `{name}`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0"));
-                t.line(&FrameAccess::write(w, &format!("at_zero_[{w}].value + {sum}")));
+                t.line(&FrameAccess::write_operation(w, &format!("at_zero_[{w}].value + {sum}")));
             } else {
                 self.value_at_iterate(t, w);
             }
@@ -187,8 +188,8 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
             PlanTarget::Trace(k) => t.line(&FrameAccess::write_bytes(w, &TracePrinter::write(self.printer.body, k))),
             _ => t.line(&FrameAccess::write(w, &format!("at_iterate_[{w}].value"))),
         }
-        if let PlanTarget::DelayTime(k) = self.function.writes[w] {
-            t.line(&DelayPrinter::new(self.printer).time_fault(w, k));
+        if let PlanTarget::HistoryArgument(site, HistoryRole::Time) = self.function.writes[w] {
+            t.line(&HistoryPrinter::time_fault(w, site));
         }
     }
 
@@ -223,7 +224,7 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
         t.line("}");
         for w in self.affine_writes() {
             t.line(&format!("// term {w} `{}`: affine, c + Σ g·x from the evaluations at 0, folded from 0.0", self.writes[w]));
-            t.line(&FrameAccess::write(w, &format!("constant_{w}_ + slopes_{w}_")));
+            t.line(&FrameAccess::write_operation(w, &format!("constant_{w}_ + slopes_{w}_")));
         }
     }
 

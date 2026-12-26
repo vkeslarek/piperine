@@ -4,6 +4,7 @@
 
 
 use piperine_language::pom::{Design, BodyExpressionId, BodyExpressionKind, Reflect};
+use piperine_ir::ValueMethod;
 use piperine_language::types::{Callee, CalleeMethod, CheckedType, Types};
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::checked::CheckedSource;
@@ -206,7 +207,7 @@ fn a_deferred_method_is_resolved() {
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("clean");
     let call = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).expect("a method call");
-    assert_eq!(types.method(call), Some(CalleeMethod::Exp));
+    assert_eq!(types.method(call), Some(CalleeMethod::Numeric(ValueMethod::Exp)));
     assert_eq!(types.value_type(call), Some(&CheckedType::F64));
 
     // A method outside Appendix H.2 is `E0161` by name (CAT-01 AC 6).
@@ -352,8 +353,8 @@ fn an_option_before_a_required_parameter_is_positional_only() {
 fn every_value_method_row_types_with_its_signature() {
     // CAT-01 AC 1 (Appendix H.2): 32 rows; `powi` takes an `i32`; `is_nan`, `is_finite` and
     // `is_infinite` give `bool`; every other row gives `f64`.
-    use CalleeMethod::*;
-    let rows: [(&str, CalleeMethod, CheckedType); 32] = [
+    use ValueMethod::*;
+    let rows: [(&str, ValueMethod, CheckedType); 32] = [
         ("x.abs()", Abs, CheckedType::F64),
         ("x.sqrt()", Sqrt, CheckedType::F64),
         ("x.powf(y)", Powf, CheckedType::F64),
@@ -394,7 +395,7 @@ fn every_value_method_row_types_with_its_signature() {
     for (i, (call, method, ty)) in rows.iter().enumerate() {
         assert_eq!(types.local(CheckedSource::binding(&design, &format!("r{i}"))), Some(ty), "{call}");
         let at = (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. }) && src[design.expression_node(*e).span.range()] == **call).unwrap_or_else(|| panic!("{call}"));
-        assert_eq!(types.method(at), Some(*method), "{call}");
+        assert_eq!(types.method(at), Some(CalleeMethod::Numeric(*method)), "{call}");
     }
     // `powi` takes an `i32`: no candidate takes an `f64` exponent, `E0161` at the argument (§3.2.18; it was `E0180` until the
     // decision of 2026-12-24)

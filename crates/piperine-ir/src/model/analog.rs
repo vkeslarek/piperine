@@ -1,9 +1,9 @@
-//! The sites of the analog block: the places a body's code asks the engine for a limit, a stimulus, a derivative, a delay, a noise source or a trace.
+//! The sites of the analog block: the places a body's code asks the engine for a limit, a stimulus, a noise source or a trace.
 
 use serde::{Deserialize, Serialize};
 
 use crate::ids::ExpressionId;
-use crate::model::{IrOrigin, Local};
+use crate::model::IrOrigin;
 use crate::real::IrReal;
 
 /// A `limit` or `ac_stim` site; its index in the body's list is its identity.
@@ -19,108 +19,6 @@ pub struct AnalogSite {
     /// `analog` block and for every `ac_stim` site, which needs none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<ExpressionId>,
-}
-
-/// A derivative site: a `ddt` whose result is read anywhere but as a whole addend of an
-/// unconditional contribution (ABI §6.1). Its rate is the private continuous pin `d<k>.rate`,
-/// an unknown that is 0 in an equilibrium solve, the integrator's derivative of `state` in a
-/// transient step and `jω·state` in a sweep; `Expression::Derivative(k)` reads it. Its index in the
-/// body's list is its identity.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Derivative {
-    /// Name of the derivative site.
-    pub name: String,
-    /// The differentiated quantity, an `f64`. It is evaluated at every accepted solution whatever
-    /// control flow surrounds the `ddt` (§14 rule 9), so it is read where the `analog` block ends: a local it reads is
-    /// one a top-level `let` of the block binds.
-    pub state: ExpressionId,
-    /// `ddt(x, abstol)`: the absolute tolerance of the state, an `f64` that reads no probe,
-    /// carrier or clock (a constant or a param expression).
-    pub abstol: Option<ExpressionId>,
-    /// Source location of the derivative site.
-    pub origin: IrOrigin,
-}
-
-/// A `delay(x, td)` or a `delay_within(x, td, max)` (§14.6): its output is the private continuous pin `delay<k>.value`, an
-/// unknown that is `x` in an equilibrium solve, `x(t - td)` read from history in a transient step
-/// and `exp(-jω·td)·x` in a sweep; `Expression::Delay(k)` reads it. Its index in the body's list is its
-/// identity.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct DelaySite {
-    /// Name of the delay site.
-    pub name: String,
-    /// The delayed quantity, an `f64`, evaluated at every accepted solution (§14 rule 9).
-    pub input: ExpressionId,
-    /// The delay time, an `f64` in seconds.
-    pub time: ExpressionId,
-    /// `delay_within(x, td, max)`: the longest delay the history keeps, an `f64` on the parameter cone.
-    /// `None` bounds the history by `time` itself.
-    pub maximum: Option<ExpressionId>,
-    /// The locals the input, time and maximum bind (a closure's parameters, an `Option` method's bindings, their
-    /// `let`s): a `Local` read in them indexes this list, not the body's, as a convolution site's closures do.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub locals: Vec<Local>,
-    /// The `order` of either function: how the history is read between accepted points, folded at elaboration; `Linear` when the
-    /// order is left out (§14.6).
-    #[serde(default)]
-    pub interpolation: HistoryInterpolation,
-    /// Source location of the delay site.
-    pub origin: IrOrigin,
-}
-
-/// How a `delay` reads its history between two accepted points: the variant of `std::core::DelayInterpolation` its `order`
-/// names (§14.6).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum HistoryInterpolation {
-    /// The line through the two neighbouring points.
-    #[default]
-    Linear,
-    /// The quadratic through the two neighbouring points and the point before them.
-    Quadratic,
-    /// The quadratic, or the line where the quadratic value leaves the range of the three points.
-    Mixed,
-}
-
-/// A `convolve(x, K, steady, response, reltol, abstol)` (§14.14): its output is the private continuous
-/// pin `convolution<k>.value`, an unknown that is `steady·x` in an equilibrium solve, the convolution of
-/// the accepted history of `x` with the kernel in a transient step and `response(freq)·x` in a sweep;
-/// `Expression::Convolution(k)` reads it. Its index in the body's list is its identity.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ConvolutionSite {
-    /// Name of the convolution site.
-    pub name: String,
-    /// The convolved quantity, an `f64`, evaluated at every accepted solution (§14 rule 9).
-    pub input: ExpressionId,
-    /// The kernel's second integral: a closure `Fn(f64) -> f64` of the lag, constant during an analysis.
-    pub second_integral: ExpressionId,
-    /// The kernel's integral, the gain for a constant signal: an `f64` constant during an analysis.
-    pub steady: ExpressionId,
-    /// The kernel's frequency response: a closure `Fn(f64) -> (f64, f64)` of the frequency in hertz.
-    pub response: ExpressionId,
-    /// The compaction tolerance relative to a sample's magnitude, an `f64` on the parameter cone;
-    /// `None` takes the run's.
-    pub relative_tolerance: Option<ExpressionId>,
-    /// The absolute compaction tolerance, an `f64` on the parameter cone; `None` takes the run's.
-    pub absolute_tolerance: Option<ExpressionId>,
-    /// The locals the input, the steady gain and the two closures bind, their parameters, `let`s and bindings: a
-    /// `Local` read in them indexes this list, not the body's, as a reaction's reads its own.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub locals: Vec<Local>,
-    /// Source location of the convolution site.
-    pub origin: IrOrigin,
-}
-
-/// A `last_accepted(x)` (§14.15): its output is the private continuous pin `last_accepted<k>.value`, an unknown
-/// that is the value `x` had at the last accepted solution (ABI §6.1.2); `Expression::LastAccepted(k)` reads it.
-/// Its index in the body's list is its identity.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LastAcceptedSite {
-    /// Name of the last-accepted site.
-    pub name: String,
-    /// The remembered quantity, an `f64`, evaluated at every accepted solution (§14 rule 9).
-    pub input: ExpressionId,
-    /// Source location of the last-accepted site.
-    pub origin: IrOrigin,
 }
 
 /// A `noise(psd, name)` (§14.8): the `NOISE` input `noise:<k>`. Its value is 0 in every solve; a

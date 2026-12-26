@@ -5,6 +5,7 @@
 //! derivative through it is the closed form.
 #![cfg(unix)]
 
+use piperine_ir::HistoryOperator;
 use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -150,7 +151,7 @@ fn a_design_with_a_convolution_round_trips_through_the_serialized_ir() {
     assert_eq!(serde_json::to_string(&read).expect("serialize again"), text);
     assert_eq!(read.to_string(), ir.to_string());
     assert!(read.check().is_empty(), "{:?}", read.check());
-    assert!(ir.bodies().any(|b| b.convolutions().len() == 1));
+    assert!(ir.bodies().any(|b| b.history_sites().of(HistoryOperator::Convolution).len() == 1));
 }
 
 #[test]

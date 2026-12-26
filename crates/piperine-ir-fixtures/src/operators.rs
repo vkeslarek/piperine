@@ -1,11 +1,10 @@
 //! The body `Op(a)` the analog-operator tests of `piperine-ir`, `piperine-plan` and
 //! `piperine-transpile` build by hand: one flow branch `(a, gnd)`, the param `td`, and the sites a test writes
-//! (derivative sites, delays, convolution sites, noise sources, `limit` sites, session parameters, trace sites).
+//! (history sites, noise sources, `limit` sites, session parameters, trace sites).
 
 use crate::devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
-    Addend, AnalogSite, BinaryOp, BodyNode, Derivative, BodySpec, Branch, BranchKind, Carrier, ConvolutionSite, Local, TypeConstant, HistoryInterpolation, DelaySite, EmitField, Event, Expression, ExpressionId, InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NoiseSource, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal,
-    SessionParameter, Statement, StatementId, Stream, StreamField, Terminal, TraceSite, ValueEnvironment, ValueType,
+    Addend, AnalogSite, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, Carrier, Local, TypeConstant, EmitField, Event, Expression, ExpressionId, InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NoiseSource, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal, SessionParameter, Statement, StatementId, Stream, StreamField, Terminal, TraceSite, ValueEnvironment, ValueType, HistoryOperator, HistoryRole, HistorySite,
 };
 
 /// What a test writes into the body `Operators` builds.
@@ -17,12 +16,8 @@ pub struct OperatorWrites {
     pub locals: Vec<Local>,
     /// The `limit` sites of the body.
     pub limits: Vec<AnalogSite>,
-    /// The derivative sites of the body.
-    pub derivatives: Vec<Derivative>,
-    /// The delay sites of the body.
-    pub delays: Vec<DelaySite>,
-    /// The convolution sites of the body.
-    pub convolutions: Vec<ConvolutionSite>,
+    /// The history sites of the body.
+    pub histories: Vec<HistorySite>,
     /// The noise sources of the body.
     pub noise_sources: Vec<NoiseSource>,
     /// The session parameters of the body.
@@ -67,7 +62,7 @@ impl Operators {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
         let origin = IrOrigin { file: Self::FILE.into(), line: 1, column: 1 };
-        let OperatorWrites { analog, locals, limits, derivatives, delays, convolutions, noise_sources, session_parameters, streams, traces, carriers, events, reactions } = write(&mut b);
+        let OperatorWrites { analog, locals, limits, histories, noise_sources, session_parameters, streams, traces, carriers, events, reactions } = write(&mut b);
         let delay_time = BodyParam { name: "td".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structural: false, source: Default::default(), origin: origin.clone() };
         let body = b.body(BodySpec {
             name: "Op".into(),
@@ -81,14 +76,8 @@ impl Operators {
             analog: Some(analog),
             children: vec![],
         });
-        for site in derivatives {
-            b.derivative(body, site).expect("a body this builder handed out");
-        }
-        for site in delays {
-            b.delay(body, site).expect("a body this builder handed out");
-        }
-        for site in convolutions {
-            b.convolution(body, site).expect("a body this builder handed out");
+        for site in histories {
+            b.history(body, site).expect("a body this builder handed out");
         }
         for source in noise_sources {
             b.noise_source(body, source).expect("a body this builder handed out");
@@ -128,7 +117,7 @@ impl Operators {
 
     /// `i(a, gnd) +> 0.5 * delay<k>.value;`
     pub fn contribute_half_the_delay(b: &mut IrBuilder, k: u32) -> StatementId {
-        let read = b.expression(Expression::Delay(k), ValueType::F64, Self::at());
+        let read = b.expression(Expression::History(HistoryOperator::Delay.site(k)), ValueType::F64, Self::at());
         let mut e = Self::expression_builder(b);
         let half = e.real(0.5);
         let value = e.binary(piperine_ir::BinaryOp::Mul, half, read);
@@ -136,11 +125,11 @@ impl Operators {
     }
 
     /// The site of `delay(a, td)`, or of `delay_within(a, td, <maximum>)`, named `d`.
-    pub fn delay_site(b: &mut IrBuilder, maximum: Option<f64>) -> DelaySite {
+    pub fn delay_site(b: &mut IrBuilder, maximum: Option<f64>) -> HistorySite {
         let input = Self::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
         let time = b.expression(Expression::Param(0), ValueType::F64, Self::at());
         let maximum = maximum.map(|m| Self::expression_builder(b).real(m));
-        DelaySite { name: "d".into(), input, time, maximum, locals: vec![], interpolation: HistoryInterpolation::Linear, origin: Self::at() }
+        HistorySite::new(HistoryOperator::Delay, "d", input, Self::at()).with(HistoryRole::Time, time).with(HistoryRole::Maximum, maximum)
     }
 }
 
@@ -173,8 +162,8 @@ impl Operators {
                 let state = e.local(links + site);
                 writes.analog.push(b.statement(Statement::Let { local: links + site, initial_value }));
                 writes.locals.push(Self::real_local(format!("d{site}_state")));
-                writes.derivatives.push(Derivative { name: format!("d{site}"), state, abstol: None, origin: Self::at() });
-                let rate = b.expression(Expression::Derivative(site), ValueType::F64, Self::at());
+                writes.histories.push(HistorySite::new(HistoryOperator::Derivative, format!("d{site}"), state, Self::at()));
+                let rate = b.expression(Expression::History(HistoryOperator::Derivative.site(site)), ValueType::F64, Self::at());
                 writes.analog.push(Self::contribute(b, rate));
             }
             writes
@@ -207,13 +196,13 @@ impl Operators {
 impl Operators {
     /// `i(a, gnd) +> convolution<k>.value;`
     pub fn contribute_the_convolution(b: &mut IrBuilder, k: u32) -> StatementId {
-        let read = b.expression(Expression::Convolution(k), ValueType::F64, Self::at());
+        let read = b.expression(Expression::History(HistoryOperator::Convolution.site(k)), ValueType::F64, Self::at());
         Self::contribute(b, read)
     }
 
     /// The site `convolve(a, |lag| lag * td, 1.0, |f| (1.0, f * td), <relative_tolerance>)` named `c`: its two
     /// closures bind the site's own locals `lag` (0) and `f` (1).
-    pub fn convolution_site(b: &mut IrBuilder, relative_tolerance: Option<f64>) -> ConvolutionSite {
+    pub fn convolution_site(b: &mut IrBuilder, relative_tolerance: Option<f64>) -> HistorySite {
         let mut e = Self::expression_builder(b);
         let input = e.probe(Terminal::Node(0), Terminal::Ground);
         let (lag, td) = (e.local(0), e.param(0));
@@ -227,7 +216,13 @@ impl Operators {
         let value = b.expression(Expression::Tuple(vec![one, imaginary]), pair.clone(), Self::at());
         let response = b.expression(Expression::Closure { params: vec![1], body: value }, ValueType::Fn(vec![ValueType::F64], Box::new(pair)), Self::at());
         let locals = ["lag", "f"].map(|name| Local { name: name.into(), value_type: ValueType::F64, mutable: false }).to_vec();
-        ConvolutionSite { name: "c".into(), input, second_integral, steady, response, relative_tolerance, absolute_tolerance: None, locals, origin: Self::at() }
+        let mut site = HistorySite::new(HistoryOperator::Convolution, "c", input, Self::at())
+            .with(HistoryRole::SecondIntegral, second_integral)
+            .with(HistoryRole::Steady, steady)
+            .with(HistoryRole::Response, response)
+            .with(HistoryRole::RelativeTolerance, relative_tolerance);
+        site.locals = locals;
+        site
     }
 }
 

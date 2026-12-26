@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{BodyId, ExpressionId, NatureId, StatementId};
 use crate::real::IrReal;
-use crate::model::{Carrier, CarrierWindow, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, ElementNames, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
+use crate::model::{Carrier, CarrierWindow, TypeConstant, Drive, ElementNames, EmptyArray, Event, GenericInstance, HistorySites, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
 
 /// A module body and the analog, digital and structural records it owns.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -63,19 +63,10 @@ pub struct BodyData {
     /// The record streams the body's `emit` sites write, by index.
     #[serde(default)]
     pub(crate) streams: Vec<Stream>,
-    /// The derivative sites: each `ddt` that is not a whole addend of an unconditional
-    /// contribution, by index (`Expression::Derivative`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) derivatives: Vec<Derivative>,
-    /// The delay sites: each `delay(x, td)` or `delay_within(x, td, max)` (§14.6), by index (`Expression::Delay`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) delays: Vec<DelaySite>,
-    /// The convolution sites: each `convolve(..)` (§14.14), by index (`Expression::Convolution`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) convolutions: Vec<ConvolutionSite>,
-    /// The last-accepted sites: each `last_accepted(x)` (§14.15), by index (`Expression::LastAccepted`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) last_accepted: Vec<LastAcceptedSite>,
+    /// The history sites: each `ddt` that is not a whole addend of an unconditional contribution, `delay`, `convolve` and
+    /// `last_accepted`, by identity (`Expression::History`).
+    #[serde(default, skip_serializing_if = "HistorySites::is_empty")]
+    pub(crate) history_sites: HistorySites,
     /// The noise sources: each `noise(psd, name)` (§14.8), by index (`Expression::Noise`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) noise_sources: Vec<NoiseSource>,

@@ -109,7 +109,7 @@ fn both_kinds_enabled_return_e0418_naming_the_branch() {
 struct RateBody;
 
 impl RateBody {
-    /// `i(a, gnd) +> 2.0 * rate(D0)` under a condition when asked, on a flow branch, with the site
+    /// `i(a, gnd) +> 2.0 * derivative0.value` under a condition when asked, on a flow branch, with the site
     /// `ddt(a, gnd)`.
     fn rate_in_a_flow(under_a_condition: bool, abstol: bool) -> Ir {
         Switching::ir(BranchKind::Flow, |b| {
@@ -125,14 +125,14 @@ impl RateBody {
             } else {
                 vec![contribution]
             };
-            SwitchingWrites { analog, derivatives: vec![site], ..SwitchingWrites::default() }
+            SwitchingWrites { analog, histories: vec![site], ..SwitchingWrites::default() }
         })
     }
 }
 
 #[test]
 fn a_derivative_state_is_written_outside_every_condition() {
-    // `if en.high() { i(a, gnd) +> 2.0 * rate(D0); }` with the site `ddt(a, gnd)` (§14 rule 9: the
+    // `if en.high() { i(a, gnd) +> 2.0 * derivative0.value; }` with the site `ddt(a, gnd)` (§14 rule 9: the
     // state is evaluated at every accepted solution whatever control flow surrounds the `ddt`).
     // `terms` reads `a`, the rate pin `u` and `en` and writes `b0.flow`, `d0.rate` (`u`) and
     // `d0.state` (`-a`). With `a = 0.5`, `u = 0.125`: `en` high gives flow `2u = 0.25`, `en` low gives
@@ -145,7 +145,7 @@ fn a_derivative_state_is_written_outside_every_condition() {
 
 #[test]
 fn a_derivative_read_is_its_rate_pin() {
-    // `i(a, gnd) +> 2.0 * rate(D0)`: the contribution is `2u` with `u` the pin `d0.rate`, so its
+    // `i(a, gnd) +> 2.0 * derivative0.value`: the contribution is `2u` with `u` the pin `d0.rate`, so its
     // partial against the pin is 2; the rate term `u` has partial 1 against it; the state term
     // `-a` has partial -1 against `a`. The plan declares them as (b0.flow, u), (d0.rate, u),
     // (d0.state, a), in that order.

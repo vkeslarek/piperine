@@ -3,6 +3,7 @@
 //! type, is the checker's plain mismatch at the argument; what it convolves is a carrier (`E0187` for an `f64`). The kernel
 //! inputs and the tolerances (row 5) and a `delay`'s `max` (row 15) are judged by their content stage (P2.6).
 
+use piperine_ir::{HistoryOperator, HistoryRole};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
@@ -127,13 +128,13 @@ fn elab05_ac2_tolerance_convolve_max_delay_within_constant_during_analysis() {
         assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&convolve)), Vec::<String>::new(), "a tolerance {value}");
         let ir = SourceElaboration::ir(&convolve, "Top");
         let m = ir.bodies().find(|body| body.name() == "M").expect("the body M");
-        assert_eq!(m.convolutions().len(), 1, "{value}");
-        assert!(m.convolutions()[0].relative_tolerance.is_some() && m.convolutions()[0].absolute_tolerance.is_some(), "{value}");
+        assert_eq!(m.history_sites().of(HistoryOperator::Convolution).len(), 1, "{value}");
+        assert!(m.history_sites().of(HistoryOperator::Convolution)[0].argument(HistoryRole::RelativeTolerance).is_some() && m.history_sites().of(HistoryOperator::Convolution)[0].argument(HistoryRole::AbsoluteTolerance).is_some(), "{value}");
         let delay = AnalysisInputSource::delay_max(value);
         assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&delay)), Vec::<String>::new(), "a max {value}");
         let ir = SourceElaboration::ir(&delay, "Top");
         let m = ir.bodies().find(|body| body.name() == "M").expect("the body M");
-        assert!(m.delays()[0].maximum.is_some(), "{value}");
+        assert!(m.history_sites().of(HistoryOperator::Delay)[0].argument(HistoryRole::Maximum).is_some(), "{value}");
     }
     // one whose stage is later than `analysis` is the row's code at the argument, written there or reached through a
     // function, and the message names the position and the chain

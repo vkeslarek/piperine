@@ -3,7 +3,7 @@
 
 use super::{Expression, ValueEnvironment};
 use crate::ids::FunctionId;
-use crate::model::Terminal;
+use crate::model::{HistorySiteId, Terminal};
 
 /// What one expression reads by itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,14 +45,8 @@ pub enum ExpressionRead<'a> {
     Limit(u32),
     /// The AC stimulus site of this index.
     Stimulus(u32),
-    /// The rate of the derivative site of this index.
-    Derivative(u32),
-    /// The output of the delay site of this index.
-    Delay(u32),
-    /// The output of the convolution site of this index.
-    Convolution(u32),
-    /// The output of the last-accepted site of this index.
-    LastAccepted(u32),
+    /// The output of this history site.
+    History(HistorySiteId),
     /// The value of the noise source of this index.
     Noise(u32),
     /// The session parameter of this index.
@@ -80,10 +74,7 @@ impl Expression {
             Expression::FunctionRef(function) => ExpressionRead::Named(*function),
             Expression::Limit { site, .. } => ExpressionRead::Limit(*site),
             Expression::Stimulus { site, .. } => ExpressionRead::Stimulus(*site),
-            Expression::Derivative(site) => ExpressionRead::Derivative(*site),
-            Expression::Delay(site) => ExpressionRead::Delay(*site),
-            Expression::Convolution(site) => ExpressionRead::Convolution(*site),
-            Expression::LastAccepted(site) => ExpressionRead::LastAccepted(*site),
+            Expression::History(site) => ExpressionRead::History(*site),
             Expression::Noise(source) => ExpressionRead::Noise(*source),
             Expression::SessionParameter { parameter, .. } => ExpressionRead::SessionParameter(*parameter),
             Expression::Fired(event) => ExpressionRead::Fired(*event),

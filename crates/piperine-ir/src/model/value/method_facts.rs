@@ -16,8 +16,6 @@ pub(crate) enum MethodOperands {
     FloatToInteger,
     /// A float or a signed integer.
     Sign,
-    /// A signed integer.
-    Signed,
     /// An integer; the method takes no argument.
     Integer,
     /// An integer, and arguments of its type.
@@ -75,7 +73,7 @@ impl ValueMethod {
     /// The row of the method. `clamp` (crossed bounds), `rem_euclid` and `div_euclid` (by zero), `pow` and an integer's
     /// `abs` can fault.
     pub(crate) const fn facts(self) -> MethodFacts {
-        use MethodOperands::{Float, FloatToInteger, Floats, Integer, IntegerByCount, Integers, Numbers, Sign, Signed};
+        use MethodOperands::{Float, FloatToInteger, Floats, Integer, IntegerByCount, Integers, Numbers, Sign};
         use MethodResult::{Count, Distance, Test};
         use MethodFacts as Row;
         match self {
@@ -85,7 +83,7 @@ impl ValueMethod {
             ValueMethod::Exp => Row::total("exp", 0, Float),
             ValueMethod::Ln => Row::total("ln", 0, Float),
             ValueMethod::Sqrt => Row::total("sqrt", 0, Float),
-            ValueMethod::Abs => Row::total("abs", 0, Float),
+            ValueMethod::Abs => Row::total("abs", 0, Sign),
             ValueMethod::Floor => Row::total("floor", 0, Float),
             ValueMethod::Sin => Row::total("sin", 0, Float),
             ValueMethod::Cos => Row::total("cos", 0, Float),
@@ -111,7 +109,6 @@ impl ValueMethod {
             ValueMethod::IsNan => Row::total("is_nan", 0, Float).giving(Test),
             ValueMethod::IsFinite => Row::total("is_finite", 0, Float).giving(Test),
             ValueMethod::IsInfinite => Row::total("is_infinite", 0, Float).giving(Test),
-            ValueMethod::IntegerAbs => Row::total("abs", 0, Signed).faulting(),
             ValueMethod::Pow => Row::total("pow", 1, IntegerByCount).faulting(),
             ValueMethod::SaturatingAdd => Row::total("saturating_add", 1, Integers),
             ValueMethod::SaturatingSub => Row::total("saturating_sub", 1, Integers),

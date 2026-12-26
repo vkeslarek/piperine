@@ -8,8 +8,7 @@ use super::shape_entry::ShapeEntry;
 use piperine_abi::raw::{GROUND, RawRead, RawShape, SESSION_DEFAULT, aspect, linkage_kind, term_operator};
 use piperine_abi::validate::Validator;
 use piperine_ir::{
-    BodySpec, BranchKind, Carrier, CarrierRole, Child, Expression, InstanceSpec, Ir, IrBuilder, BuildNetSpec, Operator, IrOrigin, QuantityRole, Reach, ReachedItem, AnalogSite, IrReal, Statement,
-    ValueType, WholeDerivative,
+    BodySpec, BranchKind, Carrier, CarrierRole, Child, Expression, InstanceSpec, Ir, IrBuilder, BuildNetSpec, Operator, IrOrigin, QuantityRole, Reach, ReachedItem, AnalogSite, IrReal, Statement, ValueType, WholeDerivative, HistoryOperator, HistoryRole,
 };
 use piperine_plan::{BodyPlan, PlanMode, PlanSource, PlanTarget, PlanTerm};
 
@@ -125,7 +124,7 @@ fn a_derivative_site_has_a_rate_pin_and_two_terms() {
     // `d0.rate` follows the branch flow pin, and its two terms follow the branch terms.
     let ir = Switching::ir(BranchKind::Potential, |b| {
         let site = Switching::site(b, None);
-        SwitchingWrites { analog: vec![Switching::contribute_twice_the_rate(b, QuantityRole::Potential, 0)], derivatives: vec![site], ..SwitchingWrites::default() }
+        SwitchingWrites { analog: vec![Switching::contribute_twice_the_rate(b, QuantityRole::Potential, 0)], histories: vec![site], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
     let shape = plan.shape();
@@ -144,7 +143,7 @@ fn a_derivative_site_has_a_rate_pin_and_two_terms() {
     );
     assert_eq!(shape.terms.iter().map(|t| t.state_tolerance).collect::<Vec<_>>(), [SESSION_DEFAULT; 4], "no site tolerance: every term has the default");
     let terms = Find::terms_plan(&plan);
-    assert_eq!(terms.writes[2..], [PlanTarget::Term(PlanTerm::DerivativeRate(0)), PlanTarget::Term(PlanTerm::DerivativeState(0))]);
+    assert_eq!(terms.writes[2..], [PlanTarget::Term(PlanTerm::HistoryOutput(HistoryOperator::Derivative.site(0))), PlanTarget::Term(PlanTerm::History(HistoryOperator::Derivative.site(0)))]);
     assert_eq!(terms.affine, [true, true, true, false], "the rate term is linear in its pin, the state term is a charge");
     assert_eq!(Validator::check(shape), Ok(()));
 }
@@ -156,7 +155,7 @@ fn a_derivative_abstol_names_its_pin() {
     let ir = Switching::ir(BranchKind::Flow, |b| {
         let tolerance = b.expression(Expression::Param(0), ValueType::F64, Switching::at());
         let site = Switching::site(b, Some(tolerance));
-        SwitchingWrites { analog: vec![Switching::contribute_twice_the_rate(b, QuantityRole::Flow, 0)], derivatives: vec![site], ..SwitchingWrites::default() }
+        SwitchingWrites { analog: vec![Switching::contribute_twice_the_rate(b, QuantityRole::Flow, 0)], histories: vec![site], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
     let shape = plan.shape();
@@ -175,8 +174,8 @@ fn a_derivative_abstol_names_its_pin() {
         (vec![Find::discrete(tol)], vec![ShapeEntry::write(aspect::DISCRETE_PIN_VALUE, abstol)], vec![]),
         "it reads the param `tol` alone and has no partial"
     );
-    let function = plan.functions().iter().find(|f| f.mode == PlanMode::DerivativeAbstol(0)).expect("the abstol function");
-    assert_eq!((function.reads.clone(), function.writes.clone()), (vec![PlanSource::Param(0)], vec![PlanTarget::DerivativeAbstol(0)]));
+    let function = plan.functions().iter().find(|f| f.mode.history().is_some_and(|(site, function)| site == HistoryOperator::Derivative.site(0) && function.name == "abstol")).expect("the abstol function");
+    assert_eq!((function.reads.clone(), function.writes.clone()), (vec![PlanSource::Param(0)], vec![PlanTarget::HistoryArgument(HistoryOperator::Derivative.site(0), HistoryRole::AbsoluteTolerance)]));
     assert_eq!(Validator::check(shape), Ok(()));
 }
 
@@ -215,18 +214,18 @@ fn a_charge_term_names_the_smallest_tolerance_of_its_states() {
 
 #[test]
 fn a_derivative_read_is_a_differentiable_pin_read() {
-    // `i(a, gnd) +> 2.0 * rate(D0)`: `terms` reads the node `a` (the state's) and the rate pin; both
+    // `i(a, gnd) +> 2.0 * derivative0.value`: `terms` reads the node `a` (the state's) and the rate pin; both
     // are tangent slots, and the contribution has a partial against the rate (ABI §6.1: the
     // rate is an unknown like a flow).
     let ir = Switching::ir(BranchKind::Flow, |b| {
         let site = Switching::site(b, None);
-        SwitchingWrites { analog: vec![Switching::contribute_twice_the_rate(b, QuantityRole::Flow, 0)], derivatives: vec![site], ..SwitchingWrites::default() }
+        SwitchingWrites { analog: vec![Switching::contribute_twice_the_rate(b, QuantityRole::Flow, 0)], histories: vec![site], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
     let shape = plan.shape();
-    assert!(PlanSource::Derivative(0).is_differentiable() && PlanSource::Derivative(0).is_pin());
+    assert!(PlanSource::History(HistoryOperator::Derivative.site(0)).is_differentiable() && PlanSource::History(HistoryOperator::Derivative.site(0)).is_pin());
     let terms = Find::terms_plan(&plan);
-    assert_eq!(terms.reads, [PlanSource::Node(0), PlanSource::Derivative(0)]);
+    assert_eq!(terms.reads, [PlanSource::Node(0), PlanSource::History(HistoryOperator::Derivative.site(0))]);
     assert_eq!(terms.slots, 2);
     // Writes: b0.flow, d0.rate, d0.state. Partials as (write, slot): the flow reads the rate, the
     // rate term is the rate itself, the state term reads the node the site differentiates.
