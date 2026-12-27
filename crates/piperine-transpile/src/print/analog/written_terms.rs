@@ -237,7 +237,9 @@ impl<'a> AnalogPrinter<'a> {
             }
             if let Some(reads) = &at_zero {
                 t.line("// the evaluation with every continuous pin read as 0 (the affine rule)");
-                t.line(&format!("let (at_zero_, slopes_) = {};", call("terms_affine_block", reads, true)));
+                // with no partial that is one at 0, the slopes of this block are read nowhere
+                let slopes = if results.slopes.is_empty() { "_" } else { "slopes_" };
+                t.line(&format!("let (at_zero_, {slopes}) = {};", call("terms_affine_block", reads, true)));
             }
             results.terms(t, self);
             results.partials(t, self.block_bound);
