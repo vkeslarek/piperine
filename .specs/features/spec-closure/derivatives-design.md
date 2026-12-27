@@ -528,7 +528,7 @@ noise source in such a block is its read alone: its density is computed by the n
 than 0. The fused plan and the fault-free written block are not used for such a body.
 
 The solver (`device/noise_response.rs`) finds the noise responses once per shape at bind (a private pin, or the output of
-a term that names no pin, as the rates are since the elimination), and wants the partials against them, in equations that are not their own, only while `Assembly::inject_noise` is on (the noise analysis). No
+a term that names no pin, as the rates are since the elimination), and wants the partials against them, in equations that are not their own, only while `Assembly::want_noise_partials` is on (the noise analysis). No
 sensitivity analysis was changed: `sens` asks for every partial. The reported observables (`cgg` and the rest) keep
 their own functions.
 

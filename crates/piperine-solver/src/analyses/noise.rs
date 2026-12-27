@@ -165,9 +165,9 @@ impl<'a> NoiseSolver<'a> {
         if let Some(path) = &options.input_source_name {
             Self::require_stimulus(circuit, &small_signal, path, &options)?;
         }
-        circuit.abi.analog.inject_noise(true);
+        circuit.abi.analog.want_noise_partials(true);
         let symbolic = small_signal.system(circuit, 1.0);
-        circuit.abi.analog.inject_noise(false);
+        circuit.abi.analog.want_noise_partials(false);
         let (symbolic_stamps, _) = symbolic?;
         let symbolic_matrix = FaerSymbolicMatrix::new(small_signal.size(), symbolic_stamps)?;
 
@@ -200,9 +200,9 @@ impl<'a> NoiseSolver<'a> {
     /// - Integrated RMS noise voltage (V)
     pub fn solve(&mut self) -> crate::circuit::result::Result<NoiseAnalysisResult> {
         // the partials against noise responses carry what the sources inject: the sweep asks them, and it alone
-        self.circuit.abi.analog.inject_noise(true);
+        self.circuit.abi.analog.want_noise_partials(true);
         let result = self.sweep();
-        self.circuit.abi.analog.inject_noise(false);
+        self.circuit.abi.analog.want_noise_partials(false);
         result
     }
 

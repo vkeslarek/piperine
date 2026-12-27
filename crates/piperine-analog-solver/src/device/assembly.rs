@@ -114,8 +114,8 @@ impl FnState {
         // a call for values alone is worth it only where the partials it leaves out are not asked for on the same bytes next
         match asked {
             Partials::None => self.asked_values = true,
-            Partials::Seeded | Partials::Injected if std::mem::take(&mut self.asked_values) => self.reused = self.valid && !changed,
-            Partials::Seeded | Partials::Injected => {}
+            Partials::Seeded | Partials::WithNoise if std::mem::take(&mut self.asked_values) => self.reused = self.valid && !changed,
+            Partials::Seeded | Partials::WithNoise => {}
         }
         let holds = self.valid && self.given >= asked;
         if (holds || self.panicked.is_some()) && !changed {
@@ -132,7 +132,7 @@ impl FnState {
         let wanted = match self.given {
             Partials::None => &f.unseeded,
             Partials::Seeded => &f.seed,
-            Partials::Injected => &f.injected,
+            Partials::WithNoise => &f.seed_with_noise,
         };
         if let Err(e) = inst.handle.evaluate_packed(f.function_index, &self.read, &mut self.out, wanted, &mut self.jacobian) {
             self.panicked = e.panic().filter(|_| f.observes).map(str::to_string);
@@ -152,15 +152,15 @@ pub(crate) enum Partials {
     None,
     /// Those a Newton solve seeds (`FnPlan::seed`).
     Seeded,
-    /// Those of an analysis that injects noise: the partials against noise responses too (`FnPlan::injected`).
-    Injected,
+    /// Those of a noise analysis: the partials against noise responses too (`FnPlan::seed_with_noise`).
+    WithNoise,
 }
 
 impl Partials {
-    /// These, with those against noise responses where `injecting` and any is asked.
-    fn injected_where(self, injecting: bool) -> Partials {
+    /// These, with those against noise responses where a noise analysis runs and any is asked.
+    fn with_noise_where(self, noise_analysis: bool) -> Partials {
         match self {
-            Partials::Seeded if injecting => Partials::Injected,
+            Partials::Seeded if noise_analysis => Partials::WithNoise,
             other => other,
         }
     }
@@ -424,8 +424,8 @@ pub struct Assembly {
     pub(super) warnings: Vec<RunWarning>,
     /// Newton iterations since the last recorded converged solve.
     pub(super) iteration: u64,
-    /// Whether an analysis that injects noise is running: every call for partials then asks those against noise responses.
-    pub(super) injecting: bool,
+    /// Whether a noise analysis is running: every call for partials then asks those against noise responses.
+    pub(super) noise_analysis: bool,
     /// The transient stage of the last assembly (`None` after an equilibrium one): the stage the
     /// next converged solve's companion currents belong to.
     pub(super) stage: Option<DdtStage>,
@@ -473,14 +473,14 @@ impl Assembly {
                 watched: Watched::of(inst),
             })
             .collect();
-        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, table_key, injecting: false,
+        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, table_key, noise_analysis: false,
             plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false }
     }
 
-    /// Says whether an analysis that injects noise is running (ABI §7.2): while it is, the matrix holds the partials
+    /// Says whether a noise analysis is running (ABI §7.2): while it is, the matrix holds the partials
     /// against noise responses too, which every other analysis leaves 0.
-    pub fn inject_noise(&mut self, injecting: bool) {
-        self.injecting = injecting;
+    pub fn want_noise_partials(&mut self, noise_analysis: bool) {
+        self.noise_analysis = noise_analysis;
     }
 
     /// Sets the run's compaction tolerances, which a `CONVOLUTION` term that names none of its own
@@ -546,7 +546,7 @@ impl Assembly {
             for fi in inst.limit_order.iter().copied().chain(rest) {
                 let f = &inst.functions[fi];
                 let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, held: &st.held, outputs: &st.outputs, lag: 0.0 };
-                if st.functions[fi].call(inst, f, &ctx, need.asked_of(inst).injected_where(self.injecting))? {
+                if st.functions[fi].call(inst, f, &ctx, need.asked_of(inst).with_noise_where(self.noise_analysis))? {
                     Watches::new(inst).record_traces(f, &st.functions[fi], self.iteration, &mut self.traces);
                 }
                 if f.limits {
@@ -1276,7 +1276,7 @@ impl Need {
     pub const EQUILIBRIUM: Need = Need { terms: TermReads::Equilibrium, ..Need::NEWTON };
     pub const LINEARIZATION: Need = Need { small_signal: true, ..Need::EQUILIBRIUM };
     pub const AC: Need = Need { stimulus: true, small_signal: true, response: true, ..Need::NEWTON };
-    pub const NOISE: Need = Need { noise: true, small_signal: true, response: true, partials: Partials::Injected, ..Need::NEWTON };
+    pub const NOISE: Need = Need { noise: true, small_signal: true, response: true, partials: Partials::WithNoise, ..Need::NEWTON };
     pub const ACCEPT: Need = Need { watch: true, partials: Partials::None, ..Need::NEWTON };
 }
 

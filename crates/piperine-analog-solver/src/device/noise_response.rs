@@ -1,4 +1,4 @@
-//! [`NoiseResponses`]: the unknowns of a shape whose value only an analysis that injects noise moves (ABI §7.2).
+//! [`ResponseUnknowns`]: the unknowns of a shape whose value only a noise analysis moves (ABI §7.2).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -15,22 +15,28 @@ enum ShapeUnknown {
     Output(u32),
 }
 
-/// The noise responses of a shape: each unknown whose equation reads only the values of small-signal sources of kind `NOISE`
-/// and noise responses. A partial against one, of an equation that is not one's own, is asked only where noise is injected:
+/// The unknowns of a shape that are noise responses: each unknown whose equation reads only the values of small-signal sources of kind `NOISE`
+/// and noise responses. A partial against one, of an equation that is not one's own, is asked only in a noise analysis:
 /// everywhere else the response solves to 0 by its own equation, which stays whole, and the matrix is block triangular
 /// without it.
-pub(crate) struct NoiseResponses {
+pub(crate) struct ResponseUnknowns {
     responses: BTreeSet<ShapeUnknown>,
     /// The equations each term adds to, by term index.
     equations: Vec<Vec<ShapeUnknown>>,
 }
 
-impl NoiseResponses {
+impl ResponseUnknowns {
     /// The noise responses of the shape `view` reads.
-    pub(crate) fn of(view: &ShapeView<'_>) -> NoiseResponses {
-        let private = |pin: u32| view.tables().continuous_pins.get(pin as usize).is_some_and(|pin| pin.linkage == Linkage::private());
-        let equations: Vec<Vec<ShapeUnknown>> = view
-            .terms()
+    pub(crate) fn of(view: &ShapeView<'_>) -> ResponseUnknowns {
+        let equations = Self::equations(view);
+        let reads = Self::equation_reads(view, &equations);
+        let responses = Self::closed(view, &reads, Self::reached(view, &reads));
+        ResponseUnknowns { responses, equations }
+    }
+
+    /// The equations each term adds to: those of the pins it counts, or that of its own output where it names none.
+    fn equations(view: &ShapeView<'_>) -> Vec<Vec<ShapeUnknown>> {
+        view.terms()
             .enumerate()
             .map(|(index, (_, term))| {
                 let ends = [term.positive, term.negative];
@@ -44,8 +50,11 @@ impl NoiseResponses {
                     })
                     .collect()
             })
-            .collect();
-        // what each equation reads
+            .collect()
+    }
+
+    /// What each equation reads.
+    fn equation_reads(view: &ShapeView<'_>, equations: &[Vec<ShapeUnknown>]) -> BTreeMap<ShapeUnknown, Vec<Read>> {
         let mut reads: BTreeMap<ShapeUnknown, Vec<Read>> = BTreeMap::new();
         for (_, function) in view.functions() {
             for (term, read) in Self::term_partials(function) {
@@ -54,17 +63,22 @@ impl NoiseResponses {
                 }
             }
         }
-        let noise = |index: u32| view.tables().small_signal_sources.get(index as usize).is_some_and(|source| source.kind == SmallSignalSourceKind::Noise);
-        // those a source of noise reaches, through the equations of unknowns reached before
+        reads
+    }
+
+    /// Whether `read` is of the value of a source of noise.
+    fn is_noise(view: &ShapeView<'_>, read: Read) -> bool {
+        read.aspect() == Aspect::SmallSignalSourceValue && view.tables().small_signal_sources.get(read.index() as usize).is_some_and(|source| source.kind == SmallSignalSourceKind::Noise)
+    }
+
+    /// The unknowns a source of noise reaches, through the equations of unknowns reached before, but the pins that are not
+    /// private: the most that can be responses.
+    fn reached(view: &ShapeView<'_>, reads: &BTreeMap<ShapeUnknown, Vec<Read>>) -> BTreeSet<ShapeUnknown> {
         let mut reached = BTreeSet::new();
         loop {
             let before = reached.len();
-            for (unknown, read) in &reads {
-                let moved = read.iter().any(|read| match Self::unknown(*read) {
-                    Some(other) => reached.contains(&other),
-                    None => read.aspect() == Aspect::SmallSignalSourceValue && noise(read.index()),
-                });
-                if moved {
+            for (unknown, read) in reads {
+                if read.iter().any(|read| Self::unknown(*read).map_or_else(|| Self::is_noise(view, *read), |other| reached.contains(&other))) {
                     reached.insert(*unknown);
                 }
             }
@@ -72,29 +86,27 @@ impl NoiseResponses {
                 break;
             }
         }
-        let mut responses: BTreeSet<ShapeUnknown> = reached
-            .into_iter()
-            .filter(|unknown| match unknown {
-                ShapeUnknown::Pin(pin) => private(*pin),
-                ShapeUnknown::Output(_) => true,
-            })
-            .collect();
+        let private = |pin: u32| view.tables().continuous_pins.get(pin as usize).is_some_and(|pin| pin.linkage == Linkage::private());
+        reached.retain(|unknown| match unknown {
+            ShapeUnknown::Pin(pin) => private(*pin),
+            ShapeUnknown::Output(_) => true,
+        });
+        reached
+    }
+
+    /// Those of `responses` whose equation reads nothing but sources of noise and one another.
+    fn closed(view: &ShapeView<'_>, reads: &BTreeMap<ShapeUnknown, Vec<Read>>, mut responses: BTreeSet<ShapeUnknown>) -> BTreeSet<ShapeUnknown> {
         loop {
             let before = responses.len();
-            for (unknown, read) in &reads {
-                let closed = read.iter().all(|read| match Self::unknown(*read) {
-                    Some(other) => responses.contains(&other),
-                    None => read.aspect() == Aspect::SmallSignalSourceValue && noise(read.index()),
-                });
-                if !closed {
+            for (unknown, read) in reads {
+                if !read.iter().all(|read| Self::unknown(*read).map_or_else(|| Self::is_noise(view, *read), |other| responses.contains(&other))) {
                     responses.remove(unknown);
                 }
             }
             if responses.len() == before {
-                break;
+                return responses;
             }
         }
-        NoiseResponses { responses, equations }
     }
 
     /// The unknown `read` reads; `None` for a read of anything else.
@@ -115,9 +127,9 @@ impl NoiseResponses {
         })
     }
 
-    /// Whether partial `position` of `function` is asked only where noise is injected: it is against a noise response and of
+    /// Whether partial `position` of `function` is asked only in a noise analysis: it is against a noise response and of
     /// a term that adds to an equation that is none's.
-    pub(crate) fn only_injected(&self, function: &FunctionSpecification<'_>, position: usize) -> bool {
+    pub(crate) fn only_with_noise(&self, function: &FunctionSpecification<'_>, position: usize) -> bool {
         let Some(partial) = function.partials.get(position) else { return false };
         let (Some(write), Some(read)) = (function.writes.get(partial.write.position() as usize), function.reads.get(partial.read.position() as usize)) else { return false };
         let against = Self::unknown(read.read).is_some_and(|unknown| self.responses.contains(&unknown));

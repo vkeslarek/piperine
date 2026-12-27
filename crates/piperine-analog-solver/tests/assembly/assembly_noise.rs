@@ -79,13 +79,13 @@ fn a_psd_that_reads_frequency_is_evaluated_per_frequency() {
 }
 
 #[test]
-fn a_partial_against_a_noise_response_is_wanted_where_noise_is_injected() {
+fn a_partial_against_a_noise_response_is_wanted_in_a_noise_analysis_alone() {
     let (mut net, n) = Circuits::netlist(2, &[]);
     let device = Circuits::tagged("nr", RecordingNoiseResponse::module(), 791, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![device], &mut net).expect("bind"));
     let at = vec![0.0; AssemblySolves::size(&net)];
     assembly.assemble_dc(&at, AssemblySolves::at_rest()).expect("dc");
-    assembly.inject_noise(true);
+    assembly.want_noise_partials(true);
     assembly.assemble_dc(&at, AssemblySolves::at_rest()).expect("dc");
     let c = RecordedCall::recorded(791);
     // the equations of the response and of its rate stay whole; the port's equation, which is not a response's, goes
