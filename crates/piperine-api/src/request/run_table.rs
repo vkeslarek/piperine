@@ -107,6 +107,7 @@ impl RequestSource {
             "maxrounds" => values.maxrounds = Some(count()?),
             "maxmicro" => values.maxmicro = Some(count()?),
             "max_steps" => values.max_steps = Some(count()?),
+            "threads" => values.threads = Some(count()?),
             "ttol" => values.ttol = Some(real()?),
             "dt_min" => values.dt_min = Some(real()?),
             "input" => values.input = Some(text()?),

@@ -30,6 +30,9 @@ pub struct RequestOptions {
     /// The budget of attempts a transient may make before it fails; the solver's 2,000,000 when
     /// not given.
     pub max_steps: Option<u32>,
+    /// How many threads evaluate the analog devices of a run; `None` is one for each physical core. A point of a batch
+    /// runs on one (`RunSpec::point`). The results are the same bits for any number.
+    pub threads: Option<u32>,
     /// Crossing time tolerance in seconds: the `ttol` of a `cross` that writes none (§17.3 rule 2).
     pub ttol: Option<f64>,
     /// Smallest step of a transient in seconds (Appendix C.2.1).

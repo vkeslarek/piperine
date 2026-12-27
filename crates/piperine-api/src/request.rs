@@ -379,11 +379,11 @@ const ABSOLUTE_ZERO: f64 = -273.15;
 
 /// The keys of a run table, in the order of the request spec, then the session options of
 /// a session.
-const RUN_KEYS: [&str; 50] = [
+const RUN_KEYS: [&str; 51] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "csv", "records", "plot", "raw", "raw_format", "all_checks", "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds",
     "maxmicro", "nodeset", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "simparam",
-    "ports", "z0", "fourier", "harmonics", "sweeps", "mc", "vary", "optimize", "jobs", "gradients", "exclude_gradients",
+    "ports", "z0", "fourier", "harmonics", "sweeps", "mc", "vary", "optimize", "jobs", "gradients", "exclude_gradients", "threads",
 ];
 
 /// The keys whose meaning belongs to an analysis; each analysis reads the ones `reads` lists.
@@ -484,9 +484,9 @@ impl RunSpec {
         [&self.csv, &self.records, &self.raw].into_iter().flatten().any(|path| OutputDestination::read(path) == OutputDestination::StandardOutput)
     }
 
-    /// This request without its batch keys: what one point runs.
+    /// This request without its batch keys: what one point runs, on one thread, the batch having a point on each.
     pub fn point(&self) -> RunSpec {
-        RunSpec { sweep: None, monte_carlo: None, optimize: None, jobs: None, ..self.clone() }
+        RunSpec { sweep: None, monte_carlo: None, optimize: None, jobs: None, options: RequestOptions { threads: Some(1), ..self.options.clone() }, ..self.clone() }
     }
 
     /// Where the manifest wrote the `bench` value; `None` when a flag gave it or there is none.
@@ -560,6 +560,7 @@ mod tests {
                 maxrounds: Some(30),
                 maxmicro: Some(500),
                 max_steps: Some(4_000_000),
+                threads: None,
                 ttol: None,
                 dt_min: None,
                 nodeset: vec![("Top.a".into(), 1.5), ("Top.b".into(), 0.0)],
@@ -635,21 +636,21 @@ points = 5
         assert_eq!(runs[3].analysis, RequestAnalysis::Ac { from: 1e3, to: 5e3, grid: RequestGrid::Points(5) });
         // the nineteen keys of CLI-03 AC 1 but the removed `backend` (a design is always compiled), `all_checks`
         // (CLI-06 AC 7), the nine session options of HII-01, `max_steps` (HII-01 amendment), the four of `sp` and `fourier` and the five batch
-        // keys (SMO), the two of the raw file and the two of gradients, no more
-        assert_eq!(RUN_KEYS.len(), 50);
+        // keys (SMO), the two of the raw file and the two of gradients, and `threads` (the count of threads of a run), no more
+        assert_eq!(RUN_KEYS.len(), 51);
         // a manifest with no run table has no run
         assert_eq!(RunManifest::read("").map(|r| r.len()).ok(), Some(0));
     }
 
     #[test]
     fn a_run_key_named_backend_is_an_unknown_key() {
-        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 50 keys
+        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 51 keys
         let f = RunManifest::fault("[run.x]\nanalysis = \"op\"\nbackend = \"rust\"\n");
         let (code, message, at) = RunManifest::located(&f);
         assert_eq!((code, at), ("P0010", "backend"));
         assert!(message.contains("unknown key `backend`"), "{message}");
         assert!(message.ends_with(&format!("a run takes {}", RUN_KEYS.join(", "))), "{message}");
-        assert_eq!(RUN_KEYS.len(), 50);
+        assert_eq!(RUN_KEYS.len(), 51);
         assert!(!RUN_KEYS.contains(&"backend"), "{message}");
     }
 
@@ -1198,7 +1199,8 @@ points = 5
         let monte_carlo = MonteCarlo { draws: 2, seed: 7, vary: Vec::new(), constraints: Vec::new() };
         let batch = RunSpec { sweep: Some(Sweep { axes: Vec::new() }), monte_carlo: Some(monte_carlo), jobs: Some(4), ..base.clone() };
         assert_eq!(batch.point().sweep, None);
-        assert_eq!(batch.point(), base);
+        assert_eq!(batch.point(), base.point());
+        assert_eq!(batch.point().options.threads, Some(1));
     }
 
     /// The runs of `sp` and of `fourier`, and the refusal of a wrong one.

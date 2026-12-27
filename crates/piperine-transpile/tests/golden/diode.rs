@@ -144,7 +144,7 @@ pub mod diode {
         fn vd_limit(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
             let a = cx_.read::<f64>(ReadPosition::at(0))?;
             let k = cx_.read::<f64>(ReadPosition::at(1))?;
-            let prepared_pin_ = cx_.with_bytes(ReadPosition::at(6), runtime::PreparedPin::<16>::of)?;
+            let prepared_pin_ = runtime::PreparedPin::<16>::of(cx_.held_read(ReadPosition::at(6))?);
             let prepared_ = &prepared_pin_;
             let vd_last_ = cx_.read::<f64>(ReadPosition::at(7))?;
             let vd_age_ = cx_.read::<u8>(ReadPosition::at(8))?;
@@ -216,7 +216,7 @@ pub mod diode {
             let is = cx_.read::<f64>(ReadPosition::at(1))?;
             let cj0 = cx_.read::<f64>(ReadPosition::at(3))?;
             let gmin_ = cx_.read::<f64>(ReadPosition::at(6))?;
-            let prepared_pin_ = cx_.with_bytes(ReadPosition::at(7), runtime::PreparedPin::<16>::of)?;
+            let prepared_pin_ = runtime::PreparedPin::<16>::of(cx_.held_read(ReadPosition::at(7))?);
             let prepared_ = &prepared_pin_;
             // the evaluation at the iterate
             let (at_iterate_, partials_) = if (0..2).any(|p_| cx_.wanted(p_)) {

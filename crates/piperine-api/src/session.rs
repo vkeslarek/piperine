@@ -9,6 +9,7 @@ pub(crate) mod source;
 
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::num::NonZeroUsize;
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -20,6 +21,7 @@ use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
 use piperine_plan::{FusionChoice, PlanNetlist, DeriveParamReads};
+use piperine_solver::Workers;
 use piperine_solver::device_authoring::InitialValue;
 use piperine_solver::prelude::{
     AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier,
@@ -659,7 +661,9 @@ impl Session {
             Some(netlist) => netlist.circuit(compiled),
             None => compiled.circuit(),
         };
-        circuit.map_err(|error| Failure::Backend(format!("the compiled design cannot bind: {error}")))
+        let mut circuit = circuit.map_err(|error| Failure::Backend(format!("the compiled design cannot bind: {error}")))?;
+        circuit.set_workers(Workers::of_count(options.threads.and_then(|count| NonZeroUsize::new(count as usize))));
+        Ok(circuit)
     }
 
     /// Makes the run about to start one the host may stop at any microstep and force the carriers of (§23.1): every instance is its

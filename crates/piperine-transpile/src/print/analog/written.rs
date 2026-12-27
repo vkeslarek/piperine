@@ -79,6 +79,11 @@ impl<'a> WrittenBlock<'a> {
         self.code.roots.get(&source).copied().unwrap_or(source)
     }
 
+    /// Whether the value `written` is a root of the table, one whose tangents it holds.
+    pub(crate) fn holds_root(&self, written: ExpressionId) -> bool {
+        self.code.roots.values().any(|held| *held == written)
+    }
+
     /// The tangents of the value `written`, each with its column.
     pub(crate) fn tangents_of(&self, written: ExpressionId) -> &'a [(ReadColumn, ExpressionId)] {
         self.tangents.get(&written).copied().unwrap_or(&[])

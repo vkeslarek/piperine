@@ -4,28 +4,32 @@
 use crate::math::number::NumberScalar;
 use faer::sparse::SparseColMatRef;
 
-/// The entries of a triangle of the factors, column after column; rows are positions.
+/// The entries of one of the two factors, column after column; rows are positions.
 #[derive(Debug)]
-struct Triangle<E> {
+struct FactorColumns<E> {
     /// Where each column starts in `entries`, and where the last one ends.
     starts: Vec<usize>,
     entries: Vec<(usize, E)>,
 }
 
-impl<E: NumberScalar> Triangle<E> {
+impl<E: NumberScalar> FactorColumns<E> {
+    /// A factor of no column.
     fn new() -> Self {
         Self { starts: vec![0], entries: Vec::new() }
     }
 
+    /// Makes it a factor of no column, keeping its room.
     fn clear(&mut self) {
         self.starts.truncate(1);
         self.entries.clear();
     }
 
+    /// Ends the column whose entries were pushed since the last end.
     fn end_column(&mut self) {
         self.starts.push(self.entries.len());
     }
 
+    /// The entries of the column at `position`.
     fn column(&self, position: usize) -> &[(usize, E)] {
         &self.entries[self.starts[position]..self.starts[position + 1]]
     }
@@ -71,9 +75,9 @@ impl RowScale {
 #[derive(Debug)]
 pub(crate) struct KeptFactors<E> {
     /// `L` without its unit diagonal.
-    lower: Triangle<E>,
+    lower: FactorColumns<E>,
     /// `U` without its diagonal, each column in the order its entries are computed in.
-    upper: Triangle<E>,
+    upper: FactorColumns<E>,
     /// The diagonal of `U`.
     diagonal: Vec<E>,
     /// The position each row of `A` is pivoted at.
@@ -97,8 +101,8 @@ impl<E: NumberScalar> KeptFactors<E> {
     /// The factors of a matrix of order `size`, none held yet.
     pub(crate) fn new(size: usize) -> Self {
         Self {
-            lower: Triangle::new(),
-            upper: Triangle::new(),
+            lower: FactorColumns::new(),
+            upper: FactorColumns::new(),
             diagonal: Vec::with_capacity(size),
             position_of_row: vec![0; size],
             scale: RowScale::new(size),

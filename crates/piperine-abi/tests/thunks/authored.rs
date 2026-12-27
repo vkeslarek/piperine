@@ -200,6 +200,13 @@ impl TapCalls {
         ([real, imaginary, f64::from_le_bytes(term)], jacobian)
     }
 
+    /// The written term of `current` called over `frame`, which holds `p`, `n` and the parameter net already.
+    fn term_over(handle: &DeviceHandle, frame: &piperine_abi::caller::ReadFrame) -> Result<f64, piperine_abi::caller::CallError> {
+        let mut writes = vec![vec![0u8; 16], vec![0u8; 8]];
+        handle.evaluate_frame(frame, &mut writes, &[1, 1], &mut [0.0; 2])?;
+        Ok(f64::from_le_bytes(writes[1][..8].try_into().expect("8 bytes")))
+    }
+
     /// Evaluates a function that reads and writes nothing.
     fn call(handle: &DeviceHandle, function: u32) -> Result<(), piperine_abi::caller::CallError> {
         handle.evaluate(function, &[], &mut [], &[], &mut [])
@@ -344,4 +351,22 @@ fn core04_ac3_device_has_no_reactions_default_react_trait() {
     let refused = handle.react(0, &[], &mut |_: RequestedCommit<'_>| status::OK).expect_err("the default faults");
     assert_eq!(refused.status, status::FAULT);
     assert!(refused.message.contains("the device has no reaction at position 0"), "{}", refused.message);
+}
+
+#[test]
+fn a_frame_of_reads_laid_down_once_is_called_with_the_values_written_into_it() {
+    let parameters: [(u32, &[u8]); 2] = [(1, &5.0f64.to_le_bytes()), (2, &7.0f64.to_le_bytes())];
+    let handle = DeviceHandle::create(Tap::device_type(), &parameters).expect("the tap is created");
+    let mut frame = handle.read_frame(0);
+    for (cell, value) in frame.bytes_mut().chunks_mut(8).zip([2.0f64, 0.5, 5.0]) {
+        cell.copy_from_slice(&value.to_le_bytes());
+    }
+    assert_eq!(TapCalls::term_over(&handle, &frame).expect("the call runs"), 7.5);
+    let copy = frame.clone();
+    frame.bytes_mut()[..8].copy_from_slice(&4.0f64.to_le_bytes());
+    assert_eq!(TapCalls::term_over(&handle, &frame).expect("a second call reads the new value"), 17.5);
+    assert_eq!(TapCalls::term_over(&handle, &copy).expect("a copy has cells of its own"), 7.5);
+    let other = DeviceHandle::create(Tap::device_type(), &parameters).expect("another tap");
+    let refused = TapCalls::term_over(&other, &frame).expect_err("a frame of another instance");
+    assert!(refused.to_string().contains("another instance"), "{refused}");
 }
