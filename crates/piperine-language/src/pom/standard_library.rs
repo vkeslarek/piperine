@@ -153,6 +153,8 @@ pub(crate) struct StandardLibraryReach {
     whole: BTreeSet<String>,
     /// Whether the root of `std` was read: the files lowered before are the project's.
     opened: bool,
+    /// Whether every namespace is read, whatever the files write.
+    everything: bool,
 }
 
 /// An external `mod` item of a file of `std`: the name it declares and the two files it may load.
@@ -284,6 +286,13 @@ impl StandardLibraryReach {
         reach
     }
 
+    /// The reach of a design that reads the whole library.
+    pub(crate) fn whole() -> Self {
+        let mut reach = StandardLibraryReach::new();
+        reach.everything = true;
+        reach
+    }
+
     /// Take the names a file of the project writes, as it is parsed. A file of `std` has its own taken when it is read.
     pub(crate) fn note_project_file(&mut self, file: &ast::File, text: &str) {
         if !self.opened {
@@ -311,7 +320,7 @@ impl StandardLibraryReach {
 
     /// Read every waiting `mod` item whose name a file read writes, until none is left whose name is written.
     fn advance(&mut self, provider: &dyn SourceProvider) {
-        while let Some(at) = self.waiting.iter().position(|namespace| namespace.is_demanded(&self.names, &self.whole)) {
+        while let Some(at) = self.waiting.iter().position(|namespace| self.everything || namespace.is_demanded(&self.names, &self.whole)) {
             let namespace = self.waiting.swap_remove(at);
             self.reached.extend(namespace.candidates.iter().map(|candidate| provider.canonical(candidate)));
             let found: Vec<(&PathBuf, Vec<u8>)> =

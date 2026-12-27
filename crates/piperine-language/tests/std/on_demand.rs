@@ -10,7 +10,7 @@ use std::time::Duration;
 use piperine_language::elaboration::Elaborator;
 use piperine_language::msl::ast::{ItemKind, SyntaxTypeKind};
 use piperine_language::msl::parser::SourceParser;
-use piperine_language::pom::{CrateGraph, Design, Namespace, StandardLibrary};
+use piperine_language::pom::{CrateGraph, Design, Namespace, Reflect, StandardLibrary};
 use piperine_language_fixtures::pom::PomSource;
 
 /// The elaboration the timing guard measures, in this process: the design built from its sources (read, parsed,
@@ -234,6 +234,19 @@ fn the_library_test_reaches_every_namespace_of_the_embedded_library() {
     let read = SmallLibrary::read(&design);
     let embedded: Vec<&str> = StandardLibrary::paths().collect();
     assert_eq!(read, embedded, "every embedded file is read, in the order of the library's `mod` items");
+}
+
+#[test]
+fn a_tool_that_asks_for_the_whole_library_finds_and_lists_a_module_no_source_names() {
+    let on_demand = Design::builder().source("top.msl", "module Bench() {}\n").build();
+    assert!(on_demand.module("Resistor").is_none(), "no source names `std::spice`, so its modules are not read");
+    let whole = Design::builder().source("top.msl", "module Bench() {}\n").whole_library().build();
+    assert_eq!(SmallLibrary::codes(&whole), Vec::<String>::new(), "{:?}", whole.diagnostics());
+    assert!(whole.module("Resistor").is_some(), "a module no source names is found by name");
+    let named = Design::builder().source("top.msl", WholeLibrary::top()).build();
+    let listed = |design: &Design| design.std_crate().modules().iter().map(|module| module.name().unwrap_or_default().to_string()).collect::<Vec<_>>();
+    assert_eq!(listed(&whole), listed(&named), "the listing is that of a design whose sources name every namespace");
+    assert!(listed(&whole).len() > listed(&on_demand).len());
 }
 
 #[test]
