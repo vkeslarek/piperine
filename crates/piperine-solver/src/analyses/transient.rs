@@ -22,6 +22,7 @@ mod options;
 mod record_waits;
 mod step_control;
 mod stop;
+mod snapshot_values;
 mod solver_parts;
 mod system;
 
@@ -43,7 +44,9 @@ use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
 use piperine_analog_solver::device::SolveEnvironment;
 use crate::prelude::{TransientAnalysisResult, TransientStep};
+use std::cell::OnceCell;
 use std::collections::HashMap;
+use snapshot_values::SnapshotValues;
 
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 
@@ -112,6 +115,8 @@ pub struct TransientSolver<'a> {
     terms_evaluated: bool,
     /// The last checkpoint of the analog side released, whose buffers the next one is written to.
     released_mark: Option<DeviceMark>,
+    /// The table recorded steps are written from, made at the first.
+    snapshot_values: OnceCell<SnapshotValues>,
     /// The derivatives the run carries; `None` in a run asked for none.
     gradients: Option<ForwardSensitivity>,
     /// The host's sink, for a circuit of devices.
@@ -173,6 +178,7 @@ impl<'a> TransientSolver<'a> {
             reentry_state: None,
             terms_evaluated: false,
             released_mark: None,
+            snapshot_values: OnceCell::new(),
             gradients,
             host: Default::default(),
         })
@@ -248,18 +254,12 @@ impl<'a> TransientSolver<'a> {
 
     /// The step at `time`: every unknown's value.
     fn full_snapshot(&self, time: f64) -> TransientStep {
-        let netlist = self.system.circuit.netlist();
-        let references = netlist.all_references();
-        let mut values = HashMap::with_capacity(references.len());
+        let template = self.snapshot_values.get_or_init(|| SnapshotValues::of(self.system.circuit.netlist()));
         // A circuit of devices with no unknown has no solution row.
-        if let Some(latest_state) = self.solver.current_guess() {
-            for reference in references {
-                if let Some(idx) = reference.index() {
-                    values.insert(reference.variable().clone(), latest_state[idx]);
-                }
-            }
-        }
-
+        let values = match self.solver.current_guess() {
+            Some(latest) => template.at(latest.view()),
+            None => HashMap::new(),
+        };
         TransientStep::new(time, values)
     }
 

@@ -199,8 +199,7 @@ impl InstanceState {
     /// Whether every partial any function last wrote is finite: a sweep over the values alone, without a look at which
     /// term reads which.
     fn partials_finite(&self) -> bool {
-        // a product with 0 is 0 where the factor is finite and NaN otherwise
-        self.functions.iter().fold(0.0, |sum, function| function.jacobian.iter().fold(sum, |sum, partial| sum + partial * 0.0)) == 0.0
+        self.functions.iter().all(|function| function.jacobian.iter().fold(true, |finite, partial| finite & partial.is_finite()))
     }
 
     /// A4 over the terms the evaluation reads: each value, its delay and the partials it stamps are finite. With
@@ -1204,9 +1203,7 @@ impl Need {
     /// The partials the calls for `instance` ask for. A need that reads values alone still reads the partials through which a
     /// limit's distance moves a value a history keeps ([`Limits::linear`]), but for a small-signal solve, whose distances are 0.
     fn asked_of(self, instance: &DeviceInstancePlan) -> Partials {
-        let history = [TermOperator::Delay, TermOperator::Convolution, TermOperator::LastAccepted];
-        let through = |term: &TermPlan| history.contains(&term.operator) && !term.via.is_empty();
-        if self.partials == Partials::None && !self.small_signal && instance.terms.iter().any(through) {
+        if self.partials == Partials::None && !self.small_signal && instance.history_through {
             Partials::Seeded
         } else {
             self.partials
@@ -1285,7 +1282,18 @@ impl AssemblyReads<'_> {
 
     /// Writes the bytes `source` holds into `cell`, the cell of one read; whether they differ from those it held.
     fn place(&self, source: DevicePlanSource, cell: &mut [u8]) -> bool {
-        let real = |cell: &mut [u8], value: f64| Self::replace(cell, &value.to_le_bytes());
+        // a real cell is compared and written as one word, not byte by byte
+        let real = |cell: &mut [u8], value: f64| {
+            let bytes = value.to_le_bytes();
+            match <&mut [u8; 8]>::try_from(&mut *cell) {
+                Ok(held) => {
+                    let changed = *held != bytes;
+                    *held = bytes;
+                    changed
+                }
+                Err(_) => Self::replace(cell, &bytes),
+            }
+        };
         match source {
             DevicePlanSource::Unknown(i) => real(cell, self.solution[i]),
             DevicePlanSource::Zero => {
