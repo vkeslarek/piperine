@@ -108,7 +108,7 @@ enum Leave {
 
 /// The point the leaves are read at: the potential of node `a` and of node `b`, the param `k` and the flow of branch 0.
 #[derive(Debug, Clone, Copy)]
-pub struct Point {
+pub struct EvaluationPoint {
     /// The potential of node `a`, the variable of every `ddx` here.
     pub abscissa: f64,
     /// The potential of node `b`.
@@ -122,7 +122,7 @@ pub struct Point {
 /// The evaluator over one design.
 pub struct Machine<'a> {
     ir: &'a Ir,
-    point: Point,
+    point: EvaluationPoint,
     /// The number of calls of each function, by name.
     calls: RefCell<BTreeMap<String, usize>>,
     /// The records written, each the values of its fields in order.
@@ -131,7 +131,7 @@ pub struct Machine<'a> {
 
 impl<'a> Machine<'a> {
     /// An evaluator of `ir` at `point`.
-    pub fn new(ir: &'a Ir, point: Point) -> Self {
+    pub fn new(ir: &'a Ir, point: EvaluationPoint) -> Self {
         Machine { ir, point, calls: RefCell::new(BTreeMap::new()), records: RefCell::new(Vec::new()) }
     }
 
@@ -146,6 +146,14 @@ impl<'a> Machine<'a> {
     /// The value of the expression `id` read in the `analog` block, whose `count` locals start unbound.
     pub fn value_in_block(&self, id: ExpressionId, count: usize) -> Value {
         match self.eval(id, &mut vec![Value::Unit; count]) {
+            Ok(value) => value,
+            Err(leave) => panic!("left an expression of the analog block by {leave:?}"),
+        }
+    }
+
+    /// The value of the expression `id` read in the `analog` block with the locals `locals`, as the block left them.
+    pub fn value_with(&self, id: ExpressionId, locals: &[Value]) -> Value {
+        match self.eval(id, &mut locals.to_vec()) {
             Ok(value) => value,
             Err(leave) => panic!("left an expression of the analog block by {leave:?}"),
         }
@@ -482,6 +490,11 @@ impl<'a> Machine<'a> {
             ValueMethod::Log10 => x.log10(),
             ValueMethod::Log2 => x.log2(),
             ValueMethod::Hypot => x.hypot(rest[0]),
+            // -0.0 below +0.0 (H.2 rule 3), which Rust's `min` and `max` leave open
+            ValueMethod::Min if x == rest[0] && x.is_sign_negative() => x,
+            ValueMethod::Max if x == rest[0] && x.is_sign_positive() => x,
+            ValueMethod::Min if x == rest[0] => rest[0],
+            ValueMethod::Max if x == rest[0] => rest[0],
             ValueMethod::Min => x.min(rest[0]),
             ValueMethod::Max => x.max(rest[0]),
             ValueMethod::Clamp => x.clamp(rest[0], rest[1]),
@@ -492,6 +505,8 @@ impl<'a> Machine<'a> {
             ValueMethod::Fract => x.fract(),
             ValueMethod::RemEuclid => x.rem_euclid(rest[0]),
             ValueMethod::Signum => x.signum(),
+            // NaN for a zero divisor (Appendix H), where Rust's gives an infinity
+            ValueMethod::DivEuclid if rest[0] == 0.0 => f64::NAN,
             ValueMethod::DivEuclid => x.div_euclid(rest[0]),
             ValueMethod::Copysign => x.copysign(rest[0]),
             ValueMethod::MulAdd => x.mul_add(rest[0], rest[1]),

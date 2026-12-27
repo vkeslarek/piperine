@@ -1,0 +1,361 @@
+//! The written partials against the dual numbers, on generated devices of the twins (derivatives design 6.5): the
+//! same design is compiled twice, once with `Transpiler::with_dual_partials`, and the `terms` and `signals` functions of
+//! every body are called on the same reads. Asked with every partial and with none, the writes are the same bytes; the
+//! partials are equal (`==`, two NaN counted equal), and those that differ in the sign of a zero are counted and printed.
+//! Where the dual numbers give a number that is not finite or beyond `1e100`, any number of the written code is counted
+//! and printed: a NaN out of a product with a zero tangent, which the written code never forms, and `finite_or_zero`
+//! over an overflow, which the written code zeroes by every tangent (derivatives design 6.7) and the dual numbers by
+//! those of their first group.
+//!
+//! The reads are drawn from a fixed generator and a table of values, so they cover branches no transient takes; a call
+//! that faults does so with the same words from both. One test a family, so a run names the families it needs.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use piperine_abi::caller::DeviceHandle;
+use piperine_abi::shape::frame_lengths::FrameLengths;
+use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::view::ShapeView;
+use piperine_parity::project::ParityProject;
+use piperine_plan::Modules;
+use piperine_transpile::Transpiler;
+
+/// The reads of the calls, drawn from a table of values by a fixed sequence.
+struct Reads(u64);
+
+impl Reads {
+    /// The values a number of 8 bytes takes.
+    const VALUES: [f64; 16] = [0.0, 1.0, -1.0, 0.5, -0.3, 1e-3, 2.5e-9, 1e-14, 3.0, 300.15, 0.7, 5.0, -5.0, 1e-7, 0.05, 2.0];
+
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn number(&mut self) -> f64 {
+        Self::VALUES[(self.next() % Self::VALUES.len() as u64) as usize]
+    }
+
+    /// A cell of `length` bytes: a number, a flag, the block of prepared values as numbers, or zeros (the absent
+    /// value of an option).
+    fn cell(&mut self, length: usize) -> Vec<u8> {
+        match length {
+            1 => vec![(self.next() % 2) as u8],
+            8 => self.number().to_le_bytes().to_vec(),
+            long if long >= 64 => (0..long / 8).flat_map(|_| self.number().to_le_bytes()).chain(std::iter::repeat(0)).take(long).collect(),
+            short => vec![0; short],
+        }
+    }
+}
+
+/// What one call gave.
+struct Outcome {
+    fault: Option<String>,
+    writes: Vec<Vec<u8>>,
+    partials: Vec<f64>,
+}
+
+impl Outcome {
+    fn of(handle: &DeviceHandle, function: u32, reads: &[Vec<u8>], write_lengths: &[usize], partials: usize, asked: bool) -> Outcome {
+        let reads: Vec<&[u8]> = reads.iter().map(Vec::as_slice).collect();
+        let mut cells: Vec<Vec<u8>> = write_lengths.iter().map(|length| vec![0u8; *length]).collect();
+        let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
+        let wanted = vec![u8::from(asked); partials];
+        let mut values = vec![0.0; partials];
+        let fault = handle.evaluate(function, &reads, &mut writes, &wanted, &mut values).err().map(|error| error.to_string());
+        Outcome { fault, writes: cells, partials: values }
+    }
+}
+
+/// What the comparison of one twin found.
+#[derive(Default)]
+struct Tally {
+    functions: usize,
+    calls: usize,
+    faulted: usize,
+    signs: usize,
+    degenerate: usize,
+    failures: Vec<String>,
+}
+
+impl Tally {
+    /// Compares the two calls of `name`, the `at`th.
+    fn compare(&mut self, name: &str, at: usize, dual: &Outcome, written: &Outcome) {
+        let here = format!("{name} call {at}");
+        if dual.fault != written.fault {
+            self.failures.push(format!("{here}: {:?} against {:?}", dual.fault, written.fault));
+            return;
+        }
+        if dual.fault.is_some() {
+            self.faulted += 1;
+            return;
+        }
+        self.calls += 1;
+        for (write, (a, b)) in dual.writes.iter().zip(&written.writes).enumerate() {
+            if a != b && Self::degenerate_bytes(a) {
+                self.degenerate += 1;
+            } else if a != b {
+                self.failures.push(format!("{here}: write {write} is {a:02x?} against {b:02x?}"));
+            }
+        }
+        for (partial, (a, b)) in dual.partials.iter().zip(&written.partials).enumerate() {
+            if a != b && Self::degenerate(*a) {
+                self.degenerate += usize::from(!(a.is_nan() && b.is_nan()));
+            } else if a != b {
+                self.failures.push(format!("{here}: partial {partial} is {a:e} against {b:e}"));
+            } else if a.is_sign_negative() != b.is_sign_negative() && !a.is_nan() {
+                self.signs += 1;
+            }
+        }
+    }
+
+    /// Whether `value`, of the dual numbers, is one no comparison holds: not finite, or out of an overflow's reach.
+    fn degenerate(value: f64) -> bool {
+        !value.is_finite() || value.abs() > 1e100
+    }
+
+    fn degenerate_bytes(bytes: &[u8]) -> bool {
+        <[u8; 8]>::try_from(bytes).is_ok_and(|eight| Self::degenerate(f64::from_le_bytes(eight)))
+    }
+}
+
+/// A twin of the parity suite, by its file and top module.
+struct Twin {
+    file: &'static str,
+    top: &'static str,
+}
+
+impl Twin {
+    /// The calls of each function.
+    const CALLS: usize = 300;
+
+    fn handles(&self, dual: bool) -> Vec<(String, DeviceHandle)> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-parity/tests/spice").join(self.file);
+        let ir = Arc::new(ParityProject::new(&path).elaborate(self.top).unwrap_or_else(|rejection| panic!("{rejection}")));
+        let transpiler = Transpiler::new(ir.clone()).expect("transpiles");
+        let transpiler = if dual { transpiler.with_dual_partials() } else { transpiler };
+        let compiled = transpiler.compile(&piperine_parity::compile_cache::CompileCache::shared().settings()).unwrap_or_else(|error| panic!("{error}"));
+        ir.bodies()
+            .filter_map(|body| Modules::module(&compiled, body.id()).map(|module| (format!("{}", body.id().0), module)))
+            .filter_map(|(name, module)| DeviceHandle::create(module, &[]).ok().map(|handle| (name, handle)))
+            .collect()
+    }
+
+    /// Fails with what differs.
+    fn compare(&self) {
+        let dual = self.handles(true);
+        let written = self.handles(false);
+        assert_eq!(dual.len(), written.len(), "{}: the devices", self.file);
+        let mut tally = Tally::default();
+        for ((body, dual), (_, written)) in dual.iter().zip(&written) {
+            let shape = written.shape();
+            let view = ShapeView::of(shape).expect("a readable shape");
+            let frames = FrameLengths::of(&view);
+            for k in 0..shape.functions.len() {
+                let Some(function) = shape.functions.get(k) else { continue };
+                let name = function.name.as_str();
+                if name != "terms" && name != "signals" {
+                    continue;
+                }
+                let at = FunctionIndex::at(k as u32);
+                let read_lengths = frames.read_lengths_of(at).expect("read lengths").to_vec();
+                let write_lengths = frames.write_lengths_of(at).expect("write lengths").to_vec();
+                let partials = function.partials.len();
+                let mut reads = Reads(0x9e37_79b9_7f4a_7c15);
+                let before = tally.calls;
+                for call in 0..Self::CALLS {
+                    let cells: Vec<Vec<u8>> = read_lengths.iter().map(|length| reads.cell(*length)).collect();
+                    for asked in [true, false] {
+                        let oracle = Outcome::of(dual, k as u32, &cells, &write_lengths, partials, asked);
+                        let held = Outcome::of(written, k as u32, &cells, &write_lengths, partials, asked);
+                        tally.compare(&format!("body {body} {name}{}", if asked { "" } else { " (values alone)" }), call, &oracle, &held);
+                    }
+                }
+                tally.functions += 1;
+                println!("{}: body {body} {name}: {} of {} calls compared, {partials} partials", self.file, tally.calls - before, 2 * Self::CALLS);
+            }
+        }
+        println!("{}: {} functions, {} calls compared, {} faulted alike, {} zeros of another sign, {} numbers beside a degenerate one", self.file, tally.functions, tally.calls, tally.faulted, tally.signs, tally.degenerate);
+        assert!(tally.calls > 0, "{}: no call compared", self.file);
+        let first: Vec<&String> = tally.failures.iter().take(20).collect();
+        assert!(tally.failures.is_empty(), "{}: {} differences, the first: {first:#?}", self.file, tally.failures.len());
+    }
+}
+
+#[test]
+fn mos1() {
+    Twin { file: "mosfet/mos1/body_bias_forward.msl", top: "BodyBiasForward" }.compare();
+}
+
+#[test]
+fn mos2() {
+    Twin { file: "mosfet/mos2/inverter.msl", top: "Inverter" }.compare();
+}
+
+#[test]
+fn mos3() {
+    Twin { file: "mosfet/mos3/derived_nmos.msl", top: "DerivedNmos" }.compare();
+}
+
+#[test]
+fn mos6() {
+    Twin { file: "mosfet/mos6/body_nmos.msl", top: "BodyNmos" }.compare();
+}
+
+#[test]
+fn mos9() {
+    Twin { file: "mosfet/mos9/derived_nmos.msl", top: "DerivedNmos" }.compare();
+}
+
+#[test]
+fn vdmos() {
+    Twin { file: "mosfet/vdmos/body_diode_recovery.msl", top: "BodyDiodeRecovery" }.compare();
+}
+
+#[test]
+fn bjt() {
+    Twin { file: "bipolar/characteristics/bjt_ce.msl", top: "BjtCe" }.compare();
+}
+
+#[test]
+fn vbic() {
+    Twin { file: "bipolar/vbic/deck_diffamp_tran.msl", top: "DeckDiffampTran" }.compare();
+}
+
+#[test]
+fn hicum2() {
+    Twin { file: "bipolar/hicum2/ac_full.msl", top: "AcFull" }.compare();
+}
+
+#[test]
+fn diode() {
+    Twin { file: "diode/diodes/ac_forward.msl", top: "AcForward" }.compare();
+}
+
+#[test]
+fn jfet() {
+    Twin { file: "jfet/jfet/gate_forward.msl", top: "GateForward" }.compare();
+}
+
+#[test]
+fn mesfet() {
+    Twin { file: "mesfet/mesfet/capacitance_forward.msl", top: "CapacitanceForward" }.compare();
+}
+
+#[test]
+fn hfet1() {
+    Twin { file: "mesfet/hfet1/ac_nhfet.msl", top: "AcNhfet" }.compare();
+}
+
+#[test]
+fn hfet2() {
+    Twin { file: "mesfet/hfet2/charges_switching.msl", top: "ChargesSwitching" }.compare();
+}
+
+#[test]
+fn mesa() {
+    Twin { file: "mesfet/mesa/ac_level2.msl", top: "AcLevel2" }.compare();
+}
+
+#[test]
+fn bsim1() {
+    Twin { file: "bsim/bsim1/body_forward.msl", top: "BodyForward" }.compare();
+}
+
+#[test]
+fn bsim2() {
+    Twin { file: "bsim/bsim2/body_forward.msl", top: "BodyForward" }.compare();
+}
+
+#[test]
+fn bsim3() {
+    Twin { file: "bsim/bsim3/acm11.msl", top: "Acm11" }.compare();
+}
+
+#[test]
+fn bsim3_v32() {
+    Twin { file: "bsim/bsim3_v32/amplifier_accumulation.msl", top: "AmplifierAccumulation" }.compare();
+}
+
+#[test]
+fn bsim4() {
+    Twin { file: "bsim/bsim4_v7/binned_card.msl", top: "BinnedCard" }.compare();
+}
+
+#[test]
+fn hisim2() {
+    Twin { file: "hisim/smoke_hisim2/nmos_depletion.msl", top: "NmosDepletion" }.compare();
+}
+
+#[test]
+fn hisim_hv1() {
+    Twin { file: "hisim/smoke_hisim_hv1/nmos_plain.msl", top: "NmosPlain" }.compare();
+}
+
+#[test]
+fn coupled_lines() {
+    Twin { file: "line/coupled/ibm_pair.msl", top: "IbmPair" }.compare();
+}
+
+#[test]
+fn lossy_line() {
+    Twin { file: "line/lossy/inverter_one_line.msl", top: "InverterOneLine" }.compare();
+}
+
+#[test]
+fn uniform_rc() {
+    Twin { file: "line/uniform_rc/diode_hot.msl", top: "DiodeHot" }.compare();
+}
+
+#[test]
+fn bsim3_soi_pd() {
+    Twin { file: "soi/smoke_bsim3_soi_pd/nmos_body_contact.msl", top: "NmosBodyContact" }.compare();
+}
+
+#[test]
+fn bsim4_soi() {
+    Twin { file: "soi/smoke_bsim4_soi/nmos_ac_capmod2.msl", top: "NmosAcCapmod2" }.compare();
+}
+
+#[test]
+fn soi3() {
+    Twin { file: "soi/smoke_soi3/nsoi_body.msl", top: "NsoiBody" }.compare();
+}
+
+#[test]
+fn switch() {
+    Twin { file: "switch/switches/current_closed.msl", top: "CurrentClosed" }.compare();
+}
+
+#[test]
+fn resistor() {
+    Twin { file: "passive/resistor/coefficients_hot.msl", top: "CoefficientsHot" }.compare();
+}
+
+#[test]
+fn capacitor() {
+    Twin { file: "passive/capacitor/charge.msl", top: "Charge" }.compare();
+}
+
+#[test]
+fn inductor() {
+    Twin { file: "passive/inductor/diode_recovery.msl", top: "DiodeRecovery" }.compare();
+}
+
+#[test]
+fn waveform_source() {
+    Twin { file: "source/waveform/amplitude_modulated.msl", top: "AmplitudeModulated" }.compare();
+}
+
+#[test]
+fn behavioral_source() {
+    Twin { file: "source/behavioral/multiplier.msl", top: "Multiplier" }.compare();
+}
+
+#[test]
+fn controlled_source() {
+    Twin { file: "controlled/linear/cccs.msl", top: "Cccs" }.compare();
+}

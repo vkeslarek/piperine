@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use piperine_ir::{Body, BodyId, Broken, CompileStack, Ir};
+use piperine_ir::{Body, BodyId, Broken, CompileStack, Ir, IrBuilder};
 use piperine_plan::{BodyPlan, DerivePlan, FusionPlan, GradientReads};
 
 use crate::abi_source::AbiSource;
@@ -17,8 +17,7 @@ use crate::compiled::{Compiled, CompiledReport};
 use crate::error::TranspileError;
 use crate::load::{ExternalLibraries, Loaded};
 use crate::print::fused::FusedUnits;
-use crate::print::analog::chunks::BlockChunks;
-use crate::print::{LibraryPrinter, PrintedDesign};
+use crate::print::{LibraryPrinter, PrintOptions, PrintedDesign};
 use crate::runtime::Runtime;
 use crate::rustc::Rustc;
 use crate::settings::Settings;
@@ -41,8 +40,8 @@ pub struct Transpiler {
     printed: OnceLock<PrintedDesign>,
     /// How many times the design was printed (`Transpiler::prints`).
     prints: AtomicUsize,
-    /// The most statements one function of a `terms` block holds (`BlockChunks::BOUND`; a test sets another).
-    block_bound: usize,
+    /// How the design is printed; a test sets another.
+    options: PrintOptions,
 }
 
 impl Transpiler {
@@ -69,10 +68,12 @@ impl Transpiler {
             return Err(TranspileError::Rejected(entries));
         }
         let planning = Instant::now();
+        // the table the devices are printed from; a check of a design writes none
+        let ir = Arc::new(IrBuilder::with_partials(Arc::unwrap_or_clone(ir)));
         let plans = ir.bodies().map(|body| Transpiler::plan_of(body, &reads)).collect::<Result<Vec<Option<BodyPlan>>, TranspileError>>()?;
         let units = FusedUnits::of(&ir, &plans);
         let derived = DerivePlan::of(&ir);
-        Ok(Transpiler { ir, plans, units, derived, reads, planned: planning.elapsed(), printed: OnceLock::new(), prints: AtomicUsize::new(0), block_bound: BlockChunks::BOUND })
+        Ok(Transpiler { ir, plans, units, derived, reads, planned: planning.elapsed(), printed: OnceLock::new(), prints: AtomicUsize::new(0), options: PrintOptions::default() })
     }
 
     /// The plan of `body`: the interface of an external body (its code is the library it links), the full plan of a
@@ -149,14 +150,20 @@ impl Transpiler {
             return Ok(printed.clone());
         }
         self.prints.fetch_add(1, Ordering::Relaxed);
-        let printed = CompileStack::run(|| LibraryPrinter::printed_with_block_bound(&self.ir, &self.plans, Some(&self.units), &self.derived, self.block_bound))?;
+        let printed = CompileStack::run(|| LibraryPrinter::printed_with(&self.ir, &self.plans, Some(&self.units), &self.derived, self.options))?;
         Ok(self.printed.get_or_init(|| printed).clone())
     }
 
     /// This transpiler with a `terms` block over `bound` statements printed in runs of `bound`: what a test compares a
     /// split body with its unsplit print by. A design is printed at `BlockChunks::BOUND`.
     pub fn with_block_bound(self, bound: usize) -> Transpiler {
-        Transpiler { block_bound: bound, printed: OnceLock::new(), ..self }
+        Transpiler { options: PrintOptions { block_bound: bound, ..self.options }, printed: OnceLock::new(), ..self }
+    }
+
+    /// This transpiler with the partials of `terms` and `signals` taken from dual numbers: the oracle a test compares
+    /// the written partials with.
+    pub fn with_dual_partials(self) -> Transpiler {
+        Transpiler { options: PrintOptions { dual_partials: true, ..self.options }, printed: OnceLock::new(), ..self }
     }
 
     /// How many times this transpiler has printed the design: one after the first [`Transpiler::source`],

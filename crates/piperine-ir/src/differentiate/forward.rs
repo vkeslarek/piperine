@@ -110,6 +110,9 @@ impl Differentiation<'_> {
             let value_type = self.type_of(expression);
             return self.add_expression(Expression::Local(local), value_type, &origin);
         }
+        if expression.index() < self.shared_below {
+            return expression;
+        }
         match self.copied(expression) {
             Ok(copy) => copy,
             // no expression of a builder fails to be copied; one that did stops the pass (`written`)
@@ -190,7 +193,7 @@ impl Differentiation<'_> {
     }
 
     /// Whether control leaves at the value `expression`, which so yields none.
-    fn leaves(&self, expression: ExpressionId) -> bool {
+    pub(super) fn leaves(&self, expression: ExpressionId) -> bool {
         match self.builder.expression_kind(expression) {
             Some(Expression::Break(_) | Expression::Continue | Expression::Return(_)) => true,
             // a block of a type that has a value and gives none left before its end
@@ -200,7 +203,7 @@ impl Differentiation<'_> {
     }
 
     /// Whether `expression` holds a statement, a loop or an exit, outside the bodies of the closures in it.
-    fn acts(&self, expression: ExpressionId) -> bool {
+    pub(super) fn acts(&self, expression: ExpressionId) -> bool {
         let mut open = vec![expression];
         while let Some(at) = open.pop() {
             let Some(kind) = self.builder.expression_kind(at) else { continue };

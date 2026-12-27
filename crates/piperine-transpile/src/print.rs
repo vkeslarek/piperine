@@ -4,6 +4,7 @@
 
 pub mod analog;
 pub mod body_names;
+mod called_functions;
 pub use analog::{limit, site};
 pub mod contribution;
 pub mod derive;
@@ -37,7 +38,7 @@ pub use derive::DerivePrinter;
 pub use digital::DigitalPrinter;
 pub use expression::ExpressionPrinter;
 pub use history::HistoryPrinter;
-pub use library::{LibraryPrinter, PrintedDesign};
+pub use library::{LibraryPrinter, PrintOptions, PrintedDesign};
 pub use noise::NoisePrinter;
 pub use observable::OperatingPointPrinter;
 pub use output::OutputPrinter;

@@ -3,4 +3,5 @@
 
 mod catalogue;
 mod logic;
+mod spice_partials;
 mod standard_library_generic;

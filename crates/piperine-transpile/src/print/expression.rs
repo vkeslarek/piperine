@@ -149,6 +149,8 @@ pub struct ExpressionPrinter<'a> {
     /// What the function of the block being printed leaves out, and what it has been found to read (`analog/narrowing.rs`);
     /// empty for any other code.
     narrowing: RefCell<Narrowing>,
+    /// The written block of the body, in the printer of it: what a contribution adds beside its value.
+    pub(crate) written: Option<Rc<crate::print::analog::written::WrittenBlock<'a>>>,
 }
 
 /// The variables an `analog` block's read forms print as: a probe as the difference of its
@@ -214,6 +216,7 @@ impl<'a> ExpressionPrinter<'a> {
             prepared: None,
             differentiated: BTreeSet::new(),
             narrowing: RefCell::default(),
+            written: None,
         }
     }
 
@@ -241,6 +244,7 @@ impl<'a> ExpressionPrinter<'a> {
             prepared: None,
             differentiated: BTreeSet::new(),
             narrowing: RefCell::default(),
+            written: None,
         }
     }
 
@@ -273,6 +277,7 @@ impl<'a> ExpressionPrinter<'a> {
             prepared: None,
             differentiated: BTreeSet::new(),
             narrowing: RefCell::default(),
+            written: None,
         }
     }
 
@@ -353,6 +358,11 @@ impl<'a> ExpressionPrinter<'a> {
     /// Whether the variable of carrier `carrier` is a real of the code.
     pub(crate) fn is_differentiated(&self, carrier: u32) -> bool {
         self.differentiated.contains(&carrier)
+    }
+
+    /// This printer with each contribution adding the tangents `written` holds of its value to those of its sum.
+    pub(crate) fn with_written(self, written: Rc<crate::print::analog::written::WrittenBlock<'a>>) -> ExpressionPrinter<'a> {
+        ExpressionPrinter { written: Some(written), ..self }
     }
 
     /// This printer with a contribution printing as an addition to the accumulators `sums` names.
@@ -515,10 +525,6 @@ impl<'a> ExpressionPrinter<'a> {
         let generic = if facts.is_generic(function) { "<R: RuntimeReal>" } else { "" };
         let mut t = Text::new();
         t.comment(&printer.path, f.origin());
-        // a tangent function and the function it is the tangent of: a device may call either one alone (`analog/narrowing.rs`)
-        if f.tangent_of().is_some() || ir.functions().any(|other| other.tangent_of() == Some(function)) {
-            t.line("#[allow(dead_code)]");
-        }
         t.line(&format!("fn {}{generic}({}) -> {ret} {{", Text::identifier(f.name()), params.join(", ")));
         let body = printer.function_body(f.body())?;
         t.indented(|t| t.line(&body));

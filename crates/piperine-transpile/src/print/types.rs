@@ -190,19 +190,15 @@ impl<'a> TypeItems<'a> {
         if self.holds_other_float(ty) { "<R: runtime::RuntimeReal>" } else { "<R>" }
     }
 
-    /// One Rust item per entry of the arena, in arena order, then the implementations of the tuples
-    /// (`TypeItems::tuple_implementations`).
-    pub fn items(&self, facts: &Rc<PrintFacts<'a>>) -> Result<Vec<String>, TranspileError> {
-        let mut items = self.arena_items(facts)?;
-        items.extend(self.tuple_implementations());
-        Ok(items)
-    }
-
     /// `impl runtime::pin::Carried` for the tuples of the design, one per number of parts. A tuple and the trait are both
     /// foreign to the design's crate, so a design is printed with these beside the runtime (`PrintedDesign::tuples`).
     pub fn tuple_implementations(&self) -> Vec<String> {
-        self.tuple_arities().into_iter().map(Self::tuple_carried).collect()
+        // Rust compares no tuple of more parts, so none is carried: those the written partials return stay in the code
+        self.tuple_arities().into_iter().filter(|arity| *arity <= Self::COMPARED_PARTS).map(Self::tuple_carried).collect()
     }
+
+    /// The most parts of a tuple Rust implements `PartialEq` for.
+    const COMPARED_PARTS: usize = 12;
 
     /// One Rust item per entry of the arena, in arena order.
     pub fn arena_items(&self, facts: &Rc<PrintFacts<'a>>) -> Result<Vec<String>, TranspileError> {

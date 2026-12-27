@@ -426,6 +426,12 @@ impl Differentiation<'_> {
         Ok(id)
     }
 
+    /// Appends the statement `statement`, held by the builder already, to the statement list being written.
+    pub(crate) fn keep(&mut self, statement: StatementId, origin: &IrOrigin) -> Result<(), NotDifferentiable> {
+        self.frame_mut(origin)?.written.push(statement);
+        Ok(())
+    }
+
     /// A new local of the function being written, of `value_type`, named `name`.
     pub(crate) fn fresh_local(&mut self, name: String, value_type: ValueType, mutable: bool, origin: &IrOrigin) -> Result<u32, NotDifferentiable> {
         let frame = self.frame_mut(origin)?;

@@ -16,6 +16,7 @@ use piperine_plan::{FunctionPlan, HistoryNames, PlanSource};
 
 use crate::TranspileError;
 use crate::print::analog::inputs::InputBindings;
+use crate::print::analog::written::WrittenBlock;
 use crate::print::frame::FrameAccess;
 use crate::print::{AnalogPrinter, Text};
 
@@ -80,8 +81,8 @@ impl<'p, 'a> HistoryPrinter<'p, 'a> {
 
     /// The fault 453 line of `terms` for the `TIME` write `w` of the delay `id`: the written time is `min(td, max)`, so it is negative
     /// exactly when `td` is (`max` is positive).
-    pub fn time_fault(w: usize, id: HistorySiteId) -> String {
-        format!("if at_iterate_[{w}].value < 0.0 {{ return Err(Fault::new(453, \"E0453: delay site {} reads a negative td\")); }}", id.index)
+    pub fn time_fault(value: &str, id: HistorySiteId) -> String {
+        format!("if {value} < 0.0 {{ return Err(Fault::new(453, \"E0453: delay site {} reads a negative td\")); }}", id.index)
     }
 
     /// What the history term of `site` is written from, each with its variable: the input, and the time and the bound of a delay.
@@ -96,7 +97,16 @@ impl<'p, 'a> HistoryPrinter<'p, 'a> {
         let mut inputs = InputBindings::default();
         for (id, site) in self.printer.solved_sites() {
             for (name, expression) in Self::term_inputs(id, site) {
-                inputs.bind(self.printer, &name, &site.locals, expression)?;
+                match &self.printer.written {
+                    Some(written) => {
+                        let value = written.value(expression);
+                        inputs.bind(self.printer, &name, &site.locals, value)?;
+                        for (column, tangent) in written.tangents_of(value) {
+                            inputs.bind(self.printer, &WrittenBlock::variable(&name, *column), &site.locals, *tangent)?;
+                        }
+                    }
+                    None => inputs.bind(self.printer, &name, &site.locals, expression)?,
+                }
             }
         }
         Ok(inputs)

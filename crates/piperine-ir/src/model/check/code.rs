@@ -3,6 +3,7 @@
 //! reaction, a function body) is walked once, with the owner that bounds it. A function may call
 //! itself wherever it is reached from, `analog` included (§3 rule 12): it makes no structure.
 
+use crate::differentiate::BodyPartials;
 use super::walk::{BodyOwners, CodeWalk, LocalTable, Owner, WalkPosition, WalkStep};
 use super::{ClassCheck, TypeCheck};
 use crate::model::{BodyData, CarrierRole, ChildValue, EventSource, Expression, HistorySite, HistorySiteId, Local, ObservableScope, Projection, ValueType};
@@ -40,6 +41,7 @@ impl TypeCheck<'_> {
             self.site_claims(&walk);
             block_locals = walk.bound.slots();
         }
+        self.partials_code(&owners);
         self.observables(&owners, &block_locals);
         self.drives(&owners);
         self.events(&owners);
@@ -51,6 +53,31 @@ impl TypeCheck<'_> {
             let mut walk = CodeWalk::new(owner, 0);
             for &statement in &reaction.statements {
                 self.walk_from(&mut walk, WalkStep::Statement(statement, WalkPosition::top(), false));
+            }
+        }
+    }
+
+    /// The written partials of a body are code of its `analog` block over their own locals; every entry is the value of a
+    /// root by a read, and its tangent is a float of that code.
+    fn partials_code(&mut self, owners: &BodyOwners<'_>) {
+        let body = owners.body;
+        let Some(BodyPartials::Written(code)) = &body.partials else { return };
+        let item = format!("body {} partials", body.name);
+        let mut owner = owners.owner(true, item.clone());
+        owner.locals = LocalTable::of(&code.locals);
+        owner.value_input = true;
+        let mut walk = CodeWalk::new(owner, 0);
+        for &statement in &code.statements {
+            self.walk_from(&mut walk, WalkStep::Statement(statement, WalkPosition::top(), true));
+        }
+        for (root, tangents) in &code.partials {
+            if !code.roots.contains_key(root) {
+                self.findings.report(item.clone(), body.origin.clone(), format!("a partial of e{}, which is no root", root.0));
+            }
+            for (column, tangent) in tangents {
+                if !self.reader.ir.expressions.get(tangent.index()).is_some_and(|data| data.value_type.is_float()) {
+                    self.findings.report(item.clone(), body.origin.clone(), format!("the partial of e{} by {column} is not a float", root.0));
+                }
             }
         }
     }
