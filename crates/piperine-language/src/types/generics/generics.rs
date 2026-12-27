@@ -137,8 +137,7 @@ impl GenericSignature {
     /// rules of the list are held by [`GenericsSolver::generic_signature`].
     pub fn of(design: &Design, item: DeclarationId) -> GenericSignature {
         let parameters = design
-            .declaration_data(item)
-            .children
+            .written_generic_params(item)
             .iter()
             .filter_map(|child| {
                 let data = design.declaration_data(*child);

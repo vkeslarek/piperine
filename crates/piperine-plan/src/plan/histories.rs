@@ -135,7 +135,7 @@ impl PlanMode {
 }
 
 impl PlanPins {
-    /// The output pin of history site `id`; `GROUND` for one of `outputs` and for a site the body does not have.
+    /// The output pin of history site `id`; `GROUND` for one with none and for a site the body does not have.
     pub fn history(&self, id: HistorySiteId) -> u32 {
         self.histories.get(&id).copied().unwrap_or(GROUND)
     }
@@ -152,9 +152,9 @@ impl BodyPlan {
         site.computed(role).map(|(role, _)| Query::History(id, role))
     }
 
-    /// One private output pin per history site, after the branch flow pins; none for one of `outputs`.
+    /// One private output pin per history site that `outputs` pins, after the branch flow pins.
     pub(crate) fn history_pins(s: &mut PlanShape, body: Body<'_>, outputs: &OutputSites) -> BTreeMap<HistorySiteId, u32> {
-        let solved = body.history_sites().iter().filter(|(id, _)| !outputs.holds(*id));
+        let solved = body.history_sites().iter().filter(|(id, _)| outputs.is_pinned(*id));
         solved.map(|(id, site)| {
             let name = HistoryNames::name(id, HistoryNames::of(id.operator).output);
             (id, s.continuous_pin(ContinuousPinSpecification::new(&name, Linkage::private()).origin(&Self::origin_text(&site.origin))))
@@ -176,17 +176,17 @@ impl BodyPlan {
         pins
     }
 
-    /// The two terms of each history site, after the branch terms: the output `u`, and the history `-x` with what its operator takes. A
-    /// site only the host reads has the history alone, of value `x`, which names no pin.
+    /// The terms of each history site, after the branch terms: one that names no pin, of value `x`, with what its operator takes.
+    /// A site with a pin has two on the pin's row: the output `u`, and the history `-x`.
     pub(crate) fn history_terms(s: &mut PlanShape, body: Body<'_>, pins: &PlanPins, terms: &mut Vec<PlanTerm>) {
         for (id, site) in body.history_sites().iter() {
             let (row, origin) = (HistoryNames::of(id.operator), Self::origin_text(&site.origin));
             let output = s.term_end(pins.history(id));
-            if !pins.outputs.holds(id) {
+            if pins.outputs.is_pinned(id) {
                 s.term(TermSpecification::new(&HistoryNames::name(id, row.output), TermOperator::Direct, output, TermEnd::Ground).origin(&origin));
                 terms.push(PlanTerm::HistoryOutput(id));
             }
-            let name = HistoryNames::name(id, row.history);
+            let name = pins.outputs.operator_term_name(id);
             let mut term = TermSpecification::new(&name, row.operator, output, TermEnd::Ground).origin(&origin).interpolation(Self::delay_interpolation(site.interpolation));
             for (role, _) in id.operator.roles() {
                 let Some(pin) = pins.history_argument(id, *role) else { continue };

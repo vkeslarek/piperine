@@ -4,13 +4,29 @@ use crate::device::LimitState;
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::singular::SingularityReport;
 use crate::math::circular_array::CircularArrayBuffer2;
+use crate::math::defined::DefinedUnknowns;
 use crate::math::initial_value::InitialValue;
 use crate::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
 use crate::math::linear::{AsIndex, Stamp, StampList, Term};
 use crate::math::number::NumberScalar;
 use crate::tolerances::{Policy, UnknownTolerances};
 use ndarray::{Array1, ArrayView1, Zip};
+use std::collections::BTreeSet;
+use std::sync::Arc;
 use tracing::debug;
+
+/// What a solve with defined unknowns taken out works in.
+#[derive(Debug)]
+struct Reduced<E> {
+    /// The solution of the system factored.
+    solution: Vec<E>,
+    /// A right side by row of the full system.
+    right: Vec<E>,
+    /// A solution of the full system.
+    full: Vec<E>,
+    /// What the second solve adds to the solution of the system factored.
+    correction: Vec<E>,
+}
 
 /// Supplies stamps, convergence checks and iteration hooks to the Newton solver.
 pub trait NonLinearSystem<A: AsIndex + Clone, E: NumberScalar> {
@@ -42,6 +58,12 @@ pub trait NonLinearSystem<A: AsIndex + Clone, E: NumberScalar> {
             Stamp::RightHandSide(..) => None,
         });
         Ok(stamped.collect())
+    }
+
+    /// The unknowns whose rows give them from others (ABI §6.1.3): the solver takes them out of the matrix it factors and
+    /// recovers each from its row. None by default: a small-signal analysis keeps them.
+    fn defined_unknowns(&self) -> Arc<BTreeSet<usize>> {
+        Arc::default()
     }
 
     /// The netlist naming this system's unknowns. The strategy solve path
@@ -165,8 +187,13 @@ where
     A: AsIndex + Clone,
     E: NumberScalar,
 {
+    /// The system that is factored: that of the unknowns solved.
     linear_system: FaerSparseLinearSystem<E>,
     symbolic: FaerSymbolicMatrix,
+    /// The unknowns taken out of it; `None` when the system defines none.
+    defined: Option<DefinedUnknowns<E>>,
+    /// What a solve with unknowns taken out works in.
+    reduced: Reduced<E>,
     state: CircularArrayBuffer2<E>,
     /// Per-row nonlinear residual `(A·v − b)`, rebuilt each iteration in
     /// place. Hoisted so the Newton inner loop allocates nothing.
@@ -209,14 +236,26 @@ where
         history_depth: usize,
     ) -> crate::error::Result<Self> {
         let state = CircularArrayBuffer2::new(history_depth, size);
-        let pattern: Vec<Stamp<A, E>> = system.positions(&state)?.into_iter().map(|(row, column)| Stamp::Matrix(row, column, E::zero())).collect();
-        let symbolic = match FaerSymbolicMatrix::new(size, pattern) {
+        let positions = system.positions(&state)?;
+        let defined = system.defined_unknowns();
+        let defined = (!defined.is_empty()).then(|| {
+            let indices = positions.iter().filter_map(|(row, column)| Some((row.as_index()?, column.as_index()?)));
+            DefinedUnknowns::new(size, indices, (*defined).clone())
+        });
+        let solved = defined.as_ref().map_or(size, DefinedUnknowns::solved);
+        let analysed = match &defined {
+            Some(defined) => FaerSymbolicMatrix::new(solved, defined.pattern()),
+            None => FaerSymbolicMatrix::new(size, positions.into_iter().map(|(row, column)| Stamp::Matrix(row, column, E::zero())).collect::<Vec<_>>()),
+        };
+        let symbolic = match analysed {
             Ok(symbolic) => symbolic,
             Err(cause) => return Err(Self::singular_pattern(system, size, &state, &cause)),
         };
-        let linear_system = FaerSparseLinearSystem::new(size);
+        let linear_system = FaerSparseLinearSystem::new(solved);
         Ok(Self {
             linear_system,
+            defined,
+            reduced: Reduced { solution: Vec::new(), right: Vec::new(), full: Vec::new(), correction: Vec::new() },
             symbolic,
             state,
             residual: vec![E::zero(); size],
@@ -270,12 +309,14 @@ where
     /// The `E0503`/`E0507` of the system just stamped, which `what` failed to
     /// solve: reads the entries still held by the linear system.
     fn singular(&self, what: &str) -> AnalogError {
-        let entries: Vec<Stamp<usize, E>> = self
-            .linear_system
-            .matrix_entries()
-            .into_iter()
-            .map(|(r, c, v)| Stamp::Matrix(r, c, v))
-            .collect();
+        let entries: Vec<Stamp<usize, E>> = match &self.defined {
+            // a value that is not finite is told of where it was stamped, before it was carried elsewhere
+            Some(_) if self.terms.iter().any(|term| !term.value.is_finite()) => {
+                self.terms.iter().map(|term| term.column.map_or(Stamp::RightHandSide(term.row, term.value), |column| Stamp::Matrix(term.row, column, term.value))).collect()
+            }
+            Some(defined) => defined.diagnosis(),
+            None => self.linear_system.matrix_entries().into_iter().map(|(r, c, v)| Stamp::Matrix(r, c, v)).collect(),
+        };
         SingularityReport::error(SolverDomain::Newton, self.state.size(), &entries, what)
     }
 
@@ -346,11 +387,25 @@ where
     pub fn solve_linear(&mut self, system: &mut dyn NonLinearSystem<A, E>) -> crate::error::Result<Array1<E>> {
         let stamps = system.assemble(&self.state)?;
         self.linear_system.reset();
-        self.linear_system.apply_stamps(stamps);
-        let solution = self
+        match &mut self.defined {
+            None => self.linear_system.apply_stamps(stamps),
+            Some(defined) => {
+                self.stamps.replace(stamps);
+                self.terms.clear();
+                self.stamps.gather(&mut self.terms);
+                defined.reduce(&self.terms);
+                self.linear_system.apply_stamps_from(defined.stamps());
+            }
+        }
+        let mut solution = self
             .linear_system
             .solve_with_backend(&self.symbolic)
             .map_err(|cause| self.singular(&format!("the Jacobian is singular ({})", Self::cause_text(&cause))))?;
+        if let Some(defined) = &self.defined {
+            let mut full = vec![E::zero(); self.state.size()];
+            defined.recover(&solution.to_vec(), &mut full);
+            solution = Array1::from(full);
+        }
         if solution.iter().any(|x| !x.is_finite()) {
             return Err(self.singular("the linear solve returned a non-finite value"));
         }
@@ -571,7 +626,18 @@ where
         if !tolerances.defined_rounding(&self.scale, rounding) {
             return false;
         }
-        self.linear_system.solve_kept(&self.symbolic, rounding);
+        match &self.defined {
+            None => self.linear_system.solve_kept(&self.symbolic, rounding),
+            Some(defined) => {
+                let Reduced { solution, full, .. } = &mut self.reduced;
+                solution.resize(defined.solved(), 0.0);
+                full.resize(rounding.len(), 0.0);
+                defined.reduce_right(rounding, solution);
+                self.linear_system.solve_kept(&self.symbolic, solution);
+                defined.recover_of(solution, rounding, full);
+                rounding.copy_from_slice(full);
+            }
+        }
         rounding.iter().all(|value| value.is_finite()) && tolerances.has_converged_beyond(latest, &guess.view(), rounding)
     }
 
@@ -621,13 +687,38 @@ where
     /// iteration that one node needs does not move another. The order starts empty with the solver, one an analysis.
     fn solve_stamped(&mut self, solution: &mut [f64]) -> crate::error::Result<()> {
         let (terms, rounded_away) = (self.terms.as_slice(), &mut self.rounded_away);
-        self.linear_system.solve_refined(&self.symbolic, solution, |_, _, solution, left| {
+        // what the solution `at` leaves of the right side of the full system, by row
+        let mut remainder = |at: &[f64], left: &mut [f64]| {
             left.fill(0.0);
             rounded_away.fill(0.0);
-            Self::for_each_term(terms, ArrayView1::from(solution), |row, term| Self::add_exactly(&mut left[row], &mut rounded_away[row], -term));
+            Self::for_each_term(terms, ArrayView1::from(at), |row, term| Self::add_exactly(&mut left[row], &mut rounded_away[row], -term));
             left.iter_mut().zip(rounded_away.iter()).for_each(|(left, rounded_away)| *left += *rounded_away);
-            left.iter().all(|value| value.is_finite())
-        })
+        };
+        let Some(defined) = &self.defined else {
+            return self.linear_system.solve_refined(&self.symbolic, solution, |_, _, at, left| {
+                remainder(at, left);
+                left.iter().all(|value| value.is_finite())
+            });
+        };
+        let Reduced { solution: solved, right, full, correction } = &mut self.reduced;
+        solved.resize(defined.solved(), 0.0);
+        right.resize(solution.len(), 0.0);
+        full.resize(solution.len(), 0.0);
+        correction.resize(defined.solved(), 0.0);
+        self.linear_system.solve_refined(&self.symbolic, solved, |_, _, _, _| false)?;
+        defined.recover(solved, full);
+        remainder(full, right);
+        defined.reduce_right(right, correction);
+        if correction.iter().any(|left| !left.is_finite()) {
+            solution.copy_from_slice(full);
+            return Ok(());
+        }
+        // The move is solved for itself and never taken as the difference of two solutions: beside a potential of volts its
+        // own digits would be rounded away, and an unknown recovered from its row would carry that rounding times the row.
+        self.linear_system.solve_kept(&self.symbolic, correction);
+        defined.recover_of(correction, right, solution);
+        solution.iter_mut().zip(full.iter()).for_each(|(correction, full)| *correction += full);
+        Ok(())
     }
 
     /// One iteration from the latest iterate, its assembly and its sparse solve timed apart: writes the next iterate to `guess`.
@@ -641,10 +732,19 @@ where
 
         self.linear_system.reset();
         self.terms.clear();
-        if let Some((key, table, values)) = self.stamps.tabled() {
-            self.linear_system.apply_table(key, table, values, &mut self.terms);
+        match &mut self.defined {
+            None => {
+                if let Some((key, table, values)) = self.stamps.tabled() {
+                    self.linear_system.apply_table(key, table, values, &mut self.terms);
+                }
+                self.linear_system.apply_stamps_gathering(self.stamps.listed(), &mut self.terms);
+            }
+            Some(defined) => {
+                self.stamps.gather(&mut self.terms);
+                defined.reduce(&self.terms);
+                self.linear_system.apply_stamps_from(defined.stamps());
+            }
         }
-        self.linear_system.apply_stamps_gathering(self.stamps.listed(), &mut self.terms);
         self.compute_residual();
         self.timer.add(assembly_started, TimedPart::Assembly);
 
@@ -789,6 +889,52 @@ mod tests {
             let exact = -volts * LeakBehindOneOhm::LEAK / (1.0 + LeakBehindOneOhm::LEAK);
             let flow = LeakBehindOneOhm::flow(volts);
             assert!((flow - exact).abs() < 1e-18, "{volts} V: {flow:e} A for {exact:e} A");
+        }
+    }
+
+    /// A node of potential `v` behind 1 mS, the flow `i` of a branch at it, and `r = K (v - 5)`, which the system defines and
+    /// which is that flow: a companion conductance `K` written as the rate of a term and read by a branch.
+    struct StiffDefinedRate {
+        netlist: AnalogNetlist,
+        unknowns: Vec<AnalogReference>,
+    }
+
+    impl StiffDefinedRate {
+        const CONDUCTANCE: f64 = 1e-3;
+        const COMPANION: f64 = 1.7e6;
+        const POTENTIAL: f64 = 5.0;
+        const SOURCE: f64 = 1e-9;
+    }
+
+    impl NonLinearSystem<AnalogReference, f64> for StiffDefinedRate {
+        fn assemble(&mut self, _: &CircularArrayBuffer2<f64>) -> crate::error::Result<Vec<Stamp<AnalogReference, f64>>> {
+            let entries = [(0, 0, Self::CONDUCTANCE), (0, 1, 1.0), (1, 1, 1.0), (1, 2, -1.0), (2, 2, 1.0), (2, 0, -Self::COMPANION)];
+            let mut stamps: Vec<_> = entries.iter().map(|&(row, column, value)| Stamp::Matrix(self.unknowns[row].clone(), self.unknowns[column].clone(), value)).collect();
+            stamps.push(Stamp::RightHandSide(self.unknowns[0].clone(), Self::CONDUCTANCE * Self::POTENTIAL + Self::SOURCE));
+            stamps.push(Stamp::RightHandSide(self.unknowns[2].clone(), -Self::COMPANION * Self::POTENTIAL));
+            Ok(stamps)
+        }
+
+        fn defined_unknowns(&self) -> Arc<BTreeSet<usize>> {
+            Arc::new([2].into_iter().collect())
+        }
+
+        fn netlist(&self) -> &AnalogNetlist {
+            &self.netlist
+        }
+    }
+
+    #[test]
+    fn the_move_of_a_defined_unknown_keeps_its_own_digits() {
+        // the flow is 1 nA, and K times the last digit of 5 V is 1.5 nA: only the second solve's own move gives the flow
+        let mut netlist = AnalogNetlist::new();
+        let unknowns = (0..3).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index + 1))).collect();
+        let mut system = StiffDefinedRate { netlist, unknowns };
+        let tolerances = Tolerances::default().of_unknowns(system.netlist());
+        let mut solver = Solver::new(&mut system, 3, 3).expect("a pattern");
+        let solution = solver.solve_to_tolerances(&mut system, &tolerances, &Policy::default()).expect("a linear circuit");
+        for of in [1, 2] {
+            assert!((solution[of] - StiffDefinedRate::SOURCE).abs() < 1e-14, "flow {:e} A at unknown {of}", solution[of]);
         }
     }
 

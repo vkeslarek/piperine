@@ -62,7 +62,7 @@ impl<'a> BodyPlanBuilder<'a> {
         self.inputs();
         let functions = self.functions(&pins, &terms);
         let reactions = PlanDigital::reactions(&mut self.shape, &pins, self.body);
-        self.finish(functions, reactions, Vec::new())
+        self.finish(functions, reactions, Vec::new(), pins.outputs)
     }
 
     /// Plans the interface of an external body: its params, then one `PORT` pin per carrier, with the direction of each
@@ -70,17 +70,17 @@ impl<'a> BodyPlanBuilder<'a> {
     pub(super) fn interface(mut self, ports: Vec<InterfacePort>) -> Result<BodyPlan, PlanError> {
         self.param_pins();
         PlanDigital::carrier_pins(&mut self.shape, self.body)?;
-        self.finish(Vec::new(), Vec::new(), ports)
+        self.finish(Vec::new(), Vec::new(), ports, OutputSites::default())
     }
 
     /// Freezes the shape into the plan, or names what the shape refused.
-    fn finish(self, functions: Vec<FunctionPlan>, reactions: Vec<ReactionPlan>, ports: Vec<InterfacePort>) -> Result<BodyPlan, PlanError> {
+    fn finish(self, functions: Vec<FunctionPlan>, reactions: Vec<ReactionPlan>, ports: Vec<InterfacePort>, sites: OutputSites) -> Result<BodyPlan, PlanError> {
         if let Some(refused) = self.shape.refusal() {
             return Err(PlanError::new(self.body.name(), refused.to_string()));
         }
         let builder = self.shape.into_builder();
         let shape = builder.freeze().map_err(|refused| PlanError::new(self.body.name(), format!("the shape is refused: {refused}")))?;
-        Ok(BodyPlan { shape, builder, functions, reactions, prepared: self.prepared, ports })
+        Ok(BodyPlan { shape, builder, functions, reactions, prepared: self.prepared, ports, sites })
     }
 
     /// The `file:line:col` text of the origin of branch `b`: where it was first written, else the body.

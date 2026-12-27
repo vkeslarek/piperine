@@ -456,6 +456,8 @@ impl EveryDevice {
     fn solver_devices_term_rates() -> Vec<ListedDevice> {
         vec![
             ListedDevice::of_implemented::<solver_devices::term_rates::RateWatch>(solver_devices::term_rates::RateWatch::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::term_rates::OutputRateWatch>(solver_devices::term_rates::OutputRateWatch::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::term_rates::SelfReadingRate>(solver_devices::term_rates::SelfReadingRate::module(), Check::Generic),
         ]
     }
 

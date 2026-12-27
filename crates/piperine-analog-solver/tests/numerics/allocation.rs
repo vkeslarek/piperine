@@ -117,7 +117,7 @@ impl Terms {
         let handle = DeviceHandle::create(Terms::module(), &[]).expect("create terms");
         let (continuous_pins, discrete_pins) = (nodes.into_iter().map(Unknown).collect(), vec![Discrete(0), Discrete(1)]);
         let instance = AnalogInstance { path: "terms".into(), handle, continuous_pins, discrete_pins, event_pins: Vec::new() };
-        Assembly::new(AnalogPlan::bind(vec![instance], &netlist).expect("bind"))
+        Assembly::new(AnalogPlan::bind(vec![instance], &mut netlist).expect("bind"))
     }
 }
 

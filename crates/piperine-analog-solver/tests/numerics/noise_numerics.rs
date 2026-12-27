@@ -93,9 +93,9 @@ fn a_stimulus_column_carries_its_partials_and_phase() {
     // branch row `f` of `eq = v(p) − v(n) − dc − I0` with partial −1, at unit magnitude, so the
     // column is one row (the branch unknown, 2) of −1, and the phasor 1 + j has phase π/4.
     let library = FixtureModules::all();
-    let (net, n) = Circuits::netlist(1, &["f"]);
+    let (mut net, n) = Circuits::netlist(1, &["f"]);
     let source = Circuits::instance("top.v1", library.ac_voltage_source, vec![Circuits::at(&n[0]), Ground, Circuits::at(&n[1])], vec![Discrete(0), Discrete(1), Discrete(2)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![source], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![source], &mut net).expect("bind"));
     for (slot, value) in [(0, 0.0), (1, 1.0), (2, 1.0)] {
         assembly.set_discrete(slot, &Circuits::real_bytes(value));
     }
@@ -117,10 +117,10 @@ fn a_term_linearization_carries_its_unknown_and_noise_partials() {
     // and a direct partial of 1 against its one NOISE input (position 0); the response of a
     // FLOW term is 1.
     let library = FixtureModules::all();
-    let (net, n) = Circuits::netlist(2, &[]);
+    let (mut net, n) = Circuits::netlist(2, &[]);
     let r = 2.0e3;
     let res = Circuits::instance("r1", library.noisy, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![res], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![res], &mut net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(r));
     let linearization = assembly.term_linearization(&[0.3, 0.1], AssemblySolves::at_frequency(1.0e3), "r1", "i").expect("linearization");
     let unknowns: Vec<(usize, Complex64)> =
@@ -133,7 +133,7 @@ fn a_term_linearization_carries_its_unknown_and_noise_partials() {
     // The `DDT` term `q` of a `Trio` (b = 3, partial against p1) at 100 kHz carries the response
     // jω: ∂v/∂v(p1)·jω = 3·j·2π·1e5.
     let trio = Circuits::instance("t1", library.trio, vec![Circuits::at(&n[0]), Circuits::at(&n[1]), Ground], vec![Discrete(0), Discrete(1), Discrete(2), Discrete(3)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![trio], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![trio], &mut net).expect("bind"));
     for (slot, value) in [(0, 1.0), (1, 3.0), (2, 1.0), (3, 0.0)] {
         assembly.set_discrete(slot, &Circuits::real_bytes(value));
     }

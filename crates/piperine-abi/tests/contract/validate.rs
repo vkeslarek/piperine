@@ -530,10 +530,6 @@ impl AccessUse {
             (shape.terms[0].positive, shape.terms[0].negative) = (GROUND, GROUND);
         }
         match (self.user, self.mode) {
-            // an output is read under condition 6: of a term that names no pin, for what no solve needs
-            (AccessUser::AnalogFunction, AccessMode::Read) if self.aspect == aspect::TERM_OUTPUT => {
-                shape.functions.push(Rows::function("cell", "t.msl:20:1", vec![read], vec![Rows::write(aspect::OPERATING_POINT_VARIABLE_VALUE, 0)], vec![]))
-            }
             // the lag is read under condition 4: by the function that writes the term's kernel value
             (AccessUser::AnalogFunction, AccessMode::Read) if self.aspect == aspect::TERM_KERNEL_LAG => {
                 shape.functions.push(Rows::function("cell", "t.msl:20:1", vec![read], vec![Rows::write(aspect::TERM_KERNEL_VALUE, 0)], vec![]))
@@ -638,8 +634,8 @@ fn every_cell_outside_the_access_table_of_the_specification_is_refused() {
 }
 
 #[test]
-fn an_output_is_read_of_a_term_that_names_no_pin_for_what_no_solve_needs() {
-    // the shape with a delay term between `ends`, whose output one function reads to write `writes`
+fn an_output_is_read_of_a_term_that_names_no_pin() {
+    // the shape with a term between `ends`, whose output one function reads to write `writes`
     let shape = |ends: (u32, u32), operator: u32, writes: Vec<RawWrite>| {
         let mut shape = SpecifiedShape::valid();
         (shape.terms[0].positive, shape.terms[0].negative) = ends;
@@ -647,18 +643,15 @@ fn an_output_is_read_of_a_term_that_names_no_pin_for_what_no_solve_needs() {
         shape.functions.push(Rows::function("reader", "t.msl:20:1", vec![RawRead { aspect: aspect::TERM_OUTPUT, index: 0, element: 0 }], writes, vec![]));
         shape
     };
-    let (ground, variable) = ((GROUND, GROUND), || vec![Rows::write(aspect::OPERATING_POINT_VARIABLE_VALUE, 0)]);
+    let ground = (GROUND, GROUND);
+    let variable = || vec![Rows::write(aspect::OPERATING_POINT_VARIABLE_VALUE, 0)];
+    // ABI §7.3 condition 6 asks only for a term that names no pin: a solve reads a definition as it reads an unknown
     assert!(shape(ground, term_operator::DELAY, variable()).refusal().is_none());
-    let refused = [
-        ("a term that names a pin", shape((0, GROUND), term_operator::DELAY, variable())),
-        ("a term that keeps no history", shape(ground, term_operator::DIRECT, variable())),
-        ("a step bound", shape(ground, term_operator::DELAY, vec![Rows::write(aspect::STEP_BOUND, 0)])),
-        ("nothing written", shape(ground, term_operator::DELAY, vec![])),
-    ];
-    for (what, shape) in refused {
-        let refusal = shape.refusal().unwrap_or_else(|| panic!("{what} is accepted"));
-        assert!(refusal.rule == Rule::AccessNotAllowed && refusal.to_string().contains("condition 6"), "{what}: {refusal}");
-    }
+    assert!(shape(ground, term_operator::DIRECT, variable()).refusal().is_none());
+    assert!(shape(ground, term_operator::DELAY, vec![Rows::write(aspect::STEP_BOUND, 0)]).refusal().is_none());
+    assert!(shape(ground, term_operator::DELAY, vec![]).refusal().is_none());
+    let refusal = shape((0, GROUND), term_operator::DELAY, variable()).refusal().expect("a term that names a pin is refused");
+    assert!(refusal.rule == Rule::AccessNotAllowed && refusal.to_string().contains("condition 6"), "{refusal}");
 }
 
 #[test]

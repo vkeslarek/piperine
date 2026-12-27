@@ -76,6 +76,7 @@ impl DifferentiatedDevice {
         match read.aspect {
             aspect::CONTINUOUS_PIN_VALUE => shape.continuous_pins.get(read.index as usize).expect("a pin").name.as_str().to_string(),
             aspect::DISCRETE_PIN_VALUE => shape.discrete_pins.get(read.index as usize).expect("a pin").name.as_str().to_string(),
+            aspect::TERM_OUTPUT => shape.terms.get(read.index as usize).expect("a term").name.as_str().to_string(),
             aspect::TIME => "time".to_string(),
             aspect::LIMIT_VALUE => "limited".to_string(),
             aspect::LIMIT_PREVIOUS => "last".to_string(),

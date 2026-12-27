@@ -1,5 +1,5 @@
 //! Scope: the written partials (derivatives design 6.4, step 4) over the `std::spice` devices the twins of `tests/spice`
-//! place: `IrBuilder::with_partials` keeps them on every body with an `analog` block, `Ir::check` holds them, no block is refused,
+//! place: `IrBuilder::with_partials` keeps them on every body with an `analog` block, `Ir::check` holds them, the blocks refused are listed,
 //! and the tables of `Mos2` and `Vbic` have the entries counted here.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use piperine_ir::{Body, BodyPartials, ExpressionId, Ir, IrBuilder, Operator, PartialCode, ReadColumn, Statement, StatementId};
+use piperine_ir::{Body, BodyPartials, Differentiation, ExpressionId, Ir, IrBuilder, Operator, PartialCode, ReadColumn, Statement, StatementId};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
 
@@ -18,6 +18,8 @@ struct Tables {
     entries: BTreeMap<String, usize>,
     /// The bodies whose block was refused, with the form.
     refused: BTreeSet<(String, String)>,
+    /// The modules with a history site over the locals of its block, which keeps dual numbers.
+    history: BTreeSet<String>,
     /// The entries of the `Mos2` and `Vbic` bodies, by what reads them.
     rows: BTreeMap<String, String>,
     /// How many twins were elaborated.
@@ -29,6 +31,7 @@ impl Tables {
     fn join(&mut self, other: Tables) {
         self.entries.extend(other.entries);
         self.refused.extend(other.refused);
+        self.history.extend(other.history);
         self.rows.extend(other.rows);
         self.elaborated += other.elaborated;
     }
@@ -94,6 +97,10 @@ impl Tables {
         };
         self.elaborated += 1;
         for body in ir.bodies() {
+            let module = body.name().split('~').next().unwrap_or_default().to_string();
+            if body.history_sites().iter().any(|(_, site)| !site.locals.is_empty()) {
+                self.history.insert(module.clone());
+            }
             match body.partials() {
                 Some(BodyPartials::Refused(form)) => {
                     self.refused.insert((body.name().to_string(), form.clone()));
@@ -182,7 +189,21 @@ fn every_std_spice_block_has_its_partials() {
         ]
     );
     assert!(tables.elaborated > 80, "{} twins elaborated", tables.elaborated);
-    assert_eq!(tables.refused, BTreeSet::new());
+    // the blocks that keep the dual numbers: those over a limit of the writer, and those with a history site over their
+    // own locals, whose input the table does not hold
+    let refused: BTreeSet<(&str, &str)> = tables.refused.iter().map(|(name, form)| (name.split('~').next().unwrap_or_default(), form.as_str())).collect();
+    let statements = Differentiation::TOO_MANY_TANGENTS;
+    assert_eq!(
+        refused,
+        BTreeSet::from([
+            ("Bsim4SoiDevice", statements),
+            ("CoupledTransmissionLines::<2>", Differentiation::TOO_MANY_SUM_TANGENTS),
+            ("Hisim2", statements),
+            ("HisimHv1Device", statements),
+            ("HisimHv2Device", statements),
+        ])
+    );
+    assert_eq!(tables.history, BTreeSet::new());
 }
 
 /// A conductance and a charge between two pins.

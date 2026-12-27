@@ -27,26 +27,48 @@ use created_shape::CreatedShape;
 pub use failure_message::{FailureMessageDefect, FailureMessageReading};
 use status_rule::StatusRule;
 
-/// The device types whose default shape passed the validation, by address. A device type is `'static`, so its
-/// address names it for good.
-static VALID_DEFAULT_SHAPES: std::sync::Mutex<std::collections::BTreeSet<usize>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+/// The device types whose default shape passed the validation, by address, with what a handle takes of that shape. A
+/// device type is `'static`, so its address names it for good.
+static VALID_DEFAULT_SHAPES: std::sync::Mutex<std::collections::BTreeMap<usize, std::sync::Arc<ShapeFacts>>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// What a handle takes of the shape its instance was created with: read once for a device type's default shape, which
+/// every instance with that shape then shares, and once for each instance of any other.
+#[derive(Debug)]
+struct ShapeFacts {
+    /// The buffer lengths of each function and reaction; `None` when the view cannot read the shape, and every call
+    /// reports it.
+    lengths: Option<FrameLengths>,
+    /// The kind of each function; empty when the view cannot read the shape.
+    function_kinds: Vec<FunctionKind>,
+}
+
+impl ShapeFacts {
+    /// What a handle takes of `shape`.
+    fn of(shape: &RawShape<'_>) -> ShapeFacts {
+        let view = ShapeView::of(shape).ok();
+        let lengths = view.as_ref().map(FrameLengths::of);
+        let function_kinds = view.as_ref().map(|view| view.functions().filter_map(|(index, _)| view.function_kind(index)).collect()).unwrap_or_default();
+        ShapeFacts { lengths, function_kinds }
+    }
+}
 
 /// The check at load of ABI §10: the default shape of a device type passes every rule once, before any instance of
 /// it is created.
 struct DefaultShapes;
 
 impl DefaultShapes {
-    /// Validates the default shape of `device_type`, the first time it is asked.
-    fn check(device_type: &'static RawDeviceType) -> Result<(), CallError> {
+    /// Validates the default shape of `device_type`, the first time it is asked, and gives what a handle takes of it.
+    fn check(device_type: &'static RawDeviceType) -> Result<std::sync::Arc<ShapeFacts>, CallError> {
         let address = std::ptr::from_ref(device_type).addr();
         let mut valid = VALID_DEFAULT_SHAPES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if valid.contains(&address) {
-            return Ok(());
+        if let Some(facts) = valid.get(&address) {
+            return Ok(std::sync::Arc::clone(facts));
         }
         Validator::check(device_type.default_shape())
             .map_err(|refusal| CallError::frame(format!("device type `{}`: the default shape is refused: {refusal}", device_type.name().as_str())))?;
-        valid.insert(address);
-        Ok(())
+        let facts = std::sync::Arc::new(ShapeFacts::of(device_type.default_shape()));
+        valid.insert(address, std::sync::Arc::clone(&facts));
+        Ok(facts)
     }
 }
 
@@ -251,11 +273,8 @@ struct CallTarget {
     device_type: &'static RawDeviceType,
     instance: *mut RawInstance,
     shape: *const RawShape<'static>,
-    /// The buffer lengths of each function and reaction, computed once at `create`; `None` when the view cannot read
-    /// the shape, and every call reports it.
-    lengths: Option<FrameLengths>,
-    /// The kind of each function, computed once at `create`; empty when the view cannot read the shape.
-    function_kinds: Vec<FunctionKind>,
+    /// What the handle took of the shape at `create`.
+    facts: std::sync::Arc<ShapeFacts>,
 }
 
 /// What one call of one function or reaction needs of its instance, taken once: the device type, the instance, the
@@ -434,7 +453,7 @@ impl CallTarget {
             return Err(CallError::frame(format!("function {function} does not exist")));
         }
         let index = FunctionIndex::at(function);
-        let lengths = self.lengths.as_ref();
+        let lengths = self.facts.lengths.as_ref();
         match lengths.and_then(|lengths| lengths.read_lengths_of(index).zip(lengths.write_lengths_of(index))) {
             Some(both) => Ok(both),
             None => Err(CallError::frame(format!("function {function} names a cell its shape does not have"))),
@@ -446,14 +465,14 @@ impl CallTarget {
         if reaction as usize >= self.shape().reactions.len() {
             return Err(CallError::frame(format!("reaction {reaction} does not exist")));
         }
-        let lengths = self.lengths.as_ref().and_then(|lengths| lengths.reaction_read_lengths_of(ReactionIndex::at(reaction)));
+        let lengths = self.facts.lengths.as_ref().and_then(|lengths| lengths.reaction_read_lengths_of(ReactionIndex::at(reaction)));
         lengths.ok_or_else(|| CallError::frame(format!("reaction {reaction} names a cell its shape does not have")))
     }
 
     /// The site of a call of function `function`.
     fn function_site(&self, function: u32) -> CallSite {
         let partials = self.shape().functions.get(function as usize).map_or(0, |entry| entry.partials.len());
-        let digital = self.function_kinds.get(function as usize) == Some(&FunctionKind::Digital);
+        let digital = self.facts.function_kinds.get(function as usize) == Some(&FunctionKind::Digital);
         CallSite { device_type: self.device_type, instance: self.instance, index: function, digital, partials }
     }
 
@@ -777,7 +796,7 @@ impl DeviceHandle {
 
     /// The instance `create` makes, `message` lent to the call.
     fn created(device_type: &'static RawDeviceType, values: &[(u32, &[u8])], message: &mut RawFailureMessage) -> Result<DeviceHandle, CallError> {
-        DefaultShapes::check(device_type)?;
+        let of_default = DefaultShapes::check(device_type)?;
         Self::check_values(device_type, values)?;
         let values: Vec<RawParameterValue> =
             values.iter().map(|(discrete_pin, bytes)| RawParameterValue { discrete_pin: *discrete_pin, bytes: raw::Bytes::from_slice(bytes) }).collect();
@@ -791,14 +810,17 @@ impl DeviceHandle {
         }
         // SAFETY: ABI §8.3: the shape lives until the instance created with it is destroyed.
         let shape: &RawShape<'_> = unsafe { &*made.shape };
-        let view = ShapeView::of(shape).ok();
-        let lengths = view.as_ref().map(FrameLengths::of);
-        let function_kinds = view.as_ref().map(|view| view.functions().filter_map(|(index, _)| view.function_kind(index)).collect()).unwrap_or_default();
-        let target = CallTarget { device_type, instance: made.instance, shape: made.shape, lengths, function_kinds };
+        // the default shape itself, which most instances of a device type are created with: what was checked and taken
+        // of it holds for each of them, and an instance costs no more for a longer shape
+        let is_default = std::ptr::eq(made.shape, device_type.default_shape_pointer());
+        let facts = if is_default { of_default } else { std::sync::Arc::new(ShapeFacts::of(shape)) };
+        let target = CallTarget { device_type, instance: made.instance, shape: made.shape, facts };
         let calls = std::sync::Mutex::new(CallBuffers::new());
         let inner = Inner { target, calls, locks: std::sync::atomic::AtomicUsize::new(0), callers: std::sync::atomic::AtomicUsize::new(1) };
         let handle = DeviceHandle { inner: std::sync::Arc::new(inner), buffers: CallBuffers::new(), role: ShareRole::Caller };
-        handle.check_created_shape()?;
+        if !is_default {
+            handle.check_created_shape()?;
+        }
         Ok(handle)
     }
 
@@ -819,6 +841,12 @@ impl DeviceHandle {
         CreatedShape::of(self.shape(), default).check().map_err(|detail| {
             CallError::frame(format!("instance of device type `{}`: {detail}", self.inner.target.device_type.name().as_str()))
         })
+    }
+
+    /// Whether what this handle takes of its shape is what `other` takes of its own, read once for both: so for two
+    /// instances created with their device type's default shape.
+    pub fn shares_shape_facts(&self, other: &DeviceHandle) -> bool {
+        std::sync::Arc::ptr_eq(&self.inner.target.facts, &other.inner.target.facts)
     }
 
     /// Another handle on the same instance (one `create`, several callers: the two sub-solvers of one placement). The
@@ -864,7 +892,7 @@ impl DeviceHandle {
     /// The buffer lengths of the instance's frames, as the shape gives them; `None` when the view cannot read the
     /// shape.
     pub fn frame_lengths(&self) -> Option<&FrameLengths> {
-        self.inner.target.lengths.as_ref()
+        self.inner.target.facts.lengths.as_ref()
     }
 
     /// The buffers of a call through `&self`, held for its length.

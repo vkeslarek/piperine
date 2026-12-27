@@ -6,6 +6,7 @@ mod carrier_arrays;
 mod carrier_ports;
 mod check_label;
 mod composite_shape;
+mod defined_outputs;
 mod digital_shape;
 mod gradient_reads;
 mod interface;

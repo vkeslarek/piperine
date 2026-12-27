@@ -119,32 +119,29 @@ fn a_body_without_new_forms_keeps_its_shape() {
 }
 
 #[test]
-fn a_derivative_site_has_a_rate_pin_and_two_terms() {
-    // `v(a, gnd) +> 2.0 * ddt(a, gnd)` on a potential branch (design mechanism 3): the pin
-    // `d0.rate` follows the branch flow pin, and its two terms follow the branch terms.
+fn a_derivative_site_has_one_term_of_no_pin() {
+    // `v(a, gnd) +> 2.0 * ddt(a, gnd)` on a potential branch: the rate is the output of a term that names no pin, which
+    // follows the branch terms (ABI §6.1.3).
     let ir = Switching::ir(BranchKind::Potential, |b| {
         let site = Switching::site(b, None);
         SwitchingWrites { analog: vec![Switching::contribute_twice_the_rate(b, QuantityRole::Potential, 0)], histories: vec![site], ..SwitchingWrites::default() }
     });
     let plan = Find::plan(&ir);
     let shape = plan.shape();
-    assert_eq!(Find::pin_names(shape), (vec!["a", "b0.flow", "d0.rate"], vec!["tol", "en"]));
-    let (a, flow, rate) = (ShapeEntry::continuous_pin(shape, "a"), ShapeEntry::continuous_pin(shape, "b0.flow"), ShapeEntry::continuous_pin(shape, "d0.rate"));
-    let pin = shape.continuous_pins.get(rate as usize).expect("the rate pin");
-    assert_eq!(pin.linkage.linkage_kind, linkage_kind::PRIVATE, "a private continuous pin");
+    assert_eq!(Find::pin_names(shape), (vec!["a", "b0.flow"], vec!["tol", "en"]));
+    let (a, flow) = (ShapeEntry::continuous_pin(shape, "a"), ShapeEntry::continuous_pin(shape, "b0.flow"));
     assert_eq!(
         Find::terms(shape),
         [
             ("b0.flow".into(), term_operator::DIRECT, a, GROUND),
             ("b0.eq".into(), term_operator::DIRECT, flow, GROUND),
-            ("d0.rate".into(), term_operator::DIRECT, rate, GROUND),
-            ("d0.state".into(), term_operator::TIME_DERIVATIVE, rate, GROUND),
+            ("d0.rate".into(), term_operator::TIME_DERIVATIVE, GROUND, GROUND),
         ]
     );
-    assert_eq!(shape.terms.iter().map(|t| t.state_tolerance).collect::<Vec<_>>(), [SESSION_DEFAULT; 4], "no site tolerance: every term has the default");
+    assert_eq!(shape.terms.iter().map(|t| t.state_tolerance).collect::<Vec<_>>(), [SESSION_DEFAULT; 3], "no site tolerance: every term has the default");
     let terms = Find::terms_plan(&plan);
-    assert_eq!(terms.writes[2..], [PlanTarget::Term(PlanTerm::HistoryOutput(HistoryOperator::Derivative.site(0))), PlanTarget::Term(PlanTerm::History(HistoryOperator::Derivative.site(0)))]);
-    assert_eq!(terms.affine, [true, true, true, false], "the rate term is linear in its pin, the state term is a charge");
+    assert_eq!(terms.writes[2..], [PlanTarget::Term(PlanTerm::History(HistoryOperator::Derivative.site(0)))]);
+    assert_eq!(terms.affine, [true, true, false], "the derivative is a charge");
     assert_eq!(Validator::check(shape), Ok(()));
 }
 
@@ -159,14 +156,12 @@ fn a_derivative_abstol_names_its_pin() {
     });
     let plan = Find::plan(&ir);
     let shape = plan.shape();
-    assert_eq!(Find::pin_names(shape), (vec!["a", "d0.rate"], vec!["tol", "en", "d0.abstol"]));
+    assert_eq!(Find::pin_names(shape), (vec!["a"], vec!["tol", "en", "d0.abstol"]));
     let abstol = ShapeEntry::discrete_pin(shape, "d0.abstol");
     let pin = shape.discrete_pins.get(abstol as usize).expect("the abstol pin");
     assert_eq!(pin.linkage.linkage_kind, linkage_kind::PRIVATE, "a private discrete pin");
-    let state = shape.terms.iter().find(|t| t.name.as_str() == "d0.state").expect("the state term");
-    assert_eq!(state.state_tolerance, abstol, "the time-derivative term names the pin");
-    let rate = shape.terms.iter().find(|t| t.name.as_str() == "d0.rate").expect("the rate term");
-    assert_eq!(rate.state_tolerance, SESSION_DEFAULT, "only the time-derivative term has a tolerance");
+    let rate = shape.terms.iter().find(|t| t.name.as_str() == "d0.rate").expect("the derivative term");
+    assert_eq!(rate.state_tolerance, abstol, "the time-derivative term names the pin");
     let (reads, writes, partials) = ShapeEntry::function(shape, "d0.abstol");
     let tol = ShapeEntry::discrete_pin(shape, "tol");
     assert_eq!(
@@ -213,10 +208,9 @@ fn a_charge_term_names_the_smallest_tolerance_of_its_states() {
 }
 
 #[test]
-fn a_derivative_read_is_a_differentiable_pin_read() {
-    // `i(a, gnd) +> 2.0 * derivative0.value`: `terms` reads the node `a` (the state's) and the rate pin; both
-    // are tangent slots, and the contribution has a partial against the rate (ABI §6.1: the
-    // rate is an unknown like a flow).
+fn a_derivative_read_is_a_differentiable_read_of_its_output() {
+    // `i(a, gnd) +> 2.0 * derivative0.value`: `terms` reads the node `a` (the state's) and the output of the derivative's
+    // term; both are tangent slots, and the contribution has a partial against the output (ABI §7.3).
     let ir = Switching::ir(BranchKind::Flow, |b| {
         let site = Switching::site(b, None);
         SwitchingWrites { analog: vec![Switching::contribute_twice_the_rate(b, QuantityRole::Flow, 0)], histories: vec![site], ..SwitchingWrites::default() }
@@ -227,12 +221,12 @@ fn a_derivative_read_is_a_differentiable_pin_read() {
     let terms = Find::terms_plan(&plan);
     assert_eq!(terms.reads, [PlanSource::Node(0), PlanSource::History(HistoryOperator::Derivative.site(0))]);
     assert_eq!(terms.slots, 2);
-    // Writes: b0.flow, d0.rate, d0.state. Partials as (write, slot): the flow reads the rate, the
-    // rate term is the rate itself, the state term reads the node the site differentiates.
-    assert_eq!(terms.partials, [(0, 1), (1, 1), (2, 0)]);
+    // Writes: b0.flow, d0.rate. Partials as (write, slot): the flow reads the rate, and the derivative's value reads the
+    // node the site differentiates.
+    assert_eq!(terms.partials, [(0, 1), (1, 0)]);
     let (reads, _, partials) = ShapeEntry::function(shape, "terms");
-    assert_eq!(reads, [Find::continuous(ShapeEntry::continuous_pin(shape, "a")), Find::continuous(ShapeEntry::continuous_pin(shape, "d0.rate"))]);
-    assert_eq!(partials, [(0, 1), (1, 1), (2, 0)]);
+    assert_eq!(reads, [Find::continuous(ShapeEntry::continuous_pin(shape, "a")), RawRead { aspect: aspect::TERM_OUTPUT, index: 1, element: 0 }]);
+    assert_eq!(partials, [(0, 1), (1, 0)]);
     assert_eq!(Validator::check(shape), Ok(()));
 }
 

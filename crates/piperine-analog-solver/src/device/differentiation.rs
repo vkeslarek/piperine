@@ -511,7 +511,7 @@ impl DerivativeClassification {
     }
 
     /// The unknowns the value of `term` reads: its own partials' columns and those of the limits it reads.
-    fn columns(inst: &DeviceInstancePlan, term: &TermPlan) -> Vec<usize> {
+    pub(super) fn columns(inst: &DeviceInstancePlan, term: &TermPlan) -> Vec<usize> {
         let limits = term.via.iter().filter_map(|(_, held)| match held {
             HeldRead::Limit(limit) => Some(&inst.limits[*limit]),
             HeldRead::Source(_) | HeldRead::Output(_) => None,
@@ -527,6 +527,8 @@ impl DerivativeClassification {
     fn adjacency(instances: &[DeviceInstancePlan], outputs: &OutputUnknowns) -> (Vec<Vec<usize>>, usize) {
         let mut entries: Vec<(usize, usize)> = outputs.unknowns.values().map(|unknown| (*unknown, *unknown)).collect();
         for (i, inst) in instances.iter().enumerate() {
+            let defined = inst.terms.iter().filter_map(|term| term.defined.as_ref()?.index());
+            entries.extend(defined.map(|unknown| (unknown, unknown)));
             for (t, term) in inst.terms.iter().enumerate() {
                 let columns = outputs.columns(i, inst, term);
                 for row in outputs.rows((i, t), term) {

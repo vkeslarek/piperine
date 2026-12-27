@@ -59,5 +59,11 @@ name = "buck_closed_loop"
 path = "tests/buck_closed_loop.rs"
 test = false
 
+# The counts of the analog solve on three decks: measurements, run by name.
+[[test]]
+name = "iteration_bench"
+path = "tests/iteration_bench.rs"
+test = false
+
 [lints]
 workspace = true
