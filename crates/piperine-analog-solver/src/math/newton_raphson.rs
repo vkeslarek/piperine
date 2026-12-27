@@ -705,22 +705,17 @@ where
         right.resize(solution.len(), 0.0);
         full.resize(solution.len(), 0.0);
         correction.resize(defined.solved(), 0.0);
-        let mut refined = false;
-        self.linear_system.solve_refined(&self.symbolic, solved, |_, _, at, left| {
-            defined.recover(at, full);
-            remainder(full, right);
-            defined.reduce_right(right, left);
-            correction.copy_from_slice(at);
-            refined = left.iter().all(|value| value.is_finite());
-            refined
-        })?;
-        if !refined {
-            defined.recover(solved, solution);
+        self.linear_system.solve_refined(&self.symbolic, solved, |_, _, _, _| false)?;
+        defined.recover(solved, full);
+        remainder(full, right);
+        defined.reduce_right(right, correction);
+        if correction.iter().any(|left| !left.is_finite()) {
+            solution.copy_from_slice(full);
             return Ok(());
         }
-        // the second solve corrects the unknowns taken out too: recovering them again from their rows alone would round what
-        // the compensated remainder held
-        correction.iter_mut().zip(solved.iter()).for_each(|(before, after)| *before = after - *before);
+        // The move is solved for itself and never taken as the difference of two solutions: beside a potential of volts its
+        // own digits would be rounded away, and an unknown recovered from its row would carry that rounding times the row.
+        self.linear_system.solve_kept(&self.symbolic, correction);
         defined.recover_of(correction, right, solution);
         solution.iter_mut().zip(full.iter()).for_each(|(correction, full)| *correction += full);
         Ok(())
@@ -894,6 +889,52 @@ mod tests {
             let exact = -volts * LeakBehindOneOhm::LEAK / (1.0 + LeakBehindOneOhm::LEAK);
             let flow = LeakBehindOneOhm::flow(volts);
             assert!((flow - exact).abs() < 1e-18, "{volts} V: {flow:e} A for {exact:e} A");
+        }
+    }
+
+    /// A node of potential `v` behind 1 mS, the flow `i` of a branch at it, and `r = K (v - 5)`, which the system defines and
+    /// which is that flow: a companion conductance `K` written as the rate of a term and read by a branch.
+    struct StiffDefinedRate {
+        netlist: AnalogNetlist,
+        unknowns: Vec<AnalogReference>,
+    }
+
+    impl StiffDefinedRate {
+        const CONDUCTANCE: f64 = 1e-3;
+        const COMPANION: f64 = 1.7e6;
+        const POTENTIAL: f64 = 5.0;
+        const SOURCE: f64 = 1e-9;
+    }
+
+    impl NonLinearSystem<AnalogReference, f64> for StiffDefinedRate {
+        fn assemble(&mut self, _: &CircularArrayBuffer2<f64>) -> crate::error::Result<Vec<Stamp<AnalogReference, f64>>> {
+            let entries = [(0, 0, Self::CONDUCTANCE), (0, 1, 1.0), (1, 1, 1.0), (1, 2, -1.0), (2, 2, 1.0), (2, 0, -Self::COMPANION)];
+            let mut stamps: Vec<_> = entries.iter().map(|&(row, column, value)| Stamp::Matrix(self.unknowns[row].clone(), self.unknowns[column].clone(), value)).collect();
+            stamps.push(Stamp::RightHandSide(self.unknowns[0].clone(), Self::CONDUCTANCE * Self::POTENTIAL + Self::SOURCE));
+            stamps.push(Stamp::RightHandSide(self.unknowns[2].clone(), -Self::COMPANION * Self::POTENTIAL));
+            Ok(stamps)
+        }
+
+        fn defined_unknowns(&self) -> Arc<BTreeSet<usize>> {
+            Arc::new([2].into_iter().collect())
+        }
+
+        fn netlist(&self) -> &AnalogNetlist {
+            &self.netlist
+        }
+    }
+
+    #[test]
+    fn the_move_of_a_defined_unknown_keeps_its_own_digits() {
+        // the flow is 1 nA, and K times the last digit of 5 V is 1.5 nA: only the second solve's own move gives the flow
+        let mut netlist = AnalogNetlist::new();
+        let unknowns = (0..3).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index + 1))).collect();
+        let mut system = StiffDefinedRate { netlist, unknowns };
+        let tolerances = Tolerances::default().of_unknowns(system.netlist());
+        let mut solver = Solver::new(&mut system, 3, 3).expect("a pattern");
+        let solution = solver.solve_to_tolerances(&mut system, &tolerances, &Policy::default()).expect("a linear circuit");
+        for of in [1, 2] {
+            assert!((solution[of] - StiffDefinedRate::SOURCE).abs() < 1e-14, "flow {:e} A at unknown {of}", solution[of]);
         }
     }
 
