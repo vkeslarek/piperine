@@ -6,6 +6,7 @@ mod behavioral_sources;
 mod bound_locals;
 mod bound_params;
 mod convolve;
+mod decided_selectors;
 mod delay;
 mod element_assignment;
 mod enum_payload;
