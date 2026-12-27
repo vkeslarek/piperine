@@ -10,7 +10,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use piperine_abi::device::Fault;
-use piperine_abi::lens::{FunctionFrameLens, HeldRead};
+use piperine_abi::lens::{FunctionFrameLens, FrameRead};
 use piperine_abi::raw::PlainOldData;
 use piperine_abi::raw::status;
 use piperine_abi::shape::index::ReadPosition;
@@ -204,14 +204,14 @@ impl HeldReads {
 #[derive(Clone, Copy)]
 pub struct PreparedPin<'f, const N: usize> {
     /// The read of the frame that holds the pin, of at least `N` bytes: the pin is not copied.
-    read: HeldRead<'f>,
+    read: FrameRead<'f>,
     /// The computation that gives the faults, for a pin that may hold one.
     faults: Option<&'f dyn Fn() -> PreparedFaults>,
 }
 
 impl<'f, const N: usize> PreparedPin<'f, N> {
     /// The pin over the read `pin`, which holds at least `N` bytes.
-    pub fn of(pin: HeldRead<'f>) -> PreparedPin<'f, N> {
+    pub fn of(pin: FrameRead<'f>) -> PreparedPin<'f, N> {
         let held = pin.with_bytes(<[u8]>::len);
         if held < N {
             Panic::raise(format!("the pin of the prepared values holds {held} bytes, not {N}"));
@@ -252,7 +252,7 @@ impl<'f, const N: usize> PreparedPin<'f, N> {
 
 #[cfg(test)]
 mod tests {
-    use piperine_abi::lens::{FunctionFrameLens, HeldRead};
+    use piperine_abi::lens::{FunctionFrameLens, FrameRead};
     use piperine_abi::shape::index::ReadPosition;
 
     use super::{Attempt, HeldReads, Panic, PreparedFaults, PreparedPin, PreparedStop};
@@ -317,7 +317,7 @@ mod tests {
             asked.set(asked.get() + 1);
             faults.clone()
         };
-        let pin = PreparedPin::<11>::of(HeldRead::of(&bytes)).with_faults(&compute);
+        let pin = PreparedPin::<11>::of(FrameRead::of(&bytes)).with_faults(&compute);
         assert_eq!((pin.at::<f64>(0), pin.sound(0).at::<f64>(0), pin.sound(8).at::<bool>(8)), (2.5, 2.5, true));
         assert_eq!(asked.get(), 0, "a read of a sound value computes nothing again, though the pin holds two faults");
         assert_eq!(Raised::message(|| pin.raise(1)), "the loop ran too long");
@@ -338,7 +338,7 @@ mod tests {
         assert!(HeldReads::when(true, &cx, &[3]).is_err(), "no such read of the frame");
         let unmarked = HeldReads::when(false, &cx, &[3]).expect("nothing is read");
         assert!(unmarked.read::<u8>(ReadPosition::at(0)).is_err());
-        assert!(!PreparedPin::<3>::of(HeldRead::of(&[9, 0, 0])).holds_mark(1));
-        assert!(PreparedPin::<3>::of(HeldRead::of(&[0, 0, 4])).holds_mark(1));
+        assert!(!PreparedPin::<3>::of(FrameRead::of(&[9, 0, 0])).holds_mark(1));
+        assert!(PreparedPin::<3>::of(FrameRead::of(&[0, 0, 4])).holds_mark(1));
     }
 }
