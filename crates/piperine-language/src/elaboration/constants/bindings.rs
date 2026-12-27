@@ -93,6 +93,22 @@ impl Bindings {
         self.get(param).or_else(|| self.initial.get(param).map(|(value, _)| *value))
     }
 
+    /// Whether every fold reads from `self` what it reads from `other`. A composite param is read by its tree, so the two may
+    /// hold it at entries of their own in the IR's arena: each instance that binds a composite value makes one.
+    pub(in crate::elaboration) fn reads_as(&self, other: &Bindings) -> bool {
+        self.trees == other.trees
+            && self.values.iter().map(|(name, value)| (name, Self::read_of(*value, self.trees.get(name).is_some()))).eq(other.values.iter().map(|(name, value)| (name, Self::read_of(*value, other.trees.get(name).is_some()))))
+            && self.initial.iter().map(|(name, (value, tree))| (name, Self::read_of(*value, tree.is_some()), tree)).eq(other.initial.iter().map(|(name, (value, tree))| (name, Self::read_of(*value, tree.is_some()), tree)))
+            && self.held == other.held
+            && self.placed == other.placed
+            && self.instance_items == other.instance_items
+    }
+
+    /// The constant a fold reads of a param bound to `value`: none where it is an entry of the arena and the param has a tree.
+    fn read_of(value: TypeConstant, has_tree: bool) -> Option<TypeConstant> {
+        (!has_tree || !matches!(value, TypeConstant::Aggregate(_))).then_some(value)
+    }
+
     /// Whether `self` and `other` bind for a module-body `let` what one instance binds: equal in everything but the names the
     /// loops and patterns of a behavior bind, which no `let` of the module reads.
     pub(in crate::elaboration) fn binds_the_instance_of(&self, other: &Bindings, design: &Design) -> bool {

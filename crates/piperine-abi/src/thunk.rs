@@ -12,6 +12,7 @@
 use std::ffi::c_void;
 use std::marker::PhantomData;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
 
 use crate::device::{DeviceFactory, DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use crate::lens::{CommitTargets, FunctionFrameLens, ReactionFrameLens};
@@ -87,8 +88,26 @@ impl<'a> FrameWindow<'a> {
 struct ThunkInstance<T> {
     device: T,
     shape: SharedShape,
+    checked: Arc<CheckedShape>,
+}
+
+/// What the thunks take of a shape once it is validated: the buffer lengths of its frames and the targets of the commit
+/// sites of each of its reactions.
+#[derive(Debug)]
+pub(crate) struct CheckedShape {
     lengths: FrameLengths,
     targets: Vec<CommitTargets>,
+}
+
+impl CheckedShape {
+    /// `raw` validated, and what the thunks take of it; the refusal as `create` words it.
+    fn of(raw: &RawShape<'_>) -> Result<CheckedShape, String> {
+        Validator::check(raw).map_err(|error| format!("the created shape is invalid: {error}"))?;
+        let view = ShapeView::of(raw).map_err(|error| format!("the created shape is unreadable: {error}"))?;
+        let lengths = FrameLengths::of(&view);
+        let targets = raw.reactions.iter().map(|reaction| CommitTargets::of(raw, reaction)).collect();
+        Ok(CheckedShape { lengths, targets })
+    }
 }
 
 /// Entry `create` of `RawDeviceType::implemented_by::<D>`: makes an instance of `D` from the given values.
@@ -242,14 +261,10 @@ impl<T> Thunk<T> {
     }
 
     /// The instance of `device`, created with `shape`: the shape validated, and the lengths and commit targets of its
-    /// frames taken from it.
+    /// frames taken from it, once for every instance of one shape.
     fn instance_of(device: T, shape: SharedShape) -> Result<ThunkInstance<T>, Fault> {
-        Validator::check(shape.raw()).map_err(|error| Fault::new(0, format!("the created shape is invalid: {error}")))?;
-        let view = ShapeView::of(shape.raw()).map_err(|error| Fault::new(0, format!("the created shape is unreadable: {error}")))?;
-        let lengths = FrameLengths::of(&view);
-        let raw = shape.raw();
-        let targets = raw.reactions.iter().map(|reaction| CommitTargets::of(raw, reaction)).collect();
-        Ok(ThunkInstance { device, shape, lengths, targets })
+        let checked = shape.checked(CheckedShape::of).map_err(|refused| Fault::new(0, refused))?;
+        Ok(ThunkInstance { device, shape, checked })
     }
 
     /// The body of every `create`: checks each value against the default shape, calls `make`, validates the shape it
@@ -324,7 +339,7 @@ impl<T> Thunk<T> {
             // SAFETY: as above, `frame` is one valid function frame.
             let frame = unsafe { &*frame };
             let function = FunctionIndex::at(index);
-            let lengths = &instance.lengths;
+            let lengths = &instance.checked.lengths;
             let (Some(reads), Some(writes), Some(partials)) =
                 (lengths.read_lengths_of(function), lengths.write_lengths_of(function), lengths.partials_of(function))
             else {
@@ -372,8 +387,8 @@ impl<T> Thunk<T> {
             let reaction = ReactionIndex::at(index);
             let (Some(entry), Some(reads), Some(targets)) = (
                 instance.shape.raw().reactions.get(index as usize),
-                instance.lengths.reaction_read_lengths_of(reaction),
-                instance.targets.get(index as usize),
+                instance.checked.lengths.reaction_read_lengths_of(reaction),
+                instance.checked.targets.get(index as usize),
             ) else {
                 return Err(Fault::new(0, format!("reaction {index} does not exist")));
             };

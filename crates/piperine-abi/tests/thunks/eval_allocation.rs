@@ -10,7 +10,10 @@ use std::cell::Cell as StdCell;
 use std::sync::OnceLock;
 
 use piperine_abi::caller::DeviceHandle;
-use piperine_abi::device::ReactionOutcome;
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
+use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
+use piperine_abi::shape::index::{FunctionIndex, ReactionIndex};
+use piperine_abi::thunk::Thunk;
 use piperine_abi::layout::F64;
 use piperine_abi::raw::{
     List, RawCreated, RawDeviceType, RawFailureMessage, RawFunctionFrame, RawInstance, RawParameterValue, RawReactionFrame, Str, status,
@@ -173,4 +176,79 @@ fn a_reaction_call_reuses_its_pointer_list() {
     });
 
     assert_eq!(allocations, 0, "a reaction call after the first allocated");
+}
+
+/// A device of the authoring surface whose shape has `TERMS` terms, each written by a function of its own.
+struct Wide<const TERMS: usize>;
+
+impl<const TERMS: usize> Wide<TERMS> {
+    /// The shape of the device type.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let x = builder.continuous_pin(ContinuousPinSpecification::new("x", Linkage::port(0)));
+        for at in 0..TERMS {
+            let out = builder.term(TermSpecification::new(format!("t{at}").leak(), TermOperator::Direct, TermEnd::Pin(x), TermEnd::Ground));
+            let mut code = FunctionSpecification::new(format!("f{at}").leak());
+            code.write::<f64>(Write::term_value(out));
+            builder.function(code);
+        }
+        builder.freeze().expect("the wide shape freezes")
+    }
+
+    /// The allocations of the second `create` of the device type, on both sides of the call: what an instance costs
+    /// after the first.
+    fn allocations_of_an_instance(device_type: &'static RawDeviceType) -> usize {
+        let first = DeviceHandle::create(device_type, &[]).expect("create");
+        let mut second = None;
+        let allocations = Probe::allocations_during(|| second = Some(DeviceHandle::create(device_type, &[]).expect("create")));
+        assert!(first.shares_shape_facts(&second.expect("made")), "two instances of the default shape read it once");
+        allocations
+    }
+}
+
+impl DeviceImplementation for Wide<4> {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        SHAPE.get_or_init(Wide::<4>::shape)
+    }
+
+    fn create(_values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Wide, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        Ok(())
+    }
+
+    fn react(&self, _: ReactionIndex, _: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        Ok(ReactionOutcome::Continue)
+    }
+}
+
+impl DeviceImplementation for Wide<200> {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        SHAPE.get_or_init(Wide::<200>::shape)
+    }
+
+    fn create(_values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Wide, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        Ok(())
+    }
+
+    fn react(&self, _: ReactionIndex, _: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        Ok(ReactionOutcome::Continue)
+    }
+}
+
+#[test]
+fn an_instance_costs_no_more_allocations_for_a_longer_shape() {
+    static NARROW: OnceLock<RawDeviceType> = OnceLock::new();
+    static WIDE: OnceLock<RawDeviceType> = OnceLock::new();
+    let narrow = Wide::<4>::allocations_of_an_instance(NARROW.get_or_init(|| Thunk::<Wide<4>>::implemented("narrow")));
+    let wide = Wide::<200>::allocations_of_an_instance(WIDE.get_or_init(|| Thunk::<Wide<200>>::implemented("wide")));
+    assert_eq!(narrow, wide, "an instance of 200 terms allocates what one of 4 does");
 }

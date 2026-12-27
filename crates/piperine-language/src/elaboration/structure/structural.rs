@@ -595,7 +595,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The params of `module`, in declaration order.
     pub(super) fn params_of(&self, module: DeclarationId) -> Vec<DeclarationId> {
-        self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect()
+        self.state.design.written_params(module).to_vec()
     }
 
     /// The contributions `module` writes in its `analog` blocks and `analog` blocks of the modules it

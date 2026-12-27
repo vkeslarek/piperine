@@ -113,5 +113,9 @@ pub struct Design {
     /// The impls of each type (`index::ImplementationIndex`), built on first use after resolution and never serialized.
     #[serde(skip)]
     implementations: Derived<ImplementationIndex>,
+    /// How many times a declaration was read (`Design::declaration_reads`); counted in a build with debug assertions
+    /// alone, so that a test holds the front end linear in the instances of a design without reading a clock.
+    #[serde(skip)]
+    reads: Derived<std::sync::atomic::AtomicUsize>,
 }
 

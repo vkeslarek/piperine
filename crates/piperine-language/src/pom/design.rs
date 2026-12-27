@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Serialize};
@@ -81,6 +82,11 @@ pub(super) struct Tables {
     /// Ports, params and signals, by the module they belong to (through
     /// generation) and their name.
     pub members: BTreeMap<(DeclarationId, String), Vec<DeclarationId>>,
+    /// The params each declaration writes, and its generic parameters, each list in source order: a module with many
+    /// declarations is asked for them once for each instance it places, so they are not found by a walk of its
+    /// children each time. A declaration that writes none has no entry.
+    pub params: BTreeMap<DeclarationId, Vec<DeclarationId>>,
+    pub generic_params: BTreeMap<DeclarationId, Vec<DeclarationId>>,
 }
 
 impl Design {
@@ -177,8 +183,30 @@ impl Design {
                     }
                 }
             }
-            Tables { by_name, members }
+            let mut params: BTreeMap<DeclarationId, Vec<DeclarationId>> = BTreeMap::new();
+            let mut generic_params: BTreeMap<DeclarationId, Vec<DeclarationId>> = BTreeMap::new();
+            for (i, d) in self.declarations.iter().enumerate() {
+                for child in &d.children {
+                    let table = match self.declarations[child.index()].kind {
+                        DeclarationKind::Param(_) => &mut params,
+                        DeclarationKind::GenericParam(_) => &mut generic_params,
+                        _ => continue,
+                    };
+                    table.entry(DeclarationId(i as u32)).or_default().push(*child);
+                }
+            }
+            Tables { by_name, members, params, generic_params }
         })
+    }
+
+    /// The params `declaration` writes, in source order.
+    pub(crate) fn written_params(&self, declaration: DeclarationId) -> &[DeclarationId] {
+        self.tables().params.get(&declaration).map_or(&[], Vec::as_slice)
+    }
+
+    /// The generic parameters `declaration` writes, in source order.
+    pub(crate) fn written_generic_params(&self, declaration: DeclarationId) -> &[DeclarationId] {
+        self.tables().generic_params.get(&declaration).map_or(&[], Vec::as_slice)
     }
 
     /// Starts a builder for the source files and crates of a design.
@@ -483,7 +511,16 @@ impl Design {
 
     /// The declaration with this id. Ids come from this design.
     pub fn declaration_data(&self, id: DeclarationId) -> &DeclarationData {
+        if cfg!(debug_assertions) {
+            self.reads.0.get_or_init(Default::default).fetch_add(1, Ordering::Relaxed);
+        }
         &self.declarations[id.index()]
+    }
+
+    /// How many times a declaration of this design was read so far, in a build with debug assertions; 0 in any other. A
+    /// count of the work the front end does, the same on every machine.
+    pub fn declaration_reads(&self) -> usize {
+        self.reads.0.get().map_or(0, |reads| reads.load(Ordering::Relaxed))
     }
 
     /// The named variadic parameter `function` declares (§3.2.11), `None` for a function that declares none.
@@ -621,6 +658,7 @@ impl DesignBuilder {
             names: Derived::default(),
             language_items: Derived::default(),
             implementations: Derived::default(),
+            reads: Derived::default(),
         };
         if !self.graph.crates().is_empty() {
             let mut memory = MemorySources::new();
