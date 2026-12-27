@@ -63,48 +63,32 @@ impl FaerSymbolicMatrix {
     }
 }
 
-/// The matrix of a system and which of the stamped entries each of its values adds up.
+/// The matrix of a system and the value of it each stamped entry adds to.
 struct MatrixSlots<E: NumberScalar> {
-    /// The entries in the order they are added, each with whether it is the first of its position: by column and row, the entries
-    /// of one position in the order `SparseColMat::try_new_from_triplets` adds them.
-    order: Vec<(usize, bool)>,
-    /// The matrix, its values those of the last [`fill`](Self::fill).
+    /// Per entry, in the order they are stamped, the place of its position among the values of `matrix`.
+    of_entry: Vec<usize>,
+    /// The matrix, each value the sum of its entries in the order they were stamped.
     matrix: SparseColMat<usize, E>,
 }
 
 impl<E: NumberScalar> MatrixSlots<E> {
-    /// The slots of `entries` in a matrix of order `size`, its values all 0.
+    /// The matrix of order `size` that `entries` fill.
     fn of(size: usize, entries: &[Triplet<usize, usize, E>]) -> crate::error::Result<Self> {
         let positions: Vec<Pair<usize, usize>> = entries.iter().map(|entry| Pair { row: entry.row, col: entry.col }).collect();
         let (structure, _) = SymbolicSparseColMat::try_new_from_indices(size, size, &positions).map_err(|error| {
             AnalogError::cause(SolverDomain::SpaceMatrix, "The library threw an error while trying to create the LHS of the sparse matrix", Box::new(error))
         })?;
-        let place = |entry: usize| (positions[entry].col, positions[entry].row);
-        let mut sorted: Vec<usize> = (0..positions.len()).collect();
-        // the sort of the library, by the same key: the order of the entries of one position is the one it adds them in, and with
-        // another the last digits of a sum would be others
-        sorted.sort_unstable_by_key(|entry| place(*entry));
-        let is_first = |at: usize| at == 0 || place(sorted[at - 1]) != place(sorted[at]);
-        let order = sorted.iter().enumerate().map(|(at, entry)| (*entry, is_first(at))).collect();
-        let values = vec![num_traits::zero(); structure.row_idx().len()];
-        Ok(Self { order, matrix: SparseColMat::new(structure, values) })
-    }
-
-    /// Gives the matrix the values of `entries`, which are at the positions the slots were made of.
-    fn fill(&mut self, entries: &[Triplet<usize, usize, E>]) {
-        let mut slots = self.matrix.val_mut().iter_mut();
-        let mut slot = None;
-        for (entry, is_first) in &self.order {
-            let value = entries[*entry].val;
-            if *is_first {
-                slot = slots.next();
-                if let Some(slot) = &mut slot {
-                    **slot = value;
-                }
-            } else if let Some(slot) = &mut slot {
-                **slot += value;
-            }
+        let columns = structure.col_ptr();
+        // the rows of a column the library made are in order, and hold that of every entry of it
+        let of_entry: Vec<usize> = entries
+            .iter()
+            .map(|entry| columns[entry.col] + structure.row_idx()[columns[entry.col]..columns[entry.col + 1]].partition_point(|row| *row < entry.row))
+            .collect();
+        let mut values = vec![E::zero(); structure.row_idx().len()];
+        for (entry, place) in entries.iter().zip(&of_entry) {
+            values[*place] += entry.val;
         }
+        Ok(Self { of_entry, matrix: SparseColMat::new(structure, values) })
     }
 }
 
@@ -199,9 +183,11 @@ pub struct FaerSparseLinearSystem<E: NumberScalar> {
     entries: Vec<Triplet<usize, usize, E>>,
     /// How many entries were stamped since the last reset.
     stamped: usize,
-    /// The matrix `entries` fill; `None` once their positions have changed.
+    /// The matrix `entries` fill, each value added as its entry is stamped; `None` once their positions have changed.
     slots: Option<MatrixSlots<E>>,
     workspace: SolveWorkspace<E>,
+    /// Per row, the largest term of a remainder.
+    largest: Vec<f64>,
     /// Accumulated right-hand-side contributions by row.
     pub right_hand_side_vector: Vec<E>,
     /// Number of unknowns and equations.
@@ -219,6 +205,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
             stamped: 0,
             slots: None,
             workspace: SolveWorkspace::new(size),
+            largest: vec![0.0; size],
             right_hand_side_vector: vec![E::zero(); size],
             size,
         }
@@ -233,6 +220,9 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
     pub fn reset(&mut self) {
         self.stamped = 0;
         self.right_hand_side_vector.fill(E::zero());
+        if let Some(slots) = &mut self.slots {
+            slots.matrix.val_mut().fill(E::zero());
+        }
     }
 
     /// Adds every stamp of `stamps`, which the caller keeps (and can refill) afterwards.
@@ -266,6 +256,12 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
                 self.slots = None;
             }
         }
+        if let Some(slots) = &mut self.slots {
+            match slots.of_entry.get(self.stamped) {
+                Some(&place) => slots.matrix.val_mut()[place] += value,
+                None => self.slots = None,
+            }
+        }
         self.stamped += 1;
     }
 
@@ -291,8 +287,24 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
         symbolic: &FaerSymbolicMatrix,
     ) -> crate::error::Result<Array1<E>> {
         let mut solution = vec![E::zero(); self.size];
-        self.solve_refined(symbolic, &mut solution, Self::uneven_remainder)?;
+        let mut largest = std::mem::take(&mut self.largest);
+        let solved = self.solve_refined(symbolic, &mut solution, |entries, right, solution, remainder| {
+            Self::uneven_remainder(entries, right, solution, remainder, &mut largest)
+        });
+        self.largest = largest;
+        solved?;
         Ok(Array1::from(solution))
+    }
+
+    /// The matrix of the entries stamped, which is made again when their positions changed.
+    fn matrix(&mut self) -> crate::error::Result<()> {
+        if self.slots.as_ref().is_some_and(|slots| slots.of_entry.len() == self.stamped) {
+            return Ok(());
+        }
+        // another pattern: the kept order is of the old one
+        self.workspace.kept.forget();
+        self.slots = Some(MatrixSlots::of(self.size, &self.entries[..self.stamped])?);
+        Ok(())
     }
 
     /// Solves the stamped system against `symbolic` into `solution`, then once more with the same factors for what that solution
@@ -308,20 +320,18 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
         if self.size == 0 {
             return Ok(());
         }
+        self.matrix()?;
+        let Some(slots) = &self.slots else { return Ok(()) };
         let entries = &self.entries[..self.stamped];
-        let slots = match self.slots.take().filter(|slots| slots.order.len() == entries.len()) {
-            Some(slots) => self.slots.insert(slots),
-            None => {
-                // another pattern: the kept order is of the old one
-                self.workspace.kept.forget();
-                self.slots.insert(MatrixSlots::of(self.size, entries)?)
-            }
-        };
-        slots.fill(entries);
         let right = &self.right_hand_side_vector;
-        self.workspace.solve(symbolic, slots.matrix.as_ref(), right, solution, |solution, left| remainder(entries, right, solution, left)).map_err(|err| {
-            AnalogError::cause(SolverDomain::SpaceMatrix, "The library threw an error while trying to create the RHS of the sparse matrix", Box::new(err))
-        })
+        self.workspace
+            .solve(symbolic, slots.matrix.as_ref(), right, solution, |solution, left| remainder(entries, right, solution, left))
+            .map_err(Self::refused)
+    }
+
+    /// The error of a solve the library refused.
+    fn refused(cause: LuError) -> AnalogError {
+        AnalogError::cause(SolverDomain::SpaceMatrix, "The library threw an error while trying to create the RHS of the sparse matrix", Box::new(cause))
     }
 
     /// Writes to `remainder` what `solution` leaves of the right-hand side, `b - A x`, and answers whether it is not small beside
@@ -331,15 +341,15 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
     /// to a companion row of `1 / h`, a node whose one flow is 0 is given a flow of 1e-9. One step of iterative refinement
     /// with the same factors makes the error small beside each row's own terms (R. D. Skeel, "Iterative refinement implies
     /// numerical stability for Gaussian elimination", Math. Comp. 35, 1980).
-    fn uneven_remainder(entries: &[Triplet<usize, usize, E>], right: &[E], solution: &[E], remainder: &mut [E]) -> bool {
+    fn uneven_remainder(entries: &[Triplet<usize, usize, E>], right: &[E], solution: &[E], remainder: &mut [E], largest: &mut [f64]) -> bool {
         remainder.copy_from_slice(right);
-        let mut largest: Vec<f64> = remainder.iter().map(|value| NumberScalar::abs(*value)).collect();
+        largest.iter_mut().zip(remainder.iter()).for_each(|(largest, value)| *largest = NumberScalar::abs(*value));
         for entry in entries {
             let term = entry.val * solution[entry.col];
             remainder[entry.row] -= term;
             largest[entry.row] = largest[entry.row].max(NumberScalar::abs(term));
         }
-        let unbalanced = remainder.iter().zip(&largest).any(|(left, term)| NumberScalar::abs(*left) > Self::BALANCED_ROW * term);
+        let unbalanced = remainder.iter().zip(largest.iter()).any(|(left, term)| NumberScalar::abs(*left) > Self::BALANCED_ROW * term);
         unbalanced && remainder.iter().all(NumberScalar::is_finite)
     }
 }
