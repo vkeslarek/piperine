@@ -103,7 +103,14 @@ fn derived_body_factor(nsub: f64, cox: f64) -> f64 {
 
 /// The threshold `vto` derived from the work functions, the surface states, the body factor and the surface potential.
 /// From ngspice-47 `mos6temp.c` 97-107.
-fn derived_threshold(polarity_sign: f64, work_function: f64, nss: f64, cox: f64, gamma: f64, phi: f64) -> f64 {
+fn derived_threshold(
+    polarity_sign: f64,
+    work_function: f64,
+    nss: f64,
+    cox: f64,
+    gamma: f64,
+    phi: f64,
+) -> f64 {
     let vfb = work_function - nss * 1e4 * CHARGE / cox;
     vfb + polarity_sign * (gamma * phi.sqrt() + phi)
 }
@@ -156,7 +163,7 @@ fn series_conductance(resistance: Option<f64>, rsh: Option<f64>, squares: Option
                     given_squares
                 };
                 sheet_conductance(sheet, counted, 1.0)
-            }
+            },
             None => 0.0,
         },
     }
@@ -175,7 +182,15 @@ fn surface_root(bulk: f64, phi: f64) -> f64 {
 
 /// The turn-on voltage `von` in the frame of the present mode: the built-in voltage, the body effects of `gamma` and
 /// `gamma1` and the static feedback `sigma` of the drain voltage. From ngspice-47 `mos6load.c` 483-485.
-fn turn_on_voltage(built_in: f64, gamma: f64, gamma1: f64, sigma: f64, root: f64, bulk: f64, drain: f64) -> f64 {
+fn turn_on_voltage(
+    built_in: f64,
+    gamma: f64,
+    gamma1: f64,
+    sigma: f64,
+    root: f64,
+    bulk: f64,
+    drain: f64,
+) -> f64 {
     built_in + gamma * root - gamma1 * bulk - sigma * drain
 }
 
@@ -191,7 +206,17 @@ fn saturation_voltage(overdrive: f64, kv: f64, nv: f64) -> f64 {
 /// The drain current of the n-th power law, `cdrain`, in the frame of the present mode: `beta (vgs - von)^nc` times the
 /// channel-length modulation `1 + lambda vds` with `lambda = lambda0 - lambda1 vbs`, and below the saturation voltage times
 /// `(2 - vds / vdsat) vds / vdsat`; zero in cut-off. From ngspice-47 `mos6load.c` 488-537.
-fn drain_current(overdrive: f64, drain: f64, bulk: f64, beta: f64, kv: f64, nv: f64, nc: f64, lambda0: f64, lambda1: f64) -> f64 {
+fn drain_current(
+    overdrive: f64,
+    drain: f64,
+    bulk: f64,
+    beta: f64,
+    kv: f64,
+    nv: f64,
+    nc: f64,
+    lambda0: f64,
+    lambda1: f64,
+) -> f64 {
     if overdrive <= 0.0 {
         0.0
     } else {
@@ -525,7 +550,11 @@ pub module Mos6(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
         limited_gate_drain + drain_source
     };
     let bulk_source = if drain_source >= 0.0 {
-        limit(unlimited_bulk_source, |new, old| pnjlim(new, old, vt, source_critical), seed_bulk_source)
+        limit(
+            unlimited_bulk_source,
+            |new, old| pnjlim(new, old, vt, source_critical),
+            seed_bulk_source,
+        )
     } else {
         limit(
             unlimited_bulk_drain,
@@ -556,7 +585,15 @@ pub module Mos6(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     };
     let mode_drain = drain_source * mode;
     let root = surface_root(mode_bulk, phi_temperature);
-    let turn_on = turn_on_voltage(built_in * polarity_sign, gamma_model, gamma1_model, sigma, root, mode_bulk, mode_drain);
+    let turn_on = turn_on_voltage(
+        built_in * polarity_sign,
+        gamma_model,
+        gamma1_model,
+        sigma,
+        root,
+        mode_bulk,
+        mode_drain,
+    );
     let overdrive = mode_gate - turn_on;
     let saturation = saturation_voltage(overdrive, kv, nv);
 
@@ -587,19 +624,31 @@ analog for Mos6 {
     // overlap (§14.15.3: a signal reads itself through `last_accepted`)
     potential(gate_source_history) +> gate_source;
     potential(gate_source_half_history) +> gate_source_half;
-    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history), last_accepted(gate_source_half_history)) {
+    charge(gate_source_charge) +> match (
+        last_accepted(gate_source_charge),
+        last_accepted(gate_source_history),
+        last_accepted(gate_source_half_history),
+    ) {
         (Some(charge), Some(voltage), Some(half)) => charge + (gate_source - voltage) * (gate_source_half + half + gate_source_overlap),
         _ => gate_source * (2.0 * gate_source_half + gate_source_overlap),
     };
     potential(gate_drain_history) +> gate_drain;
     potential(gate_drain_half_history) +> gate_drain_half;
-    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_drain_history), last_accepted(gate_drain_half_history)) {
+    charge(gate_drain_charge) +> match (
+        last_accepted(gate_drain_charge),
+        last_accepted(gate_drain_history),
+        last_accepted(gate_drain_half_history),
+    ) {
         (Some(charge), Some(voltage), Some(half)) => charge + (gate_drain - voltage) * (gate_drain_half + half + gate_drain_overlap),
         _ => gate_drain * (2.0 * gate_drain_half + gate_drain_overlap),
     };
     potential(gate_bulk_history) +> gate_bulk;
     potential(gate_bulk_half_history) +> gate_bulk_half;
-    charge(gate_bulk_charge) +> match (last_accepted(gate_bulk_charge), last_accepted(gate_bulk_history), last_accepted(gate_bulk_half_history)) {
+    charge(gate_bulk_charge) +> match (
+        last_accepted(gate_bulk_charge),
+        last_accepted(gate_bulk_history),
+        last_accepted(gate_bulk_half_history),
+    ) {
         (Some(charge), Some(voltage), Some(half)) => charge + (gate_bulk - voltage) * (gate_bulk_half + half + gate_bulk_overlap),
         _ => gate_bulk * (2.0 * gate_bulk_half + gate_bulk_overlap),
     };

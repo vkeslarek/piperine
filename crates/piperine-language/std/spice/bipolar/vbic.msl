@@ -359,7 +359,14 @@ fn power_law(value: f64, ratio: f64, exponent: f64) -> f64 {
 
 /// A saturation current at the temperature ratio `ratio`: `value * (ratio^exponent * exp(-activation (1 - ratio) /
 /// vtv))^(1 / emission)`, with `vtv` the thermal voltage at the new temperature (`vbictemp.c` 196-272).
-fn saturation_law(value: f64, ratio: f64, thermal: f64, exponent: f64, activation: f64, emission: f64) -> f64 {
+fn saturation_law(
+    value: f64,
+    ratio: f64,
+    thermal: f64,
+    exponent: f64,
+    activation: f64,
+    emission: f64,
+) -> f64 {
     let xvar2 = ratio.powf(exponent);
     let xvar3 = -activation * (1.0 - ratio) / thermal;
     let xvar4 = xvar3.exp();
@@ -389,12 +396,7 @@ fn potential_law(potential: f64, ratio: f64, thermal: f64, activation: f64) -> f
 /// The params of `values`, given at `initial` kelvin, at `device` kelvin: `vbic_4T_et_cf_t` (`vbictemp.c` 175-339),
 /// which `vbic_4T_et_cf_fj` repeats from the device temperature to the device temperature plus the rise (`vbicload.c`).
 /// The thermal voltage is the VBIC code's, with its own constants.
-fn temperature_values(
-    values: VbicTemperatureValues,
-    model: VbicModel,
-    initial: f64,
-    device: f64,
-) -> VbicTemperatureValues {
+fn temperature_values(values: VbicTemperatureValues, model: VbicModel, initial: f64, device: f64) -> VbicTemperatureValues {
     let vtv = MODEL_BOLTZMANN * device / MODEL_CHARGE;
     let ratio = device / initial;
     let delta = device - initial;
@@ -551,15 +553,11 @@ fn reach_through_charge_smoothed(
 ) -> f64 {
     let dv0 = -potential * coefficient;
     let vn0 = (reach_through + dv0) / (reach_through - dv0);
-    let vnl0 = 2.0 * vn0
-        / (((vn0 - 1.0) * (vn0 - 1.0) + 4.0 * smoothing * smoothing).sqrt()
-            + ((vn0 + 1.0) * (vn0 + 1.0) + 4.0 * reach_through_smoothing * reach_through_smoothing).sqrt());
+    let vnl0 = 2.0 * vn0 / (((vn0 - 1.0) * (vn0 - 1.0) + 4.0 * smoothing * smoothing).sqrt() + ((vn0 + 1.0) * (vn0 + 1.0) + 4.0 * reach_through_smoothing * reach_through_smoothing).sqrt());
     let vl0 = 0.5 * (vnl0 * (reach_through - dv0) - reach_through - dv0);
     let qlo0 = potential * -((1.0 - grading) * (-vl0 / potential).ln_1p()).exp_m1() / (1.0 - grading);
     let vn = (2.0 * voltage + reach_through + dv0) / (reach_through - dv0);
-    let vnl = 2.0 * vn
-        / (((vn - 1.0) * (vn - 1.0) + 4.0 * smoothing * smoothing).sqrt()
-            + ((vn + 1.0) * (vn + 1.0) + 4.0 * reach_through_smoothing * reach_through_smoothing).sqrt());
+    let vnl = 2.0 * vn / (((vn - 1.0) * (vn - 1.0) + 4.0 * smoothing * smoothing).sqrt() + ((vn + 1.0) * (vn + 1.0) + 4.0 * reach_through_smoothing * reach_through_smoothing).sqrt());
     let vl = 0.5 * (vnl * (reach_through - dv0) - reach_through - dv0);
     let qlo = potential * -((1.0 - grading) * (-vl / potential).ln_1p()).exp_m1() / (1.0 - grading);
     let sel = 0.5 * (vnl + 1.0);
@@ -831,20 +829,7 @@ fn branch_values(
     let qbeo = bias.vbe * model.cbeo;
     let qbco = bias.vbc * model.cbco;
     // the power and the thermal network
-    let ith = -(ibe * bias.vbei
-        + ibc * bias.vbci
-        + (itzf - itzr) * bias.vcei
-        + ibex * bias.vbex
-        + ibep * bias.vbep
-        + irs * bias.vrs
-        + ibcp * bias.vbcp
-        + iccp * bias.vcep
-        + ircx * bias.vrcx
-        + irci * bias.vrci
-        + irbx * bias.vrbx
-        + irbi * bias.vrbi
-        + ire * bias.vre
-        + irbp * bias.vrbp);
+    let ith = -(ibe * bias.vbei + ibc * bias.vbci + (itzf - itzr) * bias.vcei + ibex * bias.vbex + ibep * bias.vbep + irs * bias.vrs + ibcp * bias.vbcp + iccp * bias.vcep + ircx * bias.vrcx + irci * bias.vrci + irbx * bias.vrbx + irbi * bias.vrbi + ire * bias.vre + irbp * bias.vrbp);
     let irth = if model.rth > 0.0 {
         bias.vrth / model.rth
     } else {
@@ -1356,9 +1341,17 @@ analog for Vbic {
     // ngspice ties the thermal node of a four-terminal instance to ground (`inp2q.c` 80-82): the rise is zero
     let vrth = 0.0;
     potential(unlimited_base_emitter) +> polarity_sign * v(base_intrinsic, emitter);
-    let vbei = limit(unlimited_base_emitter, |new, old| pnjlim(new, old, vt, critical), seed_forward);
+    let vbei = limit(
+        unlimited_base_emitter,
+        |new, old| pnjlim(new, old, vt, critical),
+        seed_forward,
+    );
     potential(unlimited_side_base_emitter) +> polarity_sign * v(base, emitter);
-    let vbex = limit(unlimited_side_base_emitter, |new, old| pnjlim(new, old, vt, critical), seed_forward);
+    let vbex = limit(
+        unlimited_side_base_emitter,
+        |new, old| pnjlim(new, old, vt, critical),
+        seed_forward,
+    );
     potential(unlimited_base_collector) +> polarity_sign * v(base_intrinsic, collector_intrinsic);
     let vbci = limit(
         unlimited_base_collector,
@@ -1366,9 +1359,17 @@ analog for Vbic {
         seed_reverse,
     );
     potential(unlimited_external_base_collector) +> polarity_sign * v(base_intrinsic, collector);
-    let vbcx = limit(unlimited_external_base_collector, |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbcx = limit(
+        unlimited_external_base_collector,
+        |new, old| pnjlim(new, old, vt, critical),
+        0.0,
+    );
     potential(unlimited_parasitic_base_emitter) +> polarity_sign * v(base, base_parasitic);
-    let vbep = limit(unlimited_parasitic_base_emitter, |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbep = limit(
+        unlimited_parasitic_base_emitter,
+        |new, old| pnjlim(new, old, vt, critical),
+        0.0,
+    );
     potential(unlimited_parasitic_base_collector) +> polarity_sign * v(substrate, base_parasitic);
     let vbcp = limit(
         unlimited_parasitic_base_collector,
@@ -1586,7 +1587,11 @@ digital for Vbic {
             emit("vbic_collector_emitter_over_voltage", voltage: vce_magnitude, limit: vce_max);
         }
         if vcs_magnitude > vsub_max {
-            emit("vbic_collector_substrate_over_voltage", voltage: vcs_magnitude, limit: vsub_max);
+            emit(
+                "vbic_collector_substrate_over_voltage",
+                voltage: vcs_magnitude,
+                limit: vsub_max,
+            );
         }
         if substrate_forward > vsubfwd {
             emit("vbic_substrate_forward_bias", voltage: substrate_forward, limit: vsubfwd);
@@ -1597,13 +1602,33 @@ digital for Vbic {
         let vbe_forward = polarity_sign * v(b, e);
         let vbc_forward = polarity_sign * v(b, c);
         if vbe_forward <= vbefwd && vbc_forward <= vbefwd {
-            emit("vbic_operating_region", msg: "device is off", vbe: vbe_magnitude, vbc: vbc_magnitude);
+            emit(
+                "vbic_operating_region",
+                msg: "device is off",
+                vbe: vbe_magnitude,
+                vbc: vbc_magnitude,
+            );
         } else if vbe_forward > vbefwd && vbc_forward > vbefwd {
-            emit("vbic_operating_region", msg: "device is in saturation", vbe: vbe_magnitude, vbc: vbc_magnitude);
+            emit(
+                "vbic_operating_region",
+                msg: "device is in saturation",
+                vbe: vbe_magnitude,
+                vbc: vbc_magnitude,
+            );
         } else if vbe_forward > vbefwd && vbc_forward <= vbefwd {
-            emit("vbic_operating_region", msg: "device is forward biased", vbe: vbe_magnitude, vbc: vbc_magnitude);
+            emit(
+                "vbic_operating_region",
+                msg: "device is forward biased",
+                vbe: vbe_magnitude,
+                vbc: vbc_magnitude,
+            );
         } else if vbe_forward <= vbefwd && vbc_forward > vbefwd {
-            emit("vbic_operating_region", msg: "device is reverse biased", vbe: vbe_magnitude, vbc: vbc_magnitude);
+            emit(
+                "vbic_operating_region",
+                msg: "device is reverse biased",
+                vbe: vbe_magnitude,
+                vbc: vbc_magnitude,
+            );
         }
     }
 }
@@ -2087,9 +2112,17 @@ analog for VbicSelfHeating {
         0.0
     };
     potential(unlimited_base_emitter) +> polarity_sign * v(base_intrinsic, emitter);
-    let vbei = limit(unlimited_base_emitter, |new, old| pnjlim(new, old, vt, critical), seed_forward);
+    let vbei = limit(
+        unlimited_base_emitter,
+        |new, old| pnjlim(new, old, vt, critical),
+        seed_forward,
+    );
     potential(unlimited_side_base_emitter) +> polarity_sign * v(base, emitter);
-    let vbex = limit(unlimited_side_base_emitter, |new, old| pnjlim(new, old, vt, critical), seed_forward);
+    let vbex = limit(
+        unlimited_side_base_emitter,
+        |new, old| pnjlim(new, old, vt, critical),
+        seed_forward,
+    );
     potential(unlimited_base_collector) +> polarity_sign * v(base_intrinsic, collector_intrinsic);
     let vbci = limit(
         unlimited_base_collector,
@@ -2097,9 +2130,17 @@ analog for VbicSelfHeating {
         seed_reverse,
     );
     potential(unlimited_external_base_collector) +> polarity_sign * v(base_intrinsic, collector);
-    let vbcx = limit(unlimited_external_base_collector, |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbcx = limit(
+        unlimited_external_base_collector,
+        |new, old| pnjlim(new, old, vt, critical),
+        0.0,
+    );
     potential(unlimited_parasitic_base_emitter) +> polarity_sign * v(base, base_parasitic);
-    let vbep = limit(unlimited_parasitic_base_emitter, |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbep = limit(
+        unlimited_parasitic_base_emitter,
+        |new, old| pnjlim(new, old, vt, critical),
+        0.0,
+    );
     potential(unlimited_parasitic_base_collector) +> polarity_sign * v(substrate, base_parasitic);
     let vbcp = limit(
         unlimited_parasitic_base_collector,
@@ -2326,7 +2367,11 @@ digital for VbicSelfHeating {
             emit("vbic_collector_emitter_over_voltage", voltage: vce_magnitude, limit: vce_max);
         }
         if vcs_magnitude > vsub_max {
-            emit("vbic_collector_substrate_over_voltage", voltage: vcs_magnitude, limit: vsub_max);
+            emit(
+                "vbic_collector_substrate_over_voltage",
+                voltage: vcs_magnitude,
+                limit: vsub_max,
+            );
         }
         if substrate_forward > vsubfwd {
             emit("vbic_substrate_forward_bias", voltage: substrate_forward, limit: vsubfwd);
@@ -2337,13 +2382,33 @@ digital for VbicSelfHeating {
         let vbe_forward = polarity_sign * v(b, e);
         let vbc_forward = polarity_sign * v(b, c);
         if vbe_forward <= vbefwd && vbc_forward <= vbefwd {
-            emit("vbic_operating_region", msg: "device is off", vbe: vbe_magnitude, vbc: vbc_magnitude);
+            emit(
+                "vbic_operating_region",
+                msg: "device is off",
+                vbe: vbe_magnitude,
+                vbc: vbc_magnitude,
+            );
         } else if vbe_forward > vbefwd && vbc_forward > vbefwd {
-            emit("vbic_operating_region", msg: "device is in saturation", vbe: vbe_magnitude, vbc: vbc_magnitude);
+            emit(
+                "vbic_operating_region",
+                msg: "device is in saturation",
+                vbe: vbe_magnitude,
+                vbc: vbc_magnitude,
+            );
         } else if vbe_forward > vbefwd && vbc_forward <= vbefwd {
-            emit("vbic_operating_region", msg: "device is forward biased", vbe: vbe_magnitude, vbc: vbc_magnitude);
+            emit(
+                "vbic_operating_region",
+                msg: "device is forward biased",
+                vbe: vbe_magnitude,
+                vbc: vbc_magnitude,
+            );
         } else if vbe_forward <= vbefwd && vbc_forward > vbefwd {
-            emit("vbic_operating_region", msg: "device is reverse biased", vbe: vbe_magnitude, vbc: vbc_magnitude);
+            emit(
+                "vbic_operating_region",
+                msg: "device is reverse biased",
+                vbe: vbe_magnitude,
+                vbc: vbc_magnitude,
+            );
         }
     }
 }

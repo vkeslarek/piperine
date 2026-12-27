@@ -170,7 +170,13 @@ pub struct Bsim2Bias {
 }
 
 /// One size-dependent parameter (`b2temp.c`): `base + length_part / leff + width_part / weff`, in µm.
-fn sized(base: f64, length_part: f64, width_part: f64, length_microns: f64, width_microns: f64) -> f64 {
+fn sized(
+    base: f64,
+    length_part: f64,
+    width_part: f64,
+    length_microns: f64,
+    width_microns: f64,
+) -> f64 {
     base + length_part / length_microns + width_part / width_microns
 }
 
@@ -225,7 +231,19 @@ pub fn bsim2_bias(drain_source: f64, bulk_source: f64, gate_source: f64, p: Bsim
     let gg = 1.0 - 1.0 / (1.744 + 0.8364 * phisb);
     let aa = 1.0 + 0.5 * gg / root * p.k1;
     if vgst >= p.vghigh || p.n0 == 0.0 {
-        return Bsim2Bias { vds: vds, vbs: vbs, vgs: vgs, phisb: phisb, root: root, vth: vth, vgst: vgst, aa: aa, vgeff: vgst, exp0: 0.0, exp1: 0.0 };
+        return Bsim2Bias {
+            vds: vds,
+            vbs: vbs,
+            vgs: vgs,
+            phisb: phisb,
+            root: root,
+            vth: vth,
+            vgst: vgst,
+            aa: aa,
+            vgeff: vgst,
+            exp0: 0.0,
+            exp1: 0.0,
+        };
     }
     let vof = p.vof0 + p.vof_bulk * vbs + p.vof_drain * vds;
     let n = p.n0 + p.n_bulk / root + p.n_drain * vds;
@@ -235,14 +253,42 @@ pub fn bsim2_bias(drain_source: f64, bulk_source: f64, gate_source: f64, p: Bsim
     if vgst <= p.vglow {
         let exp0 = (0.5 * vof + (vgst * half_slope).max(-EXPONENT_BOUND)).exp();
         let vgeff = (2.0 * aa * drain_factor).sqrt() * p.thermal * exp0;
-        return Bsim2Bias { vds: vds, vbs: vbs, vgs: vgs, phisb: phisb, root: root, vth: vth, vgst: vgst, aa: aa, vgeff: vgeff, exp0: exp0, exp1: exp1 };
+        return Bsim2Bias {
+            vds: vds,
+            vbs: vbs,
+            vgs: vgs,
+            phisb: phisb,
+            root: root,
+            vth: vth,
+            vgst: vgst,
+            aa: aa,
+            vgeff: vgeff,
+            exp0: exp0,
+            exp1: exp1,
+        };
     }
     let exp0 = (0.5 * vof + (p.vglow * half_slope).max(-EXPONENT_BOUND)).exp();
     // b2eval.c 138 takes the root of `1 - Exp1` unbounded, 0 at `vds = 0`, where its derivative 167-171 is finite (`Con3 = 0`);
     // the root's own derivative is not, so the end point is its value alone
-    let vgeff_low = if exp1 >= 1.0 { 0.0 } else { (2.0 * aa * (1.0 - exp1)).sqrt() * p.thermal * exp0 };
+    let vgeff_low = if exp1 >= 1.0 {
+        0.0
+    } else {
+        (2.0 * aa * (1.0 - exp1)).sqrt() * p.thermal * exp0
+    };
     let vgeff = spline(vgst, p.vghigh, p.vglow, vgeff_low, vgeff_low * half_slope);
-    Bsim2Bias { vds: vds, vbs: vbs, vgs: vgs, phisb: phisb, root: root, vth: vth, vgst: vgst, aa: aa, vgeff: vgeff, exp0: exp0, exp1: exp1 }
+    Bsim2Bias {
+        vds: vds,
+        vbs: vbs,
+        vgs: vgs,
+        phisb: phisb,
+        root: root,
+        vth: vth,
+        vgst: vgst,
+        aa: aa,
+        vgeff: vgeff,
+        exp0: exp0,
+        exp1: exp1,
+    }
 }
 
 /// The vertical-field factor `Uvert`, at least 0.2, at the gate voltage `gate` (`b2eval.c`).
@@ -829,15 +875,31 @@ analog for Bsim2 {
     let raw_bulk_source = polarity_sign * v(b, source);
     let raw_gate_drain = raw_gate_source - raw_drain_source;
     potential(unlimited_gate_source) +> raw_gate_source;
-    let limited_gate_source = limit(unlimited_gate_source, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_gate_source);
+    let limited_gate_source = limit(
+        unlimited_gate_source,
+        |new, old| limit_gate_source_voltage(new, old, limiting_threshold),
+        seed_gate_source,
+    );
     potential(unlimited_gate_drain) +> raw_gate_drain;
-    let limited_gate_drain = limit(unlimited_gate_drain, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_gate_source - seed_drain_source);
+    let limited_gate_drain = limit(
+        unlimited_gate_drain,
+        |new, old| limit_gate_source_voltage(new, old, limiting_threshold),
+        seed_gate_source - seed_drain_source,
+    );
     potential(unlimited_drain_source) +> limited_gate_source - raw_gate_drain;
     potential(unlimited_source_drain) +> limited_gate_drain - raw_gate_source;
     let drain_source = if raw_drain_source >= 0.0 {
-        limit(unlimited_drain_source, |new, old| limit_drain_source_voltage(new, old), seed_drain_source)
+        limit(
+            unlimited_drain_source,
+            |new, old| limit_drain_source_voltage(new, old),
+            seed_drain_source,
+        )
     } else {
-        -limit(unlimited_source_drain, |new, old| limit_drain_source_voltage(new, old), -seed_drain_source)
+        -limit(
+            unlimited_source_drain,
+            |new, old| limit_drain_source_voltage(new, old),
+            -seed_drain_source,
+        )
     };
     let gate_source = if raw_drain_source >= 0.0 {
         limited_gate_source
@@ -847,9 +909,17 @@ analog for Bsim2 {
     potential(unlimited_bulk_source) +> raw_bulk_source;
     potential(unlimited_bulk_drain) +> raw_bulk_source - raw_drain_source;
     let bulk_source = if drain_source >= 0.0 {
-        limit(unlimited_bulk_source, |new, old| pnjlim(new, old, VT0, source_critical), seed_bulk_source)
+        limit(
+            unlimited_bulk_source,
+            |new, old| pnjlim(new, old, VT0, source_critical),
+            seed_bulk_source,
+        )
     } else {
-        limit(unlimited_bulk_drain, |new, old| pnjlim(new, old, VT0, drain_critical), seed_bulk_source - seed_drain_source) + drain_source
+        limit(
+            unlimited_bulk_drain,
+            |new, old| pnjlim(new, old, VT0, drain_critical),
+            seed_bulk_source - seed_drain_source,
+        ) + drain_source
     };
     let bulk_drain = bulk_source - drain_source;
     let gate_drain = gate_source - drain_source;
@@ -879,7 +949,18 @@ analog for Bsim2 {
     // qg, qd - qbd and qb + qbd + qbs
     let qbs = bulk_charge(bulk_source, cj * as_, cjsw * ps, bottom_potential, side_potential, mj, mjsw);
     let qbd = bulk_charge(bulk_drain, cj * ad, cjsw * pd, bottom_potential, side_potential, mj, mjsw);
-    let terminal = oriented_charges(forward, intrinsic_gate, intrinsic_bulk, intrinsic_channel, gate_source, gate_drain, gate_bulk, gate_source_overlap, gate_drain_overlap, gate_bulk_overlap);
+    let terminal = oriented_charges(
+        forward,
+        intrinsic_gate,
+        intrinsic_bulk,
+        intrinsic_channel,
+        gate_source,
+        gate_drain,
+        gate_bulk,
+        gate_source_overlap,
+        gate_drain_overlap,
+        gate_bulk_overlap,
+    );
     let qg = terminal.gate;
     let qd = terminal.drain - qbd;
     let qb = terminal.bulk + qbd + qbs;

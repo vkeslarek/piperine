@@ -186,7 +186,17 @@ fn intrinsic_drain_current(
     let subthreshold = vst * (1.0 + mvst * vdst);
     if vgst > EXPONENT_FLOOR * subthreshold {
         let vgt = limited_gate_overdrive(vgst, subthreshold);
-        dual_power_law_current(vgt, vdst, power_triode, power_saturated, dual_power, knee, saturation_modulation, saturation_potential, velocity)
+        dual_power_law_current(
+            vgt,
+            vdst,
+            power_triode,
+            power_saturated,
+            dual_power,
+            knee,
+            saturation_modulation,
+            saturation_potential,
+            velocity,
+        )
     } else {
         0.0
     }
@@ -526,10 +536,25 @@ pub module Jfet2(d: Electrical, g: Electrical, s: Electrical) {
     /// The gate-drain voltage at the previous accepted point [V] (`VGD1`).
     let vgd_before = last_accepted(gate_drain_history);
     /// The gate charge of Statz at the present gate voltages [C] (`qgga`).
-    let charge_present = gate_charge(vgs, vgd, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area);
+    let charge_present = gate_charge(
+        vgs,
+        vgd,
+        acgam,
+        gate_potential,
+        reversal_interval,
+        vt0,
+        forward_capacitance_potential,
+        xc,
+        capacitance_gate_source * area,
+        capacitance_gate_drain * area,
+    );
     /// The gate charges where no accepted point stands before [C]: a transient counts them from its start, where ngspice's
     /// operating point leaves them at 0 (jfet2load.c 212-213); every other solve takes the charge of the point.
-    let charge_at_start = if analysis(Analysis::Transient) { 0.0 } else { charge_present };
+    let charge_at_start = if analysis(Analysis::Transient) {
+        0.0
+    } else {
+        charge_present
+    };
     /// The charge of the drain-source capacitance [C] (`JFET2qds`).
     let drain_source_charge = cds * area * (vgs - vgd);
 }
@@ -554,17 +579,77 @@ analog for Jfet2 {
     potential(gate_source_history) +> vgs;
     potential(gate_drain_history) +> vgd;
     charge(gate_source_charge) +> match (last_accepted(gate_source_charge), vgs_before, vgd_before) {
-        (Some(before), Some(vgs_old), Some(vgd_old)) => before + 0.5 * (charge_present
-            - gate_charge(vgs_old, vgd, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
-            + gate_charge(vgs, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
-            - gate_charge(vgs_old, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)),
+        (Some(before), Some(vgs_old), Some(vgd_old)) => before + 0.5 * (charge_present - gate_charge(
+            vgs_old,
+            vgd,
+            acgam,
+            gate_potential,
+            reversal_interval,
+            vt0,
+            forward_capacitance_potential,
+            xc,
+            capacitance_gate_source * area,
+            capacitance_gate_drain * area,
+        ) + gate_charge(
+            vgs,
+            vgd_old,
+            acgam,
+            gate_potential,
+            reversal_interval,
+            vt0,
+            forward_capacitance_potential,
+            xc,
+            capacitance_gate_source * area,
+            capacitance_gate_drain * area,
+        ) - gate_charge(
+            vgs_old,
+            vgd_old,
+            acgam,
+            gate_potential,
+            reversal_interval,
+            vt0,
+            forward_capacitance_potential,
+            xc,
+            capacitance_gate_source * area,
+            capacitance_gate_drain * area,
+        )),
         _ => charge_at_start,
     };
     charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), vgs_before, vgd_before) {
-        (Some(before), Some(vgs_old), Some(vgd_old)) => before + 0.5 * (charge_present
-            - gate_charge(vgs, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
-            + gate_charge(vgs_old, vgd, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)
-            - gate_charge(vgs_old, vgd_old, acgam, gate_potential, reversal_interval, vt0, forward_capacitance_potential, xc, capacitance_gate_source * area, capacitance_gate_drain * area)),
+        (Some(before), Some(vgs_old), Some(vgd_old)) => before + 0.5 * (charge_present - gate_charge(
+            vgs,
+            vgd_old,
+            acgam,
+            gate_potential,
+            reversal_interval,
+            vt0,
+            forward_capacitance_potential,
+            xc,
+            capacitance_gate_source * area,
+            capacitance_gate_drain * area,
+        ) + gate_charge(
+            vgs_old,
+            vgd,
+            acgam,
+            gate_potential,
+            reversal_interval,
+            vt0,
+            forward_capacitance_potential,
+            xc,
+            capacitance_gate_source * area,
+            capacitance_gate_drain * area,
+        ) - gate_charge(
+            vgs_old,
+            vgd_old,
+            acgam,
+            gate_potential,
+            reversal_interval,
+            vt0,
+            forward_capacitance_potential,
+            xc,
+            capacitance_gate_source * area,
+            capacitance_gate_drain * area,
+        )),
         _ => charge_at_start,
     };
 

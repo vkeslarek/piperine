@@ -111,7 +111,13 @@ pub struct Bsim1Evaluation {
 }
 
 /// One size-dependent parameter (`b1temp.c`): `base + length_part / leff + width_part / weff`, in µm.
-fn sized(base: f64, length_part: f64, width_part: f64, length_microns: f64, width_microns: f64) -> f64 {
+fn sized(
+    base: f64,
+    length_part: f64,
+    width_part: f64,
+    length_microns: f64,
+    width_microns: f64,
+) -> f64 {
     base + length_part / length_microns + width_part / width_microns
 }
 
@@ -587,15 +593,31 @@ analog for Bsim1 {
     let raw_bulk_source = polarity_sign * v(b, source);
     let raw_gate_drain = raw_gate_source - raw_drain_source;
     potential(unlimited_gate_source) +> raw_gate_source;
-    let limited_gate_source = limit(unlimited_gate_source, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_gate_source);
+    let limited_gate_source = limit(
+        unlimited_gate_source,
+        |new, old| limit_gate_source_voltage(new, old, limiting_threshold),
+        seed_gate_source,
+    );
     potential(unlimited_gate_drain) +> raw_gate_drain;
-    let limited_gate_drain = limit(unlimited_gate_drain, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_gate_source - seed_drain_source);
+    let limited_gate_drain = limit(
+        unlimited_gate_drain,
+        |new, old| limit_gate_source_voltage(new, old, limiting_threshold),
+        seed_gate_source - seed_drain_source,
+    );
     potential(unlimited_drain_source) +> limited_gate_source - raw_gate_drain;
     potential(unlimited_source_drain) +> limited_gate_drain - raw_gate_source;
     let drain_source = if raw_drain_source >= 0.0 {
-        limit(unlimited_drain_source, |new, old| limit_drain_source_voltage(new, old), seed_drain_source)
+        limit(
+            unlimited_drain_source,
+            |new, old| limit_drain_source_voltage(new, old),
+            seed_drain_source,
+        )
     } else {
-        -limit(unlimited_source_drain, |new, old| limit_drain_source_voltage(new, old), -seed_drain_source)
+        -limit(
+            unlimited_source_drain,
+            |new, old| limit_drain_source_voltage(new, old),
+            -seed_drain_source,
+        )
     };
     let gate_source = if raw_drain_source >= 0.0 {
         limited_gate_source
@@ -605,9 +627,17 @@ analog for Bsim1 {
     potential(unlimited_bulk_source) +> raw_bulk_source;
     potential(unlimited_bulk_drain) +> raw_bulk_source - raw_drain_source;
     let bulk_source = if drain_source >= 0.0 {
-        limit(unlimited_bulk_source, |new, old| pnjlim(new, old, VT0, source_critical), seed_bulk_source)
+        limit(
+            unlimited_bulk_source,
+            |new, old| pnjlim(new, old, VT0, source_critical),
+            seed_bulk_source,
+        )
     } else {
-        limit(unlimited_bulk_drain, |new, old| pnjlim(new, old, VT0, drain_critical), seed_bulk_source - seed_drain_source) + drain_source
+        limit(
+            unlimited_bulk_drain,
+            |new, old| pnjlim(new, old, VT0, drain_critical),
+            seed_bulk_source - seed_drain_source,
+        ) + drain_source
     };
     let bulk_drain = bulk_source - drain_source;
     let gate_drain = gate_source - drain_source;
@@ -637,7 +667,18 @@ analog for Bsim1 {
     // qg, qd - qbd and qb + qbd + qbs
     let qbs = bulk_charge(bulk_source, cj * as_, cjsw * ps, bottom_potential, side_potential, mj, mjsw);
     let qbd = bulk_charge(bulk_drain, cj * ad, cjsw * pd, bottom_potential, side_potential, mj, mjsw);
-    let terminal = oriented_charges(forward, intrinsic_gate, intrinsic_bulk, intrinsic_channel, gate_source, gate_drain, gate_bulk, gate_source_overlap, gate_drain_overlap, gate_bulk_overlap);
+    let terminal = oriented_charges(
+        forward,
+        intrinsic_gate,
+        intrinsic_bulk,
+        intrinsic_channel,
+        gate_source,
+        gate_drain,
+        gate_bulk,
+        gate_source_overlap,
+        gate_drain_overlap,
+        gate_bulk_overlap,
+    );
     let qg = terminal.gate;
     let qd = terminal.drain - qbd;
     let qb = terminal.bulk + qbd + qbs;

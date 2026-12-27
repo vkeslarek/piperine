@@ -42,7 +42,15 @@ const MINIMUM_LOGARITHM_ARGUMENT: f64 = 1e-38;
 /// The coefficient `k` of the flicker noise `k / f` of `mos9noi.c`: `m kf |id / m|^af / (weff leff cox^2)`, with
 /// `length` and `width` the drawn sizes less twice `ld` and `wd` and `drain_current` the drain current `id` with the
 /// multiplier in it. From ngspice-47 `src/spicelib/devices/mos9/mos9noi.c`; see `std/spice/NOTICE`.
-pub fn mos9_flicker_coefficient(kf: f64, af: f64, drain_current: f64, multiplier: f64, length: f64, width: f64, oxide_capacitance_per_area: f64) -> f64 {
+pub fn mos9_flicker_coefficient(
+    kf: f64,
+    af: f64,
+    drain_current: f64,
+    multiplier: f64,
+    length: f64,
+    width: f64,
+    oxide_capacitance_per_area: f64,
+) -> f64 {
     let current_power = (drain_current / multiplier).abs().max(MINIMUM_LOGARITHM_ARGUMENT).powf(af);
     multiplier * kf * current_power / (width * length * oxide_capacitance_per_area * oxide_capacitance_per_area)
 }
@@ -400,10 +408,26 @@ pub module Mos9(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     // against the source or the drain by DEVpnjlim, each side chosen by the sign of the drain-source voltage
     let limiting_threshold = polarity_sign * threshold_voltage;
     let drain_source_limited = limit(unlimited_drain_source, limit_signed_drain_source_voltage, seed_vds);
-    let gate_source_limited = limit(unlimited_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_vgs);
-    let gate_drain_limited = limit(unlimited_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_vgs - seed_vds);
-    let bulk_source_limited = limit(unlimited_bulk_source, |new, old| pnjlim(new, old, thermal, sourcevcrit), seed_vbs);
-    let bulk_drain_limited = limit(unlimited_bulk_drain, |new, old| pnjlim(new, old, thermal, drainvcrit), seed_vbs - seed_vds);
+    let gate_source_limited = limit(
+        unlimited_gate_source,
+        |new, old| fetlim(new, old, limiting_threshold),
+        seed_vgs,
+    );
+    let gate_drain_limited = limit(
+        unlimited_gate_drain,
+        |new, old| fetlim(new, old, limiting_threshold),
+        seed_vgs - seed_vds,
+    );
+    let bulk_source_limited = limit(
+        unlimited_bulk_source,
+        |new, old| pnjlim(new, old, thermal, sourcevcrit),
+        seed_vbs,
+    );
+    let bulk_drain_limited = limit(
+        unlimited_bulk_drain,
+        |new, old| pnjlim(new, old, thermal, drainvcrit),
+        seed_vbs - seed_vds,
+    );
     /// The drain-source voltage, with the sign of the polarity taken out [V].
     let vds = drain_source_limited;
     let forward = vds >= 0.0;
@@ -487,19 +511,31 @@ analog for Mos9 {
     // voltage step times the two halves and the overlap; at the operating point it is the capacitance times the voltage
     potential(gate_source_history) +> vgs;
     potential(gate_source_half_history) +> gate_source_half;
-    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history), last_accepted(gate_source_half_history)) {
+    charge(gate_source_charge) +> match (
+        last_accepted(gate_source_charge),
+        last_accepted(gate_source_history),
+        last_accepted(gate_source_half_history),
+    ) {
         (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgs - previous_voltage) * (gate_source_half + previous_half + gate_source_overlap) + previous,
         _ => vgs * (2.0 * gate_source_half + gate_source_overlap),
     };
     potential(gate_drain_history) +> vgd;
     potential(gate_drain_half_history) +> gate_drain_half;
-    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_drain_history), last_accepted(gate_drain_half_history)) {
+    charge(gate_drain_charge) +> match (
+        last_accepted(gate_drain_charge),
+        last_accepted(gate_drain_history),
+        last_accepted(gate_drain_half_history),
+    ) {
         (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgd - previous_voltage) * (gate_drain_half + previous_half + gate_drain_overlap) + previous,
         _ => vgd * (2.0 * gate_drain_half + gate_drain_overlap),
     };
     potential(gate_bulk_history) +> vgb;
     potential(gate_bulk_half_history) +> gate_bulk_half;
-    charge(gate_bulk_charge) +> match (last_accepted(gate_bulk_charge), last_accepted(gate_bulk_history), last_accepted(gate_bulk_half_history)) {
+    charge(gate_bulk_charge) +> match (
+        last_accepted(gate_bulk_charge),
+        last_accepted(gate_bulk_history),
+        last_accepted(gate_bulk_half_history),
+    ) {
         (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgb - previous_voltage) * (gate_bulk_half + previous_half + gate_bulk_overlap) + previous,
         _ => vgb * (2.0 * gate_bulk_half + gate_bulk_overlap),
     };
@@ -581,7 +617,15 @@ analog for Mos9 {
     // the noise of the channel (mos9noi.c): thermal in two thirds of gm, and the flicker noise of the drain current over
     // the drawn area and the square of the oxide capacitance per area
     let channel_noise = 2.0 / 3.0 * gm.abs();
-    let flicker = mos9_flicker_coefficient(kf, af, id, multiplier, length - 2.0 * ld, width - 2.0 * wd, oxide_capacitance_per_area);
+    let flicker = mos9_flicker_coefficient(
+        kf,
+        af,
+        id,
+        multiplier,
+        length - 2.0 * ld,
+        width - 2.0 * wd,
+        oxide_capacitance_per_area,
+    );
 
     // the branches: each initial voltage holds its branch in the operating point of a transient (section 16 H7); the gate
     // charges move in a transient, and outside one the Meyer capacitances at the operating point are linear capacitors, so

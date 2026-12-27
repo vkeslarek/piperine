@@ -197,11 +197,7 @@ fn admittance_series(a: f64, b: f64) -> [f64; 6] {
     let y2 = 0.5 * spread * y1 / (a - b);
     let y3 = ((3.0 * b * b + a * a) * y1 * y1 + 0.5 * spread * y2) / (a - b);
     let y4 = ((3.0 * b * b - 3.0 * a * a) * y1 * y1 * y1 + (9.0 * b * b + 3.0 * a * a) * y1 * y2 + 0.5 * spread * y3) / (a - b);
-    let y5 = (12.0 * a * a * y1 * y1 * y1 * y1 + y1 * y1 * y2 * (18.0 * b * b - 18.0 * a * a)
-        + (9.0 * b * b + 3.0 * a * a) * (y2 * y2 + y1 * y3)
-        + (3.0 * b * b + a * a) * y1 * y3
-        + 0.5 * spread * y4)
-        / (a - b);
+    let y5 = (12.0 * a * a * y1 * y1 * y1 * y1 + y1 * y1 * y2 * (18.0 * b * b - 18.0 * a * a) + (9.0 * b * b + 3.0 * a * a) * (y2 * y2 + y1 * y3) + (3.0 * b * b + a * a) * y1 * y3 + 0.5 * spread * y4) / (a - b);
     [1.0, y1, y2 / 2.0, y3 / 6.0, y4 / 24.0, y5 / 120.0]
 }
 
@@ -221,11 +217,20 @@ fn admittance_term(r: f64, l: f64, g: f64, c: f64, setup: LineSetup) -> PoleTerm
         return panic(setup.distortionless_message());
     }
     let limit = (leak / rate).sqrt();
-    let form = pade_cubic(limit, admittance_series(leak, rate), ADMITTANCE_PIVOT, setup.elimination_message());
+    let form = pade_cubic(
+        limit,
+        admittance_series(leak, rate),
+        ADMITTANCE_PIVOT,
+        setup.elimination_message(),
+    );
     let poles = admittance_roots(form.p1, form.p2, form.p3, setup);
     PoleTerm {
         constant: 1.0,
-        residues: [real_residue(form, poles[0]), real_residue(form, poles[1]), real_residue(form, poles[2])],
+        residues: [
+            real_residue(form, poles[0]),
+            real_residue(form, poles[1]),
+            real_residue(form, poles[2]),
+        ],
         poles: poles,
         complex: false,
     }
@@ -273,7 +278,12 @@ fn propagation_term(r: f64, l: f64, g: f64, c: f64, length: f64, setup: LineSetu
     let tau = (l * c).sqrt();
     let exponent = propagation_exponent(r, l, g, c, length);
     let limit = (exponent[0] - length * (r * g).sqrt()).exp();
-    let form = pade_cubic(limit, exponential_series(exponent), PROPAGATION_PIVOT, setup.elimination_message());
+    let form = pade_cubic(
+        limit,
+        exponential_series(exponent),
+        PROPAGATION_PIVOT,
+        setup.elimination_message(),
+    );
     let scaled = PadeCubic {
         p1: form.p1 / tau,
         p2: form.p2 / (tau * tau),
@@ -352,7 +362,12 @@ fn coupled_propagation_residues(admittance: PoleTerm, propagation: PoleTerm) -> 
 
 /// A term with every residue zero and every pole at -1/s: what a lossless line has in place of a pole (its sections give 0).
 fn no_poles(constant: f64) -> PoleTerm {
-    PoleTerm { constant: constant, residues: [0.0, 0.0, 0.0], poles: [-1.0, -1.0, -1.0], complex: false }
+    PoleTerm {
+        constant: constant,
+        residues: [0.0, 0.0, 0.0],
+        poles: [-1.0, -1.0, -1.0],
+        complex: false,
+    }
 }
 
 /// The scaled term `scale (term)`: the constant set to `constant` and every residue multiplied by `scale`
@@ -395,7 +410,11 @@ pub fn distortionless_poles(rate: f64) -> PoleTerm {
     PoleTerm {
         constant: 1.0,
         residues: [0.0, 0.0, 0.0],
-        poles: [-DISTORTIONLESS_POLE_FACTORS[0] * rate, -DISTORTIONLESS_POLE_FACTORS[1] * rate, -DISTORTIONLESS_POLE_FACTORS[2] * rate],
+        poles: [
+            -DISTORTIONLESS_POLE_FACTORS[0] * rate,
+            -DISTORTIONLESS_POLE_FACTORS[1] * rate,
+            -DISTORTIONLESS_POLE_FACTORS[2] * rate,
+        ],
         complex: false,
     }
 }
@@ -432,7 +451,10 @@ pub fn lossy_line_poles(r: f64, l: f64, g: f64, c: f64, length: f64) -> (PoleTer
         let poles = distortionless_poles(0.5 * (r / inductance + g / c));
         return (poles, poles);
     }
-    (admittance_term(r, inductance, g, c, LineSetup::Coupled), propagation_term(r, inductance, g, c, length, LineSetup::Coupled))
+    (
+        admittance_term(r, inductance, g, c, LineSetup::Coupled),
+        propagation_term(r, inductance, g, c, length, LineSetup::Coupled),
+    )
 }
 
 /// The approximation of a line as `ReadTxL` and `main_pade` of `txlsetup.c` set it up: `L` raised to 1e-12 H/m; a line
@@ -496,8 +518,11 @@ pub fn txl_pade_form_decays(r: f64, l: f64, g: f64, c: f64, length: f64) -> bool
     if lossless_line(r, l, g) || !txl_loss_has_an_admittance_form(r, l, g) || txl_line_is_distortionless(r, l, g, c) {
         true
     } else {
-        decays(without_cancelled_poles(admittance_term(r, inductance, g, c, LineSetup::Single)))
-            && decays(without_cancelled_poles(propagation_term(r, inductance, g, c, length, LineSetup::Single)))
+        decays(
+            without_cancelled_poles(admittance_term(r, inductance, g, c, LineSetup::Single)),
+        ) && decays(
+            without_cancelled_poles(propagation_term(r, inductance, g, c, length, LineSetup::Single)),
+        )
     }
 }
 
@@ -566,28 +591,34 @@ analog for SingleLossyTransmissionLine {
     potential(kept_current_two) +> current_two;
     let held_one = delay(kept_current_one, delay_time);
     let held_two = delay(kept_current_two, delay_time);
-    let admitted_one = admittance.constant * v(p1)
-        + laplace_nd::<1, 2>(v(p1)) { num: [admittance_pole.gain], den: [1.0, admittance_pole.time] }
-        + laplace_nd::<2, 3>(v(p1)) { num: [admittance_pair.zero, admittance_pair.first], den: [1.0, admittance_pair.damping, admittance_pair.curvature] };
-    let admitted_two = admittance.constant * v(p2)
-        + laplace_nd::<1, 2>(v(p2)) { num: [admittance_pole.gain], den: [1.0, admittance_pole.time] }
-        + laplace_nd::<2, 3>(v(p2)) { num: [admittance_pair.zero, admittance_pair.first], den: [1.0, admittance_pair.damping, admittance_pair.curvature] };
-    let arriving_one = near.constant * voltage_two
-        + laplace_nd::<1, 2>(voltage_two) { num: [near_pole.gain], den: [1.0, near_pole.time] }
-        + laplace_nd::<2, 3>(voltage_two) { num: [near_pair.zero, near_pair.first], den: [1.0, near_pair.damping, near_pair.curvature] }
-        + laplace_nd::<1, 2>(voltage_two) { num: [far_pole.gain], den: [1.0, far_pole.time] }
-        + laplace_nd::<2, 3>(voltage_two) { num: [far_pair.zero, far_pair.first], den: [1.0, far_pair.damping, far_pair.curvature] }
-        + propagation.constant * held_two
-        + laplace_nd::<1, 2>(held_two) { num: [propagation_pole.gain], den: [1.0, propagation_pole.time] }
-        + laplace_nd::<2, 3>(held_two) { num: [propagation_pair.zero, propagation_pair.first], den: [1.0, propagation_pair.damping, propagation_pair.curvature] };
-    let arriving_two = near.constant * voltage_one
-        + laplace_nd::<1, 2>(voltage_one) { num: [near_pole.gain], den: [1.0, near_pole.time] }
-        + laplace_nd::<2, 3>(voltage_one) { num: [near_pair.zero, near_pair.first], den: [1.0, near_pair.damping, near_pair.curvature] }
-        + laplace_nd::<1, 2>(voltage_one) { num: [far_pole.gain], den: [1.0, far_pole.time] }
-        + laplace_nd::<2, 3>(voltage_one) { num: [far_pair.zero, far_pair.first], den: [1.0, far_pair.damping, far_pair.curvature] }
-        + propagation.constant * held_one
-        + laplace_nd::<1, 2>(held_one) { num: [propagation_pole.gain], den: [1.0, propagation_pole.time] }
-        + laplace_nd::<2, 3>(held_one) { num: [propagation_pair.zero, propagation_pair.first], den: [1.0, propagation_pair.damping, propagation_pair.curvature] };
+    let admitted_one = admittance.constant * v(p1) + laplace_nd::<1, 2>(v(p1)) { num: [admittance_pole.gain], den: [1.0, admittance_pole.time] } + laplace_nd::<2, 3>(v(p1)) {
+        num: [admittance_pair.zero, admittance_pair.first],
+        den: [1.0, admittance_pair.damping, admittance_pair.curvature],
+    };
+    let admitted_two = admittance.constant * v(p2) + laplace_nd::<1, 2>(v(p2)) { num: [admittance_pole.gain], den: [1.0, admittance_pole.time] } + laplace_nd::<2, 3>(v(p2)) {
+        num: [admittance_pair.zero, admittance_pair.first],
+        den: [1.0, admittance_pair.damping, admittance_pair.curvature],
+    };
+    let arriving_one = near.constant * voltage_two + laplace_nd::<1, 2>(voltage_two) { num: [near_pole.gain], den: [1.0, near_pole.time] } + laplace_nd::<2, 3>(voltage_two) {
+        num: [near_pair.zero, near_pair.first],
+        den: [1.0, near_pair.damping, near_pair.curvature],
+    } + laplace_nd::<1, 2>(voltage_two) { num: [far_pole.gain], den: [1.0, far_pole.time] } + laplace_nd::<2, 3>(voltage_two) {
+        num: [far_pair.zero, far_pair.first],
+        den: [1.0, far_pair.damping, far_pair.curvature],
+    } + propagation.constant * held_two + laplace_nd::<1, 2>(held_two) { num: [propagation_pole.gain], den: [1.0, propagation_pole.time] } + laplace_nd::<2, 3>(held_two) {
+        num: [propagation_pair.zero, propagation_pair.first],
+        den: [1.0, propagation_pair.damping, propagation_pair.curvature],
+    };
+    let arriving_two = near.constant * voltage_one + laplace_nd::<1, 2>(voltage_one) { num: [near_pole.gain], den: [1.0, near_pole.time] } + laplace_nd::<2, 3>(voltage_one) {
+        num: [near_pair.zero, near_pair.first],
+        den: [1.0, near_pair.damping, near_pair.curvature],
+    } + laplace_nd::<1, 2>(voltage_one) { num: [far_pole.gain], den: [1.0, far_pole.time] } + laplace_nd::<2, 3>(voltage_one) {
+        num: [far_pair.zero, far_pair.first],
+        den: [1.0, far_pair.damping, far_pair.curvature],
+    } + propagation.constant * held_one + laplace_nd::<1, 2>(held_one) { num: [propagation_pole.gain], den: [1.0, propagation_pole.time] } + laplace_nd::<2, 3>(held_one) {
+        num: [propagation_pair.zero, propagation_pair.first],
+        den: [1.0, propagation_pair.damping, propagation_pair.curvature],
+    };
     v(p1, end_one) +> 0.0;
     v(p2, end_two) +> 0.0;
     // ngspice's `.tf` reads the matrix of the operating point, which leaves the shunt loss out: at 0 Hz a sweep does too
@@ -638,13 +669,19 @@ pub fn single_lossy_propagation_residue(r: f64, l: f64, g: f64, c: f64, length: 
 /// The pole `index` (0 to 5) of `H3(s)` of a line, as `txlsetup.c` leaves `h3_term[index].x`.
 pub fn single_lossy_coupled_pole(r: f64, l: f64, g: f64, c: f64, length: f64, index: f64) -> f64 {
     let position = index as usize;
-    approximation_term(lossy_line_approximation(r, l, g, c, length, LineSetup::Single), 2 + position / 3).poles[position % 3]
+    approximation_term(
+        lossy_line_approximation(r, l, g, c, length, LineSetup::Single),
+        2 + position / 3,
+    ).poles[position % 3]
 }
 
 /// The residue `index` (0 to 5) of `H3(s)` of a line, as `txlsetup.c` leaves `h3_term[index].c`.
 pub fn single_lossy_coupled_residue(r: f64, l: f64, g: f64, c: f64, length: f64, index: f64) -> f64 {
     let position = index as usize;
-    approximation_term(lossy_line_approximation(r, l, g, c, length, LineSetup::Single), 2 + position / 3).residues[position % 3]
+    approximation_term(
+        lossy_line_approximation(r, l, g, c, length, LineSetup::Single),
+        2 + position / 3,
+    ).residues[position % 3]
 }
 
 /// The delay of a line [s], `taul` of `txlsetup.c` back in seconds.

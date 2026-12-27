@@ -159,7 +159,15 @@ fn effective_width(
 
 /// A binned parameter at the effective size: `base + length / Leff + width / Weff + cross / (Leff Weff)`, the sizes in µm
 /// when `binunit` is 1 and in m otherwise. From ngspice-47 `b3v32temp.c`.
-fn binned(base: f64, length: f64, width: f64, cross: f64, channel_length: f64, channel_width: f64, binunit: i32) -> f64 {
+fn binned(
+    base: f64,
+    length: f64,
+    width: f64,
+    cross: f64,
+    channel_length: f64,
+    channel_width: f64,
+    binunit: i32,
+) -> f64 {
     if binunit == 1 {
         base + length * (1.0e-6 / channel_length) + width * (1.0e-6 / channel_width) + cross * (1.0e-12 / (channel_length * channel_width))
     } else {
@@ -210,7 +218,16 @@ fn area_method_resistance(
 /// The junction area of a drain or a source under an HSPICE area method, for its saturation current, m^2. `full` is true
 /// for a drain with `geo` 0 or 2 and a source with `geo` 0 or 1: the diffusion is not shared. From ngspice-47 `devsup.c`
 /// (`ACM_saturationCurrents`).
-fn area_method_saturation_area(acm: i32, calcacm: i32, full: bool, hdif: f64, wmlt: f64, w: f64, xw: f64, area: Option<f64>) -> f64 {
+fn area_method_saturation_area(
+    acm: i32,
+    calcacm: i32,
+    full: bool,
+    hdif: f64,
+    wmlt: f64,
+    w: f64,
+    xw: f64,
+    area: Option<f64>,
+) -> f64 {
     let drawn_width = w * wmlt + xw;
     if acm == 1 || acm == 11 {
         drawn_width * wmlt
@@ -232,7 +249,7 @@ fn area_method_saturation_area(acm: i32, calcacm: i32, full: bool, hdif: f64, wm
                 } else {
                     (hdif * wmlt) * drawn_width
                 }
-            }
+            },
         }
     }
 }
@@ -270,7 +287,7 @@ fn area_method_saturation_perimeter(
                 } else {
                     2.0 * (hdif * wmlt)
                 }
-            }
+            },
         }
     }
 }
@@ -278,7 +295,16 @@ fn area_method_saturation_perimeter(
 /// The junction area of a drain or a source under an HSPICE area method, for its capacitance, m^2: as for the saturation
 /// current, except that the method 13 scales the given area (zero when none is given). From ngspice-47 `devsup.c`
 /// (`ACM_junctionCapacitances`).
-fn area_method_capacitance_area(acm: i32, calcacm: i32, full: bool, hdif: f64, wmlt: f64, w: f64, xw: f64, area: Option<f64>) -> f64 {
+fn area_method_capacitance_area(
+    acm: i32,
+    calcacm: i32,
+    full: bool,
+    hdif: f64,
+    wmlt: f64,
+    w: f64,
+    xw: f64,
+    area: Option<f64>,
+) -> f64 {
     if acm == 13 {
         area.unwrap_or(0.0) * wmlt * wmlt
     } else {
@@ -330,7 +356,11 @@ fn area_method_capacitances(
     if acm == 1 || acm == 11 {
         JunctionCapacitances { bottom: area * bottom, sidewall: perimeter * sidewall, gate_sidewall: 0.0 }
     } else if acm == 3 {
-        JunctionCapacitances { bottom: area * bottom, sidewall: perimeter * sidewall, gate_sidewall: drawn_width * gate_sidewall }
+        JunctionCapacitances {
+            bottom: area * bottom,
+            sidewall: perimeter * sidewall,
+            gate_sidewall: drawn_width * gate_sidewall,
+        }
     } else if perimeter > drawn_width {
         JunctionCapacitances {
             bottom: area * bottom,
@@ -338,9 +368,17 @@ fn area_method_capacitances(
             gate_sidewall: drawn_width * gate_sidewall,
         }
     } else if acm == 2 {
-        JunctionCapacitances { bottom: area * bottom, sidewall: perimeter * gate_sidewall, gate_sidewall: 0.0 }
+        JunctionCapacitances {
+            bottom: area * bottom,
+            sidewall: perimeter * gate_sidewall,
+            gate_sidewall: 0.0,
+        }
     } else {
-        JunctionCapacitances { bottom: area * bottom, sidewall: 0.0, gate_sidewall: perimeter * gate_sidewall }
+        JunctionCapacitances {
+            bottom: area * bottom,
+            sidewall: 0.0,
+            gate_sidewall: perimeter * gate_sidewall,
+        }
     }
 }
 
@@ -356,7 +394,11 @@ fn junction_capacitances(
     gate_sidewall: f64,
 ) -> JunctionCapacitances {
     if perimeter < channel_width {
-        JunctionCapacitances { bottom: bottom * area, sidewall: 0.0, gate_sidewall: gate_sidewall * perimeter }
+        JunctionCapacitances {
+            bottom: bottom * area,
+            sidewall: 0.0,
+            gate_sidewall: gate_sidewall * perimeter,
+        }
     } else {
         JunctionCapacitances {
             bottom: bottom * area,
@@ -381,15 +423,15 @@ fn reverse_depletion_charge(voltage: f64, capacitance: f64, potential: f64, grad
 /// `b3v32ld.c` 2648-2651 and 2698-2701 set there. From ngspice-47 `b3v32ld.c`.
 fn junction_charge(voltage: f64, capacitances: JunctionCapacitances, grading: JunctionGrading) -> f64 {
     if voltage < 0.0 {
-        reverse_depletion_charge(voltage, capacitances.bottom, grading.bottom_potential, grading.bottom)
-            + reverse_depletion_charge(voltage, capacitances.sidewall, grading.sidewall_potential, grading.sidewall)
-            + reverse_depletion_charge(voltage, capacitances.gate_sidewall, grading.gate_sidewall_potential, grading.gate_sidewall)
+        reverse_depletion_charge(voltage, capacitances.bottom, grading.bottom_potential, grading.bottom) + reverse_depletion_charge(voltage, capacitances.sidewall, grading.sidewall_potential, grading.sidewall) + reverse_depletion_charge(
+            voltage,
+            capacitances.gate_sidewall,
+            grading.gate_sidewall_potential,
+            grading.gate_sidewall,
+        )
     } else {
         let total = capacitances.bottom + capacitances.sidewall + capacitances.gate_sidewall;
-        let slope = voltage
-            * (capacitances.bottom * grading.bottom / grading.bottom_potential
-                + capacitances.sidewall * grading.sidewall / grading.sidewall_potential
-                + capacitances.gate_sidewall * grading.gate_sidewall / grading.gate_sidewall_potential);
+        let slope = voltage * (capacitances.bottom * grading.bottom / grading.bottom_potential + capacitances.sidewall * grading.sidewall / grading.sidewall_potential + capacitances.gate_sidewall * grading.gate_sidewall / grading.gate_sidewall_potential);
         voltage * (total + 0.5 * slope)
     }
 }
@@ -443,7 +485,14 @@ fn short_channel_factor(exponent: f64) -> f64 {
 /// The overlap charge of the gate over a drain or a source at `voltage` (`vgd` or `vgs`): `capmod` 0 linear, 1 with the
 /// lightly-doped region depleting below zero, 2 and 3 its smoothed form. `overlap` is `cgdo` or `cgso` at the size,
 /// `lightly_doped` is `cgdl` or `cgsl` at the size, `channel_width` is `weffCV`. From ngspice-47 `b3v32ld.c`.
-fn overlap_charge(capmod: i32, voltage: f64, overlap: f64, channel_width: f64, lightly_doped: f64, ckappa: f64) -> f64 {
+fn overlap_charge(
+    capmod: i32,
+    voltage: f64,
+    overlap: f64,
+    channel_width: f64,
+    lightly_doped: f64,
+    ckappa: f64,
+) -> f64 {
     if capmod == 0 {
         overlap * voltage
     } else if capmod == 1 {
@@ -459,8 +508,7 @@ fn overlap_charge(capmod: i32, voltage: f64, overlap: f64, channel_width: f64, l
         let depleted = 0.5 * (shifted - root);
         let lightly_doped_capacitance = channel_width * lightly_doped;
         let kappa_root = (1.0 - 4.0 * depleted / ckappa).sqrt();
-        (overlap + lightly_doped_capacitance) * voltage
-            - lightly_doped_capacitance * (depleted + 0.5 * ckappa * (kappa_root - 1.0))
+        (overlap + lightly_doped_capacitance) * voltage - lightly_doped_capacitance * (depleted + 0.5 * ckappa * (kappa_root - 1.0))
     }
 }
 
@@ -475,9 +523,7 @@ fn source_charge_share(xpart: f64, overdrive: f64, bulk_charge_drop: f64, scale:
     } else {
         let twelfth = denominator / 12.0;
         let factor = 0.5 * scale / (twelfth * twelfth);
-        let polynomial = overdrive
-            * (2.0 * bulk_charge_drop * bulk_charge_drop / 3.0 + overdrive * (overdrive - 4.0 * bulk_charge_drop / 3.0))
-            - 2.0 * bulk_charge_drop * bulk_charge_drop * bulk_charge_drop / 15.0;
+        let polynomial = overdrive * (2.0 * bulk_charge_drop * bulk_charge_drop / 3.0 + overdrive * (overdrive - 4.0 * bulk_charge_drop / 3.0)) - 2.0 * bulk_charge_drop * bulk_charge_drop * bulk_charge_drop / 15.0;
         -factor * polynomial
     }
 }
@@ -614,10 +660,29 @@ pub module Bsim3V32(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
     /// Width reduction parameter for C-V [m^wwn]; left out, `ww`.
     wwc: Option<f64>;
     /// Width reduction parameter for C-V [m^(wln+wwn)]; left out, `wwl`. The four effective sizes (length and width, of the I-V and of the C-V model) must be positive, as `b3v32temp.c` requires.
-    wwlc: Option<f64> where effective_length(l, w, lmlt, xl, lint, ll, lln, lw, lwn, lwl) > 0.0
-        && effective_width(l, w, lmlt, xw, wint, wl, wln, ww, wwn, wwl) > 0.0
-        && effective_length(l, w, lmlt, xl, dlc.unwrap_or(lint), llc.unwrap_or(ll), lln, lwc.unwrap_or(lw), lwn, lwlc.unwrap_or(lwl)) > 0.0
-        && effective_width(l, w, lmlt, xw, dwc.unwrap_or(wint), wlc.unwrap_or(wl), wln, wwc.unwrap_or(ww), wwn, wwlc.unwrap_or(wwl)) > 0.0;
+    wwlc: Option<f64> where effective_length(l, w, lmlt, xl, lint, ll, lln, lw, lwn, lwl) > 0.0 && effective_width(l, w, lmlt, xw, wint, wl, wln, ww, wwn, wwl) > 0.0 && effective_length(
+        l,
+        w,
+        lmlt,
+        xl,
+        dlc.unwrap_or(lint),
+        llc.unwrap_or(ll),
+        lln,
+        lwc.unwrap_or(lw),
+        lwn,
+        lwlc.unwrap_or(lwl),
+    ) > 0.0 && effective_width(
+        l,
+        w,
+        lmlt,
+        xw,
+        dwc.unwrap_or(wint),
+        wlc.unwrap_or(wl),
+        wln,
+        wwc.unwrap_or(ww),
+        wwn,
+        wwlc.unwrap_or(wwl),
+    ) > 0.0;
     /// Capacitance model selector: 0 the piecewise charge with `vfbcv`, 1 and 2 the smooth single-equation charges, 3 the charge-thickness model.
     capmod: i32 = 3 where capmod == 0 || capmod == 1 || capmod == 2 || capmod == 3;
     /// Mobility model selector: 1, 2 or 3, the three forms of the vertical-field degradation of `b3v32ld.c`; any value other than 1 or 2 runs the third form, as `b3v32ld.c` does, and only 3 gives `uc` and `uc1` their `mobmod` 3 defaults (`b3v32set.c`).
@@ -1392,7 +1457,12 @@ pub module Bsim3V32(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
     puc1: f64 = 0.0;
     /// Cross-term dependence of `u0` [the unit of `u0` times µm^2, or m^2 when `binunit` is 0].
     pu0: f64 = 0.0 where binned(
-        u0.unwrap_or(match polarity { MosfetPolarity::Nmos => 0.067, MosfetPolarity::Pmos => 0.025 }),
+        u0.unwrap_or(
+            match polarity {
+                MosfetPolarity::Nmos => 0.067,
+                MosfetPolarity::Pmos => 0.025,
+            },
+        ),
         lu0,
         wu0,
         pu0,
@@ -1589,47 +1659,65 @@ analog for Bsim3V32 {
     // b3v32set.c: the model defaults that depend on other parameters
     let oxide_capacitance = 3.453133e-11 / tox; // cox
     let extraction_oxide = toxm.unwrap_or(tox);
-    let drain_squares = nrd.unwrap_or(if acm == 0 {
-        1.0
-    } else {
-        0.0
-    });
-    let source_squares = nrs.unwrap_or(if acm == 0 {
-        1.0
-    } else {
-        0.0
-    });
-    let threshold_default = vth0.unwrap_or(match polarity {
-        MosfetPolarity::Nmos => 0.7,
-        MosfetPolarity::Pmos => -0.7,
-    });
-    let mobility_default = u0.unwrap_or(match polarity {
-        MosfetPolarity::Nmos => 0.067,
-        MosfetPolarity::Pmos => 0.025,
-    });
-    let body_mobility_default = uc.unwrap_or(if mobmod == 3 {
-        -0.0465
-    } else {
-        -0.0465e-9
-    });
-    let body_mobility_temperature_default = uc1.unwrap_or(if mobmod == 3 {
-        -0.056
-    } else {
-        -0.056e-9
-    });
+    let drain_squares = nrd.unwrap_or(
+        if acm == 0 {
+            1.0
+        } else {
+            0.0
+        },
+    );
+    let source_squares = nrs.unwrap_or(
+        if acm == 0 {
+            1.0
+        } else {
+            0.0
+        },
+    );
+    let threshold_default = vth0.unwrap_or(
+        match polarity {
+            MosfetPolarity::Nmos => 0.7,
+            MosfetPolarity::Pmos => -0.7,
+        },
+    );
+    let mobility_default = u0.unwrap_or(
+        match polarity {
+            MosfetPolarity::Nmos => 0.067,
+            MosfetPolarity::Pmos => 0.025,
+        },
+    );
+    let body_mobility_default = uc.unwrap_or(
+        if mobmod == 3 {
+            -0.0465
+        } else {
+            -0.0465e-9
+        },
+    );
+    let body_mobility_temperature_default = uc1.unwrap_or(
+        if mobmod == 3 {
+            -0.056
+        } else {
+            -0.056e-9
+        },
+    );
     let traps = OxideTraps {
-        first: noia.unwrap_or(match polarity {
-            MosfetPolarity::Nmos => 1.0e20,
-            MosfetPolarity::Pmos => 9.9e18,
-        }),
-        second: noib.unwrap_or(match polarity {
-            MosfetPolarity::Nmos => 5.0e4,
-            MosfetPolarity::Pmos => 2.4e3,
-        }),
-        third: noic.unwrap_or(match polarity {
-            MosfetPolarity::Nmos => -1.4e-12,
-            MosfetPolarity::Pmos => 1.4e-12,
-        }),
+        first: noia.unwrap_or(
+            match polarity {
+                MosfetPolarity::Nmos => 1.0e20,
+                MosfetPolarity::Pmos => 9.9e18,
+            },
+        ),
+        second: noib.unwrap_or(
+            match polarity {
+                MosfetPolarity::Nmos => 5.0e4,
+                MosfetPolarity::Pmos => 2.4e3,
+            },
+        ),
+        third: noic.unwrap_or(
+            match polarity {
+                MosfetPolarity::Nmos => -1.4e-12,
+                MosfetPolarity::Pmos => 1.4e-12,
+            },
+        ),
     };
     let fringe_default = cf.unwrap_or(2.0 * OXIDE_PERMITTIVITY / ROUNDED_PI * (1.0 + 0.4e-6 / tox).ln());
     let width_offset_capacitance = dwc.unwrap_or(wint);
@@ -1642,7 +1730,7 @@ analog for Bsim3V32 {
             } else {
                 0.6 * xj * oxide_capacitance
             }
-        }
+        },
     };
     let source_overlap_model = match cgso {
         Some(given) => given,
@@ -1652,7 +1740,7 @@ analog for Bsim3V32 {
             } else {
                 0.6 * xj * oxide_capacitance
             }
-        }
+        },
     };
     let bulk_overlap_model = cgbo.unwrap_or(2.0 * width_offset_capacitance * oxide_capacitance);
     // b3v32check.c with paramchk 1: a negative overlap capacitance is set to zero
@@ -1680,8 +1768,7 @@ analog for Bsim3V32 {
     let depletion_factor = (SILICON_PERMITTIVITY / OXIDE_PERMITTIVITY * tox).sqrt(); // factor1
     let nominal_thermal_voltage = BOLTZMANN_OVER_MODEL_CHARGE * nominal; // Vtm0
     let nominal_energy_gap = 1.16 - 7.02e-4 * nominal * nominal / (nominal + 1108.0); // Eg0
-    let intrinsic_density = 1.45e10 * (nominal / 300.15) * (nominal / 300.15).sqrt()
-        * (21.5565981 - nominal_energy_gap / (2.0 * nominal_thermal_voltage)).exp(); // ni
+    let intrinsic_density = 1.45e10 * (nominal / 300.15) * (nominal / 300.15).sqrt() * (21.5565981 - nominal_energy_gap / (2.0 * nominal_thermal_voltage)).exp(); // ni
     let thermal_voltage = BOLTZMANN_OVER_MODEL_CHARGE * kelvin; // vtm
     let energy_gap = 1.16 - 7.02e-4 * kelvin * kelvin / (kelvin + 1108.0); // Eg
     let saturation_factor = if kelvin != nominal {
@@ -1713,8 +1800,7 @@ analog for Bsim3V32 {
     let capacitance_in_place = release == 32 || release == 322; // b3v32temp.c 107-115: the releases that scale in place
     let bottom_capacitance = junction_capacitance_at_temperature(cj, tcj, temperature_difference, capacitance_in_place);
     let sidewall_capacitance = junction_capacitance_at_temperature(cjsw, tcjsw, temperature_difference, capacitance_in_place);
-    let gate_sidewall_capacitance =
-        junction_capacitance_at_temperature(cjswg.unwrap_or(cjsw), tcjswg, temperature_difference, capacitance_in_place);
+    let gate_sidewall_capacitance = junction_capacitance_at_temperature(cjswg.unwrap_or(cjsw), tcjswg, temperature_difference, capacitance_in_place);
     let bottom_potential_given = if pb < 0.1 {
         0.1
     } else {
@@ -1814,8 +1900,24 @@ analog for Bsim3V32 {
         channel_width,
         binunit,
     );
-    let sized_gamma1 = binned(gamma1.unwrap_or(0.0), lgamma1, wgamma1, pgamma1, channel_length, channel_width, binunit);
-    let sized_gamma2 = binned(gamma2.unwrap_or(0.0), lgamma2, wgamma2, pgamma2, channel_length, channel_width, binunit);
+    let sized_gamma1 = binned(
+        gamma1.unwrap_or(0.0),
+        lgamma1,
+        wgamma1,
+        pgamma1,
+        channel_length,
+        channel_width,
+        binunit,
+    );
+    let sized_gamma2 = binned(
+        gamma2.unwrap_or(0.0),
+        lgamma2,
+        wgamma2,
+        pgamma2,
+        channel_length,
+        channel_width,
+        binunit,
+    );
     let sized_vbx = binned(vbx.unwrap_or(0.0), lvbx, wvbx, pvbx, channel_length, channel_width, binunit);
     let sized_vbm = binned(vbm, lvbm, wvbm, pvbm, channel_length, channel_width, binunit);
     let sized_xt = binned(xt, lxt, wxt, pxt, channel_length, channel_width, binunit);
@@ -1836,14 +1938,30 @@ analog for Bsim3V32 {
     let sized_dvt1w = binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, channel_length, channel_width, binunit);
     let sized_dvt2w = binned(dvt2w, ldvt2w, wdvt2w, pdvt2w, channel_length, channel_width, binunit);
     let sized_drout = binned(drout, ldrout, wdrout, pdrout, channel_length, channel_width, binunit);
-    let sized_dsub = binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, channel_length, channel_width, binunit);
+    let sized_dsub = binned(
+        dsub.unwrap_or(drout),
+        ldsub,
+        wdsub,
+        pdsub,
+        channel_length,
+        channel_width,
+        binunit,
+    );
     let sized_vth0 = binned(threshold_default, lvth0, wvth0, pvth0, channel_length, channel_width, binunit);
     let sized_ua = binned(ua, lua, wua, pua, channel_length, channel_width, binunit);
     let sized_ua1 = binned(ua1, lua1, wua1, pua1, channel_length, channel_width, binunit);
     let sized_ub = binned(ub, lub, wub, pub_, channel_length, channel_width, binunit);
     let sized_ub1 = binned(ub1, lub1, wub1, pub1, channel_length, channel_width, binunit);
     let sized_uc = binned(body_mobility_default, luc, wuc, puc, channel_length, channel_width, binunit);
-    let sized_uc1 = binned(body_mobility_temperature_default, luc1, wuc1, puc1, channel_length, channel_width, binunit);
+    let sized_uc1 = binned(
+        body_mobility_temperature_default,
+        luc1,
+        wuc1,
+        puc1,
+        channel_length,
+        channel_width,
+        binunit,
+    );
     let sized_u0 = binned(mobility_default, lu0, wu0, pu0, channel_length, channel_width, binunit);
     let sized_ute = binned(ute, lute, wute, pute, channel_length, channel_width, binunit);
     let sized_voff = binned(voff, lvoff, wvoff, pvoff, channel_length, channel_width, binunit);
@@ -1967,8 +2085,7 @@ analog for Bsim3V32 {
             -0.0186
         }
     } else {
-        (surface_body_factor - bulk_body_factor) * ((surface_potential - transition_voltage).sqrt() - root_surface_potential)
-            / (2.0 * ((surface_potential * (surface_potential - maximum_body_voltage)).sqrt() - surface_potential) + maximum_body_voltage)
+        (surface_body_factor - bulk_body_factor) * ((surface_potential - transition_voltage).sqrt() - root_surface_potential) / (2.0 * ((surface_potential * (surface_potential - maximum_body_voltage)).sqrt() - surface_potential) + maximum_body_voltage)
     }; // k2
     let first_body_coefficient = if body_coefficients_given {
         if k1.is_some() {
@@ -2022,13 +2139,8 @@ analog for Bsim3V32 {
     let short_channel_shift = sized_dvt0 * short_channel_factor(-0.5 * sized_dvt1 * channel_length / zero_bias_length) * barrier_drop;
     let narrow_width_term = tox * surface_potential / (channel_width + sized_w0); // T4
     let lateral_doping_root = (1.0 + sized_nlx / channel_length).sqrt(); // T0 of b3v32temp.c 853
-    let lateral_and_temperature = first_body_oxide * (lateral_doping_root - 1.0) * root_surface_potential
-        + (sized_kt1 + sized_kt1l / channel_length) * (temperature_ratio - 1.0);
-    let zero_bias_flat_band = polarity_sign * threshold_zero - narrow_width_shift - short_channel_shift
-        + sized_k3 * narrow_width_term
-        + lateral_and_temperature
-        - surface_potential
-        - first_body_coefficient * root_surface_potential; // vfbzb
+    let lateral_and_temperature = first_body_oxide * (lateral_doping_root - 1.0) * root_surface_potential + (sized_kt1 + sized_kt1l / channel_length) * (temperature_ratio - 1.0);
+    let zero_bias_flat_band = polarity_sign * threshold_zero - narrow_width_shift - short_channel_shift + sized_k3 * narrow_width_term + lateral_and_temperature - surface_potential - first_body_coefficient * root_surface_potential; // vfbzb
 
     // b3v32temp.c: the instance
     let threshold = threshold_zero + delvto; // here->vth0
@@ -2108,7 +2220,14 @@ analog for Bsim3V32 {
     let drain_limit_current = drain_saturation * (drain_limit_voltage / emission_voltage).exp(); // IsEvjdm
     let drawn_width = w * wmlt + xw;
     let source_capacitances = if acm == 0 {
-        junction_capacitances(source_area, source_perimeter, channel_width, bottom_capacitance, sidewall_capacitance, gate_sidewall_capacitance)
+        junction_capacitances(
+            source_area,
+            source_perimeter,
+            channel_width,
+            bottom_capacitance,
+            sidewall_capacitance,
+            gate_sidewall_capacitance,
+        )
     } else {
         area_method_capacitances(
             acm,
@@ -2121,7 +2240,14 @@ analog for Bsim3V32 {
         )
     };
     let drain_capacitances = if acm == 0 {
-        junction_capacitances(drain_area, drain_perimeter, channel_width, bottom_capacitance, sidewall_capacitance, gate_sidewall_capacitance)
+        junction_capacitances(
+            drain_area,
+            drain_perimeter,
+            channel_width,
+            bottom_capacitance,
+            sidewall_capacitance,
+            gate_sidewall_capacitance,
+        )
     } else {
         area_method_capacitances(
             acm,
@@ -2180,7 +2306,11 @@ analog for Bsim3V32 {
     potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
     let drain_source = limit(unlimited_drain_source, limit_signed_drain_source_voltage, seed_drain); // vds
     potential(unlimited_bulk_source) +> polarity_sign * v(b, source);
-    let bulk_source = limit(unlimited_bulk_source, |new, old| pnjlim(new, old, VT0, critical_voltage), seed_bulk); // vbs
+    let bulk_source = limit(
+        unlimited_bulk_source,
+        |new, old| pnjlim(new, old, VT0, critical_voltage),
+        seed_bulk,
+    ); // vbs
     let bulk_drain = bulk_source - drain_source; // vbd
     let gate_drain = gate_source - drain_source; // vgd
     let gate_bulk = gate_source - bulk_source; // vgb
@@ -2253,12 +2383,11 @@ analog for Bsim3V32 {
     let narrow_characteristic_length = depletion_factor * root_depletion_width * smoothed_above_half(sized_dvt2w * effective_body); // ltw
     let short_channel_effect = short_channel_factor(-0.5 * sized_dvt1 * channel_length / short_characteristic_length); // Theta0
     let threshold_short_channel = sized_dvt0 * short_channel_effect * barrier_drop; // Delt_vth
-    let threshold_narrow_width = sized_dvt0w
-        * short_channel_factor(-0.5 * sized_dvt1w * channel_width * channel_length / narrow_characteristic_length)
-        * barrier_drop; // T2
+    let threshold_narrow_width = sized_dvt0w * short_channel_factor(
+        -0.5 * sized_dvt1w * channel_width * channel_length / narrow_characteristic_length,
+    ) * barrier_drop; // T2
     let temperature_ratio_offset = kelvin / nominal - 1.0; // TempRatio
-    let threshold_lateral = first_body_oxide * ((1.0 + sized_nlx / channel_length).sqrt() - 1.0) * root_surface_potential
-        + (sized_kt1 + sized_kt1l / channel_length + sized_kt2 * effective_body) * temperature_ratio_offset; // T1
+    let threshold_lateral = first_body_oxide * ((1.0 + sized_nlx / channel_length).sqrt() - 1.0) * root_surface_potential + (sized_kt1 + sized_kt1l / channel_length + sized_kt2 * effective_body) * temperature_ratio_offset; // T1
     let narrow_width_body = tox * surface_potential / (channel_width + sized_w0); // tmp2
     let dibl_coefficient_raw = sized_eta0 + sized_etab * effective_body;
     let dibl_coefficient = if dibl_coefficient_raw < 1.0e-4 {
@@ -2267,20 +2396,10 @@ analog for Bsim3V32 {
         dibl_coefficient_raw
     }; // T3
     let dibl_shift = dibl_coefficient * subthreshold_dibl * mode_drain_source; // DIBL_Sft
-    let vth_value = polarity_sign * threshold - first_body_coefficient * root_surface_potential
-        + first_body_oxide * root_surface_potential_body
-        - second_body_oxide * effective_body
-        - threshold_short_channel
-        - threshold_narrow_width
-        + (sized_k3 + sized_k3b * effective_body) * narrow_width_body
-        + threshold_lateral
-        - dibl_shift; // Vth, von
+    let vth_value = polarity_sign * threshold - first_body_coefficient * root_surface_potential + first_body_oxide * root_surface_potential_body - second_body_oxide * effective_body - threshold_short_channel - threshold_narrow_width + (sized_k3 + sized_k3b * effective_body) * narrow_width_body + threshold_lateral - dibl_shift; // Vth, von
 
     // the subthreshold swing
-    let swing_term = (sized_nfactor * SILICON_PERMITTIVITY / depletion_width_body
-        + (sized_cdsc + sized_cdscb * effective_body + sized_cdscd * mode_drain_source) * short_channel_effect
-        + sized_cit)
-        / oxide_capacitance; // tmp4
+    let swing_term = (sized_nfactor * SILICON_PERMITTIVITY / depletion_width_body + (sized_cdsc + sized_cdscb * effective_body + sized_cdscd * mode_drain_source) * short_channel_effect + sized_cit) / oxide_capacitance; // tmp4
     let swing = smoothed_above_half(swing_term); // n
 
     // the poly-gate depletion
@@ -2305,8 +2424,7 @@ analog for Bsim3V32 {
     let effective_overdrive = if overdrive_ratio > EXPONENT_THRESHOLD {
         gate_overdrive
     } else if offset_argument > EXPONENT_THRESHOLD {
-        thermal_voltage * depletion_capacitance / oxide_capacitance
-            * ((gate_overdrive - sized_voff) / (swing * thermal_voltage)).exp()
+        thermal_voltage * depletion_capacitance / oxide_capacitance * ((gate_overdrive - sized_voff) / (swing * thermal_voltage)).exp()
     } else {
         let numerator = swing_voltage * (1.0 + overdrive_ratio.exp()).ln();
         let denominator = 1.0 - swing_voltage * (-oxide_capacitance / (thermal_voltage * depletion_capacitance) * offset_argument.exp());
@@ -2526,8 +2644,7 @@ analog for Bsim3V32 {
     let piecewise_ratio = mode_drain_source / (3.0 * piecewise_span); // T2
     let piecewise_correction = piecewise_ratio * mode_drain_source; // T3
     let piecewise_scale = 0.25 * oxide_charge_scale * (piecewise_overdrive / piecewise_saturation); // T4
-    let piecewise_linear_gate = oxide_charge_scale
-        * (effective_gate - sized_vfbcv - surface_potential - 0.5 * (mode_drain_source - piecewise_correction));
+    let piecewise_linear_gate = oxide_charge_scale * (effective_gate - sized_vfbcv - surface_potential - 0.5 * (mode_drain_source - piecewise_correction));
     let piecewise_saturated = piecewise_saturation <= mode_drain_source;
     let piecewise_charges = if piecewise_argument <= 0.0 {
         let gate = oxide_charge_scale * piecewise_argument;
@@ -2538,7 +2655,12 @@ analog for Bsim3V32 {
         (gate, -gate, 0.0, 0.0)
     } else if xpart > 0.5 {
         if piecewise_saturated {
-            (piecewise_saturated_gate, piecewise_saturated_bulk, 0.0, -(piecewise_saturated_gate + piecewise_saturated_bulk))
+            (
+                piecewise_saturated_gate,
+                piecewise_saturated_bulk,
+                0.0,
+                -(piecewise_saturated_gate + piecewise_saturated_bulk),
+            )
         } else {
             let drain_term = 2.0 * mode_drain_source - piecewise_span - 3.0 * piecewise_correction; // T7
             let bulk_term = piecewise_correction - piecewise_span - 2.0 * mode_drain_source; // T8
@@ -2548,17 +2670,26 @@ analog for Bsim3V32 {
         }
     } else if xpart < 0.5 {
         if piecewise_saturated {
-            (piecewise_saturated_gate, piecewise_saturated_bulk, 0.4 * piecewise_saturated_channel, -(piecewise_saturated_gate + piecewise_saturated_bulk))
+            (
+                piecewise_saturated_gate,
+                piecewise_saturated_bulk,
+                0.4 * piecewise_saturated_channel,
+                -(piecewise_saturated_gate + piecewise_saturated_bulk),
+            )
         } else {
-            let shape = 8.0 * piecewise_saturation * piecewise_saturation - 6.0 * piecewise_saturation * mode_drain_source
-                + 1.2 * mode_drain_source * mode_drain_source; // T6
+            let shape = 8.0 * piecewise_saturation * piecewise_saturation - 6.0 * piecewise_saturation * mode_drain_source + 1.2 * mode_drain_source * mode_drain_source; // T6
             let span_ratio = piecewise_ratio / piecewise_span; // T8
             let drain = piecewise_scale * (mode_drain_source - piecewise_span - span_ratio * shape);
             let bulk = -(piecewise_linear_gate - piecewise_scale * (2.0 * (piecewise_span + piecewise_correction)));
             (piecewise_linear_gate, bulk, drain, -(piecewise_linear_gate + bulk))
         }
     } else if piecewise_saturated {
-        (piecewise_saturated_gate, piecewise_saturated_bulk, 0.5 * piecewise_saturated_channel, -(piecewise_saturated_gate + piecewise_saturated_bulk))
+        (
+            piecewise_saturated_gate,
+            piecewise_saturated_bulk,
+            0.5 * piecewise_saturated_channel,
+            -(piecewise_saturated_gate + piecewise_saturated_bulk),
+        )
     } else {
         let drain = -piecewise_scale * (piecewise_span + piecewise_correction);
         let bulk = -(piecewise_linear_gate + drain + drain);
@@ -2644,7 +2775,12 @@ analog for Bsim3V32 {
     };
     let gate_two_total = gate_two + (accumulation_two + depletion_two);
     let bulk_two_total = bulk_two - (accumulation_two + depletion_two);
-    let two_charges = (gate_two_total, bulk_two_total, -(gate_two_total + bulk_two_total + source_two), inversion_two);
+    let two_charges = (
+        gate_two_total,
+        bulk_two_total,
+        -(gate_two_total + bulk_two_total + source_two),
+        inversion_two,
+    );
 
     // capmod 3: the charge-thickness model
     let oxide_scale = 1.0e8 * tox; // Tox
@@ -2708,7 +2844,12 @@ analog for Bsim3V32 {
     };
     let gate_three_total = inversion_three + (accumulation_three + depletion_three - bulk_three);
     let bulk_three_total = bulk_three - (accumulation_three + depletion_three);
-    let three_charges = (gate_three_total, bulk_three_total, -(gate_three_total + bulk_three_total + source_three), -inversion_three);
+    let three_charges = (
+        gate_three_total,
+        bulk_three_total,
+        -(gate_three_total + bulk_three_total + source_three),
+        -inversion_three,
+    );
 
     // the intrinsic charges of the chosen capmod; none when xpart is negative (b3v32ld.c leaves qinv as it was: zero)
     let intrinsic = if xpart < 0.0 {
@@ -2730,8 +2871,7 @@ analog for Bsim3V32 {
     // the non-quasi-static relaxation: the deficit charge on the charge node relaxes to the channel charge with the time
     // constant 1 / gtau, and it is shared between drain and source by dxpart and sxpart
     let channel_charge = -(intrinsic_bulk + intrinsic_gate); // qcheq
-    let relaxation_rate = (relaxation_constant * channel_charge).abs() * CHARGE_NODE_SCALE
-        + 16.0 * mobility * thermal_voltage / (capacitance_length * capacitance_length) * CHARGE_NODE_SCALE; // gtau
+    let relaxation_rate = (relaxation_constant * channel_charge).abs() * CHARGE_NODE_SCALE + 16.0 * mobility * thermal_voltage / (capacitance_length * capacitance_length) * CHARGE_NODE_SCALE; // gtau
     let neutral_share = if xpart < 0.5 {
         0.4
     } else if xpart > 0.5 {
@@ -2759,7 +2899,14 @@ analog for Bsim3V32 {
 
     // the overlap charges, in the frame of an n-channel device
     let gate_drain_overlap = overlap_charge(capmod, gate_drain, drain_overlap, capacitance_width, sized_cgdl, sized_ckappa); // qgdo
-    let gate_source_overlap = overlap_charge(capmod, gate_source, source_overlap, capacitance_width, sized_cgsl, sized_ckappa); // qgso
+    let gate_source_overlap = overlap_charge(
+        capmod,
+        gate_source,
+        source_overlap,
+        capacitance_width,
+        sized_cgsl,
+        sized_ckappa,
+    ); // qgso
     let gate_bulk_overlap = bulk_overlap * gate_bulk; // qgb
 
     // the terminal charges: the intrinsic charges in the mode frame back on the terminals, plus the overlaps; with the
@@ -2838,8 +2985,7 @@ analog for Bsim3V32 {
     potential(stored_deficit_charge) +> CHARGE_NODE_SCALE * deficit;
     potential(stored_channel_charge) +> channel_charge;
     if non_quasi_static {
-        i(charge) +> multiplier * polarity_sign
-            * (ddt(stored_deficit_charge) + relaxation_rate * deficit - ddt(stored_channel_charge));
+        i(charge) +> multiplier * polarity_sign * (ddt(stored_deficit_charge) + relaxation_rate * deficit - ddt(stored_channel_charge));
     } else {
         v(charge) +> 0.0;
     }
@@ -2918,8 +3064,7 @@ analog for Bsim3V32 {
     let thermal_conductance = if noimod == 1 || noimod == 3 {
         2.0 / 3.0 * (channel_transconductance + channel_output_conductance + channel_body_transconductance).abs() * multiplier
     } else if release == 324 {
-        multiplier * effective_mobility * inversion_charge.abs()
-            / (channel_length * channel_length + effective_mobility * inversion_charge.abs() * source_drain_resistance)
+        multiplier * effective_mobility * inversion_charge.abs() / (channel_length * channel_length + effective_mobility * inversion_charge.abs() * source_drain_resistance)
     } else {
         multiplier * effective_mobility * (inversion_charge / (channel_length * channel_length)).abs()
     };
@@ -3022,16 +3167,36 @@ digital for Bsim3V32 {
         let channel_length = effective_length(l, w, lmlt, xl, lint, ll, lln, lw, lwn, lwl);
         let channel_width = effective_width(l, w, lmlt, xw, wint, wl, wln, ww, wwn, wwl);
         let temperature_offset = device_kelvin(None, 0.0) / (tnom + CELSIUS_TO_KELVIN) - 1.0;
-        let saturation_velocity = binned(vsat, lvsat, wvsat, pvsat, channel_length, channel_width, binunit)
-            - binned(at, lat, wat, pat, channel_length, channel_width, binunit) * temperature_offset;
+        let saturation_velocity = binned(vsat, lvsat, wvsat, pvsat, channel_length, channel_width, binunit) - binned(at, lat, wat, pat, channel_length, channel_width, binunit) * temperature_offset;
         if saturation_velocity <= 0.0 {
-            fatal("Bsim3V32: the saturation velocity at the device temperature (vsattemp) is not positive");
+            fatal(
+                "Bsim3V32: the saturation velocity at the device temperature (vsattemp) is not positive",
+            );
         }
 
         // b3v32soachk.c: the safe operating area, on the inner drain and source
         check_operating_area(
-            OperatingVoltages { vgs: v(g, source), vgd: v(g, drain), vgb: v(g, b), vds: v(drain, source), vbs: v(b, source), vbd: v(b, drain) },
-            OperatingLimits { vgs_max, vgd_max, vgb_max, vds_max, vbs_max, vbd_max, vgsr_max, vgdr_max, vgbr_max, vbsr_max, vbdr_max },
+            OperatingVoltages {
+                vgs: v(g, source),
+                vgd: v(g, drain),
+                vgb: v(g, b),
+                vds: v(drain, source),
+                vbs: v(b, source),
+                vbd: v(b, drain),
+            },
+            OperatingLimits {
+                vgs_max,
+                vgd_max,
+                vgb_max,
+                vds_max,
+                vbs_max,
+                vbd_max,
+                vgsr_max,
+                vgdr_max,
+                vgbr_max,
+                vbsr_max,
+                vbdr_max,
+            },
             polarity_sign,
         );
     }

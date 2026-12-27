@@ -93,7 +93,14 @@ fn extracted_flat_band(
 /// The front flat-band voltage from the work functions of the gate and the silicon and the fixed oxide charge, when the
 /// doping is given and `vfbf` is not: the gate type `gate_type` (0 aluminium, 1 opposite to the substrate, -1 the same),
 /// the gap `nominal_gap` at `tnom` and the fixed charge density `nqff` [cm^-2]. From ngspice-47 `soi3temp.c` 153-173.
-fn work_function_flat_band(sign: f64, phi: f64, gate_type: f64, nominal_gap: f64, nqff: f64, front_capacitance: f64) -> f64 {
+fn work_function_flat_band(
+    sign: f64,
+    phi: f64,
+    gate_type: f64,
+    nominal_gap: f64,
+    nqff: f64,
+    front_capacitance: f64,
+) -> f64 {
     let silicon_fermi = sign * 0.5 * phi;
     let gate_work_function = if gate_type != 0.0 {
         let gate_fermi = sign * gate_type * 0.5 * nominal_gap;
@@ -160,7 +167,13 @@ fn junction_critical_voltage(vt: f64, density: f64, current: f64, width: f64) ->
 /// The conductance of a series resistance: `1 / r` when the resistance is given, else `1 / (rsh squares)` when the sheet
 /// resistance is given, else `w / rw` (with `w` in microns) when the width factor is not zero, else none; a given zero is
 /// no conductance. From ngspice-47 `soi3temp.c` 515-594.
-fn series_conductance(resistance: Option<f64>, sheet: Option<f64>, squares: f64, width_factor: f64, width: f64) -> f64 {
+fn series_conductance(
+    resistance: Option<f64>,
+    sheet: Option<f64>,
+    squares: f64,
+    width_factor: f64,
+    width: f64,
+) -> f64 {
     match resistance {
         Some(value) => {
             if value != 0.0 {
@@ -168,7 +181,7 @@ fn series_conductance(resistance: Option<f64>, sheet: Option<f64>, squares: f64,
             } else {
                 0.0
             }
-        }
+        },
         None => match sheet {
             Some(value) => {
                 if value != 0.0 {
@@ -176,14 +189,14 @@ fn series_conductance(resistance: Option<f64>, sheet: Option<f64>, squares: f64,
                 } else {
                     0.0
                 }
-            }
+            },
             None => {
                 if width_factor != 0.0 {
                     (width / width_factor) * 1e6
                 } else {
                     0.0
                 }
-            }
+            },
         },
     }
 }
@@ -505,7 +518,14 @@ fn channel_charges(
 /// (or held at zero rise when `rt` is zero), and every temperature-dependent quantity of `soi3temp.c` is restated over the
 /// params and the device's temperature.
 /// From ngspice-47 `src/spicelib/devices/soi3/soi3load.c, src/spicelib/devices/soi3/soi3cap.c, src/spicelib/devices/soi3/soi3set.c, src/spicelib/devices/soi3/soi3temp.c, src/spicelib/devices/soi3/soi3nois.c, src/spicelib/devices/soi3/soi3ask.c`; see `std/spice/NOTICE`.
-module Soi3Device(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical, b: Electrical, t: Thermal) {
+module Soi3Device(
+    d: Electrical,
+    gf: Electrical,
+    s: Electrical,
+    gb: Electrical,
+    b: Electrical,
+    t: Thermal,
+) {
     /// The type of the transistor: `Nsoi` or `Psoi` (ngspice: the `nsoi` or `psoi` of the model card).
     polarity: Soi3Polarity = Soi3Polarity::Nsoi;
     /// Length [m]; left out, ngspice's default MOS length (`defl`, 100 µm), while the thermal area of `soi3set.c` reads it as 0.
@@ -831,7 +851,7 @@ analog for Soi3Device {
                 } else {
                     0.0
                 }
-            }
+            },
         },
     };
     let ct_value = match ct {
@@ -874,7 +894,7 @@ analog for Soi3Device {
             } else {
                 0.0
             }
-        }
+        },
     };
     let gamma_value = match gamma {
         Some(value) => value,
@@ -884,7 +904,7 @@ analog for Soi3Device {
             } else {
                 0.0
             }
-        }
+        },
     };
     let gate_type = match tpg {
         Some(value) => value as f64,
@@ -894,7 +914,7 @@ analog for Soi3Device {
             } else {
                 0.0
             }
-        }
+        },
     };
     let threshold_flat_band = vto.unwrap_or(0.0) - polarity_sign * (surface_factor * phi_value + gamma_value * phi_value.sqrt());
     let extracted = extracted_flat_band(
@@ -931,7 +951,7 @@ analog for Soi3Device {
             } else {
                 0.0
             }
-        }
+        },
     };
     let velocity_reference = if vsat != 0.0 {
         0.8 * (nominal / 600.0).exp()
@@ -1126,7 +1146,11 @@ analog for Soi3Device {
     let limited_gate = if vds_raw >= 0.0 {
         limit(unlimited_front_gate_source, |new, old| fetlim(new, old, threshold), seed_vgfs)
     } else {
-        limit(unlimited_front_gate_drain, |new, old| fetlim(new, old, threshold), seed_vgfs - seed_vds)
+        limit(
+            unlimited_front_gate_drain,
+            |new, old| fetlim(new, old, threshold),
+            seed_vgfs - seed_vds,
+        )
     };
     potential(unlimited_mode_drain_source) +> if vds_raw >= 0.0 {
         limited_gate - vgfd_raw
@@ -1143,10 +1167,18 @@ analog for Soi3Device {
     potential(unlimited_body_source) +> vbs_raw;
     potential(unlimited_body_drain) +> vbd_raw;
     let (vbs, vbd) = if vds >= 0.0 {
-        let body_source = limit(unlimited_body_source, |new, old| soi_junction_limit(new, old, vt, source_critical), seed_vbs);
+        let body_source = limit(
+            unlimited_body_source,
+            |new, old| soi_junction_limit(new, old, vt, source_critical),
+            seed_vbs,
+        );
         (body_source, body_source - vds)
     } else {
-        let body_drain = limit(unlimited_body_drain, |new, old| soi_junction_limit(new, old, vt, drain_critical), seed_vbs - seed_vds);
+        let body_drain = limit(
+            unlimited_body_drain,
+            |new, old| soi_junction_limit(new, old, vt, drain_critical),
+            seed_vbs - seed_vds,
+        );
         (body_drain + vds, body_drain)
     };
 
@@ -1241,8 +1273,24 @@ analog for Soi3Device {
     let source_gate = strong_inversion_gate(vg, source_constant_gate, vt);
     let drain_constant_gate = surface_factor * drain_end_smooth - vt * (surface_factor - 1.0) + body_factor * drain_end_smooth.sqrt();
     let drain_gate = strong_inversion_gate(vg, drain_constant_gate, vt);
-    let psi_si0 = strong_inversion_potential(source_gate, source_end, body_factor, surface_factor, vt, chiphi, temperature_rise);
-    let psi_sil = strong_inversion_potential(drain_gate, drain_end, body_factor, surface_factor, vt, chiphi, temperature_rise);
+    let psi_si0 = strong_inversion_potential(
+        source_gate,
+        source_end,
+        body_factor,
+        surface_factor,
+        vt,
+        chiphi,
+        temperature_rise,
+    );
+    let psi_sil = strong_inversion_potential(
+        drain_gate,
+        drain_end,
+        body_factor,
+        surface_factor,
+        vt,
+        chiphi,
+        temperature_rise,
+    );
 
     // soi3load.c 1071-1086: the potential at the source end before saturation
     let exponent_limit = vt * MAXIMUM_EXPONENT;
@@ -1819,7 +1867,118 @@ pub module Soi3(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical) {
     signal body: Electrical;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = Soi3Device { polarity, l, w, m, as_, ad, ab, nrd, nrs, off, icvds, icvgfs, icvgbs, icvbs, temp, rt, ct, rt1, ct1, rt2, ct2, rt3, ct3, rt4, ct4, vto, vfbf, kp, gamma, phi, lambda, theta, rd, rs, cbd, cbs, is, is1, pb, cgfso, cgfdo, cgfbo, cgbso, cgbdo, cgbbo, rsh, cj, mj, js, js1, tof, tob, tb, ld, u0, fc, kox, shsi, dsi, nsub, tpg, nqff, nqfb, nssf, nssb, tnom, kf, af, sigma, chifb, chiphi, deltaw, deltal, vsat, k, lx, vp, eta, alpha0, beta0, lm, lm1, lm2, etad, etad1, chibeta, vfbb, gammab, chid, chid1, dvt, nlev, betabjt, tauf, taur, betaexp, tauexp, rsw, rdw, fmin, vtex, vdex, delta0, csf, nplus, rta, cta, mexp, body_port: false, thermal_port: false }(d, gf, s, gb, body, temperature);
+    let device = Soi3Device {
+        polarity,
+        l,
+        w,
+        m,
+        as_,
+        ad,
+        ab,
+        nrd,
+        nrs,
+        off,
+        icvds,
+        icvgfs,
+        icvgbs,
+        icvbs,
+        temp,
+        rt,
+        ct,
+        rt1,
+        ct1,
+        rt2,
+        ct2,
+        rt3,
+        ct3,
+        rt4,
+        ct4,
+        vto,
+        vfbf,
+        kp,
+        gamma,
+        phi,
+        lambda,
+        theta,
+        rd,
+        rs,
+        cbd,
+        cbs,
+        is,
+        is1,
+        pb,
+        cgfso,
+        cgfdo,
+        cgfbo,
+        cgbso,
+        cgbdo,
+        cgbbo,
+        rsh,
+        cj,
+        mj,
+        js,
+        js1,
+        tof,
+        tob,
+        tb,
+        ld,
+        u0,
+        fc,
+        kox,
+        shsi,
+        dsi,
+        nsub,
+        tpg,
+        nqff,
+        nqfb,
+        nssf,
+        nssb,
+        tnom,
+        kf,
+        af,
+        sigma,
+        chifb,
+        chiphi,
+        deltaw,
+        deltal,
+        vsat,
+        k,
+        lx,
+        vp,
+        eta,
+        alpha0,
+        beta0,
+        lm,
+        lm1,
+        lm2,
+        etad,
+        etad1,
+        chibeta,
+        vfbb,
+        gammab,
+        chid,
+        chid1,
+        dvt,
+        nlev,
+        betabjt,
+        tauf,
+        taur,
+        betaexp,
+        tauexp,
+        rsw,
+        rdw,
+        fmin,
+        vtex,
+        vdex,
+        delta0,
+        csf,
+        nplus,
+        rta,
+        cta,
+        mexp,
+        body_port: false,
+        thermal_port: false,
+    }(d, gf, s, gb, body, temperature);
 }
 
 /// `Soi3` with five terminals: the body `b`; the thermal network ends in an internal temperature node. The equations are `Soi3Device`'s.
@@ -2044,12 +2203,130 @@ pub module Soi3Body(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical
     mexp: f64 = 0.0;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = Soi3Device { polarity, l, w, m, as_, ad, ab, nrd, nrs, off, icvds, icvgfs, icvgbs, icvbs, temp, rt, ct, rt1, ct1, rt2, ct2, rt3, ct3, rt4, ct4, vto, vfbf, kp, gamma, phi, lambda, theta, rd, rs, cbd, cbs, is, is1, pb, cgfso, cgfdo, cgfbo, cgbso, cgbdo, cgbbo, rsh, cj, mj, js, js1, tof, tob, tb, ld, u0, fc, kox, shsi, dsi, nsub, tpg, nqff, nqfb, nssf, nssb, tnom, kf, af, sigma, chifb, chiphi, deltaw, deltal, vsat, k, lx, vp, eta, alpha0, beta0, lm, lm1, lm2, etad, etad1, chibeta, vfbb, gammab, chid, chid1, dvt, nlev, betabjt, tauf, taur, betaexp, tauexp, rsw, rdw, fmin, vtex, vdex, delta0, csf, nplus, rta, cta, mexp, body_port: true, thermal_port: false }(d, gf, s, gb, b, temperature);
+    let device = Soi3Device {
+        polarity,
+        l,
+        w,
+        m,
+        as_,
+        ad,
+        ab,
+        nrd,
+        nrs,
+        off,
+        icvds,
+        icvgfs,
+        icvgbs,
+        icvbs,
+        temp,
+        rt,
+        ct,
+        rt1,
+        ct1,
+        rt2,
+        ct2,
+        rt3,
+        ct3,
+        rt4,
+        ct4,
+        vto,
+        vfbf,
+        kp,
+        gamma,
+        phi,
+        lambda,
+        theta,
+        rd,
+        rs,
+        cbd,
+        cbs,
+        is,
+        is1,
+        pb,
+        cgfso,
+        cgfdo,
+        cgfbo,
+        cgbso,
+        cgbdo,
+        cgbbo,
+        rsh,
+        cj,
+        mj,
+        js,
+        js1,
+        tof,
+        tob,
+        tb,
+        ld,
+        u0,
+        fc,
+        kox,
+        shsi,
+        dsi,
+        nsub,
+        tpg,
+        nqff,
+        nqfb,
+        nssf,
+        nssb,
+        tnom,
+        kf,
+        af,
+        sigma,
+        chifb,
+        chiphi,
+        deltaw,
+        deltal,
+        vsat,
+        k,
+        lx,
+        vp,
+        eta,
+        alpha0,
+        beta0,
+        lm,
+        lm1,
+        lm2,
+        etad,
+        etad1,
+        chibeta,
+        vfbb,
+        gammab,
+        chid,
+        chid1,
+        dvt,
+        nlev,
+        betabjt,
+        tauf,
+        taur,
+        betaexp,
+        tauexp,
+        rsw,
+        rdw,
+        fmin,
+        vtex,
+        vdex,
+        delta0,
+        csf,
+        nplus,
+        rta,
+        cta,
+        mexp,
+        body_port: true,
+        thermal_port: false,
+    }(d, gf, s, gb, b, temperature);
 }
 
 /// `Soi3` with six terminals (the one list ngspice-47 runs: with four or five nodes its matrix setup asserts on the node -1): the body `b` and the temperature node `t`. The equations are `Soi3Device`'s.
 /// From ngspice-47 `src/spicelib/devices/soi3/soi3.c, src/spicelib/devices/soi3/soi3ask.c, src/spicelib/devices/soi3/soi3cap.c, src/spicelib/devices/soi3/soi3defs.h, src/spicelib/devices/soi3/soi3load.c, src/spicelib/devices/soi3/soi3mpar.c, src/spicelib/devices/soi3/soi3nois.c, src/spicelib/devices/soi3/soi3par.c, src/spicelib/devices/soi3/soi3set.c, src/spicelib/devices/soi3/soi3temp.c`; see `std/spice/NOTICE`.
-pub module Soi3BodySelfHeating(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical, b: Electrical, t: Thermal) {
+pub module Soi3BodySelfHeating(
+    d: Electrical,
+    gf: Electrical,
+    s: Electrical,
+    gb: Electrical,
+    b: Electrical,
+    t: Thermal,
+) {
     /// The type of the transistor: `Nsoi` or `Psoi` (ngspice: the `nsoi` or `psoi` of the model card).
     polarity: Soi3Polarity = Soi3Polarity::Nsoi;
     /// Length [m]; left out, ngspice's default MOS length (`defl`, 100 µm), while the thermal area of `soi3set.c` reads it as 0.
@@ -2267,5 +2544,116 @@ pub module Soi3BodySelfHeating(d: Electrical, gf: Electrical, s: Electrical, gb:
     cta: Option<f64>;
     /// Exponent of the channel length modulation smoothing.
     mexp: f64 = 0.0;
-    let device = Soi3Device { polarity, l, w, m, as_, ad, ab, nrd, nrs, off, icvds, icvgfs, icvgbs, icvbs, temp, rt, ct, rt1, ct1, rt2, ct2, rt3, ct3, rt4, ct4, vto, vfbf, kp, gamma, phi, lambda, theta, rd, rs, cbd, cbs, is, is1, pb, cgfso, cgfdo, cgfbo, cgbso, cgbdo, cgbbo, rsh, cj, mj, js, js1, tof, tob, tb, ld, u0, fc, kox, shsi, dsi, nsub, tpg, nqff, nqfb, nssf, nssb, tnom, kf, af, sigma, chifb, chiphi, deltaw, deltal, vsat, k, lx, vp, eta, alpha0, beta0, lm, lm1, lm2, etad, etad1, chibeta, vfbb, gammab, chid, chid1, dvt, nlev, betabjt, tauf, taur, betaexp, tauexp, rsw, rdw, fmin, vtex, vdex, delta0, csf, nplus, rta, cta, mexp, body_port: true, thermal_port: true }(d, gf, s, gb, b, t);
+    let device = Soi3Device {
+        polarity,
+        l,
+        w,
+        m,
+        as_,
+        ad,
+        ab,
+        nrd,
+        nrs,
+        off,
+        icvds,
+        icvgfs,
+        icvgbs,
+        icvbs,
+        temp,
+        rt,
+        ct,
+        rt1,
+        ct1,
+        rt2,
+        ct2,
+        rt3,
+        ct3,
+        rt4,
+        ct4,
+        vto,
+        vfbf,
+        kp,
+        gamma,
+        phi,
+        lambda,
+        theta,
+        rd,
+        rs,
+        cbd,
+        cbs,
+        is,
+        is1,
+        pb,
+        cgfso,
+        cgfdo,
+        cgfbo,
+        cgbso,
+        cgbdo,
+        cgbbo,
+        rsh,
+        cj,
+        mj,
+        js,
+        js1,
+        tof,
+        tob,
+        tb,
+        ld,
+        u0,
+        fc,
+        kox,
+        shsi,
+        dsi,
+        nsub,
+        tpg,
+        nqff,
+        nqfb,
+        nssf,
+        nssb,
+        tnom,
+        kf,
+        af,
+        sigma,
+        chifb,
+        chiphi,
+        deltaw,
+        deltal,
+        vsat,
+        k,
+        lx,
+        vp,
+        eta,
+        alpha0,
+        beta0,
+        lm,
+        lm1,
+        lm2,
+        etad,
+        etad1,
+        chibeta,
+        vfbb,
+        gammab,
+        chid,
+        chid1,
+        dvt,
+        nlev,
+        betabjt,
+        tauf,
+        taur,
+        betaexp,
+        tauexp,
+        rsw,
+        rdw,
+        fmin,
+        vtex,
+        vdex,
+        delta0,
+        csf,
+        nplus,
+        rta,
+        cta,
+        mexp,
+        body_port: true,
+        thermal_port: true,
+    }(d, gf, s, gb, b, t);
 }

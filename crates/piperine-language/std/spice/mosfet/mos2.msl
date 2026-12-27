@@ -216,7 +216,12 @@ fn fast_state_factor(
 /// The mobility degradation by the gate field, `ufact` of `mos2load.c`: 1 up to the critical overdrive
 /// `ucrit 100 eps_si / cox`, and `(critical / overdrive)^uexp` above it.
 /// From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
-fn mobility_degradation(overdrive: f64, critical_field: f64, field_exponent: f64, oxide_capacitance: f64) -> f64 {
+fn mobility_degradation(
+    overdrive: f64,
+    critical_field: f64,
+    field_exponent: f64,
+    oxide_capacitance: f64,
+) -> f64 {
     let critical = critical_field * 100.0 * SILICON_PERMITTIVITY / oxide_capacitance;
     if overdrive <= critical {
         1.0
@@ -291,7 +296,7 @@ fn smaller_valid_root(found: Option<f64>, root: f64, a1: f64, b1: f64, c1: f64, 
                     } else {
                         Some(root)
                     }
-                }
+                },
                 None => Some(root),
             }
         }
@@ -301,7 +306,15 @@ fn smaller_valid_root(found: Option<f64>, root: f64, a1: f64, b1: f64, c1: f64, 
 /// The two roots of the quadratic factor `x^2 + linear x + constant` of the quartic, offered to `smaller_valid_root` in
 /// ngspice's order (`+` then `-` the square root); a factor whose discriminant is negative offers none.
 /// From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
-fn quadratic_factor_roots(found: Option<f64>, linear: f64, constant: f64, a1: f64, b1: f64, c1: f64, d1: f64) -> Option<f64> {
+fn quadratic_factor_roots(
+    found: Option<f64>,
+    linear: f64,
+    constant: f64,
+    a1: f64,
+    b1: f64,
+    c1: f64,
+    d1: f64,
+) -> Option<f64> {
     let discriminant = linear * linear / 4.0 - constant;
     if discriminant < 0.0 {
         found
@@ -410,7 +423,15 @@ fn channel_length_factor(
 /// 1.5)`, with `body` the difference of the cubes of the depletion roots. With `vds` the drain voltage it is the linear
 /// region, with `vds` the saturation voltage the saturation region.
 /// From ngspice-47 `src/spicelib/devices/mos2/mos2load.c`; see `std/spice/NOTICE`.
-fn strong_inversion_current(beta: f64, vgs: f64, built_in: f64, eta: f64, vds: f64, body_effect: f64, body: f64) -> f64 {
+fn strong_inversion_current(
+    beta: f64,
+    vgs: f64,
+    built_in: f64,
+    eta: f64,
+    vds: f64,
+    body_effect: f64,
+    body: f64,
+) -> f64 {
     beta * ((vgs - built_in - eta * vds / 2.0) * vds - body_effect * body / 1.5)
 }
 
@@ -636,17 +657,24 @@ pub module Mos2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
             } else {
                 0.0
             }
-        }
+        },
     };
     let zero_bias_threshold = match vto {
         Some(given) => given,
         None => {
             if doped {
-                doped_threshold(work_function, nss, oxide_capacitance_factor, polarity_sign, body_effect, surface_potential)
+                doped_threshold(
+                    work_function,
+                    nss,
+                    oxide_capacitance_factor,
+                    polarity_sign,
+                    body_effect,
+                    surface_potential,
+                )
             } else {
                 0.0
             }
-        }
+        },
     };
     let width_factor = if doped {
         depletion_width_factor(doping)
@@ -772,12 +800,28 @@ pub module Mos2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     let raw_vds = polarity_sign * v(drain, source);
     let raw_vbs = polarity_sign * v(b, source);
     let raw_vgd = raw_vgs - raw_vds;
-    let limited_vgs = limit(unlimited_gate_source, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_vgs);
-    let limited_vgd = limit(unlimited_gate_drain, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_vgs - seed_vds);
+    let limited_vgs = limit(
+        unlimited_gate_source,
+        |new, old| limit_gate_source_voltage(new, old, limiting_threshold),
+        seed_vgs,
+    );
+    let limited_vgd = limit(
+        unlimited_gate_drain,
+        |new, old| limit_gate_source_voltage(new, old, limiting_threshold),
+        seed_vgs - seed_vds,
+    );
     let drain_source = if raw_vds >= 0.0 {
-        limit(unlimited_drain_source, |new, old| limit_drain_source_voltage(new, old), seed_vds)
+        limit(
+            unlimited_drain_source,
+            |new, old| limit_drain_source_voltage(new, old),
+            seed_vds,
+        )
     } else {
-        -limit(unlimited_source_drain, |new, old| limit_drain_source_voltage(new, old), -seed_vds)
+        -limit(
+            unlimited_source_drain,
+            |new, old| limit_drain_source_voltage(new, old),
+            -seed_vds,
+        )
     };
     let gate_source = if raw_vds >= 0.0 {
         limited_vgs
@@ -785,9 +829,17 @@ pub module Mos2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
         limited_vgd + drain_source
     };
     let bulk_source = if drain_source >= 0.0 {
-        limit(unlimited_bulk_source, |new, old| pnjlim(new, old, vt, source_critical), seed_vbs)
+        limit(
+            unlimited_bulk_source,
+            |new, old| pnjlim(new, old, vt, source_critical),
+            seed_vbs,
+        )
     } else {
-        limit(unlimited_bulk_drain, |new, old| pnjlim(new, old, vt, drain_critical), seed_vbs - seed_vds) + drain_source
+        limit(
+            unlimited_bulk_drain,
+            |new, old| pnjlim(new, old, vt, drain_critical),
+            seed_vbs - seed_vds,
+        ) + drain_source
     };
     let bulk_drain = bulk_source - drain_source;
     let gate_drain = gate_source - drain_source;
@@ -821,7 +873,15 @@ pub module Mos2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     let narrow_factor = narrow_channel_factor(delta, unscaled_oxide_capacitance, effective_length);
     let eta = 1.0 + narrow_factor;
     let built_in = temperature_built_in * polarity_sign + narrow_factor * depletion_potential;
-    let short_channel_gamma = short_channel_body_effect(body_effect, doping, width_factor, xj, effective_length, source_root, drain_root);
+    let short_channel_gamma = short_channel_body_effect(
+        body_effect,
+        doping,
+        width_factor,
+        xj,
+        effective_length,
+        source_root,
+        drain_root,
+    );
     let short_channel_gamma_slope = short_channel_body_effect_slope(
         body_effect,
         doping,
@@ -907,18 +967,51 @@ pub module Mos2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     let saturation_root = depletion_root(temperature_phi, channel_vbs - saturation_voltage);
     let saturation_body = saturation_root * saturation_root * saturation_root - source_cube;
     let length_modulation = if channel_vds != 0.0 {
-        channel_length_modulation(lambda, channel_vds, saturation_voltage, doping, width_factor, effective_length, vmax, neff, effective_mobility)
+        channel_length_modulation(
+            lambda,
+            channel_vds,
+            saturation_voltage,
+            doping,
+            width_factor,
+            effective_length,
+            vmax,
+            neff,
+            effective_mobility,
+        )
     } else {
         lambda
     };
-    let length_factor = channel_length_factor(length_modulation, channel_vds, effective_length, width_factor, temperature_bulk_potential, doping);
+    let length_factor = channel_length_factor(
+        length_modulation,
+        channel_vds,
+        effective_length,
+        width_factor,
+        temperature_bulk_potential,
+        doping,
+    );
     let effective_beta = beta * mobility_ratio / length_factor;
 
     // the drain current by the mode of operation
     let strong_inversion = if channel_vds <= saturation_voltage {
-        strong_inversion_current(effective_beta, channel_vgs, built_in, eta, channel_vds, short_channel_gamma, drain_body)
+        strong_inversion_current(
+            effective_beta,
+            channel_vgs,
+            built_in,
+            eta,
+            channel_vds,
+            short_channel_gamma,
+            drain_body,
+        )
     } else {
-        strong_inversion_current(effective_beta, channel_vgs, built_in, eta, saturation_voltage, short_channel_gamma, saturation_body)
+        strong_inversion_current(
+            effective_beta,
+            channel_vgs,
+            built_in,
+            eta,
+            saturation_voltage,
+            short_channel_gamma,
+            saturation_body,
+        )
     };
     let weak_inversion = if saturation_voltage <= 0.0 {
         0.0
@@ -953,7 +1046,15 @@ pub module Mos2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
 
     // the bulk junction charges, each only when its junction has a capacitance (mos2load.c 1043, 1103)
     let bulk_source_charge = if source_bottom != 0.0 || source_side != 0.0 {
-        bulk_junction_charge(bulk_source, source_bottom, source_side, temperature_bulk_potential, mj, mjsw, fc)
+        bulk_junction_charge(
+            bulk_source,
+            source_bottom,
+            source_side,
+            temperature_bulk_potential,
+            mj,
+            mjsw,
+            fc,
+        )
     } else {
         0.0
     };
@@ -965,14 +1066,42 @@ pub module Mos2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
 
     // Meyer's capacitances (DEVqmeyer), with the source and the drain interchanged in reverse mode
     let gate_source_half = if forward {
-        meyer_gate_source_capacitance(gate_source, gate_drain, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
+        meyer_gate_source_capacitance(
+            gate_source,
+            gate_drain,
+            turn_on_voltage,
+            saturation_voltage,
+            temperature_phi,
+            oxide_capacitance,
+        )
     } else {
-        meyer_gate_drain_capacitance(gate_drain, gate_source, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
+        meyer_gate_drain_capacitance(
+            gate_drain,
+            gate_source,
+            turn_on_voltage,
+            saturation_voltage,
+            temperature_phi,
+            oxide_capacitance,
+        )
     };
     let gate_drain_half = if forward {
-        meyer_gate_drain_capacitance(gate_source, gate_drain, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
+        meyer_gate_drain_capacitance(
+            gate_source,
+            gate_drain,
+            turn_on_voltage,
+            saturation_voltage,
+            temperature_phi,
+            oxide_capacitance,
+        )
     } else {
-        meyer_gate_source_capacitance(gate_drain, gate_source, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
+        meyer_gate_source_capacitance(
+            gate_drain,
+            gate_source,
+            turn_on_voltage,
+            saturation_voltage,
+            temperature_phi,
+            oxide_capacitance,
+        )
     };
     let gate_bulk_half = meyer_gate_bulk_capacitance(channel_vgs, turn_on_voltage, temperature_phi, oxide_capacitance);
 }
@@ -988,19 +1117,31 @@ analog for Mos2 {
     // the gate charges: the step of the voltage times the capacitance averaged over the two accepted points (§14.15)
     potential(gate_source_history) +> gate_source;
     potential(gate_source_half_history) +> gate_source_half;
-    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history), last_accepted(gate_source_half_history)) {
+    charge(gate_source_charge) +> match (
+        last_accepted(gate_source_charge),
+        last_accepted(gate_source_history),
+        last_accepted(gate_source_half_history),
+    ) {
         (Some(charge), Some(voltage), Some(half)) => (gate_source - voltage) * (gate_source_half + half + gate_source_overlap) + charge,
         _ => (2.0 * gate_source_half + gate_source_overlap) * gate_source,
     };
     potential(gate_drain_history) +> gate_drain;
     potential(gate_drain_half_history) +> gate_drain_half;
-    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_drain_history), last_accepted(gate_drain_half_history)) {
+    charge(gate_drain_charge) +> match (
+        last_accepted(gate_drain_charge),
+        last_accepted(gate_drain_history),
+        last_accepted(gate_drain_half_history),
+    ) {
         (Some(charge), Some(voltage), Some(half)) => (gate_drain - voltage) * (gate_drain_half + half + gate_drain_overlap) + charge,
         _ => (2.0 * gate_drain_half + gate_drain_overlap) * gate_drain,
     };
     potential(gate_bulk_history) +> gate_bulk;
     potential(gate_bulk_half_history) +> gate_bulk_half;
-    charge(gate_bulk_charge) +> match (last_accepted(gate_bulk_charge), last_accepted(gate_bulk_history), last_accepted(gate_bulk_half_history)) {
+    charge(gate_bulk_charge) +> match (
+        last_accepted(gate_bulk_charge),
+        last_accepted(gate_bulk_history),
+        last_accepted(gate_bulk_half_history),
+    ) {
         (Some(charge), Some(voltage), Some(half)) => (gate_bulk - voltage) * (gate_bulk_half + half + gate_bulk_overlap) + charge,
         _ => (2.0 * gate_bulk_half + gate_bulk_overlap) * gate_bulk,
     };

@@ -125,7 +125,14 @@ fn binning_inverse(size: f64, binunit: i32, micron_scale: f64) -> f64 {
 
 /// The size offset of a length or width: `base + a / L^ln + b / W^wn + c / (L^ln W^wn)`. From ngspice-47
 /// `b3soiddtemp.c` 121-134.
-fn size_offset(base: f64, over_length: f64, over_width: f64, over_product: f64, length_power: f64, width_power: f64) -> f64 {
+fn size_offset(
+    base: f64,
+    over_length: f64,
+    over_width: f64,
+    over_product: f64,
+    length_power: f64,
+    width_power: f64,
+) -> f64 {
     base + over_length / length_power + over_width / width_power + over_product / (length_power * width_power)
 }
 
@@ -141,7 +148,14 @@ fn effective_size(
     length_exponent: f64,
     width_exponent: f64,
 ) -> f64 {
-    size - 2.0 * size_offset(base, over_length, over_width, over_product, length.powf(length_exponent), width.powf(width_exponent))
+    size - 2.0 * size_offset(
+        base,
+        over_length,
+        over_width,
+        over_product,
+        length.powf(length_exponent),
+        width.powf(width_exponent),
+    )
 }
 
 /// A binned parameter at the instance size, from the raw params, for a `where` of the fatal checks of
@@ -367,9 +381,7 @@ fn threshold_voltage(
     let delt_vthtemp = k1 * (t0 - 1.0) * sqrt_phi + t1 * temperature_ratio;
     let tmp2 = tox * phi / (weff + w0);
     let dibl_shift = dibl_coefficient(eta0, etab, vbs) * theta0vb0 * vds;
-    let vth = type_vth0 + k1 * (sqrt_phis - sqrt_phi) - k2 * vbs - delt_vth - delt_vthw + (k3 + k3b * vbs) * tmp2
-        + delt_vthtemp
-        - dibl_shift;
+    let vth = type_vth0 + k1 * (sqrt_phis - sqrt_phi) - k2 * vbs - delt_vth - delt_vthw + (k3 + k3b * vbs) * tmp2 + delt_vthtemp - dibl_shift;
     (vth, theta0, xdep)
 }
 
@@ -513,7 +525,16 @@ fn effective_bulk_factor(abp: f64, mxc: f64, adice: f64, vgst2vtm: f64, vcs: f64
 
 /// The mobility degradation denominator of `mobmod` 1, 2 and (any other value) 3, continued below -0.8. From
 /// ngspice-47 `b3soiddld.c` 1550-1612.
-fn mobility_denominator(mobmod: i32, vgsteff: f64, vth: f64, vbseff: f64, ua: f64, ub: f64, uc: f64, tox: f64) -> f64 {
+fn mobility_denominator(
+    mobmod: i32,
+    vgsteff: f64,
+    vth: f64,
+    vbseff: f64,
+    ua: f64,
+    ub: f64,
+    uc: f64,
+    tox: f64,
+) -> f64 {
     let t5 = if mobmod == 1 {
         let t0 = vgsteff + vth + vth;
         let t2 = ua + uc * vbseff;
@@ -554,7 +575,14 @@ fn non_saturation_factor(a1: f64, a2: f64, vgsteff: f64) -> f64 {
 
 /// The saturation voltage `Vdsat`, with the closed form of `Rds == 0` and `Lambda == 1`. From ngspice-47 `b3soiddld.c`
 /// 1661-1759.
-fn saturation_voltage(rds: f64, lambda: f64, abeff: f64, esat_length: f64, vgst2vtm: f64, wvcox_rds: f64) -> f64 {
+fn saturation_voltage(
+    rds: f64,
+    lambda: f64,
+    abeff: f64,
+    esat_length: f64,
+    vgst2vtm: f64,
+    wvcox_rds: f64,
+) -> f64 {
     if rds == 0.0 && lambda == 1.0 {
         let t0 = 1.0 / (abeff * esat_length + vgst2vtm);
         let t3 = esat_length * vgst2vtm;
@@ -573,7 +601,16 @@ fn saturation_voltage(rds: f64, lambda: f64, abeff: f64, esat_length: f64, vgst2
 
 /// The saturation voltage of the impact ionization `Vdsatii` with `aii` positive. From ngspice-47 `b3soiddld.c`
 /// 1762-1803.
-fn impact_saturation_voltage(aii: f64, bii: f64, cii: f64, dii: f64, vds: f64, vgsteff: f64, esat_length: f64, leff: f64) -> f64 {
+fn impact_saturation_voltage(
+    aii: f64,
+    bii: f64,
+    cii: f64,
+    dii: f64,
+    vds: f64,
+    vgsteff: f64,
+    esat_length: f64,
+    leff: f64,
+) -> f64 {
     let t0_drain = if cii != 0.0 {
         let t0 = cii / 3.0_f64.sqrt() + dii;
         let t1 = vds - t0 - 0.1;
@@ -602,7 +639,15 @@ fn effective_drain_voltage(saturation: f64, vds: f64, delta: f64) -> f64 {
 
 /// The Early voltage of the channel length modulation `VACLM`, `MAX_EXP` when it is switched off. From ngspice-47
 /// `b3soiddld.c` 1912-1944.
-fn channel_length_modulation_voltage(pclm: f64, abeff: f64, litl: f64, vgsteff: f64, esat_length: f64, leff: f64, diff_vds: f64) -> f64 {
+fn channel_length_modulation_voltage(
+    pclm: f64,
+    abeff: f64,
+    litl: f64,
+    vgsteff: f64,
+    esat_length: f64,
+    leff: f64,
+    diff_vds: f64,
+) -> f64 {
     if pclm > 0.0 && diff_vds > 1.0e-10 {
         let t0 = 1.0 / (pclm * abeff * litl);
         let t2 = vgsteff / esat_length;
@@ -616,7 +661,14 @@ fn channel_length_modulation_voltage(pclm: f64, abeff: f64, litl: f64, vgsteff: 
 
 /// The Early voltage of the DIBL `VADIBL`, with its `pdiblcb` body factor, `MAX_EXP` when it is switched off. From
 /// ngspice-47 `b3soiddld.c` 1948-2009.
-fn dibl_early_voltage(theta_rout: f64, pdiblb: f64, abeff: f64, vdsat: f64, vgst2vtm: f64, vbseff: f64) -> f64 {
+fn dibl_early_voltage(
+    theta_rout: f64,
+    pdiblb: f64,
+    abeff: f64,
+    vdsat: f64,
+    vgst2vtm: f64,
+    vbseff: f64,
+) -> f64 {
     if theta_rout > 0.0 {
         let t8 = abeff * vdsat;
         let t0 = vgst2vtm * t8;
@@ -766,7 +818,14 @@ fn source_channel_voltage(vds_cv: f64, vcs: f64) -> f64 {
 }
 
 /// The body charges of `capmod` 2, `(Qsubs1, Qsubs2, Xc, VdsCV, VcsCV)`. From ngspice-47 `b3soiddld.c` 2758-2887.
-fn film_charges_capmod2(vdseff_cv: f64, vdsat_cv: f64, vcs: f64, abulk_cv: f64, vgsteff: f64, cox_wl: f64) -> (f64, f64, f64, f64, f64) {
+fn film_charges_capmod2(
+    vdseff_cv: f64,
+    vdsat_cv: f64,
+    vcs: f64,
+    abulk_cv: f64,
+    vgsteff: f64,
+    cox_wl: f64,
+) -> (f64, f64, f64, f64, f64) {
     let vds_raised = vdseff_cv + 1e-5;
     let vds_cv = if vds_raised > vdsat_cv - 1e-7 {
         vdsat_cv - 1e-7
@@ -874,7 +933,14 @@ fn film_charges_capmod3(
 
 /// The source charge of the channel by the partition `xpart`: 0/100 above 0.5, 40/60 below 0.5, else 50/50. From
 /// ngspice-47 `b3soiddld.c` 3314-3368.
-fn source_partition_charge(xpart: f64, abulk_cv: f64, vdseff_cv: f64, vgsteff: f64, cox_wl: f64, qinv: f64) -> f64 {
+fn source_partition_charge(
+    xpart: f64,
+    abulk_cv: f64,
+    vdseff_cv: f64,
+    vgsteff: f64,
+    cox_wl: f64,
+    qinv: f64,
+) -> f64 {
     let t0 = abulk_cv * vdseff_cv;
     let t1 = 12.0 * (vgsteff - 0.5 * t0 + 1e-20);
     if xpart > 0.5 {
@@ -1038,10 +1104,12 @@ fn ngate_scaled(ngate: f64) -> f64 {
 /// The low-field mobility default of the polarity: 0.067 for an Nmos, 0.025 for a Pmos. From ngspice-47
 /// `b3soiddset.c` 155.
 fn default_mobility(u0: Option<f64>, polarity: MosfetPolarity) -> f64 {
-    u0.unwrap_or(match polarity {
-        MosfetPolarity::Nmos => 0.067,
-        MosfetPolarity::Pmos => 0.025,
-    })
+    u0.unwrap_or(
+        match polarity {
+            MosfetPolarity::Nmos => 0.067,
+            MosfetPolarity::Pmos => 0.025,
+        },
+    )
 }
 
 /// A binned parameter at the instance size, computed from the raw size params, for the `where` of a fatal check of
@@ -1069,7 +1137,15 @@ fn instance_binned(
 ) -> f64 {
     let leff = effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
     let weff = effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
-    binned_at_size(value, length_dependence, width_dependence, cross_dependence, leff, weff, binunit)
+    binned_at_size(
+        value,
+        length_dependence,
+        width_dependence,
+        cross_dependence,
+        leff,
+        weff,
+        binunit,
+    )
 }
 
 /// The channel doping at the instance size for the fatal check of `b3soiddcheck.c` 61-66: the binned value, which
@@ -1095,7 +1171,27 @@ fn instance_npeak(
     wwl: f64,
     binunit: i32,
 ) -> f64 {
-    instance_binned(model_npeak(nch), lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit)
+    instance_binned(
+        model_npeak(nch),
+        lnch,
+        wnch,
+        pnch,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    )
 }
 
 /// A charge quantity as a debug node holds it: the value when the load computed the charges, else the 0 ngspice
@@ -1123,7 +1219,15 @@ fn check_fatal(condition: bool, message: str) {
 /// module's body) and `b3soiddld.c` (the `analog` block), with the noise of `b3soiddnoi.c` and the reported quantities of
 /// `b3soiddask.c`.
 /// From ngspice-47 `src/spicelib/devices/bsim3soi_dd/b3soiddld.c, src/spicelib/devices/bsim3soi_dd/b3soiddset.c, src/spicelib/devices/bsim3soi_dd/b3soiddtemp.c, src/spicelib/devices/bsim3soi_dd/b3soiddnoi.c, src/spicelib/devices/bsim3soi_dd/b3soiddask.c, src/spicelib/devices/bsim3soi_dd/b3soiddcheck.c, src/spicelib/devices/bsim3soi_dd/b3soiddgetic.c, src/spicelib/devices/bsim3soi_dd/b3soidd.c, src/spicelib/devices/bsim3soi_dd/b3soiddmpar.c, src/spicelib/devices/bsim3soi_dd/b3soiddpar.c, src/spicelib/devices/bsim3soi_dd/b3soidddef.h`; see `std/spice/NOTICE`.
-module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electrical, p: Electrical, b: Electrical, t: Thermal) {
+module Bsim3SoiDdDevice(
+    d: Electrical,
+    g: Electrical,
+    s: Electrical,
+    e: Electrical,
+    p: Electrical,
+    b: Electrical,
+    t: Thermal,
+) {
     /// Length [m].
     l: f64 = 5e-6;
     /// Width [m].
@@ -1425,8 +1529,7 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     /// Width reduction parameter.
     wwn: f64 = 1.0;
     /// Width reduction parameter [m^(1+wln+wwn)].
-    wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0
-        && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
+    wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0 && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Abulk narrow width parameter [m].
     b0: f64 = 0.0;
     /// Abulk narrow width parameter [m].
@@ -1446,8 +1549,7 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     /// Delta W for C-V model; left out, wint [m].
     dwc: Option<f64>;
     /// Delta L for C-V model; left out, lint [m].
-    dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0
-        && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
+    dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0 && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Substrate current model parameter [m/V].
     alpha0: f64 = 0.0;
     /// Substrate current model parameter [1/V].
@@ -1787,12 +1889,71 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     /// Width dependence of vsdth [V·µm].
     wvsdth: f64 = 0.0;
     /// Cross-term dependence of nch [1/cm^3·µm^2].
-    pnch: f64 = 0.0 where instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pnch: f64 = 0.0 where instance_npeak(
+        nch,
+        lnch,
+        wnch,
+        pnch,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of nsub [1/cm^3·µm^2].
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
-    pngate: f64 = 0.0 where instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0
-        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25;
+    pngate: f64 = 0.0 where instance_binned(
+        ngate_scaled(ngate),
+        lngate,
+        wngate,
+        pngate,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0 && instance_binned(
+        ngate_scaled(ngate),
+        lngate,
+        wngate,
+        pngate,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) <= 1.0e25;
     /// Cross-term dependence of vth0 [V·µm^2].
     pvth0: f64 = 0.0;
     /// Cross-term dependence of k1 [V^0.5·µm^2].
@@ -1816,23 +1977,123 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     /// Cross-term dependence of dvbd1 [µm^2].
     pdvbd1: f64 = 1.0;
     /// Cross-term dependence of w0 [m·µm^2].
-    pw0: f64 = 0.0 where instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
+    pw0: f64 = 0.0 where instance_binned(
+        w0,
+        lw0,
+        ww0,
+        pw0,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
     /// Cross-term dependence of nlx [m·µm^2].
-    pnlx: f64 = 0.0 where instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
+    pnlx: f64 = 0.0 where instance_binned(
+        nlx,
+        lnlx,
+        wnlx,
+        pnlx,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
     /// Cross-term dependence of dvt0 [µm^2].
     pdvt0: f64 = 0.0;
     /// Cross-term dependence of dvt1 [µm^2].
-    pdvt1: f64 = 0.0 where instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdvt1: f64 = 0.0 where instance_binned(
+        dvt1,
+        ldvt1,
+        wdvt1,
+        pdvt1,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of dvt2 [1/V·µm^2].
     pdvt2: f64 = 0.0;
     /// Cross-term dependence of dvt0w [µm^2].
     pdvt0w: f64 = 0.0;
     /// Cross-term dependence of dvt1w [1/m·µm^2].
-    pdvt1w: f64 = 0.0 where instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdvt1w: f64 = 0.0 where instance_binned(
+        dvt1w,
+        ldvt1w,
+        wdvt1w,
+        pdvt1w,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of dvt2w [1/V·µm^2].
     pdvt2w: f64 = 0.0;
     /// Cross-term dependence of u0 [m^2/(V·s)·µm^2].
-    pu0: f64 = 0.0 where instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pu0: f64 = 0.0 where instance_binned(
+        default_mobility(u0, polarity),
+        lu0,
+        wu0,
+        pu0,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of ua [m/V·µm^2].
     pua: f64 = 0.0;
     /// Cross-term dependence of ub (ngspice: `pub`) [m^2/V^2·µm^2].
@@ -1848,7 +2109,27 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     /// Cross-term dependence of b0 [m·µm^2].
     pb0: f64 = 0.0;
     /// Cross-term dependence of b1 [m·µm^2].
-    pb1: f64 = 0.0 where instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
+    pb1: f64 = 0.0 where instance_binned(
+        b1,
+        lb1,
+        wb1,
+        pb1,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
     /// Cross-term dependence of keta [1/V·µm^2].
     pketa: f64 = 0.0;
     /// Cross-term dependence of abp [µm^2].
@@ -1882,7 +2163,27 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     /// Cross-term dependence of etab [1/V·µm^2].
     petab: f64 = 0.0;
     /// Cross-term dependence of dsub [µm^2].
-    pdsub: f64 = 0.0 where instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdsub: f64 = 0.0 where instance_binned(
+        dsub.unwrap_or(drout),
+        ldsub,
+        wdsub,
+        pdsub,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of cit [F/m^2·µm^2].
     pcit: f64 = 0.0;
     /// Cross-term dependence of cdsc [F/m^2·µm^2].
@@ -1892,7 +2193,27 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     /// Cross-term dependence of cdscd [F/(V·m^2)·µm^2].
     pcdscd: f64 = 0.0;
     /// Cross-term dependence of pclm [µm^2].
-    ppclm: f64 = 0.0 where instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    ppclm: f64 = 0.0 where instance_binned(
+        pclm,
+        lpclm,
+        wpclm,
+        ppclm,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of pdiblc1 [µm^2].
     ppdiblc1: f64 = 0.0;
     /// Cross-term dependence of pdiblc2 [µm^2].
@@ -1900,11 +2221,51 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     /// Cross-term dependence of pdiblcb [1/V·µm^2].
     ppdiblcb: f64 = 0.0;
     /// Cross-term dependence of drout [µm^2].
-    pdrout: f64 = 0.0 where instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdrout: f64 = 0.0 where instance_binned(
+        drout,
+        ldrout,
+        wdrout,
+        pdrout,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of pvag [µm^2].
     ppvag: f64 = 0.0;
     /// Cross-term dependence of delta [V·µm^2].
-    pdelta: f64 = 0.0 where instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdelta: f64 = 0.0 where instance_binned(
+        delta,
+        ldelta,
+        wdelta,
+        pdelta,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of aii [1/V·µm^2].
     paii: f64 = 0.0;
     /// Cross-term dependence of bii [m/V·µm^2].
@@ -2082,47 +2443,61 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     let ngate_model = ngate_scaled(ngate);
     let dsub_model = dsub.unwrap_or(drout);
     let vth0_model = vth0.unwrap_or(0.7 * type_sign);
-    let uc_model = uc.unwrap_or(if mobmod == 3 {
-        -0.0465
-    } else {
-        -0.0465e-9
-    });
-    let uc1_model = uc1.unwrap_or(if mobmod == 3 {
-        -0.056
-    } else {
-        -0.056e-9
-    });
+    let uc_model = uc.unwrap_or(
+        if mobmod == 3 {
+            -0.0465
+        } else {
+            -0.0465e-9
+        },
+    );
+    let uc1_model = uc1.unwrap_or(
+        if mobmod == 3 {
+            -0.056
+        } else {
+            -0.056e-9
+        },
+    );
     let u0_model = default_mobility(u0, polarity);
     let xj_model = xj.unwrap_or(tsi);
     let dwc_model = dwc.unwrap_or(wint);
     let dlc_model = dlc.unwrap_or(lint);
     let cf_model = cf.unwrap_or(2.0 * OXIDE_PERMITTIVITY / SETUP_PI * (1.0 + 0.4e-6 / tox).ln());
     let dlc_positive = dlc.is_some() && dlc_model > 0.0;
-    let cgdo_model = cgdo.unwrap_or(if dlc_positive {
-        dlc_model * cox - cgdl
-    } else {
-        0.6 * xj_model * cox
-    });
-    let cgso_model = cgso.unwrap_or(if dlc_positive {
-        dlc_model * cox - cgsl
-    } else {
-        0.6 * xj_model * cox
-    });
-    let noia_model = noia.unwrap_or(if type_sign > 0.0 {
-        1e20
-    } else {
-        9.9e18
-    });
-    let noib_model = noib.unwrap_or(if type_sign > 0.0 {
-        5e4
-    } else {
-        2.4e3
-    });
-    let noic_model = noic.unwrap_or(if type_sign > 0.0 {
-        -1.4e-12
-    } else {
-        1.4e-12
-    });
+    let cgdo_model = cgdo.unwrap_or(
+        if dlc_positive {
+            dlc_model * cox - cgdl
+        } else {
+            0.6 * xj_model * cox
+        },
+    );
+    let cgso_model = cgso.unwrap_or(
+        if dlc_positive {
+            dlc_model * cox - cgsl
+        } else {
+            0.6 * xj_model * cox
+        },
+    );
+    let noia_model = noia.unwrap_or(
+        if type_sign > 0.0 {
+            1e20
+        } else {
+            9.9e18
+        },
+    );
+    let noib_model = noib.unwrap_or(
+        if type_sign > 0.0 {
+            5e4
+        } else {
+            2.4e3
+        },
+    );
+    let noic_model = noic.unwrap_or(
+        if type_sign > 0.0 {
+            -1.4e-12
+        } else {
+            1.4e-12
+        },
+    );
 
     // b3soiddset.c 963-996: the film and box capacitances, the film depleted by vbsa, adice
     let cbox = 3.453133e-11 / tbox;
@@ -2186,10 +2561,42 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     let inverse_product = binning_inverse(leff * weff, binunit, 1.0e-12);
     let npeak_binned = binned(npeak_model, lnch, wnch, pnch, inverse_length, inverse_width, inverse_product);
     let nsub_size = binned(nsub, lnsub, wnsub, pnsub, inverse_length, inverse_width, inverse_product);
-    let ngate_size = binned(ngate_model, lngate, wngate, pngate, inverse_length, inverse_width, inverse_product);
-    let vth0_binned = binned(vth0_model, lvth0, wvth0, pvth0, inverse_length, inverse_width, inverse_product);
-    let k1_binned = binned(k1.unwrap_or(0.0), lk1, wk1, pk1, inverse_length, inverse_width, inverse_product);
-    let k2_binned = binned(k2.unwrap_or(0.0), lk2, wk2, pk2, inverse_length, inverse_width, inverse_product);
+    let ngate_size = binned(
+        ngate_model,
+        lngate,
+        wngate,
+        pngate,
+        inverse_length,
+        inverse_width,
+        inverse_product,
+    );
+    let vth0_binned = binned(
+        vth0_model,
+        lvth0,
+        wvth0,
+        pvth0,
+        inverse_length,
+        inverse_width,
+        inverse_product,
+    );
+    let k1_binned = binned(
+        k1.unwrap_or(0.0),
+        lk1,
+        wk1,
+        pk1,
+        inverse_length,
+        inverse_width,
+        inverse_product,
+    );
+    let k2_binned = binned(
+        k2.unwrap_or(0.0),
+        lk2,
+        wk2,
+        pk2,
+        inverse_length,
+        inverse_width,
+        inverse_product,
+    );
     let k3_size = binned(k3, lk3, wk3, pk3, inverse_length, inverse_width, inverse_product);
     let k3b_size = binned(k3b, lk3b, wk3b, pk3b, inverse_length, inverse_width, inverse_product);
     let vbsa_size = binned(vbsa, lvbsa, wvbsa, pvbsa, inverse_length, inverse_width, inverse_product);
@@ -2244,21 +2651,61 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     let prwb_size = binned(prwb, lprwb, wprwb, pprwb, inverse_length, inverse_width, inverse_product);
     let prwg_size = binned(prwg, lprwg, wprwg, pprwg, inverse_length, inverse_width, inverse_product);
     let wr_size = binned(wr, lwr, wwr, pwr, inverse_length, inverse_width, inverse_product);
-    let nfactor_size = binned(nfactor, lnfactor, wnfactor, pnfactor, inverse_length, inverse_width, inverse_product);
+    let nfactor_size = binned(
+        nfactor,
+        lnfactor,
+        wnfactor,
+        pnfactor,
+        inverse_length,
+        inverse_width,
+        inverse_product,
+    );
     let dwg_size = binned(dwg, ldwg, wdwg, pdwg, inverse_length, inverse_width, inverse_product);
     let dwb_size = binned(dwb, ldwb, wdwb, pdwb, inverse_length, inverse_width, inverse_product);
     let voff_size = binned(voff, lvoff, wvoff, pvoff, inverse_length, inverse_width, inverse_product);
     let eta0_size = binned(eta0, leta0, weta0, peta0, inverse_length, inverse_width, inverse_product);
     let etab_size = binned(etab, letab, wetab, petab, inverse_length, inverse_width, inverse_product);
-    let dsub_size = binned(dsub_model, ldsub, wdsub, pdsub, inverse_length, inverse_width, inverse_product);
+    let dsub_size = binned(
+        dsub_model,
+        ldsub,
+        wdsub,
+        pdsub,
+        inverse_length,
+        inverse_width,
+        inverse_product,
+    );
     let cit_size = binned(cit, lcit, wcit, pcit, inverse_length, inverse_width, inverse_product);
     let cdsc_size = binned(cdsc, lcdsc, wcdsc, pcdsc, inverse_length, inverse_width, inverse_product);
     let cdscb_size = binned(cdscb, lcdscb, wcdscb, pcdscb, inverse_length, inverse_width, inverse_product);
     let cdscd_size = binned(cdscd, lcdscd, wcdscd, pcdscd, inverse_length, inverse_width, inverse_product);
     let pclm_size = binned(pclm, lpclm, wpclm, ppclm, inverse_length, inverse_width, inverse_product);
-    let pdibl1_size = binned(pdiblc1, lpdiblc1, wpdiblc1, ppdiblc1, inverse_length, inverse_width, inverse_product);
-    let pdibl2_size = binned(pdiblc2, lpdiblc2, wpdiblc2, ppdiblc2, inverse_length, inverse_width, inverse_product);
-    let pdiblb_size = binned(pdiblcb, lpdiblcb, wpdiblcb, ppdiblcb, inverse_length, inverse_width, inverse_product);
+    let pdibl1_size = binned(
+        pdiblc1,
+        lpdiblc1,
+        wpdiblc1,
+        ppdiblc1,
+        inverse_length,
+        inverse_width,
+        inverse_product,
+    );
+    let pdibl2_size = binned(
+        pdiblc2,
+        lpdiblc2,
+        wpdiblc2,
+        ppdiblc2,
+        inverse_length,
+        inverse_width,
+        inverse_product,
+    );
+    let pdiblb_size = binned(
+        pdiblcb,
+        lpdiblcb,
+        wpdiblcb,
+        ppdiblcb,
+        inverse_length,
+        inverse_width,
+        inverse_product,
+    );
     let drout_size = binned(drout, ldrout, wdrout, pdrout, inverse_length, inverse_width, inverse_product);
     let pvag_size = binned(pvag, lpvag, wpvag, ppvag, inverse_length, inverse_width, inverse_product);
     let delta_size = binned(delta, ldelta, wdelta, pdelta, inverse_length, inverse_width, inverse_product);
@@ -2266,22 +2713,62 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     let bii_size = binned(bii, lbii, wbii, pbii, inverse_length, inverse_width, inverse_product);
     let cii_size = binned(cii, lcii, wcii, pcii, inverse_length, inverse_width, inverse_product);
     let dii_size = binned(dii, ldii, wdii, pdii, inverse_length, inverse_width, inverse_product);
-    let alpha0_size = binned(alpha0, lalpha0, walpha0, palpha0, inverse_length, inverse_width, inverse_product);
-    let alpha1_size = binned(alpha1, lalpha1, walpha1, palpha1, inverse_length, inverse_width, inverse_product);
+    let alpha0_size = binned(
+        alpha0,
+        lalpha0,
+        walpha0,
+        palpha0,
+        inverse_length,
+        inverse_width,
+        inverse_product,
+    );
+    let alpha1_size = binned(
+        alpha1,
+        lalpha1,
+        walpha1,
+        palpha1,
+        inverse_length,
+        inverse_width,
+        inverse_product,
+    );
     let beta0_size = binned(beta0, lbeta0, wbeta0, pbeta0, inverse_length, inverse_width, inverse_product);
     let agidl_size = binned(agidl, lagidl, wagidl, pagidl, inverse_length, inverse_width, inverse_product);
     let bgidl_size = binned(bgidl, lbgidl, wbgidl, pbgidl, inverse_length, inverse_width, inverse_product);
     let ngidl_size = binned(ngidl, lngidl, wngidl, pngidl, inverse_length, inverse_width, inverse_product);
     let ntun_size = binned(ntun, lntun, wntun, pntun, inverse_length, inverse_width, inverse_product);
-    let ndiode_size = binned(ndiode, lndiode, wndiode, pndiode, inverse_length, inverse_width, inverse_product);
+    let ndiode_size = binned(
+        ndiode,
+        lndiode,
+        wndiode,
+        pndiode,
+        inverse_length,
+        inverse_width,
+        inverse_product,
+    );
     let isbjt_size = binned(isbjt, lisbjt, wisbjt, pisbjt, inverse_length, inverse_width, inverse_product);
     let isdif_size = binned(isdif, lisdif, wisdif, pisdif, inverse_length, inverse_width, inverse_product);
     let isrec_size = binned(isrec, lisrec, wisrec, pisrec, inverse_length, inverse_width, inverse_product);
     let istun_size = binned(istun, listun, wistun, pistun, inverse_length, inverse_width, inverse_product);
     let edl_size = binned(edl, ledl, wedl, pedl, inverse_length, inverse_width, inverse_product);
     let kbjt1_size = binned(kbjt1, lkbjt1, wkbjt1, pkbjt1, inverse_length, inverse_width, inverse_product);
-    let vsdfb_binned = binned(vsdfb.unwrap_or(0.0), lvsdfb, wvsdfb, pvsdfb, inverse_length, inverse_width, inverse_product);
-    let vsdth_binned = binned(vsdth.unwrap_or(0.0), lvsdth, wvsdth, pvsdth, inverse_length, inverse_width, inverse_product);
+    let vsdfb_binned = binned(
+        vsdfb.unwrap_or(0.0),
+        lvsdfb,
+        wvsdfb,
+        pvsdfb,
+        inverse_length,
+        inverse_width,
+        inverse_product,
+    );
+    let vsdth_binned = binned(
+        vsdth.unwrap_or(0.0),
+        lvsdth,
+        wvsdth,
+        pvsdth,
+        inverse_length,
+        inverse_width,
+        inverse_product,
+    );
 
     // b3soiddtemp.c 520-545: the temperature laws of the mobility, the saturation velocity and the resistances
     let t0_ratio = temperature_ratio - 1.0;
@@ -2349,7 +2836,7 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
         (None, Some(gamma)) => {
             let t0 = gamma * cox;
             3.021E22 * t0 * t0
-        }
+        },
         _ => npeak_binned,
     };
     let t4_junction = -eg0 / ndiode_size / vtm_model * (1.0 - temperature_ratio);
@@ -2382,11 +2869,13 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
             vsdfb_size - sd_phi - sd_gamma * sd_phi.sqrt()
         },
     };
-    let csdmin_model = csdmin.unwrap_or({
-        let tmp = (2.0 * SILICON_PERMITTIVITY * sd_phi / (DEVICE_CHARGE * nsub_size.abs() * 1.0e6)).sqrt();
-        let tmp1 = SILICON_PERMITTIVITY / tmp;
-        tmp1 * cbox / (tmp1 + cbox)
-    });
+    let csdmin_model = csdmin.unwrap_or(
+        {
+            let tmp = (2.0 * SILICON_PERMITTIVITY * sd_phi / (DEVICE_CHARGE * nsub_size.abs() * 1.0e6)).sqrt();
+            let tmp1 = SILICON_PERMITTIVITY / tmp;
+            tmp1 * cbox / (tmp1 + cbox)
+        },
+    );
     // b3soiddtemp.c 628-639: ngspice computes the sidewall inside the size block (103-746), from the perimeters of the first instance of
     // a size, and every instance of the size reads it; this computes each instance's own (a measured ngspice bug,
     // deviations.md B3SOIDD-3)
@@ -2542,7 +3031,13 @@ analog for Bsim3SoiDdDevice {
 
     // b3soiddld.c 378-411: the first iteration (MODEINITJCT): the ic values, or with all of vds, vgs and vbs zero the guess
     // vgs = type 0.1 + vth0; off starts every voltage at 0
-    let initial_voltages = [ic[0].unwrap_or(0.0), ic[1].unwrap_or(0.0), ic[2].unwrap_or(0.0), ic[3].unwrap_or(0.0), ic[4].unwrap_or(0.0)]; // icVDS, icVGS, icVBS, icVES, icVPS (b3soiddset.c 890-899)
+    let initial_voltages = [
+        ic[0].unwrap_or(0.0),
+        ic[1].unwrap_or(0.0),
+        ic[2].unwrap_or(0.0),
+        ic[3].unwrap_or(0.0),
+        ic[4].unwrap_or(0.0),
+    ]; // icVDS, icVGS, icVBS, icVES, icVPS (b3soiddset.c 890-899)
     let ic_all_zero = initial_voltages[0] == 0.0 && initial_voltages[1] == 0.0 && initial_voltages[2] == 0.0;
     let seed_vgs = if off {
         0.0
@@ -2594,7 +3089,11 @@ analog for Bsim3SoiDdDevice {
     potential(unlimited_body_source) +> vbs_unlimited;
     let vbs_stepped = limit(unlimited_body_source, |new, old| step_limit(new, old, 0.2), seed_vbs);
     potential(unlimited_body_drain) +> vbs_unlimited - vds_n;
-    let vbd_stepped = limit(unlimited_body_drain, |new, old| step_limit(new, old, 0.2), seed_vbs - seed_vds);
+    let vbd_stepped = limit(
+        unlimited_body_drain,
+        |new, old| step_limit(new, old, 0.2),
+        seed_vbs - seed_vds,
+    );
     let smart_vbs = body_mod == 0 && is_static();
     let vbs_n = if vds_n >= 0.0 {
         if smart_vbs {
@@ -2884,7 +3383,18 @@ analog for Bsim3SoiDdDevice {
     );
 
     // b3soiddld.c 1317-1342: the subthreshold swing
-    let n = subthreshold_swing(nfactor_size, xdep, cdsc_size, cdscb_size, cdscd_size, cit_size, vbseff, vds_m, theta0, cox);
+    let n = subthreshold_swing(
+        nfactor_size,
+        xdep,
+        cdsc_size,
+        cdscb_size,
+        cdscd_size,
+        cit_size,
+        vbseff,
+        vds_m,
+        theta0,
+        cox,
+    );
     // b3soiddld.c 1346-1424: the effective gate overdrive
     let vgst = vgs_eff - vth_m;
     let (vgsteff, exp_vgst) = effective_overdrive(vgst, n, vtm, voff_size, cdep0, cox);
@@ -3066,10 +3576,19 @@ analog for Bsim3SoiDdDevice {
     let vdseff_cv = effective_drain_voltage(vdsat_cv, vds_m, DELTA_4);
     // b3soiddld.c 2758-2887 (capmod 2) and 2888-3224 (capmod 3): the film charges; with another capmod ngspice computes
     // none of them, and they keep their initial 0
-    let (qsubs1_capmod2, qsubs2_capmod2, xc_capmod2, vds_cv_capmod2, vcs_cv_capmod2) =
-        film_charges_capmod2(vdseff_cv, vdsat_cv, vcs, abulk_cv, vgsteff_cv, cox_wl);
-    let (qsubs1_capmod3, qsubs2_capmod3, qdep0, xc_capmod3, vds_cv_capmod3, vcs_cv_capmod3) =
-        film_charges_capmod3(vgsteff_cv, k1_size, phis, sqrt_phis, vdsat_m, vdseff, vcs, phi, vbs0eff, cox_wl);
+    let (qsubs1_capmod2, qsubs2_capmod2, xc_capmod2, vds_cv_capmod2, vcs_cv_capmod2) = film_charges_capmod2(vdseff_cv, vdsat_cv, vcs, abulk_cv, vgsteff_cv, cox_wl);
+    let (qsubs1_capmod3, qsubs2_capmod3, qdep0, xc_capmod3, vds_cv_capmod3, vcs_cv_capmod3) = film_charges_capmod3(
+        vgsteff_cv,
+        k1_size,
+        phis,
+        sqrt_phis,
+        vdsat_m,
+        vdseff,
+        vcs,
+        phi,
+        vbs0eff,
+        cox_wl,
+    );
     let qac0 = if capmod_charges {
         qac0_charge
     } else {
@@ -3156,13 +3675,31 @@ analog for Bsim3SoiDdDevice {
     // b3soiddld.c 3497-3609: the source and drain diffusion charges over the box, with their sidewall fringe, of true
     // polarity (pre-multiplied by the type)
     let t10_box = -type_sign * ves_n;
-    let qse = type_sign
-        * (diffusion_box_charge(t10_box, same_polarity, vsdfb_size, vsdth_size, sdt1, csbox, csmin, st2, st3, st4)
-            + csesw * t10_box);
+    let qse = type_sign * (diffusion_box_charge(
+        t10_box,
+        same_polarity,
+        vsdfb_size,
+        vsdth_size,
+        sdt1,
+        csbox,
+        csmin,
+        st2,
+        st3,
+        st4,
+    ) + csesw * t10_box);
     let t11_box = type_sign * (vds_n - ves_n);
-    let qde = type_sign
-        * (diffusion_box_charge(t11_box, same_polarity, vsdfb_size, vsdth_size, sdt1, cdbox, cdmin, dt2, dt3, dt4)
-            + cdesw * t11_box);
+    let qde = type_sign * (diffusion_box_charge(
+        t11_box,
+        same_polarity,
+        vsdfb_size,
+        vsdth_size,
+        sdt1,
+        cdbox,
+        cdmin,
+        dt2,
+        dt3,
+        dt4,
+    ) + cdesw * t11_box);
     // b3soiddld.c 3657-3676, 3719-3781: the overlap charges and the terminal charges of the mode
     let qgdo = overlap_charge(vgd_n, cgdo_size, weff_cv, cgdl, ckappa);
     let qgso = overlap_charge(vgs_n, cgso_size, weff_cv, cgsl, ckappa);
@@ -3256,12 +3793,7 @@ analog for Bsim3SoiDdDevice {
         kelvin,
         frequency,
     );
-    let weak_density = noia_model * NOISE_BOLTZMANN_OVER_CHARGE * kelvin
-        / (weff * multiplier * leff * frequency.powf(ef) * 4.0e36)
-        * cd
-        * multiplier
-        * cd
-        * multiplier;
+    let weak_density = noia_model * NOISE_BOLTZMANN_OVER_CHARGE * kelvin / (weff * multiplier * leff * frequency.powf(ef) * 4.0e36) * cd * multiplier * cd * multiplier;
     let bsim_flicker = if vgs_noise >= vth_m + 0.1 {
         strong
     } else if weak_density + limit_density > 0.0 {
@@ -3756,8 +4288,7 @@ pub module Bsim3SoiDd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     /// Width reduction parameter.
     wwn: f64 = 1.0;
     /// Width reduction parameter [m^(1+wln+wwn)].
-    wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0
-        && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
+    wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0 && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Abulk narrow width parameter [m].
     b0: f64 = 0.0;
     /// Abulk narrow width parameter [m].
@@ -3777,8 +4308,7 @@ pub module Bsim3SoiDd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     /// Delta W for C-V model; left out, wint [m].
     dwc: Option<f64>;
     /// Delta L for C-V model; left out, lint [m].
-    dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0
-        && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
+    dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0 && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Substrate current model parameter [m/V].
     alpha0: f64 = 0.0;
     /// Substrate current model parameter [1/V].
@@ -4118,12 +4648,71 @@ pub module Bsim3SoiDd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     /// Width dependence of vsdth [V·µm].
     wvsdth: f64 = 0.0;
     /// Cross-term dependence of nch [1/cm^3·µm^2].
-    pnch: f64 = 0.0 where instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pnch: f64 = 0.0 where instance_npeak(
+        nch,
+        lnch,
+        wnch,
+        pnch,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of nsub [1/cm^3·µm^2].
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
-    pngate: f64 = 0.0 where instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0
-        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25;
+    pngate: f64 = 0.0 where instance_binned(
+        ngate_scaled(ngate),
+        lngate,
+        wngate,
+        pngate,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0 && instance_binned(
+        ngate_scaled(ngate),
+        lngate,
+        wngate,
+        pngate,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) <= 1.0e25;
     /// Cross-term dependence of vth0 [V·µm^2].
     pvth0: f64 = 0.0;
     /// Cross-term dependence of k1 [V^0.5·µm^2].
@@ -4147,23 +4736,123 @@ pub module Bsim3SoiDd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     /// Cross-term dependence of dvbd1 [µm^2].
     pdvbd1: f64 = 1.0;
     /// Cross-term dependence of w0 [m·µm^2].
-    pw0: f64 = 0.0 where instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
+    pw0: f64 = 0.0 where instance_binned(
+        w0,
+        lw0,
+        ww0,
+        pw0,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
     /// Cross-term dependence of nlx [m·µm^2].
-    pnlx: f64 = 0.0 where instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
+    pnlx: f64 = 0.0 where instance_binned(
+        nlx,
+        lnlx,
+        wnlx,
+        pnlx,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
     /// Cross-term dependence of dvt0 [µm^2].
     pdvt0: f64 = 0.0;
     /// Cross-term dependence of dvt1 [µm^2].
-    pdvt1: f64 = 0.0 where instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdvt1: f64 = 0.0 where instance_binned(
+        dvt1,
+        ldvt1,
+        wdvt1,
+        pdvt1,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of dvt2 [1/V·µm^2].
     pdvt2: f64 = 0.0;
     /// Cross-term dependence of dvt0w [µm^2].
     pdvt0w: f64 = 0.0;
     /// Cross-term dependence of dvt1w [1/m·µm^2].
-    pdvt1w: f64 = 0.0 where instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdvt1w: f64 = 0.0 where instance_binned(
+        dvt1w,
+        ldvt1w,
+        wdvt1w,
+        pdvt1w,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of dvt2w [1/V·µm^2].
     pdvt2w: f64 = 0.0;
     /// Cross-term dependence of u0 [m^2/(V·s)·µm^2].
-    pu0: f64 = 0.0 where instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pu0: f64 = 0.0 where instance_binned(
+        default_mobility(u0, polarity),
+        lu0,
+        wu0,
+        pu0,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of ua [m/V·µm^2].
     pua: f64 = 0.0;
     /// Cross-term dependence of ub (ngspice: `pub`) [m^2/V^2·µm^2].
@@ -4179,7 +4868,27 @@ pub module Bsim3SoiDd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     /// Cross-term dependence of b0 [m·µm^2].
     pb0: f64 = 0.0;
     /// Cross-term dependence of b1 [m·µm^2].
-    pb1: f64 = 0.0 where instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
+    pb1: f64 = 0.0 where instance_binned(
+        b1,
+        lb1,
+        wb1,
+        pb1,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
     /// Cross-term dependence of keta [1/V·µm^2].
     pketa: f64 = 0.0;
     /// Cross-term dependence of abp [µm^2].
@@ -4213,7 +4922,27 @@ pub module Bsim3SoiDd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     /// Cross-term dependence of etab [1/V·µm^2].
     petab: f64 = 0.0;
     /// Cross-term dependence of dsub [µm^2].
-    pdsub: f64 = 0.0 where instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdsub: f64 = 0.0 where instance_binned(
+        dsub.unwrap_or(drout),
+        ldsub,
+        wdsub,
+        pdsub,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of cit [F/m^2·µm^2].
     pcit: f64 = 0.0;
     /// Cross-term dependence of cdsc [F/m^2·µm^2].
@@ -4223,7 +4952,27 @@ pub module Bsim3SoiDd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     /// Cross-term dependence of cdscd [F/(V·m^2)·µm^2].
     pcdscd: f64 = 0.0;
     /// Cross-term dependence of pclm [µm^2].
-    ppclm: f64 = 0.0 where instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    ppclm: f64 = 0.0 where instance_binned(
+        pclm,
+        lpclm,
+        wpclm,
+        ppclm,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of pdiblc1 [µm^2].
     ppdiblc1: f64 = 0.0;
     /// Cross-term dependence of pdiblc2 [µm^2].
@@ -4231,11 +4980,51 @@ pub module Bsim3SoiDd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     /// Cross-term dependence of pdiblcb [1/V·µm^2].
     ppdiblcb: f64 = 0.0;
     /// Cross-term dependence of drout [µm^2].
-    pdrout: f64 = 0.0 where instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdrout: f64 = 0.0 where instance_binned(
+        drout,
+        ldrout,
+        wdrout,
+        pdrout,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of pvag [µm^2].
     ppvag: f64 = 0.0;
     /// Cross-term dependence of delta [V·µm^2].
-    pdelta: f64 = 0.0 where instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdelta: f64 = 0.0 where instance_binned(
+        delta,
+        ldelta,
+        wdelta,
+        pdelta,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of aii [1/V·µm^2].
     paii: f64 = 0.0;
     /// Cross-term dependence of bii [m/V·µm^2].
@@ -4280,7 +5069,413 @@ pub module Bsim3SoiDd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     signal body: Electrical;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = Bsim3SoiDdDevice { l, w, m, ad, as_, pd, ps, nrd, nrs, off, ic, bjtoff, debug, rth0, cth0, nrb, polarity, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, body: SoiBody::Floating, thermal_port: false }(d, g, s, e, gnd, body, temperature);
+    let device = Bsim3SoiDdDevice {
+        l,
+        w,
+        m,
+        ad,
+        as_,
+        pd,
+        ps,
+        nrd,
+        nrs,
+        off,
+        ic,
+        bjtoff,
+        debug,
+        rth0,
+        cth0,
+        nrb,
+        polarity,
+        capmod,
+        mobmod,
+        noimod,
+        paramchk,
+        binunit,
+        tox,
+        cdsc,
+        cdscb,
+        cdscd,
+        cit,
+        nfactor,
+        vsat,
+        at,
+        a0,
+        ags,
+        a1,
+        a2,
+        keta,
+        nsub,
+        nch,
+        ngate,
+        gamma1,
+        gamma2,
+        vbx,
+        vbm,
+        xt,
+        k1,
+        kt1,
+        kt1l,
+        kt2,
+        k2,
+        k3,
+        k3b,
+        w0,
+        nlx,
+        dvt0,
+        dvt1,
+        dvt2,
+        dvt0w,
+        dvt1w,
+        dvt2w,
+        drout,
+        dsub,
+        vth0,
+        ua,
+        ua1,
+        ub,
+        ub1,
+        uc,
+        uc1,
+        u0,
+        ute,
+        voff,
+        tnom,
+        cgso,
+        cgdo,
+        cgeo,
+        xpart,
+        delta,
+        rsh,
+        rdsw,
+        prwg,
+        prwb,
+        prt,
+        eta0,
+        etab,
+        pclm,
+        pdiblc1,
+        pdiblc2,
+        pdiblcb,
+        pvag,
+        shmod,
+        tbox,
+        tsi,
+        xj,
+        kb1,
+        kb3,
+        dvbd0,
+        dvbd1,
+        vbsa,
+        delp,
+        rbody,
+        rbsh,
+        adice0,
+        abp,
+        mxc,
+        aii,
+        bii,
+        cii,
+        dii,
+        ngidl,
+        agidl,
+        bgidl,
+        ndiode,
+        ntun,
+        isbjt,
+        isdif,
+        isrec,
+        istun,
+        xbjt,
+        xrec,
+        xtun,
+        edl,
+        kbjt1,
+        tt,
+        vsdth,
+        vsdfb,
+        csdmin,
+        asd,
+        pbswg,
+        mjswg,
+        cjswg,
+        csdesw,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wr,
+        wint,
+        dwg,
+        dwb,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        b0,
+        b1,
+        cgsl,
+        cgdl,
+        ckappa,
+        cf,
+        clc,
+        cle,
+        dwc,
+        dlc,
+        alpha0,
+        alpha1,
+        beta0,
+        noia,
+        noib,
+        noic,
+        em,
+        ef,
+        af,
+        kf,
+        noif,
+        lnch,
+        lnsub,
+        lngate,
+        lvth0,
+        lk1,
+        lk2,
+        lk3,
+        lk3b,
+        lvbsa,
+        ldelp,
+        lkb1,
+        lkb3,
+        ldvbd0,
+        ldvbd1,
+        lw0,
+        lnlx,
+        ldvt0,
+        ldvt1,
+        ldvt2,
+        ldvt0w,
+        ldvt1w,
+        ldvt2w,
+        lu0,
+        lua,
+        lub,
+        luc,
+        lvsat,
+        la0,
+        lags,
+        lb0,
+        lb1,
+        lketa,
+        labp,
+        lmxc,
+        ladice0,
+        la1,
+        la2,
+        lrdsw,
+        lprwb,
+        lprwg,
+        lwr,
+        lnfactor,
+        ldwg,
+        ldwb,
+        lvoff,
+        leta0,
+        letab,
+        ldsub,
+        lcit,
+        lcdsc,
+        lcdscb,
+        lcdscd,
+        lpclm,
+        lpdiblc1,
+        lpdiblc2,
+        lpdiblcb,
+        ldrout,
+        lpvag,
+        ldelta,
+        laii,
+        lbii,
+        lcii,
+        ldii,
+        lalpha0,
+        lalpha1,
+        lbeta0,
+        lagidl,
+        lbgidl,
+        lngidl,
+        lntun,
+        lndiode,
+        lisbjt,
+        lisdif,
+        lisrec,
+        listun,
+        ledl,
+        lkbjt1,
+        lvsdfb,
+        lvsdth,
+        wnch,
+        wnsub,
+        wngate,
+        wvth0,
+        wk1,
+        wk2,
+        wk3,
+        wk3b,
+        wvbsa,
+        wdelp,
+        wkb1,
+        wkb3,
+        wdvbd0,
+        wdvbd1,
+        ww0,
+        wnlx,
+        wdvt0,
+        wdvt1,
+        wdvt2,
+        wdvt0w,
+        wdvt1w,
+        wdvt2w,
+        wu0,
+        wua,
+        wub,
+        wuc,
+        wvsat,
+        wa0,
+        wags,
+        wb0,
+        wb1,
+        wketa,
+        wabp,
+        wmxc,
+        wadice0,
+        wa1,
+        wa2,
+        wrdsw,
+        wprwb,
+        wprwg,
+        wwr,
+        wnfactor,
+        wdwg,
+        wdwb,
+        wvoff,
+        weta0,
+        wetab,
+        wdsub,
+        wcit,
+        wcdsc,
+        wcdscb,
+        wcdscd,
+        wpclm,
+        wpdiblc1,
+        wpdiblc2,
+        wpdiblcb,
+        wdrout,
+        wpvag,
+        wdelta,
+        waii,
+        wbii,
+        wcii,
+        wdii,
+        walpha0,
+        walpha1,
+        wbeta0,
+        wagidl,
+        wbgidl,
+        wngidl,
+        wntun,
+        wndiode,
+        wisbjt,
+        wisdif,
+        wisrec,
+        wistun,
+        wedl,
+        wkbjt1,
+        wvsdfb,
+        wvsdth,
+        pnch,
+        pnsub,
+        pngate,
+        pvth0,
+        pk1,
+        pk2,
+        pk3,
+        pk3b,
+        pvbsa,
+        pdelp,
+        pkb1,
+        pkb3,
+        pdvbd0,
+        pdvbd1,
+        pw0,
+        pnlx,
+        pdvt0,
+        pdvt1,
+        pdvt2,
+        pdvt0w,
+        pdvt1w,
+        pdvt2w,
+        pu0,
+        pua,
+        pub_,
+        puc,
+        pvsat,
+        pa0,
+        pags,
+        pb0,
+        pb1,
+        pketa,
+        pabp,
+        pmxc,
+        padice0,
+        pa1,
+        pa2,
+        prdsw,
+        pprwb,
+        pprwg,
+        pwr,
+        pnfactor,
+        pdwg,
+        pdwb,
+        pvoff,
+        peta0,
+        petab,
+        pdsub,
+        pcit,
+        pcdsc,
+        pcdscb,
+        pcdscd,
+        ppclm,
+        ppdiblc1,
+        ppdiblc2,
+        ppdiblcb,
+        pdrout,
+        ppvag,
+        pdelta,
+        paii,
+        pbii,
+        pcii,
+        pdii,
+        palpha0,
+        palpha1,
+        pbeta0,
+        pagidl,
+        pbgidl,
+        pngidl,
+        pntun,
+        pndiode,
+        pisbjt,
+        pisdif,
+        pisrec,
+        pistun,
+        pedl,
+        pkbjt1,
+        pvsdfb,
+        pvsdth,
+        body: SoiBody::Floating,
+        thermal_port: false,
+    }(d, g, s, e, gnd, body, temperature);
 }
 
 /// `Bsim3SoiDd` with five terminals: the body contact `p`, ngspice's fifth node; the body is the contact when `rbody` and `rbsh` are zero, else an internal node behind the body resistance. The equations are `Bsim3SoiDdDevice`'s.
@@ -4587,8 +5782,7 @@ pub module Bsim3SoiDdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     /// Width reduction parameter.
     wwn: f64 = 1.0;
     /// Width reduction parameter [m^(1+wln+wwn)].
-    wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0
-        && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
+    wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0 && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Abulk narrow width parameter [m].
     b0: f64 = 0.0;
     /// Abulk narrow width parameter [m].
@@ -4608,8 +5802,7 @@ pub module Bsim3SoiDdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     /// Delta W for C-V model; left out, wint [m].
     dwc: Option<f64>;
     /// Delta L for C-V model; left out, lint [m].
-    dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0
-        && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
+    dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0 && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Substrate current model parameter [m/V].
     alpha0: f64 = 0.0;
     /// Substrate current model parameter [1/V].
@@ -4949,12 +6142,71 @@ pub module Bsim3SoiDdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     /// Width dependence of vsdth [V·µm].
     wvsdth: f64 = 0.0;
     /// Cross-term dependence of nch [1/cm^3·µm^2].
-    pnch: f64 = 0.0 where instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pnch: f64 = 0.0 where instance_npeak(
+        nch,
+        lnch,
+        wnch,
+        pnch,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of nsub [1/cm^3·µm^2].
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
-    pngate: f64 = 0.0 where instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0
-        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25;
+    pngate: f64 = 0.0 where instance_binned(
+        ngate_scaled(ngate),
+        lngate,
+        wngate,
+        pngate,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0 && instance_binned(
+        ngate_scaled(ngate),
+        lngate,
+        wngate,
+        pngate,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) <= 1.0e25;
     /// Cross-term dependence of vth0 [V·µm^2].
     pvth0: f64 = 0.0;
     /// Cross-term dependence of k1 [V^0.5·µm^2].
@@ -4978,23 +6230,123 @@ pub module Bsim3SoiDdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     /// Cross-term dependence of dvbd1 [µm^2].
     pdvbd1: f64 = 1.0;
     /// Cross-term dependence of w0 [m·µm^2].
-    pw0: f64 = 0.0 where instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
+    pw0: f64 = 0.0 where instance_binned(
+        w0,
+        lw0,
+        ww0,
+        pw0,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
     /// Cross-term dependence of nlx [m·µm^2].
-    pnlx: f64 = 0.0 where instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
+    pnlx: f64 = 0.0 where instance_binned(
+        nlx,
+        lnlx,
+        wnlx,
+        pnlx,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
     /// Cross-term dependence of dvt0 [µm^2].
     pdvt0: f64 = 0.0;
     /// Cross-term dependence of dvt1 [µm^2].
-    pdvt1: f64 = 0.0 where instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdvt1: f64 = 0.0 where instance_binned(
+        dvt1,
+        ldvt1,
+        wdvt1,
+        pdvt1,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of dvt2 [1/V·µm^2].
     pdvt2: f64 = 0.0;
     /// Cross-term dependence of dvt0w [µm^2].
     pdvt0w: f64 = 0.0;
     /// Cross-term dependence of dvt1w [1/m·µm^2].
-    pdvt1w: f64 = 0.0 where instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdvt1w: f64 = 0.0 where instance_binned(
+        dvt1w,
+        ldvt1w,
+        wdvt1w,
+        pdvt1w,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of dvt2w [1/V·µm^2].
     pdvt2w: f64 = 0.0;
     /// Cross-term dependence of u0 [m^2/(V·s)·µm^2].
-    pu0: f64 = 0.0 where instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pu0: f64 = 0.0 where instance_binned(
+        default_mobility(u0, polarity),
+        lu0,
+        wu0,
+        pu0,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of ua [m/V·µm^2].
     pua: f64 = 0.0;
     /// Cross-term dependence of ub (ngspice: `pub`) [m^2/V^2·µm^2].
@@ -5010,7 +6362,27 @@ pub module Bsim3SoiDdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     /// Cross-term dependence of b0 [m·µm^2].
     pb0: f64 = 0.0;
     /// Cross-term dependence of b1 [m·µm^2].
-    pb1: f64 = 0.0 where instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
+    pb1: f64 = 0.0 where instance_binned(
+        b1,
+        lb1,
+        wb1,
+        pb1,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
     /// Cross-term dependence of keta [1/V·µm^2].
     pketa: f64 = 0.0;
     /// Cross-term dependence of abp [µm^2].
@@ -5044,7 +6416,27 @@ pub module Bsim3SoiDdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     /// Cross-term dependence of etab [1/V·µm^2].
     petab: f64 = 0.0;
     /// Cross-term dependence of dsub [µm^2].
-    pdsub: f64 = 0.0 where instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdsub: f64 = 0.0 where instance_binned(
+        dsub.unwrap_or(drout),
+        ldsub,
+        wdsub,
+        pdsub,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of cit [F/m^2·µm^2].
     pcit: f64 = 0.0;
     /// Cross-term dependence of cdsc [F/m^2·µm^2].
@@ -5054,7 +6446,27 @@ pub module Bsim3SoiDdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     /// Cross-term dependence of cdscd [F/(V·m^2)·µm^2].
     pcdscd: f64 = 0.0;
     /// Cross-term dependence of pclm [µm^2].
-    ppclm: f64 = 0.0 where instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    ppclm: f64 = 0.0 where instance_binned(
+        pclm,
+        lpclm,
+        wpclm,
+        ppclm,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of pdiblc1 [µm^2].
     ppdiblc1: f64 = 0.0;
     /// Cross-term dependence of pdiblc2 [µm^2].
@@ -5062,11 +6474,51 @@ pub module Bsim3SoiDdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     /// Cross-term dependence of pdiblcb [1/V·µm^2].
     ppdiblcb: f64 = 0.0;
     /// Cross-term dependence of drout [µm^2].
-    pdrout: f64 = 0.0 where instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdrout: f64 = 0.0 where instance_binned(
+        drout,
+        ldrout,
+        wdrout,
+        pdrout,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of pvag [µm^2].
     ppvag: f64 = 0.0;
     /// Cross-term dependence of delta [V·µm^2].
-    pdelta: f64 = 0.0 where instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdelta: f64 = 0.0 where instance_binned(
+        delta,
+        ldelta,
+        wdelta,
+        pdelta,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of aii [1/V·µm^2].
     paii: f64 = 0.0;
     /// Cross-term dependence of bii [m/V·µm^2].
@@ -5111,12 +6563,425 @@ pub module Bsim3SoiDdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     signal body: Electrical;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = Bsim3SoiDdDevice { l, w, m, ad, as_, pd, ps, nrd, nrs, off, ic, bjtoff, debug, rth0, cth0, nrb, polarity, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, body: SoiBody::Contact, thermal_port: false }(d, g, s, e, p, body, temperature);
+    let device = Bsim3SoiDdDevice {
+        l,
+        w,
+        m,
+        ad,
+        as_,
+        pd,
+        ps,
+        nrd,
+        nrs,
+        off,
+        ic,
+        bjtoff,
+        debug,
+        rth0,
+        cth0,
+        nrb,
+        polarity,
+        capmod,
+        mobmod,
+        noimod,
+        paramchk,
+        binunit,
+        tox,
+        cdsc,
+        cdscb,
+        cdscd,
+        cit,
+        nfactor,
+        vsat,
+        at,
+        a0,
+        ags,
+        a1,
+        a2,
+        keta,
+        nsub,
+        nch,
+        ngate,
+        gamma1,
+        gamma2,
+        vbx,
+        vbm,
+        xt,
+        k1,
+        kt1,
+        kt1l,
+        kt2,
+        k2,
+        k3,
+        k3b,
+        w0,
+        nlx,
+        dvt0,
+        dvt1,
+        dvt2,
+        dvt0w,
+        dvt1w,
+        dvt2w,
+        drout,
+        dsub,
+        vth0,
+        ua,
+        ua1,
+        ub,
+        ub1,
+        uc,
+        uc1,
+        u0,
+        ute,
+        voff,
+        tnom,
+        cgso,
+        cgdo,
+        cgeo,
+        xpart,
+        delta,
+        rsh,
+        rdsw,
+        prwg,
+        prwb,
+        prt,
+        eta0,
+        etab,
+        pclm,
+        pdiblc1,
+        pdiblc2,
+        pdiblcb,
+        pvag,
+        shmod,
+        tbox,
+        tsi,
+        xj,
+        kb1,
+        kb3,
+        dvbd0,
+        dvbd1,
+        vbsa,
+        delp,
+        rbody,
+        rbsh,
+        adice0,
+        abp,
+        mxc,
+        aii,
+        bii,
+        cii,
+        dii,
+        ngidl,
+        agidl,
+        bgidl,
+        ndiode,
+        ntun,
+        isbjt,
+        isdif,
+        isrec,
+        istun,
+        xbjt,
+        xrec,
+        xtun,
+        edl,
+        kbjt1,
+        tt,
+        vsdth,
+        vsdfb,
+        csdmin,
+        asd,
+        pbswg,
+        mjswg,
+        cjswg,
+        csdesw,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wr,
+        wint,
+        dwg,
+        dwb,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        b0,
+        b1,
+        cgsl,
+        cgdl,
+        ckappa,
+        cf,
+        clc,
+        cle,
+        dwc,
+        dlc,
+        alpha0,
+        alpha1,
+        beta0,
+        noia,
+        noib,
+        noic,
+        em,
+        ef,
+        af,
+        kf,
+        noif,
+        lnch,
+        lnsub,
+        lngate,
+        lvth0,
+        lk1,
+        lk2,
+        lk3,
+        lk3b,
+        lvbsa,
+        ldelp,
+        lkb1,
+        lkb3,
+        ldvbd0,
+        ldvbd1,
+        lw0,
+        lnlx,
+        ldvt0,
+        ldvt1,
+        ldvt2,
+        ldvt0w,
+        ldvt1w,
+        ldvt2w,
+        lu0,
+        lua,
+        lub,
+        luc,
+        lvsat,
+        la0,
+        lags,
+        lb0,
+        lb1,
+        lketa,
+        labp,
+        lmxc,
+        ladice0,
+        la1,
+        la2,
+        lrdsw,
+        lprwb,
+        lprwg,
+        lwr,
+        lnfactor,
+        ldwg,
+        ldwb,
+        lvoff,
+        leta0,
+        letab,
+        ldsub,
+        lcit,
+        lcdsc,
+        lcdscb,
+        lcdscd,
+        lpclm,
+        lpdiblc1,
+        lpdiblc2,
+        lpdiblcb,
+        ldrout,
+        lpvag,
+        ldelta,
+        laii,
+        lbii,
+        lcii,
+        ldii,
+        lalpha0,
+        lalpha1,
+        lbeta0,
+        lagidl,
+        lbgidl,
+        lngidl,
+        lntun,
+        lndiode,
+        lisbjt,
+        lisdif,
+        lisrec,
+        listun,
+        ledl,
+        lkbjt1,
+        lvsdfb,
+        lvsdth,
+        wnch,
+        wnsub,
+        wngate,
+        wvth0,
+        wk1,
+        wk2,
+        wk3,
+        wk3b,
+        wvbsa,
+        wdelp,
+        wkb1,
+        wkb3,
+        wdvbd0,
+        wdvbd1,
+        ww0,
+        wnlx,
+        wdvt0,
+        wdvt1,
+        wdvt2,
+        wdvt0w,
+        wdvt1w,
+        wdvt2w,
+        wu0,
+        wua,
+        wub,
+        wuc,
+        wvsat,
+        wa0,
+        wags,
+        wb0,
+        wb1,
+        wketa,
+        wabp,
+        wmxc,
+        wadice0,
+        wa1,
+        wa2,
+        wrdsw,
+        wprwb,
+        wprwg,
+        wwr,
+        wnfactor,
+        wdwg,
+        wdwb,
+        wvoff,
+        weta0,
+        wetab,
+        wdsub,
+        wcit,
+        wcdsc,
+        wcdscb,
+        wcdscd,
+        wpclm,
+        wpdiblc1,
+        wpdiblc2,
+        wpdiblcb,
+        wdrout,
+        wpvag,
+        wdelta,
+        waii,
+        wbii,
+        wcii,
+        wdii,
+        walpha0,
+        walpha1,
+        wbeta0,
+        wagidl,
+        wbgidl,
+        wngidl,
+        wntun,
+        wndiode,
+        wisbjt,
+        wisdif,
+        wisrec,
+        wistun,
+        wedl,
+        wkbjt1,
+        wvsdfb,
+        wvsdth,
+        pnch,
+        pnsub,
+        pngate,
+        pvth0,
+        pk1,
+        pk2,
+        pk3,
+        pk3b,
+        pvbsa,
+        pdelp,
+        pkb1,
+        pkb3,
+        pdvbd0,
+        pdvbd1,
+        pw0,
+        pnlx,
+        pdvt0,
+        pdvt1,
+        pdvt2,
+        pdvt0w,
+        pdvt1w,
+        pdvt2w,
+        pu0,
+        pua,
+        pub_,
+        puc,
+        pvsat,
+        pa0,
+        pags,
+        pb0,
+        pb1,
+        pketa,
+        pabp,
+        pmxc,
+        padice0,
+        pa1,
+        pa2,
+        prdsw,
+        pprwb,
+        pprwg,
+        pwr,
+        pnfactor,
+        pdwg,
+        pdwb,
+        pvoff,
+        peta0,
+        petab,
+        pdsub,
+        pcit,
+        pcdsc,
+        pcdscb,
+        pcdscd,
+        ppclm,
+        ppdiblc1,
+        ppdiblc2,
+        ppdiblcb,
+        pdrout,
+        ppvag,
+        pdelta,
+        paii,
+        pbii,
+        pcii,
+        pdii,
+        palpha0,
+        palpha1,
+        pbeta0,
+        pagidl,
+        pbgidl,
+        pngidl,
+        pntun,
+        pndiode,
+        pisbjt,
+        pisdif,
+        pisrec,
+        pistun,
+        pedl,
+        pkbjt1,
+        pvsdfb,
+        pvsdth,
+        body: SoiBody::Contact,
+        thermal_port: false,
+    }(d, g, s, e, p, body, temperature);
 }
 
 /// `Bsim3SoiDd` with six terminals: the body contact `p` and the body `b`; ngspice never connects a sixth node, so `b` takes no contribution and the device is the five-terminal one. The equations are `Bsim3SoiDdDevice`'s.
 /// From ngspice-47 `src/spicelib/devices/bsim3soi_dd/b3soiddld.c, src/spicelib/devices/bsim3soi_dd/b3soiddset.c, src/spicelib/devices/bsim3soi_dd/b3soiddtemp.c, src/spicelib/devices/bsim3soi_dd/b3soiddnoi.c, src/spicelib/devices/bsim3soi_dd/b3soiddask.c, src/spicelib/devices/bsim3soi_dd/b3soiddcheck.c, src/spicelib/devices/bsim3soi_dd/b3soiddgetic.c, src/spicelib/devices/bsim3soi_dd/b3soidd.c, src/spicelib/devices/bsim3soi_dd/b3soiddmpar.c, src/spicelib/devices/bsim3soi_dd/b3soiddpar.c, src/spicelib/devices/bsim3soi_dd/b3soidddef.h`; see `std/spice/NOTICE`.
-pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: Electrical, p: Electrical, b: Electrical) {
+pub module Bsim3SoiDdBodyNode(
+    d: Electrical,
+    g: Electrical,
+    s: Electrical,
+    e: Electrical,
+    p: Electrical,
+    b: Electrical,
+) {
     /// Length [m].
     l: f64 = 5e-6;
     /// Width [m].
@@ -5418,8 +7283,7 @@ pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     /// Width reduction parameter.
     wwn: f64 = 1.0;
     /// Width reduction parameter [m^(1+wln+wwn)].
-    wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0
-        && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
+    wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0 && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Abulk narrow width parameter [m].
     b0: f64 = 0.0;
     /// Abulk narrow width parameter [m].
@@ -5439,8 +7303,7 @@ pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     /// Delta W for C-V model; left out, wint [m].
     dwc: Option<f64>;
     /// Delta L for C-V model; left out, lint [m].
-    dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0
-        && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
+    dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0 && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Substrate current model parameter [m/V].
     alpha0: f64 = 0.0;
     /// Substrate current model parameter [1/V].
@@ -5780,12 +7643,71 @@ pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     /// Width dependence of vsdth [V·µm].
     wvsdth: f64 = 0.0;
     /// Cross-term dependence of nch [1/cm^3·µm^2].
-    pnch: f64 = 0.0 where instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pnch: f64 = 0.0 where instance_npeak(
+        nch,
+        lnch,
+        wnch,
+        pnch,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of nsub [1/cm^3·µm^2].
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
-    pngate: f64 = 0.0 where instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0
-        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25;
+    pngate: f64 = 0.0 where instance_binned(
+        ngate_scaled(ngate),
+        lngate,
+        wngate,
+        pngate,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0 && instance_binned(
+        ngate_scaled(ngate),
+        lngate,
+        wngate,
+        pngate,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) <= 1.0e25;
     /// Cross-term dependence of vth0 [V·µm^2].
     pvth0: f64 = 0.0;
     /// Cross-term dependence of k1 [V^0.5·µm^2].
@@ -5809,23 +7731,123 @@ pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     /// Cross-term dependence of dvbd1 [µm^2].
     pdvbd1: f64 = 1.0;
     /// Cross-term dependence of w0 [m·µm^2].
-    pw0: f64 = 0.0 where instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
+    pw0: f64 = 0.0 where instance_binned(
+        w0,
+        lw0,
+        ww0,
+        pw0,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
     /// Cross-term dependence of nlx [m·µm^2].
-    pnlx: f64 = 0.0 where instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
+    pnlx: f64 = 0.0 where instance_binned(
+        nlx,
+        lnlx,
+        wnlx,
+        pnlx,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
     /// Cross-term dependence of dvt0 [µm^2].
     pdvt0: f64 = 0.0;
     /// Cross-term dependence of dvt1 [µm^2].
-    pdvt1: f64 = 0.0 where instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdvt1: f64 = 0.0 where instance_binned(
+        dvt1,
+        ldvt1,
+        wdvt1,
+        pdvt1,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of dvt2 [1/V·µm^2].
     pdvt2: f64 = 0.0;
     /// Cross-term dependence of dvt0w [µm^2].
     pdvt0w: f64 = 0.0;
     /// Cross-term dependence of dvt1w [1/m·µm^2].
-    pdvt1w: f64 = 0.0 where instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdvt1w: f64 = 0.0 where instance_binned(
+        dvt1w,
+        ldvt1w,
+        wdvt1w,
+        pdvt1w,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of dvt2w [1/V·µm^2].
     pdvt2w: f64 = 0.0;
     /// Cross-term dependence of u0 [m^2/(V·s)·µm^2].
-    pu0: f64 = 0.0 where instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pu0: f64 = 0.0 where instance_binned(
+        default_mobility(u0, polarity),
+        lu0,
+        wu0,
+        pu0,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of ua [m/V·µm^2].
     pua: f64 = 0.0;
     /// Cross-term dependence of ub (ngspice: `pub`) [m^2/V^2·µm^2].
@@ -5841,7 +7863,27 @@ pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     /// Cross-term dependence of b0 [m·µm^2].
     pb0: f64 = 0.0;
     /// Cross-term dependence of b1 [m·µm^2].
-    pb1: f64 = 0.0 where instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
+    pb1: f64 = 0.0 where instance_binned(
+        b1,
+        lb1,
+        wb1,
+        pb1,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
     /// Cross-term dependence of keta [1/V·µm^2].
     pketa: f64 = 0.0;
     /// Cross-term dependence of abp [µm^2].
@@ -5875,7 +7917,27 @@ pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     /// Cross-term dependence of etab [1/V·µm^2].
     petab: f64 = 0.0;
     /// Cross-term dependence of dsub [µm^2].
-    pdsub: f64 = 0.0 where instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdsub: f64 = 0.0 where instance_binned(
+        dsub.unwrap_or(drout),
+        ldsub,
+        wdsub,
+        pdsub,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of cit [F/m^2·µm^2].
     pcit: f64 = 0.0;
     /// Cross-term dependence of cdsc [F/m^2·µm^2].
@@ -5885,7 +7947,27 @@ pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     /// Cross-term dependence of cdscd [F/(V·m^2)·µm^2].
     pcdscd: f64 = 0.0;
     /// Cross-term dependence of pclm [µm^2].
-    ppclm: f64 = 0.0 where instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    ppclm: f64 = 0.0 where instance_binned(
+        pclm,
+        lpclm,
+        wpclm,
+        ppclm,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of pdiblc1 [µm^2].
     ppdiblc1: f64 = 0.0;
     /// Cross-term dependence of pdiblc2 [µm^2].
@@ -5893,11 +7975,51 @@ pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     /// Cross-term dependence of pdiblcb [1/V·µm^2].
     ppdiblcb: f64 = 0.0;
     /// Cross-term dependence of drout [µm^2].
-    pdrout: f64 = 0.0 where instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdrout: f64 = 0.0 where instance_binned(
+        drout,
+        ldrout,
+        wdrout,
+        pdrout,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of pvag [µm^2].
     ppvag: f64 = 0.0;
     /// Cross-term dependence of delta [V·µm^2].
-    pdelta: f64 = 0.0 where instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdelta: f64 = 0.0 where instance_binned(
+        delta,
+        ldelta,
+        wdelta,
+        pdelta,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of aii [1/V·µm^2].
     paii: f64 = 0.0;
     /// Cross-term dependence of bii [m/V·µm^2].
@@ -5940,7 +8062,413 @@ pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     pvsdth: f64 = 0.0;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = Bsim3SoiDdDevice { l, w, m, ad, as_, pd, ps, nrd, nrs, off, ic, bjtoff, debug, rth0, cth0, nrb, polarity, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, body: SoiBody::Node, thermal_port: false }(d, g, s, e, p, b, temperature);
+    let device = Bsim3SoiDdDevice {
+        l,
+        w,
+        m,
+        ad,
+        as_,
+        pd,
+        ps,
+        nrd,
+        nrs,
+        off,
+        ic,
+        bjtoff,
+        debug,
+        rth0,
+        cth0,
+        nrb,
+        polarity,
+        capmod,
+        mobmod,
+        noimod,
+        paramchk,
+        binunit,
+        tox,
+        cdsc,
+        cdscb,
+        cdscd,
+        cit,
+        nfactor,
+        vsat,
+        at,
+        a0,
+        ags,
+        a1,
+        a2,
+        keta,
+        nsub,
+        nch,
+        ngate,
+        gamma1,
+        gamma2,
+        vbx,
+        vbm,
+        xt,
+        k1,
+        kt1,
+        kt1l,
+        kt2,
+        k2,
+        k3,
+        k3b,
+        w0,
+        nlx,
+        dvt0,
+        dvt1,
+        dvt2,
+        dvt0w,
+        dvt1w,
+        dvt2w,
+        drout,
+        dsub,
+        vth0,
+        ua,
+        ua1,
+        ub,
+        ub1,
+        uc,
+        uc1,
+        u0,
+        ute,
+        voff,
+        tnom,
+        cgso,
+        cgdo,
+        cgeo,
+        xpart,
+        delta,
+        rsh,
+        rdsw,
+        prwg,
+        prwb,
+        prt,
+        eta0,
+        etab,
+        pclm,
+        pdiblc1,
+        pdiblc2,
+        pdiblcb,
+        pvag,
+        shmod,
+        tbox,
+        tsi,
+        xj,
+        kb1,
+        kb3,
+        dvbd0,
+        dvbd1,
+        vbsa,
+        delp,
+        rbody,
+        rbsh,
+        adice0,
+        abp,
+        mxc,
+        aii,
+        bii,
+        cii,
+        dii,
+        ngidl,
+        agidl,
+        bgidl,
+        ndiode,
+        ntun,
+        isbjt,
+        isdif,
+        isrec,
+        istun,
+        xbjt,
+        xrec,
+        xtun,
+        edl,
+        kbjt1,
+        tt,
+        vsdth,
+        vsdfb,
+        csdmin,
+        asd,
+        pbswg,
+        mjswg,
+        cjswg,
+        csdesw,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wr,
+        wint,
+        dwg,
+        dwb,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        b0,
+        b1,
+        cgsl,
+        cgdl,
+        ckappa,
+        cf,
+        clc,
+        cle,
+        dwc,
+        dlc,
+        alpha0,
+        alpha1,
+        beta0,
+        noia,
+        noib,
+        noic,
+        em,
+        ef,
+        af,
+        kf,
+        noif,
+        lnch,
+        lnsub,
+        lngate,
+        lvth0,
+        lk1,
+        lk2,
+        lk3,
+        lk3b,
+        lvbsa,
+        ldelp,
+        lkb1,
+        lkb3,
+        ldvbd0,
+        ldvbd1,
+        lw0,
+        lnlx,
+        ldvt0,
+        ldvt1,
+        ldvt2,
+        ldvt0w,
+        ldvt1w,
+        ldvt2w,
+        lu0,
+        lua,
+        lub,
+        luc,
+        lvsat,
+        la0,
+        lags,
+        lb0,
+        lb1,
+        lketa,
+        labp,
+        lmxc,
+        ladice0,
+        la1,
+        la2,
+        lrdsw,
+        lprwb,
+        lprwg,
+        lwr,
+        lnfactor,
+        ldwg,
+        ldwb,
+        lvoff,
+        leta0,
+        letab,
+        ldsub,
+        lcit,
+        lcdsc,
+        lcdscb,
+        lcdscd,
+        lpclm,
+        lpdiblc1,
+        lpdiblc2,
+        lpdiblcb,
+        ldrout,
+        lpvag,
+        ldelta,
+        laii,
+        lbii,
+        lcii,
+        ldii,
+        lalpha0,
+        lalpha1,
+        lbeta0,
+        lagidl,
+        lbgidl,
+        lngidl,
+        lntun,
+        lndiode,
+        lisbjt,
+        lisdif,
+        lisrec,
+        listun,
+        ledl,
+        lkbjt1,
+        lvsdfb,
+        lvsdth,
+        wnch,
+        wnsub,
+        wngate,
+        wvth0,
+        wk1,
+        wk2,
+        wk3,
+        wk3b,
+        wvbsa,
+        wdelp,
+        wkb1,
+        wkb3,
+        wdvbd0,
+        wdvbd1,
+        ww0,
+        wnlx,
+        wdvt0,
+        wdvt1,
+        wdvt2,
+        wdvt0w,
+        wdvt1w,
+        wdvt2w,
+        wu0,
+        wua,
+        wub,
+        wuc,
+        wvsat,
+        wa0,
+        wags,
+        wb0,
+        wb1,
+        wketa,
+        wabp,
+        wmxc,
+        wadice0,
+        wa1,
+        wa2,
+        wrdsw,
+        wprwb,
+        wprwg,
+        wwr,
+        wnfactor,
+        wdwg,
+        wdwb,
+        wvoff,
+        weta0,
+        wetab,
+        wdsub,
+        wcit,
+        wcdsc,
+        wcdscb,
+        wcdscd,
+        wpclm,
+        wpdiblc1,
+        wpdiblc2,
+        wpdiblcb,
+        wdrout,
+        wpvag,
+        wdelta,
+        waii,
+        wbii,
+        wcii,
+        wdii,
+        walpha0,
+        walpha1,
+        wbeta0,
+        wagidl,
+        wbgidl,
+        wngidl,
+        wntun,
+        wndiode,
+        wisbjt,
+        wisdif,
+        wisrec,
+        wistun,
+        wedl,
+        wkbjt1,
+        wvsdfb,
+        wvsdth,
+        pnch,
+        pnsub,
+        pngate,
+        pvth0,
+        pk1,
+        pk2,
+        pk3,
+        pk3b,
+        pvbsa,
+        pdelp,
+        pkb1,
+        pkb3,
+        pdvbd0,
+        pdvbd1,
+        pw0,
+        pnlx,
+        pdvt0,
+        pdvt1,
+        pdvt2,
+        pdvt0w,
+        pdvt1w,
+        pdvt2w,
+        pu0,
+        pua,
+        pub_,
+        puc,
+        pvsat,
+        pa0,
+        pags,
+        pb0,
+        pb1,
+        pketa,
+        pabp,
+        pmxc,
+        padice0,
+        pa1,
+        pa2,
+        prdsw,
+        pprwb,
+        pprwg,
+        pwr,
+        pnfactor,
+        pdwg,
+        pdwb,
+        pvoff,
+        peta0,
+        petab,
+        pdsub,
+        pcit,
+        pcdsc,
+        pcdscb,
+        pcdscd,
+        ppclm,
+        ppdiblc1,
+        ppdiblc2,
+        ppdiblcb,
+        pdrout,
+        ppvag,
+        pdelta,
+        paii,
+        pbii,
+        pcii,
+        pdii,
+        palpha0,
+        palpha1,
+        pbeta0,
+        pagidl,
+        pbgidl,
+        pngidl,
+        pntun,
+        pndiode,
+        pisbjt,
+        pisdif,
+        pisrec,
+        pistun,
+        pedl,
+        pkbjt1,
+        pvsdfb,
+        pvsdth,
+        body: SoiBody::Node,
+        thermal_port: false,
+    }(d, g, s, e, p, b, temperature);
 }
 
 /// `Bsim3SoiDd` with four terminals and the temperature node `t`: the body floats; ngspice keeps its temperature node inside, so `t` matches ngspice when nothing else is connected to it. The equations are `Bsim3SoiDdDevice`'s.
@@ -6247,8 +8775,7 @@ pub module Bsim3SoiDdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     /// Width reduction parameter.
     wwn: f64 = 1.0;
     /// Width reduction parameter [m^(1+wln+wwn)].
-    wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0
-        && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
+    wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0 && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Abulk narrow width parameter [m].
     b0: f64 = 0.0;
     /// Abulk narrow width parameter [m].
@@ -6268,8 +8795,7 @@ pub module Bsim3SoiDdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     /// Delta W for C-V model; left out, wint [m].
     dwc: Option<f64>;
     /// Delta L for C-V model; left out, lint [m].
-    dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0
-        && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
+    dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0 && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Substrate current model parameter [m/V].
     alpha0: f64 = 0.0;
     /// Substrate current model parameter [1/V].
@@ -6609,12 +9135,71 @@ pub module Bsim3SoiDdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     /// Width dependence of vsdth [V·µm].
     wvsdth: f64 = 0.0;
     /// Cross-term dependence of nch [1/cm^3·µm^2].
-    pnch: f64 = 0.0 where instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pnch: f64 = 0.0 where instance_npeak(
+        nch,
+        lnch,
+        wnch,
+        pnch,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of nsub [1/cm^3·µm^2].
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
-    pngate: f64 = 0.0 where instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0
-        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25;
+    pngate: f64 = 0.0 where instance_binned(
+        ngate_scaled(ngate),
+        lngate,
+        wngate,
+        pngate,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0 && instance_binned(
+        ngate_scaled(ngate),
+        lngate,
+        wngate,
+        pngate,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) <= 1.0e25;
     /// Cross-term dependence of vth0 [V·µm^2].
     pvth0: f64 = 0.0;
     /// Cross-term dependence of k1 [V^0.5·µm^2].
@@ -6638,23 +9223,123 @@ pub module Bsim3SoiDdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     /// Cross-term dependence of dvbd1 [µm^2].
     pdvbd1: f64 = 1.0;
     /// Cross-term dependence of w0 [m·µm^2].
-    pw0: f64 = 0.0 where instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
+    pw0: f64 = 0.0 where instance_binned(
+        w0,
+        lw0,
+        ww0,
+        pw0,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
     /// Cross-term dependence of nlx [m·µm^2].
-    pnlx: f64 = 0.0 where instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
+    pnlx: f64 = 0.0 where instance_binned(
+        nlx,
+        lnlx,
+        wnlx,
+        pnlx,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
     /// Cross-term dependence of dvt0 [µm^2].
     pdvt0: f64 = 0.0;
     /// Cross-term dependence of dvt1 [µm^2].
-    pdvt1: f64 = 0.0 where instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdvt1: f64 = 0.0 where instance_binned(
+        dvt1,
+        ldvt1,
+        wdvt1,
+        pdvt1,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of dvt2 [1/V·µm^2].
     pdvt2: f64 = 0.0;
     /// Cross-term dependence of dvt0w [µm^2].
     pdvt0w: f64 = 0.0;
     /// Cross-term dependence of dvt1w [1/m·µm^2].
-    pdvt1w: f64 = 0.0 where instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdvt1w: f64 = 0.0 where instance_binned(
+        dvt1w,
+        ldvt1w,
+        wdvt1w,
+        pdvt1w,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of dvt2w [1/V·µm^2].
     pdvt2w: f64 = 0.0;
     /// Cross-term dependence of u0 [m^2/(V·s)·µm^2].
-    pu0: f64 = 0.0 where instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pu0: f64 = 0.0 where instance_binned(
+        default_mobility(u0, polarity),
+        lu0,
+        wu0,
+        pu0,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of ua [m/V·µm^2].
     pua: f64 = 0.0;
     /// Cross-term dependence of ub (ngspice: `pub`) [m^2/V^2·µm^2].
@@ -6670,7 +9355,27 @@ pub module Bsim3SoiDdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     /// Cross-term dependence of b0 [m·µm^2].
     pb0: f64 = 0.0;
     /// Cross-term dependence of b1 [m·µm^2].
-    pb1: f64 = 0.0 where instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
+    pb1: f64 = 0.0 where instance_binned(
+        b1,
+        lb1,
+        wb1,
+        pb1,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
     /// Cross-term dependence of keta [1/V·µm^2].
     pketa: f64 = 0.0;
     /// Cross-term dependence of abp [µm^2].
@@ -6704,7 +9409,27 @@ pub module Bsim3SoiDdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     /// Cross-term dependence of etab [1/V·µm^2].
     petab: f64 = 0.0;
     /// Cross-term dependence of dsub [µm^2].
-    pdsub: f64 = 0.0 where instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdsub: f64 = 0.0 where instance_binned(
+        dsub.unwrap_or(drout),
+        ldsub,
+        wdsub,
+        pdsub,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of cit [F/m^2·µm^2].
     pcit: f64 = 0.0;
     /// Cross-term dependence of cdsc [F/m^2·µm^2].
@@ -6714,7 +9439,27 @@ pub module Bsim3SoiDdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     /// Cross-term dependence of cdscd [F/(V·m^2)·µm^2].
     pcdscd: f64 = 0.0;
     /// Cross-term dependence of pclm [µm^2].
-    ppclm: f64 = 0.0 where instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    ppclm: f64 = 0.0 where instance_binned(
+        pclm,
+        lpclm,
+        wpclm,
+        ppclm,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of pdiblc1 [µm^2].
     ppdiblc1: f64 = 0.0;
     /// Cross-term dependence of pdiblc2 [µm^2].
@@ -6722,11 +9467,51 @@ pub module Bsim3SoiDdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     /// Cross-term dependence of pdiblcb [1/V·µm^2].
     ppdiblcb: f64 = 0.0;
     /// Cross-term dependence of drout [µm^2].
-    pdrout: f64 = 0.0 where instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdrout: f64 = 0.0 where instance_binned(
+        drout,
+        ldrout,
+        wdrout,
+        pdrout,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of pvag [µm^2].
     ppvag: f64 = 0.0;
     /// Cross-term dependence of delta [V·µm^2].
-    pdelta: f64 = 0.0 where instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdelta: f64 = 0.0 where instance_binned(
+        delta,
+        ldelta,
+        wdelta,
+        pdelta,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of aii [1/V·µm^2].
     paii: f64 = 0.0;
     /// Cross-term dependence of bii [m/V·µm^2].
@@ -6769,12 +9554,425 @@ pub module Bsim3SoiDdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     pvsdth: f64 = 0.0;
     /// The body node the device module holds as ngspice holds the node this list lacks.
     signal body: Electrical;
-    let device = Bsim3SoiDdDevice { l, w, m, ad, as_, pd, ps, nrd, nrs, off, ic, bjtoff, debug, rth0, cth0, nrb, polarity, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, body: SoiBody::Floating, thermal_port: true }(d, g, s, e, gnd, body, t);
+    let device = Bsim3SoiDdDevice {
+        l,
+        w,
+        m,
+        ad,
+        as_,
+        pd,
+        ps,
+        nrd,
+        nrs,
+        off,
+        ic,
+        bjtoff,
+        debug,
+        rth0,
+        cth0,
+        nrb,
+        polarity,
+        capmod,
+        mobmod,
+        noimod,
+        paramchk,
+        binunit,
+        tox,
+        cdsc,
+        cdscb,
+        cdscd,
+        cit,
+        nfactor,
+        vsat,
+        at,
+        a0,
+        ags,
+        a1,
+        a2,
+        keta,
+        nsub,
+        nch,
+        ngate,
+        gamma1,
+        gamma2,
+        vbx,
+        vbm,
+        xt,
+        k1,
+        kt1,
+        kt1l,
+        kt2,
+        k2,
+        k3,
+        k3b,
+        w0,
+        nlx,
+        dvt0,
+        dvt1,
+        dvt2,
+        dvt0w,
+        dvt1w,
+        dvt2w,
+        drout,
+        dsub,
+        vth0,
+        ua,
+        ua1,
+        ub,
+        ub1,
+        uc,
+        uc1,
+        u0,
+        ute,
+        voff,
+        tnom,
+        cgso,
+        cgdo,
+        cgeo,
+        xpart,
+        delta,
+        rsh,
+        rdsw,
+        prwg,
+        prwb,
+        prt,
+        eta0,
+        etab,
+        pclm,
+        pdiblc1,
+        pdiblc2,
+        pdiblcb,
+        pvag,
+        shmod,
+        tbox,
+        tsi,
+        xj,
+        kb1,
+        kb3,
+        dvbd0,
+        dvbd1,
+        vbsa,
+        delp,
+        rbody,
+        rbsh,
+        adice0,
+        abp,
+        mxc,
+        aii,
+        bii,
+        cii,
+        dii,
+        ngidl,
+        agidl,
+        bgidl,
+        ndiode,
+        ntun,
+        isbjt,
+        isdif,
+        isrec,
+        istun,
+        xbjt,
+        xrec,
+        xtun,
+        edl,
+        kbjt1,
+        tt,
+        vsdth,
+        vsdfb,
+        csdmin,
+        asd,
+        pbswg,
+        mjswg,
+        cjswg,
+        csdesw,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wr,
+        wint,
+        dwg,
+        dwb,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        b0,
+        b1,
+        cgsl,
+        cgdl,
+        ckappa,
+        cf,
+        clc,
+        cle,
+        dwc,
+        dlc,
+        alpha0,
+        alpha1,
+        beta0,
+        noia,
+        noib,
+        noic,
+        em,
+        ef,
+        af,
+        kf,
+        noif,
+        lnch,
+        lnsub,
+        lngate,
+        lvth0,
+        lk1,
+        lk2,
+        lk3,
+        lk3b,
+        lvbsa,
+        ldelp,
+        lkb1,
+        lkb3,
+        ldvbd0,
+        ldvbd1,
+        lw0,
+        lnlx,
+        ldvt0,
+        ldvt1,
+        ldvt2,
+        ldvt0w,
+        ldvt1w,
+        ldvt2w,
+        lu0,
+        lua,
+        lub,
+        luc,
+        lvsat,
+        la0,
+        lags,
+        lb0,
+        lb1,
+        lketa,
+        labp,
+        lmxc,
+        ladice0,
+        la1,
+        la2,
+        lrdsw,
+        lprwb,
+        lprwg,
+        lwr,
+        lnfactor,
+        ldwg,
+        ldwb,
+        lvoff,
+        leta0,
+        letab,
+        ldsub,
+        lcit,
+        lcdsc,
+        lcdscb,
+        lcdscd,
+        lpclm,
+        lpdiblc1,
+        lpdiblc2,
+        lpdiblcb,
+        ldrout,
+        lpvag,
+        ldelta,
+        laii,
+        lbii,
+        lcii,
+        ldii,
+        lalpha0,
+        lalpha1,
+        lbeta0,
+        lagidl,
+        lbgidl,
+        lngidl,
+        lntun,
+        lndiode,
+        lisbjt,
+        lisdif,
+        lisrec,
+        listun,
+        ledl,
+        lkbjt1,
+        lvsdfb,
+        lvsdth,
+        wnch,
+        wnsub,
+        wngate,
+        wvth0,
+        wk1,
+        wk2,
+        wk3,
+        wk3b,
+        wvbsa,
+        wdelp,
+        wkb1,
+        wkb3,
+        wdvbd0,
+        wdvbd1,
+        ww0,
+        wnlx,
+        wdvt0,
+        wdvt1,
+        wdvt2,
+        wdvt0w,
+        wdvt1w,
+        wdvt2w,
+        wu0,
+        wua,
+        wub,
+        wuc,
+        wvsat,
+        wa0,
+        wags,
+        wb0,
+        wb1,
+        wketa,
+        wabp,
+        wmxc,
+        wadice0,
+        wa1,
+        wa2,
+        wrdsw,
+        wprwb,
+        wprwg,
+        wwr,
+        wnfactor,
+        wdwg,
+        wdwb,
+        wvoff,
+        weta0,
+        wetab,
+        wdsub,
+        wcit,
+        wcdsc,
+        wcdscb,
+        wcdscd,
+        wpclm,
+        wpdiblc1,
+        wpdiblc2,
+        wpdiblcb,
+        wdrout,
+        wpvag,
+        wdelta,
+        waii,
+        wbii,
+        wcii,
+        wdii,
+        walpha0,
+        walpha1,
+        wbeta0,
+        wagidl,
+        wbgidl,
+        wngidl,
+        wntun,
+        wndiode,
+        wisbjt,
+        wisdif,
+        wisrec,
+        wistun,
+        wedl,
+        wkbjt1,
+        wvsdfb,
+        wvsdth,
+        pnch,
+        pnsub,
+        pngate,
+        pvth0,
+        pk1,
+        pk2,
+        pk3,
+        pk3b,
+        pvbsa,
+        pdelp,
+        pkb1,
+        pkb3,
+        pdvbd0,
+        pdvbd1,
+        pw0,
+        pnlx,
+        pdvt0,
+        pdvt1,
+        pdvt2,
+        pdvt0w,
+        pdvt1w,
+        pdvt2w,
+        pu0,
+        pua,
+        pub_,
+        puc,
+        pvsat,
+        pa0,
+        pags,
+        pb0,
+        pb1,
+        pketa,
+        pabp,
+        pmxc,
+        padice0,
+        pa1,
+        pa2,
+        prdsw,
+        pprwb,
+        pprwg,
+        pwr,
+        pnfactor,
+        pdwg,
+        pdwb,
+        pvoff,
+        peta0,
+        petab,
+        pdsub,
+        pcit,
+        pcdsc,
+        pcdscb,
+        pcdscd,
+        ppclm,
+        ppdiblc1,
+        ppdiblc2,
+        ppdiblcb,
+        pdrout,
+        ppvag,
+        pdelta,
+        paii,
+        pbii,
+        pcii,
+        pdii,
+        palpha0,
+        palpha1,
+        pbeta0,
+        pagidl,
+        pbgidl,
+        pngidl,
+        pntun,
+        pndiode,
+        pisbjt,
+        pisdif,
+        pisrec,
+        pistun,
+        pedl,
+        pkbjt1,
+        pvsdfb,
+        pvsdth,
+        body: SoiBody::Floating,
+        thermal_port: true,
+    }(d, g, s, e, gnd, body, t);
 }
 
 /// `Bsim3SoiDd` with five terminals and the temperature node `t`; ngspice keeps its temperature node inside, so `t` matches ngspice when nothing else is connected to it. The equations are `Bsim3SoiDdDevice`'s.
 /// From ngspice-47 `src/spicelib/devices/bsim3soi_dd/b3soiddld.c, src/spicelib/devices/bsim3soi_dd/b3soiddset.c, src/spicelib/devices/bsim3soi_dd/b3soiddtemp.c, src/spicelib/devices/bsim3soi_dd/b3soiddnoi.c, src/spicelib/devices/bsim3soi_dd/b3soiddask.c, src/spicelib/devices/bsim3soi_dd/b3soiddcheck.c, src/spicelib/devices/bsim3soi_dd/b3soiddgetic.c, src/spicelib/devices/bsim3soi_dd/b3soidd.c, src/spicelib/devices/bsim3soi_dd/b3soiddmpar.c, src/spicelib/devices/bsim3soi_dd/b3soiddpar.c, src/spicelib/devices/bsim3soi_dd/b3soidddef.h`; see `std/spice/NOTICE`.
-pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Electrical, e: Electrical, p: Electrical, t: Thermal) {
+pub module Bsim3SoiDdBodyContactSelfHeating(
+    d: Electrical,
+    g: Electrical,
+    s: Electrical,
+    e: Electrical,
+    p: Electrical,
+    t: Thermal,
+) {
     /// Length [m].
     l: f64 = 5e-6;
     /// Width [m].
@@ -7076,8 +10274,7 @@ pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     /// Width reduction parameter.
     wwn: f64 = 1.0;
     /// Width reduction parameter [m^(1+wln+wwn)].
-    wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0
-        && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
+    wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0 && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Abulk narrow width parameter [m].
     b0: f64 = 0.0;
     /// Abulk narrow width parameter [m].
@@ -7097,8 +10294,7 @@ pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     /// Delta W for C-V model; left out, wint [m].
     dwc: Option<f64>;
     /// Delta L for C-V model; left out, lint [m].
-    dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0
-        && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
+    dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0 && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Substrate current model parameter [m/V].
     alpha0: f64 = 0.0;
     /// Substrate current model parameter [1/V].
@@ -7438,12 +10634,71 @@ pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     /// Width dependence of vsdth [V·µm].
     wvsdth: f64 = 0.0;
     /// Cross-term dependence of nch [1/cm^3·µm^2].
-    pnch: f64 = 0.0 where instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pnch: f64 = 0.0 where instance_npeak(
+        nch,
+        lnch,
+        wnch,
+        pnch,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of nsub [1/cm^3·µm^2].
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
-    pngate: f64 = 0.0 where instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0
-        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25;
+    pngate: f64 = 0.0 where instance_binned(
+        ngate_scaled(ngate),
+        lngate,
+        wngate,
+        pngate,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0 && instance_binned(
+        ngate_scaled(ngate),
+        lngate,
+        wngate,
+        pngate,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) <= 1.0e25;
     /// Cross-term dependence of vth0 [V·µm^2].
     pvth0: f64 = 0.0;
     /// Cross-term dependence of k1 [V^0.5·µm^2].
@@ -7467,23 +10722,123 @@ pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     /// Cross-term dependence of dvbd1 [µm^2].
     pdvbd1: f64 = 1.0;
     /// Cross-term dependence of w0 [m·µm^2].
-    pw0: f64 = 0.0 where instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
+    pw0: f64 = 0.0 where instance_binned(
+        w0,
+        lw0,
+        ww0,
+        pw0,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
     /// Cross-term dependence of nlx [m·µm^2].
-    pnlx: f64 = 0.0 where instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
+    pnlx: f64 = 0.0 where instance_binned(
+        nlx,
+        lnlx,
+        wnlx,
+        pnlx,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
     /// Cross-term dependence of dvt0 [µm^2].
     pdvt0: f64 = 0.0;
     /// Cross-term dependence of dvt1 [µm^2].
-    pdvt1: f64 = 0.0 where instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdvt1: f64 = 0.0 where instance_binned(
+        dvt1,
+        ldvt1,
+        wdvt1,
+        pdvt1,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of dvt2 [1/V·µm^2].
     pdvt2: f64 = 0.0;
     /// Cross-term dependence of dvt0w [µm^2].
     pdvt0w: f64 = 0.0;
     /// Cross-term dependence of dvt1w [1/m·µm^2].
-    pdvt1w: f64 = 0.0 where instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdvt1w: f64 = 0.0 where instance_binned(
+        dvt1w,
+        ldvt1w,
+        wdvt1w,
+        pdvt1w,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of dvt2w [1/V·µm^2].
     pdvt2w: f64 = 0.0;
     /// Cross-term dependence of u0 [m^2/(V·s)·µm^2].
-    pu0: f64 = 0.0 where instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pu0: f64 = 0.0 where instance_binned(
+        default_mobility(u0, polarity),
+        lu0,
+        wu0,
+        pu0,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of ua [m/V·µm^2].
     pua: f64 = 0.0;
     /// Cross-term dependence of ub (ngspice: `pub`) [m^2/V^2·µm^2].
@@ -7499,7 +10854,27 @@ pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     /// Cross-term dependence of b0 [m·µm^2].
     pb0: f64 = 0.0;
     /// Cross-term dependence of b1 [m·µm^2].
-    pb1: f64 = 0.0 where instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
+    pb1: f64 = 0.0 where instance_binned(
+        b1,
+        lb1,
+        wb1,
+        pb1,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
     /// Cross-term dependence of keta [1/V·µm^2].
     pketa: f64 = 0.0;
     /// Cross-term dependence of abp [µm^2].
@@ -7533,7 +10908,27 @@ pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     /// Cross-term dependence of etab [1/V·µm^2].
     petab: f64 = 0.0;
     /// Cross-term dependence of dsub [µm^2].
-    pdsub: f64 = 0.0 where instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdsub: f64 = 0.0 where instance_binned(
+        dsub.unwrap_or(drout),
+        ldsub,
+        wdsub,
+        pdsub,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of cit [F/m^2·µm^2].
     pcit: f64 = 0.0;
     /// Cross-term dependence of cdsc [F/m^2·µm^2].
@@ -7543,7 +10938,27 @@ pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     /// Cross-term dependence of cdscd [F/(V·m^2)·µm^2].
     pcdscd: f64 = 0.0;
     /// Cross-term dependence of pclm [µm^2].
-    ppclm: f64 = 0.0 where instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    ppclm: f64 = 0.0 where instance_binned(
+        pclm,
+        lpclm,
+        wpclm,
+        ppclm,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of pdiblc1 [µm^2].
     ppdiblc1: f64 = 0.0;
     /// Cross-term dependence of pdiblc2 [µm^2].
@@ -7551,11 +10966,51 @@ pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     /// Cross-term dependence of pdiblcb [1/V·µm^2].
     ppdiblcb: f64 = 0.0;
     /// Cross-term dependence of drout [µm^2].
-    pdrout: f64 = 0.0 where instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdrout: f64 = 0.0 where instance_binned(
+        drout,
+        ldrout,
+        wdrout,
+        pdrout,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of pvag [µm^2].
     ppvag: f64 = 0.0;
     /// Cross-term dependence of delta [V·µm^2].
-    pdelta: f64 = 0.0 where instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdelta: f64 = 0.0 where instance_binned(
+        delta,
+        ldelta,
+        wdelta,
+        pdelta,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of aii [1/V·µm^2].
     paii: f64 = 0.0;
     /// Cross-term dependence of bii [m/V·µm^2].
@@ -7598,12 +11053,426 @@ pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     pvsdth: f64 = 0.0;
     /// The body node the device module holds as ngspice holds the node this list lacks.
     signal body: Electrical;
-    let device = Bsim3SoiDdDevice { l, w, m, ad, as_, pd, ps, nrd, nrs, off, ic, bjtoff, debug, rth0, cth0, nrb, polarity, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, body: SoiBody::Contact, thermal_port: true }(d, g, s, e, p, body, t);
+    let device = Bsim3SoiDdDevice {
+        l,
+        w,
+        m,
+        ad,
+        as_,
+        pd,
+        ps,
+        nrd,
+        nrs,
+        off,
+        ic,
+        bjtoff,
+        debug,
+        rth0,
+        cth0,
+        nrb,
+        polarity,
+        capmod,
+        mobmod,
+        noimod,
+        paramchk,
+        binunit,
+        tox,
+        cdsc,
+        cdscb,
+        cdscd,
+        cit,
+        nfactor,
+        vsat,
+        at,
+        a0,
+        ags,
+        a1,
+        a2,
+        keta,
+        nsub,
+        nch,
+        ngate,
+        gamma1,
+        gamma2,
+        vbx,
+        vbm,
+        xt,
+        k1,
+        kt1,
+        kt1l,
+        kt2,
+        k2,
+        k3,
+        k3b,
+        w0,
+        nlx,
+        dvt0,
+        dvt1,
+        dvt2,
+        dvt0w,
+        dvt1w,
+        dvt2w,
+        drout,
+        dsub,
+        vth0,
+        ua,
+        ua1,
+        ub,
+        ub1,
+        uc,
+        uc1,
+        u0,
+        ute,
+        voff,
+        tnom,
+        cgso,
+        cgdo,
+        cgeo,
+        xpart,
+        delta,
+        rsh,
+        rdsw,
+        prwg,
+        prwb,
+        prt,
+        eta0,
+        etab,
+        pclm,
+        pdiblc1,
+        pdiblc2,
+        pdiblcb,
+        pvag,
+        shmod,
+        tbox,
+        tsi,
+        xj,
+        kb1,
+        kb3,
+        dvbd0,
+        dvbd1,
+        vbsa,
+        delp,
+        rbody,
+        rbsh,
+        adice0,
+        abp,
+        mxc,
+        aii,
+        bii,
+        cii,
+        dii,
+        ngidl,
+        agidl,
+        bgidl,
+        ndiode,
+        ntun,
+        isbjt,
+        isdif,
+        isrec,
+        istun,
+        xbjt,
+        xrec,
+        xtun,
+        edl,
+        kbjt1,
+        tt,
+        vsdth,
+        vsdfb,
+        csdmin,
+        asd,
+        pbswg,
+        mjswg,
+        cjswg,
+        csdesw,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wr,
+        wint,
+        dwg,
+        dwb,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        b0,
+        b1,
+        cgsl,
+        cgdl,
+        ckappa,
+        cf,
+        clc,
+        cle,
+        dwc,
+        dlc,
+        alpha0,
+        alpha1,
+        beta0,
+        noia,
+        noib,
+        noic,
+        em,
+        ef,
+        af,
+        kf,
+        noif,
+        lnch,
+        lnsub,
+        lngate,
+        lvth0,
+        lk1,
+        lk2,
+        lk3,
+        lk3b,
+        lvbsa,
+        ldelp,
+        lkb1,
+        lkb3,
+        ldvbd0,
+        ldvbd1,
+        lw0,
+        lnlx,
+        ldvt0,
+        ldvt1,
+        ldvt2,
+        ldvt0w,
+        ldvt1w,
+        ldvt2w,
+        lu0,
+        lua,
+        lub,
+        luc,
+        lvsat,
+        la0,
+        lags,
+        lb0,
+        lb1,
+        lketa,
+        labp,
+        lmxc,
+        ladice0,
+        la1,
+        la2,
+        lrdsw,
+        lprwb,
+        lprwg,
+        lwr,
+        lnfactor,
+        ldwg,
+        ldwb,
+        lvoff,
+        leta0,
+        letab,
+        ldsub,
+        lcit,
+        lcdsc,
+        lcdscb,
+        lcdscd,
+        lpclm,
+        lpdiblc1,
+        lpdiblc2,
+        lpdiblcb,
+        ldrout,
+        lpvag,
+        ldelta,
+        laii,
+        lbii,
+        lcii,
+        ldii,
+        lalpha0,
+        lalpha1,
+        lbeta0,
+        lagidl,
+        lbgidl,
+        lngidl,
+        lntun,
+        lndiode,
+        lisbjt,
+        lisdif,
+        lisrec,
+        listun,
+        ledl,
+        lkbjt1,
+        lvsdfb,
+        lvsdth,
+        wnch,
+        wnsub,
+        wngate,
+        wvth0,
+        wk1,
+        wk2,
+        wk3,
+        wk3b,
+        wvbsa,
+        wdelp,
+        wkb1,
+        wkb3,
+        wdvbd0,
+        wdvbd1,
+        ww0,
+        wnlx,
+        wdvt0,
+        wdvt1,
+        wdvt2,
+        wdvt0w,
+        wdvt1w,
+        wdvt2w,
+        wu0,
+        wua,
+        wub,
+        wuc,
+        wvsat,
+        wa0,
+        wags,
+        wb0,
+        wb1,
+        wketa,
+        wabp,
+        wmxc,
+        wadice0,
+        wa1,
+        wa2,
+        wrdsw,
+        wprwb,
+        wprwg,
+        wwr,
+        wnfactor,
+        wdwg,
+        wdwb,
+        wvoff,
+        weta0,
+        wetab,
+        wdsub,
+        wcit,
+        wcdsc,
+        wcdscb,
+        wcdscd,
+        wpclm,
+        wpdiblc1,
+        wpdiblc2,
+        wpdiblcb,
+        wdrout,
+        wpvag,
+        wdelta,
+        waii,
+        wbii,
+        wcii,
+        wdii,
+        walpha0,
+        walpha1,
+        wbeta0,
+        wagidl,
+        wbgidl,
+        wngidl,
+        wntun,
+        wndiode,
+        wisbjt,
+        wisdif,
+        wisrec,
+        wistun,
+        wedl,
+        wkbjt1,
+        wvsdfb,
+        wvsdth,
+        pnch,
+        pnsub,
+        pngate,
+        pvth0,
+        pk1,
+        pk2,
+        pk3,
+        pk3b,
+        pvbsa,
+        pdelp,
+        pkb1,
+        pkb3,
+        pdvbd0,
+        pdvbd1,
+        pw0,
+        pnlx,
+        pdvt0,
+        pdvt1,
+        pdvt2,
+        pdvt0w,
+        pdvt1w,
+        pdvt2w,
+        pu0,
+        pua,
+        pub_,
+        puc,
+        pvsat,
+        pa0,
+        pags,
+        pb0,
+        pb1,
+        pketa,
+        pabp,
+        pmxc,
+        padice0,
+        pa1,
+        pa2,
+        prdsw,
+        pprwb,
+        pprwg,
+        pwr,
+        pnfactor,
+        pdwg,
+        pdwb,
+        pvoff,
+        peta0,
+        petab,
+        pdsub,
+        pcit,
+        pcdsc,
+        pcdscb,
+        pcdscd,
+        ppclm,
+        ppdiblc1,
+        ppdiblc2,
+        ppdiblcb,
+        pdrout,
+        ppvag,
+        pdelta,
+        paii,
+        pbii,
+        pcii,
+        pdii,
+        palpha0,
+        palpha1,
+        pbeta0,
+        pagidl,
+        pbgidl,
+        pngidl,
+        pntun,
+        pndiode,
+        pisbjt,
+        pisdif,
+        pisrec,
+        pistun,
+        pedl,
+        pkbjt1,
+        pvsdfb,
+        pvsdth,
+        body: SoiBody::Contact,
+        thermal_port: true,
+    }(d, g, s, e, p, body, t);
 }
 
 /// `Bsim3SoiDd` with six terminals and the temperature node `t`; ngspice connects neither a sixth node nor an outside temperature node. The equations are `Bsim3SoiDdDevice`'s.
 /// From ngspice-47 `src/spicelib/devices/bsim3soi_dd/b3soiddld.c, src/spicelib/devices/bsim3soi_dd/b3soiddset.c, src/spicelib/devices/bsim3soi_dd/b3soiddtemp.c, src/spicelib/devices/bsim3soi_dd/b3soiddnoi.c, src/spicelib/devices/bsim3soi_dd/b3soiddask.c, src/spicelib/devices/bsim3soi_dd/b3soiddcheck.c, src/spicelib/devices/bsim3soi_dd/b3soiddgetic.c, src/spicelib/devices/bsim3soi_dd/b3soidd.c, src/spicelib/devices/bsim3soi_dd/b3soiddmpar.c, src/spicelib/devices/bsim3soi_dd/b3soiddpar.c, src/spicelib/devices/bsim3soi_dd/b3soidddef.h`; see `std/spice/NOTICE`.
-pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electrical, e: Electrical, p: Electrical, b: Electrical, t: Thermal) {
+pub module Bsim3SoiDdBodyNodeSelfHeating(
+    d: Electrical,
+    g: Electrical,
+    s: Electrical,
+    e: Electrical,
+    p: Electrical,
+    b: Electrical,
+    t: Thermal,
+) {
     /// Length [m].
     l: f64 = 5e-6;
     /// Width [m].
@@ -7905,8 +11774,7 @@ pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     /// Width reduction parameter.
     wwn: f64 = 1.0;
     /// Width reduction parameter [m^(1+wln+wwn)].
-    wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0
-        && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
+    wwl: f64 = 0.0 where effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0 && effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Abulk narrow width parameter [m].
     b0: f64 = 0.0;
     /// Abulk narrow width parameter [m].
@@ -7926,8 +11794,7 @@ pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     /// Delta W for C-V model; left out, wint [m].
     dwc: Option<f64>;
     /// Delta L for C-V model; left out, lint [m].
-    dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0
-        && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
+    dlc: Option<f64> where effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0 && effective_size(w, dwc.unwrap_or(wint), wl, ww, wwl, l, w, wln, wwn) > 0.0;
     /// Substrate current model parameter [m/V].
     alpha0: f64 = 0.0;
     /// Substrate current model parameter [1/V].
@@ -8267,12 +12134,71 @@ pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     /// Width dependence of vsdth [V·µm].
     wvsdth: f64 = 0.0;
     /// Cross-term dependence of nch [1/cm^3·µm^2].
-    pnch: f64 = 0.0 where instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pnch: f64 = 0.0 where instance_npeak(
+        nch,
+        lnch,
+        wnch,
+        pnch,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of nsub [1/cm^3·µm^2].
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
-    pngate: f64 = 0.0 where instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0
-        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25;
+    pngate: f64 = 0.0 where instance_binned(
+        ngate_scaled(ngate),
+        lngate,
+        wngate,
+        pngate,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0 && instance_binned(
+        ngate_scaled(ngate),
+        lngate,
+        wngate,
+        pngate,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) <= 1.0e25;
     /// Cross-term dependence of vth0 [V·µm^2].
     pvth0: f64 = 0.0;
     /// Cross-term dependence of k1 [V^0.5·µm^2].
@@ -8296,23 +12222,123 @@ pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     /// Cross-term dependence of dvbd1 [µm^2].
     pdvbd1: f64 = 1.0;
     /// Cross-term dependence of w0 [m·µm^2].
-    pw0: f64 = 0.0 where instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
+    pw0: f64 = 0.0 where instance_binned(
+        w0,
+        lw0,
+        ww0,
+        pw0,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
     /// Cross-term dependence of nlx [m·µm^2].
-    pnlx: f64 = 0.0 where instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
+    pnlx: f64 = 0.0 where instance_binned(
+        nlx,
+        lnlx,
+        wnlx,
+        pnlx,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn);
     /// Cross-term dependence of dvt0 [µm^2].
     pdvt0: f64 = 0.0;
     /// Cross-term dependence of dvt1 [µm^2].
-    pdvt1: f64 = 0.0 where instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdvt1: f64 = 0.0 where instance_binned(
+        dvt1,
+        ldvt1,
+        wdvt1,
+        pdvt1,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of dvt2 [1/V·µm^2].
     pdvt2: f64 = 0.0;
     /// Cross-term dependence of dvt0w [µm^2].
     pdvt0w: f64 = 0.0;
     /// Cross-term dependence of dvt1w [1/m·µm^2].
-    pdvt1w: f64 = 0.0 where instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdvt1w: f64 = 0.0 where instance_binned(
+        dvt1w,
+        ldvt1w,
+        wdvt1w,
+        pdvt1w,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of dvt2w [1/V·µm^2].
     pdvt2w: f64 = 0.0;
     /// Cross-term dependence of u0 [m^2/(V·s)·µm^2].
-    pu0: f64 = 0.0 where instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pu0: f64 = 0.0 where instance_binned(
+        default_mobility(u0, polarity),
+        lu0,
+        wu0,
+        pu0,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of ua [m/V·µm^2].
     pua: f64 = 0.0;
     /// Cross-term dependence of ub (ngspice: `pub`) [m^2/V^2·µm^2].
@@ -8328,7 +12354,27 @@ pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     /// Cross-term dependence of b0 [m·µm^2].
     pb0: f64 = 0.0;
     /// Cross-term dependence of b1 [m·µm^2].
-    pb1: f64 = 0.0 where instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
+    pb1: f64 = 0.0 where instance_binned(
+        b1,
+        lb1,
+        wb1,
+        pb1,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn);
     /// Cross-term dependence of keta [1/V·µm^2].
     pketa: f64 = 0.0;
     /// Cross-term dependence of abp [µm^2].
@@ -8362,7 +12408,27 @@ pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     /// Cross-term dependence of etab [1/V·µm^2].
     petab: f64 = 0.0;
     /// Cross-term dependence of dsub [µm^2].
-    pdsub: f64 = 0.0 where instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdsub: f64 = 0.0 where instance_binned(
+        dsub.unwrap_or(drout),
+        ldsub,
+        wdsub,
+        pdsub,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of cit [F/m^2·µm^2].
     pcit: f64 = 0.0;
     /// Cross-term dependence of cdsc [F/m^2·µm^2].
@@ -8372,7 +12438,27 @@ pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     /// Cross-term dependence of cdscd [F/(V·m^2)·µm^2].
     pcdscd: f64 = 0.0;
     /// Cross-term dependence of pclm [µm^2].
-    ppclm: f64 = 0.0 where instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    ppclm: f64 = 0.0 where instance_binned(
+        pclm,
+        lpclm,
+        wpclm,
+        ppclm,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) > 0.0;
     /// Cross-term dependence of pdiblc1 [µm^2].
     ppdiblc1: f64 = 0.0;
     /// Cross-term dependence of pdiblc2 [µm^2].
@@ -8380,11 +12466,51 @@ pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     /// Cross-term dependence of pdiblcb [1/V·µm^2].
     ppdiblcb: f64 = 0.0;
     /// Cross-term dependence of drout [µm^2].
-    pdrout: f64 = 0.0 where instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdrout: f64 = 0.0 where instance_binned(
+        drout,
+        ldrout,
+        wdrout,
+        pdrout,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of pvag [µm^2].
     ppvag: f64 = 0.0;
     /// Cross-term dependence of delta [V·µm^2].
-    pdelta: f64 = 0.0 where instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0;
+    pdelta: f64 = 0.0 where instance_binned(
+        delta,
+        ldelta,
+        wdelta,
+        pdelta,
+        l,
+        w,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wint,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        binunit,
+    ) >= 0.0;
     /// Cross-term dependence of aii [1/V·µm^2].
     paii: f64 = 0.0;
     /// Cross-term dependence of bii [m/V·µm^2].
@@ -8425,5 +12551,411 @@ pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     pvsdfb: f64 = 0.0;
     /// Cross-term dependence of vsdth [V·µm^2].
     pvsdth: f64 = 0.0;
-    let device = Bsim3SoiDdDevice { l, w, m, ad, as_, pd, ps, nrd, nrs, off, ic, bjtoff, debug, rth0, cth0, nrb, polarity, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, body: SoiBody::Node, thermal_port: true }(d, g, s, e, p, b, t);
+    let device = Bsim3SoiDdDevice {
+        l,
+        w,
+        m,
+        ad,
+        as_,
+        pd,
+        ps,
+        nrd,
+        nrs,
+        off,
+        ic,
+        bjtoff,
+        debug,
+        rth0,
+        cth0,
+        nrb,
+        polarity,
+        capmod,
+        mobmod,
+        noimod,
+        paramchk,
+        binunit,
+        tox,
+        cdsc,
+        cdscb,
+        cdscd,
+        cit,
+        nfactor,
+        vsat,
+        at,
+        a0,
+        ags,
+        a1,
+        a2,
+        keta,
+        nsub,
+        nch,
+        ngate,
+        gamma1,
+        gamma2,
+        vbx,
+        vbm,
+        xt,
+        k1,
+        kt1,
+        kt1l,
+        kt2,
+        k2,
+        k3,
+        k3b,
+        w0,
+        nlx,
+        dvt0,
+        dvt1,
+        dvt2,
+        dvt0w,
+        dvt1w,
+        dvt2w,
+        drout,
+        dsub,
+        vth0,
+        ua,
+        ua1,
+        ub,
+        ub1,
+        uc,
+        uc1,
+        u0,
+        ute,
+        voff,
+        tnom,
+        cgso,
+        cgdo,
+        cgeo,
+        xpart,
+        delta,
+        rsh,
+        rdsw,
+        prwg,
+        prwb,
+        prt,
+        eta0,
+        etab,
+        pclm,
+        pdiblc1,
+        pdiblc2,
+        pdiblcb,
+        pvag,
+        shmod,
+        tbox,
+        tsi,
+        xj,
+        kb1,
+        kb3,
+        dvbd0,
+        dvbd1,
+        vbsa,
+        delp,
+        rbody,
+        rbsh,
+        adice0,
+        abp,
+        mxc,
+        aii,
+        bii,
+        cii,
+        dii,
+        ngidl,
+        agidl,
+        bgidl,
+        ndiode,
+        ntun,
+        isbjt,
+        isdif,
+        isrec,
+        istun,
+        xbjt,
+        xrec,
+        xtun,
+        edl,
+        kbjt1,
+        tt,
+        vsdth,
+        vsdfb,
+        csdmin,
+        asd,
+        pbswg,
+        mjswg,
+        cjswg,
+        csdesw,
+        lint,
+        ll,
+        lln,
+        lw,
+        lwn,
+        lwl,
+        wr,
+        wint,
+        dwg,
+        dwb,
+        wl,
+        wln,
+        ww,
+        wwn,
+        wwl,
+        b0,
+        b1,
+        cgsl,
+        cgdl,
+        ckappa,
+        cf,
+        clc,
+        cle,
+        dwc,
+        dlc,
+        alpha0,
+        alpha1,
+        beta0,
+        noia,
+        noib,
+        noic,
+        em,
+        ef,
+        af,
+        kf,
+        noif,
+        lnch,
+        lnsub,
+        lngate,
+        lvth0,
+        lk1,
+        lk2,
+        lk3,
+        lk3b,
+        lvbsa,
+        ldelp,
+        lkb1,
+        lkb3,
+        ldvbd0,
+        ldvbd1,
+        lw0,
+        lnlx,
+        ldvt0,
+        ldvt1,
+        ldvt2,
+        ldvt0w,
+        ldvt1w,
+        ldvt2w,
+        lu0,
+        lua,
+        lub,
+        luc,
+        lvsat,
+        la0,
+        lags,
+        lb0,
+        lb1,
+        lketa,
+        labp,
+        lmxc,
+        ladice0,
+        la1,
+        la2,
+        lrdsw,
+        lprwb,
+        lprwg,
+        lwr,
+        lnfactor,
+        ldwg,
+        ldwb,
+        lvoff,
+        leta0,
+        letab,
+        ldsub,
+        lcit,
+        lcdsc,
+        lcdscb,
+        lcdscd,
+        lpclm,
+        lpdiblc1,
+        lpdiblc2,
+        lpdiblcb,
+        ldrout,
+        lpvag,
+        ldelta,
+        laii,
+        lbii,
+        lcii,
+        ldii,
+        lalpha0,
+        lalpha1,
+        lbeta0,
+        lagidl,
+        lbgidl,
+        lngidl,
+        lntun,
+        lndiode,
+        lisbjt,
+        lisdif,
+        lisrec,
+        listun,
+        ledl,
+        lkbjt1,
+        lvsdfb,
+        lvsdth,
+        wnch,
+        wnsub,
+        wngate,
+        wvth0,
+        wk1,
+        wk2,
+        wk3,
+        wk3b,
+        wvbsa,
+        wdelp,
+        wkb1,
+        wkb3,
+        wdvbd0,
+        wdvbd1,
+        ww0,
+        wnlx,
+        wdvt0,
+        wdvt1,
+        wdvt2,
+        wdvt0w,
+        wdvt1w,
+        wdvt2w,
+        wu0,
+        wua,
+        wub,
+        wuc,
+        wvsat,
+        wa0,
+        wags,
+        wb0,
+        wb1,
+        wketa,
+        wabp,
+        wmxc,
+        wadice0,
+        wa1,
+        wa2,
+        wrdsw,
+        wprwb,
+        wprwg,
+        wwr,
+        wnfactor,
+        wdwg,
+        wdwb,
+        wvoff,
+        weta0,
+        wetab,
+        wdsub,
+        wcit,
+        wcdsc,
+        wcdscb,
+        wcdscd,
+        wpclm,
+        wpdiblc1,
+        wpdiblc2,
+        wpdiblcb,
+        wdrout,
+        wpvag,
+        wdelta,
+        waii,
+        wbii,
+        wcii,
+        wdii,
+        walpha0,
+        walpha1,
+        wbeta0,
+        wagidl,
+        wbgidl,
+        wngidl,
+        wntun,
+        wndiode,
+        wisbjt,
+        wisdif,
+        wisrec,
+        wistun,
+        wedl,
+        wkbjt1,
+        wvsdfb,
+        wvsdth,
+        pnch,
+        pnsub,
+        pngate,
+        pvth0,
+        pk1,
+        pk2,
+        pk3,
+        pk3b,
+        pvbsa,
+        pdelp,
+        pkb1,
+        pkb3,
+        pdvbd0,
+        pdvbd1,
+        pw0,
+        pnlx,
+        pdvt0,
+        pdvt1,
+        pdvt2,
+        pdvt0w,
+        pdvt1w,
+        pdvt2w,
+        pu0,
+        pua,
+        pub_,
+        puc,
+        pvsat,
+        pa0,
+        pags,
+        pb0,
+        pb1,
+        pketa,
+        pabp,
+        pmxc,
+        padice0,
+        pa1,
+        pa2,
+        prdsw,
+        pprwb,
+        pprwg,
+        pwr,
+        pnfactor,
+        pdwg,
+        pdwb,
+        pvoff,
+        peta0,
+        petab,
+        pdsub,
+        pcit,
+        pcdsc,
+        pcdscb,
+        pcdscd,
+        ppclm,
+        ppdiblc1,
+        ppdiblc2,
+        ppdiblcb,
+        pdrout,
+        ppvag,
+        pdelta,
+        paii,
+        pbii,
+        pcii,
+        pdii,
+        palpha0,
+        palpha1,
+        pbeta0,
+        pagidl,
+        pbgidl,
+        pngidl,
+        pntun,
+        pndiode,
+        pisbjt,
+        pisdif,
+        pisrec,
+        pistun,
+        pedl,
+        pkbjt1,
+        pvsdfb,
+        pvsdth,
+        body: SoiBody::Node,
+        thermal_port: true,
+    }(d, g, s, e, p, b, t);
 }

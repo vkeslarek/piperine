@@ -269,12 +269,20 @@ impl<const N: usize> Int<N> {
 impl bool {
     /// `Some(f())` when true, `None` otherwise; `f` is called only when true.
     pub fn then<T, F: Fn() -> T>(self, f: F) -> Option<T> {
-        if self { Some(f()) } else { None }
+        if self {
+            Some(f())
+        } else {
+            None
+        }
     }
 
     /// `Some(v)` when true, `None` otherwise.
     pub fn then_some<T>(self, v: T) -> Option<T> {
-        if self { Some(v) } else { None }
+        if self {
+            Some(v)
+        } else {
+            None
+        }
     }
 }
 

@@ -32,7 +32,14 @@ fn floored_resistance(resistance: f64) -> f64 {
 
 /// The factor of the resistance at the device's temperature (`RESupdate_conduct` of `restemp.c`): `1.01^(tce ΔT)` when
 /// `tce` is given, else `(tc2 ΔT + tc1) ΔT + 1`, with `ΔT` the device's temperature (kelvin) less `tnom` (degrees Celsius).
-fn resistance_temperature_factor(temp: Option<f64>, dtemp: f64, tnom: f64, tc1: Option<f64>, tc2: Option<f64>, tce: Option<f64>) -> f64 {
+fn resistance_temperature_factor(
+    temp: Option<f64>,
+    dtemp: f64,
+    tnom: f64,
+    tc1: Option<f64>,
+    tc2: Option<f64>,
+    tce: Option<f64>,
+) -> f64 {
     let difference = device_kelvin(temp, dtemp) - (tnom + CELSIUS_TO_KELVIN);
     if tce.is_some() {
         1.01_f64.powf(tce.unwrap_or(0.0) * difference)
