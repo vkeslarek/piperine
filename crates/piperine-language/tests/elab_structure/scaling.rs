@@ -1,6 +1,7 @@
-//! The work of the elaborator against the instances a module places, held on a count: the declarations read.
+//! The work of the elaborator against the instances a module places, held on counts: the declarations read and the values of
+//! choosing conditions computed.
 
-use piperine_language::elaboration::Elaborator;
+use piperine_language::elaboration::{Elaborator, StructuralOverrides};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// A module that places a chain of resistors, one signal and two instances to a section.
@@ -28,4 +29,27 @@ fn placing_instances_reads_declarations_in_proportion_to_their_number() {
     assert!(small > 0, "the count is taken in a build with debug assertions");
     // linear work: the second two hundred instances cost twice the first hundred, not four times
     assert!((large - middle) * 10 <= (middle - small) * 22, "declarations read: {small} for 100 sections, {middle} for 200, {large} for 400");
+}
+
+/// A module that places transistors of the standard library, whose conditions are read with every param bound, the
+/// composite ones among them.
+struct Transistors;
+
+impl Transistors {
+    /// The values of choosing conditions computed by the elaboration of `instances` transistors, each given the same params.
+    fn evaluations(instances: usize) -> usize {
+        let places: String = (0..instances).map(|at| format!("    let m{at} = Mos1 {{ vto: Some(0.7), kp: Some(4e-05) }}(d, g, gnd, gnd);\n")).collect();
+        let source = format!("use std::spice::mosfet::Mos1;\n\nmodule Top() {{\n    signal d: Electrical;\n    signal g: Electrical;\n{places}}}\n");
+        let design = SourceElaboration::design(&source);
+        let (result, statistics) = Elaborator::new(&design).run_with_statistics("Top", &StructuralOverrides::none());
+        result.unwrap_or_else(|diagnostics| panic!("{diagnostics:?}"));
+        statistics.choices_evaluated
+    }
+}
+
+#[test]
+fn equal_composite_params_evaluate_a_condition_once_for_all_instances() {
+    let (few, many) = (Transistors::evaluations(2), Transistors::evaluations(16));
+    assert!(few > 0, "the condition is asked");
+    assert_eq!(few, many, "conditions evaluated for 2 and for 16 instances");
 }

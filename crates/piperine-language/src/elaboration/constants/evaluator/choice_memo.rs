@@ -13,7 +13,6 @@ use crate::types::Substitution;
 use super::{Bindings, ConstEval};
 
 /// What a condition may read besides the design.
-#[derive(PartialEq)]
 struct ChoiceContext {
     /// The generic arguments of the instance.
     substitution: Substitution,
@@ -23,6 +22,12 @@ struct ChoiceContext {
     bindings: Bindings,
     /// The params of the frame, which the lengths of types fold over.
     frame_params: Bindings,
+}
+
+impl PartialEq for ChoiceContext {
+    fn eq(&self, other: &ChoiceContext) -> bool {
+        self.substitution == other.substitution && self.given_levels == other.given_levels && self.bindings.reads_as(&other.bindings) && self.frame_params.reads_as(&other.frame_params)
+    }
 }
 
 /// The values of the choosing conditions computed so far.
