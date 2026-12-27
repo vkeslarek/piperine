@@ -23,6 +23,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// the call is read in the frame; `None` after a diagnostic.
     pub(super) fn lower_delay(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, branch: HistoryBranch, slots: &[Option<BodyExpressionId>], origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].delays.get(&(call, branch)).copied() {
+            self.note_site_read(scope, HistoryOperator::Delay, site);
             return Some(self.emit(Expression::History(HistoryOperator::Delay.site(site)), ValueType::F64, origin));
         }
         // one slot per parameter: `a`, `td`, the `max` of a `delay_within`, `order`, `b`
@@ -48,6 +49,7 @@ impl AnalogLowering<'_, '_, '_> {
         given.interpolation = interpolation;
         let id = self.add_history_site(given);
         let site = id.index;
+        self.note_site_read(scope, HistoryOperator::Delay, site);
         if !self.is_written_in_a_function(call) {
             self.state.structure.frames[scope.values.frame].delays.insert((call, branch), site);
         }

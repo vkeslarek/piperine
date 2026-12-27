@@ -1,12 +1,13 @@
-//! The rates an analysis reads nowhere (§14 rule 9, §15.2 rule 1).
+//! The histories an analysis reads nowhere (§14 rule 9, §15.2 rule 1).
 //!
-//! A `ddt` that is no whole addend is a site of the body: the solver holds its state at every accepted solution and its truncation error
-//! limits the step, whatever arm reads the rate. Under a condition that is constant during an analysis (`AnalysisConstants`: it reads
-//! params, the kind of the analysis and what else §14.4.1 fixes), an arm that is off is off for the whole of it: no code of that analysis
-//! reads the rate, so the error of a state nothing reads would shorten its steps for no result. Where every read of a site stands under
-//! such conditions its state is 0 in an analysis that none of them admits. A condition of any other kind (a probe, a carrier, the time)
-//! may change while the analysis runs, and a past is that of its carrier: it leaves the state alone. So does one whose computation can
-//! fault, since the state is computed where the source may not reach the condition.
+//! A `ddt` that is no whole addend, a `delay` and a `convolve` are sites of the body: the solver holds their history at every
+//! accepted solution, whatever arm reads them, and the truncation error of a `ddt` limits the step. Under a condition that is
+//! constant during an analysis (`AnalysisConstants`: it reads params, the kind of the analysis and what else §14.4.1 fixes), an
+//! arm that is off is off for the whole of it: no code of that analysis reads the site, so what it holds would cost work and
+//! shorten steps for no result. Where every read of a site stands under such conditions its input is 0 in an analysis that none of
+//! them admits, a history a solver keeps in two points. A condition of any other kind (a probe, a carrier, the time) may change
+//! while the analysis runs, and a past is that of its carrier: it leaves the site alone. So does one whose computation can fault,
+//! since the input is computed where the source may not reach the condition.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,8 +27,8 @@ struct AnalysisGuard {
     holds: bool,
 }
 
-/// The walk that finds under which guards the code of a body reads each rate.
-struct RateWalk<'a> {
+/// The walk that finds under which guards the code of a body reads each site that has an input.
+struct SiteWalk<'a> {
     /// The builder that holds the code.
     builder: &'a IrBuilder,
     /// What is constant during an analysis.
@@ -37,10 +38,10 @@ struct RateWalk<'a> {
     /// The guards around the point the walk stands at.
     guards: Vec<AnalysisGuard>,
     /// The guards around each read of each site.
-    reads: BTreeMap<u32, BTreeSet<Vec<AnalysisGuard>>>,
+    reads: BTreeMap<(HistoryOperator, u32), BTreeSet<Vec<AnalysisGuard>>>,
 }
 
-impl RateWalk<'_> {
+impl SiteWalk<'_> {
     /// The reads in the statement `id`.
     fn statement(&mut self, id: LoweredStmt) {
         for operand in self.builder.statement_kind(id).map(piperine_ir::Statement::operands).unwrap_or_default() {
@@ -53,8 +54,9 @@ impl RateWalk<'_> {
         Stack::deep(|| {
             let Some(kind) = self.builder.expression_kind(id) else { return };
             match kind {
-                Expression::History(HistorySiteId { operator: HistoryOperator::Derivative, index: site }) => {
-                    self.reads.entry(*site).or_default().insert(self.guards.clone());
+                // a `last_accepted` keeps one point: it has no history to rest
+                Expression::History(HistorySiteId { operator: operator @ (HistoryOperator::Derivative | HistoryOperator::Delay | HistoryOperator::Convolution), index: site }) => {
+                    self.reads.entry((*operator, *site)).or_default().insert(self.guards.clone());
                 }
                 Expression::If { condition, then, otherwise } => {
                     self.expression(*condition);
@@ -92,26 +94,26 @@ impl RateWalk<'_> {
 }
 
 impl AnalogLowering<'_, '_, '_> {
-    /// Gives the state of each derivative site the code `statements` of the body reads the value 0 in the analyses that read its rate
-    /// nowhere. A site code outside the `analog` blocks reads (`CarrierHistories::rates_read_outside`) keeps its state.
-    pub(in crate::elaboration) fn rest_idle_rates(&mut self, scope: &ElaboratorScope, statements: &[LoweredStmt]) {
-        if self.state.digital.structure.history_sites.of(HistoryOperator::Derivative).is_empty() {
+    /// Gives the input of each site the code `statements` of the body reads the value 0 in the analyses that read the site
+    /// nowhere. A site code outside the `analog` blocks reads (`CarrierHistories::sites_read_outside`) keeps its input.
+    pub(in crate::elaboration) fn rest_idle_sites(&mut self, scope: &ElaboratorScope, statements: &[LoweredStmt]) {
+        if self.state.digital.structure.history_sites.is_empty() {
             return;
         }
         let constants = AnalysisConstants::new(&self.state.builder, &self.state.functions.variants, &scope.values);
-        let mut walk = RateWalk { builder: &self.state.builder, constants, free: FaultFree::default(), guards: Vec::new(), reads: BTreeMap::new() };
+        let mut walk = SiteWalk { builder: &self.state.builder, constants, free: FaultFree::default(), guards: Vec::new(), reads: BTreeMap::new() };
         for statement in statements {
             walk.statement(*statement);
         }
-        let read_outside = &self.state.digital.structure.histories.rates_read_outside;
-        let guarded: Vec<(u32, BTreeSet<Vec<AnalysisGuard>>)> = walk.reads.into_iter().filter(|(site, reads)| !read_outside.contains(site) && !reads.iter().any(Vec::is_empty)).collect();
-        for (site, reads) in guarded {
-            let Some((state, origin)) = self.state.digital.structure.history_sites.get(HistoryOperator::Derivative.site(site)).map(|site| (site.input, site.origin.clone())) else { continue };
+        let read_outside = &self.state.digital.structure.histories.sites_read_outside;
+        let guarded: Vec<((HistoryOperator, u32), BTreeSet<Vec<AnalysisGuard>>)> = walk.reads.into_iter().filter(|(site, reads)| !read_outside.contains(site) && !reads.iter().any(Vec::is_empty)).collect();
+        for ((operator, site), reads) in guarded {
+            let Some((input, origin)) = self.state.digital.structure.history_sites.get(operator.site(site)).map(|site| (site.input, site.origin.clone())) else { continue };
             let arms: Vec<LoweredExpr> = reads.iter().filter_map(|guards| self.all_of(scope, guards, &origin)).collect();
             let Some(condition) = arms.into_iter().reduce(|left, right| self.guard(Expression::Binary { operator: BinaryOp::Or, left, right }, &origin)) else { continue };
             let otherwise = self.emit(Expression::Real(IrReal::new(0.0)), ValueType::F64, origin.clone());
-            let resting = self.emit(Expression::If { condition, then: state, otherwise }, ValueType::F64, origin);
-            if let Some(site) = self.state.digital.structure.history_sites.get_mut(HistoryOperator::Derivative.site(site)) {
+            let resting = self.emit(Expression::If { condition, then: input, otherwise }, ValueType::F64, origin);
+            if let Some(site) = self.state.digital.structure.history_sites.get_mut(operator.site(site)) {
                 site.input = resting;
             }
         }

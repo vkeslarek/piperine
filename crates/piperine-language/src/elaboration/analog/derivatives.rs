@@ -84,7 +84,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// the first time the branch is read in the model, and once more for the host; `None` after a diagnostic.
     pub(super) fn lower_derivative(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, branch: HistoryBranch, origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(site) = self.derivative_sites().get(&branch).copied() {
-            self.note_rate_read(scope, site);
+            self.note_site_read(scope, HistoryOperator::Derivative, site);
             return Some(self.emit(Expression::History(HistoryOperator::Derivative.site(site)), ValueType::F64, origin));
         }
         let state = self.lower_site_inputs(scope, |this, scope| this.carrier_potential(scope, call, branch, origin.clone()))?;
@@ -94,7 +94,7 @@ impl AnalogLowering<'_, '_, '_> {
         let id = self.add_history_site(HistorySite::new(HistoryOperator::Derivative, "", state, origin.clone()).with(HistoryRole::AbsoluteTolerance, abstol));
         let site = id.index;
         self.derivative_sites().insert(branch, site);
-        self.note_rate_read(scope, site);
+        self.note_site_read(scope, HistoryOperator::Derivative, site);
         Some(self.emit(Expression::History(HistoryOperator::Derivative.site(site)), ValueType::F64, origin))
     }
 
@@ -112,10 +112,10 @@ impl AnalogLowering<'_, '_, '_> {
         if histories.is_observed { &mut histories.observed_derivatives } else { &mut histories.derivatives }
     }
 
-    /// Notes a read of the derivative site `site` in code of the model outside the `analog` blocks.
-    fn note_rate_read(&mut self, scope: &ElaboratorScope, site: u32) {
+    /// Notes a read of the site `site` of `operator` in code of the model outside the `analog` blocks.
+    pub(super) fn note_site_read(&mut self, scope: &ElaboratorScope, operator: HistoryOperator, site: u32) {
         if !scope.analog.in_analog_block && !self.state.digital.structure.histories.is_observed {
-            self.state.digital.structure.histories.rates_read_outside.insert(site);
+            self.state.digital.structure.histories.sites_read_outside.insert((operator, site));
         }
     }
 }

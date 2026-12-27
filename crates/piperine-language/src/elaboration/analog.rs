@@ -17,7 +17,7 @@ mod explicit_readers;
 pub(super) mod expansion;
 pub(super) mod histories;
 pub(super) mod host_sources;
-mod idle_rates;
+mod idle_sites;
 mod inflow;
 mod instance_results;
 pub(super) mod intrinsic_reach;

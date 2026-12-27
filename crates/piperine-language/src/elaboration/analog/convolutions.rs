@@ -75,6 +75,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// call is read in the frame; `None` after a diagnostic.
     pub(super) fn lower_convolve(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, branch: HistoryBranch, args: &ConvolveArguments, origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].convolutions.get(&(call, branch)).copied() {
+            self.note_site_read(scope, HistoryOperator::Convolution, site);
             return Some(self.emit(Expression::History(HistoryOperator::Convolution.site(site)), ValueType::F64, origin));
         }
         let inputs = self.lower_site_inputs(scope, |this, scope| {
@@ -94,6 +95,7 @@ impl AnalogLowering<'_, '_, '_> {
             .with(HistoryRole::AbsoluteTolerance, inputs.absolute);
         let id = self.add_history_site(given);
         let site = id.index;
+        self.note_site_read(scope, HistoryOperator::Convolution, site);
         if !self.is_written_in_a_function(call) {
             self.state.structure.frames[scope.values.frame].convolutions.insert((call, branch), site);
         }
