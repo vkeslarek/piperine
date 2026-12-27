@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use piperine_analog_solver::error::{AnalogError, RunCode};
-use piperine_analog_solver::math::linear::{Stamp, StampList};
+use piperine_analog_solver::math::linear::StampList;
 use piperine_analog_solver::netlist::AnalogReference;
 
 use crate::circuit::bind::Hold;
@@ -39,22 +39,16 @@ impl HeldNodes {
             return;
         }
         self.balances.clear();
-        for stamp in stamps.as_mut_slice() {
-            match stamp {
-                Stamp::Matrix(row, column, value) => {
-                    let Some(node) = row.index().filter(|node| held.contains(node)) else { continue };
-                    if let Some(unknown) = column.index().filter(|_| *value != 0.0) {
-                        self.balances.insert((node, unknown));
-                    }
-                    *value = 0.0;
-                }
-                Stamp::RightHandSide(row, value) => {
-                    if row.index().is_some_and(|node| held.contains(&node)) {
-                        *value = 0.0;
-                    }
-                }
+        let balances = &mut self.balances;
+        stamps.for_each_mut(|row, column, value| {
+            if !held.contains(&row) {
+                return;
             }
-        }
+            if let Some(unknown) = column.filter(|_| *value != 0.0) {
+                balances.insert((row, unknown));
+            }
+            *value = 0.0;
+        });
         for hold in &self.holds {
             stamps.matrix(&hold.reference, &hold.reference, 1.0);
             stamps.right_hand_side(&hold.reference, hold.value);

@@ -137,7 +137,7 @@ mod tests {
     fn a_held_node_is_at_the_voltage_through_the_current() {
         let mut stamps = StampList::default();
         OneRow::row().stamp(&OneRow::slots(2.5, true), 1.0, &mut stamps);
-        let (matrix, right) = OneRow::entries(stamps.as_slice());
+        let (matrix, right) = OneRow::entries(&stamps.to_vec());
         assert_eq!(matrix, [(NODE, CURRENT, 1.0), (CURRENT, NODE, 1.0), (CURRENT, CURRENT, 0.0)]);
         assert_eq!(right, [(CURRENT, 2.5)]);
     }
@@ -147,7 +147,7 @@ mod tests {
         let mut stamps = StampList::default();
         // the voltage of the last force is still in the slot
         OneRow::row().stamp(&OneRow::slots(2.5, false), 1.0, &mut stamps);
-        let (matrix, right) = OneRow::entries(stamps.as_slice());
+        let (matrix, right) = OneRow::entries(&stamps.to_vec());
         assert_eq!(matrix, [(NODE, CURRENT, 0.0), (CURRENT, NODE, 0.0), (CURRENT, CURRENT, 1.0)]);
         assert_eq!(right, [(CURRENT, 0.0)]);
     }
@@ -156,7 +156,7 @@ mod tests {
     fn the_voltage_follows_the_continuation_of_the_sources() {
         let mut stamps = StampList::default();
         OneRow::row().stamp(&OneRow::slots(2.0, true), 0.25, &mut stamps);
-        assert_eq!(OneRow::entries(stamps.as_slice()).1, [(CURRENT, 0.5)]);
+        assert_eq!(OneRow::entries(&stamps.to_vec()).1, [(CURRENT, 0.5)]);
     }
 
     #[test]

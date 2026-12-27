@@ -640,7 +640,11 @@ where
         system.assemble_into(&self.state, &mut self.stamps)?;
 
         self.linear_system.reset();
-        self.linear_system.apply_stamps_gathering(self.stamps.as_slice(), &mut self.terms);
+        self.terms.clear();
+        if let Some((key, table, values)) = self.stamps.tabled() {
+            self.linear_system.apply_table(key, table, values, &mut self.terms);
+        }
+        self.linear_system.apply_stamps_gathering(self.stamps.listed(), &mut self.terms);
         self.compute_residual();
         self.timer.add(assembly_started, TimedPart::Assembly);
 
@@ -986,7 +990,8 @@ mod tests {
         // the point accepted balances every row to its tolerance
         let stamps = system.assemble(&solver.state).expect("stamps");
         solver.linear_system.reset();
-        solver.linear_system.apply_stamps_gathering(&stamps, &mut solver.terms);
+        solver.stamps.replace(stamps);
+        solver.linear_system.apply_stamps_gathering(solver.stamps.listed(), &mut solver.terms);
         solver.compute_residual();
         assert!(tolerances.residual_test(&solver.residual, &solver.scale), "{:?} of {:?}", solver.residual, solver.scale);
     }

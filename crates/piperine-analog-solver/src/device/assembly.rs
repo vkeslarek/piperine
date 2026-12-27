@@ -30,6 +30,7 @@ use super::watch::{RunWarning, VariableValue, WatchAccepted, TraceRecord, Watche
 use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, ReadLayout, TermPlan};
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
+use std::sync::atomic::{AtomicU64, Ordering};
 use crate::math::linear::{Stamp, StampList};
 use crate::netlist::AnalogReference;
 use crate::terms::last_accepted::{LastAccepted, LastAcceptedStamp};
@@ -391,6 +392,8 @@ impl AssemblySnapshot {
 #[derive(Debug)]
 pub struct Assembly {
     pub(crate) plan: AnalogPlan,
+    /// What tells the places this assembly stamps from those of any other.
+    pub(super) table_key: u64,
     pub(super) slots: Vec<Vec<u8>>,
     /// Whether the discrete side has written each slot since the assembly was made.
     pub(super) written: Vec<bool>,
@@ -420,6 +423,8 @@ pub struct Assembly {
 impl Assembly {
     /// An assembly over `plan`: every slot all zero (P3), no function called.
     pub fn new(plan: AnalogPlan) -> Assembly {
+        static KEYS: AtomicU64 = AtomicU64::new(0);
+        let table_key = KEYS.fetch_add(1, Ordering::Relaxed);
         let slots: Vec<Vec<u8>> = plan.slots.iter().map(|n| vec![0; *n]).collect();
         let state = plan
             .instances
@@ -450,7 +455,8 @@ impl Assembly {
                 watched: Watched::of(inst),
             })
             .collect();
-        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false }
+        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, table_key,
+            plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false }
     }
 
     /// Sets the run's compaction tolerances, which a `CONVOLUTION` term that names none of its own
@@ -872,6 +878,8 @@ impl Assembly {
             self.prepare_convolutions(x, amb)?;
         }
         let slots = SlotView { bytes: &self.slots, written: &self.written };
+        // the terms stamp the same places at every solve of this assembly; what the forces stamp depends on what is held
+        out.begin_table(self.table_key);
         for (inst, st) in self.plan.instances.iter().zip(&self.state) {
             for (ti, t) in inst.terms.iter().enumerate().filter(|(_, t)| !t.keeps_output()) {
                 let linear = Limits::new(inst).linear(t, st);
@@ -906,6 +914,9 @@ impl Assembly {
                     _ => FlowStamp::new(t, linear).norton(x, out),
                 }
             }
+        }
+        if !out.end_table() {
+            return Err(AnalogError::device("the terms of the assembly stamped other places than at their first stamping".to_string()));
         }
         for force in &self.plan.forces {
             force.stamp(&self.slots, amb.source_scale, out);
