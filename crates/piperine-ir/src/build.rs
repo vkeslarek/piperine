@@ -11,6 +11,7 @@ pub use error::BuildError;
 use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::differentiate::GivenFunctions;
+use crate::differentiate::LaneKey;
 use crate::model::reading::memo::Memo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
@@ -177,6 +178,8 @@ pub struct IrBuilder {
     /// The tangent function of each function the differentiation made or is making, one for each set of functions the function is known
     /// to be given.
     tangents: BTreeMap<(FunctionId, GivenFunctions), FunctionId>,
+    /// The function of the written partials of each function and pattern of its arguments.
+    lane_functions: BTreeMap<LaneKey, FunctionId>,
     /// The function that gives the zero tangent of each enum that holds a value of itself.
     zero_tangents: BTreeMap<IrTypeId, FunctionId>,
     /// Where each name stands among the named `let`s of each body that lists one.
@@ -735,6 +738,24 @@ impl IrBuilder {
         let reserved = self.function(spec);
         self.functions[reserved.index()].tangent_of = Some(call.0);
         self.tangents.insert(call, reserved);
+        reserved
+    }
+
+    /// The function of the written partials made for `key`.
+    pub(crate) fn lane_function(&self, key: &LaneKey) -> Option<FunctionId> {
+        self.lane_functions.get(key).copied()
+    }
+
+    /// The name of the next function of the written partials of `function`, which is named `name`.
+    pub(crate) fn lane_name(&self, function: FunctionId, name: &str) -> String {
+        format!("{name}$partials{}", self.lane_functions.keys().filter(|(made, _)| *made == function).count())
+    }
+
+    /// Reserves the function of the written partials of `key`, before its body is written: `spec` with a placeholder
+    /// body, which [`IrBuilder::define_tangent`] replaces.
+    pub(crate) fn begin_lane_function(&mut self, key: LaneKey, spec: BuildFunctionSpec) -> FunctionId {
+        let reserved = self.function(spec);
+        self.lane_functions.insert(key, reserved);
         reserved
     }
 

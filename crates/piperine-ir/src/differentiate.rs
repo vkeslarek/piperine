@@ -37,6 +37,7 @@ use std::fmt;
 use std::rc::Rc;
 
 mod block;
+mod dependence;
 mod dispatch;
 mod dual_rules;
 mod float_literal;
@@ -44,8 +45,11 @@ mod forward;
 mod functions;
 mod given_functions;
 mod held_functions;
+mod lane_analysis;
 mod orders;
 mod need;
+mod partial_flow;
+mod partial_writer;
 mod partials;
 mod point;
 mod rules;
@@ -62,6 +66,7 @@ use rules::{SourceRules, TangentRules};
 use dual_rules::DualRules;
 pub use signals::{DelayedValue, SignalValues};
 pub(crate) use given_functions::GivenFunctions;
+pub(crate) use lane_analysis::LaneKey;
 use shape::{Tangent, TangentShape};
 use statements::TangentFrame;
 

@@ -7,7 +7,6 @@
 use crate::ids::ExpressionId;
 use crate::model::{BinaryOp, Expression, IrOrigin, Terminal, ValueMethod, ValueType};
 
-use super::forward::Rereads;
 use super::rules::TangentRules;
 use super::{Differentiation, NotDifferentiable, ReadColumn, Variable};
 
@@ -15,7 +14,7 @@ use super::{Differentiation, NotDifferentiable, ReadColumn, Variable};
 pub(super) struct DualRules;
 
 /// A call of a method with its slopes to write: one of two arguments, `whole` the form itself.
-struct MethodCall<'a> {
+pub(super) struct MethodCall<'a> {
     /// The method called.
     method: ValueMethod,
     /// Its receiver.
@@ -128,30 +127,16 @@ impl TangentRules for DualRules {
         let width = differentiation.width.clone();
         differentiation.add_expression(Expression::If { condition: still, then: nothing, otherwise: product }, width, origin)
     }
-
-    fn rereads(&self, kind: &Expression, types: &[ValueType], moves: &[bool]) -> Rereads {
-        let any = moves.contains(&true);
-        let at = |index: usize| moves.get(index).copied().unwrap_or(false);
-        let all = vec![any; moves.len()];
-        let read = |whole: bool| Rereads { moves: any, operands: all.clone(), whole };
-        match kind {
-            // the zero test reads the tangent of the operand: an operand that moves is bound with it
-            Expression::Unary { .. } => read(false),
-            Expression::Method { method, .. } => match method {
-                ValueMethod::Floor | ValueMethod::Ceil | ValueMethod::Round | ValueMethod::Trunc | ValueMethod::Signum | ValueMethod::DivEuclid => Rereads { moves: false, operands: vec![false; moves.len()], whole: false },
-                ValueMethod::Exp | ValueMethod::Sqrt | ValueMethod::Tan | ValueMethod::Tanh | ValueMethod::Cbrt | ValueMethod::Hypot => read(any),
-                ValueMethod::Powf | ValueMethod::RemEuclid => read(at(1)),
-                ValueMethod::Copysign => read(at(0)),
-                _ => read(false),
-            },
-            _ => Rereads::of(kind, types, moves),
-        }
-    }
 }
 
 impl DualRules {
+    /// The call of `method`, whose value is `whole`.
+    pub(super) fn method_call<'a>(method: ValueMethod, receiver: ExpressionId, arguments: &'a [ExpressionId], whole: ExpressionId) -> MethodCall<'a> {
+        MethodCall { method, receiver, arguments, whole }
+    }
+
     /// The slope of the function `method` of one argument, the tangent of which is `slope · d(receiver)`.
-    fn slope(&self, differentiation: &mut Differentiation<'_>, method: ValueMethod, receiver: ExpressionId, arguments: &[ExpressionId], whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+    pub(super) fn slope(&self, differentiation: &mut Differentiation<'_>, method: ValueMethod, receiver: ExpressionId, arguments: &[ExpressionId], whole: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         Ok(match method {
             ValueMethod::Exp => differentiation.again(whole),
             ValueMethod::Ln | ValueMethod::Sqrt | ValueMethod::Cbrt | ValueMethod::Ln1p => self.reciprocal_slope(differentiation, method, receiver, whole, origin),
@@ -311,7 +296,7 @@ impl DualRules {
     }
 
     /// The factor `a` of the receiver's tangent in a function of two arguments.
-    fn receiver_factor(&self, differentiation: &mut Differentiation<'_>, call: &MethodCall<'_>, origin: &IrOrigin) -> ExpressionId {
+    pub(super) fn receiver_factor(&self, differentiation: &mut Differentiation<'_>, call: &MethodCall<'_>, origin: &IrOrigin) -> ExpressionId {
         let (receiver, other) = (call.receiver, call.arguments[0]);
         match call.method {
             // x / (x² + y²) of `y.atan2(x)`
@@ -332,7 +317,7 @@ impl DualRules {
     }
 
     /// The factor `b` of the second operand's tangent in a function of two arguments.
-    fn other_factor(&self, differentiation: &mut Differentiation<'_>, call: &MethodCall<'_>, origin: &IrOrigin) -> ExpressionId {
+    pub(super) fn other_factor(&self, differentiation: &mut Differentiation<'_>, call: &MethodCall<'_>, origin: &IrOrigin) -> ExpressionId {
         let (receiver, other) = (call.receiver, call.arguments[0]);
         match call.method {
             // -y / (x² + y²)

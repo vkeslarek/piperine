@@ -4,9 +4,8 @@
 //! ([`super::dual_rules::DualRules`]).
 
 use crate::ids::ExpressionId;
-use crate::model::{Expression, IrOrigin, ValueMethod, ValueType};
+use crate::model::{Expression, IrOrigin, ValueMethod};
 
-use super::forward::Rereads;
 use super::{Differentiation, NotDifferentiable, Variable};
 
 /// What a set of rules says of the forms the two sets differentiate differently.
@@ -31,9 +30,6 @@ pub(super) trait TangentRules {
     /// The tangent `slope · moved` of a function whose slope is `slope` at an argument with the tangent `moved`, which is not 0.
     fn chained(&self, differentiation: &mut Differentiation<'_>, slope: ExpressionId, moved: ExpressionId, origin: &IrOrigin) -> ExpressionId;
 
-    /// Which values the rule of `kind` reads beside the tangents of its operands, whose types are `types` and which move where
-    /// `moves` says.
-    fn rereads(&self, kind: &Expression, types: &[ValueType], moves: &[bool]) -> Rereads;
 }
 
 /// The rules of `ddx` (§14.2.3, design.md "ddx is symbolic").
@@ -74,7 +70,4 @@ impl TangentRules for SourceRules {
         differentiation.product(slope, moved, origin)
     }
 
-    fn rereads(&self, kind: &Expression, types: &[ValueType], moves: &[bool]) -> Rereads {
-        Rereads::of(kind, types, moves)
-    }
 }

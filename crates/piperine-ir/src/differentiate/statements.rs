@@ -20,7 +20,6 @@ use crate::ids::{ExpressionId, StatementId};
 use crate::model::{Expression, IrOrigin, Local, Projection, Statement, ValueType};
 
 use super::block::Written;
-use super::partials::RootTangents;
 use super::need::TangentNeed;
 use super::point::HeldAtPoint;
 use super::given_functions::CarriedFunctions;
@@ -236,10 +235,6 @@ pub(crate) struct TangentFrame {
     pub(crate) changing: BTreeMap<ExpressionId, bool>,
     /// How many tangent statements were written.
     pub(crate) tangent_statements: usize,
-    /// The tangent statements this walk wrote.
-    pub(crate) tangent_slots: BTreeSet<StatementId>,
-    /// What a walk of a written partial keeps of its roots (`partials`); empty for `ddx`.
-    pub(crate) roots: RootTangents,
 }
 
 impl TangentFrame {
@@ -312,7 +307,7 @@ impl TangentFrame {
         // a closure's params and the locals its body binds are bound again by every call
         held.extend(scan.per_call.keys().copied());
         held.extend(scan.bindings.into_iter().filter(|(_, count)| *count > 1).map(|(local, _)| local));
-        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), function_reads: BTreeMap::new(), writes: scan.writes, written_in_part: scan.written_in_part, given: scan.given.into_iter().map(|local| (local, None)).collect(), held, per_call, written: Vec::new(), loops: Vec::new(), exit_loops: BTreeSet::new(), closure_exits: Vec::new(), closure_calls: BTreeSet::new(), point: HeldAtPoint::default(), reading_point: false, unread: 0, need: TangentNeed::default(), bound, values: scan.values, written_tangents: Written::default(), deferred: BTreeSet::new(), pairs: BTreeMap::new(), deferred_parts: BTreeSet::new(), widened: BTreeSet::new(), root: None, pending: BTreeSet::new(), waiting: Vec::new(), changing: BTreeMap::new(), tangent_statements: 0, tangent_slots: BTreeSet::new(), roots: RootTangents::default() }
+        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), function_reads: BTreeMap::new(), writes: scan.writes, written_in_part: scan.written_in_part, given: scan.given.into_iter().map(|local| (local, None)).collect(), held, per_call, written: Vec::new(), loops: Vec::new(), exit_loops: BTreeSet::new(), closure_exits: Vec::new(), closure_calls: BTreeSet::new(), point: HeldAtPoint::default(), reading_point: false, unread: 0, need: TangentNeed::default(), bound, values: scan.values, written_tangents: Written::default(), deferred: BTreeSet::new(), pairs: BTreeMap::new(), deferred_parts: BTreeSet::new(), widened: BTreeSet::new(), root: None, pending: BTreeSet::new(), waiting: Vec::new(), changing: BTreeMap::new(), tangent_statements: 0 }
     }
 
     /// Adds what the code `body` says of the locals from `first` on, which the walk just added for it.

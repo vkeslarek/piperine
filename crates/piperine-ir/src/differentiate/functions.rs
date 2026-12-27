@@ -25,19 +25,19 @@ use super::{Differentiation, GivenFunctions, NotDifferentiable};
 /// Where the locals of a function sit in its tangent function: the params first, then a tangent param for each param
 /// whose type carries a tangent, then the function's other locals, moved past the tangent params.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct TangentLayout {
+pub(super) struct TangentLayout {
     /// The number of params of the function.
-    params: u32,
+    pub(super) params: u32,
     /// The number of tangent params the tangent function adds.
-    tangent_params: u32,
+    pub(super) tangent_params: u32,
 }
 
 impl TangentLayout {
     /// The layout of a copy of code that stays where it is: every local keeps its place.
-    const IN_PLACE: TangentLayout = TangentLayout { params: 0, tangent_params: 0 };
+    pub(super) const IN_PLACE: TangentLayout = TangentLayout { params: 0, tangent_params: 0 };
 
     /// The local of the tangent function that holds the function's local `local`.
-    fn slot(&self, local: u32) -> u32 {
+    pub(super) fn slot(&self, local: u32) -> u32 {
         if local < self.params { local } else { local + self.tangent_params }
     }
 }
@@ -171,7 +171,7 @@ impl Differentiation<'_> {
     }
 
     /// A copy of `expression` whose locals sit where `layout` puts them.
-    fn moved(&mut self, expression: ExpressionId, layout: TangentLayout) -> Result<ExpressionId, NotDifferentiable> {
+    pub(super) fn moved(&mut self, expression: ExpressionId, layout: TangentLayout) -> Result<ExpressionId, NotDifferentiable> {
         let kind = self.builder.expression_kind(expression).cloned().unwrap_or(Expression::Unit);
         let (value_type, origin) = (self.type_of(expression), self.origin_of(expression));
         let mut operands = Vec::new();
@@ -206,7 +206,7 @@ impl Differentiation<'_> {
     }
 
     /// A copy of the statement `statement` of a function's body whose locals sit where `layout` puts them.
-    fn moved_statement(&mut self, statement: StatementId, layout: TangentLayout, origin: &IrOrigin) -> Result<StatementId, NotDifferentiable> {
+    pub(super) fn moved_statement(&mut self, statement: StatementId, layout: TangentLayout, origin: &IrOrigin) -> Result<StatementId, NotDifferentiable> {
         let kind = self.builder.statement_kind(statement).cloned();
         let moved = match kind {
             Some(Statement::Let { local, initial_value }) => Statement::Let { local: layout.slot(local), initial_value: self.moved(initial_value, layout)? },
