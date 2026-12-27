@@ -3,9 +3,13 @@
 //! (`hicum2`), `Hicum2` and `Hicum2SelfHeating`.
 
 pub mod bjt;
+
 pub mod hicum2;
+
 pub mod vbic;
 
 pub use bjt::{Bjt, BjtPolarity};
+
 pub use hicum2::{Hicum2, Hicum2SelfHeating};
+
 pub use vbic::{Vbic, VbicSelfHeating};

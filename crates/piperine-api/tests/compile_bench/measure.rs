@@ -121,20 +121,21 @@ impl CompileRun {
     }
 }
 
-/// An empty cache that holds the ABI crate's build alone: the first design compiled in it pays for its own `rustc`
-/// and not for the ABI's.
+/// An empty cache that holds the builds of the ABI and runtime crates alone: the first design compiled in it pays for
+/// its own `rustc` and not for theirs.
 pub struct ColdCache {
     directory: tempfile::TempDir,
 }
 
 impl ColdCache {
-    /// A cache beside `base`, which holds the ABI build; the entries of designs are not copied.
+    /// A cache beside `base`, which holds the ABI and runtime builds; the entries of designs are not copied.
     pub fn beside(base: &Path) -> ColdCache {
         let directory = tempfile::tempdir().expect("a temporary cache directory");
         let rust = directory.path().join("rust");
         std::fs::create_dir_all(&rust).expect("the cache's rust directory");
         for entry in std::fs::read_dir(base.join("rust")).into_iter().flatten().flatten() {
-            if entry.file_name().to_string_lossy().starts_with("abi-") {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("abi-") || name.starts_with("runtime-") {
                 ColdCache::copy_directory(&entry.path(), &rust.join(entry.file_name()));
             }
         }

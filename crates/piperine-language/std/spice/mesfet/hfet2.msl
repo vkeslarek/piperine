@@ -11,18 +11,7 @@ use std::spice::constants::{CHARGE, VT0};
 
 use std::spice::junction::thermal_voltage;
 
-use std::spice::mesfet::hfet1::{
-    HfetPolarity,
-    NEGLIGIBLE_SHEET_DENSITY,
-    barrier_capacitance,
-    channel_drain_current,
-    channel_saturation_current,
-    first_layer_density,
-    gate_drain_capacitance,
-    gate_source_capacitance,
-    second_layer_density,
-    unlimited_sheet_density,
-};
+use std::spice::mesfet::hfet1::{HfetPolarity, NEGLIGIBLE_SHEET_DENSITY, barrier_capacitance, channel_drain_current, channel_saturation_current, first_layer_density, gate_drain_capacitance, gate_source_capacitance, second_layer_density, unlimited_sheet_density};
 
 use std::spice::temperature::device_kelvin;
 
@@ -35,7 +24,14 @@ const CRITICAL_SATURATION_CURRENT: f64 = 1e-11;
 /// The current of a gate junction of `Hfet2` at `voltage`: the diode of saturation current `saturation` and emission
 /// voltage `emission`, plus the recombination current of conductance `recombination` that falls with the factor `del`.
 /// From ngspice-47 `hfet2load.c`.
-fn gate_junction_current(voltage: f64, saturation: f64, emission: f64, recombination: f64, del: f64, vt: f64) -> f64 {
+fn gate_junction_current(
+    voltage: f64,
+    saturation: f64,
+    emission: f64,
+    recombination: f64,
+    del: f64,
+    vt: f64,
+) -> f64 {
     saturation * ((voltage / emission).exp() - 1.0) + recombination * voltage * (-voltage * del / vt).exp()
 }
 
@@ -250,8 +246,22 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
 
     // the gate junctions
     let junction_emission = n * vt;
-    let gate_source_current = gate_junction_current(vgs, junction_saturation, junction_emission, recombination_conductance, del, vt);
-    let gate_drain_current = gate_junction_current(vgd, junction_saturation, junction_emission, recombination_conductance, del, vt);
+    let gate_source_current = gate_junction_current(
+        vgs,
+        junction_saturation,
+        junction_emission,
+        recombination_conductance,
+        del,
+        vt,
+    );
+    let gate_drain_current = gate_junction_current(
+        vgd,
+        junction_saturation,
+        junction_emission,
+        recombination_conductance,
+        del,
+        vt,
+    );
 
     // the channel (`hfeta2`), evaluated at the drain voltage made positive; `hfet2load.c` passes `vgs` whenever that voltage
     // is not zero, in the inverse mode too, and `vgd` at zero
@@ -279,7 +289,13 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
     let overdrive_exponential = (overdrive / thermal_eta).exp();
     let first_density = first_layer_density(density_scale, overdrive_exponential);
     let second_density = if two_layers {
-        second_layer_density(second_density_scale, overdrive, threshold_at_temperature, second_threshold, second_ideality * vt)
+        second_layer_density(
+            second_density_scale,
+            overdrive,
+            threshold_at_temperature,
+            second_threshold,
+            second_ideality * vt,
+        )
     } else {
         0.0
     };
@@ -303,7 +319,13 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
         0.0
     };
     let forward_current = if channel_open {
-        channel_drain_current(channel_conductance, forward_vds, saturation_voltage, m_knee, lambda_at_temperature)
+        channel_drain_current(
+            channel_conductance,
+            forward_vds,
+            saturation_voltage,
+            m_knee,
+            lambda_at_temperature,
+        )
     } else {
         0.0
     };
@@ -355,14 +377,14 @@ analog for Hfet2 {
     charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history)) {
         (Some(previous_charge), Some(previous_voltage)) => {
             previous_charge + gate_source_capacitance_value * (vgs - previous_voltage)
-        }
+        },
         _ => gate_source_capacitance_value * vgs,
     };
     potential(gate_drain_history) +> vgd;
     charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_drain_history)) {
         (Some(previous_charge), Some(previous_voltage)) => {
             previous_charge + gate_drain_capacitance_value * (vgd - previous_voltage)
-        }
+        },
         _ => gate_drain_capacitance_value * vgd,
     };
 
@@ -381,18 +403,16 @@ analog for Hfet2 {
     // the charge currents; outside a transient they are the capacitance of the operating point times the voltage, which a
     // small-signal sweep reads as ngspice stores it at `MODEINITSMSIG`, and in a `Dc` solve `ddt` is 0 either way
     let small_signal = !analysis(Analysis::Transient);
-    let cqgs = multiplier
-        * if small_signal {
-            gate_source_capacitance_value * ddt(gate_source_history)
-        } else {
-            ddt(gate_source_charge)
-        };
-    let cqgd = multiplier
-        * if small_signal {
-            gate_drain_capacitance_value * ddt(gate_drain_history)
-        } else {
-            ddt(gate_drain_charge)
-        };
+    let cqgs = multiplier * if small_signal {
+        gate_source_capacitance_value * ddt(gate_source_history)
+    } else {
+        ddt(gate_source_charge)
+    };
+    let cqgd = multiplier * if small_signal {
+        gate_drain_capacitance_value * ddt(gate_drain_history)
+    } else {
+        ddt(gate_drain_charge)
+    };
 
     // the currents, with the `ic` holds of the transient's operating point: `hfet2load.c` takes `type * ic` as the voltage in
     // the polarity's signs, so the node difference held is `ic` itself

@@ -57,7 +57,12 @@ pub fn without_cancelled_poles(term: PoleTerm) -> PoleTerm {
             poles[k] = -poles[k];
         }
     }
-    PoleTerm { constant: term.constant, residues: residues, poles: poles, complex: term.complex }
+    PoleTerm {
+        constant: term.constant,
+        residues: residues,
+        poles: poles,
+        complex: term.complex,
+    }
 }
 
 /// Whether every pole of `term` is in the left half plane, so that its filters decay.
@@ -142,14 +147,25 @@ pub fn gauss_jordan_three(system: [[f64; 4]; 3], epsilon: f64, message: str) -> 
 /// From ngspice-47 `src/spicelib/devices/txl/txlsetup.c`, `src/spicelib/devices/cpl/cplsetup.c`; see `std/spice/NOTICE`.
 pub fn pade_cubic(limit: f64, b: [f64; 6], epsilon: f64, message: str) -> PadeCubic {
     let solution = gauss_jordan_three(
-        [[1.0 - limit, b[1], b[2], -b[3]], [b[1], b[2], b[3], -b[4]], [b[2], b[3], b[4], -b[5]]],
+        [
+            [1.0 - limit, b[1], b[2], -b[3]],
+            [b[1], b[2], b[3], -b[4]],
+            [b[2], b[3], b[4], -b[5]],
+        ],
         epsilon,
         message,
     );
     let p3 = solution[0];
     let p2 = solution[1];
     let p1 = solution[2];
-    PadeCubic { p1: p1, p2: p2, p3: p3, q1: p1 + b[1], q2: b[1] * p1 + p2 + b[2], q3: p3 * limit }
+    PadeCubic {
+        p1: p1,
+        p2: p2,
+        p3: p3,
+        q1: p1 + b[1],
+        q2: b[1] * p1 + p2 + b[2],
+        q3: p3 * limit,
+    }
 }
 
 /// The first root of `x^3 + a1 x^2 + a2 x + a3` before ngspice's Newton polish: the trigonometric form when the cubic has

@@ -157,6 +157,13 @@ fn the_cache_of_the_tests_is_bounded_by_the_limit_the_user_cache_reads() {
 }
 
 #[test]
+fn the_shared_cache_honours_the_setting_of_the_users_cache() {
+    assert_eq!(CompileCache::limit_of(Some("3G".to_string())), CacheLimit::of(3 * 1024 * 1024 * 1024));
+    assert_eq!(CompileCache::limit_of(Some(String::new())), CompileCache::LIMIT);
+    assert_eq!(CompileCache::limit_of(None), CompileCache::LIMIT);
+}
+
+#[test]
 fn a_second_run_finds_what_the_first_left() {
     let base = tempfile::tempdir().expect("a base directory");
     let first = CompileCache::open(base.path(), CacheLimit::of(1024));

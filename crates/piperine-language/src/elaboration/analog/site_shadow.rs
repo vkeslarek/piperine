@@ -18,7 +18,7 @@
 //! * reach the solver with a value the source never asked for: the input is `0.0` there where it, or a partial of it, is not
 //!   finite (`ValueMethod::FiniteOrZero`), and the density of a noise source is `0.0`. Where the arm is off for a whole analysis
 //!   (`AnalysisConstants`) the input, the gain, the kernel and the response of a `convolve` are
-//!   `0.0`: nothing in that analysis reads them. The state of a `ddt` there is that of `idle_rates.rs`.
+//!   `0.0`: nothing in that analysis reads them. The state of a `ddt` there is that of `idle_sites.rs`.
 
 use std::collections::{BTreeMap, BTreeSet};
 

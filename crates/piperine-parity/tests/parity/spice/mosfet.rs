@@ -40,7 +40,8 @@ impl MosfetMatrix {
 #[test]
 fn the_gate_of_the_meyer_parts_solves_its_operating_point_as_ngspice_does() {
     let (cells, comparisons) = MosfetMatrix::walk("gate_charging");
-    assert!(cells == 1 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    // the operating point and the transient of the charged gate
+    assert!(cells == 2 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]

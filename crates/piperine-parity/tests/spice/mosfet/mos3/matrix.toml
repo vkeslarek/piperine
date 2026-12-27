@@ -279,16 +279,12 @@ contract = "AC_PHASE"
 [[cell]]
 condition = "the overlap and Meyer capacitances of an n-channel level-3 transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, saturation: two thirds of cox to the source: the magnitude"
 analysis = "ac"
-case = "gate_ac_saturation"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "ngspice-47's small-signal gm and gds in saturation with vmax and kappa are not the slopes of its own current (deviations.md MOS3-1): v(d) at 1 Hz is 1.815885 where the slope of its dc solution is 1.853743, the library's; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "the overlap and Meyer capacitances of an n-channel level-3 transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, saturation: two thirds of cox to the source: the phase"
 analysis = "ac"
-case = "gate_ac_saturation"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_PHASE"
+reason = "ngspice-47's small-signal gm and gds in saturation with vmax and kappa are not the slopes of its own current (deviations.md MOS3-1): v(d) at 1 Hz is 1.815885 where the slope of its dc solution is 1.853743, the library's; recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "the overlap and Meyer capacitances of an n-channel level-3 transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, the linear region: cox shared between source and drain: the magnitude"
@@ -497,7 +493,7 @@ contract = "DC_CURRENT"
 condition = "the quantities ngspice reports for a level-3 transistor in saturation (vmax and kappa 0) under a reverse body bias: the capacitances and the charges, of a million in parallel"
 analysis = "op"
 case = "reported_saturation"
-quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
@@ -518,7 +514,7 @@ contract = "DC_CURRENT"
 condition = "the quantities ngspice reports for a level-3 transistor in the linear region: the capacitances and the charges, of a million in parallel"
 analysis = "op"
 case = "reported_linear"
-quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
@@ -539,7 +535,7 @@ contract = "DC_CURRENT"
 condition = "the quantities ngspice reports for a level-3 transistor in the reverse mode: the capacitances and the charges, of a million in parallel"
 analysis = "op"
 case = "reported_reverse"
-quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
@@ -560,7 +556,7 @@ contract = "DC_CURRENT"
 condition = "the quantities ngspice reports for a level-3 transistor whose bulk-source junction conducts: the capacitances and the charges, of a million in parallel"
 analysis = "op"
 case = "reported_source_junction"
-quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
@@ -581,7 +577,7 @@ contract = "DC_CURRENT"
 condition = "the quantities ngspice reports for a level-3 transistor whose bulk-drain junction conducts in the reverse mode: the capacitances and the charges, of a million in parallel"
 analysis = "op"
 case = "reported_drain_junction"
-quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
@@ -623,3 +619,8 @@ analysis = "noise"
 case = "noise_multiplier"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
+
+[[cell]]
+condition = "the Meyer gate charges @m1[qgs] and @m1[qgd] of the reported cases, at an operating point"
+analysis = "op"
+reason = "ngspice-47's operating point adds to these charges a past half that is never written, so it gives v (half + overlap) where its own capacitances and transient give v (2 half + overlap), the library's (deviations.md MOS-OP-1); source_behavior holds the library to the charges at the start of ngspice's transient"

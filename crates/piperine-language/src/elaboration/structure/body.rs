@@ -273,7 +273,7 @@ impl StructureLowering<'_, '_, '_> {
         self.state.digital.structure.solved_branches = Some(std::mem::take(&mut scope.analog.branches));
         self.digital().lower_digital(&mut scope, module);
         self.digital().judge_initial_values_at_start(&scope);
-        self.analog().rest_idle_rates(&scope, analog.as_deref().unwrap_or_default());
+        self.analog().rest_idle_sites(&scope, analog.as_deref().unwrap_or_default());
         scope.analog.branches = self.state.digital.structure.solved_branches.take().unwrap_or_default();
         self.digital().judge_element_coverage(module, &name);
         self.digital().release_handed_defaults();

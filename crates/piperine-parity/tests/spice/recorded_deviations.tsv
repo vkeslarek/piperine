@@ -234,3 +234,476 @@ bipolar/hicum2/noise_full	onoise(q1.rcx)	frequency 7.94328235e4 Hz	2.202830e-13	
 bipolar/hicum2/noise_full	onoise(q1.rcx)	frequency 7.94328235e5 Hz	2.203339e-13	2.182810e-13
 bipolar/hicum2/noise_full	onoise(q1.rcx)	frequency 7.94328235e6 Hz	2.253657e-13	2.233576e-13
 bipolar/hicum2/noise_full	onoise(q1.rcx)	frequency 7.94328235e7 Hz	5.244575e-13	5.235333e-13
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 1.58489319e6 Hz	-2.925144e-2	-2.936444e-2
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 1.99526231e6 Hz	-3.681919e-2	-3.696138e-2
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 2.51188643e6 Hz	-4.634026e-2	-4.651913e-2
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 3.16227766e6 Hz	-5.831433e-2	-5.853922e-2
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 3.98107171e6 Hz	-7.336439e-2	-7.364694e-2
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 5.01187234e6 Hz	-9.226283e-2	-9.261740e-2
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 6.30957344e6 Hz	-1.159585e-1	-1.164026e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 7.94328235e6 Hz	-1.455999e-1	-1.461546e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 1e7 Hz	-1.825441e-1	-1.832338e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 1.25892541e7 Hz	-2.283306e-1	-2.291822e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 1.58489319e7 Hz	-2.845862e-1	-2.856266e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 1.99526231e7 Hz	-3.528096e-1	-3.540607e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 2.51188643e7 Hz	-4.339825e-1	-4.354531e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 3.16227766e7 Hz	-5.280030e-1	-5.296779e-1
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 3.98107171e7 Hz	8.049718e-1	8.038722e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 3.98107171e7 Hz	-6.330725e-1	-6.349039e-1
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 5.01187234e7 Hz	7.330399e-1	7.317247e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 5.01187234e7 Hz	-7.453774e-1	-7.472842e-1
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 6.30957344e7 Hz	6.503181e-1	6.488637e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 6.30957344e7 Hz	-8.594717e-1	-8.613535e-1
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 7.94328235e7 Hz	5.623144e-1	5.608253e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 7.94328235e7 Hz	-9.694330e-1	-9.711936e-1
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 1e8 Hz	4.752619e-1	4.738379e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 1e8 Hz	-1.070271e0	-1.071840e0
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 1.25892541e8 Hz	3.943218e-1	3.930336e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 1.25892541e8 Hz	-1.158841e0	-1.160180e0
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 1.58489319e8 Hz	3.226361e-1	3.215184e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 1.58489319e8 Hz	-1.233944e0	-1.235047e0
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 1.99526231e8 Hz	2.613778e-1	2.604365e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 1.99526231e8 Hz	-1.295853e0	-1.296729e0
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 2.51188643e8 Hz	2.103265e-1	2.095499e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 2.51188643e8 Hz	-1.345683e0	-1.346354e0
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 3.16227766e8 Hz	1.684990e-1	1.678670e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 3.16227766e8 Hz	-1.384882e0	-1.385367e0
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 3.98107171e8 Hz	1.346142e-1	1.341045e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 3.98107171e8 Hz	-1.414895e0	-1.415213e0
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 5.01187234e8 Hz	1.073683e-1	1.069596e-1
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 5.01187234e8 Hz	-1.436998e0	-1.437163e0
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 6.30957344e8 Hz	8.556981e-2	8.524350e-2
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 7.94328235e8 Hz	6.819067e-2	6.793091e-2
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 7.94328235e8 Hz	-1.461378e0	-1.461251e0
+mosfet/mos9/gate_ac_saturation	|v(g)|	frequency 1e9 Hz	5.437202e-2	5.416576e-2
+mosfet/mos9/gate_ac_saturation	arg v(g)	frequency 1e9 Hz	-1.465025e0	-1.464746e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1e3 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.25892541e3 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.58489319e3 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.99526231e3 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 2.51188643e3 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 3.16227766e3 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 3.98107171e3 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 5.01187234e3 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 6.30957344e3 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 7.94328235e3 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1e4 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.25892541e4 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.58489319e4 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.99526231e4 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 2.51188643e4 Hz	1.815885e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 3.16227766e4 Hz	1.815884e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 3.98107171e4 Hz	1.815884e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 5.01187234e4 Hz	1.815884e0	1.853743e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 6.30957344e4 Hz	1.815884e0	1.853742e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 7.94328235e4 Hz	1.815883e0	1.853741e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1e5 Hz	1.815882e0	1.853740e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.25892541e5 Hz	1.815880e0	1.853738e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.58489319e5 Hz	1.815877e0	1.853735e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.99526231e5 Hz	1.815872e0	1.853731e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 2.51188643e5 Hz	1.815865e0	1.853723e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 3.16227766e5 Hz	1.815854e0	1.853711e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 3.98107171e5 Hz	1.815835e0	1.853693e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 5.01187234e5 Hz	1.815807e0	1.853663e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 6.30957344e5 Hz	1.815761e0	1.853616e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 7.94328235e5 Hz	1.815688e0	1.853541e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1e6 Hz	1.815574e0	1.853423e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.25892541e6 Hz	1.815392e0	1.853236e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.58489319e6 Hz	1.815103e0	1.852940e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 1.58489319e6 Hz	3.111891e0	3.111781e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.99526231e6 Hz	1.814647e0	1.852470e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 1.99526231e6 Hz	3.104206e0	3.104068e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 2.51188643e6 Hz	1.813924e0	1.851726e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 2.51188643e6 Hz	3.094538e0	3.094365e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 3.16227766e6 Hz	1.812780e0	1.850550e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 3.16227766e6 Hz	3.082379e0	3.082161e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 3.98107171e6 Hz	1.810972e0	1.848689e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 3.98107171e6 Hz	3.067096e0	3.066822e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 5.01187234e6 Hz	1.808117e0	1.845752e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 5.01187234e6 Hz	3.047905e0	3.047561e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 6.30957344e6 Hz	1.803619e0	1.841126e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 6.30957344e6 Hz	3.023840e0	3.023409e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 7.94328235e6 Hz	1.796559e0	1.833864e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 7.94328235e6 Hz	2.993734e0	2.993196e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1e7 Hz	1.785538e0	1.822529e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 1e7 Hz	2.956205e0	2.955536e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.25892541e7 Hz	1.768479e0	1.804987e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 1.25892541e7 Hz	2.909682e0	2.908857e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.58489319e7 Hz	1.742415e0	1.778194e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 1.58489319e7 Hz	2.852499e0	2.851492e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.99526231e7 Hz	1.703368e0	1.738070e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 1.99526231e7 Hz	2.783109e0	2.781900e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 2.51188643e7 Hz	1.646526e0	1.679692e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 2.51188643e7 Hz	2.700467e0	2.699050e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 3.16227766e7 Hz	1.567045e0	1.598129e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 3.16227766e7 Hz	2.604597e0	2.602989e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 3.98107171e7 Hz	1.461709e0	1.490145e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 3.98107171e7 Hz	2.497199e0	2.495452e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 5.01187234e7 Hz	1.331077e0	1.356389e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 5.01187234e7 Hz	2.381963e0	2.380162e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 6.30957344e7 Hz	1.180848e0	1.202770e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 6.30957344e7 Hz	2.264179e0	2.262430e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 7.94328235e7 Hz	1.021023e0	1.039548e0
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 7.94328235e7 Hz	2.149572e0	2.147979e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1e8 Hz	8.629198e-1	8.782693e-1
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 1e8 Hz	2.042887e0	2.041529e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.25892541e8 Hz	7.159101e-1	7.284458e-1
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 1.25892541e8 Hz	1.946956e0	1.945882e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.58489319e8 Hz	5.856978e-1	5.958344e-1
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 1.58489319e8 Hz	1.862588e0	1.861820e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1.99526231e8 Hz	4.744108e-1	4.825537e-1
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 1.99526231e8 Hz	1.789019e0	1.788563e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 2.51188643e8 Hz	3.816468e-1	3.881602e-1
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 2.51188643e8 Hz	1.724516e0	1.724375e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 3.16227766e8 Hz	3.056173e-1	3.108125e-1
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 3.16227766e8 Hz	1.666860e0	1.667041e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 3.98107171e8 Hz	2.439920e-1	2.481278e-1
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 3.98107171e8 Hz	1.613638e0	1.614158e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 5.01187234e8 Hz	1.943986e-1	1.976862e-1
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 5.01187234e8 Hz	1.562371e0	1.563261e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 6.30957344e8 Hz	1.546681e-1	1.572780e-1
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 6.30957344e8 Hz	1.510535e0	1.511843e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 7.94328235e8 Hz	1.229268e-1	1.249958e-1
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 7.94328235e8 Hz	1.455517e0	1.457311e0
+mosfet/mos9/gate_ac_saturation	|v(d)|	frequency 1e9 Hz	9.760782e-2	9.924496e-2
+mosfet/mos9/gate_ac_saturation	arg v(d)	frequency 1e9 Hz	1.394550e0	1.396918e0
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 1.58489319e6 Hz	-2.925144e-2	-2.936444e-2
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 1.99526231e6 Hz	-3.681919e-2	-3.696138e-2
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 2.51188643e6 Hz	-4.634026e-2	-4.651913e-2
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 3.16227766e6 Hz	-5.831433e-2	-5.853922e-2
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 3.98107171e6 Hz	-7.336439e-2	-7.364694e-2
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 5.01187234e6 Hz	-9.226283e-2	-9.261740e-2
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 6.30957344e6 Hz	-1.159585e-1	-1.164026e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 7.94328235e6 Hz	-1.455999e-1	-1.461546e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 1e7 Hz	-1.825441e-1	-1.832338e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 1.25892541e7 Hz	-2.283306e-1	-2.291822e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 1.58489319e7 Hz	-2.845862e-1	-2.856266e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 1.99526231e7 Hz	-3.528096e-1	-3.540607e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 2.51188643e7 Hz	-4.339825e-1	-4.354531e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 3.16227766e7 Hz	-5.280030e-1	-5.296779e-1
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 3.98107171e7 Hz	8.049718e-1	8.038722e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 3.98107171e7 Hz	-6.330725e-1	-6.349039e-1
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 5.01187234e7 Hz	7.330399e-1	7.317247e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 5.01187234e7 Hz	-7.453774e-1	-7.472842e-1
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 6.30957344e7 Hz	6.503181e-1	6.488637e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 6.30957344e7 Hz	-8.594717e-1	-8.613535e-1
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 7.94328235e7 Hz	5.623144e-1	5.608253e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 7.94328235e7 Hz	-9.694330e-1	-9.711936e-1
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 1e8 Hz	4.752619e-1	4.738379e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 1e8 Hz	-1.070271e0	-1.071840e0
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 1.25892541e8 Hz	3.943218e-1	3.930336e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 1.25892541e8 Hz	-1.158841e0	-1.160180e0
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 1.58489319e8 Hz	3.226361e-1	3.215184e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 1.58489319e8 Hz	-1.233944e0	-1.235047e0
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 1.99526231e8 Hz	2.613778e-1	2.604365e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 1.99526231e8 Hz	-1.295853e0	-1.296729e0
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 2.51188643e8 Hz	2.103265e-1	2.095499e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 2.51188643e8 Hz	-1.345683e0	-1.346354e0
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 3.16227766e8 Hz	1.684990e-1	1.678670e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 3.16227766e8 Hz	-1.384882e0	-1.385367e0
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 3.98107171e8 Hz	1.346142e-1	1.341045e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 3.98107171e8 Hz	-1.414895e0	-1.415213e0
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 5.01187234e8 Hz	1.073683e-1	1.069596e-1
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 5.01187234e8 Hz	-1.436998e0	-1.437163e0
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 6.30957344e8 Hz	8.556981e-2	8.524350e-2
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 7.94328235e8 Hz	6.819067e-2	6.793091e-2
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 7.94328235e8 Hz	-1.461378e0	-1.461251e0
+mosfet/mos3/gate_ac_saturation	|v(g)|	frequency 1e9 Hz	5.437202e-2	5.416576e-2
+mosfet/mos3/gate_ac_saturation	arg v(g)	frequency 1e9 Hz	-1.465025e0	-1.464746e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1e3 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.25892541e3 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.58489319e3 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.99526231e3 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 2.51188643e3 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 3.16227766e3 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 3.98107171e3 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 5.01187234e3 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 6.30957344e3 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 7.94328235e3 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1e4 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.25892541e4 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.58489319e4 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.99526231e4 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 2.51188643e4 Hz	1.815885e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 3.16227766e4 Hz	1.815884e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 3.98107171e4 Hz	1.815884e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 5.01187234e4 Hz	1.815884e0	1.853743e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 6.30957344e4 Hz	1.815884e0	1.853742e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 7.94328235e4 Hz	1.815883e0	1.853741e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1e5 Hz	1.815882e0	1.853740e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.25892541e5 Hz	1.815880e0	1.853738e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.58489319e5 Hz	1.815877e0	1.853735e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.99526231e5 Hz	1.815872e0	1.853731e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 2.51188643e5 Hz	1.815865e0	1.853723e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 3.16227766e5 Hz	1.815854e0	1.853711e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 3.98107171e5 Hz	1.815835e0	1.853693e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 5.01187234e5 Hz	1.815807e0	1.853663e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 6.30957344e5 Hz	1.815761e0	1.853616e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 7.94328235e5 Hz	1.815688e0	1.853541e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1e6 Hz	1.815574e0	1.853423e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.25892541e6 Hz	1.815392e0	1.853236e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.58489319e6 Hz	1.815103e0	1.852940e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 1.58489319e6 Hz	3.111891e0	3.111781e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.99526231e6 Hz	1.814647e0	1.852470e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 1.99526231e6 Hz	3.104206e0	3.104068e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 2.51188643e6 Hz	1.813924e0	1.851726e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 2.51188643e6 Hz	3.094538e0	3.094365e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 3.16227766e6 Hz	1.812780e0	1.850550e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 3.16227766e6 Hz	3.082379e0	3.082161e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 3.98107171e6 Hz	1.810972e0	1.848689e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 3.98107171e6 Hz	3.067096e0	3.066822e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 5.01187234e6 Hz	1.808117e0	1.845752e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 5.01187234e6 Hz	3.047905e0	3.047561e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 6.30957344e6 Hz	1.803619e0	1.841126e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 6.30957344e6 Hz	3.023840e0	3.023409e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 7.94328235e6 Hz	1.796559e0	1.833864e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 7.94328235e6 Hz	2.993734e0	2.993196e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1e7 Hz	1.785538e0	1.822529e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 1e7 Hz	2.956205e0	2.955536e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.25892541e7 Hz	1.768479e0	1.804987e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 1.25892541e7 Hz	2.909682e0	2.908857e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.58489319e7 Hz	1.742415e0	1.778194e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 1.58489319e7 Hz	2.852499e0	2.851492e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.99526231e7 Hz	1.703368e0	1.738070e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 1.99526231e7 Hz	2.783109e0	2.781900e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 2.51188643e7 Hz	1.646526e0	1.679692e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 2.51188643e7 Hz	2.700467e0	2.699050e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 3.16227766e7 Hz	1.567045e0	1.598129e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 3.16227766e7 Hz	2.604597e0	2.602989e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 3.98107171e7 Hz	1.461709e0	1.490145e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 3.98107171e7 Hz	2.497199e0	2.495452e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 5.01187234e7 Hz	1.331077e0	1.356389e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 5.01187234e7 Hz	2.381963e0	2.380162e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 6.30957344e7 Hz	1.180848e0	1.202770e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 6.30957344e7 Hz	2.264179e0	2.262430e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 7.94328235e7 Hz	1.021023e0	1.039548e0
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 7.94328235e7 Hz	2.149572e0	2.147979e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1e8 Hz	8.629198e-1	8.782693e-1
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 1e8 Hz	2.042887e0	2.041529e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.25892541e8 Hz	7.159101e-1	7.284458e-1
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 1.25892541e8 Hz	1.946956e0	1.945882e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.58489319e8 Hz	5.856978e-1	5.958344e-1
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 1.58489319e8 Hz	1.862588e0	1.861820e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1.99526231e8 Hz	4.744108e-1	4.825537e-1
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 1.99526231e8 Hz	1.789019e0	1.788563e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 2.51188643e8 Hz	3.816468e-1	3.881602e-1
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 2.51188643e8 Hz	1.724516e0	1.724375e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 3.16227766e8 Hz	3.056173e-1	3.108125e-1
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 3.16227766e8 Hz	1.666860e0	1.667041e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 3.98107171e8 Hz	2.439920e-1	2.481278e-1
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 3.98107171e8 Hz	1.613638e0	1.614158e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 5.01187234e8 Hz	1.943986e-1	1.976862e-1
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 5.01187234e8 Hz	1.562371e0	1.563261e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 6.30957344e8 Hz	1.546681e-1	1.572780e-1
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 6.30957344e8 Hz	1.510535e0	1.511843e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 7.94328235e8 Hz	1.229268e-1	1.249958e-1
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 7.94328235e8 Hz	1.455517e0	1.457311e0
+mosfet/mos3/gate_ac_saturation	|v(d)|	frequency 1e9 Hz	9.760782e-2	9.924496e-2
+mosfet/mos3/gate_ac_saturation	arg v(d)	frequency 1e9 Hz	1.394550e0	1.396918e0
+mosfet/mos2/ac_bias_4	arg v(d)	frequency 1.58489319e8 Hz	2.894820e0	2.894711e0
+mosfet/mos2/ac_bias_4	arg v(d)	frequency 1.99526231e8 Hz	2.833433e0	2.833299e0
+mosfet/mos2/ac_bias_4	arg v(d)	frequency 2.51188643e8 Hz	2.758445e0	2.758282e0
+mosfet/mos2/ac_bias_4	arg v(d)	frequency 3.16227766e8 Hz	2.668235e0	2.668043e0
+mosfet/mos2/ac_bias_4	arg v(d)	frequency 3.98107171e8 Hz	2.562017e0	2.561797e0
+mosfet/mos2/ac_bias_4	arg v(d)	frequency 5.01187234e8 Hz	2.440439e0	2.440195e0
+mosfet/mos2/ac_bias_4	arg v(d)	frequency 6.30957344e8 Hz	2.305965e0	2.305708e0
+mosfet/mos2/ac_bias_4	arg v(d)	frequency 7.94328235e8 Hz	2.162640e0	2.162382e0
+mosfet/mos2/ac_bias_4	arg v(d)	frequency 1e9 Hz	2.015049e0	2.014804e0
+mosfet/mos2/ac_bias_4	arg v(d)	frequency 1.25892541e9 Hz	1.866918e0	1.866696e0
+mosfet/mos2/ac_bias_4	arg v(d)	frequency 1.58489319e9 Hz	1.720122e0	1.719928e0
+mosfet/mos2/ac_bias_4	arg v(d)	frequency 1.99526231e9 Hz	1.574606e0	1.574442e0
+mosfet/mos2/ac_bias_4	arg v(d)	frequency 2.51188643e9 Hz	1.429129e0	1.428993e0
+mosfet/mos2/ac_bias_4	arg v(d)	frequency 3.16227766e9 Hz	1.282416e0	1.282305e0
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1e-3 Hz	8.965908e-4	1.792327e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.25892541e-3 Hz	8.966363e-4	1.792423e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.58489319e-3 Hz	8.966936e-4	1.792544e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.99526231e-3 Hz	8.967657e-4	1.792697e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 2.51188643e-3 Hz	8.968564e-4	1.792888e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.16227766e-3 Hz	8.969707e-4	1.793130e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.98107171e-3 Hz	8.971146e-4	1.793434e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 5.01187234e-3 Hz	8.972957e-4	1.793817e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 6.30957344e-3 Hz	8.975237e-4	1.794298e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 7.94328235e-3 Hz	8.978107e-4	1.794905e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1e-2 Hz	8.981721e-4	1.795669e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.25892541e-2 Hz	8.986271e-4	1.796630e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.58489319e-2 Hz	8.991998e-4	1.797841e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.99526231e-2 Hz	8.999209e-4	1.799365e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 2.51188643e-2 Hz	9.008288e-4	1.801284e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.16227766e-2 Hz	9.019717e-4	1.803700e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.98107171e-2 Hz	9.034106e-4	1.806742e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 5.01187234e-2 Hz	9.052223e-4	1.810573e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 6.30957344e-2 Hz	9.075031e-4	1.815396e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 7.94328235e-2 Hz	9.103746e-4	1.821470e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1e-1 Hz	9.139897e-4	1.829120e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.25892541e-1 Hz	9.185409e-4	1.838753e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.58489319e-1 Hz	9.242704e-4	1.850885e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.99526231e-1 Hz	9.314821e-4	1.866165e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 2.51188643e-1 Hz	9.405580e-4	1.885407e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.16227766e-1 Hz	9.519761e-4	1.909637e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.98107171e-1 Hz	9.663326e-4	1.940135e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 5.01187234e-1 Hz	9.843669e-4	1.978500e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 6.30957344e-1 Hz	1.006987e-3	2.026703e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 7.94328235e-1 Hz	1.035287e-3	2.087143e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1e0 Hz	1.070553e-3	2.162665e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.25892541e0 Hz	1.114219e-3	2.256492e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.58489319e0 Hz	1.167740e-3	2.371975e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.99526231e0 Hz	1.232303e-3	2.511995e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 2.51188643e0 Hz	1.308290e-3	2.677793e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.16227766e0 Hz	1.394435e-3	2.867080e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.98107171e0 Hz	1.486830e-3	3.071684e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 5.01187234e0 Hz	1.578383e-3	3.276057e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 6.30957344e0 Hz	1.659789e-3	3.459161e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 7.94328235e0 Hz	1.722652e-3	3.601457e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1e1 Hz	1.763398e-3	3.694112e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.25892541e1 Hz	1.784800e-3	3.742914e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.58489319e1 Hz	1.793560e-3	3.762914e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.99526231e1 Hz	1.796220e-3	3.768991e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 2.51188643e1 Hz	1.796782e-3	3.770276e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.16227766e1 Hz	1.796858e-3	3.770449e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.98107171e1 Hz	1.796864e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 5.01187234e1 Hz	1.796864e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 6.30957344e1 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 7.94328235e1 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1e2 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.25892541e2 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.58489319e2 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.99526231e2 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 2.51188643e2 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.16227766e2 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.98107171e2 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 5.01187234e2 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 6.30957344e2 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 7.94328235e2 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1e3 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.25892541e3 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.58489319e3 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.99526231e3 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 2.51188643e3 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.16227766e3 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.98107171e3 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 5.01187234e3 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 6.30957344e3 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 7.94328235e3 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1e4 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.25892541e4 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.58489319e4 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.99526231e4 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 2.51188643e4 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.16227766e4 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.98107171e4 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 5.01187234e4 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 6.30957344e4 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 7.94328235e4 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1e5 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.25892541e5 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.58489319e5 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1.99526231e5 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 2.51188643e5 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.16227766e5 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 3.98107171e5 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 5.01187234e5 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 6.30957344e5 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 7.94328235e5 Hz	1.796865e-3	3.770463e-3
+mesfet/mesa/deck_mesgout	|v(d)|	frequency 1e6 Hz	1.796865e-3	3.770463e-3
+mosfet/vdmos/noise_self_heating	onoise	frequency 1e1 Hz	2.396332e-9	2.443964e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 1.25892541e1 Hz	2.213753e-9	2.254846e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 1.58489319e1 Hz	2.057211e-9	2.092477e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 1.99526231e1 Hz	1.923809e-9	1.953912e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 2.51188643e1 Hz	1.810854e-9	1.836409e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 3.16227766e1 Hz	1.715840e-9	1.737418e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 3.98107171e1 Hz	1.636442e-9	1.654571e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 5.01187234e1 Hz	1.570517e-9	1.585682e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 6.30957344e1 Hz	1.516111e-9	1.528749e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 7.94328235e1 Hz	1.471464e-9	1.481966e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 1e2 Hz	1.435012e-9	1.443723e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 1.25892541e2 Hz	1.405387e-9	1.412606e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 1.58489319e2 Hz	1.381407e-9	1.387389e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 1.99526231e2 Hz	1.362064e-9	1.367023e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 2.51188643e2 Hz	1.346510e-9	1.350621e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 3.16227766e2 Hz	1.334036e-9	1.337443e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 3.98107171e2 Hz	1.324059e-9	1.326873e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 5.01187234e2 Hz	1.316099e-9	1.318408e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 6.30957344e2 Hz	1.309763e-9	1.311633e-9
+mosfet/vdmos/noise_self_heating	onoise	frequency 7.94328235e2 Hz	1.304731e-9	1.306216e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1e3 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.25892541e3 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.58489319e3 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.99526231e3 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 2.51188643e3 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.16227766e3 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.98107171e3 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 5.01187234e3 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 6.30957344e3 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 7.94328235e3 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1e4 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.25892541e4 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.58489319e4 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.99526231e4 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 2.51188643e4 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.16227766e4 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.98107171e4 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 5.01187234e4 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 6.30957344e4 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 7.94328235e4 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1e5 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.25892541e5 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.58489319e5 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.99526231e5 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 2.51188643e5 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.16227766e5 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.98107171e5 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 5.01187234e5 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 6.30957344e5 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 7.94328235e5 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1e6 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.25892541e6 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.58489319e6 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.99526231e6 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 2.51188643e6 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.16227766e6 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.98107171e6 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 5.01187234e6 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 6.30957344e6 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 7.94328235e6 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1e7 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.25892541e7 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.58489319e7 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.99526231e7 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 2.51188643e7 Hz	1.300861e-9	1.296292e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.16227766e7 Hz	1.300861e-9	1.296291e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.98107171e7 Hz	1.300860e-9	1.296291e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 5.01187234e7 Hz	1.300860e-9	1.296290e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 6.30957344e7 Hz	1.300859e-9	1.296289e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 7.94328235e7 Hz	1.300857e-9	1.296288e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1e8 Hz	1.300855e-9	1.296285e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.25892541e8 Hz	1.300851e-9	1.296281e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.58489319e8 Hz	1.300845e-9	1.296275e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.99526231e8 Hz	1.300835e-9	1.296265e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 2.51188643e8 Hz	1.300820e-9	1.296249e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.16227766e8 Hz	1.300796e-9	1.296224e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.98107171e8 Hz	1.300757e-9	1.296184e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 5.01187234e8 Hz	1.300697e-9	1.296122e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 6.30957344e8 Hz	1.300601e-9	1.296022e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 7.94328235e8 Hz	1.300450e-9	1.295866e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1e9 Hz	1.300213e-9	1.295619e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.25892541e9 Hz	1.299840e-9	1.295232e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.58489319e9 Hz	1.299260e-9	1.294629e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.99526231e9 Hz	1.298365e-9	1.293698e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 2.51188643e9 Hz	1.297005e-9	1.292280e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.16227766e9 Hz	1.294987e-9	1.290168e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.98107171e9 Hz	1.292088e-9	1.287122e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 5.01187234e9 Hz	1.288123e-9	1.282928e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 6.30957344e9 Hz	1.283040e-9	1.277509e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 7.94328235e9 Hz	1.277045e-9	1.271049e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1e10 Hz	1.270628e-9	1.264055e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.25892541e10 Hz	1.264436e-9	1.257225e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.58489319e10 Hz	1.259033e-9	1.251199e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1.99526231e10 Hz	1.254719e-9	1.246344e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 2.51188643e10 Hz	1.251519e-9	1.242713e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.16227766e10 Hz	1.249279e-9	1.240157e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 3.98107171e10 Hz	1.247789e-9	1.238446e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 5.01187234e10 Hz	1.246856e-9	1.237365e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 6.30957344e10 Hz	1.246333e-9	1.236748e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 7.94328235e10 Hz	1.246133e-9	1.236490e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1e11 Hz	1.246222e-9	1.236548e-9
+hisim/hisim2/pmos_noise_induced_gate_reverse	onoise_total	band 1e3 to 1e11 Hz	3.961657e-4	3.933753e-4

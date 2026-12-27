@@ -36,6 +36,12 @@ impl ConvolveDesign {
         })
     }
 
+    /// Whether the input of the first site of `operator` of `M` is a choice with 0 where it does not hold.
+    fn input_rests(ir: &Ir, operator: HistoryOperator) -> bool {
+        let site = &ir.bodies().find(|body| body.name() == "M").expect("the body M").history_sites().of(operator)[0];
+        matches!(ir.expression(site.input), Expression::If { otherwise, .. } if matches!(ir.expression(*otherwise), Expression::Real(value) if value.get() == 0.0))
+    }
+
     /// The codes and messages of the elaboration of `src`, which must fail.
     fn refused(src: &str) -> (Vec<String>, Vec<String>) {
         let err = SourceElaboration::run(src, "Top").map(|_| ()).expect_err(src);
@@ -192,4 +198,20 @@ fn a_convolution_in_an_arm_off_for_the_whole_analysis_asks_for_no_kernel() {
         let block = format!("let y = if {condition} {{ convolve(a, {KERNEL}, 1.0, {RESPONSE}, b: gnd) }} else {{ 0.0 }}; i(o, gnd) +> y;");
         assert_eq!(ConvolveDesign::kernels_rest(&SourceElaboration::ir(&ConvolveDesign::design(&block), "Top")), [rests, rests], "{condition}");
     }
+}
+
+#[test]
+fn a_history_no_arm_of_the_analysis_reads_holds_no_input() {
+    // §17.2 rule 1: the history of a `convolve` and of a `delay` in an arm off for the whole analysis holds 0 there
+    let convolved = |condition: &str| format!("i(o, gnd) +> if {condition} {{ convolve(a, {KERNEL}, 1.0, {RESPONSE}, b: gnd) }} else {{ 0.0 }};");
+    let delayed = |condition: &str| format!("i(o, gnd) +> if {condition} {{ delay(a, tau) }} else {{ 0.0 }};");
+    for (condition, rests) in [("!analysis(Analysis::Transient)", true), ("v(o, gnd) > 0.5", false)] {
+        let ir = SourceElaboration::ir(&ConvolveDesign::design(&convolved(condition)), "Top");
+        assert_eq!(ConvolveDesign::input_rests(&ir, HistoryOperator::Convolution), rests, "convolve under {condition}");
+        let ir = SourceElaboration::ir(&ConvolveDesign::design(&delayed(condition)), "Top");
+        assert_eq!(ConvolveDesign::input_rests(&ir, HistoryOperator::Delay), rests, "delay under {condition}");
+    }
+    // read outside every arm as well: the history is kept
+    let ir = SourceElaboration::ir(&ConvolveDesign::design("i(o, gnd) +> delay(a, tau) + if !analysis(Analysis::Transient) { delay(a, tau) } else { 0.0 };"), "Top");
+    assert!(!ConvolveDesign::input_rests(&ir, HistoryOperator::Delay));
 }

@@ -129,6 +129,11 @@ opt-level = 2
 # and correctly rounded float arithmetic), and overflow checks stay on in a dev build.
 # The guards crate parses every source of the repository with `syn` in each test run; unoptimized
 # that is 10 s, optimized it is a second. Results are the same.
+# Every load of a design hashes its library (ABI §2.1, the cache's manifest): unoptimized, a library of a few
+# megabytes took 0.15 s to hash in each of the suite's loads.
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.dev.package.syn]
 opt-level = 3
 

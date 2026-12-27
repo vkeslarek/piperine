@@ -314,7 +314,7 @@ fn check_gate_source_voltage(voltage: f64, maximum: f64, reverse_maximum: Option
             if voltage.abs() > maximum {
                 emit("gate_source_over_voltage", voltage: voltage, limit: maximum);
             }
-        }
+        },
         Some(reverse) => {
             let (upper, lower) = if polarity_sign > 0.0 {
                 (maximum, reverse)
@@ -327,7 +327,7 @@ fn check_gate_source_voltage(voltage: f64, maximum: f64, reverse_maximum: Option
             if -voltage > lower {
                 emit("gate_source_over_voltage", voltage: voltage, limit: lower);
             }
-        }
+        },
     }
 }
 
@@ -339,7 +339,7 @@ fn check_gate_drain_voltage(voltage: f64, maximum: f64, reverse_maximum: Option<
             if voltage.abs() > maximum {
                 emit("gate_drain_over_voltage", voltage: voltage, limit: maximum);
             }
-        }
+        },
         Some(reverse) => {
             let (upper, lower) = if polarity_sign > 0.0 {
                 (maximum, reverse)
@@ -352,7 +352,7 @@ fn check_gate_drain_voltage(voltage: f64, maximum: f64, reverse_maximum: Option<
             if -voltage > lower {
                 emit("gate_drain_over_voltage", voltage: voltage, limit: lower);
             }
-        }
+        },
     }
 }
 
@@ -395,7 +395,13 @@ fn check_power(power: f64, vds: f64, maximum: f64) {
 /// From ngspice-47 `vdmossoachk.c`.
 fn check_derated_power(power: f64, vds: f64, celsius: f64, maximum: f64) {
     if power > maximum {
-        emit("over_power_derated", power: power, voltage: vds, temperature: celsius, limit: maximum);
+        emit(
+            "over_power_derated",
+            power: power,
+            voltage: vds,
+            temperature: celsius,
+            limit: maximum,
+        );
     }
 }
 
@@ -683,9 +689,17 @@ pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
     let raw_gate_drain = raw_gate_source - raw_drain_source;
     let limiting_threshold = polarity_sign * threshold;
     let limited_gate = if raw_drain_source >= 0.0 {
-        limit(unlimited_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source)
+        limit(
+            unlimited_gate_source,
+            |new, old| fetlim(new, old, limiting_threshold),
+            seed_gate_source,
+        )
     } else {
-        limit(unlimited_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source - seed_drain_source)
+        limit(
+            unlimited_gate_drain,
+            |new, old| fetlim(new, old, limiting_threshold),
+            seed_gate_source - seed_drain_source,
+        )
     };
     let (gate_source_voltage, drain_source_voltage) = if raw_drain_source >= 0.0 {
         let limited_drain_source = limit(unlimited_drain_source, limvds, seed_drain_source);
@@ -736,7 +750,15 @@ pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
     // the body diode, from `body_diode` to the drain
     let diode_voltage = limit(
         unlimited_body_diode,
-        |new, old| body_diode_limit(new, old, emission_voltage, breakdown_emission_voltage, diode_critical, has_breakdown, breakdown),
+        |new, old| body_diode_limit(
+            new,
+            old,
+            emission_voltage,
+            breakdown_emission_voltage,
+            diode_critical,
+            has_breakdown,
+            breakdown,
+        ),
         diode_critical,
     );
     let diode_static_current = body_diode_current(
@@ -1122,7 +1144,11 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
     let ambient = device_kelvin(instance_temp, 0.0);
     // the junction's rise, damped by `limitlog`; ngspice starts the junction at 0 degrees Celsius (`MODEINITJCT`)
     let rise = if self_heating {
-        limit(tj, |new, old| limitlog(new, old, THERMAL_LIMIT_TOLERANCE), CELSIUS_TO_KELVIN - ambient)
+        limit(
+            tj,
+            |new, old| limitlog(new, old, THERMAL_LIMIT_TOLERANCE),
+            CELSIUS_TO_KELVIN - ambient,
+        )
     } else {
         0.0
     };
@@ -1222,9 +1248,17 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
     let raw_gate_drain = raw_gate_source - raw_drain_source;
     let limiting_threshold = polarity_sign * threshold;
     let limited_gate = if raw_drain_source >= 0.0 {
-        limit(unlimited_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source)
+        limit(
+            unlimited_gate_source,
+            |new, old| fetlim(new, old, limiting_threshold),
+            seed_gate_source,
+        )
     } else {
-        limit(unlimited_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source - seed_drain_source)
+        limit(
+            unlimited_gate_drain,
+            |new, old| fetlim(new, old, limiting_threshold),
+            seed_gate_source - seed_drain_source,
+        )
     };
     let (gate_source_voltage, drain_source_voltage) = if raw_drain_source >= 0.0 {
         let limited_drain_source = limit(unlimited_drain_source, limvds, seed_drain_source);
@@ -1275,7 +1309,15 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
     // the body diode, from `body_diode` to the drain
     let diode_voltage = limit(
         unlimited_body_diode,
-        |new, old| body_diode_limit(new, old, emission_voltage, breakdown_emission_voltage, diode_critical, has_breakdown, breakdown),
+        |new, old| body_diode_limit(
+            new,
+            old,
+            emission_voltage,
+            breakdown_emission_voltage,
+            diode_critical,
+            has_breakdown,
+            breakdown,
+        ),
         diode_critical,
     );
     let diode_static_current = body_diode_current(
@@ -1407,6 +1449,10 @@ analog for VdmosSelfHeating {
         pwr(tj, tcase) +> multiplier / rthjc.unwrap_or(1.0) * potential(tj, tcase);
         pwr(tcase) +> multiplier / rthca * potential(tcase);
         pwr(tj) +> ddt(stored_heat) - dissipated_power;
+    } else {
+        // no thermal network: the nodes are the circuit's; `gmin` alone gives each an equation, 0 where nothing drives it
+        pwr(tj) +> gmin() * potential(tj);
+        pwr(tcase) +> gmin() * potential(tcase);
     }
 
     i(body_diode, d) +> polarity_sign * (diode_current + recovery_gain * recovery_current);

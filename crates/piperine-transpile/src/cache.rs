@@ -4,6 +4,7 @@
 //!
 //! ```text
 //! <cache>/rust/abi-<key>/libpiperine_abi.rlib
+//! <cache>/rust/runtime-<key>/libpiperine_runtime.rlib
 //! <cache>/rust/<key>/{design.rs, tables.bin, runtime.rs, <dll prefix>design<dll suffix>, manifest, warnings}
 //! <cache>/rust/external-<sha256>/<sha256>.<ext>
 //! ```
@@ -302,11 +303,13 @@ impl Cache {
     }
 
     /// Whether `name`, an entry of `<cache>/rust`, is one this layout writes: an entry `<key>`, its lock file `<key>.lock`,
-    /// an ABI library `abi-<key>`, or the staging directory or probe of a build. A host that
+    /// an ABI library `abi-<key>`, a runtime library `runtime-<key>`, or the staging directory or probe of a build. A host that
     /// clears the cache removes these and nothing else.
     pub fn owns(name: &str) -> bool {
         let key = |k: &str| k.len() == 32 && k.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-        let entry = |k: &str| key(k) || k.strip_prefix("abi-").is_some_and(key) || k.strip_prefix(Self::EXTERNAL).is_some_and(Self::is_content_hash);
+        let entry = |k: &str| {
+            key(k) || k.strip_prefix("abi-").is_some_and(key) || k.strip_prefix(Self::RUNTIME).is_some_and(key) || k.strip_prefix(Self::EXTERNAL).is_some_and(Self::is_content_hash)
+        };
         entry(name) || name.strip_suffix(Self::LOCK).is_some_and(entry) || name.starts_with(".staging-") || name.starts_with(".probe-")
     }
 
@@ -432,6 +435,15 @@ impl Cache {
         self.kept_file(&format!("abi-{}", key.as_str()), "libpiperine_abi.rlib", make)
     }
 
+    /// The `rlib` of the runtime under `key`, built by `make` when absent, which writes `libpiperine_runtime.rlib` into the
+    /// staging directory it is given; kept as [`Cache::abi`] keeps the ABI's.
+    pub fn runtime(&self, key: &Key, make: impl FnOnce(&Path) -> Result<(), TranspileError>) -> Result<CachedFile, TranspileError> {
+        self.kept_file(&format!("{}{}", Self::RUNTIME, key.as_str()), "libpiperine_runtime.rlib", make)
+    }
+
+    /// The prefix of the entry of a runtime library: `runtime-<key>`.
+    const RUNTIME: &'static str = "runtime-";
+
     /// Removes the entry of `key` (a library that failed its hash check is rebuilt).
     pub fn remove(&self, key: &Key) -> Result<(), TranspileError> {
         let dir = self.rust.join(key.as_str());
@@ -493,10 +505,10 @@ impl Cache {
         File::options().create(true).truncate(false).write(true).open(path)
     }
 
-    /// Whether `name` is the directory name of an entry: a design's key, an ABI library's `abi-<key>`, or an external library's
+    /// Whether `name` is the directory name of an entry: a design's key, an ABI or runtime library's, or an external library's
     /// copy `external-<sha256>`.
     fn is_entry_name(name: &str) -> bool {
-        (name.len() == 32 || (name.len() == 36 && name.starts_with("abi-")) || name.strip_prefix(Self::EXTERNAL).is_some_and(Self::is_content_hash)) && Cache::owns(name)
+        Cache::owns(name) && !name.starts_with('.') && !name.ends_with(Self::LOCK)
     }
 
     /// The entries of the cache, designs and ABI libraries, with the bytes each holds and when it was last used (its lock file's

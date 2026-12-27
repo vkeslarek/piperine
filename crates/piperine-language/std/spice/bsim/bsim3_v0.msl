@@ -65,7 +65,15 @@ fn width_offset(l: f64, w: f64, wl: f64, wln: f64, ww: f64, wwn: f64, wwl: f64) 
 
 /// A size-dependent parameter of `b3v0temp.c`: the value of the card plus its length, width and cross-term dependences
 /// over the inverse effective length, width and area.
-fn binned(value: f64, length: f64, width: f64, cross: f64, inverse_length: f64, inverse_width: f64, inverse_area: f64) -> f64 {
+fn binned(
+    value: f64,
+    length: f64,
+    width: f64,
+    cross: f64,
+    inverse_length: f64,
+    inverse_width: f64,
+    inverse_area: f64,
+) -> f64 {
     value + length * inverse_length + width * inverse_width + cross * inverse_area
 }
 
@@ -195,7 +203,16 @@ fn poly_depleted_voltage(vgs: f64, threshold: f64, doping: f64, cox: f64) -> f64
 
 /// The degradation of the mobility by the vertical field, `Denomi` of `b3v0ld.c`, for `mobmod` 1, 2 and any other value
 /// (the model of `mobmod` 3).
-fn mobility_degradation(mobmod: i32, vgsteff: f64, vth: f64, vbseff: f64, ua: f64, ub: f64, uc: f64, tox: f64) -> f64 {
+fn mobility_degradation(
+    mobmod: i32,
+    vgsteff: f64,
+    vth: f64,
+    vbseff: f64,
+    ua: f64,
+    ub: f64,
+    uc: f64,
+    tox: f64,
+) -> f64 {
     if mobmod == 1 {
         let field = vgsteff + vth + vth;
         let linear = ua + uc * vbseff;
@@ -214,7 +231,14 @@ fn mobility_degradation(mobmod: i32, vgsteff: f64, vth: f64, vbseff: f64, ua: f6
 
 /// The saturation voltage `Vdsat` of `b3v0ld.c`: the closed form without a source/drain resistance and with the factor
 /// `Pmos_factor` at 1, else the root of the quadratic in the resistance and the factor.
-fn saturation_voltage(abulk: f64, esat_length: f64, vgst2vtm: f64, wvcox_rds: f64, pmos_factor: f64, rds: f64) -> f64 {
+fn saturation_voltage(
+    abulk: f64,
+    esat_length: f64,
+    vgst2vtm: f64,
+    wvcox_rds: f64,
+    pmos_factor: f64,
+    rds: f64,
+) -> f64 {
     if rds == 0.0 && pmos_factor == 1.0 {
         let inverse = 1.0 / (abulk * esat_length + vgst2vtm);
         esat_length * vgst2vtm * inverse
@@ -287,7 +311,16 @@ fn partitioned_source_charge(xpart: f64, cox_wl: f64, vgsteff: f64, t0: f64, t1:
 
 /// The gate charge of the channel of `capmod` 1 (`b3v0ld.c`): the depletion part over the flat band and, below the
 /// saturation voltage of the charge model, the inversion part of the linear region, above it that of saturation.
-fn piecewise_gate_charge(cox_wl: f64, k1: f64, vgs_eff: f64, vbseff_cv: f64, vfb: f64, vgsteff: f64, abulk_cv: f64, vds: f64) -> f64 {
+fn piecewise_gate_charge(
+    cox_wl: f64,
+    k1: f64,
+    vgs_eff: f64,
+    vbseff_cv: f64,
+    vfb: f64,
+    vgsteff: f64,
+    abulk_cv: f64,
+    vds: f64,
+) -> f64 {
     let arg1 = vgs_eff - vbseff_cv - vfb;
     let depletion = if arg1 <= 0.0 {
         cox_wl * (arg1 - vgsteff)
@@ -310,7 +343,16 @@ fn piecewise_gate_charge(cox_wl: f64, k1: f64, vgs_eff: f64, vbseff_cv: f64, vfb
 
 /// The bulk charge of the channel of `capmod` 1 (`b3v0ld.c`): the depletion charge of the gate with its sign changed, plus
 /// the bulk part of the inversion charge.
-fn piecewise_bulk_charge(cox_wl: f64, k1: f64, vgs_eff: f64, vbseff_cv: f64, vfb: f64, vgsteff: f64, abulk_cv: f64, vds: f64) -> f64 {
+fn piecewise_bulk_charge(
+    cox_wl: f64,
+    k1: f64,
+    vgs_eff: f64,
+    vbseff_cv: f64,
+    vfb: f64,
+    vgsteff: f64,
+    abulk_cv: f64,
+    vds: f64,
+) -> f64 {
     let arg1 = vgs_eff - vbseff_cv - vfb;
     let depletion = if arg1 <= 0.0 {
         cox_wl * (arg1 - vgsteff)
@@ -333,7 +375,15 @@ fn piecewise_bulk_charge(cox_wl: f64, k1: f64, vgs_eff: f64, vbseff_cv: f64, vfb
 
 /// The source charge of the channel of `capmod` 1 (`b3v0ld.c`): in saturation a share of `cox_wl vgsteff` by `xpart`
 /// (2/3, 0.4 or 1/3), below it the partition of `partitioned_source_charge`; `gate` and `bulk` are the channel's charges.
-fn piecewise_source_charge(xpart: f64, cox_wl: f64, vgsteff: f64, abulk_cv: f64, vds: f64, gate: f64, bulk: f64) -> f64 {
+fn piecewise_source_charge(
+    xpart: f64,
+    cox_wl: f64,
+    vgsteff: f64,
+    abulk_cv: f64,
+    vds: f64,
+    gate: f64,
+    bulk: f64,
+) -> f64 {
     let vdsat_cv = vgsteff / abulk_cv;
     if vdsat_cv <= vds {
         let one_third = cox_wl / 3.0;
@@ -489,12 +539,52 @@ fn bsim_flicker_density(
 ) -> f64 {
     let current = drain_current.abs() * multiplier;
     if vgs >= von + 0.1 {
-        strong_inversion_noise(vgs, vds, frequency, current, vdsat, von, ueff, vsattemp, litl, leff, weff, multiplier, cox, em, ef, noia, noib, noic, kelvin)
+        strong_inversion_noise(
+            vgs,
+            vds,
+            frequency,
+            current,
+            vdsat,
+            von,
+            ueff,
+            vsattemp,
+            litl,
+            leff,
+            weff,
+            multiplier,
+            cox,
+            em,
+            ef,
+            noia,
+            noib,
+            noic,
+            kelvin,
+        )
     } else {
         let t10 = noia * NOISE_BOLTZMANN_OVER_CHARGE * (kelvin + CELSIUS_TO_KELVIN);
         let t11 = weff * multiplier * leff * frequency.powf(ef) * 4.0e36;
         let weak = t10 / t11 * drain_current * multiplier * drain_current * multiplier;
-        let limit = strong_inversion_noise(von + 0.1, vds, frequency, current, vdsat, von, ueff, vsattemp, litl, leff, weff, multiplier, cox, em, ef, noia, noib, noic, kelvin);
+        let limit = strong_inversion_noise(
+            von + 0.1,
+            vds,
+            frequency,
+            current,
+            vdsat,
+            von,
+            ueff,
+            vsattemp,
+            litl,
+            leff,
+            weff,
+            multiplier,
+            cox,
+            em,
+            ef,
+            noia,
+            noib,
+            noic,
+            kelvin,
+        );
         let sum = weak + limit;
         if sum > 0.0 {
             limit * weak / sum
@@ -513,12 +603,7 @@ fn bsim_flicker_density(
 /// temperature. ngspice refuses an effective channel length or width, for the current or for the charges, that is not
 /// positive (`b3v0temp.c`); so does the `where` of the module.
 /// From ngspice-47 `src/spicelib/devices/bsim3v0/b3v0.c, src/spicelib/devices/bsim3v0/b3v0ask.c, src/spicelib/devices/bsim3v0/b3v0ld.c, src/spicelib/devices/bsim3v0/b3v0mpar.c, src/spicelib/devices/bsim3v0/b3v0noi.c, src/spicelib/devices/bsim3v0/b3v0par.c, src/spicelib/devices/bsim3v0/b3v0set.c, src/spicelib/devices/bsim3v0/b3v0temp.c`; see `std/spice/NOTICE`.
-pub module Bsim3V0(d: Electrical, g: Electrical, s: Electrical, b: Electrical)
-    where l - 2.0 * (lint + length_offset(l, w, ll, lln, lw, lwn, lwl)) > 0.0
-        && w - 2.0 * (wint + width_offset(l, w, wl, wln, ww, wwn, wwl)) > 0.0
-        && l - 2.0 * (dlc.unwrap_or(lint) + length_offset(l, w, ll, lln, lw, lwn, lwl)) > 0.0
-        && w - 2.0 * (dwc.unwrap_or(wint) + width_offset(l, w, wl, wln, ww, wwn, wwl)) > 0.0
-{
+pub module Bsim3V0(d: Electrical, g: Electrical, s: Electrical, b: Electrical) where l - 2.0 * (lint + length_offset(l, w, ll, lln, lw, lwn, lwl)) > 0.0 && w - 2.0 * (wint + width_offset(l, w, wl, wln, ww, wwn, wwl)) > 0.0 && l - 2.0 * (dlc.unwrap_or(lint) + length_offset(l, w, ll, lln, lw, lwn, lwl)) > 0.0 && w - 2.0 * (dwc.unwrap_or(wint) + width_offset(l, w, wl, wln, ww, wwn, wwl)) > 0.0 {
     /// The type of the transistor: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;
     /// Length [m].
@@ -1301,21 +1386,27 @@ analog for Bsim3V0 {
     let wngate_model = doping_per_cubic_centimetre(wngate, 1.0e23);
     let pngate_model = doping_per_cubic_centimetre(pngate, 1.0e23);
     let dsub_model = dsub.unwrap_or(drout);
-    let vth0_model = vth0.unwrap_or(if is_nmos {
-        0.7
-    } else {
-        -0.7
-    });
-    let uc_model = uc.unwrap_or(if mobmod == 3 {
-        -0.0465
-    } else {
-        -0.0465e-9
-    });
-    let uc1_model = uc1.unwrap_or(if mobmod == 3 {
-        -0.056
-    } else {
-        -0.056e-9
-    });
+    let vth0_model = vth0.unwrap_or(
+        if is_nmos {
+            0.7
+        } else {
+            -0.7
+        },
+    );
+    let uc_model = uc.unwrap_or(
+        if mobmod == 3 {
+            -0.0465
+        } else {
+            -0.0465e-9
+        },
+    );
+    let uc1_model = uc1.unwrap_or(
+        if mobmod == 3 {
+            -0.056
+        } else {
+            -0.056e-9
+        },
+    );
     // b3v0mpar.c 233-237, 557-562, 874-879, 1191-1196: a mobility above 1 is in cm²/(V·s) and multiplied by 1e-4, each
     // param on its own value; b3v0set.c 137-140 then divides the given `u0` by 1e4 once more when it is still above 1, and
     // 282-285 (430, 576) divide the given `lu0`, `wu0`, `pu0` by 1e4 when that `u0` is above 1
@@ -1342,21 +1433,27 @@ analog for Bsim3V0 {
     let cf_model = cf.unwrap_or(2.0 * OXIDE_PERMITTIVITY / SETUP_PI * (1.0 + 0.4e-6 / tox).ln());
     let cgdo_model = cgdo.unwrap_or(overlap_default(dlc, cox, cgdl, xj));
     let cgso_model = cgso.unwrap_or(overlap_default(dlc, cox, cgsl, xj));
-    let noia_model = noia.unwrap_or(if is_nmos {
-        1e20
-    } else {
-        9.9e18
-    });
-    let noib_model = noib.unwrap_or(if is_nmos {
-        5e4
-    } else {
-        2.4e3
-    });
-    let noic_model = noic.unwrap_or(if is_nmos {
-        -1.4e-12
-    } else {
-        1.4e-12
-    });
+    let noia_model = noia.unwrap_or(
+        if is_nmos {
+            1e20
+        } else {
+            9.9e18
+        },
+    );
+    let noib_model = noib.unwrap_or(
+        if is_nmos {
+            5e4
+        } else {
+            2.4e3
+        },
+    );
+    let noic_model = noic.unwrap_or(
+        if is_nmos {
+            -1.4e-12
+        } else {
+            1.4e-12
+        },
+    );
     let bulk_potential = if pb < 0.1 {
         0.1
     } else {
@@ -1399,7 +1496,15 @@ analog for Bsim3V0 {
     let sized_cdscb = binned(cdscb, lcdscb, wcdscb, pcdscb, inverse_length, inverse_width, inverse_area);
     let sized_cdscd = binned(cdscd, lcdscd, wcdscd, pcdscd, inverse_length, inverse_width, inverse_area);
     let sized_cit = binned(cit, lcit, wcit, pcit, inverse_length, inverse_width, inverse_area);
-    let sized_nfactor = binned(nfactor, lnfactor, wnfactor, pnfactor, inverse_length, inverse_width, inverse_area);
+    let sized_nfactor = binned(
+        nfactor,
+        lnfactor,
+        wnfactor,
+        pnfactor,
+        inverse_length,
+        inverse_width,
+        inverse_area,
+    );
     let sized_xj = binned(xj, lxj, wxj, pxj, inverse_length, inverse_width, inverse_area);
     let sized_vsat = binned(vsat, lvsat, wvsat, pvsat, inverse_length, inverse_width, inverse_area);
     let sized_at = binned(at, lat, wat, pat, inverse_length, inverse_width, inverse_area);
@@ -1409,11 +1514,51 @@ analog for Bsim3V0 {
     let sized_a2 = binned(a2, la2, wa2, pa2, inverse_length, inverse_width, inverse_area);
     let sized_keta = binned(keta, lketa, wketa, pketa, inverse_length, inverse_width, inverse_area);
     let sized_nsub = binned(nsub, lnsub, wnsub, pnsub, inverse_length, inverse_width, inverse_area);
-    let sized_nch = binned(nch_model, lnch_model, wnch_model, pnch_model, inverse_length, inverse_width, inverse_area);
-    let sized_ngate = binned(ngate_model, lngate_model, wngate_model, pngate_model, inverse_length, inverse_width, inverse_area);
-    let sized_gamma1 = binned(gamma1.unwrap_or(0.0), lgamma1, wgamma1, pgamma1, inverse_length, inverse_width, inverse_area);
-    let sized_gamma2 = binned(gamma2.unwrap_or(0.0), lgamma2, wgamma2, pgamma2, inverse_length, inverse_width, inverse_area);
-    let sized_vbx = binned(vbx.unwrap_or(0.0), lvbx, wvbx, pvbx, inverse_length, inverse_width, inverse_area);
+    let sized_nch = binned(
+        nch_model,
+        lnch_model,
+        wnch_model,
+        pnch_model,
+        inverse_length,
+        inverse_width,
+        inverse_area,
+    );
+    let sized_ngate = binned(
+        ngate_model,
+        lngate_model,
+        wngate_model,
+        pngate_model,
+        inverse_length,
+        inverse_width,
+        inverse_area,
+    );
+    let sized_gamma1 = binned(
+        gamma1.unwrap_or(0.0),
+        lgamma1,
+        wgamma1,
+        pgamma1,
+        inverse_length,
+        inverse_width,
+        inverse_area,
+    );
+    let sized_gamma2 = binned(
+        gamma2.unwrap_or(0.0),
+        lgamma2,
+        wgamma2,
+        pgamma2,
+        inverse_length,
+        inverse_width,
+        inverse_area,
+    );
+    let sized_vbx = binned(
+        vbx.unwrap_or(0.0),
+        lvbx,
+        wvbx,
+        pvbx,
+        inverse_length,
+        inverse_width,
+        inverse_area,
+    );
     let sized_vbm = binned(vbm, lvbm, wvbm, pvbm, inverse_length, inverse_width, inverse_area);
     let sized_xt = binned(xt, lxt, wxt, pxt, inverse_length, inverse_width, inverse_area);
     let sized_k1 = binned(k1.unwrap_or(0.0), lk1, wk1, pk1, inverse_length, inverse_width, inverse_area);
@@ -1440,7 +1585,15 @@ analog for Bsim3V0 {
     let sized_ub1 = binned(ub1, lub1, wub1, pub1, inverse_length, inverse_width, inverse_area);
     let sized_uc = binned(uc_model, luc, wuc, puc, inverse_length, inverse_width, inverse_area);
     let sized_uc1 = binned(uc1_model, luc1, wuc1, puc1, inverse_length, inverse_width, inverse_area);
-    let sized_u0 = binned(u0_model, lu0_model, wu0_model, pu0_model, inverse_length, inverse_width, inverse_area);
+    let sized_u0 = binned(
+        u0_model,
+        lu0_model,
+        wu0_model,
+        pu0_model,
+        inverse_length,
+        inverse_width,
+        inverse_area,
+    );
     let sized_ute = binned(ute, lute, wute, pute, inverse_length, inverse_width, inverse_area);
     let sized_voff = binned(voff, lvoff, wvoff, pvoff, inverse_length, inverse_width, inverse_area);
     let sized_delta = binned(delta, ldelta, wdelta, pdelta, inverse_length, inverse_width, inverse_area);
@@ -1451,9 +1604,33 @@ analog for Bsim3V0 {
     let sized_eta0 = binned(eta0, leta0, weta0, peta0, inverse_length, inverse_width, inverse_area);
     let sized_etab = binned(etab, letab, wetab, petab, inverse_length, inverse_width, inverse_area);
     let sized_pclm = binned(pclm, lpclm, wpclm, ppclm, inverse_length, inverse_width, inverse_area);
-    let sized_pdiblc1 = binned(pdiblc1, lpdiblc1, wpdiblc1, ppdiblc1, inverse_length, inverse_width, inverse_area);
-    let sized_pdiblc2 = binned(pdiblc2, lpdiblc2, wpdiblc2, ppdiblc2, inverse_length, inverse_width, inverse_area);
-    let sized_pdiblcb = binned(pdiblcb, lpdiblcb, wpdiblcb, ppdiblcb, inverse_length, inverse_width, inverse_area);
+    let sized_pdiblc1 = binned(
+        pdiblc1,
+        lpdiblc1,
+        wpdiblc1,
+        ppdiblc1,
+        inverse_length,
+        inverse_width,
+        inverse_area,
+    );
+    let sized_pdiblc2 = binned(
+        pdiblc2,
+        lpdiblc2,
+        wpdiblc2,
+        ppdiblc2,
+        inverse_length,
+        inverse_width,
+        inverse_area,
+    );
+    let sized_pdiblcb = binned(
+        pdiblcb,
+        lpdiblcb,
+        wpdiblcb,
+        ppdiblcb,
+        inverse_length,
+        inverse_width,
+        inverse_area,
+    );
     let sized_pscbe1 = binned(pscbe1, lpscbe1, wpscbe1, ppscbe1, inverse_length, inverse_width, inverse_area);
     let sized_pscbe2 = binned(pscbe2, lpscbe2, wpscbe2, ppscbe2, inverse_length, inverse_width, inverse_area);
     let sized_pvag = binned(pvag, lpvag, wpvag, ppvag, inverse_length, inverse_width, inverse_area);
@@ -1524,8 +1701,7 @@ analog for Bsim3V0 {
     } else {
         5.753e-12 * sized_nsub.sqrt() / cox
     };
-    let k2_computed = (gamma1_effective - gamma2_effective) * ((phi - vbx_effective).sqrt() - sqrt_phi)
-        / (2.0 * ((phi * (phi - vbm_effective)).sqrt() - phi) + vbm_effective);
+    let k2_computed = (gamma1_effective - gamma2_effective) * ((phi - vbx_effective).sqrt() - sqrt_phi) / (2.0 * ((phi * (phi - vbm_effective)).sqrt() - phi) + vbm_effective);
     let k1_computed = gamma2_effective - 2.0 * k2_computed * (phi - vbm_effective).sqrt();
     let k1_effective = if body_given {
         if k1.is_some() {
@@ -1577,14 +1753,12 @@ analog for Bsim3V0 {
 
     // the series resistances (b3v0set.c makes a node for each positive one) and their thermal noise (b3v0noi.c)
     if has_drain_node {
-        i(d, drain) +> multiplier * drain_conductance * v(d, drain)
-            + white_noise(4.0 * BOLTZMANN * kelvin * drain_conductance * multiplier, "rd");
+        i(d, drain) +> multiplier * drain_conductance * v(d, drain) + white_noise(4.0 * BOLTZMANN * kelvin * drain_conductance * multiplier, "rd");
     } else {
         v(d, drain) +> 0.0;
     }
     if has_source_node {
-        i(s, source) +> multiplier * source_conductance * v(s, source)
-            + white_noise(4.0 * BOLTZMANN * kelvin * source_conductance * multiplier, "rs");
+        i(s, source) +> multiplier * source_conductance * v(s, source) + white_noise(4.0 * BOLTZMANN * kelvin * source_conductance * multiplier, "rs");
     } else {
         v(s, source) +> 0.0;
     }
@@ -1725,13 +1899,11 @@ analog for Bsim3V0 {
     let narrow_shift = sized_dvt0w * (narrow_decay * (1.0 + 2.0 * narrow_decay)) * (vbi - phi);
     let temp_ratio = kelvin / nominal - 1.0;
     let lateral = (1.0 + sized_nlx / leff).sqrt();
-    let lateral_shift = k1_effective * (lateral - 1.0) * sqrt_phi
-        + (sized_kt1 + sized_kt1l / leff + sized_kt2 * vbseff) * temp_ratio;
+    let lateral_shift = k1_effective * (lateral - 1.0) * sqrt_phi + (sized_kt1 + sized_kt1l / leff + sized_kt2 * vbseff) * temp_ratio;
     let narrow_width = tox / (weff + sized_w0) * phi;
     let d_dibl_sft_d_vd = (sized_eta0 + sized_etab * vbseff) * theta0vb0;
     let dibl_sft = d_dibl_sft_d_vd * vds_mode;
-    let von = polarity_sign * vth0_effective + k1_effective * (sqrt_phis - sqrt_phi) - k2_effective * vbseff - delt_vth - narrow_shift
-        + (sized_k3 + sized_k3b * vbseff) * narrow_width + lateral_shift - dibl_sft;
+    let von = polarity_sign * vth0_effective + k1_effective * (sqrt_phis - sqrt_phi) - k2_effective * vbseff - delt_vth - narrow_shift + (sized_k3 + sized_k3b * vbseff) * narrow_width + lateral_shift - dibl_sft;
     let vth = von;
 
     // the subthreshold swing
@@ -1813,7 +1985,16 @@ analog for Bsim3V0 {
     };
 
     // the mobility and the saturation voltage
-    let denomi = mobility_degradation(mobmod, vgsteff, vth, vbseff, ua_temperature, ub_temperature, uc_temperature, tox);
+    let denomi = mobility_degradation(
+        mobmod,
+        vgsteff,
+        vth,
+        vbseff,
+        ua_temperature,
+        ub_temperature,
+        uc_temperature,
+        tox,
+    );
     let ueff = u0temp / denomi;
     let esat = 2.0 * vsattemp / ueff;
     let esat_length = esat * leff;
@@ -1898,9 +2079,35 @@ analog for Bsim3V0 {
     };
     let abulk_cv = abulk0 * abulk_cv_factor;
     let vdsat_cv = vgsteff_charge / abulk_cv;
-    let piecewise_gate = piecewise_gate_charge(cox_wl, k1_effective, vgs_eff, vbseff_cv, vfb_charge, vgsteff_charge, abulk_cv, vds_mode);
-    let piecewise_bulk = piecewise_bulk_charge(cox_wl, k1_effective, vgs_eff, vbseff_cv, vfb_charge, vgsteff_charge, abulk_cv, vds_mode);
-    let piecewise_source = piecewise_source_charge(xpart, cox_wl, vgsteff_charge, abulk_cv, vds_mode, piecewise_gate, piecewise_bulk);
+    let piecewise_gate = piecewise_gate_charge(
+        cox_wl,
+        k1_effective,
+        vgs_eff,
+        vbseff_cv,
+        vfb_charge,
+        vgsteff_charge,
+        abulk_cv,
+        vds_mode,
+    );
+    let piecewise_bulk = piecewise_bulk_charge(
+        cox_wl,
+        k1_effective,
+        vgs_eff,
+        vbseff_cv,
+        vfb_charge,
+        vgsteff_charge,
+        abulk_cv,
+        vds_mode,
+    );
+    let piecewise_source = piecewise_source_charge(
+        xpart,
+        cox_wl,
+        vgsteff_charge,
+        abulk_cv,
+        vds_mode,
+        piecewise_gate,
+        piecewise_bulk,
+    );
     let vfbeff = effective_flat_band(vfb_charge, vgs_eff, vbseff_cv);
     let qac0 = cox_wl * (vfbeff - vfb_charge);
     let half_k1 = 0.5 * k1_effective;
@@ -2044,43 +2251,41 @@ analog for Bsim3V0 {
         vgs
     };
     let channel_noise = if noimod == 2 {
-        white_noise(thermal_density, "id")
-            + noise(
-                bsim_flicker_density(
-                    noise_vgs,
-                    noise_vds,
-                    freq(),
-                    cd,
-                    vdsat,
-                    von,
-                    ueff,
-                    vsattemp,
-                    litl,
-                    leff,
-                    weff,
-                    multiplier,
-                    cox,
-                    em,
-                    ef,
-                    noia_model,
-                    noib_model,
-                    noic_model,
-                    kelvin,
-                ),
-                "1overf",
-            )
+        white_noise(thermal_density, "id") + noise(
+            bsim_flicker_density(
+                noise_vgs,
+                noise_vds,
+                freq(),
+                cd,
+                vdsat,
+                von,
+                ueff,
+                vsattemp,
+                litl,
+                leff,
+                weff,
+                multiplier,
+                cox,
+                em,
+                ef,
+                noia_model,
+                noib_model,
+                noic_model,
+                kelvin,
+            ),
+            "1overf",
+        )
     } else {
         let magnitude = (cd * multiplier).abs();
-        white_noise(thermal_density, "id")
-            + flicker_noise(
-                kf * (if magnitude > NOISE_MINIMUM {
-                    magnitude
-                } else {
-                    NOISE_MINIMUM
-                }).powf(af) / (leff * leff * cox),
-                ef,
-                "1overf",
-            )
+        white_noise(thermal_density, "id") + flicker_noise(
+            kf * (if magnitude > NOISE_MINIMUM {
+                magnitude
+            } else {
+                NOISE_MINIMUM
+            }).powf(af) / (leff * leff * cox),
+            ef,
+            "1overf",
+        )
     };
 
     // the currents of the device, each referred to the internal source (b3v0ld.c, the load of the right-hand side)

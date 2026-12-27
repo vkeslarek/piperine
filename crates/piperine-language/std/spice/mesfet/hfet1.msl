@@ -51,8 +51,7 @@ fn series_diode_current(u: f64) -> f64 {
         exponential * (1.0 - exponential)
     } else {
         let half = 0.5 * (u - SERIES_DIODE_KNEE);
-        u + SERIES_DIODE_FIRST * ((SERIES_DIODE_KNEE - u) / SERIES_DIODE_SECOND).exp()
-            - (half + (half * half + 0.25 * SERIES_DIODE_THIRD * SERIES_DIODE_THIRD).sqrt()).ln()
+        u + SERIES_DIODE_FIRST * ((SERIES_DIODE_KNEE - u) / SERIES_DIODE_SECOND).exp() - (half + (half * half + 0.25 * SERIES_DIODE_THIRD * SERIES_DIODE_THIRD).sqrt()).ln()
     };
     let estimate = first + first.ln();
     let error = u - estimate;
@@ -78,18 +77,15 @@ fn gate_leakage_current(
     let second_emission = vt * second_exponent;
     if voltage > -10.0 * first_emission {
         let effective_emission = first_emission + second_emission;
-        let effective_saturation =
-            second_saturation * (first_saturation / second_saturation).powf(first_exponent / (first_exponent + second_exponent));
+        let effective_saturation = second_saturation * (first_saturation / second_saturation).powf(first_exponent / (first_exponent + second_exponent));
         let first_estimate = if resistance > 0.0 {
-            let normalized = (voltage + resistance * first_saturation) / first_emission
-                + (resistance * first_saturation / first_emission).ln();
+            let normalized = (voltage + resistance * first_saturation) / first_emission + (resistance * first_saturation / first_emission).ln();
             first_emission * series_diode_current(normalized) / resistance - first_saturation
         } else {
             first_saturation * ((voltage / first_emission).exp() - 1.0)
         };
         let second_estimate = if resistance > 0.0 {
-            let normalized = (voltage + resistance * effective_saturation) / effective_emission
-                + (resistance * effective_saturation / effective_emission).ln();
+            let normalized = (voltage + resistance * effective_saturation) / effective_emission + (resistance * effective_saturation / effective_emission).ln();
             effective_emission * series_diode_current(normalized) / resistance - effective_saturation
         } else {
             effective_saturation * ((voltage / effective_emission).exp() - 1.0)
@@ -100,9 +96,7 @@ fn gate_leakage_current(
             0.5 * (first_estimate + second_estimate)
         };
         let slope = resistance + first_emission / (estimate + first_saturation) + second_emission / (estimate + second_saturation);
-        let estimated_voltage = resistance * estimate
-            + first_emission * (estimate / first_saturation + 1.0).ln()
-            + second_emission * (estimate / second_saturation + 1.0).ln();
+        let estimated_voltage = resistance * estimate + first_emission * (estimate / first_saturation + 1.0).ln() + second_emission * (estimate / second_saturation + 1.0).ln();
         (estimate + (voltage - estimated_voltage) / slope).max(-first_saturation) * LEAKAGE_SHRINK
     } else {
         minimum_conductance * voltage - first_saturation
@@ -118,7 +112,13 @@ pub fn first_layer_density(density_scale: f64, exponential: f64) -> f64 {
 
 /// The sheet density of the second layer at the overdrive `overdrive`: `n02 exp((vgt + vto - vt2) / (eta2 vt))`.
 /// From ngspice-47 `src/spicelib/devices/hfet1/hfetload.c`, `src/spicelib/devices/hfet2/hfet2load.c`; see `std/spice/NOTICE`.
-pub fn second_layer_density(second_scale: f64, overdrive: f64, threshold: f64, second_threshold: f64, second_emission: f64) -> f64 {
+pub fn second_layer_density(
+    second_scale: f64,
+    overdrive: f64,
+    threshold: f64,
+    second_threshold: f64,
+    second_emission: f64,
+) -> f64 {
     second_scale * ((overdrive + threshold - second_threshold) / second_emission).exp()
 }
 
@@ -228,8 +228,7 @@ fn thermionic_gate_drain_current(
     exponent: f64,
 ) -> f64 {
     let emission = BOLTZMANN_OVER_CHARGE * electron_kelvin * exponent;
-    thermionic_saturation_current(scale, electron_kelvin, barrier) * (voltage / emission).exp()
-        - thermionic_saturation_current(scale, kelvin, barrier)
+    thermionic_saturation_current(scale, electron_kelvin, barrier) * (voltage / emission).exp() - thermionic_saturation_current(scale, kelvin, barrier)
 }
 
 /// The thermionic gate-source current of `gatemod` other than 0, `cgs`, with the shunt `minimum_conductance`: the diode
@@ -544,12 +543,30 @@ pub module Hfet1(d: Electrical, g: Electrical, s: Electrical) {
     let leakage_source = (if source_first_saturation == 0.0 || source_second_saturation == 0.0 {
         0.0
     } else {
-        gate_leakage_current(gmin(), vt, vgs, rgs, source_first_saturation, source_second_saturation, m1s, m2s)
+        gate_leakage_current(
+            gmin(),
+            vt,
+            vgs,
+            rgs,
+            source_first_saturation,
+            source_second_saturation,
+            m1s,
+            m2s,
+        )
     }) + recombination_conductance * vgs * (-vgs * del / vt).exp();
     let leakage_drain = (if drain_first_saturation == 0.0 || drain_second_saturation == 0.0 {
         0.0
     } else {
-        gate_leakage_current(gmin(), vt, vgd, rgd, drain_first_saturation, drain_second_saturation, m1d, m2d)
+        gate_leakage_current(
+            gmin(),
+            vt,
+            vgd,
+            rgd,
+            drain_first_saturation,
+            drain_second_saturation,
+            m1d,
+            m2d,
+        )
     }) + recombination_conductance * vgd * (-vgd * del / vt).exp();
 
     // the channel (`hfeta`), evaluated at the drain voltage made positive; `hfetload.c` 302 passes `vgs` whenever that
@@ -578,7 +595,13 @@ pub module Hfet1(d: Electrical, g: Electrical, s: Electrical) {
     let overdrive_exponential = (overdrive / thermal_eta).exp();
     let first_density = first_layer_density(density_scale, overdrive_exponential);
     let second_density = if two_layers {
-        second_layer_density(second_density_scale, overdrive, threshold_at_temperature, second_threshold, second_ideality * vt)
+        second_layer_density(
+            second_density_scale,
+            overdrive,
+            threshold_at_temperature,
+            second_threshold,
+            second_ideality * vt,
+        )
     } else {
         0.0
     };
@@ -602,7 +625,13 @@ pub module Hfet1(d: Electrical, g: Electrical, s: Electrical) {
         0.0
     };
     let channel_current = if channel_open {
-        channel_drain_current(channel_conductance, forward_vds, saturation_voltage, m_knee, lambda_at_temperature)
+        channel_drain_current(
+            channel_conductance,
+            forward_vds,
+            saturation_voltage,
+            m_knee,
+            lambda_at_temperature,
+        )
     } else {
         0.0
     };
@@ -615,12 +644,26 @@ pub module Hfet1(d: Electrical, g: Electrical, s: Electrical) {
     let density_rate = polarity_sign * ddx(sheet_density, v(gate, source));
     let channel_capacitance = w * l * (CHARGE * density_rate + barrier_capacitance(d1, epsi, eta1 * vt, channel_vgs, barrier_threshold));
     let forward_gate_source_capacitance = if channel_open {
-        gate_source_capacitance(fringe_capacitance, channel_capacitance, forward_vds, saturation_voltage, mc, p)
+        gate_source_capacitance(
+            fringe_capacitance,
+            channel_capacitance,
+            forward_vds,
+            saturation_voltage,
+            mc,
+            p,
+        )
     } else {
         fringe_capacitance
     };
     let forward_gate_drain_capacitance = if channel_open {
-        gate_drain_capacitance(fringe_capacitance, channel_capacitance, forward_vds, saturation_voltage, mc, p)
+        gate_drain_capacitance(
+            fringe_capacitance,
+            channel_capacitance,
+            forward_vds,
+            saturation_voltage,
+            mc,
+            p,
+        )
     } else {
         fringe_capacitance
     };
@@ -653,13 +696,12 @@ pub module Hfet1(d: Electrical, g: Electrical, s: Electrical) {
         leakage_drain
     };
     let corrected = thermionic && (a1 != 0.0 || a2 != 0.0);
-    let forward_current = channel_current
-        + if corrected {
-            let correction_drain_voltage = knee_limited_voltage(forward_vds, cm3 * saturation_voltage, mv1);
-            a1 * ((1.0 + a2 * effective_overdrive * correction_drain_voltage) * gate_drain_current - gate_source_current)
-        } else {
-            0.0
-        };
+    let forward_current = channel_current + if corrected {
+        let correction_drain_voltage = knee_limited_voltage(forward_vds, cm3 * saturation_voltage, mv1);
+        a1 * ((1.0 + a2 * effective_overdrive * correction_drain_voltage) * gate_drain_current - gate_source_current)
+    } else {
+        0.0
+    };
 
     // the inverse mode: the current changes sign and the two capacitances change places
     let drain_current = if inverse {
@@ -692,14 +734,14 @@ analog for Hfet1 {
     charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history)) {
         (Some(previous_charge), Some(previous_voltage)) => {
             previous_charge + gate_source_capacitance_value * (gate_source_charge_voltage - previous_voltage)
-        }
+        },
         _ => gate_source_capacitance_value * gate_source_charge_voltage,
     };
     potential(gate_drain_history) +> gate_drain_charge_voltage;
     charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_drain_history)) {
         (Some(previous_charge), Some(previous_voltage)) => {
             previous_charge + gate_drain_capacitance_value * (gate_drain_charge_voltage - previous_voltage)
-        }
+        },
         _ => gate_drain_capacitance_value * gate_drain_charge_voltage,
     };
 
@@ -733,18 +775,16 @@ analog for Hfet1 {
     // the charge currents; outside a transient they are the capacitance of the operating point times the voltage, which a
     // small-signal sweep reads as ngspice stores it at `MODEINITSMSIG`, and in a `Dc` solve `ddt` is 0 either way
     let small_signal = !analysis(Analysis::Transient);
-    let cqgs = multiplier
-        * if small_signal {
-            gate_source_capacitance_value * ddt(gate_source_history)
-        } else {
-            ddt(gate_source_charge)
-        };
-    let cqgd = multiplier
-        * if small_signal {
-            gate_drain_capacitance_value * ddt(gate_drain_history)
-        } else {
-            ddt(gate_drain_charge)
-        };
+    let cqgs = multiplier * if small_signal {
+        gate_source_capacitance_value * ddt(gate_source_history)
+    } else {
+        ddt(gate_source_charge)
+    };
+    let cqgd = multiplier * if small_signal {
+        gate_drain_capacitance_value * ddt(gate_drain_history)
+    } else {
+        ddt(gate_drain_charge)
+    };
     charge(stored_drain_source_charge) +> drain_source_charge;
     potential(drain_source_history) +> v(drain, source);
     let drain_source_charge_current = multiplier * ddt(stored_drain_source_charge);
@@ -780,7 +820,10 @@ analog for Hfet1 {
     // conductance for the change of the drain voltage from its operating point, `idt(ddt(v), 0)`: 0 there, and `v` in the
     // sweep. Times the voltage itself, the product would also respond by the slope of `gds`
     let small_signal_sweep = (analysis(Analysis::Ac) || analysis(Analysis::Noise)) && !is_static();
-    let transition_scale = (kelvin / match tf { Some(celsius) => celsius + CELSIUS_TO_KELVIN, None => device_kelvin(None, 0.0) }).exp();
+    let transition_scale = (kelvin / match tf {
+        Some(celsius) => celsius + CELSIUS_TO_KELVIN,
+        None => device_kelvin(None, 0.0),
+    }).exp();
     if delf != 0.0 {
         let drain_source_change = idt(ddt(drain_source_history), 0.0);
         if small_signal_sweep {

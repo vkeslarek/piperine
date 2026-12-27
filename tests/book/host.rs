@@ -122,11 +122,28 @@ struct BuiltListings {
 }
 
 impl BuiltListings {
-    /// The target directory of this test run: the one the test binary lives in, so the crates the Book's
-    /// other tests built are reused.
+    /// The target directory of this test run, where the crates of the workspace are already built, so the
+    /// listings' package compiles its own binaries and little else.
     fn target() -> PathBuf {
-        let exe = std::env::current_exe().expect("the test binary's path");
-        exe.ancestors().nth(3).expect("a target directory above the test binary").to_path_buf()
+        CompileCache::target_directory()
+    }
+
+    /// The workspace's `[profile.…]` tables. The listings' package takes them so that the crates this run already
+    /// built are the ones it links: a crate built under another profile is built again.
+    fn profiles() -> String {
+        let manifest = std::fs::read_to_string(ListingDirectory::repository().join("Cargo.toml")).expect("the workspace manifest");
+        let mut kept = false;
+        let mut profiles = String::new();
+        for line in manifest.lines() {
+            if line.starts_with('[') {
+                kept = line.starts_with("[profile.");
+            }
+            if kept {
+                profiles.push_str(line);
+                profiles.push('\n');
+            }
+        }
+        profiles
     }
 
     /// The name of the binary of the scenario `name`.
@@ -138,7 +155,7 @@ impl BuiltListings {
     fn build(listings: &[(String, &Block)]) -> BuiltListings {
         let package = tempfile::Builder::new().prefix("piperine-host-").tempdir().expect("a package directory");
         std::fs::create_dir_all(package.path().join("src/bin")).expect("a source directory");
-        let manifest = format!("[package]\nname = \"book_host_listings\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\npiperine = {{ path = \"{}\" }}\n\n[workspace]\n", ListingDirectory::repository().display());
+        let manifest = format!("[package]\nname = \"book_host_listings\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\npiperine = {{ path = \"{}\" }}\n\n[workspace]\n\n{}", ListingDirectory::repository().display(), BuiltListings::profiles());
         std::fs::write(package.path().join("Cargo.toml"), manifest).expect("a manifest");
         std::fs::copy(ListingDirectory::repository().join("Cargo.lock"), package.path().join("Cargo.lock")).expect("the lockfile");
         for (name, block) in listings {

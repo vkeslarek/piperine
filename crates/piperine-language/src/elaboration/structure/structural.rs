@@ -35,7 +35,7 @@ use super::body::ModulePlan;
 use crate::elaboration::elaborator::Elaboration;
 use crate::elaboration::elaborator::ElaboratorScope;
 use piperine_ir::Terminal;
-use crate::pom::{BodyArm, FileId, DeclarationId, DeclarationKind, DeclarationOrder, Design, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOperator};
+use crate::pom::{BinaryOperator, BodyArm, BodyWalk, FileId, DeclarationId, DeclarationKind, DeclarationOrder, Design, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOperator};
 use crate::types::Types;
 
 /// A body to lower: a module and the values of its key params, one text per key param in the
@@ -373,6 +373,23 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
         reads_params_alone
     }
 
+    /// The expressions of the condition `condition` whose values params alone give and that decide it: itself when it reads params
+    /// alone, else those of the operands of its `&&`, `||` and `!`, through every `let` nothing assigns.
+    fn deciding_parts(&self, condition: BodyExpressionId) -> Vec<BodyExpressionId> {
+        if self.of(condition).is_some() {
+            return vec![condition];
+        }
+        match &self.design.expression_node(condition).kind {
+            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Not, expression: inner } => self.deciding_parts(*inner),
+            BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left, right } => crate::stack::Stack::deep(|| [*left, *right].into_iter().flat_map(|operand| self.deciding_parts(operand)).collect()),
+            BodyExpressionKind::Path(_) => {
+                let value = self.design.path_declaration(condition).filter(|binding| !self.types.is_assigned(*binding)).and_then(|binding| self.let_value(binding, &[]));
+                value.map_or_else(Vec::new, |(value, _)| crate::stack::Stack::deep(|| self.deciding_parts(value)))
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// The expression the `let` name `binding` is computed from and the part of it that `part` of the name is: of a `let` of a module's
     /// body, and of one of an `analog` block that nothing assigns. A name that a pattern takes out of its value reads the whole value.
     fn let_value<'p>(&self, binding: DeclarationId, part: &'p [String]) -> Option<(BodyExpressionId, &'p [String])> {
@@ -631,7 +648,9 @@ impl StructureLowering<'_, '_, '_> {
         for module in modules {
             for contribution in self.potential_capable_contributions(*module) {
                 let written_here = contribution.placements.is_empty();
-                for condition in &contribution.conditions {
+                // of a condition that reads more than params, the operands that read params alone can decide it
+                let parts: Vec<BodyExpressionId> = contribution.conditions.iter().flat_map(|condition| StructuralParamReads::within(self.state.design, self.state.types, &contribution.placements).through_instances().deciding_parts(*condition)).collect();
+                for condition in &parts {
                     if written_here {
                         self.state.structure.keys.conditions.entry(*module).or_default().push(*condition);
                     }
@@ -1054,9 +1073,81 @@ impl StructureLowering<'_, '_, '_> {
     /// only the key params `keys` binds and constants (through the value inputs of the placements:
     /// the caller's arguments, which read key params only); `None` for any other condition, which is
     /// lowered as written.
+    ///
+    /// A condition whose value the key params decide whatever the rest holds is decided too: `p && s` where `p` is false, `p || s`
+    /// where `p` is true, `p` on either side (§11 rule 3).
     pub(in crate::elaboration) fn folded_condition(&mut self, keys: &Bindings, placements: &[BodyExpressionId], cond: BodyExpressionId) -> Option<bool> {
-        let bindings = self.fold_bindings(keys, placements, cond)?;
-        self.condition_over(&bindings, cond)
+        let whole = self.fold_bindings(keys, placements, cond).and_then(|bindings| self.condition_over(&bindings, cond));
+        whole.or_else(|| crate::stack::Stack::deep(|| self.decided_by_part(keys, placements, cond)))
+    }
+
+    /// The value the operands of `cond` that the key params decide give the whole of it, its other operands whatever they are.
+    fn decided_by_part(&mut self, keys: &Bindings, placements: &[BodyExpressionId], cond: BodyExpressionId) -> Option<bool> {
+        if keys.is_empty() {
+            return None;
+        }
+        let design = self.state.design;
+        match &design.expression_node(cond).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.folded_condition(keys, placements, *inner),
+            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Not, expression } if self.state.types.callee(cond).is_none() => self.folded_condition(keys, placements, *expression).map(|holds| !holds),
+            BodyExpressionKind::Binary { op: op @ (BinaryOperator::And | BinaryOperator::Or), left, right } if self.state.types.callee(cond).is_none() => {
+                let (op, left, right) = (*op, *left, *right);
+                // the value of one operand that is the value of the whole
+                let deciding = op == BinaryOperator::Or;
+                let first = self.folded_condition(keys, placements, left);
+                if first == Some(deciding) {
+                    return first;
+                }
+                match self.folded_condition(keys, placements, right) {
+                    // the right operand decides where the left, which the run would evaluate first, only gives a value
+                    Some(holds) if holds == deciding && self.may_be_skipped(left) => Some(holds),
+                    Some(holds) if first.is_some() => Some(holds),
+                    _ => None,
+                }
+            }
+            BodyExpressionKind::Path(_) => {
+                let binding = design.path_declaration(cond)?;
+                if self.state.types.is_assigned(binding) {
+                    return None;
+                }
+                let value = StructuralParamReads::within(design, self.state.types, placements).let_value(binding, &[])?.0;
+                self.folded_condition(keys, placements, value)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether `expression` may be left unevaluated: it writes no record and it cannot fault, through every `let` it reads.
+    fn may_be_skipped(&self, expression: BodyExpressionId) -> bool {
+        let (design, types) = (self.state.design, &self.state.types);
+        if types.expression_emits(expression) {
+            return false;
+        }
+        let mut pending = vec![expression];
+        let mut read = BTreeSet::new();
+        while let Some(at) = pending.pop() {
+            let gives_only = match &design.expression_node(at).kind {
+                BodyExpressionKind::Literal(_) | BodyExpressionKind::Parenthesized(_) | BodyExpressionKind::Field { .. } | BodyExpressionKind::Tuple(_) | BodyExpressionKind::Array(_) => true,
+                BodyExpressionKind::Binary { op: BinaryOperator::Div | BinaryOperator::Rem, .. } => false,
+                BodyExpressionKind::Unary { .. } | BodyExpressionKind::Binary { .. } | BodyExpressionKind::Cast { .. } => types.callee(at).is_none(),
+                BodyExpressionKind::Path(_) => {
+                    if let Some(binding) = design.path_declaration(at)
+                        && read.insert(binding)
+                        && let Some((value, _)) = StructuralParamReads::new(design, types).let_value(binding, &[])
+                    {
+                        pending.push(value);
+                    }
+                    true
+                }
+                BodyExpressionKind::Call { .. } => matches!(types.callee(at), Some(crate::types::Callee::Core(_))),
+                _ => false,
+            };
+            if !gives_only {
+                return false;
+            }
+            pending.extend(BodyWalk::new(design).operands(at));
+        }
+        true
     }
 
     /// The value of the condition `cond` over `bindings`; `None` when it has none.

@@ -1,7 +1,8 @@
 //! The runtime source: the few types generated code needs and Rust lacks. Each file is a module
 //! of this crate, so its unit tests run under `cargo test` with no `rustc` call, and is embedded
-//! as text to be written into every cache entry: `runtime.rs` and the files beside it, the same for
-//! every design.
+//! as text: written into every cache entry, `runtime.rs` and the files beside it, the same for
+//! every design, and built once per cache as the `rlib` `piperine_runtime` every design links
+//! (`Runtime::write_crate`).
 
 pub mod array;
 pub mod commits;
@@ -157,6 +158,26 @@ impl Runtime {
         files.push(("runtime/fused.rs", FUSED));
         files
     }
+
+    /// The crate root of the runtime's `rlib` under the directory [`Runtime::write_crate`] writes.
+    pub const CRATE_ROOT: &'static str = "runtime/mod.rs";
+
+    /// Writes the runtime as the crate `piperine_runtime` into `dir`: every file of [`Runtime::files`], the root at
+    /// [`Runtime::CRATE_ROOT`] with the module `tuples`, whose text is `tuples`.
+    pub fn write_crate(dir: &std::path::Path, tuples: &str) -> std::io::Result<()> {
+        for (path, text) in Self::files().into_iter().skip(1) {
+            let file = dir.join(path);
+            if let Some(parent) = file.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(file, text)?;
+        }
+        std::fs::write(dir.join(Self::CRATE_ROOT), format!("{}\npub mod tuples;\n", Self::root()))?;
+        std::fs::write(dir.join(Self::TUPLES), tuples)
+    }
+
+    /// The path of the module `tuples`, one design's own part of the runtime.
+    pub const TUPLES: &'static str = "runtime/tuples.rs";
 
     /// The root `runtime.rs`: `ROOT`, then the lines of `NUMBERS_FORMS` and of `FUSED_FORMS`, then the module of the table
     /// file's readers.
