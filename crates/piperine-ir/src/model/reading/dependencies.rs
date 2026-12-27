@@ -51,6 +51,7 @@
 mod dependency_set;
 mod queries;
 mod results;
+mod sorted_set;
 mod sources;
 mod target;
 mod walk;

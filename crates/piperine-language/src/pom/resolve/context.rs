@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::body::{BodyPatternKind, PathNode, PathSegment, BodyTypeKind};
-use super::super::declaration::{DeclarationKind, DeclaredFieldsForm, GenerationData, GenericParamData};
+use super::super::declaration::{DeclarationKind, DeclaredFieldsForm, GenerationData, GenericParamData, NamespaceOrigin};
 use super::super::Design;
 use super::super::ids::{DeclarationId, PathId};
 use super::super::language_items::LanguageItem;
@@ -613,12 +613,25 @@ impl ResolveContext<'_> {
                     named_targets.push((entry, walked.resolution.last().copied().unwrap_or(PomResolution::Unresolved)));
                 }
                 let file = self.design.declaration_data(entry.use_declaration).file;
-                if let Some(error) = walked.error {
+                if let Some(error) = walked.error
+                    && !self.enters_unread_namespace(&walked.resolution)
+                {
                     out.diagnostics.push((file, error.diagnostic(self.design, &node.segments, node.span)));
                 }
             }
             self.import_collisions(*ns, &named_targets, out);
         }
+    }
+
+    /// Whether a path resolved as `resolution` goes into a namespace whose file was not read (§3.6.2): the re-export
+    /// of an item no file names, which nothing can look up.
+    fn enters_unread_namespace(&self, resolution: &[PomResolution]) -> bool {
+        resolution.iter().any(|step| {
+            let PomResolution::Declaration(namespace) = step else { return false };
+            let data = self.design.declaration_data(*namespace);
+            matches!(&data.kind, DeclarationKind::Namespace(n) if matches!(n.origin, NamespaceOrigin::External { file: None }))
+                && self.design.is_declared_in_std(*namespace)
+        })
     }
 
     /// `E0162` at the later of an explicit `use` and an item, or of two

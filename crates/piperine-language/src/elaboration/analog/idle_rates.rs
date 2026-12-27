@@ -36,6 +36,8 @@ struct RateWalk<'a> {
     free: FaultFree,
     /// The guards around the point the walk stands at.
     guards: Vec<AnalysisGuard>,
+    /// What [`Self::guard`] answered for each condition asked about.
+    judged: BTreeMap<LoweredExpr, Option<AnalysisGuard>>,
     /// The guards around each read of each site.
     reads: BTreeMap<u32, BTreeSet<Vec<AnalysisGuard>>>,
 }
@@ -77,9 +79,15 @@ impl RateWalk<'_> {
     /// The guard code stands under where `condition` holds; `None` when its value may change during an analysis, or can fault.
     fn guard(&mut self, condition: LoweredExpr) -> Option<AnalysisGuard> {
         let condition = self.constants.bound(condition);
-        let read = self.constants.expressions(condition)?;
-        let faults = read.into_iter().any(|value| self.builder.expression_can_fault(&mut self.free, value));
-        (!faults).then_some(AnalysisGuard { condition, holds: true })
+        if let Some(judged) = self.judged.get(&condition) {
+            return *judged;
+        }
+        let constant = self.constants.expressions(condition);
+        let judged = constant
+            .filter(|read| !read.iter().any(|value| self.builder.expression_can_fault(&mut self.free, *value)))
+            .map(|_| AnalysisGuard { condition, holds: true });
+        self.judged.insert(condition, judged);
+        judged
     }
 
     /// The reads in the expression `id`, an arm taken where `guard` holds.
@@ -99,7 +107,7 @@ impl AnalogLowering<'_, '_, '_> {
             return;
         }
         let constants = AnalysisConstants::new(&self.state.builder, &self.state.functions.variants, &scope.values);
-        let mut walk = RateWalk { builder: &self.state.builder, constants, free: FaultFree::default(), guards: Vec::new(), reads: BTreeMap::new() };
+        let mut walk = RateWalk { builder: &self.state.builder, constants, free: FaultFree::default(), guards: Vec::new(), judged: BTreeMap::new(), reads: BTreeMap::new() };
         for statement in statements {
             walk.statement(*statement);
         }
