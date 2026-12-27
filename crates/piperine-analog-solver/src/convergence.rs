@@ -52,24 +52,13 @@ impl PiController {
             self.prev_error = None;
             return (dt_actual * self.gains.grow_factor).clamp(limits.min_time_step, limits.max_time_step);
         }
-        // Exponent: proportional gain + integral correction on error history.
+        // Exponent: the proportional gain, moved by the integral one with the change of the error from the step before.
         //
-        // Both the relative-change bound and the `max(0.0)` floor are load
-        // bearing, and for the same reason: the law `factor = lte^(-p)` is
-        // only monotone in the error while `p >= 0`. `de` is normalized by the
-        // *current* `lte`, so a step whose error IMPROVES sharply (lte falling
-        // 20x is routine right after a switching edge) yields `de ≈ -19` and
-        // `p = 0.7 + 0.4·(-19) = -6.9`. With the usual `lte < 1` of a
-        // well-resolved step, `lte^(6.9)` is astronomically small and clamps to
-        // the 0.2 shrink floor — the controller cuts `dt` hardest exactly when
-        // accuracy is best. Paired with the 1.5 growth cap that asymmetry is a
-        // ratchet: `dt` walks down to `dt_min` over a few hundred steps with
-        // zero rejections (the accept gate is happy — the error is tiny), and
-        // the run stops terminating in any useful time.
-        //
-        // Bounding `de` to +/-1 keeps the integral term a correction rather
-        // than a sign flip, and flooring `p` at 0 makes "better error" never
-        // mean "smaller step". With the default gains `p` lands in [0.3, 1.1].
+        // The relative-change bound and the `max(0.0)` floor matter when the integral gain is not 0: the law
+        // `factor = lte^(-p)` is only monotone in the error while `p >= 0`, and `de` is normalized by the *current*
+        // `lte`, so a step whose error improves sharply (lte falling 20x is routine right after a switching edge) would
+        // give `de ≈ -19`, a negative `p`, and a cut of `dt` exactly when accuracy is best: `dt` then walks down to
+        // `dt_min` over a few hundred steps with no rejection.
         let p = match self.prev_error {
             Some(prev) => {
                 let de = ((lte - prev) / lte.max(1e-30)).clamp(-1.0, 1.0);
@@ -293,22 +282,24 @@ mod tests {
     fn the_pi_controller_resumes_its_memory() {
         let limits = StepLimits { min_time_step: 1e-15, max_time_step: 1e-3 };
         let errors = [0.3, 2.5, 0.7, 1.4, 0.05, 0.9];
-        let mut fresh_resumed = PiController::default();
-        fresh_resumed.resume(PiController::default().memory());
+        // the memory is what the integral gain reads: 0 by default, so one is given
+        let integral = || PiController { gains: StepperGains { proportional_gain: 0.7, integral_gain: 0.4, ..StepperGains::default() }, ..PiController::default() };
+        let mut fresh_resumed = integral();
+        fresh_resumed.resume(integral().memory());
         assert_eq!(fresh_resumed.memory(), None, "no accept yet: nothing to resume");
-        let mut original = PiController::default();
+        let mut original = integral();
         for (i, lte) in errors.iter().enumerate() {
             original.propose_time_step(*lte, 1e-6 * (i as f64 + 1.0), &limits);
-            let mut resumed = PiController::default();
+            let mut resumed = integral();
             resumed.resume(original.memory());
             let (next_lte, dt) = (errors[(i + 1) % errors.len()] * 1.37, 2.3e-6);
             let (a, b) = (original.propose_time_step(next_lte, dt, &limits), resumed.propose_time_step(next_lte, dt, &limits));
             assert_eq!(a.to_bits(), b.to_bits(), "after {} accepts", i + 1);
         }
         // A controller that had accepted once differs from a fresh one: the memory is not a no-op.
-        let mut warm = PiController::default();
+        let mut warm = integral();
         warm.propose_time_step(0.3, 1e-6, &limits);
-        let mut cold = PiController::default();
+        let mut cold = integral();
         assert_ne!(warm.propose_time_step(2.0, 1e-6, &limits).to_bits(), cold.propose_time_step(2.0, 1e-6, &limits).to_bits());
     }
 
