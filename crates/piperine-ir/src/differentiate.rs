@@ -139,6 +139,9 @@ pub struct Differentiation<'b> {
     signals: Rc<SignalValues>,
     /// The float type of the value whose tangent is being written: a tangent is computed in the width of its value (§14.2.3).
     width: ValueType,
+    /// The expressions below this count are the source's own, which the code written reads as they are: what is known of
+    /// one by its id (a prepared value) holds for each read of it. 0 where every read is an expression of its own.
+    shared_below: usize,
 }
 
 impl<'b> Differentiation<'b> {

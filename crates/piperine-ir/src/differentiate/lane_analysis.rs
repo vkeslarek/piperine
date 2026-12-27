@@ -5,11 +5,11 @@
 //! walked again, the body and each function a moving call reaches, until no walk adds a lane: loops, branches and recursion
 //! need no rule of their own.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, FunctionId, StatementId};
-use crate::model::{BinaryOp, Expression, IrOrigin, Place, Projection, Statement, Terminal, UnaryOp, ValueMethod, ValueType};
+use crate::model::{BinaryOp, Expression, IrOrigin, Operator, Place, Projection, QuantityRole, Statement, Terminal, UnaryOp, ValueMethod, ValueType};
 
 use super::dependence::{LaneDependence, LanePattern, Lanes};
 use super::shape::TangentShape;
@@ -60,6 +60,43 @@ impl LaneAnalysis {
             }
             if !changed {
                 return analysis;
+            }
+        }
+    }
+
+    /// How many pairs of a sum of contributions and a lane it moves with `statements` hold, those nested in them too.
+    pub(crate) fn sum_tangents(&mut self, builder: &IrBuilder, statements: &[StatementId]) -> usize {
+        let mut sums: Vec<(u32, QuantityRole, Operator, Lanes)> = Vec::new();
+        let mut open_statements = statements.to_vec();
+        let mut open_expressions = Vec::new();
+        let mut met = BTreeSet::new();
+        let mut unit = std::mem::take(&mut self.body);
+        // the dependences are found, so each expression is walked once
+        let mut known = HashMap::new();
+        loop {
+            if let Some(statement) = open_statements.pop().and_then(|id| builder.statement_kind(id)) {
+                if let Statement::Contribute { branch, quantity, addends } = statement {
+                    for addend in addends {
+                        let mut walk = UnitWalk::of(builder, self, &mut unit);
+                        walk.known = Some(&mut known);
+                        let lanes = walk.expression(addend.value).lanes();
+                        match sums.iter_mut().find(|(b, q, o, _)| (b, q, o) == (branch, quantity, &addend.operator)) {
+                            Some((_, _, _, held)) => held.add(&lanes),
+                            None => sums.push((*branch, *quantity, addend.operator, lanes)),
+                        }
+                    }
+                }
+                open_expressions.extend(statement.operands());
+            } else if let Some(at) = open_expressions.pop() {
+                if met.insert(at)
+                    && let Some(kind) = builder.expression_kind(at)
+                {
+                    open_statements.extend_from_slice(kind.statements());
+                    open_expressions.extend(kind.operands());
+                }
+            } else {
+                self.body = unit;
+                return sums.iter().map(|(_, _, _, lanes)| lanes.iter().count()).sum();
             }
         }
     }

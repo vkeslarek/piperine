@@ -38,7 +38,7 @@ pub use derive::DerivePrinter;
 pub use digital::DigitalPrinter;
 pub use expression::ExpressionPrinter;
 pub use history::HistoryPrinter;
-pub use library::{LibraryPrinter, PrintedDesign};
+pub use library::{LibraryPrinter, PrintOptions, PrintedDesign};
 pub use noise::NoisePrinter;
 pub use observable::OperatingPointPrinter;
 pub use output::OutputPrinter;

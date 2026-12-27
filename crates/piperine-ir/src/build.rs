@@ -388,12 +388,33 @@ impl IrBuilder {
         self.bodies.get(body.index())
     }
 
-    /// Writes the partials of the `analog` block of every body (`Differentiation::of_partials`). Run once every part of
-    /// every body is added.
-    pub fn write_partials(&mut self) {
-        for index in 0..self.bodies.len() {
-            Differentiation::of_partials(self, BodyId(index as u32));
+    /// The design `ir` with the partials of every `analog` block written (`Differentiation::of_partials`), for what prints
+    /// devices: elaboration writes none, so a check pays nothing for them. The table only appends to the arenas, so every
+    /// id of `ir` names what it named. A block that has its partials keeps them.
+    pub fn with_partials(ir: Ir) -> Ir {
+        let top = ir.top;
+        let mut builder = IrBuilder {
+            natures: ir.natures,
+            bodies: ir.bodies,
+            functions: ir.functions,
+            expressions: ir.expressions,
+            statements: ir.statements,
+            instances: ir.instances,
+            nodes: ir.nodes,
+            nets: ir.nets,
+            aliases: ir.aliases,
+            types: ir.types,
+            aggregates: ir.aggregates,
+            wides: ir.wides,
+            texts: ir.texts,
+            ..IrBuilder::default()
+        };
+        for index in 0..builder.bodies.len() {
+            if builder.bodies[index].partials.is_none() {
+                Differentiation::of_partials(&mut builder, BodyId(index as u32));
+            }
         }
+        builder.finish(top)
     }
 
     /// Records that the initial value of carrier `carrier` of `body` holds whoever drives it (`Body::keeps_initial_value`).

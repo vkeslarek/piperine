@@ -31,6 +31,22 @@ use crate::print::{AnalogPrinter, HistoryPrinter, NoisePrinter, OperatingPointPr
 #[derive(Debug)]
 pub struct LibraryPrinter;
 
+/// How a design is printed: what a test changes to compare two prints of one design.
+#[derive(Debug, Clone, Copy)]
+pub struct PrintOptions {
+    /// The most statements one function of a block holds before it is printed in runs (`BlockChunks`).
+    pub block_bound: usize,
+    /// Whether `terms` and `signals` take their partials from dual numbers, the oracle the written partials are compared
+    /// with, whatever the table of a body holds.
+    pub dual_partials: bool,
+}
+
+impl Default for PrintOptions {
+    fn default() -> PrintOptions {
+        PrintOptions { block_bound: BlockChunks::BOUND, dual_partials: false }
+    }
+}
+
 /// A printed design: its Rust source (`design.rs`) and its table file (`tables.bin`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PrintedDesign {
@@ -59,13 +75,12 @@ impl LibraryPrinter {
     /// The design as its Rust source and the table file the source brings in (`tables.bin`): what a cache entry
     /// holds beside the library.
     pub fn printed(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan) -> Result<PrintedDesign, TranspileError> {
-        LibraryPrinter::printed_with_block_bound(ir, plans, units, derived, BlockChunks::BOUND)
+        LibraryPrinter::printed_with(ir, plans, units, derived, PrintOptions::default())
     }
 
-    /// `LibraryPrinter::printed` with a `terms` block over `bound` statements printed in runs of `bound`
-    /// (`BlockChunks`): the tests compare a body split and unsplit by it; a design is printed at `BlockChunks::BOUND`.
-    pub fn printed_with_block_bound(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan, bound: usize) -> Result<PrintedDesign, TranspileError> {
-        let source = LibraryPrinter::source(ir, plans, units, derived, bound)?;
+    /// `LibraryPrinter::printed` as `options` asks.
+    pub fn printed_with(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan, options: PrintOptions) -> Result<PrintedDesign, TranspileError> {
+        let source = LibraryPrinter::source(ir, plans, units, derived, options)?;
         Ok(PrintedDesign { source, tables: LibraryPrinter::tables(ir, plans, units).finish() })
     }
 
@@ -94,7 +109,7 @@ impl LibraryPrinter {
     }
 
     /// The Rust source of the design.
-    fn source(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan, bound: usize) -> Result<String, TranspileError> {
+    fn source(ir: &Ir, plans: &[Option<BodyPlan>], units: Option<&FusedUnits>, derived: &DerivePlan, options: PrintOptions) -> Result<String, TranspileError> {
         let top = ir.top();
         let design = top.body().name();
         let at = top.body().origin().clone();
@@ -140,7 +155,7 @@ impl LibraryPrinter {
             if types.takes(&strukt) || printed_names.contains(&strukt) {
                 strukt = Text::generated(&format!("{camel}Device"));
             }
-            let text = Self::body(&facts, body, plan, &module, &strukt, &mut shapes, &mut uses, bound)?;
+            let text = Self::body(&facts, body, plan, &module, &strukt, &mut shapes, &mut uses, options)?;
             modules.push((body.name().to_string(), module, strukt, text));
         }
         for (index, unit) in units.map_or(&[][..], |units| &units.modules).iter().enumerate() {
@@ -245,13 +260,13 @@ impl LibraryPrinter {
         strukt: &str,
         shapes: &mut ShapePrinter,
         uses: &mut BTreeSet<&'static str>,
-        bound: usize,
+        options: PrintOptions,
     ) -> Result<String, TranspileError> {
         let name = body.name();
         let label = Text::body_label(name);
         let at = body.origin();
         Self::distinct_names(body)?;
-        let analog = AnalogPrinter::sharing(facts.clone(), *body, plan).with_block_bound(bound);
+        let analog = AnalogPrinter::sharing(facts.clone(), *body, plan).with_options(options);
         let digital = DigitalPrinter::sharing(facts.clone(), *body, plan);
         let mut functions = Vec::new();
         let mut arms = Vec::new();
@@ -280,7 +295,7 @@ impl LibraryPrinter {
                 PlanMode::History(..) => (HistoryPrinter::new(&analog).function(k)?, digital.function_name(f)),
                 PlanMode::Noise => (NoisePrinter::new(&analog).densities(k)?, digital.function_name(f)),
             };
-            if matches!(f.mode, PlanMode::Terms | PlanMode::Signals | PlanMode::Output(_) | PlanMode::Limit(_) | PlanMode::Cross { .. }) {
+            if matches!(f.mode, PlanMode::Terms | PlanMode::Signals | PlanMode::Output(_) | PlanMode::Limit(_) | PlanMode::Cross { .. }) && text.contains("RealDual") {
                 uses.insert("runtime::RealDual");
             }
             if matches!(f.mode, PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Signals | PlanMode::Output(_) | PlanMode::Prepared | PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Check(_) | PlanMode::Ttol(_) | PlanMode::Etol(_) | PlanMode::Cap(_) | PlanMode::History(..) | PlanMode::Noise | PlanMode::Cross { .. }) {
@@ -499,6 +514,13 @@ impl LibraryPrinter {
     fn reached(ir: &Ir, running: &[(piperine_ir::Body<'_>, &BodyPlan)], derived: &DerivePlan) -> Vec<FunctionId> {
         let mut exprs = Self::roots(ir, running.iter().map(|(b, _)| *b));
         exprs.extend(derived.bindings().iter().map(|b| b.expression));
+        // the written blocks call the functions written for their partials
+        for (body, _) in running {
+            if let Some(piperine_ir::BodyPartials::Written(code)) = body.partials() {
+                exprs.extend(Self::statement_expressions(ir, &code.statements));
+                exprs.extend(code.partials.values().flatten().map(|(_, tangent)| *tangent));
+            }
+        }
         let mut found = BTreeSet::new();
         // the `encode` and `decode` of a hand-written `Repr` are called by the type's own `Carried` impl (GN-05)
         for data in ir.types() {

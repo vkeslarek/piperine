@@ -58,7 +58,8 @@ impl ParamChain {
         let printed = PrintedBody::of(ir, &format!("Chain{links}"));
         assert!(printed.prepared.contains(&format!("let c{} = ", links - 1)), "{links} links: `prepared_block` computes the chain:\n{}", printed.prepared);
         let block = printed.terms.split("fn terms(").next().expect("the block comes first").to_string();
-        assert!(block.contains("fn terms_block<R: RuntimeReal>"), "{links} links: the block is printed first:\n{}", printed.terms);
+        // every term is affine, so the one block is that of their constants and slopes
+        assert!(block.contains("fn terms_affine_block<R: RuntimeReal>"), "{links} links: the block is printed first:\n{}", printed.terms);
         assert!(!block.contains(".exp()") && !block.contains(".sqrt()"), "{links} links: the block holds none of the chain:\n{block}");
         block
     }

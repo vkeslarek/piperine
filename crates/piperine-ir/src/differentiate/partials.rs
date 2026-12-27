@@ -60,6 +60,9 @@ pub struct PartialCode {
     pub partials: BTreeMap<ExpressionId, Vec<(ReadColumn, ExpressionId)>>,
     /// How many tangent statements were written.
     pub tangent_statements: usize,
+    /// Where, among the statements, stand those of the body's observation (`Body::observation`), which run at an accepted
+    /// solution alone: what the block's own functions leave out.
+    pub observation: std::ops::Range<usize>,
 }
 
 impl PartialCode {
@@ -80,14 +83,43 @@ impl Differentiation<'_> {
     /// The form named when the writer meets a call the analysis did not: a broken invariant of the two halves.
     pub const CALL_NOT_ANALYSED: &'static str = "a call the analysis of the written partials did not meet";
 
+    /// The most tangents of the sums of a block that is written in scalars: the sum of the contributions of a branch has
+    /// one for each read it moves with, and the printed code carries all of them from one of its functions to the next,
+    /// so it grows with their square. A device of few reads per branch has tens (BSIM4: 77, BSIM3 SOI: 134); two coupled
+    /// lines have 3742 and four 38644, whose code takes longer to compile than is allowed. Such a block keeps the dual
+    /// numbers, which carry the reads by groups.
+    pub const MOST_SUM_TANGENTS: usize = 1000;
+
+    /// What [`BodyPartials::Refused`](super::BodyPartials::Refused) says of a block over
+    /// [`Differentiation::MOST_SUM_TANGENTS`].
+    pub const TOO_MANY_SUM_TANGENTS: &'static str = "a block of more tangents of its contributions than are written in scalars";
+
+    /// The most tangent statements of a block that is written in scalars. The code of a block grows with them, one for
+    /// each value and read it moves with: BSIM4 has 17 040 and compiles in the time it did with dual numbers, HiSIM2
+    /// 104 302 and takes more than twice as long.
+    pub const MOST_TANGENT_STATEMENTS: usize = 40_000;
+
+    /// What [`BodyPartials::Refused`](super::BodyPartials::Refused) says of a block over
+    /// [`Differentiation::MOST_TANGENT_STATEMENTS`].
+    pub const TOO_MANY_TANGENTS: &'static str = "a block of more tangents than are written in scalars";
+
     /// Writes `statements`, over the locals `locals`, again with the tangents of `roots` by each column of `columns`. A
     /// root is an expression the statements hold, or one read after them.
-    pub fn with_partials(builder: &mut IrBuilder, locals: Vec<Local>, statements: &[StatementId], roots: &[ExpressionId], columns: &[ReadColumn]) -> Result<PartialCode, NotDifferentiable> {
-        let analysis = LaneAnalysis::of(builder, locals.len(), statements, roots, columns);
+    pub fn with_partials(builder: &mut IrBuilder, locals: Vec<Local>, statements: &[StatementId], observation: &[StatementId], roots: &[ExpressionId], columns: &[ReadColumn]) -> Result<PartialCode, NotDifferentiable> {
+        let all: Vec<StatementId> = statements.iter().chain(observation).copied().collect();
+        let mut analysis = LaneAnalysis::of(builder, locals.len(), &all, roots, columns);
+        let sums = analysis.sum_tangents(builder, &all);
         if let Some(refused) = analysis.refused {
             return Err(refused);
         }
+        if sums > Self::MOST_SUM_TANGENTS {
+            return Err(NotDifferentiable { form: Self::TOO_MANY_SUM_TANGENTS, origin: Self::no_origin(), pass: None });
+        }
         let asked: BTreeSet<ExpressionId> = roots.iter().copied().collect();
-        PartialWriter::of_body(builder, analysis, locals, asked).write_block(statements, roots)
+        let code = PartialWriter::of_body(builder, analysis, locals, asked).write_block(statements, observation, roots)?;
+        if code.tangent_statements > Self::MOST_TANGENT_STATEMENTS {
+            return Err(NotDifferentiable { form: Self::TOO_MANY_TANGENTS, origin: Self::no_origin(), pass: None });
+        }
+        Ok(code)
     }
 }

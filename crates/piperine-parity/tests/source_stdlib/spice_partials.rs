@@ -1,5 +1,5 @@
 //! Scope: the written partials (derivatives design 6.4, step 4) over the `std::spice` devices the twins of `tests/spice`
-//! place: the elaboration keeps them on every body with an `analog` block, `Ir::check` holds them, no block is refused,
+//! place: `IrBuilder::with_partials` keeps them on every body with an `analog` block, `Ir::check` holds them, no block is refused,
 //! and the tables of `Mos2` and `Vbic` have the entries counted here.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use piperine_ir::{Body, BodyPartials, ExpressionId, Ir, Operator, PartialCode, ReadColumn, Statement, StatementId};
+use piperine_ir::{Body, BodyPartials, ExpressionId, Ir, IrBuilder, Operator, PartialCode, ReadColumn, Statement, StatementId};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
 
@@ -84,7 +84,7 @@ impl Tables {
         if !design.diagnostics().is_empty() {
             return;
         }
-        let ir = match Elaborator::new(&design).writing_partials().run(top) {
+        let ir = match Elaborator::new(&design).run(top).map(IrBuilder::with_partials) {
             Ok(ir) => ir,
             Err(diagnostics) => {
                 let broken: Vec<_> = diagnostics.iter().filter(|d| d.diagnostic.code.to_string() == "P0004").map(|d| d.diagnostic.message.clone()).collect();
@@ -196,7 +196,7 @@ module Top() {
 #[test]
 fn the_table_is_printed_and_checked() {
     let design = Design::builder().source("top.msl", LEAKY).build();
-    let ir = Elaborator::new(&design).writing_partials().run("Top").expect("elaborates");
+    let ir = IrBuilder::with_partials(Elaborator::new(&design).run("Top").expect("elaborates"));
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let text = ir.to_string();
     let entries: Vec<&str> = text.lines().map(str::trim).filter(|line| line.starts_with("partial ")).collect();

@@ -22,7 +22,7 @@ impl Differentiated {
             let (names, statements, roots) = write(builder);
             let statements: Vec<_> = statements.into_iter().map(|statement| builder.statement(statement)).collect();
             let locals = names.iter().map(|name| Local { name: (*name).into(), value_type: if *name == "i" { ValueType::Integer(32) } else { ValueType::F64 }, mutable: *name == "s" }).collect();
-            let code = Differentiation::with_partials(builder, locals, &statements, &roots, columns).expect("differentiable");
+            let code = Differentiation::with_partials(builder, locals, &statements, &[], &roots, columns).expect("differentiable");
             outcome = Some((code.clone(), roots));
             OperatorWrites { analog: code.statements, locals: code.locals, ..OperatorWrites::default() }
         });
@@ -158,7 +158,7 @@ impl Called {
         let mut outcome = None;
         let ir = Operators::ir(|builder| {
             let (locals, statements, roots) = write(builder);
-            let code = Differentiation::with_partials(builder, locals, &statements, &roots, &Self::COLUMNS).expect("differentiable");
+            let code = Differentiation::with_partials(builder, locals, &statements, &[], &roots, &Self::COLUMNS).expect("differentiable");
             outcome = Some((code.clone(), roots));
             OperatorWrites { analog: code.statements, locals: code.locals, ..OperatorWrites::default() }
         });

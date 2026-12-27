@@ -214,7 +214,7 @@ impl RowBlock {
             let statements = vec![builder.statement(Statement::Let { local: 0, initial_value: x }), builder.statement(Statement::Let { local: 1, initial_value: y })];
             let locals = ["x", "y"].map(|name| Local { name: name.into(), value_type: ValueType::F64, mutable: false }).to_vec();
             let root = Self::root(builder, name);
-            let code = Differentiation::with_partials(builder, locals, &statements, &[root], &[ReadColumn::Node(0)]).unwrap_or_else(|error| panic!("{name}: {error}"));
+            let code = Differentiation::with_partials(builder, locals, &statements, &[], &[root], &[ReadColumn::Node(0)]).unwrap_or_else(|error| panic!("{name}: {error}"));
             outcome = Some((root, code.partial(root, ReadColumn::Node(0)), code.locals.len()));
             OperatorWrites { analog: code.statements, locals: code.locals, ..OperatorWrites::default() }
         });

@@ -110,6 +110,9 @@ impl Differentiation<'_> {
             let value_type = self.type_of(expression);
             return self.add_expression(Expression::Local(local), value_type, &origin);
         }
+        if expression.index() < self.shared_below {
+            return expression;
+        }
         match self.copied(expression) {
             Ok(copy) => copy,
             // no expression of a builder fails to be copied; one that did stops the pass (`written`)

@@ -15,7 +15,9 @@ impl PrintedFunctions {
     /// The printed source of one `Mos2`.
     fn of_a_mos2() -> PrintedFunctions {
         let text = "use std::spice::mosfet::Mos2;\nmodule Top() { signal d: Electrical; signal g: Electrical; let x = Mos2 {}(d, g, gnd, gnd); }";
-        PrintedFunctions(Transpiler::new(Arc::new(SourceElaboration::ir(text, "Top"))).expect("checked").source().expect("source"))
+        // of the dual numbers, which a block too large for scalar tangents keeps: the written block has the tangent
+        // functions beside its values, and a `ddx` is one of its statements
+        PrintedFunctions(Transpiler::new(Arc::new(SourceElaboration::ir(text, "Top"))).expect("checked").with_dual_partials().source().expect("source"))
     }
 
     /// The lines of every function whose name `wanted` takes, each from its signature to the brace that closes it.

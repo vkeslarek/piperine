@@ -24,6 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_plan::PlanSource;
 
 use crate::TranspileError;
+use crate::print::analog::written::WrittenBlock;
 use crate::print::{ExpressionPrinter, Text};
 
 use super::AnalogPrinter;
@@ -213,13 +214,13 @@ impl BlockChunks {
     pub const BOUND: usize = 200;
 
     /// The runs of the block of `printer` printed as `parts`, at `printer`'s bound.
-    pub fn new(printer: &AnalogPrinter<'_>, parts: &BlockParts<'_>) -> Result<BlockChunks, TranspileError> {
+    pub(crate) fn new(printer: &AnalogPrinter<'_>, prefix: &'static str, parts: &BlockParts<'_>) -> Result<BlockChunks, TranspileError> {
         let BlockParts { params, declared, prelude, units, tail } = *parts;
         let mut known = Self::known_names(printer, params, prelude)?;
         for (name, rust_type) in declared {
             known.insert(name.clone(), KnownName { rust_type: rust_type.clone(), mutable: true, shared: false });
         }
-        let family = RunFamily { prefix: "terms_block" };
+        let family = RunFamily { prefix };
         let parameters = params.iter().map(|(name, _)| name.clone()).collect();
         Ok(Self::split(family, RunPartition { known, parameters, bound: printer.block_bound.max(1), by_lines: false, runs: Vec::new() }, prelude, units, tail))
     }
@@ -304,7 +305,7 @@ impl BlockChunks {
             known.insert(name, KnownName { rust_type: "R".to_string(), mutable: false, shared: false });
         }
         let path = format!("body {}", printer.body.name());
-        for (index, local) in printer.body.locals().iter().enumerate() {
+        for (index, local) in printer.locals.iter().enumerate() {
             if let Some(name) = printer.values.local(index as u32) {
                 // a local printed without some parts holds `()` in their place
                 let rust_type = match (&local.value_type, printer.values.left_out_of_local(index as u32)) {
@@ -319,7 +320,10 @@ impl BlockChunks {
         }
         for branch in 0..printer.body.branches().len() as u32 {
             for sum in [printer.direct_sum(branch), AnalogPrinter::charge_sum(branch)] {
-                known.entry(sum).or_insert(KnownName { rust_type: "R".to_string(), mutable: false, shared: false });
+                let tangents = printer.written.iter().flat_map(|written| written.columns_of_sum(&sum)).map(|column| WrittenBlock::variable(&sum, column)).collect::<Vec<_>>();
+                for name in std::iter::once(sum).chain(tangents) {
+                    known.entry(name).or_insert(KnownName { rust_type: "R".to_string(), mutable: false, shared: false });
+                }
             }
         }
         Ok(known)
@@ -392,8 +396,22 @@ impl RunPartition {
         let named: Vec<BTreeSet<String>> = items.iter().map(|item| BlockChunks::names_in(&Self::item_text(item), &self.known)).collect();
         let mut available = scope.outer.clone();
         let mut lines = Vec::new();
+        // the names read after the item at hand: how many of the items still to come read each, those of `scope` kept, so
+        // that the set follows the items in one pass whatever their number
+        let mut pending: BTreeMap<&str, usize> = BTreeMap::new();
+        for name in named.iter().flatten().chain(scope.later) {
+            *pending.entry(name.as_str()).or_insert(0) += 1;
+        }
+        let mut later: BTreeSet<String> = pending.keys().map(|name| name.to_string()).collect();
         for (index, item) in items.iter().enumerate() {
-            let later: BTreeSet<String> = named[index + 1..].iter().flatten().chain(scope.later).cloned().collect();
+            for name in &named[index] {
+                if let Some(count) = pending.get_mut(name.as_str()) {
+                    *count -= 1;
+                    if *count == 0 {
+                        later.remove(name);
+                    }
+                }
+            }
             match item {
                 SequenceItem::Run(run) => lines.extend(self.run(family, run.clone(), &named[index], &later, &available, scope)),
                 SequenceItem::Inline(arms) => lines.extend(self.inline(family, arms, &later, &available)),

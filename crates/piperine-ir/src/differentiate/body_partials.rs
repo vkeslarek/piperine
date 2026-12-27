@@ -25,7 +25,7 @@ impl Differentiation<'_> {
     /// in the body. A body without a block keeps none.
     pub fn of_partials(builder: &mut IrBuilder, body: BodyId) {
         let Some(block) = BlockToDifferentiate::of(builder, body) else { return };
-        let written = Self::with_partials(builder, block.locals, &block.statements, &block.roots, &block.columns);
+        let written = Self::with_partials(builder, block.locals, &block.statements, &block.observation, &block.roots, &block.columns);
         let partials = match written {
             Ok(code) => BodyPartials::Written(code),
             Err(refused) => BodyPartials::Refused(refused.form.to_string()),
@@ -38,6 +38,8 @@ impl Differentiation<'_> {
 struct BlockToDifferentiate {
     locals: Vec<crate::model::Local>,
     statements: Vec<StatementId>,
+    /// The statements of the body's observation, run at an accepted solution alone.
+    observation: Vec<StatementId>,
     /// The values a term, a site or the host reads.
     roots: Vec<ExpressionId>,
     /// Every differentiable read the body declares.
@@ -67,9 +69,10 @@ impl BlockToDifferentiate {
         let observed = observed.filter(|expression| builder.expression_data(*expression).is_some_and(|data| data.value_type.is_float()));
         let mut roots: Vec<ExpressionId> = history_inputs.chain(crossings).chain(observed).collect();
         roots.extend(Self::inside(builder, &statements));
+        let observation = data.observation.clone();
         let mut seen = BTreeSet::new();
         roots.retain(|root| seen.insert(*root));
-        Some(BlockToDifferentiate { locals: data.locals.clone(), statements, roots, columns })
+        Some(BlockToDifferentiate { locals: data.locals.clone(), statements, observation, roots, columns })
     }
 
     /// The roots the statements hold: the value of each addend of a contribution and the input of each `limit`.

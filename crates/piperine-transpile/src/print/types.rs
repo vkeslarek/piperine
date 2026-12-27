@@ -196,9 +196,13 @@ impl<'a> TypeItems<'a> {
         let mut items = (0..self.ir.types().len())
             .map(|index| self.item(facts, IrTypeId(index as u32), self.lifted.contains(&index) || lifted.contains(&index), self.traced.contains(&index) || traced.contains(&index)))
             .collect::<Result<Vec<_>, _>>()?;
-        items.extend(self.tuple_arities().into_iter().map(Self::tuple_carried));
+        // Rust compares no tuple of more parts, so none is carried: those the written partials return stay in the code
+        items.extend(self.tuple_arities().into_iter().filter(|arity| *arity <= Self::COMPARED_PARTS).map(Self::tuple_carried));
         Ok(items)
     }
+
+    /// The most parts of a tuple Rust implements `PartialEq` for.
+    const COMPARED_PARTS: usize = 12;
 
     /// The numbers of parts of the tuples the design holds: in the type of a value, of a declared place or of a field.
     fn tuple_arities(&self) -> BTreeSet<usize> {

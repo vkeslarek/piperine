@@ -66,7 +66,9 @@ impl<'b> PartialWriter<'b> {
     /// The writer of the body over `locals`, the partials of `asked` wanted.
     pub(super) fn of_body(builder: &'b mut IrBuilder, analysis: LaneAnalysis, locals: Vec<Local>, asked: BTreeSet<ExpressionId>) -> Self {
         let unit = analysis.body.clone();
+        let source = builder.expression_count();
         let mut writer = Self::of_unit(builder, analysis, unit, locals, TangentLayout::IN_PLACE);
+        writer.differentiation.shared_below = source;
         writer.asked = asked;
         writer
     }
@@ -76,15 +78,20 @@ impl<'b> PartialWriter<'b> {
         let nothing = builder.expression(Expression::Unit, ValueType::Unit, Differentiation::no_origin());
         let frame = TangentFrame::of_function(builder, locals, nothing);
         let variable = Variable::Read(ReadColumn::Noise(u32::MAX));
-        let differentiation = Differentiation { builder, variable, frame: Some(frame), unwritable: None, signals: Default::default(), width: ValueType::F64 };
+        let differentiation = Differentiation { builder, variable, frame: Some(frame), unwritable: None, signals: Default::default(), width: ValueType::F64, shared_below: 0 };
         PartialWriter { differentiation, analysis, unit, layout, slots: BTreeMap::new(), loops: Vec::new(), returned: Vec::new(), asked: BTreeSet::new(), found: BTreeMap::new(), partials: BTreeMap::new(), known: HashMap::new(), tangent_statements: 0 }
     }
 
     /// Writes `statements`, then each root no statement holds.
-    pub(super) fn write_block(mut self, statements: &[StatementId], roots: &[ExpressionId]) -> Result<PartialCode, NotDifferentiable> {
+    pub(super) fn write_block(mut self, statements: &[StatementId], observation: &[StatementId], roots: &[ExpressionId]) -> Result<PartialCode, NotDifferentiable> {
         for statement in statements {
             self.statement(*statement)?;
         }
+        let observed = self.written_so_far();
+        for statement in observation {
+            self.statement(*statement)?;
+        }
+        let observation = observed..self.written_so_far();
         for root in roots {
             if !self.found.contains_key(root) {
                 self.lower(*root)?;
@@ -94,7 +101,12 @@ impl<'b> PartialWriter<'b> {
         let Some(frame) = self.differentiation.frame.take() else {
             return Err(NotDifferentiable { form: "a local outside a function", origin: Differentiation::no_origin(), pass: None });
         };
-        Ok(PartialCode { statements: frame.written, locals: frame.locals, roots: self.found, partials: self.partials, tangent_statements: self.tangent_statements })
+        Ok(PartialCode { statements: frame.written, locals: frame.locals, roots: self.found, partials: self.partials, tangent_statements: self.tangent_statements, observation })
+    }
+
+    /// How many statements the list being written holds.
+    fn written_so_far(&self) -> usize {
+        self.differentiation.frame.as_ref().map_or(0, |frame| frame.written.len())
     }
 
     // ---- what is read of the source ------------------------------------------------
@@ -111,11 +123,21 @@ impl<'b> PartialWriter<'b> {
         let builder = &*self.differentiation.builder;
         let mut open = vec![source];
         while let Some(at) = open.pop() {
-            if self.asked.contains(&at) {
+            // a root that holds no other is read as it is, and noted by the one who lowers it
+            if at != source && self.asked.contains(&at) {
                 return true;
             }
             match builder.expression_kind(at) {
-                Some(Expression::Block { .. } | Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::Limit { .. }) => return true,
+                // a block that writes no local of another and adds to no branch is one value: kept whole, what is known of
+                // it by its id still holds
+                Some(Expression::Block { statements, value }) => {
+                    for statement in statements {
+                        let Some(Statement::Let { initial_value: held, .. } | Statement::Expression(held)) = builder.statement_kind(*statement) else { return true };
+                        open.push(*held);
+                    }
+                    open.extend(*value);
+                }
+                Some(Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::Limit { .. }) => return true,
                 Some(Expression::Closure { .. }) | None => {}
                 Some(kind) => open.extend(kind.operands()),
             }
@@ -128,11 +150,22 @@ impl<'b> PartialWriter<'b> {
     /// Writes the statements `source` needs and gives the expression of its value, whose tangent the rules give.
     pub(super) fn lower(&mut self, source: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
         let dependence = self.depends(source);
-        let value = if dependence.is_still() && !self.must_walk(source) { self.differentiation.moved(source, self.layout)? } else { self.form(source, &dependence)? };
+        let value = if dependence.is_still() && !self.must_walk(source) { self.copied(source)? } else { self.form(source, &dependence)? };
         if self.asked.contains(&source) && !self.found.contains_key(&source) {
             return self.root(source, value, &dependence);
         }
         Ok(value)
+    }
+
+    /// `source`, which depends on no lane and holds no root, as the code written reads it: the source itself where the
+    /// locals stand where they did, so that what is known of it by its id (a prepared value) still holds; else its copy.
+    fn copied(&mut self, source: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
+        if self.layout == TangentLayout::IN_PLACE { Ok(source) } else { self.differentiation.moved(source, self.layout) }
+    }
+
+    /// Appends the statement `statement` of the source as it is.
+    fn keep(&mut self, statement: StatementId, origin: &IrOrigin) -> Result<(), NotDifferentiable> {
+        self.differentiation.keep(statement, origin)
     }
 
     /// Notes the root `source`, written as `value`, and its partials.
@@ -222,13 +255,21 @@ impl<'b> PartialWriter<'b> {
                 let unlimited = self.atom(unlimited)?;
                 let limiter = self.differentiation.moved(limiter, self.layout)?;
                 let seed = seed.map(|seed| self.lower(seed)).transpose()?;
-                Ok(self.add(Expression::Limit { site, unlimited, limiter, seed }, value_type, &origin))
+                let written = Expression::Limit { site, unlimited, limiter, seed };
+                if self.layout == TangentLayout::IN_PLACE && self.differentiation.builder.expression_kind(source) == Some(&written) {
+                    return Ok(source);
+                }
+                Ok(self.add(written, value_type, &origin))
             }
             Expression::Closure { .. } => self.differentiation.moved(source, self.layout),
             kind if kind.operands().is_empty() => self.differentiation.moved(source, self.layout),
             kind => {
                 let operands = self.operands(&kind.operands(), true)?;
                 let rebuilt = kind.with_operands(&operands).ok_or_else(|| NotDifferentiable { form: "a form whose operands cannot be replaced", origin: origin.clone(), pass: None })?;
+                // unchanged, it is the source: what is known of it by its id still holds
+                if self.layout == TangentLayout::IN_PLACE && rebuilt == kind {
+                    return Ok(source);
+                }
                 Ok(self.add(rebuilt, value_type, &origin))
             }
         }
@@ -494,6 +535,9 @@ impl<'b> PartialWriter<'b> {
                 }
                 let held = self.unit.locals.get(local as usize).cloned().unwrap_or_default();
                 let given = self.depends(initial_value);
+                if self.layout == TangentLayout::IN_PLACE && value == initial_value && held.is_still() {
+                    return self.keep(statement, &self.differentiation.origin_of(value));
+                }
                 self.define(self.layout.slot(local), value, &held, &given)
             }
             Statement::Expression(expression) => {
@@ -502,12 +546,25 @@ impl<'b> PartialWriter<'b> {
                     return Ok(());
                 }
                 let origin = self.differentiation.origin_of(value);
+                if self.layout == TangentLayout::IN_PLACE && value == expression {
+                    return self.keep(statement, &origin);
+                }
                 self.write(Statement::Expression(value), &origin)
             }
-            Statement::Assign { place, operator, value } => self.assign(place, operator, value),
+            Statement::Assign { place, operator, value } => {
+                let part = self.unit.locals.get(place.local as usize).map(|held| held.at(&UnitWalk::steps(&place))).unwrap_or_default();
+                let still = self.layout == TangentLayout::IN_PLACE && part.is_still() && self.depends(value).is_still() && !self.must_walk(value) && place.index_operands().all(|index| !self.must_walk(index));
+                if still {
+                    return self.keep(statement, &self.differentiation.origin_of(value));
+                }
+                self.assign(place, operator, value)
+            }
             mut other => {
                 let operands = other.operands();
                 let values = self.operands(&operands, false)?;
+                if self.layout == TangentLayout::IN_PLACE && values == operands {
+                    return self.keep(statement, &Differentiation::no_origin());
+                }
                 for (operand, value) in other.operands_mut().into_iter().zip(values) {
                     *operand = value;
                 }

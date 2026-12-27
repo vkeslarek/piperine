@@ -191,6 +191,8 @@ impl<'a> IrPrinter<'a> {
             Some(BodyPartials::Refused(form)) => self.line(1, &format!("partials refused: {form}")),
             Some(BodyPartials::Written(code)) => {
                 let written = PrintScope { locals: &code.locals, ..scope };
+                // the table's lines are their own: what they print first, the body after them still prints in full
+                let (printed, numbers) = (self.printed.clone(), self.numbers.clone());
                 for (root, tangents) in &code.partials {
                     let root = self.render(scope, PrintPiece::Expression(*root));
                     for (column, tangent) in tangents {
@@ -198,6 +200,7 @@ impl<'a> IrPrinter<'a> {
                         self.line(1, &format!("partial {root} by {column} = {tangent}"));
                     }
                 }
+                (self.printed, self.numbers) = (printed, numbers);
             }
         }
     }
