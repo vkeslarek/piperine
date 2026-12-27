@@ -154,6 +154,46 @@ fn a_write_of_a_structural_param_after_open_is_e0803() {
     session.set("Top.l.scale", HostValue::Real(2.0), At::Start).expect("a plain param is still the host's write");
 }
 
+/// `Hold` holds `held_at` volts between its pins while the transient solves its first point, where `held_at` is given, and is
+/// 1 kOhm everywhere else. Behind 1 kOhm from 1 V.
+const HELD: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+pub module Hold(a: Electrical, b: Electrical) { held_at: Option<f64>; }
+analog for Hold { if held_at.is_some() && analysis(Analysis::Transient) && is_static() { v(a, b) +> held_at.unwrap_or(0.0); } else { i(a, b) +> v(a, b) / 1k; } }
+module Top() {
+    signal s: Electrical;
+    signal a: Electrical;
+    let v1 = Vsource(s, gnd) { dc: 1.0 };
+    let r1 = Resistor(s, a) { r: 1k };
+    let device = Hold(a, gnd) { held_at: Some(0.2) };
+}
+";
+
+#[test]
+fn an_optional_param_beside_the_runs_own_selector_stays_the_hosts_to_set_and_to_sweep() {
+    // §11 rule 3: `held_at` decides no selector, so one library serves every value of it: a `set` changes the first point, and
+    // a sweep of it opens. The first point holds `a` at `held_at`.
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, HELD).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let open = |overrides: RequestOverrides| {
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
+    };
+    let transient = || RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
+    let mut given = open(transient());
+    ValueReading::close(ValueReading::real(&given.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}")).rows[0][1]), 0.2, "as written");
+    let mut set = open(transient());
+    set.set("Top.device.held_at", HostValue::Real(0.4), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    ValueReading::close(ValueReading::real(&set.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}")).rows[0][1]), 0.4, "as set");
+    let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.device.held_at".into()), from: Some(0.2), to: Some(0.4), step: Some(0.2), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
+    let table = open(sweep).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 2, "one row for each value of the sweep");
+}
+
 #[test]
 fn a_before_run_binding_of_a_plain_param_is_still_the_hosts_write() {
     // `scale` is read by no selector: it is no key, the elaborator ignores the binding and the host

@@ -205,12 +205,34 @@ fn a_selector_that_reads_a_part_of_a_composite_makes_only_that_part_structural()
 #[test]
 fn a_selector_through_a_let_that_is_assigned_or_reads_the_run_is_lowered_as_written() {
     // §11 rule 3: a `let` that a statement assigns is no constant of its initializer, and `now()` is constant only during a solve
-    for lets in ["let given = r.is_some(); if now() > 1.0 { given = false; }", "let given = now() > 1.0;"] {
+    for lets in ["let given = r.is_some(); if now() > 1.0 { given = false; }", "let given = r.is_some() && now() > 1.0;"] {
         assert_eq!(SelectorBodies::of(lets, "given", &["r: Some(3.0)", ""]), (Vec::new(), vec![0]), "{lets}");
     }
-    // §11 rule 3: with `r` not given, `p && s` is false whatever the run holds, so `r` decides it and is structural
-    let decided = SelectorBodies::of("let given = r.is_some() && now() > 1.0;", "given", &["r: Some(3.0)", ""]);
-    assert_eq!(decided, (vec!["r".to_string()], vec![0, 1]));
+    // §11 rule 3: with `rate` 0, `p && s` is false whatever the run holds, so `rate` decides it and is structural
+    let decided = SelectorBodies::of("let given = rate != 0.0 && now() > 1.0;", "given", &["rate: 1.0", ""]);
+    assert_eq!(decided, (vec!["rate".to_string()], vec![0, 1]));
+    // §11 rule 3: an operand that reads an optional param decides nothing
+    let read = SelectorBodies::of("", "now() > 1.0 && r.is_some()", &["r: Some(3.0)", ""]);
+    assert_eq!(read, (Vec::new(), vec![0]));
+    // so two values of it are one body
+    assert_eq!(SelectorBodies::of("", "r.is_some() && now() > 1.0", &["r: Some(0.2)", "r: Some(0.4)"]), (Vec::new(), vec![0]));
+}
+
+#[test]
+fn two_transistors_that_differ_in_the_value_of_ic_share_a_body() {
+    // §11 rule 3: `Mos1` holds a voltage where `ic` is given and the run solves its operating point, so `ic` decides no selector
+    let source = "\
+use std::spice::mosfet::Mos1;
+module Top() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let m1 = Mos1 { icvds: Some(0.2) }(a, a, gnd, gnd);
+    let m2 = Mos1 { icvds: Some(0.4) }(b, b, gnd, gnd);
+}
+";
+    let ir = SourceElaboration::ir(source, "Top");
+    let bodies: Vec<String> = ir.bodies().map(|body| body.name().to_string()).filter(|name| name == "Mos1" || name.starts_with("Mos1~")).collect();
+    assert_eq!(bodies.len(), 1, "{bodies:?}");
 }
 
 #[test]

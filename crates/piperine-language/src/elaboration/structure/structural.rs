@@ -374,20 +374,28 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
     }
 
     /// The expressions of the condition `condition` whose values params alone give and that decide it: itself when it reads params
-    /// alone, else those of the operands of its `&&`, `||` and `!`, through every `let` nothing assigns.
+    /// alone, else those of the operands of its `&&`, `||` and `!`, through every `let` nothing assigns. An operand of `&&` or `||`
+    /// that reads an optional param decides nothing ([`Self::reads_an_optional`]).
     fn deciding_parts(&self, condition: BodyExpressionId) -> Vec<BodyExpressionId> {
         if self.of(condition).is_some() {
             return vec![condition];
         }
         match &self.design.expression_node(condition).kind {
             BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Not, expression: inner } => self.deciding_parts(*inner),
-            BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left, right } => crate::stack::Stack::deep(|| [*left, *right].into_iter().flat_map(|operand| self.deciding_parts(operand)).collect()),
+            BodyExpressionKind::Binary { op: BinaryOperator::And | BinaryOperator::Or, left, right } => crate::stack::Stack::deep(|| [*left, *right].into_iter().flat_map(|operand| self.deciding_parts(operand)).filter(|part| !self.reads_an_optional(*part)).collect()),
             BodyExpressionKind::Path(_) => {
                 let value = self.design.path_declaration(condition).filter(|binding| !self.types.is_assigned(*binding)).and_then(|binding| self.let_value(binding, &[]));
                 value.map_or_else(Vec::new, |(value, _)| crate::stack::Stack::deep(|| self.deciding_parts(value)))
             }
             _ => Vec::new(),
         }
+    }
+
+    /// Whether `expression` reads a param of an optional type. Such an operand beside the run's own decides no selector (§11 rule 3):
+    /// the param would be a key of the body by its value, and every value a body of its own that the host cannot `set`.
+    fn reads_an_optional(&self, expression: BodyExpressionId) -> bool {
+        let optional = |param: &DeclarationId| matches!(&self.design.declaration_data(*param).kind, DeclarationKind::Param(data) if self.types.written(data.value_type).is_some_and(|ty| ty.is_optional(self.design)));
+        self.of(expression).is_some_and(|params| params.iter().any(optional))
     }
 
     /// The expression the `let` name `binding` is computed from and the part of it that `part` of the name is: of a `let` of a module's
@@ -1095,12 +1103,14 @@ impl StructureLowering<'_, '_, '_> {
                 // the value of one operand that is the value of the whole
                 let deciding = op == BinaryOperator::Or;
                 let first = self.folded_condition(keys, placements, left);
-                if first == Some(deciding) {
+                let reads = StructuralParamReads::within(design, self.state.types, placements);
+                let (left_decides, right_decides) = (!reads.reads_an_optional(left), !reads.reads_an_optional(right));
+                if first == Some(deciding) && left_decides {
                     return first;
                 }
                 match self.folded_condition(keys, placements, right) {
                     // the right operand decides where the left, which the run would evaluate first, only gives a value
-                    Some(holds) if holds == deciding && self.may_be_skipped(left) => Some(holds),
+                    Some(holds) if holds == deciding && right_decides && self.may_be_skipped(left) => Some(holds),
                     Some(holds) if first.is_some() => Some(holds),
                     _ => None,
                 }

@@ -1,6 +1,6 @@
 //! A selector the params decide is fixed at elaboration (§11 rule 3): `p && s` with `p` false and `p || s` with `p` true,
-//! `p` on either side, through `!` and `let`, so the branch takes no unknown for the arm that never runs; and each MOS
-//! transistor whose `ic` holds are left out solves for no flow of them.
+//! `p` on either side, through `!` and `let`, so the branch takes no unknown for the arm that never runs. An operand that reads
+//! an optional param decides nothing, so each MOS transistor keeps the flow of its `ic` holds whether or not they are given.
 #![cfg(unix)]
 
 use std::collections::BTreeSet;
@@ -17,13 +17,13 @@ struct Design {
 
 impl Design {
     /// A two-terminal device whose potential branch is taken where `selector` holds, placed between a resistor from a source
-    /// and ground; `given` is its optional param.
+    /// and ground; `given` writes its params, the optional `held_at` or the flag `gate`.
     fn switched(name: &'static str, selector: &str, given: &str) -> Design {
         let source = format!(
             "module Drive(p: Electrical) {{}}\nanalog for Drive {{ v(p, gnd) +> 1.0; }}\n\
              module Series(p: Electrical, n: Electrical) {{}}\nanalog for Series {{ i(p, n) +> v(p, n) / 1k; }}\n\
-             module Device(p: Electrical, n: Electrical) {{ held_at: Option<f64>; }}\n\
-             analog for Device {{ let solving = analysis(Analysis::Transient) && is_static(); let both = held_at.is_some() && solving; if {selector} {{ v(p, n) +> held_at.unwrap_or(0.25); }} else {{ i(p, n) +> v(p, n) / 1k; }} }}\n\
+             module Device(p: Electrical, n: Electrical) {{ held_at: Option<f64>; gate: f64 = 0.0; }}\n\
+             analog for Device {{ let solving = analysis(Analysis::Transient) && is_static(); let both = gate != 0.0 && solving; if {selector} {{ v(p, n) +> held_at.unwrap_or(0.25); }} else {{ i(p, n) +> v(p, n) / 1k; }} }}\n\
              module Top() {{ signal s: Electrical; signal a: Electrical; let drive = Drive(s); let series = Series(s, a); let device = Device {{ {given} }}(a, gnd); }}\n"
         );
         Design { name, source }
@@ -55,20 +55,25 @@ impl Design {
 fn a_selector_the_params_decide_takes_no_unknown() {
     // `s` and `a` alone, or with the flow of the branch that may hold a potential
     let decided = [
-        Design::switched("p && s, p false", "held_at.is_some() && solving", ""),
-        Design::switched("s && p, p false", "solving && held_at.is_some()", ""),
-        Design::switched("!p || s, !p false, then the other way", "!(held_at.is_none() || solving)", ""),
+        Design::switched("p && s, p false", "gate != 0.0 && solving", ""),
+        Design::switched("s && p, p false", "solving && gate != 0.0", ""),
+        Design::switched("!p || s, !p false, then the other way", "!(gate == 0.0 || solving)", ""),
         Design::switched("through a let", "both", ""),
     ];
-    let solve = Design::switched("p && s, p true", "held_at.is_some() && solving", "held_at: Some(0.25)");
+    let solve = Design::switched("p && s, p true", "gate != 0.0 && solving", "gate: 1.0");
     let flow = solve.unknowns();
     for design in decided {
         assert_eq!(design.unknowns() + 1, flow, "{}", design.name);
     }
+    // an optional param decides nothing, given or not: it would be a body for each value and no `set` of it
+    for given in ["", "held_at: Some(0.25)"] {
+        let design = Design::switched("an optional param decides nothing", "held_at.is_some() && solving", given);
+        assert_eq!(design.unknowns(), flow, "{}: `{given}`", design.name);
+    }
 }
 
 #[test]
-fn a_transistor_without_initial_conditions_solves_for_no_flow_of_its_holds() {
+fn a_transistor_keeps_the_flow_of_its_holds_whether_or_not_ic_is_given() {
     let mut found = Vec::new();
     for (path, module) in [("mosfet", "Mos1"), ("mosfet", "Mos2"), ("mosfet", "Mos3"), ("mosfet", "Mos6"), ("mosfet", "Mos9"), ("mosfet", "Vdmos"), ("bsim", "Bsim3"), ("bsim", "Bsim4")] {
         let terminals = if module == "Vdmos" { "d, s, gnd" } else { "d, s, gnd, gnd" };
@@ -79,5 +84,6 @@ fn a_transistor_without_initial_conditions_solves_for_no_flow_of_its_holds() {
         found.push((module, holds, without, one, all));
     }
     eprintln!("GATE unknowns (module, holds, without ic, with icvds, with every ic): {found:?}");
-    assert!(found.iter().all(|(_, holds, without, one, all)| without + 1 == *one && without + holds == *all), "{found:?}");
+    // the presence of an `ic` is no key of the body until it can be one without its value: one body, one set of unknowns
+    assert!(found.iter().all(|(_, _, without, one, all)| without == one && without == all), "{found:?}");
 }

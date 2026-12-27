@@ -133,7 +133,8 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
     whatever the solve holds (`p && s` with `p` false, `p || s` with `p` true, `p` on either side, through
     `!` and `let`) is one that depends on params only, and the params that can decide it are structural.
     Where `p` is the right operand, the selector is decided only if the left one writes no record and
-    cannot fault; otherwise it stays a selector of the run.
+    cannot fault; otherwise it stays a selector of the run. An operand that reads an optional param
+    decides nothing: that param would be structural by its value, one body for each, and no `set` of it.
   - A call of a function whose body reads nothing but its arguments (no probe, no environment
     read, no module and no function value, and only functions of which the same holds) depends
     on what its arguments depend on: `r.is_some()` depends on `r` only. *(PARA REVISÃO,
