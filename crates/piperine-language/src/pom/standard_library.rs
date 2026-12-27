@@ -166,7 +166,7 @@ struct WaitingNamespace {
     /// The names of the public items of an `#[on_demand]` namespace, each of which demands it as its own name does.
     items: Vec<String>,
     /// The re-export of the namespace by the `mod.msl` that declares it, if it has one.
-    re_export: Option<ReExport>,
+    reexport: Option<Reexport>,
 }
 
 impl WaitingNamespace {
@@ -174,15 +174,15 @@ impl WaitingNamespace {
     fn is_demanded(&self, names: &BTreeSet<String>, whole: &BTreeSet<String>) -> bool {
         names.contains(&self.name)
             || self.items.iter().any(|item| names.contains(item))
-            || self.re_export.as_ref().is_some_and(|re_export| {
-                whole.contains(&re_export.by) || re_export.names.iter().any(|name| names.contains(name))
+            || self.reexport.as_ref().is_some_and(|reexport| {
+                whole.contains(&reexport.by) || reexport.names.iter().any(|name| names.contains(name))
             })
     }
 }
 
 /// What a `mod.msl` of `std` re-exports of one of its namespaces.
 #[derive(Clone)]
-struct ReExport {
+struct Reexport {
     /// The name of the re-exporting namespace.
     by: String,
     /// The names the re-exported items take in it.
@@ -191,14 +191,14 @@ struct ReExport {
 
 /// The `pub use` items of one file of `std` that only re-export items of the namespaces the file itself declares.
 #[derive(Default)]
-struct SiblingReExports {
+struct SiblingReexports {
     /// The names re-exported from each namespace.
     names: BTreeMap<String, Vec<String>>,
     /// The spans of those `use` items: what they write reads no file.
     spans: Vec<Span>,
 }
 
-impl SiblingReExports {
+impl SiblingReexports {
     /// The re-exports of `items`, the items of a file that is not the root.
     fn of(items: &[ast::Item]) -> Self {
         let declared: BTreeSet<&str> = items
@@ -208,7 +208,7 @@ impl SiblingReExports {
                 _ => None,
             })
             .collect();
-        let mut found = SiblingReExports::default();
+        let mut found = SiblingReexports::default();
         for item in items.iter().filter(|item| item.public) {
             let ast::ItemKind::Use(tree) = &item.kind else { continue };
             let Some(head) = tree.path.first().filter(|head| declared.contains(head.name.as_str())) else { continue };
@@ -353,16 +353,16 @@ impl StandardLibraryReach {
     /// external `mod` items wait for their names.
     fn visit(&mut self, file: &ast::File, text: &str, layout: Option<(&Path, bool)>) {
         let mut declared = Vec::new();
-        let re_exports = match layout {
-            Some((_, false)) => SiblingReExports::of(&file.items),
-            _ => SiblingReExports::default(),
+        let reexports = match layout {
+            Some((_, false)) => SiblingReexports::of(&file.items),
+            _ => SiblingReexports::default(),
         };
         let waiting_before = self.waiting.len();
         self.declare(&file.items, layout, &mut Vec::new(), &mut declared);
         if let Some((path, _)) = layout {
             let by = Self::namespace_name(path);
             for namespace in &mut self.waiting[waiting_before..] {
-                namespace.re_export = re_exports.names.get(&namespace.name).map(|names| ReExport { by: by.clone(), names: names.clone() });
+                namespace.reexport = reexports.names.get(&namespace.name).map(|names| Reexport { by: by.clone(), names: names.clone() });
             }
         }
         let written = WrittenTokens(Lexer::tokenize(text).0);
@@ -371,7 +371,7 @@ impl StandardLibraryReach {
             match token {
                 Token::Keyword(Keyword::Use) => in_use = true,
                 Token::Punctuation(Punctuation::Semi) => in_use = false,
-                Token::Identifier(name) | Token::RawIdentifier(name) if !declared.contains(span) && !re_exports.covers(span) => {
+                Token::Identifier(name) | Token::RawIdentifier(name) if !declared.contains(span) && !reexports.covers(span) => {
                     if in_use && !written.is_prefix(at) {
                         self.whole.insert(name.clone());
                     }
@@ -414,7 +414,7 @@ impl StandardLibraryReach {
                     if on_demand {
                         self.on_demand.insert(namespace.name.name.clone());
                     }
-                    self.waiting.push(WaitingNamespace { name: namespace.name.name.clone(), candidates, on_demand, items: Vec::new(), re_export: None });
+                    self.waiting.push(WaitingNamespace { name: namespace.name.name.clone(), candidates, on_demand, items: Vec::new(), reexport: None });
                 }
                 (None, None) => {}
             }

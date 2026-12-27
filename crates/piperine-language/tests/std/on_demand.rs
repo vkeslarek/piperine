@@ -143,9 +143,9 @@ impl SmallLibrary {
 }
 
 /// A small `std` whose namespace `family` re-exports the items of its own two namespaces, one file each.
-struct ReExportingLibrary;
+struct SiblingLibrary;
 
-impl ReExportingLibrary {
+impl SiblingLibrary {
     /// The files read by every design here before any of `family`'s own namespaces.
     const SHARED: [&'static str; 3] = ["std/lib.msl", "std/prelude.msl", "std/family/mod.msl"];
 
@@ -163,9 +163,9 @@ impl ReExportingLibrary {
 
     /// Assert that `top` is accepted and reads, after the shared files, exactly the files of the namespaces `read`.
     fn reads(top: &str, read: &[&str]) {
-        let design = ReExportingLibrary::design(top);
+        let design = SiblingLibrary::design(top);
         assert_eq!(SmallLibrary::codes(&design), Vec::<String>::new(), "{top}: {:?}", design.diagnostics());
-        let expected: Vec<String> = ReExportingLibrary::SHARED.iter().map(|path| path.to_string()).chain(read.iter().map(|name| format!("std/family/{name}.msl"))).collect();
+        let expected: Vec<String> = SiblingLibrary::SHARED.iter().map(|path| path.to_string()).chain(read.iter().map(|name| format!("std/family/{name}.msl"))).collect();
         assert_eq!(SmallLibrary::read(&design), expected, "{top}");
     }
 }
@@ -263,16 +263,16 @@ fn a_design_that_names_a_spice_capacitor_reads_its_file_and_no_other_model_file(
 }
 
 #[test]
-fn a_re_export_reads_its_file_only_when_one_of_its_names_is_written() {
-    ReExportingLibrary::reads("use std::family::A;\nconst X: f64 = A;\n", &["one"]);
-    ReExportingLibrary::reads("const X: f64 = std::family::B;\n", &["two"]);
-    ReExportingLibrary::reads("use std::family::{Third};\nconst X: f64 = Third;\n", &["two"]);
-    ReExportingLibrary::reads("use std::family::one::A as X;\nconst Y: f64 = X;\n", &["one"]);
-    ReExportingLibrary::reads("use std::family;\n", &["one", "two"]);
+fn a_reexport_reads_its_file_only_when_one_of_its_names_is_written() {
+    SiblingLibrary::reads("use std::family::A;\nconst X: f64 = A;\n", &["one"]);
+    SiblingLibrary::reads("const X: f64 = std::family::B;\n", &["two"]);
+    SiblingLibrary::reads("use std::family::{Third};\nconst X: f64 = Third;\n", &["two"]);
+    SiblingLibrary::reads("use std::family::one::A as X;\nconst Y: f64 = X;\n", &["one"]);
+    SiblingLibrary::reads("use std::family;\n", &["one", "two"]);
 }
 
 #[test]
-fn a_namespace_imported_whole_reads_every_file_it_re_exports_from() {
+fn a_namespace_imported_whole_reads_every_file_it_reexports_from() {
     for top in [
         "use std::family::*;\nconst X: f64 = A + B + Third;\n",
         "use std::family as f;\nconst X: f64 = f::Third;\n",
@@ -280,7 +280,7 @@ fn a_namespace_imported_whole_reads_every_file_it_re_exports_from() {
         "use std::family::{self};\nconst X: f64 = family::B;\n",
         "use std::family as f;\nuse f::*;\nconst X: f64 = A;\n",
     ] {
-        ReExportingLibrary::reads(top, &["one", "two"]);
+        SiblingLibrary::reads(top, &["one", "two"]);
     }
 }
 

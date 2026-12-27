@@ -195,25 +195,25 @@ impl SourceSets {
 
     /// Adds everything `other` reads to these sets.
     fn extend(&mut self, other: &SourceSets) {
-        self.nodes.unite_with(&other.nodes);
-        self.params.unite_with(&other.params);
-        self.environment.unite_with(&other.environment);
-        self.limits.unite_with(&other.limits);
-        self.stimuli.unite_with(&other.stimuli);
-        self.carriers.unite_with(&other.carriers);
-        self.flows.unite_with(&other.flows);
-        self.previous.unite_with(&other.previous);
-        self.others.unite_with(&other.others);
-        self.resolve_drives.unite_with(&other.resolve_drives);
-        self.fired.unite_with(&other.fired);
-        self.histories.unite_with(&other.histories);
-        self.noises.unite_with(&other.noises);
-        self.session_parameters.unite_with(&other.session_parameters);
-        self.param_previous.unite_with(&other.param_previous);
-        self.elements.unite_with(&other.elements);
-        self.element_previous.unite_with(&other.element_previous);
-        self.element_changed.unite_with(&other.element_changed);
-        self.whole_changed.unite_with(&other.whole_changed);
+        self.nodes.merge(&other.nodes);
+        self.params.merge(&other.params);
+        self.environment.merge(&other.environment);
+        self.limits.merge(&other.limits);
+        self.stimuli.merge(&other.stimuli);
+        self.carriers.merge(&other.carriers);
+        self.flows.merge(&other.flows);
+        self.previous.merge(&other.previous);
+        self.others.merge(&other.others);
+        self.resolve_drives.merge(&other.resolve_drives);
+        self.fired.merge(&other.fired);
+        self.histories.merge(&other.histories);
+        self.noises.merge(&other.noises);
+        self.session_parameters.merge(&other.session_parameters);
+        self.param_previous.merge(&other.param_previous);
+        self.elements.merge(&other.elements);
+        self.element_previous.merge(&other.element_previous);
+        self.element_changed.merge(&other.element_changed);
+        self.whole_changed.merge(&other.whole_changed);
         if let Some(ran) = &other.ran {
             self.ran.get_or_insert_with(Box::default).join(ran);
         }

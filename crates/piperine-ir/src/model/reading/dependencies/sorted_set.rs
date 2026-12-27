@@ -58,12 +58,12 @@ impl<T: Ord + Copy> SortedSet<T> {
     }
 
     /// Add every element of `other`.
-    pub(super) fn unite_with(&mut self, other: &SortedSet<T>) {
-        self.unite(&other.elements);
+    pub(super) fn merge(&mut self, other: &SortedSet<T>) {
+        self.merge_slice(&other.elements);
     }
 
     /// Add every element of `other`, ascending and each once.
-    fn unite(&mut self, other: &[T]) {
+    fn merge_slice(&mut self, other: &[T]) {
         let (Some(first), Some(last)) = (other.first(), self.elements.last()) else {
             self.elements.extend_from_slice(other);
             return;
@@ -101,7 +101,7 @@ impl<T: Ord + Copy> Extend<T> for SortedSet<T> {
         let mut added: Vec<T> = elements.into_iter().collect();
         added.sort_unstable();
         added.dedup();
-        self.unite(&added);
+        self.merge_slice(&added);
     }
 }
 

@@ -77,7 +77,7 @@ impl<'a, 'd> FunctionReads<'a, 'd> {
             _ => None,
         };
         let Some(body) = body else {
-            calls.cuts += 1;
+            calls.recursions += 1;
             return (0..arguments.len()).map(|position| self.parts_read(function, position)).collect();
         };
         let mut bindings = Bindings::new();
@@ -86,14 +86,14 @@ impl<'a, 'd> FunctionReads<'a, 'd> {
                 bindings.bind(*parameter, *value);
             }
         }
-        let cuts = calls.cuts;
+        let recursions = calls.recursions;
         calls.open.push(function);
         let mut walk = ChosenWalk { functions: self, chooser, bindings, found: vec![BTreeSet::new(); arguments.len()], parameters, visited: BTreeSet::new(), calls };
         walk.block(body, &[]);
         let found: Vec<PartsRead> = walk.found.into_iter().map(Rc::new).collect();
         calls.open.pop();
         // a walk cut short somewhere below depends on the functions it came through
-        if calls.cuts == cuts {
+        if calls.recursions == recursions {
             calls.known.entry(function).or_default().push((arguments.to_vec(), found.clone()));
         }
         found
@@ -204,7 +204,7 @@ struct ChosenCalls {
     /// The calls walked whole: the constants of the arguments and the parts read of each.
     known: BTreeMap<DeclarationId, Vec<(Vec<Option<TypeConstant>>, Vec<PartsRead>)>>,
     /// The bodies left unwalked (a recursion, a function with no body).
-    cuts: usize,
+    recursions: usize,
 }
 
 impl ChosenCalls {
