@@ -127,8 +127,6 @@ pub use compile_timing::{CompileStage, CompileTiming};
 pub use run_timing::RunTiming;
 pub use session::{SessionBuilt, ParamPath, ParamTarget, Session};
 pub use settings::Settings;
-/// The threads a run evaluates its analog devices on; a host sets their count.
-pub use piperine_solver::Workers as EvaluationThreads;
 pub use source::NodeSource;
 pub use statistics::TransientStatistics;
 pub use param_text::ParamText;

@@ -74,6 +74,8 @@ pub struct RequestOverrides {
     pub maxmicro: Option<u32>,
     /// Budget of transient step attempts.
     pub max_steps: Option<u32>,
+    /// How many threads evaluate the analog devices.
+    pub threads: Option<u32>,
     /// Crossing time tolerance in seconds.
     pub ttol: Option<f64>,
     /// Smallest step of a transient in seconds.
@@ -184,6 +186,7 @@ impl Keys {
         given.flag("maxrounds", &mut values.maxrounds, &o.maxrounds);
         given.flag("maxmicro", &mut values.maxmicro, &o.maxmicro);
         given.flag("max_steps", &mut values.max_steps, &o.max_steps);
+        given.flag("threads", &mut values.threads, &o.threads);
         given.flag("ttol", &mut values.ttol, &o.ttol);
         given.flag("dt_min", &mut values.dt_min, &o.dt_min);
         given.flag("input", &mut values.input, &o.input);

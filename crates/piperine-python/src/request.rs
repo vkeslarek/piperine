@@ -25,7 +25,7 @@ struct KeywordState {
 const KEYS: [&str; 47] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
-    "time_resolution", "maxrounds", "maxmicro", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
+    "time_resolution", "maxrounds", "maxmicro", "max_steps", "threads", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
     "ports", "z0", "fourier", "harmonics", "table_file", "record_file", "sweeps", "mc", "vary", "jobs", "cancel", "gradients", "exclude_gradients",
 ];
 
@@ -153,6 +153,7 @@ impl KeywordOverrides {
             "maxrounds" => request.maxrounds = Some(KeywordOverrides::integer(py, key, value)?),
             "maxmicro" => request.maxmicro = Some(KeywordOverrides::integer(py, key, value)?),
             "max_steps" => request.max_steps = Some(KeywordOverrides::integer(py, key, value)?),
+            "threads" => request.threads = Some(KeywordOverrides::integer(py, key, value)?),
             "period" => request.period = Some(KeywordOverrides::number(py, key, value)?),
             "tstab" => request.tstab = Some(KeywordOverrides::number(py, key, value)?),
             "fourier" => request.fourier = Some(KeywordOverrides::number(py, key, value)?),

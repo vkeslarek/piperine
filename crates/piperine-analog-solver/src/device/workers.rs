@@ -3,19 +3,10 @@
 
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use rayon::{ThreadPool, ThreadPoolBuilder};
-
-/// The count the host set; 0 while it set none.
-static HOST_COUNT: AtomicUsize = AtomicUsize::new(0);
-
-thread_local! {
-    /// Whether the runs of this thread evaluate on it alone.
-    static ALONE: AtomicBool = const { AtomicBool::new(false) };
-}
 
 /// The threads of a run. A circuit whose instances one thread evaluates in under [`Workers::LEAST_PASS`] is evaluated on
 /// the calling thread whatever their number.
@@ -56,34 +47,14 @@ impl Workers {
         Workers { threads: given, least_pass: Self::LEAST_PASS }
     }
 
-    /// The threads a run made on this thread has: those of the host's count, and this thread alone where the host set
-    /// none or keeps this thread alone.
-    pub fn of_the_run() -> Workers {
-        match NonZeroUsize::new(HOST_COUNT.load(Ordering::Relaxed)) {
-            Some(count) if !ALONE.with(|alone| alone.load(Ordering::Relaxed)) => Workers::of(count),
-            _ => Workers::alone(),
-        }
-    }
-
-    /// Sets the count of threads of the runs made from now on.
-    pub fn set_host_count(count: NonZeroUsize) {
-        HOST_COUNT.store(count.get(), Ordering::Relaxed);
-    }
-
-    /// [`set_host_count`](Self::set_host_count) from a setting's text; an empty one sets none. The refusal names the text.
-    pub fn set_host_count_from(text: &str) -> Result<(), String> {
-        if text.is_empty() {
-            return Ok(());
-        }
-        let count = text.parse::<NonZeroUsize>().map_err(|_| format!("`{text}` is no count of threads: a whole number from 1"))?;
-        Workers::set_host_count(count);
-        Ok(())
-    }
-
-    /// Makes the runs of this thread evaluate on it alone: a thread that is itself one of many, such as a worker of a
-    /// batch.
-    pub fn keep_this_thread_alone() {
-        ALONE.with(|alone| alone.store(true, Ordering::Relaxed));
+    /// The threads of a run that asks for `count` of them, one for each physical core where it asks for none: the
+    /// second thread of a core shares its units with the first, and a device's equations use them.
+    pub fn of_count(count: Option<NonZeroUsize>) -> Workers {
+        let cores = || {
+            let allowed = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+            NonZeroUsize::new(num_cpus::get_physical().min(allowed))
+        };
+        count.or_else(cores).map_or_else(Workers::alone, Workers::of)
     }
 
     /// These threads, splitting a circuit whose pass takes `least_pass` or more; zero splits every circuit of two
@@ -98,7 +69,8 @@ impl Workers {
     }
 
     /// The pool a circuit of `instances` instances whose pass takes `pass` is split over; `None` where it is evaluated on
-    /// the calling thread.
+    /// the calling thread. A time measured decides where the work is done and can decide nothing more: each instance
+    /// writes its own part and the parts are added in the circuit's order, so either answer gives the same bits.
     pub(crate) fn threads_for(&self, instances: usize, pass: Duration) -> Option<Arc<ThreadPool>> {
         self.threads.as_ref().filter(|_| instances > 1 && pass >= self.least_pass).cloned()
     }

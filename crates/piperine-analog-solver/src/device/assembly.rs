@@ -470,7 +470,7 @@ impl Assembly {
             })
             .collect();
         Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, table_key,
-            plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false, workers: Workers::of_the_run(), pass: PassTime::default(), parts: Vec::new(), forks: 0 }
+            plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false, workers: Workers::alone(), pass: PassTime::default(), parts: Vec::new(), forks: 0 }
     }
 
     /// Sets the threads the instances are evaluated on.
