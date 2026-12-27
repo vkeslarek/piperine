@@ -577,7 +577,7 @@ impl WrittenProgram {
             let program = Self::program(builder, seed);
             let code = Differentiation::with_partials(builder, program.locals, &program.statements, &[program.value], &Self::COLUMNS).unwrap_or_else(|error| panic!("seed {seed}: {error}"));
             let value = code.roots[&program.value];
-            let partials = Self::COLUMNS.map(|column| code.partials.get(&(program.value, column)).copied());
+            let partials = Self::COLUMNS.map(|column| code.partial(program.value, column));
             outcome = Some((value, partials, code.locals.len()));
             OperatorWrites { analog: code.statements, locals: code.locals, ..OperatorWrites::default() }
         });

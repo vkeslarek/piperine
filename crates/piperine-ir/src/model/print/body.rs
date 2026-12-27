@@ -1,5 +1,6 @@
 //! The `body`, `function` and `instance` sections of the printed tree.
 
+use crate::differentiate::BodyPartials;
 use std::fmt::Write;
 
 use crate::ids::ExpressionId;
@@ -147,6 +148,7 @@ impl<'a> IrPrinter<'a> {
             self.line(1, &format!("stim S{i} {:?}{at}", site.name));
         }
         self.history_sites(scope, body);
+        self.partials(scope, body);
         for (i, partial) in body.partial_derivatives.iter().enumerate() {
             let at = self.at(&partial.origin);
             self.line(1, &format!("ddx{i} {:?}{at}", partial.name));
@@ -178,6 +180,25 @@ impl<'a> IrPrinter<'a> {
         for hoisted in &body.hoisted {
             let at = self.at(&hoisted.origin);
             self.line(1, &format!("hoisted {}: {}{at}", IrPrinter::name(&hoisted.name), IrPrinter::name(&hoisted.module)));
+        }
+    }
+
+    /// The table of the written partials: for each root and column it depends on, `partial <root> by <column> = <tangent>`,
+    /// or the form that refused them.
+    fn partials(&mut self, scope: PrintScope<'_>, body: &BodyData) {
+        match &body.partials {
+            None => {}
+            Some(BodyPartials::Refused(form)) => self.line(1, &format!("partials refused: {form}")),
+            Some(BodyPartials::Written(code)) => {
+                let written = PrintScope { locals: &code.locals, ..scope };
+                for (root, tangents) in &code.partials {
+                    let root = self.render(scope, PrintPiece::Expression(*root));
+                    for (column, tangent) in tangents {
+                        let tangent = self.render(written, PrintPiece::Expression(*tangent));
+                        self.line(1, &format!("partial {root} by {column} = {tangent}"));
+                    }
+                }
+            }
         }
     }
 

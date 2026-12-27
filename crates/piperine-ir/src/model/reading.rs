@@ -11,6 +11,7 @@ mod variant_reads;
 
 pub use crate::build::fault_free::FaultFree;
 
+use crate::differentiate::BodyPartials;
 use std::collections::HashSet;
 
 use crate::real::IrReal;
@@ -461,6 +462,11 @@ impl<'a> Body<'a> {
     /// The `ddx` calls the elaborator differentiated, by index.
     pub fn partial_derivatives(&self) -> &'a [PartialDerivative] {
         &self.data().partial_derivatives
+    }
+
+    /// The partials written of the `analog` block, `None` where none are kept.
+    pub fn partials(&self) -> Option<&'a BodyPartials> {
+        self.data().partials.as_ref()
     }
 
     /// The `ddt`s that are whole addends of a contribution, by index.

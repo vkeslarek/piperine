@@ -1,5 +1,6 @@
 //! The structure of one body: its params, nodes, branches, children and the records that tie them together.
 
+use crate::differentiate::BodyPartials;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -92,6 +93,10 @@ pub struct BodyData {
     /// sees where one was.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) partial_derivatives: Vec<PartialDerivative>,
+    /// The `analog` block written again with the tangents of its roots, and the table of them (`differentiate::body_partials`);
+    /// `None` for a body without a block, and before the partials are written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) partials: Option<BodyPartials>,
     /// The `ddt`s that are whole addends of a contribution, each by its addend's value, kept so a
     /// report names where the `ddt` was written.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

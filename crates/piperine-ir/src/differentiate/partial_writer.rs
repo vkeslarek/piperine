@@ -4,15 +4,17 @@
 //!
 //! An expression that depends on a lane, or holds a statement, is written in a flat form: each operand a leaf or a local, so
 //! that a tangent reads an operand again without computing it again, and each tangent is the rule of [`DualRules`] over
-//! those reads. Every other expression is copied as it is. The control flow of the written code is in `partial_flow`.
+//! those reads. Every other expression is copied as it is. The control flow of the written code is in `flow`.
 
-use std::collections::{BTreeMap, BTreeSet};
+mod flow;
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, StatementId};
 use crate::model::{BinaryOp, Expression, IrOrigin, Local, Place, Projection, Statement, ValueMethod, ValueType};
 
-use super::dependence::Dependence;
+use super::dependence::LaneDependence;
 use super::dual_rules::DualRules;
 use super::functions::TangentLayout;
 use super::lane_analysis::{LaneAnalysis, Unit, UnitWalk};
@@ -23,7 +25,7 @@ use super::statements::TangentFrame;
 use super::{Differentiation, NotDifferentiable, ReadColumn, Variable};
 
 /// The factors of the tangent of one operation, each bound once for its statement.
-struct Slopes {
+struct BoundSlopes {
     /// Each operand that may move, with the factor of its tangent.
     factors: Vec<(ExpressionId, ExpressionId)>,
     /// Whether a tangent that is 0 gives 0 whatever its factor, the rule of a function; a quotient multiplies it out.
@@ -53,7 +55,9 @@ pub(super) struct PartialWriter<'b> {
     /// The expression written for each root met.
     found: BTreeMap<ExpressionId, ExpressionId>,
     /// The tangent of each root met by each column.
-    partials: BTreeMap<(ExpressionId, ReadColumn), ExpressionId>,
+    partials: BTreeMap<ExpressionId, Vec<(ReadColumn, ExpressionId)>>,
+    /// What each expression of the source walked depends on: the analysis is done, so it holds for the whole writing.
+    known: HashMap<ExpressionId, LaneDependence>,
     /// How many tangent statements were written.
     pub(super) tangent_statements: usize,
 }
@@ -73,7 +77,7 @@ impl<'b> PartialWriter<'b> {
         let frame = TangentFrame::of_function(builder, locals, nothing);
         let variable = Variable::Read(ReadColumn::Noise(u32::MAX));
         let differentiation = Differentiation { builder, variable, frame: Some(frame), unwritable: None, signals: Default::default(), width: ValueType::F64 };
-        PartialWriter { differentiation, analysis, unit, layout, slots: BTreeMap::new(), loops: Vec::new(), returned: Vec::new(), asked: BTreeSet::new(), found: BTreeMap::new(), partials: BTreeMap::new(), tangent_statements: 0 }
+        PartialWriter { differentiation, analysis, unit, layout, slots: BTreeMap::new(), loops: Vec::new(), returned: Vec::new(), asked: BTreeSet::new(), found: BTreeMap::new(), partials: BTreeMap::new(), known: HashMap::new(), tangent_statements: 0 }
     }
 
     /// Writes `statements`, then each root no statement holds.
@@ -96,8 +100,10 @@ impl<'b> PartialWriter<'b> {
     // ---- what is read of the source ------------------------------------------------
 
     /// What the value of `source` depends on.
-    pub(super) fn depends(&mut self, source: ExpressionId) -> Dependence {
-        UnitWalk { builder: &*self.differentiation.builder, analysis: &mut self.analysis, unit: &mut self.unit, loops: Vec::new(), found: false }.expression(source)
+    pub(super) fn depends(&mut self, source: ExpressionId) -> LaneDependence {
+        let mut walk = UnitWalk::of(&*self.differentiation.builder, &mut self.analysis, &mut self.unit);
+        walk.known = Some(&mut self.known);
+        walk.expression(source)
     }
 
     /// Whether `source` holds what a copy would not write: a statement, a loop, an exit, a `limit` or a root.
@@ -130,13 +136,13 @@ impl<'b> PartialWriter<'b> {
     }
 
     /// Notes the root `source`, written as `value`, and its partials.
-    fn root(&mut self, source: ExpressionId, value: ExpressionId, dependence: &Dependence) -> Result<ExpressionId, NotDifferentiable> {
+    fn root(&mut self, source: ExpressionId, value: ExpressionId, dependence: &LaneDependence) -> Result<ExpressionId, NotDifferentiable> {
         // a method's slope reads its value: bound, it is computed once
         let value = if matches!(self.differentiation.builder.expression_kind(value), Some(Expression::Method { .. })) { self.bind(value, dependence)? } else { value };
         self.found.insert(source, value);
         for lane in dependence.lanes() {
             if let (Some(column), Tangent::Of(tangent)) = (self.unit.columns.get(lane as usize).copied(), self.tangent(lane, value, None)?) {
-                self.partials.insert((source, column), tangent);
+                self.partials.entry(source).or_default().push((column, tangent));
             }
         }
         Ok(value)
@@ -184,7 +190,7 @@ impl<'b> PartialWriter<'b> {
     }
 
     /// The expression of `source`, which depends on `dependence` or holds a statement, over its operands written.
-    fn form(&mut self, source: ExpressionId, dependence: &Dependence) -> Result<ExpressionId, NotDifferentiable> {
+    fn form(&mut self, source: ExpressionId, dependence: &LaneDependence) -> Result<ExpressionId, NotDifferentiable> {
         let Some(data) = self.differentiation.builder.expression_data(source).cloned() else {
             return Err(NotDifferentiable { form: "an expression that is not in the IR", origin: Differentiation::no_origin(), pass: None });
         };
@@ -292,7 +298,7 @@ impl<'b> PartialWriter<'b> {
     }
 
     /// Binds `value` to a new local with the tangents `dependence` asks, and reads it.
-    pub(super) fn bind(&mut self, value: ExpressionId, dependence: &Dependence) -> Result<ExpressionId, NotDifferentiable> {
+    pub(super) fn bind(&mut self, value: ExpressionId, dependence: &LaneDependence) -> Result<ExpressionId, NotDifferentiable> {
         let (value_type, origin) = (self.differentiation.type_of(value), self.differentiation.origin_of(value));
         let local = self.fresh("value$", value_type, &origin)?;
         self.define(local, value, dependence, dependence)?;
@@ -301,7 +307,7 @@ impl<'b> PartialWriter<'b> {
 
     /// `let local = value;`, followed by the tangent of the local by each lane of `held`, what the local depends on; by
     /// a lane `value` does not depend on, `given`, it is 0.
-    pub(super) fn define(&mut self, local: u32, value: ExpressionId, held: &Dependence, given: &Dependence) -> Result<(), NotDifferentiable> {
+    pub(super) fn define(&mut self, local: u32, value: ExpressionId, held: &LaneDependence, given: &LaneDependence) -> Result<(), NotDifferentiable> {
         let (value_type, origin) = (self.differentiation.type_of(value), self.differentiation.origin_of(value));
         let lanes: Vec<u32> = held.lanes().into_iter().collect();
         let moved = given.lanes();
@@ -315,11 +321,11 @@ impl<'b> PartialWriter<'b> {
             return self.define_finite(local, receiver, &lanes, &origin);
         }
         self.write(Statement::Let { local, initial_value: value }, &origin)?;
-        let slopes = self.slopes(value, local, &moved.iter().copied().collect::<Vec<_>>(), &origin)?;
+        let slopes = self.slopes(value, local, &moved.iter().collect::<Vec<_>>(), &origin)?;
         for lane in lanes {
             let tangent = match &slopes {
-                _ if !moved.contains(&lane) => Tangent::Zero,
-                Some(slopes) => self.sloped(slopes, lane, &origin)?,
+                _ if !moved.contains(lane) => Tangent::Zero,
+                Some(slopes) => self.tangent_from_slopes(slopes, lane, &origin)?,
                 None => self.tangent(lane, value, Some(local))?,
             };
             let slot = self.slot(local, lane, &origin)?;
@@ -373,7 +379,7 @@ impl<'b> PartialWriter<'b> {
 
     /// The factors of the tangent of `value`, bound to `local`, each written once, for a quotient or a method that more
     /// than one of `lanes` differentiates.
-    fn slopes(&mut self, value: ExpressionId, local: u32, lanes: &[u32], origin: &IrOrigin) -> Result<Option<Slopes>, NotDifferentiable> {
+    fn slopes(&mut self, value: ExpressionId, local: u32, lanes: &[u32], origin: &IrOrigin) -> Result<Option<BoundSlopes>, NotDifferentiable> {
         if lanes.len() < 2 || !self.differentiation.type_of(value).is_float() {
             return Ok(None);
         }
@@ -393,7 +399,7 @@ impl<'b> PartialWriter<'b> {
             }
         }
         let bound = self.read(local, origin);
-        let mut slopes = Slopes { factors: Vec::new(), guarded: method.is_some(), addend: None };
+        let mut slopes = BoundSlopes { factors: Vec::new(), guarded: method.is_some(), addend: None };
         match method {
             None => self.quotient_factors(&mut slopes, (operands[0], operands[1], bound), &moving, origin),
             Some((method, arguments)) => self.method_factors(&mut slopes, (method, operands[0], &arguments, bound), &moving, origin)?,
@@ -405,7 +411,7 @@ impl<'b> PartialWriter<'b> {
     }
 
     /// `1.0 / b` and `-q / b` of the quotient `q` of `a` and `b`.
-    fn quotient_factors(&mut self, slopes: &mut Slopes, (dividend, divisor, quotient): (ExpressionId, ExpressionId, ExpressionId), moving: &[bool], origin: &IrOrigin) {
+    fn quotient_factors(&mut self, slopes: &mut BoundSlopes, (dividend, divisor, quotient): (ExpressionId, ExpressionId, ExpressionId), moving: &[bool], origin: &IrOrigin) {
         if moving[0] {
             let one = self.differentiation.one(origin);
             let read = self.differentiation.again(divisor);
@@ -422,7 +428,7 @@ impl<'b> PartialWriter<'b> {
     }
 
     /// The factors of a method of one argument or of two.
-    fn method_factors(&mut self, slopes: &mut Slopes, (method, receiver, arguments, whole): (ValueMethod, ExpressionId, &[ExpressionId], ExpressionId), moving: &[bool], origin: &IrOrigin) -> Result<(), NotDifferentiable> {
+    fn method_factors(&mut self, slopes: &mut BoundSlopes, (method, receiver, arguments, whole): (ValueMethod, ExpressionId, &[ExpressionId], ExpressionId), moving: &[bool], origin: &IrOrigin) -> Result<(), NotDifferentiable> {
         if !matches!(method, ValueMethod::Atan2 | ValueMethod::Powf | ValueMethod::Hypot | ValueMethod::RemEuclid | ValueMethod::MulAdd) {
             if moving[0] {
                 let factor = DualRules.slope(&mut self.differentiation, method, receiver, arguments, whole, origin)?;
@@ -455,7 +461,7 @@ impl<'b> PartialWriter<'b> {
     }
 
     /// The tangent by `lane` of the operation whose factors are `slopes`.
-    fn sloped(&mut self, slopes: &Slopes, lane: u32, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+    fn tangent_from_slopes(&mut self, slopes: &BoundSlopes, lane: u32, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         let mut sum: Option<ExpressionId> = None;
         for (operand, factor) in &slopes.factors {
             let Tangent::Of(moved) = self.tangent(lane, *operand, None)? else { continue };

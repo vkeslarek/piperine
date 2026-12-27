@@ -11,7 +11,7 @@ pub use error::BuildError;
 use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::differentiate::GivenFunctions;
-use crate::differentiate::LaneKey;
+use crate::differentiate::{BodyPartials, Differentiation, LaneKey};
 use crate::model::reading::memo::Memo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
@@ -284,6 +284,7 @@ impl IrBuilder {
             session_parameters: Vec::new(),
             traces: Vec::new(),
             partial_derivatives: Vec::new(),
+            partials: None,
             whole_derivatives: Vec::new(),
             observables: Vec::new(),
             observation: Vec::new(),
@@ -373,6 +374,26 @@ impl IrBuilder {
     pub fn element_names(&mut self, body: BodyId, names: ElementNames) -> Result<(), BuildError> {
         self.body_data(body)?.element_names.push(names);
         Ok(())
+    }
+
+    /// Keeps the partials written of the `analog` block of `body`; an id this builder never handed out keeps none.
+    pub(crate) fn keep_partials(&mut self, body: BodyId, partials: BodyPartials) {
+        if let Ok(data) = self.body_data(body) {
+            data.partials = Some(partials);
+        }
+    }
+
+    /// The parts of body `body` added before, for the pass that writes its partials.
+    pub(crate) fn body_parts(&self, body: BodyId) -> Option<&BodyData> {
+        self.bodies.get(body.index())
+    }
+
+    /// Writes the partials of the `analog` block of every body (`Differentiation::of_partials`). Run once every part of
+    /// every body is added.
+    pub fn write_partials(&mut self) {
+        for index in 0..self.bodies.len() {
+            Differentiation::of_partials(self, BodyId(index as u32));
+        }
     }
 
     /// Records that the initial value of carrier `carrier` of `body` holds whoever drives it (`Body::keeps_initial_value`).

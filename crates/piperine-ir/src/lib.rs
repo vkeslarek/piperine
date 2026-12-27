@@ -44,4 +44,5 @@ pub use model::{
     ValueType, ValueExtrapolation, TableControl, TableDegree, CarrierWindow, CommitTarget, ElementNames, EmptyArray, NodeArray, TagWidth,
 };
 pub use real::IrReal;
+pub use differentiate::BodyPartials;
 pub use reserved::{ReservedField, ReservedStream};

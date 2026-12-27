@@ -45,12 +45,21 @@ use crate::types::{Types};
 #[derive(Debug, Clone)]
 pub struct Elaborator<'d> {
     design: &'d Design,
+    /// Whether the partials of each `analog` block are written (`Body::partials`).
+    writes_partials: bool,
 }
 
 impl<'d> Elaborator<'d> {
     /// An elaborator that reads `design` without changing its authored structure.
     pub fn new(design: &'d Design) -> Self {
-        Elaborator { design }
+        Elaborator { design, writes_partials: false }
+    }
+
+    /// An elaborator that also writes the partials of each `analog` block into `Body::partials` (derivatives design 6.4).
+    /// Off until the printer of the devices reads them (step 5 of that design).
+    pub fn writing_partials(mut self) -> Self {
+        self.writes_partials = true;
+        self
     }
 
     /// Elaborate `top`, a module of the root crate.
@@ -87,7 +96,9 @@ impl<'d> Elaborator<'d> {
         // (`reach/demands.rs`)
         let mut demands = NestedDemands::known(Elaboration::new(self.design, &types, overrides.clone(), NestedDemands::default()).structure().static_demands());
         loop {
-            let (result, found) = Elaboration::new(self.design, &types, overrides.clone(), demands).run(top_decl, &mut statistics);
+            let mut run = Elaboration::new(self.design, &types, overrides.clone(), demands);
+            run.writes_partials = self.writes_partials;
+            let (result, found) = run.run(top_decl, &mut statistics);
             statistics.passes += 1;
             if !found.has_wanted() {
                 return (result, statistics);
@@ -135,6 +146,8 @@ pub struct RunStatistics {
 pub(super) struct Elaboration<'d, 't> {
     /// The inputs of the run, the IR being built, and one table per concern.
     pub(super) state: ElaborationState<'d, 't>,
+    /// Whether the run writes the partials of each `analog` block.
+    writes_partials: bool,
 }
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -166,7 +179,7 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// A run over `design`, typed as `types`, with the params the host bound (`overrides`) and the reads through a child
     /// of a child the runs before it found (`demands`).
     fn new(design: &'d Design, types: &'t Types<'d>, overrides: StructuralOverrides, demands: NestedDemands) -> Self {
-        Elaboration { state: ElaborationState::new(design, types, overrides, demands) }
+        Elaboration { state: ElaborationState::new(design, types, overrides, demands), writes_partials: false }
     }
 
     /// Copies the wide integer constants the evaluator made into the IR, in handle order, so each
@@ -243,6 +256,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
         match top_instance {
             Some(instance) if self.state.diagnostics.is_empty() => {
+                self.write_partials_asked();
                 self.sync_wides();
                 // a derive of a generic struct or enum holds at an instance where its parts have the trait (H.8 rule 6)
                 self.state.builder.settle_instance_derives();
@@ -255,6 +269,14 @@ impl<'d, 't> Elaboration<'d, 't> {
                 Self::well_formed(self.state.design, top, ir)
             }
             _ => Err(std::mem::take(&mut self.state.diagnostics)),
+        }
+    }
+
+    /// Writes the partials of every `analog` block where the run was asked for them, once its body has every site
+    /// (derivatives design 6.4).
+    fn write_partials_asked(&mut self) {
+        if self.writes_partials {
+            crate::stack::Stack::wide(|| self.state.builder.write_partials());
         }
     }
 

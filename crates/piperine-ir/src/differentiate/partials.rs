@@ -33,8 +33,21 @@ pub enum ReadColumn {
     Noise(u32),
 }
 
+impl std::fmt::Display for ReadColumn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ReadColumn::Node(index) => write!(f, "node {index}"),
+            ReadColumn::Flow(index) => write!(f, "flow b{index}"),
+            ReadColumn::History(site) => write!(f, "history {site}"),
+            ReadColumn::Limit(index) => write!(f, "limit L{index}"),
+            ReadColumn::Stimulus(index) => write!(f, "stim S{index}"),
+            ReadColumn::Noise(index) => write!(f, "noise{index}"),
+        }
+    }
+}
+
 /// A block with its partials written.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PartialCode {
     /// The statements written: those of the block given, each tangent statement after the statement it is the tangent of.
     pub statements: Vec<StatementId>,
@@ -42,11 +55,18 @@ pub struct PartialCode {
     pub locals: Vec<Local>,
     /// The expression of the code written that holds the value of each root.
     pub roots: BTreeMap<ExpressionId, ExpressionId>,
-    /// The tangent of each root given by each column, absent where it is 0 by structure. It is read where the root's value
-    /// is: in the statement that holds it, or after the statements for a root no statement holds.
-    pub partials: BTreeMap<(ExpressionId, ReadColumn), ExpressionId>,
+    /// The tangent of each root given by each column it depends on, absent where it is 0 by structure. It is read where the
+    /// root's value is: in the statement that holds it, or after the statements for a root no statement holds.
+    pub partials: BTreeMap<ExpressionId, Vec<(ReadColumn, ExpressionId)>>,
     /// How many tangent statements were written.
     pub tangent_statements: usize,
+}
+
+impl PartialCode {
+    /// The expression of the tangent of the root `root` of the block given by `column`, `None` where it is 0.
+    pub fn partial(&self, root: ExpressionId, column: ReadColumn) -> Option<ExpressionId> {
+        self.partials.get(&root)?.iter().find(|(held, _)| *held == column).map(|(_, tangent)| *tangent)
+    }
 }
 
 impl Differentiation<'_> {

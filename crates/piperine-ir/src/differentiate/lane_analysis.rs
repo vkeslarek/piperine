@@ -5,18 +5,18 @@
 //! walked again, the body and each function a moving call reaches, until no walk adds a lane: loops, branches and recursion
 //! need no rule of their own.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, FunctionId, StatementId};
 use crate::model::{BinaryOp, Expression, IrOrigin, Place, Projection, Statement, Terminal, UnaryOp, ValueMethod, ValueType};
 
-use super::dependence::{Dependence, LanePattern};
+use super::dependence::{LaneDependence, LanePattern, Lanes};
 use super::shape::TangentShape;
 use super::{Differentiation, NotDifferentiable, ReadColumn};
 
 /// A function and what its arguments depend on: one function of the written partials.
-pub(crate) type LaneKey = (FunctionId, Vec<Dependence>);
+pub(crate) type LaneKey = (FunctionId, Vec<LaneDependence>);
 
 /// What one piece of code depends on: the body, or a function for one pattern of arguments.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -24,9 +24,9 @@ pub(crate) struct Unit {
     /// The reads that are lanes, lane `n` the `n`th; none in a function, which reads no probe.
     pub(crate) columns: Vec<ReadColumn>,
     /// What each local holds depends on.
-    pub(crate) locals: Vec<Dependence>,
+    pub(crate) locals: Vec<LaneDependence>,
     /// What the function returns depends on.
-    pub(crate) result: Dependence,
+    pub(crate) result: LaneDependence,
 }
 
 /// The dependences of a body and of every function it calls with a moving argument.
@@ -43,18 +43,17 @@ pub(crate) struct LaneAnalysis {
 impl LaneAnalysis {
     /// The dependences of `statements`, then `roots`, over `locals` locals, by the reads `columns`.
     pub(crate) fn of(builder: &IrBuilder, locals: usize, statements: &[StatementId], roots: &[ExpressionId], columns: &[ReadColumn]) -> Self {
-        let mut analysis = LaneAnalysis { body: Unit { columns: columns.to_vec(), locals: vec![Dependence::Still; locals], result: Dependence::Still }, functions: BTreeMap::new(), refused: None };
+        let mut analysis = LaneAnalysis { body: Unit { columns: columns.to_vec(), locals: vec![LaneDependence::Still; locals], result: LaneDependence::Still }, functions: BTreeMap::new(), refused: None };
         loop {
-            let mut changed = false;
-            let mut unit = analysis.body.clone();
-            let mut walk = UnitWalk { builder, analysis: &mut analysis, unit: &mut unit, loops: Vec::new(), found: false };
+            let mut unit = std::mem::take(&mut analysis.body);
+            let mut walk = UnitWalk::of(builder, &mut analysis, &mut unit);
             for statement in statements {
                 walk.statement(*statement);
             }
             for root in roots {
                 walk.expression(*root);
             }
-            changed |= walk.found || unit != analysis.body;
+            let mut changed = walk.changed;
             analysis.body = unit;
             for key in analysis.functions.keys().cloned().collect::<Vec<_>>() {
                 changed |= analysis.walk_function(builder, &key);
@@ -68,32 +67,32 @@ impl LaneAnalysis {
     /// One walk of the function of `key`; whether it added a lane or a function.
     fn walk_function(&mut self, builder: &IrBuilder, key: &LaneKey) -> bool {
         let Some(data) = builder.function_data(key.0) else { return false };
-        let before = self.functions.get(key).cloned().unwrap_or_default();
-        let mut unit = before.clone();
-        let mut walk = UnitWalk { builder, analysis: self, unit: &mut unit, loops: Vec::new(), found: false };
+        let Some(held) = self.functions.get_mut(key) else { return false };
+        // the locals are walked out of the table; the result stays, which a call of the function by itself reads
+        let mut unit = Unit { columns: Vec::new(), locals: std::mem::take(&mut held.locals), result: held.result.clone() };
+        let mut walk = UnitWalk::of(builder, self, &mut unit);
         let value = walk.expression(data.body);
-        let found = walk.found;
-        unit.result.join(&value);
-        let changed = found || unit != before;
+        walk.returns(&value);
+        let changed = walk.changed;
         self.functions.insert(key.clone(), unit);
         changed
     }
 
     /// What the call of `function` with the pattern `pattern` returns, in the caller's lanes; a function not met before is
     /// noted and returns nothing yet, which `found` says.
-    fn call(&mut self, builder: &IrBuilder, function: FunctionId, pattern: LanePattern, found: &mut bool) -> Dependence {
+    fn call(&mut self, builder: &IrBuilder, function: FunctionId, pattern: LanePattern, changed: &mut bool) -> LaneDependence {
         let key = (function, pattern.arguments);
         if let Some(unit) = self.functions.get(&key) {
             return unit.result.renamed(&|lane| pattern.callers.get(lane as usize).copied().unwrap_or(lane));
         }
-        let Some(data) = builder.function_data(function) else { return Dependence::Still };
-        let mut locals = vec![Dependence::Still; data.locals.len()];
+        let Some(data) = builder.function_data(function) else { return LaneDependence::Still };
+        let mut locals = vec![LaneDependence::Still; data.locals.len()];
         for (local, argument) in locals.iter_mut().zip(&key.1) {
             *local = argument.clone();
         }
-        self.functions.insert(key, Unit { columns: Vec::new(), locals, result: Dependence::Still });
-        *found = true;
-        Dependence::Still
+        self.functions.insert(key, Unit { columns: Vec::new(), locals, result: LaneDependence::Still });
+        *changed = true;
+        LaneDependence::Still
     }
 }
 
@@ -106,12 +105,26 @@ pub(crate) struct UnitWalk<'w> {
     /// The unit walked.
     pub(crate) unit: &'w mut Unit,
     /// What each loop around the code being walked breaks with, innermost last.
-    pub(crate) loops: Vec<Dependence>,
-    /// Whether the walk met a function not met before.
-    pub(crate) found: bool,
+    pub(crate) loops: Vec<LaneDependence>,
+    /// How many `break`s the walk passed.
+    pub(crate) breaks: usize,
+    /// Whether the walk added a lane or met a function not met before.
+    pub(crate) changed: bool,
+    /// What each expression walked was found to depend on, kept where the dependences no longer change.
+    pub(crate) known: Option<&'w mut HashMap<ExpressionId, LaneDependence>>,
 }
 
-impl UnitWalk<'_> {
+impl<'w> UnitWalk<'w> {
+    /// A walk of `unit`.
+    pub(crate) fn of(builder: &'w IrBuilder, analysis: &'w mut LaneAnalysis, unit: &'w mut Unit) -> Self {
+        UnitWalk { builder, analysis, unit, loops: Vec::new(), breaks: 0, changed: false, known: None }
+    }
+
+    /// Adds `value` to what the function returns depends on.
+    fn returns(&mut self, value: &LaneDependence) {
+        self.changed |= self.unit.result.join_at(&[], value);
+    }
+
     /// Walks `statement`.
     pub(crate) fn statement(&mut self, statement: StatementId) {
         let Some(data) = self.builder.statement_kind(statement) else { return };
@@ -144,23 +157,37 @@ impl UnitWalk<'_> {
     }
 
     /// Adds `value` to what the part `path` of `local` depends on.
-    fn give(&mut self, local: u32, path: &[Option<u32>], value: &Dependence) {
+    fn give(&mut self, local: u32, path: &[Option<u32>], value: &LaneDependence) {
         if let Some(held) = self.unit.locals.get_mut(local as usize) {
-            held.join_at(path, value);
+            self.changed |= held.join_at(path, value);
         }
     }
 
     /// The dependence on the reads among the columns that `wanted` says the leaf is.
-    fn read(&self, wanted: impl Fn(ReadColumn) -> bool) -> Dependence {
-        Dependence::whole(self.unit.columns.iter().enumerate().filter(|(_, column)| wanted(**column)).map(|(lane, _)| lane as u32).collect())
+    fn read(&self, wanted: impl Fn(ReadColumn) -> bool) -> LaneDependence {
+        LaneDependence::whole(self.unit.columns.iter().enumerate().filter(|(_, column)| wanted(**column)).map(|(lane, _)| lane as u32).collect())
     }
 
     /// Walks `expression` and says what its value depends on; a value with no float part depends on nothing.
-    pub(crate) fn expression(&mut self, expression: ExpressionId) -> Dependence {
-        let Some(data) = self.builder.expression_data(expression) else { return Dependence::Still };
+    pub(crate) fn expression(&mut self, expression: ExpressionId) -> LaneDependence {
+        if let Some(known) = self.known.as_ref().and_then(|known| known.get(&expression)) {
+            return known.clone();
+        }
+        let breaks = self.breaks;
+        let value = self.walked(expression);
+        // what holds a `break` gives its value to the loop around it, so it is walked each time
+        if let Some(known) = self.known.as_mut().filter(|_| breaks == self.breaks) {
+            known.insert(expression, value.clone());
+        }
+        value
+    }
+
+    /// What [`Self::expression`] finds by walking.
+    fn walked(&mut self, expression: ExpressionId) -> LaneDependence {
+        let Some(data) = self.builder.expression_data(expression) else { return LaneDependence::Still };
         let value = self.form(&data.kind, &data.value_type);
         if !TangentShape::carries(self.builder, &data.value_type) {
-            return Dependence::Still;
+            return LaneDependence::Still;
         }
         if matches!(data.kind, Expression::CallValue { .. } | Expression::Dispatch { .. }) && !value.is_still() {
             self.refuse(Differentiation::FUNCTION_VALUE_IN_A_PARTIAL, &data.origin);
@@ -174,16 +201,16 @@ impl UnitWalk<'_> {
     }
 
     /// The union of what `operands` depend on.
-    fn union(&mut self, operands: &[ExpressionId]) -> Dependence {
-        let mut lanes = std::collections::BTreeSet::new();
+    fn union(&mut self, operands: &[ExpressionId]) -> LaneDependence {
+        let mut lanes = Lanes::default();
         for operand in operands {
-            lanes.extend(self.expression(*operand).lanes());
+            lanes.add(&self.expression(*operand).lanes());
         }
-        Dependence::whole(lanes)
+        LaneDependence::whole(lanes)
     }
 
     /// Walks the form `kind` of type `value_type`.
-    fn form(&mut self, kind: &Expression, value_type: &ValueType) -> Dependence {
+    fn form(&mut self, kind: &Expression, value_type: &ValueType) -> LaneDependence {
         match kind {
             Expression::Local(local) => self.unit.locals.get(*local as usize).cloned().unwrap_or_default(),
             Expression::Probe { plus, minus } => self.read(|column| [plus, minus].iter().any(|end| matches!(end, Terminal::Node(node) if column == ReadColumn::Node(*node)))),
@@ -203,7 +230,7 @@ impl UnitWalk<'_> {
             Expression::Method { method, receiver, arguments } => self.method(*method, *receiver, arguments),
             Expression::Cast { expression, .. } => self.expression(*expression),
             Expression::Table { abscissa, .. } => self.expression(*abscissa),
-            Expression::Tuple(parts) | Expression::StructOf { fields: parts, .. } => Dependence::Parts(parts.iter().map(|part| self.expression(*part)).collect()),
+            Expression::Tuple(parts) | Expression::StructOf { fields: parts, .. } => LaneDependence::Parts(parts.iter().map(|part| self.expression(*part)).collect()),
             Expression::Array(parts) | Expression::VariantOf { fields: parts, .. } => self.union(parts),
             Expression::ArrayRepeat { element, .. } => self.union(&[*element]),
             Expression::Field { expression, index } => self.expression(*expression).part(*index),
@@ -212,6 +239,22 @@ impl UnitWalk<'_> {
                 self.union(&[*expression])
             }
             Expression::VariantField { expression, .. } | Expression::Unwrap { expression, .. } => self.union(&[*expression]),
+            Expression::Block { .. } | Expression::If { .. } | Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Return(_) => self.control(kind),
+            Expression::Call { function, arguments } => self.call(*function, arguments, value_type),
+            // a function value depends on what the code under it reads: a call of one that moves is refused where written
+            Expression::Closure { body, .. } => self.union(&[*body]),
+            Expression::CallValue { .. } | Expression::Dispatch { .. } => self.union(&kind.operands()),
+            // every other form is a constant of the run; what stands under it is walked for its statements
+            _ => {
+                self.union(&kind.operands());
+                LaneDependence::Still
+            }
+        }
+    }
+
+    /// Walks the control form `kind`.
+    fn control(&mut self, kind: &Expression) -> LaneDependence {
+        match kind {
             Expression::Block { statements, value } => {
                 for statement in statements {
                     self.statement(*statement);
@@ -235,48 +278,41 @@ impl UnitWalk<'_> {
                 self.looped(body)
             }
             Expression::Break(value) => {
+                self.breaks += 1;
                 if let Some(value) = value {
                     let value = self.expression(*value);
                     if let Some(broken) = self.loops.last_mut() {
                         broken.join(&value);
                     }
                 }
-                Dependence::Still
+                LaneDependence::Still
             }
             Expression::Return(value) => {
                 if let Some(value) = value {
                     let value = self.expression(*value);
-                    self.unit.result.join(&value);
+                    self.returns(&value);
                 }
-                Dependence::Still
+                LaneDependence::Still
             }
-            Expression::Call { function, arguments } => self.call(*function, arguments, value_type),
-            // a function value depends on what the code under it reads: a call of one that moves is refused where written
-            Expression::Closure { body, .. } => self.union(&[*body]),
-            Expression::CallValue { .. } | Expression::Dispatch { .. } => self.union(&kind.operands()),
-            // every other form is a constant of the run; what stands under it is walked for its statements
-            _ => {
-                self.union(&kind.operands());
-                Dependence::Still
-            }
+            _ => LaneDependence::Still,
         }
     }
 
     /// What a method answers depends on.
-    fn method(&mut self, method: ValueMethod, receiver: ExpressionId, arguments: &[ExpressionId]) -> Dependence {
+    fn method(&mut self, method: ValueMethod, receiver: ExpressionId, arguments: &[ExpressionId]) -> LaneDependence {
         let operands: Vec<ExpressionId> = std::iter::once(receiver).chain(arguments.iter().copied()).collect();
         let every = self.union(&operands);
         match method {
-            ValueMethod::Floor | ValueMethod::Ceil | ValueMethod::Round | ValueMethod::Trunc | ValueMethod::Signum | ValueMethod::DivEuclid => Dependence::Still,
+            ValueMethod::Floor | ValueMethod::Ceil | ValueMethod::Round | ValueMethod::Trunc | ValueMethod::Signum | ValueMethod::DivEuclid => LaneDependence::Still,
             // the sign taken has no slope
-            ValueMethod::Copysign => Dependence::whole(self.expression(receiver).lanes()),
+            ValueMethod::Copysign => LaneDependence::whole(self.expression(receiver).lanes()),
             _ => every,
         }
     }
 
     /// Walks the body of a loop and says what its `break`s give.
-    fn looped(&mut self, body: &[StatementId]) -> Dependence {
-        self.loops.push(Dependence::Still);
+    fn looped(&mut self, body: &[StatementId]) -> LaneDependence {
+        self.loops.push(LaneDependence::Still);
         for statement in body {
             self.statement(*statement);
         }
@@ -284,18 +320,18 @@ impl UnitWalk<'_> {
     }
 
     /// What `function(arguments)` returns.
-    fn call(&mut self, function: FunctionId, arguments: &[ExpressionId], value_type: &ValueType) -> Dependence {
-        let dependences: Vec<Dependence> = arguments.iter().map(|argument| self.expression(*argument)).collect();
+    fn call(&mut self, function: FunctionId, arguments: &[ExpressionId], value_type: &ValueType) -> LaneDependence {
+        let dependences: Vec<LaneDependence> = arguments.iter().map(|argument| self.expression(*argument)).collect();
         let pattern = LanePattern::of(&dependences);
         if pattern.is_still() || !TangentShape::carries(self.builder, value_type) {
-            return Dependence::Still;
+            return LaneDependence::Still;
         }
         let takes_a_function = self.builder.function_data(function).is_some_and(|data| data.params.iter().any(|param| TangentShape::holds_function(self.builder, &param.value_type)));
         if takes_a_function {
             let origin = self.builder.expression_origin(arguments[0]).cloned().unwrap_or_else(Differentiation::no_origin);
             self.refuse(Differentiation::FUNCTION_VALUE_IN_A_PARTIAL, &origin);
-            return Dependence::whole(pattern.callers.into_iter().collect());
+            return LaneDependence::whole(pattern.callers.into_iter().collect());
         }
-        self.analysis.call(self.builder, function, pattern, &mut self.found)
+        self.analysis.call(self.builder, function, pattern, &mut self.changed)
     }
 }

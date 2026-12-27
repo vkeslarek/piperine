@@ -35,7 +35,7 @@ impl Differentiated {
         let machine = Machine::new(&self.ir, EvaluationPoint { abscissa: a, other: b, factor: 3.0, flow: 0.0 });
         let body = self.ir.top().body();
         let locals: Vec<Value> = machine.locals_after(body.analog().expect("a block"), self.code.locals.len());
-        self.code.partials.get(&(self.roots[root], column)).map(|tangent| machine.value_with(*tangent, &locals).real())
+        self.code.partial(self.roots[root], column).map(|tangent| machine.value_with(tangent, &locals).real())
     }
 
     fn add(builder: &mut IrBuilder, kind: Expression) -> ExpressionId {
@@ -172,13 +172,13 @@ impl Called {
         let body = self.ir.top().body();
         let locals = machine.locals_after(body.analog().expect("a block"), self.code.locals.len());
         let root = self.roots[root];
-        let [own, other] = Self::COLUMNS.map(|column| self.code.partials.get(&(root, column)).map_or(0.0, |tangent| machine.value_with(*tangent, &locals).real()));
+        let [own, other] = Self::COLUMNS.map(|column| self.code.partial(root, column).map_or(0.0, |tangent| machine.value_with(tangent, &locals).real()));
         [machine.value_with(self.code.roots[&root], &locals).real(), own, other]
     }
 
     /// The columns root `root` has an entry by.
     fn entries(&self, root: usize) -> Vec<ReadColumn> {
-        Self::COLUMNS.into_iter().filter(|column| self.code.partials.contains_key(&(self.roots[root], *column))).collect()
+        Self::COLUMNS.into_iter().filter(|column| self.code.partial(self.roots[root], *column).is_some()).collect()
     }
 
     /// The names of the functions of the written partials.

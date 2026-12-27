@@ -6,10 +6,10 @@ use crate::build::BuildFunctionSpec;
 use crate::ids::{ExpressionId, FunctionId, StatementId};
 use crate::model::{Expression, IrOrigin, Local, Statement, ValueType};
 
-use super::dependence::{Dependence, LanePattern};
-use super::functions::TangentLayout;
-use super::lane_analysis::LaneKey;
-use super::partial_writer::PartialWriter;
+use super::super::dependence::{LaneDependence, LanePattern};
+use super::super::functions::TangentLayout;
+use super::super::lane_analysis::LaneKey;
+use super::PartialWriter;
 use super::{Differentiation, NotDifferentiable};
 
 impl PartialWriter<'_> {
@@ -58,7 +58,7 @@ impl PartialWriter<'_> {
     }
 
     /// Binds `pair`, a value of `value_type` with its tangents by `lanes`, takes it apart and reads the value.
-    fn unpair(&mut self, pair: ExpressionId, lanes: &[u32], value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+    fn split_pair(&mut self, pair: ExpressionId, lanes: &[u32], value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let pair_type = self.differentiation.type_of(pair);
         let held = self.fresh("pair$", pair_type, origin)?;
         self.write(Statement::Let { local: held, initial_value: pair }, origin)?;
@@ -75,7 +75,7 @@ impl PartialWriter<'_> {
 
     /// `if condition { then } else { otherwise }`: the choice itself where its arms write nothing out, else the choice of
     /// the pairs of its arms.
-    pub(super) fn choice(&mut self, condition: ExpressionId, [then, otherwise]: [ExpressionId; 2], dependence: &Dependence, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+    pub(super) fn choice(&mut self, condition: ExpressionId, [then, otherwise]: [ExpressionId; 2], dependence: &LaneDependence, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let lanes: Vec<u32> = dependence.lanes().into_iter().collect();
         let moves = !lanes.is_empty();
         let condition = if moves { self.atom(condition)? } else { self.lower(condition)? };
@@ -99,7 +99,7 @@ impl PartialWriter<'_> {
             return Ok(self.add(Expression::If { condition, then, otherwise }, value_type.clone(), origin));
         }
         let choice = self.add(Expression::If { condition, then, otherwise }, Self::pair_type(value_type, lanes.len()), origin);
-        self.unpair(choice, &lanes, value_type, origin)
+        self.split_pair(choice, &lanes, value_type, origin)
     }
 
     /// The statements of a loop's body, written.
@@ -112,7 +112,7 @@ impl PartialWriter<'_> {
     }
 
     /// A `loop`, a `while` or a `for`, whose `break`s give the pair of their value where the loop's value moves.
-    pub(super) fn looped(&mut self, kind: Expression, dependence: &Dependence, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+    pub(super) fn looped(&mut self, kind: Expression, dependence: &LaneDependence, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let lanes: Vec<u32> = dependence.lanes().into_iter().collect();
         let kind = match kind {
             Expression::ForRange { local, low, high, inclusive, reverse, body } => {
@@ -140,7 +140,7 @@ impl PartialWriter<'_> {
             return Ok(self.add(kind, value_type.clone(), origin));
         }
         let looped = self.add(kind, Self::pair_type(value_type, lanes.len()), origin);
-        self.unpair(looped, &lanes, value_type, origin)
+        self.split_pair(looped, &lanes, value_type, origin)
     }
 
     /// Writes a `break`, a `continue` or a `return`, with the pair of its value where its place asks one.
@@ -168,12 +168,12 @@ impl PartialWriter<'_> {
     }
 
     /// `function(arguments)`: the call of the function written for the pattern of its arguments, where its result moves.
-    pub(super) fn call(&mut self, function: FunctionId, arguments: &[ExpressionId], dependence: &Dependence, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
+    pub(super) fn call(&mut self, function: FunctionId, arguments: &[ExpressionId], dependence: &LaneDependence, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let mut written = self.operands(arguments, true)?;
         if dependence.is_still() {
             return Ok(self.add(Expression::Call { function, arguments: written }, value_type.clone(), origin));
         }
-        let dependences: Vec<Dependence> = arguments.iter().map(|argument| self.depends(*argument)).collect();
+        let dependences: Vec<LaneDependence> = arguments.iter().map(|argument| self.depends(*argument)).collect();
         let pattern = LanePattern::of(&dependences);
         let key = (function, pattern.arguments);
         let Some(returned) = self.analysis.functions.get(&key).map(|unit| unit.result.lanes()) else {
@@ -188,9 +188,9 @@ impl PartialWriter<'_> {
                 written.push(self.tangent_value(tangent, read, origin));
             }
         }
-        let lanes: Vec<u32> = returned.iter().filter_map(|lane| pattern.callers.get(*lane as usize).copied()).collect();
+        let lanes: Vec<u32> = returned.iter().filter_map(|lane| pattern.callers.get(lane as usize).copied()).collect();
         let pair = self.add(Expression::Call { function: called, arguments: written }, Self::pair_type(value_type, lanes.len()), origin);
-        self.unpair(pair, &lanes, value_type, origin)
+        self.split_pair(pair, &lanes, value_type, origin)
     }
 
     /// The function of `key`, made once: its params, then a tangent param for each param and lane it depends on. It is
