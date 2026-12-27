@@ -82,6 +82,25 @@ impl<'a> FrameBuffers<'a> {
     }
 }
 
+/// One read of a call's frame, held apart from the lens so that the lens still writes while it is read. Its bytes are
+/// lent, as the lens lends them, for the call of `read` alone.
+#[derive(Debug, Clone, Copy)]
+pub struct HeldRead<'a> {
+    bytes: &'a [u8],
+}
+
+impl<'a> HeldRead<'a> {
+    /// The read over `bytes`.
+    pub fn of(bytes: &'a [u8]) -> HeldRead<'a> {
+        HeldRead { bytes }
+    }
+
+    /// What `read` makes of the bytes of the read.
+    pub fn with_bytes<R>(&self, read: impl FnOnce(&[u8]) -> R) -> R {
+        read(self.bytes)
+    }
+}
+
 /// The lens of a function: its reads, its writes, its partials.
 #[derive(Debug)]
 pub struct FunctionFrameLens<'a> {
@@ -130,10 +149,10 @@ impl<'a> FunctionFrameLens<'a> {
         self.buffers.with_bytes(position, read)
     }
 
-    /// The bytes of the read at `position`, for as long as the call's frame and not only one closure: a value decoded as it
-    /// is read, a part at a time, is not copied first.
-    pub fn lent(&self, position: ReadPosition) -> Result<&'a [u8], Fault> {
-        self.buffers.bytes(position)
+    /// The read at `position`, held for as long as the call's frame: a value decoded as it is read, a part at a time, is
+    /// not copied first.
+    pub fn held_read(&self, position: ReadPosition) -> Result<HeldRead<'a>, Fault> {
+        self.buffers.bytes(position).map(HeldRead::of)
     }
 
     /// Lends the bytes of the write at `position` to `write`, to encode a value whose layout no Rust type has (a
@@ -286,10 +305,10 @@ impl<'a> ReactionFrameLens<'a> {
         self.buffers.with_bytes(position, read)
     }
 
-    /// The bytes of the read at `position`, for as long as the call's frame and not only one closure: a value decoded as it
-    /// is read, a part at a time, is not copied first.
-    pub fn lent(&self, position: ReadPosition) -> Result<&'a [u8], Fault> {
-        self.buffers.bytes(position)
+    /// The read at `position`, held for as long as the call's frame: a value decoded as it is read, a part at a time, is
+    /// not copied first.
+    pub fn held_read(&self, position: ReadPosition) -> Result<HeldRead<'a>, Fault> {
+        self.buffers.bytes(position).map(HeldRead::of)
     }
 
     /// The commit site `site` of the reaction, to commit through.

@@ -291,7 +291,7 @@ fn vd_limit_block<R: RuntimeReal>(a: R, k: R, prepared_: &runtime::PreparedPin<1
 fn vd_limit(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     let a = cx_.read::<f64>(ReadPosition::at(0))?;
     let k = cx_.read::<f64>(ReadPosition::at(1))?;
-    let prepared_pin_ = runtime::PreparedPin::<16>::of(cx_.lent(ReadPosition::at(6))?);
+    let prepared_pin_ = runtime::PreparedPin::<16>::of(cx_.held_read(ReadPosition::at(6))?);
     let prepared_ = &prepared_pin_;
     let vd_last_ = cx_.read::<f64>(ReadPosition::at(7))?;
     let vd_age_ = cx_.read::<u8>(ReadPosition::at(8))?;

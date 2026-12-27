@@ -353,7 +353,7 @@ impl AnalogPrinter<'_> {
     pub(crate) fn decode_prepared(&self, cx: &str, frame: &[PlanSource], i: usize) -> Result<String, TranspileError> {
         let (name, held) = (ExpressionPrinter::prepared_name(), Text::generated("prepared_pin"));
         let prepared = self.plan.prepared();
-        let mut lines = vec![format!("let {held} = runtime::PreparedPin::<{}>::of({cx}.lent(ReadPosition::at({i}))?);", prepared.size())];
+        let mut lines = vec![format!("let {held} = runtime::PreparedPin::<{}>::of({cx}.held_read(ReadPosition::at({i}))?);", prepared.size())];
         if prepared.can_fault() {
             let mut places = Vec::new();
             for source in self.plan.functions().iter().filter(|f| f.mode == PlanMode::Prepared).flat_map(|f| &f.reads) {
