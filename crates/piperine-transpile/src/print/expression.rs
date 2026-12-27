@@ -28,7 +28,6 @@ pub mod prepared;
 pub mod resolve;
 pub mod widths;
 
-use crate::print::dual_call::DualCallPrinter;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -492,16 +491,6 @@ impl<'a> ExpressionPrinter<'a> {
         })
     }
 
-    /// The Rust name of each local of the code.
-    pub(super) fn local_names(&self) -> &[String] {
-        &self.locals
-    }
-
-    /// The path of what the code is of, for messages.
-    pub(super) fn path(&self) -> &str {
-        &self.path
-    }
-
     /// `function` as one Rust `fn` under its comment: its params, then one trailing param per
     /// environment read it makes. It is generic over `RuntimeReal` when a real appears in it.
     pub fn function(ir: &'a Ir, function: FunctionId) -> Result<String, TranspileError> {
@@ -512,9 +501,6 @@ impl<'a> ExpressionPrinter<'a> {
     pub fn function_in(facts: &Rc<PrintFacts<'a>>, function: FunctionId) -> Result<String, TranspileError> {
         let ir = facts.ir();
         let f = ir.function(function);
-        if let Some(dual) = f.dual() {
-            return DualCallPrinter::function(facts, function, dual);
-        }
         let printer = Self::of_function(facts.clone(), function);
         let mut params = Vec::new();
         for (i, local) in f.params().iter().enumerate() {

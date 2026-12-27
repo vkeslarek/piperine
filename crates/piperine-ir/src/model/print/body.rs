@@ -412,8 +412,7 @@ impl<'a> IrPrinter<'a> {
         let at = self.at(&function.origin);
         let tangent = function.tangent_of.map(|of| format!("  // tangent of fn{}", of.index())).unwrap_or_default();
         let instance = function.instance.as_ref().map(|instance| format!("  // instance of {}", instance.item)).unwrap_or_default();
-        let dual = function.dual.as_ref().map(|dual| format!("  // fn{} evaluated by {} dual lanes", dual.function.index(), dual.lanes)).unwrap_or_default();
-        self.line(0, &format!("fn {}({}) -> {}{at}{instance}{tangent}{dual}", IrPrinter::name(&function.name), params.join(", "), function.return_type));
+        self.line(0, &format!("fn {}({}) -> {}{at}{instance}{tangent}", IrPrinter::name(&function.name), params.join(", "), function.return_type));
         self.locals(1, &function.locals);
         let scope = PrintScope { locals: &function.locals, params: &[], nodes: &[], carriers: &[], streams: &[], session_parameters: &[] };
         let body = function.body;
