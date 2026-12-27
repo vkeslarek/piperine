@@ -860,7 +860,7 @@ impl<'a> AnalogPrinter<'a> {
     /// the reads it takes.
     pub(crate) fn print_signals_block(&self, t: &mut Text, f: &FunctionPlan, partials: Option<&[usize]>) -> Result<Vec<(usize, PlanSource)>, TranspileError> {
         let values = self.signal_values(f)?;
-        let tangents: Vec<Option<ExpressionId>> = partials.unwrap_or(&[]).iter().map(|p| self.signal_tangent(f, &values, *p)).collect();
+        let tangents: Vec<Option<ExpressionId>> = partials.unwrap_or(&[]).iter().map(|p| self.signal_tangent(f, &values, *p)).collect::<Result<_, _>>()?;
         let mut roots = values.clone();
         roots.extend(tangents.iter().flatten());
         let slice = self.input_slice(PlanMode::Signals, &roots);
@@ -889,9 +889,14 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// The tangent of partial `p` of the readouts `f`, whose values are `values`, `None` where it is 0.
-    fn signal_tangent(&self, f: &FunctionPlan, values: &[ExpressionId], p: usize) -> Option<ExpressionId> {
+    fn signal_tangent(&self, f: &FunctionPlan, values: &[ExpressionId], p: usize) -> Result<Option<ExpressionId>, TranspileError> {
         let (w, slot) = f.partials[p];
-        self.written.as_ref()?.tangent(values[w], WrittenBlock::column(f.reads[slot])?)
+        let (Some(written), Some(column)) = (self.written.as_ref(), WrittenBlock::column(f.reads[slot])) else { return Ok(None) };
+        // a value the table holds no root of has no tangent in it: 0 there would be a silent wrong value
+        if !written.holds_root(values[w]) {
+            return Err(self.unsupported(&format!("a partial of the write {:?}, whose value the written partials hold no root of", f.writes[w])));
+        }
+        Ok(written.tangent(values[w], column))
     }
 
     /// The value of each explicit node `f` writes the readout of, in write order; any other write is refused.
