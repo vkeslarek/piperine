@@ -13,6 +13,7 @@ mod reached;
 mod tangent;
 
 use num_complex::Complex64;
+use piperine_abi::caller::ReadFrame;
 use piperine_abi::shape::index::EventPinIndex;
 use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
 
@@ -74,8 +75,9 @@ pub(crate) struct AssemblyHeld {
 /// The last call of one function.
 #[derive(Clone, Debug)]
 pub(crate) struct FnState {
-    /// The bytes of every read, concatenated (`FnPlan::layout`): between two calls, those of the last one.
-    read: Vec<u8>,
+    /// The bytes of every read, concatenated (`FnPlan::layout`): between two calls, those of the last one. The frame holds
+    /// the pointer to each too, laid down with the instance.
+    read: ReadFrame,
     /// The revision of the discrete slots its reads of them hold; 0 before they are first packed.
     packed_revision: u64,
     /// Whether `out` and `jac` hold a call's results.
@@ -98,7 +100,7 @@ pub(crate) struct FnState {
 impl FnState {
     /// Whether the outputs and the seeded partials are those of a call that read `bytes`.
     pub fn answers(&self, bytes: &[u8]) -> bool {
-        self.valid && self.seeded && self.read == bytes
+        self.valid && self.seeded && self.read.bytes() == bytes
     }
 
     /// The `F64` at byte 0 of write `w`.
@@ -110,7 +112,7 @@ impl FnState {
     /// whether it was called on new bytes and gave its results. Its `TRACE` buffers start each call empty (A5). The panic of a function that only
     /// observes is kept in `panicked` and is no error (§21 rule 6).
     pub fn call(&mut self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>, asked: Partials) -> Result<bool, AnalogError> {
-        let changed = ctx.repack(&f.layout, &mut self.read, &mut self.packed_revision);
+        let changed = ctx.repack(&f.layout, self.read.bytes_mut(), &mut self.packed_revision);
         // a call for values alone is worth it only where the partials it leaves out are not asked for on the same bytes next
         match asked {
             Partials::None => self.asked_values = true,
@@ -130,7 +132,7 @@ impl FnState {
         (self.valid, self.panicked) = (false, None);
         self.seeded = asked == Partials::Seeded || self.reused;
         let wanted = if self.seeded { &f.seed } else { &f.unseeded };
-        if let Err(e) = inst.handle.evaluate_packed(f.function_index, &self.read, &mut self.out, wanted, &mut self.jacobian) {
+        if let Err(e) = inst.handle.evaluate_frame(&self.read, &mut self.out, wanted, &mut self.jacobian) {
             self.panicked = e.panic().filter(|_| f.observes).map(str::to_string);
             if self.panicked.is_none() {
                 return Err(AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin)));
@@ -434,7 +436,7 @@ impl Assembly {
                     .functions
                     .iter()
                     .map(|f| FnState {
-                        read: vec![0; f.layout.length],
+                        read: inst.handle.read_frame(f.function_index),
                         packed_revision: 0,
                         valid: false,
                         seeded: false,

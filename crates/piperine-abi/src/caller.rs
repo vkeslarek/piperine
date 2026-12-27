@@ -293,6 +293,69 @@ unsafe impl Send for CallBuffers {}
 // SAFETY: as for `Send`; a shared `CallBuffers` is never read through.
 unsafe impl Sync for CallBuffers {}
 
+/// The read cells of one function of one instance, one after the other, and the pointer to each as a call passes them
+/// ([`DeviceHandle::read_frame`]). Both are laid down once: the cells never move, so their pointers stay good while the
+/// caller writes new values into them.
+pub struct ReadFrame {
+    /// The cells, a boxed slice this frame owns. Every reference to them and every pointer in `pointers` is derived from
+    /// this one raw pointer.
+    cells: std::ptr::NonNull<[u8]>,
+    /// The start of each read's cell, by read position.
+    pointers: Box<[*const u8]>,
+    function: u32,
+    /// The instance whose lengths laid the cells down. A weak share keeps its block from being handed to another.
+    owner: std::sync::Weak<Inner>,
+}
+
+// SAFETY: the frame owns its cells, and `pointers` point into them alone: it moves between threads as the box would.
+unsafe impl Send for ReadFrame {}
+// SAFETY: as for `Send`; through `&ReadFrame` the cells are only read.
+unsafe impl Sync for ReadFrame {}
+
+impl ReadFrame {
+    /// The frame over `cells`, the read at position `i` starting `offsets[i]` bytes in.
+    fn new(cells: Box<[u8]>, offsets: &[usize], function: u32, owner: std::sync::Weak<Inner>) -> ReadFrame {
+        let cells = std::ptr::NonNull::from(Box::leak(cells));
+        let base = cells.as_ptr().cast::<u8>().cast_const();
+        // each offset is at most the length of the cells, so each pointer is inside them or at their end
+        let pointers = offsets.iter().map(|offset| base.wrapping_add(*offset)).collect();
+        ReadFrame { cells, pointers, function, owner }
+    }
+
+    /// The bytes of every read, one after the other.
+    pub fn bytes(&self) -> &[u8] {
+        // SAFETY: `cells` is the leaked box this frame owns until it drops; `&self` allows no write.
+        unsafe { self.cells.as_ref() }
+    }
+
+    /// The bytes of every read, to write values into.
+    pub fn bytes_mut(&mut self) -> &mut [u8] {
+        // SAFETY: as in `bytes`; `&mut self` is the one access.
+        unsafe { self.cells.as_mut() }
+    }
+}
+
+impl Clone for ReadFrame {
+    fn clone(&self) -> ReadFrame {
+        let base = self.cells.as_ptr().cast::<u8>().cast_const();
+        let offsets: Vec<usize> = self.pointers.iter().map(|pointer| *pointer as usize - base as usize).collect();
+        ReadFrame::new(self.bytes().into(), &offsets, self.function, self.owner.clone())
+    }
+}
+
+impl Drop for ReadFrame {
+    fn drop(&mut self) {
+        // SAFETY: `cells` came from `Box::leak` in `new` and is freed only here.
+        drop(unsafe { Box::from_raw(self.cells.as_ptr()) });
+    }
+}
+
+impl std::fmt::Debug for ReadFrame {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ReadFrame").field("function", &self.function).field("reads", &self.pointers.len()).field("bytes", &self.bytes()).finish()
+    }
+}
+
 /// The context of the commit queue a `react` call passes: the solver's closure, and a panic it raised, resumed once
 /// the device has returned.
 struct CommitQueueContext<'f> {
@@ -404,6 +467,13 @@ impl CallSite {
     /// Calls the site's function with the pointers in `buffers`, whose buffers the caller checked against the
     /// function's lengths.
     fn evaluate(&self, buffers: &mut CallBuffers, wanted: &[u8], partials: &mut [f64]) -> Result<(), CallError> {
+        let reads = buffers.reads.as_ptr();
+        self.evaluate_over(reads, buffers, wanted, partials)
+    }
+
+    /// Calls the site's function with the read pointers at `reads`, one for each read of the function, and the write
+    /// pointers in `buffers`.
+    fn evaluate_over(&self, reads: *const *const u8, buffers: &mut CallBuffers, wanted: &[u8], partials: &mut [f64]) -> Result<(), CallError> {
         let (function, declared) = (self.index, self.partials);
         if wanted.len() != declared || partials.len() != declared {
             return Err(CallError::frame(format!(
@@ -415,7 +485,7 @@ impl CallSite {
         buffers.clear_message();
         let frame = RawFunctionFrame {
             size: size_of::<RawFunctionFrame>() as u32,
-            reads: buffers.reads.as_ptr(),
+            reads,
             writes: buffers.writes.as_ptr(),
             wanted: wanted.as_ptr(),
             partials: partials.as_mut_ptr(),
@@ -880,6 +950,38 @@ impl DeviceHandle {
         }));
         buffers.writes.extend(writes.iter_mut().map(|buffer| buffer.as_mut_ptr()));
         target.function_site(function).evaluate(&mut buffers, wanted, partials)
+    }
+
+    /// The read cells of function `function`, all zero, with the pointer to each as a call passes them, laid down here
+    /// once: what a caller that calls the function every iteration keeps, writes its values into and runs with
+    /// [`evaluate_frame`](Self::evaluate_frame). Of a function or a shape the view cannot read it has no cell, and the
+    /// call reports why.
+    pub fn read_frame(&self, function: u32) -> ReadFrame {
+        let lengths = self.inner.target.lengths(function).map_or(&[][..], |(reads, _)| reads);
+        let mut length = 0;
+        let offsets = lengths.iter().map(|cell| {
+            let start = length;
+            length += cell;
+            start
+        });
+        let offsets: Vec<usize> = offsets.collect();
+        ReadFrame::new(vec![0; length].into_boxed_slice(), &offsets, function, std::sync::Arc::downgrade(&self.inner))
+    }
+
+    /// [`evaluate`](Self::evaluate) over the reads `frame` holds: no list of them is built and no length of one is read,
+    /// whatever their number. The frame of another instance is refused.
+    pub fn evaluate_frame(&self, frame: &ReadFrame, writes: &mut [Vec<u8>], wanted: &[u8], partials: &mut [f64]) -> Result<(), CallError> {
+        ShareRole::check_calls(self.role)?;
+        if !std::ptr::eq(frame.owner.as_ptr(), std::sync::Arc::as_ptr(&self.inner)) {
+            return Err(CallError::frame(format!("the reads of function {} are those of another instance", frame.function)));
+        }
+        let target = &self.inner.target;
+        let (_, write_lengths) = target.lengths(frame.function)?;
+        CallSite::check_buffers("write", writes.iter().map(Vec::len), write_lengths)?;
+        let mut buffers = self.buffers();
+        buffers.prepare(0, 0);
+        buffers.writes.extend(writes.iter_mut().map(|buffer| buffer.as_mut_ptr()));
+        target.function_site(frame.function).evaluate_over(frame.pointers.as_ptr(), &mut buffers, wanted, partials)
     }
 
     /// Runs reaction `reaction`. `reads` holds one buffer per read; `commit` receives each commit the reaction asks
