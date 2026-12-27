@@ -62,17 +62,22 @@ impl<'a, 'd> FunctionReads<'a, 'd> {
     /// of a method the first; `None` for one with no constant): of an `if` or a `match` they decide, the chosen arm alone, and of
     /// a `let` of the body, what the reads of its name take.
     pub(super) fn parts_chosen(&self, function: DeclarationId, arguments: &[Option<TypeConstant>], chooser: &dyn Chooser) -> Vec<PartsRead> {
-        self.chosen_within(function, arguments, chooser, &mut Vec::new())
+        self.chosen_within(function, arguments, chooser, &mut ChosenCalls::default())
     }
 
-    /// [`Self::parts_chosen`], `open` the functions the walk came through: one that calls itself reads what every arm reads.
-    fn chosen_within(&self, function: DeclarationId, arguments: &[Option<TypeConstant>], chooser: &dyn Chooser, open: &mut Vec<DeclarationId>) -> Vec<PartsRead> {
+    /// [`Self::parts_chosen`] within the walk `calls`: a function that calls itself reads what every arm reads, and a call
+    /// already walked with the same constants is not walked again.
+    fn chosen_within(&self, function: DeclarationId, arguments: &[Option<TypeConstant>], chooser: &dyn Chooser, calls: &mut ChosenCalls) -> Vec<PartsRead> {
+        if let Some(known) = calls.known(function, arguments) {
+            return known;
+        }
         let parameters: Vec<DeclarationId> = self.design.declaration_data(function).children.iter().copied().filter(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).collect();
         let body = match &self.design.declaration_data(function).kind {
-            DeclarationKind::Fn(data) if !open.contains(&function) => data.body.as_ref(),
+            DeclarationKind::Fn(data) if !calls.open.contains(&function) => data.body.as_ref(),
             _ => None,
         };
         let Some(body) = body else {
+            calls.cuts += 1;
             return (0..arguments.len()).map(|position| self.parts_read(function, position)).collect();
         };
         let mut bindings = Bindings::new();
@@ -81,12 +86,17 @@ impl<'a, 'd> FunctionReads<'a, 'd> {
                 bindings.bind(*parameter, *value);
             }
         }
-        open.push(function);
-        let mut walk = ChosenWalk { functions: self, chooser, bindings, found: vec![BTreeSet::new(); arguments.len()], parameters, visited: BTreeSet::new(), open };
+        let cuts = calls.cuts;
+        calls.open.push(function);
+        let mut walk = ChosenWalk { functions: self, chooser, bindings, found: vec![BTreeSet::new(); arguments.len()], parameters, visited: BTreeSet::new(), calls };
         walk.block(body, &[]);
-        let found = walk.found;
-        open.pop();
-        found.into_iter().map(Rc::new).collect()
+        let found: Vec<PartsRead> = walk.found.into_iter().map(Rc::new).collect();
+        calls.open.pop();
+        // a walk cut short somewhere below depends on the functions it came through
+        if calls.cuts == cuts {
+            calls.known.entry(function).or_default().push((arguments.to_vec(), found.clone()));
+        }
+        found
     }
 
     /// The parts of a parameter that the expression around `name`, a read of it, takes.
@@ -186,6 +196,24 @@ impl<'a, 'd> FunctionReads<'a, 'd> {
     }
 }
 
+/// The calls of one [`FunctionReads::parts_chosen`] walk.
+#[derive(Default)]
+struct ChosenCalls {
+    /// The functions the walk came through.
+    open: Vec<DeclarationId>,
+    /// The calls walked whole: the constants of the arguments and the parts read of each.
+    known: BTreeMap<DeclarationId, Vec<(Vec<Option<TypeConstant>>, Vec<PartsRead>)>>,
+    /// The bodies left unwalked (a recursion, a function with no body).
+    cuts: usize,
+}
+
+impl ChosenCalls {
+    /// What the call of `function` with the constants `arguments` was found to read.
+    fn known(&self, function: DeclarationId, arguments: &[Option<TypeConstant>]) -> Option<Vec<PartsRead>> {
+        self.known.get(&function)?.iter().find(|(seen, _)| seen == arguments).map(|(_, parts)| parts.clone())
+    }
+}
+
 /// One walk of a function body over the arms its arguments choose.
 struct ChosenWalk<'w, 'a, 'd> {
     functions: &'w FunctionReads<'a, 'd>,
@@ -197,8 +225,8 @@ struct ChosenWalk<'w, 'a, 'd> {
     found: Vec<BTreeSet<Vec<String>>>,
     /// The parts of each `let` of the body walked so far.
     visited: BTreeSet<(DeclarationId, Vec<String>)>,
-    /// The functions the walk came through.
-    open: &'w mut Vec<DeclarationId>,
+    /// The calls of the walk this body is part of.
+    calls: &'w mut ChosenCalls,
 }
 
 impl ChosenWalk<'_, '_, '_> {
@@ -261,7 +289,7 @@ impl ChosenWalk<'_, '_, '_> {
             BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if let Some(function) = self.functions.pure_callee(expression) => {
                 let operands = design.called_operands(expression);
                 let values: Vec<Option<TypeConstant>> = operands.iter().map(|operand| self.chooser.value(*operand, &self.bindings)).collect();
-                let parts = self.functions.chosen_within(function, &values, self.chooser, self.open);
+                let parts = self.functions.chosen_within(function, &values, self.chooser, self.calls);
                 for (operand, parts) in operands.into_iter().zip(parts) {
                     for read in parts.iter() {
                         self.expression(operand, read);
