@@ -243,16 +243,15 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
         self.apply_each(stamps, |_| ());
     }
 
-    /// [`apply_stamps_from`](Self::apply_stamps_from), writing to `terms`, emptied first, the stamps that are not 0, in their
-    /// order.
+    /// [`apply_stamps_from`](Self::apply_stamps_from), appending to `terms` the stamps that are not 0, in their order.
     pub(crate) fn apply_stamps_gathering<A: AsIndex>(&mut self, stamps: &[Stamp<A, E>], terms: &mut Vec<Term<E>>) {
-        terms.clear();
         self.apply_each(stamps, |term| terms.push(term));
     }
 
-    /// Adds the values of a table at its places, first after a [`reset`](Self::reset). Once the matrix holds the places of
-    /// `key`'s table each value goes to its own, with nothing matched.
-    pub(crate) fn apply_table<A: AsIndex>(&mut self, key: u64, table: &StampTable<A>, values: &[E]) {
+    /// Adds the values of a table at its places, first after a [`reset`](Self::reset), and appends to `terms` those that are
+    /// not 0, in their order. Once the matrix holds the places of `key`'s table each value goes to its own, with nothing
+    /// matched.
+    pub(crate) fn apply_table<A>(&mut self, key: u64, table: &StampTable<A>, values: &[E], terms: &mut Vec<Term<E>>) {
         debug_assert_eq!(self.stamped, 0, "a table is applied first");
         let count = table.matrix.len();
         match &mut self.slots {
@@ -274,6 +273,8 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
         for &(at, row) in &table.right {
             self.right_hand_side_vector[row] += values[at];
         }
+        let added = table.places().iter().zip(values).filter(|(_, value)| **value != E::zero());
+        terms.extend(added.map(|(place, &value)| Term { row: place.row, column: place.column, value }));
     }
 
     /// Adds every stamp of `stamps`, and gives `each` those that are not 0.
