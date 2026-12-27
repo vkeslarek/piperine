@@ -34,6 +34,15 @@ struct BoundSlopes {
     addend: Option<ExpressionId>,
 }
 
+/// A part of a body asked whether writing it again adds anything.
+#[derive(Debug, Clone, Copy)]
+enum Inert {
+    /// A statement.
+    Statement(StatementId),
+    /// An expression.
+    Expression(ExpressionId),
+}
+
 /// The writing of one unit: the body, or one function for one pattern of its arguments.
 pub(super) struct PartialWriter<'b> {
     /// The builder, the locals of the code written and the statement list being written.
@@ -150,7 +159,8 @@ impl<'b> PartialWriter<'b> {
     /// Writes the statements `source` needs and gives the expression of its value, whose tangent the rules give.
     pub(super) fn lower(&mut self, source: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
         let dependence = self.depends(source);
-        let value = if dependence.is_still() && !self.must_walk(source) { self.copied(source)? } else { self.form(source, &dependence)? };
+        let still = dependence.is_still() && (!self.must_walk(source) || self.is_inert(Inert::Expression(source)));
+        let value = if still { self.copied(source)? } else { self.form(source, &dependence)? };
         if self.asked.contains(&source) && !self.found.contains_key(&source) {
             return self.root(source, value, &dependence);
         }
@@ -161,6 +171,47 @@ impl<'b> PartialWriter<'b> {
     /// locals stand where they did, so that what is known of it by its id (a prepared value) still holds; else its copy.
     fn copied(&mut self, source: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
         if self.layout == TangentLayout::IN_PLACE { Ok(source) } else { self.differentiation.moved(source, self.layout) }
+    }
+
+    /// Whether writing `root` again would add nothing: it gives a tangent to no local, holds no root and no `limit`, and
+    /// leaves no loop or function around it. Such a part of a body is kept as it is, so that what is known of it by its
+    /// id (a statement whose value is prepared, which the functions leave out) still holds.
+    fn is_inert(&self, root: Inert) -> bool {
+        if self.layout != TangentLayout::IN_PLACE {
+            return false;
+        }
+        let builder = &*self.differentiation.builder;
+        let still = |local: u32| self.unit.locals.get(local as usize).is_none_or(LaneDependence::is_still);
+        // each with the number of loops inside `root` around it
+        let mut open = vec![(root, 0usize)];
+        while let Some((at, loops)) = open.pop() {
+            match at {
+                Inert::Statement(statement) => {
+                    let Some(kind) = builder.statement_kind(statement) else { return false };
+                    match kind {
+                        Statement::Contribute { .. } => return false,
+                        Statement::Let { local, .. } if !still(*local) => return false,
+                        Statement::Assign { place, .. } if !still(place.local) => return false,
+                        _ => open.extend(kind.operands().into_iter().map(|operand| (Inert::Expression(operand), loops))),
+                    }
+                }
+                Inert::Expression(expression) => {
+                    if self.asked.contains(&expression) {
+                        return false;
+                    }
+                    let Some(kind) = builder.expression_kind(expression) else { return false };
+                    let inside = match kind {
+                        Expression::Limit { .. } | Expression::Return(_) => return false,
+                        Expression::Break(_) | Expression::Continue if loops == 0 => return false,
+                        Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => loops + 1,
+                        _ => loops,
+                    };
+                    open.extend(kind.statements().iter().map(|statement| (Inert::Statement(*statement), inside)));
+                    open.extend(kind.operands().into_iter().map(|operand| (Inert::Expression(operand), loops)));
+                }
+            }
+        }
+        true
     }
 
     /// Appends the statement `statement` of the source as it is.
@@ -527,6 +578,9 @@ impl<'b> PartialWriter<'b> {
     /// Writes `statement` of the source with its tangent statements.
     pub(super) fn statement(&mut self, statement: StatementId) -> Result<(), NotDifferentiable> {
         let Some(data) = self.differentiation.builder.statement_kind(statement).cloned() else { return Ok(()) };
+        if self.is_inert(Inert::Statement(statement)) {
+            return self.keep(statement, &Differentiation::no_origin());
+        }
         match data {
             Statement::Let { local, initial_value } => {
                 let value = self.lower(initial_value)?;
