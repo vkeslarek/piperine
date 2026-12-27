@@ -327,11 +327,14 @@ impl DualRules {
                 let negated = differentiation.negate(y, origin);
                 differentiation.quotient(negated, norm, origin)
             }
-            // x^e · ln(x)
+            // x^e · ln(x), which goes to 0 with x^e, where 0 · ln 0 is NaN
             ValueMethod::Powf => {
                 let logarithm = differentiation.method_again(ValueMethod::Ln, receiver, &[], origin);
                 let power = differentiation.again(call.whole);
-                differentiation.product(power, logarithm, origin)
+                let slope = differentiation.product(power, logarithm, origin);
+                let power_type = differentiation.type_of(call.whole);
+                let nothing = differentiation.zero_of(&power_type, origin);
+                self.unless_zero(differentiation, call.whole, nothing, slope, origin)
             }
             ValueMethod::Hypot => {
                 let (y, h) = (differentiation.again(other), differentiation.again(call.whole));

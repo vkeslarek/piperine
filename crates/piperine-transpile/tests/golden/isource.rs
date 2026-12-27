@@ -8,7 +8,7 @@ use piperine_abi::raw::{RawDeviceType, RawLibrary};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::thunk::Thunk;
-use runtime::{RealDual, RuntimeReal};
+use runtime::RuntimeReal;
 use std::sync::OnceLock;
 
 // body Isource @ devices.msl:24:1
@@ -50,20 +50,48 @@ pub mod isource {
             [b0_flow_]
         }
 
+        // Isource.analog, its values and partials @ devices.msl:24:1
+        #[allow(unused_variables, unused_mut, unused_assignments, unused_parens)]
+        fn terms_partials_block<R: RuntimeReal>(ac_stim_: R, dc: R, source_scale_: R) -> ([R; 1], [R; 1]) {
+            #[allow(unused_variables)] let value_s_0_ = dc * source_scale_;
+            #[allow(unused_variables)] let value_s_1_ = ac_stim_;
+            #[allow(unused_variables)] let dvalue_s_3 = R::constant(1.0);
+            // contribution to i(p, n), branch b0 @ devices.msl:28:30
+            let b0_flow_ = value_s_0_ + value_s_1_;
+            let b0_flow_ds0_ = dvalue_s_3;
+            ([b0_flow_], [b0_flow_ds0_])
+        }
+
+        // Isource.analog, the constants and slopes of its affine terms @ devices.msl:24:1
+        #[allow(unused_variables, unused_mut, unused_assignments, unused_parens)]
+        fn terms_affine_block<R: RuntimeReal>(ac_stim_: R, dc: R, source_scale_: R) -> ([R; 1], [R; 0]) {
+            #[allow(unused_variables)] let value_s_0_ = dc * source_scale_;
+            #[allow(unused_variables)] let value_s_1_ = ac_stim_;
+            #[allow(unused_variables)] let dvalue_s_3 = R::constant(1.0);
+            // contribution to i(p, n), branch b0 @ devices.msl:28:30
+            let b0_flow_ = value_s_0_ + value_s_1_;
+            let b0_flow_ds0_ = dvalue_s_3;
+            ([b0_flow_], [])
+        }
+
         // function 1 `terms`: reads ac_stim_, dc, ac, source_scale_; writes b0.flow @ devices.msl:24:1
         fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
             let ac_stim_ = cx_.read::<f64>(ReadPosition::at(0))?;
             let dc = cx_.read::<f64>(ReadPosition::at(1))?;
             let source_scale_ = cx_.read::<f64>(ReadPosition::at(3))?;
             // the evaluation at the iterate
-            let at_iterate_ = Self::terms_block(RealDual::<1>::seeded(ac_stim_, 0), RealDual::<1>::constant(dc), RealDual::<1>::constant(source_scale_));
+            let (at_iterate_, partials_) = if (0..1).any(|p_| cx_.wanted(p_)) {
+                Self::terms_partials_block::<f64>(ac_stim_, dc, source_scale_)
+            } else {
+                (Self::terms_block::<f64>(ac_stim_, dc, source_scale_), [0.0; 1])
+            };
             // the evaluation with every continuous pin read as 0 (the affine rule)
-            let at_zero_ = Self::terms_block(RealDual::<1>::seeded(ac_stim_, 0), RealDual::<1>::constant(dc), RealDual::<1>::constant(source_scale_));
+            let (at_zero_, slopes_) = Self::terms_affine_block::<f64>(ac_stim_, dc, source_scale_);
             // term 0 `b0.flow`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-            cx_.write(WritePosition::at(0), &(at_zero_[0].value + 0.0))?;
+            cx_.write(WritePosition::at(0), &(at_zero_[0] + 0.0))?;
             // partial 0: d b0.flow / d ac_stim_
             if cx_.wanted(0) {
-                cx_.partial(0, at_iterate_[0].derivatives[0])?;
+                cx_.partial(0, partials_[0])?;
             }
             Ok(())
         }

@@ -8,7 +8,7 @@ use piperine_abi::raw::{RawDeviceType, RawLibrary};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::thunk::Thunk;
-use runtime::{RealDual, RuntimeReal};
+use runtime::RuntimeReal;
 use std::sync::OnceLock;
 
 // body Vsource @ devices.msl:17:1
@@ -50,6 +50,30 @@ pub mod vsource {
             [b0_flow_, p - n - b0_potential_]
         }
 
+        // Vsource.analog, its values and partials @ devices.msl:17:1
+        #[allow(unused_variables, unused_mut, unused_assignments, unused_parens)]
+        fn terms_partials_block<R: RuntimeReal>(p: R, n: R, b0_flow_: R, ac_stim_: R, dc: R, source_scale_: R) -> ([R; 2], [R; 1]) {
+            #[allow(unused_variables)] let value_s_0_ = dc * source_scale_;
+            #[allow(unused_variables)] let value_s_1_ = ac_stim_;
+            #[allow(unused_variables)] let dvalue_s_3 = R::constant(1.0);
+            // contribution to v(p, n), branch b0 @ devices.msl:21:30
+            let b0_potential_ = value_s_0_ + value_s_1_;
+            let b0_potential_ds0_ = dvalue_s_3;
+            ([b0_flow_, p - n - b0_potential_], [-b0_potential_ds0_])
+        }
+
+        // Vsource.analog, the constants and slopes of its affine terms @ devices.msl:17:1
+        #[allow(unused_variables, unused_mut, unused_assignments, unused_parens)]
+        fn terms_affine_block<R: RuntimeReal>(p: R, n: R, b0_flow_: R, ac_stim_: R, dc: R, source_scale_: R) -> ([R; 2], [R; 3]) {
+            #[allow(unused_variables)] let value_s_0_ = dc * source_scale_;
+            #[allow(unused_variables)] let value_s_1_ = ac_stim_;
+            #[allow(unused_variables)] let dvalue_s_3 = R::constant(1.0);
+            // contribution to v(p, n), branch b0 @ devices.msl:21:30
+            let b0_potential_ = value_s_0_ + value_s_1_;
+            let b0_potential_ds0_ = dvalue_s_3;
+            ([b0_flow_, p - n - b0_potential_], [R::constant(1.0), R::constant(1.0), R::constant(-1.0)])
+        }
+
         // function 1 `terms`: reads p, n, b0_flow_, ac_stim_, dc, ac, source_scale_; writes b0.flow, b0.eq @ devices.msl:17:1
         fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
             let p = cx_.read::<f64>(ReadPosition::at(0))?;
@@ -59,28 +83,32 @@ pub mod vsource {
             let dc = cx_.read::<f64>(ReadPosition::at(4))?;
             let source_scale_ = cx_.read::<f64>(ReadPosition::at(6))?;
             // the evaluation at the iterate
-            let at_iterate_ = Self::terms_block(RealDual::<4>::seeded(p, 0), RealDual::<4>::seeded(n, 1), RealDual::<4>::seeded(b0_flow_, 2), RealDual::<4>::seeded(ac_stim_, 3), RealDual::<4>::constant(dc), RealDual::<4>::constant(source_scale_));
+            let (at_iterate_, partials_) = if (0..4).any(|p_| cx_.wanted(p_)) {
+                Self::terms_partials_block::<f64>(p, n, b0_flow_, ac_stim_, dc, source_scale_)
+            } else {
+                (Self::terms_block::<f64>(p, n, b0_flow_, ac_stim_, dc, source_scale_), [0.0; 1])
+            };
             // the evaluation with every continuous pin read as 0 (the affine rule)
-            let at_zero_ = Self::terms_block(RealDual::<4>::seeded(0.0, 0), RealDual::<4>::seeded(0.0, 1), RealDual::<4>::seeded(0.0, 2), RealDual::<4>::seeded(ac_stim_, 3), RealDual::<4>::constant(dc), RealDual::<4>::constant(source_scale_));
+            let (at_zero_, slopes_) = Self::terms_affine_block::<f64>(0.0, 0.0, 0.0, ac_stim_, dc, source_scale_);
             // term 0 `b0.flow`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-            cx_.write(WritePosition::at(0), &(at_zero_[0].value + (0.0 + at_zero_[0].derivatives[2] * b0_flow_)))?;
+            cx_.write(WritePosition::at(0), &(at_zero_[0] + (0.0 + slopes_[0] * b0_flow_)))?;
             // term 1 `b0.eq`: affine, c + Σ g·x from the evaluation at 0, folded from 0.0
-            cx_.write(WritePosition::at(1), &(at_zero_[1].value + (0.0 + at_zero_[1].derivatives[0] * p + at_zero_[1].derivatives[1] * n)))?;
+            cx_.write(WritePosition::at(1), &(at_zero_[1] + (0.0 + slopes_[1] * p + slopes_[2] * n)))?;
             // partial 0: d b0.flow / d b0_flow_
             if cx_.wanted(0) {
-                cx_.partial(0, at_zero_[0].derivatives[2])?;
+                cx_.partial(0, slopes_[0])?;
             }
             // partial 1: d b0.eq / d p
             if cx_.wanted(1) {
-                cx_.partial(1, at_zero_[1].derivatives[0])?;
+                cx_.partial(1, slopes_[1])?;
             }
             // partial 2: d b0.eq / d n
             if cx_.wanted(2) {
-                cx_.partial(2, at_zero_[1].derivatives[1])?;
+                cx_.partial(2, slopes_[2])?;
             }
             // partial 3: d b0.eq / d ac_stim_
             if cx_.wanted(3) {
-                cx_.partial(3, at_iterate_[1].derivatives[3])?;
+                cx_.partial(3, partials_[0])?;
             }
             Ok(())
         }

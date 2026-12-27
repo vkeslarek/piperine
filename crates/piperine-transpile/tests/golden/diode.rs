@@ -183,6 +183,33 @@ pub mod diode {
             [b0_flow_, b0_charge_]
         }
 
+        // Diode.analog, its values and partials @ devices.msl:31:1
+        #[allow(unused_variables, unused_mut, unused_assignments, unused_parens)]
+        fn terms_partials_block<R: RuntimeReal>(vd_limit_: R, is: R, cj0: R, gmin_: R, prepared_: &runtime::PreparedPin<16>) -> ([R; 2], [R; 2]) {
+            let vd = vd_limit_;
+            let dvd_3 = R::constant(1.0);
+            #[allow(unused_variables)] let value_s_7_ = vd / R::constant(prepared_.at::<f64>(8));
+            #[allow(unused_variables)] let dvalue_s_3_8_ = R::constant(1.0) / R::constant(prepared_.at::<f64>(8)) * dvd_3;
+            #[allow(unused_variables)] let value_s_9_ = value_s_7_.exp();
+            #[allow(unused_variables)] let dvalue_s_3_10_ = if dvalue_s_3_8_.value() == 0.0 {
+                R::constant(0.0)
+            } else {
+                value_s_9_ * dvalue_s_3_8_
+            };
+            #[allow(unused_variables)] let value_s_11_ = value_s_9_ - R::constant(1.0);
+            #[allow(unused_variables)] let dvalue_s_3_12_ = dvalue_s_3_10_;
+            let id = is * value_s_11_;
+            let did_3 = is * dvalue_s_3_12_;
+            #[allow(unused_variables)] let value_s_14_ = gmin_ * vd;
+            #[allow(unused_variables)] let dvalue_s_3_15_ = gmin_ * dvd_3;
+            // contribution to i(a, k), branch b0 @ devices.msl:41:17
+            let b0_flow_ = id + value_s_14_;
+            let b0_flow_dl0_ = did_3 + dvalue_s_3_15_;
+            let b0_charge_ = cj0 * vd;
+            let b0_charge_dl0_ = cj0 * dvd_3;
+            ([b0_flow_, b0_charge_], [b0_flow_dl0_, b0_charge_dl0_])
+        }
+
         // function 1 `terms`: reads vd_limit_, is, n, cj0, temperature_, temperature_given_, gmin_, prepared_; writes b0.flow, b0.charge @ devices.msl:31:1
         fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
             let vd_limit_ = cx_.read::<f64>(ReadPosition::at(0))?;
@@ -192,18 +219,22 @@ pub mod diode {
             let prepared_pin_ = cx_.with_bytes(ReadPosition::at(7), runtime::PreparedPin::<16>::of)?;
             let prepared_ = &prepared_pin_;
             // the evaluation at the iterate
-            let at_iterate_ = Self::terms_block(RealDual::<1>::seeded(vd_limit_, 0), RealDual::<1>::constant(is), RealDual::<1>::constant(cj0), RealDual::<1>::constant(gmin_), prepared_);
+            let (at_iterate_, partials_) = if (0..2).any(|p_| cx_.wanted(p_)) {
+                Self::terms_partials_block::<f64>(vd_limit_, is, cj0, gmin_, prepared_)
+            } else {
+                (Self::terms_block::<f64>(vd_limit_, is, cj0, gmin_, prepared_), [0.0; 2])
+            };
             // term 0 `b0.flow`: its value at the iterate
-            cx_.write(WritePosition::at(0), &at_iterate_[0].value)?;
+            cx_.write(WritePosition::at(0), &at_iterate_[0])?;
             // term 1 `b0.charge`: its value at the iterate
-            cx_.write(WritePosition::at(1), &at_iterate_[1].value)?;
+            cx_.write(WritePosition::at(1), &at_iterate_[1])?;
             // partial 0: d b0.flow / d vd_limit_
             if cx_.wanted(0) {
-                cx_.partial(0, at_iterate_[0].derivatives[0])?;
+                cx_.partial(0, partials_[0])?;
             }
             // partial 1: d b0.charge / d vd_limit_
             if cx_.wanted(1) {
-                cx_.partial(1, at_iterate_[1].derivatives[0])?;
+                cx_.partial(1, partials_[1])?;
             }
             Ok(())
         }
