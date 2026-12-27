@@ -127,6 +127,11 @@ pub struct CircuitInstance {
 }
 
 impl CircuitInstance {
+    /// Sets the threads the analog devices are evaluated on.
+    pub fn set_workers(&mut self, workers: piperine_analog_solver::device::Workers) {
+        self.abi.analog.set_workers(workers);
+    }
+
     // ── Circuit state ────────────────────────────────────────────────────────
     //
     // Read-only views of the built circuit's structure: the analog netlist,

@@ -175,6 +175,8 @@ num-traits = "0.2"
 faer = { version = "0.23.2", features = ["sparse", "std", "sparse-linalg"] }
 ndarray = { version = "0.17.1", features = ["rayon"] }
 bimap = "0.6.3"
+rayon = "1.12"
+num_cpus = "1.17"
 libloading = "0.8"
 tempfile = "3"
 

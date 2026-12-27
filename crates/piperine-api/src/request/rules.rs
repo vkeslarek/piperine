@@ -259,7 +259,7 @@ impl Rules<'_> {
             self.finite_positive(key, given)?;
         }
         self.floor_under_ceiling()?;
-        for (key, given) in [("maxrounds", values.maxrounds), ("maxmicro", values.maxmicro), ("max_steps", values.max_steps)] {
+        for (key, given) in [("maxrounds", values.maxrounds), ("maxmicro", values.maxmicro), ("max_steps", values.max_steps), ("threads", values.threads)] {
             if given == Some(0) {
                 return Err(self.fault(keys.at(key), format!("run `{}`: `{key}` must be a whole number of at least 1, found 0", self.name), "less than 1"));
             }
@@ -284,6 +284,7 @@ impl Rules<'_> {
             maxrounds: keys.values.maxrounds,
             maxmicro: keys.values.maxmicro,
             max_steps: keys.values.max_steps,
+            threads: keys.values.threads,
             ttol: keys.values.ttol,
             dt_min: keys.values.dt_min,
             nodeset: keys.values.nodeset.clone(),

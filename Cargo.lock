@@ -1435,8 +1435,10 @@ dependencies = [
  "ndarray",
  "num-complex",
  "num-traits",
+ "num_cpus",
  "piperine-abi",
  "piperine-device-fixtures",
+ "rayon",
  "thiserror 2.0.18",
  "tracing",
 ]

@@ -65,7 +65,8 @@ impl BlockToDifferentiate {
             EventSource::Cross { expression, .. } => Some(expression),
             _ => None,
         });
-        let observed = data.observables.iter().filter(|observable| observable.scope == ObservableScope::Analog).map(|observable| observable.expression);
+        // the `let`s of the block and the explicit nodes: a small-signal analysis asks the partials of both
+        let observed = data.observables.iter().filter(|observable| observable.scope != ObservableScope::Body).map(|observable| observable.expression);
         let observed = observed.filter(|expression| builder.expression_data(*expression).is_some_and(|data| data.value_type.is_float()));
         let mut roots: Vec<ExpressionId> = history_inputs.chain(crossings).chain(observed).collect();
         roots.extend(Self::inside(builder, &statements));

@@ -5,6 +5,7 @@
 
 mod analysis_mark;
 pub mod assembly;
+pub mod workers;
 mod cell;
 mod convolution;
 mod crossing_motion;
@@ -24,6 +25,7 @@ mod watch;
 pub mod plan;
 
 pub use analysis_mark::AnalysisMark;
+pub use workers::Workers;
 pub use assembly::{SolveEnvironment, Assembly, AssemblySnapshot, CrossingPlace, Rising};
 pub use convolution::CompactionTolerances;
 pub use crossing_motion::{CrossingMotion, CrossingSlope};

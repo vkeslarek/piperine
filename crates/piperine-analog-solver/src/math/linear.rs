@@ -97,6 +97,8 @@ enum Writing {
     Recording(u64),
     /// The values of a table whose places are recorded.
     Tabled,
+    /// The values of one part of a table, whose places are those of the list it is added to.
+    Part,
 }
 
 /// The stamps of one assembly in a buffer its owner keeps: first the values of a table, whose places are settled once, then the
@@ -167,6 +169,24 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
         whole
     }
 
+    /// Whether the places of the table are recorded, so that a stamping writes values alone.
+    pub(crate) fn is_tabled(&self) -> bool {
+        self.writing == Writing::Tabled
+    }
+
+    /// Starts one part of a table: each stamp whose row and column have an unknown writes its value alone, to be added
+    /// to the table with [`add_part`](Self::add_part). The parts of a table are added in the order of its places.
+    pub(crate) fn begin_part(&mut self) {
+        self.clear();
+        self.writing = Writing::Part;
+    }
+
+    /// The next values of the table: those of `part`.
+    pub(crate) fn add_part(&mut self, part: &Self) {
+        self.values.extend_from_slice(&part.values);
+        self.suspect |= part.suspect;
+    }
+
     /// Whether every stamp written is finite, told without a walk over them: `false` also after [`replace`](Self::replace),
     /// whose stamps were not looked at. A value changed through [`for_each_mut`](Self::for_each_mut) is its changer's.
     pub fn all_finite(&self) -> bool {
@@ -210,9 +230,9 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
         if matches!(self.writing, Writing::Recording(_)) {
             self.table.record(row, column);
         }
-        debug_assert_eq!(
-            self.table.places.get(self.values.len()).copied(),
-            row.as_index().map(|row| TablePlace { row, column: column.and_then(AsIndex::as_index) }),
+        debug_assert!(
+            self.writing == Writing::Part
+                || self.table.places.get(self.values.len()).copied() == row.as_index().map(|row| TablePlace { row, column: column.and_then(AsIndex::as_index) }),
             "a stamping of a table takes its places in their order",
         );
         self.values.push(value);

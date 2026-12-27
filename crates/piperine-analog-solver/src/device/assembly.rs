@@ -13,6 +13,9 @@ mod reached;
 mod tangent;
 
 use num_complex::Complex64;
+use rayon::ThreadPool;
+use rayon::prelude::*;
+use piperine_abi::caller::ReadFrame;
 use piperine_abi::shape::index::EventPinIndex;
 use piperine_abi::shape::specification::{SmallSignalSourceKind, TermOperator};
 
@@ -26,11 +29,13 @@ use super::flow::FlowStamp;
 use super::limit::{LimitState, Limits};
 use super::slot_view::SlotView;
 use super::small_signal::{ComplexStamps, NoiseColumn, SmallSignal, StimulusColumn, TermLinearization};
+use super::workers::{PassTime, Workers};
 use super::watch::{RunWarning, VariableValue, WatchAccepted, TraceRecord, Watched, Watches};
 use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, ReadLayout, TermPlan};
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
 use crate::math::linear::{Stamp, StampList};
 use crate::netlist::AnalogReference;
 use crate::terms::last_accepted::{LastAccepted, LastAcceptedStamp};
@@ -74,8 +79,9 @@ pub(crate) struct AssemblyHeld {
 /// The last call of one function.
 #[derive(Clone, Debug)]
 pub(crate) struct FnState {
-    /// The bytes of every read, concatenated (`FnPlan::layout`): between two calls, those of the last one.
-    read: Vec<u8>,
+    /// The bytes of every read, concatenated (`FnPlan::layout`): between two calls, those of the last one. The frame holds
+    /// the pointer to each too, laid down with the instance.
+    read: ReadFrame,
     /// The revision of the discrete slots its reads of them hold; 0 before they are first packed.
     packed_revision: u64,
     /// Whether `out` and `jac` hold a call's results.
@@ -98,7 +104,7 @@ pub(crate) struct FnState {
 impl FnState {
     /// Whether the outputs and the seeded partials are those of a call that read `bytes`.
     pub fn answers(&self, bytes: &[u8]) -> bool {
-        self.valid && self.seeded && self.read == bytes
+        self.valid && self.seeded && self.read.bytes() == bytes
     }
 
     /// The `F64` at byte 0 of write `w`.
@@ -110,7 +116,7 @@ impl FnState {
     /// whether it was called on new bytes and gave its results. Its `TRACE` buffers start each call empty (A5). The panic of a function that only
     /// observes is kept in `panicked` and is no error (§21 rule 6).
     pub fn call(&mut self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>, asked: Partials) -> Result<bool, AnalogError> {
-        let changed = ctx.repack(&f.layout, &mut self.read, &mut self.packed_revision);
+        let changed = ctx.refresh(&f.layout, self.read.bytes_mut(), &mut self.packed_revision);
         // a call for values alone is worth it only where the partials it leaves out are not asked for on the same bytes next
         match asked {
             Partials::None => self.asked_values = true,
@@ -130,7 +136,7 @@ impl FnState {
         (self.valid, self.panicked) = (false, None);
         self.seeded = asked == Partials::Seeded || self.reused;
         let wanted = if self.seeded { &f.seed } else { &f.unseeded };
-        if let Err(e) = inst.handle.evaluate_packed(f.function_index, &self.read, &mut self.out, wanted, &mut self.jacobian) {
+        if let Err(e) = inst.handle.evaluate_frame(&self.read, &mut self.out, wanted, &mut self.jacobian) {
             self.panicked = e.panic().filter(|_| f.observes).map(str::to_string);
             if self.panicked.is_none() {
                 return Err(AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin)));
@@ -400,7 +406,7 @@ pub struct Assembly {
     pub(super) previous: Vec<Vec<u8>>,
     pub(crate) state: Vec<InstanceState>,
     /// The revision of `slots` and `previous`, which grows whenever `set_discrete` changes them: a function packs its reads of them
-    /// again when it holds another one ([`AssemblyReads::repack`]).
+    /// again when it holds another one ([`AssemblyReads::refresh`]).
     pub(super) discrete_revision: u64,
     /// `TRACE` records not yet drained; never part of a snapshot (A5).
     pub(super) traces: Vec<TraceRecord>,
@@ -418,6 +424,14 @@ pub struct Assembly {
     /// Whether the last assembly was a stage of a step that reads a jump: what a `CONVOLUTION` term's
     /// history records at acceptance.
     pub(super) jump_read: bool,
+    /// The threads the instances are evaluated on.
+    pub(super) workers: Workers,
+    /// How long one thread takes to evaluate every instance.
+    pub(super) pass: PassTime,
+    /// The part of each instance in a split solve.
+    pub(super) parts: Vec<InstancePart>,
+    /// How many solves and evaluations were split over threads.
+    pub(super) forks: u64,
 }
 
 impl Assembly {
@@ -426,7 +440,7 @@ impl Assembly {
         static KEYS: AtomicU64 = AtomicU64::new(0);
         let table_key = KEYS.fetch_add(1, Ordering::Relaxed);
         let slots: Vec<Vec<u8>> = plan.slots.iter().map(|n| vec![0; *n]).collect();
-        let state = plan
+        let state: Vec<InstanceState> = plan
             .instances
             .iter()
             .map(|inst| InstanceState {
@@ -434,7 +448,7 @@ impl Assembly {
                     .functions
                     .iter()
                     .map(|f| FnState {
-                        read: vec![0; f.layout.length],
+                        read: inst.handle.read_frame(f.function_index),
                         packed_revision: 0,
                         valid: false,
                         seeded: false,
@@ -456,7 +470,17 @@ impl Assembly {
             })
             .collect();
         Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, table_key,
-            plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false }
+            plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false, workers: Workers::alone(), pass: PassTime::default(), parts: Vec::new(), forks: 0 }
+    }
+
+    /// Sets the threads the instances are evaluated on.
+    pub fn set_workers(&mut self, workers: Workers) {
+        self.workers = workers;
+    }
+
+    /// How many solves and evaluations were split over threads.
+    pub fn forks(&self) -> u64 {
+        self.forks
     }
 
     /// Sets the run's compaction tolerances, which a `CONVOLUTION` term that names none of its own
@@ -515,23 +539,21 @@ impl Assembly {
 
     /// [`evaluate`](Self::evaluate) for the outputs `need` names.
     pub(crate) fn evaluate_for(&mut self, x: &[f64], amb: SolveEnvironment, need: Need) -> Result<(), AnalogError> {
-        for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
-            let limits = Limits::new(inst);
-            limits.hold_unwritten(st);
-            let rest = (0..inst.functions.len()).filter(|function| !inst.functions[*function].limits && need.calls(&inst.functions[*function]));
-            for fi in inst.limit_order.iter().copied().chain(rest) {
-                let f = &inst.functions[fi];
-                let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, held: &st.held, outputs: &st.outputs, lag: 0.0 };
-                if st.functions[fi].call(inst, f, &ctx, need.asked_of(inst))? {
-                    Watches::new(inst).record_traces(f, &st.functions[fi], self.iteration, &mut self.traces);
-                }
-                if f.limits {
-                    limits.take_iterates(fi, st, need.small_signal);
-                }
+        let evaluation = InstanceEvaluation { solution: x, ambient: amb, need, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, iteration: self.iteration };
+        let Some(threads) = self.workers.threads_for(self.plan.instances.len(), self.pass.of_a_pass()) else {
+            let timed = (self.workers.measures_passes() && self.pass.wanted() && need.partials == Partials::Seeded).then(Instant::now);
+            for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
+                evaluation.run(inst, st, &mut self.traces)?;
             }
-            st.check_finite(inst, need)?;
-        }
-        Ok(())
+            if let Some(start) = timed {
+                self.pass.take(start.elapsed());
+            }
+            return Ok(());
+        };
+        self.forks += 1;
+        SplitInstances { threads: &threads, instances: &self.plan.instances, state: &mut self.state, parts: &mut self.parts }
+            .run(|inst, st, part| evaluation.run(inst, st, &mut part.traces).map_err(|error| (InstanceStage::Evaluation, error)));
+        InstancePart::gather(&mut self.parts, &mut self.traces)
     }
 
     /// Evaluates every function a tangent reads at the solution `x`: every limit at its unlimited input, as in
@@ -870,51 +892,21 @@ impl Assembly {
         need: Need,
         out: &mut StampList<AnalogReference, f64>,
     ) -> Result<(), AnalogError> {
-        self.evaluate_for(x, amb, need)?;
-        self.stage = stage;
-        self.jump_read = stage.is_some_and(|stage| stage.jump == JumpPosition::Reads);
         out.clear();
-        if stage.is_some() {
-            self.prepare_convolutions(x, amb)?;
-        }
-        let slots = SlotView { bytes: &self.slots, written: &self.written };
         // the terms stamp the same places at every solve of this assembly; what the forces stamp depends on what is held
         out.begin_table(self.table_key);
-        for (inst, st) in self.plan.instances.iter().zip(&self.state) {
-            for (ti, t) in inst.terms.iter().enumerate().filter(|(_, t)| !t.keeps_output()) {
-                let linear = Limits::new(inst).linear(t, st);
-                if let Some(unknown) = &t.defined {
-                    out.matrix(unknown, unknown, 1.0);
+        // the first stamping records the places, in order, on this thread
+        match self.workers.threads_for(self.plan.instances.len(), self.pass.of_a_pass()).filter(|_| out.is_tabled()) {
+            Some(threads) => self.assemble_split(&threads, x, amb, stage, need, out)?,
+            None => {
+                self.evaluate_for(x, amb, need)?;
+                self.begin_stage(stage);
+                if stage.is_some() {
+                    self.prepare_convolutions(x, amb)?;
                 }
-                match (t.operator, stage) {
-                    (TermOperator::Convolution, Some(_)) => {
-                        let history = &st.convolution[ti];
-                        let step = history.step_at(amb.time, history.jumps_at(amb.time, self.jump_read)).ok_or_else(|| AnalogError::device(format!("instance `{}`: term `{}`: no convolution step at {}", inst.path, t.name, amb.time)))?;
-                        ConvolutionStamp { term: t, linear }.transient(step, x, out);
-                    }
-                    (TermOperator::Convolution, None) => {
-                        ConvolutionStamp { term: t, linear }.equilibrium(st.steady_gain(t).unwrap_or(f64::NAN), x, out);
-                    }
-                    (TermOperator::TimeDerivative, Some(stage)) => DdtStamp { term: t, linear, history: &st.ddt[ti], stage }.stamp(x, out),
-                    (TermOperator::TimeDerivative, None) => FlowStamp::new(t, linear).zeros(out),
-                    (TermOperator::LastAccepted, stage) => {
-                        LastAcceptedStamp { term: t, linear, kept: &st.last_accepted[ti], transient: stage.is_some() }.stamp(out);
-                    }
-                    (TermOperator::Delay, Some(_)) => {
-                        let td = t.delay.map_or(0.0, |(f, w)| st.functions[f].f64(w));
-                        let delay = DelayStamp {
-                            path: &inst.path,
-                            term: t,
-                            linear,
-                            history: &st.delay[ti],
-                            interpolation: t.interpolation,
-                            now: amb.time,
-                            delay: td,
-                            max: slots.bound_of(t),
-                        };
-                        delay.stamp(x, out)?;
-                    }
-                    _ => FlowStamp::new(t, linear).norton(x, out),
+                let stamping = self.stamping(x, amb);
+                for (inst, st) in self.plan.instances.iter().zip(&self.state) {
+                    stamping.terms(inst, st, out)?;
                 }
             }
         }
@@ -927,14 +919,51 @@ impl Assembly {
         Ok(())
     }
 
+    /// Takes the stage the solve being assembled is of.
+    fn begin_stage(&mut self, stage: Option<DdtStage>) {
+        self.stage = stage;
+        self.jump_read = stage.is_some_and(|stage| stage.jump == JumpPosition::Reads);
+    }
+
+    /// What the stamps of one instance are made with, in the stage taken.
+    fn stamping<'a>(&'a self, solution: &'a [f64], ambient: SolveEnvironment) -> InstanceStamping<'a> {
+        InstanceStamping { solution, ambient, stage: self.stage, jump_read: self.jump_read, slots: SlotView { bytes: &self.slots, written: &self.written } }
+    }
+
+    /// The evaluation, the convolution steps and the stamps of each instance on `threads`, each into its own part; then the
+    /// parts added in the order of the circuit, so that `out` holds what one thread writes, bit for bit.
+    fn assemble_split(
+        &mut self,
+        threads: &ThreadPool,
+        x: &[f64],
+        amb: SolveEnvironment,
+        stage: Option<DdtStage>,
+        need: Need,
+        out: &mut StampList<AnalogReference, f64>,
+    ) -> Result<(), AnalogError> {
+        self.forks += 1;
+        self.begin_stage(stage);
+        let stamping = InstanceStamping { solution: x, ambient: amb, stage, jump_read: self.jump_read, slots: SlotView { bytes: &self.slots, written: &self.written } };
+        let evaluation = InstanceEvaluation { solution: x, ambient: amb, need, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, iteration: self.iteration };
+        SplitInstances { threads, instances: &self.plan.instances, state: &mut self.state, parts: &mut self.parts }.run(|inst, st, part| {
+            evaluation.run(inst, st, &mut part.traces).map_err(|error| (InstanceStage::Evaluation, error))?;
+            if stage.is_some() {
+                evaluation.convolutions(inst, st, stamping.jump_read).map_err(|error| (InstanceStage::Convolution, error))?;
+            }
+            part.stamps.begin_part();
+            stamping.terms(inst, st, &mut part.stamps).map_err(|error| (InstanceStage::Stamp, error))
+        });
+        InstancePart::gather(&mut self.parts, &mut self.traces)?;
+        self.parts.iter().for_each(|part| out.add_part(&part.stamps));
+        Ok(())
+    }
+
     /// Computes, for every `CONVOLUTION` term, the history part of a transient solve at `amb.time`,
     /// once per time, and again when its input is found to jump there (ABI Annex D, "A convolution in a transient step").
     fn prepare_convolutions(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
+        let evaluation = InstanceEvaluation { solution: x, ambient: amb, need: Need::NEWTON, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, iteration: self.iteration };
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
-            for ti in (0..inst.terms.len()).filter(|ti| inst.terms[*ti].operator == TermOperator::Convolution && !inst.terms[*ti].unlinked) {
-                let reads = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, held: &[], outputs: &[], lag: 0.0 };
-                st.convolution_step(inst, ti, self.jump_read, &reads)?;
-            }
+            evaluation.convolutions(inst, st, self.jump_read)?;
         }
         Ok(())
     }
@@ -1172,6 +1201,163 @@ impl Assembly {
     }
 }
 
+/// The evaluation of one instance at a solution: it writes the instance's own state and traces and nothing else, so
+/// instances are evaluated on any threads.
+struct InstanceEvaluation<'a> {
+    solution: &'a [f64],
+    ambient: SolveEnvironment,
+    need: Need,
+    slots: &'a [Vec<u8>],
+    previous: &'a [Vec<u8>],
+    revision: u64,
+    iteration: u64,
+}
+
+impl InstanceEvaluation<'_> {
+    /// Calls the functions of `inst` the need asks for, those writing limits first, and checks what the solve reads.
+    fn run(&self, inst: &DeviceInstancePlan, st: &mut InstanceState, traces: &mut Vec<TraceRecord>) -> Result<(), AnalogError> {
+        let limits = Limits::new(inst);
+        limits.hold_unwritten(st);
+        let rest = (0..inst.functions.len()).filter(|function| !inst.functions[*function].limits && self.need.calls(&inst.functions[*function]));
+        for fi in inst.limit_order.iter().copied().chain(rest) {
+            let f = &inst.functions[fi];
+            let ctx = AssemblyReads { solution: self.solution, ambient: self.ambient, slots: self.slots, previous: self.previous, revision: self.revision, held: &st.held, outputs: &st.outputs, lag: 0.0 };
+            if st.functions[fi].call(inst, f, &ctx, self.need.asked_of(inst))? {
+                Watches::new(inst).record_traces(f, &st.functions[fi], self.iteration, traces);
+            }
+            if f.limits {
+                limits.take_iterates(fi, st, self.need.small_signal);
+            }
+        }
+        st.check_finite(inst, self.need)?;
+        Ok(())
+    }
+
+    /// The history part of each `CONVOLUTION` term of `inst` at this time.
+    fn convolutions(&self, inst: &DeviceInstancePlan, st: &mut InstanceState, jump_read: bool) -> Result<(), AnalogError> {
+        for ti in (0..inst.terms.len()).filter(|ti| inst.terms[*ti].operator == TermOperator::Convolution && !inst.terms[*ti].unlinked) {
+            let reads = AssemblyReads { solution: self.solution, ambient: self.ambient, slots: self.slots, previous: self.previous, revision: self.revision, held: &[], outputs: &[], lag: 0.0 };
+            st.convolution_step(inst, ti, jump_read, &reads)?;
+        }
+        Ok(())
+    }
+}
+
+/// What the stamps of one instance's terms are made with.
+struct InstanceStamping<'a> {
+    solution: &'a [f64],
+    ambient: SolveEnvironment,
+    stage: Option<DdtStage>,
+    jump_read: bool,
+    slots: SlotView<'a>,
+}
+
+impl InstanceStamping<'_> {
+    /// Stamps the terms of `inst`, in the order of its plan.
+    fn terms(&self, inst: &DeviceInstancePlan, st: &InstanceState, out: &mut StampList<AnalogReference, f64>) -> Result<(), AnalogError> {
+        let (x, amb, stage) = (self.solution, self.ambient, self.stage);
+        for (ti, t) in inst.terms.iter().enumerate().filter(|(_, t)| !t.keeps_output()) {
+            let linear = Limits::new(inst).linear(t, st);
+            if let Some(unknown) = &t.defined {
+                out.matrix(unknown, unknown, 1.0);
+            }
+            match (t.operator, stage) {
+                (TermOperator::Convolution, Some(_)) => {
+                    let history = &st.convolution[ti];
+                    let step = history.step_at(amb.time, history.jumps_at(amb.time, self.jump_read)).ok_or_else(|| AnalogError::device(format!("instance `{}`: term `{}`: no convolution step at {}", inst.path, t.name, amb.time)))?;
+                    ConvolutionStamp { term: t, linear }.transient(step, x, out);
+                }
+                (TermOperator::Convolution, None) => {
+                    ConvolutionStamp { term: t, linear }.equilibrium(st.steady_gain(t).unwrap_or(f64::NAN), x, out);
+                }
+                (TermOperator::TimeDerivative, Some(stage)) => DdtStamp { term: t, linear, history: &st.ddt[ti], stage }.stamp(x, out),
+                (TermOperator::TimeDerivative, None) => FlowStamp::new(t, linear).zeros(out),
+                (TermOperator::LastAccepted, stage) => {
+                    LastAcceptedStamp { term: t, linear, kept: &st.last_accepted[ti], transient: stage.is_some() }.stamp(out);
+                }
+                (TermOperator::Delay, Some(_)) => {
+                    let td = t.delay.map_or(0.0, |(f, w)| st.functions[f].f64(w));
+                    let delay = DelayStamp {
+                        path: &inst.path,
+                        term: t,
+                        linear,
+                        history: &st.delay[ti],
+                        interpolation: t.interpolation,
+                        now: amb.time,
+                        delay: td,
+                        max: self.slots.bound_of(t),
+                    };
+                    delay.stamp(x, out)?;
+                }
+                _ => FlowStamp::new(t, linear).norton(x, out),
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What one instance gives to a solve split over threads: its own buffers, kept from solve to solve.
+#[derive(Debug, Default)]
+pub(super) struct InstancePart {
+    stamps: StampList<AnalogReference, f64>,
+    traces: Vec<TraceRecord>,
+    failed: Option<(InstanceStage, AnalogError)>,
+}
+
+impl InstancePart {
+    /// Adds the traces of the parts to `traces` and gives the failure a single thread would have met first: every
+    /// instance is evaluated before any convolves, and every one convolves before any stamps.
+    fn gather(parts: &mut [InstancePart], traces: &mut Vec<TraceRecord>) -> Result<(), AnalogError> {
+        let first = parts.iter().enumerate().filter_map(|(index, part)| part.failed.as_ref().map(|(stage, _)| (*stage, index))).min();
+        let traced = match first {
+            Some((InstanceStage::Evaluation, index)) => index + 1,
+            _ => parts.len(),
+        };
+        for (index, part) in parts.iter_mut().enumerate() {
+            if index < traced {
+                traces.append(&mut part.traces);
+            } else {
+                part.traces.clear();
+            }
+        }
+        match first.and_then(|(_, index)| parts[index].failed.take()) {
+            Some((_, error)) => Err(error),
+            None => Ok(()),
+        }
+    }
+}
+
+/// The part of the work on one instance, in the order one thread does them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum InstanceStage {
+    Evaluation,
+    Convolution,
+    Stamp,
+}
+
+/// The instances of one solve, shared out over the threads of a pool.
+struct SplitInstances<'a> {
+    threads: &'a ThreadPool,
+    instances: &'a [DeviceInstancePlan],
+    state: &'a mut [InstanceState],
+    parts: &'a mut Vec<InstancePart>,
+}
+
+impl SplitInstances<'_> {
+    /// Runs `job` once for each instance. A thread takes a few instances at a time and then more, the cores being
+    /// unequal.
+    fn run(self, job: impl Fn(&DeviceInstancePlan, &mut InstanceState, &mut InstancePart) -> Result<(), (InstanceStage, AnalogError)> + Sync) {
+        self.parts.resize_with(self.instances.len(), InstancePart::default);
+        let chunk = (self.instances.len() / (self.threads.current_num_threads() * 8)).max(1);
+        let (instances, state, parts) = (self.instances, self.state, self.parts);
+        self.threads.install(|| {
+            instances.par_iter().zip(state.par_iter_mut()).zip(parts.par_iter_mut()).with_max_len(chunk).for_each(|((inst, st), part)| {
+                part.failed = job(inst, st, part).err();
+            });
+        });
+    }
+}
+
 /// Which outputs one evaluation needs beyond the rows of a Newton solve.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Need {
@@ -1283,7 +1469,7 @@ impl AssemblyReads<'_> {
 
     /// Brings `bytes`, the reads of a function as `layout` places them, up to date: the reads of discrete slots only when
     /// the slots changed since `revision`, which it takes to theirs, and the reads of the solve always. Whether any byte changed.
-    fn repack(&self, layout: &ReadLayout, bytes: &mut [u8], revision: &mut u64) -> bool {
+    fn refresh(&self, layout: &ReadLayout, bytes: &mut [u8], revision: &mut u64) -> bool {
         let mut changed = false;
         if *revision != self.revision {
             for read in &layout.discrete {

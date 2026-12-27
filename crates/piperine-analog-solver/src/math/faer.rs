@@ -229,7 +229,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
     }
 
     /// [`apply_stamps_from`](Self::apply_stamps_from), appending to `terms` the stamps that are not 0, in their order.
-    pub(crate) fn apply_stamps_gathering<A: AsIndex>(&mut self, stamps: &[Stamp<A, E>], terms: &mut Vec<Term<E>>) {
+    pub(crate) fn apply_stamps_collecting<A: AsIndex>(&mut self, stamps: &[Stamp<A, E>], terms: &mut Vec<Term<E>>) {
         self.apply_each(stamps, |term| terms.push(term));
     }
 
@@ -333,7 +333,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
     ) -> crate::error::Result<Array1<E>> {
         let mut solution = vec![E::zero(); self.size];
         let mut largest = std::mem::take(&mut self.largest);
-        let solved = self.solve_refined(symbolic, &mut solution, |entries, right, solution, remainder| {
+        let solved = self.solve_corrected(symbolic, &mut solution, |entries, right, solution, remainder| {
             Self::uneven_remainder(entries, right, solution, remainder, &mut largest)
         });
         self.largest = largest;
@@ -355,7 +355,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
     /// Solves the stamped system against `symbolic` into `solution`, then once more with the same factors for what that solution
     /// leaves of the right-hand side, `b - A x`. `remainder` is given the entries, the right side and the solution, and writes
     /// it; when it answers `false` the solution stays as the factors gave it.
-    pub fn solve_refined(
+    pub fn solve_corrected(
         &mut self,
         symbolic: &FaerSymbolicMatrix,
         solution: &mut [E],
@@ -494,7 +494,7 @@ mod tests {
             let mut solution = [0.0; 4];
             system.reset();
             system.apply_stamps_from(stamps);
-            system.solve_refined(symbolic, &mut solution, |_, _, _, _| false).expect("a solution");
+            system.solve_corrected(symbolic, &mut solution, |_, _, _, _| false).expect("a solution");
             solution.iter().map(|value| value.to_bits()).collect()
         }
     }
@@ -544,7 +544,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pivot_that_vanishes_between_two_iterations_is_chosen_again() {
+    fn a_pivot_that_turns_zero_between_two_iterations_is_chosen_again() {
         let (after, alone) = TwoIterations::after_and_alone(
             [[4.0, 1.0, 1.0], [1.0, 4.0, 1.0], [1.0, 1.0, 4.0]],
             [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
@@ -624,7 +624,7 @@ mod tests {
         system.apply_stamps(drawn.stamps);
         let (mut solution, mut largest) = (vec![0.0; size], vec![0.0; size]);
         system
-            .solve_refined(&symbolic, &mut solution, |entries, right, solution, left| {
+            .solve_corrected(&symbolic, &mut solution, |entries, right, solution, left| {
                 FaerSparseLinearSystem::uneven_remainder(entries, right, solution, left, &mut largest)
             })
             .expect("the matrix is regular");

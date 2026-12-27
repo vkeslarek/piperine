@@ -695,7 +695,7 @@ where
             left.iter_mut().zip(rounded_away.iter()).for_each(|(left, rounded_away)| *left += *rounded_away);
         };
         let Some(defined) = &self.defined else {
-            return self.linear_system.solve_refined(&self.symbolic, solution, |_, _, at, left| {
+            return self.linear_system.solve_corrected(&self.symbolic, solution, |_, _, at, left| {
                 remainder(at, left);
                 left.iter().all(|value| value.is_finite())
             });
@@ -705,7 +705,7 @@ where
         right.resize(solution.len(), 0.0);
         full.resize(solution.len(), 0.0);
         correction.resize(defined.solved(), 0.0);
-        self.linear_system.solve_refined(&self.symbolic, solved, |_, _, _, _| false)?;
+        self.linear_system.solve_corrected(&self.symbolic, solved, |_, _, _, _| false)?;
         defined.recover(solved, full);
         remainder(full, right);
         defined.reduce_right(right, correction);
@@ -737,7 +737,7 @@ where
                 if let Some((key, table, values)) = self.stamps.tabled() {
                     self.linear_system.apply_table(key, table, values, &mut self.terms);
                 }
-                self.linear_system.apply_stamps_gathering(self.stamps.listed(), &mut self.terms);
+                self.linear_system.apply_stamps_collecting(self.stamps.listed(), &mut self.terms);
             }
             Some(defined) => {
                 self.stamps.gather(&mut self.terms);
@@ -1137,7 +1137,7 @@ mod tests {
         let stamps = system.assemble(&solver.state).expect("stamps");
         solver.linear_system.reset();
         solver.stamps.replace(stamps);
-        solver.linear_system.apply_stamps_gathering(solver.stamps.listed(), &mut solver.terms);
+        solver.linear_system.apply_stamps_collecting(solver.stamps.listed(), &mut solver.terms);
         solver.compute_residual();
         assert!(tolerances.residual_test(&solver.residual, &solver.scale), "{:?} of {:?}", solver.residual, solver.scale);
     }
