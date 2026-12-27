@@ -592,6 +592,7 @@ fn the_on_demand_targets_are_the_buck_set() {
         "crates/piperine-api:compile_bench",
         "crates/piperine-api:digital_bench_heap",
         "crates/piperine-api:compile_bench_heap",
+        "crates/piperine-transpile:evaluation_bench",
         "crates/piperine-numbers:floats_exhaustive",
         "crates/piperine-cli:buck",
         "crates/piperine-cli:book_buck",
@@ -602,7 +603,7 @@ fn the_on_demand_targets_are_the_buck_set() {
     .map(|entry| (*entry).to_string())
     .collect();
     expected.sort();
-    assert_eq!(registered, expected, "the on-demand set is the buck set of D3 (MD-77), the digital bench targets and the exhaustive f16 check");
+    assert_eq!(registered, expected, "the on-demand set is the buck set of D3 (MD-77), the digital bench targets and the exhaustive f16 check, and the evaluation bench of the transpiler");
 }
 
 /// The buck README's "On demand" block names each registered target as `--test <name>`; a planted
