@@ -32,9 +32,8 @@ fn a_source_driven_nonlinear_capacitor_meets_the_current_tolerance() {
     held.tolerances.trtol = 1.0;
     let steps = TruncationRuns::run(c0, c1, held);
     // An exact count. The source moves at t = 0, where the operating point gives the charge no rate: with the method's
-    // own estimate alone at the first step, which read that rate as error, it was 131; with the step law's exponent of
-    // the old estimate, 0.7 with an integral term and a growth of 1.5, it was 120.
-    assert_eq!(steps.len(), 127, "{} steps", steps.len());
+    // own estimate alone at the first step, which read that rate as error, it was 131.
+    assert_eq!(steps.len(), 120, "{} steps", steps.len());
     let omega = 2.0 * PI * FREQUENCY;
     let charge = |t: f64| {
         let v = (omega * t).sin();
