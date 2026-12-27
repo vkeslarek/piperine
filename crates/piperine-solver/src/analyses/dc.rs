@@ -234,7 +234,9 @@ impl DcSystem<'_> {
         let amb = self.ambient();
         let bound = &mut self.circuit.abi;
         bound.analog.assemble_dc_into(&x, amb, out)?;
-        if let Some(err) = piperine_analog_solver::stamp_validation::StampValidation::non_finite_error("devices", out.as_slice()) {
+        if !out.all_finite()
+            && let Some(err) = piperine_analog_solver::stamp_validation::StampValidation::non_finite_error("devices", out.as_slice())
+        {
             return Err(err);
         }
         self.push_solver_stamps(out);
