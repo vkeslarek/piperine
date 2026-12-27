@@ -19,6 +19,7 @@ use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::view::ShapeView;
 use piperine_parity::project::ParityProject;
 use piperine_plan::Modules;
+use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_transpile::Transpiler;
 
 /// The reads of the calls, drawn from a table of values by a fixed sequence.
@@ -358,4 +359,31 @@ fn behavioral_source() {
 #[test]
 fn controlled_source() {
     Twin { file: "controlled/linear/cccs.msl", top: "Cccs" }.compare();
+}
+
+/// `x^e` at `x = 0` is 0 for every `e > 0`, and `x^e ln x` goes to 0 with it where `0 * ln 0` is NaN: the power of base 0
+/// by a moving exponent, and by both, has the slope of its base alone. A NaN would zero every partial of the sum.
+#[test]
+fn a_power_of_base_zero_has_no_tangent_by_its_exponent() {
+    let source = "module M(a: Electrical, b: Electrical) { } analog for M { let zero = v(a, b) * 0.0; i(a, b) +> zero.powf(v(a, b) + 2.2) + v(a, b).powf(v(a, b) + 1.0); } module Top() { signal s: Electrical; signal t: Electrical; let m = M { }(s, t); }";
+    let ir = Arc::new(SourceElaboration::ir(source, "Top"));
+    for dual in [true, false] {
+        let transpiler = Transpiler::new(ir.clone()).expect("transpiles");
+        let transpiler = if dual { transpiler.with_dual_partials() } else { transpiler };
+        let compiled = transpiler.compile(&piperine_parity::compile_cache::CompileCache::shared().settings()).unwrap_or_else(|error| panic!("{error}"));
+        let body = ir.bodies().find(|body| body.name() == "M").expect("the body M").id();
+        let handle = DeviceHandle::create(Modules::module(&compiled, body).expect("M has a module"), &[]).unwrap_or_else(|error| panic!("{error}"));
+        let shape = handle.shape();
+        let view = ShapeView::of(shape).expect("a readable shape");
+        let k = (0..shape.functions.len()).find(|k| shape.functions.get(*k).is_some_and(|function| function.name.as_str() == "terms")).expect("terms");
+        let frames = FrameLengths::of(&view);
+        let at = FunctionIndex::at(k as u32);
+        let reads: Vec<Vec<u8>> = frames.read_lengths_of(at).expect("read lengths").iter().map(|length| vec![0u8; *length]).collect();
+        let write_lengths = frames.write_lengths_of(at).expect("write lengths").to_vec();
+        let partials = shape.functions.get(k).expect("terms").partials.len();
+        let outcome = Outcome::of(&handle, k as u32, &reads, &write_lengths, partials, true);
+        assert_eq!(outcome.fault, None, "dual {dual}");
+        let slopes: Vec<f64> = outcome.partials.into_iter().filter(|partial| *partial != 0.0).collect();
+        assert!(!slopes.is_empty() && slopes.iter().all(|slope| slope.abs() == 1.0), "dual {dual}: {slopes:?}");
+    }
 }
