@@ -192,6 +192,13 @@ pub struct BodyParam {
     pub origin: IrOrigin,
 }
 
+impl BodyParam {
+    /// Whether some part of this param selects the body at elaboration.
+    pub fn is_structural(&self) -> bool {
+        self.structure != ParamStructure::Free
+    }
+}
+
 /// The part of a param's value that selects the body at elaboration (MSL §8.1.2).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ParamStructure {

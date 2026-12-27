@@ -75,7 +75,7 @@ impl GoldenDesigns {
                 default: Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(1.0))),
                 check: None,
                 check_label: None,
-                structural: false,
+                structure: Default::default(),
                 source: Default::default(),
                 origin: at(2, 5),
             }],

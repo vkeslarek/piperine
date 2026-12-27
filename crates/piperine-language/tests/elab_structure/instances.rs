@@ -28,7 +28,7 @@ fn a_node_initial_value_that_reads_a_param_is_folded_per_variant() {
     let ir = SourceElaboration::ir("module Top() { p: f64 = 1.0; signal n: Electrical = p; }", "Top");
     let top = ir.bodies().find(|b| b.name() == "Top~p=1.0").expect("the variant of p = 1.0");
     assert_eq!(top.nodes().iter().map(|n| n.initial_value).collect::<Vec<_>>(), [Some(piperine_ir::IrReal::new(1.0))], "n starts at the value of p");
-    assert!(!top.params()[0].structural, "an initial value makes no param structural");
+    assert!(!top.params()[0].is_structural(), "an initial value makes no param structural");
     assert_eq!(top.initial_params(), ["p"], "the initial value took the value of p");
 }
 

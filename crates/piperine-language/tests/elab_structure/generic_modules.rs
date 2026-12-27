@@ -86,7 +86,7 @@ fn a_param_read_by_a_generic_argument_or_a_length_is_structural() {
     let ir = ModuleElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let top = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
-    let structural: Vec<&str> = top.params().iter().filter(|param| param.structural).map(|param| param.name.as_str()).collect();
+    let structural: Vec<&str> = top.params().iter().filter(|param| param.is_structural()).map(|param| param.name.as_str()).collect();
     assert_eq!(structural, ["count", "n"], "the params the generic argument and the length read");
     assert!(ir.bodies().any(|body| body.name() == "Taps::<2>"), "the instance takes the value of `count`");
 }

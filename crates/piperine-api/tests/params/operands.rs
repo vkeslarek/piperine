@@ -32,7 +32,7 @@ fn call07_ac2_operand_reads_param_placer_host_sets_it() {
     // CALL-07 AC 2: `k` is no structural param, and `a` follows it: 2 (1 + 0.5) = 3 V, then 2 (2 + 0.5) = 5 V
     let listed = OperandRun::session(Vec::new()).metadata().params;
     let k = listed.iter().find(|param| param.path == "Top.s.k").unwrap_or_else(|| panic!("no Top.s.k in {listed:?}"));
-    assert!(!k.structural, "`k` stays settable");
+    assert_eq!(k.structure, piperine_api::ParamStructure::Free, "`k` stays settable");
     for (params, expected) in [(Vec::new(), 3.0), (vec![("s.k".to_string(), 2.0)], 5.0)] {
         let table = OperandRun::session(params).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         let TableCell::Real(found) = table.rows[0][1] else { panic!("a real, found {:?}", table.rows[0]) };

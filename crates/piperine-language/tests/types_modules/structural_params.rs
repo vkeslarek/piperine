@@ -23,7 +23,7 @@ impl StructuralSource {
         let checker = Self::is_structural(src, names);
         let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
         let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
-        let keys = names.iter().map(|name| body.params().iter().any(|param| param.name == *name && param.structural)).collect();
+        let keys = names.iter().map(|name| body.params().iter().any(|param| param.name == *name && param.is_structural())).collect();
         (checker, keys)
     }
 
@@ -54,7 +54,7 @@ fn stage05_ac2_selector_branch_has_potential_contribution_depends_params() {
     let structural = |analog: &str| {
         let ir = SourceElaboration::run(&src(analog), "Top").unwrap_or_else(|found| panic!("{found:?}"));
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("a body of M");
-        body.params().iter().filter(|param| param.structural).map(|param| param.name.clone()).collect::<Vec<_>>()
+        body.params().iter().filter(|param| param.is_structural()).map(|param| param.name.clone()).collect::<Vec<_>>()
     };
     assert_eq!(structural("if kind > 0.5 { v(p, n) +> 1.0; } else { i(p, n) +> 1.0; }"), ["kind"]);
     assert!(structural("if free > 0.5 { i(p, n) +> 1.0; } else { i(p, n) +> 2.0; }").is_empty(), "between flow contributions of one branch the selector is no structure");
@@ -106,7 +106,7 @@ fn the_checker_and_the_key_params_agree_on_what_is_structural() {
     let checker = StructuralSource::is_structural(src, &names);
     let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
     let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
-    let keys: Vec<bool> = names.iter().map(|name| body.params().iter().any(|param| param.name == *name && param.structural)).collect();
+    let keys: Vec<bool> = names.iter().map(|name| body.params().iter().any(|param| param.name == *name && param.is_structural())).collect();
     assert_eq!(checker, keys, "the checker and the keys agree");
     assert_eq!(checker, [true, true, true, false, false, false]);
     // a param that only its own default reads is no structure (§8.1.2: the default of a *later* param)

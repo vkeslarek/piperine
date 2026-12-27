@@ -71,7 +71,7 @@ fn eval06_ac2_let_y_n_2_ddt_x_else() {
     // the value of a param is later than `const`: every arm exists, and the param stays settable
     let settable = placed("module M(p: Electrical) { n: usize = 1; let y = if n > 2 { idt(v(p, gnd)) } else { 0.0 }; }\nanalog for M { i(p, gnd) +> y; }", "M(a)");
     assert_eq!(operators(&settable), 1, "{settable}");
-    assert!(!settable.instance_at("Top.m").expect("the instance").body().params()[0].structural, "{settable}");
+    assert!(!settable.instance_at("Top.m").expect("the instance").body().params()[0].is_structural(), "{settable}");
 }
 
 #[test]

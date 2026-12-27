@@ -38,7 +38,7 @@ impl ExternalDesign {
             default: Some(TypeConstant::Real(IrReal::new(1e-6))),
             check: None,
             check_label: None,
-            structural: true,
+            structure: piperine_ir::ParamStructure::Whole,
             source: Default::default(),
             origin: ExternalDesign::origin(2),
         };

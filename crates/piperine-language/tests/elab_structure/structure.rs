@@ -217,7 +217,7 @@ fn params_only_selectors_fix_the_kind_and_mark_the_params_structural() {
         let ir = SourceElaboration::ir(&src, "Top");
         let variant = ir.bodies().find(|b| b.name().starts_with("Sw~short=")).expect("a body of the variant");
         assert_eq!(variant.branches().iter().map(|b| b.kind).collect::<Vec<_>>(), [kind], "short = {short}");
-        assert!(variant.params()[0].structural, "`short` is structural");
+        assert!(variant.params()[0].is_structural(), "`short` is structural");
         assert_eq!(variant.contributions().len(), 1, "only the selected arm is lowered");
         assert!(variant.contributions()[0].conditions.is_empty(), "the folded condition is no condition");
     }
@@ -234,7 +234,7 @@ fn a_match_on_a_param_picks_its_arm_and_makes_the_param_structural() {
         let ir = SourceElaboration::ir(&src, "Top");
         let variant = ir.bodies().find(|b| b.name().starts_with("Sw~mode=")).expect("a body of the variant");
         assert_eq!(variant.branches().iter().map(|b| b.kind).collect::<Vec<_>>(), [kind], "mode = {value}");
-        assert!(variant.params()[0].structural, "`mode` is structural");
+        assert!(variant.params()[0].is_structural(), "`mode` is structural");
         assert_eq!(variant.contributions().len(), 1, "only the selected arm is lowered");
         assert!(variant.contributions()[0].conditions.is_empty(), "the folded match is no condition");
     }
@@ -274,7 +274,7 @@ fn a_parent_param_feeding_a_key_param_is_a_key() {
     let src = format!("{SWITCH}module Pair(a: Electrical, b: Electrical) {{ gate: f64 = 1.0; other: f64 = 3.0; let sw = Sw {{ short: gate }}(a, b); }}\nmodule Top() {{ signal s: Electrical; let p = Pair {{ gate: 0.0 }}(s, gnd); }}\n");
     let ir = SourceElaboration::ir(&src, "Top");
     let pair = ir.bodies().find(|b| b.name().starts_with("Pair~")).expect("a keyed Pair");
-    let structural: Vec<(&str, bool)> = pair.params().iter().map(|p| (p.name.as_str(), p.structural)).collect();
+    let structural: Vec<(&str, bool)> = pair.params().iter().map(|p| (p.name.as_str(), p.is_structural())).collect();
     assert_eq!(structural, [("gate", true), ("other", false)]);
     assert!(pair.name().contains("gate=") && !pair.name().contains("other"), "{}", pair.name());
     assert!(StructureReading::body_names(&ir).iter().any(|n| n.starts_with("Sw~short=")));
@@ -286,7 +286,7 @@ fn a_design_without_key_params_keeps_its_body_ids() {
     // the variants existed.
     let ir = Device::ir("i(p, n) +> v(p, n) / 1k;");
     assert_eq!(StructureReading::body_names(&ir), ["Top", "M"]);
-    assert!(ir.bodies().all(|b| b.params().iter().all(|p| !p.structural)));
+    assert!(ir.bodies().all(|b| b.params().iter().all(|p| !p.is_structural())));
 }
 
 #[test]
@@ -705,7 +705,7 @@ fn elab04_ac2_trip_count_such_loop_reads_param_elaborate() {
         let src = format!("module M(o: Electrical) {{ trips: u8 = 2; }}\nanalog for M {{ {analog} }}\n{top}");
         let ir = SourceElaboration::ir(&src, "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("a body of M");
-        assert!(body.params()[0].structural, "{analog}: `trips` is structural");
+        assert!(body.params()[0].is_structural(), "{analog}: `trips` is structural");
         assert!(!ir.print_structural().contains("for k in"), "{analog}: the loop is unrolled\n{}", ir.print_structural());
     }
     // one contribution per iteration, and one site per iteration
@@ -721,7 +721,7 @@ fn elab04_ac3_loop_s_body_places_nothing_contributes_nothing() {
         let src = format!("module M(o: Electrical) {{ trips: u8 = 2; signal n: Bit<u8> = 2; }}\nanalog for M {{ let s = 0.0; for k in 0..{bound} {{ s = s + v(o); }} i(o) +> s; }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s); }}");
         let ir = SourceElaboration::ir(&src, "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("a body of M");
-        assert!(!body.params()[0].structural, "{bound}: `trips` stays settable");
+        assert!(!body.params()[0].is_structural(), "{bound}: `trips` stays settable");
         assert!(ir.print_structural().contains("for k in"), "{bound}: the loop stays\n{}", ir.print_structural());
     }
 }
@@ -781,7 +781,7 @@ fn a_param_feeds_a_key_param_through_any_expression() {
         assert!(ir.instance_at("Top.d.first.rest.rest").is_some(), "`{lets}` `{count}` places the third");
         assert!(ir.instance_at("Top.d.first.rest.rest.rest").is_none(), "`{lets}` `{count}` places no fourth");
         let body = ir.instance_at("Top.d").expect("Top.d").body();
-        let structural: Vec<&str> = body.params().iter().filter(|param| param.structural).map(|param| param.name.as_str()).collect();
+        let structural: Vec<&str> = body.params().iter().filter(|param| param.is_structural()).map(|param| param.name.as_str()).collect();
         assert_eq!(structural, [read], "`{lets}` `{count}`");
     }
 
@@ -803,7 +803,7 @@ fn a_selector_that_reads_params_through_a_let_fixes_the_kind() {
             let ir = SourceElaboration::ir(&source, "Top");
             let variant = ir.bodies().find(|b| b.name().starts_with("Sw~short=")).expect("a body of the variant");
             assert_eq!(variant.branches().iter().map(|b| b.kind).collect::<Vec<_>>(), [kind], "`{selector}` with short = {short}");
-            assert!(variant.params()[0].structural, "`short` is structural");
+            assert!(variant.params()[0].is_structural(), "`short` is structural");
         }
     }
 }

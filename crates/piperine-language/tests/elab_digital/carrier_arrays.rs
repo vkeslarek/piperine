@@ -199,7 +199,7 @@ fn an_array_length_read_from_a_param_makes_it_structural() {
     let ir = SourceElaboration::ir(src, "Top");
     let read = Read { ir: &ir };
     let variant = ir.bodies().find(|b| b.name().starts_with("Wide~n=")).expect("a body of the variant");
-    assert!(variant.params().iter().find(|p| p.name == "n").expect("param n").structural, "`n` is structural");
+    assert!(variant.params().iter().find(|p| p.name == "n").expect("param n").is_structural(), "`n` is structural");
     let carriers = read.carriers(variant.name());
     assert_eq!(carriers.iter().find(|c| c.0 == "s").expect("s").1, Some(5), "the array is as long as the param says");
     assert_eq!(variant.node_arrays().iter().map(|a| (a.name.as_str(), a.count)).collect::<Vec<_>>(), [("bl", 6)], "`n + 1` nodes");

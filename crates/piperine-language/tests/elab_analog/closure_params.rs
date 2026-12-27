@@ -54,6 +54,6 @@ fn a_param_holds_a_closure_over_nodes_a_function_a_choice_or_the_one_it_was_give
         let ir = SourceElaboration::ir(&source, "Top");
         let top = ir.top().body();
         let k = top.params().iter().find(|param| param.name == "k").expect("`k` is a param of `Top`");
-        assert!(!k.structural, "{placed}: a captured param stays settable");
+        assert!(!k.is_structural(), "{placed}: a captured param stays settable");
     }
 }

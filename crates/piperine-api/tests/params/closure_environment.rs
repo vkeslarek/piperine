@@ -45,7 +45,7 @@ impl ClosureEnvironmentRun {
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
             let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
             let k = session.metadata().params.into_iter().find(|param| param.path == "Top.k").expect("`k` is listed");
-            assert!(!k.structural, "the captured param stays settable");
+            assert_eq!(k.structure, piperine_api::ParamStructure::Free, "the captured param stays settable");
             let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
             let TableCell::Real(found) = table.rows[0][1] else { panic!("a real in {table:?}") };
             ToleranceContract::DC_VOLTAGE.assert(&Point::new("closure environment", "v(o)", Coordinate::OperatingPoint), wanted, found);

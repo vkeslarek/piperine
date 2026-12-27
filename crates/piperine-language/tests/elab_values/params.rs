@@ -352,7 +352,7 @@ fn a_default_that_reads_earlier_params_is_folded_per_instance() {
     assert_eq!(values("Top.defaulted"), ["2.0".to_string(), (1.0_f64 / 2.0).to_string()], "`g` reads the default of `r`");
     assert_eq!(values("Top.given"), ["2.0", "3.0"], "a given `g` is the value given");
     let body = ir.instance_at("Top.bound").expect("the instance").body();
-    assert!(body.params()[0].structural, "`r` is structural");
+    assert!(body.params()[0].is_structural(), "`r` is structural");
     assert_eq!(body.params()[1].default, Some(TypeConstant::Real(IrReal::new(1.0 / 4.0))), "the body's default of `g` reads its own `r`");
     // the top's own params are bound the same way
     let ir = SourceElaboration::ir("module R(a: Electrical) { r: f64 = 2.0; g: f64 = 1.0 / r; }\nanalog for R { i(a, gnd) +> v(a, gnd) * g; }", "R");
@@ -378,7 +378,7 @@ impl WidthOverParam {
     fn declared(declared: &str) -> (ValueType, Option<TypeConstant>) {
         let ir = SourceElaboration::ir(&format!("module Top() {{ n: usize = 3; w: {declared}; }}"), "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("the body of Top");
-        assert!(body.params().iter().any(|param| param.name == "n" && param.structural), "a width is row 2 †: {declared}");
+        assert!(body.params().iter().any(|param| param.name == "n" && param.is_structural()), "a width is row 2 †: {declared}");
         let held = body.params().iter().find(|param| param.name == "w").expect("the param w");
         (held.value_type.clone(), held.default)
     }
@@ -559,7 +559,7 @@ impl PassedOn {
     /// Whether the param `param` of the instance at `path` is structural.
     fn is_structural(ir: &piperine_ir::Ir, path: &str, param: &str) -> bool {
         let instance = ir.instance_at(path).unwrap_or_else(|| panic!("no `{path}`: {ir}"));
-        instance.body().params().iter().find(|found| found.name == param).unwrap_or_else(|| panic!("no param `{param}` in `{path}`: {ir}")).structural
+        instance.body().params().iter().find(|found| found.name == param).unwrap_or_else(|| panic!("no param `{param}` in `{path}`: {ir}")).is_structural()
     }
 }
 
