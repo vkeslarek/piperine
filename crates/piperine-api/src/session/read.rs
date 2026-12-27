@@ -14,6 +14,7 @@ use crate::failure::Failure;
 use crate::held::Held;
 use crate::params::Params;
 use crate::probe::Probe;
+use crate::request::RequestAnalysis;
 use crate::recorder::Tap;
 use crate::run_control::SessionCall;
 use crate::table::TableCell;
@@ -57,7 +58,19 @@ impl Session {
     pub(crate) fn require_computed(&self, path: &str, probe: &Probe) -> Result<(), Failure> {
         match probe {
             Probe::OperatingPointVariable { instance, name, .. } => self.require_printed(path, instance, name),
+            Probe::Flow { .. } | Probe::Term { .. } => self.require_accurate(probe),
             _ => Ok(()),
+        }
+    }
+
+    /// `E0512` when the flow `probe` reads holds the derivative of a derivative: a transient that does not print it runs, and
+    /// the number is no solution of it (§17.2 Resolution "a derivative of a derivative").
+    fn require_accurate(&self, probe: &Probe) -> Result<(), Failure> {
+        let (RequestAnalysis::Transient { .. }, Some(circuit)) = (&self.spec.analysis, self.bound_circuit()) else { return Ok(()) };
+        let reads = Probe::host_reads(self.probes.iter().chain([probe]), circuit)?;
+        match circuit.bound().analog.chain_refusal(&reads) {
+            Some(message) => Err(Failure::Host { code: "E0512", message }),
+            None => Ok(()),
         }
     }
 

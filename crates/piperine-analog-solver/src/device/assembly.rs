@@ -21,6 +21,7 @@ use super::ddt::{DdtStamp, History, DdtStage, JumpPosition};
 use super::convolution::{CompactionTolerances, ConvolutionStamp, ConvolutionStep, Convolved};
 use super::delay::{DelayStamp, Delayed};
 use super::dependence::TranscendentalEntry;
+use super::differentiation::{DerivativeClassification, HostReads};
 use super::flow::FlowStamp;
 use super::limit::{LimitState, Limits};
 use super::slot_view::SlotView;
@@ -542,9 +543,9 @@ impl Assembly {
 
     /// Why a transient cannot run the circuit, when a differentiating `ddt` reads the derivative another forms
     /// (§17.2 Resolution "a derivative of a derivative"): the report names both, by instance and source position.
-    /// `None` in every other circuit.
-    pub fn chain_refusal(&self) -> Option<String> {
-        let chain = self.plan.chain?;
+    /// `None` in every other circuit. `host` is what the run prints or records.
+    pub fn chain_refusal(&self, host: &HostReads) -> Option<String> {
+        let chain = DerivativeClassification::chain(&self.plan.instances, &self.plan.samples, host)?;
         let place = |(i, t): (usize, usize)| {
             let instance = &self.plan.instances[i];
             let term = &instance.terms[t];

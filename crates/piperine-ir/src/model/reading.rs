@@ -735,6 +735,11 @@ impl<'a> FunctionHandle<'a> {
         self.data().body
     }
 
+    /// The function this one is the tangent function of, `None` for any other.
+    pub fn tangent_of(&self) -> Option<FunctionId> {
+        self.data().tangent_of
+    }
+
     /// The generic item this function instantiates, `None` for a function as written.
     pub fn instance(&self) -> Option<&'a GenericInstance> {
         self.data().instance.as_ref()

@@ -4,6 +4,7 @@
 
 
 use piperine_ir::HistoryOperator;
+use piperine_language::elaboration::{Elaborator, StructuralOverrides};
 use std::path::PathBuf;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::arena_paths::ArenaPaths;
@@ -339,6 +340,19 @@ fn a_selector_reads_through_a_function_what_the_function_reads() {
         let found = SourceElaboration::run(&design(&format!("if {condition} {{ v(a, k) +> 1.0; }} else {{ i(a, k) +> 0.0; }}")), "Top").expect_err(condition);
         assert_eq!(SourceElaboration::codes(&found), ["E0414", "E0414"], "{condition}: {found:?}");
     }
+}
+
+#[test]
+fn a_function_that_a_selector_reaches_twice_over_is_walked_once() {
+    // each `f{k}` calls `f{k-1}` twice with the same reads: walked per call the search would visit 2^24 bodies
+    let chain: String = (1..=24).map(|link| format!("fn f{link}(x: f64) -> f64 {{ f{below}(x) + f{below}(x) }}\n", below = link - 1)).collect();
+    let src = format!(
+        "fn f0(x: f64) -> f64 {{ x }}\n{chain}module M(a: Electrical, k: Electrical) {{ }}\nanalog for M {{ if f24(v(a)) > 0.0 {{ v(a, k) +> 1.0; }} else {{ i(a, k) +> 0.0; }} }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}"
+    );
+    let design = SourceElaboration::design(&src);
+    let (result, statistics) = Elaborator::new(&design).run_with_statistics("Top", &StructuralOverrides::none());
+    assert_eq!(SourceElaboration::codes(&result.expect_err("the selector reads a probe")), ["E0414", "E0414"]);
+    assert!(statistics.probe_steps < 1_000, "{} steps", statistics.probe_steps);
 }
 
 #[test]

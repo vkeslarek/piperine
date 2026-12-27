@@ -133,6 +133,7 @@ cargo test -p piperine-api --test buck_long --test buck_accuracy --test digital_
 cargo test -p piperine-cli --test buck --test book_buck --no-run
 cargo test -p piperine --test buck_scenarios --test book_buck --no-run
 cargo test -p piperine-numbers --test floats_exhaustive --no-run
+cargo test -p piperine-transpile --test evaluation_bench --no-run
 ```
 
 Four on-demand targets are not about the buck but follow the same rule, and none is a stage of the full gate.
@@ -150,6 +151,9 @@ processor time; the default run checks one input in 61 with the same oracle). It
 ```sh
 cargo test -p piperine-numbers --test floats_exhaustive
 ```
+
+`evaluation_bench` (the time of one `terms` and `limit` call of the `Mos2` and `Vbic` devices, frame traffic included;
+prints `GATE` lines) runs alone on the machine, as `cargo test -p piperine-transpile --test evaluation_bench -- --nocapture`.
 
 `digital_bench` (the timed bench of digital-only designs beside its Verilator twins) and `digital_bench_heap`
 (memory and allocation gates under the counting allocator) are those of `.specs/features/digital-performance/`.

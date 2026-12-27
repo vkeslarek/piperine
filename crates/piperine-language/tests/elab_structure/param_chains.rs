@@ -63,3 +63,17 @@ fn a_chain_of_modules_that_hand_a_param_down_is_classified_in_steps_in_line_with
     assert_eq!(nodes, 3, "the value written at the top reaches the last module");
     assert!((links..=4 * links).contains(&steps), "{steps} steps for {links} modules");
 }
+
+#[test]
+fn a_condition_that_chooses_an_arm_is_evaluated_once_for_what_it_reads() {
+    // each condition reads a local the flow gives it, which reads the params: asked by every reader of the body's keys, it runs the
+    // flow down to it once
+    let conditions = 40;
+    let body: String = (0..conditions).map(|at| format!("    if g > {at}.0 {{ i(a) +> v(a) * g; }}\n")).collect();
+    let source = format!("module Top() {{ signal o: Electrical; let r = R {{ }}(o); }}\nmodule R(a: Electrical) {{ strong: bool = true; }}\nanalog for R {{\n    let g = 1.0;\n    if strong {{ g = 2.0; }}\n{body}}}\n");
+    let design = SourceElaboration::design(&source);
+    let (result, statistics) = Elaborator::new(&design).run_with_statistics("Top", &StructuralOverrides::none());
+    result.unwrap_or_else(|diagnostics| panic!("{diagnostics:?}"));
+    assert!(statistics.choices_evaluated <= 2 * conditions, "{} evaluations for {conditions} conditions", statistics.choices_evaluated);
+    eprintln!("choices_evaluated {}", statistics.choices_evaluated);
+}

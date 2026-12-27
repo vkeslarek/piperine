@@ -33,6 +33,11 @@ impl CaseReport {
         format!("{} {case}", Self::STARTED)
     }
 
+    /// Whether `line` is the one that says a case begins.
+    pub(super) fn is_start(line: &str) -> bool {
+        line.strip_prefix(Self::STARTED).is_some_and(|rest| rest.starts_with(' '))
+    }
+
     /// The lines of this report.
     pub fn lines(&self) -> String {
         let word = if self.failure.is_some() { Self::FAILED } else { Self::PASSED };

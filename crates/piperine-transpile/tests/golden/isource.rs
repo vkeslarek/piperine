@@ -6,8 +6,7 @@ use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, Reactio
 use piperine_abi::lens::{FunctionFrameLens, ReactionFrameLens};
 use piperine_abi::raw::{RawDeviceType, RawLibrary};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
-use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, FunctionIndex, ReactionIndex, ReadPosition, SmallSignalSourceIndex, TermIndex, WritePosition};
-use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
+use piperine_abi::shape::index::{FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::thunk::Thunk;
 use runtime::{RealDual, RuntimeReal};
 use std::sync::OnceLock;
@@ -24,34 +23,8 @@ pub mod isource {
             static SHAPE: OnceLock<SharedShape> = OnceLock::new();
             SHAPE.get_or_init(|| {
                 let mut s = ShapeBuilder::new();
-                // pin 2 `p` @ devices.msl:24:20
-                s.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)).origin("devices.msl:24:20").potential_tolerance(1e-6).flow_tolerance(1e-12));
-                // pin 3 `n` @ devices.msl:24:35
-                s.continuous_pin(ContinuousPinSpecification::new("n", Linkage::port(1)).origin("devices.msl:24:35").potential_tolerance(1e-6).flow_tolerance(1e-12));
-                // discrete pins 0 `dc` to 1 `ac` @ the table file, section (owner 0, kind 1)
-                library_tables_().pins(0).unwrap_or_else(|fault| panic!("the discrete pins of the table file are refused: {}", fault.message)).declare(&mut s);
-                // term 0 `b0.flow` @ devices.msl:28:30
-                s.term(TermSpecification::new("b0.flow", TermOperator::Direct, TermEnd::Pin(ContinuousPinIndex::at(0)), TermEnd::Pin(ContinuousPinIndex::at(1))).origin("devices.msl:28:30"));
-                // small-signal source 0 `ac` @ devices.msl:28:62
-                s.small_signal_source(SmallSignalSourceSpecification::new("ac", SmallSignalSourceKind::Stimulus).origin("devices.msl:28:62"));
-                // function 0 `stim:0` @ devices.msl:28:62
-                s.function({
-                    let mut function = FunctionSpecification::new("stim:0").origin("devices.msl:28:62");
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(1)), 8); // ac
-                    function.write_bytes(Write::small_signal_source_strength(SmallSignalSourceIndex::at(0)), 16); // ac.strength
-                    function
-                });
-                // function 1 `terms` @ devices.msl:24:1
-                s.function({
-                    let mut function = FunctionSpecification::new("terms").origin("devices.msl:24:1");
-                    function.read_bytes(Read::small_signal_source_value(SmallSignalSourceIndex::at(0)), 8); // ac
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(0)), 8); // dc
-                    function.read_bytes(Read::discrete_pin_value(DiscretePinIndex::at(1)), 8); // ac
-                    function.read_bytes(Read::source_scale(), 8); // source_scale
-                    function.write_bytes(Write::term_value(TermIndex::at(0)), 8); // b0.flow
-                    function.partial_at(WritePosition::at(0), 0, ReadPosition::at(0), 0); // d b0.flow / d ac
-                    function
-                });
+                // the rows of the shape @ the table file, section (owner 0, kind 23)
+                runtime::shape_table::ShapeRecord::declare(library_tables_(), 0, &mut s).unwrap_or_else(|fault| panic!("the shape of the table file is refused: {}", fault.message));
                 s.freeze().unwrap_or_else(|refused| panic!("the shape the plan froze is refused: {refused}"))
             })
         }

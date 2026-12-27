@@ -51,10 +51,10 @@ impl ConstEval<'_, '_> {
 
     /// The pattern and the value of the `let` that binds the local `decl`; `None` for a name no `let` with a value binds.
     fn initial_value_of(&self, decl: DeclarationId) -> Option<(PatternId, BodyExpressionId)> {
-        (0..self.design.statement_count()).map(|index| BodyStatementId(index as u32)).find_map(|statement| match &self.design.statement_node(statement).kind {
-            BodyStatementKind::Let { pattern, initial_value: Some(value), .. } if self.design.pattern_bindings(*pattern).contains(&decl) => Some((*pattern, *value)),
+        match self.design.statement_node(self.design.let_statement(decl)?).kind {
+            BodyStatementKind::Let { pattern, initial_value: Some(value), .. } => Some((pattern, value)),
             _ => None,
-        })
+        }
     }
 
     /// What the `let` of `pattern` and `value` gives the local `decl`: the value, or the part the pattern binds to it.

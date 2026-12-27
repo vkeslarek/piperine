@@ -4,6 +4,7 @@
 //! shared immutable bundle handed to every analysis, and the owner of the
 //! one-time process init, MD-06).
 
+use piperine_analog_solver::device::HostReads;
 use piperine_analog_solver::error::AnalogError;
 use piperine_analog_solver::math::initial_value::InitialValue;
 use piperine_analog_solver::netlist::AnalogReference;
@@ -70,6 +71,9 @@ pub struct AnalysisContext {
     /// Whether the host reads operating-point variables (§21 rule 5). The analog side of a circuit with no unknown is evaluated for
     /// them, and left alone in a run that reads none.
     pub reads_variables: bool,
+    /// What the host prints or records of the analog solve: a `ddt` none of it reads, and no equation reads, is no part of a
+    /// chain of derivatives (§17.2 Resolution "a derivative of a derivative").
+    pub host_reads: HostReads,
 }
 
 impl std::fmt::Debug for AnalysisContext {
@@ -81,6 +85,7 @@ impl std::fmt::Debug for AnalysisContext {
             .field("nodeset", &self.nodeset.len())
             .field("cancel", &self.cancel)
             .field("reads_variables", &self.reads_variables)
+            .field("host_reads", &self.host_reads)
             .finish()
     }
 }
@@ -94,6 +99,7 @@ impl Default for AnalysisContext {
             nodeset: Vec::new(),
             cancel: None,
             reads_variables: false,
+            host_reads: HostReads::default(),
         }
     }
 }

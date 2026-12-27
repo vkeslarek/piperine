@@ -38,9 +38,16 @@ pub struct PomIndex {
     references: Vec<Vec<ReferenceId>>,
     writers: Vec<Vec<WriterId>>,
     instantiated_by: Vec<Vec<BodyExpressionId>>,
+    /// The `let` statement whose pattern binds each name.
+    let_statements: BTreeMap<DeclarationId, BodyStatementId>,
 }
 
 impl PomIndex {
+    /// The `let` statement whose pattern binds the name `binding`; `None` for any other name.
+    pub(super) fn let_statement(&self, binding: DeclarationId) -> Option<BodyStatementId> {
+        self.let_statements.get(&binding).copied()
+    }
+
     /// Returns the indexed references to a declaration, or an empty slice if none are indexed.
     pub fn references(&self, decl: DeclarationId) -> &[ReferenceId] {
         self.references.get(decl.index()).map_or(&[], Vec::as_slice)
@@ -118,6 +125,17 @@ impl<'design> IndexBuilder<'design> {
         }
     }
 
+
+    /// The `let` statement of each name one binds.
+    fn let_statements(&self) -> BTreeMap<DeclarationId, BodyStatementId> {
+        let statements = (0..self.design.statement_count() as u32).map(BodyStatementId);
+        statements
+            .flat_map(|statement| match &self.design.statement_node(statement).kind {
+                BodyStatementKind::Let { pattern, .. } => self.design.pattern_bindings(*pattern).into_iter().map(|binding| (binding, statement)).collect(),
+                _ => Vec::new(),
+            })
+            .collect()
+    }
 
     /// The initializer of each `let` statement that binds one name.
     fn statement_lets(&self) -> BTreeMap<DeclarationId, BodyExpressionId> {
@@ -262,6 +280,7 @@ impl<'design> IndexBuilder<'design> {
         }
 
         PomIndex {
+            let_statements: self.let_statements(),
             references: references.into_iter().map(Self::ordered).collect(),
             writers: writers.into_iter().map(Self::ordered).collect(),
             instantiated_by,

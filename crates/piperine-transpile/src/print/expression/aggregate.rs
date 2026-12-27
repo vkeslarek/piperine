@@ -20,7 +20,10 @@ impl ExpressionPrinter<'_> {
                 if !matches!(self.ir.expression_type(e), ValueType::Tuple(_)) {
                     return Err(self.unsupported(e, "a tuple expression that is not typed as a tuple"));
                 }
-                let parts = self.parts(parts)?;
+                let parts = match self.left_out_of(e) {
+                    Some(out) => (0..).zip(parts).map(|(at, part)| if out.contains(&at) { Ok("()".to_string()) } else { self.expression(*part) }).collect::<Result<Vec<_>, _>>()?,
+                    None => self.parts(parts)?,
+                };
                 atom(if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) })
             }
             Expression::Array(parts) => {

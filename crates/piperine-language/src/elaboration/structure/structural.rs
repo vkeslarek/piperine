@@ -23,11 +23,13 @@
 use super::StructureLowering;
 use super::multipliers::Multiplier;
 use super::choices::ReducedArm;
+use super::function_reads::FunctionReads;
+use super::chosen_arms::{Chooser, Evaluating};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use piperine_ir::{BodyId, TypeConstant};
 
-use crate::elaboration::constants::Bindings;
+use crate::elaboration::constants::{Bindings, ConstEval, ConstTree};
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::body::ModulePlan;
 use crate::elaboration::elaborator::Elaboration;
@@ -37,13 +39,14 @@ use crate::pom::{BodyArm, FileId, DeclarationId, DeclarationKind, DeclarationOrd
 use crate::types::Types;
 
 /// A body to lower: a module and the values of its key params, one text per key param in the
-/// order of the module's params (the text of a `Constant` tells two values apart exactly).
+/// order of the module's params (the text of a `Constant` tells two values apart exactly), `None` for a key the values leave in
+/// no chosen arm.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(in crate::elaboration) struct BodyKey {
     pub(in crate::elaboration) module: DeclarationId,
     /// The generic arguments of the instance of a generic module the body lowers; `None` for a module as written.
     pub(in crate::elaboration) instance: Option<FunctionInstance>,
-    pub(in crate::elaboration) values: Vec<String>,
+    pub(in crate::elaboration) values: Vec<Option<String>>,
     /// The instances above the body that stand for more than one copy (`multipliers.rs`), the outermost first; empty for most.
     pub(in crate::elaboration) multipliers: Vec<Multiplier>,
     /// The path of the one instance the body is lowered for, when the host gives before the run a value to something the body reads
@@ -79,6 +82,12 @@ pub(in crate::elaboration) struct KeyParams {
     initial: BTreeSet<DeclarationId>,
     /// Whether the initial values are being classified: a key found from now on is one of `initial`.
     reads_initial_values: bool,
+    /// The conditions of each module that enclose a potential contribution and are written in the module itself.
+    conditions: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
+    /// The keys that are so for those conditions alone: one an instance's params leave in no chosen arm is no key of its body.
+    conditional: BTreeSet<(DeclarationId, DeclarationId)>,
+    /// Whether those conditions are being classified.
+    reads_conditions: bool,
 }
 
 impl KeyParams {
@@ -106,7 +115,13 @@ impl KeyParams {
     fn add(&mut self, design: &Design, module: DeclarationId, param: DeclarationId) -> bool {
         self.steps += 1;
         if self.is_key(module, param) {
+            if !self.reads_conditions {
+                self.conditional.remove(&(module, param));
+            }
             return false;
+        }
+        if self.reads_conditions {
+            self.conditional.insert((module, param));
         }
         let place = match design.declaration_data(param).kind {
             DeclarationKind::Param(_) => self.order.place(design, module, param),
@@ -148,10 +163,21 @@ impl BodyVariants {
     }
 }
 
+/// A part of a `let` name, read by the code beneath `depth` placements: the whole where `part` is empty.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct LetPart {
+    binding: DeclarationId,
+    /// The names of the fields read, outermost first.
+    part: Vec<String>,
+    depth: usize,
+}
+
 /// The params an expression reads, when it reads nothing else but constants and operators on
 /// them: what a condition that depends on params only is made of. An expression written in a
 /// hoisted frame reads through the placements that lead to it (`within`): a value input is the
-/// caller's argument, so it reads what that argument reads.
+/// caller's argument, so it reads what that argument reads. A `let` reads what its value reads, one of the module's body and one of
+/// an `analog` block that nothing assigns alike, and of a composite only the part that is read counts: `soft_recovery(card)` reads the
+/// params that the two fields its body names are written from.
 pub(in crate::elaboration) struct StructuralParamReads<'a, 'd> {
     design: &'d Design,
     types: &'a Types<'d>,
@@ -163,12 +189,16 @@ pub(in crate::elaboration) struct StructuralParamReads<'a, 'd> {
     known: Option<&'a Bindings>,
     /// Whether a read went through a value input of a placement.
     through_input: std::cell::Cell<bool>,
-    /// Whether each function asked about reads nothing but its arguments.
-    pure_functions: std::cell::RefCell<BTreeMap<DeclarationId, bool>>,
-    /// The body `let`s being read through, so one that reads itself ends.
+    /// What the functions the expression calls read of their arguments.
+    functions: FunctionReads<'a, 'd>,
+    /// The `let`s being read through, so one that reads itself ends.
     open_lets: std::cell::RefCell<Vec<DeclarationId>>,
+    /// The params each part of a `let` read so far reads, so a chain of `let`s that each read the one before twice is read once.
+    read_lets: std::cell::RefCell<BTreeMap<LetPart, Option<BTreeSet<DeclarationId>>>>,
     /// Whether an item of an instance (`g.n`, §8.2.8) is read as the params that fix it.
     through_instances: bool,
+    /// The params bound so far, which choose the arms that count, and the evaluator that says so; `None` where every arm counts.
+    choosing: Option<(&'a dyn Chooser, &'a Bindings)>,
 }
 
 impl<'a, 'd> StructuralParamReads<'a, 'd> {
@@ -179,12 +209,22 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
 
     /// A reader of expressions written in the frame that `placements` lead to.
     pub(in crate::elaboration) fn within(design: &'d Design, types: &'a Types<'d>, placements: &'a [BodyExpressionId]) -> Self {
-        StructuralParamReads { design, types, placements, known: None, through_input: std::cell::Cell::new(false), pure_functions: std::cell::RefCell::default(), open_lets: std::cell::RefCell::default(), through_instances: false }
+        StructuralParamReads { design, types, placements, known: None, through_input: std::cell::Cell::new(false), functions: FunctionReads::new(design, types), open_lets: std::cell::RefCell::default(), read_lets: std::cell::RefCell::default(), through_instances: false, choosing: None }
     }
 
     /// The reader, with a name the pattern of a taken arm binds read as the constant `known` holds for it.
     pub(super) fn knowing(self, known: &'a Bindings) -> Self {
         StructuralParamReads { known: Some(known), ..self }
+    }
+
+    /// The reader, where of an `if` or a `match` of the body's own module that `bindings` decide only the chosen arm counts.
+    pub(super) fn choosing(self, chooser: &'a dyn Chooser, bindings: &'a Bindings) -> Self {
+        StructuralParamReads { choosing: Some((chooser, bindings)), ..self }
+    }
+
+    /// The choices of an expression written beneath `depth` placements: the bindings are of the body's own module alone.
+    fn chooser(&self, depth: usize) -> Option<(&'a dyn Chooser, &'a Bindings)> {
+        self.choosing.filter(|_| depth == 0)
     }
 
     /// The reader, with a param read through an instance (`g.n`) read as that param of the module of `g`, and a `let` as what its value
@@ -212,33 +252,59 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
     /// the environment, a local or calls anything but a method of the catalogue.
     pub(in crate::elaboration) fn of(&self, expr: BodyExpressionId) -> Option<BTreeSet<DeclarationId>> {
         let mut params = BTreeSet::new();
-        self.collect(expr, self.placements.len(), &mut params).then_some(params)
+        self.collect(expr, &[], self.placements.len(), &mut params).then_some(params)
     }
 
-    /// Adds the params `expr` reads to `params`; `false` when it reads anything else. `depth` is how
-    /// many of the placements the expression is written beneath.
-    fn collect(&self, expr: BodyExpressionId, depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
+    /// Adds the params the part `part` of `expr` (the whole where it is empty) reads to `params`; `false` when it reads anything else.
+    /// `depth` is how many of the placements the expression is written beneath.
+    fn collect(&self, expr: BodyExpressionId, part: &[String], depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
         // a block that only yields its value (`{ m }`) reads what the value reads
         let expr = self.design.same_value(expr);
         match &self.design.expression_node(expr).kind {
             BodyExpressionKind::Literal(_) => true,
             // the bounds of a generation range, or of the range an array length is
-            BodyExpressionKind::Range { low: lo, high: hi, .. } => lo.iter().chain(hi.iter()).all(|bound| self.collect(*bound, depth, params)),
-            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Cast { expression: inner, .. } | BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg | SyntaxUnaryOperator::Not, expression: inner } => self.collect(*inner, depth, params),
-            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.collect(*lhs, depth, params) && self.collect(*rhs, depth, params),
+            BodyExpressionKind::Range { low: lo, high: hi, .. } => lo.iter().chain(hi.iter()).all(|bound| self.collect(*bound, &[], depth, params)),
+            BodyExpressionKind::Parenthesized(inner) => self.collect(*inner, part, depth, params),
+            BodyExpressionKind::Cast { expression: inner, .. } | BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg | SyntaxUnaryOperator::Not, expression: inner } => self.collect(*inner, &[], depth, params),
+            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.collect(*lhs, &[], depth, params) && self.collect(*rhs, &[], depth, params),
             // a `match` over params and constants: the scrutinee, each guard and each arm read params only (SM-09)
-            BodyExpressionKind::Match { scrutinee, arms } => self.collect(*scrutinee, depth, params) && arms.iter().all(|arm| arm.guard.is_none_or(|guard| self.collect(guard, depth, params)) && self.collect(arm.body, depth, params)),
+            BodyExpressionKind::Match { scrutinee, arms } => {
+                let taken = self.chooser(depth).and_then(|(chooser, bindings)| chooser.taken(*scrutinee, arms, bindings));
+                self.collect(*scrutinee, &[], depth, params)
+                    && arms.iter().enumerate().filter(|(position, _)| taken.is_none_or(|taken| *position <= taken)).all(|(position, arm)| {
+                        arm.guard.is_none_or(|guard| self.collect(guard, &[], depth, params)) && (taken.is_some_and(|taken| position != taken) || self.collect(arm.body, part, depth, params))
+                    })
+            }
             // an `if` that gives a value reads what its condition and the value of each branch read
             BodyExpressionKind::If { condition, then, else_: Some(other) } => {
-                let [only] = then.statements.as_slice() else { return false };
-                let BodyStatementKind::Expression { expression, semi: false } = &self.design.statement_node(*only).kind else { return false };
-                self.collect(*condition, depth, params) && self.collect(*expression, depth, params) && self.collect(*other, depth, params)
+                let holds = self.chooser(depth).and_then(|(chooser, bindings)| chooser.holds(*condition, bindings));
+                let then_value = || {
+                    let [only] = then.statements.as_slice() else { return None };
+                    match &self.design.statement_node(*only).kind {
+                        BodyStatementKind::Expression { expression, semi: false } => Some(*expression),
+                        _ => None,
+                    }
+                };
+                self.collect(*condition, &[], depth, params)
+                    && (holds == Some(false) || then_value().is_some_and(|value| self.collect(value, part, depth, params)))
+                    && (holds == Some(true) || self.collect(*other, part, depth, params))
             }
-            BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Call { .. } if self.types.method(expr).is_some() => self.design.called_operands(expr).into_iter().all(|operand| self.collect(operand, depth, params)),
-            // a call of a function whose body reads nothing but its arguments is a value of what they read (§11 rule 3):
+            BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Call { .. } if self.types.method(expr).is_some() => self.design.called_operands(expr).into_iter().all(|operand| self.collect(operand, &[], depth, params)),
+            // a call of a function whose body reads nothing but its arguments is a value of what it reads of them (§11 rule 3):
             // `rsw.is_some()` runs `std`'s `Option::is_some`, a function like any other (C148)
-            BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } if self.calls_a_pure_function(expr) => self.collect(*recv, depth, params) && args.iter().all(|a| self.collect(a.value, depth, params)),
-            BodyExpressionKind::Call { arguments: args, .. } if self.calls_a_pure_function(expr) => args.iter().all(|a| self.collect(a.value, depth, params)),
+            BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Call { .. } if let Some(function) = self.functions.pure_callee(expr) => {
+                let operands = self.design.called_operands(expr);
+                let parts = match self.chooser(depth) {
+                    Some((chooser, bindings)) => self.functions.parts_chosen(function, &operands.iter().map(|operand| chooser.value(*operand, bindings)).collect::<Vec<_>>(), chooser),
+                    None => (0..operands.len()).map(|position| self.functions.parts_read(function, position)).collect(),
+                };
+                operands.into_iter().zip(parts).all(|(operand, parts)| parts.iter().all(|read| self.collect(operand, read, depth, params)))
+            }
+            // a composite as it is written: the field that is read, or every one
+            BodyExpressionKind::Struct { fields, class, .. } if !matches!(class, crate::pom::StructClass::Template(_)) => match part.split_first() {
+                Some((name, inner)) => fields.iter().find(|field| field.name.text == *name).is_some_and(|field| self.collect(field.value, inner, depth, params)),
+                None => fields.iter().all(|field| self.collect(field.value, &[], depth, params)),
+            },
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match &self.design.declaration_data(decl).kind {
                     // a param of a placed callee is a constant of its frame, not a read of the body
@@ -253,118 +319,76 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
                     DeclarationKind::Binding(binding) if binding.origin == crate::pom::BindingOrigin::GenerationFor => true,
                     // a const parameter is a constant of the instance being elaborated (`if N > 2 { .. }`, §8.3.14)
                     DeclarationKind::GenericParam(_) => self.known.is_some(),
-                    // a name of a taken arm (`Some(n) => ..`) is the constant its pattern bound, one of a body `let` reads what its value reads
-                    DeclarationKind::Binding(_) => self.known.is_some_and(|known| known.get(decl).is_some()) || self.collect_let(decl, depth, params),
-                    DeclarationKind::Port(_) => self.collect_input(decl, depth, params),
+                    // a name of a taken arm (`Some(n) => ..`) is the constant its pattern bound, one of a `let` reads what its value reads
+                    DeclarationKind::Binding(_) => self.known.is_some_and(|known| known.get(decl).is_some()) || self.collect_let(decl, part, depth, params),
+                    DeclarationKind::Port(_) => self.collect_input(decl, part, depth, params),
                     _ => false,
                 },
                 _ => false,
             },
-            BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } if self.through_instances => match &self.design.declaration_data(*item).kind {
-                DeclarationKind::Param(_) => {
-                    params.insert(*item);
+            BodyExpressionKind::Field { expression: whole, name, resolution } => match self.item_of_instance(*resolution) {
+                Some((item, true)) => {
+                    params.insert(item);
                     true
                 }
-                DeclarationKind::Binding(_) => self.collect_let(*item, 0, params),
-                _ => false,
+                Some((item, false)) => self.collect_let(item, part, 0, params),
+                None => {
+                    let read: Vec<String> = std::iter::once(name.text.clone()).chain(part.iter().cloned()).collect();
+                    self.collect(*whole, &read, depth, params)
+                }
             },
             _ => false,
         }
     }
 
-    /// Adds the params the value of the body `let` name `binding` reads; `false` when it reads anything else, or when `binding` is
-    /// no name of a body `let`.
-    fn collect_let(&self, binding: DeclarationId, depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
-        let Some(source) = crate::elaboration::constants::ConstEval::body_let_source(self.design, binding) else { return false };
+    /// The param (`true`) or the `let` (`false`) of an instance that a field read resolved to `resolution` is, where the reader reads
+    /// through instances.
+    fn item_of_instance(&self, resolution: PomResolution) -> Option<(DeclarationId, bool)> {
+        let item = resolution.declaration().filter(|_| self.through_instances)?;
+        match self.design.declaration_data(item).kind {
+            DeclarationKind::Param(_) => Some((item, true)),
+            DeclarationKind::Binding(_) => Some((item, false)),
+            _ => None,
+        }
+    }
+
+    /// Adds the params the part `part` of the `let` name `binding` reads; `false` when it reads anything else, or when `binding` is no
+    /// name of a `let` this reader follows.
+    fn collect_let(&self, binding: DeclarationId, part: &[String], depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
+        let asked = LetPart { binding, part: part.to_vec(), depth };
+        if let Some(known) = self.read_lets.borrow().get(&asked) {
+            params.extend(known.iter().flatten());
+            return known.is_some();
+        }
+        let Some((value, inner)) = self.let_value(binding, part) else { return false };
         if self.open_lets.borrow().contains(&binding) {
             return false;
         }
         self.open_lets.borrow_mut().push(binding);
-        let reads_params_alone = self.collect(source, depth, params);
+        let mut read = BTreeSet::new();
+        let reads_params_alone = self.collect(value, inner, depth, &mut read);
         self.open_lets.borrow_mut().pop();
+        params.extend(&read);
+        self.read_lets.borrow_mut().insert(asked, reads_params_alone.then_some(read));
         reads_params_alone
     }
 
-    /// Whether the call `call` names a function (or a method) whose body reads nothing but its arguments.
-    fn calls_a_pure_function(&self, call: BodyExpressionId) -> bool {
-        match self.types.callee(call) {
-            Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function)) => self.pure_function(function),
-            _ => false,
+    /// The expression the `let` name `binding` is computed from and the part of it that `part` of the name is: of a `let` of a module's
+    /// body, and of one of an `analog` block that nothing assigns. A name that a pattern takes out of its value reads the whole value.
+    fn let_value<'p>(&self, binding: DeclarationId, part: &'p [String]) -> Option<(BodyExpressionId, &'p [String])> {
+        if let Some(source) = ConstEval::body_let_source(self.design, binding) {
+            return Some((source, if ConstEval::taken_from(self.design, binding).is_some() { &[] } else { part }));
         }
+        let statement = self.design.let_statement(binding)?;
+        self.design.analog_block_statements(self.design.statement_node(statement).owner)?;
+        let BodyStatementKind::Let { initial_value: Some(value), .. } = self.design.statement_node(statement).kind else { return None };
+        let whole = self.design.single_name_let(statement).is_some();
+        (!self.types.is_assigned(binding)).then_some((value, if whole { part } else { &[] }))
     }
 
-    /// Whether the body of the function `function` reads nothing but its arguments: it calls no core function (a probe, the
-    /// environment, `now()`), no module and no function value, and every function it calls is pure as well, the one an
-    /// operator of a written `impl` runs included. The functions it reaches are each looked at once, a recursion included.
-    fn pure_function(&self, function: DeclarationId) -> bool {
-        if let Some(known) = self.pure_functions.borrow().get(&function) {
-            return *known;
-        }
-        let mut reached = BTreeSet::new();
-        let mut pending = vec![function];
-        let mut pure = true;
-        while pure && let Some(next) = pending.pop() {
-            if reached.insert(next) {
-                pure = self.body_reads_arguments_alone(next, &mut pending);
-            }
-        }
-        self.pure_functions.borrow_mut().insert(function, pure);
-        pure
-    }
-
-    /// Whether the body of `function` itself reads nothing but its arguments, the functions it calls added to `called`. A
-    /// function with no body (`extern`, `intrinsic`) is not.
-    fn body_reads_arguments_alone(&self, function: DeclarationId, called: &mut Vec<DeclarationId>) -> bool {
-        let DeclarationKind::Fn(data) = &self.design.declaration_data(function).kind else { return false };
-        let Some(body) = &data.body else { return false };
-        let walk = crate::pom::BodyWalk::new(self.design);
-        let mut expressions = Vec::new();
-        for expression in walk.block_expressions(body) {
-            walk.descendants_depth_first(expression, &mut expressions);
-        }
-        expressions.into_iter().all(|expression| self.pure_expression(expression, called))
-    }
-
-    /// Whether the expression `expression` of a function body reads nothing but the function's arguments: a call in it is
-    /// a catalogue method or a call of a pure function, and an operator a `impl` gives is the call of its function.
-    fn pure_expression(&self, expression: BodyExpressionId, called: &mut Vec<DeclarationId>) -> bool {
-        match &self.design.expression_node(expression).kind {
-            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if self.types.method(expression).is_some() => true,
-            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } => match self.types.callee(expression) {
-                Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function)) => {
-                    called.push(function);
-                    true
-                }
-                _ => false,
-            },
-            // every other expression with a callee is an operator that runs a function (§3.7.8)
-            _ => match self.types.callee(expression) {
-                Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function) | crate::types::Callee::Bound { item: function }) => self.pure_operator(function, called),
-                Some(crate::types::Callee::Core(_) | crate::types::Callee::Module(_)) => false,
-                None => true,
-            },
-        }
-    }
-
-    /// Whether the operator that runs `function` reads nothing but its operands: an `impl`'s function with a body is judged
-    /// by it, an `extern "intrinsic"` one is the engine's operator, and a trait's own declaration (a derive, or a call
-    /// through a bound) is pure when every written `impl` of it is.
-    fn pure_operator(&self, function: DeclarationId, called: &mut Vec<DeclarationId>) -> bool {
-        let DeclarationKind::Fn(data) = &self.design.declaration_data(function).kind else { return false };
-        if data.is_intrinsic() {
-            return true;
-        }
-        if data.body.is_some() {
-            called.push(function);
-            return true;
-        }
-        let written = self.types.implementations_of(function);
-        written.into_iter().filter(|own| *own != function).all(|own| self.pure_operator(own, called))
-    }
-
-    /// Adds the params the caller's argument for the value input `input` reads; `false` when
+    /// Adds the params the part `part` of the caller's argument for the value input `input` reads; `false` when
     /// `input` is no value input of the placement the expression is beneath.
-    fn collect_input(&self, input: DeclarationId, depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
+    fn collect_input(&self, input: DeclarationId, part: &[String], depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
         if !self.is_operand(input) {
             return false;
         }
@@ -380,7 +404,7 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
         let BodyExpressionKind::Call { arguments: args, .. } = &self.design.expression_node(call).kind else { return false };
         let Some(argument) = args.get(position) else { return false };
         self.through_input.set(true);
-        self.collect(argument.value, depth - 1, params)
+        self.collect(argument.value, part, depth - 1, params)
     }
 }
 
@@ -606,9 +630,17 @@ impl StructureLowering<'_, '_, '_> {
         }
         for module in modules {
             for contribution in self.potential_capable_contributions(*module) {
+                let written_here = contribution.placements.is_empty();
                 for condition in &contribution.conditions {
+                    if written_here {
+                        self.state.structure.keys.conditions.entry(*module).or_default().push(*condition);
+                    }
                     for param in StructuralParamReads::within(self.state.design, self.state.types, &contribution.placements).through_instances().of(*condition).into_iter().flatten() {
+                        // a param of an instance is a key of another module, whatever the arms of this one choose
+                        let own = self.module_around(param) == Some(*module);
+                        self.state.structure.keys.reads_conditions = written_here && own;
                         self.add_key(*module, param);
+                        self.state.structure.keys.reads_conditions = false;
                     }
                 }
             }
@@ -934,11 +966,11 @@ impl StructureLowering<'_, '_, '_> {
         if keys.is_empty() && instance.is_none() && multipliers.is_empty() && host.is_none() && !self.state.design.declares_result(module) {
             return Some((BodyKey::unkeyed(module), self.state.structure.body_ids.get(&module).copied()?));
         }
-        let mut keyed = Bindings::new();
-        for key in &keys {
-            self.bind_key(&mut keyed, *key, values.key_value(*key)?);
-        }
         let key = BodyKey { host: host.map(str::to_string), ..self.body_key(module, instance, values, multipliers)? };
+        let mut keyed = Bindings::new();
+        for (param, _) in keys.iter().zip(&key.values).filter(|(_, text)| text.is_some()) {
+            self.bind_key(&mut keyed, *param, values.key_value(*param)?);
+        }
         if let Some(id) = self.state.structure.body_variants.ids.get(&key) {
             return Some((key.clone(), *id));
         }
@@ -951,9 +983,30 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The key of the body the instances of `module` share under `multipliers` when its params hold `values`. `None` when a key param has no value in `values`.
-    pub(super) fn body_key(&self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings, multipliers: &[Multiplier]) -> Option<BodyKey> {
-        let texts = self.state.structure.keys.of(module).iter().map(|key| values.key_value(*key).map(|value| self.key_text(value))).collect::<Option<Vec<_>>>()?;
+    pub(super) fn body_key(&mut self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings, multipliers: &[Multiplier]) -> Option<BodyKey> {
+        let unread = self.unchosen_keys(module, values);
+        let keys = self.state.structure.keys.of(module);
+        let texts = keys.iter().map(|key| values.key_value(*key).map(|value| (!unread.contains(key)).then(|| self.key_text(value)))).collect::<Option<Vec<_>>>()?;
         Some(BodyKey { module, instance: instance.cloned(), values: texts, multipliers: multipliers.to_vec(), host: None })
+    }
+
+    /// The key params of `module` that are so for its conditions alone and that no condition reads where the params hold `values`,
+    /// of each `if` and `match` they decide the chosen arm alone (§11 rule 3): they are no keys of that body.
+    fn unchosen_keys(&mut self, module: DeclarationId, values: &Bindings) -> BTreeSet<DeclarationId> {
+        let state = &mut self.state;
+        let keys = &state.structure.keys;
+        let mut unread: BTreeSet<DeclarationId> = keys.of(module).iter().copied().filter(|param| keys.conditional.contains(&(module, *param))).collect();
+        if unread.is_empty() {
+            return unread;
+        }
+        let chooser = Evaluating::new(&mut state.constants);
+        for condition in keys.conditions.get(&module).into_iter().flatten() {
+            let reads = StructuralParamReads::new(state.design, state.types).through_instances().choosing(&chooser, values).of(*condition);
+            for param in reads.into_iter().flatten() {
+                unread.remove(&param);
+            }
+        }
+        unread
     }
 
     /// Lowers every variant requested and not yet lowered, in id order; a variant may request
@@ -981,10 +1034,11 @@ impl StructureLowering<'_, '_, '_> {
             Some(instance) => instance.name(self),
             None => self.state.design.declaration_data(key.module).name.as_ref().map_or_else(String::new, |n| n.text.clone()),
         };
-        if key.values.is_empty() && key.multipliers.is_empty() && key.host.is_none() {
+        if key.values.iter().all(Option::is_none) && key.multipliers.is_empty() && key.host.is_none() {
             return name;
         }
-        let mut pairs: Vec<String> = self.state.structure.keys.of(key.module).iter().zip(&key.values).map(|(param, value)| format!("{}={value}", self.state.design.declaration_data(*param).name.as_ref().map_or("", |n| n.text.as_str()))).collect();
+        let bound = self.state.structure.keys.of(key.module).iter().zip(&key.values).filter_map(|(param, value)| Some((param, value.as_ref()?)));
+        let mut pairs: Vec<String> = bound.map(|(param, value)| format!("{}={value}", self.state.design.declaration_data(*param).name.as_ref().map_or("", |n| n.text.as_str()))).collect();
         pairs.extend(key.multipliers.iter().map(|above| {
             let module = above.instance.as_ref().map_or_else(|| self.written_name(above.module), |instance| instance.name(self));
             format!("copies={module}")
@@ -1002,10 +1056,28 @@ impl StructureLowering<'_, '_, '_> {
     /// lowered as written.
     pub(in crate::elaboration) fn folded_condition(&mut self, keys: &Bindings, placements: &[BodyExpressionId], cond: BodyExpressionId) -> Option<bool> {
         let bindings = self.fold_bindings(keys, placements, cond)?;
-        match self.state.constants.value(cond, &bindings) {
+        self.condition_over(&bindings, cond)
+    }
+
+    /// The value of the condition `cond` over `bindings`; `None` when it has none.
+    pub(in crate::elaboration) fn condition_over(&mut self, bindings: &Bindings, cond: BodyExpressionId) -> Option<bool> {
+        match self.evaluated_over(bindings, cond, |constants| constants.value(cond, bindings)) {
             Ok(TypeConstant::Bool(holds)) => Some(holds),
             _ => None,
         }
+    }
+
+    /// The tree of `expr`, written in the frame `placements` lead to, when it is a value of the key params `keys` as
+    /// [`Self::fold_bindings`] says.
+    pub(in crate::elaboration) fn folded_tree(&mut self, keys: &Bindings, placements: &[BodyExpressionId], expr: BodyExpressionId) -> Option<ConstTree> {
+        let bindings = self.fold_bindings(keys, placements, expr)?;
+        self.evaluated_over(&bindings, expr, |constants| constants.tree(expr, &bindings)).ok()
+    }
+
+    /// What `evaluate` gives of `expr` over `bindings`. Where all that `expr` reads is bound, the locals and the composites on the way to
+    /// it may hold what is not: that is no part of the value.
+    pub(super) fn evaluated_over<T>(&mut self, bindings: &Bindings, expr: BodyExpressionId, evaluate: impl FnOnce(&mut ConstEval<'_, '_>) -> T) -> T {
+        if self.reads_known(bindings, expr) { self.state.constants.past_unbound(evaluate) } else { evaluate(&mut self.state.constants) }
     }
 
     /// What `expr`, written in the frame `placements` lead to, is evaluated over for a fold: `keys`
@@ -1013,12 +1085,16 @@ impl StructureLowering<'_, '_, '_> {
     /// value inputs, each the caller's argument evaluated one level up. `None` when `expr` is not a
     /// value of the key params alone, or (beneath a placement) reads no value input, which
     /// the frame lowers as written as it always did.
-    pub(in crate::elaboration) fn fold_bindings(&mut self, keys: &Bindings, placements: &[BodyExpressionId], expr: BodyExpressionId) -> Option<Bindings> {
-        let reads = StructuralParamReads::within(self.state.design, self.state.types, placements);
+    fn fold_bindings(&mut self, keys: &Bindings, placements: &[BodyExpressionId], expr: BodyExpressionId) -> Option<Bindings> {
+        let state = &mut self.state;
+        let chooser = Evaluating::new(&mut state.constants);
+        let reads = StructuralParamReads::within(state.design, state.types, placements).choosing(&chooser, keys);
         let params = reads.of(expr)?;
         if keys.is_empty() || !params.iter().all(|param| keys.get(*param).is_some()) || (!placements.is_empty() && !reads.reads_an_input()) {
             return None;
         }
+        drop(reads);
+        drop(chooser);
         let mut level = keys.clone();
         for call in placements {
             level = self.placement_bindings(*call, &level)?;
@@ -1066,7 +1142,7 @@ impl StructureLowering<'_, '_, '_> {
     /// (`ConstEval::taken_arm`), with every name its pattern binds a constant of the arm. `None` when the value or a guard is
     /// not known, no arm is taken, or a name is no constant: one with no constant form, or one a body assigns.
     pub(in crate::elaboration) fn constant_arm(&mut self, bindings: &Bindings, scrutinee: BodyExpressionId, arms: &[BodyArm]) -> Option<ReducedArm> {
-        let taken = self.state.constants.taken_arm(scrutinee, arms, bindings)?;
+        let taken = self.evaluated_over(bindings, scrutinee, |constants| constants.taken_arm(scrutinee, arms, bindings))?;
         let pattern = arms[taken.position].pattern;
         let arm = self.arm_with_names(scrutinee, taken.position, taken.names);
         let constant = self.state.design.pattern_bindings(pattern).into_iter().all(|name| arm.names.get(name).is_some() && !self.state.types.is_assigned(name));
@@ -1122,7 +1198,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Whether `expr` folds to the real zero.
     fn is_constant_zero(&mut self, expr: BodyExpressionId) -> bool {
-        matches!(self.state.constants.value(expr, &Bindings::new()), Ok(TypeConstant::Real(value)) if value.get() == 0.0)
+        matches!(self.evaluated_over(&Bindings::new(), expr, |constants| constants.value(expr, &Bindings::new())), Ok(TypeConstant::Real(value)) if value.get() == 0.0)
     }
 
     /// The branches (sorted pairs of ends) whose flow an expression of `module`, or of a module it
@@ -1173,7 +1249,7 @@ impl StructureLowering<'_, '_, '_> {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StructuralOverrides {
     /// The bindings, in the order given.
-    entries: Vec<(String, StructuralGiven)>,
+    entries: Vec<(String, String)>,
     /// The paths of the variables the host reads after the run, in full or relative to the top (`with_observed`).
     observed: Vec<String>,
     /// The names of the signals the host reads as nodes, each the last of its path with no index (`with_read_nodes`).
@@ -1182,47 +1258,22 @@ pub struct StructuralOverrides {
     first_point: Option<(String, f64)>,
 }
 
-/// A value a host binds to a key param before the run: a number, or a text the elaborator reads by the param's type.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) enum StructuralGiven {
-    /// A number, as the type of the param's default holds it.
-    Number(f64),
-    /// A text: an integer literal, a variant name, `None`, `Some(value)`, a value of `T` for an `Option<T>`.
-    Text(String),
-}
-
-impl std::fmt::Display for StructuralGiven {
-    /// The value as the host wrote it.
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            StructuralGiven::Number(number) => write!(formatter, "{number}"),
-            StructuralGiven::Text(text) => formatter.write_str(text),
-        }
-    }
-}
-
 impl StructuralOverrides {
     /// No binding: what `Elaborator::run` elaborates with.
     pub fn none() -> StructuralOverrides {
         StructuralOverrides::default()
     }
 
-    /// The bindings `entries` (`<instance>.<param>`, value), in the order given; a later entry for
-    /// the same param wins, as it does when the host writes them in order.
-    pub fn new(entries: &[(String, f64)]) -> StructuralOverrides {
-        StructuralOverrides { entries: entries.iter().map(|(entry, value)| (entry.clone(), StructuralGiven::Number(*value))).collect(), ..StructuralOverrides::default() }
+    /// The bindings `entries`, as [`Self::with_values`] adds them.
+    pub fn new<V: ToString>(entries: &[(String, V)]) -> StructuralOverrides {
+        StructuralOverrides::none().with_values(entries)
     }
 
-    /// These bindings and the numbers `numbers` (`<instance>.<param>`, value) after them.
-    pub fn with_numbers(mut self, numbers: &[(String, f64)]) -> StructuralOverrides {
-        self.entries.extend(numbers.iter().map(|(entry, value)| (entry.clone(), StructuralGiven::Number(*value))));
-        self
-    }
-
-    /// These bindings and the texts `texts` (`<instance>.<param>`, text) after them: each read by the type of its param, so a
-    /// unit enum's variant name, `None` and `Some(value)` select the variant of their value.
-    pub fn with_texts(mut self, texts: &[(String, String)]) -> StructuralOverrides {
-        self.entries.extend(texts.iter().map(|(entry, text)| (entry.clone(), StructuralGiven::Text(text.clone()))));
+    /// These bindings and the values `entries` (`<instance>.<param>`, value) after them, each as the host writes it: the type of the
+    /// param or of the leaf it is given to reads it, so a number is a real, an integer or a flag, and a variant name, `None` and
+    /// `Some(value)` are the value they write. A later entry for the same param wins, as it does when the host writes them in order.
+    pub fn with_values<V: ToString>(mut self, entries: &[(String, V)]) -> StructuralOverrides {
+        self.entries.extend(entries.iter().map(|(entry, value)| (entry.clone(), value.to_string())));
         self
     }
 
@@ -1280,14 +1331,14 @@ impl StructuralOverrides {
 
     /// What the host gave to `param` of the instance at `instance`, in the order given: the path of a leaf of it as written (`.x`, `[2]`),
     /// empty for the whole param, and the value.
-    fn given_to(&self, instance: &str, param: &str) -> Vec<(String, StructuralGiven)> {
+    fn given_to(&self, instance: &str, param: &str) -> Vec<(String, String)> {
         let path = format!("{instance}.{param}");
         let entries = self.entries.iter().filter_map(|(entry, value)| Some((Self::below(entry, &path)?, value)));
         entries.filter(|(leaf, _)| leaf.is_empty() || leaf.starts_with(['.', '['])).map(|(leaf, value)| (leaf.to_string(), value.clone())).collect()
     }
 
     /// The leaves the host gave of `param` of the instance at `instance` after the last value it gave the whole param, in the order given.
-    fn leaves_given_to(&self, instance: &str, param: &str) -> Vec<(String, StructuralGiven)> {
+    fn leaves_given_to(&self, instance: &str, param: &str) -> Vec<(String, String)> {
         let mut given = self.given_to(instance, param);
         let whole = given.iter().rposition(|(leaf, _)| leaf.is_empty()).map_or(0, |at| at + 1);
         given.split_off(whole)
@@ -1300,22 +1351,22 @@ impl StructuralOverrides {
 
     /// The value bound to `param` of the instance at `instance`, written in full or relative to
     /// `top` (the first segment of every instance path); a name with no dot is a param of `top` itself.
-    fn value(&self, top: &str, instance: &str, param: &str) -> Option<&StructuralGiven> {
+    fn value(&self, top: &str, instance: &str, param: &str) -> Option<&String> {
         self.entries.iter().rev().find_map(|(entry, value)| Self::names(entry, (top, instance, param)).then_some(value))
     }
 
     /// The value the first point of a `dc` sweep gives `param` of the instance at `instance`, when it is the param swept.
-    fn at_first_point(&self, top: &str, instance: &str, param: &str) -> Option<StructuralGiven> {
+    fn at_first_point(&self, top: &str, instance: &str, param: &str) -> Option<String> {
         let (entry, value) = self.first_point.as_ref()?;
-        Self::names(entry, (top, instance, param)).then_some(StructuralGiven::Number(*value))
+        Self::names(entry, (top, instance, param)).then(|| value.to_string())
     }
 
     /// The leaf of `param` of the instance at `instance` a `dc` run sweeps, with its value at the first point; `None` when it sweeps
     /// no leaf of it.
-    fn leaf_at_first_point(&self, instance: &str, param: &str) -> Option<(String, StructuralGiven)> {
+    fn leaf_at_first_point(&self, instance: &str, param: &str) -> Option<(String, String)> {
         let (entry, value) = self.first_point.as_ref()?;
         let leaf = Self::below(entry, &format!("{instance}.{param}")).filter(|leaf| leaf.starts_with(['.', '[']))?;
-        Some((leaf.to_string(), StructuralGiven::Number(*value)))
+        Some((leaf.to_string(), value.to_string()))
     }
 
     /// Whether `entry` names `param` of the instance at `instance`, in full or relative to `top`.
@@ -1332,7 +1383,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn host_constant(&mut self, path: &str, name: &str, param: DeclarationId, like: TypeConstant) -> Option<TypeConstant> {
         let mut held = None;
         for (leaf, given) in self.state.overrides.given_to(path, name) {
-            held = if leaf.is_empty() { self.whole_constant(param, given, like) } else { self.constant_with_leaf(param, held.unwrap_or(like), &leaf, &given).ok().or(held) };
+            held = if leaf.is_empty() { self.constant_of_text(param, &given).ok() } else { self.constant_with_leaf(param, held.unwrap_or(like), &leaf, &given).ok().or(held) };
         }
         held
     }
@@ -1342,16 +1393,6 @@ impl StructureLowering<'_, '_, '_> {
     pub(super) fn unread_leaf(&mut self, path: &str, name: &str, param: DeclarationId, value: TypeConstant) -> Option<(String, String)> {
         let given = self.state.overrides.given_to(path, name);
         given.into_iter().filter(|(leaf, _)| !leaf.is_empty()).find_map(|(leaf, given)| self.constant_with_leaf(param, value, &leaf, &given).err().map(|why| (leaf, why)))
-    }
-
-    /// The value `given` of the whole param `param`, which holds `like`; `None` for one it does not read.
-    fn whole_constant(&mut self, param: DeclarationId, given: StructuralGiven, like: TypeConstant) -> Option<TypeConstant> {
-        match (given, like) {
-            (StructuralGiven::Text(text), _) => self.constant_of_text(param, &text).ok(),
-            (StructuralGiven::Number(number), TypeConstant::Bool(_)) => Some(TypeConstant::Bool(number != 0.0)),
-            (StructuralGiven::Number(number), TypeConstant::Integer(_)) => (number.fract() == 0.0).then(|| TypeConstant::Integer(number as i128)),
-            (StructuralGiven::Number(number), _) => Some(TypeConstant::Real(piperine_ir::IrReal::new(number))),
-        }
     }
 
     /// The value the host bound before the run (`overrides`) to the key param `plans[index]` of the instance `path` of `module`,
@@ -1398,7 +1439,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Reports why the leaf `leaf` of the param `plan` of the instance `path`, which holds `held`, does not take the value `given`.
-    fn refuse_leaf(&mut self, path: &str, plan: &super::body::ParamPlan, held: TypeConstant, (leaf, given): (&str, &StructuralGiven), why: &str, at: (FileId, crate::msl::Span)) {
+    fn refuse_leaf(&mut self, path: &str, plan: &super::body::ParamPlan, held: TypeConstant, (leaf, given): (&str, &str), why: &str, at: (FileId, crate::msl::Span)) {
         let param = format!("{path}.{}", plan.name);
         let (code, message) = match self.has_leaf(plan.declaration, held, leaf) {
             true => ("E0802", format!("`{param}{leaf}` refuses the value `{given}`: {why}")),
@@ -1426,35 +1467,21 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// What the host bound before the run to the param `name` of the instance `path`.
-    pub(super) fn host_given(&self, path: &str, name: &str) -> Option<StructuralGiven> {
+    pub(super) fn host_given(&self, path: &str, name: &str) -> Option<String> {
         let top = path.split('.').next().unwrap_or(path);
         self.state.overrides.value(top, path, name).cloned()
     }
 
-    /// The value `given` of the host as a value of the param `plan` of the instance `path`: a number as the param's default holds
-    /// it, or, with no default to say so, as the param's type reads it. `None` after `E0802` for one the type does not hold.
-    pub(super) fn given_constant(&mut self, path: &str, plan: &super::body::ParamPlan, given: &StructuralGiven, at: (FileId, crate::msl::Span)) -> Option<TypeConstant> {
-        let text = match (given, plan.default) {
-            (StructuralGiven::Number(given), Some(TypeConstant::Bool(_))) => return Some(TypeConstant::Bool(*given != 0.0)),
-            (StructuralGiven::Number(given), Some(TypeConstant::Integer(_))) => return Some(TypeConstant::Integer(*given as i128)),
-            (StructuralGiven::Number(given), Some(_)) => return Some(TypeConstant::Real(piperine_ir::IrReal::new(*given))),
-            (StructuralGiven::Number(given), None) if self.is_flag_param(plan.declaration) => return Some(TypeConstant::Bool(*given != 0.0)),
-            (StructuralGiven::Number(given), None) => given.to_string(),
-            (StructuralGiven::Text(text), _) => text.clone(),
-        };
-        match self.constant_of_text(plan.declaration, &text) {
+    /// The value `given` of the host as a value of the param `plan` of the instance `path`, read by the param's type. `None` after `E0802`
+    /// for one the type does not hold.
+    pub(super) fn given_constant(&mut self, path: &str, plan: &super::body::ParamPlan, given: &str, at: (FileId, crate::msl::Span)) -> Option<TypeConstant> {
+        match self.constant_of_text(plan.declaration, given) {
             Ok(value) => Some(value),
             Err(why) => {
-                let message = format!("`{path}.{}` refuses the value `{text}`: {why}", plan.name);
+                let message = format!("`{path}.{}` refuses the value `{given}`: {why}", plan.name);
                 self.report(at.0, crate::msl::Diagnostic::new("E0802", message, at.1, "the value a host gave"));
                 None
             }
         }
-    }
-
-    /// Whether the param `param` is a `bool`.
-    fn is_flag_param(&self, param: DeclarationId) -> bool {
-        let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return false };
-        self.typed_written(declared.value_type) == Some(crate::types::CheckedType::Bool)
     }
 }

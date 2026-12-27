@@ -40,7 +40,7 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// Whether the code holds nothing in the place of `statement`.
     pub(crate) fn leaves_out(&self, statement: StatementId) -> bool {
-        self.leaves_out_as_term(statement) || self.prepared.and_then(|prepared| prepared.omitted(statement)) == Some(None)
+        self.leaves_out_as_term(statement) || self.drops(statement) || self.prepared.and_then(|prepared| prepared.omitted(statement)) == Some(None)
     }
 
     /// Whether the code is that of a function other than `terms` and `statement` does nothing but contribute and trace. An `if` around

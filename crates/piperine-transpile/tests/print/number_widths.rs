@@ -34,17 +34,17 @@ impl EmbeddedPaths {
 #[test]
 fn every_design_gets_the_whole_runtime() {
     // the round 4 ruling (R4-2): one rule, the whole runtime for every design, so no printed form names a part the design was not
-    // given; the root first, then the files of `runtime`, `runtime/numbers.rs`, every library file, `runtime/widths.rs`,
+    // given; the root first, then the files of `runtime` (the rows of a shape among them), `runtime/numbers.rs`, every library file, `runtime/widths.rs`,
     // `runtime/float_width.rs` (a float of another width with its tangent) and `runtime/fused.rs`, and a root that re-exports the types the printer spells (`IndexPosition`, the saturated read of a wide
     // index, since T716)
     let files = Runtime::files();
     let paths = EmbeddedPaths::paths(files.clone());
     assert_eq!(
-        paths[..9],
-        ["runtime.rs", "runtime/real.rs", "runtime/integer.rs", "runtime/pin.rs", "runtime/control.rs", "runtime/commits.rs", "runtime/array.rs", "runtime/table.rs", "runtime/prepared.rs"],
+        paths[..10],
+        ["runtime.rs", "runtime/real.rs", "runtime/integer.rs", "runtime/pin.rs", "runtime/control.rs", "runtime/commits.rs", "runtime/array.rs", "runtime/table.rs", "runtime/prepared.rs", "runtime/shape_table.rs"],
         "the root, then the files of `runtime`"
     );
-    assert_eq!(paths.len(), 9 + 1 + NUMBER_FILES.len() + 3, "{paths:?}");
+    assert_eq!(paths.len(), 10 + 1 + NUMBER_FILES.len() + 3, "{paths:?}");
     assert!(paths.contains(&"runtime/numbers.rs") && paths.contains(&"runtime/widths.rs") && paths.contains(&"runtime/float_width.rs") && paths.contains(&"runtime/fused.rs"), "{paths:?}");
     for (path, text) in NUMBER_FILES {
         assert!(files.iter().any(|(file, body)| *file == path && *body == text), "{path} is embedded verbatim");
