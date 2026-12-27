@@ -510,10 +510,6 @@ impl<'a> ExpressionPrinter<'a> {
         let generic = if facts.is_generic(function) { "<R: RuntimeReal>" } else { "" };
         let mut t = Text::new();
         t.comment(&printer.path, f.origin());
-        // a tangent function and the function it is the tangent of: a device may call either one alone (`analog/narrowing.rs`)
-        if f.tangent_of().is_some() || ir.functions().any(|other| other.tangent_of() == Some(function)) {
-            t.line("#[allow(dead_code)]");
-        }
         t.line(&format!("fn {}{generic}({}) -> {ret} {{", Text::identifier(f.name()), params.join(", ")));
         let body = printer.function_body(f.body())?;
         t.indented(|t| t.line(&body));
