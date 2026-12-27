@@ -259,6 +259,12 @@ fn the_noise_of_a_self_heating_device_is_referred_by_the_slope_of_its_operating_
 }
 
 #[test]
+fn the_noise_of_hisim2_under_forward_body_bias_is_referred_by_the_whole_body_transconductance() {
+    // HSM-2: `hsm2eval.c` 1861-1880 drops the body slope of `Vzadd`, in the reverse mode too
+    RecordedCase::noise("hisim/hisim2", "pmos_noise_induced_gate_reverse", &["onoise", "onoise_total"]).hold();
+}
+
+#[test]
 fn the_collector_charge_of_hicum_takes_the_whole_slope_of_the_base_resistance() {
     // HIC-1, ngspice-faults/hicum2 (slopes-of-rbi.patch): `hicumL2.cpp` 894 passes `calc_rbi` no derivatives
     for case in ["ac_lateral_spreading", "ac_lateral_spreading_length", "ac_lateral_spreading_legacy", "ac_lateral_spreading_length_legacy"] {
