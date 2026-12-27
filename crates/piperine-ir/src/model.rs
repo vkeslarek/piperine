@@ -44,7 +44,7 @@ pub use observation_reach::ObservableFaults;
 pub use observables::{Observable, ObservableScope, UnlistedObservable, UnlistedPlacement};
 pub use operators::{Hoisted, HoistedParam, OperatorHandle};
 pub use history::{HistoryInterpolation, HistoryOperator, HistoryRole, HistorySite, HistorySiteId, HistorySites};
-pub use function::{FunctionData, GenericInstance};
+pub use function::{DualCall, FunctionData, GenericInstance};
 pub use function_names::FunctionName;
 pub use instance_path::InstancePathComponent;
 pub use tag_width::TagWidth;

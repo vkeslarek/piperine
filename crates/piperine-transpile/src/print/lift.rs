@@ -175,7 +175,7 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
     }
 
     /// `Path { a: x, b: y }`, `Path(x, y)` or `Path` over `values`.
-    fn build(path: &str, form: TypeFieldsForm, fields: &[(String, ValueType)], values: &[String]) -> String {
+    pub(crate) fn build(path: &str, form: TypeFieldsForm, fields: &[(String, ValueType)], values: &[String]) -> String {
         match form {
             TypeFieldsForm::Unit => path.to_string(),
             TypeFieldsForm::Tuple => format!("{path}({})", values.join(", ")),

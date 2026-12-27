@@ -284,7 +284,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// The trailing `runtime::ControlDepth` argument of a call to `callee`: `depth_.deeper("callee")` from
     /// a function on a call cycle with it, `runtime::ControlDepth::root()` from anywhere else; nothing when
     /// `callee` is on no cycle.
-    pub(super) fn depth_argument(&self, callee: FunctionId) -> Option<String> {
+    pub(crate) fn depth_argument(&self, callee: FunctionId) -> Option<String> {
         if !self.facts.is_recursive(callee) {
             return None;
         }
