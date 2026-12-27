@@ -310,7 +310,9 @@ exact derivative for every `p` with `wanted[p] = 1`; an unwanted entry MAY be le
 another call of the same reads MAY give a NaN of another sign or payload: IEEE 754 leaves both to the operation
 that makes it, and a caller MUST NOT depend on them. Every other value, the sign of a zero included, is the same
 bit for bit. An instance MAY keep scratch and caches that nothing can observe. The solver relies on this to skip a call whose read bytes did not
-change, to call twice, to call on a copy of its storage, and to call in any order.
+change, to call twice, to call on a copy of its storage, and to call in any order. What a function depends on that is
+not a pin (the time, the environment, a limit's held value, an operator's output) is a read like any other, so a
+skipped call is exact for every device *(PARA REVISÃO)*.
 
 *Statuses.* `OK` and `FAULT`; and `RESHAPE` from a digital function, under the two conditions of 9.3.
 
@@ -397,6 +399,12 @@ In every other call, and from any other entry, `RESHAPE` is a fault that names t
 every host write to a parameter net or a session net is tried on the shadow first, a write that would
 need another shape is found there. The owner refuses such a write inside a transient; between analyses
 it destroys, re-creates and re-binds the instances.
+
+A parameter of which only one part selects the shape (MSL §8.1.2: which variant an enum holds) is an ordinary
+parameter and is not flagged `STRUCTURAL`. The producer declares a **where condition** (4.2, 9.4) that holds while
+the parameter has the variant its shape was built for, named `variant of <parameter>`. A host write that changes the
+variant is therefore refused by 9.4, whoever the host is; the owner that knows the design refuses it before that,
+naming the param (MSL §23.1 rule 7). *(PARA REVISÃO)*
 
 **9.4 Host writes and where conditions.** Before the solver accepts a host write to a parameter net or
 a session net, it MUST run the parameter cone downstream of that net on a copy of the discrete store

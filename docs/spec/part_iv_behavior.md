@@ -134,8 +134,11 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
     whatever the solve holds (`p && s` with `p` false, `p || s` with `p` true, `p` on either side, through
     `!` and `let`) is one that depends on params only, and the params that can decide it are structural.
     Where `p` is the right operand, the selector is decided only if the left one writes no record and
-    cannot fault; otherwise it stays a selector of the run. An operand that reads an optional param
-    decides nothing: that param would be structural by its value, one body for each, and no `set` of it.
+    cannot fault; otherwise it stays a selector of the run. An operand that reads only which variant a param
+    holds (§8.1.2) decides by the variant, and the variant is structural: `given.is_some() && held` is false whatever
+    the solve holds for an instance that does not give `given`, and is a selector of the run for one that does. An
+    operand that reads what the variant carries decides nothing: that param would be structural by its value, one body
+    for each, and no `set` of it. *(PARA REVISÃO)*
   - A call of a function whose body reads nothing but its arguments (no probe, no environment
     read, no module and no function value, and only functions of which the same holds) depends
     on what its arguments depend on: `r.is_some()` depends on `r` only. *(PARA REVISÃO,
