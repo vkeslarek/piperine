@@ -538,6 +538,52 @@ mod tests {
         assert_eq!(answer(after), answer(alone));
     }
 
+    /// A matrix of the six-level MOSFET ring oscillator of the parity suite (`mosfet/mos6`), a step where companion rows of
+    /// `1 / h` stand beside the branch rows, with its right side and the solution of it in 80 decimal digits.
+    struct RingOscillator {
+        stamps: Vec<Stamp<usize, f64>>,
+        solution: Vec<f64>,
+    }
+
+    impl RingOscillator {
+        fn read() -> Self {
+            let (mut stamps, mut solution) = (Vec::new(), Vec::new());
+            for line in include_str!("testdata/ring_oscillator_companion.txt").lines() {
+                let fields: Vec<&str> = line.split(' ').collect();
+                let index = |at: usize| fields[at].parse::<usize>().expect("an index");
+                let value = |at: usize| fields[at].parse::<f64>().expect("a value");
+                match fields[0] {
+                    "M" => stamps.push(Stamp::Matrix(index(1), index(2), value(3))),
+                    "R" => stamps.push(Stamp::RightHandSide(index(1), value(2))),
+                    "X" => solution.push(value(2)),
+                    _ => {}
+                }
+            }
+            Self { stamps, solution }
+        }
+    }
+
+    /// The small currents beside conductances of 1e14 are what a column order can lose: eliminated in the order of `A + A^T`,
+    /// which assumes the diagonal pivots, they come out past the Newton test even after the refinement, and the step never
+    /// settles.
+    #[test]
+    fn the_order_of_the_columns_keeps_the_small_currents() {
+        let drawn = RingOscillator::read();
+        let size = drawn.solution.len();
+        let symbolic = FaerSymbolicMatrix::new(size, drawn.stamps.clone()).expect("the pattern is regular");
+        let mut system: FaerSparseLinearSystem<f64> = FaerSparseLinearSystem::new(size);
+        system.apply_stamps(drawn.stamps);
+        let (mut solution, mut largest) = (vec![0.0; size], vec![0.0; size]);
+        system
+            .solve_refined(&symbolic, &mut solution, |entries, right, solution, left| {
+                FaerSparseLinearSystem::uneven_remainder(entries, right, solution, left, &mut largest)
+            })
+            .expect("the matrix is regular");
+        for (unknown, (found, exact)) in solution.iter().zip(&drawn.solution).enumerate() {
+            assert!((found - exact).abs() <= 1e-6 * exact.abs() + 1e-12, "unknown {unknown}: {found:e}, exactly {exact:e}");
+        }
+    }
+
     #[test]
     fn a_reset_empties_the_system() {
         let mut system: FaerSparseLinearSystem<f64> = FaerSparseLinearSystem::new(4);
