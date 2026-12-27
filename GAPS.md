@@ -339,7 +339,7 @@ the value they give, a `code` a program that raises it, and a `definition` cites
 | Table | Items | By class | Behind a gap |
 | ----- | ----- | -------- | ------------ |
 | `appendices` | 243 | 31 definition, 115 refusable, 97 value | 1 |
-| `behavior` | 191 | 24 definition, 69 refusable, 98 value | 1 |
+| `behavior` | 192 | 25 definition, 69 refusable, 98 value | 1 |
 | `carriers` | 100 | 9 definition, 46 refusable, 45 value | 0 |
 | `codes` | 190 | 190 code | 2 |
 | `execution` | 171 | 2 code, 7 definition, 37 refusable, 125 value | 6 |

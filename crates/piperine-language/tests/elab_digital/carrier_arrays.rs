@@ -166,8 +166,8 @@ fn element_reads_and_events_lower_per_element() {
                signal grid: [[Bit<u8>; 2]; 3] = [[0; 2]; 3];\n}\n\
                digital for Top {\n\
                on clk.rise() { let a = mem[1]; let b = mem[at]; let p = mem[2].prev(); let c = lines[at].changed(); let g = grid[2][1]; q <- a + b + p; }\n\
-               on lines[2].rise() { }\n\
-               on mem[3].changed() { }\n}";
+               on lines[2].rise() { emit(\"line\"); }\n\
+               on mem[3].changed() { emit(\"mem\"); }\n}";
     let text = Read::structure_of(src);
     for needle in ["mem[", ".prev", "lines["] {
         assert!(text.contains(needle), "the structure names `{needle}`:\n{text}");
