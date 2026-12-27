@@ -1,9 +1,11 @@
 //! A tangent a `ddx` binds is left out of the functions that read its value alone: the block of `terms` of a level 2
-//! MOSFET calls no tangent function, and the functions that read `gm`, `gds` and the junction conductances still do.
+//! MOSFET calls no tangent function, and the functions that read `gm`, `gds` and the junction conductances still do. A
+//! pair with one arm read whole from the prepared values keeps every part, and the library builds.
 
 use std::sync::Arc;
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_parity::compile_cache::CompileCache;
 use piperine_transpile::Transpiler;
 
 /// The text of the printed source, read function by function.
@@ -49,4 +51,23 @@ fn the_terms_block_calls_no_tangent_function_and_the_readers_of_the_tangents_do(
     assert_eq!(called, Vec::<&str>::new(), "the terms block calls a tangent function");
     let others = printed.lines_of(|name| !name.starts_with("terms_block") && !name.ends_with("_stangent"));
     assert!(others.contains("_stangent"), "no other function calls a tangent function");
+}
+
+/// A module whose `ddx` choice has an arm that the params alone give, so that arm's pair is read whole from the prepared
+/// values: the tangent part of the other arm may not be left out, or the two arms have different types.
+const HELD_ARM: &str = "
+pub module Held(p: Electrical, n: Electrical) { k: f64 = 2.0; }
+analog for Held {
+    let x = v(p, n);
+    let y = if x > 0.0 { x.exp() } else { k.exp() };
+    let g = ddx(y, v(p, n));
+    i(p, n) +> y;
+}
+module Top() { signal d: Electrical; let u = Held {}(d, gnd); }
+";
+
+#[test]
+fn a_pair_with_an_arm_read_whole_from_the_prepared_values_builds() {
+    let ir = Arc::new(SourceElaboration::ir(HELD_ARM, "Top"));
+    Transpiler::new(ir).expect("checked").compile(&CompileCache::shared().settings()).unwrap_or_else(|error| panic!("{error}"));
 }
