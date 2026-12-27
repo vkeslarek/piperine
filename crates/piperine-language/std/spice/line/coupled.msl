@@ -2858,7 +2858,6 @@ pub module CoupledTransmissionLines<const N: usize>(near: [Electrical; N], far: 
 
     // once per instance: the voltage modes, each mode set up by txlsetup.c, and the fitted terms of a coupled loss
     let approximation = coupled_line_approximation(r, l, g, c, length);
-    let banks = line_banks(approximation);
 }
 
 /// Whether the matrix `m` is symmetric.
@@ -2875,6 +2874,8 @@ fn symmetric<const N: usize>(m: [[f64; N]; N]) -> bool {
 }
 
 analog<N> for CoupledTransmissionLines<N> {
+    // the poles and residues of every filter, bound once an evaluation: a `let` of the module body is computed at each read
+    let banks = line_banks(approximation);
     for m in 0..N {
         let leak = 0.1 * gmin() * (v(near[m]) + v(far[m]));
         i(near[m]) +> leak;
