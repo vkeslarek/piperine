@@ -733,8 +733,12 @@ three hold:
    smallest potential `abstol` of the natures meeting there; for a branch unknown, the session
    `abstol` and its flow `abstol`. A nature can only tighten the session's value: `--vntol` and
    `--abstol` always take effect, and a looser nature (a potential `abstol` of 1 mV) does not
-   loosen the default. The rate of a `ddt` state is no unknown of this rule: it follows from its
-   state, whose unknowns are tested here, and rule 2 holds the row that gives it. *(PARA REVISÃO)*
+   loosen the default. A quantity the solver defines by its own equation (the value of a `ddt`,
+   a `delay`, a `last_accepted` or a convolution read in the model) is no unknown of this rule:
+   it follows from what it is defined from, whose unknowns are tested here, and rule 2 holds
+   the row that gives it. The flow of a branch is one of the unknowns, the flow of a branch
+   that takes a potential contribution in one solve and a flow contribution in another
+   included. *(PARA REVISÃO)*
 2. **Residual.** Every row's imbalance is at most `abstol + reltol · scale`, with the `abstol`
    of rule 1. A node's row is tested against the smaller of the session `vntol` and the
    smallest potential `abstol` of the natures meeting there (default 1 µV). A branch row is

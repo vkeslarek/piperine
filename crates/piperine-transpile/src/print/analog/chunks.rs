@@ -18,6 +18,7 @@
 //! unread, which costs an argument and changes no value. So a run gives only what is bound where it ends: its own
 //! top-level `let`s and the mutable variables bound before it.
 
+use piperine_ir::ValueType;
 use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_plan::PlanSource;
@@ -305,7 +306,15 @@ impl BlockChunks {
         let path = format!("body {}", printer.body.name());
         for (index, local) in printer.body.locals().iter().enumerate() {
             if let Some(name) = printer.values.local(index as u32) {
-                known.insert(name.to_string(), KnownName { rust_type: printer.values.rust_type(&local.value_type, &path)?, mutable: local.mutable, shared: false });
+                // a local printed without some parts holds `()` in their place
+                let rust_type = match (&local.value_type, printer.values.left_out_of_local(index as u32)) {
+                    (ValueType::Tuple(parts), Some(out)) => {
+                        let parts = (0..).zip(parts).map(|(at, part)| if out.contains(&at) { Ok("()".to_string()) } else { printer.values.rust_type(part, &path) }).collect::<Result<Vec<_>, _>>()?;
+                        format!("({})", parts.join(", "))
+                    }
+                    (value_type, _) => printer.values.rust_type(value_type, &path)?,
+                };
+                known.insert(name.to_string(), KnownName { rust_type, mutable: local.mutable, shared: false });
             }
         }
         for branch in 0..printer.body.branches().len() as u32 {

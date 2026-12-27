@@ -31,11 +31,13 @@ pub struct StampList<A: AsIndex, E: NumberScalar> {
     stamps: Vec<Stamp<A, E>>,
     /// How many stamps were written since the last clear.
     written: usize,
+    /// Whether a value that is not finite may be among them.
+    suspect: bool,
 }
 
 impl<A: AsIndex, E: NumberScalar> Default for StampList<A, E> {
     fn default() -> Self {
-        Self { stamps: Vec::new(), written: 0 }
+        Self { stamps: Vec::new(), written: 0, suspect: false }
     }
 }
 
@@ -43,10 +45,18 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
     /// Starts an assembly: the list is empty, and what it held is kept to be written over.
     pub fn clear(&mut self) {
         self.written = 0;
+        self.suspect = false;
+    }
+
+    /// Whether every stamp written is finite, told without a walk over them: `false` also after [`replace`](Self::replace),
+    /// whose stamps were not looked at. A value changed through [`as_mut_slice`](Self::as_mut_slice) is its changer's.
+    pub fn all_finite(&self) -> bool {
+        !self.suspect
     }
 
     /// Adds `value` at `row` and `column` of the matrix.
     pub fn matrix(&mut self, row: &A, column: &A, value: E) {
+        self.suspect |= !value.is_finite();
         match self.stamps.get_mut(self.written) {
             Some(Stamp::Matrix(kept_row, kept_column, kept)) if kept_row.as_index() == row.as_index() && kept_column.as_index() == column.as_index() => *kept = value,
             _ => self.place(Stamp::Matrix(row.clone(), column.clone(), value)),
@@ -56,6 +66,7 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
 
     /// Adds `value` at `row` of the right side.
     pub fn right_hand_side(&mut self, row: &A, value: E) {
+        self.suspect |= !value.is_finite();
         match self.stamps.get_mut(self.written) {
             Some(Stamp::RightHandSide(kept_row, kept)) if kept_row.as_index() == row.as_index() => *kept = value,
             _ => self.place(Stamp::RightHandSide(row.clone(), value)),
@@ -75,6 +86,7 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
     pub fn replace(&mut self, stamps: Vec<Stamp<A, E>>) {
         self.written = stamps.len();
         self.stamps = stamps;
+        self.suspect = true;
     }
 
     /// The stamps written since the last clear.

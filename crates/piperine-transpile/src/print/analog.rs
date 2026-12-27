@@ -19,6 +19,7 @@ pub mod carriers;
 pub mod chunks;
 pub mod inputs;
 pub mod limit;
+pub(crate) mod narrowing;
 mod open_blocks;
 pub(crate) mod read_tangent;
 pub mod site;
@@ -39,6 +40,7 @@ use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
 use open_blocks::OpenBlocks;
 use read_tangent::TangentCall;
 use terms_function::TermsFunction;
+use narrowing::Bindings;
 use crate::print::{ContributionSums, HistoryPrinter, OutputPrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, BodyNames, PrintFacts};
 
 /// Prints the analog functions of one body from its plan.
@@ -395,9 +397,33 @@ impl<'a> AnalogPrinter<'a> {
             }
             let mut stack = Vec::new();
             let form = self.ir.expression(e);
+            // a value printed without some parts reads what the parts kept read (`narrowing`)
+            if mode == PlanMode::Terms && let Some(out) = self.values.left_out_of(e) {
+                match form {
+                    Expression::Tuple(parts) => open.extend((0..).zip(parts).filter(|(at, _)| !out.contains(at)).map(|(_, part)| (*part, block))),
+                    Expression::Call { function, arguments } => {
+                        if let Some(original) = self.ir.function(*function).tangent_of() {
+                            sources.extend(self.values.facts.environment_reads(original).iter().copied().filter_map(Self::environment_source));
+                            open.extend(arguments.iter().take(self.ir.function(original).params().len()).map(|argument| (*argument, block)));
+                        }
+                    }
+                    _ => {}
+                }
+                continue;
+            }
+            if let Expression::Field { expression, index } = form
+                && let Expression::Local(local) = self.ir.expression(*expression)
+            {
+                self.values.demand_part(*local, *index);
+                if !blocks.binds(block, *local) {
+                    locals.insert(*local);
+                }
+                continue;
+            }
             match form.own_read() {
                 ExpressionRead::Nothing => {}
                 ExpressionRead::Local(i) => {
+                    self.values.demand_whole(i);
                     if !blocks.binds(block, i) {
                         locals.insert(i);
                     }
@@ -481,7 +507,7 @@ impl<'a> AnalogPrinter<'a> {
     /// the pin.
     fn operands_run(&self, prepared: Option<&PreparedValues>, run: &[StatementId], sources: &mut BTreeSet<PlanSource>) -> Vec<ExpressionId> {
         let mut operands = Vec::new();
-        for statement in run {
+        for statement in run.iter().filter(|statement| !self.values.drops(**statement)) {
             match prepared.and_then(|prepared| prepared.omitted(*statement)) {
                 Some(Some(_)) => {
                     sources.insert(PlanSource::Prepared);
@@ -685,6 +711,13 @@ impl<'a> AnalogPrinter<'a> {
         // the inputs of the sites that read locals of the block root it too: each is read where the block ends
         let block_length = self.body.analog().map_or(0, <[StatementId]>::len);
         let roots: Vec<ExpressionId> = self.solved_sites().flat_map(|(id, site)| HistoryPrinter::term_inputs(id, site)).map(|(_, argument)| argument).collect();
+        let narrowing = Bindings::of(self.ir, &self.block(PlanMode::Terms), self.prepared_in(PlanMode::Terms)).settle(|narrowing| {
+            self.values.narrow(narrowing);
+            let slice = self.slice_before(PlanMode::Terms, &roots, block_length, |id| holders.contains(&id));
+            self.locals_read_in(&slice);
+            self.values.demand()
+        });
+        self.values.narrow(narrowing);
         let slice = self.slice_before(PlanMode::Terms, &roots, block_length, |id| holders.contains(&id));
         let inputs = HistoryPrinter::new(self).inputs()?;
         let mut used: BTreeSet<PlanSource> = BTreeSet::new();
@@ -694,7 +727,10 @@ impl<'a> AnalogPrinter<'a> {
         used.extend(slice.sources.iter().copied());
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| used.contains(s)).collect();
         let mut t = Text::new();
-        self.terms_block(&mut t, f, &slice, &inputs, &reads)?;
+        let printed = self.terms_block(&mut t, f, &slice, &inputs, &reads);
+        // what is left out is left out of this function alone
+        self.values.narrow(Default::default());
+        printed?;
         t.line("");
         TermsFunction::new(self, f, &reads).print(&mut t, k)?;
         let mut text = t.finish();

@@ -238,8 +238,8 @@ fn the_assembly_reports_each_ddt_state_after_a_step() {
     // The operating point's two equilibrium rows, then one step driven by hand: the trapezoidal
     // stage (restarted, prev_h = 0: backward Euler over γh) at x_g, the BDF2 stage at x_1. Each
     // state is the term's value at t_n, t_{n+γ}, t_{n+1} and its companion current at t_n (0: the
-    // operating point is no stage) and t_{n+1}: c0·q_{n+1} + c1·q_{n+γ} + c2·q_n of
-    // `phase_coefficients(Bdf2, h)` (ABI §6), computed here.
+    // operating point is no stage), at t_{n+γ} (the secant of the restarted stage) and at t_{n+1}:
+    // c0·q_{n+1} + c1·q_{n+γ} + c2·q_n of `phase_coefficients(Bdf2, h)` (ABI §6), computed here.
     let (x_op, x_g, x_1) = ([0.50, 0.10], [0.62, 0.11], [0.80, 0.15]);
     let h = 2e-6;
     let q = |x: &[f64; 2]| C * (x[0] - x[1]);
@@ -260,7 +260,9 @@ fn the_assembly_reports_each_ddt_state_after_a_step() {
         let (c0, c1, c2) = TrBdf2::phase_coefficients(TrBdf2Phase::Bdf2, h);
         let i_end = c0 * q(&x_1) + c1 * q(&x_g) + c2 * q(&x_op);
         assert_eq!(states[0].charge, [q(&x_op), q(&x_g), q(&x_1)], "the state at t_n, t_n+γ, t_n+1");
-        assert_eq!(states[0].current, [0.0, i_end], "the current at t_n (the operating point) and t_n+1");
+        let (b0, b1, _) = TrBdf2::stage_coefficients(TrBdf2Phase::Trapezoidal, h, 0.0);
+        let i_gamma = b0 * q(&x_g) + b1 * q(&x_op);
+        assert_eq!(states[0].current, [0.0, i_gamma, i_end], "the current at t_n (the operating point), t_n+γ and t_n+1");
         assert_eq!(states[0].abstol, expected_abstol, "the term's own abstol, when it has one");
     }
 }

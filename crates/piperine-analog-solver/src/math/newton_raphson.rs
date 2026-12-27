@@ -310,20 +310,23 @@ where
         }
     }
 
-    /// Gives `add` the row and the value of each term of `A·x − b` at `point`, in the order of `stamps`.
+    /// Gives `add` the row and the value of each term of `A·x − b` at `point`, in the order of `stamps`. A stamp of zero is
+    /// no term: adding it changes neither a sum nor what the sum rounded away, and most partials of a device model are zero
+    /// where it stands.
     fn for_each_term(stamps: &[Stamp<A, E>], point: ArrayView1<'_, E>, mut add: impl FnMut(usize, E)) {
         for stamp in stamps {
             match stamp {
-                Stamp::Matrix(row, column, value) => {
+                Stamp::Matrix(row, column, value) if *value != E::zero() => {
                     if let (Some(row), Some(column)) = (row.as_index(), column.as_index()) {
                         add(row, *value * point[column]);
                     }
                 }
-                Stamp::RightHandSide(row, value) => {
+                Stamp::RightHandSide(row, value) if *value != E::zero() => {
                     if let Some(row) = row.as_index() {
                         add(row, -*value);
                     }
                 }
+                Stamp::Matrix(..) | Stamp::RightHandSide(..) => {}
             }
         }
     }
@@ -596,8 +599,9 @@ where
     ///
     /// The factors leave each unknown an error beside the largest entries of the matrix, and the flow of a source next to a
     /// companion row of `1 / h` carries it: it would move by more than the tolerance at each iteration. The second solve
-    /// brings the error to the last digits of each unknown's own row. The iterate is a function of the stamps alone and not of
-    /// the iterate before it: the same stamps give the same bits, so an iteration that one node needs does not move another.
+    /// brings the error to the last digits of each unknown's own row. The iterate is a function of the stamps and of the pivot
+    /// order in force, not of the iterate before it: while the order stands the same stamps give the same bits, so an
+    /// iteration that one node needs does not move another. The order starts empty with the solver, one an analysis.
     fn solve_stamped(&mut self, solution: &mut [f64]) -> crate::error::Result<()> {
         let (stamps, rounded_away) = (self.stamps.as_slice(), &mut self.rounded_away);
         self.linear_system.solve_refined(&self.symbolic, solution, |_, _, solution, left| {

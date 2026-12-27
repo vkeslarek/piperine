@@ -1,5 +1,5 @@
 //! Transient (`.tran`) — the options, the nodes held through the operating point
-//! and the adaptive TR-BDF2 driver over the device assembly: Milne-LTE accept
+//! and the adaptive TR-BDF2 driver over the device assembly: LTE accept
 //! gate, PI timestep control, the time loop
 //! itself run by the owner protocol.
 //!
@@ -248,11 +248,12 @@ impl<'a> TransientSolver<'a> {
 
     /// The step at `time`: every unknown's value.
     fn full_snapshot(&self, time: f64) -> TransientStep {
-        let mut values = HashMap::new();
         let netlist = self.system.circuit.netlist();
+        let references = netlist.all_references();
+        let mut values = HashMap::with_capacity(references.len());
         // A circuit of devices with no unknown has no solution row.
         if let Some(latest_state) = self.solver.current_guess() {
-            for reference in netlist.all_references() {
+            for reference in references {
                 if let Some(idx) = reference.index() {
                     values.insert(reference.variable().clone(), latest_state[idx]);
                 }
