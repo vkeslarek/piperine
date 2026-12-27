@@ -243,8 +243,8 @@ def noisy(point):
     return (2, -(x * x + y * y) + 1e-9 * ((bits >> 11) / 2**53 - 0.5))
 
 
-def valley(point):
-    """A narrow valley whose lowest point is (0.7, 0.3), along (0.8, 0.6)."""
+def sharp_floor(point):
+    """A narrow floor with steep sides whose lowest point is (0.7, 0.3), along (0.8, 0.6)."""
     x, y = point[0] - 0.7, point[1] - 0.3
     along, across = 0.8 * x + 0.6 * y, abs(0.6 * x - 0.8 * y)
     return (2, -(100.0 * across + along * along))
@@ -258,7 +258,7 @@ def bowls():
         search = Search(rank, [0.9, 0.1], [BOX, BOX], bound)
         (_, point), why = search.run()
         print(f"{name}: {point!r}, {search.count} candidates, {why}")
-    for name, rank, start in (("bowl with noise", noisy, [0.9, 0.1]), ("valley", valley, [0.9, 0.9])):
+    for name, rank, start in (("bowl with noise", noisy, [0.9, 0.1]), ("sharp floor", sharp_floor, [0.9, 0.9])):
         search = Search(rank, start, [BOX, BOX], 400)
         (_, point), why = search.run()
         print(f"{name}: {point!r}, {search.count} candidates, {why}")
