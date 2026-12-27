@@ -7,7 +7,7 @@ use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::term_rates::{OutputRateWatch, RateWatch, ReadRate, SelfReadingRate};
 use piperine_abi::raw::RawDeviceType;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
-use piperine_solver::prelude::{AnalysisContext, CircuitBuilder, TransientAnalysisOptions, TransientAnalysisResult, TransientStep};
+use piperine_solver::prelude::{AnalysisContext, CircuitBuilder, CircuitInstance, TransientAnalysisOptions, TransientAnalysisResult, TransientStep};
 
 /// The resistance of the RC low-pass, in ohms.
 const RESISTANCE: f64 = 1.0e3;
@@ -18,8 +18,8 @@ const CAPACITANCE: f64 = 1.0e-7;
 struct WatchedFilter;
 
 impl WatchedFilter {
-    /// The transient of the filter watched by `watch`, and what its reaction read.
-    fn run(watch: &'static RawDeviceType) -> (TransientAnalysisResult, Vec<ReadRate>) {
+    /// The filter watched by `watch`.
+    fn build(watch: &'static RawDeviceType) -> CircuitInstance {
         // a 20 kHz, 1 V sine into an RC at rest: the first step of 10 us lies far over the truncation tolerance and is retried
         let mut builder = CircuitBuilder::new("watched rate");
         let ground = builder.ground();
@@ -29,7 +29,12 @@ impl WatchedFilter {
         CircuitBuilding::add_resistor(&mut builder, "r1", RESISTANCE, &top, &mid);
         CircuitBuilding::add_capacitor(&mut builder, "c1", CAPACITANCE, &mid, &ground);
         builder.device(watch, "watch", &[], &[BindPort::Node(mid.clone())]);
-        let mut circuit = builder.build().expect("build");
+        builder.build().expect("build")
+    }
+
+    /// The transient of the filter watched by `watch`, and what its reaction read.
+    fn run(watch: &'static RawDeviceType) -> (TransientAnalysisResult, Vec<ReadRate>) {
+        let mut circuit = Self::build(watch);
         RateWatch::take_log();
         let result = circuit.transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-5).with_max_time_step(1.0e-5), AnalysisContext::default()).expect("tran").solve().expect("solve");
         (result, RateWatch::take_log())
@@ -37,14 +42,30 @@ impl WatchedFilter {
 }
 
 #[test]
-fn a_rate_read_as_an_output_is_the_rate_of_the_private_pin_bit_for_bit() {
+fn a_rate_read_as_an_output_is_the_rate_of_the_private_pin() {
+    // the output is taken out of the matrix and the pin is not, so the two differ by the rounding of the solve alone
     let (pinned, pinned_log) = WatchedFilter::run(RateWatch::module());
     let (defined, defined_log) = WatchedFilter::run(OutputRateWatch::module());
-    let bits = |log: &[ReadRate]| log.iter().map(|read| [read.time, read.input, read.rate].map(f64::to_bits)).collect::<Vec<_>>();
-    assert_eq!(bits(&pinned_log), bits(&defined_log));
+    let columns = |log: &[ReadRate]| [0, 1, 2].map(|at| log.iter().map(|read| [read.time, read.input, read.rate][at]).collect::<Vec<_>>());
+    for (pinned, defined) in columns(&pinned_log).iter().zip(&columns(&defined_log)) {
+        assert_eq!(pinned.len(), defined.len());
+        let largest = pinned.iter().map(|value| value.abs()).fold(0.0, f64::max);
+        for (pinned, defined) in pinned.iter().zip(defined) {
+            assert!((pinned - defined).abs() <= 1e-12 * largest, "{pinned} and {defined}");
+        }
+    }
     assert_eq!(pinned.stats.newton_iterations, defined.stats.newton_iterations);
     assert_eq!(pinned.stats.steps_accepted, defined.stats.steps_accepted);
     assert_eq!(pinned.stats.rejected_truncation, defined.stats.rejected_truncation);
+}
+
+#[test]
+fn the_output_of_a_term_is_defined_and_is_no_unknown_of_the_matrix_factored() {
+    let pinned = WatchedFilter::build(RateWatch::module()).linear_system_counts().expect("the assembly stamps");
+    let defined = WatchedFilter::build(OutputRateWatch::module()).linear_system_counts().expect("the assembly stamps");
+    // the same unknowns, the rate left out of the update test by both (§17.1 rule 1); only the output leaves the matrix
+    assert_eq!((pinned.unknowns, pinned.defined, pinned.solved), (defined.unknowns, 1, pinned.unknowns));
+    assert_eq!((defined.defined, defined.solved), (1, defined.unknowns - 1));
 }
 
 #[test]

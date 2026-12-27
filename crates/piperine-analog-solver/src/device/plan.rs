@@ -571,6 +571,8 @@ pub struct AnalogPlan {
     pub(crate) forces: Vec<ForceRow>,
     /// The unknowns the solver defines by their own equation, which the update test leaves out (§17.1 rule 1).
     defined_unknowns: Arc<BTreeSet<usize>>,
+    /// The unknowns of the outputs of terms (ABI §6.1.3), whose rows the solver gave them: each a sum of others.
+    outputs: Arc<BTreeSet<usize>>,
 }
 
 
@@ -612,7 +614,9 @@ impl AnalogPlan {
         }
         let slots = slots.into_iter().map(|s| s.unwrap_or(0)).collect();
         let defined_unknowns = Arc::new(defined_unknowns);
-        Ok(AnalogPlan { instances: bound, slots, samples, pattern, forces: Vec::new(), defined_unknowns })
+        let outputs = bound.iter().flat_map(|inst| inst.terms.iter().filter_map(|t| t.defined.as_ref()?.index())).collect();
+        let outputs = Arc::new(outputs);
+        Ok(AnalogPlan { instances: bound, slots, samples, pattern, forces: Vec::new(), defined_unknowns, outputs })
     }
 
     /// Refuses a defined output whose value reads itself, directly or through other defined outputs (ABI §6.1.3): its
@@ -638,6 +642,11 @@ impl AnalogPlan {
             }
         }
         Ok(())
+    }
+
+    /// The unknowns that only define themselves by construction, which a Newton solve takes out of the matrix it factors.
+    pub fn outputs(&self) -> Arc<BTreeSet<usize>> {
+        Arc::clone(&self.outputs)
     }
 
     /// Each defined unknown with the instance and the term it is the output of.

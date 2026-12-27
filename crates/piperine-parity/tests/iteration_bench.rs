@@ -1,6 +1,6 @@
 //! The counts of one Newton iteration and of a short run of the three decks that hold what the analog solve costs
 //! (`cargo test -p piperine-parity --test iteration_bench -- --nocapture`): the unknowns, those the solver defines by
-//! their own equation, the matrix positions, the stamps of one assembly, and the iterations and steps of a transient cut
+//! their own equation, the order of the matrix it factors, the matrix positions, the stamps of one assembly, and the iterations and steps of a transient cut
 //! short. Each deck prints one `GATE` line. It holds no bound: the lines are read and compared between two builds.
 
 use std::path::PathBuf;
@@ -49,8 +49,8 @@ impl IterationCase {
         // after the run, so that the device's globals hold what a run gives them
         let counts = bench.circuit().linear_system_counts().expect("the assembly stamps");
         println!(
-            "GATE iteration {} unknowns={} defined={} positions={} stamps={} newton={} accepted={} rejected={}",
-            self.case, counts.unknowns, counts.defined, counts.positions, counts.stamps, stats.newton_iterations, stats.steps_accepted, stats.steps_rejected,
+            "GATE iteration {} unknowns={} defined={} solved={} positions={} stamps={} newton={} accepted={} rejected={}",
+            self.case, counts.unknowns, counts.defined, counts.solved, counts.positions, counts.stamps, stats.newton_iterations, stats.steps_accepted, stats.steps_rejected,
         );
     }
 }

@@ -26,6 +26,8 @@ pub struct LinearSystemCounts {
     pub unknowns: usize,
     /// Those the solver defines by their own equation (§17.1 rule 1).
     pub defined: usize,
+    /// The order of the matrix a Newton solve factors: the unknowns but the outputs of terms (ABI §6.1.3).
+    pub solved: usize,
     /// The matrix positions the declared terms and partials reach.
     pub positions: usize,
     /// The stamps of one assembly, those of the right side among them.
@@ -160,7 +162,8 @@ impl CircuitInstance {
         let analog = &mut self.abi.analog;
         let at = SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, equilibrium: true, gmin: 1e-12, source_scale: 1.0 };
         let stamps = analog.assemble_dc(&vec![0.0; unknowns], at)?.len();
-        Ok(LinearSystemCounts { unknowns, defined: analog.plan().defined_unknowns().len(), positions: analog.plan().pattern().len(), stamps })
+        let (defined, positions) = (analog.plan().defined_unknowns().len(), analog.plan().pattern().len());
+        Ok(LinearSystemCounts { unknowns, defined, solved: unknowns - analog.plan().outputs().len(), positions, stamps })
     }
 
     /// The bound device instances, mutably.
