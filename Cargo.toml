@@ -151,8 +151,10 @@ opt-level = 3
 [profile.dev.package.num-traits]
 opt-level = 3
 
+# Line tables only: a backtrace and a profile keep file and line, and the code generated is the same. Full debug info took
+# `rustc` past 6 GB on `piperine-language`, one unit under fat LTO.
 [profile.release]
-debug = true
+debug = "line-tables-only"
 opt-level = 3
 lto = "fat"
 codegen-units = 1
