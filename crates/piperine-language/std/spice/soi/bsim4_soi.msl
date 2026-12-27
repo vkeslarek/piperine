@@ -5454,21 +5454,16 @@ analog for Bsim4SoiDevice {
     let igb = 0.0;
     let igcs = multiplier * igcs_channel * nf;
     let igcd = multiplier * igcd_channel * nf;
-    let gm = if reverse {
-        multiplier * sign * ddx(cdrain, v(gate, drain))
-    } else {
-        multiplier * sign * ddx(cdrain, v(gate, source))
-    };
+    // the slopes against one node's potential: the current reads the nodes' potentials one by one, each through its
+    // `limit`, so a probe of the branch between two of them would be another leaf and give 0 (§14.2.3). In reverse mode the
+    // mode's drain is the source
+    let gm = multiplier * sign * ddx(cdrain, v(gate));
     let gds = if reverse {
-        multiplier * sign * ddx(cdrain, v(source, drain))
+        multiplier * sign * ddx(cdrain, v(source))
     } else {
-        multiplier * sign * ddx(cdrain, v(drain, source))
+        multiplier * sign * ddx(cdrain, v(drain))
     };
-    let gmbs = if reverse {
-        multiplier * sign * ddx(cdrain, v(b, drain))
-    } else {
-        multiplier * sign * ddx(cdrain, v(b, source))
-    };
+    let gmbs = multiplier * sign * ddx(cdrain, v(b));
     // b4soiask.c 323: gm over `B4SOIcd`, the drain current with the junction, ionization and GIDL currents (b4soild.c 6061)
     let drain_current_total = cdrain - junction_mode_drain;
     let gmids = gm / multiplier / drain_current_total;
@@ -5993,21 +5988,13 @@ analog for Bsim4SoiDevice {
     };
     // the operating point of the channel the noise reads (here->B4SOIgm, gmbs, gds, cd, idovVds; b4soild.c 6060-6066 and
     // 6358-6366): the conductances of the mode's drain current, the drain current with the body currents, every finger
-    let noise_gm = if reverse {
-        sign * ddx(cdrain, v(gate, drain))
-    } else {
-        sign * ddx(cdrain, v(gate, source))
-    };
+    let noise_gm = sign * ddx(cdrain, v(gate));
     let noise_gds = if reverse {
-        sign * ddx(cdrain, v(source, drain))
+        sign * ddx(cdrain, v(source))
     } else {
-        sign * ddx(cdrain, v(drain, source))
+        sign * ddx(cdrain, v(drain))
     };
-    let noise_gmbs = if reverse {
-        sign * ddx(cdrain, v(b, drain))
-    } else {
-        sign * ddx(cdrain, v(b, source))
-    };
+    let noise_gmbs = sign * ddx(cdrain, v(b));
     let noise_idov_vds = idov_vds * nf;
     // b4soinoi.c 186-195: vdseff over cd, held at 1e9
     let vdseff_over_cd = if drain_current_total != 0.0 {
