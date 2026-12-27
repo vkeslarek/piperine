@@ -421,7 +421,7 @@ mod tests {
 
         /// The rank of `point` in a narrow floor with steep sides whose lowest point is (0.7, 0.3): 100 times the distance from the line along
         /// (0.8, 0.6) through it, and the square of the distance along it.
-        fn sharp_floor(point: &[f64]) -> CandidateRank {
+        fn narrow_floor(point: &[f64]) -> CandidateRank {
             let (x, y) = (point[0] - 0.7, point[1] - 0.3);
             let (along, across) = (0.8 * x + 0.6 * y, (0.6 * x - 0.8 * y).abs());
             CandidateRank::feasible(-(100.0 * across + along * along))
@@ -497,10 +497,10 @@ mod tests {
     }
 
     #[test]
-    fn smo12_a_restart_that_moves_along_a_sharp_floor_counts() {
+    fn smo12_a_restart_that_moves_along_a_narrow_floor_counts() {
         // a narrow floor with steep sides along (0.8, 0.6): the first simplex comes together 0.3 from its lowest point and no poll
         // finds the way, so the simplex opened again from there is what reaches it
-        let (end, lists) = Bowl::searched_from([0.9, 0.9], Bowl::sharp_floor, 400);
+        let (end, lists) = Bowl::searched_from([0.9, 0.9], Bowl::narrow_floor, 400);
         assert_eq!(end.stopped, OptimizeStop::Converged);
         assert!(Bowl::ends_near(&end, [0.7, 0.3], 1e-6), "{end:?}");
         // `reference/nelder_mead.py`, "sharp floor"
