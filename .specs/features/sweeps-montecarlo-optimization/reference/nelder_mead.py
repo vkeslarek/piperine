@@ -10,12 +10,14 @@ A coordinate outside the limits of its param is clipped before the candidate is 
 in the same unit with one.
 
 A simplex can collapse where no optimum is, so its convergence is not believed: a poll of the best, then a simplex opened again
-from it, must both find nothing better. The poll steps along the coordinates and along an orthogonal basis turned to a new
+from it, must both find nothing better. A simplex opened again makes progress only when its best lies farther from the one before
+than SPREAD, measured as the stop measures: a better rank nearer than that is what the runs cannot tell apart. The poll steps along the coordinates and along an orthogonal basis turned to a new
 direction each time (the idea of mesh adaptive direct search), so a way up between two coordinates, as along the edge of a
 constraint, is found with enough of them. `max_iterations` bounds the whole search: the iterations of
 every simplex and each candidate of a poll.
 """
 import math
+import struct
 
 from draws import deviate, unit, word
 
@@ -25,6 +27,11 @@ SPREAD = 1e-6
 POLL_SIZES, POLL_START, POLL_FALL = 5, 0.25, 0.25
 FIRST_DIRECTION = 2  # the point 1 of the sequence is on an axis in two coordinates
 BOX, FREE = (0.0, 1.0), (None, None)
+
+
+def within_spread(point, best):
+    """Whether `point` is within SPREAD of `best` in every coordinate."""
+    return all(abs(a - b) <= SPREAD for a, b in zip(point, best))
 
 
 def prime(k):
@@ -79,8 +86,7 @@ class Search:
         while True:
             vertices.sort(key=lambda v: v[0], reverse=True)
             best = vertices[0][1]
-            spread = max(max(abs(a - b) for a, b in zip(v[1], best)) for v in vertices[1:])
-            if spread <= SPREAD:
+            if all(within_spread(v[1], best) for v in vertices[1:]):
                 return vertices[0], "converged"
             if self.left == 0:
                 return vertices[0], "max_iterations"
@@ -146,7 +152,8 @@ class Search:
         return None, size, True
 
     def run(self):
-        """Searches, and goes on from what a poll or a new simplex around the best finds, until neither finds anything better."""
+        """Searches, and goes on from what a poll or a new simplex around the best finds, until neither finds anything better,
+        or the new simplex finds a better one only within SPREAD of it."""
         first = [STEP] * len(self.limits)
         best, why = self.pass_(self.start, first)
         while why == "converged":
@@ -159,6 +166,8 @@ class Search:
             again, why = self.pass_(best[1], first)
             if not again[0] > best[0]:
                 return best, why
+            if within_spread(again[1], best[1]):
+                return again, why
             best = again
         return best, why
 
@@ -225,12 +234,32 @@ def centre():
     print(f"  closed form {exact!r}, {abs(key[1] - exact) / error:.2f} standard errors off (bound 6); {search.count} candidates, {why}")
 
 
+def noisy(point):
+    """The bowl of highest point (0.31, 0.57) with a noise of 1e-9 that the bits of the coordinates choose."""
+    bits = 0
+    for t in point:
+        bits = ((bits * 1000003) ^ struct.unpack("<Q", struct.pack("<d", t))[0]) * 0x9E3779B97F4A7C15 % 2**64
+    x, y = point[0] - 0.31, point[1] - 0.57
+    return (2, -(x * x + y * y) + 1e-9 * ((bits >> 11) / 2**53 - 0.5))
+
+
+def valley(point):
+    """A narrow valley whose lowest point is (0.7, 0.3), along (0.8, 0.6)."""
+    x, y = point[0] - 0.7, point[1] - 0.3
+    along, across = 0.8 * x + 0.6 * y, abs(0.6 * x - 0.8 * y)
+    return (2, -(100.0 * across + along * along))
+
+
 def bowls():
     """The bowls of the unit tests of `search.rs`, from (0.9, 0.1): highest at (0.3, 0.6), then cut by x + y <= 0.5."""
     bowl = lambda p: (2, -((p[0] - 0.3) ** 2 + (p[1] - 0.6) ** 2))
     cut = lambda p: (1, 0.5 - p[0] - p[1]) if p[0] + p[1] > 0.5 else bowl(p)
     for name, rank, bound in (("bowl", bowl, 400), ("bowl cut", cut, 400), ("bowl, 3 iterations", bowl, 3)):
         search = Search(rank, [0.9, 0.1], [BOX, BOX], bound)
+        (_, point), why = search.run()
+        print(f"{name}: {point!r}, {search.count} candidates, {why}")
+    for name, rank, start in (("bowl with noise", noisy, [0.9, 0.1]), ("valley", valley, [0.9, 0.9])):
+        search = Search(rank, start, [BOX, BOX], 400)
         (_, point), why = search.run()
         print(f"{name}: {point!r}, {search.count} candidates, {why}")
     # a low top at 0.1 where the simplex converges, and a higher one at 0.35 that only the poll sees
