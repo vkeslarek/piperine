@@ -107,13 +107,13 @@ impl DigitalLowering<'_, '_, '_> {
             let guard = self.split_guard(&disjunct);
             (disjunct, guard)
         }).collect();
+        // a reaction with nothing to do is declared only where its trigger is seen by itself (§17.2 rule 2): a `cross`, whose
+        // located crossings are time points, a guard that probes, or a trigger that can fault
+        let droppable = guarded.iter().all(|(disjunct, _)| !self.is_seen_by_itself(disjunct));
         // every guard has taken its derivatives (`AnalogLowering::lower_guard_tests`): what is recorded from here on is of the body
         self.state.analog.undifferentiated.clear();
         let split = guarded.len() > 1 && guarded.iter().any(|(_, guard)| !guard.continuous.is_empty());
         if !split {
-            // a reaction with no guard and no `cross` among its events is seen by nothing but what its body does: a located
-            // crossing is a time point whatever runs there (§17.3)
-            let droppable = guarded.iter().all(|(disjunct, guard)| !matches!(disjunct.source, EventSource::Cross { .. }) && guard.discrete.is_empty() && guard.continuous.is_empty());
             let events = self.state.digital.structure.events.len();
             let mut on = Vec::new();
             let mut wrap = Vec::new();
@@ -150,6 +150,16 @@ impl DigitalLowering<'_, '_, '_> {
         if let Some(stmts) = self.reaction_body_under(&mut body, &r.body.statements, |_| guard) {
             self.state.digital.structure.reactions.push(DigitalReaction { on, statements: stmts, locals: body.values.locals, origin });
         }
+    }
+
+    /// Whether the trigger `disjunct` is observed whatever the reaction does.
+    fn is_seen_by_itself(&mut self, disjunct: &Disjunct) -> bool {
+        let fired = match disjunct.source {
+            EventSource::Cross { .. } => true,
+            EventSource::At(instant) => self.can_fault(instant),
+            EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => false,
+        };
+        fired || disjunct.conjuncts.iter().any(|conjunct| self.continuous(conjunct.value) || self.can_fault(conjunct.value))
     }
 
     /// Whether running `statements` does nothing: none is left but values of no effect, as the arm a decided condition

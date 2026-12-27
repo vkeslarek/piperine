@@ -430,16 +430,38 @@ fn a_reaction_whose_only_arm_is_decided_false_is_not_declared() {
     assert_eq!(LadderReactions::of(", bv_max: Some(5.0)"), 2);
 }
 
+/// The reactions of a module whose only one watches `trigger` and does nothing once `limit`, which the instance does not
+/// give, has decided its body.
+struct EmptyReaction;
+
+impl EmptyReaction {
+    /// How many reactions the body of `M` declares.
+    fn declared(trigger: &str) -> usize {
+        let source = format!(
+            "\
+module M(a: Electrical) {{ limit: Option<f64>; times: [f64; 2] = [1e-3, 2e-3]; which: u8 = 0; signal s: Bit = false; }}
+analog for M {{ i(a, gnd) +> v(a, gnd); }}
+digital for M {{ on {trigger} {{ if limit.is_some() {{ emit(\"over\"); }} }} }}
+module Top() {{ signal x: Electrical; let m = M {{}}(x); }}
+"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert_eq!(ir.check(), vec![], "the design elaborates to a well-formed IR:\n{ir}");
+        ir.bodies().filter(|body| body.name().starts_with('M')).map(|body| body.reactions().len()).sum()
+    }
+}
+
 #[test]
-fn an_empty_reaction_on_a_crossing_is_declared() {
-    // its crossings are time points (§17.3), whatever its body does
-    let source = "\
-module M(a: Electrical) { limit: Option<f64>; }
-analog for M { i(a, gnd) +> v(a, gnd); }
-digital for M { on cross(v(a) - 1.0) { if limit.is_some() { emit(\"over\"); } } on settle() { if limit.is_some() { emit(\"settled\"); } } }
-module Top() { signal x: Electrical; let m = M {}(x); }
-";
-    let ir = SourceElaboration::ir(source, "Top");
-    let declared: Vec<usize> = ir.bodies().filter(|body| body.name().starts_with('M')).map(|body| body.reactions().len()).collect();
-    assert_eq!(declared, vec![1], "{ir}");
+fn an_empty_reaction_stays_where_its_trigger_is_a_time_point() {
+    // §17.3: a located crossing is a time point; §17.2 rule 2: so is an instant whose guard probes
+    assert_eq!(EmptyReaction::declared("cross(v(a) - 1.0)"), 1);
+    assert_eq!(EmptyReaction::declared("settle() && v(a) > 1.0"), 1);
+    assert_eq!(EmptyReaction::declared("s.changed() || cross(v(a) - 1.0)"), 1);
+}
+
+#[test]
+fn an_empty_reaction_on_a_trigger_that_makes_no_time_point_is_not_declared() {
+    for trigger in ["at(1e-3)", "s.changed()", "limit.changed()", "settle()", "settle() && s"] {
+        assert_eq!(EmptyReaction::declared(trigger), 0, "{trigger}");
+    }
 }

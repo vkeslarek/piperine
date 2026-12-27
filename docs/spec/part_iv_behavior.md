@@ -459,9 +459,10 @@ later microstep.
 > **Resolution.** §12.1.14 fixes the identity of "the same statement" under generation and loops.
 
 > **Resolution.** A condition of a reaction that whether a param is given decides (§8.1.2) is decided when the body is
-> elaborated, as a branch selector is (§11 rule 3). A reaction whose body does nothing then, with no `cross` among its
-> events and no guard, is no part of the elaborated body: nothing can observe it. One on `cross` stays, for its
-> crossings are time points (§17.3). *(PARA REVISÃO)*
+> elaborated, as a branch selector is (§11 rule 3). A reaction whose body does nothing then is no part of the elaborated
+> body, unless its trigger is observed by itself: it makes a time point (a `cross`, whose located crossings are time
+> points, §17.3; a guard that probes, §17.2 rule 2) or it can fault. An `at`, a `changed()` and a `settle()` make no time
+> point (§17.2 rule 2). *(PARA REVISÃO)*
 
 **Dynamic semantics**
 
