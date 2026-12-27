@@ -13215,7 +13215,7 @@ flowchart LR
 <li><strong>Type check.</strong> Every expression gets a type, every call gets the right number and kind of arguments, and every construct is checked against where it may appear: <code>noise</code> and <code>at</code> never inside a function, a <code>where</code> clause only on what it constrains.</li>
 <li><strong>Elaborate.</strong> Starting from the top module, parameters are folded to numbers, instances are walked, and each distinct combination of a module and its compile-time values becomes one <em>body</em>. Functions stay functions: nothing is inlined in full. The <code>where</code> checks on parameters run here, with the real values.</li>
 <li><strong>Intermediate form.</strong> The result is a flat table of instances, each pointing at a body, plus the bodies themselves. It is an object model, not a text format, but it prints in a stable form for reading and for tests. Each body knows which reads its contributions depend on, which fixes the shape of the Jacobian before any number is computed.</li>
-<li><strong>Run.</strong> The compiled code of a body runs at every Newton iteration. It computes values and their derivatives together, with dual numbers, so the Jacobian is exact to the last bit and no derivative is written by hand or derived symbolically.</li>
+<li><strong>Run.</strong> The compiled code of a body runs at every Newton iteration. It computes values and their derivatives together: the compiler differentiates your equations and writes the derivative code next to the value code, so the Jacobian is exact and no derivative is written by hand.</li>
 </ol>
 
 <h3>A source that runs</h3>
@@ -13287,14 +13287,16 @@ module Divider() {
 
 <p>The generated Rust stays on disk next to the library, formatted, and is meant to be read. Every item names the MSL it came from, your names stay as you wrote them, and names the compiler makes up end in <code>_</code>, so they never collide with yours. Here is the resistor's analog block:</p>
 
-<pre data-lang="rust">// Resistor.analog @ devices.msl:4:1
-fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {
+<pre data-lang="rust">// Resistor.analog, the constants and slopes of its affine terms @ devices.msl:4:1
+fn terms_affine_block<R: RuntimeReal>(p: R, n: R, r: R) -> ([R; 1], [R; 2]) {
     // contribution to i(p, n), branch b0 @ devices.msl:8:34
     let b0_flow_ = (p - n) / r;
-    [b0_flow_]
+    let b0_flow_dn0_ = R::constant(1.0) / r;
+    let b0_flow_dn1_ = R::constant(1.0) / r * R::constant(-1.0);
+    ([b0_flow_], [b0_flow_dn0_, b0_flow_dn1_])
 }</pre>
 
-<p>The block is generic over a number type: run with plain floats it gives the current, run with dual numbers it gives the current and its derivatives, which is the Jacobian. Digital code reads the same way: a reaction is a function whose commits go out together when it ends, and an <code>if</code> runs one arm, the one its condition selects, and only that arm commits.</p>
+<p>The block is generic over a number type, and it returns the current together with its two derivatives, which the compiler wrote out from your equation: they are the Jacobian of the resistor. Digital code reads the same way: a reaction is a function whose commits go out together when it ends, and an <code>if</code> runs one arm, the one its condition selects, and only that arm commits.</p>
 
 <h3>What comes next</h3>
 

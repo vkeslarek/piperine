@@ -452,7 +452,7 @@ block	solver#20	c2057ebbb7378f77	shown	-	-	-
 block	solver#21	f2283dfff0e55359	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout
 block	compiler#1	07f51b3645a3ebce	run	piperine/book::compiler::the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same	-	-
 block	compiler#2	36b2b88bf27f91af	run	piperine/book::compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equation_says	-	-
-block	compiler#3	e88283df3f033b4c	shown	-	-	-
+block	compiler#3	3874eaf8a72899f6	shown	-	-	-
 block	host#1	1689a9b92180750b	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	host#2	5c30c42fd120b5af	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	host#3	a7f815bf84d80891	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
@@ -1270,7 +1270,7 @@ claim	compiler~79f44fb1	79f44fb163622dd2	holds	piperine/book::compiler::a_compil
 claim	compiler~79f44ab1	79f44ab163622553	prose	-	-	P0004
 claim	compiler~931761f9	931761f9a0e69952	holds	piperine/book::compiler::the_compiled_design_prints_one_source_file_and_loads_the_library_it_builds	-	The Rust backend prints the whole design as one Rust source file, compiles it with the rustc it finds on the machine, and loads the library through the device ABI.
 claim	compiler~a97392bb	a97392bbda8c2f10	prose	-	-	If the compiler cannot be found or run, the run fails and says why.
-claim	compiler~13572839	13572839026b148b	holds	piperine/book::compiler::the_compiled_design_prints_one_source_file_and_loads_the_library_it_builds	-	The block is generic over a number type: run with plain floats it gives the current, run with dual numbers it gives the current and its derivatives, which is the Jacobian.
+claim	compiler~b2ec4139	b2ec4139c9fbbeef	holds	piperine/book::compiler::the_compiled_design_prints_one_source_file_and_loads_the_library_it_builds	-	The block is generic over a number type, and it returns the current together with its two derivatives, which the compiler wrote out from your equation: they are the Jacobian of the resistor.
 claim	compiler~05f756b4	05f756b4750e40ff	holds	piperine/book::compiler::the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same	-	Its operating point puts mid at 7.5 V, the same number ngspice prints for the same circuit.
 claim	cli~ead29641	ead296415cbdb9cc	prose	-	-	By the end of this chapter you know every command of piperine, every key of a run table and the flag that overrides it, how results and emit records are printed and saved, and what each exit code and each of the tool's own error codes means.
 claim	cli~31fc7600	31fc76008c425d67	binary	piperine-cli/commands::run::run_prints_header_records_blank_line_and_table	-	Runs one run of the project, or a lone file, and prints records and results.

@@ -139,9 +139,8 @@ fn the_diode_with_a_limited_junction_settles_where_the_junction_equation_says() 
 #[test]
 fn the_compiled_design_prints_one_source_file_and_loads_the_library_it_builds() {
     // compiler~931761f9 "The Rust backend prints the whole design as one Rust source file, compiles it
-    // with the rustc it finds on the machine, and loads the library through the device ABI."; compiler~13572839
-    // "The block is generic over a number type: run with plain floats it gives the current, run with dual
-    // numbers it gives the current and its derivatives, which is the Jacobian."
+    // with the rustc it finds on the machine, and loads the library through the device ABI."; compiler~13572839 "The block is generic over a number type, and it returns the current together with its two
+    // derivatives."
     let chapter = Chapter::read();
     let built = BuiltFiles::of(&Divider::model(&chapter), &Divider::operating_point());
     let sources = built.of_the_design("design.rs");
@@ -149,11 +148,11 @@ fn the_compiled_design_prints_one_source_file_and_loads_the_library_it_builds() 
     assert_eq!(built.of_the_design("libdesign.so").len(), 1, "and the library compiled from it, beside it");
     let source = std::fs::read_to_string(sources[0]).expect("the generated source");
     assert!(source.contains("use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};"), "the library is loaded through the device ABI");
-    assert!(source.contains("// Resistor.analog @ devices.msl:4:1"), "every item names the MSL it came from, as the listing of compiler#3 says");
+    assert!(source.contains("// Resistor.analog, the constants and slopes of its affine terms @ devices.msl:4:1"), "every item names the MSL it came from, as the listing of compiler#3 says");
     assert!(source.contains("// contribution to i(p, n), branch b0 @ devices.msl:8:34"), "and the position of the contribution inside it");
-    assert!(source.contains("fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {"), "the block is generic over a number type");
+    assert!(source.contains("fn terms_affine_block<R: RuntimeReal>(p: R, n: R, r: R) -> ([R; 1], [R; 2]) {"), "the block is generic over a number type and returns the current with its derivatives");
     assert!(source.contains("let b0_flow_ = (p - n) / r;"), "the current of the resistor, over any number type");
-    assert!(source.contains("Self::terms_block(RealDual::<2>::seeded(") && source.contains("RealDual::<2>::constant(r)"), "run with dual numbers it also gives the derivatives");
+    assert!(source.contains("let b0_flow_dn0_ = R::constant(1.0) / r;") && source.contains("let b0_flow_dn1_ = R::constant(1.0) / r * R::constant(-1.0);"), "the two derivatives are written out from the equation");
 }
 
 #[test]
