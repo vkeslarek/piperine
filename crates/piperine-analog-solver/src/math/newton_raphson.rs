@@ -559,12 +559,12 @@ where
     }
 
     /// Whether the iteration that gave `guess` has converged (§17.1 rules 1 and 2): every row balances, and no unknown moved
-    /// by more than its tolerance, or by more than that and what the rounding of the rows can move it.
+    /// by more than its tolerance, a flow also by what the rounding of the defined quantities moves it.
     ///
-    /// A row is a sum of terms far above what it leaves (over a step `h` a charge adds `q / h`), and its last digit is all the
-    /// arithmetic holds of it: the unknowns follow by `J⁻¹` of it, so an unknown beside such a row, as the flow of a source that
-    /// feeds a large capacitance, can move by more than its own tolerance for ever. How far is `J⁻¹` of one last digit of each
-    /// row's scale, solved with the factors of this iteration, and only when the plain test fails.
+    /// A rate is a difference of terms far above what it leaves (over a step `h` a charge adds `q / h`), and its last digit is
+    /// all the arithmetic holds of it. A flow that sums rates, as that of a source feeding a large capacitance, follows them
+    /// by `J⁻¹` and can move by more than its own tolerance for ever. How far is `J⁻¹` of one last digit of the scale of each
+    /// defined row: one more solve with the factors of this iteration, made only when the rows balance and the plain test fails.
     fn settled(&mut self, tolerances: &UnknownTolerances, guess: &Array1<f64>, rounding: &mut Array1<f64>) -> bool {
         let Some(latest) = self.state.latest() else { return false };
         if !tolerances.residual_test(&self.residual, &self.scale) {
@@ -574,7 +574,9 @@ where
             return true;
         }
         let Some(rounding) = rounding.as_slice_mut() else { return false };
-        rounding.iter_mut().zip(&self.scale).for_each(|(rounding, scale)| *rounding = f64::EPSILON * scale);
+        if !tolerances.defined_rounding(&self.scale, rounding) {
+            return false;
+        }
         self.linear_system.solve_kept(&self.symbolic, rounding);
         rounding.iter().all(|value| value.is_finite()) && tolerances.has_converged_beyond(latest, &guess.view(), rounding)
     }
@@ -668,7 +670,7 @@ mod tests {
     use super::*;
     use crate::tolerances::Tolerances;
     use crate::netlist::AnalogNetlist;
-    use crate::netlist::{AnalogReference, NodeIdentifier};
+    use crate::netlist::{AnalogReference, BranchIdentifier, NodeIdentifier};
 
     type Solver = NewtonRaphsonSolver<AnalogReference, f64>;
 
@@ -954,8 +956,8 @@ mod tests {
     impl NonLinearSystem<AnalogReference, f64> for HeldCharge {
         fn assemble(&mut self, _: &CircularArrayBuffer2<f64>) -> crate::error::Result<Vec<Stamp<AnalogReference, f64>>> {
             self.assemblies += 1;
-            // up to two last digits of the charge's term either way, never twice in a row the same
-            let digits = f64::from((self.assemblies * 3) % 5) - 2.0;
+            // one last digit of the charge's term either way or none, never twice in a row the same
+            let digits = f64::from(self.assemblies % 3) - 1.0;
             let history = -Self::CONDUCTANCE * Self::VOLTS * (1.0 + digits * f64::EPSILON);
             let at = |index: usize| self.unknowns[index].clone();
             Ok(vec![
@@ -977,7 +979,9 @@ mod tests {
     #[test]
     fn a_flow_the_rounding_of_a_charge_moves_settles() {
         let mut netlist = AnalogNetlist::new();
-        let unknowns: Vec<_> = (0..3).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index + 1))).collect();
+        let node = netlist.connect_node(NodeIdentifier::Anonymous(1));
+        let flows = ["source", "rate"].map(|name| netlist.connect_branch(BranchIdentifier::from(name)));
+        let unknowns: Vec<_> = std::iter::once(node).chain(flows).collect();
         let mut system = HeldCharge { netlist, unknowns, assemblies: 0 };
         // the rate is defined by its own row and left out of the update test; the flow, a sum of rates, is not
         let tolerances = Tolerances { defined_unknowns: std::sync::Arc::new([2].into()), ..Tolerances::default() }.of_unknowns(system.netlist());
@@ -985,6 +989,60 @@ mod tests {
         let solution = solver.solve_to_tolerances(&mut system, &tolerances, &Policy { max_iter: 20, ..Policy::default() }).expect("the rows balance");
         assert!(solver.last_iterations() <= 2, "{} iterations", solver.last_iterations());
         assert!(solution[1].abs() < 1e-4, "the flow is that of a held charge, 0 within rounding: {:e}", solution[1]);
+        // the point accepted balances every row to its tolerance
+        solver.stamps.replace(system.assemble(&solver.state).expect("stamps"));
+        solver.compute_residual();
+        assert!(tolerances.residual_test(&solver.residual, &solver.scale), "{:?} of {:?}", solver.residual, solver.scale);
+    }
+
+    /// Two nodes joined by 1024 S and held to ground by `gmin` alone (2⁻⁴⁰ S), beside a rate: a source of current into the
+    /// island that never settles, its voltage moving 8 mV at each iteration, the rows balancing within their tolerance. Every
+    /// number is a power of two, so the arithmetic holds the island exactly.
+    struct DriftingIsland {
+        netlist: AnalogNetlist,
+        unknowns: Vec<AnalogReference>,
+        assemblies: u32,
+    }
+
+    impl DriftingIsland {
+        const JOIN: f64 = 1024.0;
+        const HELD: f64 = 1.0 / (1u64 << 40) as f64;
+        /// The rate: one last digit of its row is 16 mV across `HELD`.
+        const RATE: f64 = 32.0;
+    }
+
+    impl NonLinearSystem<AnalogReference, f64> for DriftingIsland {
+        fn assemble(&mut self, _: &CircularArrayBuffer2<f64>) -> crate::error::Result<Vec<Stamp<AnalogReference, f64>>> {
+            self.assemblies += 1;
+            let volts = 1.0 + f64::from(self.assemblies % 3) / 128.0;
+            let at = |index: usize| self.unknowns[index].clone();
+            let mut stamps = Vec::new();
+            // the rate flows into the island and the source beside it takes it out again
+            for (row, column, value) in [(0, 0, Self::JOIN + Self::HELD), (0, 1, -Self::JOIN), (0, 2, 1.0), (1, 0, -Self::JOIN), (1, 1, Self::JOIN), (2, 2, 1.0)] {
+                stamps.push(Stamp::Matrix(at(row), at(column), value));
+            }
+            stamps.push(Stamp::RightHandSide(at(0), Self::HELD * volts + Self::RATE));
+            stamps.push(Stamp::RightHandSide(at(2), Self::RATE));
+            Ok(stamps)
+        }
+
+        fn netlist(&self) -> &AnalogNetlist {
+            &self.netlist
+        }
+    }
+
+    #[test]
+    fn a_nearly_singular_island_that_has_not_settled_is_not_accepted() {
+        let mut netlist = AnalogNetlist::new();
+        let mut unknowns: Vec<_> = (0..2).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index + 1))).collect();
+        unknowns.push(netlist.connect_branch(BranchIdentifier::from("rate")));
+        let mut system = DriftingIsland { netlist, unknowns, assemblies: 0 };
+        // the third unknown is a rate, so the allowance is worked out; it flows into the island, whose `J⁻¹` is 1e12: the rounding
+        // of its row is 16 mV there, more than the island moves, and excuses flows alone
+        let tolerances = Tolerances { defined_unknowns: std::sync::Arc::new([2].into()), ..Tolerances::default() }.of_unknowns(system.netlist());
+        let mut solver = Solver::new(&mut system, 3, 3).expect("a pattern");
+        let error = solver.solve_to_tolerances(&mut system, &tolerances, &Policy { max_iter: 12, ..Policy::default() }).expect_err("the island moves 8 mV at each iteration");
+        assert_eq!(error.code(), Some(RunCode::E0505), "{error}");
     }
 
     /// The solver the timing tests inspect after one solve.

@@ -146,10 +146,11 @@ impl Tolerances {
     /// These tolerances laid out for the unknowns of `netlist`: what an analysis makes once and every iteration of it reads.
     pub fn of_unknowns(&self, netlist: &AnalogNetlist) -> UnknownTolerances {
         let size = netlist.max_index().map_or(0, |last| last + 1);
-        let mut unknowns = UnknownTolerances { relative: self.reltol, update: vec![None; size], residual: vec![f64::INFINITY; size] };
+        let mut unknowns = UnknownTolerances { relative: self.reltol, update: vec![None; size], residual: vec![f64::INFINITY; size], flow: vec![false; size] };
         for reference in netlist.all_references() {
             let Some(index) = reference.index() else { continue };
             unknowns.residual[index] = self.absolute_of(reference);
+            unknowns.flow[index] = reference.is_branch();
             if !self.defined_unknowns.contains(&index) {
                 unknowns.update[index] = Some(unknowns.residual[index]);
             }
@@ -168,6 +169,8 @@ pub struct UnknownTolerances {
     update: Vec<Option<f64>>,
     /// The absolute part of the residual test of the unknown's row; infinite for a row of no unknown.
     residual: Vec<f64>,
+    /// Whether the unknown is a flow: the only kind the rounding of the defined quantities excuses.
+    flow: Vec<bool>,
 }
 
 impl UnknownTolerances {
@@ -186,11 +189,24 @@ impl UnknownTolerances {
         self.update.iter().zip(old_values).zip(new_values).all(|((absolute, old), new)| self.update_within(*absolute, *old, *new))
     }
 
-    /// The update test of every unknown of which the move may be `rounding` more, one value per unknown: how far the
-    /// rounding of the rows alone can move it (§17.1 rule 1).
+    /// Writes to `rounding`, per row, one last digit of the `scale` of the rows of the quantities the solver defines by
+    /// their own equation, 0 for every other row; whether any is not 0.
+    pub fn defined_rounding(&self, scale: &[f64], rounding: &mut [f64]) -> bool {
+        let mut any = false;
+        for ((rounding, scale), absolute) in rounding.iter_mut().zip(scale).zip(&self.update) {
+            *rounding = if absolute.is_none() { f64::EPSILON * scale } else { 0.0 };
+            any |= *rounding != 0.0;
+        }
+        any
+    }
+
+    /// The update test where a flow may move by `rounding` more than its tolerance, one value per unknown; a potential is held
+    /// to its own tolerance.
     pub fn has_converged_beyond(&self, old_values: ArrayView1<f64>, new_values: &ArrayView1<f64>, rounding: &[f64]) -> bool {
-        self.update.iter().zip(old_values).zip(new_values).zip(rounding).all(|(((absolute, old), new), rounding)| {
-            self.update_within(absolute.map(|absolute| absolute + rounding.abs()), *old, *new)
+        let unknowns = self.update.iter().zip(&self.flow).zip(old_values).zip(new_values).zip(rounding);
+        unknowns.into_iter().all(|((((absolute, flow), old), new), rounding)| {
+            let excused = if *flow { rounding.abs() } else { 0.0 };
+            self.update_within(absolute.map(|absolute| absolute + excused), *old, *new)
         })
     }
 
