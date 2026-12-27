@@ -123,6 +123,8 @@ pub(in crate::elaboration) struct KeyParams {
     variant: BTreeSet<DeclarationId>,
     /// Whether the initial values are being classified: a key found from now on is one of `initial`.
     reads_initial_values: bool,
+    /// The scrutinees of the `match`es whose arms read the variant alone: of such a condition only the variant is read.
+    variant_scrutinees: BTreeSet<BodyExpressionId>,
     /// The conditions of each module that enclose a potential contribution and are written in the module itself.
     conditions: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
     /// The keys that are so for those conditions alone: one an instance's params leave in no chosen arm is no key of its body.
@@ -324,7 +326,7 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
     /// Whether the param `param` is of an enum some variant of which has fields, an optional included.
     fn holds_a_payload(&self, param: DeclarationId) -> bool {
         let DeclarationKind::Param(data) = &self.design.declaration_data(param).kind else { return false };
-        matches!(self.types.written(data.value_type), Some(crate::types::CheckedType::Enum(nominal)) if self.design.enum_carries_a_payload(nominal.declaration))
+        ConstEval::writes_a_payload_enum(self.design, self.types, data.value_type)
     }
 
     /// Whether `expression` reads what a variant carries: the whole value of a param of an enum with fields.
@@ -619,6 +621,9 @@ impl ContributionWalk<'_, '_, '_> {
             BodyExpressionKind::Match { scrutinee, arms } => match self.elaboration.structure().folded_arm(&self.keys, &self.placements, scrutinee, &arms).or_else(|| self.reduced_arm(expr)) {
                 Some(arm) => self.within_arm(&arm, |walk| walk.expression(arms[arm.position].body)),
                 None => {
+                    if FunctionReads::new(self.elaboration.state.design, self.elaboration.state.types).matches_the_variant_alone(&arms) {
+                        self.elaboration.state.structure.keys.variant_scrutinees.insert(scrutinee);
+                    }
                     self.conditions.push(scrutinee);
                     for arm in arms {
                         self.expression(arm.body);
@@ -736,7 +741,8 @@ impl StructureLowering<'_, '_, '_> {
                     if written_here {
                         self.state.structure.keys.conditions.entry(*module).or_default().push(*condition);
                     }
-                    let read = StructuralParamReads::within(self.state.design, self.state.types, &contribution.placements).through_instances().of(*condition);
+                    let taken: &[ReadStep] = if self.state.structure.keys.variant_scrutinees.contains(condition) { &[ReadStep::Variant] } else { &[] };
+                    let read = StructuralParamReads::within(self.state.design, self.state.types, &contribution.placements).through_instances().of_part(*condition, taken);
                     for (param, part) in read.iter().flat_map(ParamParts::iter) {
                         // a param of an instance is a key of another module, whatever the arms of this one choose
                         let own = self.module_around(param) == Some(*module);

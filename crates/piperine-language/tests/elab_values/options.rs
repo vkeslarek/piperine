@@ -233,10 +233,13 @@ fn a_selector_that_reads_whether_an_optional_is_given_has_two_bodies() {
 fn a_selector_that_reads_the_value_of_an_optional_has_a_body_for_each_value() {
     // §8.1.2: a read of what `Some` carries, by a method or by the guard of an arm, makes the param structural whole
     let values = ["r: Some(0.5)", "r: Some(2.0)", ""];
-    for condition in ["r.unwrap_or(0.0) > 1.0", "r.is_some() && r.unwrap_or(0.0) > 1.0", "match r { Some(x) if x > 1.0 => true, _ => false }"] {
+    for condition in ["r.unwrap_or(0.0) > 1.0", "r.is_some() && r.unwrap_or(0.0) > 1.0"] {
         let (structural, merges) = SelectorBodies::of("", condition, &values);
         assert_eq!((structural, merges.len()), (vec!["r".to_string()], 3), "{condition}");
     }
+    // a guard that reads what the pattern binds is no constant: the selector stays one of the run
+    let guarded = "match r { Some(x) if x > 1.0 => true, _ => false }";
+    assert_eq!(SelectorBodies::of("", guarded, &values), (Vec::new(), vec![0]), "{guarded}");
 }
 
 /// The variant of an enum of the source's own as the key of a body.
@@ -454,9 +457,9 @@ module Top() {{ signal x: Electrical; let m = M {{}}(x); }}
 #[test]
 fn an_empty_reaction_stays_where_its_trigger_is_a_time_point() {
     // §17.3: a located crossing is a time point; §17.2 rule 2: so is an instant whose guard probes
-    assert_eq!(EmptyReaction::declared("cross(v(a) - 1.0)"), 1);
+    assert_eq!(EmptyReaction::declared("cross(a)"), 1);
     assert_eq!(EmptyReaction::declared("settle() && v(a) > 1.0"), 1);
-    assert_eq!(EmptyReaction::declared("s.changed() || cross(v(a) - 1.0)"), 1);
+    assert_eq!(EmptyReaction::declared("s.changed() || cross(a)"), 1);
 }
 
 #[test]

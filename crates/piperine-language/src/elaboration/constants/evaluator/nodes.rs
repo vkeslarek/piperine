@@ -90,7 +90,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The fault of the first unknown part of `tree`, when it has one.
-    fn all_known(&self, tree: &ConstTree) -> Result<(), ConstFault> {
+    pub(super) fn all_known(&self, tree: &ConstTree) -> Result<(), ConstFault> {
         match tree {
             ConstTree::Scalar(value) => self.unknown_of(*value).map_or(Ok(()), |fault| Err(fault.clone())),
             ConstTree::Composite { parts, .. } => parts.iter().try_for_each(|part| self.all_known(part)),

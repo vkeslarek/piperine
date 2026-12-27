@@ -193,6 +193,11 @@ impl Bindings {
         self.trees.get(param)
     }
 
+    /// Whether some param is bound to its variant alone.
+    pub(in crate::elaboration) fn holds_variants(&self) -> bool {
+        !self.variants.is_empty()
+    }
+
     /// Whether no param is bound and no operand held.
     pub fn is_empty(&self) -> bool {
         self.values.is_empty() && self.held.is_empty() && self.variants.is_empty()

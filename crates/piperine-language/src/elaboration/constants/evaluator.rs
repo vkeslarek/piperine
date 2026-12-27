@@ -418,6 +418,12 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.types.written(ty).map(|ty| self.resolved(ty))
     }
 
+    /// Whether the type written `ty` is an enum some variant of which carries a value. The answer is of the declaration as
+    /// written, with no instance's substitution, which is why it needs no evaluator.
+    pub(in crate::elaboration) fn writes_a_payload_enum(design: &Design, types: &Types<'_>, ty: BodyTypeId) -> bool {
+        matches!(types.written(ty), Some(CheckedType::Enum(nominal)) if design.enum_carries_a_payload(nominal.declaration))
+    }
+
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
         ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, let_memo: let_memo::LetMemo::default(), choice_memo: choice_memo::ChoiceMemo::default(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, wide_handles: std::collections::HashMap::new(), substitution: crate::types::Substitution::new(), given_levels: BTreeMap::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), held_trees: crate::elaboration::structure::templates::HeldTrees::default(), impls: types.impl_table(), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
@@ -533,9 +539,22 @@ impl<'d, 't> ConstEval<'d, 't> {
         })
     }
 
+    /// [`ConstEval::fold`] where a param is bound to its variant alone: what the variant carries is unknown, and a value
+    /// that reads it is the fault of that read.
+    fn over_variants(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        self.past_unbound(|constants| {
+            let value = constants.fold(expr, bindings)?;
+            let tree = constants.export(value);
+            constants.all_known(&tree).map(|()| value)
+        })
+    }
+
     /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted is the
     /// `lift` of its `Lift` impl applied to it (§3.2.3).
     pub(super) fn fold(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        if bindings.holds_variants() && !self.probing() {
+            return self.over_variants(expr, bindings);
+        }
         let carried = self.take_carry();
         let value = self.required(|this| this.fold_lifted(expr, bindings))?;
         // the one rule of a presence probe: an unknown leaves a fold only into a form that carries it (`presence.rs`)

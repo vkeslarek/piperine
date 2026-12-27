@@ -109,7 +109,8 @@ impl DigitalLowering<'_, '_, '_> {
         }).collect();
         // a reaction with nothing to do is declared only where its trigger is seen by itself (§17.2 rule 2): a `cross`, whose
         // located crossings are time points, a guard that probes, or a trigger that can fault
-        let droppable = guarded.iter().all(|(disjunct, _)| !self.is_seen_by_itself(disjunct));
+        // one written with nothing to do stays as written
+        let droppable = !r.body.statements.is_empty() && guarded.iter().all(|(disjunct, _)| !self.is_seen_by_itself(disjunct));
         // every guard has taken its derivatives (`AnalogLowering::lower_guard_tests`): what is recorded from here on is of the body
         self.state.analog.undifferentiated.clear();
         let split = guarded.len() > 1 && guarded.iter().any(|(_, guard)| !guard.continuous.is_empty());

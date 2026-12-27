@@ -11562,7 +11562,7 @@ pub struct RawCommitQueue {
 <tr><td><code>TERM_DELAY</code></td><td>write, on a <code>DELAY</code> term</td><td>—</td><td>—</td></tr>
 <tr><td><code>TERM_KERNEL_LAG</code></td><td>read, on a <code>CONVOLUTION</code> term, by the function that writes its kernel value</td><td>—</td><td>—</td></tr>
 <tr><td><code>TERM_KERNEL_VALUE</code>, <code>TERM_STEADY_GAIN</code>, <code>TERM_RESPONSE</code></td><td>write, on a <code>CONVOLUTION</code> term</td><td>—</td><td>—</td></tr>
-<tr><td><code>TERM_OUTPUT</code></td><td>read, on a term that names no pin and keeps a history</td><td>—</td><td>—</td></tr>
+<tr><td><code>TERM_OUTPUT</code></td><td>read, on a term that names no pin</td><td>—</td><td>read, on a term that names no pin</td></tr>
 <tr><td><code>LIMIT_VALUE</code></td><td>read, write</td><td>—</td><td>—</td></tr>
 <tr><td><code>LIMIT_PREVIOUS</code>, <code>LIMIT_AGE</code>, <code>SMALL_SIGNAL_SOURCE_VALUE</code></td><td>read</td><td>—</td><td>—</td></tr>
 <tr><td><code>TIME</code>, <code>EQUILIBRIUM</code></td><td>read</td><td>—</td><td>read</td></tr>
@@ -11571,7 +11571,7 @@ pub struct RawCommitQueue {
 <tr><td><code>TICK</code>, <code>HORIZON</code></td><td>—</td><td>—</td><td>read</td></tr>
 </tbody></table></div>
 
-<p>Six conditions complete the table. A digital function that reads a changed mark or a fired mark may write nothing but events: a change is visible for one microstep only, so a value computed from it would outlive what it was computed from. No function reads a discrete pin marked <code>UNTRACKED</code> or <code>RECORD_STREAM</code>. An analog function does not read a discrete pin that is an array. A function that writes a kernel aspect of a convolution term writes that and nothing else, declares no partial, and reads only discrete pins, the term's lag (the kernel) or the frequency (the response): a kernel is constant during an analysis. And each convolution term has exactly one function that writes each of its three kernel aspects. A function that reads <code>TERM_OUTPUT</code> runs after the solve, so it writes only what no solve needs: an operating-point variable, the strength of a noise source, or the value or the delay of another term that names no pin.</p>
+<p>Six conditions complete the table. A digital function that reads a changed mark or a fired mark may write nothing but events: a change is visible for one microstep only, so a value computed from it would outlive what it was computed from. No function reads a discrete pin marked <code>UNTRACKED</code> or <code>RECORD_STREAM</code>. An analog function does not read a discrete pin that is an array. A function that writes a kernel aspect of a convolution term writes that and nothing else, declares no partial, and reads only discrete pins, the term's lag (the kernel) or the frequency (the response): a kernel is constant during an analysis. And each convolution term has exactly one function that writes each of its three kernel aspects. A function or a reaction reads <code>TERM_OUTPUT</code> only of a term that names no pin. A function that writes only what no solve needs (an operating-point variable, the strength of a noise source, or the value or the delay of another term that names no pin and that no solve reads) reads the output at the solution; every other function reads it at the iterate. A reaction reads it at the accepted solution of its instant.</p>
 
 <h4>The entry points and the statuses (ABI §8)</h4>
 
