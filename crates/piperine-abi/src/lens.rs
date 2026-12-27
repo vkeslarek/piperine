@@ -130,6 +130,12 @@ impl<'a> FunctionFrameLens<'a> {
         self.buffers.with_bytes(position, read)
     }
 
+    /// The bytes of the read at `position`, for as long as the call's frame and not only one closure: a value decoded as it
+    /// is read, a part at a time, is not copied first.
+    pub fn lent(&self, position: ReadPosition) -> Result<&'a [u8], Fault> {
+        self.buffers.bytes(position)
+    }
+
     /// Lends the bytes of the write at `position` to `write`, to encode a value whose layout no Rust type has (a
     /// carrier's pin, a trace record).
     pub fn with_write_bytes<R>(&mut self, position: WritePosition, write: impl FnOnce(&mut [u8]) -> R) -> Result<R, Fault> {
@@ -278,6 +284,12 @@ impl<'a> ReactionFrameLens<'a> {
     /// bytes are lent for the call of `read` alone.
     pub fn with_bytes<R>(&self, position: ReadPosition, read: impl FnOnce(&[u8]) -> R) -> Result<R, Fault> {
         self.buffers.with_bytes(position, read)
+    }
+
+    /// The bytes of the read at `position`, for as long as the call's frame and not only one closure: a value decoded as it
+    /// is read, a part at a time, is not copied first.
+    pub fn lent(&self, position: ReadPosition) -> Result<&'a [u8], Fault> {
+        self.buffers.bytes(position)
     }
 
     /// The commit site `site` of the reaction, to commit through.

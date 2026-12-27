@@ -1384,7 +1384,7 @@ fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     let is = cx_.read::<f64>(ReadPosition::at(1))?;
     let cj0 = cx_.read::<f64>(ReadPosition::at(3))?;
     let gmin_ = cx_.read::<f64>(ReadPosition::at(6))?;
-    let prepared_pin_ = cx_.with_bytes(ReadPosition::at(7), runtime::PreparedPin::<16>::of)?;
+    let prepared_pin_ = runtime::PreparedPin::<16>::of(cx_.lent(ReadPosition::at(7))?);
     let prepared_ = &prepared_pin_;
     // the evaluation at the iterate
     let at_iterate_ = Self::terms_block(RealDual::<1>::seeded(vd_limit_, 0), RealDual::<1>::constant(is), RealDual::<1>::constant(cj0), RealDual::<1>::constant(gmin_), prepared_);

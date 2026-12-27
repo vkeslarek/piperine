@@ -203,17 +203,18 @@ impl HeldReads {
 /// values raised.
 #[derive(Clone, Copy)]
 pub struct PreparedPin<'f, const N: usize> {
-    /// The bytes.
-    bytes: [u8; N],
+    /// The bytes, those of the frame: the pin is not copied.
+    bytes: &'f [u8; N],
     /// The computation that gives the faults, for a pin that may hold one.
     faults: Option<&'f dyn Fn() -> PreparedFaults>,
 }
 
 impl<'f, const N: usize> PreparedPin<'f, N> {
-    /// The pin of the bytes `pin`.
-    pub fn of(pin: &[u8]) -> PreparedPin<'f, N> {
-        let mut bytes = [0u8; N];
-        bytes.copy_from_slice(&pin[..N]);
+    /// The pin over the bytes `pin`, which hold at least `N`.
+    pub fn of(pin: &'f [u8]) -> PreparedPin<'f, N> {
+        let Some(bytes) = pin.first_chunk::<N>() else {
+            Panic::raise(format!("the pin of the prepared values holds {} bytes, not {N}", pin.len()));
+        };
         PreparedPin { bytes, faults: None }
     }
 
