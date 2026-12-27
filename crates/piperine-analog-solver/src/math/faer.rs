@@ -7,7 +7,7 @@ use crate::math::linear::{AsIndex, Stamp};
 use crate::math::number::NumberScalar;
 use faer::dyn_stack::{MemBuffer, MemStack};
 use faer::perm::PermRef;
-use faer::sparse::linalg::{LuError, amd};
+use faer::sparse::linalg::{LuError, colamd};
 use faer::sparse::linalg::lu::simplicial::{self, SimplicialLu};
 use faer::sparse::{Pair, SparseColMat, SparseColMatRef, SymbolicSparseColMat, Triplet};
 use crate::math::kept_factors::KeptFactors;
@@ -15,8 +15,10 @@ use crate::math::kept_factors::KeptFactors;
 use crate::math::singular::StructuralRank;
 use ndarray::Array1;
 
-/// The order the columns of a matrix pattern are eliminated in (approximate minimum degree of `A + A^T`), made once for a
-/// pattern.
+/// The order the columns of a matrix pattern are eliminated in (the library's column approximate minimum degree), made once
+/// for a pattern. It orders the columns for any row pivoting. An order of `A + A^T`, which assumes the diagonal pivots, fills
+/// less on some patterns and loses the small flows of a circuit: with the pivots taken by magnitude, the currents of a
+/// ring oscillator came out with a backward error of 1 and its Newton never settled.
 #[derive(Clone)]
 pub struct FaerSymbolicMatrix {
     size: usize,
@@ -55,9 +57,9 @@ impl FaerSymbolicMatrix {
         }
         let (structure, _) = SymbolicSparseColMat::try_new_from_indices(size, size, &positions).map_err(|error| failed(Box::new(error)))?;
         let (mut columns, mut inverse) = (vec![0; size], vec![0; size]);
-        let mut memory = MemBuffer::try_new(amd::order_scratch::<usize>(size, structure.compute_nnz()))
+        let mut memory = MemBuffer::try_new(colamd::order_scratch::<usize>(size, size, structure.compute_nnz()))
             .map_err(|_| failed(Box::new(faer::sparse::FaerError::OutOfMemory)))?;
-        amd::order(&mut columns, &mut inverse, structure.as_ref(), amd::Control::default(), MemStack::new(&mut memory))
+        colamd::order(&mut columns, &mut inverse, structure.as_ref(), colamd::Control::default(), MemStack::new(&mut memory))
             .map_err(|error| failed(Box::new(error)))?;
         Ok(Self { size, columns: Arc::new(columns), positions: Arc::new(inverse) })
     }
