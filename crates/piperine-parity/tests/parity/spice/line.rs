@@ -1223,3 +1223,35 @@ fn the_pole_filters_answer_a_sweep_exactly() {
         }
     });
 }
+
+/// The size of the system a twin of the lines solves.
+struct LineSystem;
+
+impl LineSystem {
+    /// The unknowns of `tests/spice/line/<twin>.msl` and the matrix positions its devices can stamp.
+    fn size(twin: &str) -> (usize, usize) {
+        let mut bench = Bench::load_file(twin, Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/spice/line/{twin}.msl")));
+        let circuit = bench.circuit();
+        let unknowns: std::collections::BTreeSet<usize> = circuit.netlist().all_references().into_iter().filter_map(|reference| reference.index()).collect();
+        (unknowns.len(), circuit.bound().analog.plan().pattern().len())
+    }
+}
+
+impl LineSystem {
+    /// Holds the size of each twin of `pinned` to its pin.
+    fn hold(pinned: &[(&str, (usize, usize))]) {
+        let found: Vec<(&str, (usize, usize))> = pinned.iter().map(|&(twin, _)| (twin, Self::size(twin))).collect();
+        eprintln!("GATE unknowns and matrix positions: {found:?}");
+        assert_eq!(found, pinned.to_vec());
+    }
+}
+
+#[test]
+fn the_lines_of_one_and_two_conductors_solve_the_unknowns_their_filters_leave() {
+    DeepStack::run(|| LineSystem::hold(&[("single_lossy/step_matched", (120, 472)), ("coupled/pair_crosstalk", (639, 3240))]));
+}
+
+#[test]
+fn four_coupled_lines_solve_the_unknowns_their_filters_leave() {
+    DeepStack::run(|| LineSystem::hold(&[("coupled/four_lines", (2489, 16550))]));
+}
