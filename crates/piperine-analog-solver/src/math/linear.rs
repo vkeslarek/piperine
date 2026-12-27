@@ -14,6 +14,17 @@ impl AsIndex for usize {
     }
 }
 
+/// A stamp that adds something, by the indices of its unknowns: what the sums over one assembly walk, without the zeros and
+/// the references the stamps carry.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Term<E> {
+    /// The row it adds to.
+    pub row: usize,
+    /// The unknown a matrix entry multiplies; `None` for a right-hand side.
+    pub column: Option<usize>,
+    pub value: E,
+}
+
 /// One contribution to a linear system's matrix or right-hand side.
 #[derive(Debug, Clone)]
 pub enum Stamp<A: AsIndex, E: NumberScalar> {

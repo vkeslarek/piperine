@@ -175,7 +175,7 @@ impl InstanceState {
     /// A4: every term value, limit iterate and seeded partial a Newton solve
     /// reads is finite, and the strengths the sweep `need` names.
     fn check_finite(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
-        self.check_finite_terms(inst, need)?;
+        self.check_finite_terms(inst, need, self.partials_finite())?;
         self.check_finite_limits(inst)?;
         if need.response {
             self.check_finite_responses(inst, need.unlinked)?;
@@ -196,8 +196,16 @@ impl InstanceState {
         ))
     }
 
-    /// A4 over the terms the evaluation reads: each value, its delay and the partials it stamps are finite.
-    fn check_finite_terms(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
+    /// Whether every partial any function last wrote is finite: a sweep over the values alone, without a look at which
+    /// term reads which.
+    fn partials_finite(&self) -> bool {
+        // a product with 0 is 0 where the factor is finite and NaN otherwise
+        self.functions.iter().fold(0.0, |sum, function| function.jacobian.iter().fold(sum, |sum, partial| sum + partial * 0.0)) == 0.0
+    }
+
+    /// A4 over the terms the evaluation reads: each value, its delay and the partials it stamps are finite. With
+    /// `partials_finite` there is no partial to look for.
+    fn check_finite_terms(&self, inst: &DeviceInstancePlan, need: Need, partials_finite: bool) -> Result<(), AnalogError> {
         for t in inst.terms.iter().filter(|t| need.terms.holds(t.operator) && (need.unlinked || !t.unlinked) && !t.keeps_output()) {
             let Some((fi, w)) = t.value else { continue };
             let fs = &self.functions[fi];
@@ -216,7 +224,7 @@ impl InstanceState {
                     return Self::not_finite(inst, format!("the steady gain of term `{}`", t.name), &t.origin, gain);
                 }
             }
-            if t.operator == TermOperator::LastAccepted {
+            if partials_finite || t.operator == TermOperator::LastAccepted {
                 // the solver ignores the partials a `LAST_ACCEPTED` term's function declares (ABI §6.1.2)
                 continue;
             }

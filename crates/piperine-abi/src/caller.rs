@@ -871,11 +871,13 @@ impl DeviceHandle {
         CallSite::check_buffers("write", writes.iter().map(Vec::len), write_lengths)?;
         let mut buffers = self.buffers();
         buffers.prepare(0, 0);
-        let mut at = 0;
-        for length in read_lengths {
-            buffers.reads.push(reads[at..].as_ptr());
+        // the lengths sum to at most `reads.len()`, checked above, so each pointer is inside `reads` or at its end
+        let (base, mut at) = (reads.as_ptr(), 0);
+        buffers.reads.extend(read_lengths.iter().map(|length| {
+            let read = base.wrapping_add(at);
             at += length;
-        }
+            read
+        }));
         buffers.writes.extend(writes.iter_mut().map(|buffer| buffer.as_mut_ptr()));
         target.function_site(function).evaluate(&mut buffers, wanted, partials)
     }

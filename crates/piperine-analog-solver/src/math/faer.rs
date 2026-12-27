@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::error::{AnalogError, SolverDomain};
-use crate::math::linear::{AsIndex, Stamp};
+use crate::math::linear::{AsIndex, Stamp, Term};
 use crate::math::number::NumberScalar;
 use faer::dyn_stack::{MemBuffer, MemStack};
 use faer::perm::PermRef;
@@ -234,16 +234,34 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
 
     /// Adds every stamp of `stamps`, which the caller keeps (and can refill) afterwards.
     pub fn apply_stamps_from<A: AsIndex>(&mut self, stamps: &[Stamp<A, E>]) {
+        self.apply_each(stamps, |_| ());
+    }
+
+    /// [`apply_stamps_from`](Self::apply_stamps_from), writing to `terms`, emptied first, the stamps that are not 0, in their
+    /// order.
+    pub(crate) fn apply_stamps_gathering<A: AsIndex>(&mut self, stamps: &[Stamp<A, E>], terms: &mut Vec<Term<E>>) {
+        terms.clear();
+        self.apply_each(stamps, |term| terms.push(term));
+    }
+
+    /// Adds every stamp of `stamps`, and gives `each` those that are not 0.
+    fn apply_each<A: AsIndex>(&mut self, stamps: &[Stamp<A, E>], mut each: impl FnMut(Term<E>)) {
         for stamp in stamps {
             match stamp {
                 Stamp::Matrix(r, c, val) => {
-                    if let (Some(ri), Some(ci)) = (r.as_index(), c.as_index()) {
-                        self.apply_entry(ri, ci, *val);
+                    if let (Some(row), Some(column)) = (r.as_index(), c.as_index()) {
+                        self.apply_entry(row, column, *val);
+                        if *val != E::zero() {
+                            each(Term { row, column: Some(column), value: *val });
+                        }
                     }
                 }
                 Stamp::RightHandSide(r, val) => {
-                    if let Some(ri) = r.as_index() {
-                        self.right_hand_side_vector[ri] += *val;
+                    if let Some(row) = r.as_index() {
+                        self.right_hand_side_vector[row] += *val;
+                        if *val != E::zero() {
+                            each(Term { row, column: None, value: *val });
+                        }
                     }
                 }
             }
