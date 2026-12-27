@@ -37,15 +37,22 @@ use std::fmt;
 use std::rc::Rc;
 
 mod block;
+mod body_partials;
+mod dependence;
 mod dispatch;
+mod dual_rules;
 mod float_literal;
 mod forward;
 mod functions;
 mod given_functions;
 mod held_functions;
+mod lane_analysis;
 mod orders;
 mod need;
+mod partial_writer;
+mod partials;
 mod point;
+mod rules;
 mod remainder;
 mod shape;
 mod signals;
@@ -54,8 +61,13 @@ mod widening;
 mod written_calls;
 
 pub use block::TangentCode;
+pub use partials::{PartialCode, ReadColumn};
+use rules::{SourceRules, TangentRules};
+use dual_rules::DualRules;
 pub use signals::{DelayedValue, SignalValues};
 pub(crate) use given_functions::GivenFunctions;
+pub use body_partials::BodyPartials;
+pub(crate) use lane_analysis::LaneKey;
 use shape::{Tangent, TangentShape};
 use statements::TangentFrame;
 
@@ -86,6 +98,9 @@ pub enum Variable {
         /// Index of the branch in the body.
         branch: u32,
     },
+    /// One differentiable read of the body, in the rules of the dual numbers ([`Differentiation::with_partials`]); no `ddx`
+    /// names it.
+    Read(ReadColumn),
 }
 
 /// A form of an expression that has no derivative rule: `P0001` names it.
@@ -124,6 +139,9 @@ pub struct Differentiation<'b> {
     signals: Rc<SignalValues>,
     /// The float type of the value whose tangent is being written: a tangent is computed in the width of its value (§14.2.3).
     width: ValueType,
+    /// The expressions below this count are the source's own, which the code written reads as they are: what is known of
+    /// one by its id (a prepared value) holds for each read of it. 0 where every read is an expression of its own.
+    shared_below: usize,
 }
 
 impl<'b> Differentiation<'b> {
@@ -156,9 +174,20 @@ impl<'b> Differentiation<'b> {
         tangent
     }
 
+    /// The rules the variable is differentiated by.
+    fn rules(&self) -> &'static dyn TangentRules {
+        match self.variable {
+            Variable::Read(_) => &DualRules,
+            Variable::Potential { .. } | Variable::Flow { .. } => &SourceRules,
+        }
+    }
+
     /// The tangent of `expression`, of the form `kind`, which is no composite form ([`Differentiation::tangent`]); the literals and the
     /// arithmetic of a float are written in its width.
     fn tangent_of_form(&mut self, expression: ExpressionId, kind: Expression, value_type: ValueType, origin: IrOrigin) -> Result<Tangent, NotDifferentiable> {
+        if let Some(read) = self.rules().read(self.variable, &kind) {
+            return Ok(read.map_or(Tangent::Zero, |tangent| Tangent::Of(self.constant(tangent, &origin))));
+        }
         match kind {
             Expression::Real(_) | Expression::FloatBits(_) | Expression::Param(_) | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::SessionParameter { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::Others(_) | Expression::Resolve { .. } => Ok(Tangent::Zero),
             Expression::History(site) => self.history_tangent(site, &origin),
@@ -280,10 +309,10 @@ impl<'b> Differentiation<'b> {
         let derivative = match kind {
             Expression::Unary { operator: UnaryOp::Neg, expression } => {
                 let inner = self.scalar(expression)?;
-                self.negate(inner, origin)
+                self.rules().negated(self, inner, origin)
             }
             Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(op, lhs, rhs, expression, origin)?,
-            Expression::Method { method, receiver, arguments: args } => self.method(method, receiver, &args, expression, origin)?,
+            Expression::Method { method, receiver, arguments: args } => self.rules().method(self, method, receiver, &args, expression, origin)?,
             // a cast of a float to another width carries its tangent, rounded to that width; one of an integer or a `bool`, a step
             // function of the variable, is constant (a cast to the type of the operand is the operand, `tangent`)
             Expression::Cast { expression: inner, to } if self.type_of(inner).is_float() => {
@@ -309,7 +338,7 @@ impl<'b> Differentiation<'b> {
         let read = self.again(abscissa);
         let next = next.with_operands(&[read]).unwrap_or(next);
         let slope = self.add_expression(next, ValueType::F64, origin);
-        Ok(self.product(slope, moved, origin))
+        Ok(self.rules().chained(self, slope, moved, origin))
     }
 
     /// The tangent of the float `expression` as an expression of its type: the literal `0.0` for a zero tangent.
@@ -398,22 +427,12 @@ impl<'b> Differentiation<'b> {
                 Ok(self.sum(left, right, origin))
             }
             BinaryOp::Div => {
-                // (a/b)' = (a' - (a/b)·b') / b
-                let (a, b) = (self.scalar(lhs)?, self.scalar(rhs)?);
-                if self.is_zero(a) && self.is_zero(b) {
-                    return Ok(a);
-                }
-                let divisor = self.again(rhs);
-                if self.is_zero(b) {
-                    return Ok(self.quotient(a, divisor, origin));
-                }
-                let scaled = self.product_of(whole, b, origin);
-                let numerator = self.difference(a, scaled, origin);
-                Ok(self.quotient(numerator, divisor, origin))
+                let tangents = (self.scalar(lhs)?, self.scalar(rhs)?);
+                Ok(self.rules().quotient(self, (whole, lhs, rhs), tangents, origin))
             }
             BinaryOp::Rem => {
-                let (a, b) = (self.scalar(lhs)?, self.scalar(rhs)?);
-                Ok(self.remainder_tangent(lhs, rhs, a, b, origin))
+                let tangents = (self.scalar(lhs)?, self.scalar(rhs)?);
+                Ok(self.rules().remainder(self, (lhs, rhs), tangents, origin))
             }
             // a comparison, a logic or a bit operator has no float result
             _ => Ok(self.zero(origin)),

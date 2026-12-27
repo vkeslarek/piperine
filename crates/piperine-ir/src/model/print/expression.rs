@@ -24,6 +24,7 @@ impl<'a> IrPrinter<'a> {
         match variable {
             Variable::Potential { plus, minus } => format!("probe({}, {})", IrPrinter::terminal(scope, plus), IrPrinter::terminal(scope, minus)),
             Variable::Flow { branch } => format!("flow(b{branch})"),
+            Variable::Read(column) => format!("read({column:?})"),
         }
     }
 

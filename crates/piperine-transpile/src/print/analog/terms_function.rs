@@ -226,7 +226,7 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
             _ => t.line(&FrameAccess::write(w, &format!("at_iterate_[{w}].value"))),
         }
         if let PlanTarget::HistoryArgument(site, HistoryRole::Time) = self.function.writes[w] {
-            t.line(&HistoryPrinter::time_fault(w, site));
+            t.line(&HistoryPrinter::time_fault(&format!("at_iterate_[{w}].value"), site));
         }
     }
 

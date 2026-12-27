@@ -3,7 +3,7 @@
 //! each built through `Differentiation` on a hand-built IR, checked, and evaluated by a reference evaluator against
 //! its closed form.
 
-use crate::machine::{Machine, Point, Value};
+use crate::machine::{Machine, EvaluationPoint, Value};
 use crate::tangent_pass::{Program, TangentPass};
 use piperine_ir::{
     BinaryOp, BodyNode, BodySpec, Branch, BranchKind, BuildFunctionSpec, Derives, Differentiation, EmitField, Expression, ExpressionId, FunctionId, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, IrTypeId, Local, 
@@ -156,8 +156,8 @@ pub(crate) struct Bench;
 
 impl Bench {
     /// The point every tangent is read at: `v(a) = x`, `v(b) = 0.3`, `k = 1.5`.
-    pub(crate) fn at(x: f64) -> Point {
-        Point { abscissa: x, other: 0.3, factor: 1.5, flow: 0.0 }
+    pub(crate) fn at(x: f64) -> EvaluationPoint {
+        EvaluationPoint { abscissa: x, other: 0.3, factor: 1.5, flow: 0.0 }
     }
 
     /// `ddx(expression, variable)` as an expression of `builder` on its own, and the locals the pass bound for it; or why the pass

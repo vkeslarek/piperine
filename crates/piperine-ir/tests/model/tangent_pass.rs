@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::machine::{Machine, Point, Value};
+use crate::machine::{Machine, EvaluationPoint, Value};
 use crate::tangents::{Bench, Bodies, Captured, Types, Writer};
 use piperine_ir::{BinaryOp, Differentiation, Expression, ExpressionId, FunctionId, Ir, IrBuilder, Local, NotDifferentiable, Projection, SignalValues, Statement, StatementId, TangentCode, Terminal, ValueMethod, ValueType, Variable};
 use piperine_ir_fixtures::operators::Operators;
@@ -104,7 +104,7 @@ impl TangentPass {
     }
 
     /// The locals after the block at `point`.
-    pub(crate) fn locals_at_point(&self, point: Point) -> Vec<Value> {
+    pub(crate) fn locals_at_point(&self, point: EvaluationPoint) -> Vec<Value> {
         Machine::new(&self.ir, point).locals_after(&self.code.statements, self.code.locals.len())
     }
 

@@ -20,7 +20,7 @@ impl RoundTrip {
 
 use devices::Devices;
 
-use crate::machine::{Machine, Point};
+use crate::machine::{Machine, EvaluationPoint};
 use crate::tangents::Bench;
 use piperine_ir::{
     BodySpec, Branch, BranchKind, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, IrReal, Statement, DependencyTarget, Terminal, ValueType, BodyNode, PartialDerivative, TableControl, TableDegree, ValueExtrapolation, BinaryOp as Op2, ValueEnvironment, ValueMethod, NotDifferentiable, Variable, UnaryOp, Local, HistoryOperator, HistoryRole,
@@ -284,7 +284,7 @@ struct Calculus;
 impl Calculus {
     /// `∂(build)/∂v(a, gnd)` evaluated at `point`: the derivative, and `ir.check()` of the design
     /// that contains it.
-    fn derivative_at(variable: Variable, point: Point, build: impl FnOnce(&mut IrBuilder) -> ExpressionId) -> f64 {
+    fn derivative_at(variable: Variable, point: EvaluationPoint, build: impl FnOnce(&mut IrBuilder) -> ExpressionId) -> f64 {
         let mut b = IrBuilder::new();
         let expression = build(&mut b);
         let (derivative, locals) = Bench::resolved(&mut b, expression, variable).expect("differentiable");
@@ -298,8 +298,8 @@ impl Calculus {
         Variable::Potential { plus: Terminal::Node(0), minus: Terminal::Ground }
     }
 
-    fn at(x: f64) -> Point {
-        Point { abscissa: x, other: 0.3, factor: 1.5, flow: 0.0 }
+    fn at(x: f64) -> EvaluationPoint {
+        EvaluationPoint { abscissa: x, other: 0.3, factor: 1.5, flow: 0.0 }
     }
 
     /// The probe `v(a, gnd)`.

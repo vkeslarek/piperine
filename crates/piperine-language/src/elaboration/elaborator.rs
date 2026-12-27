@@ -87,7 +87,8 @@ impl<'d> Elaborator<'d> {
         // (`reach/demands.rs`)
         let mut demands = NestedDemands::known(Elaboration::new(self.design, &types, overrides.clone(), NestedDemands::default()).structure().static_demands());
         loop {
-            let (result, found) = Elaboration::new(self.design, &types, overrides.clone(), demands).run(top_decl, &mut statistics);
+            let run = Elaboration::new(self.design, &types, overrides.clone(), demands);
+            let (result, found) = run.run(top_decl, &mut statistics);
             statistics.passes += 1;
             if !found.has_wanted() {
                 return (result, statistics);

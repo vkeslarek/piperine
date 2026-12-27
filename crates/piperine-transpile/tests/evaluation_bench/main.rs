@@ -58,10 +58,10 @@ impl Timed {
     /// The calls of one batch.
     const CALLS: usize = 4_000;
 
-    /// The nanoseconds of one call, the least of the batches.
-    fn nanoseconds(&self, handle: &DeviceHandle) -> f64 {
+    /// The nanoseconds of one call, the least of the batches, asking every partial or none.
+    fn nanoseconds(&self, handle: &DeviceHandle, asked: bool) -> f64 {
         let mut cells: Vec<Vec<u8>> = self.writes.iter().map(|len| vec![0u8; *len]).collect();
-        let wanted = vec![1u8; self.partials];
+        let wanted = vec![u8::from(asked); self.partials];
         let mut partials = vec![0.0; self.partials];
         let calls: Vec<Vec<&[u8]>> = self.calls.iter().map(|call| call.iter().map(Vec::as_slice).collect()).collect();
         let mut least = f64::INFINITY;
@@ -113,7 +113,7 @@ impl Device {
             let from: Vec<Option<usize>> = function.reads.iter().map(|read| terms_reads.iter().position(|of| of.aspect == read.aspect && of.index == read.index)).collect();
             let calls = records.iter().map(|record| from.iter().zip(read_lengths).map(|(at, length)| record.cell(*at, *length)).collect()).collect();
             let timed = Timed { function: k as u32, name, calls, writes: frames.write_lengths_of(FunctionIndex::at(k as u32)).expect("write lengths").to_vec(), partials: function.partials.len() };
-            println!("GATE {} {} {:.0} ns, {} reads, {} writes, {} partials", self.name, timed.name, timed.nanoseconds(&handle), read_lengths.len(), timed.writes.len(), timed.partials);
+            println!("GATE {} {} {:.0} ns, {:.0} ns values alone, {} reads, {} writes, {} partials", self.name, timed.name, timed.nanoseconds(&handle, true), timed.nanoseconds(&handle, false), read_lengths.len(), timed.writes.len(), timed.partials);
         }
     }
 

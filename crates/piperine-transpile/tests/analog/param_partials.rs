@@ -458,7 +458,9 @@ fn a_grouped_terms_function_checks_the_partials_of_each_group_apart() {
         contributions.join(" "),
         bound.join(", ")
     );
-    let generated = Request::transpiler(&source, &["Top.m.gain"]).source().expect("the source");
+    // the groups are of the dual numbers, which a block too large for scalar tangents keeps
+    let transpiler = Request::transpiler(&source, &["Top.m.gain"]).with_dual_partials();
+    let generated = transpiler.source().expect("the source");
     let lines: Vec<&str> = generated.lines().map(str::trim).collect();
     // the first `group_ == 0` holds the values, every other one the partials of its group
     let partials: Vec<usize> = (0..lines.len() - 1).filter(|at| lines[*at].starts_with("if group_ == ") && !lines[at + 1].starts_with("cx_.write(") && !lines[at + 1].starts_with("// term")).collect();
@@ -494,8 +496,9 @@ impl Chain {
 
     /// Every declared partial, the written terms and the partials' values of the `terms` function of the chain printed at
     /// `bound`, at one point, and its source.
-    fn run(ports: usize, delayed: bool, bound: usize) -> (Vec<(u32, u32, u32, u32)>, Vec<u64>, String) {
+    fn run(ports: usize, delayed: bool, bound: usize, dual: bool) -> (Vec<(u32, u32, u32, u32)>, Vec<u64>, String) {
         let transpiler = Request::transpiler(&Self::source(ports, delayed), &["Top.m.gain"]).with_block_bound(bound);
+        let transpiler = if dual { transpiler.with_dual_partials() } else { transpiler };
         let source = transpiler.source().expect("the source").to_string();
         let device = DifferentiatedDevice::compiled(transpiler);
         let terms = device.function("terms");
@@ -525,12 +528,16 @@ impl Chain {
 #[test]
 fn lists_printed_as_tables_give_the_bits_of_their_statements() {
     for (ports, delayed) in [(3, false), (9, false), (9, true)] {
-        let (tabled, statements) = (Chain::run(ports, delayed, 1), Chain::run(ports, delayed, usize::MAX));
-        assert!(tabled.2.contains("static ROWS") && !statements.2.contains("static ROWS"), "{ports} ports: one is tabled");
-        // the first terminal has an affine term alone, whose partials are of the evaluation at 0
-        assert!(tabled.2.contains("at_zero_[w_ as usize]"), "{ports} ports: a table of the evaluation at 0");
-        assert_eq!(tabled.0, statements.0, "{ports} ports: the declared partials");
-        assert_eq!(tabled.1, statements.1, "{ports} ports: the bits");
-        assert!(tabled.1.iter().any(|bits| *bits != 0), "{ports} ports: something is written");
+        for dual in [false, true] {
+            let (tabled, statements) = (Chain::run(ports, delayed, 1, dual), Chain::run(ports, delayed, usize::MAX, dual));
+            assert!(tabled.2.contains("static ROWS") && !statements.2.contains("static ROWS"), "{ports} ports: one is tabled");
+            // the first terminal has an affine term alone, whose partials are of the evaluation at 0
+            assert!(!dual || tabled.2.contains("at_zero_[w_ as usize]"), "{ports} ports: a table of the evaluation at 0");
+            assert_eq!(tabled.0, statements.0, "{ports} ports: the declared partials");
+            assert_eq!(tabled.1, statements.1, "{ports} ports: the bits");
+            assert!(tabled.1.iter().any(|bits| *bits != 0), "{ports} ports: something is written");
+        }
+        let (written, dual) = (Chain::run(ports, delayed, usize::MAX, false), Chain::run(ports, delayed, usize::MAX, true));
+        assert_eq!((written.0, written.1), (dual.0, dual.1), "{ports} ports: the written partials and the dual numbers");
     }
 }

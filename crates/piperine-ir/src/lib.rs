@@ -30,7 +30,7 @@ mod typing;
 
 pub use check::Broken;
 pub use compile_stack::CompileStack;
-pub use differentiate::{DelayedValue, Differentiation, NotDifferentiable, SignalValues, TangentCode, Variable};
+pub use differentiate::{DelayedValue, Differentiation, NotDifferentiable, PartialCode, ReadColumn, SignalValues, TangentCode, Variable};
 pub use contributions::{Condition, IrContribution};
 pub use dependencies::{BranchIndex, Dependencies, ParamIndex, SiteIndex, DependencyTarget};
 pub use build::{BodySpec, BuildError, BuildFunctionSpec, InstanceSpec, IrBuilder, BuildNetSpec, NodeSpec};
@@ -44,4 +44,5 @@ pub use model::{
     ValueType, ValueExtrapolation, TableControl, TableDegree, CarrierWindow, CommitTarget, ElementNames, EmptyArray, NodeArray, TagWidth,
 };
 pub use real::IrReal;
+pub use differentiate::BodyPartials;
 pub use reserved::{ReservedField, ReservedStream};

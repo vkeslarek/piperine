@@ -6,6 +6,7 @@
 use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId, Local, Place, Projection, QuantityRole, Statement, StatementId, ModelTypeKind, ValueType};
 
 use crate::TranspileError;
+use crate::print::analog::written::WrittenBlock;
 use crate::print::expression::{ExpressionPiece, Precedence};
 use crate::print::text::Text;
 use crate::print::{ContributionSums, ExpressionPrinter};
@@ -150,6 +151,11 @@ impl StatementPrinter {
             let sum = sums.sum(branch, quantity, addend.operator);
             let value = if addend.negated { expressions.negated(addend.value)? } else { expressions.right_of_add(addend.value)? };
             lines.push(format!("{sum} = {sum} + {value};"));
+            for (column, tangent) in expressions.written.iter().flat_map(|written| written.tangents_of(addend.value)) {
+                let name = WrittenBlock::variable(&sum, *column);
+                let value = if addend.negated { expressions.negated(*tangent)? } else { expressions.right_of_add(*tangent)? };
+                lines.push(format!("{name} = {name} + {value};"));
+            }
         }
         lines.extend(sums.flag(branch, quantity).map(|flag| format!("{flag} = true;")));
         Ok(lines.join("\n"))

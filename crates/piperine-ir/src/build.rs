@@ -11,6 +11,7 @@ pub use error::BuildError;
 use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::differentiate::GivenFunctions;
+use crate::differentiate::{BodyPartials, Differentiation, LaneKey};
 use crate::model::reading::memo::Memo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
@@ -177,6 +178,8 @@ pub struct IrBuilder {
     /// The tangent function of each function the differentiation made or is making, one for each set of functions the function is known
     /// to be given.
     tangents: BTreeMap<(FunctionId, GivenFunctions), FunctionId>,
+    /// The function of the written partials of each function and pattern of its arguments.
+    lane_functions: BTreeMap<LaneKey, FunctionId>,
     /// The function that gives the zero tangent of each enum that holds a value of itself.
     zero_tangents: BTreeMap<IrTypeId, FunctionId>,
     /// Where each name stands among the named `let`s of each body that lists one.
@@ -281,6 +284,7 @@ impl IrBuilder {
             session_parameters: Vec::new(),
             traces: Vec::new(),
             partial_derivatives: Vec::new(),
+            partials: None,
             whole_derivatives: Vec::new(),
             observables: Vec::new(),
             observation: Vec::new(),
@@ -370,6 +374,47 @@ impl IrBuilder {
     pub fn element_names(&mut self, body: BodyId, names: ElementNames) -> Result<(), BuildError> {
         self.body_data(body)?.element_names.push(names);
         Ok(())
+    }
+
+    /// Keeps the partials written of the `analog` block of `body`; an id this builder never handed out keeps none.
+    pub(crate) fn keep_partials(&mut self, body: BodyId, partials: BodyPartials) {
+        if let Ok(data) = self.body_data(body) {
+            data.partials = Some(partials);
+        }
+    }
+
+    /// The parts of body `body` added before, for the pass that writes its partials.
+    pub(crate) fn body_parts(&self, body: BodyId) -> Option<&BodyData> {
+        self.bodies.get(body.index())
+    }
+
+    /// The design `ir` with the partials of every `analog` block written (`Differentiation::of_partials`), for what prints
+    /// devices: elaboration writes none, so a check pays nothing for them. The table only appends to the arenas, so every
+    /// id of `ir` names what it named. A block that has its partials keeps them.
+    pub fn with_partials(ir: Ir) -> Ir {
+        let top = ir.top;
+        let mut builder = IrBuilder {
+            natures: ir.natures,
+            bodies: ir.bodies,
+            functions: ir.functions,
+            expressions: ir.expressions,
+            statements: ir.statements,
+            instances: ir.instances,
+            nodes: ir.nodes,
+            nets: ir.nets,
+            aliases: ir.aliases,
+            types: ir.types,
+            aggregates: ir.aggregates,
+            wides: ir.wides,
+            texts: ir.texts,
+            ..IrBuilder::default()
+        };
+        for index in 0..builder.bodies.len() {
+            if builder.bodies[index].partials.is_none() {
+                Differentiation::of_partials(&mut builder, BodyId(index as u32));
+            }
+        }
+        builder.finish(top)
     }
 
     /// Records that the initial value of carrier `carrier` of `body` holds whoever drives it (`Body::keeps_initial_value`).
@@ -735,6 +780,24 @@ impl IrBuilder {
         let reserved = self.function(spec);
         self.functions[reserved.index()].tangent_of = Some(call.0);
         self.tangents.insert(call, reserved);
+        reserved
+    }
+
+    /// The function of the written partials made for `key`.
+    pub(crate) fn lane_function(&self, key: &LaneKey) -> Option<FunctionId> {
+        self.lane_functions.get(key).copied()
+    }
+
+    /// The name of the next function of the written partials of `function`, which is named `name`.
+    pub(crate) fn lane_name(&self, function: FunctionId, name: &str) -> String {
+        format!("{name}$partials{}", self.lane_functions.keys().filter(|(made, _)| *made == function).count())
+    }
+
+    /// Reserves the function of the written partials of `key`, before its body is written: `spec` with a placeholder
+    /// body, which [`IrBuilder::define_tangent`] replaces.
+    pub(crate) fn begin_lane_function(&mut self, key: LaneKey, spec: BuildFunctionSpec) -> FunctionId {
+        let reserved = self.function(spec);
+        self.lane_functions.insert(key, reserved);
         reserved
     }
 
