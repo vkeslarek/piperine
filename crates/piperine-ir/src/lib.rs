@@ -30,7 +30,7 @@ mod typing;
 
 pub use check::Broken;
 pub use compile_stack::CompileStack;
-pub use differentiate::{DelayedValue, Differentiation, NotDifferentiable, SignalValues, TangentCode, Variable};
+pub use differentiate::{DelayedValue, Differentiation, NotDifferentiable, PartialCode, ReadColumn, SignalValues, TangentCode, Variable};
 pub use contributions::{Condition, IrContribution};
 pub use dependencies::{BranchIndex, Dependencies, ParamIndex, SiteIndex, DependencyTarget};
 pub use build::{BodySpec, BuildError, BuildFunctionSpec, InstanceSpec, IrBuilder, BuildNetSpec, NodeSpec};

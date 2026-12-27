@@ -4,7 +4,7 @@
 //! held to the block before the pass, the first derivative to the central difference of the value, the second to that of the
 //! first.
 
-use crate::machine::{Point, Value};
+use crate::machine::{EvaluationPoint, Value};
 use crate::tangent_pass::{Program, TangentPass};
 use crate::tangents::{Bodies, Types, Writer};
 use piperine_ir::{BinaryOp, Expression, ExpressionId, FunctionId, IrBuilder, Local, Projection, Statement, StatementId, Terminal, ValueMethod, ValueType};
@@ -551,11 +551,11 @@ fn a_program_of_two_variables_has_its_gradient_and_its_mixed_derivatives() {
     let mut held = [0; 5];
     for seed in 0..300 {
         let (pass, at) = TangentPass::gradient(&rows, |b| Author::program_of_two(b, seed));
-        for point in [Point { abscissa: 0.7, other: 0.3, factor: 1.5, flow: 0.0 }, Point { abscissa: -0.4, other: 0.9, factor: 1.5, flow: 0.0 }] {
-            let read = |point: Point, row: usize| pass.locals_at_point(point)[at + row].real();
+        for point in [EvaluationPoint { abscissa: 0.7, other: 0.3, factor: 1.5, flow: 0.0 }, EvaluationPoint { abscissa: -0.4, other: 0.9, factor: 1.5, flow: 0.0 }] {
+            let read = |point: EvaluationPoint, row: usize| pass.locals_at_point(point)[at + row].real();
             let along = |row: usize, own: bool| {
                 let from = if own { point.abscissa } else { point.other };
-                Neighbourhood::around(from, |x| read(if own { Point { abscissa: x, ..point } } else { Point { other: x, ..point } }, row)).slope()
+                Neighbourhood::around(from, |x| read(if own { EvaluationPoint { abscissa: x, ..point } } else { EvaluationPoint { other: x, ..point } }, row)).slope()
             };
             // each row of `rows` against the difference of the row it is the derivative of
             for (row, (of, own, tolerance)) in [(0, true, 2e-4), (0, false, 2e-4), (1, false, 2e-3), (2, true, 2e-3), (2, false, 2e-3)].into_iter().enumerate() {

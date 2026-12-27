@@ -260,6 +260,7 @@ impl<'a> IrPrinter<'a> {
             Expression::Ddx { value, variable } => match variable {
                 Variable::Potential { plus, minus } => format!("ddx {} probe {} {}", e(value), terminal(plus), terminal(minus)),
                 Variable::Flow { branch } => format!("ddx {} flow b{branch}", e(value)),
+                Variable::Read(column) => format!("ddx {} read {column:?}", e(value)),
             },
             Expression::Unwrap { expression, variant, field, message } => format!("unwrap {} v{variant} .{field} {message:?}", e(expression)),
             Expression::Loop { body } => format!("loop ({})", IrPrinter::statement_ids(body)),

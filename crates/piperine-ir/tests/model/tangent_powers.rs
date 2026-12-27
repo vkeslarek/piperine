@@ -2,7 +2,7 @@
 //! order, against `e (e - 1) .. (e - n + 1) x^(e - n)`, which is 0 where a factor is 0 and infinite where `x` is 0 and the power is
 //! negative; and which powers carry the choice that says so.
 
-use crate::machine::Point;
+use crate::machine::EvaluationPoint;
 use crate::tangent_pass::{Program, TangentPass};
 use crate::tangents::Writer;
 use piperine_ir::{BinaryOp, Expression, ExpressionId, IrBuilder, Local, Terminal, UnaryOp, ValueMethod, ValueType, Variable};
@@ -28,8 +28,8 @@ impl Powers {
     const EXPONENTS: [f64; 5] = [0.0, 1.0, 2.0, 0.5, -1.0];
 
     /// The point `v(a) = x` where the exponent, however named, is `exponent`.
-    fn at(x: f64, exponent: f64) -> Point {
-        Point { abscissa: x, other: exponent, factor: exponent, flow: 0.0 }
+    fn at(x: f64, exponent: f64) -> EvaluationPoint {
+        EvaluationPoint { abscissa: x, other: exponent, factor: exponent, flow: 0.0 }
     }
 
     /// The program `v(a).method(exponent)`.

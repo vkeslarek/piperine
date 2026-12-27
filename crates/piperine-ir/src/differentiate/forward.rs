@@ -32,18 +32,18 @@ pub(crate) struct Flat {
 }
 
 /// Which values the tangent rule of a form reads beside the tangents of its operands.
-struct Rereads {
+pub(super) struct Rereads {
     /// Whether the tangent of the form may be other than 0.
-    moves: bool,
+    pub(super) moves: bool,
     /// Whether the rule reads each operand.
-    operands: Vec<bool>,
+    pub(super) operands: Vec<bool>,
     /// Whether the rule reads the value of the form itself.
-    whole: bool,
+    pub(super) whole: bool,
 }
 
 impl Rereads {
-    /// What the rule of `kind` reads, whose operands have the types `types` and move where `moves` says.
-    fn of(kind: &Expression, types: &[ValueType], moves: &[bool]) -> Self {
+    /// What the rule of `ddx` for `kind` reads, whose operands have the types `types` and move where `moves` says.
+    pub(super) fn of(kind: &Expression, types: &[ValueType], moves: &[bool]) -> Self {
         let any = moves.contains(&true);
         let at = |index: usize| moves.get(index).copied().unwrap_or(false);
         let none = vec![false; moves.len()];
@@ -234,6 +234,9 @@ impl Differentiation<'_> {
         if !(wanted && self.carries(&value_type)) {
             return Ok((self.flat_unwanted(expression, kind, &origin)?, false));
         }
+        if let Some(read) = self.rules().read(self.variable, &kind) {
+            return Ok((self.flat_read(&kind, read.is_some())?, false));
+        }
         let flat = match kind {
             Expression::Ddx { value, variable } if variable == self.variable && !self.is_deferred(value) => {
                 self.resolve(expression, value, &origin)?;
@@ -254,11 +257,7 @@ impl Differentiation<'_> {
                 let operands: Vec<(ExpressionId, bool)> = [(unlimited, true), (limiter, false)].into_iter().chain(seed.map(|seed| (seed, false))).collect();
                 Flat { moves: self.flat_operands(&operands, true)?[0].moves, acts: false }
             }
-            Expression::Stimulus { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::Panic { .. } => {
-                let operands: Vec<(ExpressionId, bool)> = kind.operands().into_iter().map(|operand| (operand, false)).collect();
-                self.flat_operands(&operands, true)?;
-                Flat::default()
-            }
+            Expression::Stimulus { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::Panic { .. } => self.flat_read(&kind, false)?,
             Expression::Block { statements, value } => {
                 for statement in statements {
                     self.statement_in_place(statement)?;
@@ -283,6 +282,14 @@ impl Differentiation<'_> {
         Ok((flat, false))
     }
 
+    /// A read of the run, whose tangent is other than 0 where `moves`: what stands under it is evaluated and not
+    /// differentiated.
+    fn flat_read(&mut self, kind: &Expression, moves: bool) -> Result<Flat, NotDifferentiable> {
+        let operands: Vec<(ExpressionId, bool)> = kind.operands().into_iter().map(|operand| (operand, false)).collect();
+        self.flat_operands(&operands, true)?;
+        Ok(Flat { moves, acts: false })
+    }
+
     /// A form whose operands are all evaluated, in order, the ones its rule reads again bound.
     fn flat_operator(&mut self, kind: &Expression) -> Result<(Flat, bool), NotDifferentiable> {
         let operands = kind.operands();
@@ -290,7 +297,7 @@ impl Differentiation<'_> {
         let flats = self.flat_operands(&asked, true)?;
         let moves: Vec<bool> = flats.iter().map(|flat| flat.moves).collect();
         let types: Vec<ValueType> = operands.iter().map(|operand| self.type_of(*operand)).collect();
-        let rereads = Rereads::of(kind, &types, &moves);
+        let rereads = self.rules().rereads(kind, &types, &moves);
         for ((operand, flat), read) in operands.iter().zip(flats).zip(&rereads.operands) {
             if *read && !self.is_lowered_exponent(kind, *operand) {
                 self.hold(*operand, flat)?;
@@ -401,8 +408,10 @@ impl Differentiation<'_> {
 
     /// Writes `statement`, which binds or assigns a tangent local.
     fn write_tangent(&mut self, statement: Statement, origin: &IrOrigin) -> Result<(), NotDifferentiable> {
-        self.write(statement, origin)?;
-        self.code()?.tangent_statements += 1;
+        let written = self.write(statement, origin)?;
+        let frame = self.code()?;
+        frame.tangent_slots.insert(written);
+        frame.tangent_statements += 1;
         Ok(())
     }
 
@@ -792,6 +801,9 @@ impl Differentiation<'_> {
         if !flats.iter().any(|flat| flat.moves) {
             return Ok(Flat::default());
         }
+        if matches!(self.variable, Variable::Read(_)) {
+            return Err(NotDifferentiable { form: Self::CALL_IN_A_PARTIAL, origin: origin.clone(), pass: None });
+        }
         for (argument, flat) in arguments.iter().zip(flats) {
             let argument_type = self.type_of(*argument);
             if !flat.moves && !argument_type.is_float() && self.carries(&argument_type) {
@@ -901,6 +913,17 @@ impl Differentiation<'_> {
     /// Writes `statement` with its tangent statement beside it when a `ddx` reads it, and with what `need` found in it walked.
     pub(crate) fn statement_in_place(&mut self, statement: StatementId) -> Result<(), NotDifferentiable> {
         let Some(data) = self.builder.statement_kind(statement).cloned() else { return Ok(()) };
+        // a tangent statement of an earlier column is not differentiated again
+        if self.code()?.roots.passed_over.contains(&statement) {
+            return self.write_given(statement);
+        }
+        if !matches!(data, Statement::Let { .. } | Statement::Assign { .. }) {
+            for operand in data.operands() {
+                if self.code()?.roots.roots.contains(&operand) {
+                    self.root_tangent(operand)?;
+                }
+            }
+        }
         let frame = self.code()?;
         let beside = frame.written_tangents.beside.get(&statement).copied();
         let needed = beside.is_none() && frame.needs(statement);
@@ -915,7 +938,9 @@ impl Differentiation<'_> {
             Statement::Assign { place, operator, value } if needed && self.assigns_a_tangent(&place) => self.assign_in_place(statement, place, operator, value),
             Statement::Assign { ref place, operator: Some(operator), value } if beside.is_none() && self.code()?.works(value) && self.changes_locals(value)? => self.compound_in_place(statement, place, operator, value, &data),
             data => {
-                let operands: Vec<(ExpressionId, bool)> = data.operands().into_iter().map(|operand| (operand, false)).collect();
+                let roots = &self.code()?.roots.found;
+                // a root was walked for its tangent
+                let operands: Vec<(ExpressionId, bool)> = data.operands().into_iter().filter(|operand| !roots.contains_key(operand)).map(|operand| (operand, false)).collect();
                 self.flat_operands(&operands, false)?;
                 self.write_given(statement)?;
                 self.note_given(statement, &data, beside)
