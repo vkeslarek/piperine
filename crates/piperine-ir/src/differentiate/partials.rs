@@ -100,9 +100,9 @@ impl Differentiation<'_> {
 
     /// The most tangent statements of a block that is written in scalars. The code of a block grows with them, one for
     /// each value and read it moves with, and so does the time `rustc` takes: BSIM4 has 17 040, HiSIM_HV1 59 346 and
-    /// HiSIM_HV2 65 713, or 107 701 with self heating, which compile in under a minute. BSIM4SOI has 183 639 and more,
-    /// and takes about twice that.
-    pub const MOST_TANGENT_STATEMENTS: usize = 120_000;
+    /// HiSIM_HV2 65 713, or 107 701 with self heating, which compile in under a minute. BSIM4SOI has 183 639 (196 969 in
+    /// another of its designs): 58 s of `rustc` and 2.7 GB, for an evaluation 2.4 times faster than by dual numbers.
+    pub const MOST_TANGENT_STATEMENTS: usize = 200_000;
 
     /// The most tangent statements of a block with noise responses that is written whole. A larger one is written without
     /// them: HiSIM2 has 104 302, of which the noise responses alone need two in three.

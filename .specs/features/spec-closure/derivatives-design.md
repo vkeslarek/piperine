@@ -513,10 +513,24 @@ model written as 0. That text is still 5.54 MB (150 bytes a statement) and 21-27
 not split) did not help. `-C debuginfo=0` took the written HV1 to 26 s and is what the device libraries are built with;
 `lto=off` and 64 codegen units gave little or nothing and are not taken.
 
-**The limits** on tangent statements: 120 000 for a block written whole, so HV1 (59 346; 79 558 with self heating) and
-HV2 (65 713; 107 701 with self heating, first run 37 s, 1.4 GB) are written; a block with noise responses over 80 000 is
-written without them (HiSIM2, 104 302, of which 35 882 are left without the `ddx` calls). BSIM4SOI (183 639 to 196 969,
-33.8 MB of Rust, first run 110 s, 2.6 GB) and the coupled lines (sum tangents) keep the dual numbers.
+**The limits** on tangent statements: 200 000 for a block written whole (raised from 120 000 for BSIM4SOI, below), so HV1
+(59 346; 79 558 with self heating), HV2 (65 713; 107 701 with self heating, first run 37 s, 1.4 GB) and BSIM4SOI are
+written; a block with noise responses over 80 000 is written without them (HiSIM2, 104 302, of which 35 882 are left
+without the `ddx` calls). The coupled lines (sum tangents) keep the dual numbers.
+
+**BSIM4SOI written.** Why so many statements: 14 586 are in the tangent copies of its functions, the rest in the block.
+2 899 of its 5 726 locals move with the same 15 columns, the 4 node potentials and 11 limited values the block picks its
+inner voltages from (by mode, by `vbsusr`, by the body node), so each such local has 15 tangents. Nothing of the list of
+optimisations shares them; taking the tangents by the inner voltages and chaining to the columns would be a new one and
+was not built. It has no noise response, so it is written whole. On `nmos_transient_floating_body` (10 005 rows, load
+average 7 to 9, debug host):
+
+| | Rust bytes | `rustc` wall, peak | first run | second run | one `terms` |
+|---|---|---|---|---|---|
+| dual numbers | 3.0 MB | 17 s, 0.8 GB | 57 s | 19.5 s | 282 us |
+| written | 33.9 MB | 58 s, 2.7 GB | 81 s | 11.2 s | 119 us |
+
+The aim of 25 to 40 us of one `terms` is not reached.
 
 **The split of HiSIM2** (`differentiate/noise_responses.rs`). A body over the limit is written again with its noise
 responses read as 0: the history sites of `ddt` whose input is noise sources and responses alone. The block is then cut
