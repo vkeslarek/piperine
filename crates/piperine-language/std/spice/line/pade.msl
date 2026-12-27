@@ -3,10 +3,12 @@
 
 //! The rational approximation the lossy lines of ngspice share (`txl`, `cpl`): a power series `1 + b1 y + ... + b5 y^5` in
 //! `y = 1/s` matched by the Padé form `(s^3 + q1 s^2 + q2 s + q3) / (s^3 + p1 s^2 + p2 s + p3)`, written as
-//! `1 + c1/(s - x1) + c2/(s - x2) + c3/(s - x3)`; and the three states a line holds for one such term, one for each pole, each
-//! advanced by its exact step from the last accepted point. The setup's functions restate lines of `txlsetup.c` and `cplsetup.c` in
+//! `1 + c1/(s - x1) + c2/(s - x2) + c3/(s - x3)`; and the two filter sections a line places for one such term: a real pole,
+//! and the pair of the two other poles, real or complex. Each function restates lines of `txlsetup.c` and `cplsetup.c` in
 //! their order; what differs between the two files (the cubic's Newton step and the scaling of its discriminant) stays in
 //! the file of its device.
+//! The single line places the two filter sections; the coupled lines hold three states for one such term, one for each pole,
+//! each advanced by its exact step from the last accepted point.
 
 /// The denominator `s^3 + p1 s^2 + p2 s + p3` and the numerator `s^3 + q1 s^2 + q2 s + q3` of a Padé [3/3] form.
 pub struct PadeCubic {
@@ -66,7 +68,7 @@ pub fn decays(term: PoleTerm) -> bool {
 }
 
 /// The coefficients of a first-order filter `c / (s - x)` normalized to a unit constant of its denominator,
-/// `(-c/x) / (1 - s/x)`.
+/// `(-c/x) / (1 - s/x)`, as `laplace_nd::<1, 2>` takes them: `num: [gain]`, `den: [1.0, time]`.
 pub struct PoleSection {
     /// The numerator `-c / x`.
     pub gain: f64,
@@ -74,8 +76,8 @@ pub struct PoleSection {
     pub time: f64,
 }
 
-/// The coefficients of a second-order filter normalized to a unit constant of its denominator,
-/// `(zero + first s) / (1 + damping s + curvature s^2)`.
+/// The coefficients of a second-order filter normalized to a unit constant of its denominator, as `laplace_nd::<2, 3>`
+/// takes them: `num: [zero, first]`, `den: [1.0, damping, curvature]`.
 pub struct PairSection {
     /// The constant of the numerator.
     pub zero: f64,
@@ -202,7 +204,7 @@ pub fn pole_section(residue: f64, pole: f64) -> PoleSection {
     PoleSection { gain: -residue / pole, time: -1.0 / pole }
 }
 
-/// The second-order filter of the second and third poles of `term`, normalized by the constant of its denominator. A complex pair
+/// The filter of the second and third poles of `term`, normalized by the constant of its denominator. A complex pair
 /// `x2 ± j x3` with residues `c2 ± j c3` is `2 (c2 (s - x2) - c3 x3) / ((s - x2)^2 + x3^2)` (the `exp_approx2` of
 /// `txlsetup.c`); two real poles are `((c2 + c3) s - (c2 x3 + c3 x2)) / ((s - x2)(s - x3))`.
 pub fn pair_section(term: PoleTerm) -> PairSection {

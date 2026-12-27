@@ -1248,7 +1248,7 @@ impl LineSystem {
 
 #[test]
 fn the_lines_of_one_and_two_conductors_solve_the_unknowns_their_filters_leave() {
-    DeepStack::run(|| LineSystem::hold(&[("single_lossy/step_matched", (120, 472)), ("coupled/pair_crosstalk", (639, 3240))]));
+    DeepStack::run(|| LineSystem::hold(&[("single_lossy/step_matched", (89, 222)), ("coupled/pair_crosstalk", (639, 3240))]));
 }
 
 #[test]

@@ -855,7 +855,7 @@ A lossy transmission line between the port `p1`-`n1` and the port `p2`-`n2` (ngs
 
 ## I.27 `std::spice::line::pade`
 
-The rational approximation the lossy lines of ngspice share (`txl`, `cpl`): a power series `1 + b1 y + ... + b5 y^5` in `y = 1/s` matched by the Padé form `(s^3 + q1 s^2 + q2 s + q3) / (s^3 + p1 s^2 + p2 s + p3)`, written as `1 + c1/(s - x1) + c2/(s - x2) + c3/(s - x3)`; and the two filter sections a line places for one such term: a real pole, and the pair of the two other poles, real or complex. Each function restates lines of `txlsetup.c` and `cplsetup.c` in their order; what differs between the two files (the cubic's Newton step and the scaling of its discriminant) stays in the file of its device.
+The rational approximation the lossy lines of ngspice share (`txl`, `cpl`): a power series `1 + b1 y + ... + b5 y^5` in `y = 1/s` matched by the Padé form `(s^3 + q1 s^2 + q2 s + q3) / (s^3 + p1 s^2 + p2 s + p3)`, written as `1 + c1/(s - x1) + c2/(s - x2) + c3/(s - x3)`; and the two filter sections a line places for one such term: a real pole, and the pair of the two other poles, real or complex. Each function restates lines of `txlsetup.c` and `cplsetup.c` in their order; what differs between the two files (the cubic's Newton step and the scaling of its discriminant) stays in the file of its device. The single line places the two filter sections; the coupled lines hold three states for one such term, one for each pole, each advanced by its exact step from the last accepted point.
 
 | Function | Meaning |
 | --- | --- |
@@ -871,6 +871,12 @@ The rational approximation the lossy lines of ngspice share (`txl`, `cpl`): a po
 | `fn pair_section(term: PoleTerm) -> PairSection` | The filter of the second and third poles of `term`, normalized by the constant of its denominator. A complex pair `x2 ± j x3` with residues `c2 ± j c3` is `2 (c2 (s - x2) - c3 x3) / ((s - x2)^2 + x3^2)` (the `exp_approx2` of `txlsetup.c`); two real poles are `((c2 + c3) s - (c2 x3 + c3 x2)) / ((s - x2)(s - x3))`. |
 | `fn first_section(term: PoleTerm) -> PoleSection` | The first-order filter of the first pole of `term`. |
 | `fn term_at_zero(term: PoleTerm) -> f64` | The value of `term` at `s = 0`: `aten - Σ c / x`, the pair counted by its real form. A line's term at equilibrium. |
+| `fn state_filter(term: PoleTerm, state: usize) -> StateFilter` | The filter of the state `state` (0 to 2) of `term`. |
+| `fn state_weights(term: PoleTerm) -> [f64; 3]` | The weights of the three states of `term`: the term less its constant is their weighted sum. A complex pair `x2 ± j x3` with the residues `c2 ± j c3` is `2 Re(g w)` for the complex state `w` and `g = -(c2 + j c3) / (x2 + j x3)`. |
+| `fn stepped_state(filter: StateFilter, step: f64, before: f64, input: f64, real: f64, imaginary: f64) -> f64` | The value of the state of `filter` after a step of `step` seconds (above 0) over which its input moved on a line from `before` to `input`; `real` and `imaginary` are the two parts of its filter at the step's start (`imaginary` 0 for a real pole). |
+| `fn transient_state(term: PoleTerm, state: usize, previous_time: Option<f64>, time: f64, previous_input: Option<f64>, input: f64, kept_first: Option<f64>, kept_second: Option<f64>, kept_third: Option<f64>) -> f64` | The state `state` (0 to 2) of `term` at the present solve of a transient: `input`'s equilibrium where no time point precedes (`previous_time` is `None`), else the exact step from the last accepted point, at `previous_time`, where the input was `previous_input` and the three states `kept_first`, `kept_second` and `kept_third`. |
+| `fn state_input(filter: StateFilter, input: f64) -> f64` | The input of the equation of the state of `filter`: the line's input, and 0 for the imaginary part of a complex filter. |
+| `fn state_lead(term: PoleTerm, state: usize) -> [f64; 3]` | The weights of the three states of `term` in what the equation of the state `state` (0 to 2) differentiates outside a transient: a unit-gain filter is `w = u + d(w / x)/dt` for the pole `x`, so the sum is `w / x`, and for the complex state `a + j b` of a pair the real or the imaginary part of `(a + j b) / x`. The operating point reads `w = u`, and a sweep the exact response `-x / (j w - x)`, with no history of the input. |
 
 ### struct `PadeCubic`
 
@@ -915,6 +921,16 @@ The coefficients of a second-order filter normalized to a unit constant of its d
 | `first` | `f64` | The coefficient of `s` of the numerator [s]. |
 | `damping` | `f64` | The coefficient of `s` of the denominator [s]. |
 | `curvature` | `f64` | The coefficient of `s^2` of the denominator [s²]. |
+
+### struct `StateFilter`
+
+The filter one state is: the pole `real + j imaginary` [1/s], and whether the state is the imaginary part of the filter.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `real` | `f64` | The real part of the pole. |
+| `imaginary` | `f64` | The imaginary part of the pole, 0 for a real pole. |
+| `quadrature` | `bool` | Whether the state is the imaginary part of a complex filter. |
 
 ## I.28 `std::spice::line::single_lossy`
 
@@ -967,7 +983,7 @@ A single lossy line with each end referred to ground (ngspice `Y`, `txl`). Each 
 
 ## I.29 `std::spice::line::coupled`
 
-The coupled lossy transmission lines of ngspice (`P`, `.model ... cpl`): `N` lines, each end referred to ground. The lines are taken to the voltage modes `Tv` of `L` and `C` (`Tv^T C Tv` and `Tv^-1 L Tv^-T` diagonal, from ngspice's Jacobi rotations of `cplsetup.c`). Where the modal `R` and `G` are diagonal too, each mode is a single lossy line with the setup of `txlsetup.c` (`std::spice::line::single_lossy`), and one line (`N = 1`) is `SingleLossyTransmissionLine` itself. A modal off-diagonal entry below 1e-6 of the largest entry is read as zero (`MODAL_COUPLING_TOLERANCE`); where the loss is not diagonal but no mode is lossy by `txlsetup.c`'s rule, the modes run as lossless lines and the off-diagonal loss is not read in a transient (deviation CPL-1). Where the loss couples the modes, the line is run as the same delays and Padé poles of the modes and three extra real poles for each, with every entry of its characteristic admittance and its two propagations a constant plus residues at those poles, fitted by least squares to the exact matrix functions `Z^-1 sqrt(ZY)`, `exp(-sqrt(ZY) l)` and `Z^-1 exp(-sqrt(ZY) l) Z` over the band of the poles, exactly at infinite frequency and to first order at equilibrium (deviation CPL-1). The setup checks the fit in four reference circuits (50 ohm, open, shorted and 5 pF far ends) and refuses a line it misses by more than the stated accuracy, 1e-2 V for a 1 V drive (deviation CPL-5), or does not show stable in one of them; without a shunt conductance the fitted line is not passive at low frequency (deviation CPL-9). ngspice's own setup fits one polynomial in `y = Scaling_F / s` through eight samples spaced `8 length` apart and one Padé form to each product of modal matrices; that is neither the line nor its series (deviation CPL-1).
+The coupled lossy transmission lines of ngspice (`P`, `.model ... cpl`): `N` lines, each end referred to ground. The lines are taken to the voltage modes `Tv` of `L` and `C` (`Tv^T C Tv` and `Tv^-1 L Tv^-T` diagonal, from ngspice's Jacobi rotations of `cplsetup.c`). Where the modal `R` and `G` are diagonal too, each mode is a single lossy line with the setup of `txlsetup.c` (`std::spice::line::single_lossy`), and one line (`N = 1`) is `SingleLossyTransmissionLine` itself. A modal off-diagonal entry below 1e-6 of the largest entry is read as zero (`MODAL_COUPLING_TOLERANCE`); where the loss is not diagonal but no mode is lossy by `txlsetup.c`'s rule, the modes run as lossless lines and the off-diagonal loss is not read in a transient (deviation CPL-1). Where the loss couples the modes, the line is run as the same delays and Padé poles of the modes and three extra real poles for each, with every entry of its characteristic admittance and its two propagations a constant plus residues at those poles, fitted by least squares to the exact matrix functions `Z^-1 sqrt(ZY)`, `exp(-sqrt(ZY) l)` and `Z^-1 exp(-sqrt(ZY) l) Z` over the band of the poles, exactly at infinite frequency and to first order at equilibrium (deviation CPL-1). The setup checks the fit in four reference circuits (50 ohm, open, shorted and 5 pF far ends) and refuses a line it misses by more than the stated accuracy, 1e-2 V for a 1 V drive (deviation CPL-5), or does not show stable in one of them; without a shunt conductance the fitted line is not passive at low frequency (deviation CPL-9). ngspice's own setup fits one polynomial in `y = Scaling_F / s` through eight samples spaced `8 length` apart and one Padé form to each product of modal matrices; that is neither the line nor its series (deviation CPL-1).  The filters of the poles are advanced in a transient by their exact step from the last accepted point, as `cplload.c`'s `update_cnv` advances ngspice's (`std::spice::line::pade`), and are the filters' equations, `w = u + d(w / x)/dt`, elsewhere (`op`, `dc`, `ac`, `noise`). A state is no unknown of its own to a truncation test: the step is set by the rest of the circuit and by the cap below.
 
 ### `CoupledTransmissionLines<const N: usize>`
 
