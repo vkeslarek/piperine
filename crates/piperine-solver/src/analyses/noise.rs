@@ -165,7 +165,10 @@ impl<'a> NoiseSolver<'a> {
         if let Some(path) = &options.input_source_name {
             Self::require_stimulus(circuit, &small_signal, path, &options)?;
         }
-        let (symbolic_stamps, _) = small_signal.system(circuit, 1.0)?;
+        circuit.abi.analog.inject_noise(true);
+        let symbolic = small_signal.system(circuit, 1.0);
+        circuit.abi.analog.inject_noise(false);
+        let (symbolic_stamps, _) = symbolic?;
         let symbolic_matrix = FaerSymbolicMatrix::new(small_signal.size(), symbolic_stamps)?;
 
         Ok(Self {
@@ -196,6 +199,15 @@ impl<'a> NoiseSolver<'a> {
     /// - Output noise PSD at each frequency (V²/Hz)
     /// - Integrated RMS noise voltage (V)
     pub fn solve(&mut self) -> crate::circuit::result::Result<NoiseAnalysisResult> {
+        // the partials against noise responses carry what the sources inject: the sweep asks them, and it alone
+        self.circuit.abi.analog.inject_noise(true);
+        let result = self.sweep();
+        self.circuit.abi.analog.inject_noise(false);
+        result
+    }
+
+    /// [`solve`](Self::solve) with the devices giving the partials against noise responses.
+    fn sweep(&mut self) -> crate::circuit::result::Result<NoiseAnalysisResult> {
         // a `finish` at the operating point ends the analysis there: no sweep is performed (§19 rule 5)
         let frequencies = if self.small_signal.is_finished() { Vec::new() } else { self.options.sweep_options.generate_frequencies() };
         let referred = self.options.input_source_name.is_some();

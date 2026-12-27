@@ -6,6 +6,7 @@
 //! through a `LIMIT` input's `PROPOSED` partials (`g·p`, ABI §6.2). The
 //! pattern depends on no value, so it is the same in every solve (C13).
 
+use super::noise_response::NoiseResponses;
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
@@ -210,6 +211,9 @@ pub(crate) struct FnPlan {
     pub seed: Vec<u8>,
     /// One zero byte per partial: what a call for the values alone asks.
     pub unseeded: Vec<u8>,
+    /// `seed` with the partials against noise responses too (`NoiseResponses`): what a call of an analysis that injects
+    /// noise asks.
+    pub injected: Vec<u8>,
     /// Writes a term with an end or a limit, or is called for itself (ABI §7.2): needed by every Newton solve.
     pub rows: bool,
     /// Writes unlinked terms and no other (`TermPlan::unlinked`): needed where one of them is asked for, and in no solve.
@@ -884,7 +888,7 @@ impl AnalogPlan {
             traces: reading.view.traces().map(|(_, t)| WatchPlan::unwritten(t.name, t.origin)).collect(),
             function_names: Vec::new(),
         };
-        let functions = Self::bind_functions(&mut tables, &reading)?;
+        let functions = Self::bind_functions(&mut tables, &reading, &NoiseResponses::of(&view))?;
         let limit_order = tables.order_limits(&reading, &functions)?;
         let output_order = tables.order_outputs(&reading, &functions)?;
         if functions.is_empty() {
@@ -1059,7 +1063,7 @@ impl AnalogPlan {
 
     /// The analog functions of the shape, in order; each one also records in `tables` what it writes
     /// and the partials it declares.
-    fn bind_functions(tables: &mut InstanceTables, reading: &ShapeReading<'_, '_>) -> Result<Vec<FnPlan>, AnalogError> {
+    fn bind_functions(tables: &mut InstanceTables, reading: &ShapeReading<'_, '_>, responses: &NoiseResponses) -> Result<Vec<FnPlan>, AnalogError> {
         let mut functions = Vec::new();
         for (function, specification) in reading.view.functions() {
             if FunctionKind::of(specification) != FunctionKind::Analog {
@@ -1067,7 +1071,14 @@ impl AnalogPlan {
             }
             tables.claim_writes(reading, function, specification, functions.len())?;
             tables.link_partials(reading, specification)?;
-            functions.push(Self::bind_function(reading, &tables.terms, function, specification)?);
+            let mut bound = Self::bind_function(reading, &tables.terms, function, specification)?;
+            bound.injected = bound.seed.clone();
+            for (position, wanted) in bound.seed.iter_mut().enumerate() {
+                if responses.only_injected(specification, position) {
+                    *wanted = 0;
+                }
+            }
+            functions.push(bound);
         }
         Ok(functions)
     }
@@ -1137,6 +1148,7 @@ impl AnalogPlan {
             reads,
             write_lengths: specification.writes.iter().map(|typed| typed.byte_length as usize).collect(),
             unseeded: vec![0; seed.len()],
+            injected: Vec::new(),
             seed,
             rows: limits || (has_terms && !unlinked) || FunctionKind::is_called_for_itself(specification.writes.iter().map(|typed| typed.write.aspect())),
             unlinked,

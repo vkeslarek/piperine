@@ -45,7 +45,7 @@ impl Assembly {
     /// histories and the watches of the last accepted solution; its trace records and warnings are its own. Taken before the
     /// analysis builds a solver: reading the pattern of a matrix calls the devices.
     pub fn set_aside(&mut self) -> AnalysisMark {
-        let Assembly { plan: _, table_key: _, slots, written, previous, state, discrete_revision, traces, warnings, iteration, stage, compaction, tolerances, jump_read } = self;
+        let Assembly { plan: _, table_key: _, slots, written, previous, state, discrete_revision, traces, warnings, iteration, stage, compaction, tolerances, jump_read, injecting: _ } = self;
         AnalysisMark {
             slots: slots.clone(),
             written: written.clone(),

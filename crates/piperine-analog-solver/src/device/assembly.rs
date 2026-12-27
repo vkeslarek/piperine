@@ -80,8 +80,8 @@ pub(crate) struct FnState {
     packed_revision: u64,
     /// Whether `out` and `jac` hold a call's results.
     valid: bool,
-    /// Whether that call asked for the partials a Newton solve seeds: a call for the values alone leaves `jacobian` zero.
-    seeded: bool,
+    /// The partials that call asked for: a call for the values alone leaves `jacobian` zero.
+    given: Partials,
     /// Whether a request for values alone came since the last one for partials.
     asked_values: bool,
     /// Whether the first request for partials after the last one for values alone found the same bytes: the next request
@@ -98,7 +98,7 @@ pub(crate) struct FnState {
 impl FnState {
     /// Whether the outputs and the seeded partials are those of a call that read `bytes`.
     pub fn answers(&self, bytes: &[u8]) -> bool {
-        self.valid && self.seeded && self.read == bytes
+        self.valid && self.given != Partials::None && self.read == bytes
     }
 
     /// The `F64` at byte 0 of write `w`.
@@ -114,10 +114,10 @@ impl FnState {
         // a call for values alone is worth it only where the partials it leaves out are not asked for on the same bytes next
         match asked {
             Partials::None => self.asked_values = true,
-            Partials::Seeded if std::mem::take(&mut self.asked_values) => self.reused = self.valid && !changed,
-            Partials::Seeded => {}
+            Partials::Seeded | Partials::Injected if std::mem::take(&mut self.asked_values) => self.reused = self.valid && !changed,
+            Partials::Seeded | Partials::Injected => {}
         }
-        let holds = self.valid && (self.seeded || asked == Partials::None);
+        let holds = self.valid && self.given >= asked;
         if (holds || self.panicked.is_some()) && !changed {
             return Ok(false);
         }
@@ -128,8 +128,12 @@ impl FnState {
         }
         self.jacobian.fill(0.0);
         (self.valid, self.panicked) = (false, None);
-        self.seeded = asked == Partials::Seeded || self.reused;
-        let wanted = if self.seeded { &f.seed } else { &f.unseeded };
+        self.given = if asked == Partials::None && self.reused { Partials::Seeded } else { asked };
+        let wanted = match self.given {
+            Partials::None => &f.unseeded,
+            Partials::Seeded => &f.seed,
+            Partials::Injected => &f.injected,
+        };
         if let Err(e) = inst.handle.evaluate_packed(f.function_index, &self.read, &mut self.out, wanted, &mut self.jacobian) {
             self.panicked = e.panic().filter(|_| f.observes).map(str::to_string);
             if self.panicked.is_none() {
@@ -142,12 +146,24 @@ impl FnState {
 }
 
 /// Which partials a call of a function asks for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Partials {
-    /// Those a Newton solve seeds (`FnPlan::seed`).
-    Seeded,
     /// None: the values alone are read.
     None,
+    /// Those a Newton solve seeds (`FnPlan::seed`).
+    Seeded,
+    /// Those of an analysis that injects noise: the partials against noise responses too (`FnPlan::injected`).
+    Injected,
+}
+
+impl Partials {
+    /// These, with those against noise responses where `injecting` and any is asked.
+    fn injected_where(self, injecting: bool) -> Partials {
+        match self {
+            Partials::Seeded if injecting => Partials::Injected,
+            other => other,
+        }
+    }
 }
 
 /// The mutable side of one instance.
@@ -408,6 +424,8 @@ pub struct Assembly {
     pub(super) warnings: Vec<RunWarning>,
     /// Newton iterations since the last recorded converged solve.
     pub(super) iteration: u64,
+    /// Whether an analysis that injects noise is running: every call for partials then asks those against noise responses.
+    pub(super) injecting: bool,
     /// The transient stage of the last assembly (`None` after an equilibrium one): the stage the
     /// next converged solve's companion currents belong to.
     pub(super) stage: Option<DdtStage>,
@@ -437,7 +455,7 @@ impl Assembly {
                         read: vec![0; f.layout.length],
                         packed_revision: 0,
                         valid: false,
-                        seeded: false,
+                        given: Partials::None,
                         asked_values: false,
                         reused: false,
                         panicked: None,
@@ -455,8 +473,14 @@ impl Assembly {
                 watched: Watched::of(inst),
             })
             .collect();
-        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, table_key,
+        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, table_key, injecting: false,
             plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false }
+    }
+
+    /// Says whether an analysis that injects noise is running (ABI §7.2): while it is, the matrix holds the partials
+    /// against noise responses too, which every other analysis leaves 0.
+    pub fn inject_noise(&mut self, injecting: bool) {
+        self.injecting = injecting;
     }
 
     /// Sets the run's compaction tolerances, which a `CONVOLUTION` term that names none of its own
@@ -522,7 +546,7 @@ impl Assembly {
             for fi in inst.limit_order.iter().copied().chain(rest) {
                 let f = &inst.functions[fi];
                 let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, held: &st.held, outputs: &st.outputs, lag: 0.0 };
-                if st.functions[fi].call(inst, f, &ctx, need.asked_of(inst))? {
+                if st.functions[fi].call(inst, f, &ctx, need.asked_of(inst).injected_where(self.injecting))? {
                     Watches::new(inst).record_traces(f, &st.functions[fi], self.iteration, &mut self.traces);
                 }
                 if f.limits {
@@ -1246,7 +1270,7 @@ impl Need {
     pub const EQUILIBRIUM: Need = Need { terms: TermReads::Equilibrium, ..Need::NEWTON };
     pub const LINEARIZATION: Need = Need { small_signal: true, ..Need::EQUILIBRIUM };
     pub const AC: Need = Need { stimulus: true, small_signal: true, response: true, ..Need::NEWTON };
-    pub const NOISE: Need = Need { noise: true, small_signal: true, response: true, ..Need::NEWTON };
+    pub const NOISE: Need = Need { noise: true, small_signal: true, response: true, partials: Partials::Injected, ..Need::NEWTON };
     pub const ACCEPT: Need = Need { watch: true, partials: Partials::None, ..Need::NEWTON };
 }
 
