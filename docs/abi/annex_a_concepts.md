@@ -135,6 +135,7 @@ has in hand; the right is the one place it goes.
 | an array or a memory | a discrete pin with an `element_count` |
 | a timer; a breakpoint; "wake me at" | a commit with a delay to a private event pin |
 | a current; a charge; a delayed value | a term with operator `DIRECT`; `TIME_DERIVATIVE`; `DELAY` |
+| the rate of a `ddt`, the value of a `delay` or of a `last_accepted`, read in the model | the output of a term that names no pin (`TERM_OUTPUT`, 6.1.3) |
 | a value convolved with a kernel over its history (`convolve`) | a term with operator `CONVOLUTION`, and three functions that write its kernel's second integral, steady gain and frequency response (6.1.1) |
 | the tolerances of the history of a `convolve` | `compaction_relative_tolerance` and `compaction_absolute_tolerance` of the term: discrete pins holding a real, or `SESSION_DEFAULT` |
 | the tolerance of a `ddt`; the bound of a `delay`; the tolerances of a `cross` | a discrete pin holding a real, computed by a digital function and named by the term or the crossing |

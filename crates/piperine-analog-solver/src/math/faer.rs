@@ -1,31 +1,32 @@
-//! The sparse linear system of the stamps. A full factorization, with partial pivoting, is `faer`'s; the ones after it keep
-//! its pivot order and pattern ([`crate::math::kept_factors`]) while the pivots stand.
+//! The sparse linear system of the stamps. A full factorization chooses the pivots
+//! ([`crate::math::threshold_factorization`]); the ones after it keep its pivot order and pattern
+//! ([`crate::math::kept_factors`]) while the pivots stand. The column order and the matrix are `faer`'s.
 use std::sync::Arc;
 
 use crate::error::{AnalogError, SolverDomain};
 use crate::math::linear::{AsIndex, Stamp, StampTable, Term};
 use crate::math::number::NumberScalar;
 use faer::dyn_stack::{MemBuffer, MemStack};
-use faer::perm::PermRef;
-use faer::sparse::linalg::{LuError, colamd};
-use faer::sparse::linalg::lu::simplicial::{self, SimplicialLu};
+use faer::sparse::linalg::{LuError, amd};
 use faer::sparse::{Pair, SparseColMat, SparseColMatRef, SymbolicSparseColMat, Triplet};
 use crate::math::kept_factors::KeptFactors;
+use crate::math::threshold_factorization::ThresholdFactorization;
 
 use crate::math::singular::StructuralRank;
 use ndarray::Array1;
 
-/// The order the columns of a matrix pattern are eliminated in (the library's column approximate minimum degree), made once
-/// for a pattern. It orders the columns for any row pivoting. An order of `A + A^T`, which assumes the diagonal pivots, fills
-/// less on some patterns and loses the small flows of a circuit: with the pivots taken by magnitude, the currents of a
-/// ring oscillator came out with a backward error of 1 and its Newton never settled.
+/// The order the columns of a matrix pattern are eliminated in, and the row each is meant to be pivoted on, made once for a
+/// pattern. The meant rows are a maximum matching, the diagonal where it has an entry, and the order is the library's
+/// approximate minimum degree of `A + A^T` with those rows on the diagonal (P. R. Amestoy, T. A. Davis and I. S. Duff,
+/// 1996): the order for pivots that stay where they are meant ([`ThresholdFactorization`]). With pivots taken by magnitude
+/// that order loses the small flows of a circuit.
 #[derive(Clone)]
 pub struct FaerSymbolicMatrix {
     size: usize,
     /// The column eliminated at each position.
     columns: Arc<Vec<usize>>,
-    /// The position each column is eliminated at.
-    positions: Arc<Vec<usize>>,
+    /// The row each column is meant to be pivoted on.
+    diagonal: Arc<Vec<usize>>,
 }
 
 impl FaerSymbolicMatrix {
@@ -49,19 +50,25 @@ impl FaerSymbolicMatrix {
                 Stamp::RightHandSide(..) => None,
             })
             .collect();
-        if !StructuralRank::is_full(size, positions.iter().map(|entry| (entry.row, entry.col))) {
+        let Some(diagonal) = StructuralRank::matching(size, positions.iter().map(|entry| (entry.row, entry.col))) else {
             return Err(AnalogError::simple(
                 SolverDomain::SpaceMatrix,
                 "the pattern of the matrix is structurally singular: its rows cannot be matched with its columns",
             ));
+        };
+        // the pattern with each meant row moved to the diagonal
+        let mut meant_by = vec![0; size];
+        for (column, &row) in diagonal.iter().enumerate() {
+            meant_by[row] = column;
         }
-        let (structure, _) = SymbolicSparseColMat::try_new_from_indices(size, size, &positions).map_err(|error| failed(Box::new(error)))?;
+        let moved: Vec<Pair<usize, usize>> = positions.iter().map(|entry| Pair { row: meant_by[entry.row], col: entry.col }).collect();
+        let (structure, _) = SymbolicSparseColMat::try_new_from_indices(size, size, &moved).map_err(|error| failed(Box::new(error)))?;
         let (mut columns, mut inverse) = (vec![0; size], vec![0; size]);
-        let mut memory = MemBuffer::try_new(colamd::order_scratch::<usize>(size, size, structure.compute_nnz()))
+        let mut memory = MemBuffer::try_new(amd::order_scratch::<usize>(size, structure.compute_nnz()))
             .map_err(|_| failed(Box::new(faer::sparse::FaerError::OutOfMemory)))?;
-        colamd::order(&mut columns, &mut inverse, structure.as_ref(), colamd::Control::default(), MemStack::new(&mut memory))
+        amd::order(&mut columns, &mut inverse, structure.as_ref(), amd::Control::default(), MemStack::new(&mut memory))
             .map_err(|error| failed(Box::new(error)))?;
-        Ok(Self { size, columns: Arc::new(columns), positions: Arc::new(inverse) })
+        Ok(Self { size, columns: Arc::new(columns), diagonal: Arc::new(diagonal) })
     }
 }
 
@@ -94,15 +101,9 @@ impl<E: NumberScalar> MatrixSlots<E> {
     }
 }
 
-/// The full factorization of the library, with partial pivoting, and what it works in.
+/// A full factorization and what it works in.
 struct FullFactorization<E: NumberScalar> {
-    factors: SimplicialLu<usize, E>,
-    /// The row of the matrix pivoted at each position.
-    row_of_position: Vec<usize>,
-    /// The position each row of the matrix was pivoted at.
-    position_of_row: Vec<usize>,
-    /// Made at the first factorization.
-    memory: Option<MemBuffer>,
+    factorization: ThresholdFactorization<E>,
     /// The values of the matrix with its rows scaled, which is what is factored.
     scaled: Vec<E>,
 }
@@ -110,33 +111,15 @@ struct FullFactorization<E: NumberScalar> {
 impl<E: NumberScalar> FullFactorization<E> {
     /// Nothing factored yet, of order `size`.
     fn new(size: usize) -> Self {
-        Self { factors: SimplicialLu::new(), row_of_position: vec![0; size], position_of_row: vec![0; size], memory: None, scaled: Vec::new() }
+        Self { factorization: ThresholdFactorization::new(size), scaled: Vec::new() }
     }
 
     /// Factors `matrix`, its rows scaled, in the column order of `symbolic`, choosing its pivots, and gives the factors and
     /// the scale to `kept`.
     fn factor(&mut self, symbolic: &FaerSymbolicMatrix, matrix: SparseColMatRef<'_, usize, E>, kept: &mut KeptFactors<E>) -> Result<(), LuError> {
-        let size = symbolic.size;
-        let memory = match &mut self.memory {
-            Some(memory) => memory,
-            empty => {
-                let required = simplicial::factorize_simplicial_numeric_lu_scratch::<usize, E>(size, size);
-                empty.insert(MemBuffer::try_new(required).map_err(|_| faer::sparse::FaerError::OutOfMemory)?)
-            }
-        };
-        let order = PermRef::new_checked(&symbolic.columns, &symbolic.positions, size);
         kept.scale.take(matrix, &mut self.scaled);
         let matrix = SparseColMatRef::new(matrix.symbolic(), self.scaled.as_slice());
-        simplicial::factorize_simplicial_numeric_lu(
-            &mut self.row_of_position,
-            &mut self.position_of_row,
-            &mut self.factors,
-            matrix,
-            order,
-            MemStack::new(memory),
-        )?;
-        kept.keep(&self.factors, &self.position_of_row);
-        Ok(())
+        self.factorization.factor(&symbolic.columns, &symbolic.diagonal, matrix, kept)
     }
 }
 
@@ -629,9 +612,9 @@ mod tests {
         }
     }
 
-    /// The small currents beside conductances of 1e14 are what a column order can lose: eliminated in the order of `A + A^T`,
-    /// which assumes the diagonal pivots, they come out past the Newton test even after the refinement, and the step never
-    /// settles.
+    /// The small currents beside conductances of 1e14 are what an order and its pivots can lose: eliminated in the order of
+    /// `A + A^T` with the pivots taken by magnitude, they come out past the Newton test even after the refinement, and the step
+    /// never settles.
     #[test]
     fn the_order_of_the_columns_keeps_the_small_currents() {
         let drawn = RingOscillator::read();

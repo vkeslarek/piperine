@@ -10,6 +10,7 @@ use piperine_abi::shape::specification::{Aspect, DiscretePinFlag, FunctionSpecif
 use piperine_abi::shape::view::ShapeView;
 
 use crate::pin_tables::{PinPlace, PinTables};
+use crate::plan::OutputPins;
 
 /// Which pin table a pin is a row of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -196,7 +197,19 @@ impl InstanceReading {
     /// Reads `shape`; the refusal names the entry the vocabulary has no word for.
     pub fn of(shape: &RawShape<'_>) -> Result<Self, String> {
         let view = ShapeView::of(shape).map_err(|refused| refused.to_string())?;
-        let pins = Self::pins(&view);
+        let outputs = OutputPins::of(&view);
+        let mut pins = Self::pins(&view);
+        let pinned = pins.continuous.len();
+        pins.continuous.extend(outputs.terms().iter().filter_map(|term| view.terms().nth(*term)).map(|(_, term)| PinReading {
+            name: term.name.into(),
+            kind: PinKind::Continuous,
+            linkage: Linkage::private(),
+            count: 0,
+            size: 8,
+            align: 8,
+            fields: Vec::new(),
+            where_condition: false,
+        }));
         let mut functions = Vec::new();
         for (_, specification) in view.functions() {
             functions.push(Self::function(specification));
@@ -204,7 +217,7 @@ impl InstanceReading {
         let mut reactions = Vec::new();
         for (_, reaction) in view.reactions() {
             let on = reaction.triggering_events.iter().map(|event| PinPlace::Event(*event)).collect();
-            let reads = Self::cells(&reaction.reads);
+            let reads = Self::cells(&reaction.reads, Some((&outputs, pinned)));
             let reads_horizon = ReactionReading::reads_the_horizon(&reads);
             let statements = reaction.commit_sites.iter().map(Self::statement).collect::<Result<Vec<_>, _>>()?;
             reactions.push(ReactionReading {
@@ -267,7 +280,7 @@ impl InstanceReading {
         FunctionReading {
             name: specification.name.into(),
             discrete,
-            reads: Self::cells(&specification.reads),
+            reads: Self::cells(&specification.reads, None),
             read_lengths: specification.reads.iter().map(|read| read.byte_length as usize).collect(),
             writes,
             write_lengths: specification.writes.iter().map(|write| write.byte_length as usize).collect(),
@@ -287,7 +300,7 @@ impl InstanceReading {
     }
 
     /// The cells a list of reads names.
-    fn cells(reads: &[TypedRead]) -> Vec<CellReading> {
+    fn cells(reads: &[TypedRead], outputs: Option<(&OutputPins, usize)>) -> Vec<CellReading> {
         let mut cells = Vec::with_capacity(reads.len());
         for typed in reads {
             let (aspect, index) = (typed.read.aspect(), typed.read.index());
@@ -301,6 +314,10 @@ impl InstanceReading {
                 Aspect::Time | Aspect::Frequency | Aspect::Equilibrium | Aspect::MinimumConductance | Aspect::SourceScale | Aspect::Tick | Aspect::Horizon => {
                     CellSource::Ambient(aspect)
                 }
+                // a reaction samples the output of a term as it samples a continuous pin: at the accepted solution
+                Aspect::TermOutput => outputs
+                    .and_then(|(outputs, pinned)| Some(pin(PinPlace::Continuous(ContinuousPinIndex::at((pinned + outputs.position(index as usize)?) as u32)), PinAspect::Value)))
+                    .unwrap_or(CellSource::Nothing),
                 _ => CellSource::Nothing,
             };
             cells.push(CellReading { source, element: typed.read.element_number() });

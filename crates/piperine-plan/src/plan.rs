@@ -545,9 +545,9 @@ pub struct PlanPins {
     /// The private pin `prepared:values` of the values params alone give, after every other pin; `None` for a body that
     /// prepares none.
     pub prepared: Option<u32>,
-    /// The history sites only the host reads, which have no output pin.
+    /// How the history sites are given: which have an output pin and which only the host reads.
     pub outputs: OutputSites,
-    /// The position in the shape of the history term of each of them.
+    /// The position in the shape of the history term of each site with no pin.
     pub output_terms: BTreeMap<HistorySiteId, u32>,
 }
 
@@ -682,9 +682,16 @@ pub struct BodyPlan {
     prepared: PreparedValues,
     /// The position and direction of each port of an external body's interface, in port order; empty for every other body.
     ports: Vec<InterfacePort>,
+    /// How the history sites of the body are given.
+    sites: OutputSites,
 }
 
 impl BodyPlan {
+    /// How the history sites of the body are given: which have an output pin and which only the host reads.
+    pub fn history_outputs(&self) -> &OutputSites {
+        &self.sites
+    }
+
     /// The bytes of an `f64` the pin holds: a NaN is always the library's own, `f64::NAN` (`0x7ff8..`), so the plan and the
     /// generated library agree on the bits of a param that folded to NaN (`0.0 / 0.0` folds to `0xfff8..`).
     fn real_bytes(value: f64) -> Vec<u8> {
@@ -757,7 +764,7 @@ impl BodyPlan {
         }
         // `terms` also writes the `TIME` of each delay, `min(td, max)`: it reads what `td` and
         // `max` read, like any other input
-        let times: Vec<HistorySiteId> = body.history_sites().iter().filter(|(id, site)| site.argument(HistoryRole::Time).is_some() && !pins.outputs.holds(*id)).map(|(id, _)| id).collect();
+        let times: Vec<HistorySiteId> = body.history_sites().iter().filter(|(id, site)| site.argument(HistoryRole::Time).is_some() && !pins.outputs.is_host_only(*id)).map(|(id, _)| id).collect();
         for site in &times {
             all.union(&Self::delay_time_set(body, *site));
         }

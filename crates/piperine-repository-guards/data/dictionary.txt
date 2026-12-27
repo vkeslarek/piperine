@@ -906,6 +906,7 @@ diag
 diagnose
 diagnosed
 diagnoses
+diagnosis
 diagnostic
 diagnostics
 diagonal
@@ -1072,6 +1073,10 @@ element
 elementary
 elements
 eleven
+eliminate
+eliminated
+elimination
+eliminations
 elmore
 else
 elsewhere
@@ -2703,6 +2708,7 @@ recursively
 redeclared
 redefined
 redirection
+reduce
 reduced
 reduction
 reenter

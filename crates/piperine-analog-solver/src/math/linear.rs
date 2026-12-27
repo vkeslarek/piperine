@@ -282,6 +282,18 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
         }
     }
 
+    /// Appends to `terms` the stamps written since the last clear that are not 0, by the indices of their unknowns, those of
+    /// the table first.
+    pub(crate) fn gather(&self, terms: &mut Vec<Term<E>>) {
+        let tabled = self.table.places.iter().zip(&self.values);
+        terms.extend(tabled.filter(|(_, value)| **value != E::zero()).map(|(place, &value)| Term { row: place.row, column: place.column, value }));
+        let listed = self.listed().iter().filter_map(|stamp| match stamp {
+            Stamp::Matrix(row, column, value) => Some(Term { row: row.as_index()?, column: Some(column.as_index()?), value: *value }),
+            Stamp::RightHandSide(row, value) => Some(Term { row: row.as_index()?, column: None, value: *value }),
+        });
+        terms.extend(listed.filter(|term| term.value != E::zero()));
+    }
+
     /// How many stamps were written since the last clear.
     pub fn len(&self) -> usize {
         self.values.len() + self.written

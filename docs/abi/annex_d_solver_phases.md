@@ -115,6 +115,10 @@ a stimulus source's value injects the phasor that a function wrote. In noise, ea
 injection column with the density a function wrote; the report is keyed by the source's name. Only
 functions that read `FREQUENCY` are called again per frequency.
 
+**Outputs of terms.** A term that names no pin and whose output a solve reads is solved with the circuit, as
+a row of its own that holds 1 for that output (6.1.3). A solver may remove the row and the output from the
+system it factorises, by substitution, and recover the output from the solution: what a device reads is the same.
+
 **Host actions.** A host write to a parameter net or to a session net is first tried on the shadow
 store: the parameter cone runs, and then every where condition of every instance is read. If any is
 false the write is refused and nothing changes. If a digital function of the cone answers `RESHAPE`,
