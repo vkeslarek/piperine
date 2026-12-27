@@ -188,7 +188,9 @@ const JUMP_AT: f64 = 2.0e-5;
 fn an_ideal_step_is_read_by_an_rc_to_one_minus_euler_to_the_minus_one() {
     // 1 kOhm and 1 nF: the time constant is 1 us.
     let tolerance = AnalysisContext::default().tolerances.reltol;
-    let options = TransientAnalysisOptions::new(JUMP_AT + 3.0e-6, 1.0e-7);
+    // The reading below is on the straight line between two accepted steps, so the step is held at 50 ns: at the largest step
+    // by default (the stop over 100, 230 ns) the line leaves the exponential by 2.4e-3, past the tolerance read here.
+    let options = TransientAnalysisOptions::new(JUMP_AT + 3.0e-6, 1.0e-7).with_max_time_step(5.0e-8);
     let (result, output) = JumpCircuit::rc_behind_a_step(1.0e3, 1.0e-9, true, options);
     let expected = 1.0 - (-1.0_f64).exp();
     let measured = OutputReading::output_at(&result, &output, JUMP_AT + 1.0e-6);

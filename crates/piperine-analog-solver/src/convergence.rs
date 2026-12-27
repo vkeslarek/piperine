@@ -20,13 +20,13 @@ pub struct StepLimits {
 
 /// Proportional-Integral timestep controller — the default TR-BDF2 stepper.
 /// Replaces the reactive LTE stepper: instead of shrinking `dt` sharply when
-/// an element's local error spikes, it smooths `dt` from the **global** Milne
+/// an element's local error spikes, it smooths `dt` from the **global** truncation
 /// LTE and the previous error, so `dt` does not thrash on stiff transients.
 ///
 /// The law is the standard adaptive form
 /// `dt_{n+1} = dt_n · (target/lte)^p`, where the exponent `p` combines a
 /// proportional gain `kp` with an integral correction on the error history:
-/// `p = kp + ki·(lte − lte_prev)/lte`. `target = 1` (the Milne estimate is
+/// `p = kp + ki·(lte − lte_prev)/lte`. `target = 1` (the truncation estimate is
 /// already normalized by tolerance). The result is clamped to a safe per-step
 /// range and `[dt_min, dt_max]`. A rejection resets the error memory so the
 /// retry is not biased. All gains live in [`StepperGains`].
