@@ -814,13 +814,6 @@ impl DeviceHandle {
         self.inner.target.device_type
     }
 
-    /// What identifies the shape among the live instances: two handles with one key have one shape, as the instances a
-    /// device type makes with the shape of one body do. A caller keys by it what it derives from a shape alone, and
-    /// keeps the key no longer than its handles.
-    pub fn shape_key(&self) -> usize {
-        self.inner.target.shape.addr()
-    }
-
     /// The instance's shape.
     pub fn shape(&self) -> &RawShape<'_> {
         self.inner.target.shape()
