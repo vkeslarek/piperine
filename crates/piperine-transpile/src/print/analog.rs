@@ -38,7 +38,7 @@ use crate::print::expression::carrier_array::CarrierReadVariables;
 use crate::print::expression::ExpressionReads;
 use crate::print::frame::FrameAccess;
 use inputs::InputBindings;
-use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
+use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit, RunInline};
 use open_blocks::OpenBlocks;
 use written::WrittenBlock;
 use written_terms::BlockRequest;
@@ -1017,7 +1017,9 @@ impl<'a> AnalogPrinter<'a> {
         }
         // a block over the bound is printed in runs, each a function of its own (`chunks.rs`)
         if BlockChunks::splits(&units, self.block_bound) {
-            let block = BlockChunks::new(self, name, &BlockParts { params: &params, declared: &declared, prelude: &lines, units: &units, tail: &tail })?;
+            // a block with partials is the written one, called in `f64` alone: its runs are one function at run time
+            let inline = if request.partials.is_some() { RunInline::Always } else { RunInline::Never };
+            let block = BlockChunks::new(self, name, inline, &BlockParts { params: &params, declared: &declared, prelude: &lines, units: &units, tail: &tail })?;
             t.line(&format!("fn {name}<R: RuntimeReal>({signature}) -> {returns} {{"));
             return block.print(t);
         }
