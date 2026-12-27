@@ -9,5 +9,6 @@ mod kept_factors;
 pub mod linear;
 pub mod number;
 pub mod singular;
+mod threshold_factorization;
 pub mod integration;
 pub mod newton_raphson;
