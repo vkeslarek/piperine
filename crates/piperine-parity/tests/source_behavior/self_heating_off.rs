@@ -101,7 +101,7 @@ impl Device {
 const VDMOS: Device = Device { path: "mosfet", module: "VdmosSelfHeating", params: "vto: Some(0.4), kp: Some(1e-2), rd: 2.0, rs: 1.0, kf: 1e-24, af: 1.3", terminals: "o, gate, gnd", thermal: &["tj", "tcase"] };
 
 #[test]
-fn vdmos_without_rthjc_solves_as_vdmos() {
+fn a_power_transistor_without_thermal_resistance_solves_as_the_plain_one() {
     VDMOS.assert_solves();
     let with_ports = VDMOS.source("mosfet", "VdmosSelfHeating", VDMOS.thermal, None);
     let without = VDMOS.source("mosfet", "Vdmos", &[], None);
