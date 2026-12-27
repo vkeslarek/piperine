@@ -3,7 +3,7 @@
 //! entry, and `ddx` differentiates as it did.
 
 use crate::machine::{Machine, EvaluationPoint, Value};
-use piperine_ir::{BinaryOp, Differentiation, Expression, ExpressionId, IrBuilder, Local, PartialCode, ReadColumn, Statement, Terminal, ValueMethod, ValueType};
+use piperine_ir::{BinaryOp, Differentiation, Expression, ExpressionId, IrBuilder, Local, PartialCode, Place, ReadColumn, Statement, Terminal, ValueMethod, ValueType};
 use piperine_ir_fixtures::operators::{OperatorWrites, Operators};
 
 /// A block written by a test, differentiated, in a design.
@@ -20,7 +20,7 @@ impl Differentiated {
         let ir = Operators::ir(|builder| {
             let (names, statements, roots) = write(builder);
             let statements: Vec<_> = statements.into_iter().map(|statement| builder.statement(statement)).collect();
-            let locals = names.iter().map(|name| Local { name: (*name).into(), value_type: ValueType::F64, mutable: false }).collect();
+            let locals = names.iter().map(|name| Local { name: (*name).into(), value_type: if *name == "i" { ValueType::Integer(32) } else { ValueType::F64 }, mutable: *name == "s" }).collect();
             let code = Differentiation::with_partials(builder, locals, &statements, &roots, columns).expect("differentiable");
             outcome = Some((code.clone(), roots));
             OperatorWrites { analog: code.statements, locals: code.locals, ..OperatorWrites::default() }
@@ -98,4 +98,47 @@ fn a_statement_that_does_not_depend_on_a_column_gets_no_tangent_statement() {
     assert_eq!(block.code.tangent_statements, 2);
     assert_eq!(block.partial(0, ReadColumn::Node(0), 0.0, 1.0), Some(1.0));
     assert_eq!(block.partial(0, ReadColumn::Node(1), 0.0, 1.0), Some(3.0f64.sqrt()));
+}
+
+/// The block `let mut s = v(a); for i in 0..3 { s = s · v(b) }; if v(a) > v(b) { s = s + v(a) }`, its root `s`.
+struct LoopedBlock;
+
+impl LoopedBlock {
+    fn add(builder: &mut IrBuilder, kind: Expression, value_type: ValueType) -> ExpressionId {
+        builder.expression(kind, value_type, Operators::at())
+    }
+
+    fn write(builder: &mut IrBuilder) -> (Vec<&'static str>, Vec<Statement>, Vec<ExpressionId>) {
+        let a = Differentiated::probe(builder, 0, None);
+        let first = Statement::Let { local: 0, initial_value: a };
+        let read = Differentiated::add(builder, Expression::Local(0));
+        let b = Differentiated::probe(builder, 1, None);
+        let times = Differentiated::add(builder, Expression::Binary { operator: BinaryOp::Mul, left: read, right: b });
+        let repeated = builder.statement(Statement::Assign { place: Place { local: 0, path: vec![] }, operator: None, value: times });
+        let low = Self::add(builder, Expression::Integer(0), ValueType::Integer(32));
+        let high = Self::add(builder, Expression::Integer(3), ValueType::Integer(32));
+        let looped = Self::add(builder, Expression::ForRange { local: 1, low, high, inclusive: false, reverse: false, body: vec![repeated] }, ValueType::Unit);
+        let (a, b) = (Differentiated::probe(builder, 0, None), Differentiated::probe(builder, 1, None));
+        let above = Self::add(builder, Expression::Binary { operator: BinaryOp::GreaterThan, left: a, right: b }, ValueType::Bool);
+        let read = Differentiated::add(builder, Expression::Local(0));
+        let a = Differentiated::probe(builder, 0, None);
+        let more = Differentiated::add(builder, Expression::Binary { operator: BinaryOp::Add, left: read, right: a });
+        let added = builder.statement(Statement::Assign { place: Place { local: 0, path: vec![] }, operator: None, value: more });
+        let then = Self::add(builder, Expression::Block { statements: vec![added], value: None }, ValueType::Unit);
+        let otherwise = Self::add(builder, Expression::Unit, ValueType::Unit);
+        let chosen = Self::add(builder, Expression::If { condition: above, then, otherwise }, ValueType::Unit);
+        let root = Differentiated::add(builder, Expression::Local(0));
+        (vec!["s", "i"], vec![first, Statement::Expression(looped), Statement::Expression(chosen)], vec![root])
+    }
+}
+
+#[test]
+fn a_loop_and_a_branch_carry_the_tangent_of_each_column() {
+    let columns = [ReadColumn::Node(0), ReadColumn::Node(1)];
+    let block = Differentiated::of(&columns, LoopedBlock::write);
+    // s = a·b³ below the branch, a·b³ + a above it
+    assert_eq!(block.partial(0, ReadColumn::Node(0), 2.0, 3.0), Some(27.0));
+    assert_eq!(block.partial(0, ReadColumn::Node(1), 2.0, 3.0), Some(54.0));
+    assert_eq!(block.partial(0, ReadColumn::Node(0), 3.0, 2.0), Some(9.0));
+    assert_eq!(block.partial(0, ReadColumn::Node(1), 3.0, 2.0), Some(36.0));
 }
