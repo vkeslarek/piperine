@@ -1,5 +1,5 @@
 //! The filters of the lines' poles alone (`std::spice::line::pade`), held by
-//! `the_pole_filters_step_exactly_and_answer_a_sweep_exactly` to their exact responses: three real poles, a real pole and a
+//! `each_pole_filter_steps_exactly_through_changing_rejected_and_restart_steps` to their exact responses: three real poles, a real pole and a
 //! complex pair, and three poles that coincide, each the sum of its residues over `s - pole`, of a source that moves on lines
 //! between corners and starts from 0.3 V. The slow RC beside them makes the step control choose and reject steps of its own.
 use std::spice::line::pade::{PoleTerm, state_filter, state_input, state_lead, state_weights, transient_state};

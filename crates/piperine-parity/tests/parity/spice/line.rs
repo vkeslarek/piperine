@@ -1168,7 +1168,7 @@ impl PoleSteps {
 }
 
 #[test]
-fn the_pole_filters_step_exactly_through_changing_rejected_and_restarted_steps() {
+fn each_pole_filter_steps_exactly_through_changing_rejected_and_restart_steps() {
     DeepStack::run(|| {
         let mut bench = PoleSteps::bench();
         let mut options = TransientAnalysisOptions::new(PoleSteps::STOP, PoleSteps::STEP / 100.0);
@@ -1207,7 +1207,7 @@ fn the_pole_filters_step_exactly_through_changing_rejected_and_restarted_steps()
 }
 
 #[test]
-fn the_pole_filters_answer_a_sweep_exactly() {
+fn each_pole_filter_answers_a_sweep_exactly() {
     DeepStack::run(|| {
         let mut bench = PoleSteps::bench();
         let options = AcSweepAnalysisOptions { start_frequency: 1e6, stop_frequency: 1e10, steps: 5, logarithmic: true };
@@ -1247,11 +1247,11 @@ impl LineSystem {
 }
 
 #[test]
-fn the_lines_of_one_and_two_conductors_solve_the_unknowns_their_filters_leave() {
+fn the_single_line_and_the_pair_solve_their_pinned_unknowns() {
     DeepStack::run(|| LineSystem::hold(&[("single_lossy/step_matched", (89, 222)), ("coupled/pair_crosstalk", (639, 3240))]));
 }
 
 #[test]
-fn four_coupled_lines_solve_the_unknowns_their_filters_leave() {
+fn four_coupled_lines_solve_their_pinned_unknowns() {
     DeepStack::run(|| LineSystem::hold(&[("coupled/four_lines", (2489, 16550))]));
 }
