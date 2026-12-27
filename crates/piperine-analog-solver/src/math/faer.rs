@@ -340,6 +340,14 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
             .map_err(Self::refused)
     }
 
+    /// Solves for another right side with the factors of the last solve, in place: `values` holds it by row and is given the
+    /// solution by column. Only after a solve that succeeded.
+    pub fn solve_kept(&mut self, symbolic: &FaerSymbolicMatrix, values: &mut [E]) {
+        if self.size != 0 {
+            self.workspace.kept.solve_in_place(&symbolic.columns, values);
+        }
+    }
+
     /// The error of a solve the library refused.
     fn refused(cause: LuError) -> AnalogError {
         AnalogError::cause(SolverDomain::SpaceMatrix, "The library threw an error while trying to create the RHS of the sparse matrix", Box::new(cause))
