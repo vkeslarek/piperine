@@ -63,6 +63,10 @@ pub struct PartialCode {
     /// Where, among the statements, stand those of the body's observation (`Body::observation`), which run at an accepted
     /// solution alone: what the block's own functions leave out.
     pub observation: std::ops::Range<usize>,
+    /// The `ddt` sites the code reads as 0, noise responses all: where it is not empty, the code is that of the terms in an
+    /// analysis that injects no noise, and holds neither the observation nor the observables (derivatives design 6.10).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub quiet: Vec<crate::model::HistorySiteId>,
 }
 
 impl PartialCode {
@@ -95,9 +99,14 @@ impl Differentiation<'_> {
     pub const TOO_MANY_SUM_TANGENTS: &'static str = "a block of more tangents of its contributions than are written in scalars";
 
     /// The most tangent statements of a block that is written in scalars. The code of a block grows with them, one for
-    /// each value and read it moves with: BSIM4 has 17 040 and compiles in the time it did with dual numbers, HiSIM2
-    /// 104 302 and takes more than twice as long.
-    pub const MOST_TANGENT_STATEMENTS: usize = 40_000;
+    /// each value and read it moves with, and so does the time `rustc` takes: BSIM4 has 17 040, HiSIM_HV1 59 346 and
+    /// HiSIM_HV2 65 713, or 107 701 with self heating, which compile in under a minute. BSIM4SOI has 183 639 and more,
+    /// and takes about twice that.
+    pub const MOST_TANGENT_STATEMENTS: usize = 120_000;
+
+    /// The most tangent statements of a block with noise responses that is written whole. A larger one is written without
+    /// them: HiSIM2 has 104 302, of which the noise responses alone need two in three.
+    pub const MOST_STATEMENTS_WITH_NOISE_RESPONSES: usize = 80_000;
 
     /// What [`BodyPartials::Refused`](super::BodyPartials::Refused) says of a block over
     /// [`Differentiation::MOST_TANGENT_STATEMENTS`].

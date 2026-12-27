@@ -17,6 +17,7 @@ use std::sync::Arc;
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::specification::Aspect;
 use piperine_abi::shape::view::ShapeView;
 use piperine_parity::project::ParityProject;
 use piperine_plan::Modules;
@@ -63,13 +64,13 @@ struct Outcome {
 }
 
 impl Outcome {
-    fn of(handle: &DeviceHandle, function: u32, reads: &[Vec<u8>], write_lengths: &[usize], asked: bool) -> Outcome {
+    fn of(handle: &DeviceHandle, function: u32, reads: &[Vec<u8>], write_lengths: &[usize], asked: bool, unasked: &[usize]) -> Outcome {
         let reads: Vec<&[u8]> = reads.iter().map(Vec::as_slice).collect();
         let mut cells: Vec<Vec<u8>> = write_lengths.iter().map(|length| vec![0u8; *length]).collect();
         let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
         let declared = handle.shape().functions.get(function as usize).expect("the function").partials;
         let keys: Vec<[u32; 4]> = (0..declared.len()).filter_map(|p| declared.get(p)).map(|p| [p.write, p.write_offset, p.read, p.read_offset]).collect();
-        let wanted = vec![u8::from(asked); keys.len()];
+        let wanted: Vec<u8> = (0..declared.len()).filter_map(|p| declared.get(p)).map(|p| u8::from(asked && !unasked.contains(&(p.read as usize)))).collect();
         let mut values = vec![0.0; keys.len()];
         let fault = handle.evaluate(function, &reads, &mut writes, &wanted, &mut values).err().map(|error| error.to_string());
         Outcome { fault, writes: cells, partials: keys.into_iter().zip(values).collect() }
@@ -151,7 +152,14 @@ impl Twin {
 
     /// Fails with what differs; the partials each `terms` function declares, of those it has declaring every one.
     fn compare(&self) -> Vec<(usize, usize)> {
-        Built::compare(self.file, &self.handles(true), &self.handles(false))
+        Built::compare(self.file, &self.handles(true), &self.handles(false), &[])
+    }
+
+    /// Fails with what differs on calls that ask no noise analysis of a device written without its noise responses: the
+    /// pins named `responses` are read as 0 and no partial against them is wanted, which is where the written code of
+    /// such a device answers in place of the dual numbers.
+    fn compare_without_noise(&self, responses: &[&str]) {
+        Built::compare(self.file, &self.handles(true), &self.handles(false), responses);
     }
 }
 
@@ -170,7 +178,7 @@ impl Built {
     }
 
     /// Calls `terms` and `signals` of every device built both ways on the same reads; fails with what differs.
-    fn compare(of: &str, dual: &[(String, DeviceHandle)], written: &[(String, DeviceHandle)]) -> Vec<(usize, usize)> {
+    fn compare(of: &str, dual: &[(String, DeviceHandle)], written: &[(String, DeviceHandle)], responses: &[&str]) -> Vec<(usize, usize)> {
         assert_eq!(dual.len(), written.len(), "{of}: the devices");
         let mut tally = Tally::default();
         let mut declared = Vec::new();
@@ -192,13 +200,29 @@ impl Built {
                 if name == "terms" {
                     declared.push((partials, every));
                 }
+                // the reads of the values of the noise responses
+                let held_at_zero: Vec<usize> = view
+                    .functions()
+                    .nth(k)
+                    .into_iter()
+                    .flat_map(|(_, specification)| specification.reads.iter().enumerate())
+                    .filter(|(_, row)| {
+                        let pin = view.tables().continuous_pins.get(row.read.index() as usize);
+                        row.read.aspect() == Aspect::ContinuousPinValue && pin.is_some_and(|pin| responses.contains(&pin.name.as_ref()))
+                    })
+                    .map(|(position, _)| position)
+                    .collect();
+                assert!(name != "terms" || responses.is_empty() || held_at_zero.len() == responses.len() || held_at_zero.is_empty(), "{of}: {held_at_zero:?} of {responses:?}");
                 let mut reads = Reads(0x9e37_79b9_7f4a_7c15);
                 let before = tally.calls;
                 for call in 0..Twin::CALLS {
-                    let cells: Vec<Vec<u8>> = read_lengths.iter().map(|length| reads.cell(*length)).collect();
+                    let mut cells: Vec<Vec<u8>> = read_lengths.iter().map(|length| reads.cell(*length)).collect();
+                    for position in &held_at_zero {
+                        cells[*position].fill(0);
+                    }
                     for asked in [true, false] {
-                        let oracle = Outcome::of(dual, k as u32, &cells, &write_lengths, asked);
-                        let held = Outcome::of(written, k as u32, &cells, &write_lengths, asked);
+                        let oracle = Outcome::of(dual, k as u32, &cells, &write_lengths, asked, &held_at_zero);
+                        let held = Outcome::of(written, k as u32, &cells, &write_lengths, asked, &held_at_zero);
                         tally.compare(&format!("body {body} {name}{}", if asked { "" } else { " (values alone)" }), call, &oracle, &held);
                     }
                 }
@@ -318,7 +342,9 @@ fn bsim4() {
 
 #[test]
 fn hisim2() {
-    Twin { file: "hisim/smoke_hisim2/nmos_depletion.msl", top: "NmosDepletion" }.compare();
+    let twin = Twin { file: "hisim/smoke_hisim2/nmos_depletion.msl", top: "NmosDepletion" };
+    twin.compare();
+    twin.compare_without_noise(&["d2.rate", "d3.rate"]);
 }
 
 #[test]
@@ -410,7 +436,7 @@ fn a_power_of_base_zero_has_no_tangent_by_its_exponent() {
         let at = FunctionIndex::at(k as u32);
         let reads: Vec<Vec<u8>> = frames.read_lengths_of(at).expect("read lengths").iter().map(|length| vec![0u8; *length]).collect();
         let write_lengths = frames.write_lengths_of(at).expect("write lengths").to_vec();
-        let outcome = Outcome::of(&handle, k as u32, &reads, &write_lengths, true);
+        let outcome = Outcome::of(&handle, k as u32, &reads, &write_lengths, true, &[]);
         assert_eq!(outcome.fault, None, "dual {dual}");
         let slopes: Vec<f64> = outcome.partials.into_values().filter(|partial| *partial != 0.0).collect();
         assert!(!slopes.is_empty() && slopes.iter().all(|slope| slope.abs() == 1.0), "dual {dual}: {slopes:?}");
@@ -456,5 +482,5 @@ fn the_forms_a_person_writes_build_with_written_partials_that_are_the_dual_ones(
     let items = "struct P { g: f64, h: f64 }\nfn add(i: Iterator<f64>) -> f64 { i.sum() }\nfn total(r: Range<u32>, x: f64) -> f64 { let n = 0.0; for i in r { n += x * (i as f64); } n }\n";
     let source = format!("{items}{modules}module Top() {{\n{instances}}}\n");
     let ir = Arc::new(SourceElaboration::ir(&source, "Top"));
-    Built::compare("the forms", &Built::handles(ir.clone(), true), &Built::handles(ir, false));
+    Built::compare("the forms", &Built::handles(ir.clone(), true), &Built::handles(ir, false), &[]);
 }

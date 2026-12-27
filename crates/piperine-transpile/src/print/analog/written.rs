@@ -22,10 +22,22 @@ pub(crate) struct WrittenBlock<'a> {
 
 impl<'a> WrittenBlock<'a> {
     /// The written block of `body`, whose contributions sum as `sums` says; `None` where the body keeps no table, refused
-    /// a form, or has a history site over its own locals, whose input the table does not hold.
+    /// a form, keeps code that reads noise responses as 0, or has a history site over its own locals, whose input the
+    /// table does not hold.
     pub(crate) fn of(body: Body<'a>, sums: &ContributionSums) -> Option<WrittenBlock<'a>> {
+        Self::reading(body, sums, false)
+    }
+
+    /// The written code of the terms of `body` in an analysis that injects no noise, its noise responses read as 0
+    /// (`PartialCode::quiet`); `None` where the body keeps none.
+    pub(crate) fn quiet_of(body: Body<'a>, sums: &ContributionSums) -> Option<WrittenBlock<'a>> {
+        Self::reading(body, sums, true)
+    }
+
+    /// The written code of `body` that reads noise responses as 0 when `quiet`, and every read when not.
+    fn reading(body: Body<'a>, sums: &ContributionSums, quiet: bool) -> Option<WrittenBlock<'a>> {
         let Some(BodyPartials::Written(code)) = body.partials() else { return None };
-        if body.history_sites().iter().any(|(_, site)| !site.locals.is_empty()) {
+        if code.quiet.is_empty() == quiet || body.history_sites().iter().any(|(_, site)| !site.locals.is_empty()) {
             return None;
         }
         let tangents: BTreeMap<ExpressionId, &[(ReadColumn, ExpressionId)]> = code.roots.iter().filter_map(|(root, written)| Some((*written, code.partials.get(root)?.as_slice()))).collect();

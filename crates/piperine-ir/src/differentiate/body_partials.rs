@@ -6,8 +6,10 @@ use std::collections::BTreeSet;
 
 use crate::build::IrBuilder;
 use crate::ids::{BodyId, ExpressionId, StatementId};
+use crate::model::HistorySiteId;
 use crate::model::{EventSource, Expression, ObservableScope, Statement};
 
+use super::noise_responses::NoiseResponses;
 use super::partials::{PartialCode, ReadColumn};
 use super::Differentiation;
 
@@ -25,10 +27,15 @@ impl Differentiation<'_> {
     /// in the body. A body without a block keeps none.
     pub fn of_partials(builder: &mut IrBuilder, body: BodyId) {
         let Some(block) = BlockToDifferentiate::of(builder, body) else { return };
-        let written = Self::with_partials(builder, block.locals, &block.statements, &block.observation, &block.roots, &block.columns);
+        let written = Self::with_partials(builder, block.locals.clone(), &block.statements, &block.observation, &block.roots, &block.columns);
         let partials = match written {
+            // a large block is written without its noise responses where it has any
+            Ok(code) if code.tangent_statements > Self::MOST_STATEMENTS_WITH_NOISE_RESPONSES => BodyPartials::Written(block.without_noise_responses(builder).unwrap_or(code)),
             Ok(code) => BodyPartials::Written(code),
-            Err(refused) => BodyPartials::Refused(refused.form.to_string()),
+            Err(refused) => match block.without_noise_responses(builder) {
+                Some(code) => BodyPartials::Written(code),
+                None => BodyPartials::Refused(refused.form.to_string()),
+            },
         };
         builder.keep_partials(body, partials);
     }
@@ -44,6 +51,10 @@ struct BlockToDifferentiate {
     roots: Vec<ExpressionId>,
     /// Every differentiable read the body declares.
     columns: Vec<ReadColumn>,
+    /// The input of each history site over the body's locals.
+    inputs: Vec<(HistorySiteId, ExpressionId)>,
+    /// The values read after the block by a site or a crossing.
+    after: Vec<ExpressionId>,
 }
 
 impl BlockToDifferentiate {
@@ -60,19 +71,55 @@ impl BlockToDifferentiate {
             .chain(count(data.stimuli.len()).map(ReadColumn::Stimulus))
             .chain(count(data.noise_sources.len()).map(ReadColumn::Noise))
             .collect();
-        let history_inputs = data.history_sites.iter().filter(|(_, site)| site.locals.is_empty()).filter_map(|(_, site)| site.arguments().next().map(|(_, input)| input));
+        let inputs: Vec<(HistorySiteId, ExpressionId)> = data.history_sites.iter().filter(|(_, site)| site.locals.is_empty()).map(|(id, site)| (id, site.input)).collect();
+        let history_inputs = inputs.iter().map(|(_, input)| *input);
         let crossings = data.events.iter().filter_map(|event| match event.source {
             EventSource::Cross { expression, .. } => Some(expression),
             _ => None,
         });
         let observed = data.observables.iter().filter(|observable| observable.scope == ObservableScope::Analog).map(|observable| observable.expression);
         let observed = observed.filter(|expression| builder.expression_data(*expression).is_some_and(|data| data.value_type.is_float()));
-        let mut roots: Vec<ExpressionId> = history_inputs.chain(crossings).chain(observed).collect();
+        let after: Vec<ExpressionId> = history_inputs.chain(crossings).collect();
+        let mut roots: Vec<ExpressionId> = after.iter().copied().chain(observed).collect();
         roots.extend(Self::inside(builder, &statements));
         let observation = data.observation.clone();
         let mut seen = BTreeSet::new();
         roots.retain(|root| seen.insert(*root));
-        Some(BlockToDifferentiate { locals: data.locals.clone(), statements, observation, roots, columns })
+        Some(BlockToDifferentiate { locals: data.locals.clone(), statements, observation, roots, columns, inputs, after })
+    }
+
+    /// The block written with its noise responses read as 0, for a large block or one refused as it stands: its terms alone, without the
+    /// body's observation or the observables, which the dual numbers give. `None` where the body has no noise response, a
+    /// history site over its own locals, or the block so written is refused too.
+    fn without_noise_responses(&self, builder: &mut IrBuilder) -> Option<PartialCode> {
+        let mut responses = NoiseResponses::of(builder, self.locals.len(), &self.statements, &self.inputs, &self.columns);
+        if responses.sites.is_empty() {
+            return None;
+        }
+        let statements: Vec<StatementId> = self.statements.iter().map(|statement| responses.statement(builder, *statement)).collect();
+        // the roots a site or a crossing reads after the block, each with the expression that stands for it
+        let outside: Vec<(ExpressionId, ExpressionId)> = self.after.iter().map(|root| (*root, responses.expression(builder, *root))).collect();
+        let after: Vec<ExpressionId> = outside.iter().map(|(_, written)| *written).collect();
+        let statements = NoiseResponses::live(builder, &statements, &after);
+        let statements = NoiseResponses::plain_values(builder, &statements, &after);
+        let statements = NoiseResponses::live(builder, &statements, &after);
+        let mut roots: Vec<ExpressionId> = after.into_iter().chain(Self::inside(builder, &statements)).collect();
+        let mut seen = BTreeSet::new();
+        roots.retain(|root| seen.insert(*root));
+        let mut code = Differentiation::with_partials(builder, self.locals.clone(), &statements, &[], &roots, &self.columns).ok()?;
+        for (root, quiet) in outside {
+            if root == quiet {
+                continue;
+            }
+            if let Some(written) = code.roots.get(&quiet).copied() {
+                code.roots.insert(root, written);
+            }
+            if let Some(partials) = code.partials.get(&quiet).cloned() {
+                code.partials.insert(root, partials);
+            }
+        }
+        code.quiet = responses.sites.into_iter().collect();
+        Some(code)
     }
 
     /// The roots the statements hold: the value of each addend of a contribution and the input of each `limit`.

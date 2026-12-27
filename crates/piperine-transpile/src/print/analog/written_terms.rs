@@ -13,6 +13,7 @@ use piperine_plan::{FunctionPlan, PlanSource, PlanTarget, PlanTerm};
 
 use super::AnalogPrinter;
 use super::read_tangent::{ReadTangent, TangentCall};
+use super::terms_function::TermsFunction;
 use super::written::WrittenBlock;
 use crate::TranspileError;
 use crate::print::frame::FrameAccess;
@@ -45,6 +46,42 @@ impl BlockRequest {
     /// The writes of `function` the block gives.
     pub(crate) fn writes_of(&self, function: &FunctionPlan) -> Vec<PlanTarget> {
         self.writes.iter().map(|w| function.writes[*w]).collect()
+    }
+}
+
+/// Where the written code of a body that reads noise responses as 0 does not stand for the block.
+pub(super) struct NoiseArm {
+    /// The reads the block of the dual numbers takes.
+    value_reads: Vec<(usize, PlanSource)>,
+    /// The reads that are noise responses.
+    responses: Vec<(usize, PlanSource)>,
+    /// The partials against a noise response of a write that is not one's own.
+    partials: Vec<usize>,
+}
+
+impl NoiseArm {
+    /// The arm of the function `f` beside the code `quiet` prints; `value_reads` are those of the arm's block.
+    fn of(quiet: &AnalogPrinter<'_>, f: &FunctionPlan, value_reads: Vec<(usize, PlanSource)>) -> NoiseArm {
+        let held = quiet.written.as_ref().map(|written| written.code.quiet.clone()).unwrap_or_default();
+        let responds = |read: PlanSource| matches!(read, PlanSource::History(site) if held.contains(&site));
+        let own = |write: PlanTarget| matches!(write, PlanTarget::Term(PlanTerm::HistoryOutput(site) | PlanTerm::History(site)) if held.contains(&site));
+        let responses = f.reads.iter().copied().enumerate().filter(|(_, read)| responds(*read)).collect();
+        let partials = (0..f.partials.len()).filter(|p| responds(f.reads[f.partials[*p].1]) && !own(f.writes[f.partials[*p].0])).collect();
+        NoiseArm { value_reads, responses, partials }
+    }
+
+    /// Writes the call of `noise_terms` in the place of the written code, under its condition.
+    fn dispatch(&self, t: &mut Text, names: &[String]) {
+        let read = self.responses.iter().map(|(i, _)| format!("{} != 0.0", names[*i]));
+        let wanted = self.partials.iter().map(|p| format!("cx_.wanted({p})"));
+        let condition = wanted.chain(read).collect::<Vec<_>>().join(" || ");
+        if condition.is_empty() {
+            return;
+        }
+        t.line("// a noise analysis: a partial against a noise response is wanted, or one is read other than 0");
+        t.line(&format!("if {condition} {{"));
+        t.indented(|t| t.line("return Self::noise_terms(cx_);"));
+        t.line("}");
     }
 }
 
@@ -137,8 +174,23 @@ impl Results<'_> {
 }
 
 impl<'a> AnalogPrinter<'a> {
-    /// The blocks and the function `terms`, for function `k`, of a body whose written block `written` prints.
-    pub(super) fn written_terms(&self, written: &AnalogPrinter<'a>, f: &FunctionPlan, k: usize) -> Result<String, TranspileError> {
+    /// The `terms` of a body whose written code, which `quiet` prints, reads its noise responses as 0: the function of
+    /// the dual numbers as `noise_terms`, then the written `terms`, which calls it where a partial against a noise
+    /// response is wanted or one is read other than 0.
+    pub(super) fn split_terms(&self, quiet: &AnalogPrinter<'a>, f: &FunctionPlan, k: usize) -> Result<String, TranspileError> {
+        let mut t = Text::new();
+        let reads = self.print_terms_block(&mut t, f, &BlockRequest::values(f))?;
+        t.line("");
+        TermsFunction::new(self, f, &reads).beside_the_written("noise_terms").print(&mut t, k)?;
+        t.line("");
+        let mut printed = t.item();
+        printed.push_str(&self.written_terms(quiet, f, k, Some(&NoiseArm::of(quiet, f, reads)))?);
+        Ok(printed)
+    }
+
+    /// The blocks and the function `terms`, for function `k`, of a body whose written block `written` prints; `noise` is
+    /// the function that answers where that code does not.
+    pub(super) fn written_terms(&self, written: &AnalogPrinter<'a>, f: &FunctionPlan, k: usize, noise: Option<&NoiseArm>) -> Result<String, TranspileError> {
         let faults = self.body.can_fault();
         let is_affine = |w: usize| !faults && f.affine.get(w).copied().unwrap_or(false);
         let is_slope = |p: &usize| is_affine(f.partials[*p].0) && f.reads[f.partials[*p].1].is_pin();
@@ -146,18 +198,20 @@ impl<'a> AnalogPrinter<'a> {
         let (slopes, rest): (Vec<usize>, Vec<usize>) = (0..f.partials.len()).partition(is_slope);
         let at_iterate = faults || f.writes.is_empty() || affine.len() < f.writes.len() || rest.iter().any(|p| is_affine(f.partials[*p].0));
         // where the written code tests a value or a tangent for being finite, the values are those of the written block
-        let split = !written.zeroes_values();
+        // beside a noise arm the block of values is the arm's, whose values are not of the written code
+        let split = noise.is_none() && !written.zeroes_values();
         let mut t = Text::new();
         let mut reads: BTreeMap<usize, PlanSource> = BTreeMap::new();
-        let values = if at_iterate && (split || rest.is_empty()) { Some(self.print_terms_block(&mut t, f, &BlockRequest::values(f))?) } else { None };
+        let values = if at_iterate && (split || (noise.is_none() && rest.is_empty())) { Some(self.print_terms_block(&mut t, f, &BlockRequest::values(f))?) } else { None };
         // a build with gradients takes its tangents from the block of the body
         let tangent_reads = match &values {
             Some(values) => values.clone(),
+            None if noise.is_some() => noise.map(|noise| noise.value_reads.clone()).unwrap_or_default(),
             None if !f.read_partials.is_empty() => self.print_terms_block(&mut t, f, &BlockRequest::values(f))?,
             None => Vec::new(),
         };
         reads.extend(tangent_reads.iter().copied());
-        let derived = match at_iterate && !rest.is_empty() {
+        let derived = match at_iterate && (noise.is_some() || !rest.is_empty()) {
             false => None,
             true => {
                 t.line("");
@@ -187,6 +241,7 @@ impl<'a> AnalogPrinter<'a> {
             slopes: slopes.iter().copied().zip(0..).collect(),
             partials: rest.iter().copied().zip(0..).collect(),
         };
+        reads.extend(noise.iter().flat_map(|noise| noise.responses.iter().copied()));
         let reads: Vec<(usize, PlanSource)> = reads.into_iter().collect();
         let binds = self.bind_reads(f, &reads)?;
         let tangents = ReadTangent::new(self, f, &tangent_reads).lines(&self.terms_tangent())?;
@@ -196,6 +251,9 @@ impl<'a> AnalogPrinter<'a> {
         t.indented(|t| {
             for line in &binds {
                 t.line(line);
+            }
+            if let Some(noise) = noise {
+                noise.dispatch(t, &results.names);
             }
             if !self.body.traces().is_empty() {
                 t.line(&TracePrinter::declaration(self.body));

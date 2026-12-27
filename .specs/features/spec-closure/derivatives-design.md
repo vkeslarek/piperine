@@ -506,6 +506,42 @@ model written as 0. That text is still 5.54 MB (150 bytes a statement) and 21-27
 6. The observables a written body reports (`cgg` and the rest) still need their `ddx`: their functions take the same arm
    or keep the dual path. Not decided.
 
+### 6.11 HiSIM2's split, HiSIM_HV1 and 2 written: as built (2026-12-27)
+
+**The written text of HV1 against HV2** (short look). HV1's source (9.35 MB) took about 41 s of `rustc` against HV2's 24 s,
+23 s of it in thin LTO between the codegen units. Splitting HV1's longest run (25 766 lines, an `if` in an `else` arm is
+not split) did not help. `-C debuginfo=0` took the written HV1 to 26 s and is what the device libraries are built with;
+`lto=off` and 64 codegen units gave little or nothing and are not taken.
+
+**The limits** on tangent statements: 120 000 for a block written whole, so HV1 (59 346; 79 558 with self heating) and
+HV2 (65 713; 107 701 with self heating, first run 37 s, 1.4 GB) are written; a block with noise responses over 80 000 is
+written without them (HiSIM2, 104 302, of which 35 882 are left without the `ddx` calls). BSIM4SOI (183 639 to 196 969,
+33.8 MB of Rust, first run 110 s, 2.6 GB) and the coupled lines (sum tangents) keep the dual numbers.
+
+**The split of HiSIM2** (`differentiate/noise_responses.rs`). A body over the limit is written again with its noise
+responses read as 0: the history sites of `ddt` whose input is noise sources and responses alone. The block is then cut
+by liveness (a statement that can fault stays; a call a `ddx` made faults where the function's own call does, which is
+judged by itself), and a value read out of a tangent call nothing else reads is taken from the function's own call. A
+noise source in such a block is its read alone: its density is computed by the noise function from the whole body.
+`PartialCode::quiet` names the sites. The printer emits the written `terms` with a guard that goes to `noise_terms`
+(`#[cold]`, the dual path of the whole body) where a partial against a response is wanted or a response reads other
+than 0. The fused plan and the fault-free written block are not used for such a body.
+
+The solver (`device/noise_response.rs`) finds the noise response pins once per shape at bind, and wants the partials
+against them, in equations that are not their own, only while `Assembly::inject_noise` is on (the noise analysis). No
+sensitivity analysis was changed: `sens` asks for every partial. The reported observables (`cgg` and the rest) keep
+their own functions.
+
+Measured on the quasi static twin (load average 7 to 12):
+
+| | Rust bytes | `rustc` wall | `evaluate` in `terms` | one `terms` | transient of 3.2 ns, second run |
+|---|---|---|---|---|---|
+| dual path (before) | 1.85 MB | 14 to 16 s | 45 | about 11 ms (of the run's difference) | 34.6 s |
+| split | 6.35 MB | 43 s | 1 (value and partials) | 72 us | 18.1 s |
+
+ngspice's load is about 5 us an iteration on the same deck (2 019 iterations). What is left is the arithmetic of the
+inner solves (6.9, last paragraph). About 12 s of the second run is spent before the first step, on both sides.
+
 ## 7. Each feature
 
 | feature | effect |
