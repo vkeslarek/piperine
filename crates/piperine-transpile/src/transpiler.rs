@@ -193,7 +193,10 @@ impl Transpiler {
         report.load += at.elapsed();
 
         let rustc = Rustc::locate(settings)?;
-        let runtime = Runtime::files();
+        let mut runtime = Runtime::files();
+        if !printed.tuples.is_empty() {
+            runtime.push((Runtime::TUPLES, printed.tuples.as_str()));
+        }
         let (key, abi_key) = Self::cache_keys(&printed.source, &printed.tables, &runtime, rustc.version_text(), AbiSource::FILES);
 
         // RS-04 AC 5: an entry that is incomplete or fails to open is not what it recorded; it
@@ -245,6 +248,15 @@ impl Transpiler {
         (Key::of(&parts), Key::of(&abi_parts))
     }
 
+    /// The cache key of the runtime's `rlib`: the SHA-256 of the `runtime` files (a design's tuples among them), the
+    /// compiler's `version_text`, the flags and the `abi_files` it links.
+    fn runtime_key(runtime: &[(&str, &str)], version_text: &str, abi_files: &[(&str, &str)]) -> Key {
+        let flags = Rustc::FLAGS.join(" ");
+        let mut parts: Vec<&[u8]> = vec![version_text.as_bytes(), flags.as_bytes()];
+        parts.extend(abi_files.iter().chain(runtime).flat_map(|(name, text)| [name.as_bytes(), text.as_bytes()]));
+        Key::of(&parts)
+    }
+
     /// Builds the ABI and design through the cache, opens the library, and records build and load costs.
     fn build_and_open(
         &self,
@@ -261,6 +273,13 @@ impl Transpiler {
             AbiSource::write_to(&src)?;
             rustc.rlib(&src.join("lib.rs"), &staging.join("libpiperine_abi.rlib")).map(|_| ())
         })?;
+        let runtime_key = Self::runtime_key(runtime, rustc.version_text(), AbiSource::FILES);
+        let runtime_library = cache.runtime(&runtime_key, |staging| {
+            let src = staging.join("src");
+            Runtime::write_crate(&src, &printed.tuples)
+                .map_err(|e| TranspileError::Cache { directory: src.clone(), cause: e.to_string() })?;
+            rustc.runtime_rlib(&src.join(Runtime::CRATE_ROOT), abi.path(), &staging.join("libpiperine_runtime.rlib")).map(|_| ())
+        })?;
         let mut warnings = String::new();
         let entry = cache.build(key, rustc.version_text(), Rustc::FLAGS, |staging| {
             let entry = CacheEntry::at(staging);
@@ -275,7 +294,7 @@ impl Transpiler {
                 }
                 Self::write(&file, text)?;
             }
-            warnings = rustc.cdylib(&entry.source(), abi.path(), &entry.library())?;
+            warnings = rustc.design_cdylib(&entry.source(), abi.path(), runtime_library.path(), &entry.library())?;
             Self::write(&entry.warnings_path(), &warnings)
         })?;
         report.compile += at.elapsed();

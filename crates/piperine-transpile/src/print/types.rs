@@ -190,14 +190,26 @@ impl<'a> TypeItems<'a> {
         if self.holds_other_float(ty) { "<R: runtime::RuntimeReal>" } else { "<R>" }
     }
 
-    /// One Rust item per entry of the arena, in arena order.
+    /// One Rust item per entry of the arena, in arena order, then the implementations of the tuples
+    /// (`TypeItems::tuple_implementations`).
     pub fn items(&self, facts: &Rc<PrintFacts<'a>>) -> Result<Vec<String>, TranspileError> {
-        let (lifted, traced) = self.moved_by_levels();
-        let mut items = (0..self.ir.types().len())
-            .map(|index| self.item(facts, IrTypeId(index as u32), self.lifted.contains(&index) || lifted.contains(&index), self.traced.contains(&index) || traced.contains(&index)))
-            .collect::<Result<Vec<_>, _>>()?;
-        items.extend(self.tuple_arities().into_iter().map(Self::tuple_carried));
+        let mut items = self.arena_items(facts)?;
+        items.extend(self.tuple_implementations());
         Ok(items)
+    }
+
+    /// `impl runtime::pin::Carried` for the tuples of the design, one per number of parts. A tuple and the trait are both
+    /// foreign to the design's crate, so a design is printed with these beside the runtime (`PrintedDesign::tuples`).
+    pub fn tuple_implementations(&self) -> Vec<String> {
+        self.tuple_arities().into_iter().map(Self::tuple_carried).collect()
+    }
+
+    /// One Rust item per entry of the arena, in arena order.
+    pub fn arena_items(&self, facts: &Rc<PrintFacts<'a>>) -> Result<Vec<String>, TranspileError> {
+        let (lifted, traced) = self.moved_by_levels();
+        (0..self.ir.types().len())
+            .map(|index| self.item(facts, IrTypeId(index as u32), self.lifted.contains(&index) || lifted.contains(&index), self.traced.contains(&index) || traced.contains(&index)))
+            .collect::<Result<Vec<_>, _>>()
     }
 
     /// The numbers of parts of the tuples the design holds: in the type of a value, of a declared place or of a field.

@@ -5,8 +5,8 @@
 //! (`Transpiler::cache_keys`), so what is found is what `rustc` would build again.
 //!
 //! The cache is bounded by the rule of the user's compile cache and no other: its [`Settings`] carry a
-//! [`CacheLimit`], and when a design is stored and the entries hold more than [`CompileCache::LIMIT`] bytes the
-//! least recently used entries no running process holds are removed (`piperine_transpile::Cache`). Removing
+//! [`CacheLimit`] (`PIPERINE_CACHE_LIMIT`, else [`CompileCache::LIMIT`]), and when a design is stored and the entries hold
+//! more bytes than it the least recently used entries no running process holds are removed (`piperine_transpile::Cache`). Removing
 //! the directory by hand gives the next run an empty cache.
 
 use std::path::{Path, PathBuf};
@@ -38,7 +38,19 @@ impl CompileCache {
     /// The cache of the tests of this target directory, opened on first use.
     pub fn shared() -> &'static CompileCache {
         static SHARED: OnceLock<CompileCache> = OnceLock::new();
-        SHARED.get_or_init(|| CompileCache::open(&Self::target_directory().join(Self::DIRECTORY), Self::LIMIT))
+        SHARED.get_or_init(|| {
+            let limit = Self::limit_of(std::env::var(CacheLimit::SETTING).ok());
+            CompileCache::open(&Self::target_directory().join(Self::DIRECTORY), limit)
+        })
+    }
+
+    /// The bound of the shared cache: what `PIPERINE_CACHE_LIMIT` says when it has a value, read as the compiler's own
+    /// cache reads it, else [`CompileCache::LIMIT`]. A value that does not parse is a panic naming it.
+    pub fn limit_of(setting: Option<String>) -> CacheLimit {
+        match setting.filter(|text| !text.is_empty()) {
+            Some(text) => CacheLimit::parse(&text).unwrap_or_else(|error| panic!("{error}")),
+            None => Self::LIMIT,
+        }
     }
 
     /// Opens the cache at `path`, bounded by `limit`. Everything in it that is not the cache's own directory (the
@@ -80,18 +92,18 @@ impl CompileCache {
 }
 
 /// A cache directory of one test's own that holds no design, for a test that must see its design built (the
-/// compiler's warnings of a fresh build, a first build that is not a hit). It starts with the ABI libraries the
-/// shared cache holds, so the test pays for its design and not for the ABI crate again, and it gives the shared
-/// cache the ABI library it had to build when the shared cache had none. The directory is removed when dropped.
+/// compiler's warnings of a fresh build, a first build that is not a hit). It starts with the ABI and runtime
+/// libraries the shared cache holds, so the test pays for its design and not for those crates again, and it gives the
+/// shared cache what it had to build when the shared cache had none. The directory is removed when dropped.
 pub struct FreshCache {
     directory: tempfile::TempDir,
 }
 
 impl FreshCache {
-    /// The prefix of an ABI library's directory in a cache (`Cache::owns`).
-    const ABI: &'static str = "abi-";
+    /// The prefixes of the directories of the libraries every design links, the ABI's and the runtime's (`Cache::owns`).
+    const LINKED: [&'static str; 2] = ["abi-", "runtime-"];
 
-    /// A cache of its own holding the ABI libraries of the shared one and no design.
+    /// A cache of its own holding the ABI and runtime libraries of the shared one and no design.
     pub fn seeded() -> FreshCache {
         let directory = tempfile::Builder::new().prefix("piperine-fresh-cache-").tempdir().unwrap_or_else(|error| panic!("a fresh cache directory: {error}"));
         let fresh = FreshCache { directory };
@@ -109,7 +121,7 @@ impl FreshCache {
         Settings::new(None, self.path().to_path_buf())
     }
 
-    /// Copies every ABI library directory of `from` that `to` lacks. Each is copied beside its place and renamed
+    /// Copies every ABI or runtime library directory of `from` that `to` lacks. Each is copied beside its place and renamed
     /// into it, so a reader never sees half of one; a copy that loses the race to another is removed.
     fn copy_libraries(from: &Path, to: &Path) {
         /// The copies this process began: the number that keeps two threads' staging directories apart.
@@ -118,7 +130,7 @@ impl FreshCache {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             let target = to.join(&name);
-            if !name.starts_with(Self::ABI) || target.exists() {
+            if !Self::LINKED.iter().any(|prefix| name.starts_with(prefix)) || target.exists() {
                 continue;
             }
             let staging = to.join(format!(".staging-seed-{name}-{}-{}", std::process::id(), COPIES.fetch_add(1, Ordering::Relaxed)));
@@ -145,7 +157,7 @@ impl FreshCache {
 }
 
 impl Drop for FreshCache {
-    /// Gives the shared cache the ABI libraries this one built and the shared one lacks.
+    /// Gives the shared cache the libraries this one built and the shared one lacks.
     fn drop(&mut self) {
         Self::copy_libraries(&self.path().join("rust"), &CompileCache::shared().path().join("rust"));
     }

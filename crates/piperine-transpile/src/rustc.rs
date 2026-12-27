@@ -46,8 +46,17 @@ impl Rustc {
     /// The flags of every build: edition 2024, optimized, line tables kept so a
     /// backtrace names the generated source, lints capped so a newer compiler never breaks a
     /// user's build. They are part of the cache key.
+    #[cfg(not(target_os = "linux"))]
     pub const FLAGS: &'static [&'static str] =
         &["--edition", "2024", "-C", "opt-level=2", "-C", "debuginfo=1", "--cap-lints", "warn"];
+
+    /// The flags of every build (see the other platforms' `FLAGS`), with the debug sections of a library compressed: most of
+    /// them are the standard library's own, and they were seven eighths of a library's bytes. A backtrace reads them as before.
+    #[cfg(target_os = "linux")]
+    pub const FLAGS: &'static [&'static str] = &[
+        "--edition", "2024", "-C", "opt-level=2", "-C", "debuginfo=1", "--cap-lints", "warn",
+        "-C", "link-arg=-Wl,--compress-debug-sections=zlib",
+    ];
 
     /// The stack of the compiler's threads, in bytes: 256 MiB, reserved and not held. The branches of a body nest the scopes of
     /// its debug information, which LLVM walks by recursion: a transistor of a few thousand lines overflows the default 8 MiB.
@@ -147,13 +156,26 @@ impl Rustc {
     /// Builds the `piperine_abi` library from `src` (its `lib.rs`) into `out`; the compiler's
     /// standard error, which holds any warning, on success.
     pub fn rlib(&self, src: &Path, out: &Path) -> Result<String, TranspileError> {
-        self.build(src, out, &["--crate-type", "rlib", "--crate-name", "piperine_abi"], None)
+        self.build(src, out, &["--crate-type", "rlib", "--crate-name", "piperine_abi"], &[])
     }
 
-    /// Builds the design `src` into the `cdylib` `out`, linking the `rlib` built by
+    /// Builds the runtime crate `src` (`Runtime::CRATE_ROOT`) into the `rlib` `out`, linking `abi`, built by
+    /// [`Rustc::rlib`]; the compiler's standard error on success.
+    pub fn runtime_rlib(&self, src: &Path, abi: &Path, out: &Path) -> Result<String, TranspileError> {
+        self.build(src, out, &["--crate-type", "rlib", "--crate-name", "piperine_runtime"], &[("piperine_abi", abi)])
+    }
+
+    /// Builds the source `src`, which names no runtime, into the `cdylib` `out`, linking the `rlib` built by
     /// [`Rustc::rlib`] as `piperine_abi`; the compiler's standard error on success.
     pub fn cdylib(&self, src: &Path, extern_abi: &Path, out: &Path) -> Result<String, TranspileError> {
-        self.build(src, out, &["--crate-type", "cdylib", "--crate-name", "design"], Some(extern_abi))
+        self.build(src, out, &["--crate-type", "cdylib", "--crate-name", "design"], &[("piperine_abi", extern_abi)])
+    }
+
+    /// Builds the design `src` into the `cdylib` `out`, linking `abi` and `runtime`, the `rlib`s of [`Rustc::rlib`] and
+    /// [`Rustc::runtime_rlib`]; the compiler's standard error on success.
+    pub fn design_cdylib(&self, src: &Path, abi: &Path, runtime: &Path, out: &Path) -> Result<String, TranspileError> {
+        let externs = [("piperine_abi", abi), ("piperine_runtime", runtime)];
+        self.build(src, out, &["--crate-type", "cdylib", "--crate-name", "design"], &externs)
     }
 
     /// How many builds this compiler has run; `-vV` is not one.
@@ -162,12 +184,12 @@ impl Rustc {
     }
 
     /// Runs the compiler for the requested library kind and returns its standard error on success.
-    fn build(&self, src: &Path, out: &Path, kind: &[&str], extern_abi: Option<&Path>) -> Result<String, TranspileError> {
+    fn build(&self, src: &Path, out: &Path, kind: &[&str], externs: &[(&str, &Path)]) -> Result<String, TranspileError> {
         self.builds.fetch_add(1, Ordering::SeqCst);
         let mut command = Command::new(&self.program);
         command.env("RUST_MIN_STACK", Rustc::STACK_BYTES).args(Rustc::FLAGS).args(kind);
-        if let Some(rlib) = extern_abi {
-            command.arg("--extern").arg(format!("piperine_abi={}", rlib.display()));
+        for (name, rlib) in externs {
+            command.arg("--extern").arg(format!("{name}={}", rlib.display()));
             if let Some(dir) = rlib.parent() {
                 command.arg("-L").arg(format!("dependency={}", dir.display()));
             }

@@ -101,7 +101,7 @@ fn two_racing_builds_leave_one_entry_and_no_staging() {
         h.join().unwrap().unwrap_or_else(|e| panic!("compile {i} of 8 completes and loads: {e}"));
     }
     let rust = Cache::at(root.path()).unwrap();
-    let left: Vec<String> = CacheStaging::names(rust.rust_directory()).into_iter().filter(|n| !n.starts_with("abi-") && !n.ends_with(".lock")).collect();
+    let left: Vec<String> = CacheStaging::names(rust.rust_directory()).into_iter().filter(|n| !n.starts_with("abi-") && !n.starts_with("runtime-") && !n.ends_with(".lock")).collect();
     assert_eq!(left.len(), 1, "one design entry (its lock file aside), no staging directory: {left:?}");
     assert!(CacheStaging::names(rust.rust_directory()).iter().all(|n| !n.starts_with('.')), "no staging directory left");
 }

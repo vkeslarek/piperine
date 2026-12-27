@@ -406,7 +406,8 @@ fn a_design_with_nothing_to_run_has_no_module() {
     let ir = b.finish(top);
     let text = PrintedSource::source(ir.clone());
     let mods: Vec<&str> = text.lines().filter(|l| l.trim_start().starts_with("pub mod ")).collect();
-    assert_eq!(mods, ["pub mod runtime;"], "{text}");
+    assert_eq!(mods, Vec::<&str>::new(), "{text}");
+    assert!(text.contains("\nextern crate piperine_runtime as runtime;\n"), "{text}");
     assert!(!text.contains("impl Device"), "{text}");
     assert!(text.contains("static MODULES: OnceLock<[RawDeviceType; 0]> = OnceLock::new();"), "{text}");
     assert!(text.contains("let modules = MODULES.get_or_init(|| []);"), "{text}");
