@@ -56,6 +56,7 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
 - **§10 rule 6** A block repeats the generic names of its module: the `names` list **MUST** hold
   the module's generic parameter names, the same names in the same order, and the path's generic
   arguments **MUST** be exactly those names. A block for one specialization is not expressible.
+  A header that declares a name (a bound, `const`) is `E0403` too. *(PARA REVISÃO)*
 - **§10 rule 7** Each block is its own scope for locals. A local of one block is not visible in
   another. What blocks share is a named expression of the body (§8.2). A parent reads a top-level
   `let` of a child's `analog` block at `inst.analog.name` (§8.2.8; PARA REVISÃO, SM-29).
@@ -99,7 +100,7 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
 | --- | --- | --- |
 | `E0401` | a block whose path names no module of the same file | elaboration |
 | `E0402` | a block for an `extern` module | elaboration |
-| `E0403` | generic names that do not match the module's generic parameters (§10 rule 6) | elaboration |
+| `E0403` | generic names that do not match the module's generic parameters, a header that declares one included (§10 rule 6) | parse; elaboration |
 | `E0404` | a well-formed statement in a block or body of the wrong kind: `<-` or `on` in `analog`; `+>` in `digital` or a reaction; `signal` in `analog`, a reaction or a closure outside a `fn`; `<-`, `+>`, `on`, `signal` or an expression statement in a module body, and a statement of an `analog` block whose value nothing reads (§10 rule 8). Inside a `fn` body `E0121` is the code reported (§3 rule 6). A `+>` or `<-` inside an expression is `E0907`. A call of `bound_step` in a reaction body is `E0450` (§14.10.1) | parse; type check |
 
 ---

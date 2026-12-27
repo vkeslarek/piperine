@@ -60,7 +60,7 @@ instances of each device type, calls their entries at drawn points, and prints o
 | 8.1.4 | a message goes with a status that allows one, is UTF-8, and is no longer than its field |
 | 8.2 | `create` answers `OK` with an instance and a valid shape, or `FAULT`, and keeps no pointer into the values |
 | 8.3 | an instance destroyed takes nothing with it that another uses |
-| 8.4 | a function gives the same bytes for the same reads, and its partials are its finite differences |
+| 8.4 | a function gives the same bytes for the same reads, any NaN counting as any NaN, and its partials are its finite differences |
 | 8.5 | a reaction gives the same commits for the same reads, each inside its site |
 | 8.6 | a commit names an element its target has, and comes no earlier than its site promises |
 | 12.2 | two instances made alike give the same, one after the other and at the same time on two threads |

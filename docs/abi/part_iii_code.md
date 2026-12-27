@@ -305,8 +305,10 @@ call left in it, or the present state of the facet for a pin. There is one excep
 the present state of the facet, and `partials[p]` holds the
 exact derivative for every `p` with `wanted[p] = 1`; an unwanted entry MAY be left zero.
 
-*Purity.* The writes and the partials MUST depend only on the bytes read. An instance MAY keep scratch
-and caches that nothing can observe. The solver relies on this to skip a call whose read bytes did not
+*Purity.* The writes and the partials MUST depend only on the bytes read, except that where one of them is a NaN
+another call of the same reads MAY give a NaN of another sign or payload: IEEE 754 leaves both to the operation
+that makes it, and a caller MUST NOT depend on them. Every other value, the sign of a zero included, is the same
+bit for bit. An instance MAY keep scratch and caches that nothing can observe. The solver relies on this to skip a call whose read bytes did not
 change, to call twice, to call on a copy of its storage, and to call in any order.
 
 *Statuses.* `OK` and `FAULT`; and `RESHAPE` from a digital function, under the two conditions of 9.3.

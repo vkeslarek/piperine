@@ -394,7 +394,7 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
     /// Whether `expression` reads a param of an optional type. Such an operand beside the run's own decides no selector (§11 rule 3):
     /// the param would be a key of the body by its value, and every value a body of its own that the host cannot `set`.
     fn reads_an_optional(&self, expression: BodyExpressionId) -> bool {
-        let optional = |param: &DeclarationId| matches!(&self.design.declaration_data(*param).kind, DeclarationKind::Param(data) if self.types.written(data.value_type).is_some_and(|ty| ty.is_optional(self.design)));
+        let optional = |param: &DeclarationId| matches!(&self.design.declaration_data(*param).kind, DeclarationKind::Param(data) if ConstEval::writes_an_optional(self.design, self.types, data.value_type));
         self.of(expression).is_some_and(|params| params.iter().any(optional))
     }
 

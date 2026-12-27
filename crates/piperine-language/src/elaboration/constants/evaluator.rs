@@ -418,6 +418,12 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.types.written(ty).map(|ty| self.resolved(ty))
     }
 
+    /// Whether the type written `ty` is an optional one. The answer is of the declaration as written, with no instance's
+    /// substitution, which is why it needs no evaluator.
+    pub(in crate::elaboration) fn writes_an_optional(design: &Design, types: &Types<'_>, ty: BodyTypeId) -> bool {
+        types.written(ty).is_some_and(|ty| ty.is_optional(design))
+    }
+
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
         ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, let_memo: let_memo::LetMemo::default(), choice_memo: choice_memo::ChoiceMemo::default(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, wide_handles: std::collections::HashMap::new(), substitution: crate::types::Substitution::new(), given_levels: BTreeMap::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), held_trees: crate::elaboration::structure::templates::HeldTrees::default(), impls: types.impl_table(), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
