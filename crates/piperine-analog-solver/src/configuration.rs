@@ -108,9 +108,10 @@ pub struct Schedules {
 /// `Default` impl.
 #[derive(Debug, Clone, Copy)]
 pub struct StepperGains {
-    /// Proportional gain (ngspice lineage).
+    /// The exponent of the step law, `h·(1/lte)^p`: a third, since the local error of TR-BDF2 goes with the cube of the
+    /// step (the estimate of `TrBdf2::state_lte`).
     pub proportional_gain: f64,
-    /// Integral gain on the error history.
+    /// How much the exponent moves with the change of the error from the step before: 0, the law above as it is.
     pub integral_gain: f64,
     /// dt growth when there is no usable error signal (non-reactive step or
     /// short history).
@@ -124,11 +125,11 @@ pub struct StepperGains {
 impl Default for StepperGains {
     fn default() -> Self {
         Self {
-            proportional_gain: 0.7,
-            integral_gain: 0.4,
-            grow_factor: 1.5,
+            proportional_gain: 1.0 / 3.0,
+            integral_gain: 0.0,
+            grow_factor: 2.0,
             reject_divisor: 8.0,
-            factor_clamp: (0.2, 1.5),
+            factor_clamp: (0.2, 2.0),
         }
     }
 }
@@ -236,11 +237,11 @@ mod tests {
         assert_eq!(source.knee_decay, 0.1);
 
         let gains = StepperGains::default();
-        assert_eq!(gains.proportional_gain, 0.7);
-        assert_eq!(gains.integral_gain, 0.4);
-        assert_eq!(gains.grow_factor, 1.5);
+        assert_eq!(gains.proportional_gain, 1.0 / 3.0);
+        assert_eq!(gains.integral_gain, 0.0);
+        assert_eq!(gains.grow_factor, 2.0);
         assert_eq!(gains.reject_divisor, 8.0);
-        assert_eq!(gains.factor_clamp, (0.2, 1.5));
+        assert_eq!(gains.factor_clamp, (0.2, 2.0));
 
         // Tracing is default-off (the previous unset-env behavior); the env
         // vars only seed the flags through `from_environment`.
