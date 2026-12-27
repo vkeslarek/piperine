@@ -188,7 +188,7 @@ fn the_second_solve_of_a_system_with_other_values_allocates_nothing() {
     let mut solve = |stamps: &[Stamp<usize, f64>]| {
         system.reset();
         system.apply_stamps_from(stamps);
-        system.solve_refined(&symbolic, &mut solution, |_, right, _, left| {
+        system.solve_corrected(&symbolic, &mut solution, |_, right, _, left| {
             left.copy_from_slice(right);
             true
         })
