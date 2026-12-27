@@ -777,8 +777,8 @@ three hold:
    tolerances. `trtol` is a session option. A `ddt` every call of which stands in an arm that is off for the whole of
    the running analysis has no error to measure: nothing reads it. An arm is off for the whole of an analysis when a condition that
    reads only literals, params and what is constant during an analysis (§14.4.1, `analysis(kind)` among them) turns it off. The
-   history, the kernel, the gain and the response of a `convolve` in such an arm are not computed in that analysis either,
-   which nothing in it can tell (PARA REVISAO).
+   history, the kernel, the gain and the response of a `convolve`, and the history of a `delay`, every call of which stands
+   in such an arm, hold no input in that analysis, which nothing in it can tell (PARA REVISAO).
    Neither has a `ddt` that only what the host observes reads: its rate is worked out after the step from the accepted history. The
    same holds of a `delay`, a `convolve` and a `last_accepted`: one only the host reads adds no unknown to the solve. So what a run
    prints moves none of its time points.

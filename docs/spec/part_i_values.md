@@ -1711,6 +1711,12 @@ A **package** is a directory with a manifest. It holds one crate.
   reached with no path: its file is also read when a file writes the name of one of its `pub` items, and the prelude's
   re-export of it writes no name that reads it. (PARA REVISÃO, 6i fix round 1, 2026-12-23: every design read `complex.msl`,
   about a fifth more memory and time to read a design.)
+  A `pub use` of a file of `std` that is not the root and whose path begins at a namespace the same file declares (with no
+  `*` and no `self` leaf) writes no name that reads a file: the file of that namespace is also read when a file writes
+  one of the names the `use` brings in, or when a `use` imports the re-exporting namespace whole (writes its name other
+  than as the prefix of the items it names: `use a::b::*;`, `use a::b as c;`, `use a::{b};`). The library keeps every
+  implementation in such a file on a type the file declares, so a file not read gives no meaning to anything a design
+  can write. *(PARA REVISÃO, pending user review)*
 - **§3.6.3** The manifest holds the tables and keys of the table below and no other (`E0171`).
   The `[run]` table is allowed: its content belongs to the host and is not defined by the
   language, and the `[run]` table of a dependency's manifest is not read.

@@ -129,7 +129,11 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   or on a result that reads a node, is an elaboration error. The check is made per instance, after
   operands are substituted (§8.3.9).
   - When the selectors of a branch depend on params only, its kind is fixed at elaboration, and
-    those params are structural (§8.1.2).
+    those params are structural (§8.1.2). A selector whose value the params of the instance decide
+    whatever the solve holds (`p && s` with `p` false, `p || s` with `p` true, `p` on either side, through
+    `!` and `let`) is one that depends on params only, and the params that can decide it are structural.
+    Where `p` is the right operand, the selector is decided only if the left one writes no record and
+    cannot fault; otherwise it stays a selector of the run.
   - A call of a function whose body reads nothing but its arguments (no probe, no environment
     read, no module and no function value, and only functions of which the same holds) depends
     on what its arguments depend on: `r.is_some()` depends on `r` only. *(PARA REVISÃO,
