@@ -90,7 +90,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-api` | -20 | +899 | -211 |
 | `piperine-cli` | -7 | -16 | -72 |
 | `piperine-device-fixtures` | +1 | +4 | +0 |
-| `piperine-digital-solver` | -13 | +115 | +0 |
+| `piperine-digital-solver` | -13 | +114 | +0 |
 | `piperine-heap-fixtures` | +0 | +0 | +0 |
 | `piperine-interp` | -7 | -57 | +0 |
 | `piperine-ir` | -13 | +91 | +0 |

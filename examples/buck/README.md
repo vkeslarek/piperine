@@ -134,6 +134,7 @@ cargo test -p piperine-cli --test buck --test book_buck --no-run
 cargo test -p piperine --test buck_scenarios --test book_buck --no-run
 cargo test -p piperine-numbers --test floats_exhaustive --no-run
 cargo test -p piperine-transpile --test evaluation_bench --no-run
+cargo test -p piperine-transpile --test evaluation_bench --no-run
 ```
 
 Four on-demand targets are not about the buck but follow the same rule, and none is a stage of the full gate.

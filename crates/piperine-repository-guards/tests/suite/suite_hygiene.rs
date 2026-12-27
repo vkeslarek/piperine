@@ -430,7 +430,7 @@ impl OnDemandManifest {
 /// directory, target name, why. `test = false` is a way to say "by name only", never a way to
 /// switch a test off, so every flagged target is named here and in `examples/buck/README.md`'s
 /// "On demand" block (`on_demand_targets_are_registered`).
-const ON_DEMAND_TARGETS: [(&str, &str, &str); 18] = [
+const ON_DEMAND_TARGETS: [(&str, &str, &str); 19] = [
     ("crates/piperine-parity", "buck_whole", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-parity", "buck_dpwm", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
     ("crates/piperine-parity", "buck_control", "simulates the `examples/buck` blocks or the whole converter; run by name (MD-77)"),
@@ -445,6 +445,7 @@ const ON_DEMAND_TARGETS: [(&str, &str, &str); 18] = [
     ("crates/piperine-api", "digital_bench_heap", "the memory and allocation gates of the digital bench under the counting allocator, alone on the machine; run by name (digital-performance)"),
     ("crates/piperine-api", "compile_bench_heap", "the bytes the host holds after each stage of an open under the counting allocator, alone on the machine; run by name (front-end-scaling)"),
     ("crates/piperine-numbers", "floats_exhaustive", "every `f16` transcendental over all inputs, 27 minutes of processor time; run by name when `piperine-numbers` changes (test-suite-speed)"),
+    ("crates/piperine-transpile", "evaluation_bench", "the time of one evaluation of a generated device on recorded reads, alone on the machine; run by name (spec-closure)"),
     ("crates/piperine-cli", "buck", "the binary on `examples/buck`'s `idle` and `startup` runs; run by name (MD-77)"),
     (".", "buck_scenarios", "SPEC S1 to S10 of `examples/buck` under a Rust host; run by name (MD-77)"),
     (".", "book_buck", "the 2 us run of the Book's `cli#63` buck bench, which compiles the whole converter; run by name (MD-77)"),
@@ -1048,7 +1049,7 @@ impl RemovedUnknownForms {
         ("the_stdlib_d2a_reads_its_match_scrutinee_at_each_test", "the_standard_library_digital_to_analog_gives_transition_the_level_of_its_input", None),
         ("unknown_as_value_ok_as_name_e0908", "unknown_is_an_ordinary_name", None),
         ("analog_reads_a_carrier_through_level_and_same_only", "no_value_type_is_flagged", None),
-        ("the_unknown_nodes_type_print_and_check", "same_and_cast_type_print_and_check", None),
+        ("the_unknown_nodes_type_print_and_check", "casts_type_print_and_check", None),
         ("unknown_values_and_their_reads_print", "no_value_type_is_flagged", None),
         ("rise_and_fall_fire_on_edges_to_and_from_unknown", "rise_and_fall_fire_on_transitions", None),
     ];
