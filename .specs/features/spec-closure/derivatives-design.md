@@ -427,6 +427,47 @@ After steps 1 to 6 no generated analog function with declared partials uses `Rea
 own steps: the partials by the reads of a gradient request (`FunctionPlan::read_partials`, printed by
 `print/analog/read_tangent.rs`), and the hand-written devices of the fixtures. Section 7 and step 7.
 
+### 6.9 HiSIM2 on the written path: tried, not kept (2026-12-27)
+
+HiSIM2 is over the limit on tangent statements (104 302: its 81 functions are written once for each of 1 307 patterns
+of lanes) and keeps the dual path. bed6387c1 wrote the block and the calls of 4 lanes or less, and called each wider
+function once with `RealDual<8>`; it was reverted because `rustc` went from 15 s to 40 s. Measured on the HiSIM2 quasi
+static twin (load average 10 to 12; `rustc` alone on the generated source; evaluation is one `terms` call):
+
+| variant | Rust bytes | `rustc` wall | first run | `check` | evaluation / values alone |
+|---|---|---|---|---|---|
+| dual path, groups of 4 (kept) | 1 850 669 | 14.4, 16.0 s | 29.8 s | 4.9 s | 7.5 ms / 7.6 ms |
+| written, wide functions at 8 lanes | 2 227 449 | 39.6, 45.4 s | 41.4 s | 1.9 s | 1.7 ms / 0.09 ms |
+| written, every function at 8 lanes | 2 174 237 | 34.0, 30.6 s | 55.8 s | 4.5 s | not measured |
+| dual path, one group of 16 | 1 825 851 | 15.7, 20.4 s | 31.1 s | 4.2 s | 21 ms / 21 ms |
+
+`check` does not print a device: its spread is the load. The instances of the dual number are one width in each
+variant, about 25 functions and 1.5 MB of machine code, the same as the dual path alone builds. What the written
+variants add is the written block, and each called function a second time in `f64`. So no written variant can come
+under the dual path's `rustc` time while it keeps a dual instance.
+
+**Why one evaluation takes milliseconds** (counted under gdb, one `op` of the twin, dual path). One `terms` call
+runs the block 9 times (33 differentiated reads in groups of 4), and each run calls `evaluate` 5 times: once for its
+value and 4 times more for the `ddx` of `cgg`, `cgd`, `cgb`, which reach `terms` through the induced gate noise
+current that `i(gate, source)` contributes, also with `coign` 0. That is 45 full evaluations where ngspice's `hsm2eval`
+makes 1 (its whole load is 5.0 to 5.5 us a call: 10 to 11 ms of load time over 2 019 iterations). One `evaluate` makes 2
+channel passes, 20 surface potential solves and 97 residual evaluations (4.3 iterations a solve; no loop runs to its
+limit). The 5 calls are on the written path too. Open, in this order: what feeds only a noise source is not computed
+in a large-signal call; the `ddx` of one call by several reads and its value are one call; a part a structural param
+switches off goes.
+
+**Where `rustc`'s time goes**: the written path adds 25 % of machine code (3.73 MB of `.text` against 2.97 MB) and 40 to
+50 % of CPU time (1 / 8 / 16 codegen units, CPU seconds: 34 / 37 / 35 dual, 50 / 47 / 50 written; wall: 35 / 25 / 24
+and 52 / 35 / 39). Its largest function is the written `evaluate` in `f64` (246 kB); the dual instances are 100 to
+155 kB each. No one function carries the difference.
+
+**The inner solves** (estimate, not measured). The model carries `Sensitivity` (5 reals) through its own Newton
+iterations for the slope of each step, and our derivatives multiply every one of them: a `Sensitivity` operation on
+4-lane duals is 25 reals. A solve whose iterations carry only the slope of its unknown, and whose derivatives are
+taken once at the converged point by the implicit rule, would do about 4.3 iterations of 2 reals and one pass of 5
+where it does 4.3 passes of 5: 2 to 3 times less arithmetic in the surface potential part. It changes the std model,
+and it changes the last digits.
+
 ## 7. Each feature
 
 | feature | effect |
