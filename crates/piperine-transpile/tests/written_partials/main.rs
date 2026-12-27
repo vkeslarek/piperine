@@ -279,8 +279,9 @@ fn bjt() {
 #[test]
 fn vbic() {
     let declared = Twin { file: "bipolar/vbic/deck_diffamp_tran.msl", top: "DeckDiffampTran" }.compare();
-    // the structure of the model has a fifth of the partials of what its terms read
-    assert!(declared.contains(&(88, 434)) && declared.contains(&(80, 411)), "{declared:?}");
+    // the structure of the model has a fifth of the partials of what its terms read. The rate of each of its 8 `ddt` is
+    // the output of its term, so no term defines a rate by a pin of its own, with the partial 1 against that pin
+    assert!(declared.contains(&(80, 426)) && declared.contains(&(72, 403)), "{declared:?}");
 }
 
 #[test]
