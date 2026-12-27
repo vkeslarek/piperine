@@ -4,7 +4,7 @@
 
 use crate::pom::{BodyTypeId, BodyTypeKind, DeclarationId, DeclarationKind, PomResolution};
 use crate::types::check::Checker;
-use crate::types::{CheckedType, GenericSignature, Nominal, Substitution};
+use crate::types::{CheckedType, GenericInstances, GenericSignature, Nominal, Substitution};
 
 /// Holds the generic instances a check reads to the limit of the elements of one array.
 pub(in crate::types) struct InstanceLimit<'c, 'd> {
@@ -29,7 +29,7 @@ impl<'c, 'd> InstanceLimit<'c, 'd> {
     pub(in crate::types) fn judge_written(&mut self) {
         let design = self.checker.state.design;
         let written: Vec<BodyTypeId> = (0..design.type_count()).map(|index| BodyTypeId(index as u32)).filter(|ty| self.is_a_written_instance(*ty)).collect();
-        let mut instances = Vec::new();
+        let mut instances = GenericInstances::default();
         for ty in written {
             if let Some(lowered) = self.type_written(ty) {
                 lowered.generic_instances(&mut instances);
@@ -61,9 +61,9 @@ impl<'c, 'd> InstanceLimit<'c, 'd> {
     }
 
     /// `E0104` at each field of `instances`, and of the instances their fields hold, that holds an array past the limit.
-    fn judge(&mut self, mut instances: Vec<Nominal>) {
+    fn judge(&mut self, mut instances: GenericInstances) {
         let mut next = 0;
-        while let Some(nominal) = instances.get(next).cloned() {
+        while let Some(nominal) = instances.at(next).cloned() {
             for (field, value_type) in self.fields_of(&nominal) {
                 value_type.generic_instances(&mut instances);
                 if let Some(message) = value_type.array_past_limit() {
