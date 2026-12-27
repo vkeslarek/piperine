@@ -67,9 +67,10 @@ pub struct Tolerances {
     /// uses the smaller of its nature's flow `abstol` and `abstol`, in the update test and in the
     /// residual test of its row. Empty by default; a branch absent here is unaffected.
     pub branch_abstol_overrides: std::sync::Arc<std::collections::HashMap<crate::netlist::BranchIdentifier, f64>>,
-    /// The unknowns that are the rate of a `ddt` state (§17.1 rule 1), by index: the update test leaves them out, since the
-    /// rate follows from the state, which it tests, and the residual test holds the row that gives the rate. Empty by default.
-    pub rates: std::sync::Arc<std::collections::BTreeSet<usize>>,
+    /// The unknowns the solver defines by their own equation (§17.1 rule 1), by index: the update test leaves them out,
+    /// since each follows from what it is defined from, which the test reads, and the residual test holds the row that
+    /// gives it. Empty by default.
+    pub defined_unknowns: std::sync::Arc<std::collections::BTreeSet<usize>>,
 }
 
 impl Default for Tolerances {
@@ -87,7 +88,7 @@ impl Default for Tolerances {
             gshunt: 0.0,
             node_vntol_overrides: std::sync::Arc::new(std::collections::HashMap::new()),
             branch_abstol_overrides: std::sync::Arc::new(std::collections::HashMap::new()),
-            rates: std::sync::Arc::new(std::collections::BTreeSet::new()),
+            defined_unknowns: std::sync::Arc::new(std::collections::BTreeSet::new()),
         }
     }
 }
@@ -149,7 +150,7 @@ impl Tolerances {
         for reference in netlist.all_references() {
             let Some(index) = reference.index() else { continue };
             unknowns.residual[index] = self.absolute_of(reference);
-            if !self.rates.contains(&index) {
+            if !self.defined_unknowns.contains(&index) {
                 unknowns.update[index] = Some(unknowns.residual[index]);
             }
         }
@@ -162,8 +163,8 @@ impl Tolerances {
 pub struct UnknownTolerances {
     /// The relative tolerance, the same for all.
     relative: f64,
-    /// The absolute part of the update test; `None` for an unknown that is not tested: the rate of a `ddt` state follows from
-    /// the state, which is (§17.1 rule 1).
+    /// The absolute part of the update test; `None` for an unknown that is not tested: one the solver defines by its own
+    /// equation (§17.1 rule 1).
     update: Vec<Option<f64>>,
     /// The absolute part of the residual test of the unknown's row; infinite for a row of no unknown.
     residual: Vec<f64>,

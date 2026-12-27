@@ -696,10 +696,10 @@ impl BindBound {
 
     /// Tightens `tol` with the per-node tolerances of the pins: a node keeps
     /// the smaller of its present override and the pins' (design AC 4). A branch
-    /// unknown takes the flow `abstol` of its pins (§17.1 rules 1 and 2). The rates of
-    /// the circuit's `ddt` states are named, so that the update test leaves them out.
+    /// unknown takes the flow `abstol` of its pins (§17.1 rules 1 and 2). The unknowns the
+    /// solver defines are named, so that the update test leaves them out.
     pub fn tighten(&self, tol: &mut Tolerances) {
-        tol.rates = self.analog.plan().rates();
+        tol.defined_unknowns = self.analog.plan().defined_unknowns();
         if !self.vntol.is_empty() {
             let mut map = (*tol.node_vntol_overrides).clone();
             for (id, v) in &self.vntol {

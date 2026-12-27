@@ -560,8 +560,8 @@ pub struct AnalogPlan {
     pattern: Vec<(AnalogReference, AnalogReference)>,
     /// The rows of the nodes the host may hold at a voltage; none in a circuit with no such node.
     pub(crate) forces: Vec<ForceRow>,
-    /// The unknowns that are the rate of a `ddt` state, which the update test leaves out (§17.1 rule 1).
-    rates: Arc<BTreeSet<usize>>,
+    /// The unknowns the solver defines by their own equation, which the update test leaves out (§17.1 rule 1).
+    defined_unknowns: Arc<BTreeSet<usize>>,
 }
 
 
@@ -575,7 +575,7 @@ impl AnalogPlan {
         for inst in instances {
             bound.push(Self::bind_instance(inst, netlist, &mut slots, &mut samples)?);
         }
-        let rates = Arc::new(DerivativeClassification::rates(&bound));
+        let defined_unknowns = Arc::new(DerivativeClassification::defined_unknowns(&bound));
         let mut seen = HashSet::new();
         let mut pattern = Vec::new();
         for inst in &bound {
@@ -595,7 +595,7 @@ impl AnalogPlan {
             }
         }
         let slots = slots.into_iter().map(|s| s.unwrap_or(0)).collect();
-        Ok(AnalogPlan { instances: bound, slots, samples, pattern, forces: Vec::new(), rates })
+        Ok(AnalogPlan { instances: bound, slots, samples, pattern, forces: Vec::new(), defined_unknowns })
     }
 
     /// The plan with the rows `forces`, one per node the host may hold: the slot of each is sized and its positions
@@ -639,9 +639,9 @@ impl AnalogPlan {
         self.pattern.clone()
     }
 
-    /// The unknowns that are the rate of a `ddt` state (§17.1 rule 1).
-    pub fn rates(&self) -> Arc<BTreeSet<usize>> {
-        Arc::clone(&self.rates)
+    /// The unknowns the solver defines by their own equation (§17.1 rule 1).
+    pub fn defined_unknowns(&self) -> Arc<BTreeSet<usize>> {
+        Arc::clone(&self.defined_unknowns)
     }
 
     /// The number of bound instances, in the order `bind` received them.
