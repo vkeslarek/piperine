@@ -29,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use piperine_ir::{BodyId, TypeConstant};
 
-use crate::elaboration::constants::{Bindings, ConstEval, ConstTree, HeldVariant};
+use crate::elaboration::constants::{Bindings, ConstEval, ConstTree};
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::body::ModulePlan;
 use crate::elaboration::elaborator::Elaboration;

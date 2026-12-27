@@ -220,12 +220,12 @@ fn a_timed_set_of_a_structural_param_is_e0803() {
     let marked = serde_json::to_string(Advanced::ir(&s)).expect("serialize").replace("\"structural\":false", "\"structural\":true");
     let ir: piperine_ir::Ir = serde_json::from_str(&marked).expect("deserialize");
     let r = ParamPath::resolve(&ir, ir.top().path(), "r1.r").expect("resolves");
-    match r.refuse_structural(&ir, &ExternalStructure::NONE).expect_err("structural") {
+    match r.refuse_structural(&ir, &ExternalStructure::NONE, None, &HostValue::Real(1.0)).expect_err("structural") {
         Failure::Host { code: "E0803", message } => assert!(message.contains("Top.r1.r"), "{message}"),
         other => panic!("E0803, found {other}"),
     }
     let plain = ParamPath::resolve(Advanced::ir(&s), Advanced::ir(&s).top().path(), "r1.r").expect("resolves");
-    plain.refuse_structural(Advanced::ir(&s), &ExternalStructure::NONE).expect("a param the elaborator leaves unmarked is not refused");
+    plain.refuse_structural(Advanced::ir(&s), &ExternalStructure::NONE, None, &HostValue::Real(1.0)).expect("a param the elaborator leaves unmarked is not refused");
 }
 
 #[test]

@@ -136,12 +136,12 @@ impl<'a, 'd> FunctionReads<'a, 'd> {
     }
 
     /// Whether no pattern of `arms` reads more than which variant the matched value holds. A guard reads by itself.
-    pub(in crate::elaboration) fn matches_the_variant_alone(&self, arms: &[BodyArm]) -> bool {
+    pub(crate) fn matches_the_variant_alone(&self, arms: &[BodyArm]) -> bool {
         arms.iter().all(|arm| self.design.reads_the_variant_alone(arm.pattern))
     }
 
     /// The part of a matched value the patterns of `arms` read.
-    pub(in crate::elaboration) fn scrutinee_part(&self, arms: &[BodyArm]) -> Vec<ReadStep> {
+    pub(crate) fn scrutinee_part(&self, arms: &[BodyArm]) -> Vec<ReadStep> {
         if self.matches_the_variant_alone(arms) { vec![ReadStep::Variant] } else { Vec::new() }
     }
 
