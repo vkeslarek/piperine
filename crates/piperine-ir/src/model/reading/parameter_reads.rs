@@ -26,7 +26,7 @@ pub struct ParameterReads {
 
 /// One step left of the walk of `Body::parameter_reads`.
 #[derive(Clone, Copy)]
-enum Visit {
+enum ReadStep {
     /// An expression, with whether it stands in a function's body, where a local is the function's own.
     Expression(ExpressionId, bool),
     /// A `let` whose value is walked: it is evaluated after what it reads.
@@ -71,82 +71,108 @@ impl BoundOnce {
     }
 }
 
+/// The walk of one `Body::parameter_reads`.
+struct ParameterReadWalk<'a> {
+    body: Body<'a>,
+    /// The expression asked about.
+    root: ExpressionId,
+    reads: ParameterReads,
+    /// Worked out when a local is first met.
+    locals: Option<BoundOnce>,
+    open: Vec<ReadStep>,
+    seen: BTreeSet<(ExpressionId, bool)>,
+}
+
+impl ParameterReadWalk<'_> {
+    /// Walks to the end; `None` at the first thing that may not be evaluated apart.
+    fn finish(mut self) -> Option<ParameterReads> {
+        while let Some(step) = self.open.pop() {
+            match step {
+                ReadStep::Bound(statement) => self.bound(statement),
+                ReadStep::Expression(at, false) if matches!(self.body.ir().expression(at), Expression::Local(_)) => self.local(at)?,
+                ReadStep::Expression(at, in_function) => {
+                    if self.seen.insert((at, in_function)) {
+                        self.form(at, in_function)?;
+                    }
+                }
+            }
+        }
+        Some(self.reads)
+    }
+
+    /// Records a `let` whose value has been walked.
+    fn bound(&mut self, statement: StatementId) {
+        if !self.reads.lets.contains(&statement) {
+            self.reads.lets.push(statement);
+        }
+    }
+
+    /// Follows a local of the reaction to the `let` that binds it.
+    fn local(&mut self, at: ExpressionId) -> Option<()> {
+        let Expression::Local(local) = self.body.ir().expression(at) else { return None };
+        let (body, root) = (self.body, self.root);
+        let bound = self.locals.get_or_insert_with(|| BoundOnce::of(body, root));
+        let (statement, value) = *bound.locals.get(local)?;
+        self.reads.reaction = bound.reaction;
+        if self.reads.lets.contains(&statement) {
+            return Some(());
+        }
+        if body.ir().moved_expression_can_fault(value) {
+            return None;
+        }
+        self.open.push(ReadStep::Bound(statement));
+        self.open.push(ReadStep::Expression(value, false));
+        Some(())
+    }
+
+    /// Judges one expression and leaves its operands to the walk.
+    fn form(&mut self, at: ExpressionId, in_function: bool) -> Option<()> {
+        let ir = self.body.ir();
+        match ir.expression(at) {
+            Expression::Param(param) => {
+                self.reads.params.insert(*param);
+            }
+            Expression::Environment(ValueEnvironment::Temperature) => self.reads.temperature = true,
+            Expression::Local(_) if in_function => {}
+            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => {}
+            form @ (Expression::Unary { .. }
+            | Expression::Binary { .. }
+            | Expression::If { .. }
+            | Expression::Cast { .. }
+            | Expression::Method { .. }
+            | Expression::Tuple(_)
+            | Expression::Array(_)
+            | Expression::ArrayRepeat { .. }
+            | Expression::StructOf { .. }
+            | Expression::VariantOf { .. }
+            | Expression::Field { .. }
+            | Expression::Length(_)
+            | Expression::IsVariant { .. }) => self.open.extend(form.operands().into_iter().map(|operand| ReadStep::Expression(operand, in_function))),
+            Expression::Call { function, arguments } => {
+                self.open.push(ReadStep::Expression(ir.function(*function).body(), true));
+                self.open.extend(arguments.iter().map(|argument| ReadStep::Expression(*argument, in_function)));
+            }
+            Expression::Block { statements, value } if in_function => {
+                self.open.extend(value.iter().map(|value| ReadStep::Expression(*value, true)));
+                let operands = statements.iter().flat_map(|statement| Statement::operands(ir.statement(*statement)));
+                self.open.extend(operands.map(|operand| ReadStep::Expression(operand, true)));
+            }
+            _ => return None,
+        }
+        Some(())
+    }
+}
+
 impl<'a> Body<'a> {
     /// What `expression`, written in a reaction or a definition of this body, reads, when its value depends on nothing but
     /// params and the session temperature and evaluating it anywhere can fault nowhere. `None` for one that reads anything
     /// else (a carrier, a potential, the time, a local that is written again or bound by no `let`), that could fault, or
     /// that holds a form not judged here.
     pub fn parameter_reads(&self, expression: ExpressionId) -> Option<ParameterReads> {
-        let ir = self.ir();
-        if ir.moved_expression_can_fault(expression) {
+        if self.ir().moved_expression_can_fault(expression) {
             return None;
         }
-        let mut reads = ParameterReads::default();
-        // worked out when a local is first met
-        let mut locals: Option<BoundOnce> = None;
-        let mut open = vec![Visit::Expression(expression, false)];
-        let mut seen = BTreeSet::new();
-        while let Some(visit) = open.pop() {
-            let (at, in_function) = match visit {
-                Visit::Expression(at, in_function) => (at, in_function),
-                Visit::Bound(statement) => {
-                    if !reads.lets.contains(&statement) {
-                        reads.lets.push(statement);
-                    }
-                    continue;
-                }
-            };
-            if let Expression::Local(local) = ir.expression(at)
-                && !in_function
-            {
-                let bound = locals.get_or_insert_with(|| BoundOnce::of(*self, expression));
-                let (statement, value) = *bound.locals.get(local)?;
-                reads.reaction = bound.reaction;
-                if reads.lets.contains(&statement) {
-                    continue;
-                }
-                if ir.moved_expression_can_fault(value) {
-                    return None;
-                }
-                open.push(Visit::Bound(statement));
-                open.push(Visit::Expression(value, false));
-                continue;
-            }
-            if !seen.insert((at, in_function)) {
-                continue;
-            }
-            match ir.expression(at) {
-                Expression::Param(param) => {
-                    reads.params.insert(*param);
-                }
-                Expression::Environment(ValueEnvironment::Temperature) => reads.temperature = true,
-                Expression::Local(_) if in_function => {}
-                Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => {}
-                form @ (Expression::Unary { .. }
-                | Expression::Binary { .. }
-                | Expression::If { .. }
-                | Expression::Cast { .. }
-                | Expression::Method { .. }
-                | Expression::Tuple(_)
-                | Expression::Array(_)
-                | Expression::ArrayRepeat { .. }
-                | Expression::StructOf { .. }
-                | Expression::VariantOf { .. }
-                | Expression::Field { .. }
-                | Expression::Length(_)
-                | Expression::IsVariant { .. }) => open.extend(form.operands().into_iter().map(|operand| Visit::Expression(operand, in_function))),
-                Expression::Call { function, arguments } => {
-                    open.push(Visit::Expression(ir.function(*function).body(), true));
-                    open.extend(arguments.iter().map(|argument| Visit::Expression(*argument, in_function)));
-                }
-                Expression::Block { statements, value } if in_function => {
-                    open.extend(value.iter().map(|value| Visit::Expression(*value, true)));
-                    let operands = statements.iter().flat_map(|statement| Statement::operands(ir.statement(*statement)));
-                    open.extend(operands.map(|operand| Visit::Expression(operand, true)));
-                }
-                _ => return None,
-            }
-        }
-        Some(reads)
+        let open = vec![ReadStep::Expression(expression, false)];
+        ParameterReadWalk { body: *self, root: expression, reads: ParameterReads::default(), locals: None, open, seen: BTreeSet::new() }.finish()
     }
 }

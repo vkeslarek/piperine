@@ -1253,7 +1253,7 @@ Proof: run apimeta | test a_param_prints_its_value_in_every_row ... ok
 Proof: run apimeta | test the_flow_of_a_single_flow_contribution_prints ... ok
 
 **C44** - `i()` of an instance with several flow terms is `E0801`. (HII-09, AC 3; T21)
-Proof: run apimeta | test a_flow_of_several_contributions_is_e0801 ... ok
+Proof: run apimeta | test a_flow_of_several_contributions_of_two_terminals_is_what_enters_the_first ... ok
 
 **C45** - Metadata lists every param with type, value, `where`, structural. (HII-10, AC 1; T22)
 Proof: run apimeta | test metadata_lists_every_param_with_type_value_where_and_structural ... ok

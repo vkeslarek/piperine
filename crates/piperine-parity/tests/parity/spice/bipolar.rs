@@ -234,8 +234,9 @@ impl VbicSafeOperatingArea {
         ("qc", "vbic_substrate_forward_bias", 0.4, 0.3),
     ];
 
+    // deviation VBIC-6
     /// The operating region of each junction pair, in the frame of the polarity. ngspice-47 compares magnitudes, so it
-    /// prints `device is in saturation` for qa, whose B-C junction is 2.3 V reverse biased (deviation VBIC-6); qa is
+    /// prints `device is in saturation` for qa, whose B-C junction is 2.3 V reverse biased; qa is
     /// forward biased. The others agree with ngspice: qb's B-C voltage of 0.3 V is above its `vbcfwd` of 0.1 V but under
     /// its `vbefwd` of 0.5 V, which both read for both junctions, so qb is forward biased; qc, a pnp, has both junctions
     /// forward.
