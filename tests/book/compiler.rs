@@ -139,7 +139,7 @@ fn the_diode_with_a_limited_junction_settles_where_the_junction_equation_says() 
 #[test]
 fn the_compiled_design_prints_one_source_file_and_loads_the_library_it_builds() {
     // compiler~931761f9 "The Rust backend prints the whole design as one Rust source file, compiles it
-    // with the rustc it finds on the machine, and loads the library through the device ABI."; compiler~13572839 "The block is generic over a number type, and it returns the current together with its two
+    // with the rustc it finds on the machine, and loads the library through the device ABI."; compiler~b2ec4139 "The block is generic over a number type, and it returns the current together with its two
     // derivatives."
     let chapter = Chapter::read();
     let built = BuiltFiles::of(&Divider::model(&chapter), &Divider::operating_point());
