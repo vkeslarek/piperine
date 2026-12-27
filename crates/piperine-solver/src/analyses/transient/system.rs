@@ -128,7 +128,7 @@ impl TransientSystem<'_> {
         let bound = &mut self.circuit.abi;
         bound.analog.assemble_tran_into(x, amb, stage, out)?;
         if !out.all_finite()
-            && let Some(err) = piperine_analog_solver::stamp_validation::StampValidation::non_finite_error("devices", out.as_slice())
+            && let Some(err) = piperine_analog_solver::stamp_validation::StampValidation::non_finite_error("devices", &out.to_vec())
         {
             return Err(err);
         }

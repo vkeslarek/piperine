@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::error::{AnalogError, SolverDomain};
-use crate::math::linear::{AsIndex, Stamp};
+use crate::math::linear::{AsIndex, Stamp, StampTable, Term};
 use crate::math::number::NumberScalar;
 use faer::dyn_stack::{MemBuffer, MemStack};
 use faer::perm::PermRef;
@@ -195,6 +195,8 @@ pub struct FaerSparseLinearSystem<E: NumberScalar> {
     /// The matrix `entries` fill, each value added as its entry is stamped; `None` once their positions have changed.
     slots: Option<MatrixSlots<E>>,
     workspace: SolveWorkspace<E>,
+    /// The assembly whose table fills the first entries, when one does.
+    tabled: Option<u64>,
     /// Per row, the largest term of a remainder.
     largest: Vec<f64>,
     /// Accumulated right-hand-side contributions by row.
@@ -213,6 +215,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
             entries: Vec::with_capacity(size * 4),
             stamped: 0,
             slots: None,
+            tabled: None,
             workspace: SolveWorkspace::new(size),
             largest: vec![0.0; size],
             right_hand_side_vector: vec![E::zero(); size],
@@ -236,16 +239,64 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
 
     /// Adds every stamp of `stamps`, which the caller keeps (and can refill) afterwards.
     pub fn apply_stamps_from<A: AsIndex>(&mut self, stamps: &[Stamp<A, E>]) {
+        if self.stamped == 0 {
+            self.tabled = None;
+        }
+        self.apply_each(stamps, |_| ());
+    }
+
+    /// [`apply_stamps_from`](Self::apply_stamps_from), appending to `terms` the stamps that are not 0, in their order.
+    pub(crate) fn apply_stamps_gathering<A: AsIndex>(&mut self, stamps: &[Stamp<A, E>], terms: &mut Vec<Term<E>>) {
+        self.apply_each(stamps, |term| terms.push(term));
+    }
+
+    /// Adds the values of a table at its places, first after a [`reset`](Self::reset), and appends to `terms` those that are
+    /// not 0, in their order. Once the matrix holds the places of `key`'s table each value goes to its own, with nothing
+    /// matched.
+    pub(crate) fn apply_table<A>(&mut self, key: u64, table: &StampTable<A>, values: &[E], terms: &mut Vec<Term<E>>) {
+        debug_assert_eq!(self.stamped, 0, "a table is applied first");
+        let count = table.matrix.len();
+        match &mut self.slots {
+            Some(slots) if self.tabled == Some(key) && slots.of_entry.len() >= count => {
+                let sums = slots.matrix.val_mut();
+                for ((entry, &place), &(at, ..)) in self.entries[..count].iter_mut().zip(&slots.of_entry[..count]).zip(&table.matrix) {
+                    entry.val = values[at];
+                    sums[place] += values[at];
+                }
+                self.stamped = count;
+            }
+            _ => {
+                for &(at, row, column) in &table.matrix {
+                    self.apply_entry(row, column, values[at]);
+                }
+                self.tabled = Some(key);
+            }
+        }
+        for &(at, row) in &table.right {
+            self.right_hand_side_vector[row] += values[at];
+        }
+        let added = table.places().iter().zip(values).filter(|(_, value)| **value != E::zero());
+        terms.extend(added.map(|(place, &value)| Term { row: place.row, column: place.column, value }));
+    }
+
+    /// Adds every stamp of `stamps`, and gives `each` those that are not 0.
+    fn apply_each<A: AsIndex>(&mut self, stamps: &[Stamp<A, E>], mut each: impl FnMut(Term<E>)) {
         for stamp in stamps {
             match stamp {
                 Stamp::Matrix(r, c, val) => {
-                    if let (Some(ri), Some(ci)) = (r.as_index(), c.as_index()) {
-                        self.apply_entry(ri, ci, *val);
+                    if let (Some(row), Some(column)) = (r.as_index(), c.as_index()) {
+                        self.apply_entry(row, column, *val);
+                        if *val != E::zero() {
+                            each(Term { row, column: Some(column), value: *val });
+                        }
                     }
                 }
                 Stamp::RightHandSide(r, val) => {
-                    if let Some(ri) = r.as_index() {
-                        self.right_hand_side_vector[ri] += *val;
+                    if let Some(row) = r.as_index() {
+                        self.right_hand_side_vector[row] += *val;
+                        if *val != E::zero() {
+                            each(Term { row, column: None, value: *val });
+                        }
                     }
                 }
             }

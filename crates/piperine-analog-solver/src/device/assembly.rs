@@ -30,6 +30,7 @@ use super::watch::{RunWarning, VariableValue, WatchAccepted, TraceRecord, Watche
 use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, ReadLayout, TermPlan};
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
+use std::sync::atomic::{AtomicU64, Ordering};
 use crate::math::linear::{Stamp, StampList};
 use crate::netlist::AnalogReference;
 use crate::terms::last_accepted::{LastAccepted, LastAcceptedStamp};
@@ -175,7 +176,7 @@ impl InstanceState {
     /// A4: every term value, limit iterate and seeded partial a Newton solve
     /// reads is finite, and the strengths the sweep `need` names.
     fn check_finite(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
-        self.check_finite_terms(inst, need)?;
+        self.check_finite_terms(inst, need, self.partials_finite())?;
         self.check_finite_limits(inst)?;
         if need.response {
             self.check_finite_responses(inst, need.unlinked)?;
@@ -196,8 +197,15 @@ impl InstanceState {
         ))
     }
 
-    /// A4 over the terms the evaluation reads: each value, its delay and the partials it stamps are finite.
-    fn check_finite_terms(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
+    /// Whether every partial any function last wrote is finite: a sweep over the values alone, without a look at which
+    /// term reads which.
+    fn partials_finite(&self) -> bool {
+        self.functions.iter().all(|function| function.jacobian.iter().fold(true, |finite, partial| finite & partial.is_finite()))
+    }
+
+    /// A4 over the terms the evaluation reads: each value, its delay and the partials it stamps are finite. With
+    /// `partials_finite` there is no partial to look for.
+    fn check_finite_terms(&self, inst: &DeviceInstancePlan, need: Need, partials_finite: bool) -> Result<(), AnalogError> {
         for t in inst.terms.iter().filter(|t| need.terms.holds(t.operator) && (need.unlinked || !t.unlinked) && !t.keeps_output()) {
             let Some((fi, w)) = t.value else { continue };
             let fs = &self.functions[fi];
@@ -216,7 +224,7 @@ impl InstanceState {
                     return Self::not_finite(inst, format!("the steady gain of term `{}`", t.name), &t.origin, gain);
                 }
             }
-            if t.operator == TermOperator::LastAccepted {
+            if partials_finite || t.operator == TermOperator::LastAccepted {
                 // the solver ignores the partials a `LAST_ACCEPTED` term's function declares (ABI §6.1.2)
                 continue;
             }
@@ -384,6 +392,8 @@ impl AssemblySnapshot {
 #[derive(Debug)]
 pub struct Assembly {
     pub(crate) plan: AnalogPlan,
+    /// What tells the places this assembly stamps from those of any other.
+    pub(super) table_key: u64,
     pub(super) slots: Vec<Vec<u8>>,
     /// Whether the discrete side has written each slot since the assembly was made.
     pub(super) written: Vec<bool>,
@@ -413,6 +423,8 @@ pub struct Assembly {
 impl Assembly {
     /// An assembly over `plan`: every slot all zero (P3), no function called.
     pub fn new(plan: AnalogPlan) -> Assembly {
+        static KEYS: AtomicU64 = AtomicU64::new(0);
+        let table_key = KEYS.fetch_add(1, Ordering::Relaxed);
         let slots: Vec<Vec<u8>> = plan.slots.iter().map(|n| vec![0; *n]).collect();
         let state = plan
             .instances
@@ -443,7 +455,8 @@ impl Assembly {
                 watched: Watched::of(inst),
             })
             .collect();
-        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false }
+        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, table_key,
+            plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false }
     }
 
     /// Sets the run's compaction tolerances, which a `CONVOLUTION` term that names none of its own
@@ -865,6 +878,8 @@ impl Assembly {
             self.prepare_convolutions(x, amb)?;
         }
         let slots = SlotView { bytes: &self.slots, written: &self.written };
+        // the terms stamp the same places at every solve of this assembly; what the forces stamp depends on what is held
+        out.begin_table(self.table_key);
         for (inst, st) in self.plan.instances.iter().zip(&self.state) {
             for (ti, t) in inst.terms.iter().enumerate().filter(|(_, t)| !t.keeps_output()) {
                 let linear = Limits::new(inst).linear(t, st);
@@ -899,6 +914,9 @@ impl Assembly {
                     _ => FlowStamp::new(t, linear).norton(x, out),
                 }
             }
+        }
+        if !out.end_table() {
+            return Err(AnalogError::device("the terms of the assembly stamped other places than at their first stamping".to_string()));
         }
         for force in &self.plan.forces {
             force.stamp(&self.slots, amb.source_scale, out);
@@ -1196,9 +1214,7 @@ impl Need {
     /// The partials the calls for `instance` ask for. A need that reads values alone still reads the partials through which a
     /// limit's distance moves a value a history keeps ([`Limits::linear`]), but for a small-signal solve, whose distances are 0.
     fn asked_of(self, instance: &DeviceInstancePlan) -> Partials {
-        let history = [TermOperator::Delay, TermOperator::Convolution, TermOperator::LastAccepted];
-        let through = |term: &TermPlan| history.contains(&term.operator) && !term.via.is_empty();
-        if self.partials == Partials::None && !self.small_signal && instance.terms.iter().any(through) {
+        if self.partials == Partials::None && !self.small_signal && instance.history_through {
             Partials::Seeded
         } else {
             self.partials
@@ -1277,7 +1293,18 @@ impl AssemblyReads<'_> {
 
     /// Writes the bytes `source` holds into `cell`, the cell of one read; whether they differ from those it held.
     fn place(&self, source: DevicePlanSource, cell: &mut [u8]) -> bool {
-        let real = |cell: &mut [u8], value: f64| Self::replace(cell, &value.to_le_bytes());
+        // a real cell is compared and written as one word, not byte by byte
+        let real = |cell: &mut [u8], value: f64| {
+            let bytes = value.to_le_bytes();
+            match <&mut [u8; 8]>::try_from(&mut *cell) {
+                Ok(held) => {
+                    let changed = *held != bytes;
+                    *held = bytes;
+                    changed
+                }
+                Err(_) => Self::replace(cell, &bytes),
+            }
+        };
         match source {
             DevicePlanSource::Unknown(i) => real(cell, self.solution[i]),
             DevicePlanSource::Zero => {

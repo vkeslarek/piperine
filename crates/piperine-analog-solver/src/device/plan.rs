@@ -458,6 +458,12 @@ pub(crate) struct DeviceInstancePlan {
     pub limits: Vec<LimitPlan>,
     /// The functions that write limits, each after those whose limits it reads.
     pub limit_order: Vec<usize>,
+    /// Per function, the limits it writes, by index: what each iteration takes after calling it.
+    pub limits_written: Vec<Vec<usize>>,
+    /// The limits no function writes.
+    pub limits_unwritten: Vec<usize>,
+    /// Whether a limit moves a value some history keeps, so that a call for values asks for partials too (`Need::asked_of`).
+    pub history_through: bool,
     /// The terms whose output is kept beside the solve, each after those whose output it reads.
     pub output_order: Vec<usize>,
     /// One plan per small-signal source, by source index.
@@ -886,7 +892,12 @@ impl AnalogPlan {
         }
         let InstanceTables { terms, limits, sources, crossings, step_bounds, variables, traces, .. } = tables;
         let AnalogInstance { path, handle, .. } = inst;
-        Ok(DeviceInstancePlan { path, handle, functions, limit_order, output_order, terms, limits, sources, crossings, step_bounds, variables, traces })
+        let written_by = |function| (0..limits.len()).filter(|limit| limits[*limit].is_written_by(function)).collect();
+        let limits_written = (0..functions.len()).map(written_by).collect();
+        let limits_unwritten = (0..limits.len()).filter(|limit| limits[*limit].writers().next().is_none()).collect();
+        let history = [TermOperator::Delay, TermOperator::Convolution, TermOperator::LastAccepted];
+        let history_through = terms.iter().any(|term| history.contains(&term.operator) && !term.via.is_empty());
+        Ok(DeviceInstancePlan { path, handle, functions, limit_order, limits_written, limits_unwritten, history_through, output_order, terms, limits, sources, crossings, step_bounds, variables, traces })
     }
 
     /// The terminals: one plan per term of the shape, its two targets resolved to rows.

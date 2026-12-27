@@ -4,7 +4,7 @@
 //! (`minus`, `j`), `−(v − Σ g_j·x_j)` to the right side of `plus` and its
 //! negative to `minus`. A `GROUND` side has no row.
 
-use crate::math::linear::{Stamp, StampList};
+use crate::math::linear::StampList;
 use crate::netlist::AnalogReference;
 
 use super::assembly::InstanceState;
@@ -135,13 +135,9 @@ impl<'a> FlowStamp<'a> {
 
     /// Zeros at the positions of a `DDT` term, whose value and partials an equilibrium does not read: they may be no number.
     pub fn zeros(&self, out: &mut StampList<AnalogReference, f64>) {
-        let first = out.as_slice().len();
+        let first = out.mark();
         self.rows(0.0, 0.0, out);
-        for stamp in &mut out.as_mut_slice()[first..] {
-            match stamp {
-                Stamp::Matrix(_, _, value) | Stamp::RightHandSide(_, value) => *value = 0.0,
-            }
-        }
+        out.zero_since(first);
     }
 
     /// The Norton stamps of a `FLOW` term at iterate `x`.

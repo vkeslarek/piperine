@@ -127,27 +127,44 @@ impl TrBdf2 {
     /// 1996, after R. E. Bank et al., 1985), over [`state_bound`](Self::state_bound); the worst is returned. No state is
     /// skipped and a run with no state returns `0.0` (nothing limits the step).
     pub fn state_lte(states: &[DdtState], tol: &Tolerances, h: f64) -> f64 {
-        let constant = (-3.0 * Self::GAMMA * Self::GAMMA + 4.0 * Self::GAMMA - 2.0) / (12.0 * (2.0 - Self::GAMMA));
-        Self::worst_ratio(states, tol, h, |state| {
-            let [i_n, i_gamma, i_n1] = state.current;
-            let divided = i_n / Self::GAMMA - i_gamma / (Self::GAMMA * (1.0 - Self::GAMMA)) + i_n1 / (1.0 - Self::GAMMA);
-            (2.0 * constant * h * divided).abs()
-        })
+        Self::worst_ratio(states, tol, h, |state| Self::own_error(state, h))
     }
 
-    /// The truncation error of the step that reads a jump (§15.2 rule 6), normalized like
-    /// [`state_lte`](Self::state_lte). Both stages of that step are backward Euler from `q_n`, so
-    /// the two secants `s_γ = (q_{n+γ} − q_n)/(γh)` and `s_1 = (q_{n+1} − q_n)/h` differ by
+    /// The truncation error of the first step of a run, normalized like [`state_lte`](Self::state_lte): per state, the
+    /// smaller of the method's own estimate and [`first_order_lte`](Self::first_order_lte)'s. The operating point gives the
+    /// states no rate, so `i_n` reads 0. That is the rate of a circuit that starts at rest, and the method's own estimate is
+    /// then right. A state that starts from a held or declared value is moving at once, and the method's own estimate reads
+    /// the whole rate as error, of order `h` where the step's error is of order `h²`; the first-order estimate reads no `i_n`.
+    pub fn first_step_lte(states: &[DdtState], tol: &Tolerances, h: f64) -> f64 {
+        Self::worst_ratio(states, tol, h, |state| Self::own_error(state, h).min(Self::first_order_error(state, h)))
+    }
+
+    /// The method's own local error of one state over the step `h`.
+    fn own_error(state: &DdtState, h: f64) -> f64 {
+        let constant = (-3.0 * Self::GAMMA * Self::GAMMA + 4.0 * Self::GAMMA - 2.0) / (12.0 * (2.0 - Self::GAMMA));
+        let [i_n, i_gamma, i_n1] = state.current;
+        let divided = i_n / Self::GAMMA - i_gamma / (Self::GAMMA * (1.0 - Self::GAMMA)) + i_n1 / (1.0 - Self::GAMMA);
+        (2.0 * constant * h * divided).abs()
+    }
+
+    /// The first-order estimate of one state's error over the step `h`, from the step's two secants.
+    fn first_order_error(state: &DdtState, h: f64) -> f64 {
+        let [q_n, q_gamma, q_n1] = state.charge;
+        let secant_gamma = (q_gamma - q_n) / (Self::GAMMA * h);
+        let secant_whole = (q_n1 - q_n) / h;
+        h * (secant_whole - secant_gamma).abs() / (1.0 - Self::GAMMA)
+    }
+
+    /// The truncation error of a step with no derivative at its start, normalized like
+    /// [`state_lte`](Self::state_lte): the step that reads a jump (§15.2 rule 6). Both its stages are
+    /// backward Euler from `q_n`, so the two secants `s_γ = (q_{n+γ} − q_n)/(γh)` and `s_1 = (q_{n+1} − q_n)/h` differ by
     /// `q''·(1−γ)h/2`, and backward Euler's local error over `h` is `(h²/2)·q''`, which gives
     /// `h·|s_1 − s_γ|/(1−γ)` per state. It uses only the step's own two stages, nothing from
-    /// before the jump, so the jump itself is not measured. A run with no state returns `0.0`.
-    pub fn jump_lte(states: &[DdtState], tol: &Tolerances, h: f64) -> f64 {
-        Self::worst_ratio(states, tol, h, |state| {
-            let [q_n, q_gamma, q_n1] = state.charge;
-            let secant_gamma = (q_gamma - q_n) / (Self::GAMMA * h);
-            let secant_whole = (q_n1 - q_n) / h;
-            h * (secant_whole - secant_gamma).abs() / (1.0 - Self::GAMMA)
-        })
+    /// before the step, so a jump is not measured and no rate at `t_n` is read. In the first step of a
+    /// run the second stage is BDF2: on `q' = λq` the estimate is then `√2` times the true error.
+    /// A run with no state returns `0.0`.
+    pub fn first_order_lte(states: &[DdtState], tol: &Tolerances, h: f64) -> f64 {
+        Self::worst_ratio(states, tol, h, |state| Self::first_order_error(state, h))
     }
 
     /// The tolerance one state's error is measured against, as ngspice's `CKTterr` takes it: the
@@ -398,7 +415,7 @@ mod tests {
         // v = [0, 0, 1e-6] V: backward Euler's estimate is h·(1e-6/h)/(1 − γ) = 1e-6/0.41421356 = 2.41421356e-6 V, against the
         // state's 1e-6 V.
         let state = DdtState { charge: [0.0, 0.0, 1e-6], current: [0.0, 0.0, 0.0], abstol: Some(1e-6) };
-        let ratio = TrBdf2::jump_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9);
+        let ratio = TrBdf2::first_order_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9);
         assert!((ratio - 2.414_213_562_4).abs() < 1e-9, "ratio {ratio}");
     }
 
@@ -417,7 +434,7 @@ mod tests {
         let h = 1e-6;
         let q = |fraction: f64| 2e-9 * fraction * h;
         let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [2e-9, 2e-9, 2e-9], abstol: None };
-        assert!(TrBdf2::jump_lte(&[state], &Tolerances::default(), h) < 1e-9);
+        assert!(TrBdf2::first_order_lte(&[state], &Tolerances::default(), h) < 1e-9);
     }
 
     #[test]
@@ -429,14 +446,14 @@ mod tests {
         let tol = Tolerances { abstol: 0.0, ..Tolerances::default() };
         let q = |fraction: f64| (fraction * h).powi(2);
         let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [0.0, 0.0, 0.0], abstol: None };
-        let ratio = TrBdf2::jump_lte(&[state], &tol, h);
+        let ratio = TrBdf2::first_order_lte(&[state], &tol, h);
         let expected = 1.0 / tol.reltol;
         assert!((ratio - expected).abs() < 0.01 * expected, "ratio {ratio}, expected {expected}");
     }
 
     #[test]
     fn the_jump_estimate_of_no_state_is_zero() {
-        assert_eq!(TrBdf2::jump_lte(&[], &Tolerances::default(), 1e-6), 0.0);
+        assert_eq!(TrBdf2::first_order_lte(&[], &Tolerances::default(), 1e-6), 0.0);
     }
 
     #[test]
@@ -448,7 +465,7 @@ mod tests {
         let state = DdtState { charge: [0.0, 1e-10, 4e-10], current: [0.0, 0.0, 1e-4], abstol: None };
         let own = LateCurrent::error(h, 1e-4);
         let secants = h * (4e-10 / h - 1e-10 / (TrBdf2::GAMMA * h)).abs() / (1.0 - TrBdf2::GAMMA);
-        let ratio = TrBdf2::jump_lte(&[state], &tol, h) / TrBdf2::state_lte(&[state], &tol, h);
+        let ratio = TrBdf2::first_order_lte(&[state], &tol, h) / TrBdf2::state_lte(&[state], &tol, h);
         assert!((ratio - secants / own).abs() < 1e-9 * ratio, "ratio {ratio}");
     }
 

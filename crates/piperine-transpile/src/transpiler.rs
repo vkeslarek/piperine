@@ -162,7 +162,17 @@ impl Transpiler {
 
     /// This transpiler with the partials of `terms` and `signals` taken from dual numbers: the oracle a test compares
     /// the written partials with.
-    pub fn with_dual_partials(self) -> Transpiler {
+    pub fn with_dual_partials(mut self) -> Transpiler {
+        // the oracle declares every partial, so it shows one the narrowed shape lacks and should not
+        let ir = self.ir.clone();
+        for body in ir.bodies() {
+            if let Some(plan) = self.plans.get_mut(body.id().index()).and_then(Option::as_mut)
+                && body.external().is_none()
+                && let Ok(wide) = BodyPlan::every_partial(body, &self.reads.body(body.id()))
+            {
+                *plan = wide;
+            }
+        }
         Transpiler { options: PrintOptions { dual_partials: true, ..self.options }, printed: OnceLock::new(), ..self }
     }
 

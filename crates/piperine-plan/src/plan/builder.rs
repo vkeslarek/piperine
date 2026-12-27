@@ -13,6 +13,7 @@ use piperine_abi::shape::specification::{
 use piperine_ir::{ValueAnalysisKind, Body, BranchKind, ExpressionId, HistoryOperator, Statement, TypeConstant, DependencyTarget as Query, ValueType};
 
 use super::{BodyPlan, FunctionPlan, InterfacePort, OutputSites, PlanMode, PlanPins, PlanShape, ReadSet, PlanReceived, PlanSource, PlanTarget, PlanTerm};
+use super::structure::TermStructure;
 use crate::digital::{CarrierLayout, PlanDigital, ReactionPlan, StatementPlan};
 use crate::error::PlanError;
 use crate::gradient::{BodyGradientReads, GradientPartials};
@@ -36,13 +37,21 @@ pub(super) struct BodyPlanBuilder<'a> {
     prepared: PreparedValues,
     /// The partials against the reads of a gradient request; none in a build without one.
     gradient: GradientPartials<'a>,
+    /// Whether the partials the structure of the body does not have are declared too.
+    every_partial: bool,
 }
 
 impl<'a> BodyPlanBuilder<'a> {
     /// A builder of `body`'s plan, with an empty shape, whose functions are differentiated against `reads`.
     pub(super) fn new(body: Body<'a>, reads: &'a BodyGradientReads) -> Result<Self, PlanError> {
         let gradient = GradientPartials::of(body, reads)?;
-        Ok(BodyPlanBuilder { body, shape: PlanShape::new(), received: BodyPlan::received(body), prepared: PreparedValues::of(body, &reads.params)?, gradient })
+        Ok(BodyPlanBuilder { body, shape: PlanShape::new(), received: BodyPlan::received(body), prepared: PreparedValues::of(body, &reads.params)?, gradient, every_partial: false })
+    }
+
+    /// This builder declaring every partial of what a term reads.
+    pub(super) fn declaring_every_partial(mut self) -> Self {
+        self.every_partial = true;
+        self
     }
 
     /// Plans the body, or names what it holds that has no layout.
@@ -434,7 +443,8 @@ impl<'a> BodyPlanBuilder<'a> {
         self.limit_functions(pins, terms, &mut functions);
         self.stimulus_functions(pins, terms, &mut functions);
         BodyPlan::noise_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
-        BodyPlan::terms_function(&mut self.shape, pins, terms, body, &self.prepared, &self.gradient, &mut functions);
+        let structure = TermStructure::of(body).filter(|_| !self.every_partial);
+        BodyPlan::terms_function(&mut self.shape, pins, terms, body, &self.prepared, &self.gradient, structure, &mut functions);
         self.output_functions(pins, terms, &mut functions);
         BodyPlan::operating_point_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
         BodyPlan::signals_function(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);

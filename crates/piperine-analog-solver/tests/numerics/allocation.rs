@@ -159,14 +159,14 @@ fn the_second_stamping_of_each_stage_into_a_kept_buffer_allocates_nothing() {
         let ambient = SolveEnvironment { time: 1e-6, ..Probe::ambient() };
         let mut stamps = StampList::default();
         assembly.assemble_tran_into(&[0.5; 3], ambient, stage, &mut stamps).expect("the first stamping");
-        let first = stamps.as_slice().len();
+        let first = stamps.len();
 
         let allocations = Probe::allocations_during(|| {
             assembly.assemble_tran_into(&[0.75; 3], ambient, stage, &mut stamps).expect("the second stamping");
         });
 
         assert_eq!(allocations, 0, "the second stamping of the {phase:?} stage allocated");
-        assert_eq!(stamps.as_slice().len(), first, "the same stage has the same stamps");
+        assert_eq!(stamps.len(), first, "the same stage has the same stamps");
         assert!(first >= 4, "the three terms and the parameter's partial stamp: {first}");
     }
 }

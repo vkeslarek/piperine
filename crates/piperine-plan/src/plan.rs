@@ -40,10 +40,12 @@ mod histories;
 mod interface;
 mod observables;
 mod outputs;
+mod structure;
 
 pub(crate) use authored::PlanShape;
 
 use builder::BodyPlanBuilder;
+use structure::TermStructure;
 pub use histories::{HistoryFunction, HistoryNames};
 pub use interface::{InterfaceDirection, InterfacePort};
 pub use outputs::OutputSites;
@@ -701,6 +703,12 @@ impl BodyPlan {
         BodyPlanBuilder::new(body, reads)?.build()
     }
 
+    /// [`BodyPlan::differentiated`] with every partial of what a term reads declared, those its structure does not have
+    /// too (they are written 0): the shape an oracle compares the narrowed one with.
+    pub fn every_partial(body: Body<'_>, reads: &BodyGradientReads) -> Result<BodyPlan, PlanError> {
+        BodyPlanBuilder::new(body, reads)?.declaring_every_partial().build()
+    }
+
     /// The `file:line:col` text of `origin`, as a shape names where a pin, term or function comes from.
     fn origin_text(origin: &IrOrigin) -> String {
         format!("{}:{}:{}", origin.file, origin.line, origin.column)
@@ -734,7 +742,7 @@ impl BodyPlan {
 
     /// The one function that writes every term, the delay times and the trace records, when the body has any, and that
     /// runs the statements that can fault.
-    fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, gradient: &GradientPartials<'_>, functions: &mut Vec<FunctionPlan>) {
+    fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, gradient: &GradientPartials<'_>, structure: Option<TermStructure<'_>>, functions: &mut Vec<FunctionPlan>) {
         // the readouts of the explicit nodes the host reads are the business of `signals`, and the sites it reads that of their own
         // functions
         let solved: Vec<PlanTerm> = terms.iter().copied().filter(|term| !matches!(term, PlanTerm::Signal(_)) && !pins.is_output(*term)).collect();
@@ -768,6 +776,11 @@ impl BodyPlan {
         writes.extend(times.iter().map(|site| (PlanTarget::HistoryArgument(*site, HistoryRole::Time), None)));
         writes.extend((0..pins.traces.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
         let mut plan = Self::function(PlanMode::Terms, &prepared.read_by(PlanMode::Terms, all), writes);
+        // a partial the structure does not have is 0 at every iterate: it is not declared
+        if let Some(structure) = structure {
+            let reads = &plan.reads;
+            plan.partials.retain(|(write, slot)| solved.get(*write).is_none_or(|term| structure.moves(*term, reads[*slot])));
+        }
         plan.affine = solved
             .iter()
             .map(|t| match t {
