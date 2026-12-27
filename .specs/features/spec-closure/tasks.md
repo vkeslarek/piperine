@@ -9015,7 +9015,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [x] C215 (POS-03 AC 4): `positions::delay_row::pos03_ac4_td_delay_whose_max_left_out_later` passes (`lang-types-analog`)
+- [x] C215 (POS-03 AC 4): `positions::delay_row::pos03_ac4_a_td_of_delay_and_a_max_of_delay_within_admit_analysis` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9338,7 +9338,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [x] C121 (ELAB-05 AC 2): `convolve::elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis` passes (`lang-types-analog`)
+- [x] C121 (ELAB-05 AC 2): `convolve::elab05_ac2_tolerance_convolve_max_delay_within_constant_during_analysis` passes (`lang-types-analog`)
 - [x] C122 (ELAB-05 AC 3): `convolve::elab05_ac3_lag_k_v_given_second_integral_convolve` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/convolve.rs`
@@ -15626,7 +15626,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C311 (EXC-01 AC 1): `exceptions::exc01_ac1_spec_state_eleven_exceptions_design_exception_section` passes (`lang-spec`)
+- [ ] C311 (EXC-01 AC 1): `exceptions::exc01_ac1_spec_state_eight_exceptions_design_exception_section` passes (`lang-spec`)
 - [ ] C312 (EXC-01 AC 2): `exceptions::exc01_ac2_spec_state_no_rule_own_option_event` passes (`lang-spec`)
 
 **Tests**: integration: `crates/piperine-language/tests/spec_structure/exceptions.rs`
@@ -17515,7 +17515,7 @@ Proof: run lang-elab-structure | test structure::elab04_ac3_loop_s_body_places_n
 Proof: run lang-types-analog | test stages::elab05_ac1_give_elaboration_value_latest_stage_selector_values ... ok
 
 **C121** - WHEN a tolerance of `convolve` or the `max` of `delay` is constant during the analysis but is no literal, param or operator THEN the system SHALL accept it. (ELAB-05, AC 2)
-Proof: run lang-types-analog | test convolve::elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis ... ok
+Proof: run lang-types-analog | test convolve::elab05_ac2_tolerance_convolve_max_delay_within_constant_during_analysis ... ok
 
 **C122** - IF `|lag| k * v(a)` is given as the `second_integral` of `convolve` THEN the system SHALL report `E0458`. (ELAB-05, AC 3)
 Proof: run lang-types-analog | test convolve::elab05_ac3_lag_k_v_given_second_integral_convolve ... ok
@@ -17797,7 +17797,7 @@ Proof: run lang-types-analog | test positions::discrete_rows::pos03_ac2_argument
 Proof: run lang-types-analog | test positions::discrete_rows::pos03_ac3_argument_later_than_discrete_written_there_through ... ok
 
 **C215** - IF the `td` of a `delay` whose `max` is left out is later than `analysis` THEN the system SHALL report `E0452`, and WHEN `max` is given THEN a varying `td` SHALL be legal. (POS-03, AC 4)
-Proof: run lang-types-analog | test positions::delay_row::pos03_ac4_td_delay_whose_max_left_out_later ... ok
+Proof: run lang-types-analog | test positions::delay_row::pos03_ac4_a_td_of_delay_and_a_max_of_delay_within_admit_analysis ... ok
 
 **C216** - IF the selector of a contribution to a branch that has a potential contribution is later than `solve` THEN the system SHALL report `E0414`; two kinds enabled together SHALL be `E0415` at elaboration when every selector is at most `param`, else `E0418` in the run. (POS-03, AC 5)
 Proof: run lang-types-analog | test positions::selector_rows::pos03_ac5_selector_contribution_branch_has_potential_contribution_later ... ok
@@ -18082,7 +18082,7 @@ Proof: run lang-spec | test codes::code01_ac3_raise_source_code_spec_lists_excep
 Proof: run lang-spec | test codes::code01_ac4_spec_reword_rows_e0125_e0126_e0133_e0162 ... ok
 
 **C311** - The spec SHALL state each of the eleven exceptions of the design as an exception, in the section that owns it, and the design's list SHALL be the complete list of rules that no principle, table or decided fix produces. (EXC-01, AC 1)
-Proof: run lang-spec | test exceptions::exc01_ac1_spec_state_eleven_exceptions_design_exception_section ... ok
+Proof: run lang-spec | test exceptions::exc01_ac1_spec_state_eight_exceptions_design_exception_section ... ok
 
 **C312** - The spec SHALL state no rule of its own for `||`, `&&`, `?`, `Option` or an event position: each SHALL be the call of a `std` trait (NAME-11 to NAME-13, CALL-01) or a type rule. (EXC-01, AC 2)
 Proof: run lang-spec | test exceptions::exc01_ac2_spec_state_no_rule_own_option_event ... ok
