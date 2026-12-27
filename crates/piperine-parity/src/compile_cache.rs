@@ -25,8 +25,8 @@ impl CompileCache {
     /// The name of the directory, under the target directory, that holds the cache.
     pub const DIRECTORY: &'static str = "piperine-compile-cache";
 
-    /// The bytes the entries may hold: 16 GiB. One full run of the suite and the buck stage builds about a
-    /// thousand libraries of 8 MiB, so the cache holds the designs of two states of the generated code.
+    /// The bytes the entries may hold: 16 GiB. One full run of the suite and the buck stage builds thousands of
+    /// libraries of some 3 MiB each.
     pub const LIMIT: CacheLimit = CacheLimit::of(16 * 1024 * 1024 * 1024);
 
     /// The file cargo writes at the root of a target directory.
@@ -73,7 +73,7 @@ impl CompileCache {
 
     /// The target directory the running test binary was built into: the nearest directory above it that holds
     /// cargo's `CACHEDIR.TAG`, wherever cargo's layout puts the binary.
-    fn target_directory() -> PathBuf {
+    pub fn target_directory() -> PathBuf {
         let executable = std::env::current_exe().expect("the path of the running test binary");
         executable
             .ancestors()
