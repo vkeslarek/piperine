@@ -192,6 +192,10 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
         self.circuit.netlist()
     }
 
+    fn defined_unknowns(&self) -> std::sync::Arc<std::collections::BTreeSet<usize>> {
+        self.circuit.abi.analog.plan().outputs()
+    }
+
     fn limiting_report(&self) -> Vec<LimitState> {
         self.circuit.abi.analog.limiting_active()
     }

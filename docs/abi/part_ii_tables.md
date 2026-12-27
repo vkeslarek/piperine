@@ -258,15 +258,20 @@ where no solution has been accepted, which the call environment tells (rule 2). 
    keeps one real per instance of the term and per param, stored and restored with the value (rule 1).
    Rule 3 is unchanged: within one solve the term has no partial.
 
-**6.1.3 Terms that name no pin.** A term whose `positive` and `negative` are both `GROUND` is in no equation, so a solve does not
-evaluate it, and its state is no part of the truncation test. A `DIRECT` one gives nothing, and is a value a consumer may ask for.
-One whose operator keeps a history gives the operator's result as `TERM_OUTPUT`: after a solution is found, and at every stage of an
-accepted step, the solver evaluates the term's function there, applies the operator to the accepted history, and keeps the result for
-the functions that read it. In a small-signal analysis the output is the operator's phasor. Such a term may read the output of
-another; a cycle of them is refused at bind. No output changes a solution, a step or a time point.
+**6.1.3 Terms that name no pin.** A term whose `positive` and `negative` are both `GROUND` is in no equation of a
+pin. It gives the operator's result as `TERM_OUTPUT`; for a `DIRECT` term that is its value. The output is an
+unknown of the solve that the solver gives itself: its equation is `output - operator(value) = 0`. A function a solve
+calls may read it, and declares a partial against that read; the solver then calls the term's function in that solve
+and tests the truncation of its state. An output that no function of a solve reads is computed after a solution is
+found and at every stage of an accepted step, changes no solution, step or time point, and its state is no part of the
+truncation test. In a small-signal analysis the output is the operator's phasor. A term may read the output of
+another. A term whose value reads its own output, directly or through others, is refused at bind.
 
 > **Amendment.** (question 43, decided 2026-12-24 by delegation) Before, a term that names no pin kept its history and was tested
 > against the truncation tolerance, and what it gave could be read only through an unknown of its own. *(PARA REVISÃO)*
+
+> **Amendment.** (2026-12-27, the user's design of unknowns that define themselves) Before, a function of a solve read no
+> output, and a definition a solve reads had a private pin, a `DIRECT` term and a term of its operator. *(PARA REVISÃO)*
 
 **6.2 Limits.** A limit has four aspects (section 7): the value `x̂` held for the present iteration,
 the value held before it, its age, and the proposed value `x`. A function that limits reads the

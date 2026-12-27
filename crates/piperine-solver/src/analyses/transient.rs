@@ -1,5 +1,5 @@
 //! Transient (`.tran`) — the options, the nodes held through the operating point
-//! and the adaptive TR-BDF2 driver over the device assembly: LTE accept
+//! and the adaptive TR-BDF2 driver over the device assembly: Milne-LTE accept
 //! gate, PI timestep control, the time loop
 //! itself run by the owner protocol.
 //!

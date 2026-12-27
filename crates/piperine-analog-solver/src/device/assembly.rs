@@ -883,6 +883,9 @@ impl Assembly {
         for (inst, st) in self.plan.instances.iter().zip(&self.state) {
             for (ti, t) in inst.terms.iter().enumerate().filter(|(_, t)| !t.keeps_output()) {
                 let linear = Limits::new(inst).linear(t, st);
+                if let Some(unknown) = &t.defined {
+                    out.matrix(unknown, unknown, 1.0);
+                }
                 match (t.operator, stage) {
                     (TermOperator::Convolution, Some(_)) => {
                         let history = &st.convolution[ti];
@@ -970,6 +973,9 @@ impl Assembly {
         for (inst, st) in self.plan.instances.iter().zip(&self.state) {
             let small_signal = SmallSignal::new(inst, st, omega);
             for t in &inst.terms {
+                if let Some(unknown) = &t.defined {
+                    matrix.push(Stamp::Matrix(unknown.clone(), unknown.clone(), Complex64::new(1.0, 0.0)));
+                }
                 small_signal.stamp_term(t, &mut matrix, &mut rhs);
             }
         }
@@ -1116,7 +1122,7 @@ impl Assembly {
                 let abstol = t.abstol.map(|s| RealCell::read(&self.slots[s]));
                 out.push(DdtState {
                     charge: [h.back(3), h.back(2), h.back(1)],
-                    current: [h.current_back(3), h.current_back(2), h.current_back(1)],
+                    current: [h.current_back(3), h.current_back(1)],
                     abstol: abstol.filter(|a| a.is_finite() && *a > 0.0),
                 });
             }

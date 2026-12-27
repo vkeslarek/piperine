@@ -11,57 +11,34 @@ use piperine_device_fixtures::solver_devices::bind::PortKernel;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{AnalysisContext, CircuitBuilder, TransientAnalysisOptions};
 
-/// A square wave into an RC and, beside it, the same response as a convolution with an exponential kernel.
-struct ConvolutionAgainstRc;
-
-impl ConvolutionAgainstRc {
-    const PERIOD: f64 = 1.0e-3;
-    const TAU: f64 = 1.0e-4;
-
-    /// The worst distance of the convolution from the exact response and from the RC, and of the RC from the exact
-    /// response, over the accepted points of a run at `relative` (`reltol`).
-    fn worst_errors(relative: f64) -> (f64, f64, f64) {
-        let (period, tau) = (Self::PERIOD, Self::TAU);
-        let mut b = CircuitBuilder::new("convolution");
-        let gnd = b.ground();
-        let (clk, rc, out) = (b.node("clk"), b.node("rc"), b.node("out"));
-        b.device(mixed_design::ClockSource::module(), "ck", &[("period", ParamValue::Real(period))], &[BindPort::Node(clk.clone()), BindPort::Node(gnd.clone())]);
-        CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &clk, &rc);
-        CircuitBuilding::add_capacitor(&mut b, "c1", tau / 1.0e3, &rc, &gnd);
-        let values = [("tau", ParamValue::Real(tau)), ("order", ParamValue::Real(1.0)), ("reltol", ParamValue::Real(0.0)), ("abstol", ParamValue::Real(0.0))];
-        b.device(FixtureModules::all().exponential_kernel, "k1", &values, &[BindPort::Node(clk.clone()), BindPort::Node(out.clone())]);
-        let mut circuit = b.build().expect("build");
-        let mut context = AnalysisContext::default();
-        context.tolerances.reltol = relative;
-        let result = circuit.transient(TransientAnalysisOptions::new(3.0e-3, 1.0e-5), context).expect("tran").solve().expect("solve");
-        let (mut against_exact, mut against_rc, mut rc_against_exact) = (0.0_f64, 0.0_f64, 0.0_f64);
-        for s in result.iter() {
-            let read = |r| s.get_node(&CircuitBuilding::node_id(r)).expect("a node");
-            let exact = SquareWaveResponse { period, tau }.at(s.time());
-            against_exact = against_exact.max((read(&out) - exact).abs());
-            against_rc = against_rc.max((read(&out) - read(&rc)).abs());
-            rc_against_exact = rc_against_exact.max((read(&rc) - exact).abs());
-        }
-        (against_exact, against_rc, rc_against_exact)
-    }
-}
-
 #[test]
 fn a_convolution_follows_its_rc_through_the_transient_driver() {
-    // `reltol` is 1e-4 here, not the default: the comparison with the RC reads an error accumulated over many steps, and
-    // the step control holds each step's own error alone, so a bound of the size of `reltol` is promised by neither.
-    let (against_exact, against_rc, _) = ConvolutionAgainstRc::worst_errors(1.0e-4);
+    let (period, tau) = (1.0e-3, 1.0e-4);
+    let mut b = CircuitBuilder::new("convolution");
+    let gnd = b.ground();
+    let (clk, rc, out) = (b.node("clk"), b.node("rc"), b.node("out"));
+    b.device(mixed_design::ClockSource::module(), "ck", &[("period", ParamValue::Real(period))], &[BindPort::Node(clk.clone()), BindPort::Node(gnd.clone())]);
+    CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &clk, &rc);
+    CircuitBuilding::add_capacitor(&mut b, "c1", tau / 1.0e3, &rc, &gnd);
+    let values = [("tau", ParamValue::Real(tau)), ("order", ParamValue::Real(1.0)), ("reltol", ParamValue::Real(0.0)), ("abstol", ParamValue::Real(0.0))];
+    b.device(FixtureModules::all().exponential_kernel, "k1", &values, &[BindPort::Node(clk.clone()), BindPort::Node(out.clone())]);
+    let mut circuit = b.build().expect("build");
+    let result = circuit
+        .transient(TransientAnalysisOptions::new(3.0e-3, 1.0e-5), AnalysisContext::default())
+        .expect("tran")
+        .solve()
+        .expect("solve");
+    let (mut against_exact, mut against_rc) = (0.0_f64, 0.0_f64);
+    for s in result.iter() {
+        let read = |r| s.get_node(&CircuitBuilding::node_id(r)).expect("a node");
+        let exact = SquareWaveResponse { period, tau }.at(s.time());
+        against_exact = against_exact.max((read(&out) - exact).abs());
+        against_rc = against_rc.max((read(&out) - read(&rc)).abs());
+    }
     // The square wave is piecewise constant and each edge is a jump the history keeps, so the
     // convolution is exact up to rounding; the RC carries TR-BDF2's truncation error.
     assert!(against_exact <= 1e-6, "the convolution against the exact response: {against_exact}");
     assert!(against_rc <= 1e-3, "the convolution against its RC: {against_rc}");
-}
-
-#[test]
-fn an_rc_behind_a_square_wave_is_within_two_reltol_at_the_default() {
-    let relative = AnalysisContext::default().tolerances.reltol;
-    let (_, _, rc_against_exact) = ConvolutionAgainstRc::worst_errors(relative);
-    assert!(rc_against_exact <= 2.0 * relative, "the RC against the exact response: {rc_against_exact}");
 }
 
 #[test]

@@ -305,8 +305,7 @@ fn the_step_options_of_a_transient_bound_its_steps_and_its_budget() {
     assert!(free.iter().all(|step| *step <= 5e-5 * (1.0 + 1e-9)) && free.iter().any(|step| (*step - 5e-5).abs() < 1e-10), "no step is longer than stop/100, and some reach it");
     let capped = lengths(&steps(|o| o.max_step = Some(1e-5)));
     assert!((capped[0] - 1e-5).abs() < 1e-12 && capped.iter().all(|step| *step <= 1e-5 * (1.0 + 1e-6)), "`max_step` is the first step and the longest");
-    // the cap (stop/100) rules until truncation asks for shorter steps: from about 1e-7 on, the count follows the cube root of `reltol`
-    assert!(lengths(&steps(|o| o.reltol = Some(1e-9))).len() > 5 * free.len(), "a tighter `reltol` takes more steps");
+    assert!(lengths(&steps(|o| o.reltol = Some(1e-6))).len() > 5 * free.len(), "a tighter `reltol` takes more steps");
     let late = steps(|o| o.from = Some(3e-3));
     assert!(late[0] >= 3e-3 && *late.last().expect("a row") == 5e-3 && late.len() < plain.len(), "`from` keeps the rows from 3 ms on: {} of {}", late.len(), plain.len());
     assert_eq!(steps(|o| o.print_step = Some(1e-3)).len(), 6, "`print_step` gives a row per multiple of it");

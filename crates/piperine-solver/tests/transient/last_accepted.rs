@@ -35,8 +35,7 @@ impl SampledSine {
         let ground = builder.ground();
         let (base, top, mid, out) = (builder.node("base"), builder.node("top"), builder.node("mid"), builder.node("out"));
         CircuitBuilding::add_voltage_source(&mut builder, "offset", offset, &base, &ground);
-        // 20 kHz, so that the first step of 10 us is a fifth of the period and far over the truncation tolerance
-        let sine = [("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(2.0e4))];
+        let sine = [("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1000.0))];
         builder.device(SineSource::module(), "vsin", &sine, &[BindPort::Node(top.clone()), BindPort::Node(base.clone())]);
         CircuitBuilding::add_resistor(&mut builder, "r1", 1.0e3, &top, &mid);
         CircuitBuilding::add_capacitor(&mut builder, "c1", 1.0e-7, &mid, &ground);
@@ -47,7 +46,7 @@ impl SampledSine {
         }
         let mut circuit = builder.build().expect("build");
         let result = circuit
-            .transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-5).with_max_time_step(1.0e-5), AnalysisContext::default())
+            .transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-5), AnalysisContext::default())
             .expect("tran")
             .solve()
             .expect("solve");

@@ -1,24 +1,31 @@
-//! The history sites only the host reads (Part V §17.2 rule 1, ABI §6.1): a `ddt`, a `delay`, a convolution or a last-accepted read
-//! whose output reaches no contribution, no limit, no event, no reaction and no record of the body, and so no solve. Such a site has
-//! no output pin and no output term. Its history term names no pin: a function of its own writes the site's input there, the solver
-//! applies the operator to the history of the accepted solutions, and what the host observes reads the output of the term. So a site
-//! the host prints adds no unknown and no state that the truncation test measures.
+//! How the plan gives each history site of a body (MSL Part V §17.1 rule 1, §17.2 rule 1, ABI §6.1): a `ddt`, a `delay`, a convolution
+//! or a last-accepted read is a definition, one term that names no pin, whose operator's result is its output. A solve that reads it
+//! reads that output, and the solver gives the output its unknown; an output only the host reads is computed after a solution is
+//! found, by a function of its own, and adds no unknown and no state that the truncation test measures.
+//!
+//! The one exception is a site whose value reads its own output within the solve, directly or through other sites: an equation, not a
+//! definition. It keeps a private output pin, the term `u` and the term `-x` of its operator: the row `u - op(x) = 0`.
 
 use std::collections::BTreeSet;
 
-use piperine_ir::{Body, DependencyTarget as Query, HistorySiteId};
+use piperine_ir::{Body, DependencyTarget as Query, HistoryOperator, HistorySiteId};
 
-use super::{BodyPlan, PlanPins, PlanSource, PlanTerm};
+use super::{BodyPlan, HistoryNames, PlanPins, PlanSource, PlanTerm};
 
-/// The history sites of a body whose output only the host reads.
+/// How the plan gives the history sites of a body.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OutputSites {
-    /// The sites.
+    /// Every site of the body.
     sites: BTreeSet<HistorySiteId>,
+    /// Those only the host reads.
+    host: BTreeSet<HistorySiteId>,
+    /// Those a solve reads whose value reads its own output: each keeps a private pin.
+    pinned: BTreeSet<HistorySiteId>,
 }
 
 impl OutputSites {
-    /// The sites of `body` that nothing a solve or an event runs reads, itself or through another site.
+    /// The sites of `body`: which nothing a solve or an event runs reads, itself or through another site, and which of the
+    /// others read their own output.
     pub(crate) fn of(body: Body<'_>) -> OutputSites {
         let mut waiting: Vec<Query> = Self::solve_reads(body);
         let mut solved = BTreeSet::new();
@@ -29,17 +36,54 @@ impl OutputSites {
                 }
             }
         }
-        OutputSites { sites: body.history_sites().iter().map(|(site, _)| site).filter(|site| !solved.contains(site)).collect() }
+        let sites: BTreeSet<HistorySiteId> = body.history_sites().iter().map(|(site, _)| site).collect();
+        let host = sites.iter().copied().filter(|site| !solved.contains(site)).collect();
+        let pinned = solved.iter().copied().filter(|site| Self::reads_itself(body, *site)).collect();
+        OutputSites { sites, host, pinned }
     }
 
-    /// Whether `site` is one of them.
-    pub fn holds(&self, site: HistorySiteId) -> bool {
-        self.sites.contains(&site)
+    /// Whether the value of `site` reads its own output within a solve. A `last_accepted` gives a value kept from the last
+    /// point whatever its input does (§14.15.3), so no read passes through one.
+    fn reads_itself(body: Body<'_>, site: HistorySiteId) -> bool {
+        let inputs = |of: HistorySiteId| {
+            let moves = of.operator != HistoryOperator::LastAccepted;
+            let roles = of.operator.roles().iter().filter(move |_| moves);
+            roles.flat_map(move |(role, _)| body.history_reads(Query::History(of, *role))).collect::<Vec<_>>()
+        };
+        let mut waiting = inputs(site);
+        let mut seen = BTreeSet::new();
+        while let Some(read) = waiting.pop() {
+            if read == site {
+                return true;
+            }
+            if seen.insert(read) {
+                waiting.extend(inputs(read));
+            }
+        }
+        false
     }
 
-    /// The sites.
-    pub fn iter(&self) -> impl Iterator<Item = HistorySiteId> + '_ {
-        self.sites.iter().copied()
+    /// Whether only the host reads `site`.
+    pub fn is_host_only(&self, site: HistorySiteId) -> bool {
+        self.host.contains(&site)
+    }
+
+    /// Whether `site` keeps a private output pin.
+    pub fn is_pinned(&self, site: HistorySiteId) -> bool {
+        self.pinned.contains(&site)
+    }
+
+    /// The sites whose one term names no pin.
+    pub fn defined(&self) -> impl Iterator<Item = HistorySiteId> + '_ {
+        self.sites.iter().copied().filter(|site| !self.is_pinned(*site))
+    }
+
+    /// The name of the term of `site` that applies its operator: the host's name of the quantity where a solve reads the
+    /// output of that term (`d0.rate`), else the name of the history (`d0.state`).
+    pub fn operator_term_name(&self, site: HistorySiteId) -> String {
+        let names = HistoryNames::of(site.operator);
+        let part = if self.is_pinned(site) || self.is_host_only(site) { names.history } else { names.output };
+        HistoryNames::name(site, part)
     }
 
     /// What a solve, an event or a reaction of `body` runs: all but what the host observes and the densities of the noise sources.
@@ -65,17 +109,17 @@ impl OutputSites {
 impl PlanPins {
     /// Whether `term` is the history term of a site only the host reads.
     pub(crate) fn is_output(&self, term: PlanTerm) -> bool {
-        matches!(term, PlanTerm::History(site) if self.outputs.holds(site))
+        matches!(term, PlanTerm::History(site) if self.outputs.is_host_only(site))
     }
 
-    /// The position in the shape of the history term whose output `source` reads, for a site only the host reads.
+    /// The position in the shape of the history term whose output `source` reads, for a site with no pin.
     pub(crate) fn output_term(&self, source: PlanSource) -> Option<u32> {
         let PlanSource::History(site) = source else { return None };
         self.output_terms.get(&site).copied()
     }
 
-    /// Notes where the history terms of the sites only the host reads stand among `terms`, every term of the shape.
+    /// Notes where the history terms of the sites with no pin stand among `terms`, every term of the shape.
     pub(crate) fn note_output_terms(&mut self, terms: &[PlanTerm]) {
-        self.output_terms = self.outputs.iter().map(|site| (site, BodyPlan::term_position(terms, PlanTerm::History(site)))).collect();
+        self.output_terms = self.outputs.defined().map(|site| (site, BodyPlan::term_position(terms, PlanTerm::History(site)))).collect();
     }
 }

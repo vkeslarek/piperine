@@ -3,11 +3,13 @@
 //! (`iv.rs`), scalar types (`num.rs`).
 
 pub mod circular_array;
+mod defined;
 pub mod faer;
 pub mod initial_value;
 mod kept_factors;
 pub mod linear;
 pub mod number;
 pub mod singular;
+mod threshold_factorization;
 pub mod integration;
 pub mod newton_raphson;
