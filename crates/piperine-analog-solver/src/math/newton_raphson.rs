@@ -6,7 +6,7 @@ use crate::math::singular::SingularityReport;
 use crate::math::circular_array::CircularArrayBuffer2;
 use crate::math::initial_value::InitialValue;
 use crate::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
-use crate::math::linear::{AsIndex, Stamp, StampList};
+use crate::math::linear::{AsIndex, Stamp, StampList, Term};
 use crate::math::number::NumberScalar;
 use crate::tolerances::{Policy, UnknownTolerances};
 use ndarray::{Array1, ArrayView1, Zip};
@@ -136,12 +136,14 @@ struct WorkingIterates<E> {
     next: Array1<E>,
     /// The one before the latest, once there is one.
     before: Array1<E>,
+    /// How far the rounding of the rows can move each unknown, worked out only when the update test fails.
+    rounding: Array1<E>,
 }
 
 impl<E: NumberScalar> WorkingIterates<E> {
     /// The iterates of a system of order `size`.
     fn new(size: usize) -> Self {
-        Self { next: Array1::zeros(size), before: Array1::zeros(size) }
+        Self { next: Array1::zeros(size), before: Array1::zeros(size), rounding: Array1::zeros(size) }
     }
 }
 
@@ -175,6 +177,8 @@ where
     scale: Vec<f64>,
     /// The stamps of the iteration, refilled by `assemble_into` and kept between iterations.
     stamps: StampList<A, E>,
+    /// The stamps of the iteration that are not 0, by index, as the linear system took them.
+    terms: Vec<Term<E>>,
     iterates: WorkingIterates<E>,
     last_iterations: usize,
     total_iterations: usize,
@@ -219,6 +223,7 @@ where
             rounded_away: vec![E::zero(); size],
             scale: vec![0.0; size],
             stamps: StampList::default(),
+            terms: Vec::new(),
             iterates: WorkingIterates::new(size),
             last_iterations: 0,
             total_iterations: 0,
@@ -301,7 +306,7 @@ where
         self.rounded_away.fill(E::zero());
         self.scale.fill(0.0);
         let Some(latest) = self.state.latest() else { return };
-        Self::for_each_term(self.stamps.as_slice(), latest, |row, term| {
+        Self::for_each_term(&self.terms, latest, |row, term| {
             Self::add_exactly(&mut self.residual[row], &mut self.rounded_away[row], term);
             self.scale[row] += term.abs();
         });
@@ -310,20 +315,14 @@ where
         }
     }
 
-    /// Gives `add` the row and the value of each term of `A·x − b` at `point`, in the order of `stamps`.
-    fn for_each_term(stamps: &[Stamp<A, E>], point: ArrayView1<'_, E>, mut add: impl FnMut(usize, E)) {
-        for stamp in stamps {
-            match stamp {
-                Stamp::Matrix(row, column, value) => {
-                    if let (Some(row), Some(column)) = (row.as_index(), column.as_index()) {
-                        add(row, *value * point[column]);
-                    }
-                }
-                Stamp::RightHandSide(row, value) => {
-                    if let Some(row) = row.as_index() {
-                        add(row, -*value);
-                    }
-                }
+    /// Gives `add` the row and the value of each term of `A·x − b` at `point`, in the order of `terms`. A stamp of zero is
+    /// no term: adding it changes neither a sum nor what the sum rounded away, and most partials of a device model are zero
+    /// where it stands.
+    fn for_each_term(terms: &[Term<E>], point: ArrayView1<'_, E>, mut add: impl FnMut(usize, E)) {
+        for term in terms {
+            match term.column {
+                Some(column) => add(term.row, term.value * point[column]),
+                None => add(term.row, -term.value),
             }
         }
     }
@@ -510,7 +509,7 @@ where
         policy: &Policy,
         iterates: &mut WorkingIterates<f64>,
     ) -> crate::error::Result<()> {
-        let WorkingIterates { next: guess, before } = iterates;
+        let WorkingIterates { next: guess, before, rounding } = iterates;
         self.seed(guess);
         self.state.push(&guess.view());
         self.timer.enable(policy.trace.timing);
@@ -528,9 +527,7 @@ where
 
             // Device limiting gate: the tolerances check update+residual;
             // limiting_report is a system-level check done per iteration.
-            if !system.any_limiting_report()
-                && self.state.latest().is_some_and(|latest| tolerances.newton_converged(latest, &guess.view(), &self.residual, &self.scale))
-            {
+            if !system.any_limiting_report() && self.settled(tolerances, guess, rounding) {
                 self.commit(&guess.view())?;
                 system.convergence_success_callback(&self.state, &guess.view());
                 debug!("Converged in {} iterations", iter + 1);
@@ -553,6 +550,29 @@ where
         }
 
         Err(self.exhausted_after(system, max_iter, failing))
+    }
+
+    /// Whether the iteration that gave `guess` has converged (§17.1 rules 1 and 2): every row balances, and no unknown moved
+    /// by more than its tolerance, a flow also by what the rounding of the defined quantities moves it.
+    ///
+    /// A rate is a difference of terms far above what it leaves (over a step `h` a charge adds `q / h`), and its last digit is
+    /// all the arithmetic holds of it. A flow that sums rates, as that of a source feeding a large capacitance, follows them
+    /// by `J⁻¹` and can move by more than its own tolerance for ever. How far is `J⁻¹` of one last digit of the scale of each
+    /// defined row: one more solve with the factors of this iteration, made only when the rows balance and the plain test fails.
+    fn settled(&mut self, tolerances: &UnknownTolerances, guess: &Array1<f64>, rounding: &mut Array1<f64>) -> bool {
+        let Some(latest) = self.state.latest() else { return false };
+        if !tolerances.residual_test(&self.residual, &self.scale) {
+            return false;
+        }
+        if tolerances.has_converged(latest, &guess.view()) {
+            return true;
+        }
+        let Some(rounding) = rounding.as_slice_mut() else { return false };
+        if !tolerances.defined_rounding(&self.scale, rounding) {
+            return false;
+        }
+        self.linear_system.solve_kept(&self.symbolic, rounding);
+        rounding.iter().all(|value| value.is_finite()) && tolerances.has_converged_beyond(latest, &guess.view(), rounding)
     }
 
     /// Moves `guess`, which has not converged and is back at the iterate before the `latest` one, halfway to it from the latest.
@@ -596,14 +616,15 @@ where
     ///
     /// The factors leave each unknown an error beside the largest entries of the matrix, and the flow of a source next to a
     /// companion row of `1 / h` carries it: it would move by more than the tolerance at each iteration. The second solve
-    /// brings the error to the last digits of each unknown's own row. The iterate is a function of the stamps alone and not of
-    /// the iterate before it: the same stamps give the same bits, so an iteration that one node needs does not move another.
+    /// brings the error to the last digits of each unknown's own row. The iterate is a function of the stamps and of the pivot
+    /// order in force, not of the iterate before it: while the order stands the same stamps give the same bits, so an
+    /// iteration that one node needs does not move another. The order starts empty with the solver, one an analysis.
     fn solve_stamped(&mut self, solution: &mut [f64]) -> crate::error::Result<()> {
-        let (stamps, rounded_away) = (self.stamps.as_slice(), &mut self.rounded_away);
+        let (terms, rounded_away) = (self.terms.as_slice(), &mut self.rounded_away);
         self.linear_system.solve_refined(&self.symbolic, solution, |_, _, solution, left| {
             left.fill(0.0);
             rounded_away.fill(0.0);
-            Self::for_each_term(stamps, ArrayView1::from(solution), |row, term| Self::add_exactly(&mut left[row], &mut rounded_away[row], -term));
+            Self::for_each_term(terms, ArrayView1::from(solution), |row, term| Self::add_exactly(&mut left[row], &mut rounded_away[row], -term));
             left.iter_mut().zip(rounded_away.iter()).for_each(|(left, rounded_away)| *left += *rounded_away);
             left.iter().all(|value| value.is_finite())
         })
@@ -617,10 +638,14 @@ where
     ) -> crate::error::Result<()> {
         let assembly_started = self.timer.start();
         system.assemble_into(&self.state, &mut self.stamps)?;
-        self.compute_residual();
 
         self.linear_system.reset();
-        self.linear_system.apply_stamps_from(self.stamps.as_slice());
+        self.terms.clear();
+        if let Some((key, table, values)) = self.stamps.tabled() {
+            self.linear_system.apply_table(key, table, values, &mut self.terms);
+        }
+        self.linear_system.apply_stamps_gathering(self.stamps.listed(), &mut self.terms);
+        self.compute_residual();
         self.timer.add(assembly_started, TimedPart::Assembly);
 
         let solve_started = self.timer.start();
@@ -643,7 +668,7 @@ mod tests {
     use super::*;
     use crate::tolerances::Tolerances;
     use crate::netlist::AnalogNetlist;
-    use crate::netlist::{AnalogReference, NodeIdentifier};
+    use crate::netlist::{AnalogReference, BranchIdentifier, NodeIdentifier};
 
     type Solver = NewtonRaphsonSolver<AnalogReference, f64>;
 
@@ -909,6 +934,116 @@ mod tests {
         solver.restore_state_from(&rows);
         solver.restore_seed(&armed);
         assert_eq!(Diagonal::seed(&mut solver), [3.5, 5.0], "the same seed as the first time");
+    }
+
+    /// A charge a source holds: the unknowns are the voltage `v`, the flow of the source and the rate of the charge, its row
+    /// `rate - v / h = -v / h` over a step `h`, each side a term far above the rate, their last digits moving from one iteration
+    /// to the next.
+    struct HeldCharge {
+        netlist: AnalogNetlist,
+        unknowns: Vec<AnalogReference>,
+        assemblies: u32,
+    }
+
+    impl HeldCharge {
+        const VOLTS: f64 = 2.5;
+        /// `C / h`: 14 mF over 1 ps.
+        const CONDUCTANCE: f64 = 1.4e10;
+    }
+
+    impl NonLinearSystem<AnalogReference, f64> for HeldCharge {
+        fn assemble(&mut self, _: &CircularArrayBuffer2<f64>) -> crate::error::Result<Vec<Stamp<AnalogReference, f64>>> {
+            self.assemblies += 1;
+            // one last digit of the charge's term either way or none, never twice in a row the same
+            let digits = f64::from(self.assemblies % 3) - 1.0;
+            let history = -Self::CONDUCTANCE * Self::VOLTS * (1.0 + digits * f64::EPSILON);
+            let at = |index: usize| self.unknowns[index].clone();
+            Ok(vec![
+                Stamp::Matrix(at(0), at(1), 1.0),
+                Stamp::Matrix(at(0), at(2), 1.0),
+                Stamp::Matrix(at(1), at(0), 1.0),
+                Stamp::RightHandSide(at(1), Self::VOLTS),
+                Stamp::Matrix(at(2), at(2), 1.0),
+                Stamp::Matrix(at(2), at(0), -Self::CONDUCTANCE),
+                Stamp::RightHandSide(at(2), history),
+            ])
+        }
+
+        fn netlist(&self) -> &AnalogNetlist {
+            &self.netlist
+        }
+    }
+
+    #[test]
+    fn a_flow_the_rounding_of_a_charge_moves_settles() {
+        let mut netlist = AnalogNetlist::new();
+        let node = netlist.connect_node(NodeIdentifier::Anonymous(1));
+        let flows = ["source", "rate"].map(|name| netlist.connect_branch(BranchIdentifier::from(name)));
+        let unknowns: Vec<_> = std::iter::once(node).chain(flows).collect();
+        let mut system = HeldCharge { netlist, unknowns, assemblies: 0 };
+        // the rate is defined by its own row and left out of the update test; the flow, a sum of rates, is not
+        let tolerances = Tolerances { defined_unknowns: std::sync::Arc::new([2].into()), ..Tolerances::default() }.of_unknowns(system.netlist());
+        let mut solver = Solver::new(&mut system, 3, 3).expect("a pattern");
+        let solution = solver.solve_to_tolerances(&mut system, &tolerances, &Policy { max_iter: 20, ..Policy::default() }).expect("the rows balance");
+        assert!(solver.last_iterations() <= 2, "{} iterations", solver.last_iterations());
+        assert!(solution[1].abs() < 1e-4, "the flow is that of a held charge, 0 within rounding: {:e}", solution[1]);
+        // the point accepted balances every row to its tolerance
+        let stamps = system.assemble(&solver.state).expect("stamps");
+        solver.linear_system.reset();
+        solver.stamps.replace(stamps);
+        solver.linear_system.apply_stamps_gathering(solver.stamps.listed(), &mut solver.terms);
+        solver.compute_residual();
+        assert!(tolerances.residual_test(&solver.residual, &solver.scale), "{:?} of {:?}", solver.residual, solver.scale);
+    }
+
+    /// Two nodes joined by 1024 S and held to ground by `gmin` alone (2⁻⁴⁰ S), beside a rate: a source of current into the
+    /// island that never settles, its voltage moving 8 mV at each iteration, the rows balancing within their tolerance. Every
+    /// number is a power of two, so the arithmetic holds the island exactly.
+    struct DriftingIsland {
+        netlist: AnalogNetlist,
+        unknowns: Vec<AnalogReference>,
+        assemblies: u32,
+    }
+
+    impl DriftingIsland {
+        const JOIN: f64 = 1024.0;
+        const HELD: f64 = 1.0 / (1u64 << 40) as f64;
+        /// The rate: one last digit of its row is 16 mV across `HELD`.
+        const RATE: f64 = 32.0;
+    }
+
+    impl NonLinearSystem<AnalogReference, f64> for DriftingIsland {
+        fn assemble(&mut self, _: &CircularArrayBuffer2<f64>) -> crate::error::Result<Vec<Stamp<AnalogReference, f64>>> {
+            self.assemblies += 1;
+            let volts = 1.0 + f64::from(self.assemblies % 3) / 128.0;
+            let at = |index: usize| self.unknowns[index].clone();
+            let mut stamps = Vec::new();
+            // the rate flows into the island and the source beside it takes it out again
+            for (row, column, value) in [(0, 0, Self::JOIN + Self::HELD), (0, 1, -Self::JOIN), (0, 2, 1.0), (1, 0, -Self::JOIN), (1, 1, Self::JOIN), (2, 2, 1.0)] {
+                stamps.push(Stamp::Matrix(at(row), at(column), value));
+            }
+            stamps.push(Stamp::RightHandSide(at(0), Self::HELD * volts + Self::RATE));
+            stamps.push(Stamp::RightHandSide(at(2), Self::RATE));
+            Ok(stamps)
+        }
+
+        fn netlist(&self) -> &AnalogNetlist {
+            &self.netlist
+        }
+    }
+
+    #[test]
+    fn a_nearly_singular_island_that_has_not_settled_is_not_accepted() {
+        let mut netlist = AnalogNetlist::new();
+        let mut unknowns: Vec<_> = (0..2).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index + 1))).collect();
+        unknowns.push(netlist.connect_branch(BranchIdentifier::from("rate")));
+        let mut system = DriftingIsland { netlist, unknowns, assemblies: 0 };
+        // the third unknown is a rate, so the allowance is worked out; it flows into the island, whose `J⁻¹` is 1e12: the rounding
+        // of its row is 16 mV there, more than the island moves, and excuses flows alone
+        let tolerances = Tolerances { defined_unknowns: std::sync::Arc::new([2].into()), ..Tolerances::default() }.of_unknowns(system.netlist());
+        let mut solver = Solver::new(&mut system, 3, 3).expect("a pattern");
+        let error = solver.solve_to_tolerances(&mut system, &tolerances, &Policy { max_iter: 12, ..Policy::default() }).expect_err("the island moves 8 mV at each iteration");
+        assert_eq!(error.code(), Some(RunCode::E0505), "{error}");
     }
 
     /// The solver the timing tests inspect after one solve.

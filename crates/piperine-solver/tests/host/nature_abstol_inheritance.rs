@@ -99,7 +99,7 @@ fn a_rate_is_held_by_its_row_and_not_by_the_update_test() {
     let (old, new) = (ndarray::Array1::from(vec![2.5]), ndarray::Array1::from(vec![6.1]));
     let flow = Tolerances::default();
     assert!(!flow.of_unknowns(&netlist).has_converged(old.view(), &new.view()), "the flow of a branch moved by 3.6 A");
-    let rate = Tolerances { rates: std::sync::Arc::new([0].into()), ..Tolerances::default() };
+    let rate = Tolerances { defined_unknowns: std::sync::Arc::new([0].into()), ..Tolerances::default() };
     assert!(rate.of_unknowns(&netlist).has_converged(old.view(), &new.view()), "a rate follows from its state");
     // the row at a rate of 2.5 where the state gives 6.1, then at the rate the state gives up to a rounding
     assert!(!rate.of_unknowns(&netlist).residual_test(&[2.5 - 6.1], &[2.5 + 6.1]), "a wrong rate leaves its row unbalanced");

@@ -93,6 +93,8 @@ impl<'a> TransientSolver<'a> {
             reentry_state,
             terms_evaluated,
             released_mark,
+            // made again at the first step recorded, from the circuit lent now
+            snapshot_values: Default::default(),
             gradients,
             host: Default::default(),
         }
@@ -110,6 +112,7 @@ impl<'a> TransientSolver<'a> {
             reentry_state,
             terms_evaluated,
             released_mark,
+            snapshot_values: _,
             gradients,
             host: _,
         } = self;

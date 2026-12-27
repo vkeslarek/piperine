@@ -283,31 +283,36 @@ pub(crate) struct ChainRefusal {
     pub source: (usize, usize),
 }
 
-/// What the row of a branch unknown holds, as far as it tells whether the unknown is the rate of a `ddt` state.
+/// What the row of a branch unknown holds, as far as it tells whether the solver defines the unknown by that row: as what
+/// one of its own operators (a `ddt`, a `delay`, a `last_accepted`, a convolution) gives of a value.
 #[derive(Debug, Default)]
-struct RateRow {
-    /// A `TIME_DERIVATIVE` term is in the row.
-    has_state: bool,
+struct DefiningRow {
+    /// A term of an operator of the solver is in the row.
+    has_operator: bool,
     /// A `DIRECT` term that reads the unknown is in the row.
     has_own_term: bool,
-    /// The row reads what the row of a rate does not.
+    /// The row reads what a defining row does not.
     reads_more: bool,
 }
 
-impl RateRow {
+impl DefiningRow {
     /// Adds a term of the row of `unknown` that applies `operator` to a value that reads `columns`.
     fn add(&mut self, operator: TermOperator, unknown: usize, columns: &[usize]) {
         match operator {
-            TermOperator::TimeDerivative => {
-                self.has_state = true;
+            TermOperator::TimeDerivative | TermOperator::Delay | TermOperator::Convolution | TermOperator::LastAccepted => {
+                self.has_operator = true;
                 self.reads_more |= columns.contains(&unknown);
             }
             TermOperator::Direct => {
                 self.has_own_term |= columns.contains(&unknown);
                 self.reads_more |= columns.iter().any(|column| *column != unknown);
             }
-            _ => self.reads_more = true,
         }
+    }
+
+    /// Whether the row defines its unknown.
+    fn defines(&self) -> bool {
+        self.has_operator && self.has_own_term && !self.reads_more
     }
 }
 
@@ -402,11 +407,12 @@ impl DerivativeClassification {
         Self::first_chain(&derivatives, &adjacency, unknowns, &|k, pattern| printed[k] || pattern.enters_an_equation(&derivatives[k].rows, &observed.silent)).map(|(reader, source)| ChainRefusal { reader: derivatives[reader].at, source: derivatives[source].at })
     }
 
-    /// The unknowns of `instances` that are the rate of a `ddt` state (§17.1 rule 1, Resolution "the rate of a `ddt`"), sorted:
-    /// each branch unknown `u` whose row is `u = ddt(x)`. Its `DIRECT` terms read `u` alone, it has a `TIME_DERIVATIVE` term,
-    /// and no state of the row reads `u`. The flow of a branch is none: its row reads the potential of the branch.
-    pub fn rates(instances: &[DeviceInstancePlan]) -> BTreeSet<usize> {
-        let mut rows: BTreeMap<usize, RateRow> = BTreeMap::new();
+    /// The unknowns of `instances` that the solver defines by their own equation (§17.1 rule 1), sorted: each branch
+    /// unknown `u` whose row is `u = op(x)` for an operator of the solver (`ddt`, `delay`, `last_accepted`, a convolution).
+    /// Its `DIRECT` terms read `u` alone, it has a term of an operator, and no such value reads `u`. The flow of a branch
+    /// is none: its row reads the potential of the branch, or what its contribution reads.
+    pub fn defined_unknowns(instances: &[DeviceInstancePlan]) -> BTreeSet<usize> {
+        let mut rows: BTreeMap<usize, DefiningRow> = BTreeMap::new();
         for inst in instances {
             for term in &inst.terms {
                 let ends = || [&term.plus, &term.minus].into_iter().flatten().filter(|end| end.is_branch()).filter_map(|end| end.index());
@@ -419,7 +425,7 @@ impl DerivativeClassification {
                 }
             }
         }
-        rows.into_iter().filter(|(_, row)| row.has_state && row.has_own_term && !row.reads_more).map(|(unknown, _)| unknown).collect()
+        rows.into_iter().filter(|(_, row)| row.defines()).map(|(unknown, _)| unknown).collect()
     }
 
     /// The first `(reader, source)` among `derivatives` in the pattern `adjacency` (the columns of each row) over
@@ -603,20 +609,26 @@ mod tests {
     }
 
     #[test]
-    fn a_row_that_gives_its_unknown_as_a_derivative_is_a_rate_and_a_branch_row_is_not() {
-        // whether unknown 0 is a rate in a row of the terms (operator, columns)
-        let is_rate = |terms: &[(TermOperator, &[usize])]| {
-            let mut row = RateRow::default();
+    fn a_row_that_gives_its_unknown_by_an_operator_defines_it_and_a_branch_row_does_not() {
+        // whether a row of the terms (operator, columns) defines unknown 0
+        let defines = |terms: &[(TermOperator, &[usize])]| {
+            let mut row = DefiningRow::default();
             terms.iter().for_each(|(operator, columns)| row.add(*operator, 0, columns));
-            row.has_state && row.has_own_term && !row.reads_more
+            row.defines()
         };
         let (direct, state) = (TermOperator::Direct, TermOperator::TimeDerivative);
-        assert!(is_rate(&[(direct, &[0]), (state, &[1, 2])]), "u = ddt(x)");
-        assert!(!is_rate(&[(direct, &[1]), (state, &[0])]), "an inductor: v = ddt(l i)");
-        assert!(!is_rate(&[(direct, &[0, 1]), (state, &[2])]), "a branch: v = r i + ddt(x)");
-        assert!(!is_rate(&[(direct, &[0]), (state, &[0])]), "a shorted inductor with resistance: r i + ddt(l i) = 0");
-        assert!(!is_rate(&[(direct, &[1])]), "a source: v = e");
-        assert!(!is_rate(&[(direct, &[0]), (state, &[1]), (TermOperator::Delay, &[2])]), "a row with a delayed term");
+        assert!(defines(&[(direct, &[0]), (state, &[1, 2])]), "u = ddt(x)");
+        assert!(!defines(&[(direct, &[1]), (state, &[0])]), "an inductor: v = ddt(l i)");
+        assert!(!defines(&[(direct, &[0, 1]), (state, &[2])]), "a branch: v = r i + ddt(x)");
+        assert!(!defines(&[(direct, &[0]), (state, &[0])]), "a shorted inductor with resistance: r i + ddt(l i) = 0");
+        assert!(!defines(&[(direct, &[1])]), "a source: v = e");
+        assert!(defines(&[(direct, &[0]), (TermOperator::Delay, &[1])]), "u = delay(x)");
+        assert!(defines(&[(direct, &[0]), (TermOperator::LastAccepted, &[1])]), "u = last_accepted(x)");
+        assert!(defines(&[(direct, &[0]), (TermOperator::Convolution, &[1])]), "u = convolve(x)");
+        assert!(defines(&[(direct, &[0]), (state, &[1]), (TermOperator::Delay, &[2])]), "u = ddt(x) + delay(y)");
+        assert!(!defines(&[(TermOperator::Delay, &[1]), (direct, &[2, 3])]), "a source: v = delay(x)");
+        // the flow of a switch branch in its flow kind, as `idt` writes it: f = ddt(y) - x reads x beside itself
+        assert!(!defines(&[(direct, &[0, 1]), (state, &[2])]), "a flow that reads another unknown is held");
     }
 
     #[test]

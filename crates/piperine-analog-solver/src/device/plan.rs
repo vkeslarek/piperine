@@ -208,6 +208,8 @@ pub(crate) struct FnPlan {
     /// One byte per partial: 1 when a Newton solve seeds it (against a
     /// continuous pin or a held value; never against a param).
     pub seed: Vec<u8>,
+    /// One zero byte per partial: what a call for the values alone asks.
+    pub unseeded: Vec<u8>,
     /// Writes a term with an end or a limit, or is called for itself (ABI §7.2): needed by every Newton solve.
     pub rows: bool,
     /// Writes unlinked terms and no other (`TermPlan::unlinked`): needed where one of them is asked for, and in no solve.
@@ -456,6 +458,12 @@ pub(crate) struct DeviceInstancePlan {
     pub limits: Vec<LimitPlan>,
     /// The functions that write limits, each after those whose limits it reads.
     pub limit_order: Vec<usize>,
+    /// Per function, the limits it writes, by index: what each iteration takes after calling it.
+    pub limits_written: Vec<Vec<usize>>,
+    /// The limits no function writes.
+    pub limits_unwritten: Vec<usize>,
+    /// Whether a limit moves a value some history keeps, so that a call for values asks for partials too (`Need::asked_of`).
+    pub history_through: bool,
     /// The terms whose output is kept beside the solve, each after those whose output it reads.
     pub output_order: Vec<usize>,
     /// One plan per small-signal source, by source index.
@@ -558,8 +566,8 @@ pub struct AnalogPlan {
     pattern: Vec<(AnalogReference, AnalogReference)>,
     /// The rows of the nodes the host may hold at a voltage; none in a circuit with no such node.
     pub(crate) forces: Vec<ForceRow>,
-    /// The unknowns that are the rate of a `ddt` state, which the update test leaves out (§17.1 rule 1).
-    rates: Arc<BTreeSet<usize>>,
+    /// The unknowns the solver defines by their own equation, which the update test leaves out (§17.1 rule 1).
+    defined_unknowns: Arc<BTreeSet<usize>>,
 }
 
 
@@ -573,7 +581,7 @@ impl AnalogPlan {
         for inst in instances {
             bound.push(Self::bind_instance(inst, netlist, &mut slots, &mut samples)?);
         }
-        let rates = Arc::new(DerivativeClassification::rates(&bound));
+        let defined_unknowns = Arc::new(DerivativeClassification::defined_unknowns(&bound));
         let mut seen = HashSet::new();
         let mut pattern = Vec::new();
         for inst in &bound {
@@ -593,7 +601,7 @@ impl AnalogPlan {
             }
         }
         let slots = slots.into_iter().map(|s| s.unwrap_or(0)).collect();
-        Ok(AnalogPlan { instances: bound, slots, samples, pattern, forces: Vec::new(), rates })
+        Ok(AnalogPlan { instances: bound, slots, samples, pattern, forces: Vec::new(), defined_unknowns })
     }
 
     /// The plan with the rows `forces`, one per node the host may hold: the slot of each is sized and its positions
@@ -637,9 +645,9 @@ impl AnalogPlan {
         self.pattern.clone()
     }
 
-    /// The unknowns that are the rate of a `ddt` state (§17.1 rule 1).
-    pub fn rates(&self) -> Arc<BTreeSet<usize>> {
-        Arc::clone(&self.rates)
+    /// The unknowns the solver defines by their own equation (§17.1 rule 1).
+    pub fn defined_unknowns(&self) -> Arc<BTreeSet<usize>> {
+        Arc::clone(&self.defined_unknowns)
     }
 
     /// The number of bound instances, in the order `bind` received them.
@@ -884,7 +892,12 @@ impl AnalogPlan {
         }
         let InstanceTables { terms, limits, sources, crossings, step_bounds, variables, traces, .. } = tables;
         let AnalogInstance { path, handle, .. } = inst;
-        Ok(DeviceInstancePlan { path, handle, functions, limit_order, output_order, terms, limits, sources, crossings, step_bounds, variables, traces })
+        let written_by = |function| (0..limits.len()).filter(|limit| limits[*limit].is_written_by(function)).collect();
+        let limits_written = (0..functions.len()).map(written_by).collect();
+        let limits_unwritten = (0..limits.len()).filter(|limit| limits[*limit].writers().next().is_none()).collect();
+        let history = [TermOperator::Delay, TermOperator::Convolution, TermOperator::LastAccepted];
+        let history_through = terms.iter().any(|term| history.contains(&term.operator) && !term.via.is_empty());
+        Ok(DeviceInstancePlan { path, handle, functions, limit_order, limits_written, limits_unwritten, history_through, output_order, terms, limits, sources, crossings, step_bounds, variables, traces })
     }
 
     /// The terminals: one plan per term of the shape, its two targets resolved to rows.
@@ -1123,6 +1136,7 @@ impl AnalogPlan {
             layout: ReadLayout::of(&reads),
             reads,
             write_lengths: specification.writes.iter().map(|typed| typed.byte_length as usize).collect(),
+            unseeded: vec![0; seed.len()],
             seed,
             rows: limits || (has_terms && !unlinked) || FunctionKind::is_called_for_itself(specification.writes.iter().map(|typed| typed.write.aspect())),
             unlinked,

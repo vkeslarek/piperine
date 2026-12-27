@@ -72,7 +72,7 @@ impl Scenario {
         builder.device(
             circuit::SineSource::module(),
             "vsin",
-            &[("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1000.0))],
+            &[("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(2.0e4))],
             &[BindPort::Node(top.clone()), BindPort::Node(ground.clone())],
         );
         CircuitBuilding::add_resistor(&mut builder, "r1", 1.0e3, &top, &mid);
@@ -80,7 +80,7 @@ impl Scenario {
         add_devices(&mut builder);
         let mut circuit = builder.build().expect("build");
         circuit
-            .transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-5), AnalysisContext::default())
+            .transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-5).with_max_time_step(1.0e-5), AnalysisContext::default())
             .expect("tran")
             .solve()
             .expect("solve")

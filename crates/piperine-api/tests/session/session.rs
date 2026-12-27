@@ -194,6 +194,34 @@ fn a_run_compiles_once_and_never_during_an_analysis() {
 }
 
 #[test]
+fn an_analysis_gives_the_same_bits_whatever_the_session_ran_before_it() {
+    // the pivot order a solve keeps is its analysis's own: none is carried from one analysis to the next
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let settings = CompileCache::shared().settings();
+    let project = Project::at(&LoneSource::examples_rc()).unwrap_or_else(|f| panic!("{f}"));
+    let spec: RunSpec = project.request(Some("step"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
+    let transient = |before: Option<f64>| {
+        let mut session = Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
+        let circuit = Advanced::circuit(&mut session).expect("a circuit");
+        if let Some(stop) = before {
+            circuit.transient(TransientAnalysisOptions::new(stop, 5e-10), AnalysisContext::default()).expect("tran").solve().unwrap_or_else(|e| panic!("{e}"));
+        }
+        let result = circuit.transient(TransientAnalysisOptions::new(5e-6, 5e-9), AnalysisContext::default()).expect("tran").solve().unwrap_or_else(|e| panic!("{e}"));
+        (0..result.len())
+            .map(|point| {
+                let step = result.get(point).expect("a point of the run");
+                let mut values: Vec<(String, u64)> = step.values().iter().map(|(name, value)| (format!("{name:?}"), value.to_bits())).collect();
+                values.sort();
+                (step.time().to_bits(), values)
+            })
+            .collect::<Vec<_>>()
+    };
+    let alone = transient(None);
+    assert!(alone.len() > 1, "the transient ran");
+    assert_eq!(transient(Some(3e-7)), alone);
+}
+
+#[test]
 fn a_top_with_discrete_in_ports_starts_them_at_their_initial_values() {
     // spec edge 5: the port `en` is a net of the top that nothing writes after its initial value
     // `true` (contract "The top")

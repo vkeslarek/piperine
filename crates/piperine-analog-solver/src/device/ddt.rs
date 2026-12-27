@@ -143,6 +143,6 @@ impl DdtStamp<'_> {
         }
         let (c0, ..) = self.stage.coefficients();
         let i = self.history.companion_current(self.stage, self.linear.value);
-        rows.rows(c0, c0 * self.linear.dot(x) - i, out);
+        rows.linearized(c0, x, out, |dot| c0 * dot - i);
     }
 }
