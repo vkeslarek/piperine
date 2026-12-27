@@ -164,9 +164,7 @@ contract = "NOISE"
 [[cell]]
 condition = "noise of a self-heating device: the thermal noise at the junction's temperature"
 analysis = "noise"
-case = "noise_self_heating"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
+reason = "ngspice-47's vdmosacld.c stamps the thermal node with the signs its own load has reversed and without the slopes of the power and the resistances, so its transfers with self-heating are not the slopes of its dc solution: its gain from V1 to v(d) at 10 Hz is 6.467059 where the dc slope is 6.235839, the library's (deviations.md VDMOS-6); recorded_deviations.tsv holds every point that differs and source_behavior compares the others"
 
 [[cell]]
 condition = "three devices in parallel (m = 3) with rd, rs and the shunt rds"

@@ -253,6 +253,12 @@ fn the_output_conductance_of_mesa_moves_with_every_term_at_the_frequency() {
 }
 
 #[test]
+fn the_noise_of_a_self_heating_device_is_referred_by_the_slope_of_its_operating_points() {
+    // VDMOS-6: `vdmosacld.c` 139-156 is not the matrix of `vdmosload.c` 684-693
+    RecordedCase::noise("mosfet/vdmos", "noise_self_heating", &["onoise", "onoise_total"]).hold();
+}
+
+#[test]
 fn the_collector_charge_of_hicum_takes_the_whole_slope_of_the_base_resistance() {
     // HIC-1, ngspice-faults/hicum2 (slopes-of-rbi.patch): `hicumL2.cpp` 894 passes `calc_rbi` no derivatives
     for case in ["ac_lateral_spreading", "ac_lateral_spreading_length", "ac_lateral_spreading_legacy", "ac_lateral_spreading_length_legacy"] {
