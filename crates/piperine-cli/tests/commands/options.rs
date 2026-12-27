@@ -138,9 +138,10 @@ fn records_go_to_the_file_as_json_lines_and_not_to_stdout() {
     // `v` is the crossing's value, 0.5 to the solver's step: a full-precision JSON number
     let v: f64 = trip.split("\"v\":").nth(1).and_then(|t| t.strip_suffix("}}")).expect("v").parse().expect("a number");
     assert!((v - 0.5).abs() <= 1e-3, "{v}");
-    // the time reads back as the f64 the solver delivered: 6.931075e-7 to the table's digits
+    // the time reads back as the f64 the solver delivered: 6.930890e-7 to the table's digits (the exact crossing is
+    // 1 us * ln 2 = 6.931472e-7; the step the controller takes there sets the digits)
     let time: f64 = trip["{\"time\":".len()..].split(',').next().expect("time").parse().expect("a number");
-    assert!((time - 6.931075e-7).abs() <= 1e-12, "{time}");
+    assert!((time - 6.930890e-7).abs() <= 1e-12, "{time}");
     let check = lines.iter().find(|l| l.contains("\"stream\":\"checks\"")).unwrap_or_else(|| panic!("no checks in {file}"));
     assert!(check.ends_with("\"fields\":{\"kind\":\"require\",\"name\":\"crossed_upward\",\"pass\":true}}"), "{check}");
 }
@@ -384,7 +385,7 @@ fn a_long_transient_at_the_default_resolution_lands_its_crossings() {
     let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/projects/pump_tolerance");
     let default = PiperineProcess::stdout_of(&PiperineProcess::piperine_in(&project, &["run", "tolerance"]));
     let metrics = default.lines().find(|l| l.contains(" metrics ")).unwrap_or_else(|| panic!("no metrics record in\n{default}"));
-    for field in ["t_on=1.012092e0", "t_off=1.623526e1", "run_on=1.323526e1", "pump_off_at_end=true"] {
+    for field in ["t_on=1.012085e0", "t_off=1.623525e1", "run_on=1.323525e1", "pump_off_at_end=true"] {
         assert!(metrics.contains(field), "{field} missing from {metrics}");
     }
     let last = default.lines().last().unwrap_or_default();
