@@ -306,7 +306,7 @@ where
         self.rounded_away.fill(E::zero());
         self.scale.fill(0.0);
         let Some(latest) = self.state.latest() else { return };
-        Self::for_each_term(&self.terms, latest, |row, term| {
+        Self::for_each_term(&self.stamps, &self.terms, latest, |row, term| {
             Self::add_exactly(&mut self.residual[row], &mut self.rounded_away[row], term);
             self.scale[row] += term.abs();
         });
@@ -315,10 +315,19 @@ where
         }
     }
 
-    /// Gives `add` the row and the value of each term of `A·x − b` at `point`, in the order of `terms`. A stamp of zero is
+    /// Gives `add` the row and the value of each term of `A·x − b` at `point`: those of the table of `stamps`, then `terms`,
+    /// both in the order they were stamped. A stamp of zero is
     /// no term: adding it changes neither a sum nor what the sum rounded away, and most partials of a device model are zero
     /// where it stands.
-    fn for_each_term(terms: &[Term<E>], point: ArrayView1<'_, E>, mut add: impl FnMut(usize, E)) {
+    fn for_each_term(stamps: &StampList<A, E>, terms: &[Term<E>], point: ArrayView1<'_, E>, mut add: impl FnMut(usize, E)) {
+        if let Some((_, table, values)) = stamps.tabled() {
+            for (place, &value) in table.places().iter().zip(values).filter(|(_, value)| **value != E::zero()) {
+                match place.column {
+                    Some(column) => add(place.row, value * point[column]),
+                    None => add(place.row, -value),
+                }
+            }
+        }
         for term in terms {
             match term.column {
                 Some(column) => add(term.row, term.value * point[column]),
@@ -620,11 +629,11 @@ where
     /// order in force, not of the iterate before it: while the order stands the same stamps give the same bits, so an
     /// iteration that one node needs does not move another. The order starts empty with the solver, one an analysis.
     fn solve_stamped(&mut self, solution: &mut [f64]) -> crate::error::Result<()> {
-        let (terms, rounded_away) = (self.terms.as_slice(), &mut self.rounded_away);
+        let (stamps, terms, rounded_away) = (&self.stamps, self.terms.as_slice(), &mut self.rounded_away);
         self.linear_system.solve_refined(&self.symbolic, solution, |_, _, solution, left| {
             left.fill(0.0);
             rounded_away.fill(0.0);
-            Self::for_each_term(terms, ArrayView1::from(solution), |row, term| Self::add_exactly(&mut left[row], &mut rounded_away[row], -term));
+            Self::for_each_term(stamps, terms, ArrayView1::from(solution), |row, term| Self::add_exactly(&mut left[row], &mut rounded_away[row], -term));
             left.iter_mut().zip(rounded_away.iter()).for_each(|(left, rounded_away)| *left += *rounded_away);
             left.iter().all(|value| value.is_finite())
         })
@@ -640,7 +649,10 @@ where
         system.assemble_into(&self.state, &mut self.stamps)?;
 
         self.linear_system.reset();
-        self.linear_system.apply_stamps_gathering(self.stamps.as_slice(), &mut self.terms);
+        if let Some((key, table, values)) = self.stamps.tabled() {
+            self.linear_system.apply_table(key, table, values);
+        }
+        self.linear_system.apply_stamps_gathering(self.stamps.listed(), &mut self.terms);
         self.compute_residual();
         self.timer.add(assembly_started, TimedPart::Assembly);
 
@@ -986,7 +998,8 @@ mod tests {
         // the point accepted balances every row to its tolerance
         let stamps = system.assemble(&solver.state).expect("stamps");
         solver.linear_system.reset();
-        solver.linear_system.apply_stamps_gathering(&stamps, &mut solver.terms);
+        solver.stamps.replace(stamps);
+        solver.linear_system.apply_stamps_gathering(solver.stamps.listed(), &mut solver.terms);
         solver.compute_residual();
         assert!(tolerances.residual_test(&solver.residual, &solver.scale), "{:?} of {:?}", solver.residual, solver.scale);
     }

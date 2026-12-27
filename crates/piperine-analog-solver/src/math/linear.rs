@@ -34,33 +34,141 @@ pub enum Stamp<A: AsIndex, E: NumberScalar> {
     RightHandSide(A, E),
 }
 
-/// The stamps of one assembly in a buffer its owner keeps. An assembly mostly stamps the entries of the one before it, in their
+/// Where the stamps of a table add, one place per value in the order they are written. The places of an assembly's terms are
+/// the same at every one of its stampings, so they are settled at the first and each later one writes values alone.
+#[derive(Debug, Clone)]
+pub(crate) struct StampTable<A> {
+    /// The assembly whose places these are; `None` while nothing, or only a part, is recorded.
+    key: Option<u64>,
+    /// Per value, the references it was stamped at: what a list of stamps is made from.
+    references: Vec<(A, Option<A>)>,
+    /// Per value, its row and the unknown it multiplies.
+    places: Vec<TablePlace>,
+    /// The matrix entries: which value, at which row and column.
+    pub(crate) matrix: Vec<(usize, usize, usize)>,
+    /// The right-side entries: which value, at which row.
+    pub(crate) right: Vec<(usize, usize)>,
+}
+
+/// The row one value of a table adds to, and the unknown a matrix entry multiplies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TablePlace {
+    pub row: usize,
+    /// `None` for a right-hand side.
+    pub column: Option<usize>,
+}
+
+impl<A> StampTable<A> {
+    /// The row and column of each value.
+    pub(crate) fn places(&self) -> &[TablePlace] {
+        &self.places
+    }
+}
+
+impl<A: AsIndex + Clone> StampTable<A> {
+    /// Gives the next value the place `row` and `column`, each with an unknown.
+    fn record(&mut self, row: &A, column: Option<&A>) {
+        let at = self.places.len();
+        let place = TablePlace { row: row.as_index().unwrap_or(0), column: column.and_then(AsIndex::as_index) };
+        match place.column {
+            Some(unknown) => self.matrix.push((at, place.row, unknown)),
+            None => self.right.push((at, place.row)),
+        }
+        self.places.push(place);
+        self.references.push((row.clone(), column.cloned()));
+    }
+
+    /// Lets go of every place.
+    fn forget(&mut self) {
+        self.key = None;
+        self.references.clear();
+        self.places.clear();
+        self.matrix.clear();
+        self.right.clear();
+    }
+}
+
+/// What a stamp given to a [`StampList`] is written to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Writing {
+    /// The list of stamps.
+    Listed,
+    /// The values of a table, whose places it records with them.
+    Recording(u64),
+    /// The values of a table whose places are recorded.
+    Tabled,
+}
+
+/// The stamps of one assembly in a buffer its owner keeps: first the values of a table, whose places are settled once, then the
+/// stamps added beside it, each with its references. An assembly mostly stamps the entries of the one before it, in their
 /// order: such a stamp writes its value over the kept one, and its references are copied only where the entry has changed.
+///
+/// A stamp whose row or column has no unknown adds nothing, and a table has no place for it.
 #[derive(Debug, Clone)]
 pub struct StampList<A: AsIndex, E: NumberScalar> {
-    /// The stamps written since the last [`clear`](Self::clear), then those of an earlier assembly not written over yet.
+    table: StampTable<A>,
+    /// The values of the table, by place.
+    values: Vec<E>,
+    writing: Writing,
+    /// The stamps written beside the table since the last [`clear`](Self::clear), then those of an earlier assembly not
+    /// written over yet.
     stamps: Vec<Stamp<A, E>>,
-    /// How many stamps were written since the last clear.
+    /// How many of `stamps` were written since the last clear.
     written: usize,
     /// Whether a value that is not finite may be among them.
     suspect: bool,
 }
 
+/// How far a [`StampList`] was written.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct StampMark {
+    values: usize,
+    written: usize,
+}
+
 impl<A: AsIndex, E: NumberScalar> Default for StampList<A, E> {
     fn default() -> Self {
-        Self { stamps: Vec::new(), written: 0, suspect: false }
+        let table = StampTable { key: None, references: Vec::new(), places: Vec::new(), matrix: Vec::new(), right: Vec::new() };
+        Self { table, values: Vec::new(), writing: Writing::Listed, stamps: Vec::new(), written: 0, suspect: false }
     }
 }
 
 impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
     /// Starts an assembly: the list is empty, and what it held is kept to be written over.
     pub fn clear(&mut self) {
+        self.values.clear();
+        self.writing = Writing::Listed;
         self.written = 0;
         self.suspect = false;
     }
 
+    /// Writes the stamps from here to [`end_table`](Self::end_table) to the table of `key`, at the start of an assembly: the
+    /// same key stamps the same places in the same order.
+    pub(crate) fn begin_table(&mut self, key: u64) {
+        debug_assert!(self.values.is_empty() && self.written == 0, "a table comes first");
+        if self.table.key == Some(key) {
+            self.writing = Writing::Tabled;
+        } else {
+            self.table.forget();
+            self.writing = Writing::Recording(key);
+        }
+    }
+
+    /// Ends the table: later stamps are listed. `false` when the stamps were not one for each place.
+    pub(crate) fn end_table(&mut self) -> bool {
+        if let Writing::Recording(key) = self.writing {
+            self.table.key = Some(key);
+        }
+        self.writing = Writing::Listed;
+        let whole = self.values.len() == self.table.places.len();
+        if !whole {
+            self.table.key = None;
+        }
+        whole
+    }
+
     /// Whether every stamp written is finite, told without a walk over them: `false` also after [`replace`](Self::replace),
-    /// whose stamps were not looked at. A value changed through [`as_mut_slice`](Self::as_mut_slice) is its changer's.
+    /// whose stamps were not looked at. A value changed through [`for_each_mut`](Self::for_each_mut) is its changer's.
     pub fn all_finite(&self) -> bool {
         !self.suspect
     }
@@ -68,6 +176,12 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
     /// Adds `value` at `row` and `column` of the matrix.
     pub fn matrix(&mut self, row: &A, column: &A, value: E) {
         self.suspect |= !value.is_finite();
+        if self.writing != Writing::Listed {
+            if row.as_index().is_some() && column.as_index().is_some() {
+                self.table_value(row, Some(column), value);
+            }
+            return;
+        }
         match self.stamps.get_mut(self.written) {
             Some(Stamp::Matrix(kept_row, kept_column, kept)) if kept_row.as_index() == row.as_index() && kept_column.as_index() == column.as_index() => *kept = value,
             _ => self.place(Stamp::Matrix(row.clone(), column.clone(), value)),
@@ -78,11 +192,30 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
     /// Adds `value` at `row` of the right side.
     pub fn right_hand_side(&mut self, row: &A, value: E) {
         self.suspect |= !value.is_finite();
+        if self.writing != Writing::Listed {
+            if row.as_index().is_some() {
+                self.table_value(row, None, value);
+            }
+            return;
+        }
         match self.stamps.get_mut(self.written) {
             Some(Stamp::RightHandSide(kept_row, kept)) if kept_row.as_index() == row.as_index() => *kept = value,
             _ => self.place(Stamp::RightHandSide(row.clone(), value)),
         }
         self.written += 1;
+    }
+
+    /// The next value of the table, at `row` and `column`.
+    fn table_value(&mut self, row: &A, column: Option<&A>, value: E) {
+        if matches!(self.writing, Writing::Recording(_)) {
+            self.table.record(row, column);
+        }
+        debug_assert_eq!(
+            self.table.places.get(self.values.len()).copied(),
+            row.as_index().map(|row| TablePlace { row, column: column.and_then(AsIndex::as_index) }),
+            "a stamping of a table takes its places in their order",
+        );
+        self.values.push(value);
     }
 
     /// Puts `stamp` at the place of the next one.
@@ -95,25 +228,82 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
 
     /// Holds the stamps of `stamps` and no other.
     pub fn replace(&mut self, stamps: Vec<Stamp<A, E>>) {
+        self.clear();
         self.written = stamps.len();
         self.stamps = stamps;
         self.suspect = true;
     }
 
-    /// The stamps written since the last clear.
-    pub fn as_slice(&self) -> &[Stamp<A, E>] {
+    /// Where the next stamp goes.
+    pub(crate) fn mark(&self) -> StampMark {
+        StampMark { values: self.values.len(), written: self.written }
+    }
+
+    /// Makes zero the value of each stamp written since `mark`.
+    pub(crate) fn zero_since(&mut self, mark: StampMark) {
+        self.values[mark.values..].fill(E::zero());
+        for stamp in &mut self.stamps[mark.written..self.written] {
+            match stamp {
+                Stamp::Matrix(_, _, value) | Stamp::RightHandSide(_, value) => *value = E::zero(),
+            }
+        }
+    }
+
+    /// The assembly whose table holds values, the places and the values.
+    pub(crate) fn tabled(&self) -> Option<(u64, &StampTable<A>, &[E])> {
+        let key = self.table.key.filter(|_| !self.values.is_empty())?;
+        Some((key, &self.table, &self.values))
+    }
+
+    /// The stamps beside the table.
+    pub(crate) fn listed(&self) -> &[Stamp<A, E>] {
         &self.stamps[..self.written]
     }
 
-    /// The stamps written since the last clear, to change their values.
-    pub fn as_mut_slice(&mut self) -> &mut [Stamp<A, E>] {
-        &mut self.stamps[..self.written]
+    /// Gives `each` the row, the column of a matrix entry, and the value of every stamp that adds something, to be changed: those
+    /// of the table, then the listed ones.
+    pub fn for_each_mut(&mut self, mut each: impl FnMut(usize, Option<usize>, &mut E)) {
+        for (place, value) in self.table.places.iter().zip(&mut self.values) {
+            each(place.row, place.column, value);
+        }
+        for stamp in &mut self.stamps[..self.written] {
+            match stamp {
+                Stamp::Matrix(row, column, value) => {
+                    if let (Some(row), Some(column)) = (row.as_index(), column.as_index()) {
+                        each(row, Some(column), value);
+                    }
+                }
+                Stamp::RightHandSide(row, value) => {
+                    if let Some(row) = row.as_index() {
+                        each(row, None, value);
+                    }
+                }
+            }
+        }
+    }
+
+    /// How many stamps were written since the last clear.
+    pub fn len(&self) -> usize {
+        self.values.len() + self.written
+    }
+
+    /// Whether no stamp was written since the last clear.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The stamps written since the last clear as a list of their own.
+    pub fn to_vec(&self) -> Vec<Stamp<A, E>> {
+        let tabled = self.table.references.iter().zip(&self.values).map(|((row, column), value)| match column {
+            Some(column) => Stamp::Matrix(row.clone(), column.clone(), *value),
+            None => Stamp::RightHandSide(row.clone(), *value),
+        });
+        tabled.chain(self.listed().iter().cloned()).collect()
     }
 
     /// The stamps written since the last clear, the buffer given up.
-    pub fn into_vec(mut self) -> Vec<Stamp<A, E>> {
-        self.stamps.truncate(self.written);
-        self.stamps
+    pub fn into_vec(self) -> Vec<Stamp<A, E>> {
+        self.to_vec()
     }
 }
 
@@ -135,7 +325,7 @@ mod tests {
                 Stamp::Matrix(row, column, value) => (*row, *column, *value),
                 Stamp::RightHandSide(..) => panic!("only the matrix is stamped"),
             };
-            list.as_slice().iter().map(read).collect()
+            list.to_vec().iter().map(read).collect()
         }
     }
 
@@ -148,11 +338,33 @@ mod tests {
     }
 
     #[test]
+    fn a_table_holds_the_places_of_its_first_stamping_and_each_later_one_writes_values() {
+        let mut list: StampList<usize, f64> = StampList::default();
+        for scale in [1.0, 2.0] {
+            list.clear();
+            list.begin_table(7);
+            list.matrix(&0, &1, scale);
+            list.right_hand_side(&1, 3.0 * scale);
+            assert!(list.end_table());
+            list.matrix(&1, &1, 5.0);
+        }
+        let read: Vec<_> = list.to_vec().into_iter().map(|stamp| match stamp {
+            Stamp::Matrix(row, column, value) => (row, Some(column), value),
+            Stamp::RightHandSide(row, value) => (row, None, value),
+        }).collect();
+        assert_eq!(read, [(0, Some(1), 2.0), (1, None, 6.0), (1, Some(1), 5.0)]);
+        list.clear();
+        list.begin_table(7);
+        list.matrix(&0, &1, 1.0);
+        assert!(!list.end_table(), "a stamping short of its table is told");
+    }
+
+    #[test]
     fn a_right_side_takes_the_place_of_a_matrix_entry() {
         let mut list: StampList<usize, f64> = StampList::default();
         list.matrix(&0, &0, 1.0);
         list.clear();
         list.right_hand_side(&0, 2.0);
-        assert!(matches!(list.as_slice(), [Stamp::RightHandSide(0, value)] if *value == 2.0));
+        assert!(matches!(list.to_vec().as_slice(), [Stamp::RightHandSide(0, value)] if *value == 2.0));
     }
 }
