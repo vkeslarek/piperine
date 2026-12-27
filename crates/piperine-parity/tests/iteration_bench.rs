@@ -56,6 +56,6 @@ impl IterationCase {
 }
 
 #[test]
-fn the_three_decks_print_their_counts() {
+fn every_deck_prints_its_counts() {
     IterationCase::ALL.iter().for_each(IterationCase::measure);
 }
