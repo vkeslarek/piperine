@@ -3,7 +3,6 @@
 
 use crate::math::number::NumberScalar;
 use faer::sparse::SparseColMatRef;
-use faer::sparse::linalg::lu::simplicial::SimplicialLu;
 
 /// The entries of a triangle of the factors, column after column; rows are positions.
 #[derive(Debug)]
@@ -92,6 +91,9 @@ impl<E: NumberScalar> KeptFactors<E> {
     /// (ngspice's `pivrel`).
     const RELATIVE_PIVOT: f64 = 1e-3;
 
+    /// The position of a row not pivoted yet.
+    const UNPIVOTED: usize = usize::MAX;
+
     /// The factors of a matrix of order `size`, none held yet.
     pub(crate) fn new(size: usize) -> Self {
         Self {
@@ -110,26 +112,49 @@ impl<E: NumberScalar> KeptFactors<E> {
         self.held = false;
     }
 
-    /// Takes the order, the pattern and the values of `factors`, whose rows of `A` were pivoted at `position_of_row`.
-    pub(crate) fn keep(&mut self, factors: &SimplicialLu<usize, E>, position_of_row: &[usize]) {
-        let (lower, upper) = (factors.l_factor_unsorted(), factors.u_factor_unsorted());
+    /// Empties the factors for a full factorization, which gives them column by column: the entries of `U` in the order
+    /// they are computed in, those of `L` by the row of the matrix they stand in, then [`end_column`](Self::end_column).
+    pub(crate) fn begin(&mut self) {
+        self.held = false;
         self.lower.clear();
         self.upper.clear();
         self.diagonal.clear();
-        for position in 0..self.work.len() {
-            // the library puts the unit diagonal first in a column of `L`, and the diagonal last in one of `U`
-            let mut below = lower.symbolic().row_idx_of_col(position).zip(lower.val_of_col(position).iter().copied());
-            below.next();
-            self.lower.entries.extend(below);
-            self.lower.end_column();
-            let above = upper.symbolic().row_idx_of_col(position).zip(upper.val_of_col(position).iter().copied());
-            self.upper.entries.extend(above);
-            if let Some((_, pivot)) = self.upper.entries.pop() {
-                self.diagonal.push(pivot);
-            }
-            self.upper.end_column();
+        self.position_of_row.fill(Self::UNPIVOTED);
+    }
+
+    /// The position `row` of the matrix is pivoted at, when one is yet.
+    pub(crate) fn position_of(&self, row: usize) -> Option<usize> {
+        Some(self.position_of_row[row]).filter(|&position| position != Self::UNPIVOTED)
+    }
+
+    /// The column of `L` at `position`, its rows those of the matrix until [`finish`](Self::finish).
+    pub(crate) fn lower_column(&self, position: usize) -> &[(usize, E)] {
+        self.lower.column(position)
+    }
+
+    /// Adds to the column of `U` being made the entry at `position`.
+    pub(crate) fn push_upper(&mut self, position: usize, value: E) {
+        self.upper.entries.push((position, value));
+    }
+
+    /// Adds to the column of `L` being made the entry of `row`.
+    pub(crate) fn push_lower(&mut self, row: usize, value: E) {
+        self.lower.entries.push((row, value));
+    }
+
+    /// Ends the column being made, pivoted on `row` with the value `pivot`.
+    pub(crate) fn end_column(&mut self, row: usize, pivot: E) {
+        self.position_of_row[row] = self.diagonal.len();
+        self.diagonal.push(pivot);
+        self.lower.end_column();
+        self.upper.end_column();
+    }
+
+    /// Ends the factorization: the rows of `L` become positions, and the order is held.
+    pub(crate) fn finish(&mut self) {
+        for entry in &mut self.lower.entries {
+            entry.0 = self.position_of_row[entry.0];
         }
-        self.position_of_row.copy_from_slice(position_of_row);
         self.held = true;
     }
 

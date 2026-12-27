@@ -28,8 +28,10 @@ pub(crate) struct StructuralRank {
 }
 
 impl StructuralRank {
-    /// Whether the pattern of the `entries` `(row, column)` of a matrix of order `size` has full structural rank.
-    pub(crate) fn is_full(size: usize, entries: impl Iterator<Item = (usize, usize)>) -> bool {
+    /// The row matched to each column by a maximum matching of the entries `(row, column)` of a matrix of order `size`,
+    /// the diagonal matched wherever it has an entry; `None` when some row has no column of its own: the pattern is
+    /// structurally singular.
+    pub(crate) fn matching(size: usize, entries: impl Iterator<Item = (usize, usize)>) -> Option<Vec<usize>> {
         let mut rank = StructuralRank { columns: vec![Vec::new(); size], row_of_column: vec![None; size], column_of_row: vec![None; size] };
         for (row, column) in entries {
             if row == column {
@@ -38,9 +40,9 @@ impl StructuralRank {
             rank.columns[row].push(column);
         }
         let mut visited = vec![usize::MAX; size];
-        (0..size).all(|row| rank.column_of_row[row].is_some() || rank.augment(row, &mut visited))
+        let full = (0..size).all(|row| rank.column_of_row[row].is_some() || rank.augment(row, &mut visited));
+        if full { rank.row_of_column.into_iter().collect() } else { None }
     }
-
     /// Matches `row` with `column`.
     fn assign(&mut self, row: usize, column: usize) {
         self.row_of_column[column] = Some(row);

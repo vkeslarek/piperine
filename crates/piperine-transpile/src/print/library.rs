@@ -180,9 +180,6 @@ impl LibraryPrinter {
         let derive = DerivePrinter::text(&facts, derived)?;
         let code = items.iter().map(String::as_str).chain(modules.iter().map(|(_, _, _, text)| text.as_str())).chain(derive.as_deref());
         let called = CalledFunctions::of(&function_texts, code);
-        if called.iter().any(|place| functions.iter().nth(*place).is_some_and(|f| ir.function(*f).dual().is_some())) {
-            uses.insert("runtime::RealDual");
-        }
         if called.iter().any(|place| functions.iter().nth(*place).is_some_and(|f| facts.is_generic(*f))) {
             uses.insert("runtime::RuntimeReal");
         }

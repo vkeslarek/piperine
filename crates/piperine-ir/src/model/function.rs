@@ -21,26 +21,6 @@ pub struct FunctionData {
     /// tangent params, and the first half of what it returns is what that function returns. `None` for any other function.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) tangent_of: Option<FunctionId>,
-    /// Set for a function of the written partials that is evaluated by dual numbers instead of having tangents written:
-    /// its body only says which function it is of, and a printer evaluates that function once with a dual number as wide
-    /// as the lanes. `None` for any other function.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) dual: Option<DualCall>,
-}
-
-/// How a function of the written partials is evaluated by dual numbers. Its params are those of `function`, then one
-/// tangent param for each entry of `tangents`, and it returns the value of `function`, then one tangent for each lane of
-/// `returned`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DualCall {
-    /// The function evaluated.
-    pub function: FunctionId,
-    /// The lanes the dual numbers carry, at least one.
-    pub lanes: u32,
-    /// The param and the lane of each tangent param, in their order.
-    pub tangents: Vec<(u32, u32)>,
-    /// The lane of each tangent returned, in their order.
-    pub returned: Vec<u32>,
 }
 
 /// One instantiation of a generic item: the item and the arguments, each printed as the source
