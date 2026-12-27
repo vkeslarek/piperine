@@ -1,5 +1,6 @@
 //! Scope: the standard library loads on demand (§3.6.2, §22 rule 6): a file of `std` is read when a file already read
-//! names its namespace, so a namespace no path reaches is not in the POM; the library's own test reaches every
+//! names its namespace, so a namespace no path reaches is not in the POM; a `mod.msl` that re-exports items of its
+//! own namespaces asks for none of their files; the library's own test reaches every
 //! namespace; and the elaboration of an empty design and of the `rc` example stays within the bound the feature's baseline states
 //! (no more than a quarter over the elaboration with the whole library read eagerly, measured in the same process).
 
@@ -7,6 +8,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use piperine_language::elaboration::Elaborator;
+use piperine_language::msl::ast::{ItemKind, SyntaxTypeKind};
+use piperine_language::msl::parser::SourceParser;
 use piperine_language::pom::{CrateGraph, Design, Namespace, StandardLibrary};
 use piperine_language_fixtures::pom::PomSource;
 
@@ -139,6 +142,34 @@ impl SmallLibrary {
     }
 }
 
+/// A small `std` whose namespace `family` re-exports the items of its own two namespaces, one file each.
+struct SiblingLibrary;
+
+impl SiblingLibrary {
+    /// The files read by every design here before any of `family`'s own namespaces.
+    const SHARED: [&'static str; 3] = ["std/lib.msl", "std/prelude.msl", "std/family/mod.msl"];
+
+    /// A design of the root file `top` over this library.
+    fn design(top: &str) -> Design {
+        Design::builder()
+            .std_source("std/lib.msl", format!("pub mod prelude;\npub mod family;\n{}", PomSource::inline_core()))
+            .std_source("std/prelude.msl", "pub use crate::core::*;\n")
+            .std_source("std/family/mod.msl", "pub mod one;\npub mod two;\npub use one::A;\npub use two::{B, C as Third};\n")
+            .std_source("std/family/one.msl", "pub const A: f64 = 1.0;\n")
+            .std_source("std/family/two.msl", "pub const B: f64 = 2.0;\npub const C: f64 = 3.0;\n")
+            .source("top.msl", top)
+            .build()
+    }
+
+    /// Assert that `top` is accepted and reads, after the shared files, exactly the files of the namespaces `read`.
+    fn reads(top: &str, read: &[&str]) {
+        let design = SiblingLibrary::design(top);
+        assert_eq!(SmallLibrary::codes(&design), Vec::<String>::new(), "{top}: {:?}", design.diagnostics());
+        let expected: Vec<String> = SiblingLibrary::SHARED.iter().map(|path| path.to_string()).chain(read.iter().map(|name| format!("std/family/{name}.msl"))).collect();
+        assert_eq!(SmallLibrary::read(&design), expected, "{top}");
+    }
+}
+
 /// The embedded library, every namespace of it reached: the library's own test reads every file through it, so an error
 /// in a file no design reaches is still found.
 pub(crate) struct WholeLibrary;
@@ -221,11 +252,71 @@ fn the_elaboration_of_an_empty_design_and_of_rc_stays_within_the_bound() {
     assert!(rc_ratio <= ElaborationTiming::BOUND, "`rc`: {rc_ratio:.3} of the eager elaboration, over {}", ElaborationTiming::BOUND);
 }
 
+/// `passive/mod.msl` re-exports the resistors, capacitors and inductors: each file is read only for its own names.
 #[test]
-fn a_design_that_names_a_spice_capacitor_reads_the_passive_files_and_no_file_of_another_family() {
+fn a_design_that_names_a_spice_capacitor_reads_its_file_and_no_other_model_file() {
     let design = Design::builder().source("top.msl", "use std::spice::passive::Capacitor;\nmodule Bench() { signal a: Electrical; let c1 = Capacitor { c: 1n }(a, gnd); }\n").build();
     assert_eq!(SmallLibrary::codes(&design), Vec::<String>::new());
     let mut spice: Vec<String> = SmallLibrary::read(&design).into_iter().filter(|path| path.starts_with("std/spice/")).collect();
     spice.sort();
-    assert_eq!(spice, ["std/spice/constants.msl", "std/spice/mod.msl", "std/spice/multiplicity.msl", "std/spice/passive/capacitor.msl", "std/spice/passive/inductor.msl", "std/spice/passive/mod.msl", "std/spice/passive/resistor.msl", "std/spice/temperature.msl"], "the shared namespaces and the passive files only");
+    assert_eq!(spice, ["std/spice/constants.msl", "std/spice/mod.msl", "std/spice/multiplicity.msl", "std/spice/passive/capacitor.msl", "std/spice/passive/mod.msl", "std/spice/temperature.msl"], "the shared namespaces and the capacitor file only");
+}
+
+#[test]
+fn a_reexport_reads_its_file_only_when_one_of_its_names_is_written() {
+    SiblingLibrary::reads("use std::family::A;\nconst X: f64 = A;\n", &["one"]);
+    SiblingLibrary::reads("const X: f64 = std::family::B;\n", &["two"]);
+    SiblingLibrary::reads("use std::family::{Third};\nconst X: f64 = Third;\n", &["two"]);
+    SiblingLibrary::reads("use std::family::one::A as X;\nconst Y: f64 = X;\n", &["one"]);
+    SiblingLibrary::reads("use std::family;\n", &["one", "two"]);
+}
+
+#[test]
+fn a_namespace_imported_whole_reads_every_file_it_reexports_from() {
+    for top in [
+        "use std::family::*;\nconst X: f64 = A + B + Third;\n",
+        "use std::family as f;\nconst X: f64 = f::Third;\n",
+        "use std::{family};\nconst X: f64 = family::A;\n",
+        "use std::family::{self};\nconst X: f64 = family::B;\n",
+        "use std::family as f;\nuse f::*;\nconst X: f64 = A;\n",
+    ] {
+        SiblingLibrary::reads(top, &["one", "two"]);
+    }
+}
+
+#[test]
+fn one_spice_model_reads_the_file_of_no_other_model_of_its_family() {
+    let design = Design::builder().source("top.msl", "use std::spice::bsim::Bsim4;\n").build();
+    assert_eq!(SmallLibrary::codes(&design), Vec::<String>::new(), "{:?}", design.diagnostics());
+    let read = SmallLibrary::read(&design);
+    let models: Vec<&String> = read.iter().filter(|path| path.starts_with("std/spice/bsim/")).collect();
+    assert_eq!(models, ["std/spice/bsim/mod.msl", "std/spice/bsim/bulk.msl", "std/spice/bsim/bsim4.msl"]);
+}
+
+/// A file read only for one of its re-exported names must give no meaning to a design that writes none: every
+/// implementation in the files of a family of `std::spice` is of a type its own file declares, so it is reached only with the type.
+#[test]
+fn every_implementation_of_a_spice_model_file_is_of_a_type_the_file_declares() {
+    for path in StandardLibrary::paths().filter(|path| path.starts_with("std/spice/") && path.split('/').count() == 4 && !path.ends_with("/mod.msl")) {
+        let parsed = SourceParser::parse_bytes(StandardLibrary::file(path).expect("an embedded file").as_bytes());
+        let declared: Vec<&str> = parsed
+            .file
+            .items
+            .iter()
+            .filter_map(|item| match &item.kind {
+                ItemKind::Struct(found) => Some(found.name.name.as_str()),
+                ItemKind::Enum(found) => Some(found.name.name.as_str()),
+                ItemKind::Module(found) => Some(found.name.name.as_str()),
+                ItemKind::Nature(found) => Some(found.name.name.as_str()),
+                ItemKind::Fn(found) => Some(found.name.name.as_str()),
+                _ => None,
+            })
+            .collect();
+        for item in &parsed.file.items {
+            let ItemKind::Impl(block) = &item.kind else { continue };
+            let SyntaxTypeKind::Path(named) = &block.self_value_type.kind else { panic!("{path}: an implementation of an unnamed type") };
+            let name = named.segments.last().expect("a path has a segment").identifier.name.as_str();
+            assert!(declared.contains(&name), "{path}: implements for `{name}`, which the file does not declare");
+        }
+    }
 }

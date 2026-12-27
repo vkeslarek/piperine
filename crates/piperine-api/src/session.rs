@@ -13,6 +13,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BodyId, ChildValue, Ir, ParamProvenance};
@@ -884,40 +885,56 @@ impl Session {
         let mut clock = StageClock::start();
         let design = project.design(spec)?;
         let load = clock.since_last();
-        let (design, top, warnings) = Session::checked_design(design, spec, project.denies_warnings())?;
-        let check = clock.since_last();
-        let (ir, top, declared) = Session::elaborated(design, top, spec)?;
-        Ok(FrontEnd { ir, top, declared, warnings, timing: FrontEndTiming { load, check, elaborate: clock.since_last() } })
+        match Session::staged(&design, spec, project.denies_warnings(), &mut clock) {
+            Ok((checked, check)) => match Session::elaborated(&checked, spec) {
+                Ok((ir, declared)) => {
+                    let timing = FrontEndTiming { load, check, elaborate: clock.since_last() };
+                    Ok(FrontEnd { ir, top: checked.top, declared, warnings: checked.warnings, timing })
+                }
+                Err(found) => {
+                    drop(checked);
+                    Err(Session::diagnosed("elaborate", design, found))
+                }
+            },
+            Err(refused) => Err(refused.of(design)),
+        }
     }
 
     /// A loaded design checked: its diagnostics empty, every item typed (reached from the top or not: a run fails as a
     /// check does), its top chosen and checked. The design, its top and its rendered warnings, which are the errors of the
     /// failure when `deny_warnings`.
-    fn checked_design(design: Design, spec: &RunSpec, deny_warnings: bool) -> Result<(Design, String, Vec<String>), Failure> {
+    fn checked_design<'d>(design: &'d Design, spec: &RunSpec, deny_warnings: bool) -> Result<CheckedTop<'d>, Refused> {
         if !design.diagnostics().is_empty() {
-            return Err(Failure::from_load(design));
+            return Err(Refused::Load);
         }
-        let warnings = match Types::review_model(&design) {
-            Ok(warnings) => warnings,
-            Err(found) => return Err(Session::diagnosed("typeck", design, found)),
-        };
-        let top = Session::top_of(&design, spec)?;
-        if let Err(found) = Types::check(&design, &top) {
-            return Err(Session::diagnosed("typeck", design, found));
-        }
-        let (design, warnings) = Session::warned(design, warnings, deny_warnings)?;
-        Ok((design, top, warnings))
+        let warnings = Types::review_model(design).map_err(Refused::Checked)?;
+        let top = Session::top_of(design, spec).map_err(|failure| Refused::Other(Box::new(failure)))?;
+        let types = Types::check(design, &top).map_err(Refused::Checked)?;
+        let warnings = Session::rendered_warnings(design, warnings, deny_warnings).map_err(Refused::Checked)?;
+        Ok(CheckedTop { design, types, top, warnings })
+    }
+
+    /// [`Self::checked_design`], and the time it took on `clock`.
+    fn staged<'d>(design: &'d Design, spec: &RunSpec, deny_warnings: bool, clock: &mut StageClock) -> Result<(CheckedTop<'d>, Duration), Refused> {
+        let checked = Session::checked_design(design, spec, deny_warnings)?;
+        Ok((checked, clock.since_last()))
     }
 
     /// The warnings of a checked design, each rendered against its file; a failure of the `typeck` stage that holds them as
     /// errors when `deny` and there is one (§0.2).
     pub(crate) fn warned(design: Design, found: Vec<DesignDiagnostic>, deny: bool) -> Result<(Design, Vec<String>), Failure> {
-        if deny && !found.is_empty() {
-            let denied = found.into_iter().map(|d| DesignDiagnostic { file: d.file, diagnostic: d.diagnostic.denied() }).collect();
-            return Err(Session::diagnosed("typeck", design, denied));
+        match Session::rendered_warnings(&design, found, deny) {
+            Ok(rendered) => Ok((design, rendered)),
+            Err(denied) => Err(Session::diagnosed("typeck", design, denied)),
         }
-        let rendered = found.iter().map(|d| Failure::rendered(&design, d)).collect();
-        Ok((design, rendered))
+    }
+
+    /// The warnings `found` rendered, or, when `deny` and there is one, the errors they are.
+    fn rendered_warnings(design: &Design, found: Vec<DesignDiagnostic>, deny: bool) -> Result<Vec<String>, Vec<DesignDiagnostic>> {
+        if deny && !found.is_empty() {
+            return Err(found.into_iter().map(|d| DesignDiagnostic { file: d.file, diagnostic: d.diagnostic.denied() }).collect());
+        }
+        Ok(found.iter().map(|d| Failure::rendered(design, d)).collect())
     }
 
     /// The warnings of the check of this session's design, each rendered against its file.
@@ -927,7 +944,7 @@ impl Session {
 
     /// A checked design elaborated at `top`. The before-run bindings of key params are elaboration inputs: the
     /// elaborator lowers the variant of their values; every other binding is written after.
-    fn elaborated(design: Design, top: String, spec: &RunSpec) -> Result<(Arc<Ir>, String, DeclaredItems), Failure> {
+    fn elaborated(checked: &CheckedTop<'_>, spec: &RunSpec) -> Result<(Arc<Ir>, DeclaredItems), Vec<DesignDiagnostic>> {
         let given: Vec<(String, String)> = spec.params.iter().map(|(entry, value)| (entry.clone(), value.written())).collect();
         let bound = piperine_language::elaboration::StructuralOverrides::new(&given);
         let bound = bound.with_observed(&spec.print);
@@ -936,20 +953,18 @@ impl Session {
             RequestAnalysis::Dc { sweep, from, .. } => bound.with_first_point(sweep, *from),
             _ => bound,
         };
-        match Session::elaborated_ir(&design, &top, bound) {
-            Ok(ir) => Ok((Arc::new(ir), top, DeclaredItems::of_design(&design))),
-            Err(found) => Err(Session::diagnosed("elaborate", design, found)),
-        }
+        let ir = Session::elaborated_ir(checked, bound)?;
+        Ok((Arc::new(ir), DeclaredItems::of_design(checked.design)))
     }
 
     /// The IR of `design` at `top` for the bindings `bound`. A design only the first point of its `dc` sweep breaks is refused by the
     /// code of a point (§23.1 rule 5): a `where` it makes false is `E0802`.
-    fn elaborated_ir(design: &Design, top: &str, bound: piperine_language::elaboration::StructuralOverrides) -> Result<Ir, Vec<DesignDiagnostic>> {
-        let refused = match Elaborator::new(design).run_with(top, &bound) {
+    fn elaborated_ir(checked: &CheckedTop<'_>, bound: piperine_language::elaboration::StructuralOverrides) -> Result<Ir, Vec<DesignDiagnostic>> {
+        let refused = match Elaborator::new(checked.design).run_checked(&checked.types, &bound) {
             Ok(ir) => return Ok(ir),
             Err(refused) => refused,
         };
-        Elaborator::new(design).run_with(top, &bound.without_first_point())?;
+        Elaborator::new(checked.design).run_checked(&checked.types, &bound.without_first_point())?;
         Err(refused
             .into_iter()
             .map(|mut found| {
@@ -975,12 +990,24 @@ impl Session {
         if last == CompileStage::Load {
             return Ok(timing);
         }
-        let (design, top, _) = Session::checked_design(design, spec, project.denies_warnings())?;
-        timing.set(CompileStage::Check, clock.since_last());
+        let checked = match Session::staged(&design, spec, project.denies_warnings(), &mut clock) {
+            Ok((checked, check)) => {
+                timing.set(CompileStage::Check, check);
+                checked
+            }
+            Err(refused) => return Err(refused.of(design)),
+        };
         if last == CompileStage::Check {
             return Ok(timing);
         }
-        let (ir, _, _) = Session::elaborated(design, top, spec)?;
+        let ir = match Session::elaborated(&checked, spec) {
+            Ok((ir, _)) => ir,
+            Err(found) => {
+                drop(checked);
+                return Err(Session::diagnosed("elaborate", design, found));
+            }
+        };
+        drop(checked);
         timing.set(CompileStage::Elaborate, clock.since_last());
         if last == CompileStage::Elaborate {
             return Ok(timing);
@@ -1380,6 +1407,39 @@ impl Session {
     /// Packages stage diagnostics with the design that owns their sources.
     fn diagnosed(stage: &'static str, design: Design, found: Vec<DesignDiagnostic>) -> Failure {
         Failure::Diagnostics { stage, design: Box::new(design), found }
+    }
+}
+
+/// A design whose top is chosen and checked: what its elaboration takes.
+struct CheckedTop<'d> {
+    /// The design read.
+    design: &'d Design,
+    /// The check of `top`.
+    types: Types<'d>,
+    /// The module the run elaborates.
+    top: String,
+    /// The warnings of the check, rendered.
+    warnings: Vec<String>,
+}
+
+/// Why a design did not pass its check, before the failure that holds the design is made.
+enum Refused {
+    /// The design did not load.
+    Load,
+    /// The check found errors (denied warnings among them).
+    Checked(Vec<DesignDiagnostic>),
+    /// A failure with no diagnostic of the design.
+    Other(Box<Failure>),
+}
+
+impl Refused {
+    /// The failure of the run whose design was refused.
+    fn of(self, design: Design) -> Failure {
+        match self {
+            Refused::Load => Failure::from_load(design),
+            Refused::Checked(found) => Session::diagnosed("typeck", design, found),
+            Refused::Other(failure) => *failure,
+        }
     }
 }
 

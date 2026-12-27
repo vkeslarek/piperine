@@ -336,13 +336,19 @@ impl<'ir> Constancy<'ir> {
     /// read of it takes is by where it stands.
     fn bind(&mut self) {
         for list in &self.lists {
-            for (index, statement) in list.iter().enumerate() {
-                let Some(local) = self.statements[statement].binds else { continue };
-                if self.lets.get(&local).is_some_and(|lets| lets.len() > 1) {
-                    continue;
+            // the statements that write each local after the one the walk stands at, the last first
+            let mut later: BTreeMap<u32, Vec<StatementId>> = BTreeMap::new();
+            for statement in list.iter().rev() {
+                let reach = &self.statements[statement];
+                if let Some(local) = reach.binds
+                    && self.lets.get(&local).is_none_or(|lets| lets.len() == 1)
+                {
+                    let writers = later.get(&local).map_or_else(Vec::new, |found| found.iter().rev().copied().collect());
+                    self.bindings.insert(local, Binding { statement: *statement, writers });
                 }
-                let writers = list[index + 1..].iter().copied().filter(|later| self.statements[later].written.contains(&local)).collect();
-                self.bindings.insert(local, Binding { statement: *statement, writers });
+                for local in &reach.written {
+                    later.entry(*local).or_default().push(*statement);
+                }
             }
         }
     }

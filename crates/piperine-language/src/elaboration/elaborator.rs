@@ -74,6 +74,12 @@ impl<'d> Elaborator<'d> {
         CompileStack::run(|| self.run_on_its_stack(top, overrides))
     }
 
+    /// [`run_with`](Self::run_with) of the top `types` was checked for, which is not checked again: `types` is the table
+    /// [`Types::check`] gave for this elaborator's design.
+    pub fn run_checked(self, types: &Types<'d>, overrides: &StructuralOverrides) -> Result<Ir, Vec<DesignDiagnostic>> {
+        CompileStack::run(|| self.run_typed(types, overrides, &mut RunStatistics::default()))
+    }
+
     /// [`run_with_statistics`](Self::run_with_statistics), on the stack of a compile.
     fn run_on_its_stack(self, top: &str, overrides: &StructuralOverrides) -> (Result<Ir, Vec<DesignDiagnostic>>, RunStatistics) {
         let mut statistics = RunStatistics::default();
@@ -81,16 +87,21 @@ impl<'d> Elaborator<'d> {
             Ok(types) => types,
             Err(diagnostics) => return (Err(diagnostics), statistics),
         };
+        (self.run_typed(&types, overrides, &mut statistics), statistics)
+    }
+
+    /// The runs of the elaboration of the top of `types`, counted in `statistics`.
+    fn run_typed(self, types: &Types<'d>, overrides: &StructuralOverrides, statistics: &mut RunStatistics) -> Result<Ir, Vec<DesignDiagnostic>> {
         let top_decl = types.reached()[0];
         // the reads the text names through children of children are the demands of the first run (`reach/seed.rs`); a run that meets
         // one its tables lack (a hop through a type-parameter template) says so, and is made again with it
         // (`reach/demands.rs`)
-        let mut demands = NestedDemands::known(Elaboration::new(self.design, &types, overrides.clone(), NestedDemands::default()).structure().static_demands());
+        let mut demands = NestedDemands::known(Elaboration::new(self.design, types, overrides.clone(), NestedDemands::default()).structure().static_demands());
         loop {
-            let (result, found) = Elaboration::new(self.design, &types, overrides.clone(), demands).run(top_decl, &mut statistics);
+            let (result, found) = Elaboration::new(self.design, types, overrides.clone(), demands).run(top_decl, statistics);
             statistics.passes += 1;
             if !found.has_wanted() {
-                return (result, statistics);
+                return result;
             }
             demands = found.learned();
         }
