@@ -94,14 +94,14 @@ impl Differentiation<'_> {
     /// [`Differentiation::MOST_SUM_TANGENTS`].
     pub const TOO_MANY_SUM_TANGENTS: &'static str = "a block of more tangents of its contributions than are written in scalars";
 
-    /// The most pairs of a local of a called function and a lane it moves with in a block whose functions are all written
-    /// out. A written function costs its statements once for each lane and each pattern of its arguments: Mos2 has 5 640
-    /// pairs, BSIM4 1 667, HiSIM2 261 289 (81 functions written 1307 times, 13.7 MB of Rust).
-    pub const MOST_WRITTEN_PAIRS: usize = 40_000;
+    /// The most tangent statements of a block that is written in scalars. The code of a block grows with them, one for
+    /// each value and read it moves with: BSIM4 has 17 040 and compiles in the time it did with dual numbers, HiSIM2
+    /// 104 302 and takes more than twice as long.
+    pub const MOST_TANGENT_STATEMENTS: usize = 40_000;
 
-    /// In a block of more than [`Differentiation::MOST_WRITTEN_PAIRS`], the most lanes of a call whose function is still
-    /// written: a wider call evaluates the function once with a dual number as wide as its lanes.
-    pub const WIDEST_WRITTEN_CALL: usize = 4;
+    /// What [`BodyPartials::Refused`](super::BodyPartials::Refused) says of a block over
+    /// [`Differentiation::MOST_TANGENT_STATEMENTS`].
+    pub const TOO_MANY_TANGENTS: &'static str = "a block of more tangents than are written in scalars";
 
     /// Writes `statements`, over the locals `locals`, again with the tangents of `roots` by each column of `columns`. A
     /// root is an expression the statements hold, or one read after them.
@@ -115,10 +115,11 @@ impl Differentiation<'_> {
         if sums > Self::MOST_SUM_TANGENTS {
             return Err(NotDifferentiable { form: Self::TOO_MANY_SUM_TANGENTS, origin: Self::no_origin(), pass: None });
         }
-        if analysis.function_pairs() > Self::MOST_WRITTEN_PAIRS {
-            analysis.widest_written_call = Self::WIDEST_WRITTEN_CALL;
-        }
         let asked: BTreeSet<ExpressionId> = roots.iter().copied().collect();
-        PartialWriter::of_body(builder, analysis, locals, asked).write_block(statements, observation, roots)
+        let code = PartialWriter::of_body(builder, analysis, locals, asked).write_block(statements, observation, roots)?;
+        if code.tangent_statements > Self::MOST_TANGENT_STATEMENTS {
+            return Err(NotDifferentiable { form: Self::TOO_MANY_TANGENTS, origin: Self::no_origin(), pass: None });
+        }
+        Ok(code)
     }
 }

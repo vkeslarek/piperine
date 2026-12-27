@@ -46,7 +46,7 @@ pub use observables::{Observable, ObservableScope, UnlistedObservable, UnlistedP
 pub use operators::{Hoisted, HoistedParam, OperatorHandle};
 pub use terminal_current::{BranchShare, TerminalCurrent};
 pub use history::{HistoryInterpolation, HistoryOperator, HistoryRole, HistorySite, HistorySiteId, HistorySites};
-pub use function::{DualCall, FunctionData, GenericInstance};
+pub use function::{FunctionData, GenericInstance};
 pub use function_names::FunctionName;
 pub use instance_path::InstancePathComponent;
 pub use tag_width::TagWidth;

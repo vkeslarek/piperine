@@ -9,7 +9,6 @@ pub use analog::{limit, site};
 pub mod contribution;
 pub mod derive;
 pub mod digital;
-pub mod dual_call;
 pub use digital::{cross, reaction};
 pub mod expression;
 pub mod frame;

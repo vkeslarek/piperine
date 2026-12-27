@@ -1,5 +1,5 @@
 //! The time of one evaluation of a generated device, frame traffic included: the `terms` function and each `limit`
-//! function of the `Mos2` of the inverter twin, of the `Hisim2` of a transient twin and of the `Vbic` of the differential pair twin, bound through
+//! function of the `Mos2` of the inverter twin and of the `Vbic` of the differential pair twin, bound through
 //! `DeviceHandle` and run on reads recorded from those transients (`*.records`, one line a call, `position:bytes` for each cell read; a cell not read is 0). The records are those of the reads
 //! of the functions as printed today: when a device's reads change, they are recorded again from a transient of the twin.
 //! It prints `GATE` lines and judges nothing but that the records fit the functions; it is run by hand, alone on the
@@ -55,10 +55,8 @@ struct Timed {
 impl Timed {
     /// The batches timed; the least is reported.
     const ROUNDS: usize = 9;
-    /// The most calls of one batch.
+    /// The calls of one batch.
     const CALLS: usize = 4_000;
-    /// The time a batch of a slow function is cut to, in seconds.
-    const BATCH_SECONDS: f64 = 0.1;
 
     /// The nanoseconds of one call, the least of the batches, asking every partial or none.
     fn nanoseconds(&self, handle: &DeviceHandle, asked: bool) -> f64 {
@@ -67,19 +65,13 @@ impl Timed {
         let mut partials = vec![0.0; self.partials];
         let calls: Vec<Vec<&[u8]>> = self.calls.iter().map(|call| call.iter().map(Vec::as_slice).collect()).collect();
         let mut least = f64::INFINITY;
-        let count = {
-            let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
-            let started = Instant::now();
-            handle.evaluate(self.function, &calls[0], &mut writes, &wanted, &mut partials).unwrap_or_else(|error| panic!("{}: {error}", self.name));
-            ((Self::BATCH_SECONDS / started.elapsed().as_secs_f64()) as usize).clamp(20, Self::CALLS)
-        };
         for _ in 0..Self::ROUNDS {
             let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
             let started = Instant::now();
-            for at in 0..count {
+            for at in 0..Self::CALLS {
                 handle.evaluate(self.function, &calls[at % calls.len()], &mut writes, &wanted, &mut partials).unwrap_or_else(|error| panic!("{}: {error}", self.name));
             }
-            least = least.min(started.elapsed().as_secs_f64() * 1e9 / count as f64);
+            least = least.min(started.elapsed().as_secs_f64() * 1e9 / Self::CALLS as f64);
         }
         least
     }
@@ -96,21 +88,10 @@ struct Device {
 impl Device {
     /// Compiles the twin, takes the first body whose `terms` reads what was recorded, and prints the time of its functions.
     fn measure(&self) {
-        // the written partials, then the dual numbers beside them
-        for dual in [false, true] {
-            self.measure_path(dual);
-        }
-    }
-
-    /// [`Self::measure`] for one of the two printings.
-    fn measure_path(&self, dual: bool) {
-        let path_name = if dual { "dual" } else { "written" };
         let records = Record::all(self.records);
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-parity/tests/spice").join(self.twin);
         let ir = Arc::new(ParityProject::new(&path).elaborate(self.top).unwrap_or_else(|rejection| panic!("{rejection}")));
-        let transpiler = Transpiler::new(ir.clone()).expect("transpiles");
-        let transpiler = if dual { transpiler.with_dual_partials() } else { transpiler };
-        let compiled = transpiler.compile(&piperine_parity::compile_cache::CompileCache::shared().settings()).unwrap_or_else(|error| panic!("{error}"));
+        let compiled = Transpiler::new(ir.clone()).expect("transpiles").compile(&piperine_parity::compile_cache::CompileCache::shared().settings()).unwrap_or_else(|error| panic!("{error}"));
         let handle = ir
             .bodies()
             .filter_map(|body| Modules::module(&compiled, body.id()))
@@ -132,7 +113,7 @@ impl Device {
             let from: Vec<Option<usize>> = function.reads.iter().map(|read| terms_reads.iter().position(|of| of.aspect == read.aspect && of.index == read.index)).collect();
             let calls = records.iter().map(|record| from.iter().zip(read_lengths).map(|(at, length)| record.cell(*at, *length)).collect()).collect();
             let timed = Timed { function: k as u32, name, calls, writes: frames.write_lengths_of(FunctionIndex::at(k as u32)).expect("write lengths").to_vec(), partials: function.partials.len() };
-            println!("GATE {} {path_name} {} {:.0} ns, {:.0} ns values alone, {} reads, {} writes, {} partials", self.name, timed.name, timed.nanoseconds(&handle, true), timed.nanoseconds(&handle, false), read_lengths.len(), timed.writes.len(), timed.partials);
+            println!("GATE {} {} {:.0} ns, {:.0} ns values alone, {} reads, {} writes, {} partials", self.name, timed.name, timed.nanoseconds(&handle, true), timed.nanoseconds(&handle, false), read_lengths.len(), timed.writes.len(), timed.partials);
         }
     }
 
@@ -148,6 +129,5 @@ impl Device {
 #[test]
 fn the_time_of_one_evaluation() {
     Device { name: "mos2", twin: "mosfet/mos2/inverter.msl", top: "Inverter", records: include_str!("mos2.records") }.measure();
-    Device { name: "hisim2", twin: "hisim/hisim2/nmos_transient_quasi_static.msl", top: "NmosTransientQuasiStatic", records: include_str!("hisim2.records") }.measure();
     Device { name: "vbic", twin: "bipolar/vbic/deck_diffamp_tran.msl", top: "DeckDiffampTran", records: include_str!("vbic.records") }.measure();
 }

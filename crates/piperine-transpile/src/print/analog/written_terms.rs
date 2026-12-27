@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{BranchKind, Expression, ExpressionId, HistoryRole, Operator, QuantityRole, StatementId, Terminal, ValueMethod};
+use piperine_ir::{BranchKind, Expression, ExpressionId, HistoryRole, Operator, QuantityRole, StatementId, Terminal};
 use piperine_plan::{FunctionPlan, PlanSource, PlanTarget, PlanTerm};
 
 use super::AnalogPrinter;
@@ -322,10 +322,6 @@ impl<'a> AnalogPrinter<'a> {
                     continue;
                 }
                 let kind = self.ir.expression(at);
-                // a function evaluated by dual numbers zeroes its value where a derivative of it is not finite
-                if matches!(kind, Expression::Method { method: ValueMethod::FiniteOrZero, .. }) {
-                    return true;
-                }
                 if let Expression::Call { function, .. } = kind
                     && functions.insert(*function)
                 {
