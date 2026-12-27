@@ -449,6 +449,26 @@ fn each_instance_of_a_generic_hand_written_repr_has_its_own_codec() {
 }
 
 #[test]
+fn a_hand_written_repr_lowers_under_a_top_that_has_ports() {
+    // §2 rule 2: the `encode` of a hand-written `Repr` that compares with a variant of its own type is lowered after the
+    // top is placed; a top with a port placed by the host elaborates as any other (the elaborator once indexed past its
+    // own tables here, `emitted.rs`)
+    let src = "\
+        #[derive(PartialEq)]\n\
+        enum Gray { A, B }\n\
+        impl Repr for Gray {\n\
+            const WIDTH: u32 = 2;\n\
+            fn encode(self) -> [bool; 2] { [self == Gray::B || self == Gray::A, self == Gray::B] }\n\
+            fn decode(levels: [bool; 2]) -> Option<Gray> { Some(if levels[0] { Gray::B } else { Gray::A }) }\n\
+        }\n\
+        fn rank(g: Gray) -> f64 { match g { Gray::A => 1.0, Gray::B => 2.0 } }\n\
+        module Leaf(p: Electrical) { g: Gray = Gray::B; }\n\
+        analog for Leaf { v(p, gnd) +> rank(g); }\n";
+    let ir = SourceElaboration::ir(src, "Leaf");
+    assert!(ir.check().is_empty(), "{:?}", ir.check());
+}
+
+#[test]
 fn a_const_fn_and_a_generic_repeat_fold_in_a_const_context() {
     // GN-14 AC 2 (§3.8, §1.8): a `const fn` called as a param value folds with arrays and loops, and an array repeat whose
     // length reads a const generic folds in a generic `const fn` called with explicit arguments
