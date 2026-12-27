@@ -27,3 +27,8 @@ tempfile.workspace = true
 
 [lints]
 workspace = true
+
+[[test]]
+name = "evaluation_bench"
+path = "tests/evaluation_bench/main.rs"
+test = false
