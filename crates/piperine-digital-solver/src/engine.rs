@@ -483,7 +483,8 @@ impl EngineDigital {
     /// which a `set` before the run is (§5.3.1): no change, `PREVIOUS` the same bytes. Only for a
     /// param net, before the first instant.
     pub fn seed_param(&mut self, net: DigitalNetId, bytes: &[u8]) {
-        self.store.seed(net, bytes);
+        let (net, offset, _) = self.plan.place_of(net);
+        self.store.seed_at(net, offset, bytes);
     }
 
     /// Marks the carrier `net` as holding no value yet, so the host's write that starts the run is
@@ -574,8 +575,11 @@ impl EngineDigital {
     /// past its end. Of an array net only the elements the range covers are read, and one alone is not copied: an array
     /// costs what is asked of it, not what it declares (part II §5.1.8).
     pub fn read_window(&self, net: DigitalNetId, offset: u64, length: usize) -> Option<Cow<'_, [u8]>> {
-        let spec = self.plan.nets.get(net.0 as usize)?;
         let end = offset.checked_add(u64::try_from(length).ok()?)?;
+        if net.is_param_field() {
+            return self.read(net).get(usize::try_from(offset).ok()?..usize::try_from(end).ok()?).map(Cow::Borrowed);
+        }
+        let spec = self.plan.nets.get(net.0 as usize)?;
         if spec.count == 0 {
             return self.read(net).get(usize::try_from(offset).ok()?..usize::try_from(end).ok()?).map(Cow::Borrowed);
         }
@@ -615,6 +619,13 @@ impl EngineDigital {
     /// Where a host commit of `length` bytes at `offset` of `net` lands (the net itself, or the state of the fused unit
     /// it is a member of), or what `host_commit` refuses it for. Nothing changes.
     pub fn commit_target(&self, net: DigitalNetId, offset: u32, length: usize) -> Result<(DigitalNetId, u32), DigitalError> {
+        if let Some(place) = self.plan.param_blocks().param(net) {
+            let end = offset as u64 + length as u64;
+            if end > u64::from(place.field.size) {
+                return Err(DigitalError::HostWrite { net: self.plan.net_name(net), reason: "the bytes lie outside the net (an event net holds none)" });
+            }
+            return Ok((place.block.net, place.field.offset + offset));
+        }
         if net.0 as usize >= self.plan.nets.len() {
             return Err(DigitalError::HostWrite { net: format!("#{}", net.0), reason: "no such net" });
         }
@@ -769,6 +780,11 @@ impl EngineDigital {
         let analysis = self.plan.analysis();
         let mut judged = Vec::new();
         for &(net, offset, bytes) in writes {
+            // a param of a param net is judged as the write of its run of that net
+            let (net, offset) = match self.plan.param_blocks().param(net) {
+                Some(place) => (place.block.net, place.field.offset + offset),
+                None => (net, offset),
+            };
             if (net.0 as usize) < self.plan.nets.len() {
                 self.plan.fused.host_target(&self.plan.nets, net, offset, bytes.len())?;
             }
@@ -841,8 +857,9 @@ impl EngineDigital {
         let mut obs = ObservationBuffer::with_watch(WatchSet::nothing());
         let here = (self.now, 0);
         let ambient = InstantEnvironment { is_static: true, ..self.ambient(self.now) };
+        let (net, offset, _) = self.plan.place_of(net);
         let mut definitions = FunctionRun::new(&self.plan, &mut store, &mut dirty, &mut obs);
-        definitions.write_net(net, 0, bytes, here);
+        definitions.write_net(net, offset, bytes, here);
         definitions.run(here, &ambient)?;
         let values = self.plan.nets.iter().enumerate().map(|(index, spec)| {
             let id = DigitalNetId(index as u32);
@@ -853,11 +870,14 @@ impl EngineDigital {
 
     /// The name of `net` as the user reads it, for error reports.
     pub fn net_name(&self, net: DigitalNetId) -> String {
-        self.plan.nets[net.0 as usize].name.clone()
+        self.plan.net_name(net)
     }
 
     /// The bytes of `net` now; of a member net of a fused unit, its slot's bytes in the unit's state.
     pub fn read(&self, net: DigitalNetId) -> &[u8] {
+        if let Some(place) = self.plan.param_blocks().param(net) {
+            return &self.store.value(place.block.net)[place.field.range()];
+        }
         match self.plan.fused.slice(net) {
             Some(slice) => &self.store.value(slice.state)[slice.offset as usize..(slice.offset + slice.length) as usize],
             None => self.store.value(net),
@@ -867,6 +887,9 @@ impl EngineDigital {
     /// The bytes of `net` as the analog side reads them: an array net's windows the analog copy holds, one after the other;
     /// a member net of a fused unit, its slot (no analog pin is bound to one).
     pub fn read_analog(&self, net: DigitalNetId) -> Vec<u8> {
+        if net.is_param_field() {
+            return self.read(net).to_vec();
+        }
         match self.plan.fused.slice(net) {
             Some(_) => self.read(net).to_vec(),
             None => self.store.analog_value(net, &self.plan.nets[net.0 as usize]),

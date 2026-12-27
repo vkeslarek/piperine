@@ -34,6 +34,16 @@ pub enum AnalogBinding {
     /// A slot of the assembly's own copy of the discrete pins its functions
     /// read (ABI §10: "its own copy, updated only by boundary events").
     Discrete(u32),
+    /// A param that lies in a slot with the other params of its instance (their param net): the bytes of the pin's size
+    /// from `offset`, of a slot of `size` bytes.
+    Field {
+        /// The slot.
+        slot: u32,
+        /// The first byte of the param in it.
+        offset: u32,
+        /// The bytes of the whole slot.
+        size: u32,
+    },
     /// Nothing: an unbound optional pin, or a pin the analog side never reads.
     Absent,
 }
@@ -62,6 +72,13 @@ pub(crate) enum DevicePlanSource {
     Zero,
     /// A discrete slot's bytes.
     Slot(usize),
+    /// The bytes of a discrete slot from `offset`, as many as the read takes: one param of a param net.
+    Field {
+        /// The slot.
+        slot: u32,
+        /// The first byte of the param in it.
+        offset: u32,
+    },
     /// A discrete slot's bytes before its most recent change.
     Previous(usize),
     /// The value a limit holds for the present iteration, by the limit's index.
@@ -95,7 +112,7 @@ impl DevicePlanSource {
     pub(crate) fn change(self) -> ReadChange {
         match self {
             DevicePlanSource::Zero => ReadChange::Never,
-            DevicePlanSource::Slot(_) | DevicePlanSource::Previous(_) => ReadChange::Discrete,
+            DevicePlanSource::Slot(_) | DevicePlanSource::Previous(_) | DevicePlanSource::Field { .. } => ReadChange::Discrete,
             DevicePlanSource::Unknown(_)
             | DevicePlanSource::LimitValue(_)
             | DevicePlanSource::LimitPrevious(_)
@@ -496,6 +513,7 @@ impl MarkedReads<'_> {
         match source {
             DevicePlanSource::Unknown(unknown) => self.unknowns.get(*unknown).copied().unwrap_or(false),
             DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot) => self.slots.contains(&(*slot as u32)),
+            DevicePlanSource::Field { slot, .. } => self.slots.contains(slot),
             _ => false,
         }
     }
@@ -529,6 +547,7 @@ impl DeviceInstancePlan {
         self.functions[function].write_reads(write, |source| match source {
             DevicePlanSource::Unknown(unknown) => marked.unknowns.get(*unknown).copied().unwrap_or(false),
             DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot) => marked.slots.contains(&(*slot as u32)),
+            DevicePlanSource::Field { slot, .. } => marked.slots.contains(slot),
             DevicePlanSource::LimitValue(limit) => limits[*limit],
             DevicePlanSource::TermOutput(term) => self.term_reads(&self.terms[*term], marked, limits),
             _ => false,
@@ -677,7 +696,11 @@ impl AnalogPlan {
         for inst in &self.instances {
             for f in inst.functions.iter().filter(|f| f.kernel != KernelRole::None) {
                 for (source, _) in &f.reads {
-                    let (DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot)) = *source else { continue };
+                    let slot = match *source {
+                        DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot) => slot,
+                        DevicePlanSource::Field { slot, .. } => slot as usize,
+                        _ => continue,
+                    };
                     if !constant.get(slot).copied().unwrap_or(false) {
                         let detail = format!(
                             "describes the kernel of a CONVOLUTION term and reads discrete slot {slot}, which is no parameter, session net or \
@@ -902,6 +925,8 @@ impl AnalogPlan {
         };
         let slot = match pin.binding {
             AnalogBinding::Discrete(s) => *s as usize,
+            // a param whose change is read has a net of its own
+            AnalogBinding::Field { slot, offset, .. } => return Ok(DevicePlanSource::Field { slot: *slot, offset: *offset }),
             AnalogBinding::Unknown(r) => return Ok(r.index().map_or(DevicePlanSource::Zero, DevicePlanSource::Unknown)),
             AnalogBinding::Ground => return Ok(DevicePlanSource::Zero),
             AnalogBinding::Absent if pin.table == PinTable::Continuous => {
@@ -1045,6 +1070,15 @@ impl AnalogPlan {
                     true
                 }
                 AnalogBinding::Discrete(_) => false,
+                AnalogBinding::Field { slot, offset, size } if pin.table == PinTable::Discrete => {
+                    let (slot, offset, size) = (*slot as usize, *offset as usize, *size as usize);
+                    if slots.len() <= slot {
+                        slots.resize(slot + 1, None);
+                    }
+                    let held = *slots[slot].get_or_insert(size);
+                    held == size && offset + pin.size <= size
+                }
+                AnalogBinding::Field { .. } => false,
                 AnalogBinding::Absent => true,
             };
             if !fits {

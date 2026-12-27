@@ -496,7 +496,7 @@ impl EngineDigital {
         if !self.plan.holds_units() || self.host_waits.nets().next().is_none() {
             return Ok(());
         }
-        let watched: Vec<&str> = self.host_waits.nets().map(|net| self.plan.nets[net.0 as usize].name.as_str()).collect();
+        let watched: Vec<String> = self.host_waits.nets().map(|net| self.plan.net_name(net)).collect();
         let units: Vec<&str> = self.plan.fused.unit_paths(&self.plan.instances).collect();
         Err(DigitalError::Bind {
             rule: "wait",

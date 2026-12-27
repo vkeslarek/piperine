@@ -7,6 +7,16 @@ use crate::array::{ArrayInitialValue, ElementRuns};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DigitalNetId(pub u32);
 
+impl DigitalNetId {
+    /// The first id that names a param inside a param net and not a net.
+    pub const PARAMS: u32 = 1 << 31;
+
+    /// Whether this id names a param inside a param net.
+    pub fn is_param_field(self) -> bool {
+        self.0 >= Self::PARAMS
+    }
+}
+
 /// A discrete net holds bytes; an event net holds nothing and fires.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DigitalNetKind {
@@ -60,6 +70,9 @@ pub struct DigitalNetSpec {
     /// copy's slots. The engine hands the analog side those bytes only (`Store::analog_value`); an array net no analog function reads
     /// has none, and its elements are never copied (sparse storage, §5.1.8).
     pub analog_windows: Vec<(u64, u64)>,
+    /// The param net of an instance (`param_block`): the params of the instance one after another. It keeps no
+    /// previous bytes, for no function or reaction reads the change of a param that is in it.
+    pub block: bool,
 }
 
 impl DigitalNetSpec {
@@ -83,6 +96,7 @@ impl DigitalNetSpec {
             element_runs: ElementRuns::default(),
             count: 0,
             analog_windows: Vec::new(),
+            block: false,
         }
     }
 

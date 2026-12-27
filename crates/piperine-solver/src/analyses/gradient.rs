@@ -4,6 +4,7 @@
 //! The derivatives follow the accepted steps as they were computed. They are solved after a step is accepted, on state of
 //! their own, so no value, step size or iteration count of the run reads them.
 
+use std::ops::Range;
 use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_analog_solver::device::{
@@ -259,7 +260,7 @@ pub struct ForwardSensitivity {
     /// What the solver adds to every stage of a transient.
     shunts: Vec<Stamp<AnalogReference, f64>>,
     /// The slots whose value a cast rounds, each with the position of its entry in the request.
-    rounded_slots: Vec<(u32, usize)>,
+    rounded_slots: Vec<(u32, Range<u32>, usize)>,
     /// The instances whose analog code rounds what it reads.
     casts: CastInstances,
     /// The time tolerance of a crossing that gives none, seconds.
@@ -376,7 +377,7 @@ impl ForwardSensitivity {
 
     /// The slots that hold the net of the discrete pin each [`RoundedPlace::Pin`] of `request` names, with the entry's position. A pin the circuit
     /// does not have is an error; one bound to nothing never moves.
-    fn rounded_slots(request: &GradientRequest, names: &NameMap) -> Result<Vec<(u32, usize)>> {
+    fn rounded_slots(request: &GradientRequest, names: &NameMap) -> Result<Vec<(u32, Range<u32>, usize)>> {
         let mut slots = Vec::new();
         for (position, rounded) in request.rounded.iter().enumerate() {
             let RoundedPlace::Pin(pin) = rounded.place else { continue };
@@ -384,11 +385,16 @@ impl ForwardSensitivity {
             let Some(site) = instance.and_then(|instance| names.pins[instance].discrete.iter().nth(pin as usize)) else {
                 return Err(Self::internal(format!("`{}` has no discrete pin {pin}, whose read a cast rounds", rounded.label)));
             };
-            let net = match site {
-                BoundNet::Net(net) | BoundNet::ArrayElement { net, .. } | BoundNet::ArrayWindow { net, .. } => net,
+            // the bytes of the slot that are the pin's: of a param net, the one param's
+            let (net, held) = match site {
+                BoundNet::Net(net) | BoundNet::ArrayElement { net, .. } | BoundNet::ArrayWindow { net, .. } => (net, 0..u32::MAX),
+                BoundNet::Field { net, offset, .. } => {
+                    let field = names.blocks.of_net(*net).and_then(|block| block.shape.fields().iter().find(|field| field.offset == *offset));
+                    (net, *offset..*offset + field.map_or(0, |field| field.size))
+                }
                 BoundNet::Unknown(_) | BoundNet::Ground | BoundNet::Absent => continue,
             };
-            slots.extend((0u32..).zip(&names.slot_nets).filter(|(_, slot_net)| *slot_net == net).map(|(slot, _)| (slot, position)));
+            slots.extend((0u32..).zip(&names.slot_nets).filter(|(_, slot_net)| *slot_net == net).map(|(slot, _)| (slot, held.clone(), position)));
         }
         Ok(slots)
     }
@@ -506,8 +512,8 @@ impl ForwardSensitivity {
                 match motion.value {
                     Ok(value) => {
                         direction.known.insert((motion.slot.0, motion.leaf));
-                        let rounded = self.rounded_slots.iter().find(|(slot, _)| *slot == motion.slot.0 && value != 0.0);
-                        if let Some((slot, position)) = rounded {
+                        let rounded = self.rounded_slots.iter().find(|(slot, held, _)| *slot == motion.slot.0 && held.contains(&motion.leaf) && value != 0.0);
+                        if let Some((slot, _, position)) = rounded {
                             direction.losses.lose_slot(*slot, self.reasons.number(self.request.rounded[*position].reason()));
                         }
                         leaves.push(LeafTangent { byte: motion.leaf, value });

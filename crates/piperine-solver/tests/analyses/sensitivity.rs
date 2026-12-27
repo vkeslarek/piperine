@@ -154,8 +154,8 @@ impl SensitivityCircuit {
     /// The real the param `param` of `label` starts from.
     fn real(circuit: &CircuitInstance, label: &str, param: &str) -> f64 {
         let bound = circuit.bound();
-        let net = bound.names.params[&(label.to_string(), param.to_string())];
-        let bytes = &bound.digital.plan().nets[net.0 as usize].initial_value;
+        let net = bound.names.param(label, param).expect("a param");
+        let bytes = bound.digital.plan().initial_value(net);
         f64::from_le_bytes(bytes[..8].try_into().expect("8 bytes"))
     }
 }

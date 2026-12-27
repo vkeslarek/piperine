@@ -375,7 +375,7 @@ impl CircuitInstance {
         let reshaped = match shadow {
             EngineShadow::Refused { check } => return Err(WriteRefusal::Where { check }),
             EngineShadow::Reshape { .. } => true,
-            EngineShadow::Accept => targets.iter().any(|(net, _)| bound.digital.plan().nets[net.0 as usize].structural),
+            EngineShadow::Accept => targets.iter().any(|(net, _)| bound.digital.plan().is_structural(*net)),
         };
         if !reshaped {
             for (net, bytes) in &targets {
@@ -457,8 +457,8 @@ impl CircuitInstance {
         let (id, bytes) = self.abi.net_bytes(net, &value)?;
         self.abi.write_checked(net, id, bytes.clone())?;
         // a param's value lives in the recipe, whichever call wrote it
-        if self.abi.digital.plan().nets[id.0 as usize].param {
-            let holder = self.abi.names.params.iter().find(|(_, held)| **held == id).map(|(holder, _)| holder.clone());
+        if self.abi.digital.plan().is_param(id) {
+            let holder = self.abi.names.param_holder(id);
             if let Some((path, param)) = holder {
                 return self.keep_value(&path, &param, value, bytes);
             }

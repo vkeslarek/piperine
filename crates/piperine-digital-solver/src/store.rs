@@ -240,7 +240,7 @@ impl Store {
             .map(|s| {
                 let quiet = s.is_quiet();
                 let len = if s.count > 0 { 0 } else { s.size as usize };
-                let previous_len = if quiet { 0 } else { len };
+                let previous_len = if quiet || s.block { 0 } else { len };
                 let at = end;
                 end += NetBytes::span(len, previous_len);
                 NetBytes { kind: s.kind, quiet, at, len, previous_len, changed_at: 0, fired_at: 0, first: false, bounds_delay: s.bounds_delay }
@@ -488,7 +488,9 @@ impl Store {
             let (value, previous, quiet) = (n.value(), n.previous(), n.quiet);
             self.bytes.bytes_mut()[value.start + at..value.start + at + bytes.len()].copy_from_slice(bytes);
             if !quiet {
-                self.bytes.bytes_mut().copy_within(value, previous.start);
+                if !previous.is_empty() {
+                    self.bytes.bytes_mut().copy_within(value, previous.start);
+                }
                 self.stamp_change(net, step);
             }
             return true;
@@ -499,7 +501,7 @@ impl Store {
             return false;
         }
         self.journal_net(net.0 as usize);
-        if !quiet {
+        if !quiet && !previous.is_empty() {
             self.bytes.bytes_mut().copy_within(value, previous.start);
         }
         self.bytes.bytes_mut()[target].copy_from_slice(bytes);
@@ -547,12 +549,18 @@ impl Store {
     /// Gives `net` the value `bytes` as the value it had from the start: `PREVIOUS` is the same
     /// bytes and nothing is stamped as a change. For the initial value of a param, which is no change.
     pub fn seed(&mut self, net: DigitalNetId, bytes: &[u8]) {
+        self.seed_at(net, 0, bytes);
+    }
+
+    /// [`Store::seed`] of the bytes from `offset` on: one param of a param net.
+    pub fn seed_at(&mut self, net: DigitalNetId, offset: u32, bytes: &[u8]) {
         self.journal_net(net.0 as usize);
         let n = &self.nets[net.0 as usize];
-        let (value, previous, quiet) = (n.value().start, n.previous().start, n.quiet);
-        self.bytes.bytes_mut()[value..value + bytes.len()].copy_from_slice(bytes);
-        if !quiet {
-            self.bytes.bytes_mut()[previous..previous + bytes.len()].copy_from_slice(bytes);
+        let (value, previous, quiet) = (n.value(), n.previous(), n.quiet);
+        let at = offset as usize;
+        self.bytes.bytes_mut()[value.start + at..value.start + at + bytes.len()].copy_from_slice(bytes);
+        if !quiet && !previous.is_empty() {
+            self.bytes.bytes_mut()[previous.start + at..previous.start + at + bytes.len()].copy_from_slice(bytes);
         }
     }
 

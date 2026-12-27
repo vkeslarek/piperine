@@ -713,6 +713,26 @@ fn neither_an_iteration_nor_a_step_computes_the_values() {
 }
 
 #[test]
+fn a_fault_of_the_params_is_said_alike_for_params_given_at_open_and_set_by_the_host() {
+    // the function that faults reads its params from the instance's param net, each at its place: the one the prepared
+    // value is made of, `r`, lies after another of another width
+    let device = "use std::core::panic;
+        module Device(a: Electrical) { armed: bool = true; r: f64 = 1000.0; }
+        analog for Device {
+            let g = if armed && r < 0.0 { panic(\"r is negative\") } else { 1.0 / r };
+            i(a, gnd) +> v(a) * g;
+        }";
+    let mut given = DeviceBench::placing(device, "signal o: Electrical; let series = Series(s, o); let d = Device(o) { r: -1.0 };").running();
+    let opened = DeviceBench::operating_point(&mut given).expect_err("the param given at open faults");
+    let mut running = DeviceBench::new(device).running();
+    DeviceBench::assert_divider("v(o) at the default", 1e-3, DeviceBench::operating_point(&mut running).expect("the default solves"));
+    DeviceBench::set(&mut running, "Bench.d", "r", -1.0);
+    assert!(DeviceBench::prepares(&running), "the body prepares a value");
+    assert!(opened.contains("r is negative"), "{opened}");
+    assert_eq!(opened, DeviceBench::operating_point(&mut running).expect_err("the param the host set faults"));
+}
+
+#[test]
 fn a_held_fault_is_said_from_the_reads_of_each_form_as_the_function_that_reads_them_at_once_says_it() {
     // the test of the panic reads a `bool`, an integer, a real and the temperature, which the function that reads `g` binds for
     // nothing else: they are decoded only when the message is asked. The twin reads the time as well, which no function prepares

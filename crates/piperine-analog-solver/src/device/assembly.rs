@@ -518,6 +518,19 @@ impl Assembly {
         }
     }
 
+    /// [`Assembly::set_discrete`] of the bytes of slot `slot` from `offset` on: one param of a param net. Panics when
+    /// they leave the slot.
+    pub fn set_discrete_part(&mut self, slot: u32, offset: u32, bytes: &[u8]) {
+        let s = slot as usize;
+        let range = offset as usize..offset as usize + bytes.len();
+        self.written[s] = true;
+        if self.slots[s][range.clone()] != *bytes {
+            self.previous[s].copy_from_slice(&self.slots[s]);
+            self.slots[s][range].copy_from_slice(bytes);
+            self.discrete_revision += 1;
+        }
+    }
+
     /// The nodes the host holds at a voltage now.
     pub fn forced_nodes(&self) -> impl Iterator<Item = &AnalogReference> {
         self.plan.forces.iter().filter_map(|force| force.held_node(&self.slots))
@@ -1505,6 +1518,10 @@ impl AssemblyReads<'_> {
                 changed
             }
             DevicePlanSource::Slot(s) => Self::replace(cell, &self.slots[s]),
+            DevicePlanSource::Field { slot, offset } => {
+                let held = &self.slots[slot as usize][offset as usize..offset as usize + cell.len()];
+                Self::replace(cell, held)
+            }
             DevicePlanSource::Previous(s) => Self::replace(cell, &self.previous[s]),
             DevicePlanSource::LimitValue(i) => real(cell, self.held[i].value),
             DevicePlanSource::LimitPrevious(i) => real(cell, self.held[i].last),

@@ -48,7 +48,7 @@ fn pins_bind_by_role() {
     assert_eq!(circuit.given("x3"), None);
 
     // A PARAM binds by name to a net seeded with the value given, else the prototype's default.
-    let seed = |path: &str| BoundProbe::real(&plan.nets[names.params[&(path.to_string(), "r".to_string())].0 as usize].initial_value);
+    let seed = |path: &str| BoundProbe::real(&plan.initial_value(names.param(path, "r").expect("`r` is a param")));
     assert_eq!(seed("x1"), 2.0e3);
     assert_eq!(seed("x2"), 1.0e3);
 

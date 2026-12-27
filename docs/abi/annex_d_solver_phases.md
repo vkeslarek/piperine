@@ -9,7 +9,7 @@ layout and initial value, and encodes the values it was given.
 
 **Create and bind.** The owner calls `create` once per instance. Bind validates the shape and reads it
 by group. From the *linkage* of each pin it finds the pin's net: a port's by its position, a
-parameter's by name, seeded with the given value or the pin's initial value, a session net's by its
+parameter's is a run of bytes of the instance's parameter block, which starts at the pins' initial values with the given values written over them, a session net's by its
 kind; a private pin gets a net of its own. From the *analog tables* the analog solver resolves every
 term to two equations and builds the sparsity pattern from the partials of the analog functions,
 directly and through the partials of a limit's proposed value; the pattern depends on declarations

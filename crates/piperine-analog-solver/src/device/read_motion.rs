@@ -307,6 +307,16 @@ impl<'a> InstanceMotion<'a> {
                         moving.push(MovingReal { read, byte, motion: leaf.value });
                     }
                 }
+                DevicePlanSource::Field { slot, offset } => {
+                    let held = offset as usize..offset as usize + *length;
+                    for leaf in self.leaves(slot as usize).iter().filter(|leaf| held.contains(&(leaf.byte as usize))) {
+                        let byte = leaf.byte as usize - held.start;
+                        if byte + RealCell::WIDTH > *length {
+                            return Err(self.refusal(plan, &format!("reads {}, which has no real at byte {byte}", self.read_name(plan, read))));
+                        }
+                        moving.push(MovingReal { read, byte, motion: leaf.value });
+                    }
+                }
                 DevicePlanSource::Previous(slot) if !self.leaves(slot).is_empty() => {
                     return Err(self.refusal(plan, &format!("reads {} as it was before its last change, whose derivative nothing keeps", self.read_name(plan, read))));
                 }

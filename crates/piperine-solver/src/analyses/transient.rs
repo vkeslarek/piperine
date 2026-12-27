@@ -518,6 +518,7 @@ impl TransientSolver<'_> {
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
         let net_names: std::sync::Arc<[String]> = digital.plan().nets.iter().map(|n| n.name.clone()).collect();
         let net_records: std::sync::Arc<[bool]> = digital.plan().nets.iter().map(|n| n.record).collect();
+        let net_params = digital.plan().param_blocks().clone();
         let mut side = DigitalSolverAdapter::new(digital, bound, &TransientSolver::ANALYSES)?;
         if let Some(gradients) = &self.gradients
             && let Err(refused) = side.carry_gradients(&bound.names, gradients.request(), gradients.reasons(), false)
@@ -544,6 +545,7 @@ impl TransientSolver<'_> {
         let locates = bound.analog.has_crossings();
         let mut run = DeviceRun::new(&self.options, spt, net_names, locates);
         run.net_records = net_records;
+        run.net_params = net_params;
         if let Some((_, state)) = &resume {
             run.time_loop.stop_instant = self.stop().instant_time(state.digital.now(), self.options.exact_stop);
         }
@@ -615,7 +617,9 @@ impl TransientSolver<'_> {
             .collect();
         let state = ReentryState {
             digital: bound.digital.checkpoint(),
-            nets: std::sync::Arc::new(crate::circuit::result::DigitalNets::new(run.net_names.clone(), nets).with_records(run.net_records.clone())),
+            nets: std::sync::Arc::new(
+                crate::circuit::result::DigitalNets::new(run.net_names.clone(), nets).with_records(run.net_records.clone()).with_params(run.net_params.clone()),
+            ),
             assembly: bound.analog.snapshot(),
             cap: run.cap,
             analog: self.analog_resume(&run),

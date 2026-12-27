@@ -9,6 +9,7 @@ use std::ops::Range;
 use piperine_abi::raw::{ShapeLayout, leaf};
 
 use crate::net::{DigitalNetId, DigitalNetKind};
+use crate::param_block::ParamBlock;
 use crate::plan::DigitalPlan;
 
 /// The bytes of a real inside a value, which has no alignment.
@@ -83,6 +84,19 @@ impl RealLeaves {
                 }
             };
             reals.leaves.extend((0..field.count).map(|at| (field.offset + at * size..field.offset + (at + 1) * size, kind)));
+        }
+        reals
+    }
+
+    /// The reals of a param net: those of each param, at its place in it.
+    fn of_params(plan: &DigitalPlan, block: &ParamBlock) -> RealLeaves {
+        let mut reals = RealLeaves::default();
+        for field in block.shape.fields() {
+            let Some(layout) = plan.pin_layout(block.instance, field.pin) else { continue };
+            let param = RealLeaves::of(layout, false);
+            reals.leaves.extend(param.leaves.into_iter().map(|(bytes, kind)| (bytes.start + field.offset..bytes.end + field.offset, kind)));
+            reals.discrete |= param.discrete;
+            reals.narrow |= param.narrow;
         }
         reals
     }
@@ -167,8 +181,12 @@ impl RealTable {
     pub(crate) fn of(plan: &DigitalPlan) -> RealTable {
         let nets = plan.nets.iter().enumerate().map(|(index, spec)| {
             let layout = (spec.kind == DigitalNetKind::Discrete).then(|| plan.net_layout(DigitalNetId(index as u32))).flatten();
+            let block = plan.param_blocks().of_net(DigitalNetId(index as u32));
             NetReals {
-                leaves: layout.map_or(RealLeaves { discrete: true, ..RealLeaves::default() }, |layout| RealLeaves::of(layout, spec.record)),
+                leaves: match block {
+                    Some(block) => RealLeaves::of_params(plan, block),
+                    None => layout.map_or(RealLeaves { discrete: true, ..RealLeaves::default() }, |layout| RealLeaves::of(layout, spec.record)),
+                },
                 element_size: (spec.count > 0).then_some(spec.size),
                 analog_windows: spec.analog_windows.clone(),
             }

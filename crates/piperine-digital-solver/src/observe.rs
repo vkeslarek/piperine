@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
 use crate::fused::FusedTable;
 use crate::net::DigitalNetId;
+use crate::param_block::{ParamBlock, ParamBlocks};
 use crate::pin_tables::{PinPlace, PinTables};
 use crate::plan::{NameRanks, PathOrder, UnitStream};
 use crate::queue::Instant;
@@ -198,6 +199,8 @@ impl<Bytes> ObservedEvent<Bytes> {
 pub struct ObservationNames {
     /// The name of each net, by id.
     nets: Vec<String>,
+    /// The param nets, whose params are named by their own names.
+    params: Arc<ParamBlocks>,
     /// The path of each instance, by position.
     instances: Vec<String>,
     /// The name of each pin of each instance, by position and place.
@@ -248,7 +251,7 @@ impl ObservationNames {
     /// `instance.pin`.
     pub fn with_streams(nets: Vec<String>, instances: Vec<String>, pins: Vec<PinTables<String>>, streams: Vec<UnitStream>) -> ObservationNames {
         let ranks = NameRanks::of(&nets, &instances, &pins, &streams);
-        ObservationNames { nets, instances, pins, streams, ranks, named: AtomicU64::new(0) }
+        ObservationNames { nets, instances, pins, streams, ranks, params: Arc::default(), named: AtomicU64::new(0) }
     }
 
     /// The name of the record stream made through `pin` of the instance at `instance`: `instance.pin`, or the name a
@@ -260,6 +263,19 @@ impl ObservationNames {
         }
     }
 
+    /// The name of a net, or of a param of a param net.
+    fn net_text(&self, net: DigitalNetId) -> Cow<'_, str> {
+        match self.params.name(net) {
+            Some(name) => Cow::Owned(name),
+            None => Cow::Borrowed(&self.nets[net.0 as usize]),
+        }
+    }
+
+    /// Takes the param nets the plan has, whose params are named by their own names.
+    pub(crate) fn take_params(&mut self, params: Arc<ParamBlocks>) {
+        self.params = params;
+    }
+
     /// The text an event is named and ordered by: the net's name (`name[element]` for an element), the instance's
     /// path, or the record stream's path (`instance.pin`).
     fn text<Bytes>(&self, event: &ObservedEvent<Bytes>) -> Cow<'_, str> {
@@ -267,7 +283,7 @@ impl ObservationNames {
             ObservedEvent::Change { net, element: None, .. }
             | ObservedEvent::Fire { net, .. }
             | ObservedEvent::Force { net, element: None, .. }
-            | ObservedEvent::Release { net, element: None, .. } => Cow::Borrowed(&self.nets[net.0 as usize]),
+            | ObservedEvent::Release { net, element: None, .. } => self.net_text(*net),
             ObservedEvent::Change { net, element: Some(element), .. }
             | ObservedEvent::Force { net, element: Some(element), .. }
             | ObservedEvent::Release { net, element: Some(element), .. } => Cow::Owned(format!("{}[{element}]", self.nets[net.0 as usize])),
@@ -308,7 +324,14 @@ impl ObservationNames {
             ObservedEvent::Change { net, element: None, .. }
             | ObservedEvent::Fire { net, .. }
             | ObservedEvent::Force { net, element: None, .. }
-            | ObservedEvent::Release { net, element: None, .. } => out.push_str(&self.nets[net.0 as usize]),
+            | ObservedEvent::Release { net, element: None, .. } => match self.params.param(*net) {
+                Some(place) => {
+                    out.push_str(&place.block.path);
+                    out.push('.');
+                    out.push_str(&place.field.name);
+                }
+                None => out.push_str(&self.nets[net.0 as usize]),
+            },
             ObservedEvent::Change { net, element: Some(element), .. }
             | ObservedEvent::Force { net, element: Some(element), .. }
             | ObservedEvent::Release { net, element: Some(element), .. } => {
@@ -396,6 +419,8 @@ pub struct WatchSet {
     nets: Vec<bool>,
     /// Per instance, per pin: whether the records made through the pin are observed.
     records: Vec<PinTables<bool>>,
+    /// The watched params of param nets, and the param nets that hold one.
+    params: HashSet<DigitalNetId>,
     /// Whether the commits of reactions are observed.
     commits: bool,
 }
@@ -409,12 +434,12 @@ impl Default for WatchSet {
 impl WatchSet {
     /// Watches everything: the default, and what a sink that states nothing reads.
     pub fn everything() -> WatchSet {
-        WatchSet { everything: true, nets: Vec::new(), records: Vec::new(), commits: true }
+        WatchSet { everything: true, nets: Vec::new(), records: Vec::new(), params: HashSet::new(), commits: true }
     }
 
     /// Watches nothing.
     pub fn nothing() -> WatchSet {
-        WatchSet { everything: false, nets: Vec::new(), records: Vec::new(), commits: false }
+        WatchSet { everything: false, nets: Vec::new(), records: Vec::new(), params: HashSet::new(), commits: false }
     }
 
     /// Watches the nets named `nets` (every net of the name), the record streams at the paths `streams`
@@ -422,6 +447,8 @@ impl WatchSet {
     pub fn selecting(names: &ObservationNames, nets: &[String], streams: &[String], commits: bool) -> WatchSet {
         let net_names: HashSet<&str> = nets.iter().map(String::as_str).collect();
         let stream_paths: HashSet<&str> = streams.iter().map(String::as_str).collect();
+        let watched = net_names.iter().filter_map(|name| names.params.find_named(name));
+        let params = watched.flat_map(|id| [Some(id), names.params.param(id).map(|place| place.block.net)]).flatten().collect();
         let nets = names.nets.iter().map(|name| net_names.contains(name.as_str())).collect();
         let mut records: Vec<PinTables<bool>> = names
             .instances
@@ -434,12 +461,12 @@ impl WatchSet {
                 *watched = stream_paths.contains(stream.name.as_str());
             }
         }
-        WatchSet { everything: false, nets, records, commits }
+        WatchSet { everything: false, nets, records, params, commits }
     }
 
     /// Whether the changes and firings of `net` are observed.
     pub fn watches_net(&self, net: DigitalNetId) -> bool {
-        self.everything || self.nets.get(net.0 as usize).copied().unwrap_or(false)
+        self.everything || self.nets.get(net.0 as usize).copied().unwrap_or_else(|| self.params.contains(&net))
     }
 
     /// Whether the records made through `pin` of the instance at `instance` are observed.
@@ -539,6 +566,21 @@ impl ObservationBuffer {
         if self.watch.watches_net(net) {
             let bytes = self.bytes.store(bytes);
             self.hold(names, ObservedEvent::Change { net, element, at, bytes });
+        }
+    }
+
+    /// Whether a change of the param net `net` is observed: that of a param it holds.
+    pub(crate) fn watches_block(&self, net: DigitalNetId) -> bool {
+        self.watch.everything || self.watch.params.contains(&net)
+    }
+
+    /// Observes each watched param of `block` whose bytes differ between `before` and `after`, under the param's own id.
+    pub(crate) fn observe_params(&mut self, names: &Arc<ObservationNames>, block: &ParamBlock, before: &[u8], after: &[u8], at: Instant) {
+        for (position, field) in block.shape.fields().iter().enumerate() {
+            let range = field.range();
+            if before[range.clone()] != after[range.clone()] {
+                self.observe_change(names, block.id(position), None, at, &after[range]);
+            }
         }
     }
 

@@ -3,6 +3,7 @@
 //! else the flow of its one branch. An entry is written in full or relative to the top; one that names nothing is `E0801`,
 //! before any analysis runs.
 
+use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BranchKind, BranchShare, InstancePathComponent, Ir, TerminalCurrent, ValueType};
 use piperine_plan::BodyPlan;
@@ -1076,7 +1077,7 @@ impl Probe {
             Probe::OperatingPointVariable { instance, name, value_type, shape, .. } => Ok(Column::Variable { instance: instance.clone(), name: name.clone(), value_type: value_type.clone(), shape: shape.clone() }),
             Probe::Shaped { path, shape, leaf, .. } => {
                 let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
-                if plan.nets[at as usize].count > 0 {
+                if plan.element_count(DigitalNetId(at)) > 0 {
                     return Ok(Column::Array { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() });
                 }
                 Ok(Column::Shaped { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() })
