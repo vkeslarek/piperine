@@ -1,6 +1,6 @@
 //! Scope: the parity of the switches of `std::spice::switch` with ngspice-47 (design §6.2): the matrix of the two switches
-//! walked against the real oracle, every cell compared under its contract, and the closed switches' noise, which ngspice-47
-//! computes open, held to its closed form.
+//! walked against the real oracle, every cell compared under its contract, and what ngspice-47 computes open and the library
+//! closed, held to its closed form: the noise of the closed switches, and the current switch given on inside its band.
 
 use std::path::{Path, PathBuf};
 
@@ -77,4 +77,17 @@ fn the_closed_switch_has_the_thermal_noise_of_its_on_resistance() {
 #[test]
 fn the_closed_current_switch_has_the_thermal_noise_of_its_on_resistance() {
     assert!(ClosedSwitchNoise::assert_case("noise_current") > 0);
+}
+
+#[test]
+fn a_current_switch_given_on_stays_closed_inside_its_band() {
+    /// The resistance of the closed switch of the twin [Ω] (`ron`), behind the 1 kΩ of `R1` from 5 V.
+    const ON_RESISTANCE: f64 = 10.0;
+    let path = SwitchMatrix::directory("switches").join("current_band_on.msl");
+    let mut bench = Bench::load_file("current_band_on", path);
+    let output = bench.node("out");
+    let result = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+    let wanted = 5.0 * ON_RESISTANCE / (1000.0 + ON_RESISTANCE);
+    let found = result.get_node(&output).expect("the node is solved");
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("current_band_on", "v(out)", Coordinate::OperatingPoint), wanted, found);
 }

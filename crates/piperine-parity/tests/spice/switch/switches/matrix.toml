@@ -101,9 +101,7 @@ contract = "DC_VOLTAGE"
 [[cell]]
 condition = "a control current inside the band with the switch given on"
 analysis = "op"
-case = "current_band_on"
-quantities = ["v(out)"]
-contract = "DC_VOLTAGE"
+reason = "recorded deviation of ngspice-47, not of the library: csw/cswload.c takes the state a positive hysteresis keeps inside the band from CKTstate1, which a plain operating point never writes (swload.c takes it from CKTstate0), so ngspice loses `on` at its first floating iteration and computes the current-controlled switch open: current_band_on.cir prints v(out) = 4.995005, the open value, where the voltage-controlled switch in band with `on` stays closed (case voltage_band_on) and ngspice's own manual gives `on` as the initial state. The twin (case current_band_on) is held to the closed form 5 V ron / (1k + ron) by `a_current_switch_given_on_stays_closed_inside_its_band` in tests/parity/spice/switch.rs; the deviation is SW-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "a control current swept up and down through the band, switching an RC load"
