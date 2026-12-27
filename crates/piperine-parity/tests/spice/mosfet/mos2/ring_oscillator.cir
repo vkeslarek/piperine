@@ -1,11 +1,11 @@
-* a three-stage ring oscillator started from its capacitors charged high, low and high
+* a three-stage ring oscillator started from its capacitors charged high, low and high; each transistor states by ic= the voltages the capacitors give it at the start: under uic ngspice takes a device's first state from its own ic, 0 where none is written (deviations.md MOS-UIC-1)
 V1 vdd 0 DC 5.0
-M1 n2 n1 0 0 mn w=2e-05 l=2e-06 ad=4e-11 as=4e-11 pd=3e-05 ps=3e-05
-M2 n2 n1 vdd vdd mp w=4e-05 l=2e-06 ad=4e-11 as=4e-11 pd=3e-05 ps=3e-05
-M3 n3 n2 0 0 mn w=2e-05 l=2e-06 ad=4e-11 as=4e-11 pd=3e-05 ps=3e-05
-M4 n3 n2 vdd vdd mp w=4e-05 l=2e-06 ad=4e-11 as=4e-11 pd=3e-05 ps=3e-05
-M5 n1 n3 0 0 mn w=2e-05 l=2e-06 ad=4e-11 as=4e-11 pd=3e-05 ps=3e-05
-M6 n1 n3 vdd vdd mp w=4e-05 l=2e-06 ad=4e-11 as=4e-11 pd=3e-05 ps=3e-05
+M1 n2 n1 0 0 mn w=2e-05 l=2e-06 ad=4e-11 as=4e-11 pd=3e-05 ps=3e-05 ic=0,5,0
+M2 n2 n1 vdd vdd mp w=4e-05 l=2e-06 ad=4e-11 as=4e-11 pd=3e-05 ps=3e-05 ic=-5,0,0
+M3 n3 n2 0 0 mn w=2e-05 l=2e-06 ad=4e-11 as=4e-11 pd=3e-05 ps=3e-05 ic=5,0,0
+M4 n3 n2 vdd vdd mp w=4e-05 l=2e-06 ad=4e-11 as=4e-11 pd=3e-05 ps=3e-05 ic=0,-5,0
+M5 n1 n3 0 0 mn w=2e-05 l=2e-06 ad=4e-11 as=4e-11 pd=3e-05 ps=3e-05 ic=5,5,0
+M6 n1 n3 vdd vdd mp w=4e-05 l=2e-06 ad=4e-11 as=4e-11 pd=3e-05 ps=3e-05 ic=0,0,0
 C1 n1 0 5e-14 IC=5.0
 C2 n2 0 5e-14 IC=0.0
 C3 n3 0 5e-14 IC=5.0

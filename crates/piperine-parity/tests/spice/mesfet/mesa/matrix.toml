@@ -511,16 +511,12 @@ contract = "DC_CURRENT"
 [[cell]]
 condition = "ngspice's deck tests/mesa/mesgout.cir: the output conductance of a level 2 device moving from lambda to lambdahf around flo: the magnitude"
 analysis = "ac"
-case = "deck_mesgout"
-quantities = ["v(d)"]
-contract = "AC_MAGNITUDE"
+reason = "ngspice-47's mesaacl.c leaves two terms of gm and gds at the lambda of the operating point (deviations.md MESA-3): with lambda 0 and lambdahf 120, |v(d)| at 1 mHz is 8.965908e-4 where the same card with lambda set to lambda(f) and the supply moved to the same drain voltage gives 1.792327e-3, the library's; recorded_deviations.tsv holds every point and source_behavior compares the others"
 
 [[cell]]
 condition = "ngspice's deck tests/mesa/mesgout.cir: the output conductance of a level 2 device moving from lambda to lambdahf around flo: the phase"
 analysis = "ac"
-case = "deck_mesgout"
-quantities = ["v(d)"]
-contract = "AC_PHASE"
+reason = "ngspice-47's mesaacl.c leaves two terms of gm and gds at the lambda of the operating point (deviations.md MESA-3): with lambda 0 and lambdahf 120, |v(d)| at 1 mHz is 8.965908e-4 where the same card with lambda set to lambda(f) and the supply moved to the same drain voltage gives 1.792327e-3, the library's; recorded_deviations.tsv holds every point and source_behavior compares the others"
 
 [[cell]]
 condition = "ngspice's deck tests/mesa/mesinv.cir: two level 2 inverters with ungated loads, the transfer curve of the first"

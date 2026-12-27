@@ -44,6 +44,48 @@ impl RecordedTwin {
         ToleranceContract::AC_MAGNITUDE.assert(&Point::new(self.file, node, Coordinate::Frequency(frequency)), wanted, found);
         assert!(!ToleranceContract::AC_MAGNITUDE.holds(ngspice, found), "{}: ngspice's {ngspice} holds: the deviation is gone", self.file);
     }
+
+    /// Asserts that the operating-point charge `variable` is `wanted` under the contract of the twin's cell, and that `ngspice`,
+    /// the number of the ledger, is not.
+    fn assert_charge(&self, variable: &str, wanted: f64, ngspice: f64) {
+        let found = self.first(variable, "op", None, None);
+        ToleranceContract::AC_MAGNITUDE.assert(&Point::new(self.file, variable, Coordinate::OperatingPoint), wanted, found);
+        assert!(!ToleranceContract::AC_MAGNITUDE.holds(ngspice, found), "{}: ngspice's {ngspice} holds: the deviation is gone", self.file);
+    }
+}
+
+#[test]
+fn the_meyer_charges_of_an_operating_point_are_those_its_capacitances_give() {
+    // MOS-OP-1: each value is ngspice-47's at t = 0 of a transient of the same card (`.tran 1n 2n`, `abstol`, `vntol` 1e-6),
+    // beside the one its `.op` prints
+    for (file, top, charge, wanted, ngspice) in [
+        ("mosfet/mos2/reported_saturation.msl", "ReportedSaturation", "m1.qgs", 2.834788774e-08, 1.916182441e-08),
+        ("mosfet/mos2/reported_linear.msl", "ReportedLinear", "m1.qgs", 2.578136742e-08, 1.788329004e-08),
+        ("mosfet/mos2/reported_linear.msl", "ReportedLinear", "m1.qgd", 1.500644733e-08, 1.050692050e-08),
+        ("mosfet/mos2/reported_reverse.msl", "ReportedReverse", "m1.qgs", 2.088891853e-08, 1.546863247e-08),
+        ("mosfet/mos2/reported_reverse.msl", "ReportedReverse", "m1.qgd", 3.293224025e-08, 2.170403352e-08),
+        ("mosfet/mos2/reported_source_junction.msl", "ReportedSourceJunction", "m1.qgs", 2.832066088e-08, 1.914342035e-08),
+        ("mosfet/mos2/reported_drain_junction.msl", "ReportedDrainJunction", "m1.qgs", 2.105203222e-08, 1.555206223e-08),
+        ("mosfet/mos2/reported_drain_junction.msl", "ReportedDrainJunction", "m1.qgd", 3.280513338e-08, 2.163954363e-08),
+        ("mosfet/mos3/reported_saturation.msl", "ReportedSaturation", "m1.qgs", 3.532789518e-08, 2.258446208e-08),
+        ("mosfet/mos3/reported_linear.msl", "ReportedLinear", "m1.qgs", 3.130542674e-08, 2.059061268e-08),
+        ("mosfet/mos3/reported_linear.msl", "ReportedLinear", "m1.qgd", 1.917221887e-08, 1.256215978e-08),
+        ("mosfet/mos3/reported_reverse.msl", "ReportedReverse", "m1.qgs", 2.452580756e-08, 1.724291963e-08),
+        ("mosfet/mos3/reported_reverse.msl", "ReportedReverse", "m1.qgd", 4.201420025e-08, 2.618959220e-08),
+        ("mosfet/mos3/reported_source_junction.msl", "ReportedSourceJunction", "m1.qgs", 3.534179462e-08, 2.259334774e-08),
+        ("mosfet/mos3/reported_drain_junction.msl", "ReportedDrainJunction", "m1.qgs", 2.451888376e-08, 1.724086018e-08),
+        ("mosfet/mos3/reported_drain_junction.msl", "ReportedDrainJunction", "m1.qgd", 4.201839756e-08, 2.619098963e-08),
+        ("mosfet/mos9/reported_saturation.msl", "ReportedSaturation", "m1.qgs", 3.532789518e-08, 2.258446208e-08),
+        ("mosfet/mos9/reported_linear.msl", "ReportedLinear", "m1.qgs", 3.130542674e-08, 2.059061268e-08),
+        ("mosfet/mos9/reported_linear.msl", "ReportedLinear", "m1.qgd", 1.917221887e-08, 1.256215978e-08),
+        ("mosfet/mos9/reported_reverse.msl", "ReportedReverse", "m1.qgs", 2.452580756e-08, 1.724291963e-08),
+        ("mosfet/mos9/reported_reverse.msl", "ReportedReverse", "m1.qgd", 4.201420025e-08, 2.618959220e-08),
+        ("mosfet/mos9/reported_source_junction.msl", "ReportedSourceJunction", "m1.qgs", 3.534179462e-08, 2.259334774e-08),
+        ("mosfet/mos9/reported_drain_junction.msl", "ReportedDrainJunction", "m1.qgs", 2.451888376e-08, 1.724086018e-08),
+        ("mosfet/mos9/reported_drain_junction.msl", "ReportedDrainJunction", "m1.qgd", 4.201839756e-08, 2.619098963e-08),
+    ] {
+        RecordedTwin { file, top }.assert_charge(charge, wanted, ngspice);
+    }
 }
 
 #[test]
@@ -194,6 +236,20 @@ impl RecordedCase {
             walker.walk_recorded(&twin, points).unwrap_or_else(|refusal| panic!("{named}: {refusal}"));
         });
     }
+}
+
+#[test]
+fn the_gain_of_a_mos_transistor_in_saturation_is_the_slope_of_its_current() {
+    // MOS3-1 and MOS2-1: ngspice-47's gm and gds are not the slopes of its own current, so its AC is not the slope of its dc
+    RecordedCase::small_signal("mosfet/mos9", "gate_ac_saturation", &["v(g)", "v(d)"]).hold();
+    RecordedCase::small_signal("mosfet/mos3", "gate_ac_saturation", &["v(g)", "v(d)"]).hold();
+    RecordedCase::small_signal("mosfet/mos2", "ac_bias_4", &["v(d)"]).hold();
+}
+
+#[test]
+fn the_output_conductance_of_mesa_moves_with_every_term_at_the_frequency() {
+    // MESA-3 with `lambda` 0, where the terms ngspice leaves at it are half of the response
+    RecordedCase::small_signal("mesfet/mesa", "deck_mesgout", &["v(d)"]).hold();
 }
 
 #[test]
