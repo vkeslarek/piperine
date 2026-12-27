@@ -41,6 +41,7 @@ impl AbiSource {
         ("shape/kept.rs", include_str!("../../piperine-abi/src/shape/kept.rs")),
         ("shape/specification.rs", include_str!("../../piperine-abi/src/shape/specification.rs")),
         ("shape/view.rs", include_str!("../../piperine-abi/src/shape/view.rs")),
+        ("shape/write_floats.rs", include_str!("../../piperine-abi/src/shape/write_floats.rs")),
         ("shape/written.rs", include_str!("../../piperine-abi/src/shape/written.rs")),
         ("thunk.rs", include_str!("../../piperine-abi/src/thunk.rs")),
         ("validate.rs", include_str!("../../piperine-abi/src/validate.rs")),
