@@ -548,6 +548,7 @@ pub struct DesignBuilder {
     std_sources: Vec<(String, String)>,
     sources: Vec<(String, String)>,
     root_file: Option<PathBuf>,
+    whole_library: bool,
 }
 
 impl DesignBuilder {
@@ -556,6 +557,14 @@ impl DesignBuilder {
     /// namespace `prelude` of the root are visible in every file.
     pub fn std_source(mut self, path: impl Into<String>, text: impl Into<String>) -> Self {
         self.std_sources.push((path.into(), text.into()));
+        self
+    }
+
+    /// Read every file of the standard library, whether or not a file names its namespace (§3.6.2): what a tool
+    /// that lists the library, or looks one of its items up by name, asks. A design read this way means what the same
+    /// design read on demand means, and costs the reading of the whole library.
+    pub fn whole_library(mut self) -> Self {
+        self.whole_library = true;
         self
     }
 
@@ -590,7 +599,7 @@ impl DesignBuilder {
 
     /// [`build`](Self::build), on the stack of a compile.
     fn build_on_its_stack(self) -> Design {
-        let mut reach = StandardLibraryReach::new();
+        let mut reach = if self.whole_library { StandardLibraryReach::whole() } else { StandardLibraryReach::new() };
         let mut design = Design {
             files: Vec::new(),
             crates: Vec::new(),

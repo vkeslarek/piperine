@@ -677,12 +677,12 @@ block	slopes#13	e23f03268003b9fb	held	piperine-cli/book::every_cli_listing_of_th
 block	sizing#1	adac17518403bed6	fragment	exploring#2	-	-
 block	sizing#2	557a1e5375c117db	shown	-	-	-
 block	sizing#3	ad4ff5aa7e597129	shown	-	-	-
-block	sizing#4	3b18aa46d6b49a69	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run size
+block	sizing#4	0a68461b1620dd64	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run size
 block	sizing#5	a752bda619e2b1a5	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	sizing#6	d19166ab7775b3f6	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	sizing#7	f63c6d2b67ed5070	shown	-	-	-
-block	sizing#8	c730488538ad41fb	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test size
-block	sizing#9	1e39c89a1f464fe4	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	sizing#8	a06cbd81da8d6109	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test size
+block	sizing#9	c49be832b0554c91	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	sizing#10	1bf607c2e44d8b02	shown	-	-	-
 block	sizing#11	8d6200a9044cde25	shown	-	-	-
 block	sizing#12	e62ecf629619791b	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test loose
@@ -691,21 +691,21 @@ block	sizing#14	59ca77ff6f4ab15b	shown	-	-	-
 block	sizing#15	c36c8b46101c2ba9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run starved
 block	sizing#16	10ed5c86a0bfbbd1	shown	-	-	-
 block	sizing#17	36d07ab370df22e0	shown	-	-	-
-block	sizing#18	ee90a07f81acbab6	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test frugal
+block	sizing#18	4439a22df583ec3e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test frugal
 block	sizing#19	7a88980c48938c12	shown	-	-	-
-block	sizing#20	10b3ebadaa11cfb7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run frugal --param goal=15
+block	sizing#20	b309d88b974e2eb2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run frugal --param goal=15
 block	sizing#21	111ba554335d4fcc	shown	-	-	-
 block	sizing#22	80ce73bbf159b042	shown	-	-	-
-block	sizing#23	079ad2e6a462f8b3	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test forgot
+block	sizing#23	14fb6e3fd7984213	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test forgot
 block	sizing#24	35f26fc77a74e0c0	shown	-	-	-
 block	sizing#25	2d095dae1e92485e	shown	-	-	-
 block	sizing#26	569ac7fef53739a5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test both
 block	sizing#27	ca5d2e6fea249d7c	shown	-	-	-
-block	sizing#28	05992fb9580f4176	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test sum
+block	sizing#28	ed781aa2658ea78f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test sum
 block	sizing#29	9cf27b5983b3058a	shown	-	-	-
 block	sizing#30	97d58e3d42872dfb	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	sizing#31	7a961b02d24a1304	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	sizing#32	ebeba8a3265918b7	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	sizing#32	f8c659d35b632676	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	sizing#33	7f0ed7c1df2b3ab5	shown	-	-	-
 block	sizing#34	6fa834cd1f081a6c	shown	-	-	-
 block	sizing#35	1d67e3ec64df1b33	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test steep
@@ -3152,7 +3152,7 @@ claim	sizing~9d1ae8f3	9d1ae8f30fb505b5	prose	-	-	A candidate stopped by a where 
 claim	sizing~50e38c28	50e38c286920f15d	prose	-	-	A search cannot see through a region where every run fails; it walks along the edge of it and stops there.
 claim	sizing~00c1a879	00c1a8791a6127cf	prose	-	-	Suppose the gain of 10 is enough, and what you want is the least current that still gives it.
 claim	sizing~986e5e8c	986e5e8cae301a98	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The command exits with status 1, and a host in Python or in Rust gets the failure Infeasible.
-claim	sizing~869ca6be	869ca6be44512fa6	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	With sum the search gives up 0.07 of gain margin and takes 0.07 of power margin: near the top the two trade almost one for one, the sum barely changes, and the search wanders along that flat ridge until its budget ends.
+claim	sizing~90c28c33	90c28c33dd67791e	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	With sum the search gives up 0.07 of gain margin and takes 0.07 of power margin: near the top the two trade almost one for one, the sum barely changes, and the search walks a long way along that flat ridge before it stops.
 claim	sizing~47ccabe6	47ccabe6b7465fa9	prose	-	-	The search starts from the values the design has, or from the ones the run or a --param gives them.
 claim	sizing~12ef2705	12ef2705568d39e3	prose	-	-	From vg = 1.4 V and rd = 45 kΩ the transistor is pushed so hard that the drain lies on the ground, and the first thing the search did was to back away from the broken bias.
 claim	sizing~14767c87	14767c87a191a9ef	prose	-	-	There the drain rests at 3.3 V, no current flows, and the gain margin is −1 at every candidate around.
