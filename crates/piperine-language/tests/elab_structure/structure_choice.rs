@@ -50,7 +50,7 @@ fn elab03_ac2_let_s_sink_p_0_0_else() {
     // ELAB-03 AC 2: a param chooses the connection, so it is accepted and structural
     let ir = SourceElaboration::ir(&ChosenUse::source("let s = Sink(if p > 0.0 { a } else { b });", ""), "Top");
     let top = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
-    assert!(top.params().iter().any(|param| param.name == "p" && param.structural), "{}", ir.print_structural());
+    assert!(top.params().iter().any(|param| param.name == "p" && param.is_structural()), "{}", ir.print_structural());
 }
 
 #[test]

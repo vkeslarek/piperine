@@ -183,13 +183,43 @@ pub struct BodyParam {
     /// body (`laplace_nd#[0].den`), the param's own name first when it has a `where` of its own. `None` when the check is the param's own.
     #[serde(default)]
     pub check_label: Option<String>,
-    /// Whether the parameter affects the body's elaborated structure.
-    pub structural: bool,
+    /// What of the parameter's value the body's elaborated structure depends on.
+    pub structure: ParamStructure,
     /// Who made the param.
     #[serde(default)]
     pub source: ParamProvenance,
     /// The parameter's source origin.
     pub origin: IrOrigin,
+}
+
+impl BodyParam {
+    /// Whether some part of this param selects the body at elaboration.
+    pub fn is_structural(&self) -> bool {
+        self.structure != ParamStructure::Free
+    }
+}
+
+/// The part of a param's value that selects the body at elaboration (MSL §8.1.2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParamStructure {
+    /// Nothing: a write of the param during a run keeps the body.
+    #[default]
+    Free,
+    /// Which variant of its enum it holds, and nothing the variant carries: a write that keeps the variant keeps the body.
+    Variant,
+    /// The whole value: a write makes another body.
+    Whole,
+}
+
+impl ParamStructure {
+    /// The word of the printed form; none for [`ParamStructure::Free`].
+    pub fn word(self) -> Option<&'static str> {
+        match self {
+            ParamStructure::Free => None,
+            ParamStructure::Variant => Some("variant-structural"),
+            ParamStructure::Whole => Some("structural"),
+        }
+    }
 }
 
 /// Who made a param of a body. A host sees the params of the design, and none the compiler made.

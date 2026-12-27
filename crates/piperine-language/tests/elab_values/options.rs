@@ -2,7 +2,7 @@
 //! ordinary arena enum, a tag and the payload of `Some`, so `Option<Option<T>>`, a field `Bit<Option<T>>` read as a value and
 //! a function with an `Option` parameter used as a value elaborate to well-formed IR with no form of their own.
 
-use piperine_ir::{Expression, Ir, IrTypeId, ModelTypeKind, TypeFieldsForm, ValueType};
+use piperine_ir::{Expression, Ir, IrTypeId, ModelTypeKind, ParamStructure, TypeFieldsForm, ValueType};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// The design every check reads: the three forms C148 names, in one reaction.
@@ -173,7 +173,7 @@ module Top() {{
         let ir = SourceElaboration::ir(&source, "Top");
         assert_eq!(ir.check(), vec![], "the design elaborates to a well-formed IR:\n{ir}");
         let bodies: Vec<_> = ir.bodies().filter(|body| body.name() == "M" || body.name().starts_with("M~")).collect();
-        let structural = bodies[0].params().iter().filter(|param| param.structural).map(|param| param.name.clone()).collect();
+        let structural = bodies[0].params().iter().filter(|param| param.is_structural()).map(|param| param.name.clone()).collect();
         let mut merges: Vec<usize> = bodies.iter().map(|body| body.merges().len()).collect();
         merges.sort_unstable();
         (structural, merges)
@@ -205,22 +205,78 @@ fn a_selector_that_reads_a_part_of_a_composite_makes_only_that_part_structural()
 #[test]
 fn a_selector_through_a_let_that_is_assigned_or_reads_the_run_is_lowered_as_written() {
     // §11 rule 3: a `let` that a statement assigns is no constant of its initializer, and `now()` is constant only during a solve
-    for lets in ["let given = r.is_some(); if now() > 1.0 { given = false; }", "let given = r.is_some() && now() > 1.0;"] {
-        assert_eq!(SelectorBodies::of(lets, "given", &["r: Some(3.0)", ""]), (Vec::new(), vec![0]), "{lets}");
-    }
+    let assigned = "let given = r.is_some(); if now() > 1.0 { given = false; }";
+    assert_eq!(SelectorBodies::of(assigned, "given", &["r: Some(3.0)", ""]), (Vec::new(), vec![0]));
     // §11 rule 3: with `rate` 0, `p && s` is false whatever the run holds, so `rate` decides it and is structural
     let decided = SelectorBodies::of("let given = rate != 0.0 && now() > 1.0;", "given", &["rate: 1.0", ""]);
     assert_eq!(decided, (vec!["rate".to_string()], vec![0, 1]));
-    // §11 rule 3: an operand that reads an optional param decides nothing
-    let read = SelectorBodies::of("", "now() > 1.0 && r.is_some()", &["r: Some(3.0)", ""]);
+    // §11 rule 3: an operand that reads what a variant carries decides nothing
+    let read = SelectorBodies::of("", "r.unwrap_or(0.0) > 1.0 && now() > 1.0", &["r: Some(3.0)", ""]);
     assert_eq!(read, (Vec::new(), vec![0]));
-    // so two values of it are one body
-    assert_eq!(SelectorBodies::of("", "r.is_some() && now() > 1.0", &["r: Some(0.2)", "r: Some(0.4)"]), (Vec::new(), vec![0]));
+}
+
+#[test]
+fn a_selector_that_reads_whether_an_optional_is_given_has_two_bodies() {
+    // §8.1.2: `r.is_some()` reads the variant alone, on either side of `&&`, so `r` decides by it: the body of the instances
+    // that give it, whatever the value, and that of the one that does not
+    let given = ["r: Some(0.2)", "r: Some(0.4)", ""];
+    let decided = (vec!["r".to_string()], vec![0, 1]);
+    assert_eq!(SelectorBodies::of("", "r.is_some()", &given), decided);
+    assert_eq!(SelectorBodies::of("", "r.is_some() && now() > 1.0", &given), decided);
+    assert_eq!(SelectorBodies::of("", "now() > 1.0 && r.is_some()", &given), decided);
+    assert_eq!(SelectorBodies::of("let given = r.is_some() && now() > 1.0;", "given", &given), decided);
+    // two values alone are one body
+    assert_eq!(SelectorBodies::of("", "r.is_some() && now() > 1.0", &["r: Some(0.2)", "r: Some(0.4)"]), (vec!["r".to_string()], vec![0]));
+}
+
+#[test]
+fn a_selector_that_reads_the_value_of_an_optional_has_a_body_for_each_value() {
+    // §8.1.2: a read of what `Some` carries, by a method or by the guard of an arm, makes the param structural whole
+    let values = ["r: Some(0.5)", "r: Some(2.0)", ""];
+    for condition in ["r.unwrap_or(0.0) > 1.0", "r.is_some() && r.unwrap_or(0.0) > 1.0", "match r { Some(x) if x > 1.0 => true, _ => false }"] {
+        let (structural, merges) = SelectorBodies::of("", condition, &values);
+        assert_eq!((structural, merges.len()), (vec!["r".to_string()], 3), "{condition}");
+    }
+}
+
+/// The variant of an enum of the source's own as the key of a body.
+struct VariantKeys;
+
+impl VariantKeys {
+    /// The bodies of `M`, whose selector matches its param `drive`, placed with `placed`, and how `drive` is structural.
+    fn of(placed: &[&str]) -> (usize, ParamStructure) {
+        let placements: String = placed.iter().enumerate().map(|(at, drive)| format!("    let m{at} = M {{ drive: {drive} }}(x, gnd);\n")).collect();
+        let source = format!(
+            "\
+enum Drive {{ Off, Fixed(f64) }}
+module M(a: Electrical, k: Electrical) {{ drive: Drive = Drive::Off; }}
+analog for M {{
+    match drive {{
+        Drive::Off => {{ i(a, k) +> 0.0; }}
+        Drive::Fixed(_) => {{ v(a, k) +> match drive {{ Drive::Fixed(level) => level, Drive::Off => 0.0 }}; }}
+    }}
+}}
+module Top() {{
+    signal x: Electrical;
+{placements}}}
+"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert_eq!(ir.check(), vec![], "the design elaborates to a well-formed IR:\n{ir}");
+        let bodies: Vec<_> = ir.bodies().filter(|body| body.name() == "M" || body.name().starts_with("M~")).collect();
+        (bodies.len(), bodies[0].params()[0].structure)
+    }
+}
+
+#[test]
+fn a_match_on_the_variant_of_an_enum_param_has_a_body_for_each_variant() {
+    // §8.1.2: the arms select by the variant; what `Fixed` carries is read by the equation alone and stays a value of the run
+    assert_eq!(VariantKeys::of(&["Drive::Off", "Drive::Fixed(1.0)", "Drive::Fixed(2.0)"]), (2, ParamStructure::Variant));
 }
 
 #[test]
 fn two_transistors_that_differ_in_the_value_of_ic_share_a_body() {
-    // §11 rule 3: `Mos1` holds a voltage where `ic` is given and the run solves its operating point, so `ic` decides no selector
+    // §8.1.2: `Mos1` holds a voltage where `ic` is given and the run solves its operating point: whether it is given selects
     let source = "\
 use std::spice::mosfet::Mos1;
 module Top() {
@@ -233,6 +289,10 @@ module Top() {
     let ir = SourceElaboration::ir(source, "Top");
     let bodies: Vec<String> = ir.bodies().map(|body| body.name().to_string()).filter(|name| name == "Mos1" || name.starts_with("Mos1~")).collect();
     assert_eq!(bodies.len(), 1, "{bodies:?}");
+    let with_one_that_gives_none = source.replace("\n}\n", "\n    signal c: Electrical;\n    let m3 = Mos1 {}(c, c, gnd, gnd);\n}\n");
+    let ir = SourceElaboration::ir(&with_one_that_gives_none, "Top");
+    let bodies: Vec<String> = ir.bodies().map(|body| body.name().to_string()).filter(|name| name == "Mos1" || name.starts_with("Mos1~")).collect();
+    assert_eq!(bodies.len(), 2, "{bodies:?}");
 }
 
 #[test]
@@ -256,7 +316,7 @@ module Top() {{ signal x: Electrical; let m = M {{ r: Some(3.0) }}(x); }}
 "
         );
         let ir = SourceElaboration::ir(&source, "Top");
-        let params: Vec<bool> = ir.bodies().flat_map(|body| body.params().iter().filter(|param| param.name == "r").map(|param| param.structural)).collect();
+        let params: Vec<bool> = ir.bodies().flat_map(|body| body.params().iter().filter(|param| param.name == "r").map(|param| param.is_structural())).collect();
         assert_eq!(params, [false], "`r` is read through a function that reads the environment:\n{ir}");
     }
 }
@@ -297,7 +357,7 @@ module Top() {{
         let ir = SourceElaboration::ir(&source, "Top");
         assert_eq!(ir.check(), vec![], "the design elaborates to a well-formed IR:\n{ir}");
         let bodies: Vec<_> = ir.bodies().filter(|body| body.name() == "M" || body.name().starts_with("M~")).collect();
-        let structural = bodies[0].params().iter().filter(|param| param.structural).map(|param| param.name.clone()).collect();
+        let structural = bodies[0].params().iter().filter(|param| param.is_structural()).map(|param| param.name.clone()).collect();
         (structural, bodies.len())
     }
 }
@@ -332,9 +392,76 @@ fn two_bsim3v32_of_different_width_share_one_body_under_acm_0() {
         );
         let ir = SourceElaboration::ir(&source, "Top");
         let bodies: Vec<_> = ir.bodies().filter(|body| body.name().starts_with("Bsim3V32")).collect();
-        let structural = bodies[0].params().iter().any(|param| param.structural && param.name == "w");
+        let structural = bodies[0].params().iter().any(|param| param.is_structural() && param.name == "w");
         (bodies.len(), structural)
     };
     assert_eq!(bodies(0), (1, false));
     assert_eq!(bodies(2), (2, true));
+}
+
+/// The reactions the bodies of a ladder of one `Resistor` and one `Capacitor` of the library declare.
+struct LadderReactions;
+
+impl LadderReactions {
+    /// How many, with `params` written on both.
+    fn of(params: &str) -> usize {
+        let source = format!(
+            "\
+use std::spice::passive::Resistor;
+use std::spice::passive::Capacitor;
+module Top() {{
+    signal a: Electrical;
+    signal b: Electrical;
+    let r = Resistor {{ r: 1k{params} }}(a, b);
+    let c = Capacitor {{ c: 1e-9{params} }}(b, gnd);
+}}
+"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert_eq!(ir.check(), vec![], "the design elaborates to a well-formed IR:\n{ir}");
+        ir.bodies().map(|body| body.reactions().len()).sum()
+    }
+}
+
+#[test]
+fn a_reaction_whose_only_arm_is_decided_false_is_not_declared() {
+    // §12.1: without `bv_max` the over-voltage watch of each does nothing, and the body declares no reaction
+    assert_eq!(LadderReactions::of(""), 0);
+    assert_eq!(LadderReactions::of(", bv_max: Some(5.0)"), 2);
+}
+
+/// The reactions of a module whose only one watches `trigger` and does nothing once `limit`, which the instance does not
+/// give, has decided its body.
+struct EmptyReaction;
+
+impl EmptyReaction {
+    /// How many reactions the body of `M` declares.
+    fn declared(trigger: &str) -> usize {
+        let source = format!(
+            "\
+module M(a: Electrical) {{ limit: Option<f64>; times: [f64; 2] = [1e-3, 2e-3]; which: u8 = 0; signal s: Bit = false; }}
+analog for M {{ i(a, gnd) +> v(a, gnd); }}
+digital for M {{ on {trigger} {{ if limit.is_some() {{ emit(\"over\"); }} }} }}
+module Top() {{ signal x: Electrical; let m = M {{}}(x); }}
+"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert_eq!(ir.check(), vec![], "the design elaborates to a well-formed IR:\n{ir}");
+        ir.bodies().filter(|body| body.name().starts_with('M')).map(|body| body.reactions().len()).sum()
+    }
+}
+
+#[test]
+fn an_empty_reaction_stays_where_its_trigger_is_a_time_point() {
+    // §17.3: a located crossing is a time point; §17.2 rule 2: so is an instant whose guard probes
+    assert_eq!(EmptyReaction::declared("cross(v(a) - 1.0)"), 1);
+    assert_eq!(EmptyReaction::declared("settle() && v(a) > 1.0"), 1);
+    assert_eq!(EmptyReaction::declared("s.changed() || cross(v(a) - 1.0)"), 1);
+}
+
+#[test]
+fn an_empty_reaction_on_a_trigger_that_makes_no_time_point_is_not_declared() {
+    for trigger in ["at(1e-3)", "s.changed()", "limit.changed()", "settle()", "settle() && s"] {
+        assert_eq!(EmptyReaction::declared(trigger), 0, "{trigger}");
+    }
 }

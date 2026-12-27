@@ -3,7 +3,8 @@
 //! record stream keep their declaration order. The facade `piperine.metadata` is the Python
 //! spelling; this module only moves the host's values across the boundary.
 
-use piperine_api::{AliasInfo, ItemInfo, Metadata, ParamInfo, PortInfo, SiteInfo, StreamInfo};
+use piperine_api::{AliasInfo, ItemInfo, Metadata, ParamInfo, ParamStructure, PortInfo, SiteInfo, StreamInfo};
+
 use pyo3::prelude::*;
 
 use crate::value::PythonValue;
@@ -155,10 +156,14 @@ impl NativeParamInfo {
         self.info.check.as_deref()
     }
 
-    /// Whether a write of the param re-creates its instance.
+    /// What of the param's value selects its body: `free`, `variant` (which variant it holds) or `whole`.
     #[getter]
-    fn structural(&self) -> bool {
-        self.info.structural
+    fn structure(&self) -> &'static str {
+        match self.info.structure {
+            ParamStructure::Free => "free",
+            ParamStructure::Variant => "variant",
+            ParamStructure::Whole => "whole",
+        }
     }
 
     /// Whether a host may `set` the param.
@@ -193,7 +198,7 @@ impl NativeParamInfo {
 
     /// A readable summary of the param.
     fn __repr__(&self) -> String {
-        format!("ParamInfo(path={:?}, value_type={:?}, structural={})", self.info.path, self.info.value_type, self.info.structural)
+        format!("ParamInfo(path={:?}, value_type={:?}, structure={})", self.info.path, self.info.value_type, self.structure())
     }
 }
 

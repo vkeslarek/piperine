@@ -16,7 +16,7 @@ impl TextParam {
         let instance = ir.instance_at(path).unwrap_or_else(|| panic!("no instance {path}"));
         let declared = &instance.body().params()[0];
         assert_eq!(declared.value_type, ValueType::Text, "{path}");
-        assert!(declared.structural, "a `str` param of {path} is fixed at elaboration");
+        assert!(declared.is_structural(), "a `str` param of {path} is fixed at elaboration");
         match instance.param(0) {
             Some(TypeConstant::Integer(index)) => ir.texts()[usize::try_from(*index).expect("an index")].clone(),
             other => panic!("not the index of a text: {other:?}"),

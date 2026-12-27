@@ -256,7 +256,8 @@ impl Elaboration<'_, '_> {
     pub(super) fn sources_of_a_name(&self, declaration: DeclarationId) -> PotentialSources {
         if !self.is_port_or_signal(declaration) {
             let is_param = matches!(self.state.design.declaration_data(declaration).kind, DeclarationKind::Param(_));
-            return PotentialSources { param: is_param && !self.state.types.is_structural_param(declaration), ..PotentialSources::default() };
+            let whole = self.state.types.is_structural_param(declaration) && !self.state.types.is_variant_structural_param(declaration);
+            return PotentialSources { param: is_param && !whole, ..PotentialSources::default() };
         }
         let carrier = self.state.types.carrier(declaration).is_some() && self.state.types.node_array(declaration).is_none();
         PotentialSources { carrier, unknown: !carrier, param: false }

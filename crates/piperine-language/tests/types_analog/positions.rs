@@ -1630,7 +1630,7 @@ mod chosen_structure {
         for src in ChosenSource::indexed("n") {
             let ir = SourceElaboration::ir(&src, "Top");
             let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("the body of Top");
-            assert!(body.params().iter().any(|param| param.name == "n" && param.structural), "{src}");
+            assert!(body.params().iter().any(|param| param.name == "n" && param.is_structural()), "{src}");
         }
         for src in ChosenSource::indexed("at as usize") {
             let found = SourceElaboration::run(&src, "Top").err().unwrap_or_default();
@@ -1640,7 +1640,7 @@ mod chosen_structure {
         let read = ChosenSource::top("signal q: Bit = false;", "digital for Top { on at.changed() { q <- lines[n]; lines[n] <- true; } }");
         let ir = SourceElaboration::ir(&read, "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("the body of Top");
-        assert!(body.params().iter().all(|param| param.name != "n" || !param.structural), "{read}");
+        assert!(body.params().iter().all(|param| param.name != "n" || !param.is_structural()), "{read}");
     }
 
     #[test]

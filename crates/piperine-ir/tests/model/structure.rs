@@ -7,7 +7,7 @@ use piperine_ir_fixtures::devices;
 use devices::{Devices, ExpressionBuilder};
 use piperine_ir_fixtures::operators::Operators;
 use piperine_ir::{
-    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, Child, Condition, TypeConstant, IrContribution, Drive, EventSource, Expression, ExpressionId, BuildFunctionSpec, Hoisted, Inflow, Merge, Reach, ReachedItem, InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NodeSpec, Operator, IrOrigin, BodyParam, QuantityRole, Event, DigitalReaction, IrReal, AnalogSite, Statement, StatementId, DependencyTarget, Terminal, ValueType, HistoryOperator, HistoryRole, HistorySite,
+    Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, Child, Condition, TypeConstant, IrContribution, Drive, EventSource, Expression, ExpressionId, BuildFunctionSpec, Hoisted, Inflow, Merge, Reach, ReachedItem, InstanceSpec, Ir, IrBuilder, BuildNetSpec, NodeRef, NodeRole, NodeSpec, Operator, IrOrigin, BodyParam, ParamStructure, QuantityRole, Event, DigitalReaction, IrReal, AnalogSite, Statement, StatementId, DependencyTarget, Terminal, ValueType, HistoryOperator, HistoryRole, HistorySite,
 };
 
 /// The small designs every test of this target builds.
@@ -191,7 +191,7 @@ impl Switching {
         let el = Devices::electrical(&mut b);
         let origin = IrOrigin { file: Self::FILE.into(), line: 1, column: 1 };
         let Written { analog, derivatives, limits, stimuli } = write(&mut b);
-        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structural: false, source: Default::default(), origin: origin.clone() };
+        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: origin.clone() };
         let body = b.body(BodySpec {
             name: "Sw".into(),
             origin: origin.clone(),
@@ -756,7 +756,7 @@ impl ParamEvents {
         let origin = IrOrigin { file: "param_events.msl".into(), line: 1, column: 1 };
         let value = value(&mut b);
         let commit = b.statement(Statement::Commit { carrier: 0, value, after: None, target: None });
-        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structural: false, source: Default::default(), origin: origin.clone() };
+        let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: origin.clone() };
         let body = b.body(BodySpec { name: "Lag".into(), origin: origin.clone(), params: vec![tolerance], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         b.carrier(body, Carrier { name: "seen".into(), value_type: seen_ty.clone(), role: CarrierRole::Out, initial_value: None, origin: origin.clone(), count: None }).expect("a body this builder handed out");
         let event = b.event(body, Event { source, guard: None, origin: Self::at() }).expect("a body this builder handed out");
@@ -812,4 +812,16 @@ fn a_param_event_out_of_range_is_broken() {
         b.expression(Expression::ParamPrevious(2), ValueType::F64, ParamEvents::at())
     });
     assert!(Switching::names(&read.check(), "previous value of param 2, out of range (1 params)"), "{:?}", read.check());
+}
+
+#[test]
+fn check_refuses_a_param_structural_by_a_variant_it_cannot_hold() {
+    let mut b = IrBuilder::new();
+    let params = vec![BodyParam { name: "gain".into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structure: ParamStructure::Variant, source: Default::default(), origin: Designs::origin(2) }];
+    let body = b.body(BodySpec { name: "Leaf".into(), origin: Designs::origin(1), params, nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
+    let top = Devices::alone(&mut b, body, "Leaf", 1, vec![1.0]);
+    let ir = b.finish(top);
+    let found: Vec<String> = ir.check().into_iter().map(|broken| broken.what).collect();
+    assert!(found.iter().any(|what| what.contains("structural by the variant it holds, and its type is no enum")), "{found:?}");
+    assert!(ir.to_string().contains("variant-structural"), "{ir}");
 }

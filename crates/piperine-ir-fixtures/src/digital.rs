@@ -213,7 +213,7 @@ impl Buck {
             default: default.map(|v| TypeConstant::Real(IrReal::new(v))),
             check,
             check_label: None,
-            structural: false,
+            structure: Default::default(),
             source: Default::default(),
             origin: Buck::origin(file, line, 5),
         }

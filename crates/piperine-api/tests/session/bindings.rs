@@ -173,8 +173,9 @@ module Top() {
 
 #[test]
 fn an_optional_param_beside_the_runs_own_selector_stays_the_hosts_to_set_and_to_sweep() {
-    // §11 rule 3: `held_at` decides no selector, so one library serves every value of it: a `set` changes the first point, and
-    // a sweep of it opens. The first point holds `a` at `held_at`.
+    // §8.1.2: the selector reads whether `held_at` is given, so one library serves every value of it: a `set` changes the
+    // first point, and a sweep of it opens. The first point holds `a` at `held_at`. A write that changes whether it is given
+    // is refused.
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, HELD).expect("write");
@@ -192,6 +193,17 @@ fn an_optional_param_beside_the_runs_own_selector_stays_the_hosts_to_set_and_to_
     let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.device.held_at".into()), from: Some(0.2), to: Some(0.4), step: Some(0.2), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
     let table = open(sweep).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows.len(), 2, "one row for each value of the sweep");
+    let mut withdrawn = open(transient());
+    match withdrawn.set("Top.device.held_at", HostValue::Text("None".into()), At::Start) {
+        Err(piperine_api::Failure::Host { code: "E0803", message }) => assert!(message.contains("`Top.device.held_at` is given"), "{message}"),
+        other => panic!("a set that changes the variant is E0803, found {other:?}"),
+    }
+    let absent = || RequestOverrides { params: vec![("Top.device.held_at".to_string(), HostValue::Text("None".into()))], ..transient() };
+    let mut opened_without = open(absent());
+    match opened_without.set("Top.device.held_at", HostValue::Real(0.4), At::Start) {
+        Err(piperine_api::Failure::Host { code: "E0803", message }) => assert!(message.contains("`Top.device.held_at` is not given"), "{message}"),
+        other => panic!("a set of a value on an absent one is E0803, found {other:?}"),
+    }
 }
 
 #[test]

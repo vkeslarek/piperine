@@ -9,15 +9,24 @@ use piperine_ir::TypeConstant;
 
 use super::chosen_arms::Chooser;
 use crate::elaboration::constants::Bindings;
-use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, Design};
+use crate::pom::{BlockNode, BodyArm, BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, Design};
 use crate::types::{Callee, Types};
 
-/// The parts of one argument a function reads, each by the names of the fields that lead to it, outermost first; the empty one is the
+/// One step from a value to a part of it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum ReadStep {
+    /// The field of this name.
+    Field(String),
+    /// Which variant an enum holds, and nothing the variant carries (§8.1.2): the last step of a part.
+    Variant,
+}
+
+/// The parts of one argument a function reads, each by the steps that lead to it, outermost first; the empty one is the
 /// whole.
-type PartsRead = Rc<BTreeSet<Vec<String>>>;
+type PartsRead = Rc<BTreeSet<Vec<ReadStep>>>;
 
 /// What the functions a reader met read of their arguments, each found once.
-pub(super) struct FunctionReads<'a, 'd> {
+pub(crate) struct FunctionReads<'a, 'd> {
     design: &'d Design,
     types: &'a Types<'d>,
     /// Whether each function asked about reads nothing but its arguments.
@@ -28,12 +37,12 @@ pub(super) struct FunctionReads<'a, 'd> {
 
 impl<'a, 'd> FunctionReads<'a, 'd> {
     /// What the functions of `design`, checked as `types`, read.
-    pub(super) fn new(design: &'d Design, types: &'a Types<'d>) -> Self {
+    pub(crate) fn new(design: &'d Design, types: &'a Types<'d>) -> Self {
         FunctionReads { design, types, pure_functions: RefCell::default(), parts: RefCell::default() }
     }
 
     /// The function (or the method) the call `call` runs, when its body reads nothing but its arguments.
-    pub(super) fn pure_callee(&self, call: BodyExpressionId) -> Option<DeclarationId> {
+    pub(crate) fn pure_callee(&self, call: BodyExpressionId) -> Option<DeclarationId> {
         match self.types.callee(call) {
             Some(Callee::Function(function) | Callee::Method(function)) if self.pure_function(function) => Some(function),
             _ => None,
@@ -42,7 +51,7 @@ impl<'a, 'd> FunctionReads<'a, 'd> {
 
     /// The parts of its argument at `position`, the receiver of a method the first, that the pure function `function` reads: what each
     /// read of the parameter in its body takes, through the calls it is handed on to.
-    pub(super) fn parts_read(&self, function: DeclarationId, position: usize) -> PartsRead {
+    pub(crate) fn parts_read(&self, function: DeclarationId, position: usize) -> PartsRead {
         if let Some(known) = self.parts.borrow().get(&(function, position)) {
             return Rc::clone(known);
         }
@@ -100,12 +109,20 @@ impl<'a, 'd> FunctionReads<'a, 'd> {
     }
 
     /// The parts of a parameter that the expression around `name`, a read of it, takes.
-    fn parts_read_at(&self, name: BodyExpressionId) -> Vec<Vec<String>> {
+    fn parts_read_at(&self, name: BodyExpressionId) -> Vec<Vec<ReadStep>> {
         let (mut at, mut part) = (name, Vec::new());
         while let Some(around) = self.design.parent_expression(at) {
             match &self.design.expression_node(around).kind {
                 BodyExpressionKind::Parenthesized(_) => {}
-                BodyExpressionKind::Field { name, .. } => part.push(name.text.clone()),
+                BodyExpressionKind::Field { name, .. } => part.push(ReadStep::Field(name.text.clone())),
+                BodyExpressionKind::Match { scrutinee, arms } if *scrutinee == at && self.matches_the_variant_alone(arms) => {
+                    part.push(ReadStep::Variant);
+                    break;
+                }
+                BodyExpressionKind::Let { pattern, expression } if *expression == at && self.design.reads_the_variant_alone(*pattern) => {
+                    part.push(ReadStep::Variant);
+                    break;
+                }
                 BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } => {
                     let handed_on = self.pure_callee(around).zip(self.design.called_operands(around).iter().position(|operand| *operand == at));
                     let Some((function, position)) = handed_on else { break };
@@ -116,6 +133,16 @@ impl<'a, 'd> FunctionReads<'a, 'd> {
             at = around;
         }
         vec![part]
+    }
+
+    /// Whether no pattern of `arms` reads more than which variant the matched value holds. A guard reads by itself.
+    pub(crate) fn matches_the_variant_alone(&self, arms: &[BodyArm]) -> bool {
+        arms.iter().all(|arm| self.design.reads_the_variant_alone(arm.pattern))
+    }
+
+    /// The part of a matched value the patterns of `arms` read.
+    pub(crate) fn scrutinee_part(&self, arms: &[BodyArm]) -> Vec<ReadStep> {
+        if self.matches_the_variant_alone(arms) { vec![ReadStep::Variant] } else { Vec::new() }
     }
 
     /// Every expression of the body of `function`; none for a function with no body.
@@ -222,16 +249,16 @@ struct ChosenWalk<'w, 'a, 'd> {
     bindings: Bindings,
     parameters: Vec<DeclarationId>,
     /// The parts read of the parameter at each position.
-    found: Vec<BTreeSet<Vec<String>>>,
+    found: Vec<BTreeSet<Vec<ReadStep>>>,
     /// The parts of each `let` of the body walked so far.
-    visited: BTreeSet<(DeclarationId, Vec<String>)>,
+    visited: BTreeSet<(DeclarationId, Vec<ReadStep>)>,
     /// The calls of the walk this body is part of.
     calls: &'w mut ChosenCalls,
 }
 
 impl ChosenWalk<'_, '_, '_> {
     /// Walks the statements of `block`, whose value is read as `part`: a `let` is walked where its name is read.
-    fn block(&mut self, block: &BlockNode, part: &[String]) {
+    fn block(&mut self, block: &BlockNode, part: &[ReadStep]) {
         let design = self.functions.design;
         for statement in &block.statements {
             match &design.statement_node(*statement).kind {
@@ -247,18 +274,18 @@ impl ChosenWalk<'_, '_, '_> {
     }
 
     /// Walks `expression`, of whose value `part` is read.
-    fn expression(&mut self, expression: BodyExpressionId, part: &[String]) {
+    fn expression(&mut self, expression: BodyExpressionId, part: &[ReadStep]) {
         crate::stack::Stack::deep(|| self.walk(expression, part));
     }
 
     /// [`Self::expression`] on the stack it runs on.
-    fn walk(&mut self, expression: BodyExpressionId, part: &[String]) {
+    fn walk(&mut self, expression: BodyExpressionId, part: &[ReadStep]) {
         let design = self.functions.design;
         match &design.expression_node(expression).kind {
             BodyExpressionKind::Path(_) => self.name(expression, part),
             BodyExpressionKind::Parenthesized(inner) => self.expression(*inner, part),
             BodyExpressionKind::Field { expression: whole, name, .. } => {
-                let read: Vec<String> = std::iter::once(name.text.clone()).chain(part.iter().cloned()).collect();
+                let read: Vec<ReadStep> = std::iter::once(ReadStep::Field(name.text.clone())).chain(part.iter().cloned()).collect();
                 self.expression(*whole, &read);
             }
             BodyExpressionKind::Block(block) => self.block(block, part),
@@ -275,7 +302,8 @@ impl ChosenWalk<'_, '_, '_> {
                 }
             }
             BodyExpressionKind::Match { scrutinee, arms } => {
-                self.expression(*scrutinee, &[]);
+                let matched = self.functions.scrutinee_part(arms);
+                self.expression(*scrutinee, &matched);
                 let taken = self.chooser.taken(*scrutinee, arms, &self.bindings);
                 for (position, arm) in arms.iter().enumerate().filter(|(position, _)| taken.is_none_or(|taken| *position <= taken)) {
                     if let Some(guard) = arm.guard {
@@ -305,7 +333,7 @@ impl ChosenWalk<'_, '_, '_> {
     }
 
     /// Walks the read of the name `expression`: a parameter is read, a `let` of the body is walked through to what it is made of.
-    fn name(&mut self, expression: BodyExpressionId, part: &[String]) {
+    fn name(&mut self, expression: BodyExpressionId, part: &[ReadStep]) {
         let design = self.functions.design;
         let Some(declaration) = design.path_declaration(expression) else { return };
         if let Some(position) = self.parameters.iter().position(|parameter| *parameter == declaration) {

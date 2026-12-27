@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use piperine_ir::Ir;
+use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_solver::prelude::{
     AcSweepAnalysisOptions, CircuitInstance, AnalysisContext, NodeIdentifier, ParamValue, Tolerances, TransientAnalysisOptions,
 };
@@ -151,4 +152,33 @@ fn a_set_between_analyses_runs_no_compiler_and_applies() {
     assert!(doubled < corner, "{doubled} < {corner}");
 
     assert_eq!(compiler.calls(), built, "a set ran no compiler");
+}
+
+/// `Hold` selects the kind of its branch by whether `held_at` is given, and reads the value in the equation alone.
+const HELD: &str = "\
+pub module Source(p: Electrical) {}
+analog for Source { v(p, gnd) +> 1.0; }
+pub module Series(p: Electrical, n: Electrical) {}
+analog for Series { i(p, n) +> v(p, n) / 1k; }
+pub module Hold(a: Electrical) { held_at: Option<f64>; }
+analog for Hold { if held_at.is_some() && analysis(Analysis::Transient) && is_static() { v(a, gnd) +> held_at.unwrap_or(0.0); } else { i(a, gnd) +> v(a, gnd) / 1k; } }
+module Top() {
+    signal s: Electrical;
+    signal a: Electrical;
+    let source = Source(s);
+    let series = Series(s, a);
+    let device = Hold(a) { held_at: Some(0.2) };
+}
+";
+
+#[test]
+fn a_write_that_changes_the_variant_a_body_was_built_for_is_refused_by_its_where_condition() {
+    // ABI §9.3: the param is no `STRUCTURAL` one, and the device's own where condition refuses the write, with no host
+    // that knows the design in between
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|held| held.into_inner());
+    let ir = SourceElaboration::ir(HELD, "Top");
+    let compiled = Counting::new().compile(&ir);
+    let mut circuit = compiled.circuit().unwrap_or_else(|e| panic!("circuit: {e}"));
+    let refused = circuit.set("Top.device", "held_at", ParamValue::Integer(0)).expect_err("`None` where `Some` was built").to_string();
+    assert!(refused.contains("variant of held_at"), "{refused}");
 }

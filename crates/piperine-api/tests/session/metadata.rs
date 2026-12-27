@@ -2,7 +2,7 @@
 //! instance with no potential contribution and one flow contribution prints that flow at each
 //! solution; several flow contributions are `E0801`. The designs are written here from their parts.
 
-use piperine_api::{At, HostValue, TableCell, Failure, RequestOverrides, Project, Session, Table};
+use piperine_api::{ParamStructure, At, HostValue, TableCell, Failure, RequestOverrides, Project, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -104,7 +104,7 @@ fn metadata_lists_every_param_with_type_value_where_and_structural() {
     let params = session.metadata().params;
     let find = |path: &str| params.iter().find(|p| p.path == path).unwrap_or_else(|| panic!("no {path} in {params:?}"));
     let r1 = find("Top.r1.r");
-    assert_eq!((r1.name.as_str(), r1.value_type.as_str(), r1.structural), ("r", "f64", false));
+    assert_eq!((r1.name.as_str(), r1.value_type.as_str(), r1.structure), ("r", "f64", ParamStructure::Free));
     assert_eq!(r1.value, TableCell::Real(2000.0), "a set value shows");
     assert_eq!(r1.check.as_deref(), Some("r > 0.0"));
     assert_eq!(find("Top.r2.r").value, TableCell::Real(3000.0));
@@ -281,7 +281,7 @@ fn elab09_ac3_fix_param_elaboration_value_type_elaboration_metadata() {
     assert_eq!(table.rows[0], [TableCell::Text("Top.t.label".into()), TableCell::Text("fast".into())]);
     let mut session = MetadataRun::opened(text, MetadataRun::op(&["t.label"]));
     let label = session.metadata().params.into_iter().find(|param| param.path == "Top.t.label").expect("the param is listed");
-    assert_eq!((label.value_type.as_str(), label.value, label.structural), ("str", TableCell::Text("fast".into()), true));
+    assert_eq!((label.value_type.as_str(), label.value, label.structure), ("str", TableCell::Text("fast".into()), ParamStructure::Whole));
     for refused in [session.set("t.label", HostValue::Real(1.0), At::Start).err(), session.set("t.label", HostValue::Text("slow".into()), At::Start).err()] {
         assert!(matches!(refused, Some(Failure::Host { code: "E0803", .. })), "{refused:?}");
     }
@@ -302,7 +302,7 @@ fn elab02_ac6_param_only_chooses_node_probe_reads_v() {
     let session = MetadataRun::opened(CHOSEN_PROBE, MetadataRun::op(&[]));
     let params = session.metadata().params;
     let q = params.iter().find(|p| p.path == "Top.pick.q").unwrap_or_else(|| panic!("no Top.pick.q in {params:?}"));
-    assert!(!q.structural, "`q` stays settable");
+    assert_eq!(q.structure, ParamStructure::Free, "`q` stays settable");
     for (value, read) in [(1.0, 1.0), (-1.0, 2.0)] {
         let set = RequestOverrides { params: vec![("pick.q".into(), HostValue::Real(value))], ..MetadataRun::op(&["o"]) };
         let table = MetadataRun::run_text(CHOSEN_PROBE, set).unwrap_or_else(|f| panic!("{f}"));

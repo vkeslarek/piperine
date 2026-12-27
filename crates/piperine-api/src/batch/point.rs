@@ -140,7 +140,7 @@ impl StructuralValues {
         let mut given = Vec::new();
         for (path, value) in values {
             let target = StructuralValue::target_of(ir, path, value)?;
-            if target.param.fixes_design(ir) {
+            if target.param.fixes_design(ir) && !target.keeps_the_variant(ir, value) {
                 given.push(StructuralValue { path: path.clone(), target, value: value.clone() });
             }
         }

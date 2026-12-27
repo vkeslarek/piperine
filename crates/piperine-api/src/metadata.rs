@@ -122,8 +122,9 @@ pub struct ParamInfo {
     pub value: TableCell,
     /// The `where` clause, as spelled; `None` for a param with none.
     pub check: Option<String>,
-    /// Whether a write of the param re-creates the instance (a structural param).
-    pub structural: bool,
+    /// What of the param's value selects its body: nothing, which variant it holds (a `set` that keeps the variant is
+    /// taken), or the whole value (a write of it re-creates the instance).
+    pub structure: piperine_ir::ParamStructure,
     /// Whether a host may `set` the param: not one of an elaboration-value type (§23.1 rule 7), nor one of an instance of a
     /// module with a result, fixed in the code of the body that holds it.
     pub settable: bool,
@@ -273,7 +274,7 @@ impl Metadata {
             value_type: ir.written(&param.value_type),
             value: value.unwrap_or(TableCell::Absent),
             check: None,
-            structural: true,
+            structure: piperine_ir::ParamStructure::Whole,
             settable: false,
             origin: ParamSource::recorded(&param.origin),
             gradient: GradientAvailability::None(NoGradientReason::Structural),
@@ -333,7 +334,7 @@ impl Metadata {
             (false, Some(recorded)) => ParamSource::recorded(recorded),
             (false, None) => ParamSource::Default,
         };
-        ParamInfo { path: format!("{}.{}", instance.path(), param.name), name: param.name.clone(), value_type: ir.written(&param.value_type), value, check: instance.body().param_check_text(i), structural: param.structural, settable: param.value_type != ValueType::Text, origin, default: None, docs: Vec::new(), gradient: GradientAvailability::None(NoGradientReason::DiscreteOnly) }
+        ParamInfo { path: format!("{}.{}", instance.path(), param.name), name: param.name.clone(), value_type: ir.written(&param.value_type), value, check: instance.body().param_check_text(i), structure: param.structure, settable: param.value_type != ValueType::Text, origin, default: None, docs: Vec::new(), gradient: GradientAvailability::None(NoGradientReason::DiscreteOnly) }
     }
 
     /// The top's ports in source order.
@@ -438,7 +439,7 @@ mod tests {
         // standing in for a value; a param that has one shows it
         let origin = IrOrigin { file: "top.msl".into(), line: 1, column: 1 };
         let mut b = IrBuilder::new();
-        let param = |name: &str| BodyParam { name: name.into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, source: Default::default(), origin: origin.clone() };
+        let param = |name: &str| BodyParam { name: name.into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: origin.clone() };
         let body = b.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param("given"), param("missing")], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Real(piperine_ir::IrReal::new(2.0))], origin });
         let ir = b.finish(top);

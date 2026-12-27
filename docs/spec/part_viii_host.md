@@ -143,7 +143,8 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    that reach it. So `low = 5` and `high = 10` given together hold `low < high` in either order,
    whatever held before. Two `set` calls are two writes, each judged by itself (**PARA REVISAO**).
 7. A `set` of a structural param during a run is refused (`E0803`); the host re-elaborates
-   (§8.1.2). So is a `set` of a param of an elaboration-value type (§8.1.19), at any time: such
+   (§8.1.2). Where only the variant of a param is structural, the refusal is of a `set` that changes the variant; the
+   metadata lists the param as settable and says that its variant is fixed *(PARA REVISÃO)*. So is a `set` of a param of an elaboration-value type (§8.1.19), at any time: such
    a param is fixed at elaboration, the metadata lists it as not settable, and the host that
    wants another value elaborates again. A `set` that would change the structure of an extern
    module (§8.5.10) is refused the same way, with `E0803`; in a `Dc` sweep that point

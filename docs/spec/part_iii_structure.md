@@ -218,6 +218,14 @@ argument, a generation range or condition, an array length, a param default and 
   module of `g`, as one read there is (PARA REVISÃO, 2026-12-23). One reader is not of this kind and is kept as it is: a param that alone selects the
   kind of a branch is structural (§11 rule 3), which is **exception** 11. A structural param is fixed at elaboration; a host
   `set` of it during a run is refused (§8.1.24).
+
+  A param is structural by the part that is read. Of a param whose type is an enum, which variant it holds is one part
+  and what the variant carries is another. A position of this rule that reads only which variant it is (a pattern that
+  binds nothing of what the variant carries, or a call of a function whose body reads no more of that argument) makes
+  the **variant** structural, and what it carries stays a value of the run: a host reads it, sets it, sweeps it and
+  differentiates by it as any param. For an optional param the variant is whether it is given: `p.is_some()` in a
+  condition that chooses structure fixes that `p` is given, and `p.unwrap()` beside it reads the value the run holds. A
+  position that reads what the variant carries makes the param structural whole. *(PARA REVISÃO)*
 - **§8.1.3** Units, param name aliases, Monte Carlo distributions, nodesets and "exclude from gradients" are
   not model text. `///` documents a param (§21). The rest belongs to the host session (§23).
 - **§8.1.15** A param's type is a value type. A module's name is one (§8.4). A param is never a
@@ -285,7 +293,10 @@ argument, a generation range or condition, an array length, a param default and 
   and every dependent `where` is checked again. A `set` that violates a `where` is refused (§23).
   Params given together (those of one run request, or of one point of a batch) are written together:
   each `where` is checked once, on the values they leave (§23.1 rule 6).
-- **§8.1.24** A host `set` of a structural param during a run is refused. The host re-elaborates.
+- **§8.1.24** A host `set` of a structural param during a run is refused. The host re-elaborates. Of a param whose variant
+  alone is structural (§8.1.2), a `set` that keeps the variant is a `set` of a value and is taken; one that changes it
+  (a value for a param that was not given, `None` for one that was) is refused as a `set` of a structural param.
+  *(PARA REVISÃO)*
 - **§8.1.25** An operand is evaluated as §8.3.1 states. It has no storage and no events.
 
 **Errors**

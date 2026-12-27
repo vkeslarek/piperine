@@ -12,7 +12,7 @@ use crate::fusion::FusionDecision;
 use crate::host_value::HostValue;
 use crate::params::Params;
 use crate::pins::FittedPins;
-use crate::request::RunSpec;
+use crate::request::{RequestAnalysis, RunSpec};
 
 /// The params of a request, read and not written.
 pub(crate) struct ParamTrial<'d> {
@@ -31,8 +31,8 @@ impl<'d> ParamTrial<'d> {
     /// session of `spec` gives; a `where` its values make false is not, for a point may give the values that keep it.
     pub(crate) fn of(design: &'d CompiledDesign, spec: &RunSpec) -> Result<ParamTrial<'d>, Failure> {
         let request = design.resolved(spec)?;
-        if let Some(swept) = &request.swept {
-            swept.param.refuse_structural(design.ir(), design.compiled().external_structure())?;
+        if let (Some(swept), RequestAnalysis::Dc { from, .. }) = (&request.swept, &spec.analysis) {
+            swept.refuse_structural(design.ir(), design.compiled().external_structure(), &HostValue::Real(*from))?;
         }
         let fusion = FusionDecision::of(&spec.options, design.ir()).with_gradients(!spec.differentiated().is_empty()).choice(&spec.options);
         let circuit = Session::circuit_of(design, &spec.options, fusion)?;
@@ -58,7 +58,7 @@ impl<'d> ParamTrial<'d> {
             let message = format!("`{path}` names `{}`, the param the `dc` analysis itself sweeps: the analysis would write over the value of the point", target.param.label());
             return Err(Failure::Host { code: "P0010", message });
         }
-        if target.param.fixes_design(ir) {
+        if target.param.fixes_design(ir) && !target.keeps_the_variant(ir, value) {
             return self.reads_structural(&target, value);
         }
         let mut joint = JointParams::over(ir, self.params.clone());

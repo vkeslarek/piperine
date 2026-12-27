@@ -1,6 +1,6 @@
 //! A selector the params decide is fixed at elaboration (§11 rule 3): `p && s` with `p` false and `p || s` with `p` true,
-//! `p` on either side, through `!` and `let`, so the branch takes no unknown for the arm that never runs. An operand that reads
-//! an optional param decides nothing, so each MOS transistor keeps the flow of its `ic` holds whether or not they are given.
+//! `p` on either side, through `!` and `let`, so the branch takes no unknown for the arm that never runs. Whether an optional
+//! param is given is such a `p` (§8.1.2), so a MOS transistor whose `ic` holds are left out solves for no flow of them.
 #![cfg(unix)]
 
 use std::collections::BTreeSet;
@@ -65,15 +65,14 @@ fn a_selector_the_params_decide_takes_no_unknown() {
     for design in decided {
         assert_eq!(design.unknowns() + 1, flow, "{}", design.name);
     }
-    // an optional param decides nothing, given or not: it would be a body for each value and no `set` of it
-    for given in ["", "held_at: Some(0.25)"] {
-        let design = Design::switched("an optional param decides nothing", "held_at.is_some() && solving", given);
-        assert_eq!(design.unknowns(), flow, "{}: `{given}`", design.name);
-    }
+    // whether an optional param is given decides: the branch takes its flow only where it is
+    let absent = Design::switched("an optional param, not given", "held_at.is_some() && solving", "");
+    let present = Design::switched("an optional param, given", "held_at.is_some() && solving", "held_at: Some(0.25)");
+    assert_eq!((absent.unknowns() + 1, present.unknowns()), (flow, flow), "{} and {}", absent.name, present.name);
 }
 
 #[test]
-fn a_transistor_keeps_the_flow_of_its_holds_whether_or_not_ic_is_given() {
+fn a_transistor_without_initial_conditions_solves_for_no_flow_of_its_holds() {
     let mut found = Vec::new();
     for (path, module) in [("mosfet", "Mos1"), ("mosfet", "Mos2"), ("mosfet", "Mos3"), ("mosfet", "Mos6"), ("mosfet", "Mos9"), ("mosfet", "Vdmos"), ("bsim", "Bsim3"), ("bsim", "Bsim4")] {
         let terminals = if module == "Vdmos" { "d, s, gnd" } else { "d, s, gnd, gnd" };
@@ -84,6 +83,5 @@ fn a_transistor_keeps_the_flow_of_its_holds_whether_or_not_ic_is_given() {
         found.push((module, holds, without, one, all));
     }
     eprintln!("GATE unknowns (module, holds, without ic, with icvds, with every ic): {found:?}");
-    // the presence of an `ic` is no key of the body until it can be one without its value: one body, one set of unknowns
-    assert!(found.iter().all(|(_, _, without, one, all)| without == one && without == all), "{found:?}");
+    assert!(found.iter().all(|(_, holds, without, one, all)| without + 1 == *one && without + holds == *all), "{found:?}");
 }

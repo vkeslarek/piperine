@@ -5,7 +5,7 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use piperine_api::{Resolution, TableCell, Failure, Metadata, RequestOverrides, Project, Session, Table};
+use piperine_api::{Resolution, TableCell, Failure, Metadata, ParamStructure, RequestOverrides, Project, Session, Table};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
@@ -88,7 +88,7 @@ impl InfoCommand {
         let rows = metadata
             .params
             .iter()
-            .map(|p| vec![TableCell::Text(p.path.clone()), TableCell::Text(p.value_type.clone()), p.value.clone(), Self::text(p.check.as_deref().unwrap_or("")), TableCell::Text(p.origin.to_string()), TableCell::Bool(p.structural), TableCell::Text(p.gradient.to_string())])
+            .map(|p| vec![TableCell::Text(p.path.clone()), TableCell::Text(p.value_type.clone()), p.value.clone(), Self::text(p.check.as_deref().unwrap_or("")), TableCell::Text(p.origin.to_string()), TableCell::Bool(p.structure == ParamStructure::Whole), TableCell::Text(p.gradient.to_string())])
             .collect();
         Table::new(columns, rows)
     }

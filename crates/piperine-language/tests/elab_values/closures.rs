@@ -72,7 +72,7 @@ impl ChosenClosures {
     /// Whether the param `sel` of `Top` of `ir` is structural.
     fn selector_is_structural(ir: &piperine_ir::Ir) -> bool {
         let top = ir.bodies().find(|body| body.name() == "Top").expect("Top");
-        top.params().iter().find(|param| param.name == "sel").expect("the param `sel`").structural
+        top.params().iter().find(|param| param.name == "sel").expect("the param `sel`").is_structural()
     }
 }
 

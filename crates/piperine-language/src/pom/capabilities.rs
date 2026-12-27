@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use super::Design;
 use super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind, ProbeRole};
-use super::declaration::{DeclarationKind, FnParamData, GenerationData, GenericParamData};
+use super::declaration::{DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationData, GenericParamData};
 use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId, PatternId};
 use super::language_items::LanguageItem;
 use super::resolution::PomResolution;
@@ -208,6 +208,27 @@ impl Design {
             BodyPatternKind::Identifier { sub: Some(sub), .. } => matches!(self.pattern_node(sub).kind, BodyPatternKind::Rest),
             _ => false,
         }
+    }
+
+    /// Whether `pattern` reads no more of an enum value than which variant it holds (§8.1.2): `_`, a variant with nothing of
+    /// its fields bound or tested, or an or-pattern of these.
+    pub(crate) fn reads_the_variant_alone(&self, pattern: PatternId) -> bool {
+        let is_variant = |resolution: PomResolution| matches!(resolution, PomResolution::Declaration(declaration) if matches!(self.declaration_data(declaration).kind, DeclarationKind::Variant(_)));
+        let ignored = |part: PatternId| matches!(self.pattern_node(part).kind, BodyPatternKind::Wild | BodyPatternKind::Rest);
+        match &self.pattern_node(pattern).kind {
+            BodyPatternKind::Wild => true,
+            BodyPatternKind::Path(path) => is_variant(self.path_resolution(*path)),
+            BodyPatternKind::Identifier { sub: None, resolution, .. } => is_variant(*resolution),
+            BodyPatternKind::TupleStruct { path, patterns } => is_variant(self.path_resolution(*path)) && patterns.iter().all(|part| ignored(*part)),
+            BodyPatternKind::Struct { path, fields, .. } => is_variant(self.path_resolution(*path)) && fields.iter().all(|field| field.binding.is_none() && field.pattern.is_some_and(ignored)),
+            BodyPatternKind::Or(alternatives) => alternatives.iter().all(|alternative| self.reads_the_variant_alone(*alternative)),
+            _ => false,
+        }
+    }
+
+    /// Whether some variant of the enum `declaration` has fields, so that which variant a value holds is less than the value.
+    pub(crate) fn enum_carries_a_payload(&self, declaration: DeclarationId) -> bool {
+        self.declaration_data(declaration).children.iter().any(|child| matches!(&self.declaration_data(*child).kind, DeclarationKind::Variant(variant) if variant.form != DeclaredFieldsForm::Unit))
     }
 
     /// Whether `expr` is a path that names the declaration `wanted`.

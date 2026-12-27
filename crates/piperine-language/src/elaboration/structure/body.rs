@@ -4,7 +4,7 @@
 
 use super::StructureLowering;
 use std::collections::BTreeMap;
-use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, TypeConstant, NodeRole, Merge, BodyParam, Terminal, ValueType, ExpressionId as LoweredExpr};
+use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, TypeConstant, NodeRole, Merge, BodyParam, ParamStructure, Terminal, ValueType, ExpressionId as LoweredExpr};
 
 use crate::elaboration::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;
@@ -218,7 +218,8 @@ impl StructureLowering<'_, '_, '_> {
         }
         let mut param_specs = Vec::new();
         for param in &params {
-            if let Some(spec) = self.lower_param(&mut scope, module, *param) {
+            if let Some(mut spec) = self.lower_param(&mut scope, module, *param) {
+                self.hold_variant(&mut spec, param_specs.len() as u32, *param);
                 param_specs.push(spec);
             }
         }
@@ -351,17 +352,36 @@ impl StructureLowering<'_, '_, '_> {
         conditions.extend(self.lower_module_condition(scope, module));
         for (index, condition, label) in conditions {
             let Some(param) = params.get_mut(index as usize) else { continue };
-            // the check judges the param's own `where` first, then each placed param's: its name says which
-            let judged = param.check_label.take().or_else(|| param.check.map(|_| param.name.clone()));
-            param.check_label = Some(judged.map_or_else(|| label.clone(), |earlier| format!("{earlier}, {label}")));
-            param.check = Some(match param.check {
-                None => condition,
-                Some(own) => {
-                    let origin = param.origin.clone();
-                    self.emit(piperine_ir::Expression::Binary { operator: piperine_ir::BinaryOp::And, left: own, right: condition }, ValueType::Bool, origin)
-                }
-            });
+            self.join_condition(param, condition, &label);
         }
+    }
+
+    /// `condition` joined into the check of `param`, `label` naming it after what the check judged before.
+    fn join_condition(&mut self, param: &mut BodyParam, condition: LoweredExpr, label: &str) {
+        // the check judges the param's own `where` first, then each one joined: its name says which
+        let judged = param.check_label.take().or_else(|| param.check.map(|_| param.name.clone()));
+        param.check_label = Some(judged.map_or_else(|| label.to_string(), |earlier| format!("{earlier}, {label}")));
+        param.check = Some(match param.check {
+            None => condition,
+            Some(own) => {
+                let origin = param.origin.clone();
+                self.emit(piperine_ir::Expression::Binary { operator: piperine_ir::BinaryOp::And, left: own, right: condition }, ValueType::Bool, origin)
+            }
+        });
+    }
+
+    /// Where the variant of the param `declaration` selects the body, the check that it still holds the variant the body was
+    /// built for, so that a write which changes it is refused by the device itself (ABI §9.3).
+    fn hold_variant(&mut self, param: &mut BodyParam, index: u32, declaration: DeclarationId) {
+        if param.structure != ParamStructure::Variant {
+            return;
+        }
+        let Some(held) = self.state.structure.body_keys.variant(declaration) else { return };
+        let origin = param.origin.clone();
+        let read = self.emit(piperine_ir::Expression::Param(index), param.value_type.clone(), origin.clone());
+        let holds = self.emit(piperine_ir::Expression::IsVariant { expression: read, variant: held.position }, ValueType::Bool, origin);
+        let label = format!("variant of {}", param.name);
+        self.join_condition(param, holds, &label);
     }
 
     /// The param `param` of `module` as the body has it: its type, its `where` lowered over the
@@ -387,7 +407,14 @@ impl StructureLowering<'_, '_, '_> {
         let at = self.state.structure.keys.of(module).iter().position(|key| *key == param);
         let is_key = at.is_some_and(|at| self.state.structure.lowering.as_ref().is_none_or(|key| key.values.get(at).is_none_or(Option::is_some)));
         let is_initial = is_key && self.state.structure.keys.is_initial(param);
-        let structural = ty == ValueType::Text || (is_key && !is_initial);
+        // a key by its variant alone may be one by its value too, for an initial value: a host writes it like any other
+        let structure = if is_key && self.state.structure.keys.is_variant(param) {
+            ParamStructure::Variant
+        } else if ty == ValueType::Text || (is_key && !is_initial) {
+            ParamStructure::Whole
+        } else {
+            ParamStructure::Free
+        };
         if is_initial {
             self.state.digital.structure.initial_params.push(plan.name.clone());
         }
@@ -399,7 +426,7 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         };
-        Some(BodyParam { name: plan.name, value_type: ty, default, check, check_label: None, structural, source: piperine_ir::ParamProvenance::Declared, origin: self.state.locator.declaration(param) })
+        Some(BodyParam { name: plan.name, value_type: ty, default, check, check_label: None, structure, source: piperine_ir::ParamProvenance::Declared, origin: self.state.locator.declaration(param) })
     }
 
     /// The type a param of the declared type `ty` holds: one value, an `Option` being the arena enum like any other.

@@ -162,7 +162,7 @@ impl Session {
         Session::not_before(at, &action)?;
         let (ir, top) = (self.ir(), self.ir().top().path());
         let target = ParamTarget::resolve(ir, top, path, Some(&value))?;
-        target.param.refuse_structural(ir, self.design.compiled().external_structure())?;
+        target.refuse_structural(ir, self.design.compiled().external_structure(), &value)?;
         let time = self.action_time(at, &action)?;
         if matches!(time, ActionTime::BeforeRun) {
             target.param.refuse_before_the_start(ir)?;

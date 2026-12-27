@@ -1,7 +1,7 @@
 """Metadata and the pre-elaboration params of a session.
 
 ``session.metadata()`` is the Rust ``Metadata``: every param in instance and declaration order
-with its exact value, ``where`` text and structural flag, the top's ports with direction and type,
+with its exact value, ``where`` text and structure, the top's ports with direction and type,
 and every record stream with its fields and types. ``params`` bind before
 elaboration; an integer no ``float`` holds exactly keeps its digits, and a text keeps its spelling.
 A malformed value is the Rust ``E0802`` with no runnable session.
@@ -130,7 +130,7 @@ def test_metadata_keeps_parameter_order_where_text_and_structural_flags(meta_pac
     ]
     r1 = metadata.params[1]
     assert isinstance(r1, piperine.ParamInfo)
-    assert (r1.name, r1.value_type, r1.value, r1.check, r1.structural) == ("r", "f64", 2000.0, "r > 0.0", False)
+    assert (r1.name, r1.value_type, r1.value, r1.check, r1.structure) == ("r", "f64", 2000.0, "r > 0.0", "free")
     assert metadata.params[0].check is None, "a param with no `where` has none"
     assert metadata.params[3].value == 7.0, "the placement's value, not the declaration's default"
     assert metadata.params[4].value is True
@@ -152,13 +152,13 @@ def test_a_structural_param_text_selects_its_shape_before_elaboration(tmp_path: 
     default = project.session("main")
     default_metadata = default.metadata()
     mode = next(param for param in default_metadata.params if param.path == "Top.m.md")
-    assert (mode.value, mode.value_type, mode.structural) == ("Short", "Mode", True)
+    assert (mode.value, mode.value_type, mode.structure) == ("Short", "Mode", "whole")
     assert signal_value(default.run(), "Top.a") == 0.25
 
     opened = project.session("main", params={"m.md": "Open"})
     metadata = opened.metadata()
     mode = next(param for param in metadata.params if param.path == "Top.m.md")
-    assert (mode.value, mode.structural) == ("Open", True), "the text keeps its spelling and the param is structural"
+    assert (mode.value, mode.structure) == ("Open", "whole"), "the text keeps its spelling and the param is structural"
     assert signal_value(opened.run(), "Top.a") == 1.0, "the structural bind selected the Open branch before elaboration"
 
 

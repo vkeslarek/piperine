@@ -2,7 +2,7 @@
 
 use super::generated::GeneratedRead;
 use super::{Bindings, ConstEval, ConstFault};
-use crate::elaboration::constants::HeldConstant;
+use crate::elaboration::constants::{CompositeKind, HeldConstant};
 use piperine_ir::TypeConstant;
 use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution};
 use crate::types::{ConstTerm, GenericValue};
@@ -96,6 +96,12 @@ impl ConstEval<'_, '_> {
                 None => Err(ConstFault::without_row(expr, "a composite param in a const expression")),
             },
             Some(value) => Ok(self.passed_callable(decl, value)),
+            // of a param structural by its variant the variant is known, and what it carries is a value of the run
+            None if self.probing() && let Some(held) = bindings.variant(decl) => {
+                let carried = ConstFault::Dynamic { expression: expr, what: "a value the run gives".to_string() };
+                let parts = (0..held.fields).map(|_| self.unknown_from(carried.clone())).collect();
+                Ok(self.make(CompositeKind::Variant(held.position), parts))
+            }
             // a probe reads an unbound param as an unknown, and reports it (`presence.rs`)
             None if self.probing() => Ok(self.unknown_from(ConstFault::UnboundParam { expression: expr, param: decl })),
             None => Err(ConstFault::UnboundParam { expression: expr, param: decl }),

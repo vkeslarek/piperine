@@ -6,7 +6,7 @@
 use crate::differentiate::BodyPartials;
 use super::walk::{BodyOwners, CodeWalk, LocalTable, Owner, WalkPosition, WalkStep};
 use super::{ClassCheck, TypeCheck};
-use crate::model::{BodyData, CarrierRole, ChildValue, EventSource, Expression, HistorySite, HistorySiteId, Local, ObservableScope, Projection, ValueType};
+use crate::model::{BodyData, CarrierRole, ChildValue, EventSource, Expression, HistorySite, HistorySiteId, Local, ObservableScope, ParamStructure, Projection, ValueType};
 
 impl TypeCheck<'_> {
     /// Walks the code of every body, then of every function.
@@ -26,6 +26,10 @@ impl TypeCheck<'_> {
     fn body_code(&mut self, body: &BodyData) {
         let owners = BodyOwners::of(self.reader.ir, body);
         for param in &body.params {
+            if param.structure == ParamStructure::Variant && !matches!(param.value_type, ValueType::Enum(_)) {
+                let item = format!("body {} param {}", body.name, param.name);
+                self.findings.report(item, param.origin.clone(), "structural by the variant it holds, and its type is no enum".to_string());
+            }
             let Some(check) = param.check else { continue };
             let mut walk = CodeWalk::new(owners.owner(false, format!("body {} param {}", body.name, param.name)), 0);
             self.require_type(&walk, check, &ValueType::Bool);

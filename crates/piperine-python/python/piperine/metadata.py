@@ -1,7 +1,7 @@
 """What a session's design declares: params, top ports, record streams, aliases, ``pub`` items and ``emit`` sites.
 
 The values are the Rust host's ``Metadata``: every param keeps its full path, type, exact value,
-``where`` text, structural flag and origin (``default``, ``alias <path>``, ``placement``, ``host``); the
+``where`` text, structure and origin (``default``, ``alias <path>``, ``placement``, ``host``); the
 top's ports and every stream keep their declaration order, and every alias lists its instances. An analysis is not run to read them.
 """
 
@@ -14,7 +14,7 @@ from . import _piperine
 
 @dataclass(frozen=True)
 class ParamInfo:
-    """One declared param: its path, type, exact value, ``where`` text, structural flag, origin and ``gradient``: ``yes``,
+    """One declared param: its path, type, exact value, ``where`` text, structure, origin and ``gradient``: ``yes``,
     or why it has none (``selects``, ``discrete only``, ``structural``, ``initial value``, ``not f64``, ``excluded``, ``foreign``)."""
 
     path: str
@@ -22,7 +22,7 @@ class ParamInfo:
     value_type: str
     value: object
     check: str | None
-    structural: bool
+    structure: str
     origin: str
     default: str | None
     docs: tuple[str, ...]
@@ -32,7 +32,7 @@ class ParamInfo:
     @classmethod
     def _from_native(cls, native: _piperine._ParamInfo) -> ParamInfo:
         """Wrap the native mirror of one param."""
-        return cls(native.path, native.name, native.value_type, native.value, native.check, native.structural, native.origin, native.default, tuple(native.docs), native.settable, native.gradient)
+        return cls(native.path, native.name, native.value_type, native.value, native.check, native.structure, native.origin, native.default, tuple(native.docs), native.settable, native.gradient)
 
 
 @dataclass(frozen=True)

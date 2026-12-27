@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::TypeConstant;
 
 use super::structural::StructuralParamReads;
+use super::function_reads::{FunctionReads, ReadStep};
 use super::StructureLowering;
 use crate::elaboration::constants::{ArmValue, Bindings, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -92,7 +93,8 @@ impl StructureLowering<'_, '_, '_> {
         match self.state.design.expression_node(choice).kind.clone() {
             BodyExpressionKind::If { condition, .. } => match self.state.design.expression_node(condition).kind {
                 BodyExpressionKind::Let { pattern, expression } => {
-                    if !self.reads_known(bindings, expression) {
+                    let alone = if self.state.design.reads_the_variant_alone(pattern) { vec![ReadStep::Variant] } else { Vec::new() };
+                    if !self.reads_known(bindings, (expression, &alone)) {
                         return None;
                     }
                     let taken = self.state.constants.past_unbound(|constants| constants.taken_let(pattern, expression, bindings))?;
@@ -104,7 +106,8 @@ impl StructureLowering<'_, '_, '_> {
                 },
             },
             BodyExpressionKind::Match { scrutinee, arms } => {
-                if !self.reads_known(bindings, scrutinee) {
+                let part = FunctionReads::new(self.state.design, self.state.types).scrutinee_part(&arms);
+                if !self.reads_known(bindings, (scrutinee, &part)) {
                     return None;
                 }
                 let taken = self.state.constants.past_unbound(|constants| constants.taken_arm(scrutinee, &arms, bindings))?;
@@ -214,17 +217,18 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The value of `expression` over `bindings`, when it reads only constants and params `bindings` holds.
     fn constant_of(&mut self, bindings: &Bindings, expression: BodyExpressionId) -> Option<TypeConstant> {
-        if !self.reads_known(bindings, expression) {
+        if !self.reads_known(bindings, (expression, &[])) {
             return None;
         }
         self.state.constants.past_unbound(|constants| constants.value(expression, bindings)).ok()
     }
 
-    /// Whether `expression` reads only constants, and params and names of taken arms `bindings` holds.
-    pub(super) fn reads_known(&mut self, bindings: &Bindings, expression: BodyExpressionId) -> bool {
+    /// Whether the part `part` of `expression` reads only constants, and parts of params and names of taken arms `bindings`
+    /// holds.
+    pub(super) fn reads_known(&mut self, bindings: &Bindings, (expression, part): (BodyExpressionId, &[ReadStep])) -> bool {
         let state = &mut self.state;
         let chooser = Evaluating::new(&mut state.constants);
-        let read = StructuralParamReads::new(state.design, state.types).knowing(bindings).choosing(&chooser, bindings).of(expression);
-        read.is_some_and(|read| read.iter().all(|param| bindings.get(*param).is_some()))
+        let read = StructuralParamReads::new(state.design, state.types).knowing(bindings).choosing(&chooser, bindings).of_part(expression, part);
+        read.is_some_and(|read| read.are_known_to(bindings))
     }
 }

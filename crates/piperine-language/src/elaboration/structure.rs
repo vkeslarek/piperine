@@ -11,7 +11,7 @@ mod children;
 mod chosen_arms;
 pub(super) mod choices;
 pub(super) mod frame_params;
-mod function_reads;
+pub(crate) mod function_reads;
 pub(super) mod generated_arrays;
 mod external;
 pub(super) mod generation;

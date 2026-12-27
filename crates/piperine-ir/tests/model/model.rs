@@ -355,9 +355,9 @@ fn a_body_holds_params_nodes_branches_and_sites() {
     assert_eq!(is.value_type, ValueType::F64);
     assert_eq!(is.default, Some(TypeConstant::Real(IrReal::new(1e-14))));
     assert!(is.check.is_some());
-    assert!(!is.structural);
+    assert!(!is.is_structural());
     let flag = &Library::body(&ir, "Everything").params()[0];
-    assert!(flag.structural);
+    assert!(flag.is_structural());
     assert_eq!(flag.default, Some(TypeConstant::Bool(true)));
     assert_eq!(flag.value_type, ValueType::Bool);
     assert!(Library::body(&ir, "Resistor").params()[0].default.is_none());
