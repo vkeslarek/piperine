@@ -1,31 +1,29 @@
-//! The `faer` sparse LU linear system: symbolic analysis + numeric
-//! factorization.
-use std::sync::{Arc, OnceLock};
+//! The sparse linear system of the stamps. A full factorization, with partial pivoting, is `faer`'s; the ones after it keep
+//! its pivot order and pattern ([`crate::math::kept_factors`]) while the pivots stand.
+use std::sync::Arc;
 
 use crate::error::{AnalogError, SolverDomain};
 use crate::math::linear::{AsIndex, Stamp};
 use crate::math::number::NumberScalar;
-use faer::dyn_stack::{MemBuffer, MemStack, StackReq};
-use faer::prelude::{Solve, SparseColMat};
-use faer::sparse::linalg::{LuError, SupernodalThreshold};
-use faer::sparse::linalg::lu::{self, NumericLu};
-use faer::sparse::linalg::solvers::SymbolicLu;
-use faer::sparse::{Pair, SparseColMatRef, SymbolicSparseColMat, Triplet};
-use faer::{Col, Conj};
+use faer::dyn_stack::{MemBuffer, MemStack};
+use faer::perm::PermRef;
+use faer::sparse::linalg::{LuError, amd};
+use faer::sparse::linalg::lu::simplicial::{self, SimplicialLu};
+use faer::sparse::{Pair, SparseColMat, SparseColMatRef, SymbolicSparseColMat, Triplet};
+use crate::math::kept_factors::KeptFactors;
 
 use crate::math::singular::StructuralRank;
 use ndarray::Array1;
 
-/// Reusable symbolic sparse LU analysis of a matrix pattern.
+/// The order the columns of a matrix pattern are eliminated in (approximate minimum degree of `A + A^T`), made once for a
+/// pattern.
 #[derive(Clone)]
 pub struct FaerSymbolicMatrix {
     size: usize,
-    /// The positions of the pattern.
-    structure: Arc<SymbolicSparseColMat<usize>>,
-    /// The analysis a [`FaerSparseLinearSystem`] factors against.
-    analysis: Arc<lu::SymbolicLu<usize>>,
-    /// The analysis a [`FactoredMatrix`] keeps, made when the first one is asked for.
-    shared: OnceLock<SymbolicLu<usize>>,
+    /// The column eliminated at each position.
+    columns: Arc<Vec<usize>>,
+    /// The position each column is eliminated at.
+    positions: Arc<Vec<usize>>,
 }
 
 impl FaerSymbolicMatrix {
@@ -34,7 +32,7 @@ impl FaerSymbolicMatrix {
         self.size
     }
 
-    /// The symbolic analysis of the pattern `stamps` fill in a matrix of order `size`.
+    /// The elimination order of the pattern `stamps` fill in a matrix of order `size`.
     pub fn new<A: AsIndex, E: NumberScalar>(
         size: usize,
         stamps: Vec<Stamp<A, E>>,
@@ -56,20 +54,12 @@ impl FaerSymbolicMatrix {
             ));
         }
         let (structure, _) = SymbolicSparseColMat::try_new_from_indices(size, size, &positions).map_err(|error| failed(Box::new(error)))?;
-        // simplicial always: the library's own choice by the count of operations takes the supernodal factorization for a chain of
-        // devices on one supply, hundreds of times slower there, and nowhere faster where it is the one chosen
-        let method = lu::LuSymbolicParams { supernodal_flop_ratio_threshold: SupernodalThreshold::FORCE_SIMPLICIAL, ..Default::default() };
-        let analysis = lu::factorize_symbolic_lu(structure.as_ref(), method).map_err(|error| failed(Box::new(error)))?;
-        Ok(Self { size, structure: Arc::new(structure), analysis: Arc::new(analysis), shared: OnceLock::new() })
-    }
-
-    /// The analysis a factorization that outlives the system keeps.
-    fn shared(&self) -> Result<SymbolicLu<usize>, faer::sparse::FaerError> {
-        if let Some(shared) = self.shared.get() {
-            return Ok(shared.clone());
-        }
-        let shared = SymbolicLu::try_new(self.structure.as_ref().as_ref())?;
-        Ok(self.shared.get_or_init(|| shared).clone())
+        let (mut columns, mut inverse) = (vec![0; size], vec![0; size]);
+        let mut memory = MemBuffer::try_new(amd::order_scratch::<usize>(size, structure.compute_nnz()))
+            .map_err(|_| failed(Box::new(faer::sparse::FaerError::OutOfMemory)))?;
+        amd::order(&mut columns, &mut inverse, structure.as_ref(), amd::Control::default(), MemStack::new(&mut memory))
+            .map_err(|error| failed(Box::new(error)))?;
+        Ok(Self { size, columns: Arc::new(columns), positions: Arc::new(inverse) })
     }
 }
 
@@ -118,32 +108,66 @@ impl<E: NumberScalar> MatrixSlots<E> {
     }
 }
 
+/// The full factorization of the library, with partial pivoting, and what it works in.
+struct FullFactorization<E: NumberScalar> {
+    factors: SimplicialLu<usize, E>,
+    /// The row of the matrix pivoted at each position.
+    row_of_position: Vec<usize>,
+    /// The position each row of the matrix was pivoted at.
+    position_of_row: Vec<usize>,
+    /// Made at the first factorization.
+    memory: Option<MemBuffer>,
+}
+
+impl<E: NumberScalar> FullFactorization<E> {
+    /// Nothing factored yet, of order `size`.
+    fn new(size: usize) -> Self {
+        Self { factors: SimplicialLu::new(), row_of_position: vec![0; size], position_of_row: vec![0; size], memory: None }
+    }
+
+    /// Factors `matrix` in the column order of `symbolic`, choosing its pivots, and gives the factors to `kept`.
+    fn factor(&mut self, symbolic: &FaerSymbolicMatrix, matrix: SparseColMatRef<'_, usize, E>, kept: &mut KeptFactors<E>) -> Result<(), LuError> {
+        let size = symbolic.size;
+        let memory = match &mut self.memory {
+            Some(memory) => memory,
+            empty => {
+                let required = simplicial::factorize_simplicial_numeric_lu_scratch::<usize, E>(size, size);
+                empty.insert(MemBuffer::try_new(required).map_err(|_| faer::sparse::FaerError::OutOfMemory)?)
+            }
+        };
+        let order = PermRef::new_checked(&symbolic.columns, &symbolic.positions, size);
+        simplicial::factorize_simplicial_numeric_lu(
+            &mut self.row_of_position,
+            &mut self.position_of_row,
+            &mut self.factors,
+            matrix,
+            order,
+            MemStack::new(memory),
+        )?;
+        kept.keep(&self.factors, &self.position_of_row);
+        Ok(())
+    }
+}
+
 /// The factors, the working memory and the vector of the solves of one system, kept from one to the next.
 struct SolveWorkspace<E: NumberScalar> {
-    factors: NumericLu<usize, E>,
-    memory: MemBuffer,
-    /// What `memory` was made for.
-    required: StackReq,
-    /// The right side a solve is given and the solution it leaves in its place.
-    vector: Col<E>,
-    /// What the first solution leaves of the right side.
+    /// The factors in the order the last full factorization chose.
+    kept: KeptFactors<E>,
+    full: FullFactorization<E>,
+    /// What the first solution leaves of the right side, then the move that solves it.
     remainder: Vec<E>,
 }
 
 impl<E: NumberScalar> SolveWorkspace<E> {
     /// The workspace of a system of order `size`.
     fn new(size: usize) -> Self {
-        Self {
-            factors: NumericLu::new(),
-            memory: MemBuffer::new(StackReq::EMPTY),
-            required: StackReq::EMPTY,
-            vector: Col::zeros(size),
-            remainder: vec![num_traits::zero(); size],
-        }
+        Self { kept: KeptFactors::new(size), full: FullFactorization::new(size), remainder: vec![num_traits::zero(); size] }
     }
 
-    /// Solves `matrix * solution = right` against `symbolic`, then once more with the same factors for the remainder that
-    /// `remainder` writes; when it answers `false` the solution stays as the factors gave it.
+    /// Solves `matrix * solution = right` in the column order of `symbolic`, then once more with the same factors for the
+    /// remainder that `remainder` writes; when it answers `false` the solution stays as the factors gave it.
+    ///
+    /// The factors are those of the kept order while its pivots stand, and of a full factorization otherwise.
     fn solve(
         &mut self,
         symbolic: &FaerSymbolicMatrix,
@@ -152,22 +176,14 @@ impl<E: NumberScalar> SolveWorkspace<E> {
         solution: &mut [E],
         remainder: impl FnOnce(&[E], &mut [E]) -> bool,
     ) -> Result<(), LuError> {
-        let analysis = symbolic.analysis.as_ref();
-        let parallelism = faer::get_global_parallelism();
-        let required = analysis.factorize_numeric_lu_scratch::<E>(parallelism, Default::default()).or(analysis.solve_in_place_scratch::<E>(1, parallelism));
-        if self.required != required {
-            self.memory = MemBuffer::try_new(required).map_err(|_| faer::sparse::FaerError::OutOfMemory)?;
-            self.required = required;
+        if !self.kept.replay(&symbolic.columns, matrix) {
+            self.full.factor(symbolic, matrix, &mut self.kept)?;
         }
-        let stack = MemStack::new(&mut self.memory);
-        let factored = analysis.factorize_numeric_lu(&mut self.factors, matrix, parallelism, stack, Default::default())?;
-        self.vector.iter_mut().zip(right).for_each(|(value, right)| *value = *right);
-        factored.solve_in_place_with_conj(Conj::No, self.vector.as_mat_mut(), parallelism, stack);
-        solution.iter_mut().zip(self.vector.iter()).for_each(|(value, solved)| *value = *solved);
+        solution.copy_from_slice(right);
+        self.kept.solve_in_place(&symbolic.columns, solution);
         if remainder(solution, &mut self.remainder) {
-            self.vector.iter_mut().zip(&self.remainder).for_each(|(value, left)| *value = *left);
-            factored.solve_in_place_with_conj(Conj::No, self.vector.as_mat_mut(), parallelism, stack);
-            solution.iter_mut().zip(self.vector.iter()).for_each(|(value, moved)| *value += *moved);
+            self.kept.solve_in_place(&symbolic.columns, &mut self.remainder);
+            solution.iter_mut().zip(&self.remainder).for_each(|(value, moved)| *value += *moved);
         }
         Ok(())
     }
@@ -206,6 +222,11 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
             right_hand_side_vector: vec![E::zero(); size],
             size,
         }
+    }
+
+    /// Lets go of the order the last factorization chose: the next solve factors in full.
+    pub fn forget_order(&mut self) {
+        self.workspace.kept.forget();
     }
 
     /// Starts another stamping: no entry, and a right side of zeros. The positions of the last one are kept to be written over.
@@ -290,7 +311,11 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
         let entries = &self.entries[..self.stamped];
         let slots = match self.slots.take().filter(|slots| slots.order.len() == entries.len()) {
             Some(slots) => self.slots.insert(slots),
-            None => self.slots.insert(MatrixSlots::of(self.size, entries)?),
+            None => {
+                // another pattern: the kept order is of the old one
+                self.workspace.kept.forget();
+                self.slots.insert(MatrixSlots::of(self.size, entries)?)
+            }
         };
         slots.fill(entries);
         let right = &self.right_hand_side_vector;
@@ -321,35 +346,36 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
 
 /// A stamped matrix factored once: it solves for as many right sides as asked, forward and transposed.
 pub struct FactoredMatrix {
-    /// Its numeric factorization.
-    factors: faer::sparse::linalg::solvers::Lu<usize, f64>,
-    /// The order of the matrix.
-    size: usize,
+    factors: std::cell::RefCell<KeptFactors<f64>>,
+    symbolic: FaerSymbolicMatrix,
 }
 
 impl FactoredMatrix {
     /// The solution of `J * x = right_side`.
     pub fn solve(&self, right_side: &[f64]) -> crate::error::Result<Vec<f64>> {
-        self.finite(self.factors.solve(&self.column(right_side)?))
+        let mut values = self.column(right_side)?;
+        self.factors.borrow_mut().solve_in_place(&self.symbolic.columns, &mut values);
+        Self::finite(values)
     }
 
     /// The solution of the transposed system, `J^T * x = right_side`, by the same factors.
     pub fn solve_transposed(&self, right_side: &[f64]) -> crate::error::Result<Vec<f64>> {
-        self.finite(self.factors.solve_transpose(&self.column(right_side)?))
+        let mut values = self.column(right_side)?;
+        self.factors.borrow_mut().solve_transposed_in_place(&self.symbolic.columns, &mut values);
+        Self::finite(values)
     }
 
     /// `right_side` as a column, refused when it is not of the order of the matrix.
-    fn column(&self, right_side: &[f64]) -> crate::error::Result<Col<f64>> {
-        if right_side.len() != self.size {
-            let message = format!("a right side of {} entries for a matrix of order {}", right_side.len(), self.size);
+    fn column(&self, right_side: &[f64]) -> crate::error::Result<Vec<f64>> {
+        if right_side.len() != self.symbolic.size {
+            let message = format!("a right side of {} entries for a matrix of order {}", right_side.len(), self.symbolic.size);
             return Err(AnalogError::simple(crate::error::SolverDomain::SpaceMatrix, message));
         }
-        Ok(Col::from_fn(self.size, |row| right_side[row]))
+        Ok(right_side.to_vec())
     }
 
-    /// The entries of `solution`, refused when one is not finite: the matrix is singular in its numbers.
-    fn finite(&self, solution: Col<f64>) -> crate::error::Result<Vec<f64>> {
-        let solution: Vec<f64> = solution.as_ref().iter().copied().collect();
+    /// `solution`, refused when an entry is not finite: the matrix is singular in its numbers.
+    fn finite(solution: Vec<f64>) -> crate::error::Result<Vec<f64>> {
         if solution.iter().any(|value| !value.is_finite()) {
             let message = "a solve with the factored Jacobian returned a non-finite result: the matrix is numerically singular or ill-conditioned";
             return Err(AnalogError::simple(crate::error::SolverDomain::SpaceMatrix, message));
@@ -359,13 +385,13 @@ impl FactoredMatrix {
 }
 
 impl FaerSparseLinearSystem<f64> {
-    /// The stamped matrix factored against `symbolic`, the analysis of its pattern; the right side is not read.
+    /// The stamped matrix factored in the column order of `symbolic`; the right side is not read.
     pub fn factor(&self, symbolic: &FaerSymbolicMatrix) -> crate::error::Result<FactoredMatrix> {
         let failed = |cause: Box<dyn std::error::Error + Send + Sync>| AnalogError::cause(crate::error::SolverDomain::SpaceMatrix, "the Jacobian could not be factored", cause);
         let matrix = SparseColMat::try_new_from_triplets(self.size, self.size, self.triplets()).map_err(|error| failed(Box::new(error)))?;
-        let shared = symbolic.shared().map_err(|error| failed(Box::new(error)))?;
-        let factors = faer::sparse::linalg::solvers::Lu::try_new_with_symbolic(shared, matrix.as_ref()).map_err(|error| failed(Box::new(error)))?;
-        Ok(FactoredMatrix { factors, size: self.size })
+        let mut factors = KeptFactors::new(self.size);
+        FullFactorization::new(self.size).factor(symbolic, matrix.as_ref(), &mut factors).map_err(|error| failed(Box::new(error)))?;
+        Ok(FactoredMatrix { factors: factors.into(), symbolic: symbolic.clone() })
     }
 }
 
@@ -395,14 +421,9 @@ mod tests {
             stamps
         }
 
-        /// The solution as the library alone gives it, everything made for this one solve.
+        /// The solution of a system made for this one solve.
         fn alone(symbolic: &FaerSymbolicMatrix, stamps: &[Stamp<usize, f64>]) -> Vec<u64> {
-            let mut system = FaerSparseLinearSystem::new(4);
-            system.apply_stamps_from(stamps);
-            let matrix = SparseColMat::try_new_from_triplets(4, 4, system.triplets()).expect("a matrix");
-            let factors = faer::sparse::linalg::solvers::Lu::try_new_with_symbolic(symbolic.shared().expect("an analysis"), matrix.as_ref()).expect("factors");
-            let solution = factors.solve(&Col::from_fn(4, |row| system.right_hand_side_vector[row]));
-            solution.iter().map(|value| value.to_bits()).collect()
+            Self::kept(&mut FaerSparseLinearSystem::new(4), symbolic, stamps)
         }
 
         /// The solution of `system`, stamped again with `stamps`.
@@ -428,20 +449,79 @@ mod tests {
             if seed % 5 == 0 {
                 stamps.reverse();
             }
+            // as at the start of an analysis: no order is kept from the system before
+            system.forget_order();
             assert_eq!(RepeatedStamps::kept(&mut system, &symbolic, &stamps), RepeatedStamps::alone(&symbolic, &stamps), "system {seed}");
         }
     }
 
+    /// Matrices of order 3 of one pattern, every position stamped, solved one after another in one system.
+    struct TwoIterations;
+
+    impl TwoIterations {
+        fn stamps(rows: [[f64; 3]; 3]) -> Vec<Stamp<usize, f64>> {
+            let mut stamps: Vec<Stamp<usize, f64>> =
+                (0..3).flat_map(|row| (0..3).map(move |column| Stamp::Matrix(row, column, rows[row][column]))).collect();
+            stamps.extend((0..3).map(|row| Stamp::RightHandSide(row, 1.0 + row as f64)));
+            stamps
+        }
+
+        /// The solution of `second`, in a system that factored `first` before it, and in one that did not.
+        fn after_and_alone(first: [[f64; 3]; 3], second: [[f64; 3]; 3]) -> (crate::error::Result<Array1<f64>>, crate::error::Result<Array1<f64>>) {
+            let symbolic = FaerSymbolicMatrix::new(3, Self::stamps(first)).expect("the pattern is regular");
+            let solve = |system: &mut FaerSparseLinearSystem<f64>, rows| {
+                system.reset();
+                system.apply_stamps_from(&Self::stamps(rows));
+                system.solve_with_backend(&symbolic)
+            };
+            let mut kept = FaerSparseLinearSystem::new(3);
+            solve(&mut kept, first).expect("the first matrix is regular");
+            (solve(&mut kept, second), solve(&mut FaerSparseLinearSystem::new(3), second))
+        }
+    }
+
     #[test]
-    fn a_chain_on_one_supply_is_factored_column_by_column() {
-        // node 0 is the supply: every stage reads it and gives it a current, a dense row and column
-        let stamps: Vec<Stamp<usize, f64>> = (1..1000)
-            .flat_map(|node| {
-                [(node, node), (node, node - 1), (node, 0), (0, node - 1), (0, 0), (node - 1, node)].map(|(row, column)| Stamp::Matrix(row, column, 1.0))
-            })
-            .collect();
-        let symbolic = FaerSymbolicMatrix::new(1000, stamps).expect("the pattern is regular");
-        assert!(format!("{:?}", symbolic.analysis).contains("raw: Simplicial"));
+    fn a_pivot_that_vanishes_between_two_iterations_is_chosen_again() {
+        let (after, alone) = TwoIterations::after_and_alone(
+            [[4.0, 1.0, 1.0], [1.0, 4.0, 1.0], [1.0, 1.0, 4.0]],
+            [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+        );
+        assert_eq!(after.expect("a solution"), ndarray::array![2.0, 1.0, 3.0]);
+        assert_eq!(alone.expect("a solution"), ndarray::array![2.0, 1.0, 3.0]);
+    }
+
+    #[test]
+    fn a_pivot_that_turns_small_beside_its_column_is_chosen_again() {
+        // in the kept order the pivot would be 1e-20 beside two 1s: the two rows under it would be the same
+        let (after, alone) = TwoIterations::after_and_alone(
+            [[4.0, 1.0, 1.0], [1.0, 4.0, 1.0], [1.0, 1.0, 4.0]],
+            [[1e-20, 1.0, 1.0], [1.0, 1.0, 0.0], [1.0, 0.0, 1.0]],
+        );
+        assert_eq!(after.expect("a solution"), ndarray::array![2.0, 0.0, 1.0]);
+        assert_eq!(alone.expect("a solution"), ndarray::array![2.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn an_entry_that_was_0_at_the_first_factorization_is_in_the_kept_pattern() {
+        let (after, alone) = TwoIterations::after_and_alone(
+            [[4.0, 0.0, 0.0], [0.0, 4.0, 0.0], [0.0, 0.0, 4.0]],
+            [[4.0, 1.0, 0.0], [0.0, 4.0, 1.0], [1.0, 0.0, 4.0]],
+        );
+        let (after, alone) = (after.expect("a solution"), alone.expect("a solution"));
+        assert!(after.iter().zip(&alone).all(|(left, right)| (left - right).abs() <= 1e-12 * right.abs()), "{after} {alone}");
+    }
+
+    #[test]
+    fn a_matrix_singular_in_its_numbers_is_refused_after_a_kept_order_as_before_one() {
+        let (after, alone) = TwoIterations::after_and_alone(
+            [[4.0, 1.0, 1.0], [1.0, 4.0, 1.0], [1.0, 1.0, 4.0]],
+            [[1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 0.0, 0.0]],
+        );
+        let answer = |solved: crate::error::Result<Array1<f64>>| match solved {
+            Ok(solution) => format!("{:?}", solution.iter().map(|value| value.is_finite()).collect::<Vec<_>>()),
+            Err(cause) => cause.to_string(),
+        };
+        assert_eq!(answer(after), answer(alone));
     }
 
     #[test]

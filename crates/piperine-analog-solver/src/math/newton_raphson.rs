@@ -596,8 +596,9 @@ where
     ///
     /// The factors leave each unknown an error beside the largest entries of the matrix, and the flow of a source next to a
     /// companion row of `1 / h` carries it: it would move by more than the tolerance at each iteration. The second solve
-    /// brings the error to the last digits of each unknown's own row. The iterate is a function of the stamps alone and not of
-    /// the iterate before it: the same stamps give the same bits, so an iteration that one node needs does not move another.
+    /// brings the error to the last digits of each unknown's own row. The iterate is a function of the stamps and of the pivot
+    /// order in force, not of the iterate before it: while the order stands the same stamps give the same bits, so an
+    /// iteration that one node needs does not move another. The order starts empty with the solver, one an analysis.
     fn solve_stamped(&mut self, solution: &mut [f64]) -> crate::error::Result<()> {
         let (stamps, rounded_away) = (self.stamps.as_slice(), &mut self.rounded_away);
         self.linear_system.solve_refined(&self.symbolic, solution, |_, _, solution, left| {
