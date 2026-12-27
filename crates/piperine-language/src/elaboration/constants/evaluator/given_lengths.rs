@@ -124,6 +124,13 @@ impl ConstEval<'_, '_> {
     }
 
     /// `term` with each argument it is given that has a value here replaced by it: another body reads none of its names.
+    ///
+    /// Never inlined: it recurses through the `dyn Fn` of [`GivenExpression::with_arguments`], which the inliner does not see
+    /// as recursion. In a release build of one codegen unit it inlined the cycle into its caller until `rustc` ran out of
+    /// memory.
+    ///
+    /// [`GivenExpression::with_arguments`]: crate::types::generics::given_expression::GivenExpression::with_arguments
+    #[inline(never)]
     fn settled_here(&self, term: &ConstTerm) -> ConstTerm {
         match term {
             ConstTerm::Given(given) => ConstTerm::Given(Box::new(given.with_arguments(&|argument| argument.replacing_terms(&|held| Some(self.number_of(held).map_or_else(|| self.settled_here(held), ConstTerm::Value)))))),
