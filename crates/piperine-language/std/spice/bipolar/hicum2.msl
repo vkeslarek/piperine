@@ -3547,6 +3547,9 @@ analog for Hicum2SelfHeating {
     potential(stored_heat) +> heat_capacity * rise;
     if selfheat {
         flow(tj, gnd) +> rise / device.rth_t + ddt(stored_heat) - p;
+    } else {
+        // no self-heating: the node is the circuit's; `gmin` alone gives it an equation, 0 where nothing drives it
+        flow(tj, gnd) +> gmin() * potential(tj, gnd);
     }
 
     // the reported quantities of hicum2ask.c, named as ngspice names them

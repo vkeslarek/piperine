@@ -814,7 +814,8 @@ fn overlap_charge(bias: OverlapBias, constants: OverlapConstants) -> (f64, f64, 
 /// terminals they lack held as `hsmhvset.c` 920-955 holds them: `substrate_port` false, `sub` is a wrapper's internal
 /// signal, the substrate network is left out (ngspice's `subNode` is -1) and `sub` is grounded; `thermal_port` false, `t`
 /// is the wrapper's internal signal, the internal temperature node when it exists (`coselfheat > 0`) and grounded when it
-/// does not. With `thermal_port` true and `coselfheat <= 0` nothing is contributed to `t` and no rise is read from it.
+/// does not. With `thermal_port` true and `coselfheat <= 0` no rise is read from `t` and
+/// only `gmin` to the reference is contributed to it.
 /// From ngspice-47 `src/spicelib/devices/hisimhv1/hsmhv.c, src/spicelib/devices/hisimhv1/hsmhvask.c, src/spicelib/devices/hisimhv1/hsmhvdef.h, src/spicelib/devices/hisimhv1/hsmhveval.c, src/spicelib/devices/hisimhv1/hsmhveval_qover.h, src/spicelib/devices/hisimhv1/hsmhvevalenv.h, src/spicelib/devices/hisimhv1/hsmhvgetic.c, src/spicelib/devices/hisimhv1/hsmhvld.c, src/spicelib/devices/hisimhv1/hsmhvmpar.c, src/spicelib/devices/hisimhv1/hsmhvnoi.c, src/spicelib/devices/hisimhv1/hsmhvpar.c, src/spicelib/devices/hisimhv1/hsmhvset.c, src/spicelib/devices/hisimhv1/hsmhvsoachk.c, src/spicelib/devices/hisimhv1/hsmhvtemp.c, src/spicelib/devices/hisimhv1/hsmhvtemp_eval.h`; see `std/spice/NOTICE`.
 module HisimHv1Device(
     d: Electrical,
@@ -4460,6 +4461,9 @@ analog for HisimHv1Device {
         pwr(t) +> ith - power + ddt(stored_heat);
     } else if !thermal_port {
         temp(t) +> 0.0;
+    } else {
+        // no self-heating: the port is the circuit's; `gmin` alone gives it an equation, 0 where nothing drives it
+        pwr(t) +> gmin() * temp(t);
     }
     // the substrate terminal: read by the drift resistance only, grounded when the list has none
     if !substrate_port {

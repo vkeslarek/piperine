@@ -5151,8 +5151,11 @@ analog for Bsim4SoiDevice {
             v(sbody, b) +> 0.0;
         }
         // the temperature node: without self-heating it is not a node of the device (b4soiset.c 2356-2366)
+        // without self-heating a port is the circuit's: `gmin` alone gives it an equation, 0 where nothing drives it
         if !selfheat && !thermal_port {
             potential(t) +> 0.0;
+        } else if !selfheat {
+            flow(t) +> gmin() * potential(t);
         }
     }
     // b4soild.c 508-517, 547-555: the body of the evaluation at vbsusr is held at vbsusr above the source, in the type's

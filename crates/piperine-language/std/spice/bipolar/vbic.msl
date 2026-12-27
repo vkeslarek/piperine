@@ -2339,7 +2339,8 @@ analog for VbicSelfHeating {
     if self_heating {
         pwr(tj) +> branch.irth + ddt(stored_heat) + branch.ith;
     } else {
-        pwr(tj) +> 0.0;
+        // no self-heating: the node is the circuit's; `gmin` alone gives it an equation, 0 where nothing drives it
+        pwr(tj) +> gmin() * potential(tj);
     }
 }
 

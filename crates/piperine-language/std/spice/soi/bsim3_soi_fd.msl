@@ -2639,6 +2639,9 @@ analog for Bsim3SoiFdDevice {
         flow(t) +> multiplier * (rise / thermal_resistance + ddt(stored_heat) - channel_current * frame_vds);
     } else if !thermal_port {
         potential(t) +> 0.0;
+    } else {
+        // no self-heating: the port is the circuit's; `gmin` alone gives it an equation, 0 where nothing drives it
+        flow(t) +> gmin() * potential(t);
     }
 }
 

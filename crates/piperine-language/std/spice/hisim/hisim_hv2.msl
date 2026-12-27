@@ -3176,7 +3176,8 @@ fn drift_resistance(r: DriftInput) -> f64 {
 /// terminals they lack held as `hsmhv2set.c` 1147-1176 holds them: `substrate_port` false, `sub` is a wrapper's internal
 /// signal, the substrate network is left out (ngspice's `subNode` is -1) and `sub` is grounded; `thermal_port` false, `t`
 /// is the wrapper's internal signal, the internal temperature node when it exists (`coselfheat > 0`) and grounded when it
-/// does not. With `thermal_port` true and `coselfheat <= 0` nothing is contributed to `t` and no rise is read from it.
+/// does not. With `thermal_port` true and `coselfheat <= 0` no rise is read from `t` and
+/// only `gmin` to the reference is contributed to it.
 /// From ngspice-47 `src/spicelib/devices/hisimhv2/hsmhv2.c, src/spicelib/devices/hisimhv2/hsmhv2ask.c, src/spicelib/devices/hisimhv2/hsmhv2def.h, src/spicelib/devices/hisimhv2/hsmhv2eval.c, src/spicelib/devices/hisimhv2/hsmhv2eval_dep.h, src/spicelib/devices/hisimhv2/hsmhv2eval_dio.c, src/spicelib/devices/hisimhv2/hsmhv2eval_qover.h, src/spicelib/devices/hisimhv2/hsmhv2eval_rdrift.c, src/spicelib/devices/hisimhv2/hsmhv2evalenv.h, src/spicelib/devices/hisimhv2/hsmhv2getic.c, src/spicelib/devices/hisimhv2/hsmhv2ld.c, src/spicelib/devices/hisimhv2/hsmhv2mpar.c, src/spicelib/devices/hisimhv2/hsmhv2noi.c, src/spicelib/devices/hisimhv2/hsmhv2par.c, src/spicelib/devices/hisimhv2/hsmhv2set.c, src/spicelib/devices/hisimhv2/hsmhv2soachk.c, src/spicelib/devices/hisimhv2/hsmhv2temp.c, src/spicelib/devices/hisimhv2/hsmhv2temp_eval.h, src/spicelib/devices/hisimhv2/hsmhv2temp_eval_dio.h, src/spicelib/devices/hisimhv2/hsmhv2temp_eval_rdri.h`; see `std/spice/NOTICE`.
 module HisimHv2Device(
     d: Electrical,
@@ -7112,6 +7113,9 @@ analog for HisimHv2Device {
         pwr(t) +> ith - power + ddt(stored_heat);
     } else if !thermal_port {
         temp(t) +> 0.0;
+    } else {
+        // no self-heating: the port is the circuit's; `gmin` alone gives it an equation, 0 where nothing drives it
+        pwr(t) +> gmin() * temp(t);
     }
     // the substrate terminal: read by the drift resistances only, grounded when the list has none
     if !substrate_port {

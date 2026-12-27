@@ -25,6 +25,7 @@ mod operands;
 mod partial;
 mod reactions;
 mod recorded_deviations;
+mod self_heating_off;
 mod slew;
 mod spice_temperature;
 mod switch;
