@@ -111,6 +111,10 @@ impl DigitalLowering<'_, '_, '_> {
         self.state.analog.undifferentiated.clear();
         let split = guarded.len() > 1 && guarded.iter().any(|(_, guard)| !guard.continuous.is_empty());
         if !split {
+            // a reaction with no guard and no `cross` among its events is seen by nothing but what its body does: a located
+            // crossing is a time point whatever runs there (§17.3)
+            let droppable = guarded.iter().all(|(disjunct, guard)| !matches!(disjunct.source, EventSource::Cross { .. }) && guard.discrete.is_empty() && guard.continuous.is_empty());
+            let events = self.state.digital.structure.events.len();
             let mut on = Vec::new();
             let mut wrap = Vec::new();
             for (disjunct, guard) in guarded {
@@ -118,6 +122,10 @@ impl DigitalLowering<'_, '_, '_> {
                 on.push(self.add_event(disjunct.source, &guard.discrete, disjunct.origin));
             }
             if let Some(stmts) = self.reaction_body(&mut head, &r.body.statements, &wrap) {
+                if droppable && self.does_nothing(&stmts) {
+                    self.state.digital.structure.events.truncate(events);
+                    return;
+                }
                 self.state.digital.structure.reactions.push(DigitalReaction { on, statements: stmts, locals: head.values.locals, origin });
             }
             return;
@@ -141,6 +149,21 @@ impl DigitalLowering<'_, '_, '_> {
         body.values.locals = std::mem::take(&mut head.values.locals);
         if let Some(stmts) = self.reaction_body_under(&mut body, &r.body.statements, |_| guard) {
             self.state.digital.structure.reactions.push(DigitalReaction { on, statements: stmts, locals: body.values.locals, origin });
+        }
+    }
+
+    /// Whether running `statements` does nothing: none is left but values of no effect, as the arm a decided condition
+    /// leaves behind (§11 rule 3).
+    fn does_nothing(&self, statements: &[piperine_ir::StatementId]) -> bool {
+        statements.iter().all(|statement| matches!(self.state.builder.statement_kind(*statement), Some(Statement::Expression(value)) if self.is_nothing(*value)))
+    }
+
+    /// Whether evaluating `value` does nothing: the unit value, or a block of statements that do nothing.
+    fn is_nothing(&self, value: LoweredExpr) -> bool {
+        match self.state.builder.expression_kind(value) {
+            Some(Expression::Unit) => true,
+            Some(Expression::Block { statements, value }) => crate::stack::Stack::deep(|| self.does_nothing(statements) && value.is_none_or(|value| self.is_nothing(value))),
+            _ => false,
         }
     }
 

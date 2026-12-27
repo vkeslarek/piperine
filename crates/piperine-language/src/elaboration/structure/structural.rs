@@ -747,6 +747,13 @@ impl StructureLowering<'_, '_, '_> {
                 }
             }
         }
+        // Whether a param is given decides what of a reaction exists, as it decides a branch (§8.1.2): of the conditions of its
+        // reactions only the variants are read so, a value read there staying one of the run.
+        for module in modules {
+            for param in self.variants_a_reaction_decides_by(*module) {
+                self.add_key(*module, param, ParamPart::Variant);
+            }
+        }
         // A param read by the range of an `analog` loop that is unrolled is structural too: each iteration is lowered at elaboration (§11 rule 12).
         for module in modules {
             let mut read = Vec::new();
@@ -783,6 +790,42 @@ impl StructureLowering<'_, '_, '_> {
         for function in functions {
             self.state.structure.keys.initial.remove(&function);
         }
+    }
+
+    /// The params of `module` whose variant alone a condition of one of its reactions reads and may be decided by.
+    fn variants_a_reaction_decides_by(&self, module: DeclarationId) -> Vec<DeclarationId> {
+        let design = self.state.design;
+        let in_a_reaction = |mut owner: DeclarationId| loop {
+            match &design.declaration_data(owner).kind {
+                DeclarationKind::Reaction(_) => return true,
+                _ => match design.declaration_data(owner).parent {
+                    Some(parent) => owner = parent,
+                    None => return false,
+                },
+            }
+        };
+        let functions = FunctionReads::new(design, self.state.types);
+        let reads = StructuralParamReads::new(design, self.state.types);
+        let mut found = Vec::new();
+        for expression in self.module_expressions(module) {
+            let node = design.expression_node(expression);
+            if !in_a_reaction(node.owner) {
+                continue;
+            }
+            let operands: Vec<Option<ParamParts>> = match &node.kind {
+                BodyExpressionKind::If { condition, .. } => reads.deciding_parts(*condition).into_iter().map(|part| reads.of(part)).collect(),
+                BodyExpressionKind::Match { scrutinee, arms } if functions.matches_the_variant_alone(arms) => vec![reads.of_part(*scrutinee, &[ReadStep::Variant])],
+                _ => Vec::new(),
+            };
+            for read in operands {
+                for (param, part) in read.iter().flat_map(ParamParts::iter) {
+                    if part == ParamPart::Variant && self.module_around(param) == Some(module) {
+                        found.push(param);
+                    }
+                }
+            }
+        }
+        found
     }
 
     /// Adds the params read by the value a placement gives a key param of its child to the keys, through any number of placements.

@@ -458,6 +458,11 @@ later microstep.
 
 > **Resolution.** §12.1.14 fixes the identity of "the same statement" under generation and loops.
 
+> **Resolution.** A condition of a reaction that whether a param is given decides (§8.1.2) is decided when the body is
+> elaborated, as a branch selector is (§11 rule 3). A reaction whose body does nothing then, with no `cross` among its
+> events and no guard, is no part of the elaborated body: nothing can observe it. One on `cross` stays, for its
+> crossings are time points (§17.3). *(PARA REVISÃO)*
+
 **Dynamic semantics**
 
 - **§12.1.1** **Reads see the past.** Every read sees the values at the start of the microstep,

@@ -398,3 +398,48 @@ fn two_bsim3v32_of_different_width_share_one_body_under_acm_0() {
     assert_eq!(bodies(0), (1, false));
     assert_eq!(bodies(2), (2, true));
 }
+
+/// The reactions the bodies of a ladder of one `Resistor` and one `Capacitor` of the library declare.
+struct LadderReactions;
+
+impl LadderReactions {
+    /// How many, with `params` written on both.
+    fn of(params: &str) -> usize {
+        let source = format!(
+            "\
+use std::spice::passive::Resistor;
+use std::spice::passive::Capacitor;
+module Top() {{
+    signal a: Electrical;
+    signal b: Electrical;
+    let r = Resistor {{ r: 1k{params} }}(a, b);
+    let c = Capacitor {{ c: 1e-9{params} }}(b, gnd);
+}}
+"
+        );
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert_eq!(ir.check(), vec![], "the design elaborates to a well-formed IR:\n{ir}");
+        ir.bodies().map(|body| body.reactions().len()).sum()
+    }
+}
+
+#[test]
+fn a_reaction_whose_only_arm_is_decided_false_is_not_declared() {
+    // §12.1: without `bv_max` the over-voltage watch of each does nothing, and the body declares no reaction
+    assert_eq!(LadderReactions::of(""), 0);
+    assert_eq!(LadderReactions::of(", bv_max: Some(5.0)"), 2);
+}
+
+#[test]
+fn an_empty_reaction_on_a_crossing_is_declared() {
+    // its crossings are time points (§17.3), whatever its body does
+    let source = "\
+module M(a: Electrical) { limit: Option<f64>; }
+analog for M { i(a, gnd) +> v(a, gnd); }
+digital for M { on cross(v(a) - 1.0) { if limit.is_some() { emit(\"over\"); } } on settle() { if limit.is_some() { emit(\"settled\"); } } }
+module Top() { signal x: Electrical; let m = M {}(x); }
+";
+    let ir = SourceElaboration::ir(source, "Top");
+    let declared: Vec<usize> = ir.bodies().filter(|body| body.name().starts_with('M')).map(|body| body.reactions().len()).collect();
+    assert_eq!(declared, vec![1], "{ir}");
+}
