@@ -427,6 +427,20 @@ After steps 1 to 6 no generated analog function with declared partials uses `Rea
 own steps: the partials by the reads of a gradient request (`FunctionPlan::read_partials`, printed by
 `print/analog/read_tangent.rs`), and the hand-written devices of the fixtures. Section 7 and step 7.
 
+### 6.9 A function too wide to write: one dual number as wide as the call
+
+A written function costs its statements once for each pattern of lanes of its arguments. Where the pairs (local of a
+called function, lane) of a block pass `Differentiation::MOST_WRITTEN_PAIRS` (Mos2 5 640, BSIM4 1 667, HiSIM2
+261 289), a call of more than `WIDEST_WRITTEN_CALL` lanes is not written: its function keeps the one generic body and
+is called with `RealDual<K>`, K the next of 8, 16, 32, 64, 128 and 256 (`print/dual_call.rs`, `FunctionData::dual`).
+The block and the narrower calls stay written. The limit on tangent statements is gone with it.
+
+Measured (debug test host, device at `opt-level=2`, a loaded machine), one `terms` call, partials wanted / values
+alone: HiSIM2 1.70 ms / 0.088 ms against 7.46 ms / 7.63 ms of the dual path; VBIC 4.3 us / 1.9 us against 40 us; Mos2
+3.6 us against 6.2 us. HiSIM2 Rust: 2.2 MB (dual path 1.8 MB, all written 13.7 MB); `rustc` about that of the dual
+path (20 to 28 s, over the 15 s asked: not met by either). Applying the rule to every call over 4 lanes, with no
+budget of pairs, made VBIC slower than the dual path (73 us), so the budget decides.
+
 ## 7. Each feature
 
 | feature | effect |

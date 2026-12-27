@@ -99,7 +99,9 @@ fn parity_rc_transient() {
     // Re-pinned when the truncation estimate became the method's own local error (Hosea and Shampine) instead of Milne's
     // difference against a line, which is one order under the method: 102 steps for 259, and v_last off the converged grid
     // by 2.92e-5 (the previous pin by 2.95e-5).
-    assert!((v_last - (-0.450_485_968_567_080_06)).abs() < 1e-9, "v_last = {v_last}");
+    // Re-pinned when the step law took the exponent of that estimate, a third with no integral term, and a growth of 2:
+    // v_last is off the converged grid by 2.86e-5 (the previous pin by 2.92e-5).
+    assert!((v_last - (-0.450_485_406_584_201_94)).abs() < 1e-9, "v_last = {v_last}");
     // Adaptive stepper landed a stable, reproducible number of recorded steps.
     // 386 -> 161 with the monotone controller: the old law shrank `dt` whenever
     // the error improved sharply, so it paid for the same accuracy with 2.4x

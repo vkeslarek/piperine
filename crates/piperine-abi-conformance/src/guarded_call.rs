@@ -368,7 +368,7 @@ mod tests {
     }
 
     #[test]
-    fn any_two_nans_are_equal_and_every_other_value_is_held_bit_for_bit() {
+    fn two_results_that_are_no_number_are_equal_and_every_other_value_is_held_bit_for_bit() {
         // ABI §8.4: the operation that makes a NaN fixes neither its sign nor its payload
         let other = f64::from_bits(0xfff8_0000_0000_0001);
         assert_eq!(Answered::difference(f64::NAN, other), (None, None));

@@ -38,12 +38,14 @@ pub(crate) struct LaneAnalysis {
     pub(crate) functions: BTreeMap<LaneKey, Unit>,
     /// The first form met that no written partial covers.
     pub(crate) refused: Option<NotDifferentiable>,
+    /// The most lanes of a call whose function is written with its tangents; a wider one is evaluated by dual numbers.
+    pub(crate) widest_written_call: usize,
 }
 
 impl LaneAnalysis {
     /// The dependences of `statements`, then `roots`, over `locals` locals, by the reads `columns`.
     pub(crate) fn of(builder: &IrBuilder, locals: usize, statements: &[StatementId], roots: &[ExpressionId], columns: &[ReadColumn]) -> Self {
-        let mut analysis = LaneAnalysis { body: Unit { columns: columns.to_vec(), locals: vec![LaneDependence::Still; locals], result: LaneDependence::Still }, functions: BTreeMap::new(), refused: None };
+        let mut analysis = LaneAnalysis { body: Unit { columns: columns.to_vec(), locals: vec![LaneDependence::Still; locals], result: LaneDependence::Still }, functions: BTreeMap::new(), refused: None, widest_written_call: usize::MAX };
         loop {
             let mut unit = std::mem::take(&mut analysis.body);
             let mut walk = UnitWalk::of(builder, &mut analysis, &mut unit);
@@ -62,6 +64,12 @@ impl LaneAnalysis {
                 return analysis;
             }
         }
+    }
+
+    /// How many pairs of a local of a function and a lane it moves with there are, over every function and pattern: what
+    /// writing the functions out costs.
+    pub(crate) fn function_pairs(&self) -> usize {
+        self.functions.values().flat_map(|unit| &unit.locals).map(|held| held.lanes().iter().count()).sum()
     }
 
     /// How many pairs of a sum of contributions and a lane it moves with `statements` hold, those nested in them too.
