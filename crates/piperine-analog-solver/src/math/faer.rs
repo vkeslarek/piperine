@@ -103,15 +103,18 @@ struct FullFactorization<E: NumberScalar> {
     position_of_row: Vec<usize>,
     /// Made at the first factorization.
     memory: Option<MemBuffer>,
+    /// The values of the matrix with its rows scaled, which is what is factored.
+    scaled: Vec<E>,
 }
 
 impl<E: NumberScalar> FullFactorization<E> {
     /// Nothing factored yet, of order `size`.
     fn new(size: usize) -> Self {
-        Self { factors: SimplicialLu::new(), row_of_position: vec![0; size], position_of_row: vec![0; size], memory: None }
+        Self { factors: SimplicialLu::new(), row_of_position: vec![0; size], position_of_row: vec![0; size], memory: None, scaled: Vec::new() }
     }
 
-    /// Factors `matrix` in the column order of `symbolic`, choosing its pivots, and gives the factors to `kept`.
+    /// Factors `matrix`, its rows scaled, in the column order of `symbolic`, choosing its pivots, and gives the factors and
+    /// the scale to `kept`.
     fn factor(&mut self, symbolic: &FaerSymbolicMatrix, matrix: SparseColMatRef<'_, usize, E>, kept: &mut KeptFactors<E>) -> Result<(), LuError> {
         let size = symbolic.size;
         let memory = match &mut self.memory {
@@ -122,6 +125,8 @@ impl<E: NumberScalar> FullFactorization<E> {
             }
         };
         let order = PermRef::new_checked(&symbolic.columns, &symbolic.positions, size);
+        kept.scale.take(matrix, &mut self.scaled);
+        let matrix = SparseColMatRef::new(matrix.symbolic(), self.scaled.as_slice());
         simplicial::factorize_simplicial_numeric_lu(
             &mut self.row_of_position,
             &mut self.position_of_row,
@@ -582,6 +587,23 @@ mod tests {
         for (unknown, (found, exact)) in solution.iter().zip(&drawn.solution).enumerate() {
             assert!((found - exact).abs() <= 1e-6 * exact.abs() + 1e-12, "unknown {unknown}: {found:e}, exactly {exact:e}");
         }
+    }
+
+    /// A row a hundred million million million times its neighbour: unscaled, the pivot by magnitude is taken in it and the
+    /// unknown it dwarfs comes out 0 instead of 1. No refinement runs on a kept factorization, so the factors alone answer.
+    #[test]
+    fn a_pivot_is_chosen_beside_the_size_of_its_own_row() {
+        let mut system: FaerSparseLinearSystem<f64> = FaerSparseLinearSystem::new(2);
+        let entries = [(0, 0, 2.0), (0, 1, 2e20), (1, 0, 1.0), (1, 1, 1.0)];
+        let stamps: Vec<Stamp<usize, f64>> = entries.iter().map(|&(row, column, value)| Stamp::Matrix(row, column, value)).collect();
+        let symbolic = FaerSymbolicMatrix::new(2, stamps.clone()).expect("the pattern is regular");
+        system.apply_stamps(stamps);
+        let factored = system.factor(&symbolic).expect("the matrix is regular");
+        let solution = factored.solve(&[2e20, 2.0]).expect("the solve is finite");
+        assert!((solution[0] - 1.0).abs() < 1e-12 && (solution[1] - 1.0).abs() < 1e-12, "{solution:?}");
+        // the transposed system, of the same factors: 2 x0 + x1 = 3, 2e20 x0 + x1 = 2e20 + 1
+        let transposed = factored.solve_transposed(&[3.0, 2e20 + 1.0]).expect("the solve is finite");
+        assert!((transposed[0] - 1.0).abs() < 1e-12 && (transposed[1] - 1.0).abs() < 1e-12, "{transposed:?}");
     }
 
     #[test]

@@ -27,6 +27,8 @@ pub trait NumberScalar:
     fn abs(self) -> f64;
     /// Returns whether the scalar has no infinite or non-finite components.
     fn is_finite(&self) -> bool;
+    /// The scalar times the real `factor`.
+    fn scaled(self, factor: f64) -> Self;
 }
 
 impl NumberScalar for f64 {
@@ -37,6 +39,10 @@ impl NumberScalar for f64 {
     fn is_finite(&self) -> bool {
         f64::is_finite(*self)
     }
+
+    fn scaled(self, factor: f64) -> Self {
+        self * factor
+    }
 }
 
 impl NumberScalar for Complex<f64> {
@@ -46,5 +52,9 @@ impl NumberScalar for Complex<f64> {
 
     fn is_finite(&self) -> bool {
         Complex::is_finite(*self)
+    }
+
+    fn scaled(self, factor: f64) -> Self {
+        self * factor
     }
 }

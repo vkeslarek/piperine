@@ -32,7 +32,41 @@ impl<E: NumberScalar> Triangle<E> {
     }
 }
 
-/// `P A Q = L U` of one matrix, and what is needed to make it again of another with the same pattern.
+/// The factor each row of a matrix is multiplied by before its pivots are chosen: the power of two that brings the largest
+/// entry of the row under 2. Pivots taken by magnitude compare rows of unlike sizes (a companion row holds `1 / h`, a
+/// branch row ones), and unscaled they can lose every digit of a small unknown. A power of two rounds nothing.
+#[derive(Debug)]
+pub(crate) struct RowScale {
+    of_row: Vec<f64>,
+}
+
+impl RowScale {
+    /// Every factor 1, for `size` rows.
+    fn new(size: usize) -> Self {
+        Self { of_row: vec![1.0; size] }
+    }
+
+    /// Takes the factors of the rows of `matrix` and writes to `values` its values scaled by them.
+    pub(crate) fn take<E: NumberScalar>(&mut self, matrix: SparseColMatRef<'_, usize, E>, values: &mut Vec<E>) {
+        self.of_row.fill(0.0);
+        for column in 0..matrix.ncols() {
+            for (row, value) in matrix.symbolic().row_idx_of_col(column).zip(matrix.val_of_col(column)) {
+                self.of_row[row] = self.of_row[row].max(NumberScalar::abs(*value));
+            }
+        }
+        for largest in &mut self.of_row {
+            // a row of zeros, or one not finite, is left as it is for the factorization to refuse
+            *largest = if *largest > 0.0 && largest.is_finite() { (-largest.log2().floor()).exp2() } else { 1.0 };
+        }
+        values.clear();
+        for column in 0..matrix.ncols() {
+            let rows = matrix.symbolic().row_idx_of_col(column).zip(matrix.val_of_col(column));
+            values.extend(rows.map(|(row, value)| value.scaled(self.of_row[row])));
+        }
+    }
+}
+
+/// `P R A Q = L U` of one matrix, `R` its [`RowScale`], and what is needed to make it again of another with the same pattern.
 ///
 /// The pattern is the structural one: an entry that happened to be 0 when the pivots were chosen is in it.
 #[derive(Debug)]
@@ -45,6 +79,8 @@ pub(crate) struct KeptFactors<E> {
     diagonal: Vec<E>,
     /// The position each row of `A` is pivoted at.
     position_of_row: Vec<usize>,
+    /// The factors of the rows, as the last full factorization took them.
+    pub(crate) scale: RowScale,
     /// Whether an order is held: none before the first factorization, nor after [`forget`](Self::forget).
     held: bool,
     /// One value per position: the column a replay is factoring, or the middle of a solve.
@@ -63,6 +99,7 @@ impl<E: NumberScalar> KeptFactors<E> {
             upper: Triangle::new(),
             diagonal: Vec::with_capacity(size),
             position_of_row: vec![0; size],
+            scale: RowScale::new(size),
             held: false,
             work: vec![E::zero(); size],
         }
@@ -124,7 +161,7 @@ impl<E: NumberScalar> KeptFactors<E> {
             self.work[at] = E::zero();
         }
         for (row, value) in matrix.symbolic().row_idx_of_col(column).zip(matrix.val_of_col(column)) {
-            self.work[self.position_of_row[row]] += *value;
+            self.work[self.position_of_row[row]] += value.scaled(self.scale.of_row[row]);
         }
         for entry in above {
             let at = self.upper.entries[entry].0;
@@ -159,7 +196,7 @@ impl<E: NumberScalar> KeptFactors<E> {
     /// Solves `A x = b`: `values` holds `b`, by row, and is given `x`, by column; `columns` is the order of the factorization.
     pub(crate) fn solve_in_place(&mut self, columns: &[usize], values: &mut [E]) {
         for (row, &value) in values.iter().enumerate() {
-            self.work[self.position_of_row[row]] = value;
+            self.work[self.position_of_row[row]] = value.scaled(self.scale.of_row[row]);
         }
         for position in 0..self.diagonal.len() {
             let value = self.work[position];
@@ -193,7 +230,7 @@ impl<E: NumberScalar> KeptFactors<E> {
             self.work[position] = value;
         }
         for (row, value) in values.iter_mut().enumerate() {
-            *value = self.work[self.position_of_row[row]];
+            *value = self.work[self.position_of_row[row]].scaled(self.scale.of_row[row]);
         }
     }
 }
