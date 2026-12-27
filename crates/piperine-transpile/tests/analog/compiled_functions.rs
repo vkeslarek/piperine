@@ -386,7 +386,8 @@ fn msl_names_that_equal_generated_names_compile_and_pass_verify_partials() {
     Names::limiter(&mut b);
     let top = Devices::alone(&mut b, rt, "R", 1, vec![1000.0, 2.0, 0.5, 7.0, 0.25, 3.0]);
     let ir = b.finish(top);
-    let source = Transpiler::new(std::sync::Arc::new(ir.clone())).and_then(|t| t.source()).unwrap_or_else(|e| panic!("{e}"));
+    // the lines below are the dual numbers' printer's, which has the two evaluations the printer's names name
+    let source = Transpiler::new(std::sync::Arc::new(ir.clone())).and_then(|t| t.with_dual_partials().source()).unwrap_or_else(|e| panic!("{e}"));
 
     // the MSL names print as written, a name ending in `_` or reserved takes one more `_`, and the
     // printer's own names end in one `_`: `self`/`self_`, `cx`/`cx_`, the param `temperature`

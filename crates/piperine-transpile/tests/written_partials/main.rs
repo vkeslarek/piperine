@@ -10,6 +10,7 @@
 //! The reads are drawn from a fixed generator and a table of values, so they cover branches no transient takes; a call
 //! that faults does so with the same words from both. One test a family, so a run names the families it needs.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -19,6 +20,7 @@ use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::view::ShapeView;
 use piperine_parity::project::ParityProject;
 use piperine_plan::Modules;
+use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_transpile::Transpiler;
 
 /// The reads of the calls, drawn from a table of values by a fixed sequence.
@@ -55,18 +57,21 @@ impl Reads {
 struct Outcome {
     fault: Option<String>,
     writes: Vec<Vec<u8>>,
-    partials: Vec<f64>,
+    /// Each declared partial's value, by its write and read and the byte of each.
+    partials: BTreeMap<[u32; 4], f64>,
 }
 
 impl Outcome {
-    fn of(handle: &DeviceHandle, function: u32, reads: &[Vec<u8>], write_lengths: &[usize], partials: usize, asked: bool) -> Outcome {
+    fn of(handle: &DeviceHandle, function: u32, reads: &[Vec<u8>], write_lengths: &[usize], asked: bool) -> Outcome {
         let reads: Vec<&[u8]> = reads.iter().map(Vec::as_slice).collect();
         let mut cells: Vec<Vec<u8>> = write_lengths.iter().map(|length| vec![0u8; *length]).collect();
         let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
-        let wanted = vec![u8::from(asked); partials];
-        let mut values = vec![0.0; partials];
+        let declared = handle.shape().functions.get(function as usize).expect("the function").partials;
+        let keys: Vec<[u32; 4]> = (0..declared.len()).filter_map(|p| declared.get(p)).map(|p| [p.write, p.write_offset, p.read, p.read_offset]).collect();
+        let wanted = vec![u8::from(asked); keys.len()];
+        let mut values = vec![0.0; keys.len()];
         let fault = handle.evaluate(function, &reads, &mut writes, &wanted, &mut values).err().map(|error| error.to_string());
-        Outcome { fault, writes: cells, partials: values }
+        Outcome { fault, writes: cells, partials: keys.into_iter().zip(values).collect() }
     }
 }
 
@@ -101,11 +106,16 @@ impl Tally {
                 self.failures.push(format!("{here}: write {write} is {a:02x?} against {b:02x?}"));
             }
         }
-        for (partial, (a, b)) in dual.partials.iter().zip(&written.partials).enumerate() {
+        if let Some(extra) = written.partials.keys().find(|key| !dual.partials.contains_key(*key)) {
+            self.failures.push(format!("{here}: partial {extra:?} is declared by the written shape alone"));
+        }
+        // the written shape declares the partials of the structure: one it lacks is 0
+        for (partial, a) in &dual.partials {
+            let b = &written.partials.get(partial).copied().unwrap_or(0.0);
             if a != b && Self::degenerate(*a) {
                 self.degenerate += usize::from(!(a.is_nan() && b.is_nan()));
             } else if a != b {
-                self.failures.push(format!("{here}: partial {partial} is {a:e} against {b:e}"));
+                self.failures.push(format!("{here}: partial {partial:?} is {a:e} against {b:e}"));
             } else if a.is_sign_negative() != b.is_sign_negative() && !a.is_nan() {
                 self.signs += 1;
             }
@@ -144,12 +154,13 @@ impl Twin {
             .collect()
     }
 
-    /// Fails with what differs.
-    fn compare(&self) {
+    /// Fails with what differs; the partials each `terms` function declares, of those it has declaring every one.
+    fn compare(&self) -> Vec<(usize, usize)> {
         let dual = self.handles(true);
         let written = self.handles(false);
         assert_eq!(dual.len(), written.len(), "{}: the devices", self.file);
         let mut tally = Tally::default();
+        let mut declared = Vec::new();
         for ((body, dual), (_, written)) in dual.iter().zip(&written) {
             let shape = written.shape();
             let view = ShapeView::of(shape).expect("a readable shape");
@@ -164,24 +175,29 @@ impl Twin {
                 let read_lengths = frames.read_lengths_of(at).expect("read lengths").to_vec();
                 let write_lengths = frames.write_lengths_of(at).expect("write lengths").to_vec();
                 let partials = function.partials.len();
+                let every = dual.shape().functions.get(k).map_or(0, |function| function.partials.len());
+                if name == "terms" {
+                    declared.push((partials, every));
+                }
                 let mut reads = Reads(0x9e37_79b9_7f4a_7c15);
                 let before = tally.calls;
                 for call in 0..Self::CALLS {
                     let cells: Vec<Vec<u8>> = read_lengths.iter().map(|length| reads.cell(*length)).collect();
                     for asked in [true, false] {
-                        let oracle = Outcome::of(dual, k as u32, &cells, &write_lengths, partials, asked);
-                        let held = Outcome::of(written, k as u32, &cells, &write_lengths, partials, asked);
+                        let oracle = Outcome::of(dual, k as u32, &cells, &write_lengths, asked);
+                        let held = Outcome::of(written, k as u32, &cells, &write_lengths, asked);
                         tally.compare(&format!("body {body} {name}{}", if asked { "" } else { " (values alone)" }), call, &oracle, &held);
                     }
                 }
                 tally.functions += 1;
-                println!("{}: body {body} {name}: {} of {} calls compared, {partials} partials", self.file, tally.calls - before, 2 * Self::CALLS);
+                println!("{}: body {body} {name}: {} of {} calls compared, {partials} partials of {every}", self.file, tally.calls - before, 2 * Self::CALLS);
             }
         }
         println!("{}: {} functions, {} calls compared, {} faulted alike, {} zeros of another sign, {} numbers beside a degenerate one", self.file, tally.functions, tally.calls, tally.faulted, tally.signs, tally.degenerate);
         assert!(tally.calls > 0, "{}: no call compared", self.file);
         let first: Vec<&String> = tally.failures.iter().take(20).collect();
         assert!(tally.failures.is_empty(), "{}: {} differences, the first: {first:#?}", self.file, tally.failures.len());
+        declared
     }
 }
 
@@ -222,7 +238,9 @@ fn bjt() {
 
 #[test]
 fn vbic() {
-    Twin { file: "bipolar/vbic/deck_diffamp_tran.msl", top: "DeckDiffampTran" }.compare();
+    let declared = Twin { file: "bipolar/vbic/deck_diffamp_tran.msl", top: "DeckDiffampTran" }.compare();
+    // the structure of the model has a fifth of the partials of what its terms read
+    assert!(declared.contains(&(88, 434)) && declared.contains(&(80, 411)), "{declared:?}");
 }
 
 #[test]
@@ -358,4 +376,30 @@ fn behavioral_source() {
 #[test]
 fn controlled_source() {
     Twin { file: "controlled/linear/cccs.msl", top: "Cccs" }.compare();
+}
+
+/// `x^e` at `x = 0` is 0 for every `e > 0`, and `x^e ln x` goes to 0 with it where `0 * ln 0` is NaN: the power of base 0
+/// by a moving exponent, and by both, has the slope of its base alone. A NaN would zero every partial of the sum.
+#[test]
+fn a_power_of_base_zero_has_no_tangent_by_its_exponent() {
+    let source = "module M(a: Electrical, b: Electrical) { } analog for M { let zero = v(a, b) * 0.0; i(a, b) +> zero.powf(v(a, b) + 2.2) + v(a, b).powf(v(a, b) + 1.0); } module Top() { signal s: Electrical; signal t: Electrical; let m = M { }(s, t); }";
+    let ir = Arc::new(SourceElaboration::ir(source, "Top"));
+    for dual in [true, false] {
+        let transpiler = Transpiler::new(ir.clone()).expect("transpiles");
+        let transpiler = if dual { transpiler.with_dual_partials() } else { transpiler };
+        let compiled = transpiler.compile(&piperine_parity::compile_cache::CompileCache::shared().settings()).unwrap_or_else(|error| panic!("{error}"));
+        let body = ir.bodies().find(|body| body.name() == "M").expect("the body M").id();
+        let handle = DeviceHandle::create(Modules::module(&compiled, body).expect("M has a module"), &[]).unwrap_or_else(|error| panic!("{error}"));
+        let shape = handle.shape();
+        let view = ShapeView::of(shape).expect("a readable shape");
+        let k = (0..shape.functions.len()).find(|k| shape.functions.get(*k).is_some_and(|function| function.name.as_str() == "terms")).expect("terms");
+        let frames = FrameLengths::of(&view);
+        let at = FunctionIndex::at(k as u32);
+        let reads: Vec<Vec<u8>> = frames.read_lengths_of(at).expect("read lengths").iter().map(|length| vec![0u8; *length]).collect();
+        let write_lengths = frames.write_lengths_of(at).expect("write lengths").to_vec();
+        let outcome = Outcome::of(&handle, k as u32, &reads, &write_lengths, true);
+        assert_eq!(outcome.fault, None, "dual {dual}");
+        let slopes: Vec<f64> = outcome.partials.into_values().filter(|partial| *partial != 0.0).collect();
+        assert!(!slopes.is_empty() && slopes.iter().all(|slope| slope.abs() == 1.0), "dual {dual}: {slopes:?}");
+    }
 }
