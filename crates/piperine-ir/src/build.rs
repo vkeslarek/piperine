@@ -15,7 +15,7 @@ use crate::differentiate::{BodyPartials, Differentiation, LaneKey};
 use crate::model::reading::memo::Memo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
-    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, TypeConstant, HistorySite, HistorySiteId, HistorySites, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
+    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, TypeConstant, HistorySite, HistorySiteId, HistorySites, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, DualCall, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, TypeNames, ValueType,
 };
 
@@ -591,6 +591,7 @@ impl IrBuilder {
             body: spec.body,
             instance: None,
             tangent_of: None,
+            dual: None,
         });
         FunctionId(self.functions.len() as u32 - 1)
     }
@@ -796,6 +797,11 @@ impl IrBuilder {
     /// The name of the next function of the written partials of `function`, which is named `name`.
     pub(crate) fn lane_name(&self, function: FunctionId, name: &str) -> String {
         format!("{name}$partials{}", self.lane_functions.keys().filter(|(made, _)| *made == function).count())
+    }
+
+    /// Marks the function of the written partials `made` as evaluated by dual numbers.
+    pub(crate) fn evaluate_by_dual_numbers(&mut self, made: FunctionId, dual: DualCall) {
+        self.functions[made.index()].dual = Some(dual);
     }
 
     /// Reserves the function of the written partials of `key`, before its body is written: `spec` with a placeholder

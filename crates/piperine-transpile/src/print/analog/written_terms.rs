@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{BranchKind, Expression, ExpressionId, HistoryRole, Operator, QuantityRole, StatementId, Terminal};
+use piperine_ir::{BranchKind, Expression, ExpressionId, HistoryRole, Operator, QuantityRole, StatementId, Terminal, ValueMethod};
 use piperine_plan::{FunctionPlan, PlanSource, PlanTarget, PlanTerm};
 
 use super::AnalogPrinter;
@@ -65,11 +65,6 @@ struct Results<'f> {
 }
 
 impl Results<'_> {
-    /// Whether a term is read from the block at the iterate: one no write of which is folded from the block at 0.
-    fn reads_the_iterate(&self) -> bool {
-        (0..self.function.writes.len()).any(|w| !self.affine.contains_key(&w))
-    }
-
     /// Writes every term in write order.
     fn terms(&self, t: &mut Text, printer: &AnalogPrinter<'_>) {
         let plain = |w: usize| !self.affine.contains_key(&w) && !matches!(self.function.writes[w], PlanTarget::Trace(_) | PlanTarget::HistoryArgument(_, HistoryRole::Time));
@@ -218,8 +213,10 @@ impl<'a> AnalogPrinter<'a> {
             };
             if at_iterate {
                 t.line("// the evaluation at the iterate");
-                // a function none of whose terms reads this block calls it for the fault it can raise (ABI §7.2)
-                let kept = if results.reads_the_iterate() { "at_iterate_" } else { "_" };
+                // a function that writes nothing is called for the fault its block can raise (ABI §7.2); a term the affine
+                // rule folds is read from the evaluation at 0, a trace record from its buffer
+                let read = |w: usize| !affine.contains(&w) && !matches!(f.writes[w], PlanTarget::Trace(_));
+                let kept = if (0..f.writes.len()).any(read) { "at_iterate_" } else { "_" };
                 let plain = values.as_ref().map(|reads| call("terms_block", reads, false));
                 let both = derived.as_ref().map(|reads| call("terms_partials_block", reads, false));
                 match (plain, both) {
@@ -237,9 +234,8 @@ impl<'a> AnalogPrinter<'a> {
             }
             if let Some(reads) = &at_zero {
                 t.line("// the evaluation with every continuous pin read as 0 (the affine rule)");
-                // with no partial that is one at 0, the slopes of this block are read nowhere
-                let slopes = if results.slopes.is_empty() { "_" } else { "slopes_" };
-                t.line(&format!("let (at_zero_, {slopes}) = {};", call("terms_affine_block", reads, true)));
+                let sloped = if slopes.is_empty() { "_" } else { "slopes_" };
+                t.line(&format!("let (at_zero_, {sloped}) = {};", call("terms_affine_block", reads, true)));
             }
             results.terms(t, self);
             results.partials(t, self.block_bound);
@@ -326,6 +322,10 @@ impl<'a> AnalogPrinter<'a> {
                     continue;
                 }
                 let kind = self.ir.expression(at);
+                // a function evaluated by dual numbers zeroes its value where a derivative of it is not finite
+                if matches!(kind, Expression::Method { method: ValueMethod::FiniteOrZero, .. }) {
+                    return true;
+                }
                 if let Expression::Call { function, .. } = kind
                     && functions.insert(*function)
                 {

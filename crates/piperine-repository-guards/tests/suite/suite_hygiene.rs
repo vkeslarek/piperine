@@ -445,7 +445,7 @@ const ON_DEMAND_TARGETS: [(&str, &str, &str); 19] = [
     ("crates/piperine-api", "digital_bench_heap", "the memory and allocation gates of the digital bench under the counting allocator, alone on the machine; run by name (digital-performance)"),
     ("crates/piperine-api", "compile_bench_heap", "the bytes the host holds after each stage of an open under the counting allocator, alone on the machine; run by name (front-end-scaling)"),
     ("crates/piperine-numbers", "floats_exhaustive", "every `f16` transcendental over all inputs, 27 minutes of processor time; run by name when `piperine-numbers` changes (test-suite-speed)"),
-    ("crates/piperine-transpile", "evaluation_bench", "the time of one evaluation of a generated device on recorded reads, alone on the machine; run by name (spec-closure)"),
+    ("crates/piperine-transpile", "evaluation_bench", "the time of one call of the functions of a device, alone on the machine; run by name (spec-closure)"),
     ("crates/piperine-cli", "buck", "the binary on `examples/buck`'s `idle` and `startup` runs; run by name (MD-77)"),
     (".", "buck_scenarios", "SPEC S1 to S10 of `examples/buck` under a Rust host; run by name (MD-77)"),
     (".", "book_buck", "the 2 us run of the Book's `cli#63` buck bench, which compiles the whole converter; run by name (MD-77)"),

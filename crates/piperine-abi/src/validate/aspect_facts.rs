@@ -67,6 +67,24 @@ impl AspectBytes<'_> {
         }
     }
 
+    /// Where the floating-point values of the bytes start, each with its width in bytes, inside one value of
+    /// `stride` bytes; a write of more bytes repeats them every `stride` (an array).
+    pub(crate) fn floats(self) -> (Option<u32>, Vec<(u32, u32)>) {
+        match self {
+            AspectBytes::Real => (None, vec![(0, 8)]),
+            AspectBytes::TwoReals => (None, vec![(0, 8), (8, 8)]),
+            AspectBytes::NoReal => (None, Vec::new()),
+            AspectBytes::Layout(layout) => {
+                let widths = layout.fields.iter().filter_map(|field| match field.leaf {
+                    leaf::F64 => Some((field, 8)),
+                    leaf::F32 => Some((field, 4)),
+                    _ => None,
+                });
+                (Some(layout.size), widths.flat_map(|(field, width)| (0..field.count).map(move |at| (field.offset + at * width, width))).collect())
+            }
+        }
+    }
+
     /// Whether `field` is a run of reals one of which starts at byte `at`.
     fn field_has_real_at(field: &ShapeField<'_>, at: u32) -> bool {
         field.leaf == leaf::F64 && at >= field.offset && (at - field.offset).is_multiple_of(8) && (at - field.offset) / 8 < field.count

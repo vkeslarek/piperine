@@ -13,6 +13,8 @@ use crate::raw::{
     RawShape, RawTerm, RawWrite, NO_LEAST_DELAY, SESSION_DEFAULT, commit_site_flag, function_flag, linkage_flag, reaction_flag,
 };
 use crate::shape::builder::{AspectLengths, SizedRows};
+use crate::shape::write_floats::WriteFloats;
+use crate::validate::aspect_facts::AspectFacts;
 use crate::shape::index::{
     ContinuousPinIndex, CrossingIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, LimitIndex, OperatingPointVariableIndex, ReactionIndex,
     ReadPosition, SmallSignalSourceIndex, TermIndex, TraceIndex, WritePosition,
@@ -176,6 +178,12 @@ impl<'a> ShapeView<'a> {
     /// The byte length a write of `write` has (ABI §7.1); `None` when the row it names does not exist.
     pub fn write_length(&self, write: Write) -> Option<u32> {
         AspectLengths::length_of(self, write.aspect(), write.index(), 0)
+    }
+
+    /// Where the floating-point values of a write of `write` are (ABI §7.1).
+    pub fn write_floats(&self, write: Write) -> WriteFloats {
+        let (stride, leaves) = AspectFacts::bytes(self.raw, write.aspect().value(), write.index(), false).floats();
+        WriteFloats { stride, leaves }
     }
 
     // ─── Reading ─────────────────────────────────────────────────────────────

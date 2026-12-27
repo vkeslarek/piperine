@@ -19,7 +19,7 @@ use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{ParamOrigin, TypeVariantData, UnlistedObservable, 
     CarrierWindow, ElementNames, EmptyArray, NodeArray,
-    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, TypeConstant, HistorySites, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
+    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, TypeConstant, HistorySites, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, DualCall, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
     IrNatureData, TypeNames, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
 use crate::model::reading::carrier_uses::CarrierUses;
@@ -745,6 +745,11 @@ impl<'a> FunctionHandle<'a> {
     /// The function this one is the tangent function of, `None` for any other.
     pub fn tangent_of(&self) -> Option<FunctionId> {
         self.data().tangent_of
+    }
+
+    /// How this function of the written partials is evaluated by dual numbers, `None` for a function that is its body.
+    pub fn dual(&self) -> Option<&'a DualCall> {
+        self.data().dual.as_ref()
     }
 
     /// The generic item this function instantiates, `None` for a function as written.

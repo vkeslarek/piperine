@@ -5,6 +5,7 @@
 //! directly or through another type, is generic over the code's real `R` (D11), so `analog` code
 //! differentiates through its fields; a type with none is a plain item.
 
+use crate::print::dual_call::DualCallPrinter;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
@@ -205,15 +206,30 @@ impl<'a> TypeItems<'a> {
         self.tuple_arities().into_iter().filter(|arity| *arity <= Self::COMPARED_PARTS).map(Self::tuple_carried).collect()
     }
 
+    /// The entries that hold a real and pass through a function evaluated by dual numbers.
+    fn dual_types(&self) -> BTreeSet<usize> {
+        let mut held = BTreeSet::new();
+        for dual in self.ir.functions().filter_map(|function| function.dual()) {
+            let called = self.ir.function(dual.function);
+            for param in called.params() {
+                Self::collect_aggregates(self.ir, &param.value_type, &mut held);
+            }
+            Self::collect_aggregates(self.ir, called.return_type(), &mut held);
+        }
+        self.with_a_real(held)
+    }
+
     /// The most parts of a tuple Rust implements `PartialEq` for.
     const COMPARED_PARTS: usize = 12;
 
     /// One Rust item per entry of the arena, in arena order.
     pub fn arena_items(&self, facts: &Rc<PrintFacts<'a>>) -> Result<Vec<String>, TranspileError> {
         let (lifted, traced) = self.moved_by_levels();
-        (0..self.ir.types().len())
+        let mut items = (0..self.ir.types().len())
             .map(|index| self.item(facts, IrTypeId(index as u32), self.lifted.contains(&index) || lifted.contains(&index), self.traced.contains(&index) || traced.contains(&index)))
-            .collect::<Result<Vec<_>, _>>()
+            .collect::<Result<Vec<_>, _>>()?;
+        items.extend(self.dual_types().into_iter().map(|index| DualCallPrinter::new(self.ir, self).methods(IrTypeId(index as u32))));
+        Ok(items)
     }
 
     /// The numbers of parts of the tuples the design holds: in the type of a value, of a declared place or of a field.

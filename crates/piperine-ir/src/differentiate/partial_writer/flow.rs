@@ -4,7 +4,7 @@
 
 use crate::build::BuildFunctionSpec;
 use crate::ids::{ExpressionId, FunctionId, StatementId};
-use crate::model::{Expression, IrOrigin, Local, Statement, ValueType};
+use crate::model::{DualCall, Expression, IrOrigin, Local, Statement, ValueType};
 
 use super::super::dependence::{LaneDependence, LanePattern};
 use super::super::functions::TangentLayout;
@@ -221,6 +221,12 @@ impl PartialWriter<'_> {
         let name = self.differentiation.builder.lane_name(function, &original.name);
         let spec = BuildFunctionSpec { name, origin: original.origin.clone(), params, return_type: pair_type.clone(), locals: locals.clone(), body: placeholder };
         let made = self.differentiation.builder.begin_lane_function(key.clone(), spec);
+        let lanes = LanePattern::of(arguments).callers.len();
+        if lanes > self.analysis.widest_written_call {
+            let tangents = tangents.iter().map(|(param, lane, _)| (*param, *lane)).collect();
+            self.evaluate_by_dual_numbers(made, DualCall { function, lanes: lanes as u32, tangents, returned }, locals, &original.return_type, &pair_type, &original.origin);
+            return Ok(made);
+        }
         let analysis = std::mem::take(&mut self.analysis);
         let mut inner = PartialWriter::of_unit(&mut *self.differentiation.builder, analysis, unit, locals, layout);
         inner.returned = returned;
@@ -234,6 +240,25 @@ impl PartialWriter<'_> {
         self.tangent_statements += inner.tangent_statements;
         self.differentiation.builder.define_tangent(made, locals, body?);
         Ok(made)
+    }
+
+    /// Makes `made` a function evaluated by dual numbers. Its body, which is never printed, calls the function it is of
+    /// with the values, so that what the function reads of the run is what `made` reads.
+    fn evaluate_by_dual_numbers(&mut self, made: FunctionId, dual: DualCall, mut locals: Vec<Local>, value_type: &ValueType, pair_type: &ValueType, origin: &IrOrigin) {
+        let count = self.differentiation.builder.function_data(dual.function).map_or(0, |data| data.params.len());
+        let arguments = (0..count as u32).map(|local| {
+            let value_type = locals[local as usize].value_type.clone();
+            self.add(Expression::Local(local), value_type, origin)
+        }).collect();
+        let call = self.add(Expression::Call { function: dual.function, arguments }, value_type.clone(), origin);
+        let held = locals.len() as u32;
+        locals.push(Local { name: "value$".to_string(), value_type: value_type.clone(), mutable: false });
+        let bind = self.differentiation.builder.statement(Statement::Let { local: held, initial_value: call });
+        let parts = (0..=dual.returned.len()).map(|_| self.add(Expression::Local(held), value_type.clone(), origin)).collect();
+        let tuple = self.add(Expression::Tuple(parts), pair_type.clone(), origin);
+        let body = self.add(Expression::Block { statements: vec![bind], value: Some(tuple) }, pair_type.clone(), origin);
+        self.differentiation.builder.define_tangent(made, locals, body);
+        self.differentiation.builder.evaluate_by_dual_numbers(made, dual);
     }
 
     /// The body of a lane function: that of the function written, then the pair of its value and its tangents.
