@@ -483,7 +483,7 @@ quantities = ["v(vout)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "a three-stage ring oscillator started from its capacitors charged high, low and high, each transistor of the deck stating by ic= the voltages it starts at (deviations.md MOS-UIC-1)"
+condition = "a three-stage ring oscillator started from its capacitors charged high, low and high"
 analysis = "tran"
 case = "ring_oscillator"
 quantities = ["v(n1)", "v(n2)"]
