@@ -26352,9 +26352,9 @@ time         RcLine.end   RcLine.lump
 <tbody>
 <tr><td><code>r</code></td><td><code>f64</code></td><td>—</td><td>Resistance per length [Ω/m] (ngspice: model <code>r</code>).</td></tr>
 <tr><td><code>l</code></td><td><code>f64</code></td><td>—</td><td>Inductance per length [H/m] (ngspice: model <code>l</code>); raised to 1e-12, as <code>txlsetup.c</code> 262 does.</td></tr>
-<tr><td><code>g</code></td><td><code>f64</code></td><td>—</td><td>Conductance per length [S/m] (ngspice: model <code>g</code>).</td></tr>
-<tr><td><code>c</code></td><td><code>f64</code></td><td>—</td><td>Capacitance per length [F/m] (ngspice: model <code>c</code>). Zero is refused: ngspice-47 takes it and aborts the run (measured on <code>step_matched</code> with <code>C=0</code>), and the characteristic admittance <code>sqrt(C / L)</code> is then 0.</td></tr>
-<tr><td><code>length</code></td><td><code>f64</code></td><td>—</td><td>Length of the line [m] (ngspice: model <code>length</code>, or the instance's <code>length</code>, which wins); zero is fatal in <code>txlsetup.c</code>, and a negative length crashes ngspice-47 (measured: a segmentation fault), so it is refused too.</td></tr>
+<tr><td><code>g</code></td><td><code>f64</code></td><td>—</td><td>Conductance per length [S/m] (ngspice: model <code>g</code>). A lossy line needs a resistance above 0 and a <code>g</code> of 0 or above: the admittance's Padé form of <code>txlsetup.c</code> does not exist otherwise (deviations CPL-6, TXL-2).</td></tr>
+<tr><td><code>c</code></td><td><code>f64</code></td><td>—</td><td>Capacitance per length [F/m] (ngspice: model <code>c</code>). Zero is refused: ngspice-47 takes it and aborts the run (measured on <code>step_matched</code> with <code>C=0</code>), and the characteristic admittance <code>sqrt(C / L)</code> is then 0. A distortionless lossy line (<code>g / c = r / l</code>) is refused: it has no Padé form of its admittance (deviation TXL-2).</td></tr>
+<tr><td><code>length</code></td><td><code>f64</code></td><td>—</td><td>Length of the line [m] (ngspice: model <code>length</code>, or the instance's <code>length</code>, which wins); zero is fatal in <code>txlsetup.c</code>, and a negative length crashes ngspice-47 (measured: a segmentation fault), so it is refused too. A line whose Padé form grows, its loss too heavy or <code>g / c</code> close to <code>r / l</code>, is refused (deviation TXL-4).</td></tr>
 </tbody></table></div>
 </details>
 

@@ -162,8 +162,8 @@ fn from_trims_the_table_and_leaves_the_solver_and_the_records_alone() {
 
 #[test]
 fn a_node_gives_its_voltage_a_digital_signal_its_value_and_an_instance_its_current() {
-    // cli~22d81a5c "A node gives its voltage, a digital signal its value, and i(<instance>) the current
-    // through an instance such as a source.": `vout` is `Step.vout`, a column is headed by the full path
+    // cli~49a92a5e "A node gives its voltage, a digital signal its value, and i(<instance>) the current of an instance: for
+    // one with two analog terminals, what enters the first": `vout` is `Step.vout`, a column is headed by the full path
     let chapter = Chapter::read();
     let step = RcProject::ran(&chapter, "step", RequestOverrides { print: vec!["vout".to_string(), "i(v1)".to_string()], ..RequestOverrides::default() });
     assert_eq!(step.table.columns, ["time", "Step.vout", "i(Step.v1)"], "full paths, in the order printed");
