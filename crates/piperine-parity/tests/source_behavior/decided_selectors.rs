@@ -68,7 +68,7 @@ fn a_selector_the_params_decide_takes_no_unknown() {
 }
 
 #[test]
-fn a_mos_transistor_without_ic_solves_for_no_flow_of_its_holds() {
+fn a_transistor_without_initial_conditions_solves_for_no_flow_of_its_holds() {
     let mut found = Vec::new();
     for (path, module) in [("mosfet", "Mos1"), ("mosfet", "Mos2"), ("mosfet", "Mos3"), ("mosfet", "Mos6"), ("mosfet", "Mos9"), ("mosfet", "Vdmos"), ("bsim", "Bsim3"), ("bsim", "Bsim4")] {
         let terminals = if module == "Vdmos" { "d, s, gnd" } else { "d, s, gnd, gnd" };
