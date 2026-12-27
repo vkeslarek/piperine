@@ -9,7 +9,7 @@ use piperine_abi::raw::{RawDeviceType, RawLibrary};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::{FunctionIndex, ReactionIndex, ReadPosition, WritePosition};
 use piperine_abi::thunk::Thunk;
-use runtime::{RealDual, RuntimeReal};
+use runtime::RuntimeReal;
 use std::sync::OnceLock;
 
 // body Capacitor @ devices.msl:11:1
@@ -37,22 +37,36 @@ pub mod capacitor {
             [b0_charge_]
         }
 
+        // Capacitor.analog, its values and partials @ devices.msl:11:1
+        #[allow(unused_variables, unused_mut, unused_assignments, unused_parens)]
+        fn terms_partials_block<R: RuntimeReal>(p: R, n: R, c: R) -> ([R; 1], [R; 2]) {
+            // contribution to i(p, n), branch b0 @ devices.msl:14:40
+            let b0_charge_ = c * (p - n);
+            let b0_charge_dn0_ = c;
+            let b0_charge_dn1_ = c * R::constant(-1.0);
+            ([b0_charge_], [b0_charge_dn0_, b0_charge_dn1_])
+        }
+
         // function 0 `terms`: reads p, n, c; writes b0.charge @ devices.msl:11:1
         fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
             let p = cx_.read::<f64>(ReadPosition::at(0))?;
             let n = cx_.read::<f64>(ReadPosition::at(1))?;
             let c = cx_.read::<f64>(ReadPosition::at(2))?;
             // the evaluation at the iterate
-            let at_iterate_ = Self::terms_block(RealDual::<2>::seeded(p, 0), RealDual::<2>::seeded(n, 1), RealDual::<2>::constant(c));
+            let (at_iterate_, partials_) = if (0..2).any(|p_| cx_.wanted(p_)) {
+                Self::terms_partials_block::<f64>(p, n, c)
+            } else {
+                (Self::terms_block::<f64>(p, n, c), [0.0; 2])
+            };
             // term 0 `b0.charge`: its value at the iterate
-            cx_.write(WritePosition::at(0), &at_iterate_[0].value)?;
+            cx_.write(WritePosition::at(0), &at_iterate_[0])?;
             // partial 0: d b0.charge / d p
             if cx_.wanted(0) {
-                cx_.partial(0, at_iterate_[0].derivatives[0])?;
+                cx_.partial(0, partials_[0])?;
             }
             // partial 1: d b0.charge / d n
             if cx_.wanted(1) {
-                cx_.partial(1, at_iterate_[0].derivatives[1])?;
+                cx_.partial(1, partials_[1])?;
             }
             Ok(())
         }

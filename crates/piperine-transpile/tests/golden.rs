@@ -363,7 +363,8 @@ fn a_keyword_identifier_is_raw_and_the_abi_name_is_not() {
     let text = PrintedSource::source(GoldenDesigns::keywords());
     // in Rust: raw identifiers (RS-02 AC 2)
     assert!(text.contains("pub mod r#loop {"), "{text}");
-    assert!(text.contains("fn terms_block<R: RuntimeReal>(r#fn: R, r#in: R, r#type: R) -> [R; 1] {"), "{text}");
+    // its one term is affine, so the block printed is that of its constant and slopes
+    assert!(text.contains("fn terms_affine_block<R: RuntimeReal>(r#fn: R, r#in: R, r#type: R) -> "), "{text}");
     assert!(text.contains("let b0_flow_ = (r#fn - r#in) / r#type;"), "{text}");
     // in the ABI: the MSL names as written (edge case 4)
     // the param `type` is a discrete pin, a row of the table file, with the layout `F64` (8 bytes, one leaf 11, `f64`)
