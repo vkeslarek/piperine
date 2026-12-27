@@ -363,3 +363,21 @@ fn a_body_with_nothing_to_store_has_no_function_and_no_pin() {
     assert_eq!(PreparedShape::functions(&plan), ["terms"]);
     assert!(plan.shape().discrete_pins.iter().all(|pin| pin.name.as_str() != "prepared:values"));
 }
+
+#[test]
+fn a_value_a_let_binds_inside_a_larger_constant_is_the_one_computed_outside_it() {
+    // a module's `let` of a `let` that can fault is written again in each arm that reads it: inside a larger constant it is the
+    // value computed for the read outside it
+    let source = "fn table(g: [f64; 4]) -> [f64; 4] { let t = [0.0; 4]; for i in 0..4 { t[i] = g[i] * 2.0; } t }
+        module Sites(p: Electrical) { r: f64 = 2.0; let base = [r; 4]; let built = table(base); }
+        analog for Sites { for k in 0..2 {
+            i(p) +> (if analysis(Analysis::Transient) { built[k] } else { 1.0 }) * v(p);
+            i(p) +> (if analysis(Analysis::Transient) { 0.0 } else { built[k] }) * ddt(p);
+        } }
+        module Top() { signal a: Electrical; let d = Sites(a); }";
+    let ir = SourceElaboration::ir(source, "Top");
+    let body = ir.bodies().find(|body| body.name() == "Sites").expect("the body Sites");
+    let plan = BodyPlan::build(body).expect("Sites plans");
+    let bound: Vec<_> = plan.prepared().items().iter().filter(|item| matches!(ir.expression(item.expression), Expression::If { otherwise, .. } | Expression::If { then: otherwise, .. } if matches!(ir.expression(*otherwise), Expression::Block { statements, .. } if !statements.is_empty()))).collect();
+    assert!(bound.is_empty(), "a choice that binds a value is stored whole: {bound:?}");
+}
