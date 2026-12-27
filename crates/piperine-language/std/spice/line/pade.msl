@@ -3,8 +3,8 @@
 
 //! The rational approximation the lossy lines of ngspice share (`txl`, `cpl`): a power series `1 + b1 y + ... + b5 y^5` in
 //! `y = 1/s` matched by the Padé form `(s^3 + q1 s^2 + q2 s + q3) / (s^3 + p1 s^2 + p2 s + p3)`, written as
-//! `1 + c1/(s - x1) + c2/(s - x2) + c3/(s - x3)`; and the two filter sections a line places for one such term: a real pole,
-//! and the pair of the two other poles, real or complex. Each function restates lines of `txlsetup.c` and `cplsetup.c` in
+//! `1 + c1/(s - x1) + c2/(s - x2) + c3/(s - x3)`; and the three states a line holds for one such term, one for each pole, each
+//! advanced by its exact step from the last accepted point. The setup's functions restate lines of `txlsetup.c` and `cplsetup.c` in
 //! their order; what differs between the two files (the cubic's Newton step and the scaling of its discriminant) stays in
 //! the file of its device.
 
@@ -66,7 +66,7 @@ pub fn decays(term: PoleTerm) -> bool {
 }
 
 /// The coefficients of a first-order filter `c / (s - x)` normalized to a unit constant of its denominator,
-/// `(-c/x) / (1 - s/x)`, as `laplace_nd::<1, 2>` takes them: `num: [gain]`, `den: [1.0, time]`.
+/// `(-c/x) / (1 - s/x)`.
 pub struct PoleSection {
     /// The numerator `-c / x`.
     pub gain: f64,
@@ -74,8 +74,8 @@ pub struct PoleSection {
     pub time: f64,
 }
 
-/// The coefficients of a second-order filter normalized to a unit constant of its denominator, as `laplace_nd::<2, 3>`
-/// takes them: `num: [zero, first]`, `den: [1.0, damping, curvature]`.
+/// The coefficients of a second-order filter normalized to a unit constant of its denominator,
+/// `(zero + first s) / (1 + damping s + curvature s^2)`.
 pub struct PairSection {
     /// The constant of the numerator.
     pub zero: f64,
@@ -202,7 +202,7 @@ pub fn pole_section(residue: f64, pole: f64) -> PoleSection {
     PoleSection { gain: -residue / pole, time: -1.0 / pole }
 }
 
-/// The filter of the second and third poles of `term`, normalized by the constant of its denominator. A complex pair
+/// The second-order filter of the second and third poles of `term`, normalized by the constant of its denominator. A complex pair
 /// `x2 ± j x3` with residues `c2 ± j c3` is `2 (c2 (s - x2) - c3 x3) / ((s - x2)^2 + x3^2)` (the `exp_approx2` of
 /// `txlsetup.c`); two real poles are `((c2 + c3) s - (c2 x3 + c3 x2)) / ((s - x2)(s - x3))`.
 pub fn pair_section(term: PoleTerm) -> PairSection {
@@ -238,4 +238,147 @@ pub fn first_section(term: PoleTerm) -> PoleSection {
 pub fn term_at_zero(term: PoleTerm) -> f64 {
     let pair = pair_section(term);
     term.constant + first_section(term).gain + pair.zero
+}
+
+// The filters of a term's poles, run as exact steps. A term is held as three states: state 0 the filter of its real pole,
+// states 1 and 2 the filters of its two other real poles, or the real and the imaginary part of the filter of the complex
+// pole `x2 + j x3`. Each filter has unit gain at equilibrium, `dw/dt = x (w - u)` for its pole `x` and its input `u`, and a
+// term's value is the sum of its states by `state_weights`. Over a step `h` through which the input moves on a line from `u0`
+// to `u1`, with `z = x h`, `E = e^z` and `F = (E - 1) / z`, the filter goes from `w0` to `u1 + E (w0 - u0) - F (u1 - u0)`:
+// exact for that input at every size of step, what `cplload.c` does for its poles (`update_cnv`, `expC`, `multC`). Real
+// poles that coincide are two equal filters, so no pole needs a case of its own.
+
+/// The filter one state is: the pole `real + j imaginary` [1/s], and whether the state is the imaginary part of the filter.
+pub struct StateFilter {
+    /// The real part of the pole.
+    pub real: f64,
+    /// The imaginary part of the pole, 0 for a real pole.
+    pub imaginary: f64,
+    /// Whether the state is the imaginary part of a complex filter.
+    pub quadrature: bool,
+}
+
+/// The filter of the state `state` (0 to 2) of `term`.
+pub fn state_filter(term: PoleTerm, state: usize) -> StateFilter {
+    if state == 0 || !term.complex {
+        StateFilter { real: term.poles[state], imaginary: 0.0, quadrature: false }
+    } else {
+        StateFilter { real: term.poles[1], imaginary: term.poles[2], quadrature: state == 2 }
+    }
+}
+
+/// The weights of the three states of `term`: the term less its constant is their weighted sum. A complex pair `x2 ± j x3`
+/// with the residues `c2 ± j c3` is `2 Re(g w)` for the complex state `w` and `g = -(c2 + j c3) / (x2 + j x3)`.
+pub fn state_weights(term: PoleTerm) -> [f64; 3] {
+    let residues = term.residues;
+    let poles = term.poles;
+    let first = -residues[0] / poles[0];
+    if term.complex {
+        let modulus = poles[1] * poles[1] + poles[2] * poles[2];
+        [first, -2.0 * (residues[1] * poles[1] + residues[2] * poles[2]) / modulus, 2.0 * (residues[2] * poles[1] - residues[1] * poles[2]) / modulus]
+    } else {
+        [first, -residues[1] / poles[1], -residues[2] / poles[2]]
+    }
+}
+
+/// `e^z - 1` of `z = (real + j imaginary) step`, as `(real, imaginary)`, accurate where `z` is small.
+fn exponential_less_one(real: f64, imaginary: f64, step: f64) -> (f64, f64) {
+    let angle = imaginary * step;
+    let half = (0.5 * angle).sin();
+    let growth = (real * step).exp_m1();
+    (growth * angle.cos() - 2.0 * half * half, (growth + 1.0) * angle.sin())
+}
+
+/// `F = (e^z - 1) / z` of `z = (real + j imaginary) step`, from `less_one`, `e^z - 1`; `step` is above 0 and the pole is not 0.
+fn mean_of_exponential(real: f64, imaginary: f64, step: f64, less_one: (f64, f64)) -> (f64, f64) {
+    let scale = step * (real * real + imaginary * imaginary);
+    ((less_one.0 * real + less_one.1 * imaginary) / scale, (less_one.1 * real - less_one.0 * imaginary) / scale)
+}
+
+/// The value of the state of `filter` after a step of `step` seconds (above 0) over which its input moved on a line from
+/// `before` to `input`; `real` and `imaginary` are the two parts of its filter at the step's start (`imaginary` 0 for a real
+/// pole).
+pub fn stepped_state(filter: StateFilter, step: f64, before: f64, input: f64, real: f64, imaginary: f64) -> f64 {
+    let less_one = exponential_less_one(filter.real, filter.imaginary, step);
+    let mean = mean_of_exponential(filter.real, filter.imaginary, step, less_one);
+    let change = input - before;
+    let apart = real - before;
+    // written as a change of the state, so that a short step loses nothing to the cancellation of `u1 + E (w0 - u0)`
+    if filter.quadrature {
+        imaginary + less_one.0 * imaginary + less_one.1 * apart - mean.1 * change
+    } else {
+        real + less_one.0 * apart - less_one.1 * imaginary + (1.0 - mean.0) * change
+    }
+}
+
+/// The state `state` (0 to 2) of `term` at the present solve of a transient: `input`'s equilibrium where no time point
+/// precedes (`previous_time` is `None`), else the exact step from the last accepted point, at `previous_time`, where the
+/// input was `previous_input` and the three states `kept_first`, `kept_second` and `kept_third`.
+pub fn transient_state(term: PoleTerm, state: usize, previous_time: Option<f64>, time: f64, previous_input: Option<f64>, input: f64, kept_first: Option<f64>, kept_second: Option<f64>, kept_third: Option<f64>) -> f64 {
+    let filter = state_filter(term, state);
+    let rest = if filter.quadrature {
+        0.0
+    } else {
+        input
+    };
+    match previous_time {
+        Some(at) => {
+            let before = previous_input.unwrap_or(input);
+            let kept = match state {
+                0 => kept_first,
+                1 => kept_second,
+                _ => kept_third,
+            };
+            let real = if filter.quadrature {
+                kept_second.unwrap_or(input)
+            } else {
+                kept.unwrap_or(rest)
+            };
+            let imaginary = if filter.imaginary == 0.0 {
+                0.0
+            } else {
+                kept_third.unwrap_or(0.0)
+            };
+            if time > at {
+                stepped_state(filter, time - at, before, input, real, imaginary)
+            } else {
+                kept.unwrap_or(rest)
+            }
+        }
+        None => rest,
+    }
+}
+
+/// The input of the equation of the state of `filter`: the line's input, and 0 for the imaginary part of a complex filter.
+pub fn state_input(filter: StateFilter, input: f64) -> f64 {
+    if filter.quadrature {
+        0.0
+    } else {
+        input
+    }
+}
+
+/// The weights of the three states of `term` in what the equation of the state `state` (0 to 2) differentiates outside a
+/// transient: a unit-gain filter is `w = u + d(w / x)/dt` for the pole `x`, so the sum is `w / x`, and for the complex state
+/// `a + j b` of a pair the real or the imaginary part of `(a + j b) / x`. The operating point reads `w = u`, and a sweep the
+/// exact response `-x / (j w - x)`, with no history of the input.
+pub fn state_lead(term: PoleTerm, state: usize) -> [f64; 3] {
+    let filter = state_filter(term, state);
+    if filter.imaginary == 0.0 {
+        let own = 1.0 / filter.real;
+        match state {
+            0 => [own, 0.0, 0.0],
+            1 => [0.0, own, 0.0],
+            _ => [0.0, 0.0, own],
+        }
+    } else {
+        let modulus = filter.real * filter.real + filter.imaginary * filter.imaginary;
+        let along = filter.real / modulus;
+        let across = filter.imaginary / modulus;
+        if filter.quadrature {
+            [0.0, -across, along]
+        } else {
+            [0.0, along, across]
+        }
+    }
 }

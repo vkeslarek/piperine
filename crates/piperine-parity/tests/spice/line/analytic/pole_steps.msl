@@ -1,0 +1,88 @@
+//! The filters of the lines' poles alone (`std::spice::line::pade`), held by
+//! `the_pole_filters_step_exactly_and_answer_a_sweep_exactly` to their exact responses: three real poles, a real pole and a
+//! complex pair, and three poles that coincide, each the sum of its residues over `s - pole`, of a source that moves on lines
+//! between corners and starts from 0.3 V. The slow RC beside them makes the step control choose and reject steps of its own.
+use std::spice::line::pade::{PoleTerm, state_filter, state_input, state_lead, state_weights, transient_state};
+use std::spice::source::{VoltageSource, piecewise_linear, sine};
+
+/// The term `sum_k r_k / (s - x_k)` of `input`, or for `complex` `r1 / (s - x1)` and twice the real part of
+/// `(r2 + j r3) / (s - x2 - j x3)`, run as the lines run a term: exact steps in a transient, their equations elsewhere.
+module PoleBank(input: Electrical, output: Electrical) {
+    /// The real pole [1/s].
+    x1: f64;
+    /// The second real pole, or the real part of the pair [1/s].
+    x2: f64;
+    /// The third real pole, or the imaginary part of the pair [1/s].
+    x3: f64;
+    /// Whether `x2`, `x3` are a complex pair.
+    complex: bool = false;
+    /// The residue of the first pole.
+    r1: f64;
+    /// The second residue, or the real part of the pair's.
+    r2: f64;
+    /// The third residue, or the imaginary part of the pair's.
+    r3: f64;
+    /// The states of the filters.
+    signal filter_state: [Tracked; 3];
+    /// The time, kept for the length of the step.
+    signal moment: Tracked;
+
+    let term = PoleTerm { constant: 0.0, residues: [r1, r2, r3], poles: [x1, x2, x3], complex: complex };
+    let weights = state_weights(term);
+}
+
+analog for PoleBank {
+    potential(moment) +> now();
+    for slot in 0..3 {
+        potential(filter_state[slot]) +> if analysis(Analysis::Transient) {
+            transient_state(term, slot, last_accepted(moment), now(), last_accepted(input), v(input), last_accepted(filter_state[0]), last_accepted(filter_state[1]), last_accepted(filter_state[2]))
+        } else {
+            state_input(state_filter(term, slot), v(input))
+        };
+        potential(filter_state[slot]) +> (if analysis(Analysis::Transient) { 0.0 } else { state_lead(term, slot)[0] }) * ddt(filter_state[0])
+            + (if analysis(Analysis::Transient) { 0.0 } else { state_lead(term, slot)[1] }) * ddt(filter_state[1])
+            + (if analysis(Analysis::Transient) { 0.0 } else { state_lead(term, slot)[2] }) * ddt(filter_state[2]);
+    }
+    let value = 0.0;
+    for slot in 0..3 {
+        value += weights[slot] * potential(filter_state[slot]);
+    }
+    v(output) +> value;
+}
+
+module Top() {
+    signal a: Electrical;
+    signal real: Electrical;
+    signal pair: Electrical;
+    signal equal: Electrical;
+    signal s: Electrical;
+    signal slow: Electrical;
+    signal j: Electrical;
+    signal jumped: Electrical;
+    let v1 = VoltageSource(a, gnd) { waveform: piecewise_linear::<5> { points: [(0.0, 0.3), (2n, 0.3), (2.1n, 1.0), (6n, 1.0), (6.5n, -0.5)] }, acmag: Some(1.0) };
+    let v2 = VoltageSource(s, gnd) { waveform: sine { vo: 0.0, va: 1.0, freq: 200M } };
+    let p1 = PoleBank { x1: -1.0e9, x2: -3.0e8, x3: -2.0e9, r1: 2.0e8, r2: -1.0e8, r3: 3.0e8 }(a, real);
+    let p2 = PoleBank { x1: -5.0e8, x2: -4.0e8, x3: 1.5e9, complex: true, r1: 1.0e8, r2: 3.0e8, r3: -2.0e8 }(a, pair);
+    let p3 = PoleBank { x1: -7.0e8, x2: -7.0e8, x3: -7.0e8, r1: 2.0e8, r2: 3.0e8, r3: -1.0e8 }(a, equal);
+    let r = Series(s, slow);
+    let v3 = Jump(j);
+    let p4 = PoleBank { x1: -1.0e9, x2: -3.0e8, x3: -2.0e9, r1: 2.0e8, r2: -1.0e8, r3: 3.0e8 }(j, jumped);
+}
+
+/// A source of 0.3 V that an event at 5 ns sets to 1 V at once: the run restarts its integrator there.
+module Jump(a: Electrical) {
+    signal late: Bit = false;
+}
+analog for Jump { v(a) +> if late { 1.0 } else { 0.3 }; }
+digital for Jump {
+    on at(5n) {
+        late <- true;
+    }
+}
+
+/// A 1 kohm, 1 pF low-pass of the sine: its truncation error sets the steps.
+module Series(a: Electrical, b: Electrical) {}
+analog for Series {
+    i(a, b) +> v(a, b) / 1.0e3;
+    i(b, gnd) +> 1.0e-12 * ddt(b);
+}

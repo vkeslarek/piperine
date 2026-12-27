@@ -3,9 +3,9 @@
 
 //! The single lossy transmission line of ngspice (`Y`, `.model ... txl`): the characteristic admittance `Y(s)` and the
 //! propagation `P(s) = e^(-s T) H2(s)` as Padé approximations with three poles each (`txlsetup.c`), the far end seen through
-//! a delay `T` and the filters of the poles (`txlload.c`). The functions of this file restate `txlsetup.c` in its order.
+//! a delay `T` and the filters of the poles (`txlload.c`), each advanced by its exact step from the last accepted point. The functions of this file restate `txlsetup.c` in its order.
 
-use std::spice::line::pade::{PadeCubic, PairSection, PoleSection, PoleTerm, cubic_first_root_start, decays, first_section, pade_cubic, pair_section, real_residue, complex_residue, without_cancelled_poles};
+use std::spice::line::pade::{PadeCubic, PoleTerm, cubic_first_root_start, decays, pade_cubic, real_residue, complex_residue, state_filter, state_input, state_lead, state_weights, transient_state, without_cancelled_poles};
 
 /// The least inductance per length ngspice takes (`LL` of `ReadTxL`) [H/m].
 const LEAST_INDUCTANCE: f64 = 1e-12;
@@ -509,21 +509,26 @@ pub module SingleLossyTransmissionLine(p1: Electrical, p2: Electrical) {
     /// The current into the end 2, kept for its delay.
     signal kept_current_two: Tracked;
 
+    /// The delayed voltage of each end.
+    signal held_voltage: [Tracked; 2];
+    /// The delayed current of each end.
+    signal held_current: [Tracked; 2];
+    /// The inputs of the filters of each end: its own voltage, the far end's delayed voltage and delayed current.
+    signal filter_input: [[Tracked; 3]; 2];
+    /// The states of the filters of each end: `[bank][state]`, the banks at the poles of the admittance (of the end's voltage),
+    /// of the coupled admittance and of the coupled propagation (of the far delayed voltage) and of the propagation (of the far
+    /// delayed current).
+    signal filter_state: [[[Tracked; 3]; 4]; 2];
+    /// The time, kept for the length of the step.
+    signal moment: Tracked;
+
     // txlsetup.c, once per instance: the delay and the Padé terms
     let approximation = lossy_line_approximation(r, l, g, c, length, LineSetup::Single);
     let delay_time = approximation.delay;
-    let admittance = approximation.admittance;
-    let propagation = approximation.propagation;
-    let near = approximation.coupled_admittance;
-    let far = approximation.coupled_propagation;
-    let admittance_pole = first_section(admittance);
-    let admittance_pair = pair_section(admittance);
-    let propagation_pole = first_section(propagation);
-    let propagation_pair = pair_section(propagation);
-    let near_pole = first_section(near);
-    let near_pair = pair_section(near);
-    let far_pole = first_section(far);
-    let far_pair = pair_section(far);
+    let terms = [approximation.admittance, approximation.coupled_admittance, approximation.coupled_propagation, approximation.propagation];
+    // the input of each bank of `filter_state`, an entry of `filter_input`
+    let bank_input = [0, 1, 1, 2];
+    let weights = [state_weights(terms[0]), state_weights(terms[1]), state_weights(terms[2]), state_weights(terms[3])];
 }
 
 analog for SingleLossyTransmissionLine {
@@ -532,36 +537,37 @@ analog for SingleLossyTransmissionLine {
     let leak = 0.1 * gmin() * (v(p1) + v(p2));
     i(p1) +> leak;
     i(p2) +> leak;
-    let voltage_one = delay(p1, delay_time);
-    let voltage_two = delay(p2, delay_time);
     // before the delay both the voltage and the current are the operating point's (`txlload.c` holds the current at
     // zero, so a line that starts from a nonzero state jumps: deviation TXL-3)
     potential(kept_current_one) +> current_one;
     potential(kept_current_two) +> current_two;
-    let held_one = delay(kept_current_one, delay_time);
-    let held_two = delay(kept_current_two, delay_time);
-    let admitted_one = admittance.constant * v(p1)
-        + laplace_nd::<1, 2>(v(p1)) { num: [admittance_pole.gain], den: [1.0, admittance_pole.time] }
-        + laplace_nd::<2, 3>(v(p1)) { num: [admittance_pair.zero, admittance_pair.first], den: [1.0, admittance_pair.damping, admittance_pair.curvature] };
-    let admitted_two = admittance.constant * v(p2)
-        + laplace_nd::<1, 2>(v(p2)) { num: [admittance_pole.gain], den: [1.0, admittance_pole.time] }
-        + laplace_nd::<2, 3>(v(p2)) { num: [admittance_pair.zero, admittance_pair.first], den: [1.0, admittance_pair.damping, admittance_pair.curvature] };
-    let arriving_one = near.constant * voltage_two
-        + laplace_nd::<1, 2>(voltage_two) { num: [near_pole.gain], den: [1.0, near_pole.time] }
-        + laplace_nd::<2, 3>(voltage_two) { num: [near_pair.zero, near_pair.first], den: [1.0, near_pair.damping, near_pair.curvature] }
-        + laplace_nd::<1, 2>(voltage_two) { num: [far_pole.gain], den: [1.0, far_pole.time] }
-        + laplace_nd::<2, 3>(voltage_two) { num: [far_pair.zero, far_pair.first], den: [1.0, far_pair.damping, far_pair.curvature] }
-        + propagation.constant * held_two
-        + laplace_nd::<1, 2>(held_two) { num: [propagation_pole.gain], den: [1.0, propagation_pole.time] }
-        + laplace_nd::<2, 3>(held_two) { num: [propagation_pair.zero, propagation_pair.first], den: [1.0, propagation_pair.damping, propagation_pair.curvature] };
-    let arriving_two = near.constant * voltage_one
-        + laplace_nd::<1, 2>(voltage_one) { num: [near_pole.gain], den: [1.0, near_pole.time] }
-        + laplace_nd::<2, 3>(voltage_one) { num: [near_pair.zero, near_pair.first], den: [1.0, near_pair.damping, near_pair.curvature] }
-        + laplace_nd::<1, 2>(voltage_one) { num: [far_pole.gain], den: [1.0, far_pole.time] }
-        + laplace_nd::<2, 3>(voltage_one) { num: [far_pair.zero, far_pair.first], den: [1.0, far_pair.damping, far_pair.curvature] }
-        + propagation.constant * held_one
-        + laplace_nd::<1, 2>(held_one) { num: [propagation_pole.gain], den: [1.0, propagation_pole.time] }
-        + laplace_nd::<2, 3>(held_one) { num: [propagation_pair.zero, propagation_pair.first], den: [1.0, propagation_pair.damping, propagation_pair.curvature] };
+    potential(held_voltage[0]) +> delay(p1, delay_time);
+    potential(held_voltage[1]) +> delay(p2, delay_time);
+    potential(held_current[0]) +> delay(kept_current_one, delay_time);
+    potential(held_current[1]) +> delay(kept_current_two, delay_time);
+    potential(filter_input[0][0]) +> v(p1);
+    potential(filter_input[1][0]) +> v(p2);
+    for end in 0..2 {
+        potential(filter_input[end][1]) +> potential(held_voltage[1 - end]);
+        potential(filter_input[end][2]) +> potential(held_current[1 - end]);
+    }
+    potential(moment) +> now();
+    // the filters of the poles, each an exact step from the last accepted point in a transient and its own equation elsewhere
+    // (ngspice's `update_cnv`); contributed outside any branch, so that each state is an explicit signal (§6 rule 19)
+    for end in 0..2 {
+        for bank in 0..4 {
+            for slot in 0..3 {
+                potential(filter_state[end][bank][slot]) +> if analysis(Analysis::Transient) {
+                    transient_state(terms[bank], slot, last_accepted(moment), now(), last_accepted(filter_input[end][bank_input[bank]]), potential(filter_input[end][bank_input[bank]]), last_accepted(filter_state[end][bank][0]), last_accepted(filter_state[end][bank][1]), last_accepted(filter_state[end][bank][2]))
+                } else {
+                    state_input(state_filter(terms[bank], slot), potential(filter_input[end][bank_input[bank]]))
+                };
+                potential(filter_state[end][bank][slot]) +> (if analysis(Analysis::Transient) { 0.0 } else { state_lead(terms[bank], slot)[0] }) * ddt(filter_state[end][bank][0])
+                    + (if analysis(Analysis::Transient) { 0.0 } else { state_lead(terms[bank], slot)[1] }) * ddt(filter_state[end][bank][1])
+                    + (if analysis(Analysis::Transient) { 0.0 } else { state_lead(terms[bank], slot)[2] }) * ddt(filter_state[end][bank][2]);
+            }
+        }
+    }
     v(p1, end_one) +> 0.0;
     v(p2, end_two) +> 0.0;
     // ngspice's `.tf` reads the matrix of the operating point, which leaves the shunt loss out: at 0 Hz a sweep does too
@@ -572,8 +578,21 @@ analog for SingleLossyTransmissionLine {
         if !approximation.lossless {
             bound_step(0.9 * delay_time);
         }
-        i(end_one) +> admitted_one - arriving_one;
-        i(end_two) +> admitted_two - arriving_two;
+        // `i = Y(s) v - e^(-s T) (H3(s) v_far + H2(s) i_far)` at each end
+        let drawn = [0.0; 2];
+        for end in 0..2 {
+            let admitted = terms[0].constant * potential(filter_input[end][0]);
+            let arriving = terms[1].constant * potential(filter_input[end][1]) + terms[3].constant * potential(filter_input[end][2]);
+            for slot in 0..3 {
+                admitted += weights[0][slot] * potential(filter_state[end][0][slot]);
+                for bank in 1..4 {
+                    arriving += weights[bank][slot] * potential(filter_state[end][bank][slot]);
+                }
+            }
+            drawn[end] = admitted - arriving;
+        }
+        i(end_one) +> drawn[0];
+        i(end_two) +> drawn[1];
     }
 }
 

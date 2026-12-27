@@ -3,10 +3,12 @@
 
 use std::path::Path;
 
+use piperine_parity::bench::Bench;
 use piperine_parity::deep_stack::DeepStack;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::ParityProject;
 use piperine_parity::spice::twin_trace::TwinTrace;
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, TransientAnalysisOptions};
 
 use super::family_matrix::FamilyMatrix;
 use super::function_grid::FunctionGrid;
@@ -1081,5 +1083,143 @@ fn the_lossy_sine_starts_from_its_operating_point_and_follows_its_pade_line() {
         // 18 mV of it an offset: its series resistance is 235.29 ohm where R length is 199.2, so the run settles about another
         // mean than it starts from
         SineGolden::hold("single_lossy", "sine", &["a", "b"], "txl_sine_tran.tsv", 60e-9);
+    });
+}
+
+/// One term as `analytic/pole_steps` runs it: its poles and residues, the second and third a complex pair for `complex`.
+struct PoleTermValues {
+    /// The poles [1/s], or the real pole and the two parts of the pair.
+    poles: [f64; 3],
+    /// The residues, or the real pole's and the two parts of the pair's.
+    residues: [f64; 3],
+    /// Whether the second and third entries are a complex pair.
+    complex: bool,
+}
+
+impl PoleTermValues {
+    /// Three real poles.
+    const REAL: PoleTermValues = PoleTermValues { poles: [-1.0e9, -3.0e8, -2.0e9], residues: [2.0e8, -1.0e8, 3.0e8], complex: false };
+    /// A real pole and a complex pair.
+    const PAIR: PoleTermValues = PoleTermValues { poles: [-5.0e8, -4.0e8, 1.5e9], residues: [1.0e8, 3.0e8, -2.0e8], complex: true };
+    /// Three poles that coincide.
+    const EQUAL: PoleTermValues = PoleTermValues { poles: [-7.0e8, -7.0e8, -7.0e8], residues: [2.0e8, 3.0e8, -1.0e8], complex: false };
+
+    /// The partial fractions `residue / (s - pole)` the term is the sum of, a complex pair as its two conjugates.
+    fn fractions(&self) -> Vec<(Phasor, Phasor)> {
+        let real = |k: usize| (Phasor::new(self.poles[k], 0.0), Phasor::new(self.residues[k], 0.0));
+        if !self.complex {
+            return vec![real(0), real(1), real(2)];
+        }
+        let (pole, residue) = ((self.poles[1], self.poles[2]), (self.residues[1], self.residues[2]));
+        vec![real(0), (Phasor::new(pole.0, pole.1), Phasor::new(residue.0, residue.1)), (Phasor::new(pole.0, -pole.1), Phasor::new(residue.0, -residue.1))]
+    }
+
+    /// The exact value at `time` of the term of the input through `corners` (constant after the last), from the equilibrium
+    /// of the first: on each piece `u = a + b s` the filter `dw/dt = p (w - u)` of a pole is `a + b s + b / p +
+    /// (w(0) - a - b / p) e^(p s)`.
+    fn exact(&self, corners: &[(f64, f64)], time: f64) -> f64 {
+        let mut value = 0.0;
+        for (pole, residue) in self.fractions() {
+            let mut state = Phasor::new(corners[0].1, 0.0);
+            for (index, &(start, from)) in corners.iter().enumerate() {
+                if time <= start {
+                    break;
+                }
+                let (end, to) = corners.get(index + 1).copied().unwrap_or((f64::INFINITY, from));
+                let slope = if end.is_finite() && end > start { (to - from) / (end - start) } else { 0.0 };
+                let span = time.min(end) - start;
+                let lead = Phasor::new(slope, 0.0).over(pole);
+                let free = state.plus(Phasor::new(-from, 0.0)).plus(lead.times(Phasor::new(-1.0, 0.0)));
+                let decayed = free.times(pole.times(Phasor::new(span, 0.0)).exponential());
+                state = Phasor::new(from + slope * span, 0.0).plus(lead).plus(decayed);
+            }
+            // the term's value of a unit-gain state: `-residue / pole` of it
+            value -= residue.over(pole).times(state).real;
+        }
+        value
+    }
+
+    /// The exact response at `frequency` hertz.
+    fn response(&self, frequency: f64) -> Phasor {
+        let s = Phasor::new(0.0, 2.0 * std::f64::consts::PI * frequency);
+        self.fractions().into_iter().fold(Phasor::new(0.0, 0.0), |sum, (pole, residue)| sum.plus(residue.over(s.plus(pole.times(Phasor::new(-1.0, 0.0))))))
+    }
+}
+
+/// The twin `analytic/pole_steps`.
+struct PoleSteps;
+
+impl PoleSteps {
+    /// The corners of the source of the nodes `real`, `pair` and `equal`.
+    const CORNERS: [(f64, f64); 5] = [(0.0, 0.3), (2e-9, 0.3), (2.1e-9, 1.0), (6e-9, 1.0), (6.5e-9, -0.5)];
+    /// The time of the event that sets the source of `jumped`.
+    const JUMP: f64 = 5e-9;
+    /// The end of the run, seconds.
+    const STOP: f64 = 20e-9;
+    /// The largest step, seconds: long against the poles' time constants, so that the step's exactness shows.
+    const STEP: f64 = 1e-9;
+    /// The largest difference between an exact step and its exact answer: rounding.
+    const ROUNDING: f64 = 1e-12;
+
+    /// The twin, compiled and bound.
+    fn bench() -> Bench {
+        Bench::load_file("pole_steps", Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/pole_steps.msl"))
+    }
+}
+
+#[test]
+fn the_pole_filters_step_exactly_through_changing_rejected_and_restarted_steps() {
+    DeepStack::run(|| {
+        let mut bench = PoleSteps::bench();
+        let mut options = TransientAnalysisOptions::new(PoleSteps::STOP, PoleSteps::STEP / 100.0);
+        options.max_time_step = PoleSteps::STEP;
+        let result = bench.circuit().transient(options, AnalysisContext::default()).expect("transient").solve().expect("the transient solves");
+        assert!(result.stats.steps_rejected > 0, "the run rejected no step, so a rejected step was not tried: {:?}", result.stats);
+        let times: Vec<f64> = result.iter().map(|moment| moment.time()).collect();
+        let steps: Vec<f64> = times.windows(2).map(|pair| pair[1] - pair[0]).collect();
+        let (shortest, longest) = steps.iter().fold((f64::INFINITY, 0.0_f64), |(low, high), &step| (low.min(step), high.max(step)));
+        assert!(longest > 10.0 * shortest, "the steps are all of one size: {shortest} to {longest}");
+        let cases = [("real", &PoleTermValues::REAL), ("pair", &PoleTermValues::PAIR), ("equal", &PoleTermValues::EQUAL)];
+        for (node, term) in cases {
+            let identifier = bench.node(node);
+            for moment in result.iter() {
+                let found = moment.get_node(&identifier).expect("the node has a value");
+                let exact = term.exact(&PoleSteps::CORNERS, moment.time());
+                assert!((found - exact).abs() < PoleSteps::ROUNDING, "v({node}) at {}: {found}, exactly {exact}", moment.time());
+            }
+        }
+        // the first step after the event reads the new value and takes the input as a line over it: exact for that input
+        let first = times.iter().copied().find(|&time| time > PoleSteps::JUMP).expect("a step after the event");
+        let ramped = [(0.0, 0.3), (PoleSteps::JUMP, 0.3), (first, 1.0)];
+        let identifier = bench.node("jumped");
+        for moment in result.iter() {
+            let found = moment.get_node(&identifier).expect("the node has a value");
+            let exact = PoleTermValues::REAL.exact(&ramped, moment.time());
+            assert!((found - exact).abs() < PoleSteps::ROUNDING, "v(jumped) at {}: {found}, exactly {exact}", moment.time());
+        }
+        // and that line is within `0.7 h sum |r| / 2` of the jump the event makes, `h` the first step after it
+        let jumped = [(0.0, 0.3), (PoleSteps::JUMP, 0.3), (PoleSteps::JUMP * (1.0 + 1e-12), 1.0)];
+        let bound = 0.5 * 0.7 * (first - PoleSteps::JUMP) * PoleTermValues::REAL.residues.iter().map(|residue| residue.abs()).sum::<f64>();
+        let worst = result.iter().map(|moment| (moment.get_node(&identifier).expect("a value") - PoleTermValues::REAL.exact(&jumped, moment.time())).abs()).fold(0.0, f64::max);
+        eprintln!("pole_steps: first step after the event {:e} s, largest error against the jump {worst:e} V (bound {bound:e})", first - PoleSteps::JUMP);
+        assert!(worst <= bound, "after the event the filters are {worst} V from the jump, bound {bound}");
+    });
+}
+
+#[test]
+fn the_pole_filters_answer_a_sweep_exactly() {
+    DeepStack::run(|| {
+        let mut bench = PoleSteps::bench();
+        let options = AcSweepAnalysisOptions { start_frequency: 1e6, stop_frequency: 1e10, steps: 5, logarithmic: true };
+        let sweep = bench.circuit().ac(AnalysisContext::default()).expect("ac").solve_sweep(options).expect("the sweep solves");
+        for (node, term) in [("real", &PoleTermValues::REAL), ("pair", &PoleTermValues::PAIR), ("equal", &PoleTermValues::EQUAL)] {
+            let identifier = bench.node(node);
+            for step in sweep.iter() {
+                let found = step.get_node(&identifier).expect("a value at every frequency");
+                let exact = term.response(step.frequency);
+                let apart = Phasor::new(found.re - exact.real, found.im - exact.imaginary).magnitude();
+                assert!(apart < PoleSteps::ROUNDING, "v({node}) at {} Hz: {found}, exactly {} + j {}", step.frequency, exact.real, exact.imaginary);
+            }
+        }
     });
 }
