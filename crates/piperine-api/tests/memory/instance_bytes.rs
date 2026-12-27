@@ -10,13 +10,15 @@ use piperine_transpile::Settings;
 use crate::HEAP;
 
 /// A chain of inverters of one MOS model: `pairs` of an N and a P device.
-struct Inverters {
+struct InverterChain {
     /// The module of the device, with its `use` path.
     device: (&'static str, &'static str),
+    /// How many pairs the chain has.
     pairs: u32,
 }
 
-impl Inverters {
+impl InverterChain {
+    /// The MSL source of the chain.
     fn source(&self) -> String {
         let (path, module) = self.device;
         let mut text = format!("use {path}::{{{module}}};\nuse std::spice::mosfet::MosfetPolarity;\nuse std::spice::source::VoltageSource;\nmodule Bench() {{\n    signal vdd: Electrical;\n");
@@ -52,26 +54,28 @@ impl Inverters {
     fn bytes_per_instance(device: (&'static str, &'static str)) -> usize {
         let (directory, cache) = (tempfile::tempdir().expect("tmp"), tempfile::tempdir().expect("tmp"));
         // the first session builds the device library and fills what is made once a process
-        Inverters { device, pairs: 2 }.held(directory.path(), cache.path());
-        let few = Inverters { device, pairs: 2 }.held(directory.path(), cache.path());
-        let more = Inverters { device, pairs: 10 }.held(directory.path(), cache.path());
+        InverterChain { device, pairs: 2 }.held(directory.path(), cache.path());
+        let few = InverterChain { device, pairs: 2 }.held(directory.path(), cache.path());
+        let more = InverterChain { device, pairs: 10 }.held(directory.path(), cache.path());
         let each = more.saturating_sub(few) / 16;
         eprintln!("{}: {few} B at most with 4 transistors, {more} B with 20: {each} B an instance", device.1);
         each
     }
 }
 
+/// An instance of `Mos1` costs its values and nets, not the tables of its shape.
 #[test]
 fn a_mos1_instance_holds_no_more_than_its_bound() {
     let _turn = HEAP.alone();
-    let each = Inverters::bytes_per_instance(("std::spice::mosfet", "Mos1"));
+    let each = InverterChain::bytes_per_instance(("std::spice::mosfet", "Mos1"));
     assert!(each <= MOS1_BOUND, "an instance of Mos1 holds {each} B, more than {MOS1_BOUND}");
 }
 
+/// An instance of `Bsim4V7`, whose shape declares hundreds of reads, costs no table of them.
 #[test]
 fn a_bsim4_instance_holds_no_more_than_its_bound() {
     let _turn = HEAP.alone();
-    let each = Inverters::bytes_per_instance(("std::spice::bsim", "Bsim4V7"));
+    let each = InverterChain::bytes_per_instance(("std::spice::bsim", "Bsim4V7"));
     assert!(each <= BSIM4_BOUND, "an instance of Bsim4V7 holds {each} B, more than {BSIM4_BOUND}");
 }
 
