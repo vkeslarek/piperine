@@ -36,11 +36,12 @@ impl SourceCeiling {
 }
 
 /// Re-pinned when the partials of `terms` became scalar statements beside the block of values (derivatives design 6.5):
-/// the text of a device grew by its tangents.
+/// the text of a device grew by its tangents. The partials a narrowed shape declares no longer run in order, so their
+/// rows take more of the text than those of every read did.
 /// The circuits: a diode, a level 2 MOSFET, a bipolar transistor, a BSIM4 and two coupled lines.
 const CIRCUITS: [SourceCeiling; 5] = [
     SourceCeiling { import: "use std::spice::diode::Diode;", instance: "let x = Diode {}(d, g);", bytes: 252_000, functions: 142 },
-    SourceCeiling { import: "use std::spice::mosfet::Mos2;", instance: "let x = Mos2 {}(d, g, gnd, gnd);", bytes: 1_540_000, functions: 182 },
+    SourceCeiling { import: "use std::spice::mosfet::Mos2;", instance: "let x = Mos2 {}(d, g, gnd, gnd);", bytes: 1_560_000, functions: 182 },
     SourceCeiling { import: "use std::spice::bipolar::Bjt;", instance: "let x = Bjt {}(d, g, gnd, gnd);", bytes: 562_000, functions: 140 },
     SourceCeiling {
         import: "use std::spice::bsim::{Bsim4V7, MosfetPolarity};",
