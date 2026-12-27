@@ -83,7 +83,7 @@ pub mod vsource {
             let dc = cx_.read::<f64>(ReadPosition::at(4))?;
             let source_scale_ = cx_.read::<f64>(ReadPosition::at(6))?;
             // the evaluation at the iterate
-            let (at_iterate_, partials_) = if (0..4).any(|p_| cx_.wanted(p_)) {
+            let (_, partials_) = if (0..4).any(|p_| cx_.wanted(p_)) {
                 Self::terms_partials_block::<f64>(p, n, b0_flow_, ac_stim_, dc, source_scale_)
             } else {
                 (Self::terms_block::<f64>(p, n, b0_flow_, ac_stim_, dc, source_scale_), [0.0; 1])
