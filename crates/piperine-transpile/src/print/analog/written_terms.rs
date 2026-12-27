@@ -213,8 +213,10 @@ impl<'a> AnalogPrinter<'a> {
             };
             if at_iterate {
                 t.line("// the evaluation at the iterate");
-                // a function that writes nothing is called for the fault its block can raise (ABI §7.2)
-                let kept = if f.writes.is_empty() { "_" } else { "at_iterate_" };
+                // a function that writes nothing is called for the fault its block can raise (ABI §7.2); a term the affine
+                // rule folds is read from the evaluation at 0, a trace record from its buffer
+                let read = |w: usize| !affine.contains(&w) && !matches!(f.writes[w], PlanTarget::Trace(_));
+                let kept = if (0..f.writes.len()).any(read) { "at_iterate_" } else { "_" };
                 let plain = values.as_ref().map(|reads| call("terms_block", reads, false));
                 let both = derived.as_ref().map(|reads| call("terms_partials_block", reads, false));
                 match (plain, both) {
@@ -232,7 +234,8 @@ impl<'a> AnalogPrinter<'a> {
             }
             if let Some(reads) = &at_zero {
                 t.line("// the evaluation with every continuous pin read as 0 (the affine rule)");
-                t.line(&format!("let (at_zero_, slopes_) = {};", call("terms_affine_block", reads, true)));
+                let sloped = if slopes.is_empty() { "_" } else { "slopes_" };
+                t.line(&format!("let (at_zero_, {sloped}) = {};", call("terms_affine_block", reads, true)));
             }
             results.terms(t, self);
             results.partials(t, self.block_bound);
