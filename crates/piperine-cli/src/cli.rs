@@ -190,6 +190,7 @@ const COMMANDS: &[CommandRow] = &[
             ArgumentRow { id: "maxrounds", kind: ArgumentKind::Count { value: "N" }, help: "the bound on the rounds of an operating point" },
             ArgumentRow { id: "maxmicro", kind: ArgumentKind::Count { value: "N" }, help: "the bound on the microsteps of one instant" },
             ArgumentRow { id: "max-steps", kind: ArgumentKind::Count { value: "N" }, help: "the budget of attempts a transient may make (default 2000000)" },
+            ArgumentRow { id: "threads", kind: ArgumentKind::Count { value: "N" }, help: "how many threads evaluate the analog devices of a run (default one for each physical core; one for a batch's point)" },
             ArgumentRow { id: "ttol", kind: ArgumentKind::Real { value: "SECONDS" }, help: "the time tolerance of a `cross` that writes none (default 1 ps)" },
             ArgumentRow { id: "dt-min", kind: ArgumentKind::Real { value: "SECONDS" }, help: "the smallest step a transient takes (default 1 fs)" },
             ArgumentRow { id: "nodeset", kind: ArgumentKind::Param, help: "seed an operating point's first iterate: <node>=<value> (repeatable)" },
@@ -598,6 +599,7 @@ impl Cli {
             maxrounds: count("maxrounds"),
             maxmicro: count("maxmicro"),
             max_steps: count("max-steps"),
+            threads: count("threads"),
             ttol: real("ttol"),
             dt_min: real("dt-min"),
             input: text("input"),
@@ -829,7 +831,7 @@ mod tests {
         // those and `--project` exists (`--help` is clap's, added when the command is built)
         let flags = [
             "bench", "top", "analysis", "stop", "max-step", "print-step", "sweep", "from", "to", "step", "per-decade", "points", "print", "stream", "param", "csv", "records", "plot", "all-checks",
-            "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds", "maxmicro", "max-steps", "ttol", "dt-min", "nodeset", "input", "output", "wrt", "period", "tstab", "simparam",
+            "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds", "maxmicro", "max-steps", "threads", "ttol", "dt-min", "nodeset", "input", "output", "wrt", "period", "tstab", "simparam",
             "ports", "z0", "fourier", "harmonics", "gradients", "exclude-gradients", "sweeps", "mc", "vary", "jobs", "deny-warnings", "raw", "raw-format", "locked", "offline",
         ];
         let command = Cli::command();
@@ -844,7 +846,7 @@ mod tests {
             "piperine", "run", "x", "--bench", "b.msl", "--top", "Top", "--analysis", "transient", "--stop", "1e-3", "--max-step", "1e-6", "--print-step", "1e-5", "--sweep", "v1.dc", "--from", "-1", "--to", "5",
             "--step", "0.5", "--per-decade", "10", "--points", "20", "--print", "a", "--print", "b", "--stream", "s1", "--stream", "s2", "--param", "r1.r=2000", "--param", "c1.c=1e-9",
             "--csv", "o.csv", "--records", "r.jsonl", "--plot", "p.svg", "--raw", "o.raw", "--raw-format", "ascii", "--all-checks",
-            "--reltol", "1e-4", "--abstol", "1e-13", "--vntol", "2e-6", "--trtol", "5", "--temp", "-40", "--resolution", "1e-12", "--maxrounds", "30", "--maxmicro", "500", "--max-steps", "4000000", "--ttol", "2e-12", "--dt-min", "3e-15", "--nodeset", "Top.a=1.5",
+            "--reltol", "1e-4", "--abstol", "1e-13", "--vntol", "2e-6", "--trtol", "5", "--temp", "-40", "--resolution", "1e-12", "--maxrounds", "30", "--maxmicro", "500", "--max-steps", "4000000", "--threads", "3", "--ttol", "2e-12", "--dt-min", "3e-15", "--nodeset", "Top.a=1.5",
             "--nodeset", "Top.b=0", "--input", "v1", "--output", "Top.out", "--wrt", "r1.r", "--wrt", "r2.r", "--period", "1e-3", "--tstab", "5e-3",
             "--simparam", "gain=2", "--simparam", "bias=0.5",
             "--ports", "in,out", "--ports", "x", "--z0", "50,75", "--fourier", "1e3", "--harmonics", "5",
@@ -884,6 +886,7 @@ mod tests {
             maxrounds: Some(30),
             maxmicro: Some(500),
             max_steps: Some(4_000_000),
+            threads: Some(3),
             ttol: Some(2e-12),
             dt_min: Some(3e-15),
             input: Some("v1".into()),

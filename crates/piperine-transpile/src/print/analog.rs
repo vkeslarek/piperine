@@ -861,7 +861,7 @@ impl<'a> AnalogPrinter<'a> {
     /// the reads it takes.
     pub(crate) fn print_signals_block(&self, t: &mut Text, f: &FunctionPlan, partials: Option<&[usize]>) -> Result<Vec<(usize, PlanSource)>, TranspileError> {
         let values = self.signal_values(f)?;
-        let tangents: Vec<Option<ExpressionId>> = partials.unwrap_or(&[]).iter().map(|p| self.signal_tangent(f, &values, *p)).collect();
+        let tangents: Vec<Option<ExpressionId>> = partials.unwrap_or(&[]).iter().map(|p| self.signal_tangent(f, &values, *p)).collect::<Result<_, _>>()?;
         let mut roots = values.clone();
         roots.extend(tangents.iter().flatten());
         let slice = self.input_slice(PlanMode::Signals, &roots);
@@ -890,9 +890,14 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// The tangent of partial `p` of the readouts `f`, whose values are `values`, `None` where it is 0.
-    fn signal_tangent(&self, f: &FunctionPlan, values: &[ExpressionId], p: usize) -> Option<ExpressionId> {
+    fn signal_tangent(&self, f: &FunctionPlan, values: &[ExpressionId], p: usize) -> Result<Option<ExpressionId>, TranspileError> {
         let (w, slot) = f.partials[p];
-        self.written.as_ref()?.tangent(values[w], WrittenBlock::column(f.reads[slot])?)
+        let (Some(written), Some(column)) = (self.written.as_ref(), WrittenBlock::column(f.reads[slot])) else { return Ok(None) };
+        // a value the table holds no root of has no tangent in it: 0 there would be a silent wrong value
+        if !written.holds_root(values[w]) {
+            return Err(self.unsupported(&format!("a partial of the write {:?}, whose value the written partials hold no root of", f.writes[w])));
+        }
+        Ok(written.tangent(values[w], column))
     }
 
     /// The value of each explicit node `f` writes the readout of, in write order; any other write is refused.
@@ -1391,7 +1396,7 @@ fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     let is = cx_.read::<f64>(ReadPosition::at(1))?;
     let cj0 = cx_.read::<f64>(ReadPosition::at(3))?;
     let gmin_ = cx_.read::<f64>(ReadPosition::at(6))?;
-    let prepared_pin_ = cx_.with_bytes(ReadPosition::at(7), runtime::PreparedPin::<16>::of)?;
+    let prepared_pin_ = runtime::PreparedPin::<16>::of(cx_.held_read(ReadPosition::at(7))?);
     let prepared_ = &prepared_pin_;
     // the evaluation at the iterate
     let at_iterate_ = Self::terms_block(RealDual::<1>::seeded(vd_limit_, 0), RealDual::<1>::constant(is), RealDual::<1>::constant(cj0), RealDual::<1>::constant(gmin_), prepared_);
