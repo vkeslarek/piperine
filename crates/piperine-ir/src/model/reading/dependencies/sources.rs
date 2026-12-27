@@ -1,6 +1,6 @@
 //! The abstract values of the walk: the sources a value reads and its class on the lattice.
 
-use std::collections::BTreeSet;
+use super::sorted_set::SortedSet;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
@@ -52,43 +52,43 @@ impl std::hash::Hash for Sources {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub(super) struct SourceSets {
     /// Body node indices whose potentials are read.
-    pub(super) nodes: BTreeSet<u32>,
+    pub(super) nodes: SortedSet<u32>,
     /// Body parameter indices whose values are read.
-    pub(super) params: BTreeSet<u32>,
+    pub(super) params: SortedSet<u32>,
     /// Environment values read by the expression.
-    pub(super) environment: BTreeSet<ValueEnvironment>,
+    pub(super) environment: SortedSet<ValueEnvironment>,
     /// Limit site indices whose outputs are read.
-    pub(super) limits: BTreeSet<u32>,
+    pub(super) limits: SortedSet<u32>,
     /// Stimulus site indices whose outputs are read.
-    pub(super) stimuli: BTreeSet<u32>,
+    pub(super) stimuli: SortedSet<u32>,
     /// Carrier indices whose current values are read.
-    pub(super) carriers: BTreeSet<u32>,
+    pub(super) carriers: SortedSet<u32>,
     /// The branches whose flow is read (`Expression::Flow`).
-    pub(super) flows: BTreeSet<u32>,
+    pub(super) flows: SortedSet<u32>,
     /// The carriers whose previous value is read (`Expression::Previous`).
-    pub(super) previous: BTreeSet<u32>,
+    pub(super) previous: SortedSet<u32>,
     /// The resolved carriers whose `others()` is read (`Expression::Others`).
-    pub(super) others: BTreeSet<u32>,
+    pub(super) others: SortedSet<u32>,
     /// The carriers read as the drives of an `Expression::Resolve`.
-    pub(super) resolve_drives: BTreeSet<u32>,
+    pub(super) resolve_drives: SortedSet<u32>,
     /// The events whose `CHANGED` byte this microstep is read (`Expression::Fired`).
-    pub(super) fired: BTreeSet<u32>,
+    pub(super) fired: SortedSet<u32>,
     /// The history sites whose output is read (`Expression::History`).
-    pub(super) histories: BTreeSet<HistorySiteId>,
+    pub(super) histories: SortedSet<HistorySiteId>,
     /// The noise sources whose value is read (`Expression::Noise`).
-    pub(super) noises: BTreeSet<u32>,
+    pub(super) noises: SortedSet<u32>,
     /// The session parameters whose value is read (`Expression::SessionParameter`).
-    pub(super) session_parameters: BTreeSet<u32>,
+    pub(super) session_parameters: SortedSet<u32>,
     /// The params whose previous value is read (`Expression::ParamPrevious`).
-    pub(super) param_previous: BTreeSet<u32>,
+    pub(super) param_previous: SortedSet<u32>,
     /// The constant elements of an array carrier whose value is read (`mem[3]`), as `(carrier, element)`.
-    pub(super) elements: BTreeSet<(u32, u64)>,
+    pub(super) elements: SortedSet<(u32, u64)>,
     /// The constant elements whose previous value is read (`mem[3].prev()`).
-    pub(super) element_previous: BTreeSet<(u32, u64)>,
+    pub(super) element_previous: SortedSet<(u32, u64)>,
     /// The constant elements whose `changed` byte is read (`mem[3].changed()`).
-    pub(super) element_changed: BTreeSet<(u32, u64)>,
+    pub(super) element_changed: SortedSet<(u32, u64)>,
     /// The array carriers whose `changed` byte is read at a run-time element (`mem[i].changed()`).
-    pub(super) whole_changed: BTreeSet<u32>,
+    pub(super) whole_changed: SortedSet<u32>,
     /// What the statements of the `analog` block that wrote a value this one reads read beyond what flows into it: the device
     /// code runs each of them whole, so the function that computes this value reads it too (`Sources::flattened`), but it is
     /// never a partial. It holds no `ran` of its own.
@@ -143,25 +143,25 @@ impl Sources {
 impl SourceSets {
     /// The sets of a value that reads nothing.
     const EMPTY: SourceSets = SourceSets {
-        nodes: BTreeSet::new(),
-        params: BTreeSet::new(),
-        environment: BTreeSet::new(),
-        limits: BTreeSet::new(),
-        stimuli: BTreeSet::new(),
-        carriers: BTreeSet::new(),
-        flows: BTreeSet::new(),
-        previous: BTreeSet::new(),
-        others: BTreeSet::new(),
-        resolve_drives: BTreeSet::new(),
-        fired: BTreeSet::new(),
-        histories: BTreeSet::new(),
-        noises: BTreeSet::new(),
-        session_parameters: BTreeSet::new(),
-        param_previous: BTreeSet::new(),
-        elements: BTreeSet::new(),
-        element_previous: BTreeSet::new(),
-        element_changed: BTreeSet::new(),
-        whole_changed: BTreeSet::new(),
+        nodes: SortedSet::new(),
+        params: SortedSet::new(),
+        environment: SortedSet::new(),
+        limits: SortedSet::new(),
+        stimuli: SortedSet::new(),
+        carriers: SortedSet::new(),
+        flows: SortedSet::new(),
+        previous: SortedSet::new(),
+        others: SortedSet::new(),
+        resolve_drives: SortedSet::new(),
+        fired: SortedSet::new(),
+        histories: SortedSet::new(),
+        noises: SortedSet::new(),
+        session_parameters: SortedSet::new(),
+        param_previous: SortedSet::new(),
+        elements: SortedSet::new(),
+        element_previous: SortedSet::new(),
+        element_changed: SortedSet::new(),
+        whole_changed: SortedSet::new(),
         ran: None,
     };
 
@@ -195,25 +195,25 @@ impl SourceSets {
 
     /// Adds everything `other` reads to these sets.
     fn extend(&mut self, other: &SourceSets) {
-        self.nodes.extend(&other.nodes);
-        self.params.extend(&other.params);
-        self.environment.extend(&other.environment);
-        self.limits.extend(&other.limits);
-        self.stimuli.extend(&other.stimuli);
-        self.carriers.extend(&other.carriers);
-        self.flows.extend(&other.flows);
-        self.previous.extend(&other.previous);
-        self.others.extend(&other.others);
-        self.resolve_drives.extend(&other.resolve_drives);
-        self.fired.extend(&other.fired);
-        self.histories.extend(&other.histories);
-        self.noises.extend(&other.noises);
-        self.session_parameters.extend(&other.session_parameters);
-        self.param_previous.extend(&other.param_previous);
-        self.elements.extend(&other.elements);
-        self.element_previous.extend(&other.element_previous);
-        self.element_changed.extend(&other.element_changed);
-        self.whole_changed.extend(&other.whole_changed);
+        self.nodes.unite_with(&other.nodes);
+        self.params.unite_with(&other.params);
+        self.environment.unite_with(&other.environment);
+        self.limits.unite_with(&other.limits);
+        self.stimuli.unite_with(&other.stimuli);
+        self.carriers.unite_with(&other.carriers);
+        self.flows.unite_with(&other.flows);
+        self.previous.unite_with(&other.previous);
+        self.others.unite_with(&other.others);
+        self.resolve_drives.unite_with(&other.resolve_drives);
+        self.fired.unite_with(&other.fired);
+        self.histories.unite_with(&other.histories);
+        self.noises.unite_with(&other.noises);
+        self.session_parameters.unite_with(&other.session_parameters);
+        self.param_previous.unite_with(&other.param_previous);
+        self.elements.unite_with(&other.elements);
+        self.element_previous.unite_with(&other.element_previous);
+        self.element_changed.unite_with(&other.element_changed);
+        self.whole_changed.unite_with(&other.whole_changed);
         if let Some(ran) = &other.ran {
             self.ran.get_or_insert_with(Box::default).join(ran);
         }
