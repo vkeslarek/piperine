@@ -260,6 +260,8 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
         }
         if let Some(slots) = &mut self.slots {
             match slots.of_entry.get(self.stamped) {
+                // a zero leaves the sum of its place as it is: most partials are zero where a model stands
+                Some(_) if value == E::zero() => {}
                 Some(&place) => slots.matrix.val_mut()[place] += value,
                 None => self.slots = None,
             }

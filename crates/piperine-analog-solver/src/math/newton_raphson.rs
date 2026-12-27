@@ -310,20 +310,23 @@ where
         }
     }
 
-    /// Gives `add` the row and the value of each term of `A·x − b` at `point`, in the order of `stamps`.
+    /// Gives `add` the row and the value of each term of `A·x − b` at `point`, in the order of `stamps`. A stamp of zero is
+    /// no term: adding it changes neither a sum nor what the sum rounded away, and most partials of a device model are zero
+    /// where it stands.
     fn for_each_term(stamps: &[Stamp<A, E>], point: ArrayView1<'_, E>, mut add: impl FnMut(usize, E)) {
         for stamp in stamps {
             match stamp {
-                Stamp::Matrix(row, column, value) => {
+                Stamp::Matrix(row, column, value) if *value != E::zero() => {
                     if let (Some(row), Some(column)) = (row.as_index(), column.as_index()) {
                         add(row, *value * point[column]);
                     }
                 }
-                Stamp::RightHandSide(row, value) => {
+                Stamp::RightHandSide(row, value) if *value != E::zero() => {
                     if let Some(row) = row.as_index() {
                         add(row, -*value);
                     }
                 }
+                Stamp::Matrix(..) | Stamp::RightHandSide(..) => {}
             }
         }
     }
