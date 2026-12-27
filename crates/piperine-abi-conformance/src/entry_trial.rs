@@ -8,6 +8,7 @@ use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{RawDeviceType, RawFailureMessage};
 use piperine_abi::shape::specification::{CommitSiteSpecification, FunctionSpecification, PartialSpecification, ReactionSpecification, TypedRead, TypedWrite};
 use piperine_abi::shape::view::ShapeView;
+use piperine_abi::shape::write_floats::WriteFloats;
 
 use crate::CheckOutcome;
 use crate::guarded_call::{EntryAnswer, EntryBuffers, PartialDemand, PointReads};
@@ -74,6 +75,8 @@ pub struct EntryPlan {
     pub reads: Vec<TypedRead>,
     /// Its writes; none for a reaction.
     pub writes: Vec<TypedWrite>,
+    /// Where the floating-point values of each write are.
+    pub floats: Vec<WriteFloats>,
     /// Its partials; none for a reaction.
     pub partials: Vec<PartialSpecification>,
     /// Its commit sites; none for a function.
@@ -88,13 +91,14 @@ pub struct EntryPlan {
 
 impl EntryPlan {
     /// The plan of a function.
-    fn of_function(position: u32, function: &FunctionSpecification<'_>, points: &[OperandPoint], in_cone: bool) -> EntryPlan {
+    fn of_function(position: u32, view: &ShapeView<'_>, function: &FunctionSpecification<'_>, points: &[OperandPoint], in_cone: bool) -> EntryPlan {
         EntryPlan {
             kind: EntryKind::Function,
             position,
             name: function.name.to_string(),
             reads: function.reads.clone(),
             writes: function.writes.clone(),
+            floats: function.writes.iter().map(|typed| view.write_floats(typed.write)).collect(),
             partials: function.partials.clone(),
             commit_sites: Vec::new(),
             irreversible: false,
@@ -115,6 +119,7 @@ impl EntryPlan {
             name: reaction.name.to_string(),
             reads: reaction.reads.clone(),
             writes: Vec::new(),
+            floats: Vec::new(),
             partials: Vec::new(),
             commit_sites: reaction.commit_sites.clone(),
             irreversible: reaction.irreversible,
@@ -146,7 +151,7 @@ impl EntryPlan {
     /// Calls the entry on the instance of `handle` with `reads`, through `buffers`.
     pub fn call(&self, handle: &mut DeviceHandle, buffers: &mut EntryBuffers, reads: &PointReads<'_>, demand: PartialDemand) -> EntryAnswer {
         match self.kind {
-            EntryKind::Function => buffers.evaluate(handle, self.position, reads.bytes(), demand),
+            EntryKind::Function => buffers.evaluate(handle, self.position, reads.bytes(), demand).with_one_nan(&self.floats),
             EntryKind::Reaction => buffers.react(handle, self.position, reads.bytes()),
         }
     }
@@ -181,7 +186,7 @@ impl InstanceTrial {
             let mut source = PointSource::new(&handle, &view);
             let points = source.points(&recipe.given());
             let tables = view.tables();
-            let functions = (0..).zip(&tables.functions).map(|(position, function)| EntryPlan::of_function(position, function, &points, source.cone().holds(position)));
+            let functions = (0..).zip(&tables.functions).map(|(position, function)| EntryPlan::of_function(position, &view, function, &points, source.cone().holds(position)));
             let reactions = (0..).zip(&tables.reactions).map(|(position, reaction)| EntryPlan::of_reaction(position, reaction, &points));
             functions.chain(reactions).collect()
         };

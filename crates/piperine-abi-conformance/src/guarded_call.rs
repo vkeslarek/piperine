@@ -8,6 +8,8 @@ use piperine_abi::device::ReactionOutcome;
 use piperine_abi::raw::{RawFailureMessage, status};
 use piperine_abi::shape::specification::{TypedRead, TypedWrite};
 
+use piperine_abi::shape::write_floats::WriteFloats;
+
 use crate::operands::OperandPoint;
 
 /// The bytes of one read or one write, with guard bytes on both sides. It is not copied: a copy would stand at another alignment.
@@ -144,6 +146,16 @@ impl EntryAnswer {
     pub fn wanted_only(mut self, demand: PartialDemand) -> EntryAnswer {
         if let EntryAnswer::Evaluated { partials, .. } = &mut self {
             partials.iter_mut().enumerate().filter(|(position, _)| !demand.wants(*position)).for_each(|(_, partial)| *partial = 0.0);
+        }
+        self
+    }
+
+    /// The same answer with every NaN of its writes and partials given one sign and one payload: any NaN is equal to
+    /// any NaN, since the operation that makes one fixes neither (ABI §8.4).
+    pub fn with_one_nan(mut self, floats: &[WriteFloats]) -> EntryAnswer {
+        if let EntryAnswer::Evaluated { writes, partials } = &mut self {
+            writes.iter_mut().zip(floats).for_each(|(write, floats)| floats.with_one_nan(write));
+            partials.iter_mut().filter(|partial| partial.is_nan()).for_each(|partial| *partial = f64::NAN);
         }
         self
     }
@@ -342,6 +354,29 @@ impl<'p> PointReads<'p> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two answers of one write and one partial, each the real given, a NaN given its one form as `EntryPlan::call`
+    /// does: how they differ.
+    struct Answered;
+
+    impl Answered {
+        fn difference(one: f64, two: f64) -> (Option<String>, Option<String>) {
+            let floats = [WriteFloats::real()];
+            let answer = |write: f64, partial: f64| EntryAnswer::Evaluated { writes: vec![write.to_le_bytes().to_vec()], partials: vec![partial] }.with_one_nan(&floats);
+            (answer(one, 0.0).difference(&answer(two, 0.0)), answer(0.0, one).difference(&answer(0.0, two)))
+        }
+    }
+
+    #[test]
+    fn any_two_nans_are_equal_and_every_other_value_is_held_bit_for_bit() {
+        // ABI §8.4: the operation that makes a NaN fixes neither its sign nor its payload
+        let other = f64::from_bits(0xfff8_0000_0000_0001);
+        assert_eq!(Answered::difference(f64::NAN, other), (None, None));
+        for (one, two) in [(f64::NAN, 1.0), (1.0, f64::NAN), (0.0, -0.0), (f64::INFINITY, f64::NAN)] {
+            let (write, partial) = Answered::difference(one, two);
+            assert!(write.is_some() && partial.is_some(), "{one} and {two}: {write:?}, {partial:?}");
+        }
+    }
 
     #[test]
     fn a_buffer_stands_at_the_offset_asked() {

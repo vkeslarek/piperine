@@ -20,6 +20,7 @@ use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::view::ShapeView;
 use piperine_parity::project::ParityProject;
 use piperine_plan::Modules;
+use piperine_ir::Ir;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_transpile::Transpiler;
 
@@ -145,6 +146,20 @@ impl Twin {
     fn handles(&self, dual: bool) -> Vec<(String, DeviceHandle)> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-parity/tests/spice").join(self.file);
         let ir = Arc::new(ParityProject::new(&path).elaborate(self.top).unwrap_or_else(|rejection| panic!("{rejection}")));
+        Built::handles(ir, dual)
+    }
+
+    /// Fails with what differs; the partials each `terms` function declares, of those it has declaring every one.
+    fn compare(&self) -> Vec<(usize, usize)> {
+        Built::compare(self.file, &self.handles(true), &self.handles(false))
+    }
+}
+
+/// The devices of a design built one way, and the comparison of the two ways.
+struct Built;
+
+impl Built {
+    fn handles(ir: Arc<Ir>, dual: bool) -> Vec<(String, DeviceHandle)> {
         let transpiler = Transpiler::new(ir.clone()).expect("transpiles");
         let transpiler = if dual { transpiler.with_dual_partials() } else { transpiler };
         let compiled = transpiler.compile(&piperine_parity::compile_cache::CompileCache::shared().settings()).unwrap_or_else(|error| panic!("{error}"));
@@ -154,14 +169,12 @@ impl Twin {
             .collect()
     }
 
-    /// Fails with what differs; the partials each `terms` function declares, of those it has declaring every one.
-    fn compare(&self) -> Vec<(usize, usize)> {
-        let dual = self.handles(true);
-        let written = self.handles(false);
-        assert_eq!(dual.len(), written.len(), "{}: the devices", self.file);
+    /// Calls `terms` and `signals` of every device built both ways on the same reads; fails with what differs.
+    fn compare(of: &str, dual: &[(String, DeviceHandle)], written: &[(String, DeviceHandle)]) -> Vec<(usize, usize)> {
+        assert_eq!(dual.len(), written.len(), "{of}: the devices");
         let mut tally = Tally::default();
         let mut declared = Vec::new();
-        for ((body, dual), (_, written)) in dual.iter().zip(&written) {
+        for ((body, dual), (_, written)) in dual.iter().zip(written) {
             let shape = written.shape();
             let view = ShapeView::of(shape).expect("a readable shape");
             let frames = FrameLengths::of(&view);
@@ -181,7 +194,7 @@ impl Twin {
                 }
                 let mut reads = Reads(0x9e37_79b9_7f4a_7c15);
                 let before = tally.calls;
-                for call in 0..Self::CALLS {
+                for call in 0..Twin::CALLS {
                     let cells: Vec<Vec<u8>> = read_lengths.iter().map(|length| reads.cell(*length)).collect();
                     for asked in [true, false] {
                         let oracle = Outcome::of(dual, k as u32, &cells, &write_lengths, asked);
@@ -190,13 +203,13 @@ impl Twin {
                     }
                 }
                 tally.functions += 1;
-                println!("{}: body {body} {name}: {} of {} calls compared, {partials} partials of {every}", self.file, tally.calls - before, 2 * Self::CALLS);
+                println!("{of}: body {body} {name}: {} of {} calls compared, {partials} partials of {every}", tally.calls - before, 2 * Twin::CALLS);
             }
         }
-        println!("{}: {} functions, {} calls compared, {} faulted alike, {} zeros of another sign, {} numbers beside a degenerate one", self.file, tally.functions, tally.calls, tally.faulted, tally.signs, tally.degenerate);
-        assert!(tally.calls > 0, "{}: no call compared", self.file);
+        println!("{of}: {} functions, {} calls compared, {} faulted alike, {} zeros of another sign, {} numbers beside a degenerate one", tally.functions, tally.calls, tally.faulted, tally.signs, tally.degenerate);
+        assert!(tally.calls > 0, "{of}: no call compared");
         let first: Vec<&String> = tally.failures.iter().take(20).collect();
-        assert!(tally.failures.is_empty(), "{}: {} differences, the first: {first:#?}", self.file, tally.failures.len());
+        assert!(tally.failures.is_empty(), "{of}: {} differences, the first: {first:#?}", tally.failures.len());
         declared
     }
 }
@@ -402,4 +415,46 @@ fn a_power_of_base_zero_has_no_tangent_by_its_exponent() {
         let slopes: Vec<f64> = outcome.partials.into_values().filter(|partial| *partial != 0.0).collect();
         assert!(!slopes.is_empty() && slopes.iter().all(|slope| slope.abs() == 1.0), "dual {dual}: {slopes:?}");
     }
+}
+
+/// The forms a person may write in an `analog` block, one body each, over `v(a, b)`: loops (by a range, by an iterator, a
+/// `while`, with a `break`, nested), iterator adaptors, closures, arrays, structs and `match`, with statements of a loop
+/// that move with the probes and ones that do not.
+const USER_FORMS: [&str; 26] = [
+    "i(a, b) +> add([v(a, b), v(a, b) * 2.0].iter());",
+    "i(a, b) +> [v(a, b), 1.0].iter().rev().map(|x: f64| x * v(a, b)).sum();",
+    "i(a, b) +> total(0u32..4u32, v(a, b)) + (add([1.0, 2.0].iter()) + [1.0, 2.0].iter().sum()) * v(a, b);",
+    "let s = 0.0; for k in 0..4u32 { s += 1.0; } i(a, b) +> s * v(a, b);",
+    "let s = 0.0; for k in (0..4u32).map(|j: u32| j + 1) { s += v(a, b) * (k as f64); } i(a, b) +> s;",
+    "let s = 0.0; let t = 0.0; for k in 0..4u32 { s += 1.0; t += v(a, b) * s; } i(a, b) +> s * v(a, b) + t;",
+    "let s = 0.0; for x in [v(a, b), v(a, b) * 3.0] { s += x * x; } i(a, b) +> s;",
+    "let s = 0.0; for x in [1.0, 2.0] { s += x; } i(a, b) +> s * v(a, b);",
+    "let s = 0.0; for (k, x) in [1.0, 2.0].iter().enumerate() { s += x * (k as f64); } i(a, b) +> s * v(a, b) + v(a, b);",
+    "let s = 0.0; for (x, y) in [v(a, b), 2.0].iter().zip([3.0, v(a, b)].iter()) { s += x * y; } i(a, b) +> s;",
+    "i(a, b) +> (0..3u32).map(|k: u32| v(a, b) * (k as f64)).fold(0.0, |acc: f64, x: f64| acc + x);",
+    "i(a, b) +> [v(a, b), 4.0].iter().filter(|x: f64| x > 0.0).map(|x: f64| x * x).sum();",
+    "let f = |x: f64| x * v(a, b); i(a, b) +> f(2.0) + f(v(a, b));",
+    "let c = |x: f64| { let s = 0.0; for k in 0..3u32 { s += x; } s }; i(a, b) +> c(1.0) * v(a, b) + c(v(a, b));",
+    "let t = [v(a, b), 2.0 * v(a, b)]; t[1] = t[0] * t[1]; i(a, b) +> t[0] + t[1];",
+    "let s = [0.0; 3]; for k in 0..3u32 { s[k] = k as f64; } i(a, b) +> (s[0] + s[2]) * v(a, b);",
+    "let p = P { g: v(a, b), h: 2.0 }; p.g = p.g * p.h; i(a, b) +> p.g;",
+    "let p = P { g: 0.0, h: 1.0 }; for k in 0..3u32 { p.g += 2.0; } i(a, b) +> p.g * v(a, b);",
+    "let m = match v(a, b) > 0.0 { true => v(a, b) * 2.0, false => 0.0 }; i(a, b) +> m;",
+    "let s = match 2u32 { 2u32 => { let q = 0.0; for k in 0..3u32 { q += 1.0; } q }, _ => 0.0 }; i(a, b) +> s * v(a, b);",
+    "let s = 0.0; let k = 0u32; while k < 3u32 { s += v(a, b) + 1.0; k += 1u32; } i(a, b) +> s;",
+    "let s = 0.0; for k in 0..4u32 { if k > 1u32 { break; } s += 1.0; } i(a, b) +> s * v(a, b);",
+    "let s = 0.0; if v(a, b) > 0.0 { for k in 0..4u32 { s += 1.0; } } i(a, b) +> s * v(a, b);",
+    "let y = { let s = 0.0; for k in 0..4u32 { s += 1.0; } s }; i(a, b) +> y * v(a, b);",
+    "let s = 0.0; for k in 0..3u32 { for j in 0..2u32 { s += 1.0; } } i(a, b) +> s * v(a, b);",
+    "let s = 0.0; for k in 0..4u32 { if v(a, b) * (k as f64) > 1.0 { break; } s += v(a, b); } i(a, b) +> s;",
+];
+
+#[test]
+fn the_forms_a_person_writes_build_with_written_partials_that_are_the_dual_ones() {
+    let modules: String = USER_FORMS.iter().enumerate().map(|(k, body)| format!("module M{k}(a: Electrical, b: Electrical) {{ }}\nanalog for M{k} {{ {body} }}\n")).collect();
+    let instances: String = (0..USER_FORMS.len()).map(|k| format!("    signal s{k}: Electrical;\n    let m{k} = M{k} {{ }}(s{k}, gnd);\n")).collect();
+    let items = "struct P { g: f64, h: f64 }\nfn add(i: Iterator<f64>) -> f64 { i.sum() }\nfn total(r: Range<u32>, x: f64) -> f64 { let n = 0.0; for i in r { n += x * (i as f64); } n }\n";
+    let source = format!("{items}{modules}module Top() {{\n{instances}}}\n");
+    let ir = Arc::new(SourceElaboration::ir(&source, "Top"));
+    Built::compare("the forms", &Built::handles(ir.clone(), true), &Built::handles(ir, false));
 }

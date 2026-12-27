@@ -4,7 +4,7 @@
 //! belong to the sub-solvers' bind.
 
 mod access;
-mod aspect_facts;
+pub(crate) mod aspect_facts;
 mod entries;
 mod parameter_value;
 mod refusal;
