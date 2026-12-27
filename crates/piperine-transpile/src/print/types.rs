@@ -190,6 +190,14 @@ impl<'a> TypeItems<'a> {
         if self.holds_other_float(ty) { "<R: runtime::RuntimeReal>" } else { "<R>" }
     }
 
+    /// One Rust item per entry of the arena, in arena order, then the implementations of the tuples
+    /// (`TypeItems::tuple_implementations`).
+    pub fn items(&self, facts: &Rc<PrintFacts<'a>>) -> Result<Vec<String>, TranspileError> {
+        let mut items = self.arena_items(facts)?;
+        items.extend(self.tuple_implementations());
+        Ok(items)
+    }
+
     /// `impl runtime::pin::Carried` for the tuples of the design, one per number of parts. A tuple and the trait are both
     /// foreign to the design's crate, so a design is printed with these beside the runtime (`PrintedDesign::tuples`).
     pub fn tuple_implementations(&self) -> Vec<String> {
