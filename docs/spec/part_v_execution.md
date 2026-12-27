@@ -757,6 +757,12 @@ three hold:
 > row. Where several natures meet at a node (§4 rule 5), the row uses the smallest of their
 > potential `abstol`s, as rule 1 does.
 
+> **Resolution** (what the arithmetic can hold). A row is a sum of terms far above what it
+> leaves, as a charge over a step is of `q / h`, and only its last digit is held. An update of
+> rule 1 may exceed the tolerance by what one last digit of every row's scale moves the unknown
+> through the Jacobian (`|J⁻¹ · ε · scale|`), when rule 2 holds: the flow of a source feeding a
+> large capacitance is a sum of rates, and no iteration would settle it closer. *(PARA REVISÃO)*
+
 > **Resolution** (the rate of a `ddt`). A step of size `h` gives the rate as `(x − x₀)·c` with
 > `c` near `1/h`, so at the step a jump forces, 1 fs, the rounding of the unknowns alone moves it
 > by more than any `abstol`: no iteration would settle it. A rate that does not fit its state

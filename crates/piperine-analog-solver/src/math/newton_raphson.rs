@@ -136,12 +136,14 @@ struct WorkingIterates<E> {
     next: Array1<E>,
     /// The one before the latest, once there is one.
     before: Array1<E>,
+    /// How far the rounding of the rows can move each unknown, worked out only when the update test fails.
+    rounding: Array1<E>,
 }
 
 impl<E: NumberScalar> WorkingIterates<E> {
     /// The iterates of a system of order `size`.
     fn new(size: usize) -> Self {
-        Self { next: Array1::zeros(size), before: Array1::zeros(size) }
+        Self { next: Array1::zeros(size), before: Array1::zeros(size), rounding: Array1::zeros(size) }
     }
 }
 
@@ -513,7 +515,7 @@ where
         policy: &Policy,
         iterates: &mut WorkingIterates<f64>,
     ) -> crate::error::Result<()> {
-        let WorkingIterates { next: guess, before } = iterates;
+        let WorkingIterates { next: guess, before, rounding } = iterates;
         self.seed(guess);
         self.state.push(&guess.view());
         self.timer.enable(policy.trace.timing);
@@ -531,9 +533,7 @@ where
 
             // Device limiting gate: the tolerances check update+residual;
             // limiting_report is a system-level check done per iteration.
-            if !system.any_limiting_report()
-                && self.state.latest().is_some_and(|latest| tolerances.newton_converged(latest, &guess.view(), &self.residual, &self.scale))
-            {
+            if !system.any_limiting_report() && self.settled(tolerances, guess, rounding) {
                 self.commit(&guess.view())?;
                 system.convergence_success_callback(&self.state, &guess.view());
                 debug!("Converged in {} iterations", iter + 1);
@@ -556,6 +556,27 @@ where
         }
 
         Err(self.exhausted_after(system, max_iter, failing))
+    }
+
+    /// Whether the iteration that gave `guess` has converged (§17.1 rules 1 and 2): every row balances, and no unknown moved
+    /// by more than its tolerance, or by more than that and what the rounding of the rows can move it.
+    ///
+    /// A row is a sum of terms far above what it leaves (over a step `h` a charge adds `q / h`), and its last digit is all the
+    /// arithmetic holds of it: the unknowns follow by `J⁻¹` of it, so an unknown beside such a row, as the flow of a source that
+    /// feeds a large capacitance, can move by more than its own tolerance for ever. How far is `J⁻¹` of one last digit of each
+    /// row's scale, solved with the factors of this iteration, and only when the plain test fails.
+    fn settled(&mut self, tolerances: &UnknownTolerances, guess: &Array1<f64>, rounding: &mut Array1<f64>) -> bool {
+        let Some(latest) = self.state.latest() else { return false };
+        if !tolerances.residual_test(&self.residual, &self.scale) {
+            return false;
+        }
+        if tolerances.has_converged(latest, &guess.view()) {
+            return true;
+        }
+        let Some(rounding) = rounding.as_slice_mut() else { return false };
+        rounding.iter_mut().zip(&self.scale).for_each(|(rounding, scale)| *rounding = f64::EPSILON * scale);
+        self.linear_system.solve_kept(&self.symbolic, rounding);
+        rounding.iter().all(|value| value.is_finite()) && tolerances.has_converged_beyond(latest, &guess.view(), rounding)
     }
 
     /// Moves `guess`, which has not converged and is back at the iterate before the `latest` one, halfway to it from the latest.
@@ -913,6 +934,57 @@ mod tests {
         solver.restore_state_from(&rows);
         solver.restore_seed(&armed);
         assert_eq!(Diagonal::seed(&mut solver), [3.5, 5.0], "the same seed as the first time");
+    }
+
+    /// A charge a source holds: the unknowns are the voltage `v`, the flow of the source and the rate of the charge, its row
+    /// `rate - v / h = -v / h` over a step `h`, each side a term far above the rate, their last digits moving from one iteration
+    /// to the next.
+    struct HeldCharge {
+        netlist: AnalogNetlist,
+        unknowns: Vec<AnalogReference>,
+        assemblies: u32,
+    }
+
+    impl HeldCharge {
+        const VOLTS: f64 = 2.5;
+        /// `C / h`: 14 mF over 1 ps.
+        const CONDUCTANCE: f64 = 1.4e10;
+    }
+
+    impl NonLinearSystem<AnalogReference, f64> for HeldCharge {
+        fn assemble(&mut self, _: &CircularArrayBuffer2<f64>) -> crate::error::Result<Vec<Stamp<AnalogReference, f64>>> {
+            self.assemblies += 1;
+            // up to two last digits of the charge's term either way, never twice in a row the same
+            let digits = f64::from((self.assemblies * 3) % 5) - 2.0;
+            let history = -Self::CONDUCTANCE * Self::VOLTS * (1.0 + digits * f64::EPSILON);
+            let at = |index: usize| self.unknowns[index].clone();
+            Ok(vec![
+                Stamp::Matrix(at(0), at(1), 1.0),
+                Stamp::Matrix(at(0), at(2), 1.0),
+                Stamp::Matrix(at(1), at(0), 1.0),
+                Stamp::RightHandSide(at(1), Self::VOLTS),
+                Stamp::Matrix(at(2), at(2), 1.0),
+                Stamp::Matrix(at(2), at(0), -Self::CONDUCTANCE),
+                Stamp::RightHandSide(at(2), history),
+            ])
+        }
+
+        fn netlist(&self) -> &AnalogNetlist {
+            &self.netlist
+        }
+    }
+
+    #[test]
+    fn a_flow_the_rounding_of_a_charge_moves_settles() {
+        let mut netlist = AnalogNetlist::new();
+        let unknowns: Vec<_> = (0..3).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index + 1))).collect();
+        let mut system = HeldCharge { netlist, unknowns, assemblies: 0 };
+        // the rate is defined by its own row and left out of the update test; the flow, a sum of rates, is not
+        let tolerances = Tolerances { defined_unknowns: std::sync::Arc::new([2].into()), ..Tolerances::default() }.of_unknowns(system.netlist());
+        let mut solver = Solver::new(&mut system, 3, 3).expect("a pattern");
+        let solution = solver.solve_to_tolerances(&mut system, &tolerances, &Policy { max_iter: 20, ..Policy::default() }).expect("the rows balance");
+        assert!(solver.last_iterations() <= 2, "{} iterations", solver.last_iterations());
+        assert!(solution[1].abs() < 1e-4, "the flow is that of a held charge, 0 within rounding: {:e}", solution[1]);
     }
 
     /// The solver the timing tests inspect after one solve.

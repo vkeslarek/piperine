@@ -186,6 +186,14 @@ impl UnknownTolerances {
         self.update.iter().zip(old_values).zip(new_values).all(|((absolute, old), new)| self.update_within(*absolute, *old, *new))
     }
 
+    /// The update test of every unknown of which the move may be `rounding` more, one value per unknown: how far the
+    /// rounding of the rows alone can move it (§17.1 rule 1).
+    pub fn has_converged_beyond(&self, old_values: ArrayView1<f64>, new_values: &ArrayView1<f64>, rounding: &[f64]) -> bool {
+        self.update.iter().zip(old_values).zip(new_values).zip(rounding).all(|(((absolute, old), new), rounding)| {
+            self.update_within(absolute.map(|absolute| absolute + rounding.abs()), *old, *new)
+        })
+    }
+
     /// ngspice `NIconvTest`: every node's current imbalance (and every branch
     /// row's equation residual) must be within tolerance.
     pub fn residual_test(&self, residual: &[f64], scale: &[f64]) -> bool {
