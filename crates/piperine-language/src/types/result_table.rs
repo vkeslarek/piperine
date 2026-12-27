@@ -10,7 +10,7 @@ use super::crate_check::CrateCheck;
 use super::callee::{Builtin, Callee};
 use super::carrier::event_sources::EventSources;
 use crate::pom::CalleeMethod;
-use super::{GenericBound, GenericValue, Nominal, CheckedType, Length, Substitution};
+use super::{GenericBound, GenericInstances, GenericValue, Nominal, CheckedType, Length, Substitution};
 
 /// One instantiation of a generic item: the item and the arguments it is given, in the order of its
 /// parameters (§3.8.10: two uses with equal arguments are one instance).
@@ -515,8 +515,8 @@ impl<'d> Types<'d> {
 
     /// Every instance of a generic struct or enum a type of the check holds, with all its arguments given, each after
     /// the instances inside its arguments: the arena entries the bodies that are not generic need.
-    pub fn generic_instances(&self) -> Vec<Nominal> {
-        let mut found = Vec::new();
+    pub fn generic_instances(&self) -> GenericInstances {
+        let mut found = GenericInstances::default();
         self.expressions.iter().flatten().chain(self.locals.values()).chain(self.written.values()).for_each(|ty| ty.generic_instances(&mut found));
         found
     }

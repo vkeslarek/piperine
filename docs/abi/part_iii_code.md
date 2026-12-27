@@ -110,7 +110,7 @@ the device costs nothing.
 | --- | --- | --- |
 | Called by | the analog solver | the digital solver |
 | Called when | a solve needs one of its writes other than a trace, or it has none, and the bytes it reads differ from those of its last call: at most once per Newton iteration | at a microstep, in dependency order, when something it reads changed; once at the first instant of an analysis from initial values; and on the shadow store |
-| Partials wanted | those against continuous pins, limits and small-signal sources; every one in a sensitivity analysis | none; every one in a sensitivity analysis |
+| Partials wanted | those against continuous pins, limits, small-signal sources and outputs; every one in a sensitivity analysis | none; every one in a sensitivity analysis |
 | Statuses | `OK`, `FAULT` | `OK`, `FAULT`, and `RESHAPE` under 9.3 |
 | A fault is reported with | the instance path, the function's name and origin | the tick and the instance path |
 
@@ -143,7 +143,7 @@ V8).
 | `TERM_DELAY` | write, on a term whose operator is `DELAY` | — | — |
 | `TERM_KERNEL_LAG` | read, under condition 4 | — | — |
 | `TERM_KERNEL_VALUE`, `TERM_STEADY_GAIN`, `TERM_RESPONSE` | write, on a term whose operator is `CONVOLUTION`, under condition 4 | — | — |
-| `TERM_OUTPUT` | read, under condition 6 | — | — |
+| `TERM_OUTPUT` | read, under condition 6 | — | read, under condition 6 |
 | `LIMIT_VALUE` | read, write | — | — |
 | `LIMIT_PREVIOUS`, `LIMIT_AGE`, `SMALL_SIGNAL_SOURCE_VALUE` | read | — | — |
 | `TIME`, `EQUILIBRIUM` | read | — | read |
@@ -170,9 +170,10 @@ Six conditions belong to the same rule.
 5. *One kernel per convolution.* Every term whose operator is `CONVOLUTION` has exactly one function
    that writes its `TERM_KERNEL_VALUE`, one that writes its `TERM_STEADY_GAIN` and one that writes its
    `TERM_RESPONSE`; a term of another operator has none.
-6. *An output is read after the solve.* A function reads `TERM_OUTPUT` only of a term that names no pin and whose operator is
-   not `DIRECT`, and it writes only what no solve needs: `OPERATING_POINT_VARIABLE_VALUE`, the strength of a `NOISE` source, and
-   `TERM_VALUE` and `TERM_DELAY` of terms that name no pin. It writes at least one of them.
+6. *Whose output.* A function or a reaction reads `TERM_OUTPUT` only of a term that names no pin. A function that writes
+   only what no solve needs (`OPERATING_POINT_VARIABLE_VALUE`, the strength of a `NOISE` source, `TERM_VALUE` and
+   `TERM_DELAY` of terms that name no pin and that no solve reads) reads the output at the solution; every other
+   function reads it at the iterate. A reaction reads it at the accepted solution of its instant.
 
 Condition 3 costs no capability. The front end never emits such a read: for each array element that an
 `analog` block reads, or that an operating-point variable a host asked for reads (6.5), it makes a

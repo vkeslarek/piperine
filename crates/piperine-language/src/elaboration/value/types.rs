@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use piperine_ir::{AggregateData, TypeConstant, Derives, TypeFieldsForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 
 use crate::pom::{DeclarationId, DeclarationKind, DeclaredFieldsForm as SourceForm, LanguageItem};
-use crate::types::{CheckedType, FieldType, GenericSignature, Length, Nominal, Substitution, TypeSpelling};
+use crate::types::{CheckedType, FieldType, GenericInstances, GenericSignature, Length, Nominal, Substitution, TypeSpelling};
 use crate::elaboration::constants::EqualityPlan;
 
 /// The entry of the IR's type arena each reached struct and enum declaration has.
@@ -110,7 +110,7 @@ impl ValueLowering<'_, '_, '_> {
         // holds one, `struct Cell { v: Logic<2> }`, finds the entry of its type
         let mut found = self.state.types.generic_instances();
         // a bundle is its carriers, and no value
-        found.retain(|nominal| !self.state.design.is_bundle_struct(nominal.declaration));
+        found.keep(|nominal| !self.state.design.is_bundle_struct(nominal.declaration));
         for decl in &decls {
             self.add_field_instances(&Nominal::plain(*decl), &mut found);
         }
@@ -131,17 +131,17 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `found`, instances of generic structs and enums, and after them the ones the fields of an instance hold, each once.
-    fn with_field_instances(&self, mut found: Vec<Nominal>) -> Vec<Nominal> {
+    fn with_field_instances(&self, mut found: GenericInstances) -> Vec<Nominal> {
         let mut next = 0;
-        while let Some(nominal) = found.get(next).cloned() {
+        while let Some(nominal) = found.at(next).cloned() {
             self.add_field_instances(&nominal, &mut found);
             next += 1;
         }
-        found
+        found.into_ordered()
     }
 
     /// Adds to `found` the instances of generic structs and enums the fields of the type `nominal` hold, each once.
-    fn add_field_instances(&self, nominal: &Nominal, found: &mut Vec<Nominal>) {
+    fn add_field_instances(&self, nominal: &Nominal, found: &mut GenericInstances) {
         for owner in self.field_owners(nominal.declaration) {
             self.fields_of_instance(owner, nominal).iter().for_each(|field| field.value_type.generic_instances(found));
         }
@@ -183,10 +183,10 @@ impl ValueLowering<'_, '_, '_> {
     /// those hold (`Outer<2>` holds an `Inner<2>`). A type that still mentions a parameter has none. Every new instance has
     /// its number before any entry is built, as in [`ValueLowering::build_type_arena`], so a field finds the entry of its type.
     pub(in crate::elaboration) fn register_instances(&mut self, ty: &CheckedType) {
-        let mut found = Vec::new();
+        let mut found = GenericInstances::default();
         ty.generic_instances(&mut found);
         // the fields of a registered instance are registered: only a new one is opened
-        found.retain(|nominal| self.state.values.type_arena.instance_id(nominal).is_none());
+        found.keep(|nominal| self.state.values.type_arena.instance_id(nominal).is_none());
         if found.is_empty() {
             return;
         }

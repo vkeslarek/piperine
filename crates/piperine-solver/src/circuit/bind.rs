@@ -32,7 +32,7 @@ use piperine_digital_solver::engine::{EngineDigital, EngineShadow};
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::pin_tables::{PinPlace, PinTables};
 use piperine_digital_solver::change_measure::ChangeMeasure;
-use piperine_digital_solver::plan::{DigitalBinding, DigitalPlan, DigitalInstancePlan};
+use piperine_digital_solver::plan::{DigitalBinding, DigitalPlan, DigitalInstancePlan, OutputPins};
 use piperine_digital_solver::tick::{DigitalTick, Due, TickResolution};
 use piperine_digital_solver::limits::DigitalLimits;
 
@@ -258,6 +258,8 @@ pub struct NameMap {
     pub forces: Vec<BoundForce>,
     /// The name each node was declared with.
     pub nodes: HashMap<NodeIdentifier, String>,
+    /// The name of each unknown that is the output of a term (ABI §6.1.3), which no pin holds.
+    pub definitions: HashMap<usize, String>,
 }
 
 impl NameMap {
@@ -361,6 +363,9 @@ impl NameMap {
     pub fn describe(&self, unknown: usize) -> Option<String> {
         if let Some(force) = self.forces.iter().find(|force| force.current.index() == Some(unknown)) {
             return Some(force.node.label());
+        }
+        if let Some(defined) = self.definitions.get(&unknown) {
+            return Some(defined.clone());
         }
         let mut nodes: Vec<(&str, Vec<&str>)> = Vec::new();
         let mut declared = None;
@@ -978,6 +983,12 @@ impl InstanceBinding {
             analog.table_mut(place).push(analog_binding);
             digital.table_mut(place).push(digital_binding);
         }
+        let pinned = facts.pins().continuous.len();
+        let view = ShapeView::of(self.analog.shape()).map_err(|e| Bind::error(&self.path, format!("shape: {e}")))?;
+        for at in 0..OutputPins::of(&view).terms().len() {
+            let sample = sample_of.get(&(index, ContinuousPinIndex::at((pinned + at) as u32))).copied().unwrap_or(SampleIndex::UNREAD);
+            digital.continuous.push(DigitalBinding::Sample(sample.0));
+        }
         names.instances.push(self.path.clone());
         names.pin_names.push(facts.pins().map(|p| p.name.to_string()));
         names.pins.push(self.sites);
@@ -1370,14 +1381,18 @@ impl Bind<'_> {
         let mut sample_of: HashMap<(usize, ContinuousPinIndex), SampleIndex> = HashMap::new();
         for (i, b) in instances.iter().enumerate() {
             let view = b.view()?;
+            let outputs = OutputPins::of(&view);
+            let pinned = view.continuous_pins().count();
             for (_, reaction) in view.reactions() {
                 for typed in &reaction.reads {
-                    if typed.read.aspect() != Aspect::ContinuousPinValue {
-                        continue;
-                    }
-                    let row = ContinuousPinIndex::at(typed.read.index());
-                    if b.sites.get(PinPlace::Continuous(row)).is_some() {
-                        sample_of.entry((i, row)).or_insert(SampleIndex(sample_count));
+                    let row = match typed.read.aspect() {
+                        Aspect::ContinuousPinValue => Some(typed.read.index() as usize).filter(|row| b.sites.get(PinPlace::Continuous(ContinuousPinIndex::at(*row as u32))).is_some()),
+                        // the output of a term is sampled through a pin of the digital plan after those of the shape
+                        Aspect::TermOutput => outputs.position(typed.read.index() as usize).map(|at| pinned + at),
+                        _ => None,
+                    };
+                    if let Some(row) = row {
+                        sample_of.entry((i, ContinuousPinIndex::at(row as u32))).or_insert(SampleIndex(sample_count));
                         sample_count += 1;
                     }
                 }
@@ -1433,6 +1448,7 @@ impl Bind<'_> {
             })
             .collect::<Result<_>>()?;
         let analog_plan = AnalogPlan::bind(analog_instances, self.netlist)?.with_forces(forces);
+        names.definitions = analog_plan.definitions().map(|(unknown, path, term)| (unknown, format!("flow of {path} ({term})"))).collect();
         let digital_plan = DigitalPlan::bind_fused(self.nets.specs, digital_instances, TickResolution { seconds_per_tick: self.resolution }, units)
             .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?
             .with_change_measures(&self.measures);

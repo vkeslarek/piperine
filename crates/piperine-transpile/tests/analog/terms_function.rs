@@ -549,13 +549,13 @@ impl Check {
 
 #[test]
 fn last_accepted_prints_its_term() {
-    // ABI §6.1, §6.1.2: the terms of a last-accepted site write the output pin's own value `u`, and `-x`, `x` being the
-    // site's input `v(a, gnd)`; the flow `0.5 * u` reads the pin. With a = 0.5 and u = 0.25 the writes are the flow
-    // 0.125, the term u = 0.25 and the history term -0.5.
+    // ABI §6.1, §6.1.2, §6.1.3: the term of a last-accepted site names no pin and writes `x`, the site's input
+    // `v(a, gnd)`; the flow `0.5 * u` reads its output `u`. With a = 0.5 and u = 0.25 the writes are the flow
+    // 0.125 and the term x = 0.5.
     let m = TermsLaboratory::last_accepted_body();
     let h = m.instance("Remember");
     let view = View { shape: m.compiled_module("Remember").default_shape() };
     assert_eq!(view.function_names(), ["terms"]);
     let out = Terms::eval(&h, 0, &[In::F64(0.5), In::F64(0.25)], None).expect("terms");
-    assert_eq!(out.values, [0.125, 0.25, -0.5]);
+    assert_eq!(out.values, [0.125, 0.5]);
 }

@@ -31,7 +31,7 @@ use piperine_analog_solver::netlist::AnalogReference;
 #[test]
 fn the_pattern_is_terms_times_partials() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(4, &[]);
+    let (mut net, n) = Circuits::netlist(4, &[]);
     // The diode reaches its pins only through the limit's PROPOSED partials.
     let diode = Circuits::instance(
         "d1",
@@ -39,7 +39,7 @@ fn the_pattern_is_terms_times_partials() {
         vec![Circuits::at(&n[0]), Circuits::at(&n[1])],
         vec![Discrete(0), Discrete(1), Discrete(2), Discrete(3)],
     );
-    let plan = AnalogPlan::bind(vec![diode], &net).expect("bind");
+    let plan = AnalogPlan::bind(vec![diode], &mut net).expect("bind");
     let (a, k) = (PlanCircuits::index(&n[0]), PlanCircuits::index(&n[1]));
     let want = HashSet::from([(a, a), (a, k), (k, a), (k, k)]);
     assert_eq!(PlanCircuits::positions(&plan), want);
@@ -56,7 +56,7 @@ fn the_pattern_is_terms_times_partials() {
     // The cubic's partials vanish at zero bias; its positions are declared,
     // and an equilibrium solve stamps every one of them at any bias.
     let cubic = Circuits::instance("c1", m.cubic, vec![Circuits::at(&n[2]), Circuits::at(&n[3])], vec![Discrete(0)]);
-    let plan = AnalogPlan::bind(vec![cubic], &net).expect("bind");
+    let plan = AnalogPlan::bind(vec![cubic], &mut net).expect("bind");
     let (p, q) = (PlanCircuits::index(&n[2]), PlanCircuits::index(&n[3]));
     let want = HashSet::from([(p, p), (p, q), (q, p), (q, q)]);
     assert_eq!(PlanCircuits::positions(&plan), want);
@@ -73,11 +73,11 @@ fn the_pattern_is_terms_times_partials() {
 #[test]
 fn a_discrete_function_is_not_taken() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(2, &[]);
+    let (mut net, n) = Circuits::netlist(2, &[]);
     let ff = Circuits::instance("ff", m.flip_flop, vec![], vec![Discrete(0), Discrete(1), Discrete(2)]);
     let cmp = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(2)]);
     let diode = Circuits::instance("d1", m.diode, vec![Circuits::at(&n[0]), Ground], vec![Discrete(3), Discrete(4), Discrete(5), Discrete(6)]);
-    let plan = AnalogPlan::bind(vec![ff, cmp, diode], &net).expect("bind");
+    let plan = AnalogPlan::bind(vec![ff, cmp, diode], &mut net).expect("bind");
     assert_eq!(plan.instances(), 3);
     assert_eq!(plan.path(0), "ff");
     assert!(plan.analog_functions(0).is_empty(), "the flip-flop's edge function writes an event pin");
@@ -89,26 +89,26 @@ fn a_discrete_function_is_not_taken() {
 #[test]
 fn a_term_to_ground_has_one_row() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(1, &["dac.f"]);
+    let (mut net, n) = Circuits::netlist(1, &["dac.f"]);
     let (out, f) = (PlanCircuits::index(&n[0]), PlanCircuits::index(&n[1]));
     let dac = Circuits::instance("dac", m.digital_to_analog, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0), Discrete(1)]);
-    let plan = AnalogPlan::bind(vec![dac], &net).expect("bind");
+    let plan = AnalogPlan::bind(vec![dac], &mut net).expect("bind");
     // T0 FLOW {out, GROUND} ← f;  T1 FLOW {f, GROUND} ← out (and ← vref, a param).
     assert_eq!(PlanCircuits::positions(&plan), HashSet::from([(out, f), (f, out)]));
 
     // A resistor to ground: its rows are the anode's alone.
     let r = Circuits::instance("r1", m.resistor, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0)]);
-    let plan = AnalogPlan::bind(vec![r], &net).expect("bind");
+    let plan = AnalogPlan::bind(vec![r], &mut net).expect("bind");
     assert_eq!(PlanCircuits::positions(&plan), HashSet::from([(out, out)]));
 }
 
 #[test]
 fn an_analog_bind_error_names_its_entry() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(1, &[]);
+    let (mut net, n) = Circuits::netlist(1, &[]);
     // A term target bound to a discrete net.
     let r = Circuits::instance("top.r1", m.resistor, vec![Discrete(1), Circuits::at(&n[0])], vec![Discrete(0)]);
-    let err = AnalogPlan::bind(vec![r], &net).expect_err("p is continuous").to_string();
+    let err = AnalogPlan::bind(vec![r], &mut net).expect_err("p is continuous").to_string();
     for part in ["top.r1", "term `i`", "ABI §11", "plus is pin `p`", "Discrete(1)"] {
         assert!(err.contains(part), "`{err}` does not name {part}");
     }
@@ -294,9 +294,9 @@ impl<const FACET: usize> DoubleWriter<FACET> {
     fn refused(entry: &str, facet: &str) {
         static MODULES: [OnceLock<RawDeviceType>; Facet::COUNT] = [const { OnceLock::new() }; Facet::COUNT];
         let module = ShapeParts::module_of::<Self>(&MODULES[FACET], "double_writer");
-        let (net, n) = Circuits::netlist(1, &[]);
+        let (mut net, n) = Circuits::netlist(1, &[]);
         let instance = Circuits::instance("top.double", module, vec![Circuits::at(&n[0])], vec![]);
-        let err = AnalogPlan::bind(vec![instance], &net).expect_err("one writer per written facet").to_string();
+        let err = AnalogPlan::bind(vec![instance], &mut net).expect_err("one writer per written facet").to_string();
         let said = format!("its {facet} is written by two functions, `first` and `second`");
         for part in ["top.double", entry, said.as_str()] {
             assert!(err.contains(part), "`{err}` does not name {part}");
@@ -353,9 +353,9 @@ fn a_strength_written_by_two_functions_is_refused_naming_both() {
 fn a_step_bound_that_is_not_finite_and_positive_fails_naming_its_function() {
     // ABI §13: E0509 names the instance, the function that wrote the bound and its origin.
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(1, &[]);
+    let (mut net, n) = Circuits::netlist(1, &[]);
     let c = Circuits::instance("top.cap", m.cap_watch_device, vec![Circuits::at(&n[0])], vec![Discrete(0), Discrete(1)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &mut net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(2e-6));
     assembly.set_discrete(1, &Circuits::real_bytes(-1e-9));
     let err = assembly.accept(&[0.5], AssemblySolves::at_rest()).expect_err("a negative cap").to_string();

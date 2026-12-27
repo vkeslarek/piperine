@@ -101,3 +101,109 @@ impl DeviceImplementation for RateWatch {
         Ok(ReactionOutcome::Continue)
     }
 }
+
+/// [`RateWatch`] as the front end writes it: no private pin, the derivative is the output of a term that names no pin, which
+/// the solver gives its unknown because the reaction reads it (ABI §6.1.3).
+/// pins: input=0 (PORT); settle=0 (GLOBAL SETTLE event)
+/// terms: T0 TIME_DERIVATIVE{GROUND, GROUND} "d0.rate"
+/// fn 0 "derivative": reads [input] writes [T0] partials (T0←input)
+/// reaction 0 "watch": on [settle] reads [TIME, input, T0]
+pub struct OutputRateWatch;
+static OUTPUT_WATCH: OnceLock<RawDeviceType> = OnceLock::new();
+
+impl OutputRateWatch {
+    /// The shape of `OutputRateWatch`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let input = builder.continuous_pin(ContinuousPinSpecification::new("input", Linkage::port(0)));
+        let settle = builder.event_pin(EventPinSpecification::new("settle", Linkage::settle()));
+        let rate = builder.term(TermSpecification::new("d0.rate", TermOperator::TimeDerivative, TermEnd::Ground, TermEnd::Ground).origin(ORIGIN));
+        let mut derivative = FunctionSpecification::new("derivative").origin(ORIGIN);
+        let read_input = derivative.read::<f64>(Read::continuous_pin_value(input));
+        let write = derivative.write::<f64>(Write::term_value(rate));
+        derivative.partial(write, read_input);
+        builder.function(derivative);
+        let mut watch = ReactionSpecification::new("watch").origin(ORIGIN);
+        watch.triggered_by(settle);
+        watch.read::<f64>(Read::time());
+        watch.read::<f64>(Read::continuous_pin_value(input));
+        watch.read::<f64>(Read::term_output(rate));
+        builder.reaction(watch);
+        builder.freeze().expect("the rate watch of an output freezes")
+    }
+
+    /// The module of the device, built once.
+    pub fn module() -> &'static RawDeviceType {
+        ShapeParts::module_of::<OutputRateWatch>(&OUTPUT_WATCH, "OutputRateWatch")
+    }
+}
+
+impl DeviceImplementation for OutputRateWatch {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, OutputRateWatch::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((OutputRateWatch, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let input = ShapeParts::real(frame, 0)?;
+        frame.write(WritePosition::at(0), &input)?;
+        frame.partials(&[1.0])
+    }
+
+    fn react(&self, reaction: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        RateWatch.react(reaction, frame)
+    }
+}
+
+/// A term whose value reads its own output: an equation, which the contract refuses a term that names no pin (ABI §6.1.3).
+/// pins: input=0 (PORT)
+/// terms: T0 TIME_DERIVATIVE{GROUND, GROUND} "d0.rate" of `input + d0.rate`, T1 DIRECT{input, GROUND} of `d0.rate`
+pub struct SelfReadingRate;
+static SELF_READING: OnceLock<RawDeviceType> = OnceLock::new();
+
+impl SelfReadingRate {
+    /// The shape of `SelfReadingRate`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let input = builder.continuous_pin(ContinuousPinSpecification::new("input", Linkage::port(0)));
+        let rate = builder.term(TermSpecification::new("d0.rate", TermOperator::TimeDerivative, TermEnd::Ground, TermEnd::Ground).origin(ORIGIN));
+        let flow = builder.term(TermSpecification::new("b0.flow", TermOperator::Direct, TermEnd::Pin(input), TermEnd::Ground).origin(ORIGIN));
+        let mut equation = FunctionSpecification::new("equation").origin(ORIGIN);
+        let read_input = equation.read::<f64>(Read::continuous_pin_value(input));
+        let read_rate = equation.read::<f64>(Read::term_output(rate));
+        let write_rate = equation.write::<f64>(Write::term_value(rate));
+        let write_flow = equation.write::<f64>(Write::term_value(flow));
+        equation.partial(write_rate, read_input);
+        equation.partial(write_rate, read_rate);
+        equation.partial(write_flow, read_rate);
+        builder.function(equation);
+        builder.freeze().expect("the self reading rate freezes")
+    }
+
+    /// The module of the device, built once.
+    pub fn module() -> &'static RawDeviceType {
+        ShapeParts::module_of::<SelfReadingRate>(&SELF_READING, "SelfReadingRate")
+    }
+}
+
+impl DeviceImplementation for SelfReadingRate {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, SelfReadingRate::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((SelfReadingRate, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let (input, rate) = (ShapeParts::real(frame, 0)?, ShapeParts::real(frame, 1)?);
+        frame.write(WritePosition::at(0), &(input + rate))?;
+        frame.write(WritePosition::at(1), &rate)?;
+        frame.partials(&[1.0, 1.0, 1.0])
+    }
+}

@@ -6,12 +6,12 @@
 
 use piperine_abi::caller::{CallError, DeviceHandle};
 use piperine_abi::raw::{ShapeLayout, RawShape};
-use piperine_abi::shape::specification::LinkageKind;
+use piperine_abi::shape::specification::{Aspect, LinkageKind};
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::call_plan::{CallPlans, DeviceCalls, SharedScratch};
@@ -488,6 +488,38 @@ impl Reachability<'_> {
     }
 }
 
+/// The terms whose output the reactions of a shape read (ABI §6.1.3), in the order of their first read: the plan binds each as
+/// a continuous pin after those of the shape, a [`DigitalBinding::Sample`] of the owner's.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OutputPins {
+    /// The index of each term.
+    terms: Vec<usize>,
+}
+
+impl OutputPins {
+    /// Those of the shape `view`.
+    pub fn of(view: &ShapeView<'_>) -> OutputPins {
+        let mut terms: Vec<usize> = Vec::new();
+        let reads = view.reactions().flat_map(|(_, reaction)| &reaction.reads).filter(|typed| typed.read.aspect() == Aspect::TermOutput);
+        for term in reads.map(|typed| typed.read.index() as usize) {
+            if !terms.contains(&term) {
+                terms.push(term);
+            }
+        }
+        OutputPins { terms }
+    }
+
+    /// The index of each term, in the order of the pins.
+    pub fn terms(&self) -> &[usize] {
+        &self.terms
+    }
+
+    /// The place of `term` among them.
+    pub fn position(&self, term: usize) -> Option<usize> {
+        self.terms.iter().position(|held| *held == term)
+    }
+}
+
 /// One instance of the plan: a live device and where its pins are.
 #[derive(Debug)]
 pub struct DigitalInstancePlan {
@@ -574,8 +606,10 @@ impl NameRanks {
             }
         }
         let sites = streams.iter().flat_map(|table| table.continuous.iter().chain(&table.discrete).chain(&table.event)).copied();
-        let paths = NameRanks::sorted(nets.iter().chain(instances).map(String::as_str).chain(sites).collect(), |a, b| PathOrder::compare(a, b));
-        let rank = |name: &str| NameRanks::rank(&paths, |held| PathOrder::compare(held, name));
+        // the streams name the path of their instance once for each of its pins, so each name is taken once before the
+        // names are ordered, and a rank is looked up by the name and not searched for by comparing paths
+        let paths = NameRanks::sorted(nets.iter().chain(instances).map(String::as_str).chain(sites));
+        let rank = |name: &str| paths.get(name).copied().unwrap_or(u32::MAX);
         NameRanks {
             nets: nets.iter().map(|name| rank(name)).collect(),
             instances: instances.iter().map(|path| rank(path)).collect(),
@@ -583,16 +617,11 @@ impl NameRanks {
         }
     }
 
-    /// `names`, each once, in the order of `compare`.
-    fn sorted<Name: PartialEq>(mut names: Vec<Name>, compare: impl Fn(&Name, &Name) -> Ordering) -> Vec<Name> {
-        names.sort_unstable_by(compare);
-        names.dedup();
-        names
-    }
-
-    /// The place among `sorted` of the name `against` orders each held one against.
-    fn rank<Name>(sorted: &[Name], against: impl FnMut(&Name) -> Ordering) -> u32 {
-        sorted.binary_search_by(against).map_or(u32::MAX, |at| at as u32)
+    /// The place of each of `names` among them all, each taken once, in the order of `PathOrder::compare`.
+    fn sorted<'n>(names: impl Iterator<Item = &'n str>) -> HashMap<&'n str, u32> {
+        let mut unique: Vec<&str> = names.collect::<HashSet<&str>>().into_iter().collect();
+        unique.sort_unstable_by(|a, b| PathOrder::compare(a, b));
+        unique.into_iter().zip(0..).collect()
     }
 
     /// The rank of the name `event` is ordered by; none for a change, a force or a release of an element of an array net (`name[element]`).

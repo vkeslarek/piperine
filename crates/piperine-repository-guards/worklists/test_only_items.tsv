@@ -1,5 +1,6 @@
 crates/piperine-abi/src/caller.rs::CallError::call_status	kept: the status a consumer matches on (T43); the digital solver's reshape and the owner's fault read it when they move to the view (T45, T46)
 crates/piperine-abi/src/caller.rs::DeviceHandle::locks_taken	kept: the diagnostic count of an instance's locks that proves an unshared handle takes none and a hold one per instant (digital-performance T24)
+crates/piperine-abi/src/caller.rs::DeviceHandle::shares_shape_facts	kept: the count the ABI test holds that two instances of a default shape read it once; no product caller asks
 crates/piperine-abi/src/device.rs::Fault::needs_another_shape	kept: a device of the authoring surface returns it from evaluate; the producers of step B (T28 onwards) call it
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::default_shape_pointer	kept: a device plugin host that calls the C `create` entry
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::made_by	kept: the safe constructor of a device type over a `&'static` factory; the fused-unit and digital test devices of piperine-plan and piperine-digital-solver are made with it
@@ -42,6 +43,7 @@ crates/piperine-language/src/elaboration/constants/evaluator.rs::ConstEval::file
 crates/piperine-language/src/msl/parser/expression.rs::ExpressionGrammar::parse_block	kept: test surface of ExpressionGrammar
 crates/piperine-language/src/pom/design.rs::Design::from_json	-
 crates/piperine-language/src/pom/design.rs::DesignBuilder::std_source	kept: the host seam that replaces the embedded standard library; only the tests of the front end replace it, no product caller does
+crates/piperine-language/src/pom/design.rs::Design::declaration_reads	kept: the count of work the elaboration growth test holds, taken in builds with debug assertions; no product caller reads it
 crates/piperine-language/src/pom/reflect/crates.rs::Design::crate_named	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/handle.rs::Reflect::is_pub	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/instance.rs::ReflectedInstance::is_anonymous	kept: the public reflection surface `docs/pom/reflection.md` documents

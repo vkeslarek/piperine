@@ -429,7 +429,7 @@ impl<'a> AnalogPrinter<'a> {
                     written.tangent(written.value(argument), column)
                 });
                 match held {
-                    Some(_) => format!("-{}", WrittenBlock::variable(&HistoryPrinter::input_name(site), column)),
+                    Some(_) => format!("{}{}", self.history_sign(site), WrittenBlock::variable(&HistoryPrinter::input_name(site), column)),
                     None => zero,
                 }
             }
