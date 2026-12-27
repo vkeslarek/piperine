@@ -156,7 +156,7 @@ impl Twin {
     }
 
     /// Fails with what differs on calls that ask no noise analysis of a device written without its noise responses: the
-    /// pins named `responses` are read as 0 and no partial against them is wanted, which is where the written code of
+    /// outputs of the terms named `responses` are read as 0 and no partial against them is wanted, which is where the written code of
     /// such a device answers in place of the dual numbers.
     fn compare_without_noise(&self, responses: &[&str]) {
         Built::compare(self.file, &self.handles(true), &self.handles(false), responses);
@@ -182,6 +182,7 @@ impl Built {
         assert_eq!(dual.len(), written.len(), "{of}: the devices");
         let mut tally = Tally::default();
         let mut declared = Vec::new();
+        let mut responses_held = 0;
         for ((body, dual), (_, written)) in dual.iter().zip(written) {
             let shape = written.shape();
             let view = ShapeView::of(shape).expect("a readable shape");
@@ -207,12 +208,13 @@ impl Built {
                     .into_iter()
                     .flat_map(|(_, specification)| specification.reads.iter().enumerate())
                     .filter(|(_, row)| {
-                        let pin = view.tables().continuous_pins.get(row.read.index() as usize);
-                        row.read.aspect() == Aspect::ContinuousPinValue && pin.is_some_and(|pin| responses.contains(&pin.name.as_ref()))
+                        let index = row.read.index() as usize;
+                        let term = view.terms().nth(index).map(|(_, term)| term.name);
+                        row.read.aspect() == Aspect::TermOutput && term.is_some_and(|name| responses.contains(&name))
                     })
                     .map(|(position, _)| position)
                     .collect();
-                assert!(name != "terms" || responses.is_empty() || held_at_zero.len() == responses.len() || held_at_zero.is_empty(), "{of}: {held_at_zero:?} of {responses:?}");
+                responses_held += held_at_zero.len() * usize::from(name == "terms");
                 let mut reads = Reads(0x9e37_79b9_7f4a_7c15);
                 let before = tally.calls;
                 for call in 0..Twin::CALLS {
@@ -232,6 +234,7 @@ impl Built {
         }
         println!("{of}: {} functions, {} calls compared, {} faulted alike, {} zeros of another sign, {} numbers beside a degenerate one", tally.functions, tally.calls, tally.faulted, tally.signs, tally.degenerate);
         assert!(tally.calls > 0, "{of}: no call compared");
+        assert_eq!(responses_held, responses.len(), "{of}: the responses the terms read");
         let first: Vec<&String> = tally.failures.iter().take(20).collect();
         assert!(tally.failures.is_empty(), "{of}: {} differences, the first: {first:#?}", tally.failures.len());
         declared
@@ -345,6 +348,20 @@ fn hisim2() {
     let twin = Twin { file: "hisim/smoke_hisim2/nmos_depletion.msl", top: "NmosDepletion" };
     twin.compare();
     twin.compare_without_noise(&["d2.rate", "d3.rate"]);
+}
+
+#[test]
+fn hisim2_evaluates_its_channel_once_for_its_terms() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-parity/tests/spice/hisim/smoke_hisim2/nmos_depletion.msl");
+    let ir = Arc::new(ParityProject::new(&path).elaborate("NmosDepletion").unwrap_or_else(|rejection| panic!("{rejection}")));
+    let source = Transpiler::new(ir).expect("transpiles").source().expect("printed");
+    let at = |text: &str| source.find(text).unwrap_or_else(|| panic!("no `{text}` in the source"));
+    // the device written without its noise responses is the one that has a function for a noise analysis
+    let written = &source[at("fn noise_terms(cx_")..];
+    let written = &written[written.find("fn terms_partials_block").expect("the written block")..];
+    let written = &written[..written.find("fn terms(cx_").expect("the function after the blocks")];
+    let calls: Vec<&str> = written.split("hisim2_u3a_u3aevaluate").skip(1).map(|rest| rest.split('(').next().unwrap_or_default()).collect();
+    assert_eq!(calls, ["_spartials0"], "the channel with its partials, once");
 }
 
 #[test]
