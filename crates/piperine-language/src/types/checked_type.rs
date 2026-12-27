@@ -306,7 +306,7 @@ impl GenericInstances {
     }
 
     /// Keeps the instances `keeps` accepts, in their order.
-    pub fn retain(&mut self, mut keeps: impl FnMut(&Nominal) -> bool) {
+    pub fn keep(&mut self, mut keeps: impl FnMut(&Nominal) -> bool) {
         self.ordered.retain(|nominal| keeps(nominal));
         self.held.retain(|nominal| keeps(nominal));
     }

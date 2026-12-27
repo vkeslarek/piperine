@@ -110,7 +110,7 @@ impl ValueLowering<'_, '_, '_> {
         // holds one, `struct Cell { v: Logic<2> }`, finds the entry of its type
         let mut found = self.state.types.generic_instances();
         // a bundle is its carriers, and no value
-        found.retain(|nominal| !self.state.design.is_bundle_struct(nominal.declaration));
+        found.keep(|nominal| !self.state.design.is_bundle_struct(nominal.declaration));
         for decl in &decls {
             self.add_field_instances(&Nominal::plain(*decl), &mut found);
         }
@@ -186,7 +186,7 @@ impl ValueLowering<'_, '_, '_> {
         let mut found = GenericInstances::default();
         ty.generic_instances(&mut found);
         // the fields of a registered instance are registered: only a new one is opened
-        found.retain(|nominal| self.state.values.type_arena.instance_id(nominal).is_none());
+        found.keep(|nominal| self.state.values.type_arena.instance_id(nominal).is_none());
         if found.is_empty() {
             return;
         }

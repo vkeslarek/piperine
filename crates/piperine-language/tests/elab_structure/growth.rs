@@ -24,7 +24,7 @@ impl Ladder {
 }
 
 #[test]
-fn placing_instances_reads_declarations_in_proportion_to_their_number() {
+fn placing_instances_reads_declarations_in_line_with_their_number() {
     let (small, middle, large) = (Ladder::reads(100), Ladder::reads(200), Ladder::reads(400));
     assert!(small > 0, "the count is taken in a build with debug assertions");
     // linear work: the second two hundred instances cost twice the first hundred, not four times
@@ -33,9 +33,9 @@ fn placing_instances_reads_declarations_in_proportion_to_their_number() {
 
 /// A module that places transistors of the standard library, whose conditions are read with every param bound, the
 /// composite ones among them.
-struct Transistors;
+struct PlacedDevices;
 
-impl Transistors {
+impl PlacedDevices {
     /// The values of choosing conditions computed by the elaboration of `instances` transistors, each given the same params.
     fn evaluations(instances: usize) -> usize {
         let places: String = (0..instances).map(|at| format!("    let m{at} = Mos1 {{ vto: Some(0.7), kp: Some(4e-05) }}(d, g, gnd, gnd);\n")).collect();
@@ -49,7 +49,7 @@ impl Transistors {
 
 #[test]
 fn equal_composite_params_evaluate_a_condition_once_for_all_instances() {
-    let (few, many) = (Transistors::evaluations(2), Transistors::evaluations(16));
+    let (few, many) = (PlacedDevices::evaluations(2), PlacedDevices::evaluations(16));
     assert!(few > 0, "the condition is asked");
     assert_eq!(few, many, "conditions evaluated for 2 and for 16 instances");
 }
