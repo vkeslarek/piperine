@@ -160,6 +160,8 @@ impl Fixture {
             Fixture::fixture("E0383", "module M() { ", "alias A = N;", " }"),
             Fixture::fixture("E0903", "module M() { let ", "mut", " x = 1; }"),
             // Part IV
+            // a block header that bounds a name it repeats (§10 rule 6)
+            Fixture::fixture("E0403", "analog<", "N: Continuous", "> for M<N> { }"),
             Fixture::fixture("E0404", "analog for M { ", "q <- 1;", " }"),
             Fixture::fixture("E0404", "digital for M { on e { ", "i(p, n) +> 1.0;", " } }"),
             Fixture::fixture("E0434", "digital for M { ", "q <- 1;", " }"),

@@ -217,7 +217,9 @@ fn a_timed_set_of_a_structural_param_is_e0803() {
     // is structural, and a set of it at 0.5 us is refused naming it, while a set of a param that is
     // not structural is not
     let s = ActionSession::grid(&["a"]);
-    let marked = serde_json::to_string(Advanced::ir(&s)).expect("serialize").replace("\"structural\":false", "\"structural\":true");
+    let written = serde_json::to_string(Advanced::ir(&s)).expect("serialize");
+    let marked = written.replace("\"structure\":\"Free\"", "\"structure\":\"Whole\"");
+    assert_ne!(marked, written, "the IR holds the params to mark");
     let ir: piperine_ir::Ir = serde_json::from_str(&marked).expect("deserialize");
     let r = ParamPath::resolve(&ir, ir.top().path(), "r1.r").expect("resolves");
     match r.refuse_structural(&ir, &ExternalStructure::NONE, None, &HostValue::Real(1.0)).expect_err("structural") {
