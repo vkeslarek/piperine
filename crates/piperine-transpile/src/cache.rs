@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! <cache>/rust/abi-<key>/libpiperine_abi.rlib
-//! <cache>/rust/<key>/{design.rs, tables.bin, runtime.rs, <dll prefix>design<dll suffix>, manifest, warnings}
+//! <cache>/rust/<key>/{design.rs, tables.bin, runtime.rs, <dll prefix>design<dll suffix>, manifest, units, warnings}
 //! <cache>/rust/external-<sha256>/<sha256>.<ext>
 //! ```
 //!
@@ -27,6 +27,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use sha2::{Digest, Sha256};
+
+use piperine_ir::InstanceId;
 
 use crate::error::TranspileError;
 use crate::spawn_gate::SpawnGate;
@@ -180,6 +182,25 @@ impl CacheEntry {
         self.directory.join(format!("{}design{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX))
     }
 
+    /// `units`, the members of the design's fused domains that no unit holds, each with the form the printer refused:
+    /// what a later load groups the units by without printing one.
+    pub fn units(&self) -> PathBuf {
+        self.directory.join("units")
+    }
+
+    /// Writes [`CacheEntry::units`] from `left`, by instance index and form.
+    pub(crate) fn write_left_members(&self, left: &[(InstanceId, String)]) -> Result<(), TranspileError> {
+        let rows: Vec<(u32, &str)> = left.iter().map(|(member, form)| (member.0, form.as_str())).collect();
+        let fail = |cause: String| TranspileError::Cache { directory: self.directory.clone(), cause };
+        let text = serde_json::to_string(&rows).map_err(|error| fail(error.to_string()))?;
+        std::fs::write(self.units(), text).map_err(|error| fail(error.to_string()))
+    }
+
+    /// [`CacheEntry::units`] as written; `None` when it is missing or is not what was written.
+    pub(crate) fn left_members(&self) -> Option<Vec<(u32, String)>> {
+        serde_json::from_str(&std::fs::read_to_string(self.units()).ok()?).ok()
+    }
+
     /// The path of the entry's manifest.
     pub fn manifest_path(&self) -> PathBuf {
         self.directory.join("manifest")
@@ -222,9 +243,9 @@ impl CacheEntry {
         let _ = lock.set_modified(SystemTime::UNIX_EPOCH + Duration::from_nanos(mark));
     }
 
-    /// Whether all five files are there.
+    /// Whether all six files are there.
     fn complete(&self) -> bool {
-        [self.source(), self.tables(), self.runtime(), self.library(), self.manifest_path()].iter().all(|p| p.is_file())
+        [self.source(), self.tables(), self.runtime(), self.library(), self.manifest_path(), self.units()].iter().all(|p| p.is_file())
     }
 }
 

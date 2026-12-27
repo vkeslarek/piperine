@@ -542,6 +542,36 @@ Measured on the quasi static twin (load average 7 to 12):
 ngspice's load is about 5 us an iteration on the same deck (2 019 iterations). What is left is the arithmetic of the
 inner solves (6.9, last paragraph). About 12 s of the second run is spent before the first step, on both sides.
 
+### 6.12 A design the cache holds is neither derived nor written (2026-12-27)
+
+The partials are derived and the text printed only on a miss. The key is made of what decides the text
+(`piperine-transpile/src/design_digest.rs`): the IR before any partial, walked once as it serializes; the reads of a
+gradient request; the print options; and the version of the code that writes it, the hash of the sources of
+`piperine-ir`, `piperine-numbers`, `piperine-plan` and `piperine-transpile` (`build.rs`). The runtime, the ABI sources,
+`rustc -vV` and the flags join it as before. The solver is not hashed: the only files of the printing crates that name
+it bind a built design, which a test holds. The table file is written from the same inputs, so a changed table is a
+changed key (FS-P4 AC 5).
+
+A hit needs no written plan: the bodies planned from the IR as given have the printed reads and writes, and every
+partial the reads allow, which the writing only narrows. So each printed module's shape is held to its plan once, at the
+build (an entry that fails is removed), and the entry keeps one fact of the print the load cannot make again without
+printing: the members no fused unit holds because their form does not print (`units`).
+
+Measured (debug build of the host, whose printing crates are built at `opt-level=2`; `op`; load average 8 to 11):
+
+| second run, s (median of 3) | load | check | elaborate | plan | print | lookup | library | total |
+|---|---|---|---|---|---|---|---|---|
+| resistor, capacitor: before | 0.19 | 0.11 | 0.02 | 0.00 | 0.00 | 0.05 | 0.07 | 0.45 |
+| resistor, capacitor: after | 0.14 | 0.06 | 0.02 | 0.00 | 0 | 0.05 | 0.11 | 0.37 |
+| BSIM4 (`min_0`): before | 1.45 | 0.67 | 1.11 | 0.59 | 2.16 | 0.10 | 0.14 | 6.24 |
+| BSIM4: after | 1.33 | 0.78 | 1.34 | 0.56 | 0 | 0.15 | 0.11 | 4.27 |
+| HiSIM2: before | 1.35 | 0.95 | 1.34 | 9.96 | 1.17 | 0.13 | 0.16 | 15.08 |
+| HiSIM2: after | 1.05 | 1.12 | 1.23 | 1.08 | 0 | 0.20 | 0.14 | 4.83 |
+| HiSIM_HV1: before | 1.24 | 0.87 | 3.45 | 0.79 | 5.52 | 0.24 | 0.12 | 12.25 |
+| HiSIM_HV1: after | 0.98 | 0.78 | 3.50 | 0.39 | 0 | 0.17 | 0.11 | 5.96 |
+
+What is left of a second run is the front end (load, check, elaborate) and the bare planning; neither is this design's.
+
 ## 7. Each feature
 
 | feature | effect |

@@ -10,10 +10,15 @@ piperine-abi = { path = "../piperine-abi" }
 piperine-plan = { path = "../piperine-plan" }
 piperine-solver = { path = "../piperine-solver" }
 sha2 = "0.10"
+# the one walk of the IR the cache key hashes (`design_digest.rs`)
+serde_json = "1"
 ureq = { version = "2.12", default-features = false, features = ["tls"] }
 tar = "0.4"
 flate2 = "1"
 libloading.workspace = true
+
+[build-dependencies]
+sha2 = "0.10"
 
 [dev-dependencies]
 piperine-device-fixtures = { path = "../piperine-device-fixtures" }

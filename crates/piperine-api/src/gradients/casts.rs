@@ -28,9 +28,9 @@ impl DesignCasts {
             return casts;
         }
         let mut known: BTreeMap<BodyId, Vec<RoundedCast>> = BTreeMap::new();
-        for instance in transpiler.ir().instances() {
+        for instance in transpiler.given_ir().instances() {
             let body = instance.body();
-            let Some(plan) = transpiler.plan(body.id()).filter(|_| body.external().is_none()) else { continue };
+            let Some(plan) = transpiler.given_plan(body.id()).filter(|_| body.external().is_none()) else { continue };
             let found = known.entry(body.id()).or_insert_with(|| RoundedCast::of(body, plan));
             casts.rounded.extend(found.iter().map(|cast| Self::read(instance.path(), cast)));
             let sites = ImmediateCommit::of(body).into_iter();

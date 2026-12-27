@@ -1702,6 +1702,7 @@ dependencies = [
  "piperine-parity",
  "piperine-plan",
  "piperine-solver",
+ "serde_json",
  "sha2",
  "tar",
  "tempfile",
