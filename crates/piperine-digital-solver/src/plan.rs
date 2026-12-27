@@ -11,6 +11,7 @@ use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
 
 use std::cmp::Ordering;
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -690,7 +691,7 @@ pub struct DigitalPlan {
     pub(crate) analysis: PlanAnalysis,
     pub(crate) dag: Dag,
     /// What the view says of each instance's shape, in instance order.
-    pub(crate) readings: Vec<InstanceReading>,
+    pub(crate) readings: Vec<Arc<InstanceReading>>,
     cone: Vec<bool>,
     /// The names an observation is named and ordered by, taken once at bind.
     pub(crate) names: Arc<ObservationNames>,
@@ -994,11 +995,19 @@ impl DigitalPlan {
         Self::analyze_readings(nets, inputs, &readings, resolution)
     }
 
-    /// Reads every shape, each already validated, through the view: the reading of each instance, in order.
-    fn read_shapes(inputs: &[ShapeInput<'_>]) -> Result<Vec<InstanceReading>, DigitalError> {
+    /// Reads every shape, each already validated, through the view: the reading of each instance, in order. A shape is
+    /// read once, and the instances that have it share the reading.
+    fn read_shapes(inputs: &[ShapeInput<'_>]) -> Result<Vec<Arc<InstanceReading>>, DigitalError> {
         let mut readings = Vec::with_capacity(inputs.len());
+        let mut read: HashMap<usize, Arc<InstanceReading>> = HashMap::new();
         for input in inputs {
-            let reading = InstanceReading::of(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
+            let reading = match read.entry(std::ptr::from_ref(input.shape).addr()) {
+                Entry::Occupied(known) => Arc::clone(known.get()),
+                Entry::Vacant(new) => {
+                    let reading = InstanceReading::of(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
+                    Arc::clone(new.insert(Arc::new(reading)))
+                }
+            };
             if !input.pins.has_the_rows_of(&reading.pins) {
                 let rows = |tables: (usize, usize, usize)| format!("{} continuous, {} discrete and {} event", tables.0, tables.1, tables.2);
                 let pins = rows((reading.pins.continuous.len(), reading.pins.discrete.len(), reading.pins.event.len()));
@@ -1011,7 +1020,7 @@ impl DigitalPlan {
     }
 
     /// The bind rules over shapes already read.
-    fn analyze_readings(nets: &[DigitalNetSpec], inputs: &[ShapeInput<'_>], readings: &[InstanceReading], resolution: TickResolution) -> Result<PlanAnalysis, DigitalError> {
+    fn analyze_readings(nets: &[DigitalNetSpec], inputs: &[ShapeInput<'_>], readings: &[Arc<InstanceReading>], resolution: TickResolution) -> Result<PlanAnalysis, DigitalError> {
         let bound: Vec<BoundShape<'_>> = inputs.iter().zip(readings).map(|(input, reading)| BoundShape { path: input.path, pins: input.pins, reading }).collect();
         Self::check_bindings(nets, &bound)?;
         Self::check_layouts(nets, &bound)?;
@@ -1091,7 +1100,7 @@ impl DigitalPlan {
     /// Refuses a site whose least delay is read from a net that may change during an analysis: it must be a parameter net,
     /// a session net or one a function of the parameter cone writes, or be written by nothing and linked by no port (ABI
     /// §7.5, Annex D).
-    fn refuse_moving_delays(&self, readings: &[InstanceReading], instances: &[DigitalInstancePlan], parameter_nets: &[bool]) -> Result<(), DigitalError> {
+    fn refuse_moving_delays(&self, readings: &[Arc<InstanceReading>], instances: &[DigitalInstancePlan], parameter_nets: &[bool]) -> Result<(), DigitalError> {
         let ports: std::collections::HashSet<DigitalNetId> = instances
             .iter()
             .zip(readings)
@@ -1337,7 +1346,7 @@ impl DigitalPlan {
     /// writes that carry a `PARAM` or `GLOBAL` pin and no `PORT` pin. A function fed by a reaction's
     /// statement, or by a port, is outside it. Least fixed point over the dag's functions. Also returns,
     /// per net, whether it derives from parameters only.
-    fn parameter_cone(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], readings: &[InstanceReading], analysis: &PlanAnalysis, dag: &Dag) -> (Vec<bool>, Vec<bool>) {
+    fn parameter_cone(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], readings: &[Arc<InstanceReading>], analysis: &PlanAnalysis, dag: &Dag) -> (Vec<bool>, Vec<bool>) {
         let mut derived = vec![false; nets.len()];
         let mut param = vec![false; nets.len()];
         let mut port = vec![false; nets.len()];
