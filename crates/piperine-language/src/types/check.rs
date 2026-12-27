@@ -237,10 +237,13 @@ impl<'d> Checker<'d> {
         let reader = StructuralParams::new(self.state.design, &self.state.result, &stages, self.state.analog.bindings());
         // the default of a param makes structural only the params declared before it (§8.1.2)
         let (defaults, roots): (Vec<BodyExpressionId>, Vec<BodyExpressionId>) = roots.into_iter().partition(|root| self.state.positions.default_owner(*root).is_some());
-        let mut structural_params = reader.of_positions(&roots, self.state.positions.template_heads());
+        let mut read = reader.of_positions(&roots, self.state.positions.template_heads());
         let mut order = crate::pom::DeclarationOrder::default();
         for (default, owner) in defaults.into_iter().filter_map(|default| self.state.positions.default_owner(default).map(|owner| (default, owner))) {
-            structural_params.extend(reader.of_folded(vec![default]).into_iter().filter(|read| order.declared_before(self.state.design, *read, owner)));
+            let mut reads = reader.of_folded(vec![default]);
+            reads.whole.retain(|param| order.declared_before(self.state.design, *param, owner));
+            reads.variants.retain(|param| order.declared_before(self.state.design, *param, owner));
+            read.extend(reads);
         }
         let needed: Vec<BodyExpressionId> = roots.iter().chain(self.state.positions.bound_values()).copied().collect();
         let instance_reads = reader.instance_reads(&needed);
@@ -253,12 +256,15 @@ impl<'d> Checker<'d> {
         // the largest type of an item was read while some of its expressions had none
         result.counted_parts = super::type_parts::CountedParts::default();
         result.stages = stages;
-        result.structural_params = structural_params;
+        result.structural_params = read.all();
+        result.variant_structural_params = read.variant_alone();
         result.template_params = template_params;
         result.instance_reads = instance_reads;
         result.assigned = self.state.values.into_assigned();
         // whether an optional input of a core module is given is read by the evaluator over the checked design (row 15 †)
         let deciding = StructuralParams::new(self.state.design, &result, &result.stages, self.state.analog.bindings()).deciding_presence(&result, &optional_inputs);
+        // whether an optional is given may be decided by the value of a param, which is then read whole
+        result.variant_structural_params.retain(|param| !deciding.contains(param));
         result.structural_params.extend(deciding);
         Ok(result)
     }

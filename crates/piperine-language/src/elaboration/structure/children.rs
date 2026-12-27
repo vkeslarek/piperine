@@ -15,7 +15,7 @@ use super::bundles::{LeafSource, PlacedModule, PortBindings};
 use super::frame_params::FrameParams;
 use super::hoist::PlacementKey;
 use super::multipliers::{Multiplier, MultiplierSource};
-use crate::elaboration::constants::{Bindings, ConstFault};
+use crate::elaboration::constants::{Bindings, ConstFault, HeldVariant};
 use super::generation::Iteration;
 use crate::elaboration::functions::instances::FunctionInstance;
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -277,6 +277,13 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         for key in self.state.structure.keys.of(module).to_vec() {
+            // a key by its variant alone needs no more of what it is given, which may hold what the run gives
+            if let Some(value) = given.get(&key).copied()
+                && let Some(held) = self.given_variant(key, value, &self.key_bindings(scope, key))
+            {
+                values.bind_variant(key, held);
+                continue;
+            }
             let written = match given.get(&key).copied() {
                 Some(value) => match self.fold_param_value(value, &self.key_bindings(scope, key)) {
                     Ok(value) => Some(value),
@@ -291,6 +298,16 @@ impl StructureLowering<'_, '_, '_> {
             self.bind_key(&mut values, key, value);
         }
         Some(values)
+    }
+
+    /// The variant of `value`, what a placement gives the key param `key` whose variant alone is structural, where the
+    /// bindings decide it; `None` for any other key, and where only the whole value tells.
+    fn given_variant(&mut self, key: DeclarationId, value: BodyExpressionId, bindings: &Bindings) -> Option<HeldVariant> {
+        let keys = &self.state.structure.keys;
+        if !keys.is_variant(key) || keys.is_initial(key) {
+            return None;
+        }
+        self.state.constants.held_variant(value, bindings)
     }
 
     /// The generic arguments of a module placed as `instance`: those of the body that places it when it is not generic.

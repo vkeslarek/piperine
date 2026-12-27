@@ -140,6 +140,8 @@ pub struct Types<'d> {
     pub(super) stages: super::stage::StageTable,
     /// The params a read at a † row of T1 makes structural (§8.1.2, `stage/structural.rs`).
     pub(super) structural_params: BTreeSet<DeclarationId>,
+    /// Those of `structural_params` of which no such row reads more than the variant of its enum (§8.1.2).
+    pub(super) variant_structural_params: BTreeSet<DeclarationId>,
     /// The parameters of functions that choose structure where the function is written out (`stage/structural_arguments.rs`).
     pub(super) structural_arguments: BTreeSet<DeclarationId>,
     /// The params the head of a placement through a template reads, those of the block of the template included (`stage/structural.rs`).
@@ -355,6 +357,7 @@ impl<'d> Types<'d> {
             template_items: BTreeMap::new(),
             stages: super::stage::StageTable::default(),
             structural_params: BTreeSet::new(),
+            variant_structural_params: BTreeSet::new(),
             structural_arguments: BTreeSet::new(),
             template_params: BTreeSet::new(),
             bundle_handle_connections: BTreeSet::new(),
@@ -570,6 +573,11 @@ impl<'d> Types<'d> {
     /// No other read marks a param; a param that alone selects the kind of a branch (§11 rule 3) is marked by elaboration.
     pub fn is_structural_param(&self, param: DeclarationId) -> bool {
         self.structural_params.contains(&param)
+    }
+
+    /// Whether `param` is structural by the position table for its variant alone (§8.1.2).
+    pub fn is_variant_structural_param(&self, param: DeclarationId) -> bool {
+        self.variant_structural_params.contains(&param)
     }
 
     /// Whether the parameter `parameter` of a function chooses structure where the function is written out: the index of a node or the

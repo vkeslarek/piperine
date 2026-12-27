@@ -195,7 +195,7 @@ ParamInfo	ParamInfo.check	bound	a field of the declared parameter
 ParamInfo	ParamInfo.name	bound	a field of the declared parameter
 ParamInfo	ParamInfo.origin	bound	a field of the declared parameter
 ParamInfo	ParamInfo.path	bound	a field of the declared parameter
-ParamInfo	ParamInfo.structural	bound	a field of the declared parameter
+ParamInfo	ParamInfo.structure	bound	a field of the declared parameter
 ParamInfo	ParamInfo.value	bound	a field of the declared parameter
 ParamInfo	ParamInfo.value_type	bound	a field of the declared parameter
 ParamSource	-	exception	the origin is read as its text, `ParamInfo.origin`

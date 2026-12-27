@@ -40,7 +40,7 @@ impl<'a> IrPrinter<'a> {
         self.line(1, &format!("extern \"{}\" link {library}{model}{at}", external.abi.text()));
     }
 
-    /// The `param` lines: type, default, `where` check and `structural` mark.
+    /// The `param` lines: type, default, `where` check and the structure mark.
     fn params(&mut self, scope: PrintScope<'_>, body: &BodyData) {
         for param in &body.params {
             let mut text = format!("param {}: {}", IrPrinter::name(&param.name), param.value_type);
@@ -53,8 +53,8 @@ impl<'a> IrPrinter<'a> {
                     let _ = write!(text, " judges {}", IrPrinter::name(label));
                 }
             }
-            if param.structural {
-                text.push_str(" structural");
+            if let Some(word) = param.structure.word() {
+                let _ = write!(text, " {word}");
             }
             text.push_str(&self.at(&param.origin));
             self.line(1, &text);

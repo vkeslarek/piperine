@@ -270,7 +270,7 @@ impl Session {
     fn instant_sweep(&self, probes: Vec<Probe>, mut table: Params, sweep: &str, (from, to, step): (f64, f64, f64)) -> Result<InstantJob, Failure> {
         let ir = self.design.ir().clone();
         let target = ParamTarget::resolve(&ir, ir.top().path(), sweep, Some(&HostValue::Real(from)))?;
-        target.param.refuse_structural(&ir, self.design.compiled().external_structure())?;
+        target.refuse_structural(&ir, self.design.compiled().external_structure(), &HostValue::Real(from))?;
         target.refuse_rounded_steps(&ir, from, to, step)?;
         // the points of a `dc` run (`DcSweepRunner`), counted the same way
         let count = PointLimit::sweep(from, to, step).map_err(|fault| fault.of_a_host())?;

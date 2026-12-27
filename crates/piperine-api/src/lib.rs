@@ -135,6 +135,8 @@ pub use params::{Changed, Derive, Params};
 pub use piperine_solver::prelude::{CrossDirection, ParamValue};
 pub use piperine_solver::protocol::SideAnalysisKind;
 pub use piperine_ir::TypeFieldsForm;
+/// What of a param's value selects its body (`ParamInfo::structure`).
+pub use piperine_ir::ParamStructure;
 pub use number_cell::{FloatCell, FloatFormat, NumberCell, WideCell};
 pub use table::{Shown, TableCell, TableColumn, TableRows, TableRowsIterator, Table};
 pub use verdict::{TargetMargin, Verdict};

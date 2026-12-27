@@ -716,7 +716,7 @@ mod tests {
         }
 
         fn param(name: &str) -> BodyParam {
-            BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.0))), check: None, check_label: None, structural: false, source: Default::default(), origin: ScaleChain::origin() }
+            BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.0))), check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: ScaleChain::origin() }
         }
 
         fn body(b: &mut IrBuilder, name: &str, params: Vec<BodyParam>, children: Vec<Child>) -> BodyId {

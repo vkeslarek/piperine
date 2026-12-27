@@ -192,7 +192,7 @@ impl Devices {
             default: default.map(|v| TypeConstant::Real(IrReal::new(v))),
             check,
             check_label: None,
-            structural: false,
+            structure: Default::default(),
             source: Default::default(),
             origin: Self::origin(line, 5),
         }
@@ -704,7 +704,7 @@ impl Devices {
                     default: Some(TypeConstant::Bool(true)),
                     check: None,
                     check_label: None,
-                    structural: true,
+                    structure: piperine_ir::ParamStructure::Whole,
                     source: Default::default(),
                     origin: Self::everything_origin(),
                 },

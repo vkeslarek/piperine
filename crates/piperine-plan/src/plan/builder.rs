@@ -10,7 +10,7 @@ use piperine_abi::shape::specification::{
     ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, Linkage, LimitSpecification, SmallSignalSourceKind,
     SmallSignalSourceSpecification, TermOperator, TermSpecification, ToleranceSource,
 };
-use piperine_ir::{ValueAnalysisKind, Body, BranchKind, ExpressionId, HistoryOperator, Statement, TypeConstant, DependencyTarget as Query, ValueType};
+use piperine_ir::{ValueAnalysisKind, Body, BranchKind, ExpressionId, HistoryOperator, ParamStructure, Statement, TypeConstant, DependencyTarget as Query, ValueType};
 
 use super::{BodyPlan, FunctionPlan, InterfacePort, OutputSites, PlanMode, PlanPins, PlanShape, ReadSet, PlanReceived, PlanSource, PlanTarget, PlanTerm};
 use super::structure::TermStructure;
@@ -218,7 +218,7 @@ impl<'a> BodyPlanBuilder<'a> {
             if !init.is_empty() {
                 pin = pin.initial_value(init);
             }
-            if p.structural {
+            if p.structure == ParamStructure::Whole {
                 pin = pin.flag(DiscretePinFlag::Structural);
             }
             self.shape.discrete_pin(pin);

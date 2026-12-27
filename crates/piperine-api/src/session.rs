@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use piperine_digital_solver::plan::DigitalPlan;
-use piperine_ir::{BodyId, ChildValue, Ir, ParamProvenance};
+use piperine_ir::{BinaryOp, BodyId, ChildValue, Expression, Ir, ModelTypeKind, ParamProvenance, ParamStructure, ValueType};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
@@ -238,7 +238,12 @@ impl ParamPath {
     /// is created (`external`, recorded when the descriptor was held to its module; [`ExternalStructure::NONE`] before
     /// the design is compiled).
     pub fn is_structural(&self, ir: &Ir, external: &ExternalStructure) -> bool {
-        self.selects_body(ir) || ir.instance_at(&self.instance).is_some_and(|instance| external.marks(instance.body().id(), &self.param))
+        self.selects_body(ir) || self.is_read_by_its_descriptor(ir, external)
+    }
+
+    /// Whether the descriptor of this param's extern body reads it when the instance is created.
+    fn is_read_by_its_descriptor(&self, ir: &Ir, external: &ExternalStructure) -> bool {
+        ir.instance_at(&self.instance).is_some_and(|instance| external.marks(instance.body().id(), &self.param))
     }
 
     /// The type this param is declared with.
@@ -340,14 +345,59 @@ impl ParamPath {
     /// descriptor marks `STRUCTURAL` is not one: its request value reaches the device as a write before the run, as every
     /// other param's does.
     pub fn selects_body(&self, ir: &Ir) -> bool {
-        ir.instance_at(&self.instance).is_some_and(|instance| instance.body().params().iter().any(|p| p.name == self.param && p.structural))
+        ir.instance_at(&self.instance).is_some_and(|instance| instance.body().params().iter().any(|p| p.name == self.param && p.structure != ParamStructure::Free))
     }
 
-    /// `E0803` when this param is structural ([`ParamPath::is_structural`]): its value is read once, when the body is
-    /// elaborated or the extern instance created, so a write of it after the session opened (a `set` at any time, a sweep
-    /// of it) would run with its old value; it is refused (§23.1 rule 7). Its value before the run is a request param, an
-    /// elaboration input. A param a read took at elaboration is refused as well ([`ParamPath::refuse_read_at_elaboration`]).
-    pub fn refuse_structural(&self, ir: &Ir, external: &ExternalStructure) -> Result<(), Failure> {
+    /// The variant the body of this param's instance was built for, when which variant it holds selects that body: the
+    /// one the param's check holds it to (ABI §9.3).
+    fn pinned_variant(&self, ir: &Ir) -> Option<u32> {
+        let instance = ir.instance_at(&self.instance)?;
+        let params = instance.body().params();
+        let index = params.iter().position(|p| p.name == self.param && p.structure == ParamStructure::Variant)?;
+        let mut pending = vec![params[index].check?];
+        while let Some(at) = pending.pop() {
+            match ir.expression(at) {
+                Expression::Binary { operator: BinaryOp::And, left, right } => pending.extend([*left, *right]),
+                Expression::IsVariant { expression, variant } if matches!(ir.expression(*expression), Expression::Param(read) if *read as usize == index) => return Some(*variant),
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// Whether writing `value` to this param, or to its leaf `leaf`, keeps the variant its body was built for. An
+    /// optional is given or not by the value itself; of any other enum the leaf `tag` alone says which variant.
+    fn keeps_variant(&self, ir: &Ir, held: u32, leaf: Option<&str>, value: &HostValue) -> bool {
+        let Some(ValueType::Enum(id)) = self.declared_type(ir) else { return true };
+        let ModelTypeKind::Enum { variants, .. } = &ir.type_data(*id).kind else { return true };
+        let Some(variant) = variants.get(held as usize) else { return true };
+        match leaf {
+            None if OptionType::payload(ir, &ValueType::Enum(*id)).is_some() => variant.fields.is_empty() == matches!(value, HostValue::Text(text) if text.trim() == "None"),
+            Some("tag") => match value {
+                HostValue::Real(real) => *real == variant.discriminant as f64,
+                HostValue::Integer(integer) => *integer == variant.discriminant,
+                _ => true,
+            },
+            _ => true,
+        }
+    }
+
+    /// `E0803` when writing `value` to this param, or to its leaf `leaf`, after the session opened would change what was
+    /// built: a param structural whole ([`ParamPath::is_structural`]) has its value read once, when the body is elaborated
+    /// or the extern instance created, so a write of it (a `set` at any time, a sweep of it) would run with its old value;
+    /// it is refused (§23.1 rule 7). Of one structural by its variant the write that changes the variant is. Its value
+    /// before the run is a request param, an elaboration input. A param a read took at elaboration is refused as well
+    /// ([`ParamPath::refuse_read_at_elaboration`]).
+    pub fn refuse_structural(&self, ir: &Ir, external: &ExternalStructure, leaf: Option<&str>, value: &HostValue) -> Result<(), Failure> {
+        if let Some(held) = self.pinned_variant(ir)
+            && !self.is_read_by_its_descriptor(ir, external)
+        {
+            if self.keeps_variant(ir, held, leaf, value) {
+                return self.refuse_read_at_elaboration(ir);
+            }
+            let holds = self.variant_said(ir, held);
+            return Err(Failure::Host { code: "E0803", message: format!("`{}` {holds}, and which it holds selects the body at elaboration, so a write after the session opened would run the other body's code: give it as a request param (before `open`) or re-elaborate", self.label()) });
+        }
         if !self.is_structural(ir, external) {
             return self.refuse_read_at_elaboration(ir);
         }
@@ -356,6 +406,18 @@ impl ParamPath {
             false => "its value selects the body at elaboration",
         };
         Err(Failure::Host { code: "E0803", message: format!("`{}` is a structural param: {read}, so a write after the session opened would run the old value: give it as a request param (before `open`) or re-elaborate", self.label()) })
+    }
+
+    /// What the param was built holding, `held` the position of the variant in its enum, as a refusal says it.
+    fn variant_said(&self, ir: &Ir, held: u32) -> String {
+        let Some(ValueType::Enum(id)) = self.declared_type(ir) else { return "holds one variant".to_string() };
+        let ModelTypeKind::Enum { variants, .. } = &ir.type_data(*id).kind else { return "holds one variant".to_string() };
+        let Some(variant) = variants.get(held as usize) else { return "holds one variant".to_string() };
+        match OptionType::payload(ir, &ValueType::Enum(*id)) {
+            Some(_) if variant.fields.is_empty() => "is not given".to_string(),
+            Some(_) => "is given".to_string(),
+            None => format!("holds `{}`", variant.name),
+        }
     }
 
     /// The params of the children of this param's instance whose placement derives them from it
@@ -394,6 +456,17 @@ pub struct ParamTarget {
 }
 
 impl ParamTarget {
+    /// Whether the variant of this param alone selects its body and writing `value` here keeps it, so that the write is
+    /// one of a value: the design serves it as it is.
+    pub(crate) fn keeps_the_variant(&self, ir: &Ir, value: &HostValue) -> bool {
+        self.param.pinned_variant(ir).is_some_and(|held| self.param.keeps_variant(ir, held, self.leaf.as_deref(), value)) && !self.param.gives_an_initial_value(ir) && self.param.reader(ir).is_none()
+    }
+
+    /// [`ParamPath::refuse_structural`] of a write of `value` to this target.
+    pub(crate) fn refuse_structural(&self, ir: &Ir, external: &ExternalStructure, value: &HostValue) -> Result<(), Failure> {
+        self.param.refuse_structural(ir, external, self.leaf.as_deref(), value)
+    }
+
     /// `entry` as a param of `ir`, or as a leaf of a composite param (`<instance>.<param>.<leaf>`,
     /// the instance in full or relative to `top`, and left out for a param of `top` itself); `E0801` when it names neither.
     /// `value`, where one is known, is what the host gives it: a real given to a composite param named without a leaf is
@@ -618,8 +691,8 @@ impl Session {
         let mut context = Session::context_of(&spec.options);
         let (decision, fusion) = Session::fusion_of(design, spec);
         let mut circuit = Session::circuit_of(design, &spec.options, decision.choice(&spec.options))?;
-        if let Some(swept) = &request.swept {
-            swept.param.refuse_structural(ir, compiled.external_structure())?;
+        if let (Some(swept), RequestAnalysis::Dc { from, .. }) = (&request.swept, &spec.analysis) {
+            swept.refuse_structural(ir, compiled.external_structure(), &HostValue::Real(*from))?;
         }
         let mut joint = JointParams::of(ir, compiled);
         joint.request(&request)?;
@@ -712,7 +785,7 @@ impl Session {
                 let target = ParamTarget::resolve(ir, ir.top().path(), sweep, Some(&HostValue::Real(*from)))?;
                 // a sweep of a key param needs one elaboration per value, which a batch gives (`sweeps`): refused before
                 // anything compiles, and a param an extern descriptor marks once the descriptor is read
-                target.param.refuse_structural(ir, &ExternalStructure::NONE)?;
+                target.refuse_structural(ir, &ExternalStructure::NONE, &HostValue::Real(*from))?;
                 target.refuse_rounded_steps(ir, *from, *to, *step)?;
                 Some(target)
             }

@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use piperine_ir::TypeConstant;
 
 use super::shared_table::SharedTable;
-use super::{ConstTree, InstanceItem, InstanceItems};
+use super::{CompositeKind, ConstTree, InstanceItem, InstanceItems};
+use crate::elaboration::structure::structural::ParamPart;
 use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, Design};
 use crate::types::PlacedTerm;
 
@@ -18,6 +19,25 @@ pub(in crate::elaboration) enum HeldConstant {
     Composite(ConstTree),
     /// A value the run gives.
     AtRun,
+}
+
+/// Which variant of an enum a param holds, where what the variant carries is left to the run (§8.1.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::elaboration) struct HeldVariant {
+    /// The position of the variant among those of the enum.
+    pub(in crate::elaboration) position: u32,
+    /// How many fields the variant carries.
+    pub(in crate::elaboration) fields: usize,
+}
+
+impl HeldVariant {
+    /// The variant the value `tree` of an enum with fields is; `None` for any other value.
+    pub(in crate::elaboration) fn of(tree: &ConstTree) -> Option<HeldVariant> {
+        match tree {
+            ConstTree::Composite { kind: CompositeKind::Variant(position), parts } => Some(HeldVariant { position: *position, fields: parts.len() }),
+            _ => None,
+        }
+    }
 }
 
 /// The value of a length read through an instance of the body.
@@ -40,6 +60,8 @@ pub struct Bindings {
     /// The value of each composite param, taken apart: a `Constant::Aggregate` is an entry of the
     /// IR's arena, which this evaluator cannot read, so it reads the tree.
     pub(super) trees: SharedTable<DeclarationId, ConstTree>,
+    /// The params of which the variant alone is known (`structure/initial_params.rs`): no fold reads the value of one here.
+    variants: SharedTable<DeclarationId, HeldVariant>,
     /// What each operand that ran already is (`value/operand_exits.rs`): it is not evaluated again.
     held: SharedTable<BodyExpressionId, HeldConstant>,
     /// The params bound for the initial values of the body alone (`structure/initial_params.rs`), each with its constant and, for a
@@ -61,6 +83,21 @@ impl Bindings {
     /// Binds a param to a constant for subsequent evaluation, replacing its previous value.
     pub fn bind(&mut self, param: DeclarationId, value: TypeConstant) {
         self.values.insert(param, value);
+    }
+
+    /// Binds which variant the param `param` holds, and nothing of what the variant carries.
+    pub(in crate::elaboration) fn bind_variant(&mut self, param: DeclarationId, held: HeldVariant) {
+        self.variants.insert(param, held);
+    }
+
+    /// Which variant the param `param` holds, when that alone is known of it.
+    pub(in crate::elaboration) fn variant(&self, param: DeclarationId) -> Option<HeldVariant> {
+        self.variants.get(param).copied()
+    }
+
+    /// Whether a read of the part `part` of the param `param` is known.
+    pub(in crate::elaboration) fn knows(&self, param: DeclarationId, part: ParamPart) -> bool {
+        self.get(param).is_some() || (part == ParamPart::Variant && self.variants.get(param).is_some())
     }
 
     /// Binds a composite param to its constant of the IR's arena and to `tree`, the same value
@@ -99,6 +136,7 @@ impl Bindings {
         self.trees == other.trees
             && self.values.iter().map(|(name, value)| (name, Self::read_of(*value, self.trees.get(name).is_some()))).eq(other.values.iter().map(|(name, value)| (name, Self::read_of(*value, other.trees.get(name).is_some()))))
             && self.initial.iter().map(|(name, (value, tree))| (name, Self::read_of(*value, tree.is_some()), tree)).eq(other.initial.iter().map(|(name, (value, tree))| (name, Self::read_of(*value, tree.is_some()), tree)))
+            && self.variants == other.variants
             && self.held == other.held
             && self.placed == other.placed
             && self.instance_items == other.instance_items
@@ -116,6 +154,7 @@ impl Bindings {
         self.values.iter().filter(|(name, _)| of_instance(name)).eq(other.values.iter().filter(|(name, _)| of_instance(name)))
             && self.trees.iter().filter(|(name, _)| of_instance(name)).eq(other.trees.iter().filter(|(name, _)| of_instance(name)))
             && self.initial.iter().filter(|(name, _)| of_instance(name)).eq(other.initial.iter().filter(|(name, _)| of_instance(name)))
+            && self.variants == other.variants
             && self.held == other.held
             && self.placed == other.placed
             && self.instance_items == other.instance_items
@@ -145,6 +184,7 @@ impl Bindings {
                 _ => {}
             }
         }
+        contained.variants = self.variants.clone();
         contained
     }
 
@@ -155,7 +195,7 @@ impl Bindings {
 
     /// Whether no param is bound and no operand held.
     pub fn is_empty(&self) -> bool {
-        self.values.is_empty() && self.held.is_empty()
+        self.values.is_empty() && self.held.is_empty() && self.variants.is_empty()
     }
 
     /// The constant bound to a param, or `None` when it is unbound.
@@ -170,6 +210,7 @@ impl Bindings {
         merged.trees.extend(&other.trees);
         merged.held.extend(&other.held);
         merged.initial.extend(&other.initial);
+        merged.variants.extend(&other.variants);
         if merged.placed.is_empty() {
             merged.placed = std::rc::Rc::clone(&other.placed);
         } else if !other.placed.is_empty() && !std::rc::Rc::ptr_eq(&merged.placed, &other.placed) {
@@ -240,6 +281,7 @@ impl Bindings {
     /// Forgets the value of `decl`; the value it had, if any.
     pub(crate) fn unbind(&mut self, decl: DeclarationId) -> Option<TypeConstant> {
         self.trees.remove(decl);
+        self.variants.remove(decl);
         self.values.remove(decl)
     }
 }

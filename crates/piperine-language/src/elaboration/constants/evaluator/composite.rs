@@ -21,6 +21,7 @@ use piperine_ir::{AggregateId, TypeConstant};
 use super::control::{ControlArgument};
 use super::kept_region::KeptRegion;
 use super::{Bindings, ConstEval, ConstFault};
+use crate::elaboration::constants::HeldVariant;
 use crate::elaboration::value::compound::EnumLayout;
 use crate::pom::{BodyExpressionId, DeclarationId, Design, LanguageItem};
 use crate::types::CheckedType;
@@ -181,6 +182,19 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::without_row(expr, "this form in a const expression"));
         }
         Ok(self.export(value))
+    }
+
+    /// Which variant of an enum with fields `expr` gives over `bindings`, whatever the variant carries; `None` when the
+    /// bindings do not decide it.
+    pub(in crate::elaboration) fn held_variant(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<HeldVariant> {
+        self.past_unbound(|constants| {
+            let value = constants.fold(expr, bindings).ok()?;
+            let composite = constants.composite_of(value)?;
+            match composite.kind {
+                CompositeKind::Variant(position) => Some(HeldVariant { position, fields: composite.parts.len() }),
+                _ => None,
+            }
+        })
     }
 
     /// The tree of the value the function `function` of no parameter returns, called as at `at`, the expression a fault names.
