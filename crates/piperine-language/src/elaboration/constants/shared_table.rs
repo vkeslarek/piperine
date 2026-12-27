@@ -171,6 +171,14 @@ impl<K, V> Default for SharedTable<K, V> {
 }
 
 impl<K: TableKey, V: Clone> SharedTable<K, V> {
+    /// Whether `self` and `other` hold the very same entries: one is a copy of the other and neither changed.
+    pub(super) fn is(&self, other: &SharedTable<K, V>) -> bool {
+        match (&self.root, &other.root) {
+            (Some(one), Some(other)) => Rc::ptr_eq(one, other),
+            (one, other) => one.is_none() && other.is_none(),
+        }
+    }
+
     /// Whether it has no entry.
     pub(super) fn is_empty(&self) -> bool {
         self.root.is_none()

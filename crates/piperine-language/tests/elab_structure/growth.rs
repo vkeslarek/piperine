@@ -53,3 +53,26 @@ fn equal_composite_params_evaluate_a_condition_once_for_all_instances() {
     assert!(few > 0, "the condition is asked");
     assert_eq!(few, many, "conditions evaluated for 2 and for 16 instances");
 }
+
+/// A module that places transistors of the standard library, each with a threshold of its own.
+struct DistinctDevices;
+
+impl DistinctDevices {
+    /// How many times the elaboration of `instances` transistors read what a condition may read.
+    fn contexts_read(instances: usize) -> usize {
+        let places: String = (0..instances).map(|at| format!("    let m{at} = Mos1 {{ vto: Some(0.7), kp: Some({at}.0e-05) }}(d, g, gnd, gnd);\n")).collect();
+        let source = format!("use std::spice::mosfet::Mos1;\n\nmodule Top() {{\n    signal d: Electrical;\n    signal g: Electrical;\n{places}}}\n");
+        let design = SourceElaboration::design(&source);
+        let (result, statistics) = Elaborator::new(&design).run_with_statistics("Top", &StructuralOverrides::none());
+        result.unwrap_or_else(|diagnostics| panic!("{diagnostics:?}"));
+        statistics.choice_contexts_read
+    }
+}
+
+#[test]
+fn an_added_instance_reads_the_contexts_of_its_conditions_a_constant_number_of_times() {
+    let (small, middle, large) = (DistinctDevices::contexts_read(4), DistinctDevices::contexts_read(8), DistinctDevices::contexts_read(16));
+    assert!(small > 0, "the conditions are asked");
+    // the second eight instances cost twice the second four: a list searched once for each instance would cost four times
+    assert_eq!(large - middle, 2 * (middle - small), "contexts read: {small} for 4 transistors, {middle} for 8, {large} for 16");
+}

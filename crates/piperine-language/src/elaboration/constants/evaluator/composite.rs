@@ -26,7 +26,7 @@ use crate::pom::{BodyExpressionId, DeclarationId, Design, LanguageItem};
 use crate::types::CheckedType;
 
 /// What a composite value is made of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CompositeKind {
     /// A tuple: one part per component.
     Tuple,
@@ -75,7 +75,7 @@ pub(super) struct Composite {
 }
 
 /// A folded value with its composites taken apart, for the elaborator to turn into IR constants.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub enum ConstTree {
     /// A scalar.
     Scalar(TypeConstant),
