@@ -106,7 +106,7 @@ pub(super) struct TimeLoop {
     /// What the step about to be attempted reads: a jump when a change was delivered (any `Restart::Integrator*`: an
     /// instant that changed a carrier or a param `analog` reads, a settle commit, a host `set`):
     /// its window spans the discontinuity, so it is sized by §15.2 rule 6 and tested by
-    /// the first-order estimate (`TrBdf2::first_order_lte`) instead of the PI controller's error.
+    /// the first-order jump estimate (`TrBdf2::jump_lte`) instead of the PI controller's error.
     pub(super) next_step: StepKind,
     pub(super) min_time_step_seen: f64,
     pub(super) max_time_step_seen: f64,
@@ -242,16 +242,13 @@ impl TransientSolver<'_> {
     /// tolerance of the state itself when it has its own. A circuit with
     /// no `ddt` state has no truncation error, so the controller grows the step. Every step is
     /// tested, whether or not it ends on a landing; the step that reads a jump is tested with the
-    /// first-order estimate of its own two stages (`TrBdf2::first_order_lte`), and the first step of a
-    /// run (`prev_time_step = 0`), whose states have no rate behind them, with `TrBdf2::first_step_lte`,
-    /// all against the same `trtol`.
+    /// first-order estimate of its own two stages (`TrBdf2::jump_lte`) against the same `trtol`.
     pub(super) fn assess_step(&self, prediction: &StepPrediction) -> StepAssessment {
         let tolerances = &self.system.context.tolerances;
         let states = self.system.circuit.abi.analog.ddt_states();
         let error = match prediction.kind {
-            StepKind::Ordinary if self.system.prev_time_step > 0.0 => TrBdf2::state_lte(&states, tolerances, prediction.time_step_actual),
-            StepKind::Ordinary => TrBdf2::first_step_lte(&states, tolerances, prediction.time_step_actual),
-            StepKind::ReadsJump | StepKind::ReadsJumpInTurn => TrBdf2::first_order_lte(&states, tolerances, prediction.time_step_actual),
+            StepKind::Ordinary => TrBdf2::state_lte(&states, tolerances, prediction.time_step_actual),
+            StepKind::ReadsJump | StepKind::ReadsJumpInTurn => TrBdf2::jump_lte(&states, tolerances, prediction.time_step_actual),
             StepKind::Retake => return StepAssessment { milne: 0.0, accept: true },
         };
         StepAssessment { milne: error, accept: error <= tolerances.trtol }
