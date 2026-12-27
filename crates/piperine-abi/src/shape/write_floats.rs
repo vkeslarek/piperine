@@ -44,7 +44,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_nan_leaf_of_each_element_takes_the_one_form_and_nothing_else_changes() {
+    fn each_leaf_that_is_no_number_takes_the_one_form_and_nothing_else_changes() {
         let floats = WriteFloats { stride: Some(16), leaves: vec![(0, 4), (8, 8)] };
         let element = |first: u32, tag: u32, second: u64| [first.to_le_bytes(), tag.to_le_bytes()].concat().into_iter().chain(second.to_le_bytes()).collect::<Vec<u8>>();
         let mut bytes = [element(0xffc0_0001, 0xffff_ffff, (-0.0f64).to_bits()), element(1.5f32.to_bits(), 7, 0xfff8_0000_0000_0001)].concat();
