@@ -391,6 +391,14 @@ The language already states an optimization problem; the host solves it.
 6. Varying a structural param re-elaborates (§8.1.2); it has no gradient (§23.3.6).
 7. A candidate of a yield has its yield, the share of its draws that pass (§23.1.5), and is
    feasible when one of them does. A search whose best yield is 0 found no design, and fails.
+
+   `method = "nelder-mead"` ends when every vertex of its simplex is within `1e-6` of the best in every coordinate, a
+   coordinate being a param as a share of the distance between its two bounds, or else as a multiple of the magnitude of
+   its start (of 1 for a start at 0). It then tries a ring of candidates around the best, and a new simplex from it. The
+   new simplex makes progress only when its best candidate ranks above the one before and differs from it by more than
+   `1e-6` in some coordinate: a better rank nearer than that is what the runs cannot tell apart. The candidate is kept,
+   and the search ends. *(PARA REVISÃO, pending user review)*
+
 8. **`method = "gradient"`** searches along the gradients of the margins (§23.3). It searches
    the box of `nelder-mead`, from the same start, and ranks candidates the same way: a feasible
    one above an infeasible one, and any that ran above one that did not; among feasible ones by

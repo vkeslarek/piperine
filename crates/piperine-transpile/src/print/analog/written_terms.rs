@@ -65,6 +65,11 @@ struct Results<'f> {
 }
 
 impl Results<'_> {
+    /// Whether a term is read from the block at the iterate: one no write of which is folded from the block at 0.
+    fn reads_the_iterate(&self) -> bool {
+        (0..self.function.writes.len()).any(|w| !self.affine.contains_key(&w))
+    }
+
     /// Writes every term in write order.
     fn terms(&self, t: &mut Text, printer: &AnalogPrinter<'_>) {
         let plain = |w: usize| !self.affine.contains_key(&w) && !matches!(self.function.writes[w], PlanTarget::Trace(_) | PlanTarget::HistoryArgument(_, HistoryRole::Time));
@@ -213,8 +218,8 @@ impl<'a> AnalogPrinter<'a> {
             };
             if at_iterate {
                 t.line("// the evaluation at the iterate");
-                // a function that writes nothing is called for the fault its block can raise (ABI §7.2)
-                let kept = if f.writes.is_empty() { "_" } else { "at_iterate_" };
+                // a function none of whose terms reads this block calls it for the fault it can raise (ABI §7.2)
+                let kept = if results.reads_the_iterate() { "at_iterate_" } else { "_" };
                 let plain = values.as_ref().map(|reads| call("terms_block", reads, false));
                 let both = derived.as_ref().map(|reads| call("terms_partials_block", reads, false));
                 match (plain, both) {
