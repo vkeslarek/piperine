@@ -297,6 +297,12 @@ impl<'a> AnalogPrinter<'a> {
         self.plan.shape().functions.get(k).map_or_else(String::new, |f| f.origin.as_str().to_string())
     }
 
+    /// The sign the term of the operator of `site` gives its input: that of the row `u - op(x) = 0` of a site with a pin, which
+    /// is written on the pin's row, and none for a site whose one term names no pin.
+    pub(crate) fn history_sign(&self, site: HistorySiteId) -> &'static str {
+        if self.plan.history_outputs().is_pinned(site) { "-" } else { "" }
+    }
+
     /// The name of term `t` in the shape: `b0.flow`, `b0.eq`, `b0.charge`.
     pub fn term_name(&self, t: PlanTerm) -> String {
         match t {
@@ -304,7 +310,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanTerm::Eq(b) => format!("b{b}.eq"),
             PlanTerm::Charge(b) => format!("b{b}.charge"),
             PlanTerm::HistoryOutput(site) => HistoryNames::name(site, HistoryNames::of(site.operator).output),
-            PlanTerm::History(site) => HistoryNames::name(site, HistoryNames::of(site.operator).history),
+            PlanTerm::History(site) => self.plan.history_outputs().operator_term_name(site),
             PlanTerm::Signal(k) => BodyPlan::signal_term(&self.body.observables().get(k as usize).map_or_else(|| k.to_string(), |observable| observable.host_name())),
         }
     }
@@ -1187,7 +1193,7 @@ impl<'a> AnalogPrinter<'a> {
                 }
                 PlanTerm::Current(b) => self.read_name(PlanSource::BranchFlow(b)),
                 PlanTerm::HistoryOutput(site) => self.read_name(PlanSource::History(site)),
-                PlanTerm::History(site) => format!("-{}", HistoryPrinter::input_name(site)),
+                PlanTerm::History(site) => format!("{}{}", self.history_sign(site), HistoryPrinter::input_name(site)),
                 PlanTerm::Signal(k) => return Err(self.unsupported(&format!("the readout of observable {k} as a write of the terms"))),
                 PlanTerm::Eq(b) => {
                     let Some(branch) = self.body.branches().get(b as usize) else {

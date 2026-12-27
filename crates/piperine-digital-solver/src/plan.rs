@@ -6,7 +6,7 @@
 
 use piperine_abi::caller::{CallError, DeviceHandle};
 use piperine_abi::raw::{ShapeLayout, RawShape};
-use piperine_abi::shape::specification::LinkageKind;
+use piperine_abi::shape::specification::{Aspect, LinkageKind};
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
 
@@ -485,6 +485,38 @@ impl Reachability<'_> {
                 return out;
             }
         }
+    }
+}
+
+/// The terms whose output the reactions of a shape read (ABI §6.1.3), in the order of their first read: the plan binds each as
+/// a continuous pin after those of the shape, a [`DigitalBinding::Sample`] of the owner's.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OutputPins {
+    /// The index of each term.
+    terms: Vec<usize>,
+}
+
+impl OutputPins {
+    /// Those of the shape `view`.
+    pub fn of(view: &ShapeView<'_>) -> OutputPins {
+        let mut terms: Vec<usize> = Vec::new();
+        let reads = view.reactions().flat_map(|(_, reaction)| &reaction.reads).filter(|typed| typed.read.aspect() == Aspect::TermOutput);
+        for term in reads.map(|typed| typed.read.index() as usize) {
+            if !terms.contains(&term) {
+                terms.push(term);
+            }
+        }
+        OutputPins { terms }
+    }
+
+    /// The index of each term, in the order of the pins.
+    pub fn terms(&self) -> &[usize] {
+        &self.terms
+    }
+
+    /// The place of `term` among them.
+    pub fn position(&self, term: usize) -> Option<usize> {
+        self.terms.iter().position(|held| *held == term)
     }
 }
 

@@ -6,7 +6,7 @@
 //! through a `LIMIT` input's `PROPOSED` partials (`g·p`, ABI §6.2). The
 //! pattern depends on no value, so it is the same in every solve (C13).
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use piperine_abi::caller::DeviceHandle;
@@ -14,12 +14,12 @@ use piperine_abi::raw::RawShape;
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, WritePosition};
 use piperine_abi::function_kind::FunctionKind;
 use piperine_abi::shape::specification::{
-    Aspect, DelayInterpolation, FunctionSpecification, LimitSpecification, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, ToleranceSource,
+    Aspect, DelayInterpolation, FunctionSpecification, LimitSpecification, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, ToleranceSource, TypedRead, TypedWrite,
 };
 use piperine_abi::shape::view::ShapeView;
 
 use crate::error::AnalogError;
-use crate::netlist::{AnalogReference, AnalogNetlist};
+use crate::netlist::{AnalogReference, AnalogNetlist, BranchIdentifier};
 
 use super::differentiation::DerivativeClassification;
 use super::force::ForceRow;
@@ -263,6 +263,9 @@ pub(crate) struct TermPlan {
     pub origin: String,
     /// What the term adds to its rows.
     pub operator: TermOperator,
+    /// The unknown the solver gives the output of a term that names no pin and that a solve reads (ABI §6.1.3): the term stands
+    /// on its row as `minus`, and the row holds 1 for it, so that it solves `output - operator(value) = 0`.
+    pub defined: Option<AnalogReference>,
     /// Whether the shape gives it no end, `GROUND` on both sides: it adds to no equation, so no solve reads it, and its value and
     /// partials say what a small-signal analysis asked for it gives at a solution.
     pub unlinked: bool,
@@ -574,18 +577,25 @@ pub struct AnalogPlan {
 impl AnalogPlan {
     /// Binds `instances`. Fails naming the instance and the entry when a
     /// shape breaks a rule of ABI §10 or a binding does not fit its pin.
-    pub fn bind(instances: Vec<AnalogInstance>, netlist: &AnalogNetlist) -> Result<AnalogPlan, AnalogError> {
+    pub fn bind(instances: Vec<AnalogInstance>, netlist: &mut AnalogNetlist) -> Result<AnalogPlan, AnalogError> {
         let mut bound = Vec::with_capacity(instances.len());
         let mut slots = Vec::new();
         let mut samples = Vec::new();
         for inst in instances {
             bound.push(Self::bind_instance(inst, netlist, &mut slots, &mut samples)?);
         }
-        let defined_unknowns = Arc::new(DerivativeClassification::defined_unknowns(&bound));
+        Self::refuse_self_reads(&bound)?;
+        let mut defined_unknowns = DerivativeClassification::defined_unknowns(&bound);
         let mut seen = HashSet::new();
         let mut pattern = Vec::new();
         for inst in &bound {
             for t in &inst.terms {
+                if let Some(unknown) = &t.defined {
+                    defined_unknowns.extend(unknown.index());
+                    if seen.insert((unknown.index(), unknown.index())) {
+                        pattern.push((unknown.clone(), unknown.clone()));
+                    }
+                }
                 let limits = t.via.iter().filter_map(|(_, held)| match held {
                     HeldRead::Limit(limit) => Some(&inst.limits[*limit]),
                     HeldRead::Source(_) | HeldRead::Output(_) => None,
@@ -601,7 +611,39 @@ impl AnalogPlan {
             }
         }
         let slots = slots.into_iter().map(|s| s.unwrap_or(0)).collect();
+        let defined_unknowns = Arc::new(defined_unknowns);
         Ok(AnalogPlan { instances: bound, slots, samples, pattern, forces: Vec::new(), defined_unknowns })
+    }
+
+    /// Refuses a defined output whose value reads itself, directly or through other defined outputs (ABI §6.1.3): its
+    /// row would not have 1 for it. A `LAST_ACCEPTED` gives a value kept from the last point, so no read passes through one.
+    fn refuse_self_reads(instances: &[DeviceInstancePlan]) -> Result<(), AnalogError> {
+        for inst in instances {
+            let reads = |term: &TermPlan| {
+                if term.operator == TermOperator::LastAccepted { Vec::new() } else { DerivativeClassification::columns(inst, term) }
+            };
+            let owners: BTreeMap<usize, &TermPlan> = inst.terms.iter().filter_map(|term| Some((term.defined.as_ref()?.index()?, term))).collect();
+            for (unknown, term) in &owners {
+                let mut waiting = reads(term);
+                let mut seen = BTreeSet::new();
+                while let Some(read) = waiting.pop() {
+                    if read == *unknown {
+                        let detail = "reads its own output, itself or through the outputs it reads (ABI §6.1.3)";
+                        return Err(AnalogError::device_entry(&inst.path, "term", &term.name, &term.origin, detail.into()));
+                    }
+                    if let Some(through) = owners.get(&read).filter(|_| seen.insert(read)) {
+                        waiting.extend(reads(through));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Each defined unknown with the instance and the term it is the output of.
+    pub fn definitions(&self) -> impl Iterator<Item = (usize, &str, &str)> {
+        let terms = self.instances.iter().flat_map(|inst| inst.terms.iter().map(move |term| (inst, term)));
+        terms.filter_map(|(inst, term)| Some((term.defined.as_ref()?.index()?, inst.path.as_str(), term.name.as_str())))
     }
 
     /// The plan with the rows `forces`, one per node the host may hold: the slot of each is sized and its positions
@@ -811,8 +853,11 @@ impl<'v, 'a> ShapeReading<'v, 'a> {
 }
 
 impl AnalogPlan {
-    /// The column a continuous pin read reaches: `None` for ground and for any other read.
-    fn column(reading: &ShapeReading<'_, '_>, read: Read) -> Result<Option<AnalogReference>, AnalogError> {
+    /// The column a read reaches: the unknown of a continuous pin or of a defined output; `None` for ground and for any other read.
+    fn column(reading: &ShapeReading<'_, '_>, terms: &[TermPlan], read: Read) -> Result<Option<AnalogReference>, AnalogError> {
+        if read.aspect() == Aspect::TermOutput {
+            return Ok(terms[reading.term(read.index())?].defined.clone());
+        }
         if read.aspect() != Aspect::ContinuousPinValue {
             return Ok(None);
         }
@@ -823,7 +868,7 @@ impl AnalogPlan {
     }
 
     /// The source of the read `read` of function `specification`.
-    fn source(reading: &ShapeReading<'_, '_>, specification: &FunctionSpecification<'_>, read: Read) -> Result<DevicePlanSource, AnalogError> {
+    fn source(reading: &ShapeReading<'_, '_>, terms: &[TermPlan], specification: &FunctionSpecification<'_>, read: Read) -> Result<DevicePlanSource, AnalogError> {
         let (aspect, index) = (read.aspect(), read.index());
         let pin = match aspect {
             Aspect::ContinuousPinValue => reading.continuous(ContinuousPinIndex::at(index))?,
@@ -834,7 +879,11 @@ impl AnalogPlan {
             Aspect::LimitValue | Aspect::LimitProposed => return Ok(DevicePlanSource::LimitValue(reading.limit(index)?)),
             Aspect::SmallSignalSourceValue => return reading.source(index).map(|_| DevicePlanSource::Zero),
             Aspect::TermKernelLag => return reading.term(index).map(|_| DevicePlanSource::KernelLag),
-            Aspect::TermOutput => return reading.term(index).map(DevicePlanSource::TermOutput),
+            Aspect::TermOutput => {
+                let term = reading.term(index)?;
+                let defined = terms[term].defined.as_ref().and_then(AnalogReference::index);
+                return Ok(defined.map_or(DevicePlanSource::TermOutput(term), DevicePlanSource::Unknown));
+            }
             other => {
                 let ambient = AmbientRead::of(other).ok_or_else(|| {
                     AnalogError::device_entry(reading.path, "function", specification.name, specification.origin, format!("reads {other:?}, which no solve supplies"))
@@ -863,7 +912,7 @@ impl AnalogPlan {
     /// Binds one instance, whose handle's shape the caller validated at `create` (ABI §8.2): resolves its terms, pins, analog tables and functions.
     fn bind_instance(
         inst: AnalogInstance,
-        netlist: &AnalogNetlist,
+        netlist: &mut AnalogNetlist,
         slots: &mut Vec<Option<usize>>,
         samples: &mut Vec<Option<usize>>,
     ) -> Result<DeviceInstancePlan, AnalogError> {
@@ -871,9 +920,10 @@ impl AnalogPlan {
         let view = ShapeView::of(shape).map_err(|e| AnalogError::device(format!("instance `{}`: {e}", inst.path)))?;
         let reading = ShapeReading::of(&inst, &view)?;
         // Terms first, so a target bound to a discrete net is named by its term.
-        let terms = Self::bind_terms(&reading)?;
+        let mut terms = Self::bind_terms(&reading)?;
         Self::bind_pins(&reading, netlist, slots)?;
-        Self::sample_reactions(&reading, samples)?;
+        Self::define_outputs(&reading, &mut terms, netlist);
+        Self::sample_reactions(&reading, &terms, samples)?;
         let mut tables = InstanceTables {
             terms,
             limits: Self::bind_limits(&reading),
@@ -926,6 +976,7 @@ impl AnalogPlan {
                 origin: t.origin.into(),
                 operator: t.operator,
                 unlinked: t.positive == TermEnd::Ground && t.negative == TermEnd::Ground,
+                defined: None,
                 plus,
                 minus,
                 value: None,
@@ -996,19 +1047,62 @@ impl AnalogPlan {
     }
 
     /// The continuous pins the digital side's reactions read (ABI §8.5), appended to `samples`.
-    fn sample_reactions(reading: &ShapeReading<'_, '_>, samples: &mut Vec<Option<usize>>) -> Result<(), AnalogError> {
+    fn sample_reactions(reading: &ShapeReading<'_, '_>, terms: &[TermPlan], samples: &mut Vec<Option<usize>>) -> Result<(), AnalogError> {
         for (_, reaction) in reading.view.reactions() {
             for typed in &reaction.reads {
-                if typed.read.aspect() != Aspect::ContinuousPinValue {
+                if !matches!(typed.read.aspect(), Aspect::ContinuousPinValue | Aspect::TermOutput) {
                     continue;
                 }
-                samples.push(match reading.continuous(ContinuousPinIndex::at(typed.read.index()))?.binding {
-                    AnalogBinding::Unknown(r) => r.index(),
-                    _ => None,
-                });
+                samples.push(Self::column(reading, terms, typed.read)?.and_then(|column| column.index()));
             }
         }
         Ok(())
+    }
+
+    /// Gives its unknown to each term that names no pin and whose output a solve reads (ABI §6.1.3): a reaction, or an analog
+    /// function a solve calls. A function that writes the value of such a term is one of those, so the terms are found
+    /// until no more are.
+    fn define_outputs(reading: &ShapeReading<'_, '_>, terms: &mut [TermPlan], netlist: &mut AnalogNetlist) {
+        let outputs_read = |reads: &[TypedRead]| {
+            let outputs = reads.iter().filter(|typed| typed.read.aspect() == Aspect::TermOutput);
+            outputs.map(|typed| typed.read.index() as usize).collect::<Vec<_>>()
+        };
+        let mut defined: BTreeSet<usize> = reading.view.reactions().flat_map(|(_, reaction)| outputs_read(&reaction.reads)).collect();
+        let analog: Vec<&FunctionSpecification<'_>> =
+            reading.view.functions().map(|(_, specification)| specification).filter(|specification| FunctionKind::of(specification) == FunctionKind::Analog).collect();
+        loop {
+            let solving = analog.iter().filter(|specification| Self::is_run_by_a_solve(reading, specification, terms, &defined));
+            let found: Vec<usize> = solving.flat_map(|specification| outputs_read(&specification.reads)).filter(|term| !defined.contains(term)).collect();
+            if found.is_empty() {
+                break;
+            }
+            defined.extend(found);
+        }
+        for position in defined {
+            let Some(term) = terms.get_mut(position).filter(|term| term.unlinked) else { continue };
+            let unknown = netlist.connect_branch(BranchIdentifier::new(reading.path, term.name.clone()));
+            term.defined = Some(unknown.clone());
+            term.minus = Some(unknown);
+            term.unlinked = false;
+        }
+    }
+
+    /// Whether a solve calls `specification` when the outputs of `defined` are unknowns: it writes something besides what is
+    /// computed at a solution found (operating-point variables, noise strengths and the terms in no equation), or it writes
+    /// nothing and is called for its fault.
+    fn is_run_by_a_solve(reading: &ShapeReading<'_, '_>, specification: &FunctionSpecification<'_>, terms: &[TermPlan], defined: &BTreeSet<usize>) -> bool {
+        let after = |typed: &TypedWrite| {
+            let index = typed.write.index() as usize;
+            match typed.write.aspect() {
+                Aspect::OperatingPointVariableValue => true,
+                Aspect::SmallSignalSourceStrength => reading.view.tables().small_signal_sources.get(index).is_some_and(|source| source.kind == SmallSignalSourceKind::Noise),
+                Aspect::TermValue | Aspect::TermDelay | Aspect::TermKernelValue | Aspect::TermSteadyGain | Aspect::TermResponse => {
+                    !defined.contains(&index) && terms.get(index).is_some_and(|term| term.unlinked)
+                }
+                _ => false,
+            }
+        };
+        specification.writes.is_empty() || !specification.writes.iter().all(after)
     }
 
     /// The crossings: one plan per crossing of the shape, by crossing index, its tolerances resolved to slots.
@@ -1078,7 +1172,7 @@ impl AnalogPlan {
         let mut reads = Vec::with_capacity(specification.reads.len());
         let mut discrete_reads = Vec::with_capacity(specification.reads.len());
         for typed in &specification.reads {
-            reads.push((Self::source(reading, specification, typed.read)?, typed.byte_length as usize));
+            reads.push((Self::source(reading, terms, specification, typed.read)?, typed.byte_length as usize));
             let aspect = typed.read.aspect();
             let discrete = matches!(aspect, Aspect::DiscretePinValue | Aspect::DiscretePinPrevious | Aspect::DiscretePinChanged);
             let pin = DiscretePinIndex::at(typed.read.index());
@@ -1337,7 +1431,7 @@ impl InstanceTables {
             let missing = || reading.outside("partial of function", seed as u32);
             let read = specification.reads.get(partial.read.position() as usize).ok_or_else(missing)?.read;
             let write = specification.writes.get(partial.write.position() as usize).ok_or_else(missing)?.write;
-            let column = AnalogPlan::column(reading, read)?;
+            let column = AnalogPlan::column(reading, &self.terms, read)?;
             let held = reading.held(read)?;
             match write.aspect() {
                 Aspect::TermValue => {

@@ -4,30 +4,65 @@
 
 use piperine_device_fixtures::circuit::SineSource;
 use piperine_device_fixtures::circuits::CircuitBuilding;
-use piperine_device_fixtures::solver_devices::term_rates::RateWatch;
+use piperine_device_fixtures::solver_devices::term_rates::{OutputRateWatch, RateWatch, ReadRate, SelfReadingRate};
+use piperine_abi::raw::RawDeviceType;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
-use piperine_solver::prelude::{AnalysisContext, CircuitBuilder, TransientAnalysisOptions, TransientStep};
+use piperine_solver::prelude::{AnalysisContext, CircuitBuilder, TransientAnalysisOptions, TransientAnalysisResult, TransientStep};
 
 /// The resistance of the RC low-pass, in ohms.
 const RESISTANCE: f64 = 1.0e3;
 /// The capacitance of the RC low-pass, in farads.
 const CAPACITANCE: f64 = 1.0e-7;
 
+/// An RC low-pass driven by a sine, with a watch on its middle node.
+struct WatchedFilter;
+
+impl WatchedFilter {
+    /// The transient of the filter watched by `watch`, and what its reaction read.
+    fn run(watch: &'static RawDeviceType) -> (TransientAnalysisResult, Vec<ReadRate>) {
+        // a 20 kHz, 1 V sine into an RC at rest: the first step of 10 us lies far over the truncation tolerance and is retried
+        let mut builder = CircuitBuilder::new("watched rate");
+        let ground = builder.ground();
+        let (top, mid) = (builder.node("top"), builder.node("mid"));
+        let sine = [("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(2.0e4))];
+        builder.device(SineSource::module(), "vsin", &sine, &[BindPort::Node(top.clone()), BindPort::Node(ground.clone())]);
+        CircuitBuilding::add_resistor(&mut builder, "r1", RESISTANCE, &top, &mid);
+        CircuitBuilding::add_capacitor(&mut builder, "c1", CAPACITANCE, &mid, &ground);
+        builder.device(watch, "watch", &[], &[BindPort::Node(mid.clone())]);
+        let mut circuit = builder.build().expect("build");
+        RateWatch::take_log();
+        let result = circuit.transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-5).with_max_time_step(1.0e-5), AnalysisContext::default()).expect("tran").solve().expect("solve");
+        (result, RateWatch::take_log())
+    }
+}
+
+#[test]
+fn a_rate_read_as_an_output_is_the_rate_of_the_private_pin_bit_for_bit() {
+    let (pinned, pinned_log) = WatchedFilter::run(RateWatch::module());
+    let (defined, defined_log) = WatchedFilter::run(OutputRateWatch::module());
+    let bits = |log: &[ReadRate]| log.iter().map(|read| [read.time, read.input, read.rate].map(f64::to_bits)).collect::<Vec<_>>();
+    assert_eq!(bits(&pinned_log), bits(&defined_log));
+    assert_eq!(pinned.stats.newton_iterations, defined.stats.newton_iterations);
+    assert_eq!(pinned.stats.steps_accepted, defined.stats.steps_accepted);
+    assert_eq!(pinned.stats.rejected_truncation, defined.stats.rejected_truncation);
+}
+
+#[test]
+fn a_term_whose_value_reads_its_own_output_is_refused_at_bind_by_name() {
+    let mut builder = CircuitBuilder::new("self read");
+    let ground = builder.ground();
+    let node = builder.node("in");
+    CircuitBuilding::add_resistor(&mut builder, "r1", RESISTANCE, &node, &ground);
+    builder.device(SelfReadingRate::module(), "loop", &[], &[BindPort::Node(node.clone())]);
+    let refused = builder.build().err().expect("the value reads its own output").to_string();
+    assert!(refused.contains("d0.rate") && refused.contains("reads its own output"), "{refused}");
+}
+
 #[test]
 fn a_rejected_step_and_a_tr_stage_leave_the_rate_of_the_accepted_point() {
-    // a 20 kHz, 1 V sine into an RC at rest: the first step of 10 us lies far over the truncation tolerance and is retried
-    let mut builder = CircuitBuilder::new("watched rate");
-    let ground = builder.ground();
-    let (top, mid) = (builder.node("top"), builder.node("mid"));
-    let sine = [("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(2.0e4))];
-    builder.device(SineSource::module(), "vsin", &sine, &[BindPort::Node(top.clone()), BindPort::Node(ground.clone())]);
-    CircuitBuilding::add_resistor(&mut builder, "r1", RESISTANCE, &top, &mid);
-    CircuitBuilding::add_capacitor(&mut builder, "c1", CAPACITANCE, &mid, &ground);
-    builder.device(RateWatch::module(), "watch", &[], &[BindPort::Node(mid.clone())]);
-    let mut circuit = builder.build().expect("build");
-    RateWatch::take_log();
-    let result = circuit.transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-5).with_max_time_step(1.0e-5), AnalysisContext::default()).expect("tran").solve().expect("solve");
-    let log = RateWatch::take_log();
+    let mut names = CircuitBuilder::new("names");
+    let (top, mid) = (names.node("top"), names.node("mid"));
+    let (result, log) = WatchedFilter::run(RateWatch::module());
     assert!(result.stats.rejected_truncation >= 1, "the first step fails the tolerance and is retried");
 
     let points: Vec<&TransientStep> = result.iter().collect();

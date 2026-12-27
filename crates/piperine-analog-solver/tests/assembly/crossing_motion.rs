@@ -24,9 +24,9 @@ impl Parabola {
     /// The motion of the crossing against `excess`, the point before it one second earlier.
     fn motion(&self) -> CrossingMotion {
         let m = FixtureModules::all();
-        let (net, n) = Circuits::netlist(1, &[]);
+        let (mut net, n) = Circuits::netlist(1, &[]);
         let comparator = Circuits::instance("top.cmp", m.comparator, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0)]);
-        let mut assembly = Assembly::new(AnalogPlan::bind(vec![comparator], &net).expect("bind"));
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![comparator], &mut net).expect("bind"));
         let time = self.crossing();
         let slope = |t: f64| 2.0 * self.a * t;
         let value = [self.a * time * time - self.excess];
@@ -67,10 +67,10 @@ fn a_change_of_the_param_past_the_extremum_is_told() {
 
 #[test]
 fn a_crossing_that_is_not_there_is_an_error() {
-    let (net, n) = Circuits::netlist(1, &[]);
+    let (mut net, n) = Circuits::netlist(1, &[]);
     let m = FixtureModules::all();
     let comparator = Circuits::instance("top.cmp", m.comparator, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![comparator], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![comparator], &mut net).expect("bind"));
     let at = PointTangent { solution: &[0.0], ambient: AssemblySolves::at_time(0.0), time: 0.0, reads: ReadTangents { slots: &[], scale: 1.0 } };
     assert!(assembly.crossing_motion((0, 9), &at, &[0.0], &[0.0], None).is_err());
 }
@@ -78,9 +78,9 @@ fn a_crossing_that_is_not_there_is_an_error() {
 #[test]
 fn a_crossing_tells_what_it_reads() {
     // `e = v(0) - v(1)`: with both marked a mask of numbers would cancel; what is read does not.
-    let (net, n) = Circuits::netlist(3, &[]);
+    let (mut net, n) = Circuits::netlist(3, &[]);
     let comparator = Circuits::instance("top.cmp", FixtureModules::all().comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
-    let assembly = Assembly::new(AnalogPlan::bind(vec![comparator], &net).expect("bind"));
+    let assembly = Assembly::new(AnalogPlan::bind(vec![comparator], &mut net).expect("bind"));
     let reads = |unknowns: &[bool], slots: &[u32]| assembly.crossing_reads((0, 0), unknowns, slots).expect("told");
     assert!(reads(&[true, true, false], &[]));
     assert!(reads(&[false, true, false], &[]));

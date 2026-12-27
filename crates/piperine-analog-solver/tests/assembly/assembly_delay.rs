@@ -79,9 +79,9 @@ impl DelayCircuits {
     /// ramp `v(a) = t/µs` accepted at 0, 1, 2 and 3 µs.
     fn ramp(td: f64, max: f64) -> Assembly {
         let m = FixtureModules::all();
-        let (net, n) = Circuits::netlist(2, &[]);
+        let (mut net, n) = Circuits::netlist(2, &[]);
         let d = Circuits::instance("top.dl", m.delay_line, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0), Discrete(1)]);
-        let mut assembly = Assembly::new(AnalogPlan::bind(vec![d], &net).expect("bind"));
+        let mut assembly = Assembly::new(AnalogPlan::bind(vec![d], &mut net).expect("bind"));
         assembly.set_discrete(0, &Circuits::real_bytes(td));
         assembly.set_discrete(1, &Circuits::real_bytes(max));
         for k in 0..4 {
