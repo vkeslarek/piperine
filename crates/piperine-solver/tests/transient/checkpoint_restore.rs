@@ -36,7 +36,7 @@ use piperine_solver::prelude::{AnalysisContext, CircuitBuilder, Policy, Solver, 
 /// `τ·dv/dt + v = sin(ωt)`, so no rejected attempt corrupted a history.
 #[test]
 fn transient_reject_drives_restore_accept_discards() {
-    let (r, c, freq) = (1000.0_f64, 1e-7_f64, 2.0e4_f64);
+    let (r, c, freq) = (1000.0_f64, 1e-7_f64, 1000.0_f64);
     let mut b = CircuitBuilder::new("rc-reject");
     let gnd = b.ground();
     let top = b.node("top");
@@ -54,8 +54,7 @@ fn transient_reject_drives_restore_accept_discards() {
     // The sine-driven RC low-pass naturally overshoots its LTE budget on
     // ~26 of its first steps under default tolerances, driving the reject
     // path without an artificial tolerance clamp (which would loop forever).
-    // The first step is 10 us, a fifth of the period: far over the truncation tolerance.
-    let opts = TransientAnalysisOptions::new(1e-4, 1e-5).with_max_time_step(1e-5);
+    let opts = TransientAnalysisOptions::new(1e-4, 1e-5);
     let mut solver = Solver::new(circuit).with_tran_opts(opts).build();
     let res = solver.tran().unwrap().solve().unwrap();
 

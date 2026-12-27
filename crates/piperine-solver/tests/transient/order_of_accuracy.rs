@@ -41,11 +41,7 @@ impl NonlinearCharging {
         let step = Self::STOP / steps as f64;
         let mut options = TransientAnalysisOptions::new(Self::STOP, step);
         options.max_time_step = step;
-        // every step is taken: the order of the method is read at a held step
-        let mut context = AnalysisContext::default();
-        // a charge floor far over every charge here: the estimate reads nothing and no step is refused or shortened
-        context.tolerances.chgtol = 1.0e9;
-        let mut transient = circuit.transient(options, context).expect("transient");
+        let mut transient = circuit.transient(options, AnalysisContext::default()).expect("transient");
         transient.apply_initial_conditions(vec![InitialValue { reference: out, value: 0.0 }]);
         let result = transient.solve().expect("the transient solves");
         assert!(result.len().abs_diff(steps) <= 2, "the step is held: {} points for {steps} steps", result.len());

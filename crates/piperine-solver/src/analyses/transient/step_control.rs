@@ -15,7 +15,7 @@ use super::attempt::{DeviceRun, Located};
 /// What a transient step reads, which decides how its truncation error is measured.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StepKind {
-    /// A step that reads no change: tested with the method's estimate.
+    /// A step that reads no change: tested with Milne's estimate.
     Ordinary,
     /// The step that reads a jump (a delivery under a restart, §15.2 rule 6).
     ReadsJump,
@@ -56,10 +56,10 @@ pub(super) enum StepControlRejection {
     Newton,
 }
 
-/// Phase 3 output — the LTE accept-gate verdict for a converged
+/// Phase 3 output — the Milne-LTE accept-gate verdict for a converged
 /// candidate step.
 pub(super) struct StepAssessment {
-    /// The global LTE over node-voltage unknowns (feeds the PI
+    /// The global Milne LTE over node-voltage unknowns (feeds the PI
     /// controller on accept).
     pub(super) milne: f64,
     /// Gate verdict: accept the candidate step.
@@ -105,7 +105,7 @@ pub(super) struct TimeLoop {
     pub(super) last_step_accepted: bool,
     /// What the step about to be attempted reads: a jump when a change was delivered (any `Restart::Integrator*`: an
     /// instant that changed a carrier or a param `analog` reads, a settle commit, a host `set`):
-    /// its window spans the discontinuity, so it is sized by §15.2 rule 6 and tested by
+    /// its Milne window spans the discontinuity, so it is sized by §15.2 rule 6 and tested by
     /// the first-order jump estimate (`TrBdf2::jump_lte`) instead of the PI controller's error.
     pub(super) next_step: StepKind,
     pub(super) min_time_step_seen: f64,
@@ -237,7 +237,7 @@ impl TransientSolver<'_> {
 
     /// Phase 3 — assess: the accept gate over the truncation error of the step's
     /// `ddt` states (§15.2 rule 1, §17.2 Resolution), each normalized as ngspice's `CKTterr`
-    /// does (`TrBdf2::state_lte`): the method's local error from the state's three rates over the two
+    /// does (`TrBdf2::state_lte`): Milne's difference of the state's three values over the two
     /// stages, against `max(h·(abstol + reltol·|i|), reltol·|q|, floor)`, the floor being `reltol·chgtol`, or the
     /// tolerance of the state itself when it has its own. A circuit with
     /// no `ddt` state has no truncation error, so the controller grows the step. Every step is
@@ -255,9 +255,9 @@ impl TransientSolver<'_> {
     }
 
     /// The next step-size proposal after an accepted step. The PI
-    /// controller grows/shrinks `dt` from the global truncation error (always
+    /// controller grows/shrinks `dt` from the global Milne error (always
     /// adaptive — SPICE has been adaptive since v2); across a live-set
-    /// edge the estimate measures the jump, not integration error, so
+    /// edge the Milne value measures the jump, not integration error, so
     /// dt is held; when a set just applied the run restarts small (SPICE
     /// breakpoint convention — the next TR stage starts first-order with
     /// `prev_h = 0`) and the PI regrows from clean LTE readings; finally

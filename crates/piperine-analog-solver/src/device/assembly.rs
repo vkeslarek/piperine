@@ -1116,7 +1116,7 @@ impl Assembly {
                 let abstol = t.abstol.map(|s| RealCell::read(&self.slots[s]));
                 out.push(DdtState {
                     charge: [h.back(3), h.back(2), h.back(1)],
-                    current: [h.current_back(3), h.current_back(2), h.current_back(1)],
+                    current: [h.current_back(3), h.current_back(1)],
                     abstol: abstol.filter(|a| a.is_finite() && *a > 0.0),
                 });
             }

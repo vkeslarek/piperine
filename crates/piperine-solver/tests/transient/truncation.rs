@@ -24,14 +24,8 @@ fn a_source_driven_nonlinear_capacitor_meets_the_current_tolerance() {
     // node-potential basis at 2.28 (it fails).
     let tol = AnalysisContext::default().tolerances;
     let (c0, c1) = (1.0e-10, 1.0e-9);
-    // The run refuses a step at 1 times the tolerance (`trtol = 1`); the bound below stays `trtol`'s default, 7. The bound is
-    // on the current, the estimate on the charge: a step the default accepts (up to 7 times the tolerance) may leave the
-    // current past it, and nothing in the step control holds the current itself.
-    let mut held = AnalysisContext::default();
-    held.tolerances.trtol = 1.0;
-    let steps = TruncationRuns::run(c0, c1, held);
-    // An exact count: over 100 with the estimate before, which was one order under the method and held the step short.
-    assert_eq!(steps.len(), 131, "{} steps", steps.len());
+    let steps = TruncationRuns::run(c0, c1, AnalysisContext::default());
+    assert!(steps.len() > 100, "{} steps", steps.len());
     let omega = 2.0 * PI * FREQUENCY;
     let charge = |t: f64| {
         let v = (omega * t).sin();
@@ -186,11 +180,7 @@ impl TruncationRuns {
         let mut options = TransientAnalysisOptions::new(1.0e-6, 1.0e-7);
         options.min_time_step = dt_min;
         options.max_time_step = 1.0e-7;
-        // No step is refused for truncation here (the first step leaves an operating point whose capacitor current is
-        // zero, which the estimate reads as an error), so that the Newton failure is the only cause of a retake.
-        let mut context = AnalysisContext::default();
-        context.tolerances.trtol = 1.0e9;
-        let mut solver = piperine_solver::prelude::Solver::new(b.build().expect("build")).with_context(context).with_tran_opts(options).build();
+        let mut solver = piperine_solver::prelude::Solver::new(b.build().expect("build")).with_tran_opts(options).build();
         let outcome = solver.tran().and_then(|mut t| t.solve());
         assert!(FAULTED.with(|faulted| faulted.get()), "the Newton failure happened");
         outcome

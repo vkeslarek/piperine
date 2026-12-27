@@ -15,18 +15,18 @@ const CAPACITANCE: f64 = 1.0e-7;
 
 #[test]
 fn a_rejected_step_and_a_tr_stage_leave_the_rate_of_the_accepted_point() {
-    // a 20 kHz, 1 V sine into an RC at rest: the first step of 10 us lies far over the truncation tolerance and is retried
+    // a 1 kHz, 1 V sine into an RC at rest: the first step of 10 us lies far over the truncation tolerance and is retried
     let mut builder = CircuitBuilder::new("watched rate");
     let ground = builder.ground();
     let (top, mid) = (builder.node("top"), builder.node("mid"));
-    let sine = [("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(2.0e4))];
+    let sine = [("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1000.0))];
     builder.device(SineSource::module(), "vsin", &sine, &[BindPort::Node(top.clone()), BindPort::Node(ground.clone())]);
     CircuitBuilding::add_resistor(&mut builder, "r1", RESISTANCE, &top, &mid);
     CircuitBuilding::add_capacitor(&mut builder, "c1", CAPACITANCE, &mid, &ground);
     builder.device(RateWatch::module(), "watch", &[], &[BindPort::Node(mid.clone())]);
     let mut circuit = builder.build().expect("build");
     RateWatch::take_log();
-    let result = circuit.transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-5).with_max_time_step(1.0e-5), AnalysisContext::default()).expect("tran").solve().expect("solve");
+    let result = circuit.transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-5), AnalysisContext::default()).expect("tran").solve().expect("solve");
     let log = RateWatch::take_log();
     assert!(result.stats.rejected_truncation >= 1, "the first step fails the tolerance and is retried");
 

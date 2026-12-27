@@ -339,14 +339,8 @@ fn a_landing_costs_a_few_steps_not_a_regrowth() {
     // down. Each may add the landing step and the retakes accepted just before the crossing (the
     // estimate closes in on it): at most 4 accepted steps per landing over the same run with
     // ttol = 1 s, where no crossing is retaken.
-    // Both runs hold the step at 2 us: the steps a location takes grow with the length of the step the crossing is found
-    // in (each estimate on a curved `e` lands short of it), and that is not what is counted here.
-    let (located, seen) = SineCrossings::run(SineCrossings::fast_sine(), 1.0e-3, 1.0e-6, |o| o.max_time_step = 2.0e-6, AnalysisContext::default());
-    let short = |o: &mut TransientAnalysisOptions| {
-        o.ttol = 1.0;
-        o.max_time_step = 2.0e-6;
-    };
-    let (unlocated, seen_unlocated) = SineCrossings::run(SineCrossings::fast_sine(), 1.0e-3, 1.0e-6, short, AnalysisContext::default());
+    let (located, seen) = SineCrossings::run(SineCrossings::fast_sine(), 1.0e-3, 1.0e-6, |_| {}, AnalysisContext::default());
+    let (unlocated, seen_unlocated) = SineCrossings::run(SineCrossings::fast_sine(), 1.0e-3, 1.0e-6, |o| o.ttol = 1.0, AnalysisContext::default());
     let landings = SineCrossings::crossings(&seen, "cmp.up").len() + SineCrossings::crossings(&seen, "cmp.down").len();
     assert_eq!(landings, 20, "ten crossings each way");
     assert_eq!(SineCrossings::crossings(&seen_unlocated, "cmp.up").len() + SineCrossings::crossings(&seen_unlocated, "cmp.down").len(), 20);
