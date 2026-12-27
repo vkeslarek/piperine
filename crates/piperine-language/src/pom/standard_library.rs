@@ -13,7 +13,7 @@ use super::standard_parses::StandardParses;
 use crate::msl::ast;
 use crate::msl::lexer::{Keyword, Punctuation, Token};
 use crate::msl::parser::ParseResult;
-use crate::msl::words::{AttributeWord, PathWord};
+use crate::msl::words::{AttributeWord, PathWord, SourceWord};
 use crate::msl::{Lexer, Span};
 
 /// The embedded files as `(path, text)`; the first is the root of `std`.
@@ -384,8 +384,8 @@ impl StandardLibraryReach {
 
     /// The name of the namespace whose file is at `path`: `a` for `a.msl` and for `a/mod.msl`.
     fn namespace_name(path: &Path) -> String {
-        let stem = path.file_stem();
-        let named = if stem.is_some_and(|stem| stem == "mod") { path.parent().and_then(Path::file_name) } else { stem };
+        let owns_its_directory = path.file_name().is_some_and(|file| file == SourceWord::MODULE_FILE);
+        let named = if owns_its_directory { path.parent().and_then(Path::file_name) } else { path.file_stem() };
         named.map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
     }
 

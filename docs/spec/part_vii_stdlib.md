@@ -1218,7 +1218,11 @@ pub module idtmod<S: Conservative = State>(x: f64, ic: Option<f64>, modulus: f64
     let start = lo + (ic.unwrap_or(0.0) - lo).rem_euclid(modulus);
     let acc = idt::<S>(x, base.unwrap_or(start), reset: seat);
     // `acc` rests on the excluded top until the crossing of `over` passes it: both ends are one value of the range
-    if acc >= lo + modulus { acc - modulus } else { acc }
+    if acc >= lo + modulus {
+        acc - modulus
+    } else {
+        acc
+    }
 }
 
 analog<S> for idtmod<S> {
@@ -1291,8 +1295,16 @@ pub module slew(x: f64, rise: Option<f64>, fall: Option<f64>) -> f64 {
 
 analog for slew {
     potential(xin) +> x;
-    potential(climb) +> if rise.is_some() { dx - r } else { -1.0 };
-    potential(fall_away) +> if fall.is_some() { -dx - f } else { -1.0 };
+    potential(climb) +> if rise.is_some() {
+        dx - r
+    } else {
+        -1.0
+    };
+    potential(fall_away) +> if fall.is_some() {
+        -dx - f
+    } else {
+        -1.0
+    };
     potential(gap) +> pos(y) - x;
     potential(gap_back) +> x - pos(y);
     match mode {
@@ -2993,7 +3005,10 @@ pub extern "intrinsic" fn simparam(
 
 /// Whether the analysis is of the kind `kind` (§11.1.1).
 #[stage(analysis)]
-pub extern "intrinsic" fn analysis(#[stage(const)] kind: Analysis) -> bool;
+pub extern "intrinsic" fn analysis(
+    #[stage(const)]
+    kind: Analysis,
+) -> bool;
 
 /// The located event: fires when the potential of the branch from `a` to `b`, `b` left out the reference, goes from `<= 0` to
 /// `> 0` between two successive solutions, `ttol` and `etol` its tolerances (§13, §14.9). `etol` left out is the `ABSTOL` of the
@@ -3850,12 +3865,20 @@ impl<const N: usize> Int<N> {
 impl bool {
     /// `Some(f())` when true, `None` otherwise; `f` is called only when true.
     pub fn then<T, F: Fn() -> T>(self, f: F) -> Option<T> {
-        if self { Some(f()) } else { None }
+        if self {
+            Some(f())
+        } else {
+            None
+        }
     }
 
     /// `Some(v)` when true, `None` otherwise.
     pub fn then_some<T>(self, v: T) -> Option<T> {
-        if self { Some(v) } else { None }
+        if self {
+            Some(v)
+        } else {
+            None
+        }
     }
 }
 ```
