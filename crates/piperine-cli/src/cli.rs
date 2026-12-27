@@ -1,6 +1,7 @@
 //! `Cli`: the command tree, built from data with `clap`'s builder interface (no derive), its
 //! parse into one [`Invocation`], and its execution.
 
+use piperine_api::EvaluationThreads;
 use std::cell::RefCell;
 use std::ffi::OsString;
 use std::io::Write;
@@ -761,6 +762,13 @@ impl Cli {
 
     /// Runs `invocation`, writing data to `out` and diagnostics to `err`.
     pub fn execute(invocation: &Invocation, out: &Out, err: &mut dyn Write) -> CliExit {
+        if let Some(threads) = std::env::var_os("PIPERINE_THREADS") {
+            if let Err(refusal) = EvaluationThreads::set_host_count_from(&threads.to_string_lossy()) {
+                // a diagnostic that cannot be written leaves the exit code to say it
+                let _ = writeln!(err, "error: PIPERINE_THREADS: {refusal}");
+                return CliExit::Usage;
+            }
+        }
         match invocation {
             Invocation::Build { project, resolution, runs, verbose, deny_warnings } => BuildCommand { project: project.clone(), resolution: *resolution, runs: runs.clone(), verbose: *verbose, deny_warnings: *deny_warnings }.execute(out, err),
             Invocation::PyInit { directory, source, python, venv, run, force } => {

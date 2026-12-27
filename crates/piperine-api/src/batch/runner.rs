@@ -5,6 +5,7 @@
 //! the order it took the points. A build is made on the calling thread, so two never overlap. What is delivered does not
 //! depend on the number of threads: with one job the calling thread runs each point itself, by the same rules.
 
+use piperine_solver::Workers;
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
@@ -235,6 +236,8 @@ struct PointWorker<'w> {
 impl PointWorker<'_> {
     /// Runs points until the batch sends no more.
     fn work(&self) {
+        // the batch already has a point on each thread
+        Workers::keep_this_thread_alone();
         while let Some(PointJob { turn, point, design }) = self.next() {
             let end = PointEnd::of(point, &design, self.spec, self.cancel);
             if self.done.send(PointReturn { turn, end }).is_err() {

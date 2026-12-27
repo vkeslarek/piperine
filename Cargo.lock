@@ -1437,6 +1437,7 @@ dependencies = [
  "num-traits",
  "piperine-abi",
  "piperine-device-fixtures",
+ "rayon",
  "thiserror 2.0.18",
  "tracing",
 ]
