@@ -42,6 +42,7 @@ use piperine_plan::PreparedValues;
 use crate::print::digital::commit_checks::FaultText;
 use crate::TranspileError;
 use crate::print::analog::carriers::CarrierLift;
+use crate::print::analog::narrowing::{Demand, Narrowing};
 use crate::print::expression::carrier_array::ElementRead;
 use crate::print::expression::widths::NumberTypes;
 use crate::print::{ContributionSums, RealLift, RecordPrinter, StatementPrinter, Text, BodyNames, PrintFacts};
@@ -143,6 +144,9 @@ pub struct ExpressionPrinter<'a> {
     prepared: Option<&'a PreparedValues>,
     /// The carriers whose variable is already a real of the code, by index: those a build with gradients differentiates against.
     differentiated: BTreeSet<u32>,
+    /// What the function of the block being printed leaves out, and what it has been found to read (`analog/narrowing.rs`);
+    /// empty for any other code.
+    narrowing: RefCell<Narrowing>,
 }
 
 /// The variables an `analog` block's read forms print as: a probe as the difference of its
@@ -206,6 +210,7 @@ impl<'a> ExpressionPrinter<'a> {
             records: RecordPrinter::of_function(),
             prepared: None,
             differentiated: BTreeSet::new(),
+            narrowing: RefCell::default(),
         }
     }
 
@@ -231,6 +236,7 @@ impl<'a> ExpressionPrinter<'a> {
             records: RecordPrinter::of_function(),
             prepared: None,
             differentiated: BTreeSet::new(),
+            narrowing: RefCell::default(),
         }
     }
 
@@ -261,6 +267,7 @@ impl<'a> ExpressionPrinter<'a> {
             records: RecordPrinter::of_body(body),
             prepared: None,
             differentiated: BTreeSet::new(),
+            narrowing: RefCell::default(),
         }
     }
 
@@ -291,6 +298,51 @@ impl<'a> ExpressionPrinter<'a> {
     /// This printer with the carriers `differentiated` printing as reals of the code, which no reading lifts to a constant.
     pub(crate) fn with_differentiated(self, differentiated: BTreeSet<u32>) -> ExpressionPrinter<'a> {
         ExpressionPrinter { differentiated, ..self }
+    }
+
+    /// Prints, from here on, without what `narrowing` leaves out; what the code reads is found in it anew.
+    pub(crate) fn narrow(&self, narrowing: Narrowing) {
+        *self.narrowing.borrow_mut() = narrowing;
+    }
+
+    /// What the code was found to read since [`ExpressionPrinter::narrow`].
+    pub(crate) fn demand(&self) -> Demand {
+        self.narrowing.borrow().demand.clone()
+    }
+
+    /// Notes a read of the whole of `local`.
+    pub(crate) fn demand_whole(&self, local: u32) {
+        self.narrowing.borrow_mut().demand.of_whole(local);
+    }
+
+    /// Notes a read of the part `part` of `local`.
+    pub(crate) fn demand_part(&self, local: u32, part: u32) {
+        self.narrowing.borrow_mut().demand.of_part(local, part);
+    }
+
+    /// Whether the `let` `statement` is left out, its local read nowhere.
+    pub(crate) fn drops(&self, statement: StatementId) -> bool {
+        self.narrowing.borrow().drops(statement)
+    }
+
+    /// The parts left out of the value `expression`, when some are.
+    pub(crate) fn left_out_of(&self, expression: ExpressionId) -> Option<BTreeSet<u32>> {
+        self.narrowing.borrow().left_out_of(expression).cloned()
+    }
+
+    /// The parts left out of `local`, when some are.
+    pub(crate) fn left_out_of_local(&self, local: u32) -> Option<BTreeSet<u32>> {
+        self.narrowing.borrow().left_out_of_local(local).cloned()
+    }
+
+    /// The call of a tangent function whose tangent is not read: the value of the function it is the tangent of, on the
+    /// arguments that are its own, beside `()`.
+    fn original_call(&self, function: FunctionId, arguments: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
+        let Some(original) = self.ir.function(function).tangent_of() else {
+            return Err(TranspileError::Unsupported { form: "a narrowed call of no tangent function".into(), path: self.path.clone(), origin: self.origin.clone() });
+        };
+        let printed = arguments.iter().take(self.ir.function(original).params().len()).map(|argument| self.expression(*argument)).collect::<Result<Vec<_>, TranspileError>>()?;
+        Ok(ExpressionPiece::new(format!("({}, ())", self.call_text(original, printed)), Precedence::Atom))
     }
 
     /// Whether the variable of carrier `carrier` is a real of the code.
@@ -458,6 +510,10 @@ impl<'a> ExpressionPrinter<'a> {
         let generic = if facts.is_generic(function) { "<R: RuntimeReal>" } else { "" };
         let mut t = Text::new();
         t.comment(&printer.path, f.origin());
+        // a tangent function and the function it is the tangent of: a device may call either one alone (`analog/narrowing.rs`)
+        if f.tangent_of().is_some() || ir.functions().any(|other| other.tangent_of() == Some(function)) {
+            t.line("#[allow(dead_code)]");
+        }
         t.line(&format!("fn {}{generic}({}) -> {ret} {{", Text::identifier(f.name()), params.join(", ")));
         let body = printer.function_body(f.body())?;
         t.indented(|t| t.line(&body));
@@ -759,6 +815,7 @@ impl<'a> ExpressionPrinter<'a> {
                 let text = if lines.is_empty() { "{}".to_string() } else { format!("{{\n{}\n}}", Self::indent(&lines)) };
                 Ok(ExpressionPiece::new(text, Precedence::Low))
             }
+            Expression::Call { function, arguments: args } if self.left_out_of(e).is_some() => self.original_call(*function, args),
             Expression::Call { function, arguments: args } => {
                 let printed = args.iter().map(|a| self.expression(*a)).collect::<Result<Vec<_>, TranspileError>>()?;
                 Ok(ExpressionPiece::new(self.call_text(*function, printed), Precedence::Atom))

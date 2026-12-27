@@ -509,6 +509,12 @@ impl LibraryPrinter {
                 Expression::Call { function, arguments: args } => {
                     if found.insert(function.index()) {
                         exprs.push(ir.function(*function).body());
+                        // a function of the block that does not read the tangent calls the function itself (`analog/narrowing.rs`)
+                        if let Some(original) = ir.function(*function).tangent_of()
+                            && found.insert(original.index())
+                        {
+                            exprs.push(ir.function(original).body());
+                        }
                     }
                     exprs.extend(args);
                 }

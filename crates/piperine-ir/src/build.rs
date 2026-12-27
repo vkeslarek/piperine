@@ -540,6 +540,7 @@ impl IrBuilder {
             locals: spec.locals,
             body: spec.body,
             instance: None,
+            tangent_of: None,
         });
         FunctionId(self.functions.len() as u32 - 1)
     }
@@ -732,6 +733,7 @@ impl IrBuilder {
     /// it is `spec` with a placeholder body, which [`IrBuilder::define_tangent`] replaces. Returns its id.
     pub(crate) fn begin_tangent(&mut self, call: (FunctionId, GivenFunctions), spec: BuildFunctionSpec) -> FunctionId {
         let reserved = self.function(spec);
+        self.functions[reserved.index()].tangent_of = Some(call.0);
         self.tangents.insert(call, reserved);
         reserved
     }

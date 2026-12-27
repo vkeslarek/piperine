@@ -38,7 +38,7 @@ impl SourceCeiling {
 /// The circuits: a diode, a level 2 MOSFET, a bipolar transistor, a BSIM4 and two coupled lines.
 const CIRCUITS: [SourceCeiling; 5] = [
     SourceCeiling { import: "use std::spice::diode::Diode;", instance: "let x = Diode {}(d, g);", bytes: 205_000, functions: 142 },
-    SourceCeiling { import: "use std::spice::mosfet::Mos2;", instance: "let x = Mos2 {}(d, g, gnd, gnd);", bytes: 335_000, functions: 142 },
+    SourceCeiling { import: "use std::spice::mosfet::Mos2;", instance: "let x = Mos2 {}(d, g, gnd, gnd);", bytes: 290_000, functions: 150 },
     SourceCeiling { import: "use std::spice::bipolar::Bjt;", instance: "let x = Bjt {}(d, g, gnd, gnd);", bytes: 320_000, functions: 113 },
     SourceCeiling {
         import: "use std::spice::bsim::{Bsim4V7, MosfetPolarity};",

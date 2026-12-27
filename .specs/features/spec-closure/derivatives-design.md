@@ -253,6 +253,18 @@ lines): 0.22 ms a line. Today's `terms` of `Mos2` costs 1.4 s. A block written o
 times one path as its size (not measured: section 9), `terms` of `Mos2` would take about 1 s, no more than today.
 `rustc` time of `terms` does not get worse; the other 4.7 s and 10.6 s are not this document's subject.
 
+### 5.6 In the frame (step 0, `evaluation_bench`)
+
+One call through `DeviceHandle`, frame traffic included, on the machine at load 9 to 14 (numbers move by up to 2 times).
+`Mos2`: 86 reads, 46 writes, 225 partials. `Vbic`: 161 reads, 40 writes, 434 partials.
+
+| | before step 1 | after step 1 (two runs) |
+|---|---|---|
+| `Mos2` `terms` | 36 866 ns | 7 299 and 10 872 ns |
+| `Vbic` `terms` | 119 609 ns | 37 536 and 76 063 ns |
+| `Mos2` `limit`, each | 289 to 556 ns | 129 to 594 ns |
+| `Vbic` `limit`, each | 388 to 515 ns | 279 to 640 ns |
+
 ## 6. The design
 
 ### 6.1 What is generated
