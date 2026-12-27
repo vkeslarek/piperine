@@ -17,8 +17,12 @@
 //! conductance the fitted line is not passive at low frequency (deviation CPL-9). ngspice's own setup fits one polynomial
 //! in `y = Scaling_F / s` through eight samples spaced `8 length` apart and one Padé form to each product of modal
 //! matrices; that is neither the line nor its series (deviation CPL-1).
+//!
+//! The filters of the poles are advanced in a transient by their exact step from the last accepted point, as `cplload.c`'s
+//! `update_cnv` advances ngspice's (`std::spice::line::pade`), and are the filters' equations, `w = u + d(w / x)/dt`, elsewhere (`op`, `dc`, `ac`, `noise`).
+//! A state is no unknown of its own to a truncation test: the step is set by the rest of the circuit and by the cap below.
 
-use std::spice::line::pade::{PairSection, PoleSection, PoleTerm, decays, first_section, pair_section, term_at_zero};
+use std::spice::line::pade::{PoleTerm, decays, state_filter, state_input, state_lead, state_weights, term_at_zero, transient_state};
 use std::spice::line::single_lossy::{LineSetup, LossyLineApproximation, distortionless_poles, lossless_line, lossless_line_approximation, lossy_line_approximation, lossy_line_poles};
 
 /// The least series resistance per length ngspice takes for a line (`ReadCpL`) [Ω/m]: the diagonal of `R` is raised to
@@ -2731,60 +2735,74 @@ fn least_delay<const N: usize>(delays: [f64; N]) -> f64 {
     least
 }
 
-/// The two filters of a `PoleTerm`: `laplace_nd` takes their coefficients from the module body, as it reads no value of a
-/// block.
-struct TermSections {
-    /// The filter at the first pole.
-    pub pole: PoleSection,
-    /// The filter at the second and third poles.
-    pub pair: PairSection,
+/// One term of a fitted matrix as the module runs it: its constant and the weights of the three states of its bank.
+struct StateGain {
+    /// The part of the term that multiplies the input itself.
+    pub constant: f64,
+    /// The weights of the three states (`state_weights`).
+    pub weights: [f64; 3],
 }
 
-/// The two filters of `term`.
-fn term_sections(term: PoleTerm) -> TermSections {
-    TermSections { pole: first_section(term), pair: pair_section(term) }
+/// The gain of `term`.
+fn state_gain(term: PoleTerm) -> StateGain {
+    StateGain { constant: term.constant, weights: state_weights(term) }
 }
 
-/// The filters of one mode run as a single lossy line, one entry for each term of its `LossyLineApproximation`.
-struct LineSections {
-    /// The filters of `admittance`.
-    pub admittance: TermSections,
-    /// The filters of `propagation`.
-    pub propagation: TermSections,
-    /// The filters of `coupled_admittance`.
-    pub coupled: TermSections,
-    /// The filters of `coupled_propagation`.
-    pub crossed: TermSections,
+/// The banks of filters of the line and the gains on their states, the same layout whether the loss couples the modes or
+/// each mode is a line of its own. A bank is the three states of one input at the poles of `[m][set]`; the gains are
+/// `[m][set][j][k]`, what mode `k`'s input gives output `j`.
+struct LineBanks<const N: usize> {
+    /// The poles of the banks of the far end's delayed voltages and currents, `[m][set]`.
+    pub far_poles: [[PoleTerm; 2]; N],
+    /// The poles of the banks of the admittance's inputs, `[group][set]`.
+    pub admittance_poles: [[PoleTerm; 2]; N],
+    /// The far end's voltages passed to the admittance's input, `P`.
+    pub passed: [[[[StateGain; N]; N]; 2]; N],
+    /// The far end's voltages returned from the drawn current.
+    pub returned_voltage: [[[[StateGain; N]; N]; 2]; N],
+    /// The far end's currents returned from the drawn current, `H`.
+    pub returned_current: [[[[StateGain; N]; N]; 2]; N],
+    /// The characteristic admittance `Yc`, `[group][set][j][k]`.
+    pub admitted: [[[[StateGain; N]; N]; 2]; N],
 }
 
-/// The filters of the mode `line`.
-fn line_sections(line: LossyLineApproximation) -> LineSections {
-    LineSections {
-        admittance: term_sections(line.admittance),
-        propagation: term_sections(line.propagation),
-        coupled: term_sections(line.coupled_admittance),
-        crossed: term_sections(line.coupled_propagation),
-    }
-}
-
-/// The filters of each of `lines`.
-fn modal_sections<const N: usize>(lines: [LossyLineApproximation; N]) -> [LineSections; N] {
-    let sections = [line_sections(lines[0]); N];
+/// The banks of `approximation`: where the loss couples the modes, the fitted matrices at the Padé poles (set 0) and the
+/// extra poles (set 1) of each mode; else each mode as `SingleLossyTransmissionLine`, on the diagonal.
+fn line_banks<const N: usize>(approximation: CoupledLineApproximation<N>) -> LineBanks<N> {
+    let none = state_gain(PoleTerm { constant: 0.0, residues: [0.0, 0.0, 0.0], poles: [-1.0, -1.0, -1.0], complex: false });
+    let first_line = approximation.lines[0];
+    let far_poles = [[first_line.coupled_admittance; 2]; N];
+    let admittance_poles = [[first_line.admittance; 2]; N];
+    let passed = [[[[none; N]; N]; 2]; N];
+    let returned_voltage = [[[[none; N]; N]; 2]; N];
+    let returned_current = [[[[none; N]; N]; 2]; N];
+    let admitted = [[[[none; N]; N]; 2]; N];
     for m in 0..N {
-        sections[m] = line_sections(lines[m]);
+        if approximation.coupled {
+            far_poles[m] = [approximation.propagation[m][0][0], approximation.propagation_extra[m][0][0]];
+            admittance_poles[m] = [approximation.admittance[m][0][0], approximation.admittance_extra[m][0][0]];
+            for j in 0..N {
+                for k in 0..N {
+                    passed[m][0][j][k] = state_gain(approximation.propagation[m][j][k]);
+                    passed[m][1][j][k] = state_gain(approximation.propagation_extra[m][j][k]);
+                    returned_current[m][0][j][k] = state_gain(approximation.current_propagation[m][j][k]);
+                    returned_current[m][1][j][k] = state_gain(approximation.current_propagation_extra[m][j][k]);
+                    admitted[m][0][j][k] = state_gain(approximation.admittance[m][j][k]);
+                    admitted[m][1][j][k] = state_gain(approximation.admittance_extra[m][j][k]);
+                }
+            }
+        } else {
+            let line = approximation.lines[m];
+            // the coupled term at the admittance's poles is set 0, those at the propagation's poles set 1
+            far_poles[m] = [line.coupled_admittance, line.coupled_propagation];
+            admittance_poles[m] = [line.admittance, line.admittance];
+            returned_voltage[m][0][m][m] = state_gain(line.coupled_admittance);
+            returned_voltage[m][1][m][m] = state_gain(line.coupled_propagation);
+            returned_current[m][1][m][m] = state_gain(line.propagation);
+            admitted[m][0][m][m] = state_gain(line.admittance);
+        }
     }
-    sections
-}
-
-/// The filters at the poles the terms of one mode share, `[m][set]`: set 0 at the Padé poles, `terms`, and set 1 at the
-/// extra poles, `extra`. The poles of a mode are those of its entry `[m][0][0]`.
-fn shared_sections<const N: usize>(terms: [[[PoleTerm; N]; N]; N], extra: [[[PoleTerm; N]; N]; N]) -> [[TermSections; 2]; N] {
-    let sections = [[term_sections(terms[0][0][0]); 2]; N];
-    for m in 0..N {
-        sections[m][0] = term_sections(terms[m][0][0]);
-        sections[m][1] = term_sections(extra[m][0][0]);
-    }
-    sections
+    LineBanks { far_poles: far_poles, admittance_poles: admittance_poles, passed: passed, returned_voltage: returned_voltage, returned_current: returned_current, admitted: admitted }
 }
 
 /// `N` coupled lossy lines, each end referred to ground (ngspice `P`, `cpl`). The line voltages and currents of each end
@@ -2822,11 +2840,25 @@ pub module CoupledTransmissionLines<const N: usize>(near: [Electrical; N], far: 
     /// The modal currents of each end, `[end][mode]`, end 0 the near one, kept for their delays.
     signal kept_current: [[Tracked; N]; 2];
 
+    /// The far end's modal voltages, delayed by each mode's delay, `[end][m][k]` of the end that reads them.
+    signal held_voltage: [[[Tracked; N]; N]; 2];
+    /// The far end's modal currents, delayed, as `held_voltage`.
+    signal held_current: [[[Tracked; N]; N]; 2];
+    /// The admittance's input of each end, `vm - P vm'`: a node with a source of its own, so that the states that read it
+    /// depend on it alone, not on every state `P vm'` sums.
+    signal admitted_input: [[Electrical; N]; 2];
+    /// The states of the filters of `held_voltage`, `[end][m][set][k][state]`.
+    signal voltage_state: [[[[[Tracked; 3]; N]; 2]; N]; 2];
+    /// The states of the filters of `held_current`, as `voltage_state`.
+    signal current_state: [[[[[Tracked; 3]; N]; 2]; N]; 2];
+    /// The states of the filters of `admitted_input`, `[end][group][set][k][state]`.
+    signal admitted_state: [[[[[Tracked; 3]; N]; 2]; N]; 2];
+    /// The time, kept for the length of the step.
+    signal moment: Tracked;
+
     // once per instance: the voltage modes, each mode set up by txlsetup.c, and the fitted terms of a coupled loss
     let approximation = coupled_line_approximation(r, l, g, c, length);
-    let line_filters = modal_sections(approximation.lines);
-    let propagation_filters = shared_sections(approximation.propagation, approximation.propagation_extra);
-    let admittance_filters = shared_sections(approximation.admittance, approximation.admittance_extra);
+    let banks = line_banks(approximation);
 }
 
 /// Whether the matrix `m` is symmetric.
@@ -2870,144 +2902,107 @@ analog<N> for CoupledTransmissionLines<N> {
             potential(kept_current[end][mode]) +> modal_current[end][mode];
         }
     }
-    // the modal current each end draws
-    let drawn = [[0.0; N]; 2];
-    if approximation.coupled {
-        for end in 0..2 {
-            let other = 1 - end;
-            // the other end's modal voltages and currents, each delayed by the delay of each mode: [mode][component]
-            let delayed_voltage = [[0.0; N]; N];
-            let delayed_current = [[0.0; N]; N];
-            for m in 0..N {
-                let delay_time = approximation.delays[m];
-                for k in 0..N {
-                    delayed_voltage[m][k] = delay(kept_voltage[other][k], delay_time);
-                    // the operating point's current before the delay (`cplload.c` holds it at zero: deviation CPL-8)
-                    delayed_current[m][k] = delay(kept_current[other][k], delay_time);
-                }
-            }
-            // sum_m P_m vm'(t - T_m) and sum_m H_m im'(t - T_m), at the Padé poles (set 0) and the extra poles (set 1) of
-            // each mode: the terms of one mode and set share their poles
-            let passed = [0.0; N];
-            let returned = [0.0; N];
-            for m in 0..N {
-                for set in 0..2 {
-                    let voltage_terms = if set == 0 {
-                        approximation.propagation[m]
-                    } else {
-                        approximation.propagation_extra[m]
-                    };
-                    let current_terms = if set == 0 {
-                        approximation.current_propagation[m]
-                    } else {
-                        approximation.current_propagation_extra[m]
-                    };
-                    for j in 0..N {
-                        let voltage_constant = 0.0;
-                        let voltage_pole = 0.0;
-                        let voltage_zero = 0.0;
-                        let voltage_first = 0.0;
-                        let current_constant = 0.0;
-                        let current_pole = 0.0;
-                        let current_zero = 0.0;
-                        let current_first = 0.0;
-                        for k in 0..N {
-                            let voltage_term = voltage_terms[j][k];
-                            let voltage_pair = pair_section(voltage_term);
-                            voltage_constant += voltage_term.constant * delayed_voltage[m][k];
-                            voltage_pole += first_section(voltage_term).gain * delayed_voltage[m][k];
-                            voltage_zero += voltage_pair.zero * delayed_voltage[m][k];
-                            voltage_first += voltage_pair.first * delayed_voltage[m][k];
-                            let current_term = current_terms[j][k];
-                            let current_pair = pair_section(current_term);
-                            current_constant += current_term.constant * delayed_current[m][k];
-                            current_pole += first_section(current_term).gain * delayed_current[m][k];
-                            current_zero += current_pair.zero * delayed_current[m][k];
-                            current_first += current_pair.first * delayed_current[m][k];
-                        }
-                        passed[j] += voltage_constant
-                            + laplace_nd::<1, 2>(voltage_pole) { num: [1.0], den: [1.0, propagation_filters[m][set].pole.time] }
-                            + laplace_nd::<1, 3>(voltage_zero) { num: [1.0], den: [1.0, propagation_filters[m][set].pair.damping, propagation_filters[m][set].pair.curvature] }
-                            + laplace_nd::<2, 3>(voltage_first) { num: [0.0, 1.0], den: [1.0, propagation_filters[m][set].pair.damping, propagation_filters[m][set].pair.curvature] };
-                        returned[j] += current_constant
-                            + laplace_nd::<1, 2>(current_pole) { num: [1.0], den: [1.0, propagation_filters[m][set].pole.time] }
-                            + laplace_nd::<1, 3>(current_zero) { num: [1.0], den: [1.0, propagation_filters[m][set].pair.damping, propagation_filters[m][set].pair.curvature] }
-                            + laplace_nd::<2, 3>(current_first) { num: [0.0, 1.0], den: [1.0, propagation_filters[m][set].pair.damping, propagation_filters[m][set].pair.curvature] };
-                    }
-                }
-            }
-            // Yc (vm - passed): the entries of a group and set share the poles of that mode's admittance
-            for j in 0..N {
-                let admitted = 0.0;
-                for group in 0..N {
-                    for set in 0..2 {
-                        let terms = if set == 0 {
-                            approximation.admittance[group]
-                        } else {
-                            approximation.admittance_extra[group]
-                        };
-                        let constant = 0.0;
-                        let pole_input = 0.0;
-                        let zero_input = 0.0;
-                        let first_input = 0.0;
-                        for k in 0..N {
-                            let term = terms[j][k];
-                            let term_pair = pair_section(term);
-                            let input = modal_voltage[end][k] - passed[k];
-                            constant += term.constant * input;
-                            pole_input += first_section(term).gain * input;
-                            zero_input += term_pair.zero * input;
-                            first_input += term_pair.first * input;
-                        }
-                        admitted += constant
-                            + laplace_nd::<1, 2>(pole_input) { num: [1.0], den: [1.0, admittance_filters[group][set].pole.time] }
-                            + laplace_nd::<1, 3>(zero_input) { num: [1.0], den: [1.0, admittance_filters[group][set].pair.damping, admittance_filters[group][set].pair.curvature] }
-                            + laplace_nd::<2, 3>(first_input) { num: [0.0, 1.0], den: [1.0, admittance_filters[group][set].pair.damping, admittance_filters[group][set].pair.curvature] };
-                    }
-                }
-                drawn[end][j] = admitted - returned[j];
+    // the far end's modal voltages and currents as each end reads them: each delayed by the delay of each mode, before
+    // which they are the operating point's (`cplload.c` holds the currents at zero: deviation CPL-8)
+    for end in 0..2 {
+        for m in 0..N {
+            for k in 0..N {
+                potential(held_voltage[end][m][k]) +> delay(kept_voltage[1 - end][k], approximation.delays[m]);
+                potential(held_current[end][m][k]) +> delay(kept_current[1 - end][k], approximation.delays[m]);
             }
         }
-    } else {
-        for mode in 0..N {
-            let line = approximation.lines[mode];
-            let delay_time = line.delay;
-            let near_voltage = modal_voltage[0][mode];
-            let far_voltage = modal_voltage[1][mode];
-            let near_current = modal_current[0][mode];
-            let far_current = modal_current[1][mode];
-            let admittance = line.admittance;
-            let propagation = line.propagation;
-            let coupled = line.coupled_admittance;
-            let delayed_near = delay(kept_voltage[0][mode], delay_time);
-            let delayed_far = delay(kept_voltage[1][mode], delay_time);
-            // the operating point's currents before the delay (`cplload.c` holds them at zero: deviation CPL-8)
-            let held_near = delay(kept_current[0][mode], delay_time);
-            let held_far = delay(kept_current[1][mode], delay_time);
-            let admitted_near = admittance.constant * near_voltage
-                + laplace_nd::<1, 2>(near_voltage) { num: [line_filters[mode].admittance.pole.gain], den: [1.0, line_filters[mode].admittance.pole.time] }
-                + laplace_nd::<2, 3>(near_voltage) { num: [line_filters[mode].admittance.pair.zero, line_filters[mode].admittance.pair.first], den: [1.0, line_filters[mode].admittance.pair.damping, line_filters[mode].admittance.pair.curvature] };
-            let admitted_far = admittance.constant * far_voltage
-                + laplace_nd::<1, 2>(far_voltage) { num: [line_filters[mode].admittance.pole.gain], den: [1.0, line_filters[mode].admittance.pole.time] }
-                + laplace_nd::<2, 3>(far_voltage) { num: [line_filters[mode].admittance.pair.zero, line_filters[mode].admittance.pair.first], den: [1.0, line_filters[mode].admittance.pair.damping, line_filters[mode].admittance.pair.curvature] };
-            let arriving_near = coupled.constant * delayed_far
-                + laplace_nd::<1, 2>(delayed_far) { num: [line_filters[mode].coupled.pole.gain], den: [1.0, line_filters[mode].coupled.pole.time] }
-                + laplace_nd::<2, 3>(delayed_far) { num: [line_filters[mode].coupled.pair.zero, line_filters[mode].coupled.pair.first], den: [1.0, line_filters[mode].coupled.pair.damping, line_filters[mode].coupled.pair.curvature] }
-                + laplace_nd::<1, 2>(delayed_far) { num: [line_filters[mode].crossed.pole.gain], den: [1.0, line_filters[mode].crossed.pole.time] }
-                + laplace_nd::<2, 3>(delayed_far) { num: [line_filters[mode].crossed.pair.zero, line_filters[mode].crossed.pair.first], den: [1.0, line_filters[mode].crossed.pair.damping, line_filters[mode].crossed.pair.curvature] }
-                + propagation.constant * held_far
-                + laplace_nd::<1, 2>(held_far) { num: [line_filters[mode].propagation.pole.gain], den: [1.0, line_filters[mode].propagation.pole.time] }
-                + laplace_nd::<2, 3>(held_far) { num: [line_filters[mode].propagation.pair.zero, line_filters[mode].propagation.pair.first], den: [1.0, line_filters[mode].propagation.pair.damping, line_filters[mode].propagation.pair.curvature] };
-            let arriving_far = coupled.constant * delayed_near
-                + laplace_nd::<1, 2>(delayed_near) { num: [line_filters[mode].coupled.pole.gain], den: [1.0, line_filters[mode].coupled.pole.time] }
-                + laplace_nd::<2, 3>(delayed_near) { num: [line_filters[mode].coupled.pair.zero, line_filters[mode].coupled.pair.first], den: [1.0, line_filters[mode].coupled.pair.damping, line_filters[mode].coupled.pair.curvature] }
-                + laplace_nd::<1, 2>(delayed_near) { num: [line_filters[mode].crossed.pole.gain], den: [1.0, line_filters[mode].crossed.pole.time] }
-                + laplace_nd::<2, 3>(delayed_near) { num: [line_filters[mode].crossed.pair.zero, line_filters[mode].crossed.pair.first], den: [1.0, line_filters[mode].crossed.pair.damping, line_filters[mode].crossed.pair.curvature] }
-                + propagation.constant * held_near
-                + laplace_nd::<1, 2>(held_near) { num: [line_filters[mode].propagation.pole.gain], den: [1.0, line_filters[mode].propagation.pole.time] }
-                + laplace_nd::<2, 3>(held_near) { num: [line_filters[mode].propagation.pair.zero, line_filters[mode].propagation.pair.first], den: [1.0, line_filters[mode].propagation.pair.damping, line_filters[mode].propagation.pair.curvature] };
-            drawn[0][mode] = admitted_near - arriving_near;
-            drawn[1][mode] = admitted_far - arriving_far;
+    }
+    potential(moment) +> now();
+    // the filters of the poles, each an exact step from the last accepted point in a transient and its own equation elsewhere
+    // (ngspice's `update_cnv`); contributed outside any branch, so that each state is an explicit signal (§6 rule 19)
+    for end in 0..2 {
+        for m in 0..N {
+            for set in 0..2 {
+                for k in 0..N {
+                    for slot in 0..3 {
+                        potential(voltage_state[end][m][set][k][slot]) +> if analysis(Analysis::Transient) {
+                            transient_state(banks.far_poles[m][set], slot, last_accepted(moment), now(), last_accepted(held_voltage[end][m][k]), potential(held_voltage[end][m][k]), last_accepted(voltage_state[end][m][set][k][0]), last_accepted(voltage_state[end][m][set][k][1]), last_accepted(voltage_state[end][m][set][k][2]))
+                        } else {
+                            state_input(state_filter(banks.far_poles[m][set], slot), potential(held_voltage[end][m][k]))
+                        };
+                        potential(voltage_state[end][m][set][k][slot]) +> (if analysis(Analysis::Transient) { 0.0 } else { state_lead(banks.far_poles[m][set], slot)[0] }) * ddt(voltage_state[end][m][set][k][0])
+                            + (if analysis(Analysis::Transient) { 0.0 } else { state_lead(banks.far_poles[m][set], slot)[1] }) * ddt(voltage_state[end][m][set][k][1])
+                            + (if analysis(Analysis::Transient) { 0.0 } else { state_lead(banks.far_poles[m][set], slot)[2] }) * ddt(voltage_state[end][m][set][k][2]);
+                        potential(current_state[end][m][set][k][slot]) +> if analysis(Analysis::Transient) {
+                            transient_state(banks.far_poles[m][set], slot, last_accepted(moment), now(), last_accepted(held_current[end][m][k]), potential(held_current[end][m][k]), last_accepted(current_state[end][m][set][k][0]), last_accepted(current_state[end][m][set][k][1]), last_accepted(current_state[end][m][set][k][2]))
+                        } else {
+                            state_input(state_filter(banks.far_poles[m][set], slot), potential(held_current[end][m][k]))
+                        };
+                        potential(current_state[end][m][set][k][slot]) +> (if analysis(Analysis::Transient) { 0.0 } else { state_lead(banks.far_poles[m][set], slot)[0] }) * ddt(current_state[end][m][set][k][0])
+                            + (if analysis(Analysis::Transient) { 0.0 } else { state_lead(banks.far_poles[m][set], slot)[1] }) * ddt(current_state[end][m][set][k][1])
+                            + (if analysis(Analysis::Transient) { 0.0 } else { state_lead(banks.far_poles[m][set], slot)[2] }) * ddt(current_state[end][m][set][k][2]);
+                    }
+                }
+            }
+        }
+    }
+    // `P vm'` passed to the admittance's input, and what the far end returns from the drawn current
+    let passed = [[0.0; N]; 2];
+    let returned = [[0.0; N]; 2];
+    for end in 0..2 {
+        for j in 0..N {
+            for m in 0..N {
+                for set in 0..2 {
+                    for k in 0..N {
+                        let through = banks.passed[m][set][j][k];
+                        let back = banks.returned_voltage[m][set][j][k];
+                        let drive = banks.returned_current[m][set][j][k];
+                        passed[end][j] += through.constant * potential(held_voltage[end][m][k]);
+                        returned[end][j] += back.constant * potential(held_voltage[end][m][k]) + drive.constant * potential(held_current[end][m][k]);
+                        for slot in 0..3 {
+                            passed[end][j] += through.weights[slot] * potential(voltage_state[end][m][set][k][slot]);
+                            returned[end][j] += back.weights[slot] * potential(voltage_state[end][m][set][k][slot]) + drive.weights[slot] * potential(current_state[end][m][set][k][slot]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for end in 0..2 {
+        for k in 0..N {
+            v(admitted_input[end][k]) +> modal_voltage[end][k] - passed[end][k];
+        }
+    }
+    for end in 0..2 {
+        for group in 0..N {
+            for set in 0..2 {
+                for k in 0..N {
+                    for slot in 0..3 {
+                        potential(admitted_state[end][group][set][k][slot]) +> if analysis(Analysis::Transient) {
+                            transient_state(banks.admittance_poles[group][set], slot, last_accepted(moment), now(), last_accepted(admitted_input[end][k]), v(admitted_input[end][k]), last_accepted(admitted_state[end][group][set][k][0]), last_accepted(admitted_state[end][group][set][k][1]), last_accepted(admitted_state[end][group][set][k][2]))
+                        } else {
+                            state_input(state_filter(banks.admittance_poles[group][set], slot), v(admitted_input[end][k]))
+                        };
+                        potential(admitted_state[end][group][set][k][slot]) +> (if analysis(Analysis::Transient) { 0.0 } else { state_lead(banks.admittance_poles[group][set], slot)[0] }) * ddt(admitted_state[end][group][set][k][0])
+                            + (if analysis(Analysis::Transient) { 0.0 } else { state_lead(banks.admittance_poles[group][set], slot)[1] }) * ddt(admitted_state[end][group][set][k][1])
+                            + (if analysis(Analysis::Transient) { 0.0 } else { state_lead(banks.admittance_poles[group][set], slot)[2] }) * ddt(admitted_state[end][group][set][k][2]);
+                    }
+                }
+            }
+        }
+    }
+    // `Yc (vm - P vm') - H im'`, the modal current each end draws
+    let drawn = [[0.0; N]; 2];
+    for end in 0..2 {
+        for j in 0..N {
+            let admitted = 0.0;
+            for group in 0..N {
+                for set in 0..2 {
+                    for k in 0..N {
+                        let gain = banks.admitted[group][set][j][k];
+                        admitted += gain.constant * v(admitted_input[end][k]);
+                        for slot in 0..3 {
+                            admitted += gain.weights[slot] * potential(admitted_state[end][group][set][k][slot]);
+                        }
+                    }
+                }
+            }
+            drawn[end][j] = admitted - returned[end][j];
         }
     }
     let near_drawn = [0.0; N];
