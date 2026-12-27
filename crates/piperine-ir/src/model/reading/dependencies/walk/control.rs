@@ -20,9 +20,9 @@ use crate::model::{BinaryOp, Expression, Operator};
 
 /// One closure whose body is being walked: its `return`s are its own exits (§1.5.15), and what they carry joins its value.
 pub(super) struct ClosureExitFrame {
-    /// The depth of `Walk::scopes` the closure sits at: a `return` walked at another depth leaves a function the closure calls.
+    /// The depth of the walk's `scopes` the closure sits at: a `return` walked at another depth leaves a function the closure calls.
     depth: usize,
-    /// How many of `Walk::enclosing`'s conditions held when the closure began: a `return` reads only the conditions inside it.
+    /// How many of the walk's `enclosing` conditions held when the closure began: a `return` reads only the conditions inside it.
     outer_conditions: usize,
     /// The join of what the closure's `return`s carry.
     returned: Option<SourceValue>,
@@ -32,10 +32,10 @@ pub(super) struct ClosureExitFrame {
 pub(super) struct DependencyLoopFrame {
     /// The loop expression this frame walks.
     id: ExpressionId,
-    /// The depth of `Walk::scopes` the loop sits at: an assignment names a local of this owner
+    /// The depth of the walk's `scopes` the loop sits at: an assignment names a local of this owner
     /// only when it is walked at the same depth.
     depth: usize,
-    /// How many of `Walk::enclosing`'s conditions held when the loop began: an exit reads only
+    /// How many of the walk's `enclosing` conditions held when the loop began: an exit reads only
     /// the conditions it sits under inside the loop.
     outer_conditions: usize,
     /// Whether the bounds of its range or its condition are being walked: an exit there leaves the loop around it.

@@ -806,7 +806,7 @@ fn the_least_and_the_greatest_value_of_a_signed_type_exist_at_every_width() {
 
 #[test]
 fn name09_a_type_without_the_constant_is_refused_by_name() {
-    // §1.1.9 Resolution: `T::NAME` where `T` has no such constant is `E0161`, never a zero.
+    // §1.1.9 Resolution: a constant read through `T` that `T` does not have is `E0161`, never a zero.
     let src = ElaborationForms::reaching("fn f() -> u8 { u8::NOPE }", &["f()"]);
     let err = SourceElaboration::run(&src, "Top").expect_err("no such constant");
     assert_eq!(SourceElaboration::codes(&err), ["E0161"], "{src}");

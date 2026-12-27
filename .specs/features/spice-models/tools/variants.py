@@ -20,6 +20,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
+# the width past which the formatter of the language breaks a list (`msl/print.rs`)
+WIDTH = 80
 # the `std/spice` directory it reads; `VARIANTS_STD` names another (the repository test checks a changed copy with it)
 STD = Path(os.environ.get("VARIANTS_STD", ROOT / "crates/piperine-language/std/spice"))
 
@@ -200,7 +202,7 @@ class DeviceFile:
             out.append("")
             out.append(f"/// `{self.module}` with {sentence} The equations are `{self.module}Device`'s.")
             out.append(f"/// From ngspice-47 `{self.derived_from()}`; see `std/spice/NOTICE`.")
-            out.append(f"pub module {name}({typed}) {{")
+            out.append(header(name, typed.split(", ")))
             for param in params:
                 out.append(param.text(wheres.get(param.name)))
             for signal in signals:
@@ -211,7 +213,7 @@ class DeviceFile:
                 out.append(f"    /// {doc}")
                 out.append(f"    signal {node}: Electrical;")
             connected = ", ".join([connections] + [node for node, _ in internal])
-            out.append(f"    let device = {self.module}Device {{ {names}, {bindings} }}({connected});")
+            out.append(instance(f"    let device = {self.module}Device", f"{names}, {bindings}", f"({connected});"))
             out.append("}")
         return "\n".join(out) + "\n"
 
@@ -220,12 +222,30 @@ class DeviceFile:
         for its evaluation at `vbsusr`) bound to the placer's own: every param, `vbsusr_evaluation` true, and the
         structural `body` and `thermal_port`."""
         names = ", ".join(param.name for param in self.params(structural))
-        pattern = re.compile(rf"^(\s*let vbsusr_load = {self.module}Device \{{ ).*?( \}}\(.*\);)$", re.M)
-        return pattern.sub(lambda match: f"{match.group(1)}{names}, vbsusr_evaluation: true, body, thermal_port{match.group(2)}", self.head)
+        pattern = re.compile(rf"^(    let vbsusr_load = {self.module}Device) \{{[^{{}}]*\}}(\([^;]*\);)$", re.M)
+        return pattern.sub(lambda match: instance(match.group(1), f"{names}, vbsusr_evaluation: true, body, thermal_port", match.group(2)), self.head)
 
     def written(self, structural, variants, internal):
         """The whole file as this tool writes it."""
         return self.head_written(structural) + "\n\n" + self.variants(structural, variants, internal)
+
+
+def header(name, ports):
+    """The first line(s) of a module, as the formatter writes them: a port per line once the list passes its width."""
+    listed = ", ".join(ports)
+    if len(f"({listed})") <= WIDTH:
+        return f"pub module {name}({listed}) {{"
+    lines = "".join(f"    {port},\n" for port in ports)
+    return f"pub module {name}(\n{lines}) {{"
+
+
+def instance(opening, bindings, closing):
+    """A placement of a module body, as the formatter writes it: a binding per line once the braces pass its width."""
+    braces = f"{{ {bindings} }}"
+    if len(braces) <= WIDTH:
+        return f"{opening} {braces}{closing}"
+    lines = "".join(f"        {binding},\n" for binding in bindings.split(", "))
+    return f"{opening} {{\n{lines}    }}{closing}"
 
 
 def main(check, only=()):

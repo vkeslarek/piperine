@@ -14,19 +14,23 @@ struct Triangle<E> {
 }
 
 impl<E: NumberScalar> Triangle<E> {
+    /// A factor with no column.
     fn new() -> Self {
         Self { starts: vec![0], entries: Vec::new() }
     }
 
+    /// Drops every column, keeping the room they took.
     fn clear(&mut self) {
         self.starts.truncate(1);
         self.entries.clear();
     }
 
+    /// Closes the column the entries pushed since the last one make.
     fn end_column(&mut self) {
         self.starts.push(self.entries.len());
     }
 
+    /// The entries of the column at `position`, each a row and its value.
     fn column(&self, position: usize) -> &[(usize, E)] {
         &self.entries[self.starts[position]..self.starts[position + 1]]
     }

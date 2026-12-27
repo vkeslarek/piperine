@@ -40,6 +40,7 @@
 //! - [`port_path`]: what the path of a port of a placed instance reads, the node or the net its placement connects.
 //! - [`csv_table`], [`json_record`], [`render_number`], [`table_file`], [`record_file`]: the layouts of a table as CSV and of a record as
 //!   JSON Lines, the one text of a cell, and the two files a run writes as it goes.
+//! - [`leaf_encoding`]: the bytes one leaf of a composite pin holds for a value a host gives it.
 //! - [`metadata`], [`noise`], [`recorder`], [`prelude`]: what a design declares, what a noise run names, the rows of a transient
 //!   as it runs, and the names a host imports.
 //!

@@ -510,7 +510,7 @@ impl ResolveContext<'_> {
     }
 
     /// The item `name` of a library trait a derive gives a struct or an enum with no `impl` to name it by, read through the type's
-    /// name: `Mode::WIDTH` and `encode` of `Repr` (§2), `Point::eq` and `Point::lt` of the comparison traits (H.8). The check
+    /// name: `Mode::WIDTH` and `encode` of `Repr` (§2), `Point::eq` and `lt` of `Point` of the comparison traits (H.8). The check
     /// refuses a type that does not have the trait. A function with no value to read its type from (`Point::default()`) is left
     /// for the checker, which has the type the path names. `None` for any other name.
     fn derivable_member(&self, name: &str) -> Option<(PomResolution, bool)> {

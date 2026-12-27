@@ -1,5 +1,5 @@
 //! Method lookup, stated once (part I §3.7.8, P1.9): the candidates of `x.f(..)` for a receiver of type `T`, taken rank
-//! by rank, the first rank with a candidate deciding; a constant read through a type (`T::NAME`) is looked up by the same
+//! by rank, the first rank with a candidate deciding; a constant read through a type (the `NAME` of a type `T`) is looked up by the same
 //! rule, its items the constants where a call's are the functions (§3.7.1). Rank 1 is the functions of the inherent `impl`s of `T`; rank 2 the
 //! functions of the traits implemented for `T` by an `impl` the crate of the call can see, the trait being in scope or
 //! not. Every receiver, a value of `std` or of the project, a nature, a carrier or a bundle, is looked up by this one

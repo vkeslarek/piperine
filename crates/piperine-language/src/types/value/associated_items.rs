@@ -659,7 +659,7 @@ impl ExpressionTyping<'_, '_> {
     /// `call` of the function `item` takes its `Self` from the type its position expects of the call's result (§1.4.4: `Q` of
     /// `let q: Q = Default::default()`, `u8` of `Repr::decode(l)` where an `Option<u8>` is expected, `T` where a `T: Default`
     /// is wanted), and is then looked up through that type as `Q::f(..)` or `T::f(..)` is. A constant, or a call no expected
-    /// type fixes `Self` for, names no type for `Self` (`E0181`): it is reached through a type, `T::NAME`, `T::f(..)`.
+    /// type fixes `Self` for, names no type for `Self` (`E0181`): it is reached through a type, the type before `::`, then the name.
     fn item_through_no_type(&mut self, expr: BodyExpressionId, call: Option<BodyExpressionId>, item: DeclarationId, name: AssociatedName<'_>, arguments: &[BodyArgument]) -> AssociatedLookup {
         if name.kind == AssociatedKind::Function
             && let Some(call) = call

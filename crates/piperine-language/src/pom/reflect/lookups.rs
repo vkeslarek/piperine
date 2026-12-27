@@ -11,7 +11,7 @@ impl Design {
     }
 
     /// The declaration with this id, as a handle: the way from a
-    /// `Resolution::Declaration(id)` to the declaration. Ids come from this design.
+    /// `PomResolution::Declaration(id)` to the declaration. Ids come from this design.
     pub fn declaration(&self, id: DeclarationId) -> Declaration<'_> {
         Declaration::new(self, id)
     }
