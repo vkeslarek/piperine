@@ -6,6 +6,8 @@
 mod analysis_mark;
 pub mod assembly;
 pub mod workers;
+mod slot_mark;
+mod equal_slots;
 mod cell;
 mod convolution;
 mod crossing_motion;
@@ -19,6 +21,7 @@ mod history_tangent;
 mod limit;
 mod noise_response;
 mod read_motion;
+mod read_table;
 mod slot_view;
 mod small_signal;
 mod tangent;
@@ -26,6 +29,7 @@ mod watch;
 pub mod plan;
 
 pub use analysis_mark::AnalysisMark;
+pub use slot_mark::SlotMark;
 pub use workers::Workers;
 pub use assembly::{SolveEnvironment, Assembly, AssemblySnapshot, CrossingPlace, Rising};
 pub use convolution::CompactionTolerances;

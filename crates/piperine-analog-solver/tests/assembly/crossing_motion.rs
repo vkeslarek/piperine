@@ -3,7 +3,7 @@
 use piperine_device_fixtures::analog::FixtureModules;
 use piperine_device_fixtures::assembly::{AssemblySolves, Circuits};
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
-use piperine_analog_solver::device::{AnalogPlan, Assembly, CrossingMotion, CrossingSlope, PointTangent, ReadTangents};
+use piperine_analog_solver::device::{SlotMark, AnalogPlan, Assembly, CrossingMotion, CrossingSlope, PointTangent, ReadTangents};
 
 /// Agreement of two exact expressions of one number.
 const EXACT: f64 = 1e-9;
@@ -81,10 +81,10 @@ fn a_crossing_tells_what_it_reads() {
     let (mut net, n) = Circuits::netlist(3, &[]);
     let comparator = Circuits::instance("top.cmp", FixtureModules::all().comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
     let assembly = Assembly::new(AnalogPlan::bind(vec![comparator], &mut net).expect("bind"));
-    let reads = |unknowns: &[bool], slots: &[u32]| assembly.crossing_reads((0, 0), unknowns, slots).expect("told");
+    let reads = |unknowns: &[bool], slots: &[SlotMark]| assembly.crossing_reads((0, 0), unknowns, slots).expect("told");
     assert!(reads(&[true, true, false], &[]));
     assert!(reads(&[false, true, false], &[]));
-    assert!(!reads(&[false, false, true], &[0]), "neither the third node nor the output it drives");
+    assert!(!reads(&[false, false, true], &[SlotMark::whole(0)]), "neither the third node nor the output it drives");
     assert!(assembly.crossing_reads((0, 9), &[false; 3], &[]).is_err());
-    assert!(assembly.crossing_reads((0, 0), &[false; 3], &[7]).is_err());
+    assert!(assembly.crossing_reads((0, 0), &[false; 3], &[SlotMark::whole(7)]).is_err());
 }

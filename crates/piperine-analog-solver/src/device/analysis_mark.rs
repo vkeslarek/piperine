@@ -6,6 +6,8 @@
 //! Both sides of the exchange name every field of the assembly: a field added to it does not compile until it is placed
 //! here.
 
+use std::sync::Arc;
+
 use super::assembly::{Assembly, InstanceState};
 use super::convolution::CompactionTolerances;
 use super::ddt::DdtStage;
@@ -15,11 +17,11 @@ use super::watch::{RunWarning, TraceRecord};
 #[derive(Debug)]
 pub struct AnalysisMark {
     /// The bytes of each discrete slot.
-    slots: Vec<Vec<u8>>,
+    slots: Vec<Arc<[u8]>>,
     /// Whether the discrete side has written each slot.
     written: Vec<bool>,
     /// The bytes each slot held before its last change.
-    previous: Vec<Vec<u8>>,
+    previous: Vec<Arc<[u8]>>,
     /// Per instance: the last call of every function, the limits, the histories of the terms and the watches.
     state: Vec<InstanceState>,
     /// The revision of the slots, which the functions of `state` hold theirs against.
@@ -45,7 +47,7 @@ impl Assembly {
     /// histories and the watches of the last accepted solution; its trace records and warnings are its own. Taken before the
     /// analysis builds a solver: reading the pattern of a matrix calls the devices.
     pub fn set_aside(&mut self) -> AnalysisMark {
-        let Assembly { plan: _, table_key: _, slots, written, previous, state, discrete_revision, traces, warnings, iteration, stage, compaction, tolerances, jump_read, noise_analysis: _, workers: _, pass: _, parts: _, forks: _ } = self;
+        let Assembly { plan: _, table_key: _, slots, param_slots: _, equal: _, written, previous, state, discrete_revision, traces, warnings, iteration, stage, compaction, tolerances, jump_read, noise_analysis: _, workers: _, pass: _, parts: _, forks: _ } = self;
         AnalysisMark {
             slots: slots.clone(),
             written: written.clone(),
@@ -82,7 +84,7 @@ impl Assembly {
     /// Writes discrete slot `slot` as `set_discrete` does, unless it already holds `bytes`: a slot nobody wrote stays
     /// unwritten.
     pub fn align_discrete(&mut self, slot: u32, bytes: &[u8]) {
-        if self.slots[slot as usize] != bytes {
+        if *self.slots[slot as usize] != *bytes {
             self.set_discrete(slot, bytes);
         }
     }

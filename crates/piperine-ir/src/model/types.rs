@@ -244,7 +244,7 @@ impl ValueType {
 }
 
 /// A constant used to initialize a parameter or carrier.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum TypeConstant {
     /// A binary64 real constant.
     Real(IrReal),

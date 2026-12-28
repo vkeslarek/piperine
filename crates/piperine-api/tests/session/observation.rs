@@ -384,3 +384,25 @@ fn a_potential_read_at_a_set_holds_the_value_before_it() {
     let read = run.field("read", "v");
     assert!(read.len() == 2 && (read[0] - 2.0).abs() < 1e-6 && (read[1] - 3.0).abs() < 1e-6, "{read:?}");
 }
+
+/// Two carriers that follow a param each, of an instance whose params lie in one net.
+const PARAM_PAIR: &str = "module Dev() { p1: f64 = 1.0; p2: f64 = 2.0; signal first: Bit<u8>; signal second: Bit<u8>; first = p1 as u8; second = p2 as u8; }
+digital for Dev {
+    on first.changed() { emit(\"first\", v: first as f64); }
+    on second.changed() { emit(\"second\", v: second as f64); }
+    on at(20n) { emit(\"late\", v: second as f64); }
+}
+module Top() { let dev = Dev(); }
+";
+
+#[test]
+fn a_set_of_one_param_fires_nothing_for_another_of_its_instance() {
+    // both carriers are written at the start; the `set` of `p1` at 10 ns runs both definitions, for every param of the
+    // instance is in the one net the write marks changed, and moves `first` alone
+    let still = Observation::of(PARAM_PAIR, &[]);
+    let set = Observation::attempt(PARAM_PAIR, &[], &[("Top.dev.p1", 5.0, 10e-9)]).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(still.field("first", "v"), [1.0]);
+    assert_eq!(set.field("first", "v"), [1.0, 5.0]);
+    assert_eq!((set.field("second", "v"), set.field("late", "v")), (still.field("second", "v"), still.field("late", "v")));
+    assert_eq!(set.field("second", "v"), [2.0]);
+}

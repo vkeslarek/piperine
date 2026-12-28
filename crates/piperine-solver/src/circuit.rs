@@ -11,4 +11,5 @@ pub mod instance;
 pub mod ground;
 pub mod net;
 pub(crate) mod bind_pins;
+mod param_net;
 pub mod result;

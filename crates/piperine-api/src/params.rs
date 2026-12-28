@@ -7,7 +7,10 @@
 //! and hands every changed param to the caller's writer as one, in instance order. A writer that
 //! refuses them takes none: the set changes nothing.
 
-use piperine_ir::{TypeConstant, Ir, ValueType};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use piperine_ir::{BodyId, InstanceHandle, Ir, TypeConstant, ValueType};
 use piperine_plan::{DeriveBinding, DeriveParamReads, CompositeLayout, DerivePlan, PinLayout};
 use piperine_solver::prelude::ParamValue;
 use piperine_transpile::Compiled;
@@ -156,8 +159,8 @@ impl Changed {
 pub struct Params {
     /// What derives from what.
     plan: DerivePlan,
-    /// The params of every instance.
-    instances: Vec<Slot>,
+    /// The params of every instance. A table that is a copy of another shares each until one writes it.
+    instances: Vec<Arc<Slot>>,
     /// The integers a host gave that no `f64` holds exactly, by `(instance, param)`: the table's own value is the
     /// nearest `f64`.
     exact: std::collections::BTreeMap<(String, String), i128>,
@@ -165,28 +168,97 @@ pub struct Params {
     host_set: std::collections::BTreeSet<(String, String)>,
 }
 
-/// Parameter values and pin layouts belonging to one instance.
+/// The values of one instance's params.
 #[derive(Debug, Clone)]
 struct Slot {
     /// The instance's path.
     path: String,
-    /// Each param: its name, its type and its value as an `f64` (a unit enum's tag, a flag as 0 or 1).
-    params: Vec<(String, ValueType, f64)>,
-    /// The width of each param's pin in bytes, in the order of `params`.
-    widths: Vec<usize>,
-    /// The composite params of the instance, each as the bytes its pin holds.
+    /// What the instances of its body share.
+    shape: Arc<SlotShape>,
+    /// Each param's value as an `f64` (a unit enum's tag, a flag as 0 or 1), in the order of `shape.params`.
+    values: Vec<f64>,
+    /// The bytes each composite pin holds (its value bytes), in the order of `shape.composites`.
+    composites: Vec<Vec<u8>>,
+    /// The bytes each pin of a number width holds, in the order of `shape.exacts`: those params have no `f64` view, so the
+    /// exact cell reads these.
+    exacts: Vec<Vec<u8>>,
+}
+
+impl Slot {
+    /// The position of the param `name` in declaration order.
+    fn position(&self, name: &str) -> Option<usize> {
+        self.shape.params.iter().position(|param| param.name == name)
+    }
+
+    /// The type of the param `name`.
+    fn type_of(&self, name: &str) -> Option<&ValueType> {
+        self.position(name).map(|at| &self.shape.params[at].value_type)
+    }
+
+    /// The composite param `name`: its layout and shape, and its bytes.
+    fn composite(&self, name: &str) -> Option<(&CompositeParam, &[u8])> {
+        let at = self.shape.composites.iter().position(|composite| composite.name == name)?;
+        Some((&self.shape.composites[at], &self.composites[at]))
+    }
+
+    /// The bytes of the param `name` of a number width.
+    fn exact(&self, name: &str) -> Option<&[u8]> {
+        let at = self.shape.exacts.iter().position(|exact| exact == name)?;
+        Some(&self.exacts[at])
+    }
+}
+
+/// What every instance of one body shares of its params.
+#[derive(Debug)]
+struct SlotShape {
+    /// Each param, in declaration order.
+    params: Vec<SlotParam>,
+    /// The composite params.
     composites: Vec<CompositeParam>,
+    /// The params of a number width (`f32`, `f16`, `f128`, an integer wider than 64 bits).
+    exacts: Vec<String>,
     /// The names of the params that declare a `where`.
     guarded: Vec<String>,
-    /// The params of a number width (`f32`, `f16`, `f128`, an integer wider than 64 bits), each as the bytes its pin holds: they
-    /// have no `f64` view, so the exact cell reads these.
-    exacts: Vec<ExactParam>,
     /// The `where`s the instance's device judges.
     checks: Vec<ParamCheck>,
 }
 
+impl SlotShape {
+    /// The shape of the body of `instance`, whose composite params are `composites` and whose params of a number width are
+    /// `exacts`.
+    fn of(ir: &Ir, instance: InstanceHandle<'_>, composites: Vec<CompositeParam>, exacts: Vec<String>) -> SlotShape {
+        let declared = instance.body().params();
+        let params = declared
+            .iter()
+            .map(|param| SlotParam { name: param.name.clone(), value_type: param.value_type.clone(), width: PinLayout::in_ir(ir, &param.value_type).map_or(0, |layout| layout.size() as usize) })
+            .collect();
+        let guarded = declared.iter().filter(|param| param.check.is_some()).map(|param| param.name.clone()).collect();
+        let checks = declared
+            .iter()
+            .filter_map(|param| {
+                let condition = param.check?;
+                let read = DeriveParamReads::of(ir, condition);
+                let reads = declared.iter().enumerate().filter(|(index, _)| read.contains(&(*index as u32))).map(|(_, read)| read.name.clone()).collect();
+                Some(ParamCheck { pin: param.check_name(), label: param.check_label.clone().unwrap_or_else(|| param.name.clone()), reads })
+            })
+            .collect();
+        SlotShape { params, composites, exacts, guarded, checks }
+    }
+}
+
+/// One param as its body declares it.
+#[derive(Debug)]
+struct SlotParam {
+    /// The name.
+    name: String,
+    /// The type.
+    value_type: ValueType,
+    /// The width of its pin in bytes.
+    width: usize,
+}
+
 /// One `where` an instance's device judges: what a refusal of a write is traced back through.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 struct ParamCheck {
     /// The name of its check pin.
     pin: String,
@@ -196,17 +268,8 @@ struct ParamCheck {
     reads: Vec<String>,
 }
 
-/// A param of a number width: the bytes its pin holds.
-#[derive(Debug, Clone)]
-struct ExactParam {
-    /// The param's name.
-    name: String,
-    /// The bytes its pin holds: its value.
-    bytes: Vec<u8>,
-}
-
-/// A composite param of an instance: its layout and the bytes its pin holds (its value bytes).
-#[derive(Debug, Clone)]
+/// A composite param of a body: its layout and its shape.
+#[derive(Debug)]
 struct CompositeParam {
     /// The param's name.
     name: String,
@@ -214,8 +277,6 @@ struct CompositeParam {
     layout: CompositeLayout,
     /// Its shape, which names the type of each scalar leaf (`None` for a type the host's decoder has no shape of).
     shape: Option<CellShape>,
-    /// The bytes its pin holds: its value.
-    bytes: Vec<u8>,
 }
 
 /// What the user named and gave, as a refusal of the value quotes it.
@@ -274,91 +335,83 @@ impl Params {
     /// The values the design elaborated to, and `plan`, its derive plan as the transpiler computed it: an open
     /// computes the plan once.
     pub fn with_plan(ir: &Ir, plan: DerivePlan) -> Params {
+        // one shape for the instances of a body that hold the same params by their bytes
+        let mut shapes: BTreeMap<(BodyId, Vec<usize>, Vec<usize>), Arc<SlotShape>> = BTreeMap::new();
         let instances = ir
             .instances()
-            .map(|instance| Slot {
-                path: instance.path().to_string(),
-                composites: instance
-                    .body()
-                    .params()
-                    .iter()
-                    .zip(instance.params())
-                    .filter(|(param, _)| ir.is_composite_value(&param.value_type))
-                    .filter_map(|(param, given)| {
+            .map(|instance| {
+                let declared = instance.body().params();
+                let (mut composite_at, mut composites, mut exact_at, mut exacts) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+                for (at, (param, given)) in declared.iter().zip(instance.params()).enumerate() {
+                    if ir.is_composite_value(&param.value_type)
+                        && let Some(bytes) = CompositeLayout::bytes(ir, &param.value_type, *given)
+                    {
+                        composite_at.push(at);
+                        composites.push(bytes);
+                    }
+                    if NumberCell::is_number_width(&param.value_type)
+                        && let Some(bytes) = PinLayout::bytes_in(ir, &param.value_type, *given)
+                    {
+                        exact_at.push(at);
+                        exacts.push(bytes);
+                    }
+                }
+                let values = declared.iter().zip(instance.params()).map(|(param, given)| Params::number_of(ir, &param.value_type, *given)).collect();
+                let shape = shapes.entry((instance.body().id(), composite_at, exact_at)).or_insert_with_key(|(_, composite_at, exact_at)| {
+                    let layouts = composite_at.iter().filter_map(|at| {
+                        let param = &declared[*at];
                         let layout = CompositeLayout::of(ir, &param.value_type)?;
-                        let bytes = CompositeLayout::bytes(ir, &param.value_type, *given)?;
-                        Some(CompositeParam { name: param.name.clone(), layout, shape: CellShape::of(ir, &param.value_type), bytes })
-                    })
-                    .collect(),
-                guarded: instance.body().params().iter().filter(|param| param.check.is_some()).map(|param| param.name.clone()).collect(),
-                exacts: instance
-                    .body()
-                    .params()
-                    .iter()
-                    .zip(instance.params())
-                    .filter(|(param, _)| NumberCell::is_number_width(&param.value_type))
-                    .filter_map(|(param, given)| Some(ExactParam { name: param.name.clone(), bytes: PinLayout::bytes_in(ir, &param.value_type, *given)? }))
-                    .collect(),
-                widths: instance.body().params().iter().map(|param| PinLayout::in_ir(ir, &param.value_type).map_or(0, |layout| layout.size() as usize)).collect(),
-                checks: instance
-                    .body()
-                    .params()
-                    .iter()
-                    .filter_map(|param| {
-                        let condition = param.check?;
-                        let read = DeriveParamReads::of(ir, condition);
-                        let reads = instance.body().params().iter().enumerate().filter(|(index, _)| read.contains(&(*index as u32))).map(|(_, read)| read.name.clone()).collect();
-                        Some(ParamCheck { pin: param.check_name(), label: param.check_label.clone().unwrap_or_else(|| param.name.clone()), reads })
-                    })
-                    .collect(),
-                params: instance
-                    .body()
-                    .params()
-                    .iter()
-                    .zip(instance.params())
-                    .map(|(param, given)| {
-                        let value = match given {
-                            TypeConstant::Real(r) => r.get(),
-                            TypeConstant::Bool(b) => f64::from(u8::from(*b)),
-                            // the levels of a hand-written `Repr`: of a composite, whose place holds no number
-                            TypeConstant::Integer(_) if ir.is_composite_value(&param.value_type) => f64::NAN,
-                            TypeConstant::Integer(v) => *v as f64,
-                            // A unit enum is its tag (PI-02). The scalar table holds no leaf of a composite:
-                            // its place is kept so the declaration order the derive functions read stays,
-                            // and `get` reads none.
-                            TypeConstant::Aggregate(_) => ir.tag_pattern(&param.value_type, *given).map_or(f64::NAN, |tag| tag as f64),
-                            // A float of another width and a wide integer have no `f64` view either: the exact cell reads their bytes.
-                            TypeConstant::FloatBits(_) | TypeConstant::Wide(_) => f64::NAN,
-                        };
-                        (param.name.clone(), param.value_type.clone(), value)
-                    })
-                    .collect(),
+                        Some(CompositeParam { name: param.name.clone(), layout, shape: CellShape::of(ir, &param.value_type) })
+                    });
+                    let named = exact_at.iter().map(|at| declared[*at].name.clone());
+                    Arc::new(SlotShape::of(ir, instance, layouts.collect(), named.collect()))
+                });
+                Arc::new(Slot { path: instance.path().to_string(), shape: Arc::clone(shape), values, composites, exacts })
             })
             .collect();
-        Params { plan, instances, exact: std::collections::BTreeMap::new(), host_set: std::collections::BTreeSet::new() }
+        Params { plan, instances, exact: BTreeMap::new(), host_set: std::collections::BTreeSet::new() }
+    }
+
+    /// The `f64` a param of `value_type` given `given` holds; NaN for one no number stands for.
+    fn number_of(ir: &Ir, value_type: &ValueType, given: TypeConstant) -> f64 {
+        match given {
+            TypeConstant::Real(r) => r.get(),
+            TypeConstant::Bool(b) => f64::from(u8::from(b)),
+            // the levels of a hand-written `Repr`: of a composite, whose place holds no number
+            TypeConstant::Integer(_) if ir.is_composite_value(value_type) => f64::NAN,
+            TypeConstant::Integer(v) => v as f64,
+            // A unit enum is its tag (PI-02). The scalar table holds no leaf of a composite:
+            // its place is kept so the declaration order the derive functions read stays,
+            // and `get` reads none.
+            TypeConstant::Aggregate(_) => ir.tag_pattern(value_type, given).map_or(f64::NAN, |tag| tag as f64),
+            // A float of another width and a wide integer have no `f64` view either: the exact cell reads their bytes.
+            TypeConstant::FloatBits(_) | TypeConstant::Wide(_) => f64::NAN,
+        }
     }
 
     /// The value of `param` of `instance`; `None` when the design has no such param, and for a param no number stands for (a
     /// composite, a number width, a `str`).
     pub fn get(&self, instance: &str, param: &str) -> Option<f64> {
-        self.slot(instance)?.params.iter().find(|(n, ty, _)| n == param && !ty.is_composite() && *ty != ValueType::Text).map(|(_, _, v)| *v).filter(|_| self.held_bytes(instance, param).is_none())
+        let slot = self.slot(instance)?;
+        let at = slot.shape.params.iter().position(|held| held.name == param && !held.value_type.is_composite() && held.value_type != ValueType::Text)?;
+        Some(slot.values[at]).filter(|_| self.held_bytes(instance, param).is_none())
     }
 
     /// The `f64` the leaf `leaf` of the composite param `param` of `instance` holds.
     pub(crate) fn leaf_real(&self, instance: &str, param: &str, leaf: &str) -> Option<f64> {
-        let composite = self.slot(instance)?.composites.iter().find(|c| c.name == param)?;
+        let (composite, bytes) = self.slot(instance)?.composite(param)?;
         let offset = composite.layout.leaves().iter().find(|found| found.name == leaf)?.offset as usize;
-        composite.bytes.get(offset..offset + 8)?.try_into().ok().map(f64::from_le_bytes)
+        bytes.get(offset..offset + 8)?.try_into().ok().map(f64::from_le_bytes)
     }
 
     /// The bytes of the composite param `param` of `instance`: its value.
     pub fn composite_bytes(&self, instance: &str, param: &str) -> Option<&[u8]> {
-        self.slot(instance)?.composites.iter().find(|c| c.name == param).map(|c| c.bytes.as_slice())
+        self.slot(instance)?.composite(param).map(|(_, bytes)| bytes)
     }
 
     /// The bytes of the param `param` of `instance` when its type is a number width: its exact value.
     pub fn exact_bytes(&self, instance: &str, param: &str) -> Option<&[u8]> {
-        self.slot(instance)?.exacts.iter().find(|e| e.name == param).map(|e| e.bytes.as_slice())
+        self.slot(instance)?.exact(param)
     }
 
     /// The bytes a param holds when no `f64` shows them: a composite's or a number width's.
@@ -378,7 +431,7 @@ impl Params {
     /// The leaves of the composite param `param` of `instance`, as the layout names them; `None`
     /// when the instance has no such composite param.
     pub fn leaves(&self, instance: &str, param: &str) -> Option<Vec<String>> {
-        let composite = self.slot(instance)?.composites.iter().find(|c| c.name == param)?;
+        let (composite, _) = self.slot(instance)?.composite(param)?;
         Some(composite.layout.leaves().iter().map(|l| l.name.clone()).collect())
     }
 
@@ -394,9 +447,9 @@ impl Params {
     /// the user named and gave, never the tag or the leaf.
     pub(crate) fn leaf_change_stated(&self, instance: &str, param: &str, leaf: &str, input: &HostValue, stated: Option<&Stated>) -> Result<LeafChange, Failure> {
         let label = format!("{instance}.{param}.{leaf}");
-        let composite = self
+        let (composite, held) = self
             .slot(instance)
-            .and_then(|s| s.composites.iter().find(|c| c.name == param))
+            .and_then(|s| s.composite(param))
             .ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{instance}.{param}` is no composite param of the design") })?;
         let refused = |why: &str| match stated {
             Some(stated) => stated.refusal(why),
@@ -418,17 +471,18 @@ impl Params {
             let named = variants.iter().map(|(discriminant, name)| format!("{discriminant} (`{name}`)")).collect::<Vec<_>>().join(", ");
             return Err(refused(&format!("it names no variant, whose tags are {named}")));
         }
-        let mut bytes = composite.bytes.clone();
+        let mut bytes = held.to_vec();
         let at = found.offset as usize;
         bytes[at..at + encoded.len()].copy_from_slice(&encoded);
-        Ok(LeafChange { instance: instance.to_string(), param: param.to_string(), leaf: leaf.to_string(), old: composite.bytes.clone(), bytes })
+        Ok(LeafChange { instance: instance.to_string(), param: param.to_string(), leaf: leaf.to_string(), old: held.to_vec(), bytes })
     }
 
     /// Takes `change` into the table.
     pub fn apply_leaf(&mut self, change: &LeafChange) {
-        let found = self.instances.iter_mut().find(|s| s.path == change.instance).and_then(|s| s.composites.iter_mut().find(|c| c.name == change.param));
-        if let Some(composite) = found {
-            composite.bytes = change.bytes.clone();
+        if let Some(slot) = self.instances.iter_mut().find(|s| s.path == change.instance)
+            && let Some(at) = slot.shape.composites.iter().position(|c| c.name == change.param)
+        {
+            Arc::make_mut(slot).composites[at] = change.bytes.clone();
         }
         self.host_set.insert((change.instance.clone(), change.param.clone()));
     }
@@ -436,7 +490,7 @@ impl Params {
     /// Whether the table alone takes a `set` of a param no device pin holds: others derive from it (they are
     /// written), or nothing does and it has no `where` for a pin to check.
     pub fn absorbs(&self, instance: &str, param: &str) -> bool {
-        !self.plan.readers(instance, param).is_empty() || !self.slot(instance).is_some_and(|slot| slot.guarded.iter().any(|name| name == param))
+        !self.plan.readers(instance, param).is_empty() || !self.slot(instance).is_some_and(|slot| slot.shape.guarded.iter().any(|name| name == param))
     }
 
     /// The derive plan of the design.
@@ -457,7 +511,7 @@ impl Params {
     /// params of the instance it reads; `None` for a pin no param of the table has.
     pub(crate) fn condition(&self, check: &str) -> Option<(String, &str, &[String])> {
         self.instances.iter().find_map(|slot| {
-            let found = slot.checks.iter().find(|held| check.strip_prefix(&slot.path).and_then(|rest| rest.strip_prefix('.')) == Some(held.pin.as_str()))?;
+            let found = slot.shape.checks.iter().find(|held| check.strip_prefix(&slot.path).and_then(|rest| rest.strip_prefix('.')) == Some(held.pin.as_str()))?;
             let name = if found.label.starts_with("module ") { format!("{} of `{}`", found.label, slot.path) } else { format!("{}.{}", slot.path, found.label) };
             Some((name, slot.path.as_str(), found.reads.as_slice()))
         })
@@ -466,7 +520,7 @@ impl Params {
     /// `E0802` for a number a param of an integer or enum type cannot take: an integer param takes a whole number
     /// in its range, an enum takes a variant name as text, never a number. A real or a flag param takes any number.
     pub fn refuse_unfit(&self, instance: &str, param: &str, value: f64) -> Result<(), Failure> {
-        let Some(ty) = self.slot(instance).and_then(|s| s.params.iter().find(|(n, _, _)| n == param)).map(|(_, t, _)| t.clone()) else { return Ok(()) };
+        let Some(ty) = self.slot(instance).and_then(|s| s.type_of(param)).cloned() else { return Ok(()) };
         Params::refuse_number(&format!("{instance}.{param}"), &ty, value)
     }
 
@@ -573,7 +627,7 @@ impl Params {
 
     /// `E0803` for a `str` param, and `E0802` for a param a placement gives: a host sets the param it derives from instead.
     fn refuse_derived(&self, instance: &str, param: &str) -> Result<(), Failure> {
-        if self.slot(instance).is_some_and(|s| s.params.iter().any(|(n, ty, _)| n == param && *ty == ValueType::Text)) {
+        if self.slot(instance).is_some_and(|s| s.type_of(param) == Some(&ValueType::Text)) {
             return Err(Params::fixed_text(&format!("{instance}.{param}")));
         }
         match self.plan.giving(instance, param) {
@@ -613,22 +667,22 @@ impl Params {
 
     /// The type of `param` of `instance`.
     fn type_of(&self, instance: &str, param: &str) -> ValueType {
-        self.slot(instance).and_then(|s| s.params.iter().find(|(n, _, _)| n == param)).map(|(_, t, _)| t.clone()).unwrap_or(ValueType::F64)
+        self.slot(instance).and_then(|s| s.type_of(param)).cloned().unwrap_or(ValueType::F64)
     }
 
     /// The width in bytes of the pin of `param` of `instance`.
     fn width_of(&self, instance: &str, param: &str) -> usize {
-        self.slot(instance).and_then(|s| s.params.iter().position(|(n, _, _)| n == param).and_then(|i| s.widths.get(i).copied())).unwrap_or(8)
+        self.slot(instance).and_then(|s| s.position(param).map(|at| s.shape.params[at].width)).unwrap_or(8)
     }
 
     /// The pin bytes of every param of `instance`, one after another in declaration order: what a derive function reads.
     fn parent_bytes(&self, instance: &str) -> Result<Vec<u8>, Failure> {
         let slot = self.slot(instance).ok_or_else(|| Failure::Backend(format!("the derive plan names `{instance}`, which is no instance")))?;
         let mut bytes = Vec::new();
-        for ((name, ty, value), width) in slot.params.iter().zip(&slot.widths) {
-            match self.held_bytes(instance, name) {
-                Some(held) => bytes.extend(held.iter().copied().chain(std::iter::repeat(0)).take(*width)),
-                None => bytes.extend(PinBytes::encode(ty, *value, self.exact_integer(instance, name), *width)),
+        for (param, value) in slot.shape.params.iter().zip(&slot.values) {
+            match self.held_bytes(instance, &param.name) {
+                Some(held) => bytes.extend(held.iter().copied().chain(std::iter::repeat(0)).take(param.width)),
+                None => bytes.extend(PinBytes::encode(&param.value_type, *value, self.exact_integer(instance, &param.name), param.width)),
             }
         }
         Ok(bytes)
@@ -638,7 +692,11 @@ impl Params {
     fn derived(&self, binding: &DeriveBinding, bytes: Vec<u8>) -> Changed {
         let old_bytes = match self.held_bytes(&binding.child, &binding.param) {
             Some(held) => Some(held.to_vec()),
-            None => self.slot(&binding.child).and_then(|s| s.params.iter().zip(&s.widths).find(|((n, _, _), _)| *n == binding.param)).map(|((n, ty, value), width)| PinBytes::encode(ty, *value, self.exact_integer(&binding.child, n), *width)),
+            None => self.slot(&binding.child).and_then(|s| {
+                let at = s.position(&binding.param)?;
+                let param = &s.shape.params[at];
+                Some(PinBytes::encode(&param.value_type, s.values[at], self.exact_integer(&binding.child, &param.name), param.width))
+            }),
         };
         let value = PinBytes::decode(&binding.value_type, &bytes).0;
         let old = self.get(&binding.child, &binding.param).unwrap_or(f64::NAN);
@@ -660,24 +718,25 @@ impl Params {
             }
             self.exact.remove(&(change.instance.clone(), change.param.clone()));
             let Some(slot) = self.instances.iter_mut().find(|s| s.path == change.instance) else { continue };
+            let slot = Arc::make_mut(slot);
             if let Some(bytes) = &change.bytes
-                && let Some(composite) = slot.composites.iter_mut().find(|c| c.name == change.param)
+                && let Some(at) = slot.shape.composites.iter().position(|c| c.name == change.param)
             {
-                composite.bytes = bytes.clone();
+                slot.composites[at] = bytes.clone();
                 continue;
             }
             if let Some(bytes) = &change.bytes
-                && let Some(exact) = slot.exacts.iter_mut().find(|e| e.name == change.param)
+                && let Some(at) = slot.shape.exacts.iter().position(|name| *name == change.param)
             {
-                exact.bytes = bytes.clone();
+                slot.exacts[at] = bytes.clone();
                 continue;
             }
             let held = match &change.bytes {
                 Some(bytes) => PinBytes::decode(&change.value_type, bytes),
                 None => (change.value, None),
             };
-            if let Some((_, _, value)) = slot.params.iter_mut().find(|(n, _, _)| *n == change.param) {
-                *value = held.0;
+            if let Some(at) = slot.position(&change.param) {
+                slot.values[at] = held.0;
             }
             if let Some(exact) = held.1 {
                 self.exact.insert((change.instance.clone(), change.param.clone()), exact);
@@ -697,13 +756,13 @@ impl Params {
 
     /// Finds the parameter slot for an instance path.
     fn slot(&self, instance: &str) -> Option<&Slot> {
-        self.instances.iter().find(|s| s.path == instance)
+        self.instances.iter().find(|s| s.path == instance).map(Arc::as_ref)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use piperine_ir::{BinaryOp, BodyId, BodySpec, Child, ChildValue, Expression, InstanceSpec, IrBuilder, IrOrigin, BodyParam, IrReal};
+    use piperine_ir::{BinaryOp, BodyId as _, BodySpec, Child, ChildValue, Expression, InstanceSpec, IrBuilder, IrOrigin, BodyParam, IrReal};
 
     use super::*;
 

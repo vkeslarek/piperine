@@ -290,7 +290,7 @@ impl FusedTable {
     /// The table of `units`, each the unit of the instance at its position, checked against the instance's shape: a
     /// state net that is no pin's of the right kind, a slot past its state net or standing for a net a pin is bound to,
     /// a site past the unit's statements, or two tables for one instance are refused by name.
-    pub(crate) fn bind(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], readings: &[InstanceReading], units: Vec<(usize, FusedUnit)>) -> Result<FusedTable, DigitalError> {
+    pub(crate) fn bind(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], readings: &[Arc<InstanceReading>], units: Vec<(usize, FusedUnit)>) -> Result<FusedTable, DigitalError> {
         let mut bound = vec![false; nets.len()];
         for instance in instances {
             for net in instance.pins.iter().filter_map(|(_, binding)| binding.net()) {

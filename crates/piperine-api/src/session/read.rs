@@ -137,9 +137,9 @@ impl Session {
         if let Some((_, bytes)) = bound.host_writes.iter().find(|(net, _)| *net == id) {
             return Session::part_of(bytes.clone(), range);
         }
-        let net = &bound.digital.plan().nets[id.0 as usize];
+        let plan = bound.digital.plan();
         // the elements of an array may start at bytes of their own alone, each given by the `out` port that holds it
-        if net.initial_value.is_empty() && net.element_runs.is_empty() {
+        if plan.initial_value(id).is_empty() && plan.nets.get(id.0 as usize).is_none_or(|net| net.element_runs.is_empty()) {
             return None;
         }
         Session::discrete(circuit, path, range)

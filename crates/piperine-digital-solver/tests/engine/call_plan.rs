@@ -108,7 +108,7 @@ impl CallDesigns {
 fn the_call_plan_is_built_once_at_bind() {
     let mut environment = MicrostepEnvironment::new(CallDesigns::chain()).all_dirty();
     let at_bind = environment.plan.shape_readings();
-    assert_eq!(at_bind, 2, "one reading per function, taken at bind");
+    assert_eq!(at_bind, 1, "one reading per function of a shape, taken at bind: the two inverters share one");
     for step in 0..100 {
         CallDesigns::microstep(&mut environment, "a", if step % 2 == 0 { &HIGH } else { &LOW });
     }

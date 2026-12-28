@@ -134,8 +134,8 @@ impl Session {
     /// session's table's.
     pub(crate) fn written_nets(circuit: &CircuitInstance) -> Vec<(String, Vec<u8>)> {
         let bound = circuit.bound();
-        let written = bound.host_writes.iter().filter(|(net, _)| !bound.names.params.values().any(|held| held == net));
-        written.map(|(net, bytes)| (bound.digital.plan().nets[net.0 as usize].name.clone(), bytes.clone())).collect()
+        let written = bound.host_writes.iter().filter(|(net, _)| !net.is_param_field() && !bound.names.params.values().any(|held| held == net));
+        written.map(|(net, bytes)| (bound.digital.plan().net_name(*net), bytes.clone())).collect()
     }
 
     /// The session's design bound again as `fusion` says, with everything the host said before the run: the forceable nodes, the

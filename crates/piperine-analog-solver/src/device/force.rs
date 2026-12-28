@@ -10,6 +10,7 @@
 //! the scale of its tolerance are those of the circuit without the row. The positions are the same on and off, so one
 //! symbolic analysis serves the whole run.
 
+use std::sync::Arc;
 use crate::math::linear::{Stamp, StampList};
 use crate::math::number::NumberScalar;
 use crate::netlist::AnalogReference;
@@ -44,7 +45,7 @@ impl ForceRow {
     }
 
     /// The node, when the slot of the row in `slots` holds it.
-    pub(crate) fn held_node(&self, slots: &[Vec<u8>]) -> Option<&AnalogReference> {
+    pub(crate) fn held_node(&self, slots: &[Arc<[u8]>]) -> Option<&AnalogReference> {
         Self::held(&slots[self.slot]).map(|_| &self.node)
     }
 
@@ -66,7 +67,7 @@ impl ForceRow {
 
     /// Adds the row to a real solve: the voltage of the slot in `slots`, scaled as an independent source is by the
     /// continuation's `source_scale` (1 in every last solve of a sequence).
-    pub(crate) fn stamp(&self, slots: &[Vec<u8>], source_scale: f64, out: &mut StampList<AnalogReference, f64>) {
+    pub(crate) fn stamp(&self, slots: &[Arc<[u8]>], source_scale: f64, out: &mut StampList<AnalogReference, f64>) {
         let held = Self::held(&slots[self.slot]);
         for (row, column, value) in self.matrix_entries(held.is_some()) {
             out.matrix(row, column, value);
@@ -76,7 +77,7 @@ impl ForceRow {
 
     /// Adds the row to a small-signal system: a node held at a voltage has no small signal, `v(node) = 0`; one that is
     /// not held has the row `i = 0`. Neither has a right side.
-    pub(crate) fn stamp_small_signal<E: NumberScalar>(&self, slots: &[Vec<u8>], matrix: &mut Vec<Stamp<AnalogReference, E>>) {
+    pub(crate) fn stamp_small_signal<E: NumberScalar>(&self, slots: &[Arc<[u8]>], matrix: &mut Vec<Stamp<AnalogReference, E>>) {
         let entries = self.matrix_entries(Self::held(&slots[self.slot]).is_some());
         matrix.extend(entries.map(|(row, column, value)| Stamp::Matrix(row.clone(), column.clone(), value)));
     }
@@ -113,11 +114,11 @@ mod tests {
         }
 
         /// The slot that holds the node at `voltage`, or does not (`on`).
-        fn slots(voltage: f64, on: bool) -> Vec<Vec<u8>> {
+        fn slots(voltage: f64, on: bool) -> Vec<Arc<[u8]>> {
             let mut bytes = vec![0; ForceRow::SLOT_SIZE];
             bytes[..RealCell::WIDTH].copy_from_slice(&voltage.to_le_bytes());
             bytes[ForceRow::ON] = u8::from(on);
-            vec![bytes]
+            vec![bytes.into()]
         }
 
         /// The matrix entries and the right side `stamps` add, in order.

@@ -1,5 +1,6 @@
 //! The params an evaluation may read: [`Bindings`].
 
+use std::hash::{Hash, Hasher};
 use std::collections::BTreeMap;
 
 use piperine_ir::TypeConstant;
@@ -11,7 +12,7 @@ use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, Design};
 use crate::types::PlacedTerm;
 
 /// What an operand that ran before the expression that reads it is to a fold.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub(in crate::elaboration) enum HeldConstant {
     /// A constant.
     Known(TypeConstant),
@@ -140,6 +141,33 @@ impl Bindings {
             && self.held == other.held
             && self.placed == other.placed
             && self.instance_items == other.instance_items
+    }
+
+    /// Whether `self` and `other` are the very same tables, known without reading one.
+    pub(in crate::elaboration) fn is(&self, other: &Bindings) -> bool {
+        self.values.is(&other.values)
+            && self.trees.is(&other.trees)
+            && self.initial.is(&other.initial)
+            && self.held.is(&other.held)
+            && std::rc::Rc::ptr_eq(&self.placed, &other.placed)
+            && std::rc::Rc::ptr_eq(&self.instance_items, &other.instance_items)
+    }
+
+    /// Hashes what [`Self::reads_as`] compares, so bindings that read the same hash the same. The tables read of instances are
+    /// left to the comparison: every binding of a body has them.
+    pub(in crate::elaboration) fn hash_as_read<H: Hasher>(&self, state: &mut H) {
+        for (name, value) in self.values.iter() {
+            (name, Self::read_of(*value, self.trees.get(name).is_some())).hash(state);
+        }
+        for (name, tree) in self.trees.iter() {
+            (name, tree).hash(state);
+        }
+        for (name, (value, tree)) in self.initial.iter() {
+            (name, Self::read_of(*value, tree.is_some()), tree).hash(state);
+        }
+        for (name, held) in self.held.iter() {
+            (name, held).hash(state);
+        }
     }
 
     /// The constant a fold reads of a param bound to `value`: none where it is an entry of the arena and the param has a tree.

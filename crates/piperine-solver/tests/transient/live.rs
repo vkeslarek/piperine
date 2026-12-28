@@ -347,7 +347,7 @@ fn nothing_said_before_a_run_is_lost() {
 fn a_force_refused_before_a_run_changes_nothing() {
     let mut live = Live::of(Live::spoken_to(), Live::options());
     let names = &live.circuit().bound().names;
-    let half = HostPlace { net: NetId(names.params[&("clk".to_string(), "half".to_string())].0), element: None };
+    let half = HostPlace { net: NetId(names.param("clk", "half").expect("a param").0), element: None };
     let code = HostPlace { net: NetId(names.nets[&NetKey::Wire("code".into())].0), element: None };
     live.act(&LiveAction::Force { place: half, bytes: vec![0; 8] }, ActAt::Now).expect_err("a param is not forced");
     live.act(&LiveAction::Release { place: code }, ActAt::Now).expect_err("the net is not forced");

@@ -131,6 +131,10 @@ impl ReadScope<'_> {
                 DigitalError::broken_gradients(format!("the owner gave no tangent of sample {sample}, which `{}` reads", self.plan.instances[instance].path))
             })?;
             reads.add(MovedSource::Sample(sample), given);
+        } else if let DigitalBinding::Field { net, offset } = binding {
+            // of the param net, the reals of the one param the pin is on
+            let size = cell.pin().map_or(0, |pin| self.plan.readings[instance].pins[pin].size);
+            self.add_field(reads, net, offset..offset + size, aspect);
         } else if let Some(net) = binding.net() {
             self.add_net(reads, net, self.elements(net, binding, cell), aspect);
         }
@@ -147,6 +151,15 @@ impl ReadScope<'_> {
             true => first..first.saturating_add(length),
             false if matches!(binding, DigitalBinding::ArrayElement { .. }) => first..first + 1,
             false => first + cell.element..first + cell.element + 1,
+        }
+    }
+
+    /// Adds the read of the param whose bytes are `held` in the param net `net`: of that net, what its own reals do.
+    fn add_field(&self, reads: &mut CallReads, net: DigitalNetId, held: Range<u32>, aspect: PinAspect) {
+        reads.doubt = reads.doubt.or(self.doubt(net, &(0..1), aspect));
+        let moving = self.held.now.moving(net, 0..1).filter(|(place, _)| held.contains(&place.leaf));
+        for (place, tangent) in moving {
+            reads.add(MovedSource::Net { place, previous: false }, tangent);
         }
     }
 

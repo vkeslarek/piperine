@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use piperine_analog_solver::device::{Assembly, CrossingPlace, ObservedValue};
+use piperine_analog_solver::device::{Assembly, CrossingPlace, ObservedValue, SlotMark};
 
 use super::missing::MatrixBlocks;
 use super::{ForwardSensitivity, RoundedPlace, RoundedRead};
@@ -32,8 +32,8 @@ impl CastInstance {
 pub(super) struct MovedReads<'a> {
     /// Whether each unknown may move.
     pub(super) unknowns: &'a [bool],
-    /// The slots that moved.
-    pub(super) slots: &'a [u32],
+    /// What moved of the slots.
+    pub(super) slots: &'a [SlotMark],
     /// Whether an instant of the run moved, and with it every value there that changes with the time.
     pub(super) instant: bool,
 }
@@ -85,12 +85,12 @@ impl CastInstances {
     }
 
     /// Whether the instance `index` is one of them and reads what is marked.
-    fn reads(&self, index: usize, analog: &Assembly, unknowns: &[bool], slots: &[u32]) -> Result<bool> {
+    fn reads(&self, index: usize, analog: &Assembly, unknowns: &[bool], slots: &[SlotMark]) -> Result<bool> {
         Ok(self.0.iter().any(|cast| cast.index == index) && analog.instance_reads(index, unknowns, slots)?)
     }
 
     /// [`Assembly::equations_reached`], with every equation of such an instance that reads what is marked.
-    pub(super) fn equations_reached(&self, analog: &Assembly, unknowns: &[bool], slots: &[u32]) -> Result<Vec<usize>> {
+    pub(super) fn equations_reached(&self, analog: &Assembly, unknowns: &[bool], slots: &[SlotMark]) -> Result<Vec<usize>> {
         let mut equations = analog.equations_reached(unknowns, slots)?;
         for cast in &self.0 {
             if analog.instance_reads(cast.index, unknowns, slots)? {
@@ -101,12 +101,12 @@ impl CastInstances {
     }
 
     /// [`Assembly::crossing_reads`], where a crossing of such an instance reads all the instance does.
-    pub(super) fn crossing_reads(&self, analog: &Assembly, watch: (usize, usize), unknowns: &[bool], slots: &[u32]) -> Result<bool> {
+    pub(super) fn crossing_reads(&self, analog: &Assembly, watch: (usize, usize), unknowns: &[bool], slots: &[SlotMark]) -> Result<bool> {
         Ok(analog.crossing_reads(watch, unknowns, slots)? || self.reads(watch.0, analog, unknowns, slots)?)
     }
 
     /// [`Assembly::observed_reads`], where a flow of such an instance reads all the instance does.
-    pub(super) fn observed_reads(&self, analog: &Assembly, observed: ObservedValue<'_>, unknowns: &[bool], slots: &[u32]) -> Result<bool> {
+    pub(super) fn observed_reads(&self, analog: &Assembly, observed: ObservedValue<'_>, unknowns: &[bool], slots: &[SlotMark]) -> Result<bool> {
         if analog.observed_reads(observed, unknowns, slots)? {
             return Ok(true);
         }

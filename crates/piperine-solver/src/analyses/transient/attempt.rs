@@ -50,6 +50,8 @@ pub(crate) struct DeviceRun {
     pub(super) net_names: std::sync::Arc<[String]>,
     /// Whether each digital net is a record stream's, by net id.
     pub(super) net_records: std::sync::Arc<[bool]>,
+    /// The param nets among the run's nets.
+    pub(super) net_params: std::sync::Arc<piperine_digital_solver::param_block::ParamBlocks>,
     /// A crossing is located, of a `CROSS` watch of the circuit or one the host waits for: every step ends on its tick.
     pub(super) locates: bool,
     /// The circuit has a `CROSS` watch.
@@ -99,6 +101,7 @@ impl DeviceRun {
             cap: f64::INFINITY,
             net_names,
             net_records: std::sync::Arc::from([]),
+            net_params: std::sync::Arc::default(),
             locates,
             design_locates: locates,
             host_crossings: HostCrossings::default(),
@@ -466,7 +469,7 @@ impl TransientSolver<'_> {
         nets: Vec<Vec<u8>>,
     ) -> std::sync::Arc<crate::circuit::result::ReentryState> {
         let assembly = self.device_bound().analog.snapshot();
-        let nets = std::sync::Arc::new(crate::circuit::result::DigitalNets::new(run.net_names.clone(), nets).with_records(run.net_records.clone()));
+        let nets = std::sync::Arc::new(crate::circuit::result::DigitalNets::new(run.net_names.clone(), nets).with_records(run.net_records.clone()).with_params(run.net_params.clone()));
         let analog = self.analog_resume(run);
         std::sync::Arc::new(crate::circuit::result::ReentryState { digital, nets, assembly, cap: run.cap, analog })
     }

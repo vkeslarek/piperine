@@ -2,6 +2,7 @@
 
 mod batch;
 mod carrier_array_storage;
+mod instance_bytes;
 mod loop_arena;
 mod memory;
 mod parser_grammar;

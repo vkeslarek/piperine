@@ -1278,11 +1278,10 @@ impl Session {
 
     /// [`Session::held_params`] of the entries `probes`, with the values of `table` and the nets of `plan`.
     pub(crate) fn held_in(&self, probes: &[Probe], table: &Params, plan: &DigitalPlan, timed: &[TimedChange]) -> Result<Vec<Held>, Failure> {
-        let nets = plan.nets.iter().map(|n| n.name.as_str()).collect::<Vec<_>>();
         probes
             .iter()
             .filter_map(|probe| match probe {
-                Probe::Param { path, value_type: ty } if !nets.contains(&path.as_str()) => {
+                Probe::Param { path, value_type: ty } if plan.net_by_name(path).is_none() => {
                     let (instance, param) = path.rsplit_once('.')?;
                     let changes = timed.iter().filter(|t| t.change.instance == instance && t.change.param == param).map(|t| (t.at, t.change.value)).collect();
                     Some(Ok(Held::new(path.clone(), ty.clone(), table.get(instance, param)?, changes)))
@@ -1364,11 +1363,11 @@ impl Session {
     fn discrete(circuit: &CircuitInstance, path: &str, range: Option<Range<u64>>) -> Option<Vec<u8>> {
         let b = circuit.bound();
         let id = b.digital.plan().net_by_name(path)?;
-        let spec = &b.digital.plan().nets[id.0 as usize];
+        let count = b.digital.plan().element_count(id);
         let range = match range {
             Some(range) => range,
-            None if spec.count == 0 => return Some(b.digital.read(id).to_vec()),
-            None => 0..spec.count.checked_mul(u64::from(spec.size))?,
+            None if count == 0 => return Some(b.digital.read(id).to_vec()),
+            None => 0..count.checked_mul(u64::from(b.digital.plan().place_of(id).2))?,
         };
         let length = usize::try_from(range.end.checked_sub(range.start)?).ok()?;
         b.digital.read_window(id, range.start, length).map(Cow::into_owned)

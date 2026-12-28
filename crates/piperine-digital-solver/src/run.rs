@@ -377,6 +377,10 @@ impl<'r> CellReader<'r> {
     /// carrier the pin is bound to, at least `length` long, cut to `length`.
     fn in_place(&self, place: ReadPlace, length: usize) -> Option<&'r [u8]> {
         let ReadPlace::Store { pin, previous } = place else { return None };
+        if let DigitalBinding::Field { net, offset } = self.pins[pin] {
+            // no read of a param net is of what it held before its last change
+            return if previous { None } else { self.store.value(net).get(offset as usize..offset as usize + length) };
+        }
         let DigitalBinding::Net(id) = self.pins[pin] else { return None };
         if self.store.array(id).is_some() {
             return None;
@@ -416,7 +420,7 @@ impl<'r> CellReader<'r> {
             DigitalBinding::Net(net) => self.store.under_force(net, self.store.array(net).map(|_| 0)),
             DigitalBinding::ArrayElement { net, element } => self.store.under_force(net, Some(element)),
             DigitalBinding::ArrayWindow { net, first, .. } => self.store.under_force(net, Some(first)),
-            DigitalBinding::Sample(_) | DigitalBinding::Absent => None,
+            DigitalBinding::Sample(_) | DigitalBinding::Absent | DigitalBinding::Field { .. } => None,
         };
         match under {
             Some(under) => {
@@ -449,6 +453,11 @@ impl<'r> CellReader<'r> {
                 DigitalBinding::Net(id) => RunElementPart::fill(store, id, element, aspect, |bytes| fill(&mut *buf, bytes)),
                 DigitalBinding::ArrayElement { net, element: first } => RunElementPart::fill(store, net, first, aspect, |bytes| fill(&mut *buf, bytes)),
                 DigitalBinding::ArrayWindow { net, first, .. } => RunElementPart::fill(store, net, first + element, aspect, |bytes| fill(&mut *buf, bytes)),
+                DigitalBinding::Field { net, offset } => match aspect {
+                    PinAspect::Value => fill(&mut *buf, &store.value(net)[offset as usize..]),
+                    // a pin whose change is read has a net of its own
+                    PinAspect::Previous | PinAspect::Changed => {}
+                },
                 DigitalBinding::Sample(i) => fill(&mut *buf, &self.samples.get(i as usize).copied().unwrap_or(0.0).to_le_bytes()),
                 DigitalBinding::Absent => {}
             },
@@ -555,14 +564,19 @@ impl<'a> FunctionRun<'a> {
     pub fn write_net(&mut self, net: DigitalNetId, offset: u32, bytes: &[u8], at: Instant) -> bool {
         let slices = self.observer.watches_slices_in(&self.plan.fused, net, self.store.value(net));
         let first = slices && self.store.is_first(net);
+        let block = self.plan.param_blocks().of_net(net).filter(|_| self.observer.watches_block(net));
+        let before = block.map(|block| (block, self.store.value(net).to_vec()));
         let changed = self.store.write(net, offset, bytes);
+        if changed && let Some((block, before)) = &before {
+            self.observer.observe_params(&self.plan.names, block, before, self.store.value(net), at);
+        }
         if changed && slices {
             self.observer.observe_slices(&self.plan.names, net, first, self.store.value(net), at);
         }
         if changed {
             // the pin of a record stream delivers the record (`ObserveObservation::Record`), not a value of a net: it may share its path
             // with a signal of the same size, and a host could not tell the two apart
-            if !self.plan.nets[net.0 as usize].record {
+            if !self.plan.nets[net.0 as usize].record && self.plan.nets[net.0 as usize].block.is_none() {
                 self.observer.observe_change(&self.plan.names, net, None, at, self.store.value(net));
             }
             self.dirty.mark_net(self.plan, net);

@@ -5,12 +5,13 @@
 //! buffer, so each net is stored over-aligned to 16 bytes. The alignment is
 //! found, not assumed, so the store needs no `unsafe`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::array::{ArrayInitialValue, ElementUndo, SparseArray};
 use crate::force_overlay::ForceOverlay;
 use crate::journal::Journal;
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
+use crate::shared_bytes::{EqualBytes, SharedBytes};
 use crate::tangent::leaves::{RealBytes, RealPlace};
 
 /// The over-alignment of every buffer (the largest leaf is 8 bytes).
@@ -73,6 +74,8 @@ struct NetBytes {
     changed_at: u64,
     /// The microstep of the last firing (0: never).
     fired_at: u64,
+    /// Of a param net, where its bytes are among `Store::blocks`: it takes none of the store's buffer.
+    block: Option<u32>,
     /// The next write is the net's initial value: it is a change whatever it holds, and `PREVIOUS` takes its bytes
     /// (part II 5.3, D8).
     first: bool,
@@ -106,6 +109,8 @@ pub struct NetState {
     net: NetBytes,
     /// The value, then the previous value.
     bytes: Vec<u8>,
+    /// Of a param net, its value, which `bytes` then leaves out.
+    block: Option<SharedBytes>,
 }
 
 /// One net's state before its first change under a mark: the stamps and where its bytes sit in
@@ -118,6 +123,8 @@ struct Saved {
     fired_at: u64,
     first: bool,
     at: usize,
+    /// Of a param net, its value, which the arena then leaves out.
+    block: Option<SharedBytes>,
 }
 
 /// The first previous state of each net written since a mark. The bytes live in one
@@ -208,6 +215,11 @@ pub struct Store {
     /// Every net's value and previous value, net after net in id order, each on a 16-byte boundary: one allocation,
     /// so the nets the instances of a design read and write sit together.
     bytes: Aligned,
+    /// The value of each param net, which param nets with equal values share: a write gives the net written a copy of
+    /// its own, or the one another net already holds with the same bytes.
+    blocks: Vec<SharedBytes>,
+    /// The distinct values among `blocks`.
+    equal: EqualBytes,
     /// The array nets, by net index: an array net's `NetBytes` holds no bytes, its elements live here.
     arrays: BTreeMap<u32, SparseArray>,
     /// What each element write replaced, for `rewind`.
@@ -235,19 +247,25 @@ impl Store {
             .map(|(i, s)| (i as u32, SparseArray::new(s.count, s.size, ArrayInitialValue::of(&s.initial_value, s.size), s.element_runs.clone())))
             .collect();
         let mut end = 0;
+        let (mut blocks, mut equal) = (Vec::new(), EqualBytes::default());
         let nets: Vec<NetBytes> = specs
             .iter()
             .map(|s| {
                 let quiet = s.is_quiet();
-                let len = if s.count > 0 { 0 } else { s.size as usize };
+                let len = if s.count > 0 || s.block.is_some() { 0 } else { s.size as usize };
                 let previous_len = if quiet { 0 } else { len };
+                let block = s.block.clone().map(|mut held| {
+                    equal.join(&mut held);
+                    blocks.push(held);
+                    blocks.len() as u32 - 1
+                });
                 let at = end;
                 end += NetBytes::span(len, previous_len);
-                NetBytes { kind: s.kind, quiet, at, len, previous_len, changed_at: 0, fired_at: 0, first: false, bounds_delay: s.bounds_delay }
+                NetBytes { kind: s.kind, quiet, at, len, previous_len, changed_at: 0, fired_at: 0, block, first: false, bounds_delay: s.bounds_delay }
             })
             .collect();
         let journal = NetJournal { log: Journal::default(), arena: Vec::new(), epoch: 1, stamped: vec![0; nets.len()] };
-        let mut store = Store { nets, bytes: Aligned::zeroed(end), arrays, elements: Journal::default(), forces: ForceOverlay::default(), step: 1, journal, fired: MovedNets::default(), changed: MovedNets::default(), delays: DelayMoves(true) };
+        let mut store = Store { nets, bytes: Aligned::zeroed(end), blocks, equal, arrays, elements: Journal::default(), forces: ForceOverlay::default(), step: 1, journal, fired: MovedNets::default(), changed: MovedNets::default(), delays: DelayMoves(true) };
         // a least delay no function computes is the value its pin starts with, from the start: no change
         for (net, spec) in specs.iter().enumerate().filter(|(_, spec)| spec.bounds_delay && spec.count == 0 && !spec.initial_value.is_empty()) {
             store.seed(DigitalNetId(net as u32), &spec.initial_value);
@@ -277,6 +295,9 @@ impl Store {
     pub fn rewind(&mut self, mark: &StoreMark) {
         while let Some(saved) = self.journal.log.pop_above(mark.len) {
             let net = &mut self.nets[saved.net];
+            if let (Some(at), Some(held)) = (net.block, saved.block) {
+                self.blocks[at as usize] = held;
+            }
             let (value, previous) = (net.value(), net.previous());
             let bytes = &self.journal.arena[saved.at..saved.at + value.len() + previous.len()];
             let into = self.bytes.bytes_mut();
@@ -329,7 +350,8 @@ impl Store {
         if self.journal.log.is_open() && self.journal.stamped[net] != self.journal.epoch {
             self.journal.stamped[net] = self.journal.epoch;
             let n = &self.nets[net];
-            let saved = Saved { net, changed_at: n.changed_at, fired_at: n.fired_at, first: n.first, at: self.journal.arena.len() };
+            let block = n.block.map(|at| self.blocks[at as usize].clone());
+            let saved = Saved { net, changed_at: n.changed_at, fired_at: n.fired_at, first: n.first, at: self.journal.arena.len(), block };
             self.journal.arena.extend_from_slice(&self.bytes.bytes()[n.value()]);
             self.journal.arena.extend_from_slice(&self.bytes.bytes()[n.previous()]);
             self.journal.log.push(saved);
@@ -343,7 +365,35 @@ impl Store {
 
     /// The bytes of `net` (`VALUE`).
     pub fn value(&self, net: DigitalNetId) -> &[u8] {
-        &self.bytes.bytes()[self.net(net).value()]
+        let held = self.net(net);
+        match held.block {
+            Some(at) => &self.blocks[at as usize],
+            None => &self.bytes.bytes()[held.value()],
+        }
+    }
+
+    /// The value of the param net `net`; `None` for any other net.
+    pub(crate) fn block(&self, net: DigitalNetId) -> Option<&SharedBytes> {
+        self.net(net).block.map(|at| &self.blocks[at as usize])
+    }
+
+    /// How many copies of bytes the param nets hold between them.
+    pub fn distinct_blocks(&self) -> usize {
+        self.blocks.iter().map(SharedBytes::address).collect::<BTreeSet<_>>().len()
+    }
+
+    /// Writes `bytes` at `at` of the param net `net`, whose value is `block` among `blocks`; whether they differ from
+    /// those it held. The other holders of its bytes keep theirs.
+    fn write_block(&mut self, net: DigitalNetId, block: u32, at: usize, bytes: &[u8]) -> bool {
+        let held = &mut self.blocks[block as usize];
+        if held[at..at + bytes.len()] == *bytes {
+            return false;
+        }
+        self.journal_net(net.0 as usize);
+        let held = &mut self.blocks[block as usize];
+        held.bytes_mut()[at..at + bytes.len()].copy_from_slice(bytes);
+        self.equal.join(held);
+        true
     }
 
     /// The bytes of `net`, or of its `element` (`VALUE`).
@@ -481,6 +531,14 @@ impl Store {
         }
         let step = self.step;
         let at = offset as usize;
+        if let Some(block) = self.nets[net.0 as usize].block {
+            // a param net is never first: it holds its params' values from the start
+            let changed = self.write_block(net, block, at, bytes);
+            if changed && !self.nets[net.0 as usize].quiet {
+                self.stamp_change(net, step);
+            }
+            return changed;
+        }
         if self.nets[net.0 as usize].first {
             self.journal_net(net.0 as usize);
             let n = &mut self.nets[net.0 as usize];
@@ -488,7 +546,9 @@ impl Store {
             let (value, previous, quiet) = (n.value(), n.previous(), n.quiet);
             self.bytes.bytes_mut()[value.start + at..value.start + at + bytes.len()].copy_from_slice(bytes);
             if !quiet {
-                self.bytes.bytes_mut().copy_within(value, previous.start);
+                if !previous.is_empty() {
+                    self.bytes.bytes_mut().copy_within(value, previous.start);
+                }
                 self.stamp_change(net, step);
             }
             return true;
@@ -499,7 +559,7 @@ impl Store {
             return false;
         }
         self.journal_net(net.0 as usize);
-        if !quiet {
+        if !quiet && !previous.is_empty() {
             self.bytes.bytes_mut().copy_within(value, previous.start);
         }
         self.bytes.bytes_mut()[target].copy_from_slice(bytes);
@@ -520,6 +580,10 @@ impl Store {
         }
         self.journal_net(net as usize);
         let held = &self.nets[net as usize];
+        if let (Some(at), false) = (held.block, previous) {
+            RealBytes::displace(self.blocks[at as usize].bytes_mut(), place.leaf, change);
+            return;
+        }
         let range = if previous { held.previous() } else { held.value() };
         RealBytes::displace(&mut self.bytes.bytes_mut()[range], place.leaf, change);
     }
@@ -547,12 +611,22 @@ impl Store {
     /// Gives `net` the value `bytes` as the value it had from the start: `PREVIOUS` is the same
     /// bytes and nothing is stamped as a change. For the initial value of a param, which is no change.
     pub fn seed(&mut self, net: DigitalNetId, bytes: &[u8]) {
+        self.seed_at(net, 0, bytes);
+    }
+
+    /// [`Store::seed`] of the bytes from `offset` on: one param of a param net.
+    pub fn seed_at(&mut self, net: DigitalNetId, offset: u32, bytes: &[u8]) {
         self.journal_net(net.0 as usize);
         let n = &self.nets[net.0 as usize];
-        let (value, previous, quiet) = (n.value().start, n.previous().start, n.quiet);
-        self.bytes.bytes_mut()[value..value + bytes.len()].copy_from_slice(bytes);
-        if !quiet {
-            self.bytes.bytes_mut()[previous..previous + bytes.len()].copy_from_slice(bytes);
+        let at = offset as usize;
+        if let Some(block) = n.block {
+            self.write_block(net, block, at, bytes);
+            return;
+        }
+        let (value, previous, quiet) = (n.value(), n.previous(), n.quiet);
+        self.bytes.bytes_mut()[value.start + at..value.start + at + bytes.len()].copy_from_slice(bytes);
+        if !quiet && !previous.is_empty() {
+            self.bytes.bytes_mut()[previous.start + at..previous.start + at + bytes.len()].copy_from_slice(bytes);
         }
     }
 
@@ -573,13 +647,16 @@ impl Store {
         let n = self.net(net);
         let mut bytes = self.bytes.bytes()[n.value()].to_vec();
         bytes.extend_from_slice(&self.bytes.bytes()[n.previous()]);
-        NetState { net: n.clone(), bytes }
+        NetState { net: n.clone(), bytes, block: n.block.map(|at| self.blocks[at as usize].clone()) }
     }
 
     /// Puts `net` back as `state` saved it.
     pub fn restore_net(&mut self, net: DigitalNetId, state: &NetState) {
         self.journal_net(net.0 as usize);
         let n = &state.net;
+        if let (Some(at), Some(held)) = (n.block, &state.block) {
+            self.blocks[at as usize] = held.clone();
+        }
         let (value, previous) = (n.value(), n.previous());
         let into = self.bytes.bytes_mut();
         into[value.clone()].copy_from_slice(&state.bytes[..value.len()]);

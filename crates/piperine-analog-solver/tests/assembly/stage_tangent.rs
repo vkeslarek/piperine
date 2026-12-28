@@ -7,7 +7,7 @@ use piperine_device_fixtures::examples::{K_B, Q};
 use piperine_device_fixtures::solver_devices::last_accepted::LastAcceptedSampler;
 use piperine_device_fixtures::solver_devices::undeclared_slope::{PreviousLevel, UndeclaredSlope};
 use piperine_analog_solver::device::AnalogBinding::{Discrete, Ground};
-use piperine_analog_solver::device::{
+use piperine_analog_solver::device::{SlotMark, 
     AnalogPlan, Assembly, DdtStage, HistoryTangents, JumpPosition, LeafTangent, ObservedValue, PointTangent, ReadTangents, SolvedTangent, StageTangent,
     StepMotion,
 };
@@ -304,8 +304,8 @@ fn a_chain_of_limits_moves_with_its_param() {
     let mut side = [0.0];
     assembly.equilibrium_tangent(&at, &mut side).expect("the tangent");
     AssemblySolves::close(side[0], -5.0 * k.powi(4) * v * v, EXACT, "through both limits");
-    assert_eq!(assembly.equations_reached(&[false], &[0]).expect("a slot of the circuit"), vec![0]);
-    assert!(assembly.equations_reached(&[false], &[1]).is_err(), "no such slot");
+    assert_eq!(assembly.equations_reached(&[false], &[SlotMark::whole(0)]).expect("a slot of the circuit"), vec![0]);
+    assert!(assembly.equations_reached(&[false], &[SlotMark::whole(1)]).is_err(), "no such slot");
 }
 
 #[test]
@@ -496,9 +496,9 @@ fn what_a_value_reads_is_told_where_its_partial_is_zero() {
     let pair = Circuits::instance("top.x", m.limit_pair, vec![Circuits::at(&n[0])], vec![Discrete(0)]);
     let assembly = Assembly::new(AnalogPlan::bind(vec![pair], &mut net).expect("bind"));
     let flow = ObservedValue::Flow { instance: "top.x", term: "i" };
-    let reads = |unknowns: &[bool], slots: &[u32]| assembly.observed_reads(flow, unknowns, slots).expect("told");
+    let reads = |unknowns: &[bool], slots: &[SlotMark]| assembly.observed_reads(flow, unknowns, slots).expect("told");
     assert!(reads(&[true, false], &[]), "the unknown, through both limits");
-    assert!(reads(&[false, false], &[0]), "the slot");
+    assert!(reads(&[false, false], &[SlotMark::whole(0)]), "the slot");
     assert!(!reads(&[false, true], &[]), "another unknown");
     assert!(assembly.observed_reads(flow, &[], &[]).is_err(), "no entry for the unknown it reads");
 
@@ -506,12 +506,12 @@ fn what_a_value_reads_is_told_where_its_partial_is_zero() {
     let charge = TangentCircuits::discharge(1.0e3, 1.0e-9);
     let flow = ObservedValue::Flow { instance: "top.c", term: "q" };
     assert!(charge.observed_reads(flow, &[true], &[]).expect("told"));
-    assert!(charge.observed_reads(flow, &[false], &[1]).expect("told"), "its capacitance");
-    assert!(!charge.observed_reads(flow, &[false], &[0]).expect("told"), "the resistance is another device's");
+    assert!(charge.observed_reads(flow, &[false], &[SlotMark::whole(1)]).expect("told"), "its capacitance");
+    assert!(!charge.observed_reads(flow, &[false], &[SlotMark::whole(0)]).expect("told"), "the resistance is another device's");
     let line = TangentCircuits::delay_line(0.9 * US, 10.0 * US);
     let flow = ObservedValue::Flow { instance: "top.dl", term: "d" };
-    assert!(line.observed_reads(flow, &[false, false], &[0]).expect("told"), "td");
-    assert!(!line.observed_reads(flow, &[false, true], &[1]).expect("told"), "its bound and its own row");
+    assert!(line.observed_reads(flow, &[false, false], &[SlotMark::whole(0)]).expect("told"), "td");
+    assert!(!line.observed_reads(flow, &[false, true], &[SlotMark::whole(1)]).expect("told"), "its bound and its own row");
 }
 
 #[test]

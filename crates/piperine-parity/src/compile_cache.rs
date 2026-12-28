@@ -71,7 +71,7 @@ impl CompileCache {
 
     /// The target directory the running test binary was built into: the nearest directory above it that holds
     /// cargo's `CACHEDIR.TAG`, wherever cargo's layout puts the binary.
-    fn target_directory() -> PathBuf {
+    pub fn target_directory() -> PathBuf {
         let executable = std::env::current_exe().expect("the path of the running test binary");
         executable
             .ancestors()

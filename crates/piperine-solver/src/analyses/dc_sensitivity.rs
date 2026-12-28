@@ -212,14 +212,14 @@ impl<'a> SensitivitySolver<'a> {
         if !pin.layout.fields.iter().next().is_some_and(|f| f.leaf == leaf::F64) {
             return Err(sens(format!("`{label}.{param}` is not a real parameter")));
         }
-        let net = bound.names.params[&(label.to_string(), param.to_string())];
+        let net = bound.names.param(label, param).ok_or_else(|| sens(format!("`{label}.{param}` has no net")))?;
         let bytes = bound
             .host_writes
             .iter()
             .rev()
             .find(|(n, _)| *n == net)
             .map(|(_, b)| b.clone())
-            .unwrap_or_else(|| bound.digital.plan().nets[net.0 as usize].initial_value.clone());
+            .unwrap_or_else(|| bound.digital.plan().initial_value(net));
         let value = bytes.get(..8).and_then(|b| b.try_into().ok()).map(f64::from_le_bytes);
         value.ok_or_else(|| sens(format!("`{label}.{param}` holds no value")))
     }

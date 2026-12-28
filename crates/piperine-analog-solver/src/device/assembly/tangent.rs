@@ -1,5 +1,6 @@
 //! The `Assembly` methods of `device::tangent`: the right side a moving param gives a solve, and the tangents a run keeps.
 
+use crate::device::slot_mark::SlotMark;
 use piperine_abi::shape::specification::TermOperator;
 
 use crate::device::assembly::{Assembly, Need, SolveEnvironment};
@@ -263,8 +264,8 @@ impl Assembly {
     }
 
     /// Refuses a discrete slot the assembly does not have.
-    pub(super) fn check_slots(&self, slots: &[u32]) -> Result<(), AnalogError> {
-        match slots.iter().find(|slot| **slot as usize >= self.slots.len()) {
+    pub(super) fn check_slots(&self, slots: &[SlotMark]) -> Result<(), AnalogError> {
+        match slots.iter().map(|mark| mark.slot).find(|slot| *slot as usize >= self.slots.len()) {
             Some(outside) => Err(AnalogError::simple(SolverDomain::Sensitivity, format!("internal error: discrete slot {outside} is not one of the assembly's {}", self.slots.len()))),
             None => Ok(()),
         }

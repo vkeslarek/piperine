@@ -236,7 +236,7 @@ impl InstantRun<'_> {
         let bound = self.circuit.bound();
         for ParamWrite { path, param, value } in writes {
             let (net, _) = bound.param_bytes(path, param, value)?;
-            if bound.digital.plan().nets[net.0 as usize].structural {
+            if bound.digital.plan().is_structural(net) {
                 return Err(LiveTransient::refused_analysis(format!("`{path}.{param}` is a structural param, whose write would lose the state the sweep starts from")));
             }
         }

@@ -161,15 +161,15 @@ fn device_introspect_reaches_the_labeled_devices_introspect_surface() {
     assert_eq!(LiveDivider::param(&circuit, "r1", "r"), 1000.0);
     assert_eq!(LiveDivider::param(&circuit, "v1", "dc"), 10.0);
     let bound = circuit.bound();
-    let r1_params: Vec<_> = bound.names.params.keys().filter(|(p, _)| p == "r1").collect();
+    let r1_params = bound.names.param_names("r1");
     assert_eq!(r1_params.len(), 1);
-    assert_eq!(r1_params[0].1, "r");
+    assert_eq!(r1_params[0], "r");
 }
 
 #[test]
 fn device_introspect_returns_none_for_an_unknown_label() {
     let (circuit, _) = LiveDivider::divider(1000.0, 1000.0);
-    assert!(!circuit.bound().names.params.keys().any(|(p, _)| p == "nope"));
+    assert!(circuit.bound().names.param_names("nope").is_empty());
 }
 
 /// The divider whose params change live, its middle voltage and a param.
@@ -196,7 +196,7 @@ impl LiveDivider {
     /// The value a `PARAM` pin reads now.
     fn param(circuit: &CircuitInstance, path: &str, name: &str) -> f64 {
         let bound = circuit.bound();
-        let net = bound.names.params[&(path.to_string(), name.to_string())];
+        let net = bound.names.param(path, name).expect("a param");
         f64::from_le_bytes(bound.digital.read(net)[..8].try_into().expect("an F64 param"))
     }
 }

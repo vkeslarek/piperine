@@ -1,6 +1,8 @@
 //! What the host watches and forces while a run pauses for it: the watches on nets and the stop at a time that suspend
 //! an instant, and the forces that lie over a net.
 
+use std::ops::Range;
+
 use crate::engine::{EngineDigital, HostEntry};
 use crate::error::DigitalError;
 use crate::net::{DigitalNetId, DigitalNetKind};
@@ -52,16 +54,21 @@ struct ArmedWatch {
     /// The net is a `QUIET` one of one carrier: the store keeps neither its stamp nor its previous bytes, so `before`
     /// does.
     untracked: bool,
-    /// The bytes an untracked net held as the microstep opened; `None` while it holds no value.
+    /// The bytes an untracked net, or a param in a param net, held as the microstep opened; `None` while it holds no
+    /// value.
     before: Option<Vec<u8>>,
+    /// The param net and the bytes of it, for a watch of a param in a param net.
+    field: Option<(DigitalNetId, Range<usize>)>,
 }
 
 impl ArmedWatch {
     /// `watch` of the wait `wait`, over the nets of `plan` as `store` holds them.
     fn new(plan: &DigitalPlan, store: &Store, wait: u32, watch: HostWatch) -> ArmedWatch {
-        let spec = &plan.nets[watch.place.0.0 as usize];
-        let untracked = spec.is_quiet() && spec.count == 0 && spec.kind == DigitalNetKind::Discrete && watch.condition != WatchCondition::Record;
-        let mut armed = ArmedWatch { wait, watch, untracked, before: None };
+        let field = plan.param_blocks().param(watch.place.0).map(|place| (place.block.net, place.field.range()));
+        let untracked = plan.nets.get(watch.place.0.0 as usize).is_some_and(|spec| {
+            spec.is_quiet() && spec.count == 0 && spec.kind == DigitalNetKind::Discrete && watch.condition != WatchCondition::Record
+        });
+        let mut armed = ArmedWatch { wait, watch, untracked, before: None, field };
         armed.open(store);
         armed
     }
@@ -69,8 +76,18 @@ impl ArmedWatch {
     /// A microstep opens: notes what an untracked net holds.
     fn open(&mut self, store: &Store) {
         let net = self.watch.place.0;
-        if self.untracked {
+        if let Some((block, range)) = &self.field {
+            self.before = Some(store.value(*block)[range.clone()].to_vec());
+        } else if self.untracked {
             self.before = (!store.is_first(net)).then(|| store.value(net).to_vec());
+        }
+    }
+
+    /// What the watched place holds now.
+    fn value<'s>(&self, store: &'s Store) -> &'s [u8] {
+        match &self.field {
+            Some((block, range)) => &store.value(*block)[range.clone()],
+            None => store.value_at(self.watch.place.0, self.watch.place.1),
         }
     }
 
@@ -78,7 +95,7 @@ impl ArmedWatch {
     fn changed(&self, store: &Store) -> bool {
         let (net, element) = self.watch.place;
         match &self.before {
-            Some(before) => store.value(net) != before.as_slice(),
+            Some(before) => self.value(store) != before.as_slice(),
             None if self.untracked => !store.is_first(net),
             None => store.changed_at(net, element),
         }
@@ -96,7 +113,7 @@ impl ArmedWatch {
             (None, None) => store.previous(net),
         };
         let is_true = |bytes: &[u8]| bytes.iter().any(|byte| *byte != 0);
-        self.changed(store) && is_true(before) != level && is_true(store.value_at(net, element)) == level
+        self.changed(store) && is_true(before) != level && is_true(self.value(store)) == level
     }
 
     /// Whether the watch fires in the microstep `here`, whose functions and reactions ran.
@@ -106,6 +123,7 @@ impl ArmedWatch {
             WatchCondition::Change => self.changed(store),
             WatchCondition::Rise => self.went(store, true),
             WatchCondition::Fall => self.went(store, false),
+            WatchCondition::Equals(bytes) if self.field.is_some() => self.changed(store) && self.value(store) == bytes.as_slice(),
             WatchCondition::Equals(bytes) => self.changed(store) && store.holds(net, element, bytes),
             WatchCondition::Record => queue.holds_made_at(net, element, here),
         }
@@ -258,6 +276,9 @@ impl EngineDigital {
 
     /// The size of the value of `net`, or of its `element`, when the host may force it; the refusal when it may not.
     fn forceable_size(&self, net: DigitalNetId, element: Option<u64>) -> Result<u32, DigitalError> {
+        if net.is_param_field() {
+            return Err(self.host_refusal(net, "a param is set, not forced"));
+        }
         let Some(spec) = self.plan.nets.get(net.0 as usize) else {
             return Err(DigitalError::HostWrite { net: format!("#{}", net.0), reason: "no such net" });
         };
@@ -281,6 +302,6 @@ impl EngineDigital {
 
     /// The refusal of what the host asks of `net`.
     fn host_refusal(&self, net: DigitalNetId, reason: &'static str) -> DigitalError {
-        DigitalError::HostWrite { net: self.plan.nets[net.0 as usize].name.clone(), reason }
+        DigitalError::HostWrite { net: self.plan.net_name(net), reason }
     }
 }

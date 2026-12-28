@@ -8,6 +8,7 @@
 //! transient and reported outside one, and a scheduled write is a host commit
 //! at its tick.
 
+use piperine_digital_solver::net::DigitalNetId;
 use piperine_device_fixtures::scripted::Call;
 use piperine_device_fixtures::scripted::Log;
 use piperine_device_fixtures::scripted::ScriptedAnalog;
@@ -179,14 +180,14 @@ fn core04_ac4_solver_recognise_known_flag_layout_field_what() {
     let bound = circuit.bound();
     let plan = bound.digital.plan();
     let BoundNet::Net(session) = bound.names.pins[0].discrete[0] else { panic!("k is a net") };
-    let parameter = bound.names.params[&("x1".to_string(), "p".to_string())];
-    let bytes = |at: usize| plan.nets[at].initial_value.clone();
+    let parameter = bound.names.param("x1", "p").expect("`p` is a param");
+    let bytes = |at: DigitalNetId| plan.initial_value(at);
     let expected = |value: f64, known: u8| {
         let mut wanted = value.to_le_bytes().to_vec();
         wanted.push(known);
         wanted.resize(16, 0);
         wanted
     };
-    assert_eq!(bytes(session.0 as usize), expected(7.0, 1), "the session gave `k`");
-    assert_eq!(bytes(parameter.0 as usize), expected(2.0, 0), "`known` of a parameter pin is not the solver's");
+    assert_eq!(bytes(session), expected(7.0, 1), "the session gave `k`");
+    assert_eq!(bytes(parameter), expected(2.0, 0), "`known` of a parameter pin is not the solver's");
 }

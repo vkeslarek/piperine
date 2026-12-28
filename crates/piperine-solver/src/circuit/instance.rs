@@ -126,7 +126,22 @@ pub struct CircuitInstance {
     host_temperature: Option<f64>,
 }
 
+/// How many copies of bytes the param nets of a circuit's instances have between them: instances whose params hold
+/// the same values share one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParamBlockCopies {
+    /// Those the digital engine holds.
+    pub digital: usize,
+    /// Those the analog assembly holds.
+    pub analog: usize,
+}
+
 impl CircuitInstance {
+    /// How many copies of bytes the param nets have now.
+    pub fn param_block_copies(&self) -> ParamBlockCopies {
+        ParamBlockCopies { digital: self.abi.digital.distinct_param_blocks(), analog: self.abi.analog.distinct_param_blocks() }
+    }
+
     /// Sets the threads the analog devices are evaluated on.
     pub fn set_workers(&mut self, workers: piperine_analog_solver::device::Workers) {
         self.abi.analog.set_workers(workers);
@@ -375,7 +390,7 @@ impl CircuitInstance {
         let reshaped = match shadow {
             EngineShadow::Refused { check } => return Err(WriteRefusal::Where { check }),
             EngineShadow::Reshape { .. } => true,
-            EngineShadow::Accept => targets.iter().any(|(net, _)| bound.digital.plan().nets[net.0 as usize].structural),
+            EngineShadow::Accept => targets.iter().any(|(net, _)| bound.digital.plan().is_structural(*net)),
         };
         if !reshaped {
             for (net, bytes) in &targets {
@@ -457,8 +472,8 @@ impl CircuitInstance {
         let (id, bytes) = self.abi.net_bytes(net, &value)?;
         self.abi.write_checked(net, id, bytes.clone())?;
         // a param's value lives in the recipe, whichever call wrote it
-        if self.abi.digital.plan().nets[id.0 as usize].param {
-            let holder = self.abi.names.params.iter().find(|(_, held)| **held == id).map(|(holder, _)| holder.clone());
+        if self.abi.digital.plan().is_param(id) {
+            let holder = self.abi.names.param_holder(id);
             if let Some((path, param)) = holder {
                 return self.keep_value(&path, &param, value, bytes);
             }
