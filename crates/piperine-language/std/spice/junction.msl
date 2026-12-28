@@ -133,7 +133,11 @@ pub fn depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading:
         }
     } else {
         let xfc = (1.0 - coefficient).ln();
-        let f1 = if grading == 1.0 { -potential * xfc } else { potential * (1.0 - ((1.0 - grading) * xfc).exp()) / (1.0 - grading) };
+        let f1 = if grading == 1.0 {
+            -potential * xfc
+        } else {
+            potential * (1.0 - ((1.0 - grading) * xfc).exp()) / (1.0 - grading)
+        };
         let f2 = ((1.0 + grading) * xfc).exp();
         let f3 = 1.0 - coefficient * (1.0 + grading);
         capacitance * f1 + (capacitance / f2) * (f3 * (voltage - boundary) + (grading / (potential + potential)) * (voltage * voltage - boundary * boundary))
