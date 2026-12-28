@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use piperine_ir::TypeConstant;
 
-use super::chosen_arms::Chooser;
+use super::chosen_arms::ParamDecisions;
 use crate::elaboration::constants::Bindings;
 use crate::pom::{BlockNode, BodyArm, BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, Design};
 use crate::types::{Callee, Types};
@@ -70,13 +70,13 @@ impl<'a, 'd> FunctionReads<'a, 'd> {
     /// The parts of each argument the pure function `function` reads where its arguments hold the constants `arguments` (the receiver
     /// of a method the first; `None` for one with no constant): of an `if` or a `match` they decide, the chosen arm alone, and of
     /// a `let` of the body, what the reads of its name take.
-    pub(super) fn parts_chosen(&self, function: DeclarationId, arguments: &[Option<TypeConstant>], chooser: &dyn Chooser) -> Vec<PartsRead> {
-        self.chosen_within(function, arguments, chooser, &mut ChosenCalls::default())
+    pub(super) fn parts_chosen(&self, function: DeclarationId, arguments: &[Option<TypeConstant>], decisions: &dyn ParamDecisions) -> Vec<PartsRead> {
+        self.chosen_within(function, arguments, decisions, &mut ChosenCalls::default())
     }
 
     /// [`Self::parts_chosen`] within the walk `calls`: a function that calls itself reads what every arm reads, and a call
     /// already walked with the same constants is not walked again.
-    fn chosen_within(&self, function: DeclarationId, arguments: &[Option<TypeConstant>], chooser: &dyn Chooser, calls: &mut ChosenCalls) -> Vec<PartsRead> {
+    fn chosen_within(&self, function: DeclarationId, arguments: &[Option<TypeConstant>], decisions: &dyn ParamDecisions, calls: &mut ChosenCalls) -> Vec<PartsRead> {
         if let Some(known) = calls.known(function, arguments) {
             return known;
         }
@@ -97,7 +97,7 @@ impl<'a, 'd> FunctionReads<'a, 'd> {
         }
         let recursions = calls.recursions;
         calls.open.push(function);
-        let mut walk = ChosenWalk { functions: self, chooser, bindings, found: vec![BTreeSet::new(); arguments.len()], parameters, visited: BTreeSet::new(), calls };
+        let mut walk = ChosenWalk { functions: self, decisions, bindings, found: vec![BTreeSet::new(); arguments.len()], parameters, visited: BTreeSet::new(), calls };
         walk.block(body, &[]);
         let found: Vec<PartsRead> = walk.found.into_iter().map(Rc::new).collect();
         calls.open.pop();
@@ -244,7 +244,7 @@ impl ChosenCalls {
 /// One walk of a function body over the arms its arguments choose.
 struct ChosenWalk<'w, 'a, 'd> {
     functions: &'w FunctionReads<'a, 'd>,
-    chooser: &'w dyn Chooser,
+    decisions: &'w dyn ParamDecisions,
     /// The parameters that hold a constant.
     bindings: Bindings,
     parameters: Vec<DeclarationId>,
@@ -291,7 +291,7 @@ impl ChosenWalk<'_, '_, '_> {
             BodyExpressionKind::Block(block) => self.block(block, part),
             BodyExpressionKind::If { condition, then, else_ } => {
                 self.expression(*condition, &[]);
-                let holds = self.chooser.holds(*condition, &self.bindings);
+                let holds = self.decisions.holds(*condition, &self.bindings);
                 if holds != Some(false) {
                     self.block(then, part);
                 }
@@ -304,7 +304,7 @@ impl ChosenWalk<'_, '_, '_> {
             BodyExpressionKind::Match { scrutinee, arms } => {
                 let matched = self.functions.scrutinee_part(arms);
                 self.expression(*scrutinee, &matched);
-                let taken = self.chooser.taken(*scrutinee, arms, &self.bindings);
+                let taken = self.decisions.taken(*scrutinee, arms, &self.bindings);
                 for (position, arm) in arms.iter().enumerate().filter(|(position, _)| taken.is_none_or(|taken| *position <= taken)) {
                     if let Some(guard) = arm.guard {
                         self.expression(guard, &[]);
@@ -316,8 +316,8 @@ impl ChosenWalk<'_, '_, '_> {
             }
             BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if let Some(function) = self.functions.pure_callee(expression) => {
                 let operands = design.called_operands(expression);
-                let values: Vec<Option<TypeConstant>> = operands.iter().map(|operand| self.chooser.value(*operand, &self.bindings)).collect();
-                let parts = self.functions.chosen_within(function, &values, self.chooser, self.calls);
+                let values: Vec<Option<TypeConstant>> = operands.iter().map(|operand| self.decisions.value(*operand, &self.bindings)).collect();
+                let parts = self.functions.chosen_within(function, &values, self.decisions, self.calls);
                 for (operand, parts) in operands.into_iter().zip(parts) {
                     for read in parts.iter() {
                         self.expression(operand, read);

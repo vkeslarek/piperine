@@ -35,22 +35,22 @@ const INTEGER_WIDTHS: [u32; 5] = [8, 16, 32, 64, 128];
 /// The values the integer literals of one variable are written with: an integer type is the variable's only when it holds
 /// them all (A.8 rule 8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct WrittenValues {
+struct LiteralValues {
     /// The largest value written, `0` when none is positive.
     largest: u128,
     /// The magnitude of the most negative value written (`3` for `-3`), `0` when none is negative.
     most_negative: u128,
 }
 
-impl WrittenValues {
+impl LiteralValues {
     /// The value `value` of one literal, the operand of a unary `-` when `negated`.
-    fn of(value: u128, negated: bool) -> WrittenValues {
-        if negated { WrittenValues { largest: 0, most_negative: value } } else { WrittenValues { largest: value, most_negative: 0 } }
+    fn of(value: u128, negated: bool) -> LiteralValues {
+        if negated { LiteralValues { largest: 0, most_negative: value } } else { LiteralValues { largest: value, most_negative: 0 } }
     }
 
     /// The values of two variables met into one.
-    fn with(self, other: WrittenValues) -> WrittenValues {
-        WrittenValues { largest: self.largest.max(other.largest), most_negative: self.most_negative.max(other.most_negative) }
+    fn with(self, other: LiteralValues) -> LiteralValues {
+        LiteralValues { largest: self.largest.max(other.largest), most_negative: self.most_negative.max(other.most_negative) }
     }
 
     /// Whether the integer type of sign `signed` and width `width` holds every value.
@@ -73,7 +73,7 @@ struct IntegerSlot {
     /// literal shares that width, whatever it is in each instance (§1.4.9). A width of its own and such a parameter exclude each other.
     caller: Option<DeclarationId>,
     /// The values its literals are written with.
-    values: WrittenValues,
+    values: LiteralValues,
 }
 
 impl IntegerSlot {
@@ -144,7 +144,7 @@ impl IntegerSlot {
     /// The slot as the integer type `Int<_>` or `UInt<_>` of sign `signed` reads it, whose width is the slot's: its own values
     /// when it has that sign, none otherwise (a type of the other sign that shares the width holds no literal of this one).
     fn read_with_sign(self, signed: bool) -> IntegerSlot {
-        let values = if self.signed == Some(signed) { self.values } else { WrittenValues { largest: 0, most_negative: 0 } };
+        let values = if self.signed == Some(signed) { self.values } else { LiteralValues { largest: 0, most_negative: 0 } };
         IntegerSlot { signed: Some(signed), values, ..self }
     }
 }
@@ -317,7 +317,7 @@ impl LiteralVariables {
             return self.resolved(&CheckedType::OpenInteger(*variable));
         }
         let variable = self.slots.len() as u32;
-        self.slots.push(VariableSlot::Integer(IntegerSlot { signed: None, width: None, caller: None, values: WrittenValues::of(value, negated) }));
+        self.slots.push(VariableSlot::Integer(IntegerSlot { signed: None, width: None, caller: None, values: LiteralValues::of(value, negated) }));
         self.open.insert(variable);
         self.literals.push(OpenLiteral { file, span, raw: raw.to_string(), variable, negated: Some(negated) });
         self.integer_literals.insert((file, span), variable);

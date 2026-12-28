@@ -24,7 +24,7 @@ use super::StructureLowering;
 use super::multipliers::Multiplier;
 use super::choices::ReducedArm;
 use super::function_reads::{FunctionReads, ReadStep};
-use super::chosen_arms::{Chooser, Evaluating};
+use super::chosen_arms::{ParamDecisions, Evaluating};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use piperine_ir::{BodyId, TypeConstant};
@@ -124,7 +124,7 @@ pub(in crate::elaboration) struct KeyParams {
     /// Whether the initial values are being classified: a key found from now on is one of `initial`.
     reads_initial_values: bool,
     /// The scrutinees of the `match`es whose arms read the variant alone: of such a condition only the variant is read.
-    variant_scrutinees: BTreeSet<BodyExpressionId>,
+    variant_read_scrutinee: BTreeSet<BodyExpressionId>,
     /// The conditions of each module that enclose a potential contribution and are written in the module itself.
     conditions: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
     /// The keys that are so for those conditions alone: one an instance's params leave in no chosen arm is no key of its body.
@@ -255,7 +255,7 @@ pub(in crate::elaboration) struct StructuralParamReads<'a, 'd> {
     /// Whether an item of an instance (`g.n`, §8.2.8) is read as the params that fix it.
     through_instances: bool,
     /// The params bound so far, which choose the arms that count, and the evaluator that says so; `None` where every arm counts.
-    choosing: Option<(&'a dyn Chooser, &'a Bindings)>,
+    choosing: Option<(&'a dyn ParamDecisions, &'a Bindings)>,
 }
 
 impl<'a, 'd> StructuralParamReads<'a, 'd> {
@@ -275,12 +275,12 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
     }
 
     /// The reader, where of an `if` or a `match` of the body's own module that `bindings` decide only the chosen arm counts.
-    pub(super) fn choosing(self, chooser: &'a dyn Chooser, bindings: &'a Bindings) -> Self {
-        StructuralParamReads { choosing: Some((chooser, bindings)), ..self }
+    pub(super) fn choosing(self, decisions: &'a dyn ParamDecisions, bindings: &'a Bindings) -> Self {
+        StructuralParamReads { choosing: Some((decisions, bindings)), ..self }
     }
 
     /// The choices of an expression written beneath `depth` placements: the bindings are of the body's own module alone.
-    fn chooser(&self, depth: usize) -> Option<(&'a dyn Chooser, &'a Bindings)> {
+    fn decisions(&self, depth: usize) -> Option<(&'a dyn ParamDecisions, &'a Bindings)> {
         self.choosing.filter(|_| depth == 0)
     }
 
@@ -348,7 +348,7 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.collect(*lhs, &[], depth, params) && self.collect(*rhs, &[], depth, params),
             // a `match` over params and constants: the scrutinee, each guard and each arm read params only (SM-09)
             BodyExpressionKind::Match { scrutinee, arms } => {
-                let taken = self.chooser(depth).and_then(|(chooser, bindings)| chooser.taken(*scrutinee, arms, bindings));
+                let taken = self.decisions(depth).and_then(|(decisions, bindings)| decisions.taken(*scrutinee, arms, bindings));
                 self.collect(*scrutinee, &self.functions.scrutinee_part(arms), depth, params)
                     && arms.iter().enumerate().filter(|(position, _)| taken.is_none_or(|taken| *position <= taken)).all(|(position, arm)| {
                         arm.guard.is_none_or(|guard| self.collect(guard, &[], depth, params)) && (taken.is_some_and(|taken| position != taken) || self.collect(arm.body, part, depth, params))
@@ -356,7 +356,7 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
             }
             // an `if` that gives a value reads what its condition and the value of each branch read
             BodyExpressionKind::If { condition, then, else_: Some(other) } => {
-                let holds = self.chooser(depth).and_then(|(chooser, bindings)| chooser.holds(*condition, bindings));
+                let holds = self.decisions(depth).and_then(|(decisions, bindings)| decisions.holds(*condition, bindings));
                 let then_value = || {
                     let [only] = then.statements.as_slice() else { return None };
                     match &self.design.statement_node(*only).kind {
@@ -373,8 +373,8 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
             // `rsw.is_some()` runs `std`'s `Option::is_some`, a function like any other (C148)
             BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Call { .. } if let Some(function) = self.functions.pure_callee(expr) => {
                 let operands = self.design.called_operands(expr);
-                let parts = match self.chooser(depth) {
-                    Some((chooser, bindings)) => self.functions.parts_chosen(function, &operands.iter().map(|operand| chooser.value(*operand, bindings)).collect::<Vec<_>>(), chooser),
+                let parts = match self.decisions(depth) {
+                    Some((decisions, bindings)) => self.functions.parts_chosen(function, &operands.iter().map(|operand| decisions.value(*operand, bindings)).collect::<Vec<_>>(), decisions),
                     None => (0..operands.len()).map(|position| self.functions.parts_read(function, position)).collect(),
                 };
                 operands.into_iter().zip(parts).all(|(operand, parts)| parts.iter().all(|read| self.collect(operand, read, depth, params)))
@@ -622,7 +622,7 @@ impl ContributionWalk<'_, '_, '_> {
                 Some(arm) => self.within_arm(&arm, |walk| walk.expression(arms[arm.position].body)),
                 None => {
                     if FunctionReads::new(self.elaboration.state.design, self.elaboration.state.types).matches_the_variant_alone(&arms) {
-                        self.elaboration.state.structure.keys.variant_scrutinees.insert(scrutinee);
+                        self.elaboration.state.structure.keys.variant_read_scrutinee.insert(scrutinee);
                     }
                     self.conditions.push(scrutinee);
                     for arm in arms {
@@ -741,7 +741,7 @@ impl StructureLowering<'_, '_, '_> {
                     if written_here {
                         self.state.structure.keys.conditions.entry(*module).or_default().push(*condition);
                     }
-                    let taken: &[ReadStep] = if self.state.structure.keys.variant_scrutinees.contains(condition) { &[ReadStep::Variant] } else { &[] };
+                    let taken: &[ReadStep] = if self.state.structure.keys.variant_read_scrutinee.contains(condition) { &[ReadStep::Variant] } else { &[] };
                     let read = StructuralParamReads::within(self.state.design, self.state.types, &contribution.placements).through_instances().of_part(*condition, taken);
                     for (param, part) in read.iter().flat_map(ParamParts::iter) {
                         // a param of an instance is a key of another module, whatever the arms of this one choose
@@ -1167,7 +1167,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The key of the body the instances of `module` share under `multipliers` when its params hold `values`. `None` when a key param has no value in `values`.
     pub(super) fn body_key(&mut self, module: DeclarationId, instance: Option<&FunctionInstance>, values: &Bindings, multipliers: &[Multiplier]) -> Option<BodyKey> {
-        let unread = self.unchosen_keys(module, values);
+        let unread = self.keys_of_arms_not_chosen(module, values);
         let keys = self.state.structure.keys.of(module).to_vec();
         let texts = keys.iter().map(|key| self.key_text_of(*key, values).map(|text| (!unread.contains(key)).then_some(text))).collect::<Option<Vec<_>>>()?;
         Some(BodyKey { module, instance: instance.cloned(), values: texts, multipliers: multipliers.to_vec(), host: None })
@@ -1175,16 +1175,16 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The key params of `module` that are so for its conditions alone and that no condition reads where the params hold `values`,
     /// of each `if` and `match` they decide the chosen arm alone (§11 rule 3): they are no keys of that body.
-    fn unchosen_keys(&mut self, module: DeclarationId, values: &Bindings) -> BTreeSet<DeclarationId> {
+    fn keys_of_arms_not_chosen(&mut self, module: DeclarationId, values: &Bindings) -> BTreeSet<DeclarationId> {
         let state = &mut self.state;
         let keys = &state.structure.keys;
         let mut unread: BTreeSet<DeclarationId> = keys.of(module).iter().copied().filter(|param| keys.conditional.contains(&(module, *param))).collect();
         if unread.is_empty() {
             return unread;
         }
-        let chooser = Evaluating::new(&mut state.constants);
+        let decisions = Evaluating::new(&mut state.constants);
         for condition in keys.conditions.get(&module).into_iter().flatten() {
-            let reads = StructuralParamReads::new(state.design, state.types).through_instances().choosing(&chooser, values).of(*condition);
+            let reads = StructuralParamReads::new(state.design, state.types).through_instances().choosing(&decisions, values).of(*condition);
             for (param, _) in reads.iter().flat_map(ParamParts::iter) {
                 unread.remove(&param);
             }
@@ -1344,14 +1344,14 @@ impl StructureLowering<'_, '_, '_> {
     /// the frame lowers as written as it always did.
     fn fold_bindings(&mut self, keys: &Bindings, placements: &[BodyExpressionId], (expr, part): (BodyExpressionId, &[ReadStep])) -> Option<Bindings> {
         let state = &mut self.state;
-        let chooser = Evaluating::new(&mut state.constants);
-        let reads = StructuralParamReads::within(state.design, state.types, placements).choosing(&chooser, keys);
+        let decisions = Evaluating::new(&mut state.constants);
+        let reads = StructuralParamReads::within(state.design, state.types, placements).choosing(&decisions, keys);
         let params = reads.of_part(expr, part)?;
         if keys.is_empty() || !params.are_known_to(keys) || (!placements.is_empty() && !reads.reads_an_input()) {
             return None;
         }
         drop(reads);
-        drop(chooser);
+        drop(decisions);
         let mut level = keys.clone();
         for call in placements {
             level = self.placement_bindings(*call, &level)?;

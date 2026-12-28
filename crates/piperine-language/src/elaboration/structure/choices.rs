@@ -227,8 +227,8 @@ impl StructureLowering<'_, '_, '_> {
     /// holds.
     pub(super) fn reads_known(&mut self, bindings: &Bindings, (expression, part): (BodyExpressionId, &[ReadStep])) -> bool {
         let state = &mut self.state;
-        let chooser = Evaluating::new(&mut state.constants);
-        let read = StructuralParamReads::new(state.design, state.types).knowing(bindings).choosing(&chooser, bindings).of_part(expression, part);
+        let decisions = Evaluating::new(&mut state.constants);
+        let read = StructuralParamReads::new(state.design, state.types).knowing(bindings).choosing(&decisions, bindings).of_part(expression, part);
         read.is_some_and(|read| read.are_known_to(bindings))
     }
 }

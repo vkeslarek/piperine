@@ -278,7 +278,7 @@ fn a_match_on_the_variant_of_an_enum_param_has_a_body_for_each_variant() {
 }
 
 #[test]
-fn two_transistors_that_differ_in_the_value_of_ic_share_a_body() {
+fn two_devices_that_differ_in_an_initial_condition_share_a_body() {
     // §8.1.2: `Mos1` holds a voltage where `ic` is given and the run solves its operating point: whether it is given selects
     let source = "\
 use std::spice::mosfet::Mos1;

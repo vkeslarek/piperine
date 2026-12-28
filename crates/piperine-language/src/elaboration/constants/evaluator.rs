@@ -566,9 +566,9 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// [`ConstEval::fold`] without the opening of an evaluation.
     fn fold_lifted(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let Some(lift) = self.types.lifted(expr).cloned() else { return self.fold_unlifted(expr, bindings) };
+        let Some(lift) = self.types.lifted(expr).cloned() else { return self.fold_before_lift(expr, bindings) };
         // the argument of the `lift` is an argument of a call: a probe does not read it until something does (`presence.rs`)
-        let value = self.payload_of(|this| this.fold_unlifted(expr, bindings))?;
+        let value = self.payload_of(|this| this.fold_before_lift(expr, bindings))?;
         // the `lift` of a generic impl reads the impl's parameters as the check recorded them for this argument
         let outer = self.lift_substitution(expr, &lift)?.map(|own| self.set_substitution(own));
         let lifted = self.apply_function(expr, lift.item, vec![control::ControlArgument { value }]);
@@ -579,7 +579,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     }
 
     /// What `expr` folds to before any lift: the function value it is (`control.rs`), else its value as written.
-    fn fold_unlifted(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    fn fold_before_lift(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         if matches!(self.types.value_type(expr), Some(CheckedType::Fn(..)))
             && let Some(function) = self.function_value(expr, bindings)?
         {

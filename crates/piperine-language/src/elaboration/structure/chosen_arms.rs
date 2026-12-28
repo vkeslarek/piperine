@@ -9,7 +9,7 @@ use crate::elaboration::constants::{Bindings, ConstEval};
 use crate::pom::{BodyArm, BodyExpressionId};
 
 /// The evaluator of one elaboration, asked for what the bound params decide.
-pub(super) trait Chooser {
+pub(super) trait ParamDecisions {
     /// The value of `expression` over `bindings`; `None` when they do not decide it.
     fn value(&self, expression: BodyExpressionId, bindings: &Bindings) -> Option<TypeConstant>;
 
@@ -37,7 +37,7 @@ impl<'a, 'd, 't> Evaluating<'a, 'd, 't> {
     }
 }
 
-impl Chooser for Evaluating<'_, '_, '_> {
+impl ParamDecisions for Evaluating<'_, '_, '_> {
     fn value(&self, expression: BodyExpressionId, bindings: &Bindings) -> Option<TypeConstant> {
         self.constants.borrow_mut().choosing_value(expression, bindings)
     }

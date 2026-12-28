@@ -58,7 +58,7 @@ pub(super) struct ChoiceMemo {
     /// The contexts that read differently, each once. A value is kept for the place of its context here.
     classes: Vec<ChoiceContext>,
     /// The places in `classes` by [`ChoiceContext::digest`].
-    digests: HashMap<u64, Vec<usize>>,
+    classes_by_hash: HashMap<u64, Vec<usize>>,
     /// The contexts asked last, the newest first, each with its place in `classes`.
     asked: VecDeque<(ChoiceContext, usize)>,
     /// Each value of an expression in a context.
@@ -78,8 +78,8 @@ impl ChoiceMemo {
         }
         let digest = context.digest();
         self.contexts_read += 1;
-        let ChoiceMemo { classes, digests, contexts_read, .. } = self;
-        let alike = digests.entry(digest).or_default();
+        let ChoiceMemo { classes, classes_by_hash, contexts_read, .. } = self;
+        let alike = classes_by_hash.entry(digest).or_default();
         let held = alike.iter().copied().find(|&class| {
             *contexts_read += 1;
             classes[class] == context

@@ -20,7 +20,7 @@ const LONGEST_ARRAY: u64 = 4096;
 const BLOCK: u64 = 64;
 
 /// The locals the elements that pass are gathered in.
-struct KeptElements {
+struct PassingElements {
     /// The array the next element is written to.
     array: u32,
     /// The number of elements gathered.
@@ -150,7 +150,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The locals elements of type `element` are gathered in: one array of `whole` elements, or arrays of [`BLOCK`] when the length
     /// is not known. `None` for a type with no zero, which no element has.
-    fn kept_elements(&mut self, scope: &mut ElaboratorScope, (element, whole): (ValueType, Option<u64>), prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> Option<KeptElements> {
+    fn kept_elements(&mut self, scope: &mut ElaboratorScope, (element, whole): (ValueType, Option<u64>), prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> Option<PassingElements> {
         let empty = self.zero(&ValueType::Array(Box::new(element.clone()), whole.unwrap_or(BLOCK)), origin.clone())?;
         let array = self.hold_mutable(scope, prelude, "kept", empty);
         let zero = self.count_of(0, origin);
@@ -162,7 +162,7 @@ impl ValueLowering<'_, '_, '_> {
                 Some(self.hold_mutable(scope, prelude, "earlier", none))
             }
         };
-        Some(KeptElements { array, count, earlier, element })
+        Some(PassingElements { array, count, earlier, element })
     }
 
     /// The type of the function that reads gathered elements of type `element` by number.
@@ -178,7 +178,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Where the array of `kept` is full, joins it to the ones before it, by a statement of `body`. Nothing where one array
     /// holds every element.
-    fn join_full_block(&mut self, scope: &mut ElaboratorScope, kept: &KeptElements, body: &mut LoopBody, origin: &IrOrigin) {
+    fn join_full_block(&mut self, scope: &mut ElaboratorScope, kept: &PassingElements, body: &mut LoopBody, origin: &IrOrigin) {
         let Some(earlier) = kept.earlier else { return };
         let mut statements = Vec::new();
         let (count, block) = (self.read(scope, kept.count, origin), self.count_of(BLOCK, origin));
@@ -196,7 +196,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The function that reads an element by number: from the array of `kept`, whose first element is numbered `first`, or by
     /// `earlier` below it. What it reads is held by statements of `statements`, so it is of this moment.
-    fn joined_reader(&mut self, scope: &mut ElaboratorScope, (kept, earlier): (&KeptElements, u32), first: LoweredExpr, statements: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> LoweredExpr {
+    fn joined_reader(&mut self, scope: &mut ElaboratorScope, (kept, earlier): (&PassingElements, u32), first: LoweredExpr, statements: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> LoweredExpr {
         let first = self.hold(scope, statements, "first", first);
         let (array, before) = (self.read(scope, kept.array, origin), self.read(scope, earlier, origin));
         let array = self.hold(scope, statements, "block", array);
@@ -215,7 +215,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The elements gathered in `kept` as the source of a sequence, held in `prelude` after the loop that gathered them.
-    fn gathered_source(&mut self, scope: &mut ElaboratorScope, kept: &KeptElements, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> IteratorBound {
+    fn gathered_source(&mut self, scope: &mut ElaboratorScope, kept: &PassingElements, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> IteratorBound {
         let element = kept.element.clone();
         let Some(earlier) = kept.earlier else {
             let array = self.read(scope, kept.array, origin);

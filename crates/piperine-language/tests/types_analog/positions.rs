@@ -1251,7 +1251,7 @@ mod input_positions {
         }
 
         /// A module that limits its first input with the seed `seed`, which reads its value input `m`.
-        fn forwarding(seed: &str) -> String {
+        fn passed_through(seed: &str) -> String {
             format!("module Lag(x: Electrical, m: Option<f64>) -> f64 {{ {} }}", Self::call("x", seed))
         }
 
@@ -1279,7 +1279,7 @@ mod input_positions {
                 let direct = format!("{items}{}", SeedPresence::top(params, "", seed));
                 CheckedSource::assert_standard_top_clean(&direct, "Top");
                 assert_eq!(CallerSource::limit_seeds(&direct, &[]), expected, "{seed}");
-                let through = format!("{items}{}\nmodule Top(a: Electrical, o: Electrical) {{ {params} }}\nanalog for Top {{ v(o) +> Lag(a, {seed}); }}", SeedPresence::forwarding("m"));
+                let through = format!("{items}{}\nmodule Top(a: Electrical, o: Electrical) {{ {params} }}\nanalog for Top {{ v(o) +> Lag(a, {seed}); }}", SeedPresence::passed_through("m"));
                 assert_eq!(CallerSource::limit_seeds(&through, &[]), expected, "{seed}, through a value input");
             }
         }
@@ -1358,7 +1358,7 @@ mod input_positions {
     fn an_optional_input_a_caller_gives_is_decided_by_the_callers_params() {
         // §8.1.2: the argument of a value input decides in the caller's frame, forwarded whole, read below the top, and through a module between
         for seed in ["m", "m.or(None)", "if m.is_some() { m } else { None }"] {
-            let lag = SeedPresence::forwarding(seed);
+            let lag = SeedPresence::passed_through(seed);
             let mid = "module Mid(x: Electrical, n: Option<f64>) -> f64 { Lag(x, n) }";
             for callee in ["Lag", "Mid"] {
                 let src = format!("{lag}\n{mid}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = true; w: f64 = 1u; idle: f64 = 0.5; }}\nanalog for Top {{ v(o) +> {callee}(a, if k {{ Some(w) }} else {{ None }}); }}");
@@ -1376,7 +1376,7 @@ mod input_positions {
         use piperine_language_fixtures::elaboration::SourceElaboration;
         let unsettled = "if temperature().is_some() { Some(1u) } else { None }";
         let direct = SeedPresence::top("", "", unsettled);
-        let forwarded = format!("{}\nmodule Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> Lag(a, {unsettled}); }}", SeedPresence::forwarding("m"));
+        let forwarded = format!("{}\nmodule Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> Lag(a, {unsettled}); }}", SeedPresence::passed_through("m"));
         for src in [direct, forwarded] {
             CheckedSource::assert_standard_top_clean(&src, "Top");
             let found = SourceElaboration::run(&src, "Top").err().unwrap_or_default();
