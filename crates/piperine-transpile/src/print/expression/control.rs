@@ -299,7 +299,7 @@ impl<'a> ExpressionPrinter<'a> {
         let envs = self.facts.environment_reads(function);
         let depth = self.depth_argument(function);
         let generic = if self.facts.is_generic(function) { format!("::<{}>", if self.plain { "f64" } else { "R" }) } else { String::new() };
-        let name = format!("{}{generic}", Text::identifier(f.name()));
+        let name = format!("{}{generic}", self.facts.function_name(function));
         if envs.is_empty() && depth.is_none() {
             return Ok(ExpressionPiece::new(format!("std::rc::Rc::new({name})"), Precedence::Atom));
         }

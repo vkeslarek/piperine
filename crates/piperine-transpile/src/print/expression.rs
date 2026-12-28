@@ -525,7 +525,7 @@ impl<'a> ExpressionPrinter<'a> {
         let generic = if facts.is_generic(function) { "<R: RuntimeReal>" } else { "" };
         let mut t = Text::new();
         t.comment(&printer.path, f.origin());
-        t.line(&format!("fn {}{generic}({}) -> {ret} {{", Text::identifier(f.name()), params.join(", ")));
+        t.line(&format!("fn {}{generic}({}) -> {ret} {{", facts.function_name(function), params.join(", ")));
         let body = printer.function_body(f.body())?;
         t.indented(|t| t.line(&body));
         t.line("}");
@@ -552,7 +552,7 @@ impl<'a> ExpressionPrinter<'a> {
         let result_alone = !params.is_empty() && !params.iter().any(|p| items.fixes_real(&p.value_type));
         let fixed = params.iter().any(|p| items.fixes_real(&p.value_type)) || (items.fixes_real(ret) && !aggregate_result && !result_alone && !(self.plain && self.facts.computes_real_value(*function))) || !self.facts.environment_reads(*function).is_empty();
         let real = if (printed.is_empty() || !fixed) && self.facts.is_generic(*function) { format!("::<{}>", if self.plain { "f64" } else { "R" }) } else { String::new() };
-        format!("{}{real}({})", Text::identifier(self.ir.function(*function).name()), printed.join(", "))
+        format!("{}{real}({})", self.facts.function_name(*function), printed.join(", "))
     }
 
     /// The body of a function: its statements, then its value.

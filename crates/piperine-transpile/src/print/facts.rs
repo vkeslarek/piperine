@@ -2,12 +2,12 @@
 //! of one design share one.
 
 use std::cell::OnceCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use piperine_ir::{Expression, FunctionId, Ir, ValueEnvironment, ValueType};
 
-use crate::print::{ExpressionPrinter, TypeItems};
+use crate::print::{ExpressionPrinter, Text, TypeItems};
 
 /// The type items of a design and what is known of each of its functions.
 #[derive(Debug)]
@@ -15,6 +15,8 @@ pub struct PrintFacts<'a> {
     ir: &'a Ir,
     types: OnceCell<TypeItems<'a>>,
     functions: Vec<FunctionFacts>,
+    /// The Rust name of each function, in arena order.
+    names: Vec<String>,
 }
 
 /// What is known of one function.
@@ -30,7 +32,26 @@ impl<'a> PrintFacts<'a> {
     /// The facts of `ir`, none found yet.
     pub fn of(ir: &'a Ir) -> Rc<PrintFacts<'a>> {
         let functions = ir.functions().map(|_| FunctionFacts::default()).collect();
-        Rc::new(PrintFacts { ir, types: OnceCell::new(), functions })
+        Rc::new(PrintFacts { ir, types: OnceCell::new(), functions, names: Self::function_names(ir) })
+    }
+
+    /// One name per function, no two alike: the spelling of its name, and where functions share one (two specializations
+    /// of one, two names that spell alike) each but the first takes its place in the arena, in a generated name.
+    fn function_names(ir: &Ir) -> Vec<String> {
+        let mut taken: BTreeMap<String, usize> = BTreeMap::new();
+        ir.functions()
+            .enumerate()
+            .map(|(index, function)| {
+                let name = Text::identifier(function.name());
+                let first = *taken.entry(name.clone()).or_insert(index);
+                if first == index { name } else { Text::generated(&format!("{}_{index}", name.trim_start_matches("r#").trim_end_matches('_'))) }
+            })
+            .collect()
+    }
+
+    /// The Rust name of `function`.
+    pub fn function_name(&self, function: FunctionId) -> &str {
+        &self.names[function.index()]
     }
 
     /// The design.

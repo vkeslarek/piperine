@@ -142,21 +142,11 @@ impl LibraryPrinter {
 
         // The IR functions the running bodies reach, in arena order.
         let functions = Self::reached(ir, &running, derived);
-        let mut printed_names = BTreeSet::new();
-        for f in &functions {
-            let name = Text::identifier(ir.function(*f).name());
-            if !printed_names.insert(name.clone()) {
-                return Err(TranspileError::Unsupported {
-                    form: format!("two functions that print as `{name}`"),
-                    path: format!("fn {}", ir.function(*f).name()),
-                    origin: ir.function(*f).origin().clone(),
-                });
-            }
-        }
         let facts = PrintFacts::of(ir);
+        let printed_names: BTreeSet<String> = functions.iter().map(|f| facts.function_name(*f).to_string()).collect();
         let mut function_texts = Vec::new();
         for f in &functions {
-            function_texts.push((Text::identifier(ir.function(*f).name()), ExpressionPrinter::function_in(&facts, *f)?));
+            function_texts.push((facts.function_name(*f).to_string(), ExpressionPrinter::function_in(&facts, *f)?));
         }
 
         // One module per running body. A module and its device type are items of the printer beside the author's types and

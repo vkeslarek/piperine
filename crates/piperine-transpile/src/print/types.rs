@@ -547,7 +547,7 @@ impl<'a> TypeItems<'a> {
                 return Err(unsupported(format!("the function {}, which reads the environment, in the hand-written Repr of {}", callee.name(), data.path)));
             }
             let generic = if printer.facts.is_generic(function) { "::<f64>" } else { "" };
-            Ok(format!("{}{generic}({argument})", Text::identifier(callee.name())))
+            Ok(format!("{}{generic}({argument})", printer.facts.function_name(function)))
         };
         let (encoded, decoded) = (call(encode, "self")?, self.present_value(printer, decode, &call(decode, "levels")?, present)?);
         t.line(&format!("const WIDTH: usize = {bytes};"));
