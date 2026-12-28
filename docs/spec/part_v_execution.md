@@ -760,8 +760,10 @@ three hold:
 > of the row, which is never smaller: such a stage starts from the line through the accepted
 > points, beside its solution, and the largest term would cost it a further iteration. Every other
 > solve is judged by the largest term: the first step of a run, the step that reads a jump and the
-> zero-width solve start where nothing says they are close. A jump the run is not told of, as of a
-> contribution that selects on the time, is read by an ordinary stage. *(PARA REVISÃO)*
+> zero-width solve start where nothing says they are close. A stage with a step behind it that has
+> not converged after ten iterations did not start beside its solution, as one that reads a jump
+> the run is not told of (a contribution that selects on the time), and is judged by the largest
+> term from there on. *(PARA REVISÃO)*
 
 > **Resolution** (what the arithmetic can hold). A rate is a difference of terms far above
 > what it leaves, as a charge over a step is of `q / h`, and only its last digit is held. The

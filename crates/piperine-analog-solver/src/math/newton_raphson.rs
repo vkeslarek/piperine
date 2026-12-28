@@ -597,6 +597,10 @@ where
         converged
     }
 
+    /// The iterations within which a solve that starts beside its solution ends: ngspice's limit of a transient step
+    /// (`itl4`). A solve asked to read its stamps reads its flows from this many on.
+    const ITERATIONS_BESIDE: usize = 10;
+
     /// The iterations of a solve, over the kept `iterates`.
     fn iterate_to_tolerances(
         &mut self,
@@ -617,6 +621,10 @@ where
         for iter in 0..max_iter {
             system.before_iter_callback(&self.state, iter);
             debug!("Newton Iteration {}", iter + 1);
+            // a solve this long did not start beside its solution: what its stamps excuse is no longer small (§17.1 rule 2)
+            if iter == Self::ITERATIONS_BESIDE {
+                self.row_scale = RowScale::Flows;
+            }
 
             self.iterate_timed(system, tolerances, guess)?;
 
