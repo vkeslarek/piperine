@@ -1,5 +1,16 @@
 # Project State — Piperine
 
+## L128, faults of the circuit found before a solve (2026-12-28, closed in its lane, owner `sc-structural-faults`)
+
+`check` accepted a circuit with no path to `gnd` and a loop of voltage sources; both failed at the run with an `E0503`
+naming `b0.flow` and the factorization's `SymbolicSingular`. The rule (`piperine-plan`, `circuit_faults`), from the `Ir`
+alone, is two certificates: an island's node balances add up to nothing; around a loop of branches that always have a
+potential contribution, either no equation reads any of their currents or no equation reads an unknown (`ddt` counting as
+read at `check`, as 0 before the operating point). No structural rank of the pattern: what a proof does not cover is left
+to the run. `check` reports a loop as an error and an island as a warning; a session judges before its first solve, with
+the held and forced nodes and the `sp` ports counted. Same code, `E0503`. Held by the `circuit_faults` tests of
+`piperine-api`'s target `analyses`.
+
 ## Macro Decisions (locked)
 
 These are the architectural decisions that shape the solver. They are binding

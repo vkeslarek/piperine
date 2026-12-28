@@ -314,11 +314,12 @@ fn a_named_compiler_that_cannot_run_is_a_backend_error() {
 
 #[test]
 fn a_solver_failure_prints_no_table_and_exits_1() {
-    // CLI-05 AC 9: the solver's error and the analysis on standard error, no table. Two ideal
-    // sources of 1 V and 2 V across the same node (`two_sources`) have no operating point.
+    // CLI-05 AC 9: the error on standard error, no table. Two ideal sources of 1 V and 2 V
+    // across the same node (`two_sources`) have no operating point; the loop they close is
+    // told before the first solve, by parts, so no analysis is named as having failed.
     let out = PiperineProcess::piperine_cached(&ProjectDirectory::fixture("two_sources"), CompileCache::shared().path(), &["run", "main"]);
     let err = PiperineProcess::failed(&out, 1);
-    assert!(err.contains("op analysis failed"), "the analysis:\n{err}");
+    assert!(err.contains("error: E0503: Top.v1, Top.v2 close a loop of voltage sources or shorts"), "the loop, by parts:\n{err}");
     let stdout = PiperineProcess::text(&out.stdout);
     assert_eq!(stdout.lines().collect::<Vec<_>>(), ["run main: op, top Top"], "the header and no table:\n{stdout}");
 }
