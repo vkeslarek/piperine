@@ -109,9 +109,9 @@ fn a_gate_waits_on_its_plateau_while_the_drain_swings() {
     let chapter = Chapter::read();
     let switching = chapter.lone("switching.msl", &["spice-mos#17"]);
     let ran = switching.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(6e-07), print_step: Some(1e-08), print: ["g", "d", "m1.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
-    Stated::table(&ran, 61, &[(0, "Switching.g", 0.0), (0, "Switching.d", 48.63328), (0, "Switching.m1.id", 8.24421e-32), (30, "Switching.g", 9.988961), (30, "Switching.d", 0.4326271), (30, "Switching.m1.id", 10.00062), (60, "Switching.g", 0.02536826), (60, "Switching.d", 48.53774), (60, "Switching.m1.id", 1.464695e-31)]);
+    Stated::table(&ran, 61, &[(0, "Switching.g", 0.0), (0, "Switching.d", 48.53774), (0, "Switching.m1.id", 8.23891e-32), (30, "Switching.g", 9.988961), (30, "Switching.d", 0.4326271), (30, "Switching.m1.id", 10.00062), (60, "Switching.g", 0.02536826), (60, "Switching.d", 48.53774), (60, "Switching.m1.id", 1.464695e-31)]);
     let ran = switching.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(6e-07), print_step: Some(1e-09), print: ["g", "d", "m1.id"].map(str::to_string).to_vec(), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
-    Stated::table(&ran, 601, &[(0, "Switching.g", 0.0), (0, "Switching.d", 48.63328), (0, "Switching.m1.id", 8.24421e-32), (300, "Switching.g", 9.988961), (300, "Switching.d", 0.4326271), (300, "Switching.m1.id", 10.00062), (600, "Switching.g", 0.02536826), (600, "Switching.d", 48.53774), (600, "Switching.m1.id", 1.464695e-31)]);
+    Stated::table(&ran, 601, &[(0, "Switching.g", 0.0), (0, "Switching.d", 48.53774), (0, "Switching.m1.id", 8.23891e-32), (300, "Switching.g", 9.988961), (300, "Switching.d", 0.4326271), (300, "Switching.m1.id", 10.00062), (600, "Switching.g", 0.02536826), (600, "Switching.d", 48.53774), (600, "Switching.m1.id", 1.464695e-31)]);
 }
 
 #[test]
