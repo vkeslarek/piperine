@@ -969,6 +969,100 @@ fn a_derived_param_whose_function_refuses_far_values_keeps_its_derivative() {
     GradientRun::entry_holds(stands, 0.0);
 }
 
+/// A ramp `a` of `s` volts per second, a node `x` of `k * v(a)` that `g` drives, and a second node `y` that a slew drives, whose
+/// output leaves its operand at once. `SlewDesign::design` says what the slew reads, which says which params move its event.
+struct SlewDesign;
+
+impl SlewDesign {
+    /// The design whose slew reads the node `reads`, with `between` placed before it.
+    fn design(between: &str, reads: &str) -> WrittenDesign {
+        SlewDesign::of(between, reads, "")
+    }
+
+    /// The design whose slew reads the ramp, with a crossing of `seen - 1.5` that records `x` and `a`.
+    fn watched(seen: &str) -> WrittenDesign {
+        let watch = format!(
+            "signal over: Tracked; }} analog for Top {{ let seen = {seen}; potential(over) +> seen - 1.5; }}
+            digital for Top {{ on cross(over) {{ emit(\"hit\", x: v(x), a: v(a)); }} "
+        );
+        SlewDesign::of("", "a", &watch)
+    }
+
+    /// The design of the two nodes, `between` before the slew of the node `reads` and `after` behind it, in the body of `Top`.
+    fn of(between: &str, reads: &str, after: &str) -> WrittenDesign {
+        WrittenDesign::of(&format!(
+            "module Res(p: Electrical, n: Electrical) {{ r: f64 = 1.0; }} analog for Res {{ i(p, n) +> v(p, n) / r; }}
+            module Ramp(p: Electrical) {{ s: f64 = 1M; }} analog for Ramp {{ v(p) +> s * now(); }}
+            module Gain(a: Electrical, o: Electrical) {{ k: f64 = 2.0; }} analog for Gain {{ i(o) +> -k * v(a); }}
+            module Slewing(a: Electrical, o: Electrical) {{}} analog for Slewing {{ let z = slew(3.0 * v(a), Some(0.5M)); i(o) +> -z; }}
+            module Top() {{
+                signal a: Electrical; let source = Ramp(a);
+                signal x: Electrical; let rx = Res(x, gnd); let g = Gain(a, x);
+                {between}
+                signal y: Electrical; let ry = Res(y, gnd); let l = Slewing({reads}, y);
+                {after}
+            }}"
+        ))
+    }
+
+    /// What the last row of the column of d(`signal`)/d(`param`) holds: the derivative, or the code in its place.
+    fn last(design: &WrittenDesign, signal: &str, param: &str) -> Result<f64, String> {
+        let request = RequestOverrides {
+            analysis: Some("transient".into()),
+            stop: Some(2e-6),
+            gradients: Written::list(&[param]),
+            print: Written::list(&[signal]),
+            ..RequestOverrides::default()
+        };
+        let spec = design.spec(request);
+        let run = GradientRun::of(Session::open(&design.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+        let column = format!("d(Top.{signal})/d(Top.{param})");
+        let at = run.table.columns.iter().position(|name| *name == column).unwrap_or_else(|| panic!("no column `{column}` in {:?}", run.table.columns));
+        match &run.table.rows.last().expect("a row")[at] {
+            TableCell::Real(value) => Ok(*value),
+            TableCell::Text(code) => Err(code.clone()),
+            other => panic!("a derivative or a code, found {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn an_event_takes_the_derivative_only_by_a_param_that_moves_what_it_reads() {
+    // §23.3. `k` moves `x` alone, so an event that reads the ramp keeps every derivative by `k`: d(x)/dk is v(a) = 2 at 2 us. It
+    // does so whether the event reads the ramp itself or through a second module
+    let copy = "signal w: Electrical; let rw = Res(w, gnd); let c = Gain(a, w);";
+    for (between, reads) in [("", "a"), (copy, "w")] {
+        let found = SlewDesign::last(&SlewDesign::design(between, reads), "x", "g.k").unwrap_or_else(|code| panic!("`{reads}`: {code}"));
+        GradientRun::holds(2.0, found, reads);
+    }
+    // an event that reads `x`, or a copy of it in a second module, is one `k` moves: its output has no derivative by `k`
+    let of_x = "signal w: Electrical; let rw = Res(w, gnd); let c = Gain(x, w);";
+    for (between, reads) in [("", "x"), (of_x, "w")] {
+        let found = SlewDesign::last(&SlewDesign::design(between, reads), "y", "g.k");
+        assert!(matches!(&found, Err(code) if code == "E0807" || code == "E0808"), "`{reads}`: {found:?}");
+    }
+    // the slope of the ramp moves what the event reads and `x` both: neither output keeps a derivative by it
+    let design = SlewDesign::design("", "a");
+    for signal in ["x", "y"] {
+        let found = SlewDesign::last(&design, signal, "source.s");
+        assert!(matches!(&found, Err(code) if code == "E0807" || code == "E0808"), "d({signal})/d(source.s): {found:?}");
+    }
+}
+
+#[test]
+fn a_crossing_read_through_a_let_moves_with_the_params_that_move_the_let() {
+    // the crossing of `seen - 1.5`, beside a slew of the ramp. Of the ramp, `seen = 3 v(a)` fires at v(a) = 0.5 whatever `k` is,
+    // where d(x)/dk is that 0.5 and d(a)/dk is 0. Of `x`, `seen = v(x)` fires where k v(a) = 1.5: d(x)/dk is 0 there and
+    // d(a)/dk is -1.5 / k^2
+    for (seen, of_x, of_a) in [("3.0 * v(a)", 0.5, 0.0), ("v(x)", 0.0, -0.375)] {
+        let design = SlewDesign::watched(seen);
+        let run = design.transient(2e-6, "g.k");
+        let [x, a] = run.entries() else { panic!("one entry of each field: {:?}", run.entries()) };
+        GradientRun::entry_holds(x, of_x);
+        GradientRun::entry_holds(a, of_a);
+    }
+}
+
 #[test]
 fn a_margin_of_a_node_that_stands_still_has_a_gradient_beside_one_that_moves() {
     let run = WrittenDesign::of(STILL_BESIDE_MOVING).transient(3e-6, "c");

@@ -229,6 +229,7 @@ impl CircuitBuilder {
                 _ => None,
             })
             .collect();
+        instance.abi.names.node_unknowns = node_names.iter().filter_map(|(name, reference)| Some((reference.index()?, name.clone()))).collect();
         instance.node_names = node_names;
         Ok(instance)
     }

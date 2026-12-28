@@ -432,11 +432,18 @@ fn ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner() {
 }
 
 #[test]
-fn ref10_ac2_pin_guard_count_owner_rows_stay_four() {
-    // REF-10 AC 2: the rows a feature owns are four, all of one feature
-    let features = EndState::owned_by(|owner| matches!(owner, RefusalOwner::Feature(_)));
-    assert_eq!(features.len(), 4, "{features:?}");
-    assert_eq!(features, EndState::owned_by(|owner| owner == RefusalOwner::Feature("foreign-models")));
+fn ref10_ac2_pin_guard_count_owner_rows_stay_six() {
+    // REF-10 AC 2: the rows of every owner are six: the four of `extern`, of `foreign-models`, then two of `user`, each with
+    // its row of GAPS
+    let user = ["Value::SiteCallInFunctionValue", "Value::CommitAmongManyElements"];
+    assert_eq!(EndState::owned_by(|_| true), [EndState::EXTERN.as_slice(), &user].concat());
+    assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Feature("foreign-models")), EndState::EXTERN);
+    assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Gap("L122")), [user[0]]);
+    assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Gap("L121")), [user[1]]);
+    let gaps = RefusalTable::gaps();
+    for id in ["L121", "L122"] {
+        assert!(gaps.lines().any(|line| line.starts_with(&format!("| {id} |")) && line.contains("owner `user`")), "GAPS.md has no row {id} of the user");
+    }
 }
 
 #[test]

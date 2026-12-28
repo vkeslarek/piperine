@@ -190,3 +190,18 @@ fn the_runs_of_a_written_block_are_inlined_and_only_called_in_f64() {
         }
     }
 }
+
+#[test]
+fn the_runs_of_a_large_written_block_stay_functions() {
+    // past the size `rustc` builds as one function in reasonable time, the runs of a written block are called
+    let attributes = |statements: usize| {
+        let text = LongBlock::terms(&IrBuilder::with_partials(LongBlock::design(statements)), 2);
+        let lines: Vec<String> = text.lines().map(|line| line.trim().to_string()).collect();
+        let written = |line: &String| line.starts_with("fn terms_partials_block_");
+        let inlines = lines.iter().enumerate().filter(|(_, line)| written(line));
+        inlines.filter_map(|(at, _)| lines[..at].iter().rev().find(|line| line.starts_with("#[inline")).cloned()).collect::<Vec<_>>()
+    };
+    let (few, many) = (attributes(20), attributes(400));
+    assert!(!few.is_empty() && few.len() <= 128 && few.iter().all(|attribute| attribute == "#[inline(always)]"), "{few:?}");
+    assert!(many.len() > 128 && many.iter().all(|attribute| attribute == "#[inline(never)]"), "{} runs: {many:?}", many.len());
+}

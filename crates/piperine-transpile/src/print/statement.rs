@@ -147,7 +147,7 @@ impl StatementPrinter {
         if let Some(first) = addends.first() {
             lines.push(sums.comment(branch, quantity, expressions.ir.expression_origin(first.value)));
         }
-        for addend in addends {
+        for addend in addends.iter().filter(|addend| expressions.takes(addend)) {
             let sum = sums.sum(branch, quantity, addend.operator);
             let value = if addend.negated { expressions.negated(addend.value)? } else { expressions.right_of_add(addend.value)? };
             lines.push(format!("{sum} = {sum} + {value};"));

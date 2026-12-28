@@ -2,7 +2,8 @@
 //! function of its own (design §12.1 of `front-end-scaling`). `rustc` grows faster than the function it builds; runs
 //! of a bounded size keep each function the size of today's small devices. The statements keep their text and their
 //! order: a run holds the statements of today in sequence, so no expression is reordered and the records are equal bit
-//! for bit. The cut serves `rustc`'s front end alone: the runs of a written block are inlined back ([`RunInline`]).
+//! for bit. The cut serves `rustc`'s front end alone: the runs of a written block are inlined back while they are few
+//! ([`RunInline`]).
 //!
 //! Two functions of a body are split so. `terms_block` keeps its signature, its prelude (the states of the `ddt` and
 //! delay sites, the sums and flags of the structured form) and its tail (the `E0418` checks and the terms array), and
@@ -76,16 +77,22 @@ pub(crate) enum RunInline {
     /// Each run stays a function at run time: the blocks the dual numbers call too (`terms_block`, `prepared_block`),
     /// whose dual instances as one function were not measured.
     Never,
-    /// The runs are one function at run time: a written block (its values and partials), only ever called in `f64`.
+    /// The runs of a block of at most [`RunInline::MOST_RUNS`] are one function at run time: a written block (its values
+    /// and partials), only ever called in `f64`. Those of a larger one stay functions.
     Always,
 }
 
 impl RunInline {
-    /// The attribute a run is printed with.
-    fn attribute(self) -> &'static str {
+    /// The most runs put back into one function: `rustc`'s optimizer grows far faster than a function, and past this size
+    /// the one function also runs slower than its runs called (measured: 448 runs of the scale spike took 67 s of `rustc`
+    /// put back and 14 s called, and ran 1.6 times longer; the largest device of the library has 117).
+    const MOST_RUNS: usize = 128;
+
+    /// The attribute each run of a split into `runs` is printed with.
+    fn attribute(self, runs: usize) -> &'static str {
         match self {
-            RunInline::Never => "#[inline(never)]",
-            RunInline::Always => "#[inline(always)]",
+            RunInline::Always if runs <= Self::MOST_RUNS => "#[inline(always)]",
+            RunInline::Always | RunInline::Never => "#[inline(never)]",
         }
     }
 }
@@ -293,7 +300,7 @@ impl BlockChunks {
             let takes: Vec<String> = run.takes.iter().map(|variable| format!("{}{}: {}", if variable.mutable { "mut " } else { "" }, variable.name, variable.rust_type)).collect();
             t.line("");
             t.line(&format!("// run {k} of the {} runs `{}_<k>`", self.runs.len(), family.prefix));
-            t.line(family.inline.attribute());
+            t.line(family.inline.attribute(self.runs.len()));
             t.line("#[allow(unused_variables, unused_mut)]");
             t.line(&format!("fn {}_{k}<R: RuntimeReal>({}){} {{", family.prefix, takes.join(", "), run.returns()));
             t.indented(|t| {

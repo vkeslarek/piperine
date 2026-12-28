@@ -62,6 +62,123 @@ impl MatrixBlocks {
     }
 }
 
+/// Which unknowns move with which: the pattern of a matrix read in its direction. Each equation is matched to one unknown, its
+/// own in a maximum matching, and moving what an equation reads moves that unknown. What can be reached so is the same for every
+/// matching, and holds for any matrix whose entries are among those matched over, so nothing a solve can move is left out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct MatrixReach {
+    /// By row, the unknown matched to it.
+    solved: Vec<usize>,
+    /// By unknown, the rows that read it.
+    readers: Vec<Vec<usize>>,
+}
+
+impl MatrixReach {
+    /// The matrix_reach in a matrix of order `size` that may hold the entries `positions`, of which the entries `reading` pass a
+    /// move on; `None` where no matching gives every row an unknown of its own.
+    pub(super) fn of(size: usize, positions: &[(usize, usize)], reading: &[(usize, usize)]) -> Option<MatrixReach> {
+        let mut columns = vec![Vec::new(); size];
+        positions.iter().for_each(|(row, column)| columns[*row].push(*column));
+        let mut readers = vec![Vec::new(); size];
+        reading.iter().for_each(|(row, column)| readers[*column].push(*row));
+        Some(MatrixReach { solved: RowMatching::of(&columns)?, readers })
+    }
+
+    /// The unknowns that move with one of `slots`: `reading` tells the equations that read an unknown so marked or a slot, as
+    /// for [`MatrixBlocks::reached`].
+    pub(super) fn reached(&self, slots: &[SlotMark], reading: impl Fn(&[bool], &[SlotMark]) -> Result<Vec<usize>>) -> Result<Vec<bool>> {
+        let mut reached = vec![false; self.solved.len()];
+        loop {
+            let mut open: Vec<usize> = reading(&reached, slots)?;
+            open.extend((0..reached.len()).filter(|unknown| reached[*unknown]).flat_map(|unknown| &self.readers[unknown]));
+            let mut wider = false;
+            while let Some(row) = open.pop() {
+                let Some(&unknown) = self.solved.get(row) else { continue };
+                if !std::mem::replace(&mut reached[unknown], true) {
+                    wider = true;
+                    open.extend_from_slice(&self.readers[unknown]);
+                }
+            }
+            if !wider {
+                return Ok(reached);
+            }
+        }
+    }
+}
+
+/// A matching of the rows of a square pattern to its columns, found along augmenting paths.
+struct RowMatching<'p> {
+    /// By row, the columns of its entries.
+    columns: &'p [Vec<usize>],
+    /// By row, the column matched to it.
+    column_of: Vec<Option<usize>>,
+    /// By column, the row matched to it.
+    row_of: Vec<Option<usize>>,
+    /// By column, the last search that came to it, and the row it came from.
+    visited: Vec<(usize, usize)>,
+}
+
+impl RowMatching<'_> {
+    /// By row, the column a matching of every row of `columns` gives it; `None` where there is none.
+    fn of(columns: &[Vec<usize>]) -> Option<Vec<usize>> {
+        let size = columns.len();
+        let mut matching = RowMatching { columns, column_of: vec![None; size], row_of: vec![None; size], visited: vec![(0, 0); size] };
+        for row in 0..size {
+            // most rows take their own unknown, and need no search
+            if columns[row].contains(&row) && matching.row_of[row].is_none() {
+                matching.take(row, row);
+            }
+        }
+        for row in 0..size {
+            if matching.column_of[row].is_none() && !matching.augment(row) {
+                return None;
+            }
+        }
+        matching.column_of.into_iter().collect()
+    }
+
+    /// Matches `row` and `column`.
+    fn take(&mut self, row: usize, column: usize) {
+        self.column_of[row] = Some(column);
+        self.row_of[column] = Some(row);
+    }
+
+    /// Matches the unmatched row `start`, moving others along a shortest augmenting path; whether there is one.
+    fn augment(&mut self, start: usize) -> bool {
+        let search = start + 1;
+        let mut queue = vec![start];
+        let mut next = 0;
+        while let Some(&row) = queue.get(next) {
+            next += 1;
+            for &column in &self.columns[row] {
+                if self.visited[column].0 == search {
+                    continue;
+                }
+                self.visited[column] = (search, row);
+                match self.row_of[column] {
+                    Some(other) => queue.push(other),
+                    None => {
+                        self.flip(column);
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// Gives each row of the path that ends at the free column `column` the column the search reached it for.
+    fn flip(&mut self, mut column: usize) {
+        loop {
+            let row = self.visited[column].1;
+            let before = self.column_of[row];
+            self.take(row, column);
+            let Some(before) = before else { return };
+            column = before;
+        }
+    }
+}
+
 /// What has no derivative with respect to one param, each with the number of its reason.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Losses {
@@ -200,6 +317,27 @@ mod tests {
         // 0-1 and 3-1 connect 0, 1 and 3; 2 and 4 stand alone
         let blocks = MatrixBlocks::of(5, &[(0, 0), (0, 1), (2, 2), (3, 1), (4, 4)]);
         assert_eq!(blocks.first, [0, 0, 2, 0, 4]);
+    }
+
+    #[test]
+    fn a_move_goes_the_way_the_equations_are_read() {
+        // unknowns: a source's node 0 and current 1, two nodes 2 and 3 driven by what reads node 0
+        let entries = [(0, 1), (1, 0), (2, 0), (2, 2), (3, 0), (3, 3)];
+        let matrix_reach = MatrixReach::of(4, &entries, &entries).expect("a matching");
+        let moved_by = |row: usize| matrix_reach.reached(&[SlotMark::whole(7)], |_, _| Ok(vec![row])).unwrap();
+        assert_eq!(MatrixBlocks::of(4, &entries).together_with(&[2]), [true; 4], "one block");
+        assert_eq!(moved_by(2), [false, false, true, false], "a driven node moves alone");
+        assert_eq!(moved_by(1), [true, false, true, true], "the source moves its node and all that reads it");
+        assert_eq!(moved_by(0), [false, true, false, false], "what the source gives moves its current alone");
+        assert_eq!(MatrixReach::of(2, &[(0, 0), (1, 0)], &[]), None);
+    }
+
+    #[test]
+    fn a_row_whose_own_unknown_is_taken_is_matched_along_a_path() {
+        // row 0 takes unknown 0 first, which row 1 has no other than
+        let entries = [(0, 0), (0, 1), (1, 0)];
+        let matrix_reach = MatrixReach::of(2, &entries, &entries).expect("a matching");
+        assert_eq!(matrix_reach.solved, [1, 0]);
     }
 
     #[test]

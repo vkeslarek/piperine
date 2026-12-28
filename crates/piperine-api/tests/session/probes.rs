@@ -74,6 +74,36 @@ impl ProbeLabels {
 /// A top with a discrete port, a node and a discrete signal, in that order, over a resistor.
 const MIXED: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\nmodule Top(in en: Bit) {\n    signal a: Electrical;\n    signal flag: Bit = false;\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\n";
 
+/// A top that reads a `let` of a child's `analog` block, and one with a node nothing connects.
+const READ_LET: &str = "\
+module Vs(p: Electrical) {} analog for Vs { v(p) +> 2.0; }
+module Amm(p: Electrical) {} analog for Amm { let cur = i(p, gnd); v(p) +> 0.0; }
+module Top() { signal a: Electrical; let source = Vs(a); signal b: Electrical; let m = Amm(b); signal x: Electrical; }
+analog for Top { v(x) +> m.analog.cur; v(a, b) +> 100.0 * m.analog.cur; }
+";
+
+#[test]
+fn the_default_table_shows_no_node_that_holds_a_childs_let() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("read.msl");
+    std::fs::write(&file, READ_LET).expect("write");
+    let ir = ProbeDesign::elaborated(&file, "Top");
+    assert_eq!(ProbeLabels::labels(&Probe::defaults(&ir, "Top")), ["Top.a", "Top.b", "Top.x"]);
+}
+
+#[test]
+fn a_node_nothing_connects_is_named_in_the_refusal_of_a_singular_matrix() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("lone.msl");
+    std::fs::write(&file, "module Vs(p: Electrical) {} analog for Vs { v(p) +> 2.0; }\nmodule Top() { signal a: Electrical; let source = Vs(a); signal lone: Electrical; }\n").expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let failure = session.run(&mut Ignore).map(|_| ()).expect_err("a singular matrix").to_string();
+    assert!(failure.contains("E0503") && failure.contains("node Top.lone"), "{failure}");
+}
+
 #[test]
 fn the_default_is_the_tops_own_signals_in_order() {
     // CLI-05 AC 3: divider.msl declares `vin` then `mid`; the nodes of `v1`, `r1` and `r2` are

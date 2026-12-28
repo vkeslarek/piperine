@@ -32,7 +32,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use piperine_ir::{HistorySiteId, ValueAnalysisKind,
+use piperine_ir::{Addend, HistorySiteId, Operator, ValueAnalysisKind,
     BinaryOp, Body, ValueEnvironment, Expression, ExpressionId, FunctionId, Ir, Local, ValueMethod, IrOrigin, StatementId, TypeData,
     PresencePart, Terminal, UnaryOp, ValueType,
 };
@@ -149,6 +149,8 @@ pub struct ExpressionPrinter<'a> {
     /// What the function of the block being printed leaves out, and what it has been found to read (`analog/unread_parts.rs`);
     /// empty for any other code.
     unread_parts: RefCell<UnreadParts>,
+    /// Whether the block being printed takes no charge, so a `ddt` addend of a contribution is no part of it.
+    charges_left_out: Cell<bool>,
     /// The written block of the body, in the printer of it: what a contribution adds beside its value.
     pub(crate) written: Option<Rc<crate::print::analog::written::WrittenBlock<'a>>>,
 }
@@ -216,6 +218,7 @@ impl<'a> ExpressionPrinter<'a> {
             prepared: None,
             differentiated: BTreeSet::new(),
             unread_parts: RefCell::default(),
+            charges_left_out: Cell::new(false),
             written: None,
         }
     }
@@ -244,6 +247,7 @@ impl<'a> ExpressionPrinter<'a> {
             prepared: None,
             differentiated: BTreeSet::new(),
             unread_parts: RefCell::default(),
+            charges_left_out: Cell::new(false),
             written: None,
         }
     }
@@ -277,6 +281,7 @@ impl<'a> ExpressionPrinter<'a> {
             prepared: None,
             differentiated: BTreeSet::new(),
             unread_parts: RefCell::default(),
+            charges_left_out: Cell::new(false),
             written: None,
         }
     }
@@ -315,19 +320,33 @@ impl<'a> ExpressionPrinter<'a> {
         *self.unread_parts.borrow_mut() = unread_parts;
     }
 
+    /// Whether the block printed from here on leaves the charges out: one that gives no charge write.
+    pub(crate) fn leave_out_charges(&self, left_out: bool) {
+        self.charges_left_out.set(left_out);
+    }
+
+    /// Whether the block being printed takes `addend` of a contribution: all but a `ddt` one where it gives no charge.
+    pub(crate) fn takes(&self, addend: &Addend) -> bool {
+        !(self.charges_left_out.get() && addend.operator == Operator::Ddt)
+    }
+
     /// What the code was found to read since [`ExpressionPrinter::narrow`].
     pub(crate) fn demand(&self) -> LocalParts {
         self.unread_parts.borrow().demand.clone()
     }
 
-    /// Notes a read of the whole of `local`.
-    pub(crate) fn demand_whole(&self, local: u32) {
-        self.unread_parts.borrow_mut().demand.of_whole(local);
+    /// Notes a read of the whole of `local`, and gives the `let`s left out until now that it brings back.
+    pub(crate) fn demand_whole(&self, local: u32) -> Vec<StatementId> {
+        let mut unread_parts = self.unread_parts.borrow_mut();
+        unread_parts.demand.of_whole(local);
+        unread_parts.restore(local)
     }
 
-    /// Notes a read of the part `part` of `local`.
-    pub(crate) fn demand_part(&self, local: u32, part: u32) {
-        self.unread_parts.borrow_mut().demand.of_part(local, part);
+    /// Notes a read of the part `part` of `local`, as [`ExpressionPrinter::demand_whole`] notes one of the whole.
+    pub(crate) fn demand_part(&self, local: u32, part: u32) -> Vec<StatementId> {
+        let mut unread_parts = self.unread_parts.borrow_mut();
+        unread_parts.demand.of_part(local, part);
+        unread_parts.restore(local)
     }
 
     /// Whether the `let` `statement` is left out, its local read nowhere.

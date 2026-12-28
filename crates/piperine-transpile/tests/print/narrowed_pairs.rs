@@ -73,3 +73,26 @@ fn a_pair_with_an_arm_read_whole_from_the_prepared_values_builds() {
     let ir = Arc::new(SourceElaboration::ir(HELD_ARM, "Top"));
     Transpiler::new(ir).expect("checked").compile(&CompileCache::shared().settings()).unwrap_or_else(|error| panic!("{error}"));
 }
+
+#[test]
+fn the_block_at_0_computes_no_charge() {
+    // the flow of the branch is affine and its charge is not: the block run at 0 gives the constants and slopes of the flow,
+    // and nothing of what the charge alone reads
+    let text = "module Junction(p: Electrical, n: Electrical) { signal q: Charge; }
+        analog for Junction {
+            let filled = (v(p, n) / 0.025).exp();
+            charge(q) +> 1e-12 * filled;
+            i(p, n) +> ddt(q);
+            i(p, n) +> v(p, n) / 1.0e3;
+        }
+        module Top() { signal d: Electrical; let j = Junction(d, gnd); }";
+    let ir = SourceElaboration::ir(text, "Top");
+    let source = Transpiler::new(Arc::new(ir)).expect("checked").source().expect("source");
+    let block = |name: &str| {
+        let from = source.find(&format!("fn {name}<R: RuntimeReal>(")).unwrap_or_else(|| panic!("no {name}:\n{source}"));
+        let length = source[from..].find("\n        }\n").expect("the end of the block");
+        source[from..from + length].to_string()
+    };
+    assert!(block("terms_partials_block").contains(".exp()"), "the charge is computed at the iterate:\n{source}");
+    assert!(!block("terms_affine_block").contains(".exp()"), "the block at 0 computes the charge:\n{}", block("terms_affine_block"));
+}
