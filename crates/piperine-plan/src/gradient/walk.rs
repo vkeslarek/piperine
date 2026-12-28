@@ -222,13 +222,14 @@ impl<'ir> FlowWalk<'ir> {
             }
         }
         for (index, event) in (0u32..).zip(body.events()) {
-            self.scope = FlowScope::new(body.locals().len());
+            // the head of an event binds its locals in the drives' table (`Body::drive_locals`)
+            self.scope = FlowScope::new(body.drive_locals().len());
             match event.source {
                 EventSource::Cross { expression, .. } => self.found.crossings[index as usize] = self.written(expression),
                 EventSource::At(time) => self.differenced(time, RoundedValue::At(index)),
                 EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => {}
             }
-            self.scope = FlowScope::new(body.locals().len());
+            self.scope = FlowScope::new(body.drive_locals().len());
             if let Some(guard) = event.guard {
                 let chosen = self.value(guard).all();
                 self.found.written.join(&ReadFlow::chosen_by(chosen));
