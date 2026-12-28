@@ -69,36 +69,13 @@ impl Statements {
                         out.push(id);
                     }
                 }
-                StatementStep::Statement(id) => match ir.statements.get(id.index()).inspect(|_| {
-                    if every {
+                StatementStep::Statement(id) => {
+                    let statement = ir.statements.get(id.index());
+                    if every && statement.is_some() {
                         out.push(id);
                     }
-                }) {
-                    Some(Statement::Let { initial_value, .. } | Statement::Assign { value: initial_value, .. }) => next.push(StatementStep::Expression(*initial_value)),
-                    Some(Statement::Expression(e) | Statement::BoundStep { value: e, .. }) => next.push(StatementStep::Expression(*e)),
-                    Some(Statement::Contribute { addends, .. }) => next.extend(addends.iter().map(|a| StatementStep::Expression(a.value))),
-                    Some(Statement::Commit { value, after, target, .. }) => {
-                        next.extend([*value].into_iter().chain(*after).chain(target.iter().flat_map(CommitTarget::index_operands)).map(StatementStep::Expression));
-                        next.push(StatementStep::Count(id));
-                    }
-                    Some(Statement::Emit { fields, .. }) => {
-                        next.extend(fields.iter().filter_map(|f| match f {
-                            EmitField::Value { value, .. } => Some(StatementStep::Expression(*value)),
-                            EmitField::Text { .. } => None,
-                        }));
-                        next.push(StatementStep::Count(id));
-                    }
-                    // a trace is counted too: the `analog` block holds no reaction statement, so the count of
-                    // its statements finds each site's text (`Body::trace_texts`)
-                    Some(Statement::Trace { fields, .. }) => {
-                        next.extend(fields.iter().filter_map(|f| match f {
-                            EmitField::Value { value, .. } => Some(StatementStep::Expression(*value)),
-                            EmitField::Text { .. } => None,
-                        }));
-                        next.push(StatementStep::Count(id));
-                    }
-                    None => {}
-                },
+                    next.extend(statement.map(|statement| Self::parts(id, statement)).into_iter().flatten());
+                }
                 StatementStep::Expression(id) => {
                     let Some(data) = ir.expressions.get(id.index()) else { continue };
                     match &data.kind {
@@ -119,5 +96,37 @@ impl Statements {
             stack.extend(next.into_iter().rev());
         }
         out
+    }
+
+    /// What the walk takes after the statement `id`: its expressions in order, and the statement again where its count
+    /// is taken once they are walked.
+    fn parts(id: StatementId, statement: &Statement) -> Vec<StatementStep> {
+        let mut next = Vec::new();
+        match statement {
+            Statement::Let { initial_value, .. } | Statement::Assign { value: initial_value, .. } => next.push(StatementStep::Expression(*initial_value)),
+            Statement::Expression(e) | Statement::BoundStep { value: e, .. } => next.push(StatementStep::Expression(*e)),
+            Statement::Contribute { addends, .. } => next.extend(addends.iter().map(|a| StatementStep::Expression(a.value))),
+            Statement::Commit { value, after, target, .. } => {
+                next.extend([*value].into_iter().chain(*after).chain(target.iter().flat_map(CommitTarget::index_operands)).map(StatementStep::Expression));
+                next.push(StatementStep::Count(id));
+            }
+            Statement::Emit { fields, .. } => {
+                next.extend(fields.iter().filter_map(|f| match f {
+                    EmitField::Value { value, .. } => Some(StatementStep::Expression(*value)),
+                    EmitField::Text { .. } => None,
+                }));
+                next.push(StatementStep::Count(id));
+            }
+            // a trace is counted too: the `analog` block holds no reaction statement, so the count of
+            // its statements finds each site's text (`Body::trace_texts`)
+            Statement::Trace { fields, .. } => {
+                next.extend(fields.iter().filter_map(|f| match f {
+                    EmitField::Value { value, .. } => Some(StatementStep::Expression(*value)),
+                    EmitField::Text { .. } => None,
+                }));
+                next.push(StatementStep::Count(id));
+            }
+        }
+        next
     }
 }
