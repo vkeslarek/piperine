@@ -50,7 +50,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
-| `piperine` | 4 | 575 | 0 | 1 | 20722 | 135 |
+| `piperine` | 4 | 575 | 0 | 1 | 20735 | 135 |
 | `piperine-abi` | 2 | 117 | 120 | 0 | 5540 | 0 |
 | `piperine-abi-conformance` | 1 | 19 | 46 | 0 | 249 | 0 |
 | `piperine-conformance` | 1 | 152 | 67 | 0 | 3179 | 0 |
@@ -77,7 +77,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-solver` | 7 | 463 | 70 | 1 | 15104 | 1 |
 | `piperine-transpile` | 6 | 316 | 104 | 1 | 16186 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **86** | **8386** | **1268** | **5** | **249894** | **1377** |
+| **total** | **86** | **8386** | **1268** | **5** | **249907** | **1377** |
 
 ## Difference
 
