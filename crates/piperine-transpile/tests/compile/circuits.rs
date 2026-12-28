@@ -209,7 +209,7 @@ fn an_unset_param_keeps_its_default() {
     circuit.dc(piperine_solver::prelude::AnalysisContext::default()).expect("dc").solve().expect("solve");
     let bound = circuit.bound();
     let read = |param: &str| {
-        let net = bound.names.params[&("DiodeCircuit.d1".to_string(), param.to_string())];
+        let net = bound.names.param("DiodeCircuit.d1", param).expect("a param of the diode");
         let bytes = bound.digital.read(net);
         f64::from_le_bytes(bytes[..8].try_into().expect("an F64 pin"))
     };

@@ -103,7 +103,7 @@ impl FollowedThrough {
         assert_ne!(upper.continuous[0], upper.continuous[1], "the two ports of the first resistor are on two nodes");
         let source = &bound.names.pins[place("source")];
         assert_eq!(upper.continuous[0], source.continuous[0], "the first port of the first resistor is on the source's node");
-        let resistance = |path: &str| f64::from_le_bytes(bound.digital.read(bound.names.params[&(path.to_string(), "r".to_string())]).try_into().expect("eight bytes"));
+        let resistance = |path: &str| f64::from_le_bytes(bound.digital.read(bound.names.param(path, "r").expect("the param `r`")).try_into().expect("eight bytes"));
         assert_eq!((resistance("upper"), resistance("lower")), (1000.0, 2000.0), "the solver makes a net for each resistance and stores the value there");
     }
 

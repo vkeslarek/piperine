@@ -95,7 +95,7 @@ fn a_structural_set_during_a_run_is_refused() {
     CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
     b.device(circuit::OptionalResistor::module(), "x", &[], &[BindPort::Node(top), BindPort::Node(gnd)]);
     let circuit = b.build().expect("build");
-    let w_net = circuit.bound().names.params[&("x".to_string(), "w".to_string())];
+    let w_net = circuit.bound().names.param("x", "w").expect("the param `w`");
     let writes = vec![(5.0e-4, ScheduledRun::set("x", "w", ParamValue::Real(2.0e-3)))];
     let (refused, circuit) = ScheduledRun::run(circuit, TransientAnalysisOptions::new(1.0e-3, 1.0e-5), writes);
     let err = refused.expect_err("a structural pin cannot change during a run").to_string();
