@@ -37,12 +37,12 @@ pub struct FlowPart {
     /// Whether the current of the branch is taken off the sum, not added.
     pub negated: bool,
     /// Where the current of the branch is.
-    pub source: FlowSource,
+    pub source: FlowOrigin,
 }
 
 /// Where the current of one branch is read.
 #[derive(Debug, Clone, PartialEq)]
-pub enum FlowSource {
+pub enum FlowOrigin {
     /// A branch unknown of the solution: a potential or switch branch's private flow pin.
     Unknown(BranchIdentifier),
     /// The sum of terms of an instance: a flow contribution with no unknown of its own.

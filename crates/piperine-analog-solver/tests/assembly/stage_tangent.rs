@@ -22,7 +22,7 @@ const US: f64 = 1e-6;
 
 /// The values one direction moves in the RC tests, and how fast.
 #[derive(Clone, Copy)]
-struct Direction {
+struct TangentDirection {
     /// Of the resistance.
     resistance: f64,
     /// Of the capacitance.
@@ -43,7 +43,7 @@ struct WalkedStage {
 struct DischargeByHand {
     resistance: f64,
     capacitance: f64,
-    direction: Direction,
+    direction: TangentDirection,
     /// The charges of the last two rows, newest first, and the derivative of each.
     charge: [(f64, f64); 2],
     /// The current of the newest row and its derivative.
@@ -52,7 +52,7 @@ struct DischargeByHand {
 
 impl DischargeByHand {
     /// The row at the start, whose voltage does not move.
-    fn new(resistance: f64, capacitance: f64, direction: Direction) -> Self {
+    fn new(resistance: f64, capacitance: f64, direction: TangentDirection) -> Self {
         DischargeByHand { resistance, capacitance, direction, charge: [(capacitance, direction.capacitance), (0.0, 0.0)], current: (0.0, 0.0) }
     }
 
@@ -176,7 +176,7 @@ impl TangentCircuits {
     }
 
     /// Walks the discharge through the four forms along `direction`, and holds each stage and each current to the one by hand.
-    fn compare_walk(direction: Direction) {
+    fn compare_walk(direction: TangentDirection) {
         let (r, c, ends) = (1.0e3, 1.0e-9, [0.0, 0.3 * US, 0.7 * US, 1.2 * US, 1.5 * US]);
         let slots = [Self::real(direction.resistance), Self::real(direction.capacitance)];
         let reads = ReadTangents { slots: &slots, scale: 1.0 };
@@ -218,16 +218,16 @@ impl TangentCircuits {
 #[test]
 fn each_stage_is_differentiated_as_computed() {
     let still = [0.0; 5];
-    TangentCircuits::compare_walk(Direction { resistance: 1.0, capacitance: 0.0, times: still });
-    TangentCircuits::compare_walk(Direction { resistance: 0.0, capacitance: 1.0e-9, times: still });
+    TangentCircuits::compare_walk(TangentDirection { resistance: 1.0, capacitance: 0.0, times: still });
+    TangentCircuits::compare_walk(TangentDirection { resistance: 0.0, capacitance: 1.0e-9, times: still });
     // Every end moves, each by its own rate, with both params.
-    TangentCircuits::compare_walk(Direction { resistance: 200.0, capacitance: -3.0e-10, times: [0.0, 0.1 * US, -0.05 * US, 0.2 * US, 0.15 * US] });
+    TangentCircuits::compare_walk(TangentDirection { resistance: 200.0, capacitance: -3.0e-10, times: [0.0, 0.1 * US, -0.05 * US, 0.2 * US, 0.15 * US] });
 }
 
 #[test]
 fn a_moving_end_alone_gives_the_time_direction() {
     // No param moves; the end of the first step does, by one second per unit.
-    TangentCircuits::compare_walk(Direction { resistance: 0.0, capacitance: 0.0, times: [0.0, 1.0, 1.0, 1.0, 1.0] });
+    TangentCircuits::compare_walk(TangentDirection { resistance: 0.0, capacitance: 0.0, times: [0.0, 1.0, 1.0, 1.0, 1.0] });
 
     // A source `v = 1e3 * t`, which declares no partial against the time: its branch equation `v - 1e3 * t = 0` moves by -1e3.
     let (mut net, n) = Circuits::netlist(1, &["v1.f"]);

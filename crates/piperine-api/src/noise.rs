@@ -3,7 +3,7 @@
 
 use piperine_ir::Ir;
 use piperine_plan::BodyPlan;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, FlowPart, FlowSource, GroundName, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, FlowPart, FlowOrigin, GroundName, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult};
 
 use crate::failure::Failure;
 use crate::probe::{Potential, Probe};
@@ -54,7 +54,7 @@ impl NoiseProbe {
             NoiseOutput::Potential { plus, minus } => (plus.clone(), minus.clone(), None),
             NoiseOutput::Flow(flow) => (NodeIdentifier::Gnd, NodeIdentifier::Gnd, Some(flow.clone())),
             NoiseOutput::Signal { instance, name } => {
-                let reading = vec![FlowPart { negated: false, source: FlowSource::Terms { instance: instance.clone(), terms: vec![BodyPlan::signal_term(name)] } }];
+                let reading = vec![FlowPart { negated: false, source: FlowOrigin::Terms { instance: instance.clone(), terms: vec![BodyPlan::signal_term(name)] } }];
                 (NodeIdentifier::Gnd, NodeIdentifier::Gnd, Some(reading))
             }
         };
@@ -81,7 +81,7 @@ impl NoiseProbe {
         }
         if text.starts_with("i(") {
             return match Probe::resolve(ir, top, text)? {
-                Probe::Flow { branch, .. } => Ok(NoiseOutput::Flow(vec![FlowPart { negated: false, source: FlowSource::Unknown(branch) }])),
+                Probe::Flow { branch, .. } => Ok(NoiseOutput::Flow(vec![FlowPart { negated: false, source: FlowOrigin::Unknown(branch) }])),
                 Probe::Current { parts, .. } => Ok(NoiseOutput::Flow(parts)),
                 other => Err(NoiseProbe::nothing(entry, &format!("`{}` is not a flow", other.label()))),
             };

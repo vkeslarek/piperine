@@ -48,7 +48,7 @@ pub use piperine_analog_solver::convergence::{HomotopyDriver, PiController, Step
 
 // ── Results ────────────────────────────────────────────────────────────────
 pub use crate::circuit::result::{
-    AcAnalysisResult, AcAnalysisStep, DcAnalysisResult, FlowPart, FlowSource, FlowTerm, NoiseAnalysisResult, NoiseContribution,
+    AcAnalysisResult, AcAnalysisStep, DcAnalysisResult, FlowPart, FlowOrigin, FlowTerm, NoiseAnalysisResult, NoiseContribution,
     PoleZeroResult, SpResult, TransferFunctionAnalysisResult, TransferType, TransientAnalysisResult, TransientStep, DigitalNets,
 };
 

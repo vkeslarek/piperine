@@ -7,7 +7,7 @@ use piperine_digital_solver::net::DigitalNetId;
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BranchKind, BranchShare, InstancePathComponent, Ir, TerminalCurrent, ValueType};
 use piperine_plan::BodyPlan;
-use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowPart, FlowSource, FlowTerm, GroundName, HostReads, NodeIdentifier};
+use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowPart, FlowOrigin, FlowTerm, GroundName, HostReads, NodeIdentifier};
 
 use crate::composite::{ArrayPart, CellShape};
 use crate::failure::Failure;
@@ -494,9 +494,9 @@ impl Probe {
         }
         let part = |share: &BranchShare<'_>| {
             let source = if private(share) {
-                FlowSource::Unknown(unknown(share))
+                FlowOrigin::Unknown(unknown(share))
             } else {
-                FlowSource::Terms { instance: share.holder.path().to_string(), terms: Probe::flow_term_names(share.branch) }
+                FlowOrigin::Terms { instance: share.holder.path().to_string(), terms: Probe::flow_term_names(share.branch) }
             };
             FlowPart { negated: share.negated, source }
         };
@@ -1066,8 +1066,8 @@ impl Probe {
                 let (mut unknowns, mut terms) = (Vec::new(), Vec::new());
                 for part in self.current_parts(circuit)? {
                     match part.source {
-                        FlowSource::Unknown(branch) => unknowns.push((part.negated, Probe::unknown(circuit, AnalogVariable::Branch(branch)).ok_or_else(|| none("no unknown of the solution is that branch current"))?)),
-                        FlowSource::Terms { instance, terms: names } => terms.extend(names.into_iter().map(|term| (part.negated, FlowTerm { instance: instance.clone(), term }))),
+                        FlowOrigin::Unknown(branch) => unknowns.push((part.negated, Probe::unknown(circuit, AnalogVariable::Branch(branch)).ok_or_else(|| none("no unknown of the solution is that branch current"))?)),
+                        FlowOrigin::Terms { instance, terms: names } => terms.extend(names.into_iter().map(|term| (part.negated, FlowTerm { instance: instance.clone(), term }))),
                     }
                 }
                 Ok(Column::Current { unknowns, terms })
@@ -1116,14 +1116,14 @@ impl Probe {
         let mut held = Vec::with_capacity(parts.len());
         for part in parts {
             let source = match &part.source {
-                FlowSource::Unknown(branch) => FlowSource::Unknown(branch.clone()),
-                FlowSource::Terms { instance, terms } => {
+                FlowOrigin::Unknown(branch) => FlowOrigin::Unknown(branch.clone()),
+                FlowOrigin::Terms { instance, terms } => {
                     let (declared, _) = circuit.bound().analog.observable_names(instance).ok_or_else(|| Failure::Backend(format!("the circuit has no instance `{instance}`")))?;
                     let found: Vec<String> = terms.iter().filter(|name| declared.contains(&name.as_str())).cloned().collect();
                     if found.is_empty() {
                         continue;
                     }
-                    FlowSource::Terms { instance: instance.clone(), terms: found }
+                    FlowOrigin::Terms { instance: instance.clone(), terms: found }
                 }
             };
             held.push(FlowPart { negated: part.negated, source });
@@ -1142,15 +1142,15 @@ impl Probe {
     /// The terms of [`Probe::current_parts`], which the solver is asked for: empty for a probe of any other kind.
     pub(crate) fn flow_outputs(&self, circuit: &CircuitInstance) -> Result<Vec<FlowTerm>, Failure> {
         let asked = |part: FlowPart| match part.source {
-            FlowSource::Terms { instance, terms } => terms.into_iter().map(|term| FlowTerm { instance: instance.clone(), term }).collect(),
-            FlowSource::Unknown(_) => Vec::new(),
+            FlowOrigin::Terms { instance, terms } => terms.into_iter().map(|term| FlowTerm { instance: instance.clone(), term }).collect(),
+            FlowOrigin::Unknown(_) => Vec::new(),
         };
         Ok(self.current_parts(circuit)?.into_iter().flat_map(asked).collect())
     }
 
     /// Whether this is a current with a part read from terms, which a run is asked for.
     pub(crate) fn has_flow_terms(&self) -> bool {
-        matches!(self, Probe::Current { parts, .. } if parts.iter().any(|part| matches!(part.source, FlowSource::Terms { .. })))
+        matches!(self, Probe::Current { parts, .. } if parts.iter().any(|part| matches!(part.source, FlowOrigin::Terms { .. })))
     }
 
     /// The value of this `Probe::Current`: the flows `term` gives of `terms`, which [`Probe::flow_outputs`] gave, and the branch
@@ -1158,11 +1158,11 @@ impl Probe {
     pub(crate) fn summed<T: std::ops::Neg<Output = T> + std::iter::Sum>(&self, terms: &[FlowTerm], term: impl Fn(&FlowTerm) -> Option<T>, unknown: impl Fn(&BranchIdentifier) -> Option<T>) -> Option<T> {
         let Probe::Current { parts, .. } = self else { return None };
         let signed = |negated: bool, value: T| if negated { -value } else { value };
-        let takes_off = |asked: &FlowTerm| parts.iter().any(|part| part.negated && matches!(&part.source, FlowSource::Terms { instance, terms } if *instance == asked.instance && terms.contains(&asked.term)));
+        let takes_off = |asked: &FlowTerm| parts.iter().any(|part| part.negated && matches!(&part.source, FlowOrigin::Terms { instance, terms } if *instance == asked.instance && terms.contains(&asked.term)));
         let read = terms.iter().map(|asked| term(asked).map(|value| signed(takes_off(asked), value)));
         let solved = parts.iter().filter_map(|part| match &part.source {
-            FlowSource::Unknown(branch) => Some(unknown(branch).map(|value| signed(part.negated, value))),
-            FlowSource::Terms { .. } => None,
+            FlowOrigin::Unknown(branch) => Some(unknown(branch).map(|value| signed(part.negated, value))),
+            FlowOrigin::Terms { .. } => None,
         });
         read.chain(solved).sum()
     }
@@ -1184,8 +1184,8 @@ impl Probe {
                 reads.flows.push(branch.clone());
             }
             reads.flows.extend(probe.current_parts(circuit)?.into_iter().filter_map(|part| match part.source {
-                FlowSource::Unknown(branch) => Some(branch),
-                FlowSource::Terms { .. } => None,
+                FlowOrigin::Unknown(branch) => Some(branch),
+                FlowOrigin::Terms { .. } => None,
             }));
             reads.terms.extend(probe.flow_outputs(circuit)?.into_iter().map(|flow| (flow.instance, flow.term)));
         }

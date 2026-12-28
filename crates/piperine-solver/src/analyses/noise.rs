@@ -14,7 +14,7 @@ use crate::analyses::AnalysisContext;
 use crate::analyses::ac::AcSweepAnalysisOptions;
 use crate::analyses::small_signal::LinearizedCircuit;
 use crate::circuit::instance::CircuitInstance;
-use crate::circuit::result::{FlowPart, FlowSource};
+use crate::circuit::result::{FlowPart, FlowOrigin};
 use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
 use piperine_analog_solver::math::linear::Stamp;
 use crate::prelude::DcAnalysisResult;
@@ -445,12 +445,12 @@ impl<'a> NoiseSolver<'a> {
     /// One part of a flow output against the circuit; `None` for terms the instance has none of.
     fn resolve_part(circuit: &CircuitInstance, part: &FlowPart) -> crate::circuit::result::Result<Option<FlowTarget>> {
         let source = match &part.source {
-            FlowSource::Unknown(branch) => {
+            FlowOrigin::Unknown(branch) => {
                 let found = circuit.netlist().reference_for(&AnalogVariable::Branch(branch.clone()));
                 let refuse = || piperine_analog_solver::error::AnalogError::simple(piperine_analog_solver::error::SolverDomain::Noise, format!("output branch `{branch:?}` not found"));
                 FlowReference::Branch(found.ok_or_else(refuse)?.clone())
             }
-            FlowSource::Terms { instance, terms } => {
+            FlowOrigin::Terms { instance, terms } => {
                 let held: Vec<String> = terms.iter().filter(|term| circuit.abi.analog.term_index(instance, term).is_ok()).cloned().collect();
                 if held.is_empty() {
                     return Ok(None);

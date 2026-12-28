@@ -13,3 +13,4 @@ mod residue;
 mod stimulus_site;
 mod structure;
 mod terms_function;
+mod written_partials;

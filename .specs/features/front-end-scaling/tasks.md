@@ -1647,7 +1647,7 @@ Proof: run transpile | test a_fused_unit_reads_its_rows_from_the_table ... ok
 Proof: run transpile | test a_short_or_foreign_table_is_a_fault_that_names_the_section ... ok
 
 **C28** - A changed table is another cache entry. (FS-13, FS-P4 AC 5)
-Proof: run transpile | test a_changed_table_is_another_cache_entry ... ok
+Proof: run transpile | test each_input_of_the_text_changes_the_key ... ok
 
 **C29** - The build stage of a cold open is at most 8 s at 100 000, for every series. (FS-14, FS-P4 AC 6)
 Proof: run compileheavy | GATE FS-P4.6 all worst of 6 PASS

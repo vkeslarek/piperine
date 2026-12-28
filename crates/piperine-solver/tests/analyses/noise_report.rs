@@ -11,7 +11,7 @@ use std::result::Result;
 
 use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{
-    AcSweepAnalysisOptions, BranchIdentifier, CircuitBuilder, AnalysisContext, FlowPart, FlowSource, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult, Tolerances,
+    AcSweepAnalysisOptions, BranchIdentifier, CircuitBuilder, AnalysisContext, FlowPart, FlowOrigin, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult, Tolerances,
 };
 
 /// The options of the sweeps of this target.
@@ -159,7 +159,7 @@ impl ShortedResistor {
     /// A noisy 1 kΩ resistor `r1` from `top` to ground with a 0 V source `v1` across it, so the
     /// resistor's whole noise current goes through the source. Runs from 1 kHz to 100 kHz over 5
     /// points with the flow output `flow`.
-    fn run(source: FlowSource) -> NoiseAnalysisResult {
+    fn run(source: FlowOrigin) -> NoiseAnalysisResult {
         let mut builder = CircuitBuilder::new("short");
         let gnd = builder.ground();
         let top = builder.node("top");
@@ -178,7 +178,7 @@ fn a_flow_output_reads_amperes_per_root_hertz() {
     // through the source (branch `f` of `v1`) and through the resistor's own term `i`
     // (value = v/r + noise, v = 0): both read √(4kT/R) A/√Hz at every frequency.
     let expected = (4.0 * K_B * Tolerances::default().temperature / 1.0e3).sqrt();
-    for flow in [FlowSource::Unknown(BranchIdentifier::new("v1", "f")), FlowSource::Terms { instance: "r1".into(), terms: vec!["i".into()] }] {
+    for flow in [FlowOrigin::Unknown(BranchIdentifier::new("v1", "f")), FlowOrigin::Terms { instance: "r1".into(), terms: vec!["i".into()] }] {
         let result = ShortedResistor::run(flow.clone());
         for (point, density) in result.out_noise_squared.iter().enumerate() {
             let amperes = density.sqrt();
@@ -220,7 +220,7 @@ fn a_term_output_adds_its_direct_noise_to_the_circuit_path() {
     let transfers = [g[1] * g[2] / det, g[0] * g[2] / det, g[0] * g[1] / det];
     let expected: f64 =
         (0..3).map(|index| 4.0 * K_B * Tolerances::default().temperature * g[index] * transfers[index] * transfers[index]).sum();
-    let result = ResistorLoop::run(3, |noise_options, _| noise_options.output_flow = Some(vec![FlowPart { negated: false, source: FlowSource::Terms { instance: "r2".into(), terms: vec!["i".into()] } }]));
+    let result = ResistorLoop::run(3, |noise_options, _| noise_options.output_flow = Some(vec![FlowPart { negated: false, source: FlowOrigin::Terms { instance: "r2".into(), terms: vec!["i".into()] } }]));
     for (point, got) in result.out_noise_squared.iter().enumerate() {
         assert!((got - expected).abs() <= 1.0e-9 * expected, "point {point}: {got:e} against {expected:e}");
     }

@@ -8,7 +8,7 @@ use piperine_analog_solver::netlist::{AnalogVariable, BranchIdentifier};
 
 use crate::circuit::instance::CircuitInstance;
 use crate::circuit::net::CircuitNet;
-use crate::circuit::result::{FlowPart, FlowSource, FlowTerm};
+use crate::circuit::result::{FlowPart, FlowOrigin, FlowTerm};
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use crate::analyses::adapters::HostHooks;
 use crate::analyses::dc::DcSolver;
@@ -93,8 +93,8 @@ impl CurrentOutput {
     fn terms(&self) -> impl Iterator<Item = (bool, FlowTerm)> + '_ {
         self.parts.iter().flat_map(|part| {
             let (instance, terms) = match &part.source {
-                FlowSource::Terms { instance, terms } => (Some(instance), terms.as_slice()),
-                FlowSource::Unknown(_) => (None, [].as_slice()),
+                FlowOrigin::Terms { instance, terms } => (Some(instance), terms.as_slice()),
+                FlowOrigin::Unknown(_) => (None, [].as_slice()),
             };
             terms.iter().filter_map(move |term| Some((part.negated, FlowTerm { instance: instance?.clone(), term: term.clone() })))
         })
@@ -103,8 +103,8 @@ impl CurrentOutput {
     /// The branch unknowns its parts name, each with whether it is taken off.
     fn unknowns(&self) -> impl Iterator<Item = (bool, &BranchIdentifier)> {
         self.parts.iter().filter_map(|part| match &part.source {
-            FlowSource::Unknown(branch) => Some((part.negated, branch)),
-            FlowSource::Terms { .. } => None,
+            FlowOrigin::Unknown(branch) => Some((part.negated, branch)),
+            FlowOrigin::Terms { .. } => None,
         })
     }
 }
