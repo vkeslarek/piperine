@@ -637,16 +637,12 @@ impl<'b> PartialWriter<'b> {
                 let path = self.path(&place.path, false)?;
                 (path, self.lower(value)?)
             } else {
-                let value = self.lower(value)?;
-                (self.path(&place.path, false)?, value)
+                self.stored(value, &place.path, false)?
             };
             return self.write(Statement::Assign { place: Place { local, path }, operator, value }, &origin);
         }
         let (path, value) = match operator {
-            None => {
-                let value = self.atom(value)?;
-                (self.path(&place.path, true)?, value)
-            }
+            None => self.stored(value, &place.path, true)?,
             Some(operator) => {
                 let path = self.path(&place.path, true)?;
                 let local_type = self.local_type(local);
@@ -677,16 +673,36 @@ impl<'b> PartialWriter<'b> {
         Ok(())
     }
 
-    /// The path of a place with its indexes written, as leaves and reads where `atomize`.
+    /// The path and the value of `place = value`, evaluated in the order the statement gives them: the value, then each
+    /// index of the place, so that an index that writes what the value reads does not change the value stored.
+    fn stored(&mut self, value: ExpressionId, path: &[Projection], atomize: bool) -> Result<(Vec<Projection>, ExpressionId), NotDifferentiable> {
+        let sources: Vec<ExpressionId> = std::iter::once(value).chain(Self::indexes(path)).collect();
+        let values = self.operands(&sources, atomize)?;
+        Ok((Self::over_indexes(path, &values[1..]), values[0]))
+    }
+
+    /// The indexes of `path`, in the order written.
+    fn indexes(path: &[Projection]) -> impl Iterator<Item = ExpressionId> + '_ {
+        path.iter().filter_map(|step| match step {
+            Projection::Index(index) => Some(*index),
+            _ => None,
+        })
+    }
+
+    /// `path` with its indexes replaced by `indexes`, in the order written.
+    fn over_indexes(path: &[Projection], indexes: &[ExpressionId]) -> Vec<Projection> {
+        let mut given = indexes.iter();
+        path.iter().map(|step| match step {
+            Projection::Index(index) => Projection::Index(given.next().copied().unwrap_or(*index)),
+            field => *field,
+        }).collect()
+    }
+
+    /// The indexes of `path` written, evaluated in the order written.
     fn path(&mut self, path: &[Projection], atomize: bool) -> Result<Vec<Projection>, NotDifferentiable> {
-        let mut written = Vec::with_capacity(path.len());
-        for step in path {
-            written.push(match step {
-                Projection::Index(index) => Projection::Index(if atomize { self.atom(*index)? } else { self.lower(*index)? }),
-                field => *field,
-            });
-        }
-        Ok(written)
+        let sources: Vec<ExpressionId> = Self::indexes(path).collect();
+        let values = self.operands(&sources, atomize)?;
+        Ok(Self::over_indexes(path, &values))
     }
 
     /// Another read of each index of a path already written.

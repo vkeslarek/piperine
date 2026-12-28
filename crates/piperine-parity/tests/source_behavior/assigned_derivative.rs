@@ -113,9 +113,9 @@ fn a_ddx_in_the_body_of_a_closure_held_as_a_value_takes_the_tangent_of_what_it_c
 #[test]
 fn a_ddx_past_an_assignment_whose_right_operand_writes_the_local_follows_the_order_of_evaluation() {
     // 0.7 + 3 * 0.7 = 2.8, whose derivative is 4, over a local, an element and a tuple part; the plain assignment stores 0.7
-    let names = ["o[0]", "o[1]", "o[2]", "o[3]", "d[0]", "d[1]", "d[2]", "d[3]"];
+    let names = ["o[0]", "o[1]", "o[2]", "o[3]", "o[4]", "o[5]", "d[0]", "d[1]", "d[2]", "d[3]", "d[4]", "d[5]"];
     let seen = RUN.operating_point("assigned_derivative.msl", "CompoundTop", &names);
-    for ((name, wanted), actual) in names.into_iter().zip([2.8, 2.8, 2.8, 0.7, 4.0, 4.0, 4.0, 1.0]).zip(seen) {
+    for ((name, wanted), actual) in names.into_iter().zip([2.8, 2.8, 2.8, 0.7, 2.1, 1.4, 4.0, 4.0, 4.0, 1.0, 3.0, 2.0]).zip(seen) {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("CompoundTop", name, Coordinate::OperatingPoint), wanted, actual);
     }
 }
