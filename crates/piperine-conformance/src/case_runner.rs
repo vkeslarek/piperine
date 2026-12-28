@@ -78,6 +78,13 @@ impl CaseRunner {
             };
             answer.map_or_else(|failure| failure, |answer| answer.text())
         });
+        // a fault of the circuit no value can cure is one of the run that `check` may tell before it (§16)
+        if let CaseExpectation::Fail { code, .. } = &case.expectation
+            && code == "E0503"
+            && given.starts_with("E0503: ")
+        {
+            return CaseVerdict::Held;
+        }
         CaseVerdict::of(wanted.text(), given)
     }
 

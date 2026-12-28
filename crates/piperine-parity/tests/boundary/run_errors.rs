@@ -43,7 +43,7 @@ fn a_floating_node_from_source_is_e0503() {
     let text = OperatingPointRefusal::operating_point_error("floating");
     assert!(text.contains("E0503"), "{text}");
     assert!(
-        text.contains("node Floating.a (Floating.c1.p, Floating.c2.p)"),
+        text.contains("Floating.c1.p, Floating.c2.p (node Floating.a)"),
         "the node is named by its declared name and the pins bound to it: {text}"
     );
 }

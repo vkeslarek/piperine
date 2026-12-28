@@ -236,6 +236,11 @@ impl Session {
         });
     }
 
+    /// Whether the host has the node `path` forced when the run starts.
+    pub(super) fn is_forced_at_start(&self, path: &str) -> bool {
+        self.is_forced(&ForceTarget::Node(path.to_string()), 0)
+    }
+
     /// Whether `target` is forced at `tick`, every force and release given for then or before done.
     fn is_forced(&self, target: &ForceTarget, tick: i64) -> bool {
         // of two at one tick the last given stands

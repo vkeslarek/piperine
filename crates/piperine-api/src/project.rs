@@ -6,10 +6,14 @@
 
 use std::path::{Path, PathBuf};
 
+use piperine_ir::Ir;
 use piperine_language::msl::{Diagnostic, Span};
 use piperine_language::pom::{CrateGraph, CrateId, Design};
 use piperine_language::types::Types;
+use piperine_plan::CircuitFault;
 use piperine_project::{ResolverOptions, PackageError, PackageGraph, ProjectRoot, Resolver};
+
+use crate::circuit_report::{CircuitFaultText, DesignFaults};
 
 use crate::failure::Failure;
 use crate::request::{RequestOverrides, RunSpec};
@@ -33,6 +37,9 @@ pub struct Checked {
     pub typed: bool,
     /// Every warning of the check, each rendered against its file once.
     pub warnings: Vec<String>,
+    /// The circuit faults the warnings tell, by instances and nodes: each island with no path to `gnd`, which a host may
+    /// still cure by holding a node.
+    pub faults: Vec<piperine_plan::CircuitFault>,
 }
 
 /// How far a command may go to resolve the package's dependencies.
@@ -173,16 +180,23 @@ impl Project {
     /// (an operating point) so that the top rule of a session applies. No compiler is invoked.
     /// Every failure of every run is collected.
     pub fn check(&self) -> Result<Checked, Vec<Failure>> {
-        let done = |runs: usize, warnings: Vec<String>| Checked { package: self.name.clone(), crates: self.packages.as_ref().map_or(2, |p| p.graph.crates().len() + 1), runs, typed: true, warnings };
+        let mut islands = Vec::new();
+        let done = |runs: usize, mut warnings: Vec<String>, faults: Vec<CircuitFault>| {
+            warnings.extend(faults.iter().map(|fault| format!("warning: E0503: {}", CircuitFaultText(fault))));
+            Checked { package: self.name.clone(), crates: self.packages.as_ref().map_or(2, |p| p.graph.crates().len() + 1), runs, typed: true, warnings, faults }
+        };
         let mut warnings = Vec::new();
         let mut failures = self.faults();
         if self.lone.is_some() {
             let probe = RunSpec::from_flags(&self.name, &RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }).and_then(|spec| Session::elaborate(self, &spec));
             match probe {
-                Ok(front) => warnings.extend(front.warnings),
+                Ok(front) => {
+                    self.judge_circuit(&front.ir, &mut failures, &mut islands);
+                    warnings.extend(front.warnings);
+                }
                 Err(failure) => failures.push(failure),
             }
-            return if failures.is_empty() { Ok(done(0, warnings)) } else { Err(failures) };
+            return if failures.is_empty() { Ok(done(0, warnings, islands)) } else { Err(failures) };
         }
         if self.runs.is_empty() && failures.is_empty() {
             if let Some(packages) = &self.packages {
@@ -200,12 +214,13 @@ impl Project {
                     }
                 }
             }
-            return if failures.is_empty() { Ok(done(0, warnings)) } else { Err(failures) };
+            return if failures.is_empty() { Ok(done(0, warnings, islands)) } else { Err(failures) };
         }
         for run in &self.runs {
             let checked = self.request(Some(&run.name), &RequestOverrides::default()).and_then(|spec| Session::elaborate(self, &spec));
             match checked {
                 Ok(front) => {
+                    self.judge_circuit(&front.ir, &mut failures, &mut islands);
                     for warning in front.warnings {
                         // runs that share a source find the same warning
                         if !warnings.contains(&warning) {
@@ -216,7 +231,26 @@ impl Project {
                 Err(failure) => failures.push(failure),
             }
         }
-        if failures.is_empty() { Ok(done(self.runs.len(), warnings)) } else { Err(failures) }
+        if failures.is_empty() { Ok(done(self.runs.len(), warnings, islands)) } else { Err(failures) }
+    }
+
+    /// The faults of the circuit `ir`: a certain loop is a failure, an island a warning, or a failure when warnings are
+    /// denied. Runs that share a design find a fault once.
+    fn judge_circuit(&self, ir: &Ir, failures: &mut Vec<Failure>, islands: &mut Vec<CircuitFault>) {
+        let found = DesignFaults::of(ir);
+        let mut errors = found.certain;
+        if self.deny_warnings {
+            errors.extend(found.islands);
+        } else {
+            for island in found.islands {
+                if !islands.contains(&island) {
+                    islands.push(island);
+                }
+            }
+        }
+        if !errors.is_empty() {
+            failures.push(Failure::Circuit { faults: errors });
+        }
     }
 
     /// The run `name` (the only run when `name` is `None`) with `overrides` applied, validated;

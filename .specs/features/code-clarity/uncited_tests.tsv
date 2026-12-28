@@ -2866,3 +2866,12 @@ piperine-transpile	print	every_shape_entry_of_the_table_has_its_origin	kept: ass
 piperine-transpile	print	the_source_of_one_device_stays_within_its_ceiling	kept: asserts the bytes and functions of the printed source of five library devices stay under a ceiling; its nearest test in the file, a_function_binds_no_read_its_body_does_not_use, asserts the reads of one of them
 piperine-api	memory	an_instance_adds_no_net_for_a_param	kept: counts the store entries an instance adds, which the byte bounds beside it cannot tell from smaller entries
 piperine-parity	source_execution	a_fault_of_the_params_is_said_alike_for_params_given_at_open_and_set_by_the_host	kept: compares the message of a param given at open with that of a host set, its neighbours compare with a function that prepares nothing
+piperine-api	analyses	a_controlled_source_beside_a_source_is_a_loop_and_feedback_that_solves_is_left_alone	kept: asserts that a controlled source that no equation solves closes a loop with a source, and feedback through a read current passes check and runs
+piperine-api	analyses	a_loop_of_three_sources_off_gnd_and_a_source_on_one_net_are_loops	kept: asserts that a loop away from gnd and a source with both ends on one net are told as loops
+piperine-api	analyses	an_island_a_host_holds_is_run	kept: asserts that a node a host forces is a tie, so the island it holds is run
+piperine-api	analyses	an_island_is_a_warning_of_check_and_the_failure_of_the_run	kept: asserts that an island is a warning of check, with its structured fault, and the E0503 of the run
+piperine-api	analyses	a_source_beside_an_inductor_passes_check_and_is_told_before_the_operating_point	kept: asserts that a loop that exists only where ddt is 0 passes check and is refused before the operating point of op and ac
+piperine-api	analyses	a_switch_joins_its_ends_whatever_its_state	kept: asserts that an open switch still joins its ends, so no island is told
+piperine-api	analyses	the_ports_of_a_top_that_a_parent_ties_are_no_fault	kept: asserts that the ports of a top with ports, which its parent ties, are no fault
+piperine-api	analyses	two_grounded_circuits_and_a_design_with_no_analog_part_are_no_fault	kept: asserts that two circuits on gnd and a digital design have no fault
+piperine-api	analyses	two_sources_in_parallel_are_an_error_of_check_and_of_the_run	kept: asserts that two parallel sources are the error of check and of the run, with one text

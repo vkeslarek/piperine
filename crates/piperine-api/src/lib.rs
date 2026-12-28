@@ -5,6 +5,7 @@
 //! package `piperine` re-exports it.
 //!
 //! - [`failure`]: every way a request fails, typed, with what a host needs to report it.
+//! - `circuit_report`: the faults of a circuit no value can cure, and how one is told.
 //! - [`probe`]: what a table column shows.
 //! - [`project`]: the package a command works on, its runs and the crate graph of a run.
 //! - [`packages`]: the dependencies of a package added, removed, updated and listed.
@@ -51,6 +52,7 @@
 pub mod advanced;
 pub mod batch;
 pub mod cancel;
+mod circuit_report;
 pub mod compiled_design;
 pub mod composite;
 mod csv_table;
@@ -102,6 +104,8 @@ pub use batch::{
     Optimize, OptimizeReport, OptimizeStop, PointResult, Spread, Sweep, SweepAxis, SweepReport, SweptReport, Unwatched, Vary,
 };
 pub use cancel::CancelToken;
+pub use circuit_report::CircuitFaultText;
+pub use piperine_plan::{CircuitFault, CircuitFaultKind};
 pub use compiled_design::CompiledDesign;
 pub use composite::{CellShape, CompositeCell, VariantShape};
 pub use csv_table::CsvTable;

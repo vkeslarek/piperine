@@ -88,7 +88,11 @@ fn each_failure_gives_its_code() {
     let unknown = Failed::of("analog for Nope { }\nmodule Top() { }\n");
     assert!(matches!(unknown, Failure::Diagnostics { .. }), "{unknown}");
     assert_eq!(Failed::code(&unknown), Some("E0401"));
-    for (source, code) in [(FLOATING, "E0503"), (ENDLESS, "E0501")] {
+    // the floating capacitor is an island, which the session judges before its first solve
+    let floating = Failed::of(FLOATING);
+    assert!(matches!(floating, Failure::Circuit { .. }), "{floating}");
+    assert_eq!(Failed::code(&floating), Some("E0503"), "{floating}");
+    for (source, code) in [(ENDLESS, "E0501")] {
         let failure = Failed::of(source);
         assert!(matches!(failure, Failure::Solver { .. }), "{failure}");
         assert!(failure.to_string().contains(code), "{failure}");

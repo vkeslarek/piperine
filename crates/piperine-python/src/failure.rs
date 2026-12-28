@@ -112,7 +112,7 @@ impl MappedFailure {
             Failure::NoRun { .. } => ("NoRunError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
             Failure::Host { code, message } => ("HostError", message.clone(), Some((*code).to_string()), Vec::new()),
             Failure::Backend(message) => ("BackendError", message.clone(), MappedFailure::code_of(failure), Vec::new()),
-            Failure::Solver { .. } => ("SolverError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
+            Failure::Solver { .. } | Failure::Circuit { .. } => ("SolverError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
             Failure::Io { .. } => ("IoError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
             Failure::Cancelled => ("CancelledError", failure.to_string(), MappedFailure::code_of(failure), Vec::new()),
             // the cause is what a caller acts on: its code and its diagnostics, under the message that names the values

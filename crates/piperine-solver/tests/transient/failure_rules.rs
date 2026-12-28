@@ -186,7 +186,7 @@ fn a_singular_solve_names_the_pins_of_its_node() {
     let err = FailureCircuit::dc_error(&mut circuit);
     assert_eq!(err.code(), Some(RunCode::E0503), "{err}");
     let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
-    assert_eq!(run.names, vec!["node a (c1.p, c2.p)".to_string()], "{err}");
+    assert_eq!(run.names, vec!["c1.p, c2.p (node a)".to_string()], "{err}");
 }
 
 /// Two potential sources across the same pair of nodes are a
@@ -223,7 +223,7 @@ fn an_instance_is_named_once_in_a_singular_report() {
 
     let err = FailureCircuit::dc_error(&mut circuit);
     let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
-    assert_eq!(run.names, vec!["node a (c1.p, c2.p+n)".to_string()], "{err}");
+    assert_eq!(run.names, vec!["c1.p, c2.p+n (node a)".to_string()], "{err}");
     assert_eq!(err.to_string().matches("c2").count(), 1, "{err}");
 }
 const LATE_SOURCE_AT: f64 = 2.0e-7;
@@ -284,7 +284,7 @@ fn a_singular_ac_point_is_e0503_naming_the_node() {
         .expect_err("a node with no small-signal path must be singular");
     assert_eq!(err.code(), Some(RunCode::E0503), "{err}");
     let AnalogError::Run(run) = &err else { panic!("a run error, got {err}") };
-    assert_eq!(run.names, vec!["node a (g1.p)".to_string()], "{err}");
+    assert_eq!(run.names, vec!["g1.p (node a)".to_string()], "{err}");
 }
 
 /// The step that reads a jump (the first after a `Restart::Integrator`

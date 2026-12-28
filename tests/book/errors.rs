@@ -436,10 +436,10 @@ fn e0503_is_a_singular_solve_that_names_the_node_or_the_branches() {
     // with no DC path, or a loop of voltage sources)
     let floating = format!("{CIRCUIT_PARTS}module Isrc(p: Electrical, n: Electrical) {{ dc: f64 = 1m; }}\nanalog for Isrc {{ i(p, n) +> dc; }}\nmodule Top() {{ signal a: Electrical; let s = Isrc(a, gnd); }}\n");
     let node = Faulty::elaborating("errors~5c44f21d", &floating, "Top");
-    assert!(node.first("E0503").message.contains("the Jacobian is singular") && node.first("E0503").message.ends_with("node Top.a (Top.s.p)"), "{}", node.first("E0503").message);
+    assert!(node.first("E0503").message.contains("the Jacobian is singular") && node.first("E0503").message.ends_with("Top.s.p (node Top.a)"), "{}", node.first("E0503").message);
     let loop_of_sources = format!("{CIRCUIT_PARTS}module Top() {{ signal a: Electrical; let s1 = V(a, gnd) {{ dc: 1.0 }}; let s2 = V(a, gnd) {{ dc: 2.0 }}; }}\n");
     let branches = Faulty::elaborating("errors~5c44f21d", &loop_of_sources, "Top");
-    assert!(branches.first("E0503").message.ends_with("flow of Top.s1 (b0.flow), flow of Top.s2 (b0.flow)"), "{}", branches.first("E0503").message);
+    assert!(branches.first("E0503").message.contains("Top.s1, Top.s2 close a loop of voltage sources or shorts"), "{}", branches.first("E0503").message);
 }
 
 #[test]
