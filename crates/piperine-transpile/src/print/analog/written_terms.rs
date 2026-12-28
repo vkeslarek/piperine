@@ -199,7 +199,7 @@ impl<'a> AnalogPrinter<'a> {
         let at_iterate = faults || f.writes.is_empty() || affine.len() < f.writes.len() || rest.iter().any(|p| is_affine(f.partials[*p].0));
         // where the written code tests a value or a tangent for being finite, the values are those of the written block
         // beside a noise arm the block of values is the arm's, whose values are not of the written code
-        let split = noise.is_none() && !written.zeroes_values();
+        let split = noise.is_none() && !written.sets_values_to_zero();
         let mut t = Text::new();
         let mut reads: BTreeMap<usize, PlanSource> = BTreeMap::new();
         let values = if at_iterate && (split || (noise.is_none() && rest.is_empty())) { Some(self.print_terms_block(&mut t, f, &BlockRequest::values(f))?) } else { None };
@@ -364,7 +364,7 @@ impl<'a> AnalogPrinter<'a> {
 
     /// Whether the statements of this block, or a function they call, hold a test the writer put before a value that a
     /// tangent that is not finite zeroes (`finite$`).
-    fn zeroes_values(&self) -> bool {
+    fn sets_values_to_zero(&self) -> bool {
         let tests = |locals: &[piperine_ir::Local]| locals.iter().any(|local| local.name.starts_with("finite$"));
         if tests(self.locals) {
             return true;

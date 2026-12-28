@@ -29,9 +29,9 @@ impl<'a> WrittenBlock<'a> {
     }
 
     /// The written code of the readouts of `body`, as [`WrittenBlock::of`] is that of its terms.
-    pub(crate) fn readouts_of(body: Body<'a>, sums: &ContributionSums) -> Option<WrittenBlock<'a>> {
-        let Some(BodyPartials::Written { readouts, .. }) = body.partials() else { return None };
-        Self::reading(body, readouts.as_ref()?, sums, false)
+    pub(crate) fn of_explicit_node_values(body: Body<'a>, sums: &ContributionSums) -> Option<WrittenBlock<'a>> {
+        let Some(BodyPartials::Written { explicit_node_values, .. }) = body.partials() else { return None };
+        Self::reading(body, explicit_node_values.as_ref()?, sums, false)
     }
 
     /// The written code of the terms of `body` in an analysis that injects no noise, its noise responses read as 0

@@ -19,7 +19,7 @@ pub mod carriers;
 pub mod chunks;
 pub mod inputs;
 pub mod limit;
-pub(crate) mod narrowing;
+pub(crate) mod unread_parts;
 mod open_blocks;
 pub(crate) mod read_tangent;
 pub mod site;
@@ -44,7 +44,7 @@ use written::WrittenBlock;
 use written_terms::BlockRequest;
 use read_tangent::TangentCall;
 use terms_function::TermsFunction;
-use narrowing::Bindings;
+use unread_parts::BlockLets;
 use crate::print::{ContributionSums, HistoryPrinter, OutputPrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, BodyNames, PrintFacts, PrintOptions};
 
 /// Prints the analog functions of one body from its plan.
@@ -135,12 +135,12 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// The printer of the code of the readouts, when the body's table holds it.
-    pub(crate) fn readouts_printer(&self) -> Option<AnalogPrinter<'a>> {
+    pub(crate) fn explicit_node_printer(&self) -> Option<AnalogPrinter<'a>> {
         if self.dual_partials {
             return None;
         }
         let sums = ContributionSums::of(self.body);
-        let written = Rc::new(WrittenBlock::readouts_of(self.body, &sums)?);
+        let written = Rc::new(WrittenBlock::of_explicit_node_values(self.body, &sums)?);
         let locals: &'a [piperine_ir::Local] = &written.code.locals;
         Some(Self::over(self.values.facts.clone(), self.body, self.plan, locals, Some(written)).with_block_bound(self.block_bound))
     }
@@ -475,7 +475,7 @@ impl<'a> AnalogPrinter<'a> {
             }
             let mut stack = Vec::new();
             let form = self.ir.expression(e);
-            // a value printed without some parts reads what the parts kept read (`narrowing`)
+            // a value printed without some parts reads what the parts kept read (`unread_parts`)
             if mode == PlanMode::Terms && let Some(out) = self.values.left_out_of(e) {
                 match form {
                     Expression::Tuple(parts) => open.extend((0..).zip(parts).filter(|(at, _)| !out.contains(at)).map(|(_, part)| (*part, block))),
@@ -809,13 +809,13 @@ impl<'a> AnalogPrinter<'a> {
         // the inputs of the sites that read locals of the block root it too: each is read where the block ends
         let block_length = statements.len();
         let roots = self.input_roots(request);
-        let narrowing = Bindings::of(self.ir, &self.block(PlanMode::Terms), self.prepared_in(PlanMode::Terms)).settle(|narrowing| {
-            self.values.narrow(narrowing);
+        let unread_parts = BlockLets::of(self.ir, &self.block(PlanMode::Terms), self.prepared_in(PlanMode::Terms)).settle(|unread_parts| {
+            self.values.narrow(unread_parts);
             let slice = self.slice_before(PlanMode::Terms, &roots, block_length, |id| holders.contains(&id));
             self.locals_read_in(&slice);
             self.values.demand()
         });
-        self.values.narrow(narrowing);
+        self.values.narrow(unread_parts);
         let slice = self.slice_before(PlanMode::Terms, &roots, block_length, |id| holders.contains(&id));
         let inputs = if request.inputs { HistoryPrinter::new(self).inputs()? } else { InputBindings::default() };
         let mut used: BTreeSet<PlanSource> = BTreeSet::new();
@@ -875,7 +875,7 @@ impl<'a> AnalogPrinter<'a> {
         let mut t = Text::new();
         let reads = self.print_signals_block(&mut t, f, None)?;
         t.line("");
-        match self.readouts_printer() {
+        match self.explicit_node_printer() {
             Some(written) => self.written_signals(&written, &mut t, f, k, &reads)?,
             None => TermsFunction::of_signals(self, f, &reads, "signals").print(&mut t, k)?,
         }

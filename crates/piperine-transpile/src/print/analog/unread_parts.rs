@@ -11,7 +11,7 @@ use piperine_plan::PreparedValues;
 
 /// Which parts of a local the code reads.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Demand {
+pub(crate) struct LocalParts {
     /// The locals read, whole or in part.
     read: BTreeSet<u32>,
     /// The locals read as a whole.
@@ -20,7 +20,7 @@ pub(crate) struct Demand {
     parts: BTreeSet<(u32, u32)>,
 }
 
-impl Demand {
+impl LocalParts {
     /// Notes a read of the whole of `local`.
     pub(crate) fn of_whole(&mut self, local: u32) {
         self.read.insert(local);
@@ -34,7 +34,7 @@ impl Demand {
     }
 
     /// Adds what `other` reads.
-    fn join(&mut self, other: &Demand) {
+    fn join(&mut self, other: &LocalParts) {
         self.read.extend(&other.read);
         self.whole.extend(&other.whole);
         self.parts.extend(&other.parts);
@@ -43,13 +43,13 @@ impl Demand {
 
 /// One `let` of the block.
 #[derive(Debug)]
-struct Binding {
+struct BlockLet {
     /// The statement.
     statement: StatementId,
     /// The local it binds.
     local: u32,
     /// Whether the code may leave it out when nothing reads its local: it cannot fault and does nothing but bind.
-    droppable: bool,
+    may_be_left_out: bool,
     /// Where its value ends, for a tuple whose parts past the first may be left out: the tuples and the calls of tangent
     /// functions it is made of, each with the parts that may be left out there.
     ends: Vec<(ExpressionId, BTreeSet<u32>)>,
@@ -57,14 +57,14 @@ struct Binding {
 
 /// The `let`s of a block, and what may be left out of them.
 #[derive(Debug, Default)]
-pub(crate) struct Bindings {
+pub(crate) struct BlockLets {
     /// Every `let`, the nested ones included.
-    lets: Vec<Binding>,
+    lets: Vec<BlockLet>,
 }
 
 /// What the code leaves out, for what has been found read so far.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Narrowing {
+pub(crate) struct UnreadParts {
     /// The `let`s left out.
     dead: BTreeSet<StatementId>,
     /// The expressions printed without some of their parts, each with those parts.
@@ -72,10 +72,10 @@ pub(crate) struct Narrowing {
     /// The parts left out of each narrowed local.
     narrowed: BTreeMap<u32, BTreeSet<u32>>,
     /// What the code read since this was made.
-    pub(crate) demand: Demand,
+    pub(crate) demand: LocalParts,
 }
 
-impl Narrowing {
+impl UnreadParts {
     /// Whether the `let` `statement` is left out.
     pub(crate) fn drops(&self, statement: StatementId) -> bool {
         self.dead.contains(&statement)
@@ -92,9 +92,9 @@ impl Narrowing {
     }
 }
 
-impl Bindings {
+impl BlockLets {
     /// The `let`s of the statements `block` of `ir`, whose code reads the values `prepared` from its pin.
-    pub(crate) fn of(ir: &Ir, block: &[StatementId], prepared: Option<&PreparedValues>) -> Bindings {
+    pub(crate) fn of(ir: &Ir, block: &[StatementId], prepared: Option<&PreparedValues>) -> BlockLets {
         let mut found = Vec::new();
         let mut assigned = BTreeSet::new();
         let mut open: Vec<StatementId> = block.to_vec();
@@ -126,12 +126,12 @@ impl Bindings {
             .into_iter()
             .map(|(statement, local, value)| {
                 let kept = assigned.contains(&local);
-                let droppable = !kept && Self::only_binds(ir, value) && !ir.statement_can_fault(statement);
+                let may_be_left_out = !kept && Self::only_binds(ir, value) && !ir.statement_can_fault(statement);
                 let ends = if kept || bound[&local] > 1 { None } else { Self::ends(ir, value, prepared) };
-                Binding { statement, local, droppable, ends: ends.unwrap_or_default() }
+                BlockLet { statement, local, may_be_left_out, ends: ends.unwrap_or_default() }
             })
             .collect();
-        Bindings { lets }
+        BlockLets { lets }
     }
 
     /// Whether `value` runs no statement but `let`s and leaves no loop or function.
@@ -187,11 +187,11 @@ impl Bindings {
     }
 
     /// What is left out of the code when it reads `demand`.
-    pub(crate) fn narrowing(&self, demand: &Demand) -> Narrowing {
-        let mut narrowing = Narrowing::default();
+    pub(crate) fn unread_parts(&self, demand: &LocalParts) -> UnreadParts {
+        let mut unread_parts = UnreadParts::default();
         for binding in &self.lets {
-            if binding.droppable && !demand.read.contains(&binding.local) {
-                narrowing.dead.insert(binding.statement);
+            if binding.may_be_left_out && !demand.read.contains(&binding.local) {
+                unread_parts.dead.insert(binding.statement);
             }
             if demand.whole.contains(&binding.local) {
                 continue;
@@ -202,22 +202,22 @@ impl Bindings {
             if out.is_empty() {
                 continue;
             }
-            narrowing.projected.extend(binding.ends.iter().map(|(end, _)| (*end, out.clone())));
-            narrowing.narrowed.insert(binding.local, out);
+            unread_parts.projected.extend(binding.ends.iter().map(|(end, _)| (*end, out.clone())));
+            unread_parts.narrowed.insert(binding.local, out);
         }
-        narrowing
+        unread_parts
     }
 
     /// The narrowing of the code that reads what `read` says it reads under a narrowing: the least one, found from the code that
     /// reads nothing, adding what each round reads until no round reads more.
-    pub(crate) fn settle(&self, mut read: impl FnMut(Narrowing) -> Demand) -> Narrowing {
-        let mut demand = Demand::default();
+    pub(crate) fn settle(&self, mut read: impl FnMut(UnreadParts) -> LocalParts) -> UnreadParts {
+        let mut demand = LocalParts::default();
         loop {
-            let found = read(self.narrowing(&demand));
+            let found = read(self.unread_parts(&demand));
             let mut joined = demand.clone();
             joined.join(&found);
             if joined == demand {
-                return self.narrowing(&demand);
+                return self.unread_parts(&demand);
             }
             demand = joined;
         }

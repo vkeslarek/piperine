@@ -42,7 +42,7 @@ use piperine_plan::PreparedValues;
 use crate::print::digital::commit_checks::FaultText;
 use crate::TranspileError;
 use crate::print::analog::carriers::CarrierLift;
-use crate::print::analog::narrowing::{Demand, Narrowing};
+use crate::print::analog::unread_parts::{LocalParts, UnreadParts};
 use crate::print::expression::carrier_array::ElementRead;
 use crate::print::expression::widths::NumberTypes;
 use crate::print::{ContributionSums, RealLift, RecordPrinter, StatementPrinter, Text, BodyNames, PrintFacts};
@@ -146,9 +146,9 @@ pub struct ExpressionPrinter<'a> {
     prepared: Option<&'a PreparedValues>,
     /// The carriers whose variable is already a real of the code, by index: those a build with gradients differentiates against.
     differentiated: BTreeSet<u32>,
-    /// What the function of the block being printed leaves out, and what it has been found to read (`analog/narrowing.rs`);
+    /// What the function of the block being printed leaves out, and what it has been found to read (`analog/unread_parts.rs`);
     /// empty for any other code.
-    narrowing: RefCell<Narrowing>,
+    unread_parts: RefCell<UnreadParts>,
     /// The written block of the body, in the printer of it: what a contribution adds beside its value.
     pub(crate) written: Option<Rc<crate::print::analog::written::WrittenBlock<'a>>>,
 }
@@ -215,7 +215,7 @@ impl<'a> ExpressionPrinter<'a> {
             records: RecordPrinter::of_function(),
             prepared: None,
             differentiated: BTreeSet::new(),
-            narrowing: RefCell::default(),
+            unread_parts: RefCell::default(),
             written: None,
         }
     }
@@ -243,7 +243,7 @@ impl<'a> ExpressionPrinter<'a> {
             records: RecordPrinter::of_function(),
             prepared: None,
             differentiated: BTreeSet::new(),
-            narrowing: RefCell::default(),
+            unread_parts: RefCell::default(),
             written: None,
         }
     }
@@ -276,7 +276,7 @@ impl<'a> ExpressionPrinter<'a> {
             records: RecordPrinter::of_body(body),
             prepared: None,
             differentiated: BTreeSet::new(),
-            narrowing: RefCell::default(),
+            unread_parts: RefCell::default(),
             written: None,
         }
     }
@@ -310,39 +310,39 @@ impl<'a> ExpressionPrinter<'a> {
         ExpressionPrinter { differentiated, ..self }
     }
 
-    /// Prints, from here on, without what `narrowing` leaves out; what the code reads is found in it anew.
-    pub(crate) fn narrow(&self, narrowing: Narrowing) {
-        *self.narrowing.borrow_mut() = narrowing;
+    /// Prints, from here on, without what `unread_parts` leaves out; what the code reads is found in it anew.
+    pub(crate) fn narrow(&self, unread_parts: UnreadParts) {
+        *self.unread_parts.borrow_mut() = unread_parts;
     }
 
     /// What the code was found to read since [`ExpressionPrinter::narrow`].
-    pub(crate) fn demand(&self) -> Demand {
-        self.narrowing.borrow().demand.clone()
+    pub(crate) fn demand(&self) -> LocalParts {
+        self.unread_parts.borrow().demand.clone()
     }
 
     /// Notes a read of the whole of `local`.
     pub(crate) fn demand_whole(&self, local: u32) {
-        self.narrowing.borrow_mut().demand.of_whole(local);
+        self.unread_parts.borrow_mut().demand.of_whole(local);
     }
 
     /// Notes a read of the part `part` of `local`.
     pub(crate) fn demand_part(&self, local: u32, part: u32) {
-        self.narrowing.borrow_mut().demand.of_part(local, part);
+        self.unread_parts.borrow_mut().demand.of_part(local, part);
     }
 
     /// Whether the `let` `statement` is left out, its local read nowhere.
     pub(crate) fn drops(&self, statement: StatementId) -> bool {
-        self.narrowing.borrow().drops(statement)
+        self.unread_parts.borrow().drops(statement)
     }
 
     /// The parts left out of the value `expression`, when some are.
     pub(crate) fn left_out_of(&self, expression: ExpressionId) -> Option<BTreeSet<u32>> {
-        self.narrowing.borrow().left_out_of(expression).cloned()
+        self.unread_parts.borrow().left_out_of(expression).cloned()
     }
 
     /// The parts left out of `local`, when some are.
     pub(crate) fn left_out_of_local(&self, local: u32) -> Option<BTreeSet<u32>> {
-        self.narrowing.borrow().left_out_of_local(local).cloned()
+        self.unread_parts.borrow().left_out_of_local(local).cloned()
     }
 
     /// The call of a tangent function whose tangent is not read: the value of the function it is the tangent of, on the

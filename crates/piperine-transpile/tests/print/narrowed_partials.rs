@@ -10,7 +10,7 @@ use piperine_language_fixtures::elaboration::SourceElaboration;
 /// A device whose `analog` block is `statements`, and the tables written for its body.
 struct Narrowed {
     terms: PartialCode,
-    readouts: Option<PartialCode>,
+    explicit_node_values: Option<PartialCode>,
     /// How many assignments, records and panics the code of the terms holds, nested ones too.
     assignments: usize,
     records: usize,
@@ -24,8 +24,8 @@ impl Narrowed {
         assert!(ir.check().is_empty(), "{:?}", ir.check());
         let body = ir.bodies().find(|body| Body::name(body) == "Square").expect("a body named Square");
         match body.partials() {
-            Some(BodyPartials::Written { terms, readouts }) => {
-                let mut held = Narrowed { terms: terms.clone(), readouts: readouts.clone(), assignments: 0, records: 0, panics: 0 };
+            Some(BodyPartials::Written { terms, explicit_node_values }) => {
+                let mut held = Narrowed { terms: terms.clone(), explicit_node_values: explicit_node_values.clone(), assignments: 0, records: 0, panics: 0 };
                 held.count(&ir);
                 held
             }
@@ -121,7 +121,7 @@ fn an_assignment_whose_value_writes_another_local_or_makes_a_record_stays() {
 }
 
 #[test]
-fn the_readouts_hold_the_partials_of_an_explicit_node_and_no_others() {
+fn the_code_of_explicit_node_values_holds_their_partials_and_no_others() {
     let read = Narrowed::of("let current = v(p, n) * v(p, n); i(p, n) +> current;");
-    assert!(read.readouts.is_none(), "no explicit node, no code of the readouts");
+    assert!(read.explicit_node_values.is_none(), "no explicit node, no code of the readouts");
 }

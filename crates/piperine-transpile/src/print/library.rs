@@ -528,8 +528,8 @@ impl LibraryPrinter {
         exprs.extend(derived.bindings().iter().map(|b| b.expression));
         // the written blocks call the functions written for their partials
         for (body, _) in running {
-            if let Some(piperine_ir::BodyPartials::Written { terms, readouts }) = body.partials() {
-                for code in std::iter::once(terms).chain(readouts) {
+            if let Some(piperine_ir::BodyPartials::Written { terms, explicit_node_values }) = body.partials() {
+                for code in std::iter::once(terms).chain(explicit_node_values) {
                     exprs.extend(Self::statement_expressions(ir, &code.statements));
                     exprs.extend(code.partials.values().flatten().map(|(_, tangent)| *tangent));
                 }
@@ -551,7 +551,7 @@ impl LibraryPrinter {
                 Expression::Call { function, arguments: args } => {
                     if found.insert(function.index()) {
                         exprs.push(ir.function(*function).body());
-                        // a function of the block that does not read the tangent calls the function itself (`analog/narrowing.rs`)
+                        // a function of the block that does not read the tangent calls the function itself (`analog/unread_parts.rs`)
                         if let Some(original) = ir.function(*function).tangent_of()
                             && found.insert(original.index())
                         {

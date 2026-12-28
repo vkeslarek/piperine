@@ -28,7 +28,7 @@ pub struct HistoryPrinter<'p, 'a> {
 }
 
 /// How the block of a function gives its value and how the function writes it.
-struct WrittenValue {
+struct FunctionValue {
     /// The type the block returns.
     returns: String,
     /// The pattern that binds it.
@@ -37,13 +37,13 @@ struct WrittenValue {
     writes: Vec<String>,
 }
 
-impl WrittenValue {
+impl FunctionValue {
     /// Of a function that computes the arguments `roles`, all those it may, with `given` of them there to write.
-    fn of(roles: &[HistoryRole], given: usize) -> WrittenValue {
+    fn of(roles: &[HistoryRole], given: usize) -> FunctionValue {
         match roles {
-            [HistoryRole::Response] => WrittenValue { returns: "(R, R)".to_string(), pattern: "(real_, imaginary_)", writes: vec!["[real_, imaginary_]".to_string()] },
-            [_] => WrittenValue { returns: "R".to_string(), pattern: "value_", writes: vec!["value_".to_string()] },
-            _ => WrittenValue { returns: format!("[R; {given}]"), pattern: "values_", writes: (0..given).map(|at| format!("values_[{at}]")).collect() },
+            [HistoryRole::Response] => FunctionValue { returns: "(R, R)".to_string(), pattern: "(real_, imaginary_)", writes: vec!["[real_, imaginary_]".to_string()] },
+            [_] => FunctionValue { returns: "R".to_string(), pattern: "value_", writes: vec!["value_".to_string()] },
+            _ => FunctionValue { returns: format!("[R; {given}]"), pattern: "values_", writes: (0..given).map(|at| format!("values_[{at}]")).collect() },
         }
     }
 }
@@ -120,7 +120,7 @@ impl<'p, 'a> HistoryPrinter<'p, 'a> {
             return Err(printer.unsupported(&format!("function {k} as a function of a history site")));
         };
         let computed: Vec<(HistoryRole, ExpressionId)> = function.roles.iter().filter_map(|role| Some((*role, site.computed(*role)?.1))).collect();
-        let written = WrittenValue::of(function.roles, computed.len());
+        let written = FunctionValue::of(function.roles, computed.len());
         if written.writes.len() != f.writes.len() {
             return Err(printer.unsupported(&format!("the writes {:?} of a function of {id}", f.writes)));
         }
@@ -184,7 +184,7 @@ impl<'p, 'a> HistoryPrinter<'p, 'a> {
             _ => values.expression(e)?,
         };
         // the closure's parameter takes its type from the `Fn` it is lent as
-        let returns = WrittenValue::of(&[role], 1).returns;
+        let returns = FunctionValue::of(&[role], 1).returns;
         Ok(format!("{{ let call_: &dyn Fn(R) -> {returns} = &({callee}); call_({argument}) }}"))
     }
 }

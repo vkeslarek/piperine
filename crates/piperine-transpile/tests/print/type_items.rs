@@ -64,7 +64,7 @@ fn a_body_of_real_params_prints_without_the_type_items() {
 }
 
 #[test]
-fn the_carried_impl_of_a_tuple_is_printed_for_the_arities_a_design_holds() {
+fn the_carried_impl_of_a_tuple_is_printed_for_the_part_counts_a_design_holds() {
     // §2: a tuple concatenates its fields, `.0` lowest
     let ir = SourceElaboration::ir("module Bench() { signal d: Bit<(u8, bool)> = (3, true); }", "Bench");
     let items = TypeItems::new(&ir).items(&PrintFacts::of(&ir)).unwrap_or_else(|error| panic!("{error}"));

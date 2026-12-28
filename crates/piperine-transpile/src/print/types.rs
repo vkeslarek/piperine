@@ -202,7 +202,7 @@ impl<'a> TypeItems<'a> {
     /// foreign to the design's crate, so a design is printed with these beside the runtime (`PrintedDesign::tuples`).
     pub fn tuple_implementations(&self) -> Vec<String> {
         // Rust compares no tuple of more parts, so none is carried: those the written partials return stay in the code
-        self.tuple_arities().into_iter().filter(|arity| *arity <= Self::COMPARED_PARTS).map(Self::tuple_carried).collect()
+        self.tuple_part_counts().into_iter().filter(|arity| *arity <= Self::COMPARED_PARTS).map(Self::tuple_carried).collect()
     }
 
     /// The most parts of a tuple Rust implements `PartialEq` for.
@@ -217,7 +217,7 @@ impl<'a> TypeItems<'a> {
     }
 
     /// The numbers of parts of the tuples the design holds: in the type of a value, of a declared place or of a field.
-    fn tuple_arities(&self) -> BTreeSet<usize> {
+    fn tuple_part_counts(&self) -> BTreeSet<usize> {
         let mut open: Vec<&ValueType> = self.ir.expression_types().collect();
         // a cast between levels reads its target's levels whatever the type of the expression that asks
         open.extend(self.ir.expressions().filter_map(|form| match form {

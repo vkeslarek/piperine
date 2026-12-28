@@ -1,6 +1,6 @@
 //! Which of the printed functions the library calls. The IR says which functions a running body reaches, which is more than
 //! its printed code names: a narrowed `terms` block calls a function where the block it was printed from calls the tangent
-//! function (`analog/narrowing.rs`), and each of the two may then have no caller. A function is printed only if the code that
+//! function (`analog/unread_parts.rs`), and each of the two may then have no caller. A function is printed only if the code that
 //! runs names it, directly or through a function that is printed.
 
 use std::collections::{BTreeMap, BTreeSet};
