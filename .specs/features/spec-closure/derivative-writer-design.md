@@ -207,6 +207,22 @@ compile does not know the analysis, and a `CompiledDesign` built for a transient
 leaving it out would need a second mark and a new build for a small-signal session. Left as it is: all 913 signals of SOI
 cost 20 s and 1.3 GB. Gradients by params stay compiled on request (`read_partials`), as before.
 
+## 6b. Step 4: where SOI stands after steps 1 and 2 (measured 2026-12-28, not built)
+
+One `terms` of the SOI device (floating body transient, 40 000 calls, timed inside the library, one core pinned, machine
+loaded): **5.4 to 5.6 us**, against 162 us before step 1 and 52 to 59 us after it; ngspice's is 3.6 us. `rustc` of the
+design 11.6 s, 943 MB.
+
+The least cut counted again on the narrowed block (the probe of section 4 over what `with_partials` writes now): of the
+statements of the source that bind or assign, times the lanes of their locals, 12 880 by columns and 5 985 by the cut
+(-54 %). The writer counts 29 853 tangent statements for that block; `terms_partials_block` of the printed source holds
+24 730 statements, 21 674 of them tangents. Taking 54 % of the tangents, less a chain of some hundreds to a thousand,
+removes about 40 % of the statements: **over the third the bar asks**. This is an estimate from counts, not a build.
+
+It was not built in the session that measured it: it is the largest change of the writer, it moves the last bits of the
+partials of the bodies that take the cut (re-pins of records), and its oracle (dual numbers seeded at the same cut and
+chained in the same order) has to be written with it. What it can give is now about 1.5 us a call of SOI.
+
 ## 7. What stays, and why
 
 - **BSIM4 at about 2 times `BSIM4load`.** Ours writes one tangent statement for each value and column, about two
