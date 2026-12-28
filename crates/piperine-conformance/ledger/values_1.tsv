@@ -21,7 +21,7 @@ note 1/4	value	1701ade3be043464	case:values_1/1-values.msl	value
 note 1/5	definition	a00420e787e34aeb	-	-	see 1/13
 note 1/6	definition	0d6d893278b71928	-	-	see 1/2; E0102 is retired
 1.1.1	refusable	8a37e6bd778bd538	case:values_1/1.1-scalars.msl	case:values_1/1.1-bool-is-no-integer.msl	
-1.1.2	value	838e4d35c85ff42b	case:values_1/1.1-narrowest.msl;case:values_1/1.1-scalars.msl	value	
+1.1.2	value	838e4d35c85ff42b	case:values_1/1.1-scalars.msl	value	
 1.1.3	refusable	8b7cc6d0065d3a3e	case:values_1/1.1-scalars.msl	case:values_1/1.1-widths-differ.msl	
 1.1.4	value	52e3d1dd0fe45556	case:values_1/1.1-scalars.msl	value	
 1.1.5	value	10e57f01e318dd6b	case:values_1/1.1-scalars.msl	value	
@@ -137,10 +137,10 @@ note 1.5/1	definition	7141f6e98620f192	-	-	see 1.5.18, 1.5.20, 1.5.21
 1.8.14	value	a750d6a420f546ec	case:values_1/1.6-1.8-control.msl	value	
 1.8.15	value	77e19cc18b354209	case:values_1/1.6-1.8-control.msl	value	
 1.8.16	value	f21526bbd67ab04a	case:values_1/1.6-1.8-control.msl	value	
-2/1	value	8b4ad1e3e91fe88d	case:values_1/2-arrays.msl;case:values_1/2-repr.msl	value	
+2/1	value	8b4ad1e3e91fe88d	case:values_1/2-repr.msl	value	
 2/2	value	60cd03f7005c167f	case:values_1/2-repr.msl	value	
 2/3	refusable	d9e3d560de66330c	case:values_1/2-repr.msl	case:values_1/2-derive-needs-repr.msl	
-2/4	refusable	57fc19fc16521750	case:values_1/2-arrays.msl;case:values_1/2-repr.msl	case:values_1/2-field-of-written-repr.msl	
+2/4	refusable	57fc19fc16521750	case:values_1/2-repr.msl	case:values_1/2-field-of-written-repr.msl	
 2/5	value	43903d79d905619b	case:values_1/2-repr.msl	value	
 2/6	value	c50384ed6f328265	case:values_1/2-repr.msl	value	
 2/7	value	7eaea74bf35e2a20	case:values_1/2-repr.msl	value	
@@ -148,4 +148,4 @@ note 2/1	definition	54e320c43365b666	-	-	see 2/5, 2/6
 2/8	value	79f6fce2a86953dc	case:values_1/2-repr.msl	value	
 2/9	value	8d315fc52b74cff7	case:values_1/2-repr.msl	value	
 2/10	value	2789c04bfd0775c1	case:values_1/2-repr.msl	value	
-2/11	value	a353a7c2de3a8e8a	case:values_1/2-arrays.msl;case:values_1/2-repr.msl	value	
+2/11	value	a353a7c2de3a8e8a	case:values_1/2-repr.msl	value	
