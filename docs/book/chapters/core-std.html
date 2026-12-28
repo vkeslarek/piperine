@@ -11,7 +11,7 @@
 
 <h3>Where a name comes from</h3>
 
-<p>One word is a keyword that names a value: <code>gnd</code>, the reference node, the same net everywhere. It needs no import and cannot be redefined: an item or a binding with that name is error E0457. Every other name the language gives is a declaration of <code>std</code>, and a declaration of yours with the same name hides it. Two of them look as if they were part of the language and are not: <code>Nature</code>, the bound that makes a declaration a nature, and <code>str</code>, the type of text. Both are ordinary items of <code>std::core</code>.</p>
+<p>One word is a keyword that names a value: <code>gnd</code>, the reference node, the same net everywhere. It needs no import and it is a keyword: an item or a binding with that name is error E0903. Every other name the language gives is a declaration of <code>std</code>, and a declaration of yours with the same name hides it. Two of them look as if they were part of the language and are not: <code>Nature</code>, the bound that makes a declaration a nature, and <code>str</code>, the type of text. Both are ordinary items of <code>std::core</code>.</p>
 
 <p>The <strong>prelude</strong> is the namespace <code>std::prelude</code>. It re-exports every <code>pub</code> item of the namespaces of this chapter, and it is implied in every file of every package, so you write <code>Electrical</code> and <code>transition</code> with no <code>use</code>:</p>
 
@@ -33,7 +33,8 @@ digital for Tour { on clk.rise() { emit("seen", t: now()); } }</pre>
 <tr><td><code>potential</code>, <code>flow</code></td><td><code>fn potential&lt;N: Continuous&gt;(a: N, b: Option&lt;N&gt;) -&gt; f64</code>, and the same for <code>flow</code> over <code>N: Conservative</code></td><td>The potential and the flow of a branch, for any nature. The short names of a nature, such as <code>v</code> and <code>i</code>, are functions written over them.</td><td><a class="ch" href="#natures">chapter 4</a></td></tr>
 <tr><td><code>p.inflow()</code></td><td><code>fn inflow(self) -&gt; f64</code></td><td>The flow into the port <code>p</code> of a nature that has a flow.</td><td>here</td></tr>
 <tr><td><code>ddt</code></td><td><code>fn ddt&lt;N: Continuous&gt;(a: N, b: Option&lt;N&gt;) -&gt; f64</code></td><td>The time derivative of the potential of a node, a signal or a branch.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
-<tr><td><code>delay</code></td><td><code>fn delay&lt;N: Continuous&gt;(a: N, td: f64, max: Option&lt;f64&gt;, order: Option&lt;DelayInterpolation&gt;, b: Option&lt;N&gt;) -&gt; f64</code></td><td>The potential as it was <code>td</code> ago. <code>max</code> bounds a <code>td</code> that changes during the run. <code>order</code> is <code>DelayInterpolation::Linear</code> (when left out), <code>Quadratic</code> or <code>Mixed</code>.</td><td>here</td></tr>
+<tr><td><code>delay</code></td><td><code>fn delay&lt;N: Continuous&gt;(a: N, td: f64, order: Option&lt;DelayInterpolation&gt;, b: Option&lt;N&gt;) -&gt; f64</code></td><td>The potential as it was <code>td</code> ago, for a <code>td</code> that is constant during the analysis. <code>order</code> is <code>DelayInterpolation::Linear</code> (when left out), <code>Quadratic</code> or <code>Mixed</code>.</td><td>here</td></tr>
+<tr><td><code>delay_within</code></td><td><code>fn delay_within&lt;N: Continuous&gt;(a: N, td: f64, max: f64, order: Option&lt;DelayInterpolation&gt;, b: Option&lt;N&gt;) -&gt; f64</code></td><td>The same for a <code>td</code> that changes during the run: <code>max</code> bounds it, and the history kept is as long as <code>max</code>.</td><td>here</td></tr>
 <tr><td><code>convolve</code></td><td><code>fn convolve&lt;N: Continuous, K: Fn(f64) -&gt; f64, R: Fn(f64) -&gt; (f64, f64)&gt;(a: N, second_integral: K, steady: f64, response: R, reltol: Option&lt;f64&gt;, abstol: Option&lt;f64&gt;, b: Option&lt;N&gt;) -&gt; f64</code></td><td>The potential weighed over its whole past by a memory kernel.</td><td>here, "A memory kernel"</td></tr>
 <tr><td><code>last_accepted</code></td><td><code>fn last_accepted&lt;N: Continuous&gt;(a: N, b: Option&lt;N&gt;) -&gt; Option&lt;f64&gt;</code></td><td>The potential at the last accepted time point; <code>None</code> where no time point precedes.</td><td>here</td></tr>
 <tr><td><code>limit</code></td><td><code>fn limit&lt;N: Continuous, F: Fn(f64, f64) -&gt; f64&gt;(a: N, f: F, seed: Option&lt;f64&gt;, b: Option&lt;N&gt;) -&gt; f64</code></td><td>The potential with its Newton step bounded: <code>f(new, old)</code> gives the value to use, <code>seed</code> the first one.</td><td><a class="ch" href="#analog">chapter 7</a></td></tr>
@@ -377,7 +378,7 @@ time         Shaping.vin  Shaping.slewed  Shaping.filtered  Shaping.area  Shapin
   <p>Check each column by hand. At 500&nbsp;V/s the slewed copy needs 2&nbsp;ms for one volt: 0.25&nbsp;V after half a millisecond, and it arrives at 3&nbsp;ms. The filter has a time constant of 1&nbsp;ms, so half a millisecond after a step it would be at 1 − e<sup>−0.5</sup> = 0.3935; the edge takes 10&nbsp;µs, which delays it by 5&nbsp;µs on average, and 1 − e<sup>−0.495</sup> = 0.3904. The area lacks the same 5&nbsp;µV·s: 0.495&nbsp;mV·s where an ideal step gives 0.5. The phase turns 0.15 every half millisecond and wraps at 1: 0.9, then 0.05.</p>
 </div>
 
-<p>The <code>::&lt;1, 2&gt;</code> after <code>laplace_nd</code> gives the two sizes, of <code>num</code> and of <code>den</code>, which the call does not show (<a class="ch" href="#generics">chapter 35</a>). A <code>slew</code> limits a rate, so it has no effect on a value that jumps in no time: give a digital step an edge with <code>transition</code> first, as <code>Step</code> does.</p>
+<p>The <code>::&lt;1, 2&gt;</code> after <code>laplace_nd</code> gives the two sizes, of <code>num</code> and of <code>den</code>, which the call does not show (<a class="ch" href="#generics">chapter 35</a>). A <code>slew</code> also limits a digital step, a value that jumps in no time: the output leaves it as a ramp at the bound.</p>
 
 <h3>A memory kernel: <code>convolve</code></h3>
 
@@ -423,11 +424,11 @@ module Bench() {
 piperine run kernel.msl --analysis ac --from 159.1549431 --to 159.1549431 --points 1 --print vout</pre>
 <pre data-lang="text" data-cli-output="piperine run kernel.msl --analysis transient --stop 3e-3 --print-step 1e-3 --print vin --print vout">run kernel: transient, top Bench
 
-time         Bench.vin    Bench.vout
-0.000000e0   -0.000000e0  0.000000e0
-1.000000e-3  1.000000e0   3.679108e-1
-2.000000e-3  2.000000e0   1.135350e0
-3.000000e-3  3.000000e0   2.049787e0</pre>
+time         Bench.vin   Bench.vout
+0.000000e0   0.000000e0  0.000000e0
+1.000000e-3  1.000000e0  3.679108e-1
+2.000000e-3  2.000000e0  1.135350e0
+3.000000e-3  3.000000e0  2.049787e0</pre>
 <pre data-lang="text" data-cli-output="piperine run kernel.msl --analysis ac --from 159.1549431 --to 159.1549431 --points 1 --print vout">run kernel: ac, top Bench
 
 freq        mag(Bench.vout)  phase(Bench.vout)
@@ -435,7 +436,7 @@ freq        mag(Bench.vout)  phase(Bench.vout)
   <p>The output follows the ramp one time constant late and bends in at the start. The exact answer is <code>1000·(t − tau·(1 − exp(−t/tau)))</code>: 0.367879&nbsp;V at 1&nbsp;ms, 1.135335 at 2&nbsp;ms and 2.049787 at 3&nbsp;ms. The run is within 0.04&nbsp;mV of it; the difference is the straight lines between the accepted points. At <code>1/(2π·tau)</code>, 159.15&nbsp;Hz, the gain is <code>1/√2</code> and the phase −45°, as the RC network's.</p>
 </div>
 
-<p>Both closures, and <code>steady</code>, may read params and constants but nothing that changes during an analysis: the device describes its kernel once per analysis, not per solve. A closure that reads <code>now()</code>, or a <code>steady</code> that reads a voltage, is error E0458. <code>convolve</code> adds no time point of its own: a kernel that is zero until a lag <code>T</code> looks back exactly <code>T</code>, and a model that needs its steps short caps them with <code>bound_step</code>.</p>
+<p>Both closures, and <code>steady</code>, may read params and constants but nothing that changes during an analysis: the device describes its kernel once per analysis, not per solve. A closure that reads <code>now()</code>, or a <code>steady</code> that reads a voltage, is error E0188. <code>convolve</code> adds no time point of its own: a kernel that is zero until a lag <code>T</code> looks back exactly <code>T</code>, and a model that needs its steps short caps them with <code>bound_step</code>.</p>
 
 <p>Prefer the cheaper tool when there is one. A kernel whose transfer function is a ratio of polynomials in <code>s</code> is a filter with a finite state: write it with <code>laplace_nd</code> and its family, which keep a few states instead of a history. A kernel that is a single late impulse is <code>delay</code>. <code>convolve</code> is for the rest: its cost grows with the history it keeps, and each step evaluates <code>K</code> once per kept sample. The lossy lines of <a class="ch" href="#spice-lines">chapter 28</a> are built on it.</p>
 
@@ -833,12 +834,12 @@ signal  value</pre>
 <div class="table-wrap"><table class="codes">
 <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
 <tbody>
-<tr><td>E0457</td><td><code>fn gnd() { … }</code></td><td><code>gnd</code>, the reference node, is a keyword and cannot be redefined. Pick another name; every library item, the functions of <code>std::core</code> included, can be replaced.</td></tr>
+<tr><td>E0903</td><td><code>fn gnd() { … }</code></td><td><code>gnd</code>, the reference node, is a keyword and cannot be redefined. Pick another name, or write <code>r#gnd</code>; every library item, the functions of <code>std::core</code> included, can be replaced.</td></tr>
 <tr><td>E0125</td><td><code>extern "intrinsic" fn my_parse(text: str) -&gt; f64;</code></td><td>Only <code>std</code> declares items whose body the simulator gives. Write the function in MSL.</td></tr>
 <tr><td>E0603</td><td><code>require(…)</code>, <code>finish()</code> or <code>fatal(…)</code> in <code>analog</code></td><td>The reserved streams take records from reactions only. Move the call into <code>on settle() { … }</code> or another reaction.</td></tr>
 <tr><td>E0603</td><td><code>emit("checks", name: 3);</code></td><td>Only <code>finish</code> and <code>check</code> write the reserved streams <code>sim</code> and <code>checks</code>. Use <code>require</code>, <code>cover</code> or <code>target</code>.</td></tr>
 <tr><td>E0350</td><td><code>fn f(x: f64) -&gt; f64 { noise(x) }</code></td><td>A function places no instance, and <code>noise</code>, <code>at</code>, <code>idt</code>, <code>transition</code> and every other module with a result are instances. Make <code>f</code> a module.</td></tr>
-<tr><td>E0458</td><td><code>convolve(a, |lag| lag + now(), 1.0, r)</code></td><td>The kernel, the steady gain and the response describe the device once per analysis. Write them over params and constants.</td></tr>
+<tr><td>E0188</td><td><code>convolve(a, |lag| lag + now(), 1.0, r)</code></td><td>The kernel, the steady gain and the response describe the device once per analysis. Write them over params and constants.</td></tr>
 <tr><td>E0161</td><td><code>x.recip()</code>, <code>o.expect("…")</code>, or another method the tables do not list</td><td>The methods of the built-in types are a closed list. Write the expression another way: <code>1.0 / x</code>.</td></tr>
 <tr><td>E0702</td><td><code>logic("10q1")</code></td><td>A pattern holds only <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>, one character for each level of the type.</td></tr>
 </tbody></table></div>

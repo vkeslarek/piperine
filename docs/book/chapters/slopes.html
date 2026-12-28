@@ -31,12 +31,9 @@
 
 signal     value       d(value)/d(Divider.r2.r)
 Divider.a  5.000000e0  0.000000e0
-Divider.b  4.000000e0  2.000000e-4
+Divider.b  4.000000e0  2.000000e-4</pre>
 
-gradients
-record  field  param  value</pre>
-
-<p>The run is the run you know, and its table has one more column, named after the param by its full path: <code>d(value)/d(Divider.r2.r)</code>. Read the name as a fraction: the change of the value, for a change of <code>r2.r</code>. Both rows are the hand values. The second table, headed <code>gradients</code>, is for the slopes of records. This run wrote no record, so only the heading is there.</p>
+<p>The run is the run you know, and its table has one more column, named after the param by its full path: <code>d(value)/d(Divider.r2.r)</code>. Read the name as a fraction: the change of the value, for a change of <code>r2.r</code>. Both rows are the hand values. The second table, headed <code>gradients</code>, is for the slopes of records. This run wrote no record, so that table is not printed.</p>
 
 <p>A gradient is a slope at one point, so it is good for small changes. Ten ohms more give 2&nbsp;mV more, closely. Four times the resistance does not give four times anything: the grid of <a class="ch" href="#exploring">chapter 14</a> went from 4&nbsp;kΩ to 16&nbsp;kΩ and gained 0.7&nbsp;V, not 2.4&nbsp;V.</p>
 
@@ -48,10 +45,7 @@ record  field  param  value</pre>
 Divider.v1.dc  Divider.b   d(Divider.b)/d(Divider.r2.r)
 5.000000e0     4.000000e0  2.000000e-4
 1.000000e1     8.000000e0  4.000000e-4
-1.500000e1     1.200000e1  6.000000e-4
-
-gradients
-record  field  param  value</pre>
+1.500000e1     1.200000e1  6.000000e-4</pre>
 
 <p>The slope grows with the supply, as the formula says it must: 2, 4 and 6&nbsp;·&nbsp;10<sup>−4</sup>&nbsp;V/Ω. And it works along a <code>transient</code>. A transient adds a column <code>d(&lt;signal&gt;)/d(&lt;param&gt;)</code> for each printed signal and each param, with one slope on every row: how the waveform at that time would move. And every record gets its slopes too. After the run's own table comes a second one, headed <code>gradients</code>, with the columns <code>record</code>, <code>field</code>, <code>param</code> and <code>value</code>: one row for each real field of each record and each param.</p>
 
@@ -88,7 +82,7 @@ gradients
 record                     field   param     value
 @9.000000e-7 Stage checks  margin  Stage.vg  9.999950e-1
 @9.000000e-7 Stage checks  margin  Stage.rd  8.009920e-5
-@9.000000e-7 Stage checks  margin  Stage.vg  -4.450485e-7
+@9.000000e-7 Stage checks  margin  Stage.vg  -4.450762e-7
 @9.000000e-7 Stage checks  margin  Stage.rd  -1.312212e-6
 @9.000000e-7 Stage checks  margin  Stage.vg  -3.333317e0
 @9.000000e-7 Stage checks  margin  Stage.rd  -1.333347e-4
@@ -240,24 +234,24 @@ print_step = 100e-6</pre>
 <pre data-lang="sh">piperine run fire --gradients vth.dc --gradients r</pre>
 
 <pre data-lang="text" data-cli-output="piperine run fire --gradients vth.dc --gradients r" data-cli-project="edge">run fire: transient, top Edge
+@6.931651e-4 Edge edge t=6.931651e-4
 @6.931651e-4 Edge checks kind="target" name="late" margin=-3.068349e-1
 @6.931651e-4 Edge checks kind="target" name="soon" margin=6.534175e-1
-@6.931651e-4 Edge edge t=6.931651e-4
 
 time         Edge.cap     d(Edge.cap)/d(Edge.vth.dc)  d(Edge.cap)/d(Edge.r)
-3.900000e-3  9.797578e-1  -4.918695e-7                -7.894455e-5
-4.000000e-3  9.816843e-1  -4.450569e-7                -7.326317e-5
+3.900000e-3  9.797578e-1  -4.918592e-7                -7.894455e-5
+4.000000e-3  9.816843e-1  -4.450476e-7                -7.326317e-5
 
 gradients
 record                    field   param        value
+@6.931651e-4 Edge edge    t       Edge.vth.dc  2.000000e-3
+@6.931651e-4 Edge edge    t       Edge.r       6.931321e-7
 @6.931651e-4 Edge checks  margin  Edge.vth.dc  2.000000e0
 @6.931651e-4 Edge checks  margin  Edge.r       6.931321e-4
 @6.931651e-4 Edge checks  margin  Edge.vth.dc  -1.000000e0
-@6.931651e-4 Edge checks  margin  Edge.r       -3.465661e-4
-@6.931651e-4 Edge edge    t       Edge.vth.dc  2.000000e-3
-@6.931651e-4 Edge edge    t       Edge.r       6.931321e-7</pre>
+@6.931651e-4 Edge checks  margin  Edge.r       -3.465661e-4</pre>
 
-<p>The last two rows are the slopes of the field <code>t</code> of the record <code>edge</code>: 2.000&nbsp;·&nbsp;10<sup>−3</sup> seconds per volt of threshold and 6.931&nbsp;·&nbsp;10<sup>−7</sup> seconds per ohm. Both are the hand values. The four rows above them are the two margins, which are that same time divided by a millisecond and by two.</p>
+<p>The first two rows are the slopes of the field <code>t</code> of the record <code>edge</code>: 2.000&nbsp;·&nbsp;10<sup>−3</sup> seconds per volt of threshold and 6.931&nbsp;·&nbsp;10<sup>−7</sup> seconds per ohm. Both are the hand values. The four rows below them are the two margins, which are that same time divided by a millisecond and by two.</p>
 
 <p>How can an event have a slope, when it either happens or does not? Because of how it is found. The comparator fires when a waveform crosses a level. Move a param a little and the waveform moves a little, up or down, at every instant. The crossing then comes a little earlier or later, and by how much is plain geometry: the amount the waveform moved at the crossing, divided by how steeply it was rising there. A waveform that rises fast gives a time that hardly moves; one that creeps up to its level gives a time that moves a lot.</p>
 
@@ -294,7 +288,7 @@ name  direction  type
 streams
 stream       fields
 Edge.edge    t: f64
-Edge.checks  margin: f64
+Edge.checks  kind: str, name: str, margin: f64
 
 aliases
 alias  target  bindings  instances

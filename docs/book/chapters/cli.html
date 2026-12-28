@@ -296,8 +296,8 @@ Bench.m.Watched#[1].y  5.000000e-1</pre>
 
 <pre data-lang="sh">piperine run step --all-checks</pre>
 <pre data-lang="text" data-cli-output="piperine run step --all-checks" data-cli-project="rc" data-cli-lines="1-3">run step: transient, top Step
-@6.931071e-7 Step.mon checks kind="require" name="crossed_upward" pass=true
 @6.931071e-7 Step.mon trip v=5.000000e-1
+@6.931071e-7 Step.mon checks kind="require" name="crossed_upward" pass=true
 
 time         Step.vin    Step.vout
 0.000000e0   1.000000e0  0.000000e0
@@ -307,13 +307,13 @@ time         Step.vin    Step.vout
 4.000000e-6  1.000000e0  9.816886e-1
 5.000000e-6  1.000000e0  9.932653e-1</pre>
 
-<p>At one instant the records come sorted by the name of the stream, not in the order of the statements: here the check, written second, prints first.</p>
+<p>At one instant the records of one instance come in the order it writes them, whatever their streams: here the check, written second, prints second.</p>
 
 <p>A records file is JSON Lines: one object per record, with the keys <code>time</code>, <code>microstep</code>, <code>instance</code>, <code>stream</code>, <code>analysis</code> (<code>op</code> or <code>transient</code>) and <code>fields</code>; a record written in an <code>analog</code> block also has <code>iteration</code>, the Newton iteration that wrote it. A real or an integer is a JSON number, a <code>bool</code> a JSON boolean, a text a string, a four-state <code>Logic</code> a string of its characters, and an absent <code>Option</code> is <code>null</code>. A real is written with every digit it has, so a script reads back exactly the number the solver computed. The file holds every record, the passing checks included:</p>
 
 <pre data-lang="sh">piperine run step --records step.jsonl</pre>
-<pre data-lang="text" data-cli-output="piperine run step --records step.jsonl" data-cli-project="rc" data-cli-written="step.jsonl">{"time":6.931070840000001e-7,"microstep":0,"instance":"Step.mon","stream":"checks","analysis":"transient","fields":{"kind":"require","name":"crossed_upward","pass":true}}
-{"time":6.931070840000001e-7,"microstep":0,"instance":"Step.mon","stream":"trip","analysis":"transient","fields":{"v":0.5000000118411609}}</pre>
+<pre data-lang="text" data-cli-output="piperine run step --records step.jsonl" data-cli-project="rc" data-cli-written="step.jsonl">{"time":6.931070840000001e-7,"microstep":0,"instance":"Step.mon","stream":"trip","analysis":"transient","fields":{"v":0.5000000118411608}}
+{"time":6.931070840000001e-7,"microstep":0,"instance":"Step.mon","stream":"checks","analysis":"transient","fields":{"kind":"require","name":"crossed_upward","pass":true}}</pre>
 
 <h3>Tables and plots as files</h3>
 
@@ -499,19 +499,19 @@ Values:
 	0.000000000000000e+00
  1	1.000000000000000e-06
 	1.000000000000000e+00
-	6.320927765548511e-01
+	6.320927765510751e-01
  2	2.000000000000000e-06
 	1.000000000000000e+00
-	8.646682440797741e-01
+	8.646682440783846e-01
  3	3.000000000000000e-06
 	1.000000000000000e+00
-	9.502192862946566e-01
+	9.502192862941453e-01
  4	4.000000000000000e-06
 	1.000000000000000e+00
-	9.816885590513306e-01
+	9.816885590511401e-01
  5	5.000000000000000e-06
 	1.000000000000000e+00
-	9.932652657781494e-01</pre>
+	9.932652657780794e-01</pre>
 
 <p>The page shows the header and the first two of the six points. The title is the first line the run prints, and the date is the moment the file was written. Then come the <strong>vectors</strong>, which is the raw file's word for columns:</p>
 
@@ -566,8 +566,8 @@ print v(step.vout)</pre>
 params
 path            type  value        where    origin     structural  gradient
 Step.v1.dc      f64   1.000000e0   -        placement  false       yes
-Step.r1.r       f64   1.000000e3   r > 0.0  placement  false       yes
-Step.c1.c       f64   1.000000e-9  c > 0.0  placement  false       yes
+Step.r1.r       f64   1.000000e3   r &gt; 0.0  placement  false       yes
+Step.c1.c       f64   1.000000e-9  c &gt; 0.0  placement  false       yes
 Step.mon.level  f64   5.000000e-1  -        default    false       yes
 
 ports
@@ -576,7 +576,7 @@ name  direction  type
 streams
 stream           fields
 Step.mon.trip    v: f64
-Step.mon.checks  pass: bool
+Step.mon.checks  kind: str, name: str, pass: bool
 
 aliases
 alias  target  bindings  instances
@@ -680,7 +680,7 @@ built step: cached</pre>
 
 <p>The second run is <code>cached</code> although nothing was compiled for it before: a compiled design depends on the design, not on the analysis, and both runs elaborate the same top, <code>Step</code>, into the same design. One compile serves both. With <code>--verbose</code> each line is followed by the path of the generated Rust source, which is yours to read: it is what actually runs.</p>
 
-<p><strong><code>piperine test</code></strong> executes every run of the project in the order of the manifest, or the runs you name, and judges them by their <code>checks</code> records. It prints no table and no other record.</p>
+<p><strong><code>piperine test</code></strong> executes every run of the project in the order of the manifest, or the runs you name, and judges them by the <code>checks</code> records that carry a <code>pass</code>, those of <code>require</code> among them. It prints no table and no other record.</p>
 
 <pre data-lang="sh">piperine test</pre>
 <pre data-lang="text" data-cli-output="piperine test" data-cli-project="rc">PASS op (0 checks)
@@ -696,7 +696,7 @@ PASS step (1 checks)
 <tr><td><code>FAIL &lt;name&gt; (&lt;k&gt; of &lt;n&gt; checks failed)</code></td><td>A check's <code>pass</code> was false. The line of each such record follows.</td></tr>
 <tr><td><code>FAIL &lt;name&gt; (fatal at &lt;t&gt;: &lt;msg&gt;)</code></td><td>The model called <code>fatal</code>: the run ended at that instant and fails with the message. A <code>finish</code> ends a run too, and does not fail it.</td></tr>
 <tr><td><code>FAIL &lt;name&gt; (did not run)</code></td><td>The run did not complete; the error is on the error output.</td></tr>
-<tr><td><code>  target &lt;name&gt; margin=&lt;value&gt;</code></td><td>After the line of a run, one line per <code>target</code> (<a class="ch" href="#exploring">chapter 14</a>), with the last margin the run wrote. The name has the path of the instance in front, as in <code>Top.mon.gain</code>. A negative margin is shown and does not fail the run: a <code>require</code> is the constraint that fails.</td></tr>
+<tr><td><code>  targets: &lt;name&gt; = &lt;value&gt;, ..</code></td><td>After the line of a run that wrote a <code>target</code> (<a class="ch" href="#exploring">chapter 14</a>), one line with the last margin the run wrote for each. The name has the path of the instance in front, as in <code>Top.mon.gain</code>. A negative margin is shown and does not fail the run: a <code>require</code> is the constraint that fails.</td></tr>
 <tr><td><code>&lt;r&gt; runs, &lt;p&gt; passed, &lt;f&gt; failed</code></td><td>Always the last line. The command exits with 1 when a run failed.</td></tr>
 </tbody></table></div>
 

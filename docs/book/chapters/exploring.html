@@ -280,11 +280,8 @@ analysis = "transient"
 stop = 1e-6</pre>
 
 <pre data-lang="sh">piperine test look</pre>
-<pre data-lang="text" data-cli-output="piperine test look" data-cli-project="stage">PASS look (4 checks)
-  target Stage.gain margin=-5.995020e-1
-  target Stage.speed margin=9.999613e-1
-  target Stage.bias margin=1.083323e0
-  target Stage.power margin=1.999875e-1
+<pre data-lang="text" data-cli-output="piperine test look" data-cli-project="stage">PASS look (0 checks)
+  targets: Stage.gain = -5.995020e-1, Stage.speed = 9.999613e-1, Stage.bias = 1.083323e0, Stage.power = 1.999875e-1
 1 runs, 1 passed, 0 failed</pre>
 
 <p>Four margins, and the first guess is judged. The gain margin is −0.60: the gain is 4, far from 10. The other three have room: the drain moves fast, it rests at 2.5&nbsp;V, and the stage draws 160&nbsp;µA of the 200&nbsp;µA allowed. Note the first word, too. The run passes, with a wish missed by 60&nbsp;%. A <code>target</code> only reports. It never fails a run; what a margin means is decided by whoever reads it, and in <a class="ch" href="#sizing">chapter 16</a> that reader is the search.</p>

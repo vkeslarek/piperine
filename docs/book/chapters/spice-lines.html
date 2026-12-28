@@ -69,7 +69,7 @@ module Reflection() {
 <pre data-lang="text" data-cli-output="piperine run reflection.msl --analysis transient --stop 60e-9 --print-step 5e-9 --max-step 0.1e-9 --print near --print far --print far_matched">run reflection: transient, top Reflection
 
 time         Reflection.near  Reflection.far  Reflection.far_matched
-0.000000e0   -0.000000e0      -0.000000e0     -0.000000e0
+0.000000e0   0.000000e0       0.000000e0      0.000000e0
 5.000000e-9  4.166667e0       0.000000e0      0.000000e0
 1.000000e-8  4.166667e0       8.332917e0      4.999750e0
 1.500000e-8  5.555417e0       8.332917e0      4.999750e0
@@ -249,28 +249,28 @@ module Cable() {
 <pre data-lang="sh">piperine run cable.msl --analysis transient --stop 1e-6 --print-step 50e-9 --print near --print motor</pre>
 <pre data-lang="text" data-cli-output="piperine run cable.msl --analysis transient --stop 1e-6 --print-step 50e-9 --print near --print motor">run cable: transient, top Cable
 
-time         Cable.near   Cable.motor
-0.000000e0   -0.000000e0  0.000000e0
-5.000000e-8  0.000000e0   0.000000e0
-1.000000e-7  0.000000e0   0.000000e0
-1.500000e-7  3.960478e2   0.000000e0
-2.000000e-7  3.960640e2   0.000000e0
-2.500000e-7  3.960801e2   3.165067e2
-3.000000e-7  3.960962e2   7.576527e2
-3.500000e-7  3.958324e2   7.643724e2
-4.000000e-7  4.022436e2   7.643790e2
-4.500000e-7  4.033974e2   7.643499e2
-5.000000e-7  4.033884e2   5.966421e2
-5.500000e-7  4.033735e2   9.138120e1
-6.000000e-7  4.038577e2   6.715402e1
-6.500000e-7  3.988240e2   6.696149e1
-7.000000e-7  3.967312e2   6.885547e1
-7.500000e-7  3.967146e2   1.256385e2
-8.000000e-7  3.967283e2   6.460665e2
-8.500000e-7  3.963943e2   7.023396e2
-9.000000e-7  3.996237e2   7.032939e2
-9.500000e-7  4.027245e2   7.005672e2
-1.000000e-6  4.028083e2   7.111802e2</pre>
+time         Cable.near  Cable.motor
+0.000000e0   0.000000e0  0.000000e0
+5.000000e-8  0.000000e0  0.000000e0
+1.000000e-7  0.000000e0  0.000000e0
+1.500000e-7  3.960478e2  0.000000e0
+2.000000e-7  3.960640e2  0.000000e0
+2.500000e-7  3.960801e2  3.165067e2
+3.000000e-7  3.960962e2  7.576527e2
+3.500000e-7  3.958324e2  7.643724e2
+4.000000e-7  4.022436e2  7.643790e2
+4.500000e-7  4.033974e2  7.643499e2
+5.000000e-7  4.033884e2  5.966421e2
+5.500000e-7  4.033735e2  9.138120e1
+6.000000e-7  4.038577e2  6.715402e1
+6.500000e-7  3.988240e2  6.696149e1
+7.000000e-7  3.967312e2  6.885547e1
+7.500000e-7  3.967146e2  1.256385e2
+8.000000e-7  3.967283e2  6.460665e2
+8.500000e-7  3.963943e2  7.023396e2
+9.000000e-7  3.996237e2  7.032939e2
+9.500000e-7  4.027245e2  7.005672e2
+1.000000e-6  4.028083e2  7.111802e2</pre>
 </div>
 
 <figure class="fig" id="fig-spice-line-cable">
@@ -422,20 +422,20 @@ module Trace() {
 <pre data-lang="sh">piperine run trace.msl --analysis transient --stop 6e-9 --print-step 0.5e-9 --print a --print b</pre>
 <pre data-lang="text" data-cli-output="piperine run trace.msl --analysis transient --stop 6e-9 --print-step 0.5e-9 --print a --print b">run trace: transient, top Trace
 
-time          Trace.a      Trace.b
-0.000000e0    -0.000000e0  0.000000e0
-5.000000e-10  0.000000e0   0.000000e0
-1.000000e-9   1.006621e0   -2.533163e-12
-1.500000e-9   1.014777e0   -2.574161e-12
-2.000000e-9   1.022798e0   -2.614652e-12
-2.500000e-9   1.030689e0   9.413830e-1
-3.000000e-9   1.038451e0   9.422771e-1
-3.500000e-9   1.046087e0   9.426270e-1
-4.000000e-9   1.053600e0   9.429087e-1
-4.500000e-9   1.056580e0   9.431244e-1
-5.000000e-9   1.056590e0   9.432760e-1
-5.500000e-9   1.056596e0   9.433657e-1
-6.000000e-9   1.056600e0   9.433956e-1</pre>
+time          Trace.a     Trace.b
+0.000000e0    0.000000e0  0.000000e0
+5.000000e-10  0.000000e0  0.000000e0
+1.000000e-9   1.006621e0  -2.533163e-12
+1.500000e-9   1.014777e0  -2.574161e-12
+2.000000e-9   1.022798e0  -2.614652e-12
+2.500000e-9   1.030689e0  9.413830e-1
+3.000000e-9   1.038451e0  9.422771e-1
+3.500000e-9   1.046087e0  9.426270e-1
+4.000000e-9   1.053600e0  9.429087e-1
+4.500000e-9   1.056580e0  9.431244e-1
+5.000000e-9   1.056590e0  9.432760e-1
+5.500000e-9   1.056596e0  9.433657e-1
+6.000000e-9   1.056600e0  9.433956e-1</pre>
 </div>
 
 <p>The trace is matched at both ends, so there is one edge and no ringing. It leaves at 0.5&nbsp;ns and is at the far end in the row of 2.5&nbsp;ns, at 0.941&nbsp;V. The near end starts at 1.007&nbsp;V, half of the source and a little more, because a line with resistance has an impedance slightly above its <code>√(L/C)</code>. Then both ends drift to where the 6&nbsp;Ω puts them at DC, a divider of 50, 6 and 50&nbsp;Ω: 2&nbsp;·&nbsp;56/106 = 1.057&nbsp;V and 2&nbsp;·&nbsp;50/106 = 0.943&nbsp;V.</p>
@@ -483,7 +483,7 @@ module Crosstalk() {
 <pre data-lang="text" data-cli-output="piperine run crosstalk.msl --analysis transient --stop 4e-9 --print-step 0.25e-9 --print b1 --print a2 --print b2">run crosstalk: transient, top Crosstalk
 
 time          Crosstalk.b1   Crosstalk.a2  Crosstalk.b2
-0.000000e0    0.000000e0     -0.000000e0   0.000000e0
+0.000000e0    0.000000e0     0.000000e0    0.000000e0
 2.500000e-10  0.000000e0     0.000000e0    0.000000e0
 5.000000e-10  0.000000e0     0.000000e0    0.000000e0
 7.500000e-10  -2.495211e-12  7.562121e-2   -3.766600e-13
@@ -571,7 +571,7 @@ module RcLine() {
 <pre data-lang="text" data-cli-output="piperine run rcline.msl --analysis transient --stop 21e-9 --print-step 2e-9 --print end --print lump">run rcline: transient, top RcLine
 
 time         RcLine.end   RcLine.lump
-0.000000e0   -0.000000e0  0.000000e0
+0.000000e0   0.000000e0   0.000000e0
 2.000000e-9  5.361287e-2  9.470377e-2
 4.000000e-9  3.929095e-1  2.587743e-1
 6.000000e-9  6.284939e-1  3.931542e-1

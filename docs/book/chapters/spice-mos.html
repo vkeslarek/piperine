@@ -645,16 +645,16 @@ module BuckMos() {
 
 time         BuckMos.load  i(BuckMos.l1)
 0.000000e0   4.402076e-11  2.201038e-11
-2.000000e-4  3.751197e0    8.792227e-1
-4.000000e-4  4.323887e0    1.354082e0
-6.000000e-4  4.479157e0    1.518732e0
-8.000000e-4  4.520385e0    1.573501e0
-1.000000e-3  4.531009e0    1.591116e0
-1.200000e-3  4.533666e0    1.596645e0
-1.400000e-3  4.534287e0    1.598340e0
-1.600000e-3  4.534441e0    1.598859e0
-1.800000e-3  4.534470e0    1.599008e0
-2.000000e-3  4.534482e0    1.599059e0</pre>
+2.000000e-4  3.751195e0    8.792377e-1
+4.000000e-4  4.323890e0    1.354069e0
+6.000000e-4  4.479163e0    1.518732e0
+8.000000e-4  4.520387e0    1.573508e0
+1.000000e-3  4.531009e0    1.591118e0
+1.200000e-3  4.533645e0    1.596628e0
+1.400000e-3  4.534290e0    1.598338e0
+1.600000e-3  4.534443e0    1.598856e0
+1.800000e-3  4.534467e0    1.599006e0
+2.000000e-3  4.534482e0    1.599054e0</pre>
 </div>
 
 <p>The output settles at 4.534&nbsp;V. With the ideal switch it settled at 4.485&nbsp;V: the real transistor gives 49&nbsp;mV more, not less. Its on-resistance is a little lower than the 50&nbsp;m&Omega; of that switch, which is worth 4&nbsp;mV at this current. The rest is time. The clamped load showed it: the drain followed the drive about 30&nbsp;ns late at turn-on and about 70&nbsp;ns late at turn-off, because the gate must first fall from 10&nbsp;V to its plateau. The transistor is on some 40&nbsp;ns longer than it is told to be, which is 0.4&nbsp;% of the period, and 0.4&nbsp;% of the 12.5&nbsp;V between the two states of the switching node is 50&nbsp;mV.</p>
@@ -808,11 +808,11 @@ module Heating() {
 
 time         Heating.d    Heating.junction  Heating.case  Heating.m1.id
 0.000000e0   1.200000e1   5.544000e-9       5.280000e-9   6.212280e-32
-2.500000e-1  4.156911e-1  4.377158e1        4.168722e1    7.722873e0
-5.000000e-1  4.559564e-1  6.308839e1        6.008418e1    7.696029e0
-7.500000e-1  4.751831e-1  7.182830e1        6.840791e1    7.683211e0
-1.000000e0   4.842075e-1  7.583636e1        7.222510e1    7.677195e0
-1.250000e0   4.884117e-1  7.768415e1        7.398491e1    7.674392e0
+2.500000e-1  4.156894e-1  4.377058e1        4.168627e1    7.722874e0
+5.000000e-1  4.559574e-1  6.308885e1        6.008462e1    7.696028e0
+7.500000e-1  4.751831e-1  7.182831e1        6.840791e1    7.683211e0
+1.000000e0   4.842074e-1  7.583627e1        7.222502e1    7.677195e0
+1.250000e0   4.884118e-1  7.768420e1        7.398495e1    7.674392e0
 1.500000e0   4.903652e-1  7.853866e1        7.479872e1    7.673090e0</pre>
 </div>
 
