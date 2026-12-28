@@ -323,17 +323,17 @@ module Switch() {
 time         Switch.c     Switch.b
 0.000000e0   1.200000e1   1.200235e-8
 1.000000e-7  1.200000e1   1.200235e-8
-2.000000e-7  2.174774e-1  8.218467e-1
-3.000000e-7  1.976057e-1  8.227678e-1
+2.000000e-7  2.174813e-1  8.218466e-1
+3.000000e-7  1.976054e-1  8.227678e-1
 4.000000e-7  1.897970e-1  8.233732e-1
-5.000000e-7  1.856362e-1  8.237830e-1
-6.000000e-7  1.831497e-1  8.240637e-1
-7.000000e-7  1.939370e-1  7.721563e-1
-8.000000e-7  2.157987e-1  7.710329e-1
-9.000000e-7  3.799747e-1  7.698361e-1
-1.000000e-6  1.181055e1   6.466980e-1
-1.100000e-6  1.199978e1   1.982358e-2
-1.200000e-6  1.200000e1   3.696799e-4</pre>
+5.000000e-7  1.856359e-1  8.237830e-1
+6.000000e-7  1.831496e-1  8.240637e-1
+7.000000e-7  1.939393e-1  7.721564e-1
+8.000000e-7  2.158017e-1  7.710330e-1
+9.000000e-7  3.800034e-1  7.698361e-1
+1.000000e-6  1.182006e1   6.481282e-1
+1.100000e-6  1.199978e1   1.982497e-2
+1.200000e-6  1.200000e1   3.696644e-4</pre>
 </div>
 
 <figure class="fig" id="fig-bipolar-gp-switch">
@@ -393,17 +393,17 @@ storage time = tau · ln((i_on + i_off) / (i_needed + i_off))</pre>
 <pre data-lang="text" data-cli-output="piperine run gp_switch.msl --analysis transient --stop 1e-6 --from 800e-9 --print-step 20e-9 --print c --print q1.ic">run gp_switch: transient, top Switch
 
 time         Switch.c     Switch.q1.ic
-8.000000e-7  2.158141e-1  1.178419e-1
-8.200000e-7  2.224140e-1  1.177759e-1
-8.400000e-7  2.307174e-1  1.176928e-1
-8.600000e-7  2.422018e-1  1.175780e-1
-8.800000e-7  2.613553e-1  1.173864e-1
-9.000000e-7  3.819680e-1  1.161803e-1
-9.200000e-7  2.495050e0   9.504950e-2
-9.400000e-7  5.206843e0   6.793158e-2
-9.600000e-7  7.818191e0   4.181814e-2
-9.800000e-7  1.010009e1   1.899968e-2
-1.000000e-6  1.182318e1   1.768220e-3</pre>
+8.000000e-7  2.158182e-1  1.178418e-1
+8.200000e-7  2.224203e-1  1.177758e-1
+8.400000e-7  2.307271e-1  1.176927e-1
+8.600000e-7  2.421813e-1  1.175782e-1
+8.800000e-7  2.613601e-1  1.173864e-1
+9.000000e-7  3.820024e-1  1.161800e-1
+9.200000e-7  2.494985e0   9.505015e-2
+9.400000e-7  5.206904e0   6.793098e-2
+9.600000e-7  7.818292e0   4.181716e-2
+9.800000e-7  1.009892e1   1.901077e-2
+1.000000e-6  1.182318e1   1.768194e-3</pre>
 </div>
 
 <p>The collector creeps from 0.22&nbsp;V to 0.38&nbsp;V by 900&nbsp;ns and is at 2.50&nbsp;V in the next row: the transistor leaves saturation at about 910&nbsp;ns, 300&nbsp;ns after the drive fell. The pencil said 340&nbsp;ns. Its formula holds the gains and the transit times fixed, and the card lets both move with the current, so one part in eight is what the estimate is worth. From there the collector current falls from 116&nbsp;mA to 1.8&nbsp;mA in 100&nbsp;ns.</p>
@@ -491,7 +491,7 @@ module VbicBias() {
   <p class="callout-label">Run it</p>
 <pre data-lang="sh">piperine run vbic_bias.msl --analysis op --print q1.ic --print q1.ib --print q1.beta --print q1.gm</pre>
 <pre data-lang="text" data-cli-output="piperine run vbic_bias.msl --analysis op --print q1.ic --print q1.ib --print q1.beta --print q1.gm">run vbic_bias: op, top VbicBias
-@0.000000e0 VbicBias.q1 vbic_operating_region msg="device is in saturation" vbe=7.000000e-1 vbc=1.300000e0
+@0.000000e0 VbicBias.q1 vbic_operating_region msg="device is forward biased" vbe=7.000000e-1 vbc=1.300000e0
 
 signal            value
 VbicBias.q1.ic    5.670022e-5
@@ -502,7 +502,7 @@ VbicBias.q1.gm    2.192163e-3</pre>
 
 <p>All four agree with the pencil. The transistor reports its gain by name, <code>beta</code>, since no param holds it.</p>
 
-<p>The line above the table is a record of the stream <code>vbic_operating_region</code>, which the model writes once for the region it finds itself in. It compares the size of each junction voltage with <code>vbefwd</code>, 0.2&nbsp;V by default, and takes no account of the sign. The collector junction here is reverse-biased by 1.3&nbsp;V, the record prints that as <code>vbc=1.300000e0</code>, and the message says saturation for a transistor that is in its forward region. Read the region from the two voltages and from the collector's place between the supply and the base, not from the message. The record comes with every run of a <code>Vbic</code> in this chapter.</p>
+<p>The line above the table is a record of the stream <code>vbic_operating_region</code>, which the model writes once for the region it finds itself in. It compares each junction voltage, taken in the direction that turns the junction on, with <code>vbefwd</code>, 0.2&nbsp;V by default. The collector junction here is reverse-biased by 1.3&nbsp;V, so the message says forward biased. The two fields are the sizes of the voltages, without their signs: <code>vbc=1.300000e0</code>. The record comes with every run of a <code>Vbic</code> in this chapter.</p>
 
 <h4>A model card</h4>
 
@@ -584,14 +584,14 @@ module Saturation() {
 <pre data-lang="sh">piperine run vbic_card.msl --top CommonEmitter --analysis op --print c --print q1.ic --print q1.gm
 piperine run vbic_card.msl --top CommonEmitter --analysis ac --from 1e3 --to 1e10 --per-decade 1 --print c</pre>
 <pre data-lang="text" data-cli-output="piperine run vbic_card.msl --top CommonEmitter --analysis op --print c --print q1.ic --print q1.gm">run vbic_card: op, top CommonEmitter
-@0.000000e0 CommonEmitter.q1 vbic_operating_region msg="device is in saturation" vbe=7.500000e-1 vbc=3.902459e0
+@0.000000e0 CommonEmitter.q1 vbic_operating_region msg="device is forward biased" vbe=7.500000e-1 vbc=3.902459e0
 
 signal               value
 CommonEmitter.c      4.652459e0
 CommonEmitter.q1.ic  3.475410e-4
 CommonEmitter.q1.gm  1.109555e-2</pre>
 <pre data-lang="text" data-cli-output="piperine run vbic_card.msl --top CommonEmitter --analysis ac --from 1e3 --to 1e10 --per-decade 1 --print c">run vbic_card: ac, top CommonEmitter
-@0.000000e0 CommonEmitter.q1 vbic_operating_region msg="device is in saturation" vbe=7.500000e-1 vbc=3.902459e0
+@0.000000e0 CommonEmitter.q1 vbic_operating_region msg="device is forward biased" vbe=7.500000e-1 vbc=3.902459e0
 
 freq         mag(CommonEmitter.c)  phase(CommonEmitter.c)
 1.000000e3   1.099918e1            1.799999e2
@@ -614,7 +614,7 @@ freq         mag(CommonEmitter.c)  phase(CommonEmitter.c)
   <p class="callout-label">Run it</p>
 <pre data-lang="sh">piperine run vbic_card.msl --top Saturation --analysis op --print active.ic --print active.is_ --print deep.ic --print deep.ib --print deep.is_</pre>
 <pre data-lang="text" data-cli-output="piperine run vbic_card.msl --top Saturation --analysis op --print active.ic --print active.is_ --print deep.ic --print deep.ib --print deep.is_">run vbic_card: op, top Saturation
-@0.000000e0 Saturation.active vbic_operating_region msg="device is in saturation" vbe=7.500000e-1 vbc=2.250000e0
+@0.000000e0 Saturation.active vbic_operating_region msg="device is forward biased" vbe=7.500000e-1 vbc=2.250000e0
 @0.000000e0 Saturation.deep vbic_operating_region msg="device is in saturation" vbe=7.500000e-1 vbc=6.500000e-1
 
 signal                 value
@@ -912,8 +912,8 @@ module Heating() {
   <p class="callout-label">Run it</p>
 <pre data-lang="sh">piperine run heating.msl --analysis op --print junction --print warm.p --print cool.ic --print warm.ic --print inside.dtsh --print inside.p --print inside.ic_</pre>
 <pre data-lang="text" data-cli-output="piperine run heating.msl --analysis op --print junction --print warm.p --print cool.ic --print warm.ic --print inside.dtsh --print inside.p --print inside.ic_">run heating: op, top Heating
-@0.000000e0 Heating.cool vbic_operating_region msg="device is in saturation" vbe=7.000000e-1 vbc=4.300000e0
-@0.000000e0 Heating.warm vbic_operating_region msg="device is in saturation" vbe=7.000000e-1 vbc=4.300000e0
+@0.000000e0 Heating.cool vbic_operating_region msg="device is forward biased" vbe=7.000000e-1 vbc=4.300000e0
+@0.000000e0 Heating.warm vbic_operating_region msg="device is forward biased" vbe=7.000000e-1 vbc=4.300000e0
 
 signal               value
 Heating.junction     3.557232e0

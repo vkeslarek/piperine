@@ -440,7 +440,7 @@ Latch.c2  4.609060e0</pre>
 <p>Two things in a card or on an instance concern how a run starts, and not what the device is:</p>
 
 <ul>
-<li><strong><code>off</code></strong> changes the path to the answer and not the answer: the state the second run found is a true operating point of the circuit as written. Use it, as in SPICE, to help a circuit with more than one stable state find the one you want. It is a param like any other, so the listing could also say <code>{ is: 1e-14, bf: 100.0, off: true }</code>.</li>
+<li><strong><code>off</code></strong> changes the path to the answer and not the answer: the state the second run found is a true operating point of the circuit as written. Use it, as in SPICE, to help a circuit with more than one stable state find the one you want. It is a param like any other, so the listing could also say <code>{ is: 1e-14, bf: 100.0, off: true }</code>. The <code>--nodeset</code> flag of a run does the same for a node, and it comes before <code>off</code>.</li>
 <li><strong><code>ic</code></strong> and the params that start with <code>ic</code> (<code>icvds</code>, <code>icvbe</code>) give a voltage or a current the device has at the start of a transient. The device holds that value while the operating point of the transient is solved, and lets go at the first step. A capacitor's <code>ic</code> is its initial voltage; an inductor's is its initial current. <a class="ch" href="#spice-passive">Chapter 20</a> discharges a capacitor from one.</li>
 </ul>
 

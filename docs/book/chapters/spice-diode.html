@@ -454,26 +454,26 @@ module Ringing() {
 <pre data-lang="text" data-cli-output="piperine run ringing.msl --analysis transient --stop 200e-9 --from 172e-9 --print-step 2e-9 --max-step 0.05e-9 --print 'a[0]' --print 'a[1]'">run ringing: transient, top Ringing
 
 time         Ringing.a[0]  Ringing.a[1]
-1.720000e-7  7.345763e-1   -1.474696e1
-1.740000e-7  6.646597e-1   -1.495325e1
-1.760000e-7  -4.825982e1   -1.515141e1
-1.780000e-7  -1.879257e1   -1.534177e1
-1.800000e-7  -9.928993e0   -1.552465e1
-1.820000e-7  -2.560302e1   -1.570034e1
-1.840000e-7  -2.065313e1   -1.586912e1
-1.860000e-7  -1.752532e1   -1.603126e1
-1.880000e-7  -2.120074e1   -1.618703e1
-1.900000e-7  -2.021045e1   -1.633668e1
-1.920000e-7  -1.943194e1   -1.648045e1
-1.940000e-7  -2.025828e1   -1.661858e1
-1.960000e-7  -2.005650e1   -1.675127e1
-1.980000e-7  -1.987139e1   -1.687875e1
-2.000000e-7  -2.005542e1   -1.700123e1</pre>
+1.720000e-7  7.340484e-1   -1.474696e1
+1.740000e-7  6.611509e-1   -1.495325e1
+1.760000e-7  -4.918888e1   -1.515141e1
+1.780000e-7  -1.809027e1   -1.534177e1
+1.800000e-7  -1.013521e1   -1.552465e1
+1.820000e-7  -2.575494e1   -1.570034e1
+1.840000e-7  -2.047745e1   -1.586912e1
+1.860000e-7  -1.758029e1   -1.603126e1
+1.880000e-7  -2.123195e1   -1.618703e1
+1.900000e-7  -2.017127e1   -1.633668e1
+1.920000e-7  -1.944400e1   -1.648045e1
+1.940000e-7  -2.026548e1   -1.661858e1
+1.960000e-7  -2.004777e1   -1.675127e1
+1.980000e-7  -1.987393e1   -1.687875e1
+2.000000e-7  -2.005712e1   -1.700123e1</pre>
 </div>
 
-<p>The source asks for −20&nbsp;V, and the snappy diode goes to −48&nbsp;V on the way. At 174&nbsp;ns it still conducts, 0.66&nbsp;V forward, with 2&nbsp;A of reverse current in the wire. Two nanoseconds later its stored charge is gone and it has stopped. The current in the 20&nbsp;nH has nowhere to go but into the diode's own small capacitance, and the voltage across the diode overshoots and rings, here every 6&nbsp;ns. The soft diode lets the current down slowly, and its voltage walks to −20&nbsp;V from above without passing it.</p>
+<p>The source asks for −20&nbsp;V, and the snappy diode goes to −49&nbsp;V on the way. At 174&nbsp;ns it still conducts, 0.66&nbsp;V forward, with 2&nbsp;A of reverse current in the wire. Two nanoseconds later its stored charge is gone and it has stopped. The current in the 20&nbsp;nH has nowhere to go but into the diode's own small capacitance, and the voltage across the diode overshoots and rings, here every 6&nbsp;ns. The soft diode lets the current down slowly, and its voltage walks to −20&nbsp;V from above without passing it.</p>
 
-<p>The size of the overshoot can be estimated. A current <em>I</em> cut off in an inductance <em>L</em> that sees a capacitance <em>C</em> swings the voltage by <em>I</em>&nbsp;·&nbsp;√(<em>L</em>&nbsp;/&nbsp;<em>C</em>). The junction's 200&nbsp;pF have fallen to about 44&nbsp;pF at 20&nbsp;V of reverse bias, so √(<em>L</em>&nbsp;/&nbsp;<em>C</em>) is 21&nbsp;&Omega;, and 2.08&nbsp;A times that is 45&nbsp;V beyond the −20&nbsp;V if nothing damped it. The 10&nbsp;&Omega; in the loop damps it, and the run shows 28&nbsp;V beyond. A loop with less resistance, which is what a power stage has, comes closer to the full figure.</p>
+<p>The size of the overshoot can be estimated. A current <em>I</em> cut off in an inductance <em>L</em> that sees a capacitance <em>C</em> swings the voltage by <em>I</em>&nbsp;·&nbsp;√(<em>L</em>&nbsp;/&nbsp;<em>C</em>). The junction's 200&nbsp;pF have fallen to about 44&nbsp;pF at 20&nbsp;V of reverse bias, so √(<em>L</em>&nbsp;/&nbsp;<em>C</em>) is 21&nbsp;&Omega;, and 2.08&nbsp;A times that is 45&nbsp;V beyond the −20&nbsp;V if nothing damped it. The 10&nbsp;&Omega; in the loop damps it, and the run shows 29&nbsp;V beyond. A loop with less resistance, which is what a power stage has, comes closer to the full figure.</p>
 
 <p>If your design rings at turn-off, look at the card's <code>tt</code> and <code>vp</code> first, and add the loop inductance and a snubber to the circuit, not to the card.</p>
 
