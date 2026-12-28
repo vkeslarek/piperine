@@ -328,6 +328,11 @@ impl LibraryPrinter {
             let (rname, origin) = shape.reactions.get(k).map_or(("", ""), |x| (x.name.as_str(), x.origin.as_str()));
             reaction_arms.push(format!("// reaction {k} `{rname}` @ {origin}\n{k} => Self::{call}(cx),"));
         }
+        if functions.iter().any(|text| text.contains("Self::prepared_faults"))
+            && let Some(k) = plan.functions().iter().position(|f| f.mode == PlanMode::Prepared)
+        {
+            functions.push(PreparedPrinter::new(&analog).faults_function(k)?);
+        }
         Self::distinct(body, &fn_names)?;
         for path in [
             "piperine_abi::device::DeviceImplementation",
