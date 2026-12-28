@@ -70,7 +70,7 @@ fn the_lines_of_a_case_are_written_out_when_it_ends_not_when_the_walk_does() {
     let written = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let kept = written.clone();
     let walked = walk
-        .echoing_to(move |line| {
+        .with_echo(move |line| {
             std::fs::write(&mark, "").expect("leave the mark");
             kept.lock().expect("the lines").push(line.to_string());
         })

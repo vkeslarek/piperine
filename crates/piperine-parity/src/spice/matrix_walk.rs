@@ -47,7 +47,7 @@ impl MatrixWalk {
     }
 
     /// The walk whose ended cases are written by `echo`, in the place of the standard error of the process.
-    pub fn echoing_to(mut self, echo: impl Fn(&str) + Send + Sync + 'static) -> MatrixWalk {
+    pub fn with_echo(mut self, echo: impl Fn(&str) + Send + Sync + 'static) -> MatrixWalk {
         self.echo = Arc::new(echo);
         self
     }

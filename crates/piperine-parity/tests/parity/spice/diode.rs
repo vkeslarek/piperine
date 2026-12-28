@@ -46,7 +46,7 @@ fn the_logarithmic_limit_leaves_a_value_that_has_not_moved_where_it_is() {
 /// At a grading of 1 the integral of the capacitance is the logarithm, below the boundary and above it, and the charge
 /// moves continuously to it from the power form.
 #[test]
-fn the_depletion_charge_at_a_grading_of_one_is_the_limit_of_the_power_form() {
+fn the_junction_charge_at_an_exponent_of_one_is_the_limit_of_the_power_form() {
     let (capacitance, potential, coefficient) = (2.2e-12, 0.7_f64, 0.5_f64);
     let boundary = coefficient * potential;
     // below `fc * vj` the logarithm; above it the linearization of `diotemp.c` with `m = 1`
