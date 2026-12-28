@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use crate::build::IrBuilder;
 use crate::ids::{BodyId, ExpressionId, StatementId};
-use crate::model::HistorySiteId;
+use crate::model::{HistoryRole, HistorySiteId};
 use crate::model::{EventSource, Expression, Statement};
 
 use super::noise_responses::NoiseResponses;
@@ -66,6 +66,8 @@ struct BlockToDifferentiate {
     inputs: Vec<(HistorySiteId, ExpressionId)>,
     /// The values read after the block by a site or a crossing.
     after: Vec<ExpressionId>,
+    /// The values the terms read after the block and take no partial of: the time of a delay and its longest time.
+    read_after: Vec<ExpressionId>,
 }
 
 impl BlockToDifferentiate {
@@ -84,6 +86,9 @@ impl BlockToDifferentiate {
             .collect();
         let inputs: Vec<(HistorySiteId, ExpressionId)> = data.history_sites.iter().filter(|(_, site)| site.locals.is_empty()).map(|(id, site)| (id, site.input)).collect();
         let history_inputs = inputs.iter().map(|(_, input)| *input);
+        let delays = data.history_sites.iter().filter(|(_, site)| site.locals.is_empty());
+        let read_after = delays.flat_map(|(_, site)| [HistoryRole::Time, HistoryRole::Maximum].into_iter().filter_map(|role| site.computed(role).map(|(_, argument)| argument))).collect();
+        let read_after = Self::once(read_after);
         let crossings = data.events.iter().filter_map(|event| match event.source {
             EventSource::Cross { expression, .. } => Some(expression),
             _ => None,
@@ -94,7 +99,7 @@ impl BlockToDifferentiate {
         let after: Vec<ExpressionId> = history_inputs.chain(crossings).collect();
         let observed = Self::once(observed.collect());
         let observation = data.observation.clone();
-        Some(BlockToDifferentiate { locals: data.locals.clone(), statements, observation, observed, columns, inputs, after })
+        Some(BlockToDifferentiate { locals: data.locals.clone(), statements, observation, observed, columns, inputs, after, read_after })
     }
 
     /// `roots`, each once, in order.
@@ -107,7 +112,7 @@ impl BlockToDifferentiate {
     /// The code of the `terms`: the block narrowed to what they read, with the tangents of those roots.
     fn terms(&self, builder: &mut IrBuilder) -> Result<PartialCode, NotDifferentiable> {
         let roots = Self::once(self.after.iter().copied().chain(Self::inside(builder, &self.statements)).collect());
-        self.narrowed(builder, &self.statements, &[], &roots, true)
+        self.narrowed(builder, &self.statements, &[], &roots, &self.read_after, true)
     }
 
     /// The code of the readouts: the block and the observation narrowed to what the explicit nodes read.
@@ -115,20 +120,26 @@ impl BlockToDifferentiate {
         if self.observed.is_empty() {
             return None;
         }
-        self.narrowed(builder, &self.statements, &self.observation, &self.observed, false).ok()
+        self.narrowed(builder, &self.statements, &self.observation, &self.observed, &[], false).ok()
     }
 
-    /// `statements` and `observation` narrowed to what `roots` read, written with the tangents of the roots; the tables
-    /// name each root by the expression given.
-    fn narrowed(&self, builder: &mut IrBuilder, statements: &[StatementId], observation: &[StatementId], roots: &[ExpressionId], contributions: bool) -> Result<PartialCode, NotDifferentiable> {
-        let mut narrowing = RootNarrowing::find(builder, self.locals.clone(), statements, observation, roots, contributions);
+    /// `statements` and `observation` narrowed to what `roots` and `values` read, written with the tangents of the roots
+    /// alone; the tables name each of them by the expression given.
+    fn narrowed(&self, builder: &mut IrBuilder, statements: &[StatementId], observation: &[StatementId], roots: &[ExpressionId], values: &[ExpressionId], contributions: bool) -> Result<PartialCode, NotDifferentiable> {
+        let read: Vec<ExpressionId> = roots.iter().chain(values).copied().collect();
+        let mut narrowing = RootNarrowing::find(builder, self.locals.clone(), statements, observation, &read, contributions);
         let statements = narrowing.statements(builder, statements);
         let observation = narrowing.statements(builder, observation);
         let renamed: Vec<(ExpressionId, ExpressionId)> = roots.iter().map(|root| (*root, narrowing.expression(builder, *root))).collect();
         let written: Vec<ExpressionId> = renamed.iter().map(|(_, written)| *written).collect();
+        let values: Vec<(ExpressionId, ExpressionId)> = values.iter().map(|value| (*value, narrowing.expression(builder, *value))).collect();
         let locals = std::mem::take(&mut narrowing.locals);
         let mut code = Differentiation::with_values_only(builder, locals, &statements, &observation, &written, &self.columns, narrowing.values_only())?;
         Self::rename(&mut code, &renamed);
+        // a value that is no root is named where the narrowing wrote it anew, and has no partial
+        for (value, written) in values.into_iter().filter(|(value, written)| value != written) {
+            code.roots.entry(value).or_insert(written);
+        }
         Ok(code)
     }
 
@@ -163,12 +174,19 @@ impl BlockToDifferentiate {
         // the roots a site or a crossing reads after the block, each with the expression that stands for it
         let outside: Vec<(ExpressionId, ExpressionId)> = self.after.iter().map(|root| (*root, responses.expression(builder, *root))).collect();
         let after: Vec<ExpressionId> = outside.iter().map(|(_, written)| *written).collect();
-        let statements = NoiseResponses::live(builder, &statements, &after);
-        let statements = NoiseResponses::plain_values(builder, &statements, &after);
-        let statements = NoiseResponses::live(builder, &statements, &after);
+        let values: Vec<(ExpressionId, ExpressionId)> = self.read_after.iter().map(|value| (*value, responses.expression(builder, *value))).collect();
+        let read_after: Vec<ExpressionId> = values.iter().map(|(_, written)| *written).collect();
+        let read: Vec<ExpressionId> = after.iter().chain(&read_after).copied().collect();
+        let statements = NoiseResponses::live(builder, &statements, &read);
+        let statements = NoiseResponses::plain_values(builder, &statements, &read);
+        let statements = NoiseResponses::live(builder, &statements, &read);
         let roots = Self::once(after.into_iter().chain(Self::inside(builder, &statements)).collect());
-        let mut code = self.narrowed(builder, &statements, &[], &roots, true).ok()?;
+        let mut code = self.narrowed(builder, &statements, &[], &roots, &read_after, true).ok()?;
         Self::rename(&mut code, &outside);
+        for (value, stood) in values.into_iter().filter(|(value, stood)| value != stood) {
+            let written = code.roots.get(&stood).copied().unwrap_or(stood);
+            code.roots.insert(value, written);
+        }
         code.quiet = responses.sites.into_iter().collect();
         Some(code)
     }
