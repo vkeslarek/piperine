@@ -204,6 +204,8 @@ pub(in crate::elaboration) struct ValueScope {
     pub(in crate::elaboration) chosen_operand: Option<ChosenOperand>,
     /// The reference being bound to a carrier the run chooses (`digital/references.rs`); `None` elsewhere.
     pub(in crate::elaboration) reference_selection: Option<ReferenceSelection>,
+    /// Whether the code being lowered is a root of its own, which may stand ahead of the statements of the block around it.
+    pub(in crate::elaboration) ahead_of_the_block: bool,
     /// The body `let`s the root being lowered binds, each once (`bound_lets.rs`).
     pub(in crate::elaboration) named: NamedValues,
     /// The argument being lowered as the payload of the `Option` input of an intrinsic (`optional_inputs.rs`): the value written,
@@ -253,6 +255,7 @@ impl ValueScope {
             in_a_call: false,
             chosen_operand: None,
             reference_selection: None,
+            ahead_of_the_block: false,
             named: NamedValues::default(),
             payload: None,
             environment: ClosureEnvironment::default(),

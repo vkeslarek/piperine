@@ -6,6 +6,8 @@
 //! An integer expression that reads only literals and constants is folded to one literal, by
 //! the rules the compiled code follows (`ConstEval`).
 
+use std::collections::BTreeSet;
+
 use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
 use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, FunctionId, Local, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
@@ -610,9 +612,9 @@ impl ValueLowering<'_, '_, '_> {
             (Some(index), _) if self.state.digital.structure.carriers[index as usize].count.is_some() => self.digital().whole_array_read(scope, decl, index, origin),
             (Some(index), _) => Some(self.digital().carrier_read(index, origin)),
             // one that reads a local of the block: the local its placement bound (`analog/placement_inputs.rs`)
-            (None, Some(Some(_))) if let Some(local) = self.analog().placed_input(scope, decl) => Some(self.emit(Expression::Local(local), ty, origin)),
+            (None, Some(Some(given))) if !self.writes_out(scope, given) && let Some(local) = self.analog().placed_input(scope, decl) => Some(self.emit(Expression::Local(local), ty, origin)),
             // A value input of a hoisted module: the caller's expression, in the caller's frame.
-            (None, Some(Some(given))) => self.structure().in_caller(scope, |this, scope| this.values().lower_expression(scope, given)),
+            (None, Some(Some(given))) => self.structure().in_caller(scope, |this, scope| this.values().lower_given(scope, given)),
             // A value input its placement leaves out: `Omittable::omitted()` of its type (§3.2.2).
             (None, Some(None)) => self.structure().lower_omitted_input(scope, decl),
             // a value input of an instance that keeps its own body: the param it is (`hoist.rs`)
@@ -624,6 +626,41 @@ impl ValueLowering<'_, '_, '_> {
                 None
             }
         }
+    }
+
+    /// The caller's expression `given` of an operand, in the caller's frame: with each `let` it reads read as its source where
+    /// [`Self::writes_out`] says so.
+    fn lower_given(&mut self, scope: &mut ElaboratorScope, given: BodyExpressionId) -> Option<LoweredExpr> {
+        let written_out = if scope.values.ahead_of_the_block { self.lets_to_write_out(given) } else { None };
+        let hidden: Vec<(DeclarationId, u32)> = written_out.into_iter().flatten().filter_map(|binding| scope.values.local_index.remove_entry(&binding)).collect();
+        let lowered = self.lower_expression(scope, given);
+        scope.values.local_index.extend(hidden);
+        lowered
+    }
+
+    /// Whether the operand `given` is read here as written out: ahead of the statements of the block, where the locals of the
+    /// `let`s it reads are not bound yet, each is read as its source (§8.1.13). One that reads an assigned name has no such
+    /// source and keeps the locals.
+    pub(in crate::elaboration) fn writes_out(&self, scope: &ElaboratorScope, given: BodyExpressionId) -> bool {
+        scope.values.ahead_of_the_block && self.lets_to_write_out(given).is_some()
+    }
+
+    /// The `let`s of `analog` blocks `given` reads, directly or through another; `None` where one of the names read is assigned.
+    fn lets_to_write_out(&self, given: BodyExpressionId) -> Option<BTreeSet<DeclarationId>> {
+        let (mut lets, mut pending) = (BTreeSet::new(), vec![given]);
+        while let Some(expression) = pending.pop() {
+            for name in self.state.design.bindings_read_in(expression) {
+                if self.state.types.is_assigned(name) {
+                    return None;
+                }
+                if let Some(source) = self.state.design.analog_statement_initializer(name)
+                    && lets.insert(name)
+                {
+                    pending.push(source);
+                }
+            }
+        }
+        Some(lets)
     }
 
     /// A read of a function parameter or a binding: the constant of the unrolled iteration or call, the carrier a handle was
@@ -665,6 +702,11 @@ impl ValueLowering<'_, '_, '_> {
             }
             // A `let` that holds no value of its own stands for its source expression, in code that binds no local
             None if (scope.digital.no_locals || self.holds_function_in_a_module_body(decl)) && scope.values.let_sources.contains_key(&decl) => self.read_let_source(scope, decl),
+            // An operand of a placed module that reads a `let` of the placer's `analog` block, in code the block's locals are not
+            // in (a reaction, a `let` of the module body): the `let` is read as its source, as if the operand wrote it (§8.1.13).
+            None if !self.state.types.is_assigned(decl) && let Some(source) = self.state.design.analog_statement_initializer(decl) => {
+                crate::stack::Stack::deep(|| self.lower_expression(scope, source))
+            }
             None => {
                 self.broken_invariant(scope.values.file, span, "a name with no value here reached lowering");
                 None

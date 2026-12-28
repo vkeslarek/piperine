@@ -217,7 +217,9 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn lower_from_root(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         let outer = std::mem::take(&mut scope.values.named);
         scope.values.named.open_root(scope.values.locals.len());
+        let ahead = std::mem::replace(&mut scope.values.ahead_of_the_block, true);
         let lowered = self.lower_opened_block(scope, lower);
+        scope.values.ahead_of_the_block = ahead;
         scope.values.named = outer;
         lowered
     }
@@ -340,7 +342,10 @@ impl ValueLowering<'_, '_, '_> {
             self.state.structure.frames[scope.values.frame].forget_sites_of(&inside);
         }
         let outer = std::mem::take(&mut scope.values.pending);
+        // the value is bound at the head of its block, ahead of the statements there
+        let ahead = std::mem::replace(&mut scope.values.ahead_of_the_block, true);
         let lowered = self.lowered_body_let(scope, value);
+        scope.values.ahead_of_the_block = ahead;
         let temporaries = std::mem::replace(&mut scope.values.pending, outer);
         let lowered = lowered?;
         if temporaries.is_empty() && self.is_leaf(lowered) || Self::holds_function(&self.type_of(lowered)) {

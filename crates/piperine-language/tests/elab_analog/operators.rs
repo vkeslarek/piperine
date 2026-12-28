@@ -414,3 +414,30 @@ fn a_rate_a_reaction_of_an_operator_reads_first_keeps_its_input_over_the_locals_
     assert_eq!(body.history_sites().of(HistoryOperator::Derivative).len(), 1, "{ir}");
     SourceElaboration::ir(&top("slew(step, Some(1.0), Some(1.0))"), "Top");
 }
+
+#[test]
+fn an_operand_of_a_module_operator_reads_a_let_of_the_block() {
+    // §8.1.13: an operand takes any expression of its type, a `let` of the block included, whichever code of the operator
+    // reads it: a reaction (`slew`, `transition`), a `let` of its body (the rates of `slew`) or its `analog` block
+    let lets = "let seen = 3.0 * v(a, gnd); let next = seen + 1.0; let rate = 2.0; let (up, down) = (1.0e6, 2.0e6);";
+    for operand in ["slew(v(a, gnd), up, down)", "idtmod(seen, 0.0, 2.0, seen)", "slew(seen, 1.0e6, 1.0e6)", "slew(next, rate, rate)", "idtmod(seen, seen, rate, seen)", "transition(2.0, rate, rate, rate)", "transition(rate, 0.0, 1.0e-7, 1.0e-7)"] {
+        SourceElaboration::ir(&Sources::design(&format!("{lets} v(o, gnd) +> {operand};")), "Top");
+    }
+}
+
+#[test]
+fn an_operand_reads_a_let_of_the_block_as_it_reads_its_source() {
+    // §8.1.13, of a module of the design: its `analog` block, a `let` of its body and a reaction read the operand
+    let lets = "let seen = 3.0 * v(a, gnd);";
+    let bodies = [
+        ("", "potential(y) +> if x > 1.0 { x } else { -1.0 };", ""),
+        ("let k = x + 1.0;", "potential(y) +> k;", ""),
+        ("signal m: Bit = false;", "potential(y) +> x;", "digital for U { on above(y) { m <- x > 0.0; } }"),
+    ];
+    for (items, analog, digital) in bodies {
+        let module = format!("module U(x: f64) -> f64 {{ signal y: Tracked; {items} potential(y) }}\nanalog for U {{ {analog} }}\n{digital}\n");
+        for body in ["let z = U(seen); v(o, gnd) +> z;", "v(o, gnd) +> U(seen);"] {
+            SourceElaboration::ir(&format!("{module}{}", Sources::design(&format!("{lets} {body}"))), "Top");
+        }
+    }
+}
