@@ -281,6 +281,9 @@ impl<'b> PartialWriter<'b> {
         let (kind, value_type, origin) = (data.kind, data.value_type, data.origin);
         match kind {
             Expression::Local(local) => Ok(self.read(self.layout.slot(local), &origin)),
+            // the block reads what the solve gives for an `ac_stim`: its magnitude and phase run in the function of its site
+            // alone, which a small-signal analysis asks, so they are no operand of the block
+            Expression::Stimulus { .. } => self.copied(source),
             Expression::Binary { operator: operator @ (BinaryOp::And | BinaryOp::Or), left, right } => {
                 let left = self.lower(left)?;
                 let (statements, right) = self.apart(right, false)?;
