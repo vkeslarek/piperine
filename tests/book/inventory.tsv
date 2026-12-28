@@ -1125,6 +1125,7 @@ claim	errors~39ba3d1d	39ba3d1dbc12214b	holds	piperine/book::errors::e0188_is_an_
 claim	errors~64ee8b1d	64ee8b1dd483286f	holds	piperine/book::errors::e0603_is_a_check_reached_from_analog	-	E0603
 claim	errors~5c44f01d	5c44f01dcf9af364	holds	piperine/book::errors::e0501_is_microsteps_that_never_go_quiet	-	E0501
 claim	errors~5c44f21d	5c44f21dcf9af6ca	holds	piperine/book::errors::e0503_is_a_singular_solve_that_names_the_node_or_the_branches	-	E0503
+claim	errors~7c62ab8c	7c62ab8c5a32ef55	holds	piperine/book::errors::e0503_is_a_singular_solve_that_names_the_node_or_the_branches	-	A node with no DC path, or a loop of voltage sources. piperine check reports a certain loop as an error, and a circuit with no path to gnd as a warning.
 claim	errors~5c44ed1d	5c44ed1dcf9aee4b	holds	piperine/book::errors::e0504_is_a_step_after_a_digital_change_that_does_not_converge	-	E0504
 claim	errors~5c44ec1d	5c44ec1dcf9aec98	holds	piperine/book::errors::e0505_is_an_operating_point_that_does_not_converge	-	E0505
 claim	errors~5c44ee1d	5c44ee1dcf9aeffe	holds	piperine/book::errors::e0507_is_a_non_finite_value_in_a_solve	-	E0507
@@ -1402,6 +1403,7 @@ claim	simulation~b707c0fc	b707c0fc3a86e21e	holds	piperine/book::simulation::the_
 claim	simulation~fe78b35e	fe78b35ed40cda5a	holds	piperine/book::simulation::max_step_is_the_first_step_and_the_longest	-	0.22 ns late
 claim	simulation~e14946a7	e14946a7a2527082	holds	piperine/book::simulation::the_crossing_is_reported_where_the_node_passes_2_volts_to_the_accuracy_of_the_waveform	-	0.005 ns early
 claim	simulation~5c44f21d	5c44f21dcf9af6ca	holds	piperine/book::errors::e0503_is_a_singular_solve_that_names_the_node_or_the_branches	-	E0503
+claim	simulation~4dd31a14	4dd31a14c7843b27	holds	piperine/book::errors::e0503_is_a_singular_solve_that_names_the_node_or_the_branches	-	The node or branches it names: a node with no DC path to ground, or two voltage sources in a loop. piperine check reports the certain ones before a run.
 claim	simulation~5c44ec1d	5c44ec1dcf9aec98	holds	piperine/book::simulation::a_circuit_with_no_operating_point_stops_with_e0505_naming_its_unknowns	-	E0505
 claim	simulation~5c44ee1d	5c44ee1dcf9aeffe	holds	piperine/book::errors::e0507_is_a_non_finite_value_in_a_solve	-	E0507
 claim	simulation~5c44ed1d	5c44ed1dcf9aee4b	holds	piperine/book::errors::e0504_is_a_step_after_a_digital_change_that_does_not_converge	-	E0504

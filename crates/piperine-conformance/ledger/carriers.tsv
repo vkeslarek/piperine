@@ -69,7 +69,7 @@ note 5.3/1	definition	940342991b3e167b	-	-	see 5.3.4, 5.3.5, 5.3.8
 6/11	refusable	d7a6b08202d06a04	case:carriers/node_rules.msl	case:carriers/inflow_of_gnd.msl	
 note 6/1	refusable	06290cb3ba1ad525	case:carriers/prelude_name_nature_is_shadowed.msl	case:carriers/param_named_gnd.msl	
 note 6/2	refusable	a95a28b4b665d810	case:carriers/nature_rules.msl	case:carriers/flow_contribution_on_a_signal_flow_node.msl	
-note 6/3	refusable	5e781b8252cef7b3	case:carriers/node_rules.msl	case:carriers/potential_between_two_ports_on_one_net.msl	
+note 6/3	refusable	aa58618f23185f9b	case:carriers/node_rules.msl	case:carriers/potential_between_two_ports_on_one_net.msl	
 note 6/4	definition	f2976a3c0592dd7a	-	-	see 6/5
 6/12	value	b74e2cf8f8c5fedb	case:carriers/node_rules.msl	value	
 6/13	value	a86f4ab399bd3a25	case:carriers/node_rules.msl	value	

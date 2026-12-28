@@ -440,6 +440,19 @@ fn e0503_is_a_singular_solve_that_names_the_node_or_the_branches() {
     let loop_of_sources = format!("{CIRCUIT_PARTS}module Top() {{ signal a: Electrical; let s1 = V(a, gnd) {{ dc: 1.0 }}; let s2 = V(a, gnd) {{ dc: 2.0 }}; }}\n");
     let branches = Faulty::elaborating("errors~5c44f21d", &loop_of_sources, "Top");
     assert!(branches.first("E0503").message.contains("Top.s1, Top.s2 close a loop of voltage sources or shorts"), "{}", branches.first("E0503").message);
+    // errors~7c62ab8c and simulation~4dd31a14: `piperine check` reports a certain loop as an error, and a circuit with no
+    // path to `gnd` as a warning
+    let directory = tempfile::tempdir().expect("tmp");
+    let file = directory.path().join("circuit.msl");
+    let checked = |source: &str| {
+        std::fs::write(&file, source).expect("write the model");
+        piperine_api::Project::file(&file).unwrap_or_else(|f| panic!("{f}")).check()
+    };
+    let refused = checked(&loop_of_sources).expect_err("a loop of sources fails the check");
+    assert!(refused.iter().any(|failure| failure.to_string().contains("E0503")), "{}", refused[0]);
+    let island = format!("{CIRCUIT_PARTS}module Top() {{ signal a: Electrical; let s = V(a, gnd) {{ dc: 1.0 }}; signal b: Electrical; signal c: Electrical; let t = V(b, c) {{ dc: 1.0 }}; }}\n");
+    let warned = checked(&island).unwrap_or_else(|failures| panic!("{}", failures[0]));
+    assert!(warned.warnings.iter().any(|warning| warning.starts_with("warning: E0503: no path to gnd: ")), "{:?}", warned.warnings);
 }
 
 #[test]

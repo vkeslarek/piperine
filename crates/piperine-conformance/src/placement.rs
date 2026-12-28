@@ -235,7 +235,7 @@ impl PlacementHole {
         PlacementHole::new("12", "definition", SitePart::Body, "signal held: Bit<f64>; held = {e};"),
         PlacementHole::new("12", "the delay of its `after`", SitePart::Body, "signal held: Bit<f64> = 0.0; held = s after ({e}) * 1n;"),
         PlacementHole::new("13", "argument of an `in` port", SitePart::Body, "let placed = Reader({e});"),
-        PlacementHole::new("16", "selector of a contribution", SitePart::Analog, "if ({e}) > 0.5 { v(a, b) +> 1.0; } else { i(a, b) +> 1.0; }"),
+        PlacementHole::new("16", "selector of a contribution", SitePart::Analog, "if ({e}) > 0.5 { v(a, gnd) +> 1.0; } else { i(a, gnd) +> 1.0; }"),
         PlacementHole::new("18", "trip count of a loop", SitePart::Analog, "for k in 0..(({e}) as usize) { i(a) +> 1.0; }"),
         PlacementHole::new("20", "body `let`", SitePart::Body, "let named = {e};"),
         PlacementHole::new("20", "operand of a module with a result", SitePart::Body, "let named = Twice({e});"),
