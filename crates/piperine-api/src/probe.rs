@@ -892,7 +892,9 @@ impl Probe {
     pub fn defaults(ir: &Ir, top: &str) -> Vec<Probe> {
         let Some(instance) = ir.instance_at(top) else { return Vec::new() };
         let body = instance.body();
-        let mut declared: Vec<(&piperine_ir::IrOrigin, &str)> = body.nodes().iter().map(|n| (&n.origin, n.name.as_str())).collect();
+        // a node reached into a child is the child's: what a `let` of the child holds, read by the top, has a name the elaborator made
+        let own = body.nodes().iter().filter(|node| node.role != piperine_ir::NodeRole::Reached);
+        let mut declared: Vec<(&piperine_ir::IrOrigin, &str)> = own.map(|n| (&n.origin, n.name.as_str())).collect();
         // a carrier the elaborator made for its own use is no name of the source (`CarrierRole::Internal`)
         declared.extend(body.carriers().iter().filter(|c| c.role != piperine_ir::CarrierRole::Internal && !Probe::is_too_long_for_defaults(c)).map(|c| (&c.origin, c.name.as_str())));
         // an explicit node is a signal of the source, though the body holds no node for it (Part II §6 rule 19)
