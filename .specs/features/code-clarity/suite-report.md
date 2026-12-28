@@ -56,7 +56,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-conformance` | 1 | 152 | 67 | 0 | 3179 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 77 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 122 | 100 | 0 | 3973 | 0 |
-| `piperine-api` | 6 | 1383 | 279 | 0 | 39362 | 172 |
+| `piperine-api` | 6 | 1387 | 279 | 0 | 39481 | 172 |
 | `piperine-cli` | 3 | 290 | 82 | 0 | 6972 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 574 | 0 |
 | `piperine-digital-solver` | 3 | 288 | 29 | 0 | 9317 | 0 |
@@ -77,7 +77,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-solver` | 7 | 463 | 72 | 1 | 15104 | 1 |
 | `piperine-transpile` | 6 | 318 | 104 | 1 | 16231 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **86** | **8401** | **1270** | **5** | **250261** | **1377** |
+| **total** | **86** | **8405** | **1270** | **5** | **250380** | **1377** |
 
 ## Difference
 
@@ -91,7 +91,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-conformance` | +1 | +152 | +0 |
 | `piperine-abi-macros` | +1 | +4 | +0 |
 | `piperine-analog-solver` | -10 | +56 | +0 |
-| `piperine-api` | -20 | +1155 | -211 |
+| `piperine-api` | -20 | +1159 | -211 |
 | `piperine-cli` | -7 | +95 | -72 |
 | `piperine-device-fixtures` | +1 | +4 | +0 |
 | `piperine-digital-solver` | -13 | +124 | +0 |
@@ -112,7 +112,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-solver` | -49 | +119 | -2 |
 | `piperine-transpile` | -23 | +201 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-288** | **+4342** | **-825** |
+| **total** | **-288** | **+4346** | **-825** |
 
 The suite is 84 targets, not 374, with 6 755 integration tests, not 4 059, the unit tests rising from 306 to 861 (tests that
 moved into `src/`), and 5 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.
