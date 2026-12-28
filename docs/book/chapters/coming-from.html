@@ -343,7 +343,7 @@ Divider.vout  7.500000e0</pre>
 <tr><td>none</td><td><code>roff: 1M</code> meant as a milliohm</td><td>It is a megaohm. A milli is <code>1m</code>. Nothing refuses it: read the suffixes of a translated deck twice.</td></tr>
 <tr><td>E0161</td><td><code>Resistor(A, gnd)</code> for a node declared as <code>a</code></td><td>Names are case-sensitive.</td></tr>
 <tr><td>E0161</td><td><code>Resistor(a, b)</code> with no <code>use</code></td><td>The devices are not in the prelude: <code>use std::spice::passive::Resistor;</code>.</td></tr>
-<tr><td>E0503</td><td>two nodes joined to nothing else</td><td>A node with no path to <code>gnd</code> has no voltage. SPICE says "singular matrix"; here the run names the nodes.</td></tr>
+<tr><td>E0503</td><td>two nodes joined to nothing else</td><td>A node with no path to <code>gnd</code> has no voltage. SPICE says "singular matrix"; here the run names the nodes, and <code>piperine check</code> warns of them before a run.</td></tr>
 <tr><td>P0010</td><td><code>.tran</code> or <code>.op</code> expected in the file</td><td>The file describes the circuit. The analysis belongs to the run: <code>--analysis</code>, or the <code>analysis</code> key.</td></tr>
 </tbody></table></div>
 </div>

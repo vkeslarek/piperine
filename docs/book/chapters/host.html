@@ -92,8 +92,8 @@
 <tr><td><code>mc</code></td><td>a string, as the flag takes it</td><td><code>Option&lt;String&gt;</code></td></tr>
 <tr><td><code>jobs</code></td><td>a whole number</td><td><code>Option&lt;usize&gt;</code></td></tr>
 <tr><td><code>wrt</code></td><td><code>wrt</code>, a list of strings</td><td><code>with_respect_to</code>, a <code>Vec&lt;String&gt;</code></td></tr>
-<tr><td><code>params</code>, <code>nodeset</code>, <code>simparam</code></td><td>a dictionary from a name to a number, or a list of pairs</td><td><code>Vec&lt;(String, f64)&gt;</code></td></tr>
-<tr><td><code>param_texts</code></td><td>a dictionary from a param's path to a text</td><td><code>Vec&lt;(String, String)&gt;</code></td></tr>
+<tr><td><code>params</code></td><td>a dictionary from a name to a number or a text, or a list of pairs</td><td><code>Vec&lt;(String, HostValue)&gt;</code></td></tr>
+<tr><td><code>nodeset</code>, <code>simparam</code></td><td>a dictionary from a name to a number, or a list of pairs</td><td><code>Vec&lt;(String, f64)&gt;</code></td></tr>
 <tr><td><code>table_file</code>, <code>record_file</code></td><td>a path</td><td><code>Option&lt;PathBuf&gt;</code></td></tr>
 <tr><td><code>cancel</code></td><td>a <code>CancelToken</code> (below)</td><td>not a field here: <code>spec.options.cancel</code></td></tr>
 <tr><td><code>csv</code>, <code>records</code>, <code>plot</code>, <code>raw</code></td><td>refused: they belong to the command</td><td><code>Option&lt;PathBuf&gt;</code></td></tr>
@@ -105,7 +105,7 @@
 <ul>
 <li><strong><code>from</code> is a word of Python.</strong> It cannot be written as a keyword, so it travels in a dictionary: <code>Session("divider.msl", analysis="ac", **{"from": 1e3, "to": 1e6}, per_decade=1)</code>.</li>
 <li><strong><code>time_resolution</code></strong> is a second name of <code>resolution</code> in Python only. Giving both is refused.</li>
-<li><strong><code>params</code> and <code>param_texts</code></strong> are the two halves of <code>--param</code>. A number binds a param by value. A text is read the way the param's own type reads it, which is how a param that is not a plain number is set.</li>
+<li><strong><code>params</code></strong> is <code>--param</code>. A number binds a param by value. A text is read the way the param's own type reads it, which is how a param that is not a plain number is set.</li>
 <li><strong><code>csv</code>, <code>records</code>, <code>plot</code>, <code>raw</code>, <code>raw_format</code> and <code>all_checks</code></strong> say what the command writes and prints. The library writes no file for them. In Rust they are fields, because the command builds its request with the same type; in Python each is refused with P0010 and the message names what to call instead: <code>table.to_csv</code>, <code>table.plot</code>, <code>session.verdict</code>. For a run too long to keep in memory, <code>table_file</code> and <code>record_file</code> have the library write the table as CSV and the records as JSON Lines while the run goes; the table the program gets back is then empty. They belong to one run, so a batch does not take them.</li>
 </ul>
 
@@ -316,7 +316,7 @@ high: out bool
 <thead><tr><th>In Rust: <code>Verdict</code></th><th>In Python: <code>Verdict</code></th><th>What it holds</th></tr></thead>
 <tbody>
 <tr><td><code>passed()</code></td><td><code>passed</code></td><td>True when no check failed and the model called no <code>fatal</code>.</td></tr>
-<tr><td><code>checks()</code></td><td><code>checks</code></td><td>How many records the run wrote to <code>checks</code>, passing ones included.</td></tr>
+<tr><td><code>checks()</code></td><td><code>checks</code></td><td>How many checks the run wrote, passing ones included: the records of <code>checks</code> that carry a <code>pass</code>.</td></tr>
 <tr><td><code>failed()</code></td><td><code>failed</code></td><td>The records of the checks whose <code>pass</code> was not true.</td></tr>
 <tr><td><code>fatal()</code></td><td><code>fatal</code></td><td>The record of the model's <code>fatal</code>, with its message among the fields, or none.</td></tr>
 <tr><td><code>targets()</code></td><td><code>targets</code></td><td>The last margin of each <code>target</code> of each instance, by the target's full path, in the order of first writing. A margin informs; it never fails a run.</td></tr>
