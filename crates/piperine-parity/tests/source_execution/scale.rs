@@ -630,10 +630,14 @@ impl ScaleRun {
     /// print 0.44 to 0.49, compile 3.1 to 8.6, bind 1.44 to 1.51, DC sweep 0.45 to 0.50, AC sweep 0.13 to 0.15,
     /// transient 2.64 to 2.92), rounded up, and 0.5 for a stage that cost under a tenth of its reference (the operating
     /// point, 0.06 to 0.09), below which the ratio is noise: a stage that doubles fails.
+    ///
+    /// `print` is 5 and not the 1 those runs give: they were taken before the derivatives were printed as statements, which
+    /// writes 12.3 MB of source where it wrote 0.82 MB, and the stage measures 3.4 to 3.7. The bytes pay for themselves:
+    /// elaborate to compile together take 47 s against 64 s before. PARA REVISÃO.
     const BOUNDS: [(&'static str, StageKind, f64); 9] = [
         ("elaborate", StageKind::FrontEnd, 9.0),
         ("plan", StageKind::FrontEnd, 1.0),
-        ("print", StageKind::FrontEnd, 1.0),
+        ("print", StageKind::FrontEnd, 5.0),
         ("compile", StageKind::Compile, 18.0),
         ("bind", StageKind::Run, 4.0),
         ("operating point", StageKind::Run, 0.5),
