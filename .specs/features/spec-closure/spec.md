@@ -1206,7 +1206,7 @@ spec, so that `P0001` stops being the answer to a valid program.
 
 **Acceptance Criteria**:
 1. The system SHALL hold in `refusal/forms.rs` no row with `RefusalOwner::Unswept` and no row owned by `spec-closure`, and `tests/support/unswept_count.txt` SHALL read 0.
-2. The system SHALL pin by a guard the count and the owner of the rows that stay: four, plus any row the task finds whose text is only about an `extern` function with no body, each owned by `foreign-models`.
+2. The system SHALL pin by a guard the count and the owner of the rows that stay, counting the rows of every owner: six. Four are those of an `extern` item with no body, each owned by `foreign-models`; two are owned by `user`, each by its row of `GAPS.md`: a call of a site function in a closure that is called through its value (L122), and a commit at a run-time index that chooses among more than 4096 elements of one value (L121). Both are refused by name. (**PARA REVISAO**: decided by the coordinator after the independent verification; the criterion said four.)
 3. WHEN a phase empties a row of the table THEN the same commits SHALL delete the row.
 4. The task breakdown SHALL enumerate, with the outcome of each, the rows no sub-family pattern names (the design lists twenty-one).
 
@@ -1682,7 +1682,7 @@ withdrawn by `spice-models`.
 | Structure | 41 | REF-07 | CALL-03, CALL-05, EVAL-06, GEN-01 |
 | Generics | 10 | REF-08 | CALL-02, NAME-06 |
 | Item | 24 | REF-09 | DIAG-01 |
-| **Total** | **522** (496 `Unswept`, 26 with a GAPS owner) | REF-10 | 518 emptied; 4 stay, owned by `foreign-models` |
+| **Total** | **522** (496 `Unswept`, 26 with a GAPS owner) | REF-10 | 518 emptied; 4 stay, owned by `foreign-models`; REF-10 AC 2 adds 2 of `user` (L121, L122) |
 
 ### Counts
 
