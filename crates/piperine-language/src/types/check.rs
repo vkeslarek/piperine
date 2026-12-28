@@ -228,6 +228,12 @@ impl<'d> Checker<'d> {
             Self::in_source_order(&mut found);
             return Err(found);
         }
+        Ok(self.judge_structure())
+    }
+
+    /// The result of a check that reported no error: the stage of each expression, the params that decide the structure
+    /// of a body, and what the check kept on the way.
+    fn judge_structure(self) -> Types<'d> {
         let typed: Vec<BodyExpressionId> = (0..self.state.result.expressions.len()).map(|i| BodyExpressionId(i as u32)).filter(|e| self.state.result.expressions[e.index()].is_some()).collect();
         let stages = StageInference::new(self.state.design, &self.state.result, self.state.analog.bindings()).of_every(typed);
         let mut roots = self.state.positions.structural_roots().to_vec();
@@ -266,7 +272,7 @@ impl<'d> Checker<'d> {
         // whether an optional is given may be decided by the value of a param, which is then read whole
         result.variant_structural_params.retain(|param| !deciding.contains(param));
         result.structural_params.extend(deciding);
-        Ok(result)
+        result
     }
 
     /// Check every declaration of `items`, and what they reach, and keep only the diagnostics, in

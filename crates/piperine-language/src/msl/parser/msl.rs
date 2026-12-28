@@ -511,9 +511,8 @@ impl ModuleGrammar {
         (!block_like).then_some(expression.span.0)
     }
 
-    /// `analog [<names>] for Path { stmts }` or `digital [<names>] for Path { reactions }`.
-    pub(crate) fn behavior_block<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
-        // a header repeats the names alone (§10 rule 6): the declaration of a const generic is read here, to be refused
+    /// The `<names>` a behavior block header repeats; a declaration among them is refused by name.
+    fn header_names<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, Vec<Identifier>> {
         let name = TokenInput::keyword(Keyword::Const)
             .or_not()
             .then(TokenInput::identifier())
@@ -531,19 +530,27 @@ impl ModuleGrammar {
                 }
                 name
             });
-        let names = name
+        name
             .separated_by(TokenInput::punctuation(Punctuation::Comma))
             .at_least(1)
             .collect::<Vec<_>>()
-            .delimited_by(TokenInput::punctuation(Punctuation::LessThan), TokenInput::punctuation(Punctuation::GreaterThan));
+            .delimited_by(TokenInput::punctuation(Punctuation::LessThan), TokenInput::punctuation(Punctuation::GreaterThan))
+            .boxed()
+    }
+
+    /// The header of a behavior block opened by `name`: the generic names it repeats, `for` and its module.
+    fn block_head<'a, I: In<'a>>(h: &Handles<'a, I>, name: &'static str) -> P<'a, I, (Option<Vec<Identifier>>, SyntaxPath)> {
         // `analog` and `digital` are keywords only in front of `for` or `<`.
-        let head = |name: &'static str| {
-            ModuleGrammar::word(name)
-                .ignore_then(names.clone().or_not())
-                .then_ignore(TokenInput::keyword(Keyword::For))
-                .then(TypeGrammar::path(h, false))
-        };
-        let analog = head("analog")
+        ModuleGrammar::word(name)
+            .ignore_then(Self::header_names(h).or_not())
+            .then_ignore(TokenInput::keyword(Keyword::For))
+            .then(TypeGrammar::path(h, false))
+            .boxed()
+    }
+
+    /// `analog [<names>] for Path { stmts }`.
+    fn analog_block<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
+        Self::block_head(h, "analog")
             .then(
                 ExpressionGrammar::statement(h)
                     .repeated()
@@ -567,8 +574,12 @@ impl ModuleGrammar {
                     body: BehaviorBody::Analog(stmts),
                 })
             })
-            .boxed();
-        let digital = head("digital")
+            .boxed()
+    }
+
+    /// `digital [<names>] for Path { reactions }`.
+    fn digital_block<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
+        Self::block_head(h, "digital")
             .then(
                 ModuleGrammar::digital_item(h)
                     .repeated()
@@ -583,7 +594,13 @@ impl ModuleGrammar {
                     body: BehaviorBody::Digital(items),
                 })
             })
-            .boxed();
-        TokenInput::first_of(vec![analog, digital])
+            .boxed()
+    }
+
+    /// `analog [<names>] for Path { stmts }` or `digital [<names>] for Path { reactions }`.
+    pub(crate) fn behavior_block<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, ItemKind> {
+        // a header repeats the names alone (§10 rule 6): the declaration of a const generic is read here, to be refused
+        TokenInput::first_of(vec![Self::analog_block(h), Self::digital_block(h)])
+
     }
 }

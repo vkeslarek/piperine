@@ -287,11 +287,7 @@ impl AnalogLowering<'_, '_, '_> {
                 scope.values.loop_ordinals.pop();
                 break;
             };
-            let frame = &mut self.state.structure.frames[scope.values.frame];
-            frame.placements.retain(|key, _| !placements.contains(&key.call));
-            frame.failed.retain(|key| !placements.contains(&key.call));
-            frame.block_placements.retain(|call| !inside.contains(call));
-            frame.forget_sites_of(&inside);
+            self.forget_placements_of_an_iteration(scope, &placements, &inside);
             let lowered = self.values().lower_statements(scope, &body.statements);
             scope.values.loop_ordinals.pop();
             let Some((mut stmts, tail)) = lowered else {
@@ -331,6 +327,15 @@ impl AnalogLowering<'_, '_, '_> {
             scope.values.unrolled.unbind(*variable);
         }
         ok
+    }
+
+    /// Drops what the frame holds of the placements and sites inside a loop body, which each iteration places anew.
+    fn forget_placements_of_an_iteration(&mut self, scope: &ElaboratorScope, placements: &[BodyExpressionId], inside: &[BodyExpressionId]) {
+        let frame = &mut self.state.structure.frames[scope.values.frame];
+        frame.placements.retain(|key, _| !placements.contains(&key.call));
+        frame.failed.retain(|key| !placements.contains(&key.call));
+        frame.block_placements.retain(|call| !inside.contains(call));
+        frame.forget_sites_of(inside);
     }
 
     /// Each name of `variables` is `value` in the iteration about to be lowered: a constant or, when the body assigns it (§1.5.12), a

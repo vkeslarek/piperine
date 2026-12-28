@@ -38,7 +38,7 @@ use crate::elaboration::functions::FunctionLowering;
 use crate::elaboration::structure::StructureLowering;
 use crate::elaboration::value::ValueLowering;
 
-use piperine_ir::{BodyId, CompileStack, Ir, IrBuilder};
+use piperine_ir::{BodyId, CompileStack, InstanceId, Ir, IrBuilder};
 
 use super::constants::{Bindings};
 use super::digital::loops::DriveLoops;
@@ -264,6 +264,11 @@ impl<'d, 't> Elaboration<'d, 't> {
             let (file, span) = (self.state.design.declaration_data(top).file, self.state.design.declaration_data(top).span);
             self.broken_invariant(file, span, "the elaboration of the top module placed no instance and reported nothing");
         }
+        self.finish(top, top_instance)
+    }
+
+    /// The checked IR of the design whose top module placed `top_instance`, or what was reported while it was built.
+    fn finish(&mut self, top: DeclarationId, top_instance: Option<InstanceId>) -> Result<Ir, Vec<DesignDiagnostic>> {
         match top_instance {
             Some(instance) if self.state.diagnostics.is_empty() => {
                 self.sync_wides();

@@ -17,7 +17,7 @@
 
 use super::patterns::PatternSubject;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expression, FunctionId, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, Expression, FunctionId, ExpressionId, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, DeclarationId, PatternId, BodyPatternKind};
@@ -757,11 +757,28 @@ impl ValueLowering<'_, '_, '_> {
         let j = self.read(scope, counter, &origin);
         let mut body = LoopBody::default();
         let element = self.element(scope, &prepared, prepared.stages.len(), j, &mut body, &origin)?;
+        self.consume_element(scope, consumer, written, (accumulator, element), (&mut body, &origin))?;
+        let guarded = self.guarded(body, &origin);
+        stmts.push(self.loop_over(&prepared, counter, guarded, &origin));
+        let result = self.read(scope, accumulator, &origin);
+        let result_ty = self.type_of(result);
+        Some(self.emit(Expression::Block { statements: stmts, value: Some(result) }, result_ty, origin))
+    }
+
+    /// The statements one element adds to the accumulator of `consumer`, written into the loop `body`.
+    fn consume_element(
+        &mut self,
+        scope: &mut ElaboratorScope,
+        consumer: Consumer,
+        written: Option<WrittenSum>,
+        (accumulator, element): (u32, ExpressionId),
+        (body, origin): (&mut LoopBody, &IrOrigin),
+    ) -> Option<()> {
         let own = Place { local: accumulator, path: Vec::new() };
         match consumer {
             Consumer::Sum(_) => match written {
                 Some(written) => {
-                    let held = self.read(scope, accumulator, &origin);
+                    let held = self.read(scope, accumulator, origin);
                     let next = self.emit(Expression::Call { function: written.add, arguments: vec![held, element] }, written.result, origin.clone());
                     body.statements.push(self.statement(Statement::Assign { place: own, operator: None, value: next }));
                 }
@@ -772,33 +789,29 @@ impl ValueLowering<'_, '_, '_> {
                 body.statements.push(self.statement(Statement::Assign { place: own, operator: Some(BinaryOp::Add), value: one }));
             }
             Consumer::Fold(closure) => {
-                let held = self.read(scope, accumulator, &origin);
-                let next = self.call_closure(scope, closure, &[held, element], &mut body)?;
+                let held = self.read(scope, accumulator, origin);
+                let next = self.call_closure(scope, closure, &[held, element], body)?;
                 body.statements.push(self.statement(Statement::Assign { place: own, operator: None, value: next }));
             }
             Consumer::Any(closure) => {
-                let found = self.call_closure(scope, closure, &[element], &mut body)?;
+                let found = self.call_closure(scope, closure, &[element], body)?;
                 let settled = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
-                self.settle_and_leave(&mut body, found, (accumulator, settled), &origin);
+                self.settle_and_leave(body, found, (accumulator, settled), origin);
             }
             Consumer::All(closure) => {
-                let holds = self.call_closure(scope, closure, &[element], &mut body)?;
+                let holds = self.call_closure(scope, closure, &[element], body)?;
                 let fails = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: holds }, ValueType::Bool, origin.clone());
                 let settled = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
-                self.settle_and_leave(&mut body, fails, (accumulator, settled), &origin);
+                self.settle_and_leave(body, fails, (accumulator, settled), origin);
             }
             Consumer::Contains(sought) => {
-                let wanted = self.read(scope, sought.local, &origin);
-                let equal = self.equal_values(scope, sought.call, &sought.element, (element, wanted), &origin)?;
+                let wanted = self.read(scope, sought.local, origin);
+                let equal = self.equal_values(scope, sought.call, &sought.element, (element, wanted), origin)?;
                 let settled = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
-                self.settle_and_leave(&mut body, equal, (accumulator, settled), &origin);
+                self.settle_and_leave(body, equal, (accumulator, settled), origin);
             }
         }
-        let guarded = self.guarded(body, &origin);
-        stmts.push(self.loop_over(&prepared, counter, guarded, &origin));
-        let result = self.read(scope, accumulator, &origin);
-        let result_ty = self.type_of(result);
-        Some(self.emit(Expression::Block { statements: stmts, value: Some(result) }, result_ty, origin))
+        Some(())
     }
 
     /// What the loop of the `sum` call `call` of values of type `ty` adds with: the instance of the element's written `add`,

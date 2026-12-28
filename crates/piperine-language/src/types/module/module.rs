@@ -606,31 +606,36 @@ impl ModuleTyping<'_, '_> {
             // a length the port declares is read through this placement; the ports of a core module have the types its declaration gives
             let kind = if is_core { kind } else { kind.and_then(|_| self.generics().port_type_given(written, Some(value))) };
             self.note_given_terms(value, kind.as_ref());
-            match kind {
-                Some(place @ (CheckedType::Carrier { .. } | CheckedType::Array(..))) if place.is_carrier_element() => self.while_given(value, |this| this.connect_reference(value, dir, &place)),
-                Some(expected @ CheckedType::Node(_)) => {
-                    let Some(found) = self.expressions().infer(value) else { continue };
-                    let name = self.state.design.declaration_data(port_decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-                    self.connect(value, &format!("the node port `{name}`"), &expected, &found);
-                }
-                // a nature parameter of the enclosing generic module, passed on to a placement: a node of that nature, or `gnd`
-                Some(expected) if self.is_nature_parameter(&expected) => {
-                    let Some(found) = self.expressions().infer(value) else { continue };
-                    if found != expected && found != CheckedType::AnyNode {
-                        let span = self.state.design.expression_node(value).span;
-                        self.mismatch(file, span, &expected, &found);
-                    }
-                }
-                // an input of a core module: the rows its declaration gives it are noted once every input is typed
-                Some(operand) if is_core => self.expressions().check_argument(value, &operand),
-                // A value input: any expression of its type, a probe included (§8.1.13).
-                Some(operand) => self.while_given(value, |this| this.connect_value_input(port_decl, value, &operand)),
-                None => {
-                    self.expressions().infer(value);
-                }
-            }
+            self.connect_port((port_decl, dir), value, kind, (is_core, file));
         }
         Some(slots)
+    }
+
+    /// Connects `value` to the port `port` of direction `dir`, whose checked type is `kind`.
+    fn connect_port(&mut self, (port_decl, dir): (DeclarationId, Option<Direction>), value: BodyExpressionId, kind: Option<CheckedType>, (is_core, file): (bool, FileId)) {
+        match kind {
+            Some(place @ (CheckedType::Carrier { .. } | CheckedType::Array(..))) if place.is_carrier_element() => self.while_given(value, |this| this.connect_reference(value, dir, &place)),
+            Some(expected @ CheckedType::Node(_)) => {
+                let Some(found) = self.expressions().infer(value) else { return };
+                let name = self.state.design.declaration_data(port_decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+                self.connect(value, &format!("the node port `{name}`"), &expected, &found);
+            }
+            // a nature parameter of the enclosing generic module, passed on to a placement: a node of that nature, or `gnd`
+            Some(expected) if self.is_nature_parameter(&expected) => {
+                let Some(found) = self.expressions().infer(value) else { return };
+                if found != expected && found != CheckedType::AnyNode {
+                    let span = self.state.design.expression_node(value).span;
+                    self.mismatch(file, span, &expected, &found);
+                }
+            }
+            // an input of a core module: the rows its declaration gives it are noted once every input is typed
+            Some(operand) if is_core => self.expressions().check_argument(value, &operand),
+            // A value input: any expression of its type, a probe included (§8.1.13).
+            Some(operand) => self.while_given(value, |this| this.connect_value_input(port_decl, value, &operand)),
+            None => {
+                self.expressions().infer(value);
+            }
+        }
     }
 
     /// `W0301` at the connection `value` of an `in` port written with `= value`: the connection gives the value and the
@@ -730,15 +735,8 @@ impl ModuleTyping<'_, '_> {
         if carrier.is_some() {
             self.carriers().note_chosen_elements(arg, "the index in a connection");
         }
-        if matches!(port.innermost(), CheckedType::Carrier { .. }) {
-            if carrier.as_ref().is_some_and(|(_, held)| matches!(held.innermost(), CheckedType::Node(_))) {
-                self.coded(file, "E0250", span, "a node is connected to a port of a discrete nature (§6.1)".to_string(), "node at a discrete port");
-                return;
-            }
-            if carrier.is_none() && found.as_ref().is_some_and(|found| *found.innermost() == CheckedType::AnyNode) {
-                self.coded(file, "E0250", span, "`gnd` is connected to a port of a discrete nature (§6.1)".to_string(), "`gnd` at a discrete port");
-                return;
-            }
+        if matches!(port.innermost(), CheckedType::Carrier { .. }) && self.refuses_at_a_discrete_port((file, span), carrier.as_ref(), found.as_ref()) {
+            return;
         }
         match carrier {
             Some((decl, held)) if held.is_carrier_element() => {
@@ -773,6 +771,19 @@ impl ModuleTyping<'_, '_> {
                 }
             }
         }
+    }
+
+    /// Refuses a node, or `gnd`, connected to a port of a discrete nature (§6.1); whether it did.
+    fn refuses_at_a_discrete_port(&mut self, (file, span): (FileId, Span), carrier: Option<&(DeclarationId, CheckedType)>, found: Option<&CheckedType>) -> bool {
+        if carrier.is_some_and(|(_, held)| matches!(held.innermost(), CheckedType::Node(_))) {
+            self.coded(file, "E0250", span, "a node is connected to a port of a discrete nature (§6.1)".to_string(), "node at a discrete port");
+            return true;
+        }
+        if carrier.is_none() && found.is_some_and(|found| *found.innermost() == CheckedType::AnyNode) {
+            self.coded(file, "E0250", span, "`gnd` is connected to a port of a discrete nature (§6.1)".to_string(), "`gnd` at a discrete port");
+            return true;
+        }
+        false
     }
 
     /// `E0251`: what is connected has the shape of the port and elements of another type.

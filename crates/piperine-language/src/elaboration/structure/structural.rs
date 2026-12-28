@@ -347,13 +347,7 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
             BodyExpressionKind::Cast { expression: inner, .. } | BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg | SyntaxUnaryOperator::Not, expression: inner } => self.collect(*inner, &[], depth, params),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.collect(*lhs, &[], depth, params) && self.collect(*rhs, &[], depth, params),
             // a `match` over params and constants: the scrutinee, each guard and each arm read params only (SM-09)
-            BodyExpressionKind::Match { scrutinee, arms } => {
-                let taken = self.decisions(depth).and_then(|(decisions, bindings)| decisions.taken(*scrutinee, arms, bindings));
-                self.collect(*scrutinee, &self.functions.scrutinee_part(arms), depth, params)
-                    && arms.iter().enumerate().filter(|(position, _)| taken.is_none_or(|taken| *position <= taken)).all(|(position, arm)| {
-                        arm.guard.is_none_or(|guard| self.collect(guard, &[], depth, params)) && (taken.is_some_and(|taken| position != taken) || self.collect(arm.body, part, depth, params))
-                    })
-            }
+            BodyExpressionKind::Match { scrutinee, arms } => self.collect_match((*scrutinee, arms), part, depth, params),
             // an `if` that gives a value reads what its condition and the value of each branch read
             BodyExpressionKind::If { condition, then, else_: Some(other) } => {
                 let holds = self.decisions(depth).and_then(|(decisions, bindings)| decisions.holds(*condition, bindings));
@@ -384,27 +378,7 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
                 Some((ReadStep::Field(name), inner)) => fields.iter().find(|field| field.name.text == *name).is_some_and(|field| self.collect(field.value, inner, depth, params)),
                 Some((ReadStep::Variant, _)) | None => fields.iter().all(|field| self.collect(field.value, &[], depth, params)),
             },
-            BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(decl)) => match &self.design.declaration_data(decl).kind {
-                    // a param of a placed callee is a constant of its frame, not a read of the body
-                    DeclarationKind::Param(_) => {
-                        if depth == 0 {
-                            params.add(decl, self.param_part(decl, part));
-                        }
-                        true
-                    }
-                    DeclarationKind::Const(_) | DeclarationKind::Variant(_) => true,
-                    // the variable of a generation `for` is a constant of each iteration (§8.2.23), no param of the body
-                    DeclarationKind::Binding(binding) if binding.origin == crate::pom::BindingOrigin::GenerationFor => true,
-                    // a const parameter is a constant of the instance being elaborated (`if N > 2 { .. }`, §8.3.14)
-                    DeclarationKind::GenericParam(_) => self.known.is_some(),
-                    // a name of a taken arm (`Some(n) => ..`) is the constant its pattern bound, one of a `let` reads what its value reads
-                    DeclarationKind::Binding(_) => self.known.is_some_and(|known| known.get(decl).is_some()) || self.collect_let(decl, part, depth, params),
-                    DeclarationKind::Port(_) => self.collect_input(decl, part, depth, params),
-                    _ => false,
-                },
-                _ => false,
-            },
+            BodyExpressionKind::Path(path) => self.collect_path(*path, part, depth, params),
             BodyExpressionKind::Field { expression: whole, name, resolution } => match self.item_of_instance(*resolution) {
                 Some((item, true)) => {
                     params.add(item, self.param_part(item, part));
@@ -418,6 +392,40 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
             },
             _ => false,
         }
+    }
+
+    /// The params a path reads, of the part `part` of what it names.
+    fn collect_path(&self, path: crate::pom::PathId, part: &[ReadStep], depth: usize, params: &mut ParamParts) -> bool {
+        match self.design.path_node(path).segments.last().map(|s| s.resolution) {
+            Some(PomResolution::Declaration(decl)) => match &self.design.declaration_data(decl).kind {
+                // a param of a placed callee is a constant of its frame, not a read of the body
+                DeclarationKind::Param(_) => {
+                    if depth == 0 {
+                        params.add(decl, self.param_part(decl, part));
+                    }
+                    true
+                }
+                DeclarationKind::Const(_) | DeclarationKind::Variant(_) => true,
+                // the variable of a generation `for` is a constant of each iteration (§8.2.23), no param of the body
+                DeclarationKind::Binding(binding) if binding.origin == crate::pom::BindingOrigin::GenerationFor => true,
+                // a const parameter is a constant of the instance being elaborated (`if N > 2 { .. }`, §8.3.14)
+                DeclarationKind::GenericParam(_) => self.known.is_some(),
+                // a name of a taken arm (`Some(n) => ..`) is the constant its pattern bound, one of a `let` reads what its value reads
+                DeclarationKind::Binding(_) => self.known.is_some_and(|known| known.get(decl).is_some()) || self.collect_let(decl, part, depth, params),
+                DeclarationKind::Port(_) => self.collect_input(decl, part, depth, params),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// The params a `match` reads: those of its scrutinee and of the arms it may take.
+    fn collect_match(&self, (scrutinee, arms): (BodyExpressionId, &[BodyArm]), part: &[ReadStep], depth: usize, params: &mut ParamParts) -> bool {
+        let taken = self.decisions(depth).and_then(|(decisions, bindings)| decisions.taken(scrutinee, arms, bindings));
+        self.collect(scrutinee, &self.functions.scrutinee_part(arms), depth, params)
+            && arms.iter().enumerate().filter(|(position, _)| taken.is_none_or(|taken| *position <= taken)).all(|(position, arm)| {
+                arm.guard.is_none_or(|guard| self.collect(guard, &[], depth, params)) && (taken.is_some_and(|taken| position != taken) || self.collect(arm.body, part, depth, params))
+            })
     }
 
     /// The param (`true`) or the `let` (`false`) of an instance that a field read resolved to `resolution` is, where the reader reads
