@@ -272,6 +272,8 @@ pub struct NameMap {
     pub forces: Vec<BoundForce>,
     /// The name each node was declared with.
     pub nodes: HashMap<NodeIdentifier, String>,
+    /// The name of each node's unknown: what names one no pin holds.
+    pub node_unknowns: HashMap<usize, String>,
     /// The name of each unknown that is the output of a term (ABI §6.1.3), which no pin holds.
     pub definitions: HashMap<usize, String>,
 }
@@ -440,7 +442,8 @@ impl NameMap {
             }
         }
         if nodes.is_empty() {
-            return None;
+            // a node nothing connects has a name all the same
+            return self.node_unknowns.get(&unknown).map(|name| format!("node {name}"));
         }
         let mut pins: Vec<String> = nodes.iter().map(|(path, pins)| format!("{path}.{}", pins.join("+"))).collect();
         let Some(name) = declared else { return Some(format!("node of {}", pins.join(", "))) };

@@ -510,6 +510,7 @@ impl CircuitInstance {
         }
         bound.keep_writes(&self.abi)?;
         bound.names.nodes = std::mem::take(&mut self.abi.names.nodes);
+        bound.names.node_unknowns = std::mem::take(&mut self.abi.names.node_unknowns);
         self.netlist = netlist;
         self.abi = bound;
         Ok(())
