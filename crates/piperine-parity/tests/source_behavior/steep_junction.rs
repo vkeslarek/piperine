@@ -1,12 +1,13 @@
 //! A steep junction (`operators/steep_junction.msl`): the operating point accepted is a solution of its equations, each row
-//! within `reltol` of the flows that meet there (§17.1 rule 2), a transient that starts from it begins there and stays, and a
-//! junction that converged in few iterations still does.
+//! within `reltol` of the flows that meet there (§17.1 rule 2), a transient that starts from it begins there and stays, a
+//! junction that converged in few iterations still does, and a step that reads a jump of its source accepts a solution or
+//! fails by name.
 
 use std::path::{Path, PathBuf};
 
 use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::project::ParityProject;
-use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, Solver, TransientAnalysisOptions};
 
 /// The benches of `operators/steep_junction.msl`.
 struct SteepJunction;
@@ -23,6 +24,37 @@ impl SteepJunction {
         let nodes: Vec<NodeIdentifier> = nodes.iter().map(|node| NodeIdentifier::Anonymous(built.ir.node_at(&format!("{top}.{node}")).expect("the node").id().index())).collect();
         let (_, result) = built.run_with(1e-6, 1e-7);
         result.iter().map(|point| nodes.iter().map(|node| point.get_node(node).expect("a voltage")).collect()).collect()
+    }
+
+    /// The message a transient of 2 us of the bench `top` fails with.
+    fn refusal(top: &str) -> String {
+        let built = BuiltDesign::of(&ParityProject::new(&Self::source()), top);
+        let circuit = built.compiled.circuit().expect("the circuit");
+        let mut options = TransientAnalysisOptions::new(2e-6, 1e-7);
+        options.max_time_step = 1e-7;
+        let mut solver = Solver::new(circuit).with_tran_opts(options).build();
+        let outcome = solver.tran().expect("a transient").solve();
+        outcome.err().unwrap_or_else(|| panic!("{top}: the transient accepted its points")).to_string()
+    }
+
+    /// Checks the rows of a jump bench at every accepted point of 2 us: the resistor of `ohms` from `a`, the series
+    /// resistance of 10 ohm, the junction's flow `junction(volts, kelvin)` and the thermal row over `rt`. The last point
+    /// stands at `to` volts.
+    fn follows(top: &str, ohms: f64, rt: f64, to: f64, junction: impl Fn(f64, f64) -> f64) {
+        let built = BuiltDesign::of(&ParityProject::new(&Self::source()), top);
+        let nodes: Vec<NodeIdentifier> = ["a", "b", "t", "d.j"].iter().map(|node| NodeIdentifier::Anonymous(built.ir.node_at(&format!("{top}.{node}")).expect("the node").id().index())).collect();
+        let (_, result) = built.run_with(2e-6, 1e-7);
+        let mut last = 0.0;
+        for point in result.iter() {
+            let at: Vec<f64> = nodes.iter().map(|node| point.get_node(node).expect("a voltage")).collect();
+            let (a, b, t, j) = (at[0], at[1], at[2], at[3]);
+            let flow = junction(j, 300.0 + t);
+            Self::agrees("node b", (a - b) / ohms, flow);
+            Self::agrees("node j", (b - j) / 10.0, flow);
+            Self::agrees("node t", t / rt, flow * b);
+            last = a;
+        }
+        Self::agrees("node a, after the jump", last, to);
     }
 
     /// The voltage of each of `nodes` of the bench `top` at its operating point, and the iterations it took.
@@ -80,3 +112,21 @@ fn a_steep_junction_converges_in_the_iterations_it_took() {
 
 /// The iterations of `JunctionBench` when the scale of a row was that of its stamps.
 const ITERATIONS: usize = 8;
+
+#[test]
+fn a_jump_far_above_the_clamp_accepts_no_point_that_is_not_a_solution() {
+    for bench in ["FarJumpBench", "FarContactedJumpBench"] {
+        let message = SteepJunction::refusal(bench);
+        assert!(message.contains("E0504"), "{bench}: {message}");
+    }
+}
+
+#[test]
+fn a_jump_down_and_a_jump_up_are_followed_by_solutions() {
+    SteepJunction::follows("JumpDownBench", 4.0, 44.0, 0.6, |volts, kelvin| {
+        1e-14 * (kelvin / 300.0).powf(3.0) * ((volts / (8.617e-5 * kelvin)).min(80.0).exp() - 1.0)
+    });
+    SteepJunction::follows("JumpUpBench", 1000.0, 200.0, 3.0, |volts, kelvin| {
+        1e-14 * (kelvin / 300.0).powf(3.0) * ((volts / (8.617e-5 * kelvin)).exp() - 1.0)
+    });
+}

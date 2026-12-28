@@ -31,3 +31,50 @@ module ContactedBench() { signal a: Electrical; signal b: Electrical; signal t: 
 module Junction(a: Electrical) {}
 analog for Junction { i(a) +> 1e-14 * ((v(a) / 25.852e-3).min(80.0).exp() - 1.0); }
 module JunctionBench() { signal a: Electrical; signal b: Electrical; let s = Vs { dc: 0.7 }(a); let r = Res(a, b); let d = Junction(b); }
+
+// A source that jumps at 1 us, on a value the digital side delivers.
+module Stepped(p: Electrical) { from: f64 = 0.0; to: f64 = 1.0; signal h: Bit<f64> = 0.0; }
+analog for Stepped { v(p) +> from + (to - from) * h; }
+digital for Stepped { on at(1u) { h <- 1.0; } }
+
+// The clamped junction after a jump far above the exponent's clamp. The stages there start far from any solution, where
+// the stamps are far above the flows: judged by the stamps, a point near -300 K was accepted.
+module Far(a: Electrical, t: Thermal) {}
+analog for Far {
+    let k = 300.0 + temp(t);
+    let id = 3e-12 * (k / 300.0).powf(3.0) * ((v(a) / (1.8e-4 * k)).min(80.0).exp() - 1.0);
+    i(a) +> id;
+    pwr(t) +> temp(t) / 44.0 - id * v(a);
+}
+module FarJumpBench() { signal a: Electrical; signal b: Electrical; signal t: Thermal; let s = Stepped { from: 0.1, to: 9.4 }(a); let r = Res { r: 4.0 }(a, b); let d = Far(b, t); }
+
+// The same with a series resistance of its own.
+module FarContacted(a: Electrical, t: Thermal) { signal j: Electrical; }
+analog for FarContacted {
+    let k = 300.0 + temp(t);
+    i(a, j) +> v(a, j) / 1.03065;
+    let id = 3.27591e-12 * (k / 300.0).powf(3.15436) * ((v(j) / (2.10811 * 8.617e-5 * k)).min(80.0).exp() - 1.0);
+    i(j) +> id;
+    pwr(t) +> temp(t) / 43.8195 - id * v(a);
+}
+module FarContactedJumpBench() { signal a: Electrical; signal b: Electrical; signal t: Thermal; let s = Stepped { from: 0.0941965, to: 9.41965 }(a); let r = Res { r: 3.81998 }(a, b); let d = FarContacted(b, t); }
+
+// Jumps that are solved, down on a clamped exponent and up on one with no clamp.
+module Behind(a: Electrical, t: Thermal) { signal j: Electrical; rt: f64 = 44.0; }
+analog for Behind {
+    let k = 300.0 + temp(t);
+    i(a, j) +> v(a, j) / 10.0;
+    let id = 1e-14 * (k / 300.0).powf(3.0) * ((v(j) / (8.617e-5 * k)).min(80.0).exp() - 1.0);
+    i(j) +> id;
+    pwr(t) +> temp(t) / rt - id * v(a);
+}
+module Unclamped(a: Electrical, t: Thermal) { signal j: Electrical; rt: f64 = 200.0; }
+analog for Unclamped {
+    let k = 300.0 + temp(t);
+    i(a, j) +> v(a, j) / 10.0;
+    let id = 1e-14 * (k / 300.0).powf(3.0) * ((v(j) / (8.617e-5 * k)).exp() - 1.0);
+    i(j) +> id;
+    pwr(t) +> temp(t) / rt - id * v(a);
+}
+module JumpDownBench() { signal a: Electrical; signal b: Electrical; signal t: Thermal; let s = Stepped { from: 3.0, to: 0.6 }(a); let r = Res { r: 4.0 }(a, b); let d = Behind(b, t); }
+module JumpUpBench() { signal a: Electrical; signal b: Electrical; signal t: Thermal; let s = Stepped { from: 0.5, to: 3.0 }(a); let r = Res { r: 1000.0 }(a, b); let d = Unclamped(b, t); }
