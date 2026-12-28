@@ -4,10 +4,11 @@
 
 use std::path::Path;
 
+use piperine_parity::contract::ToleranceContract;
 use piperine_parity::project::ParityProject;
 
 use super::family_matrix::FamilyMatrix;
-use super::function_grid::FunctionGrid;
+use super::function_grid::{FunctionGrid, GridRow};
 
 #[test]
 fn every_junction_function_equals_the_reference_program_on_the_grid() {
@@ -39,6 +40,38 @@ fn the_logarithmic_limit_leaves_a_value_that_has_not_moved_where_it_is() {
     assert!(unmoved.len() >= 5, "the grid holds {} unmoved rows", unmoved.len());
     for (argument, value) in unmoved {
         assert_eq!(argument, value, "limitlog(x, x) must be x, as `limit` asks (§18 rule 8)");
+    }
+}
+
+/// At a grading of 1 the integral of the capacitance is the logarithm, below the boundary and above it, and the charge
+/// moves continuously to it from the power form.
+#[test]
+fn the_depletion_charge_at_a_grading_of_one_is_the_limit_of_the_power_form() {
+    let (capacitance, potential, coefficient) = (2.2e-12, 0.7_f64, 0.5_f64);
+    let boundary = coefficient * potential;
+    // below `fc * vj` the logarithm; above it the linearization of `diotemp.c` with `m = 1`
+    let limit = |voltage: f64| {
+        if voltage < boundary {
+            -potential * capacitance * (-voltage / potential).ln_1p()
+        } else {
+            let start = -potential * (1.0 - coefficient).ln();
+            let f2 = (1.0 - coefficient) * (1.0 - coefficient);
+            let linear = (1.0 - coefficient * 2.0) * (voltage - boundary) + (voltage * voltage - boundary * boundary) / (potential + potential);
+            capacitance * start + capacitance / f2 * linear
+        }
+    };
+    let voltages = [-2.0, 0.3, 0.6];
+    let mut grid = FunctionGrid::read("diode", "std::spice::junction");
+    grid.rows = voltages
+        .iter()
+        .flat_map(|&voltage| [1.0, 0.999999].map(|grading| GridRow { function: "depletion_charge".to_string(), arguments: vec![voltage, capacitance, potential, grading, coefficient], expected: limit(voltage) }))
+        .collect();
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let values = grid.evaluate(scratch.path());
+    for (pair, voltage) in values.chunks(2).zip(voltages) {
+        let expected = limit(voltage);
+        assert!(ToleranceContract::FUNCTION_GRID.holds(expected, pair[0]), "at {voltage} V: {:e}, the logarithm gives {expected:e}", pair[0]);
+        assert!(((pair[1] - pair[0]) / expected).abs() < 1e-5, "at {voltage} V: m = 0.999999 gives {:e}, m = 1 gives {:e}", pair[1], pair[0]);
     }
 }
 

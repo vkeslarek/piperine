@@ -486,8 +486,8 @@ fn diode_temperature(
         card.nr,
         card.xti,
     );
-    let xfc = (1.0 - card.fc).ln();
-    let bottom_offset = junction_potential * (1.0 - ((1.0 - grading) * xfc).exp()) / (1.0 - grading);
+    // `F1`: the charge of a unit capacitance where the linearization starts
+    let bottom_offset = depletion_charge(card.fc * junction_potential, 1.0, junction_potential, grading, card.fc);
     let separate = card.rsw.is_some();
     let critical = critical_voltage(
         vte,

@@ -218,6 +218,20 @@ quantities = ["v(out)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
+condition = "AC in reverse bias with a grading coefficient of 1"
+analysis = "ac"
+case = "ac_unit_grading"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "AC above fc vj with a grading coefficient of 1"
+analysis = "ac"
+case = "ac_unit_grading_forward"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
 condition = "AC at zero bias"
 analysis = "ac"
 case = "ac_zero"
