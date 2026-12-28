@@ -3,5 +3,5 @@ crates/piperine-numbers/src/limbs.rs::Limbs	kept: it extends the foreign slice `
 crates/piperine-language/src/evaluation/residual.rs::ResidualLowering	kept: the evaluator decides the class and the elaborator owns the IR being built; the trait lets the evaluator write a residual through the elaborator's lowering without reaching into its private state (reason on the trait)
 crates/piperine-mcu/src/analog.rs::AnalogInput	kept: the analog input a firmware writes against: the simulator's ADC channel implements it here and a chip's HAL on hardware, which this workspace never sees
 crates/piperine-abi/src/caller/failure_message.rs::FailureMessageReading	kept: what a caller reads of a message is no part of the ABI, so it stays out of `raw/`, the sources the revision is held to, and an inherent method lives beside its type
-crates/piperine-language/src/elaboration/structure/chosen_arms.rs::Chooser	kept: the one question the walk of chosen arms asks the elaboration, which the walk does not own
+crates/piperine-language/src/elaboration/structure/chosen_arms.rs::ParamDecisions	kept: the one question the walk of chosen arms asks the elaboration, which the walk does not own
 crates/piperine-solver/src/analyses/dc.rs::PointObserver	kept: keeps the lifetime of the host observer out of the type that holds it, as `SinkCell` does for the sink

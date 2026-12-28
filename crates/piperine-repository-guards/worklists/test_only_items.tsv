@@ -143,7 +143,7 @@ crates/piperine-ir/src/model/written_locals.rs::Ir::written_local_walks	kept: th
 crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::is_extern	kept: the public reflection surface
 crates/piperine-language/src/types/result_table.rs::Types::stage_chain	kept: the stages of an expression, which a host of the checker may ask (P4.2)
 crates/piperine-parity/src/digital_session.rs::BenchSession::fusion_report	kept: the fusion counts the digital bench prints
-crates/piperine-parity/src/spice/matrix_walk.rs::MatrixWalk::echoing_to	kept: the seam by which a test reads the progress lines of a walk
+crates/piperine-parity/src/spice/matrix_walk.rs::MatrixWalk::with_echo	kept: the seam by which a test reads the progress lines of a walk
 crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::linear_system_counts	kept: the size of the assembled system, which iteration_bench prints and the term rate tests hold
 crates/piperine-transpile/src/transpiler.rs::Transpiler::derivation_count	kept: the count by which a test holds that a cache hit derives nothing
 crates/piperine-transpile/src/transpiler.rs::Transpiler::with_dual_partials	kept: the dual numbers the written partials are compared with
