@@ -41,9 +41,13 @@ impl SourceCeiling {
 /// The diode re-pinned when the block was narrowed to what each function reads: the terms compute no `ddx` that nobody
 /// reads, so they call a junction function and its partials, and the noise, whose strength reads the `ddx`, keeps its
 /// own tangent of 13 junction functions. Its bytes fell from 250 786 to 196 699.
+/// The diode re-pinned from 152 functions to 158 when the presence of a param came to select the structure of a body (MSL
+/// §8.1.2): `ic`, `tnom`, `fv_max`, `bv_max`, `id_max` and `pd_max` each have their condition `variant of <param>` checked
+/// by a function and its block (12 functions more), while `derated_power` and the five byte methods of one enum are no
+/// longer printed (6 fewer).
 /// The circuits: a diode, a level 2 MOSFET, a bipolar transistor, a BSIM4 and two coupled lines.
 const CIRCUITS: [SourceCeiling; 5] = [
-    SourceCeiling { import: "use std::spice::diode::Diode;", instance: "let x = Diode {}(d, g);", bytes: 197_000, functions: 152 },
+    SourceCeiling { import: "use std::spice::diode::Diode;", instance: "let x = Diode {}(d, g);", bytes: 197_000, functions: 158 },
     SourceCeiling { import: "use std::spice::mosfet::Mos2;", instance: "let x = Mos2 {}(d, g, gnd, gnd);", bytes: 1_560_000, functions: 182 },
     SourceCeiling { import: "use std::spice::bipolar::Bjt;", instance: "let x = Bjt {}(d, g, gnd, gnd);", bytes: 562_000, functions: 140 },
     SourceCeiling {
