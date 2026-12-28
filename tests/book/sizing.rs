@@ -349,7 +349,7 @@ fn the_slopes_a_run_prints_predict_the_next_run() {
 }
 
 #[test]
-fn the_slopes_times_the_spreads_give_the_spread_of_a_margin() {
+fn the_slopes_times_each_spread_give_the_spread_of_a_margin() {
     // exploring#2, exploring#3 (run), with the gradients of tolerances#14. tolerances~383eb935 "The spreads are the
     // ones of vary: 1 % of 15.4 kΩ is 154 Ω, 5 % of 1 pF is 0.05 pF, 5 % of k is 0.1 mA/V², and vt spreads by
     // 10 mV."; tolerances~86232cdf "The gain margin of the centered design is 0.080 and its spread is 0.063, so the

@@ -130,20 +130,20 @@ impl BuiltListings {
 
     /// The workspace's `[profile.…]` tables. The listings' package takes them so that the crates this run already
     /// built are the ones it links: a crate built under another profile is built again.
-    fn profiles() -> String {
+    fn manifest_sections() -> String {
         let manifest = std::fs::read_to_string(ListingDirectory::repository().join("Cargo.toml")).expect("the workspace manifest");
         let mut kept = false;
-        let mut profiles = String::new();
+        let mut manifest_sections = String::new();
         for line in manifest.lines() {
             if line.starts_with('[') {
                 kept = line.starts_with("[profile.");
             }
             if kept {
-                profiles.push_str(line);
-                profiles.push('\n');
+                manifest_sections.push_str(line);
+                manifest_sections.push('\n');
             }
         }
-        profiles
+        manifest_sections
     }
 
     /// The name of the binary of the scenario `name`.
@@ -155,7 +155,7 @@ impl BuiltListings {
     fn build(listings: &[(String, &Block)]) -> BuiltListings {
         let package = tempfile::Builder::new().prefix("piperine-host-").tempdir().expect("a package directory");
         std::fs::create_dir_all(package.path().join("src/bin")).expect("a source directory");
-        let manifest = format!("[package]\nname = \"book_host_listings\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\npiperine = {{ path = \"{}\" }}\n\n[workspace]\n\n{}", ListingDirectory::repository().display(), BuiltListings::profiles());
+        let manifest = format!("[package]\nname = \"book_host_listings\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[dependencies]\npiperine = {{ path = \"{}\" }}\n\n[workspace]\n\n{}", ListingDirectory::repository().display(), BuiltListings::manifest_sections());
         std::fs::write(package.path().join("Cargo.toml"), manifest).expect("a manifest");
         std::fs::copy(ListingDirectory::repository().join("Cargo.lock"), package.path().join("Cargo.lock")).expect("the lockfile");
         for (name, block) in listings {
