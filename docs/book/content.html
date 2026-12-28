@@ -31218,11 +31218,11 @@ yield: 99.5 % (199 of 200 draws)
 
 <pre data-lang="sh">piperine run quick --param ipeak=2.8</pre>
 <pre data-lang="text" data-cli-output="piperine run quick --param ipeak=2.8" data-cli-project="supply" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2">compiling run `quick` (top Startup) with rustc
-error: no candidate meets every constraint: `overshoot` is -0.0038414845966261435 at the best one (Startup.kp = 0.10979815302746108, Startup.ki = 0.006033200121844821, Startup.kd = 1.62451953125)</pre>
+error: no candidate meets every constraint: `overshoot` is -0.0035307029491218334 at the best one (Startup.kp = 0.10919869614061133, Startup.ki = 0.006036905012434334, Startup.kd = 1.610115234375)</pre>
 
-<p>The search ends with status 1 and names no winner. As on the amplifier, read the message as a measurement. The closest the three gains can get breaks <code>overshoot</code> by 0.4&nbsp;% of the tightened limit of 3.36&nbsp;V: 13&nbsp;mV. The current limit itself is met at that candidate. So the smaller inductor is not impossible by its current. What stands in the way is the voltage. The likely reason: a start gentle enough for this inductor is slow, a slow start gives the integrator time to run ahead, and the output then swings past its limit.</p>
+<p>The search ends with status 1 and names no winner. As on the amplifier, read the message as a measurement. The closest the three gains can get breaks <code>overshoot</code> by 0.4&nbsp;% of the tightened limit of 3.36&nbsp;V: 12&nbsp;mV. The current limit itself is met at that candidate. So the smaller inductor is not impossible by its current. What stands in the way is the voltage. The likely reason: a start gentle enough for this inductor is slow, a slow start gives the integrator time to run ahead, and the output then swings past its limit.</p>
 
-<p>That is a sentence you can take to a meeting, and it opens three ways on. Give the voltage limit back its 13&nbsp;mV, if the load can take it. Accept a thinner guard band on the current, and ask the boards what that costs. Or change the controller, for one whose integrator waits while the start is held back: a change of the model, and a new search. A search that says "no" has not failed. It has measured which requirement stands in the way, and by how much.</p>
+<p>That is a sentence you can take to a meeting, and it opens three ways on. Give the voltage limit back its 12&nbsp;mV, if the load can take it. Accept a thinner guard band on the current, and ask the boards what that costs. Or change the controller, for one whose integrator waits while the start is held back: a change of the model, and a new search. A search that says "no" has not failed. It has measured which requirement stands in the way, and by how much.</p>
 
 <h3>Before you trust a search</h3>
 
