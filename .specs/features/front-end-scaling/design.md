@@ -376,6 +376,11 @@ over the bound is partitioned the same way and its runs are called inside the ar
 - **Same arithmetic.** A run holds the statements of today in their order; a field is read and written where
   a `let` was. No expression is reordered, so the records are equal bit for bit.
 - `#[inline(never)]` is an attribute of the language, as `#[repr(C)]` is; no macro is defined.
+- **The cut is for `rustc`'s front end, not for the run** (`derivative-writer-design.md` §2): a run kept out of line costs a
+  call that takes and gives back every value alive across the cut. The runs of the written blocks
+  (`terms_partials_block`, `terms_affine_block`), called in `f64` alone, are `#[inline(always)]`; `rustc` checks each
+  function at its bounded size and LLVM makes them one. The runs of `terms_block`, which the dual numbers call too, and
+  of `prepared_block` stay `#[inline(never)]`: their dual instances as one function were not measured.
 
 ### 12.2 `NamedValues`: a body `let` bound once per function (V28, FS-25)
 

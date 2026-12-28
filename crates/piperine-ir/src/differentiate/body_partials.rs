@@ -7,17 +7,25 @@ use std::collections::BTreeSet;
 use crate::build::IrBuilder;
 use crate::ids::{BodyId, ExpressionId, StatementId};
 use crate::model::HistorySiteId;
-use crate::model::{EventSource, Expression, ObservableScope, Statement};
+use crate::model::{EventSource, Expression, Statement};
 
 use super::noise_responses::NoiseResponses;
 use super::partials::{PartialCode, ReadColumn};
-use super::Differentiation;
+use super::root_narrowing::RootNarrowing;
+use super::{Differentiation, NotDifferentiable};
 
 /// What the body keeps of its partials.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum BodyPartials {
-    /// The block with the tangents of its roots, and the table of them.
-    Written(PartialCode),
+    /// The block with the tangents of its roots, and the tables of them: one code for each function that reads partials,
+    /// each narrowed to what its own roots read ([`RootNarrowing`]).
+    Written {
+        /// The code of the `terms`: its roots are what the contributions, the history sites, the limits and the crossings read.
+        terms: PartialCode,
+        /// The code of the readouts: its roots are the explicit nodes, the values `signals` has partials of. `None` where the
+        /// body has none, where the code of its terms reads noise responses as 0, or where it is not written for its size.
+        readouts: Option<PartialCode>,
+    },
     /// The form that could not be differentiated, by name: no partial of the block is written.
     Refused(String),
 }
@@ -27,15 +35,18 @@ impl Differentiation<'_> {
     /// in the body. A body without a block keeps none.
     pub fn of_partials(builder: &mut IrBuilder, body: BodyId) {
         let Some(block) = BlockToDifferentiate::of(builder, body) else { return };
-        let written = Self::with_partials(builder, block.locals.clone(), &block.statements, &block.observation, &block.roots, &block.columns);
-        let partials = match written {
+        let terms = match block.terms(builder) {
             // a large block is written without its noise responses where it has any
-            Ok(code) if code.tangent_statements > Self::MOST_STATEMENTS_WITH_NOISE_RESPONSES => BodyPartials::Written(block.without_noise_responses(builder).unwrap_or(code)),
-            Ok(code) => BodyPartials::Written(code),
-            Err(refused) => match block.without_noise_responses(builder) {
-                Some(code) => BodyPartials::Written(code),
-                None => BodyPartials::Refused(refused.form.to_string()),
-            },
+            Ok(code) if code.tangent_statements > Self::MOST_STATEMENTS_WITH_NOISE_RESPONSES => Ok(block.without_noise_responses(builder).unwrap_or(code)),
+            Ok(code) => Ok(code),
+            Err(refused) => block.without_noise_responses(builder).ok_or_else(|| refused.form.to_string()),
+        };
+        let partials = match terms {
+            Ok(terms) => {
+                let readouts = if terms.quiet.is_empty() { block.readouts(builder) } else { None };
+                BodyPartials::Written { terms, readouts }
+            }
+            Err(refused) => BodyPartials::Refused(refused),
         };
         builder.keep_partials(body, partials);
     }
@@ -47,8 +58,8 @@ struct BlockToDifferentiate {
     statements: Vec<StatementId>,
     /// The statements of the body's observation, run at an accepted solution alone.
     observation: Vec<StatementId>,
-    /// The values a term, a site or the host reads.
-    roots: Vec<ExpressionId>,
+    /// The explicit nodes, whose partials the function of the readouts writes.
+    observed: Vec<ExpressionId>,
     /// Every differentiable read the body declares.
     columns: Vec<ReadColumn>,
     /// The input of each history site over the body's locals.
@@ -77,16 +88,66 @@ impl BlockToDifferentiate {
             EventSource::Cross { expression, .. } => Some(expression),
             _ => None,
         });
-        // the `let`s of the block and the explicit nodes: a small-signal analysis asks the partials of both
-        let observed = data.observables.iter().filter(|observable| observable.scope != ObservableScope::Body).map(|observable| observable.expression);
+        // the explicit nodes: a small-signal analysis asks their partials from `signals`; an operating-point variable has none
+        let observed = data.observables.iter().filter(|observable| observable.signal_nature().is_some()).map(|observable| observable.expression);
         let observed = observed.filter(|expression| builder.expression_data(*expression).is_some_and(|data| data.value_type.is_float()));
         let after: Vec<ExpressionId> = history_inputs.chain(crossings).collect();
-        let mut roots: Vec<ExpressionId> = after.iter().copied().chain(observed).collect();
-        roots.extend(Self::inside(builder, &statements));
+        let observed = Self::once(observed.collect());
         let observation = data.observation.clone();
+        Some(BlockToDifferentiate { locals: data.locals.clone(), statements, observation, observed, columns, inputs, after })
+    }
+
+    /// `roots`, each once, in order.
+    fn once(mut roots: Vec<ExpressionId>) -> Vec<ExpressionId> {
         let mut seen = BTreeSet::new();
         roots.retain(|root| seen.insert(*root));
-        Some(BlockToDifferentiate { locals: data.locals.clone(), statements, observation, roots, columns, inputs, after })
+        roots
+    }
+
+    /// The code of the `terms`: the block narrowed to what they read, with the tangents of those roots.
+    fn terms(&self, builder: &mut IrBuilder) -> Result<PartialCode, NotDifferentiable> {
+        let roots = Self::once(self.after.iter().copied().chain(Self::inside(builder, &self.statements)).collect());
+        self.narrowed(builder, &self.statements, &[], &roots, true)
+    }
+
+    /// The code of the readouts: the block and the observation narrowed to what the explicit nodes read.
+    fn readouts(&self, builder: &mut IrBuilder) -> Option<PartialCode> {
+        if self.observed.is_empty() {
+            return None;
+        }
+        self.narrowed(builder, &self.statements, &self.observation, &self.observed, false).ok()
+    }
+
+    /// `statements` and `observation` narrowed to what `roots` read, written with the tangents of the roots; the tables
+    /// name each root by the expression given.
+    fn narrowed(&self, builder: &mut IrBuilder, statements: &[StatementId], observation: &[StatementId], roots: &[ExpressionId], contributions: bool) -> Result<PartialCode, NotDifferentiable> {
+        let mut narrowing = RootNarrowing::find(builder, self.locals.clone(), statements, observation, roots, contributions);
+        let statements = narrowing.statements(builder, statements);
+        let observation = narrowing.statements(builder, observation);
+        let renamed: Vec<(ExpressionId, ExpressionId)> = roots.iter().map(|root| (*root, narrowing.expression(builder, *root))).collect();
+        let written: Vec<ExpressionId> = renamed.iter().map(|(_, written)| *written).collect();
+        let mut code = Differentiation::with_partials(builder, std::mem::take(&mut narrowing.locals), &statements, &observation, &written, &self.columns)?;
+        Self::rename(&mut code, &renamed);
+        Ok(code)
+    }
+
+    /// Names in the tables of `code` each root by the first of its pair, where the code was written for the second.
+    fn rename(code: &mut PartialCode, renamed: &[(ExpressionId, ExpressionId)]) {
+        let renamed: Vec<(ExpressionId, ExpressionId)> = renamed.iter().copied().filter(|(root, written)| root != written).collect();
+        for (root, written) in &renamed {
+            if let Some(held) = code.roots.get(written).copied() {
+                code.roots.insert(*root, held);
+            }
+            if let Some(partials) = code.partials.get(written).cloned() {
+                code.partials.insert(*root, partials);
+            }
+        }
+        // each root has one entry
+        let kept: BTreeSet<ExpressionId> = renamed.iter().map(|(root, _)| *root).collect();
+        for (_, written) in renamed.iter().filter(|(_, written)| !kept.contains(written)) {
+            code.roots.remove(written);
+            code.partials.remove(written);
+        }
     }
 
     /// The block written with its noise responses read as 0, for a large block or one refused as it stands: its terms alone, without the
@@ -104,21 +165,9 @@ impl BlockToDifferentiate {
         let statements = NoiseResponses::live(builder, &statements, &after);
         let statements = NoiseResponses::plain_values(builder, &statements, &after);
         let statements = NoiseResponses::live(builder, &statements, &after);
-        let mut roots: Vec<ExpressionId> = after.into_iter().chain(Self::inside(builder, &statements)).collect();
-        let mut seen = BTreeSet::new();
-        roots.retain(|root| seen.insert(*root));
-        let mut code = Differentiation::with_partials(builder, self.locals.clone(), &statements, &[], &roots, &self.columns).ok()?;
-        for (root, quiet) in outside {
-            if root == quiet {
-                continue;
-            }
-            if let Some(written) = code.roots.get(&quiet).copied() {
-                code.roots.insert(root, written);
-            }
-            if let Some(partials) = code.partials.get(&quiet).cloned() {
-                code.partials.insert(root, partials);
-            }
-        }
+        let roots = Self::once(after.into_iter().chain(Self::inside(builder, &statements)).collect());
+        let mut code = self.narrowed(builder, &statements, &[], &roots, true).ok()?;
+        Self::rename(&mut code, &outside);
         code.quiet = responses.sites.into_iter().collect();
         Some(code)
     }

@@ -528,9 +528,11 @@ impl LibraryPrinter {
         exprs.extend(derived.bindings().iter().map(|b| b.expression));
         // the written blocks call the functions written for their partials
         for (body, _) in running {
-            if let Some(piperine_ir::BodyPartials::Written(code)) = body.partials() {
-                exprs.extend(Self::statement_expressions(ir, &code.statements));
-                exprs.extend(code.partials.values().flatten().map(|(_, tangent)| *tangent));
+            if let Some(piperine_ir::BodyPartials::Written { terms, readouts }) = body.partials() {
+                for code in std::iter::once(terms).chain(readouts) {
+                    exprs.extend(Self::statement_expressions(ir, &code.statements));
+                    exprs.extend(code.partials.values().flatten().map(|(_, tangent)| *tangent));
+                }
             }
         }
         let mut found = BTreeSet::new();

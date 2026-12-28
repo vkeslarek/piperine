@@ -1,6 +1,6 @@
 //! The `body`, `function` and `instance` sections of the printed tree.
 
-use crate::differentiate::BodyPartials;
+use crate::differentiate::{BodyPartials, PartialCode};
 use std::fmt::Write;
 
 use crate::ids::ExpressionId;
@@ -189,22 +189,30 @@ impl<'a> IrPrinter<'a> {
         match &body.partials {
             None => {}
             Some(BodyPartials::Refused(form)) => self.line(1, &format!("partials refused: {form}")),
-            Some(BodyPartials::Written(code)) => {
-                let written = PrintScope { locals: &code.locals, ..scope };
-                // the table's lines are their own: what they print first, the body after them still prints in full
-                let (printed, numbers) = (self.printed.clone(), self.numbers.clone());
-                for (root, tangents) in &code.partials {
-                    let root = self.render(scope, PrintPiece::Expression(*root));
-                    for (column, tangent) in tangents {
-                        let tangent = self.render(written, PrintPiece::Expression(*tangent));
-                        self.line(1, &format!("partial {root} by {column} = {tangent}"));
-                    }
-                }
-                (self.printed, self.numbers) = (printed, numbers);
-                for site in &code.quiet {
-                    self.line(1, &format!("partials read {site} as 0"));
+            Some(BodyPartials::Written { terms, readouts }) => {
+                self.partial_table(scope, terms, "partial");
+                if let Some(readouts) = readouts {
+                    self.partial_table(scope, readouts, "readout partial");
                 }
             }
+        }
+    }
+
+    /// The table of one written code, each line opened by `label`.
+    fn partial_table(&mut self, scope: PrintScope<'_>, code: &PartialCode, label: &str) {
+        let written = PrintScope { locals: &code.locals, ..scope };
+        // the table's lines are their own: what they print first, the body after them still prints in full
+        let (printed, numbers) = (self.printed.clone(), self.numbers.clone());
+        for (root, tangents) in &code.partials {
+            let root = self.render(scope, PrintPiece::Expression(*root));
+            for (column, tangent) in tangents {
+                let tangent = self.render(written, PrintPiece::Expression(*tangent));
+                self.line(1, &format!("{label} {root} by {column} = {tangent}"));
+            }
+        }
+        (self.printed, self.numbers) = (printed, numbers);
+        for site in &code.quiet {
+            self.line(1, &format!("partials read {site} as 0"));
         }
     }
 
