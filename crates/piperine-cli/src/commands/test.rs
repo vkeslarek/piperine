@@ -60,39 +60,19 @@ impl TestCommand {
                 continue;
             }
             let verdict = settings.as_ref().map_err(|e| Failure::Backend(e.to_string())).and_then(|settings| Self::judge(&project, spec, settings, err));
-            let text = match verdict {
-                Ok(verdict) => {
-                    let mut text = Vec::new();
-                    if let Some(fatal) = verdict.fatal() {
-                        failed += 1;
-                        let _ = writeln!(text, "FAIL {} ({})", spec.name, RunCommand::fatal_line(fatal));
-                        for record in verdict.failed() {
-                            let _ = RecordLine::write(record, &mut text);
-                        }
-                    } else if verdict.passed() {
-                        passed += 1;
-                        let _ = writeln!(text, "PASS {} ({} checks)", spec.name, verdict.checks());
-                    } else {
-                        failed += 1;
-                        let _ = writeln!(text, "FAIL {} ({} of {} checks failed)", spec.name, verdict.failed().len(), verdict.checks());
-                        for record in verdict.failed() {
-                            let _ = RecordLine::write(record, &mut text);
-                        }
-                    }
-                    // HII-16 AC 2: a target only informs, whatever its sign (decision X3)
-                    let margins: Vec<(String, f64)> = verdict.targets().iter().map(|target| (target.label(), target.margin)).collect();
-                    if !margins.is_empty() {
-                        let _ = writeln!(text, "  {}", BatchLines::targets(&margins));
-                    }
-                    text
-                }
-                Err(failure) => {
-                    failed += 1;
-                    let _ = DiagnosticReport::write(&failure, err);
-                    format!("FAIL {} (did not run)\n", spec.name).into_bytes()
-                }
-            };
-            if let Err(error) = Self::print(out, &text) {
+            let (held, text) = match verdict {
+            Ok(verdict) => (verdict.fatal().is_none() && verdict.passed(), Self::judged_lines(spec, &verdict)),
+            Err(failure) => {
+                let _ = DiagnosticReport::write(&failure, err);
+                (false, format!("FAIL {} (did not run)\n", spec.name).into_bytes())
+            }
+        };
+        if held {
+            passed += 1;
+        } else {
+            failed += 1;
+        }
+        if let Err(error) = Self::print(out, &text) {
                 let _ = writeln!(err, "error: cannot write to standard output: {error}");
                 return CliExit::Failed;
             }
@@ -103,6 +83,31 @@ impl TestCommand {
             return CliExit::Failed;
         }
         if failed == 0 { CliExit::Done } else { CliExit::Failed }
+    }
+
+    /// What `test` prints of a run that was judged: its `PASS` or `FAIL` line, the records that failed and the margins
+    /// of its targets.
+    fn judged_lines(spec: &RunSpec, verdict: &Verdict) -> Vec<u8> {
+            let mut text = Vec::new();
+            if let Some(fatal) = verdict.fatal() {
+                    let _ = writeln!(text, "FAIL {} ({})", spec.name, RunCommand::fatal_line(fatal));
+                for record in verdict.failed() {
+                    let _ = RecordLine::write(record, &mut text);
+                }
+            } else if verdict.passed() {
+                    let _ = writeln!(text, "PASS {} ({} checks)", spec.name, verdict.checks());
+            } else {
+                    let _ = writeln!(text, "FAIL {} ({} of {} checks failed)", spec.name, verdict.failed().len(), verdict.checks());
+                for record in verdict.failed() {
+                    let _ = RecordLine::write(record, &mut text);
+                }
+            }
+            // HII-16 AC 2: a target only informs, whatever its sign (decision X3)
+            let margins: Vec<(String, f64)> = verdict.targets().iter().map(|target| (target.label(), target.margin)).collect();
+            if !margins.is_empty() {
+                let _ = writeln!(text, "  {}", BatchLines::targets(&margins));
+            }
+            text
     }
 
     /// Writes and flushes a verdict or summary, returning any output error.
