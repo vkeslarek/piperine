@@ -129,7 +129,7 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | minimum time step | 1 fs; the run key is `dt_min` | §17.2 |
 | maximum time step | the stop time divided by 100, rounded to the nearest tick and never below one; the run key is `max_step`, read by a transient request. A `max_step` and a stop time are each the nearest tick, and only zero ticks is refused (PARA REVISAO) | §15, §17.2 |
 | budget of transient steps | 2 000 000 attempts; the run key is `max_steps`. A transient that spends it stops and says where it was | §17.2 |
-| threads that evaluate the analog devices | one for each physical core the process may use, and one for a point of a batch; the run key is `threads`, a whole number of at least 1. A circuit that one thread evaluates in under 400 µs stays on one. The results are the same bits for any number | §23.1 |
+| threads that evaluate the analog devices | one, for a run and for a point of a batch; the run key is `threads`, a whole number of at least 1. A circuit that one thread evaluates in under 400 µs stays on one. The results are the same bits for any number | §23.1 |
 | ports of an `sp` run | none, required; the run key is `ports`, a list of nodes of the top, numbered by their place from 1. Each port is a node to `gnd` terminated in its `z0`, at the operating point too | §16.3 |
 | reference impedance of a port | 50 Ω; the run key is `z0`, one number for every port or one per port, each above 0 | §16.3 |
 | fundamental of a Fourier table | none: no table is computed; the run key is `fourier`, in hertz, read by a `transient` and a `pss` run | §16.3 |

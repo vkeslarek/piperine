@@ -190,7 +190,7 @@ const COMMANDS: &[CommandRow] = &[
             ArgumentRow { id: "maxrounds", kind: ArgumentKind::Count { value: "N" }, help: "the bound on the rounds of an operating point" },
             ArgumentRow { id: "maxmicro", kind: ArgumentKind::Count { value: "N" }, help: "the bound on the microsteps of one instant" },
             ArgumentRow { id: "max-steps", kind: ArgumentKind::Count { value: "N" }, help: "the budget of attempts a transient may make (default 2000000)" },
-            ArgumentRow { id: "threads", kind: ArgumentKind::Count { value: "N" }, help: "how many threads evaluate the analog devices of a run (default one for each physical core; one for a batch's point)" },
+            ArgumentRow { id: "threads", kind: ArgumentKind::Count { value: "N" }, help: "how many threads evaluate the analog devices of a run (default 1; one for a batch's point)" },
             ArgumentRow { id: "ttol", kind: ArgumentKind::Real { value: "SECONDS" }, help: "the time tolerance of a `cross` that writes none (default 1 ps)" },
             ArgumentRow { id: "dt-min", kind: ArgumentKind::Real { value: "SECONDS" }, help: "the smallest step a transient takes (default 1 fs)" },
             ArgumentRow { id: "nodeset", kind: ArgumentKind::Param, help: "seed an operating point's first iterate: <node>=<value> (repeatable)" },

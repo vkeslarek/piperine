@@ -47,14 +47,10 @@ impl Workers {
         Workers { threads: given, least_pass: Self::LEAST_PASS }
     }
 
-    /// The threads of a run that asks for `count` of them, one for each physical core where it asks for none: the
-    /// second thread of a core shares its units with the first, and a device's equations use them.
+    /// The threads of a run that asks for `count` of them; the calling thread alone where it asks for none: the wake
+    /// and the wait of a pool cost more processor time than they save wall time on the circuits measured.
     pub fn of_count(count: Option<NonZeroUsize>) -> Workers {
-        let cores = || {
-            let allowed = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
-            NonZeroUsize::new(num_cpus::get_physical().min(allowed))
-        };
-        count.or_else(cores).map_or_else(Workers::alone, Workers::of)
+        count.map_or_else(Workers::alone, Workers::of)
     }
 
     /// These threads, splitting a circuit whose pass takes `least_pass` or more; zero splits every circuit of two

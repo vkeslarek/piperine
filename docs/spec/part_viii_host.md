@@ -36,7 +36,7 @@ Session options this specification refers to:
 | minimum transient step (`dt_min`) | §17.2 | Appendix C.2.1 |
 | bounds on microsteps per time and rounds per operating point | §15 I7, §16 step 4 | Appendix C.2 |
 | nodesets, by path | §16 step 3, §18 | none |
-| threads that evaluate the analog devices (`threads`), the results the same for any number | §23.1 | one for each physical core, one for a point of a batch |
+| threads that evaluate the analog devices (`threads`), the results the same for any number | §23.1 | one, for a run and for a point of a batch |
 | analysis temperature | `temperature()` (§14) | none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)` |
 | the loops over runs: a sweep over several axes, a Monte Carlo run and the params it draws, an optimization, and how many points run at once (the run keys listed in Appendix C.2.1) | §23.1.5, §23.2 | none: one run |
 | which params a run is differentiated by | §23.3 | none: no derivative is computed |
