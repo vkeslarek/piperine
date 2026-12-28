@@ -232,6 +232,12 @@ Lanes A, B and C run side by side in phase 1; D is light and takes the fourth ag
   solution kept with the attempt, carried in `StepView`, read by `on_grid`; flows and variables of a row evaluated at the
   inside point; gradients straight; the `max_step` of `jump_step`'s test removed. No step, row or event is added.
 
+### T35: a half-bridge of plain NMOS into two coupled windings
+
+`programs/lib.msl` (with `transformer.msl`): 24 V, 100 kHz, transistors with no capacitance. It ends in `E0508` at 5.83 ns, as the gate
+crosses `vto`, on the build pinned by Volterine and on the build of 2026-12-28; it runs with the capacitances given. First run the same
+circuit in ngspice 47: if it runs there, find the cause and cure it by a general rule; if it does not, write the row in `GAPS.md` and close.
+
 ### T32: simplex (AO-62) | T33: two slopes (AO-63) | T34: PSS with a state that holds a time (AO-64)
 - Each as `/var/tmp/spec-closure/next-lane-solver-search.md` items 3 and 4 and the backlog's PSS entry say; T34 confirms
   on a BJT, `jfet2`, HiSIM2 and the lossy line before any repair. One commit each.

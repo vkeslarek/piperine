@@ -1,0 +1,24 @@
+//! The transformer of Volterine: two windings, each with its resistance, coupled by the SPICE mutual inductor.
+
+use std::spice::passive::{Inductor, MutualInductor, Resistor};
+
+/// Transformer of two windings; the dotted ends are `p1` and `p2`.
+pub module Transformer(p1: Electrical, n1: Electrical, p2: Electrical, n2: Electrical) {
+    /// Inductance of the primary [H].
+    primary_inductance: f64 = 10m where primary_inductance > 0.0;
+    /// Turns of the primary for one turn of the secondary.
+    turns_ratio: f64 = 10.0 where turns_ratio > 0.0;
+    /// Coupling coefficient of the windings.
+    coupling: f64 = 0.999 where coupling > 0.0 && coupling <= 1.0;
+    /// Resistance of the primary winding [ohm].
+    primary_resistance: f64 = 10m where primary_resistance > 0.0;
+    /// Resistance of the secondary winding [ohm].
+    secondary_resistance: f64 = 10m where secondary_resistance > 0.0;
+    signal primary_end: Electrical;
+    signal secondary_end: Electrical;
+    let primary_loss = Resistor(p1, primary_end) { r: primary_resistance };
+    let secondary_loss = Resistor(p2, secondary_end) { r: secondary_resistance };
+    let primary = Inductor(primary_end, n1) { l: primary_inductance };
+    let secondary = Inductor(secondary_end, n2) { l: primary_inductance / (turns_ratio * turns_ratio) };
+    let windings = MutualInductor(primary.link, secondary.link) { k: coupling };
+}
