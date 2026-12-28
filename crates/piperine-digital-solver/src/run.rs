@@ -687,7 +687,7 @@ impl<'a> FunctionRun<'a> {
             };
             // what reads a net a faulted function writes is not run: it would judge bytes that are not of these params
             if members.iter().any(|f| plan.dag().function(*f).reads.iter().any(|net| unjudged.contains(net))) {
-                Self::leave_unjudged(plan, members, unjudged);
+                Self::add_written_nets(plan, members, unjudged);
                 continue;
             }
             let stepped = match step {
@@ -699,7 +699,7 @@ impl<'a> FunctionRun<'a> {
                 // a cone goes on past a fault: a `where` that refuses the params the fault came from is computed by a
                 // function of its own, and it is the refusal to report
                 Err(fault @ RunStop::Error(_)) if cone.is_some() => {
-                    Self::leave_unjudged(plan, members, unjudged);
+                    Self::add_written_nets(plan, members, unjudged);
                     failed = failed.or(Some(fault));
                 }
                 Err(stop) => return Err(stop),
@@ -709,7 +709,7 @@ impl<'a> FunctionRun<'a> {
     }
 
     /// Adds to `unjudged` the nets `members` write.
-    fn leave_unjudged(plan: &DigitalPlan, members: &[usize], unjudged: &mut BTreeSet<DigitalNetId>) {
+    fn add_written_nets(plan: &DigitalPlan, members: &[usize], unjudged: &mut BTreeSet<DigitalNetId>) {
         unjudged.extend(members.iter().flat_map(|f| plan.dag().function(*f).writes.iter().copied()));
     }
 
