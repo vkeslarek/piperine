@@ -214,13 +214,21 @@ impl TransientSolver<'_> {
         Ok(Some(self.snapshot(origin + t_next)))
     }
 
+    /// What the rows of the stage the system stands at are judged against (§17.1 rule 2). The line of an ordinary stage
+    /// comes from the accepted points behind it, so it starts beside its solution and its stamps are enough. No such line
+    /// leads to a stage with no step behind it: the step that reads a jump, the zero-width solve and the first step of a run
+    /// (which a host's initial condition, or a re-entry from another solution, puts away from any solution). Its start may
+    /// lie anywhere, as that of an equilibrium solve, so it is held to its flows.
+    fn stage_row_scale(&self) -> RowScale {
+        if self.system.prev_time_step > 0.0 { RowScale::Stamps } else { RowScale::Flows }
+    }
+
     /// Solves the stage the system stands at. In a step that reads a jump of the design, the inputs of the convolutions are first
     /// taken as moving in a line; when one is found to jump, the stage is solved again with that jump, until no other is found
     /// (docs/spec §14.14.6): each round finds one more, so there are at most as many as convolutions. Every round starts from
     /// the seed of the first: the line of the history before the stage.
     pub(super) fn solve_stage(&mut self) -> crate::circuit::result::Result<()> {
-        // A stage starts beside an accepted point, and only equilibrium solves are held to their flows (§17.1 rule 2).
-        let policy = Policy { row_scale: RowScale::Stamps, ..self.system.context.policy.clone() };
+        let policy = Policy { row_scale: self.stage_row_scale(), ..self.system.context.policy.clone() };
         let may_repeat = self.system.jump == JumpPosition::Reads && self.system.circuit.abi.analog.has_convolutions();
         let mut before = may_repeat.then(|| (self.solver.state_snapshot(), self.solver.seed_snapshot(), self.system.circuit.abi.analog.snapshot()));
         loop {
