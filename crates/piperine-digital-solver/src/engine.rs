@@ -386,6 +386,26 @@ impl EngineDigital {
         if let Some(tangents) = &mut self.tangents {
             tangents.begin_on(&self.plan);
         }
+        self.schedule_initial_values(tick);
+        // A carrier with no initial value that an undelayed definition drives holds the definition's value from the
+        // start (part III 8.2.21): its first write is its initial value, so it is no change from a value it never held
+        for (i, net) in self.plan.nets.iter().enumerate() {
+            let defined = matches!(self.plan.analysis().writer(DigitalNetId(i as u32)), NetWriter::Function { .. });
+            if net.initial_value.is_empty() && !net.param && defined && net.kind == DigitalNetKind::Discrete {
+                self.store.expect_initial(DigitalNetId(i as u32));
+            }
+        }
+        for net in self.plan.analysis().start_nets().to_vec() {
+            self.fire(net, tick)?;
+        }
+        self.follow_delays();
+        self.refresh_tangents();
+        Ok(())
+    }
+
+    /// Gives each net its value of the start: stamped, seeded or queued as a commit of the instant `tick`, and marks
+    /// those a definition is to write.
+    fn schedule_initial_values(&mut self, tick: DigitalTick) {
         for (i, net) in self.plan.nets.iter().enumerate() {
             // An array net's initial commit changes every element in its microstep without writing one (part IV
             // §13 rule 6, §5.1.8): the store stamps it, and no element is materialized.
@@ -422,20 +442,6 @@ impl EngineDigital {
             };
             self.queue.push(pending, false);
         }
-        // A carrier with no initial value that an undelayed definition drives holds the definition's value from the
-        // start (part III 8.2.21): its first write is its initial value, so it is no change from a value it never held
-        for (i, net) in self.plan.nets.iter().enumerate() {
-            let defined = matches!(self.plan.analysis().writer(DigitalNetId(i as u32)), NetWriter::Function { .. });
-            if net.initial_value.is_empty() && !net.param && defined && net.kind == DigitalNetKind::Discrete {
-                self.store.expect_initial(DigitalNetId(i as u32));
-            }
-        }
-        for net in self.plan.analysis().start_nets().to_vec() {
-            self.fire(net, tick)?;
-        }
-        self.follow_delays();
-        self.refresh_tangents();
-        Ok(())
     }
 
     /// The tick of the next thing to run: the earliest queued commit or the time the host waits for, or the current tick

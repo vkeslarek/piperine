@@ -475,19 +475,25 @@ impl EngineDigital {
         // what the whole instant passed through, every part of it: a value passed through is read
         // by the owner after the instant, and the settle phase follows that reading
         out.passing = self.passing.read_state(&self.store, &self.plan.nets);
-        if mode.settle && self.passing.is_empty() && self.settle_ran.take() != Some(at) {
-            let (finish, host_stop) = self.settle_phase(at, n, samples, limit, mode)?;
-            out.finish |= finish;
-            if host_stop.is_some() {
-                self.settle_ran = Some(at);
-                out.host_stop = host_stop;
-                return Ok(Stepped::Done(self.suspended_for_host((at, n + 1), out)));
-            }
+        if mode.settle && self.passing.is_empty() && self.settle_ran.take() != Some(at) && self.settle_after_microsteps((at, n), samples, limit, mode, &mut out)? {
+            return Ok(Stepped::Done(self.suspended_for_host((at, n + 1), out)));
         }
         if mode.settle && self.passing.is_empty() && !lookahead {
             self.end_settle_phase(at, mode.is_static);
         }
         Ok(self.report(lookahead, out))
+    }
+
+    /// Runs the settle phase of the instant whose last microstep is `here`; whether the host stops in it.
+    fn settle_after_microsteps(&mut self, (at, n): (DigitalTick, u32), samples: &[f64], limit: EngineHorizon, mode: EngineMode, out: &mut EngineOutcome) -> Result<bool, DigitalError> {
+        let (finish, host_stop) = self.settle_phase(at, n, samples, limit, mode)?;
+        out.finish |= finish;
+        if host_stop.is_none() {
+            return Ok(false);
+        }
+        self.settle_ran = Some(at);
+        out.host_stop = host_stop;
+        Ok(true)
     }
 
     /// A watch of the host's on a plan that holds a fused unit, refused by name (design.md §8.5): a unit's passes cannot
