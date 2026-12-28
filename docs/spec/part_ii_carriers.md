@@ -567,7 +567,7 @@ the flow of a branch.
 
 > **Resolution.** Rule 9: two ports of a module may be connected to one net by the parent
 > (`Resistor(x, x)`). The branch still exists; a potential contribution on it then fails as a
-> singular solve naming the branch, not at elaboration.
+> singular solve naming the branch, not at elaboration; `check` **MAY** report it before a run (Part V §16).
 
 > **Resolution.** "This module's branches" in rule 5 includes the branches of the module's
 > instances that end on `p`. This makes `p.inflow()` the flow entering the module, as the

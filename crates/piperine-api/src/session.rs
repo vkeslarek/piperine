@@ -35,6 +35,7 @@ mod fourier_window;
 mod frequency;
 mod gradients;
 mod carrier_write;
+mod circuit_ties;
 mod host_carrier;
 mod host_write;
 mod joint_params;
@@ -1184,6 +1185,7 @@ impl Session {
             return Err(Failure::Backend("a table file and a plot cannot both be asked: the plot draws rows the file keeps out of memory".into()));
         }
         self.sources.require_all(self.design.ir())?;
+        self.require_solvable_circuit()?;
         self.require_inputs(self.circuit.as_ref().ok_or_else(Session::ran)?)
     }
 

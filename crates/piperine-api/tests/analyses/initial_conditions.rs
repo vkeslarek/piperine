@@ -51,8 +51,8 @@ fn own02_ac8_node_declared_body_has_initial_value_loop() {
     ] {
         let failure = HeldRun::transient(body).map(|table| table.rows.len()).expect_err(body).to_string();
         assert!(failure.contains("E0503"), "{body}: {failure}");
-        // both sides of the loop: the source's flow and the held node
-        assert!(failure.contains(&format!("flow of {source}")) && failure.contains("node Top.a ("), "{body}: {failure}");
+        // both sides of the loop: the source and the held node
+        assert!(failure.contains(&format!("E0503: {source} closes a loop of potential sources")) && failure.contains("with what holds Top.a"), "{body}: {failure}");
         // H3: an operating point holds nothing, so the same circuit has one
         let table = HeldRun::run(body, "op", None).unwrap_or_else(|failure| panic!("{body}: {failure}"));
         assert_eq!(table.rows.len(), 1, "{table:?}");

@@ -249,7 +249,7 @@ where
         };
         let symbolic = match analysed {
             Ok(symbolic) => symbolic,
-            Err(cause) => return Err(Self::singular_pattern(system, size, &state, &cause)),
+            Err(_) => return Err(Self::singular_pattern(system, size, &state)),
         };
         let linear_system = FaerSparseLinearSystem::new(solved);
         Ok(Self {
@@ -277,22 +277,15 @@ where
 
     /// The error of a pattern that is singular whatever its values are: `E0503`, naming the unknowns the values of one assembly
     /// leave undetermined, or none when the devices give no values before the analysis starts.
-    fn singular_pattern(system: &mut dyn NonLinearSystem<A, E>, size: usize, state: &CircularArrayBuffer2<E>, cause: &AnalogError) -> AnalogError {
-        let what = format!("the Jacobian is singular ({})", Self::cause_text(cause));
+    fn singular_pattern(system: &mut dyn NonLinearSystem<A, E>, size: usize, state: &CircularArrayBuffer2<E>) -> AnalogError {
         match system.assemble(state) {
-            Ok(stamps) => SingularityReport::error(SolverDomain::Newton, size, &stamps, &what),
-            Err(_) => AnalogError::run(RunCode::E0503, SolverDomain::Newton, what),
+            Ok(stamps) => SingularityReport::error(SolverDomain::Newton, size, &stamps, Self::SINGULAR),
+            Err(_) => AnalogError::run(RunCode::E0503, SolverDomain::Newton, Self::SINGULAR),
         }
     }
 
-    /// The library's own text of a failed factorization (the `Caused by` of
-    /// the error, or the error itself).
-    fn cause_text(error: &AnalogError) -> String {
-        match error {
-            AnalogError::WithCause { cause, .. } => cause.to_string(),
-            other => other.to_string(),
-        }
-    }
+    /// What a solve of a singular system says, before the names of its unknowns.
+    const SINGULAR: &'static str = "the Jacobian is singular, so the circuit has no single solution";
 
     /// Stores `guess` as the latest row of the iterate buffer; a buffer with no row is the
     /// solver's error, not a panic.
@@ -400,7 +393,7 @@ where
         let mut solution = self
             .linear_system
             .solve_with_backend(&self.symbolic)
-            .map_err(|cause| self.singular(&format!("the Jacobian is singular ({})", Self::cause_text(&cause))))?;
+            .map_err(|_| self.singular(Self::SINGULAR))?;
         if let Some(defined) = &self.defined {
             let mut full = vec![E::zero(); self.state.size()];
             defined.recover(&solution.to_vec(), &mut full);
@@ -754,7 +747,7 @@ where
             None => return Err(self.singular("the iterate is not one run of values")),
         };
         self.timer.add(solve_started, TimedPart::Solve);
-        solved.map_err(|cause| self.singular(&format!("the Jacobian is singular ({})", Self::cause_text(&cause))))?;
+        solved.map_err(|_| self.singular(Self::SINGULAR))?;
 
         if guess.iter().any(|x| !x.is_finite()) {
             return Err(self.singular("the linear solve returned a non-finite value"));

@@ -521,7 +521,7 @@ analog for CapIc {
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| §15.2 | A singular equilibrium solve (`E0503`): a hold closing a loop of potential contributions (H4); a node with no DC path in an analysis that does not hold it (H5); an `idt` with no `ic` outside a feedback loop (§8.3), naming the instance. | run |
+| §15.2 | A singular equilibrium solve (`E0503`): a hold closing a loop of potential contributions (H4); a node with no DC path in an analysis that does not hold it (H5); an `idt` with no `ic` outside a feedback loop (§8.3), naming the instance. `check` **MAY** report `E0503` before a run: a certain loop of potential contributions as an error, a circuit with no path to `gnd` as a warning; a case that depends on the analysis or on the host stays with the run. | run |
 | `E0505` | An equilibrium solve does not converge, after Newton and every continuation method. The report names the unknowns or `limit` sites that failed §17.1. | run |
 | `E0506` | The rounds of an operating point exceed the session's bound. The report names the carriers still changing. | run |
 

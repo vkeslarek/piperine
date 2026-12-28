@@ -51,6 +51,7 @@
 pub mod advanced;
 pub mod batch;
 pub mod cancel;
+mod circuit_report;
 pub mod compiled_design;
 pub mod composite;
 mod csv_table;
@@ -102,6 +103,8 @@ pub use batch::{
     Optimize, OptimizeReport, OptimizeStop, PointResult, Spread, Sweep, SweepAxis, SweepReport, SweptReport, Unwatched, Vary,
 };
 pub use cancel::CancelToken;
+pub use circuit_report::CircuitFaultText;
+pub use piperine_plan::{CircuitFault, CircuitFaultKind};
 pub use compiled_design::CompiledDesign;
 pub use composite::{CellShape, CompositeCell, VariantShape};
 pub use csv_table::CsvTable;

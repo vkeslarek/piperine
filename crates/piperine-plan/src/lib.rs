@@ -8,6 +8,7 @@
 //! - `prepared`: the values of a body that params alone give, computed once per change of them: a side table beside the `Ir`;
 //! - `derive`, `child_index`: the params a design derives from other params, and a child of a body by name; `netlist`, `bind_index`: the circuit of a design and the tables its bind reads; `fusion`: which
 //!   instances run as one fused unit, a side table beside the `Ir`; `placement`: a fused domain as the netlist places it;
+//! - `circuit_faults`: the faults of a circuit no value can cure (`E0503`), judged from the `Ir` alone;
 //! - `net_change`: how the change of a net is measured, for a type its layout does not tell;
 //! - `gradient`: which params have a gradient, and the reads a build is differentiated against.
 //!
@@ -18,6 +19,7 @@
 mod array;
 mod bind_index;
 mod child_index;
+mod circuit_faults;
 mod composite;
 mod derive;
 mod digital;
@@ -35,6 +37,7 @@ mod widths;
 
 pub use array::ArrayPin;
 pub use child_index::ChildIndex;
+pub use circuit_faults::{CircuitFault, CircuitFaultKind, CircuitFaults, DerivativeReading, HostTie, TieKind};
 pub use composite::{CompositeLayout, CompositeLeaf};
 pub use derive::{DeriveBinding, DerivePlan, DeriveParamReads};
 pub use error::PlanError;

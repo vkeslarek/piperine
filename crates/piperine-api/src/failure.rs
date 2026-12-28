@@ -129,6 +129,12 @@ pub enum Failure {
         /// Failure reported by the solver.
         error: piperine_solver::prelude::AnalogError,
     },
+    /// The circuit has no single solution whatever its values (`E0503`), found before a solve: an island with no path to
+    /// `gnd`, or a loop of potential contributions.
+    Circuit {
+        /// Each fault, by its instances and nodes.
+        faults: Vec<piperine_plan::CircuitFault>,
+    },
     /// A file could not be read or written.
     Io {
         /// File that could not be accessed.
@@ -210,6 +216,7 @@ impl Failure {
             Failure::Backend(message) => Code::heading(message),
             Failure::Solver { error, .. } => Code::of_solver(error),
             Failure::Structure { cause, .. } => cause.code(),
+            Failure::Circuit { .. } => Some(Code("E0503")),
             Failure::NoRun { .. } | Failure::Io { .. } | Failure::Cancelled | Failure::MarginNotFinite { .. } | Failure::Infeasible { .. } => None,
         }
     }
@@ -224,6 +231,7 @@ impl Failure {
             Failure::Backend(_) => "backend",
             Failure::Solver { .. } => "solver",
             Failure::Io { .. } => "io",
+            Failure::Circuit { .. } => "circuit",
             Failure::Cancelled => "cancelled",
             Failure::Structure { cause, .. } => cause.stage(),
             Failure::MarginNotFinite { .. } | Failure::Infeasible { .. } => "optimize",
@@ -257,6 +265,7 @@ impl Failure {
             Failure::Host { code, message } => Failure::Host { code: *code, message: message.clone() },
             Failure::Backend(message) => Failure::Backend(message.clone()),
             Failure::Solver { analysis, error } => Failure::Solver { analysis: *analysis, error: Failure::duplicate_fault(error) },
+            Failure::Circuit { faults } => Failure::Circuit { faults: faults.clone() },
             Failure::Io { path, error } => Failure::Io { path: path.clone(), error: std::io::Error::new(error.kind(), error.to_string()) },
             Failure::Cancelled => Failure::Cancelled,
             Failure::Structure { values, cause } => Failure::Structure { values: values.clone(), cause: Arc::clone(cause) },
@@ -422,6 +431,10 @@ impl std::fmt::Display for Failure {
             Failure::Backend(message) => f.write_str(message),
             Failure::Solver { analysis, error } => write!(f, "the {analysis} analysis failed: {error}"),
             Failure::Io { path, error } => write!(f, "{}: {error}", path.display()),
+            Failure::Circuit { faults } => {
+                let told: Vec<String> = faults.iter().map(|fault| format!("E0503: {}", crate::circuit_report::CircuitFaultText(fault))).collect();
+                f.write_str(&told.join("\n"))
+            }
             Failure::Cancelled => f.write_str("the run was cancelled"),
             Failure::Structure { values, cause } => write!(f, "the design for {values} did not build: {cause}"),
             Failure::MarginNotFinite { target, margin } => write!(f, "the margin of `{target}` is {margin}"),

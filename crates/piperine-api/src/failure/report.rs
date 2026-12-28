@@ -44,7 +44,7 @@ impl Failure {
                 let name = file.file_name().map_or_else(|| file.display().to_string(), |n| n.to_string_lossy().into_owned());
                 let _ = writeln!(text, "{}", diagnostic.render(&name, source));
             }
-            Failure::NoRun { .. } | Failure::Host { .. } | Failure::Backend(_) | Failure::Solver { .. } | Failure::Io { .. } | Failure::Cancelled | Failure::Structure { .. } | Failure::MarginNotFinite { .. } | Failure::Infeasible { .. } => {}
+            Failure::NoRun { .. } | Failure::Host { .. } | Failure::Backend(_) | Failure::Solver { .. } | Failure::Circuit { .. } | Failure::Io { .. } | Failure::Cancelled | Failure::Structure { .. } | Failure::MarginNotFinite { .. } | Failure::Infeasible { .. } => {}
         }
         // a `String` takes every write
         let _ = writeln!(text, "error: {self}");

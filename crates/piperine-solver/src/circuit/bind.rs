@@ -23,7 +23,7 @@ use crate::circuit::bind_pins::{BindPin, BindPinTable, BindShapePins};
 use crate::circuit::forceable::{BoundForce, ForceableNode};
 use crate::circuit::fused::{FusedDevice, FusedStateNets, SliceLayout};
 use piperine_analog_solver::device::{SolveEnvironment, AnalogBinding, AnalogInstance, AnalogPlan, Assembly, ForceRow};
-use piperine_analog_solver::error::{AnalogError, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, RunCode, SolverDomain};
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 use piperine_analog_solver::tolerances::Tolerances;
 use piperine_digital_solver::array::{ArrayInitialValue, ElementRunInitialValue};
@@ -361,6 +361,21 @@ impl NameMap {
     /// host may hold is `force(<node>)`. `None` when no pin is bound to that
     /// unknown.
     pub fn describe(&self, unknown: usize) -> Option<String> {
+        self.described(unknown, false)
+    }
+
+    /// A flow of the instance at `path` carried by the pin `pin`: the pin is named when it says more than "a branch of
+    /// the instance", which the plan's `b<k>.flow` does not.
+    fn flow_name(path: &str, pin: &str) -> String {
+        let branch = pin.strip_prefix('b').and_then(|rest| rest.strip_suffix(".flow"));
+        match branch {
+            Some(number) if number.bytes().all(|byte| byte.is_ascii_digit()) => format!("flow of {path}"),
+            _ => format!("flow of {path} ({pin})"),
+        }
+    }
+
+    /// [`NameMap::describe`]; with `parts_first` a node is told by the pins bound to it and then its name.
+    fn described(&self, unknown: usize, parts_first: bool) -> Option<String> {
         if let Some(force) = self.forces.iter().find(|force| force.current.index() == Some(unknown)) {
             return Some(force.node.label());
         }
@@ -378,7 +393,7 @@ impl NameMap {
                 let path = self.instances[instance].as_str();
                 let pin_name = self.pin_names[instance][pin].as_str();
                 if let AnalogVariable::Branch(_) = reference.variable().as_ref() {
-                    return Some(format!("flow of {path} ({pin_name})"));
+                    return Some(Self::flow_name(path, pin_name));
                 }
                 if let AnalogVariable::Node(id) = reference.variable().as_ref() {
                     declared = self.nodes.get(id);
@@ -396,7 +411,11 @@ impl NameMap {
         let Some(name) = declared else { return Some(format!("node of {}", pins.join(", "))) };
         // a signal of the top is itself a pin of the top instance: its name is written once
         pins.retain(|pin| pin != name);
-        Some(if pins.is_empty() { format!("node {name}") } else { format!("node {name} ({})", pins.join(", ")) })
+        Some(match (pins.is_empty(), parts_first) {
+            (true, _) => format!("node {name}"),
+            (false, false) => format!("node {name} ({})", pins.join(", ")),
+            (false, true) => format!("{} (node {name})", pins.join(", ")),
+        })
     }
 }
 
@@ -633,8 +652,10 @@ impl BindBound {
             .unknowns
             .iter()
             .take(NAMED_UNKNOWNS)
-            .map(|&u| self.names.describe(u).unwrap_or_else(|| format!("unknown #{u}")))
+            .map(|&u| self.names.described(u, run.code == RunCode::E0503).unwrap_or_else(|| format!("unknown #{u}")))
             .collect();
+        // two branches of one instance have one name
+        names.dedup();
         if run.unknowns.len() > NAMED_UNKNOWNS {
             names.push(format!("and {} more", run.unknowns.len() - NAMED_UNKNOWNS));
         }
@@ -1448,7 +1469,7 @@ impl Bind<'_> {
             })
             .collect::<Result<_>>()?;
         let analog_plan = AnalogPlan::bind(analog_instances, self.netlist)?.with_forces(forces);
-        names.definitions = analog_plan.definitions().map(|(unknown, path, term)| (unknown, format!("flow of {path} ({term})"))).collect();
+        names.definitions = analog_plan.definitions().map(|(unknown, path, term)| (unknown, NameMap::flow_name(path, term))).collect();
         let digital_plan = DigitalPlan::bind_fused(self.nets.specs, digital_instances, TickResolution { seconds_per_tick: self.resolution }, units)
             .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?
             .with_change_measures(&self.measures);
