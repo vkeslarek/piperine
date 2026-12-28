@@ -1384,7 +1384,7 @@ for design, params in RUNS:
         rows = len(session.run())
         counted = session.outcome.statistics
     counts = int(params.get("counts", 0)) or "-"
-    print(f"{design:12}  {counts:&gt;6}  {rows:4}  {counted.analog.steps_accepted:8}  {counted.analog.steps_rejected:8}  {counted.steps.instants:8}")</pre>
+    print(f"{design:12}  {counts:&gt;6}  {rows:4}  {counted.analog.steps_accepted:8}  {counted.analog.steps_rejected:8}  {counted.steps.instants_run:8}")</pre>
 <pre data-lang="rust" data-host-run="steps" data-host-lines="6-19">use std::path::Path;
 
 use piperine::{Project, RequestOverrides, Session, Settings, Verdict};
