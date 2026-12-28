@@ -201,6 +201,9 @@ impl<'a> IrPrinter<'a> {
                     }
                 }
                 (self.printed, self.numbers) = (printed, numbers);
+                for site in &code.quiet {
+                    self.line(1, &format!("partials read {site} as 0"));
+                }
             }
         }
     }

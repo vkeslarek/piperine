@@ -110,7 +110,7 @@ impl<'b> PartialWriter<'b> {
         let Some(frame) = self.differentiation.frame.take() else {
             return Err(NotDifferentiable { form: "a local outside a function", origin: Differentiation::no_origin(), pass: None });
         };
-        Ok(PartialCode { statements: frame.written, locals: frame.locals, roots: self.found, partials: self.partials, tangent_statements: self.tangent_statements, observation })
+        Ok(PartialCode { statements: frame.written, locals: frame.locals, roots: self.found, partials: self.partials, tangent_statements: self.tangent_statements, observation, quiet: Vec::new() })
     }
 
     /// How many statements the list being written holds.

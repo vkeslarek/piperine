@@ -7,7 +7,7 @@
 //! Numerically sensitive: the output density `Σ |H·b|²·PSD` is formed here
 //! with this crate's sparse LU and compared with `4kTR`.
 
-use piperine_device_fixtures::analog::{RecordedCall, FixtureModules, T_NOISE};
+use piperine_device_fixtures::analog::{RecordedCall, RecordingNoiseResponse, FixtureModules, T_NOISE};
 use piperine_device_fixtures::assembly::Circuits;
 use piperine_device_fixtures::assembly::{AssemblySolves};
 use piperine_device_fixtures::examples::{KF, K_B};
@@ -76,6 +76,22 @@ fn a_psd_that_reads_frequency_is_evaluated_per_frequency() {
     let c = RecordedCall::recorded(701);
     assert_eq!(c.len(), 2, "once per new frequency");
     assert_eq!((Circuits::real_of(&c[0].reads[0]), Circuits::real_of(&c[1].reads[0])), (10.0, 100.0));
+}
+
+#[test]
+fn a_partial_against_a_noise_response_is_wanted_in_a_noise_analysis_alone() {
+    let (mut net, n) = Circuits::netlist(2, &[]);
+    let device = Circuits::tagged("nr", RecordingNoiseResponse::module(), 791, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![device], &mut net).expect("bind"));
+    let at = vec![0.0; AssemblySolves::size(&net)];
+    assembly.assemble_dc(&at, AssemblySolves::at_rest()).expect("dc");
+    assembly.want_noise_partials(true);
+    assembly.assemble_dc(&at, AssemblySolves::at_rest()).expect("dc");
+    let c = RecordedCall::recorded(791);
+    // the equations of the response and of its rate stay whole; the port's equation, which is not a response's, goes
+    // without the response and its rate
+    assert_eq!(c[0].seed, [true, true, true, true, false, false]);
+    assert_eq!(c.last().expect("a call with noise").seed, [true; 6]);
 }
 
 /// The circuits the noise tests build.

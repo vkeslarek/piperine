@@ -278,7 +278,8 @@ fn a_build_reports_its_cost() {
     assert!(r.cache_hit);
     assert_eq!(r.rustc_invocations, 0);
     assert_eq!(r.compile, Duration::ZERO);
-    assert!(r.load > Duration::ZERO && r.transpile > Duration::ZERO, "{r:?}");
+    // the key is known without the text: a hit prints nothing
+    assert!(r.load > Duration::ZERO && r.transpile == Duration::ZERO, "{r:?}");
 }
 
 // test-suite-speed TSS-02 AC 7: the warnings of a build are kept with its entry, so a hit reports what the

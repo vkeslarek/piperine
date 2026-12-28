@@ -506,6 +506,86 @@ model written as 0. That text is still 5.54 MB (150 bytes a statement) and 21-27
 6. The observables a written body reports (`cgg` and the rest) still need their `ddx`: their functions take the same arm
    or keep the dual path. Not decided.
 
+### 6.11 HiSIM2's split, HiSIM_HV1 and 2 written: as built (2026-12-27)
+
+**The written text of HV1 against HV2** (short look). HV1's source (9.35 MB) took about 41 s of `rustc` against HV2's 24 s,
+23 s of it in thin LTO between the codegen units. Splitting HV1's longest run (25 766 lines, an `if` in an `else` arm is
+not split) did not help. `-C debuginfo=0` took the written HV1 to 26 s and is what the device libraries are built with;
+`lto=off` and 64 codegen units gave little or nothing and are not taken.
+
+**The limits** on tangent statements: 200 000 for a block written whole (raised from 120 000 for BSIM4SOI, below), so HV1
+(59 346; 79 558 with self heating), HV2 (65 713; 107 701 with self heating, first run 37 s, 1.4 GB) and BSIM4SOI are
+written; a block with noise responses over 80 000 is written without them (HiSIM2, 104 302, of which 35 882 are left
+without the `ddx` calls). The coupled lines (sum tangents) keep the dual numbers.
+
+**BSIM4SOI written.** Why so many statements: 14 586 are in the tangent copies of its functions, the rest in the block.
+2 899 of its 5 726 locals move with the same 15 columns, the 4 node potentials and 11 limited values the block picks its
+inner voltages from (by mode, by `vbsusr`, by the body node), so each such local has 15 tangents. Nothing of the list of
+optimisations shares them; taking the tangents by the inner voltages and chaining to the columns would be a new one and
+was not built. It has no noise response, so it is written whole. On `nmos_transient_floating_body` (10 005 rows, load
+average 7 to 9, debug host):
+
+| | Rust bytes | `rustc` wall, peak | first run | second run | one `terms` |
+|---|---|---|---|---|---|
+| dual numbers | 3.0 MB | 17 s, 0.8 GB | 57 s | 19.5 s | 282 us |
+| written | 33.9 MB | 58 s, 2.7 GB | 81 s | 11.2 s | 119 us |
+
+The aim of 25 to 40 us of one `terms` is not reached.
+
+**The split of HiSIM2** (`differentiate/noise_responses.rs`). A body over the limit is written again with its noise
+responses read as 0: the history sites of `ddt` whose input is noise sources and responses alone. The block is then cut
+by liveness (a statement that can fault stays; a call a `ddx` made faults where the function's own call does, which is
+judged by itself), and a value read out of a tangent call nothing else reads is taken from the function's own call. A
+noise source in such a block is its read alone: its density is computed by the noise function from the whole body.
+`PartialCode::quiet` names the sites. The printer emits the written `terms` with a guard that goes to `noise_terms`
+(`#[cold]`, the dual path of the whole body) where a partial against a response is wanted or a response reads other
+than 0. The fused plan and the fault-free written block are not used for such a body.
+
+The solver (`device/noise_response.rs`) finds the noise responses once per shape at bind (a private pin, or the output of
+a term that names no pin, as the rates are since the elimination), and wants the partials against them, in equations that are not their own, only while `Assembly::want_noise_partials` is on (the noise analysis). No
+sensitivity analysis was changed: `sens` asks for every partial. The reported observables (`cgg` and the rest) keep
+their own functions.
+
+Measured on the quasi static twin (load average 7 to 12):
+
+| | Rust bytes | `rustc` wall | `evaluate` in `terms` | one `terms` | transient of 3.2 ns, second run |
+|---|---|---|---|---|---|
+| dual path (before) | 1.85 MB | 14 to 16 s | 45 | about 11 ms (of the run's difference) | 34.6 s |
+| split | 6.35 MB | 43 s | 1 (value and partials) | 72 us | 18.1 s |
+
+ngspice's load is about 5 us an iteration on the same deck (2 019 iterations). What is left is the arithmetic of the
+inner solves (6.9, last paragraph). About 12 s of the second run is spent before the first step, on both sides.
+
+### 6.12 A design the cache holds is neither derived nor written (2026-12-27)
+
+The partials are derived and the text printed only on a miss. The key is made of what decides the text
+(`piperine-transpile/src/design_digest.rs`): the IR before any partial, walked once as it serializes; the reads of a
+gradient request; the print options; and the version of the code that writes it, the hash of the sources of
+`piperine-ir`, `piperine-numbers`, `piperine-plan` and `piperine-transpile` (`build.rs`). The runtime, the ABI sources,
+`rustc -vV` and the flags join it as before. The solver is not hashed: the only files of the printing crates that name
+it bind a built design, which a test holds. The table file is written from the same inputs, so a changed table is a
+changed key (FS-P4 AC 5).
+
+A hit needs no written plan: the bodies planned from the IR as given have the printed reads and writes, and every
+partial the reads allow, which the writing only narrows. So each printed module's shape is held to its plan once, at the
+build (an entry that fails is removed), and the entry keeps one fact of the print the load cannot make again without
+printing: the members no fused unit holds because their form does not print (`units`).
+
+Measured (debug build of the host, whose printing crates are built at `opt-level=2`; `op`; load average 8 to 11):
+
+| second run, s (median of 3) | load | check | elaborate | plan | print | lookup | library | total |
+|---|---|---|---|---|---|---|---|---|
+| resistor, capacitor: before | 0.19 | 0.11 | 0.02 | 0.00 | 0.00 | 0.05 | 0.07 | 0.45 |
+| resistor, capacitor: after | 0.14 | 0.06 | 0.02 | 0.00 | 0 | 0.05 | 0.11 | 0.37 |
+| BSIM4 (`min_0`): before | 1.45 | 0.67 | 1.11 | 0.59 | 2.16 | 0.10 | 0.14 | 6.24 |
+| BSIM4: after | 1.33 | 0.78 | 1.34 | 0.56 | 0 | 0.15 | 0.11 | 4.27 |
+| HiSIM2: before | 1.35 | 0.95 | 1.34 | 9.96 | 1.17 | 0.13 | 0.16 | 15.08 |
+| HiSIM2: after | 1.05 | 1.12 | 1.23 | 1.08 | 0 | 0.20 | 0.14 | 4.83 |
+| HiSIM_HV1: before | 1.24 | 0.87 | 3.45 | 0.79 | 5.52 | 0.24 | 0.12 | 12.25 |
+| HiSIM_HV1: after | 0.98 | 0.78 | 3.50 | 0.39 | 0 | 0.17 | 0.11 | 5.96 |
+
+What is left of a second run is the front end (load, check, elaborate) and the bare planning; neither is this design's.
+
 ## 7. Each feature
 
 | feature | effect |

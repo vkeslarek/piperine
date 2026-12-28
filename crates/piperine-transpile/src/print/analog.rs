@@ -134,6 +134,17 @@ impl<'a> AnalogPrinter<'a> {
         Some(Self::over(self.values.facts.clone(), self.body, self.plan, locals, Some(written)).with_block_bound(self.block_bound))
     }
 
+    /// The printer of the code that reads noise responses as 0, where the body keeps that in place of its written block.
+    pub(crate) fn quiet_printer(&self) -> Option<AnalogPrinter<'a>> {
+        if self.dual_partials {
+            return None;
+        }
+        let sums = ContributionSums::of(self.body);
+        let written = Rc::new(WrittenBlock::quiet_of(self.body, &sums)?);
+        let locals: &'a [piperine_ir::Local] = &written.code.locals;
+        Some(Self::over(self.values.facts.clone(), self.body, self.plan, locals, Some(written)).with_block_bound(self.block_bound))
+    }
+
     /// The statements of the `analog` block this printer prints.
     pub(crate) fn statement_list(&self) -> Vec<StatementId> {
         match &self.written {
@@ -765,8 +776,11 @@ impl<'a> AnalogPrinter<'a> {
         let Some(f) = self.plan.functions().get(k).filter(|f| f.mode == PlanMode::Terms) else {
             return Err(self.unsupported(&format!("function {k} as the terms function")));
         };
+        if let Some(quiet) = self.quiet_printer() {
+            return self.split_terms(&quiet, f, k);
+        }
         match self.written_printer() {
-            Some(written) => self.written_terms(&written, f, k),
+            Some(written) => self.written_terms(&written, f, k, None),
             None => {
                 let mut t = Text::new();
                 let reads = self.print_terms_block(&mut t, f, &BlockRequest::values(f))?;

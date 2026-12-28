@@ -24,6 +24,9 @@ pub struct FusedUnits {
     pub modules: Vec<FusedModule>,
     /// The paths the modules' text names: what the file imports for them.
     pub uses: BTreeSet<&'static str>,
+    /// The members left out because no unit of theirs prints, each with the form: what the cache keeps, so that a
+    /// design it holds groups its units without printing one.
+    pub left: Vec<(InstanceId, String)>,
 }
 
 impl FusedUnits {
@@ -35,7 +38,7 @@ impl FusedUnits {
         loop {
             let plan = FusionPlan::leaving(ir, plans, &left);
             match FusedUnits::printed(ir, plans, plan) {
-                Ok(units) => return units,
+                Ok(units) => return FusedUnits { left: Self::forms(&left), ..units },
                 Err((members, form)) => left.extend(members.into_iter().map(|member| (member, FusionExclusion::UnprintedForm(form.clone())))),
             }
         }
@@ -63,7 +66,12 @@ impl FusedUnits {
             }
         }
         uses.extend(shapes_printer.uses().iter().copied());
-        Ok(FusedUnits { plan, shapes, modules, uses })
+        Ok(FusedUnits { plan, shapes, modules, uses, left: Vec::new() })
+    }
+
+    /// The members of `left` with the form each is left for.
+    fn forms(left: &[(InstanceId, FusionExclusion)]) -> Vec<(InstanceId, String)> {
+        left.iter().filter_map(|(member, why)| match why { FusionExclusion::UnprintedForm(form) => Some((*member, form.clone())), _ => None }).collect()
     }
 
     /// Whether the design has a unit: its runtime gains `runtime/fused.rs`.

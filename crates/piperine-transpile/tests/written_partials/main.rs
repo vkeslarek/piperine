@@ -10,17 +10,18 @@
 //! The reads are drawn from a fixed generator and a table of values, so they cover branches no transient takes; a call
 //! that faults does so with the same words from both. One test a family, so a run names the families it needs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::specification::Aspect;
 use piperine_abi::shape::view::ShapeView;
 use piperine_parity::project::ParityProject;
-use piperine_plan::Modules;
-use piperine_ir::Ir;
+use piperine_plan::{GradientReads, Modules};
+use piperine_ir::{BodyId, InstanceId, Ir};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_transpile::Transpiler;
 
@@ -63,13 +64,13 @@ struct Outcome {
 }
 
 impl Outcome {
-    fn of(handle: &DeviceHandle, function: u32, reads: &[Vec<u8>], write_lengths: &[usize], asked: bool) -> Outcome {
+    fn of(handle: &DeviceHandle, function: u32, reads: &[Vec<u8>], write_lengths: &[usize], asked: bool, unasked: &[usize]) -> Outcome {
         let reads: Vec<&[u8]> = reads.iter().map(Vec::as_slice).collect();
         let mut cells: Vec<Vec<u8>> = write_lengths.iter().map(|length| vec![0u8; *length]).collect();
         let mut writes: Vec<&mut [u8]> = cells.iter_mut().map(Vec::as_mut_slice).collect();
         let declared = handle.shape().functions.get(function as usize).expect("the function").partials;
         let keys: Vec<[u32; 4]> = (0..declared.len()).filter_map(|p| declared.get(p)).map(|p| [p.write, p.write_offset, p.read, p.read_offset]).collect();
-        let wanted = vec![u8::from(asked); keys.len()];
+        let wanted: Vec<u8> = (0..declared.len()).filter_map(|p| declared.get(p)).map(|p| u8::from(asked && !unasked.contains(&(p.read as usize)))).collect();
         let mut values = vec![0.0; keys.len()];
         let fault = handle.evaluate(function, &reads, &mut writes, &wanted, &mut values).err().map(|error| error.to_string());
         Outcome { fault, writes: cells, partials: keys.into_iter().zip(values).collect() }
@@ -151,7 +152,14 @@ impl Twin {
 
     /// Fails with what differs; the partials each `terms` function declares, of those it has declaring every one.
     fn compare(&self) -> Vec<(usize, usize)> {
-        Built::compare(self.file, &self.handles(true), &self.handles(false))
+        Built::compare(self.file, &self.handles(true), &self.handles(false), &[])
+    }
+
+    /// Fails with what differs on calls that ask no noise analysis of a device written without its noise responses: the
+    /// outputs of the terms named `responses` are read as 0 and no partial against them is wanted, which is where the written code of
+    /// such a device answers in place of the dual numbers.
+    fn compare_without_noise(&self, responses: &[&str]) {
+        Built::compare(self.file, &self.handles(true), &self.handles(false), responses);
     }
 }
 
@@ -162,6 +170,11 @@ impl Built {
     fn handles(ir: Arc<Ir>, dual: bool) -> Vec<(String, DeviceHandle)> {
         let transpiler = Transpiler::new(ir.clone()).expect("transpiles");
         let transpiler = if dual { transpiler.with_dual_partials() } else { transpiler };
+        Self::devices(&ir, transpiler)
+    }
+
+    /// The device of each body of `ir` that `transpiler` builds.
+    fn devices(ir: &Ir, transpiler: Transpiler) -> Vec<(String, DeviceHandle)> {
         let compiled = transpiler.compile(&piperine_parity::compile_cache::CompileCache::shared().settings()).unwrap_or_else(|error| panic!("{error}"));
         ir.bodies()
             .filter_map(|body| Modules::module(&compiled, body.id()).map(|module| (format!("{}", body.id().0), module)))
@@ -170,10 +183,11 @@ impl Built {
     }
 
     /// Calls `terms` and `signals` of every device built both ways on the same reads; fails with what differs.
-    fn compare(of: &str, dual: &[(String, DeviceHandle)], written: &[(String, DeviceHandle)]) -> Vec<(usize, usize)> {
+    fn compare(of: &str, dual: &[(String, DeviceHandle)], written: &[(String, DeviceHandle)], responses: &[&str]) -> Vec<(usize, usize)> {
         assert_eq!(dual.len(), written.len(), "{of}: the devices");
         let mut tally = Tally::default();
         let mut declared = Vec::new();
+        let mut responses_held = 0;
         for ((body, dual), (_, written)) in dual.iter().zip(written) {
             let shape = written.shape();
             let view = ShapeView::of(shape).expect("a readable shape");
@@ -192,13 +206,30 @@ impl Built {
                 if name == "terms" {
                     declared.push((partials, every));
                 }
+                // the reads of the values of the noise responses
+                let held_at_zero: Vec<usize> = view
+                    .functions()
+                    .nth(k)
+                    .into_iter()
+                    .flat_map(|(_, specification)| specification.reads.iter().enumerate())
+                    .filter(|(_, row)| {
+                        let index = row.read.index() as usize;
+                        let term = view.terms().nth(index).map(|(_, term)| term.name);
+                        row.read.aspect() == Aspect::TermOutput && term.is_some_and(|name| responses.contains(&name))
+                    })
+                    .map(|(position, _)| position)
+                    .collect();
+                responses_held += held_at_zero.len() * usize::from(name == "terms");
                 let mut reads = Reads(0x9e37_79b9_7f4a_7c15);
                 let before = tally.calls;
                 for call in 0..Twin::CALLS {
-                    let cells: Vec<Vec<u8>> = read_lengths.iter().map(|length| reads.cell(*length)).collect();
+                    let mut cells: Vec<Vec<u8>> = read_lengths.iter().map(|length| reads.cell(*length)).collect();
+                    for position in &held_at_zero {
+                        cells[*position].fill(0);
+                    }
                     for asked in [true, false] {
-                        let oracle = Outcome::of(dual, k as u32, &cells, &write_lengths, asked);
-                        let held = Outcome::of(written, k as u32, &cells, &write_lengths, asked);
+                        let oracle = Outcome::of(dual, k as u32, &cells, &write_lengths, asked, &held_at_zero);
+                        let held = Outcome::of(written, k as u32, &cells, &write_lengths, asked, &held_at_zero);
                         tally.compare(&format!("body {body} {name}{}", if asked { "" } else { " (values alone)" }), call, &oracle, &held);
                     }
                 }
@@ -208,6 +239,7 @@ impl Built {
         }
         println!("{of}: {} functions, {} calls compared, {} faulted alike, {} zeros of another sign, {} numbers beside a degenerate one", tally.functions, tally.calls, tally.faulted, tally.signs, tally.degenerate);
         assert!(tally.calls > 0, "{of}: no call compared");
+        assert_eq!(responses_held, responses.len(), "{of}: the responses the terms read");
         let first: Vec<&String> = tally.failures.iter().take(20).collect();
         assert!(tally.failures.is_empty(), "{of}: {} differences, the first: {first:#?}", tally.failures.len());
         declared
@@ -252,8 +284,9 @@ fn bjt() {
 #[test]
 fn vbic() {
     let declared = Twin { file: "bipolar/vbic/deck_diffamp_tran.msl", top: "DeckDiffampTran" }.compare();
-    // the structure of the model has a fifth of the partials of what its terms read
-    assert!(declared.contains(&(88, 434)) && declared.contains(&(80, 411)), "{declared:?}");
+    // the structure of the model has a fifth of the partials of what its terms read. The rate of each of its 8 `ddt` is
+    // the output of its term, so no term defines a rate by a pin of its own, with the partial 1 against that pin
+    assert!(declared.contains(&(80, 426)) && declared.contains(&(72, 403)), "{declared:?}");
 }
 
 #[test]
@@ -318,7 +351,23 @@ fn bsim4() {
 
 #[test]
 fn hisim2() {
-    Twin { file: "hisim/smoke_hisim2/nmos_depletion.msl", top: "NmosDepletion" }.compare();
+    let twin = Twin { file: "hisim/smoke_hisim2/nmos_depletion.msl", top: "NmosDepletion" };
+    twin.compare();
+    twin.compare_without_noise(&["d2.rate", "d3.rate"]);
+}
+
+#[test]
+fn hisim2_evaluates_its_channel_once_for_its_terms() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-parity/tests/spice/hisim/smoke_hisim2/nmos_depletion.msl");
+    let ir = Arc::new(ParityProject::new(&path).elaborate("NmosDepletion").unwrap_or_else(|rejection| panic!("{rejection}")));
+    let source = Transpiler::new(ir).expect("transpiles").source().expect("printed");
+    let at = |text: &str| source.find(text).unwrap_or_else(|| panic!("no `{text}` in the source"));
+    // the device written without its noise responses is the one that has a function for a noise analysis
+    let written = &source[at("fn noise_terms(cx_")..];
+    let written = &written[written.find("fn terms_partials_block").expect("the written block")..];
+    let written = &written[..written.find("fn terms(cx_").expect("the function after the blocks")];
+    let calls: Vec<&str> = written.split("hisim2_u3a_u3aevaluate").skip(1).map(|rest| rest.split('(').next().unwrap_or_default()).collect();
+    assert_eq!(calls, ["_spartials0"], "the channel with its partials, once");
 }
 
 #[test]
@@ -410,7 +459,7 @@ fn a_power_of_base_zero_has_no_tangent_by_its_exponent() {
         let at = FunctionIndex::at(k as u32);
         let reads: Vec<Vec<u8>> = frames.read_lengths_of(at).expect("read lengths").iter().map(|length| vec![0u8; *length]).collect();
         let write_lengths = frames.write_lengths_of(at).expect("write lengths").to_vec();
-        let outcome = Outcome::of(&handle, k as u32, &reads, &write_lengths, true);
+        let outcome = Outcome::of(&handle, k as u32, &reads, &write_lengths, true, &[]);
         assert_eq!(outcome.fault, None, "dual {dual}");
         let slopes: Vec<f64> = outcome.partials.into_values().filter(|partial| *partial != 0.0).collect();
         assert!(!slopes.is_empty() && slopes.iter().all(|slope| slope.abs() == 1.0), "dual {dual}: {slopes:?}");
@@ -456,5 +505,94 @@ fn the_forms_a_person_writes_build_with_written_partials_that_are_the_dual_ones(
     let items = "struct P { g: f64, h: f64 }\nfn add(i: Iterator<f64>) -> f64 { i.sum() }\nfn total(r: Range<u32>, x: f64) -> f64 { let n = 0.0; for i in r { n += x * (i as f64); } n }\n";
     let source = format!("{items}{modules}module Top() {{\n{instances}}}\n");
     let ir = Arc::new(SourceElaboration::ir(&source, "Top"));
-    Built::compare("the forms", &Built::handles(ir.clone(), true), &Built::handles(ir, false));
+    Built::compare("the forms", &Built::handles(ir.clone(), true), &Built::handles(ir, false), &[]);
+}
+
+/// One form for a kind of read a block can be differentiated by: the module it is, and the path the partials go through.
+struct ReadKind {
+    name: &'static str,
+    ports: &'static str,
+    body: &'static str,
+    analog: &'static str,
+}
+
+impl ReadKind {
+    /// Every kind: a net, a branch flow, a limited value, the output of a term, an explicit node, a history, a switch
+    /// branch, a noise response, an AC stimulus and a param of a build with gradients. Each value is a product, so no
+    /// partial of it is a constant two sides could agree on by chance.
+    const ALL: [ReadKind; 10] = [
+        ReadKind { name: "net", ports: "a: Electrical, b: Electrical", body: "", analog: "i(a, b) +> v(a, b) * v(a, b);" },
+        ReadKind { name: "branch_flow", ports: "a: Electrical, b: Electrical", body: "", analog: "v(a, b) +> 2.0 * i(a, b) * i(a, b) + 1.0;" },
+        ReadKind { name: "limited_value", ports: "a: Electrical, b: Electrical", body: "", analog: "let u = limit(a, |new, old| new, 0.5); i(a, b) +> u * u;" },
+        ReadKind { name: "term_output", ports: "a: Electrical, b: Electrical", body: "signal q: Charge;", analog: "charge(q) +> v(a, b) * v(a, b); let w = ddt(q); i(a, b) +> w * w;" },
+        ReadKind { name: "explicit_node", ports: "a: Electrical, b: Electrical", body: "signal q: VSignal;", analog: "v(q) +> v(a, b) * v(a, b); i(a, b) +> v(q) * v(q);" },
+        ReadKind { name: "history", ports: "a: Electrical, b: Electrical", body: "signal p: Tracked;", analog: "potential(p) +> v(a, b) * v(a, b); let s = idt(v(a, b) * v(a, b), 0.0); let d = delay(p, 1.0e-9); i(a, b) +> s * s * v(a, b) + d * d;" },
+        ReadKind { name: "switch_branch", ports: "a: Electrical, b: Electrical, c: Electrical", body: "held: bool = true;", analog: "if held { v(a, b) +> 2.0 * i(a, b) * i(a, b) + v(c, b) * v(c, b); } else { i(a, b) +> v(a, b) * v(a, b); }" },
+        ReadKind { name: "noise_response", ports: "a: Electrical, b: Electrical", body: "", analog: "i(a, b) +> v(a, b) * v(a, b) * (1.0 + white_noise(1.0e-18));" },
+        ReadKind { name: "stimulus", ports: "a: Electrical, b: Electrical", body: "", analog: "i(a, b) +> v(a, b) * v(a, b) * (1.0 + ac_stim(1.0));" },
+        ReadKind { name: "param", ports: "a: Electrical, b: Electrical", body: "g: f64 = 2.0;", analog: "i(a, b) +> g * g * v(a, b) * v(a, b);" },
+    ];
+
+    fn source() -> String {
+        let modules: String = Self::ALL.iter().map(|kind| format!("module {0}({1}) {{ {2} }}\nanalog for {0} {{ {3} }}\n", kind.name, kind.ports, kind.body, kind.analog)).collect();
+        let instances: String = Self::ALL
+            .iter()
+            .map(|kind| {
+                let pins = kind.ports.split(',').count();
+                let nodes: Vec<String> = (0..pins).map(|pin| format!("{}_{pin}", kind.name)).collect();
+                let signals: String = nodes.iter().map(|node| format!("    signal {node}: Electrical;\n")).collect();
+                format!("{signals}    let m_{0} = {0} {{ }}({1});\n", kind.name, nodes.join(", "))
+            })
+            .collect();
+        format!("{modules}module Top() {{\n{instances}}}\n")
+    }
+
+    /// The aspects of the reads some partial of `terms` or `signals` of `handle` is not 0 against, on drawn reads.
+    fn moving(handle: &DeviceHandle) -> BTreeSet<String> {
+        let shape = handle.shape();
+        let view = ShapeView::of(shape).expect("a readable shape");
+        let frames = FrameLengths::of(&view);
+        let mut aspects = BTreeSet::new();
+        for (k, (_, specification)) in view.functions().enumerate() {
+            if specification.name != "terms" && specification.name != "signals" {
+                continue;
+            }
+            let at = FunctionIndex::at(k as u32);
+            let read_lengths = frames.read_lengths_of(at).expect("read lengths").to_vec();
+            let write_lengths = frames.write_lengths_of(at).expect("write lengths").to_vec();
+            let mut reads = Reads(0x9e37_79b9_7f4a_7c15);
+            for _ in 0..Twin::CALLS {
+                let cells: Vec<Vec<u8>> = read_lengths.iter().map(|length| reads.cell(*length)).collect();
+                let outcome = Outcome::of(handle, k as u32, &cells, &write_lengths, true, &[]);
+                for (partial, _) in outcome.partials.iter().filter(|(_, value)| value.is_finite() && **value != 0.0) {
+                    let aspect = specification.reads[partial[2] as usize].read.aspect();
+                    aspects.insert(format!("{} {aspect:?}", specification.name));
+                }
+            }
+        }
+        aspects
+    }
+}
+
+#[test]
+fn each_kind_of_read_has_partials_that_are_the_dual_ones_and_not_all_0() {
+    // the host reads every `let` and explicit node: the function of the readouts exists, with its partials
+    let read = SourceElaboration::ir(&ReadKind::source(), "Top");
+    let every: Vec<(BodyId, usize)> = read.bodies().flat_map(|body| (0..body.observables().len()).map(move |at| (body.id(), at))).collect();
+    let ir = Arc::new(read.with_observed(&every));
+    let params: Vec<(InstanceId, u32)> = vec![(ir.instance_at("Top.m_param").expect("the instance of the param form").id(), 0)];
+    let build = |dual: bool| {
+        let transpiler = Transpiler::differentiated(ir.clone(), GradientReads::of(&ir, &params)).expect("transpiles");
+        let transpiler = if dual { transpiler.with_dual_partials() } else { transpiler };
+        Built::devices(&ir, transpiler)
+    };
+    let (dual, written) = (build(true), build(false));
+    Built::compare("the kinds of read", &dual, &written, &[]);
+    for (body, handle) in &written {
+        let name = ir.bodies().find(|b| format!("{}", b.id().0) == *body).expect("the body").name().to_string();
+        let moving = ReadKind::moving(handle);
+        println!("{name}: {moving:?}");
+        assert!(moving.iter().any(|aspect| aspect.starts_with("terms ")), "{name}: every partial of the terms is 0");
+        assert!(name != "explicit_node" || moving.iter().any(|aspect| aspect.starts_with("signals ")), "{name}: every partial of the explicit node is 0");
+    }
 }

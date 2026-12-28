@@ -86,8 +86,8 @@ pub(crate) struct FnState {
     packed_revision: u64,
     /// Whether `out` and `jac` hold a call's results.
     valid: bool,
-    /// Whether that call asked for the partials a Newton solve seeds: a call for the values alone leaves `jacobian` zero.
-    seeded: bool,
+    /// The partials that call asked for: a call for the values alone leaves `jacobian` zero.
+    given: Partials,
     /// Whether a request for values alone came since the last one for partials.
     asked_values: bool,
     /// Whether the first request for partials after the last one for values alone found the same bytes: the next request
@@ -104,7 +104,7 @@ pub(crate) struct FnState {
 impl FnState {
     /// Whether the outputs and the seeded partials are those of a call that read `bytes`.
     pub fn answers(&self, bytes: &[u8]) -> bool {
-        self.valid && self.seeded && self.read.bytes() == bytes
+        self.valid && self.given != Partials::None && self.read.bytes() == bytes
     }
 
     /// The `F64` at byte 0 of write `w`.
@@ -120,10 +120,10 @@ impl FnState {
         // a call for values alone is worth it only where the partials it leaves out are not asked for on the same bytes next
         match asked {
             Partials::None => self.asked_values = true,
-            Partials::Seeded if std::mem::take(&mut self.asked_values) => self.reused = self.valid && !changed,
-            Partials::Seeded => {}
+            Partials::Seeded | Partials::WithNoise if std::mem::take(&mut self.asked_values) => self.reused = self.valid && !changed,
+            Partials::Seeded | Partials::WithNoise => {}
         }
-        let holds = self.valid && (self.seeded || asked == Partials::None);
+        let holds = self.valid && self.given >= asked;
         if (holds || self.panicked.is_some()) && !changed {
             return Ok(false);
         }
@@ -134,8 +134,12 @@ impl FnState {
         }
         self.jacobian.fill(0.0);
         (self.valid, self.panicked) = (false, None);
-        self.seeded = asked == Partials::Seeded || self.reused;
-        let wanted = if self.seeded { &f.seed } else { &f.unseeded };
+        self.given = if asked == Partials::None && self.reused { Partials::Seeded } else { asked };
+        let wanted = match self.given {
+            Partials::None => &f.unseeded,
+            Partials::Seeded => &f.seed,
+            Partials::WithNoise => &f.seed_with_noise,
+        };
         if let Err(e) = inst.handle.evaluate_frame(&self.read, &mut self.out, wanted, &mut self.jacobian) {
             self.panicked = e.panic().filter(|_| f.observes).map(str::to_string);
             if self.panicked.is_none() {
@@ -148,12 +152,24 @@ impl FnState {
 }
 
 /// Which partials a call of a function asks for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Partials {
-    /// Those a Newton solve seeds (`FnPlan::seed`).
-    Seeded,
     /// None: the values alone are read.
     None,
+    /// Those a Newton solve seeds (`FnPlan::seed`).
+    Seeded,
+    /// Those of a noise analysis: the partials against noise responses too (`FnPlan::seed_with_noise`).
+    WithNoise,
+}
+
+impl Partials {
+    /// These, with those against noise responses where a noise analysis runs and any is asked.
+    fn with_noise_where(self, noise_analysis: bool) -> Partials {
+        match self {
+            Partials::Seeded if noise_analysis => Partials::WithNoise,
+            other => other,
+        }
+    }
 }
 
 /// The mutable side of one instance.
@@ -414,6 +430,8 @@ pub struct Assembly {
     pub(super) warnings: Vec<RunWarning>,
     /// Newton iterations since the last recorded converged solve.
     pub(super) iteration: u64,
+    /// Whether a noise analysis is running: every call for partials then asks those against noise responses.
+    pub(super) noise_analysis: bool,
     /// The transient stage of the last assembly (`None` after an equilibrium one): the stage the
     /// next converged solve's companion currents belong to.
     pub(super) stage: Option<DdtStage>,
@@ -451,7 +469,7 @@ impl Assembly {
                         read: inst.handle.read_frame(f.function_index),
                         packed_revision: 0,
                         valid: false,
-                        seeded: false,
+                        given: Partials::None,
                         asked_values: false,
                         reused: false,
                         panicked: None,
@@ -470,7 +488,7 @@ impl Assembly {
             })
             .collect();
         Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, table_key,
-            plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false, workers: Workers::alone(), pass: PassTime::default(), parts: Vec::new(), forks: 0 }
+            plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false, noise_analysis: false, workers: Workers::alone(), pass: PassTime::default(), parts: Vec::new(), forks: 0 }
     }
 
     /// Sets the threads the instances are evaluated on.
@@ -481,6 +499,12 @@ impl Assembly {
     /// How many solves and evaluations were split over threads.
     pub fn forks(&self) -> u64 {
         self.forks
+    }
+
+    /// Says whether a noise analysis is running (ABI §7.2): while it is, the matrix holds the partials
+    /// against noise responses too, which every other analysis leaves 0.
+    pub fn want_noise_partials(&mut self, noise_analysis: bool) {
+        self.noise_analysis = noise_analysis;
     }
 
     /// Sets the run's compaction tolerances, which a `CONVOLUTION` term that names none of its own
@@ -539,7 +563,7 @@ impl Assembly {
 
     /// [`evaluate`](Self::evaluate) for the outputs `need` names.
     pub(crate) fn evaluate_for(&mut self, x: &[f64], amb: SolveEnvironment, need: Need) -> Result<(), AnalogError> {
-        let evaluation = InstanceEvaluation { solution: x, ambient: amb, need, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, iteration: self.iteration };
+        let evaluation = InstanceEvaluation { solution: x, ambient: amb, need, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, iteration: self.iteration, noise_analysis: self.noise_analysis };
         let Some(threads) = self.workers.threads_for(self.plan.instances.len(), self.pass.of_a_pass()) else {
             let timed = (self.workers.measures_passes() && self.pass.wanted() && need.partials == Partials::Seeded).then(Instant::now);
             for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
@@ -944,7 +968,7 @@ impl Assembly {
         self.forks += 1;
         self.begin_stage(stage);
         let stamping = InstanceStamping { solution: x, ambient: amb, stage, jump_read: self.jump_read, slots: SlotView { bytes: &self.slots, written: &self.written } };
-        let evaluation = InstanceEvaluation { solution: x, ambient: amb, need, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, iteration: self.iteration };
+        let evaluation = InstanceEvaluation { solution: x, ambient: amb, need, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, iteration: self.iteration, noise_analysis: self.noise_analysis };
         SplitInstances { threads, instances: &self.plan.instances, state: &mut self.state, parts: &mut self.parts }.run(|inst, st, part| {
             evaluation.run(inst, st, &mut part.traces).map_err(|error| (InstanceStage::Evaluation, error))?;
             if stage.is_some() {
@@ -961,7 +985,7 @@ impl Assembly {
     /// Computes, for every `CONVOLUTION` term, the history part of a transient solve at `amb.time`,
     /// once per time, and again when its input is found to jump there (ABI Annex D, "A convolution in a transient step").
     fn prepare_convolutions(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
-        let evaluation = InstanceEvaluation { solution: x, ambient: amb, need: Need::NEWTON, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, iteration: self.iteration };
+        let evaluation = InstanceEvaluation { solution: x, ambient: amb, need: Need::NEWTON, slots: &self.slots, previous: &self.previous, revision: self.discrete_revision, iteration: self.iteration, noise_analysis: self.noise_analysis };
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
             evaluation.convolutions(inst, st, self.jump_read)?;
         }
@@ -1211,6 +1235,8 @@ struct InstanceEvaluation<'a> {
     previous: &'a [Vec<u8>],
     revision: u64,
     iteration: u64,
+    /// A noise analysis runs: the partials against noise responses are asked too.
+    noise_analysis: bool,
 }
 
 impl InstanceEvaluation<'_> {
@@ -1222,7 +1248,7 @@ impl InstanceEvaluation<'_> {
         for fi in inst.limit_order.iter().copied().chain(rest) {
             let f = &inst.functions[fi];
             let ctx = AssemblyReads { solution: self.solution, ambient: self.ambient, slots: self.slots, previous: self.previous, revision: self.revision, held: &st.held, outputs: &st.outputs, lag: 0.0 };
-            if st.functions[fi].call(inst, f, &ctx, self.need.asked_of(inst))? {
+            if st.functions[fi].call(inst, f, &ctx, self.need.asked_of(inst).with_noise_where(self.noise_analysis))? {
                 Watches::new(inst).record_traces(f, &st.functions[fi], self.iteration, traces);
             }
             if f.limits {
@@ -1438,7 +1464,7 @@ impl Need {
     pub const EQUILIBRIUM: Need = Need { terms: TermReads::Equilibrium, ..Need::NEWTON };
     pub const LINEARIZATION: Need = Need { small_signal: true, ..Need::EQUILIBRIUM };
     pub const AC: Need = Need { stimulus: true, small_signal: true, response: true, ..Need::NEWTON };
-    pub const NOISE: Need = Need { noise: true, small_signal: true, response: true, ..Need::NEWTON };
+    pub const NOISE: Need = Need { noise: true, small_signal: true, response: true, partials: Partials::WithNoise, ..Need::NEWTON };
     pub const ACCEPT: Need = Need { watch: true, partials: Partials::None, ..Need::NEWTON };
 }
 

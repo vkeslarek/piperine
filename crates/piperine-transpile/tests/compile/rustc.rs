@@ -130,7 +130,7 @@ fn the_compiler_is_run_directly_and_cargo_never() {
     let calls = std::fs::read_to_string(&log).unwrap();
     assert!(calls.lines().any(|l| l.starts_with("-vV ")), "the version is asked: {calls}");
     let build = calls.lines().find(|l| l.contains("--crate-type rlib")).expect("the build call");
-    for flag in ["--edition 2024", "opt-level=2", "debuginfo=1", "--cap-lints warn"] {
+    for flag in ["--edition 2024", "opt-level=2", "debuginfo=0", "--cap-lints warn"] {
         assert!(build.contains(flag), "RS-Q4 flag {flag}: {build}");
     }
     assert!(build.ends_with("stack=268435456"), "the threads of a build have a stack a large device does not overflow: {build}");

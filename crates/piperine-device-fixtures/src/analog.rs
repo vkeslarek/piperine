@@ -1138,6 +1138,69 @@ impl DeviceImplementation for FixedTemperatureNoisyResistor {
     }
 }
 
+/// A noise response: a private pin that a source of noise alone moves, its rate as the output of a term, and a port that
+/// reads both.
+/// pins: tag=0 (PARAM F64); p=1 (PORT), response=2 (private)
+/// sources: thermal (NOISE)
+/// terms: T0 DIRECT {response, GROUND} "response" = response - thermal; T1 TIME_DERIVATIVE{GROUND, GROUND} "d0.rate" of
+/// response; T2 DIRECT {p, GROUND} "i" = v(p) + response + d0.rate
+/// fn 0 "i": reads [p, response, d0.rate, thermal] writes [T0, T1, T2]
+///           partials (0←1) (0←3) (1←1) (2←0) (2←1) (2←2)        (records every call)
+pub struct RecordingNoiseResponse {
+    tag: u64,
+}
+
+impl RecordingNoiseResponse {
+    /// The shape of `RecordingNoiseResponse`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        AnalogShapes::parameter(&mut builder, "tag");
+        let p = AnalogShapes::port(&mut builder, "p", 0);
+        let response = builder.continuous_pin(ContinuousPinSpecification::new("response", Linkage::private()));
+        let thermal = builder.small_signal_source(SmallSignalSourceSpecification::new("thermal", SmallSignalSourceKind::Noise).origin("fixture:response:I0"));
+        let node = AnalogShapes::flow_to_ground(&mut builder, "node", response);
+        let rate = builder.term(ShapeParts::term_between("d0.rate", TermOperator::TimeDerivative, TermEnd::Ground, TermEnd::Ground));
+        let current = AnalogShapes::flow_to_ground(&mut builder, "i", p);
+        let mut code = FunctionSpecification::new("i");
+        let port = code.read::<f64>(Read::continuous_pin_value(p));
+        let value = code.read::<f64>(Read::continuous_pin_value(response));
+        let output = code.read::<f64>(Read::term_output(rate));
+        let noise = code.read::<f64>(Read::small_signal_source_value(thermal));
+        let writes = [node, rate, current].map(|term| code.write::<f64>(Write::term_value(term)));
+        for (write, read) in [(0, value), (0, noise), (1, value), (2, port), (2, value), (2, output)] {
+            code.partial(writes[write], read);
+        }
+        builder.function(code);
+        builder.freeze().expect("the recording noise response freezes")
+    }
+
+    /// The module of the device, built once.
+    pub fn module() -> &'static RawDeviceType {
+        static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
+        ShapeParts::module_of::<RecordingNoiseResponse>(&MODULE, "RecordingNoiseResponse")
+    }
+}
+
+impl DeviceImplementation for RecordingNoiseResponse {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, RecordingNoiseResponse::shape)
+    }
+
+    fn create(values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((RecordingNoiseResponse { tag: RecordedCall::tag_of(values) }, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        RecordedCall::record(self.tag, frame, 4, 6)?;
+        let (port, response, rate, noise) = (ShapeParts::real(frame, 0)?, ShapeParts::real(frame, 1)?, ShapeParts::real(frame, 2)?, ShapeParts::real(frame, 3)?);
+        frame.write(WritePosition::at(0), &(response - noise))?;
+        frame.write(WritePosition::at(1), &response)?;
+        frame.write(WritePosition::at(2), &(port + response + rate))?;
+        frame.partials(&[1.0, -1.0, 1.0, 1.0, 1.0, 1.0])
+    }
+}
+
 /// A resistor split into two parallel halves, each with a thermal source;
 /// with `shared` = 1 the second half reads the first half's input with
 /// partial −1 (one source on two paths), with `shared` = 0 its own input.

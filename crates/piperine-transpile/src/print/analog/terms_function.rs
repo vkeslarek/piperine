@@ -31,8 +31,10 @@ pub(crate) struct TermsFunction<'p, 'a> {
     /// Whether code of the body can fault: it then runs at the iterate alone, for a run with every pin read as 0 would judge a value
     /// the solve never had.
     faults: bool,
-    /// The name of the function; its block is `<name>_block`.
+    /// The name of the function.
     name: String,
+    /// The name of its block.
+    block: String,
     /// How a tangent of the function calls its block.
     tangent: TangentCall,
     /// Whether the block returns a `Result`.
@@ -58,7 +60,13 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
     pub(crate) fn of_signals(printer: &'p AnalogPrinter<'a>, function: &'p FunctionPlan, reads: &'p [(usize, PlanSource)], name: &str) -> Self {
         let names = function.reads.iter().map(|read| printer.read_name(*read)).collect();
         let writes = function.writes.iter().map(|write| printer.write_name(*write)).collect();
-        TermsFunction { printer, function, reads, names, writes, faults: printer.body.can_fault(), name: name.to_string(), tangent: TangentCall::of_block(format!("{name}_block")), refuses: false, traced: false }
+        TermsFunction { printer, function, reads, names, writes, faults: printer.body.can_fault(), name: name.to_string(), block: format!("{name}_block"), tangent: TangentCall::of_block(format!("{name}_block")), refuses: false, traced: false }
+    }
+
+    /// The same function under the name `name`, over the block it has: the `terms` of an analysis that injects noise,
+    /// beside the written one, which every other analysis runs.
+    pub(crate) fn beside_the_written(self, name: &str) -> Self {
+        TermsFunction { name: name.to_string(), ..self }
     }
 
     /// Writes the function, the function `k` of the body.
@@ -66,6 +74,10 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
         let binds = self.printer.bind_reads(self.function, self.reads)?;
         let tangents = ReadTangent::new(self.printer, self.function, self.reads).lines(&self.tangent)?;
         t.line(&format!("// function {k} `{}`: reads {}; writes {} @ {}", self.name, self.names.join(", "), self.writes.join(", "), self.printer.function_origin(k)));
+        if format!("{}_block", self.name) != self.block {
+            t.line("#[cold]");
+            t.line("#[inline(never)]");
+        }
         t.line(&format!("fn {}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{", self.name));
         t.indented(|t| {
             for line in &binds {
@@ -128,7 +140,7 @@ impl<'p, 'a> TermsFunction<'p, 'a> {
         }
         // where no argument carries the block's number type, the call names it
         let real = if named { format!("::<RealDual<{width}>>") } else { String::new() };
-        format!("Self::{}_block{real}({}){}", self.name, arguments.join(", "), if self.refuses { "?" } else { "" })
+        format!("Self::{}{real}({}){}", self.block, arguments.join(", "), if self.refuses { "?" } else { "" })
     }
 
     /// The argument of the block for the read `read`, the read `i` of the plan.

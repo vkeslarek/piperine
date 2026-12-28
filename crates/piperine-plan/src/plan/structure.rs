@@ -18,7 +18,8 @@ impl<'a> TermStructure<'a> {
     /// keeps the body on the dual numbers: every partial of what its terms read is declared.
     pub(super) fn of(body: Body<'a>) -> Option<TermStructure<'a>> {
         let Some(BodyPartials::Written(code)) = body.partials() else { return None };
-        if body.history_sites().iter().any(|(_, site)| !site.locals.is_empty()) {
+        // code that reads noise responses as 0 is not the structure of the block: a noise analysis reads more
+        if !code.quiet.is_empty() || body.history_sites().iter().any(|(_, site)| !site.locals.is_empty()) {
             return None;
         }
         Some(TermStructure { body, code })

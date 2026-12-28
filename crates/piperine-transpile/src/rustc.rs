@@ -43,20 +43,11 @@ impl Rustc {
     /// The first release with edition 2024.
     pub const MINIMUM: &'static str = "1.85";
 
-    /// The flags of every build: edition 2024, optimized, line tables kept so a
-    /// backtrace names the generated source, lints capped so a newer compiler never breaks a
-    /// user's build. They are part of the cache key.
-    #[cfg(not(target_os = "linux"))]
+    /// The flags of every build: edition 2024, optimized, no debug information (the line tables of a compact model cost
+    /// more than a third of its build; a panic still names its line of the generated source), lints capped so a newer
+    /// compiler never breaks a user's build. They are part of the cache key.
     pub const FLAGS: &'static [&'static str] =
-        &["--edition", "2024", "-C", "opt-level=2", "-C", "debuginfo=1", "--cap-lints", "warn"];
-
-    /// The flags of every build (see the other platforms' `FLAGS`), with the debug sections of a library compressed: most of
-    /// them are the standard library's own, and they were seven eighths of a library's bytes. A backtrace reads them as before.
-    #[cfg(target_os = "linux")]
-    pub const FLAGS: &'static [&'static str] = &[
-        "--edition", "2024", "-C", "opt-level=2", "-C", "debuginfo=1", "--cap-lints", "warn",
-        "-C", "link-arg=-Wl,--compress-debug-sections=zlib",
-    ];
+        &["--edition", "2024", "-C", "opt-level=2", "-C", "debuginfo=0", "--cap-lints", "warn"];
 
     /// The stack of the compiler's threads, in bytes: 256 MiB, reserved and not held. The branches of a body nest the scopes of
     /// its debug information, which LLVM walks by recursion: a transistor of a few thousand lines overflows the default 8 MiB.

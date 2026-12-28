@@ -18,6 +18,8 @@ struct Tables {
     entries: BTreeMap<String, usize>,
     /// The bodies whose block was refused, with the form.
     refused: BTreeSet<(String, String)>,
+    /// The modules whose table holds its noise responses at 0, with how many.
+    quiet: BTreeSet<(String, usize)>,
     /// The modules with a history site over the locals of its block, which keeps dual numbers.
     history: BTreeSet<String>,
     /// The entries of the `Mos2` and `Vbic` bodies, by what reads them.
@@ -31,6 +33,7 @@ impl Tables {
     fn join(&mut self, other: Tables) {
         self.entries.extend(other.entries);
         self.refused.extend(other.refused);
+        self.quiet.extend(other.quiet);
         self.history.extend(other.history);
         self.rows.extend(other.rows);
         self.elaborated += other.elaborated;
@@ -108,6 +111,9 @@ impl Tables {
                 Some(BodyPartials::Written(code)) => {
                     let count = code.partials.values().map(Vec::len).sum();
                     self.entries.insert(body.name().to_string(), count);
+                    if !code.quiet.is_empty() {
+                        self.quiet.insert((module.clone(), code.quiet.len()));
+                    }
                     if body.name().starts_with("Mos2~") || body.name().starts_with("Vbic~") {
                         self.rows.insert(body.name().to_string(), Self::by_row(&ir, body, code));
                     }
@@ -193,14 +199,14 @@ fn every_std_spice_block_has_its_partials() {
     // own locals, whose input the table does not hold
     let refused: BTreeSet<(&str, &str)> = tables.refused.iter().map(|(name, form)| (name.split('~').next().unwrap_or_default(), form.as_str())).collect();
     let statements = Differentiation::TOO_MANY_TANGENTS;
+    // HiSIM2 whole has more statements than a block with noise responses is written whole with: it is written without
+    // those of its two tracked noise signals
+    assert_eq!(tables.quiet, BTreeSet::from([("Hisim2".to_string(), 2)]));
     assert_eq!(
         refused,
         BTreeSet::from([
             ("Bsim4SoiDevice", statements),
             ("CoupledTransmissionLines::<2>", Differentiation::TOO_MANY_SUM_TANGENTS),
-            ("Hisim2", statements),
-            ("HisimHv1Device", statements),
-            ("HisimHv2Device", statements),
         ])
     );
     assert_eq!(tables.history, BTreeSet::new());

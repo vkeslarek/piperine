@@ -91,6 +91,8 @@ pub enum TranspileError {
         /// The underlying cache failure.
         cause: String,
     },
+    /// The design could not be walked to key the cache: a transpiler defect.
+    Digest(String),
     /// A compiled library could not be loaded.
     Load {
         /// The library being loaded.
@@ -176,6 +178,7 @@ impl fmt::Display for TranspileError {
                 write!(f, "rustc refused the generated source {} (a transpiler defect):\n{stderr}", source.display())
             }
             TranspileError::Cache { directory: dir, cause } => write!(f, "the cache directory {} cannot be used: {cause}", dir.display()),
+            TranspileError::Digest(cause) => write!(f, "the design cannot be keyed (a transpiler defect): {cause}"),
             TranspileError::Load { file, cause } => write!(f, "the library {} cannot be loaded: {cause}", file.display()),
             TranspileError::ShapeMismatch { body, entry } => {
                 write!(f, "the compiled `{body}` declares {entry} unlike its plan (a transpiler defect)")
