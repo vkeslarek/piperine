@@ -1271,14 +1271,6 @@ time         PwmBench.clk  PwmBench.duty  PwmBench.pwm  PwmBench.wrap
 
 <pre data-lang="sh">piperine run debounce.msl --analysis transient --stop 7e-3 --print pressed --print-step 7e-3 --stream checks --all-checks</pre>
 <pre data-lang="text" data-cli-output="piperine run debounce.msl --analysis transient --stop 7e-3 --print pressed --print-step 7e-3 --stream checks --all-checks">run debounce: transient, top Press
-@5.000000e-4 Press.db state t=5.000000e-4 raw=false run=0 clean=false
-@1.500000e-3 Press.db state t=1.500000e-3 raw=false run=0 clean=false
-@2.500000e-3 Press.db state t=2.500000e-3 raw=true run=0 clean=false
-@3.500000e-3 Press.db state t=3.500000e-3 raw=true run=1 clean=false
-@4.500000e-3 Press.db state t=4.500000e-3 raw=true run=2 clean=false
-@5.500000e-3 Press.db flip t=5.500000e-3 to=true
-@5.500000e-3 Press.db state t=5.500000e-3 raw=true run=3 clean=false
-@6.500000e-3 Press.db state t=6.500000e-3 raw=true run=0 clean=true
 @7.000000e-3 Press checks kind="require" name="one_flip" pass=true
 @7.000000e-3 Press checks kind="require" name="pressed" pass=true
 

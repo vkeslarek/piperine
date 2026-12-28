@@ -229,8 +229,8 @@ time         Step.vin    Step.vout
 <pre data-lang="sh">piperine run step --all-checks</pre>
 
 <pre data-lang="text" data-cli-output="piperine run step --all-checks" data-cli-project="rc" data-cli-lines="2-3">run step: transient, top Step
-@6.931071e-7 Step.mon checks kind="require" name="crossed_upward" pass=true
 @6.931071e-7 Step.mon trip v=5.000000e-1
+@6.931071e-7 Step.mon checks kind="require" name="crossed_upward" pass=true
 
 time         Step.vin    Step.vout
 0.000000e0   1.000000e0  0.000000e0
@@ -240,7 +240,7 @@ time         Step.vin    Step.vout
 4.000000e-6  1.000000e0  9.816886e-1
 5.000000e-6  1.000000e0  9.932653e-1</pre>
 
-<p>Both records belong to the same instant, and they come in the order the solver hands them over, which here puts the check first. The filter is for your eyes only: a records file (<a class="ch" href="#cli">chapter 41</a>) keeps every record, and <code>piperine test</code> counts every check, passing or not.</p>
+<p>Both records belong to the same instant, and they come in the order the model writes them, which here puts the <code>trip</code> first. The filter is for your eyes only: a records file (<a class="ch" href="#cli">chapter 41</a>) keeps every record, and <code>piperine test</code> counts every check, passing or not.</p>
 
 <p>When a design prints more than you want to read, keep one stream:</p>
 

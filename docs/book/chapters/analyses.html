@@ -172,12 +172,12 @@ fourier Smooth.level
 harmonic  freq        mag          phase         norm_mag     norm_phase
 0         0.000000e0  5.000045e-1  0.000000e0    0.000000e0   0.000000e0
 1         2.500000e5  4.044619e-2  -8.680652e1   1.000000e0   0.000000e0
-2         5.000000e5  2.842973e-7  -5.485070e-1  7.029026e-6  8.625801e1
+2         5.000000e5  2.843099e-7  -5.483194e-1  7.029337e-6  8.625820e1
 3         7.500000e5  4.501742e-3  -9.013117e1   1.113020e-1  -3.324645e0
-4         1.000000e6  1.424274e-7  -3.828089e0   3.521405e-6  8.297843e1
+4         1.000000e6  1.424337e-7  -3.827723e0   3.521559e-6  8.297880e1
 5         1.250000e6  1.620600e-3  -9.151303e1   4.006805e-2  -4.706507e0
 thd  1.182945e1
-hd2  7.029026e-4
+hd2  7.029337e-4
 hd3  1.113020e1</pre>
 </div>
 
@@ -289,7 +289,7 @@ pole  -3.819660e4  0.000000e0</pre>
 <pre data-lang="text" data-cli-output="piperine run smooth.msl --top TwoStage --analysis pss --period 4e-6 --max-step 1e-9 --print-step 0.5e-6 --print level --fourier 250e3 --harmonics 3">run smooth: pss, top TwoStage
 
 time         TwoStage.level
-0.000000e0   4.995431e-1
+0.000000e0   4.995430e-1
 5.000000e-7  4.978632e-1
 1.000000e-6  4.975827e-1
 1.500000e-6  4.985074e-1
@@ -297,17 +297,17 @@ time         TwoStage.level
 2.500000e-6  5.021472e-1
 3.000000e-6  5.024277e-1
 3.500000e-6  5.015030e-1
-4.000000e-6  4.995431e-1
+4.000000e-6  4.995430e-1
 
 fourier TwoStage.level
 harmonic  freq        mag          phase        norm_mag     norm_phase
 0         0.000000e0  5.000052e-1  0.000000e0   0.000000e0   0.000000e0
-1         2.500000e5  2.544236e-3  -1.695936e2  1.000000e0   0.000000e0
-2         5.000000e5  1.052949e-8  -8.172707e1  4.138568e-6  8.786657e1
-3         7.500000e5  9.540044e-5  -1.777032e2  3.749669e-2  -8.109532e0
-thd  3.749669e0
-hd2  4.138568e-4
-hd3  3.749669e0</pre>
+1         2.500000e5  2.544238e-3  -1.695936e2  1.000000e0   0.000000e0
+2         5.000000e5  1.046014e-8  -8.490330e1  4.111308e-6  8.469034e1
+3         7.500000e5  9.540083e-5  -1.777032e2  3.749682e-2  -8.109529e0
+thd  3.749682e0
+hd2  4.111308e-4
+hd3  3.749682e0</pre>
 
 <p>The level now moves between 0.4976&nbsp;V and 0.5024&nbsp;V: 4.8&nbsp;mV of ripple, under the 10&nbsp;mV of the task, with the same parts twice. The fundamental is 2.54&nbsp;mV, a sixteenth of what one stage left. The third harmonic is down to 3.7&nbsp;% of the fundamental, so the ripple is nearly a pure sine, and its phase has turned to −170°: the level is now lowest while the pin is high.</p>
 

@@ -414,7 +414,7 @@ module Stuck() {
 <pre data-lang="sh">piperine run stuck.msl --analysis op</pre>
 
 <pre data-lang="text" data-cli-output="piperine run stuck.msl --analysis op" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2">compiling run `stuck` (top Stuck) with rustc
-error: the op analysis failed: Newton: E0505: Newton failed to converge after 500 iterations: node of Stuck.r1.p, Stuck.c1.p</pre>
+error: the op analysis failed: Newton: E0505: Newton failed to converge after 500 iterations: node Stuck.n (Stuck.r1.p, Stuck.c1.p)</pre>
 
 <p>Read it from the right. <strong>The names at the end are where to look</strong>: the node that <code>r1.p</code> and <code>c1.p</code> share never passed the two tests. The number in the middle is the bound: one solve is allowed 500 iterations. The code says which kind of failure it was. The cure is in the model, almost never in the tolerances: here the step in <code>Chatter</code> has no slope for Newton to follow. The table at the end of this chapter lists the run errors and the usual cause of each.</p>
 
@@ -877,10 +877,10 @@ time         Divider.b
 
 time         Step.vin    Step.vout
 0.000000e0   1.000000e0  0.000000e0
-1.000000e-6  1.000000e0  6.321175e-1
-2.000000e-6  1.000000e0  8.646641e-1
-3.000000e-6  1.000000e0  9.502128e-1
-4.000000e-6  1.000000e0  9.816842e-1
+1.000000e-6  1.000000e0  6.321174e-1
+2.000000e-6  1.000000e0  8.646642e-1
+3.000000e-6  1.000000e0  9.502129e-1
+4.000000e-6  1.000000e0  9.816843e-1
 5.000000e-6  1.000000e0  9.932634e-1</pre>
 
 <p>693.1466&nbsp;ns, half a picosecond from the formula. The crossing was always located well; what moved is the curve it was located on.</p>
@@ -1361,8 +1361,8 @@ piperine run buckpwm.msl --analysis transient --stop 1e-3 --print vout --param c
 <tr><td><code>buck.msl</code>, timed pulse</td><td>none</td><td>none</td><td>869</td></tr>
 <tr><td><code>buckpwm.msl</code>, 100 counts</td><td>10&nbsp;MHz</td><td>10&nbsp;000</td><td>851</td></tr>
 <tr><td><code>buckpwm.msl</code>, 1000 counts</td><td>100&nbsp;MHz</td><td>100&nbsp;000</td><td>870</td></tr>
-<tr><td>the same, 100 counts, with the bench's check on <code>settle()</code></td><td>10&nbsp;MHz</td><td>10&nbsp;000</td><td>55&nbsp;287</td></tr>
-<tr><td>the same, 1000 counts, with the bench's check on <code>settle()</code></td><td>100&nbsp;MHz</td><td>100&nbsp;000</td><td>555&nbsp;163</td></tr>
+<tr><td>the same, 100 counts, with the bench's check on <code>settle()</code></td><td>10&nbsp;MHz</td><td>10&nbsp;000</td><td>28&nbsp;651</td></tr>
+<tr><td>the same, 1000 counts, with the bench's check on <code>settle()</code></td><td>100&nbsp;MHz</td><td>100&nbsp;000</td><td>282&nbsp;168</td></tr>
 </tbody></table></div>
 
 <p>The first three rows are the surprise. A clock a thousand times faster than the switching adds no steps at all: 870 against 869, between eight and nine for each switching period, which is what the inductor's current needs. Of the 100&nbsp;000 rising edges, 200 matter to the power stage, the two in each period at which the PWM changes <code>hs</code>. On every other edge a counter moves and nothing that an analog model reads has changed. The solver runs those edges ahead and steps over them, as the box "What makes an instant a landing" said it would.</p>
@@ -1419,7 +1419,7 @@ buckpwm.msl     1000   870       869         4       204</pre>
 
 <p>The finer count does take longer, and the reason is not in the table. The digital side still runs 100&nbsp;000 reactions for each millisecond. Each costs far less than a time step, and there are a great many of them. That cost follows the clock, and no setting of the solver removes it.</p>
 
-<p>The last two rows are the same file with one word changed. The bench of <code>buckpwm.msl</code> checks the output <code>on wrap.rise()</code>, once in each period. Write that check as <code>on settle()</code>, as the bench of <code>buck.msl</code> does, and the count follows the clock: 55&nbsp;287 and 555&nbsp;163 steps, 640 times the work for the fine count. A <code>settle</code> reaction runs once at every time point, so it can tell whether the solver stopped at one or stepped over it. With one in the design, in any module, the solver lands on every instant the language's rule calls a time point. The PWM's reaction on the clock can change <code>hs</code>, which the power stage reads, so the clock's edges are such instants whether <code>hs</code> changes at them or not.</p>
+<p>The last two rows are the same file with one word changed. The bench of <code>buckpwm.msl</code> checks the output <code>on wrap.rise()</code>, once in each period. Write that check as <code>on settle()</code>, as the bench of <code>buck.msl</code> does, and the count follows the clock: 28&nbsp;651 and 282&nbsp;168 steps, 320 times the work for the fine count. A <code>settle</code> reaction runs once at every time point, so it can tell whether the solver stopped at one or stepped over it. With one in the design, in any module, the solver lands on every instant the language's rule calls a time point. The PWM's reaction on the clock can change <code>hs</code>, which the power stage reads, so the clock's edges are such instants whether <code>hs</code> changes at them or not.</p>
 
 <p>What you can do about it, in order of effect:</p>
 
@@ -1461,7 +1461,7 @@ buckpwm.msl     1000   870       869         4       204</pre>
 <div class="table-wrap"><table class="codes">
 <thead><tr><th>Code</th><th>What the solver was doing</th><th>Where to look</th></tr></thead>
 <tbody>
-<tr><td>E0503</td><td>Solving the table, and the table has no single answer.</td><td>The node or branches it names: a node with no DC path to ground, or two voltage sources in a loop.</td></tr>
+<tr><td>E0503</td><td>Solving the table, and the table has no single answer.</td><td>The node or branches it names: a node with no DC path to ground, or two voltage sources in a loop. <code>piperine check</code> reports the certain ones before a run.</td></tr>
 <tr><td>E0505</td><td>Looking for an operating point; the direct attempt and both rescues failed.</td><td>The unknowns it names, and the device between them: an exponential with no limiting, or a characteristic with a jump.</td></tr>
 <tr><td>E0507</td><td>Evaluating a model, and the result was not a number.</td><td>The instance and term it names: a division by something that reached zero, an <code>exp</code> that overflowed.</td></tr>
 <tr><td>E0504</td><td>Taking the first step after a digital change, at the smallest step.</td><td>The carrier it names: an ideal edge into a circuit that cannot follow it. Use <code>transition</code>.</td></tr>
@@ -1473,13 +1473,13 @@ buckpwm.msl     1000   870       869         4       204</pre>
 <p>One more message has no code. A transient may make two million attempts, unless the run gives another <code>max_steps</code>, and one that uses them up stops and says where it was. Run the 12&nbsp;ms of <a class="ch" href="#mixed">chapter 9</a> on the last row of the table above, 1000 counts with the check on <code>settle()</code>, and after some minutes that is how it ends. The message gives five numbers, and they are what to read:</p>
 
 <ul>
-<li><strong>Where it stopped:</strong> <code>at t = 3.564782e-3 s of 1.200000e-2 s (29.71% of the run)</code>. Under a third of the way, so three times the budget would not be enough either.</li>
-<li><strong>The step it was taking:</strong> <code>dt = 2.971e-9 s</code>. Three nanoseconds, in a circuit whose waveforms move in microseconds. Compare it with the times of your design: half a period of the 100&nbsp;MHz clock is 5&nbsp;ns.</li>
+<li><strong>Where it stopped:</strong> <code>at t = 7.095941e-3 s of 1.200000e-2 s (59.13% of the run)</code>. Not two thirds of the way, so half as much budget again would not be enough either.</li>
+<li><strong>The step it was taking:</strong> <code>dt = 8.660e-9 s</code>. Under nine nanoseconds, in a circuit whose waveforms move in microseconds. Compare it with the times of your design: a period of the 100&nbsp;MHz clock is 10&nbsp;ns.</li>
 <li><strong>How the attempts went:</strong> <code>accepted 1999999, rejected 1</code>. Nearly every attempt was kept. The solver was not struggling.</li>
 <li><strong>Whether it reached the floor:</strong> <code>step floor hits 0</code>. It never did.</li>
 </ul>
 
-<p>Put the four together: a healthy run, taking short steps because something makes it land every few nanoseconds. That is a run with too many landings, and the cure is in the design, the <code>settle()</code> of the section above, not in the budget. The opposite picture is many rejections and a step at the floor: a jump the solver cannot land on, and then the model is where to look. The message ends with a guess at the cause of its own. Go by the numbers, which are measured.</p>
+<p>Put the four together: a healthy run, taking short steps because something makes it land every few nanoseconds. That is a run with too many landings, and the cure is in the design, the <code>settle()</code> of the section above, not in the budget. The opposite picture is many rejections and a step at the floor: a jump the solver cannot land on, and then the model is where to look. The message ends with its own count of what spent the attempts, and here it agrees: 709594 of them went to instants at which a reaction ran.</p>
 
 <p>The divider shows the third picture. With <code>--max-steps 20</code> its transient stops at 4.4&nbsp;µs with <code>accepted 20, rejected 0</code> and a step of 400&nbsp;ns that had grown from 40&nbsp;ns: steady progress, long steps, a budget that was too small. Raise it.</p>
 

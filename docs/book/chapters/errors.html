@@ -176,13 +176,13 @@ module Probe() {
   <p class="callout-label">Run it</p>
   <p><code>piperine check probe.msl</code> prints its <code>ok</code> line: every name resolves, every type fits, every port is connected. Ask for the gain:</p>
 <pre data-lang="sh">piperine run probe.msl --analysis ac --from 1 --to 1e6 --per-decade 1 --print scope</pre>
-<pre data-lang="text" data-cli-output="piperine run probe.msl --analysis ac --from 1 --to 1e6 --per-decade 1 --print scope" data-cli-stream="stderr">error: the ac analysis failed: Newton: E0503: the linear solve returned a non-finite value: node of Probe.c1.n, Probe.c2.p</pre>
+<pre data-lang="text" data-cli-output="piperine run probe.msl --analysis ac --from 1 --to 1e6 --per-decade 1 --print scope" data-cli-stream="stderr">error: the ac analysis failed: Newton: E0503: the Jacobian is singular, so the circuit has no single solution: Probe.c1.n, Probe.c2.p (node Probe.scope)</pre>
 </div>
 
 <p>A run error is one line, and it is read from the right, as <a class="ch" href="#simulation">chapter 10</a> read its first one:</p>
 
 <ul>
-<li><strong>The names at the end are where to look.</strong> <code>node of Probe.c1.n, Probe.c2.p</code> is a node, named by the ports that meet at it: the <code>n</code> of <code>c1</code> and the <code>p</code> of <code>c2</code>. In the bench that node is <code>scope</code>.</li>
+<li><strong>The names at the end are where to look.</strong> <code>Probe.c1.n, Probe.c2.p (node Probe.scope)</code> is a node, named by the ports that meet at it, the <code>n</code> of <code>c1</code> and the <code>p</code> of <code>c2</code>, and then by its name in the bench, <code>scope</code>.</li>
 <li><strong>The code says what kind of failure it was.</strong> E0503: the table of equations has no single answer.</li>
 <li><strong>The start says who was working.</strong> The <code>ac</code> analysis, and inside it Newton: an AC run begins with an operating point, and it never got past it.</li>
 </ul>
@@ -196,15 +196,15 @@ module Probe() {
 <pre data-lang="text" data-cli-output="piperine run probe.msl --analysis ac --from 1 --to 1e6 --per-decade 1 --print scope">run probe: ac, top Probe
 
 freq        mag(Probe.scope)  phase(Probe.scope)
-1.000000e0  1.000000e-1       0.000000e0
-1.000000e1  1.000000e-1       0.000000e0
+1.000000e0  1.000000e-1       -3.649401e-16
+1.000000e1  1.000000e-1       4.438417e-15
 1.000000e2  1.000000e-1       0.000000e0
-1.000000e3  1.000000e-1       0.000000e0
-1.000000e4  1.000000e-1       3.106010e-17
+1.000000e3  1.000000e-1       -1.172000e-16
+1.000000e4  1.000000e-1       1.875780e-17
 1.000000e5  1.000000e-1       0.000000e0
-1.000000e6  1.000000e-1       1.213285e-19</pre>
+1.000000e6  1.000000e-1       1.200503e-19</pre>
 
-<p>A tenth at every frequency, with no phase to speak of: 9&nbsp;MΩ times 1&nbsp;nF and 1&nbsp;MΩ times 9&nbsp;nF are both 9&nbsp;ms, so the probe is compensated, as the pencil says. The phases of 10<sup>−17</sup> degrees are rounding in the last bit of a zero.</p>
+<p>A tenth at every frequency, with no phase to speak of: 9&nbsp;MΩ times 1&nbsp;nF and 1&nbsp;MΩ times 9&nbsp;nF are both 9&nbsp;ms, so the probe is compensated, as the pencil says. The phases of 10<sup>−15</sup> degrees and less are rounding in the last bit of a zero.</p>
 
 <p>The other run errors are read the same way, names first. <a class="ch" href="#simulation">Chapter 10</a> has them in one table, "Reading a failure", with what the solver was doing and where to look for each.</p>
 

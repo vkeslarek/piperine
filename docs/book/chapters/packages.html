@@ -462,7 +462,7 @@ i(Bench.v1)  -5.500000e-3</pre>
 
 <p>The message names the instance, the value, the range of the table and the place of the call. A model that fails by name beats one that invents a current.</p>
 
-<p>Two rules make this safe. The file is read once, while the design elaborates, and its text becomes part of the design: a run never opens a file. And the path must be known that early, a literal or a <code>const</code>. <code>include_str</code> may stand wherever an expression may, a <code>const</code> as here or the default of a param, and the same rule holds in each place: a path that reads a param is E0611. The other parsers work the same way: <code>parse_hex</code> reads a memory image, one hexadecimal word to a line. <a class="ch" href="#core-std">Chapter 40</a> lists them.</p>
+<p>Two rules make this safe. The file is read once, while the design elaborates, and its text becomes part of the design: a run never opens a file. And the path must be known that early: a literal, a <code>const</code> or a param, which the source binds. <code>include_str</code> may stand wherever an expression may, a <code>const</code> as here or the default of a param, and the same rule holds in each place: a path that reads the solve is E0188. The other parsers work the same way: <code>parse_hex</code> reads a memory image, one hexadecimal word to a line. <a class="ch" href="#core-std">Chapter 40</a> lists them.</p>
 
 <h3>The standard library and the prelude</h3>
 
@@ -513,7 +513,7 @@ use lowpass::filter::LowPass;     // the local `lowpass`, or the dependency?</pr
    ╰────
   help: rename the dependency in Piperine.toml (other = { package = "lowpass", .. }) or write crate::lowpass for the local one
 
-error: parse failed with 1 diagnostic(s)</pre>
+error: resolve failed with 1 diagnostic(s)</pre>
 
 <p>The diagnostic points at both: the local item and the path that could mean either. Its help gives the two ways out. Rename the dependency in the manifest, and the key you choose is the name the sources use:</p>
 
@@ -542,7 +542,7 @@ use lowpass::SECTIONS;            // the local namespace</pre>
   <tr><td>E0163</td><td><code>mod lowpass;</code> and a dependency <code>lowpass</code>, then <code>use lowpass::…</code></td><td>Ambiguous first segment. <code>crate::lowpass</code>, or rename the dependency.</td></tr>
   <tr><td>E0171</td><td><code>[dev-dependencies]</code> in <code>Piperine.toml</code></td><td>Not a table of the format. Only <code>[package]</code>, <code>[dependencies]</code> and <code>[run]</code>, which belongs to the command, exist.</td></tr>
   <tr><td>E0175</td><td>a package with <code>src/main.msl</code> only</td><td>The crate root is always <code>src/lib.msl</code>.</td></tr>
-  <tr><td>E0611</td><td><code>include_str(file)</code> where <code>file</code> is a param</td><td>The path is read while the design elaborates, before any param has a value. Write it as a literal or a <code>const</code>: <code>include_str("diode_iv.tbl")</code>.</td></tr>
+  <tr><td>E0188</td><td><code>include_str(pick())</code> where <code>pick</code> reads the solve</td><td>The path is read while the design elaborates, before anything is solved. Write it as a literal or a <code>const</code>: <code>include_str("diode_iv.tbl")</code>.</td></tr>
   <tr><td>E0612</td><td><code>include_str("data/diode_iv.tbl")</code> in <code>src/logic/sar.msl</code>, with the file in <code>src/data/</code></td><td>The path starts at the directory of the source file that writes it. From there it is <code>"../data/diode_iv.tbl"</code>.</td></tr>
   </tbody></table></div>
 </div>
