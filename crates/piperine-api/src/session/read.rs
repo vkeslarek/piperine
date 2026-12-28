@@ -79,7 +79,7 @@ impl Session {
         if self.probes.iter().any(|printed| matches!(printed, Probe::OperatingPointVariable { instance: i, name: n, .. } if i == instance && n == name)) {
             return Ok(());
         }
-        let message = format!("`{path}` is a `let`, or a signal the solver holds no unknown for, that the run does not print, so its value is not computed: add it to the run's `print`");
+        let message = format!("`{path}` is a `let`, or a signal the solver holds no unknown for, that the run does not print, so it was not compiled and its value is not computed: ask for it before the session opens, in the run's `print` (`--print {path}` on the command line, `RunSpec::print` in Rust, `print=` in Python)");
         Err(Failure::Host { code: "E0801", message })
     }
 

@@ -4,6 +4,7 @@
 //! `period`, `tstab`). Every child gets one cache directory shared by this target.
 
 use super::process::PiperineProcess;
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 
 /// The small designs the analysis tests run: a low-pass divider, a pulsed RC, and the project holding them.
 struct SmallBench;
@@ -248,4 +249,19 @@ fn disto_is_refused_on_the_command_line() {
     for named in ["P0010", "disto", "fourier"] {
         assert!(err.contains(named), "{named}: {err}");
     }
+}
+
+#[test]
+fn a_print_of_a_let_on_the_command_line_holds_its_closed_form() {
+    // 3 V behind 1 kOhm into `k v²` of 2 mA/V²: v = 1 V and gm = 2 k v = 4 mS
+    let dir = tempfile::tempdir().expect("tmp");
+    let design = "module Source(p: Electrical, n: Electrical) {}\nanalog for Source { v(p, n) +> 3.0; }\n\
+module Resistor(p: Electrical, n: Electrical) {}\nanalog for Resistor { i(p, n) +> v(p, n) / 1.0k; }\n\
+module Square(p: Electrical, n: Electrical) {}\nanalog for Square { let current = 2.0m * v(p, n) * v(p, n); let gm = ddx(current, v(p, n)); i(p, n) +> current; }\n\
+module Top() {\n signal s: Electrical;\n signal o: Electrical;\n let v1 = Source(s, gnd);\n let r1 = Resistor(s, o);\n let sq = Square(o, gnd);\n}\n";
+    std::fs::write(dir.path().join("square.msl"), design).expect("write");
+    let out = PiperineProcess::stdout_of(&PiperineProcess::piperine_in(dir.path(), &["run", "square.msl", "--analysis", "op", "--print", "sq.gm"]));
+    let row = out.lines().find(|line| line.starts_with("Top.sq.gm")).unwrap_or_else(|| panic!("no row of `gm` in\n{out}"));
+    let gm: f64 = PiperineProcess::cells(row)[1].parse().expect("a value");
+    ToleranceContract::DC_CURRENT.assert(&Point::new("square", "sq.gm", Coordinate::Time(0.0)), 4e-3, gm);
 }

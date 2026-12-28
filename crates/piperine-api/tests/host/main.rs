@@ -19,6 +19,7 @@ mod host_actions;
 mod host_patterns;
 mod host_sources;
 mod last_instant;
+mod let_doors;
 mod library_instants;
 mod library_rules;
 mod number_widths;
