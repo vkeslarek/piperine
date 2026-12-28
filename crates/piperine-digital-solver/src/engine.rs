@@ -8,6 +8,7 @@ pub mod crossing_gate;
 pub mod instant;
 pub mod observed;
 mod tangent;
+mod host_watch;
 
 use std::collections::BTreeSet;
 use std::borrow::Cow;
