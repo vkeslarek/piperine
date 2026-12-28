@@ -21,7 +21,7 @@ impl AnalogLowering<'_, '_, '_> {
         let given: Vec<(DeclarationId, BodyExpressionId)> = self.state.structure.frames[frame].inputs.iter().filter_map(|(port, given)| given.map(|given| (*port, given))).collect();
         let (mut inputs, mut placed, mut written) = (Vec::new(), Vec::new(), None);
         for (port, given) in given {
-            if !self.reads_a_passing_local(scope, given) || self.values().writes_out(scope, given) {
+            if !self.reads_a_passing_local(scope, given) || self.values().writes_out(scope) {
                 continue;
             }
             let value = self.values().lower_expression(scope, given)?;

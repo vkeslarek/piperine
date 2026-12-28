@@ -441,3 +441,22 @@ fn an_operand_reads_a_let_of_the_block_as_it_reads_its_source() {
         }
     }
 }
+
+#[test]
+fn an_operand_reads_an_assigned_let_as_the_value_it_holds_where_it_is_read() {
+    // §8.1.13 and §8.3.13: a `let` the block assigns has one value at each point, and the operand reads that one
+    let bodies = [
+        "let acc = 1.0; acc = acc + v(a, gnd); v(o, gnd) +> slew(v(a, gnd), acc, acc);",
+        "let acc = 0.0; for i in 0..3 { acc = acc + v(a, gnd); } v(o, gnd) +> slew(acc, 1.0e6, 1.0e6); acc = 7.0;",
+        "let acc = 0.0; if v(a, gnd) > 0.5 { acc = 3.0; } else { acc = 1.0; } v(o, gnd) +> slew(acc, 1.0e6, 1.0e6);",
+        "let acc = 1.0; let up = slew(acc, 1.0e6, 1.0e6); acc = acc + v(a, gnd); let down = slew(acc, 1.0e6, 1.0e6); v(o, gnd) +> up + down;",
+        "let acc = 1.0; acc = 2.0; let twice = acc * 2.0; v(o, gnd) +> transition(1.0, twice, twice, twice);",
+        "let acc = 0.0; for i in 0..2 { acc = acc + v(a, gnd); v(o, gnd) +> slew(acc, 1.0e6, 1.0e6); }",
+    ];
+    for body in bodies {
+        SourceElaboration::ir(&Sources::design(body), "Top");
+    }
+    let module = "module U(x: f64) -> f64 { signal y: Tracked; potential(y) }\nanalog for U { potential(y) +> x; }\n";
+    let body = "let acc = 1.0; acc = acc + v(a, gnd); v(o, gnd) +> U(acc);";
+    SourceElaboration::ir(&format!("{module}{}", Sources::design(body)), "Top");
+}
