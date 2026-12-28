@@ -246,6 +246,11 @@ was no longer unrolled and the value came from the wrong point in silence (`loop
 its iteration, and a point not met is a loud error. (2) GAPS V38: a local known by its table and its number, so that mixing the tables of
 the body, the drive and the reactions does not compile (about 300 places).
 
+### T38: a chain of 24 converters ends in `E0501` as if it were a loop
+
+Seen by Volterine: an operating point through 24 analog to digital and back converters in a row, with no loop, is refused after 20 rounds.
+The bound should follow the depth of the design, or the message say that the rounds ran out, not that the state does not settle.
+
 ### T35: a half-bridge of plain NMOS into two coupled windings
 
 `programs/lib.msl` (with `transformer.msl`): 24 V, 100 kHz, transistors with no capacitance. It ends in `E0508` at 5.83 ns, as the gate
