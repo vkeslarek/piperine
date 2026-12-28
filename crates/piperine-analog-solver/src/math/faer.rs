@@ -259,7 +259,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
             self.right_hand_side_vector[row] += values[at];
         }
         let added = table.places().iter().zip(values).filter(|(_, value)| **value != E::zero());
-        terms.extend(added.map(|(place, &value)| Term { row: place.row, column: place.column, value }));
+        terms.extend(added.map(|(place, &value)| Term { row: place.row, column: place.column, value, contribution: place.contribution }));
     }
 
     /// Adds every stamp of `stamps`, and gives `each` those that are not 0.
@@ -270,7 +270,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
                     if let (Some(row), Some(column)) = (r.as_index(), c.as_index()) {
                         self.apply_entry(row, column, *val);
                         if *val != E::zero() {
-                            each(Term { row, column: Some(column), value: *val });
+                            each(Term { row, column: Some(column), value: *val, contribution: Term::<E>::ALONE });
                         }
                     }
                 }
@@ -278,7 +278,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
                     if let Some(row) = r.as_index() {
                         self.right_hand_side_vector[row] += *val;
                         if *val != E::zero() {
-                            each(Term { row, column: None, value: *val });
+                            each(Term { row, column: None, value: *val, contribution: Term::<E>::ALONE });
                         }
                     }
                 }

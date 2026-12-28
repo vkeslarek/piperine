@@ -47,8 +47,18 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
         PreparedPrinter { printer }
     }
 
-    /// `prepared_block` and `prepared_values`, for function `k` of the plan, which runs `PlanMode::Prepared`.
+    /// `prepared_block` and `prepared_values`, for function `k` of the plan, which runs `PlanMode::Prepared`, with
+    /// `prepared_faults` when a function of the plan reads the pin and a step can fault.
     pub fn function(&self, k: usize) -> Result<String, TranspileError> {
+        let printer = self.printer;
+        let read = printer.plan.functions().iter().any(|f| f.reads.contains(&PlanSource::Prepared));
+        let faults = if read && printer.plan.prepared().can_fault() { format!("\n{}", self.faults_function(k)?) } else { String::new() };
+        Ok(self.values_functions(k)? + &faults)
+    }
+
+    /// `prepared_block` and `prepared_values` alone: for a body printed whole, which knows whether a printed function asks
+    /// for the faults.
+    pub fn values_functions(&self, k: usize) -> Result<String, TranspileError> {
         let printer = self.printer;
         let Some(f) = printer.plan.functions().get(k).filter(|f| f.mode == PlanMode::Prepared) else {
             return Err(printer.unsupported(&format!("function {k} as the function of the prepared values")));
@@ -61,16 +71,19 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
         let mut body = printer.bind_reads(f, &reads)?;
         body.extend(self.write_lines(&printer.block_arguments(&reads)));
         printer.frame_function(&mut t, k, f, "prepared:values", "prepared_values", &body);
-        if printer.plan.prepared().can_fault() {
-            t.line("");
-            self.faults_function(&mut t, &reads)?;
-        }
         Ok(t.item())
     }
 
-    /// `prepared_faults`: the reads of the values from the bytes a function held, and the faults `prepared_block` finds in them.
-    fn faults_function(&self, t: &mut Text, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
+    /// `prepared_faults` of function `k`, the one of the prepared values: the reads of the values from the bytes a function
+    /// held, and the faults `prepared_block` finds in them. Only a body in which a printed function calls it has one: a plan
+    /// may read the pin where the text, narrowed to what it uses, does not.
+    pub fn faults_function(&self, k: usize) -> Result<String, TranspileError> {
         let printer = self.printer;
+        let Some(f) = printer.plan.functions().get(k).filter(|f| f.mode == PlanMode::Prepared) else {
+            return Err(printer.unsupported(&format!("function {k} as the function of the prepared values")));
+        };
+        let reads = &Self::reads(f);
+        let mut t = Text::new();
         let frame: Vec<PlanSource> = reads.iter().map(|(_, source)| *source).collect();
         let binds = printer.bind_held(&frame, reads)?;
         t.line("#[inline(never)]");
@@ -82,7 +95,7 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
             t.line(&format!("Ok(Self::prepared_block::<f64>({}).1)", printer.block_arguments(reads)));
         });
         t.line("}");
-        Ok(())
+        Ok(t.item())
     }
 
     /// The reads of `f`, each with its index.

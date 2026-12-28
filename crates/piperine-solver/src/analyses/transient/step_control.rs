@@ -5,6 +5,7 @@ use piperine_analog_solver::device::{JumpPosition, Rising, SolveEnvironment};
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
 use piperine_analog_solver::netlist::AnalogReference;
+use piperine_analog_solver::tolerances::{Policy, RowScale};
 use crate::circuit::result::SolverStats;
 use crate::protocol::ProposalBound;
 use crate::prelude::TransientStep;
@@ -218,7 +219,8 @@ impl TransientSolver<'_> {
     /// (docs/spec §14.14.6): each round finds one more, so there are at most as many as convolutions. Every round starts from
     /// the seed of the first: the line of the history before the stage.
     pub(super) fn solve_stage(&mut self) -> crate::circuit::result::Result<()> {
-        let policy = self.system.context.policy.clone();
+        // A stage starts beside an accepted point, and only equilibrium solves are held to their flows (§17.1 rule 2).
+        let policy = Policy { row_scale: RowScale::Stamps, ..self.system.context.policy.clone() };
         let may_repeat = self.system.jump == JumpPosition::Reads && self.system.circuit.abi.analog.has_convolutions();
         let mut before = may_repeat.then(|| (self.solver.state_snapshot(), self.solver.seed_snapshot(), self.system.circuit.abi.analog.snapshot()));
         loop {

@@ -85,7 +85,7 @@ fn an_unrelated_node_is_unaffected_by_another_nodes_override() {
     let residual = vec![0.0, 5e-7]; // node 0's row satisfied, node 1's is the 5e-7 gap
     let scale = vec![0.0, 0.0];
     assert!(
-        tol.of_unknowns(&netlist).residual_test(&residual, &scale),
+        tol.of_unknowns(&netlist).residual_test(&residual, &scale, &scale),
         "node 1 (no override) must still pass residual_test under the flat default vntol"
     );
 }
@@ -102,9 +102,9 @@ fn a_rate_is_held_by_its_row_and_not_by_the_update_test() {
     let rate = Tolerances { defined_unknowns: std::sync::Arc::new([0].into()), ..Tolerances::default() };
     assert!(rate.of_unknowns(&netlist).has_converged(old.view(), &new.view()), "a rate follows from its state");
     // the row at a rate of 2.5 where the state gives 6.1, then at the rate the state gives up to a rounding
-    assert!(!rate.of_unknowns(&netlist).residual_test(&[2.5 - 6.1], &[2.5 + 6.1]), "a wrong rate leaves its row unbalanced");
-    assert!(rate.of_unknowns(&netlist).residual_test(&[1e-15], &[12.2]));
-    assert_eq!(rate.of_unknowns(&netlist).failing(old.view(), &new.view(), &[2.5 - 6.1], &[2.5 + 6.1]), vec![0], "and the failure names it");
+    assert!(!rate.of_unknowns(&netlist).residual_test(&[2.5 - 6.1], &[2.5 + 6.1], &[2.5 + 6.1]), "a wrong rate leaves its row unbalanced");
+    assert!(rate.of_unknowns(&netlist).residual_test(&[1e-15], &[12.2], &[12.2]));
+    assert_eq!(rate.of_unknowns(&netlist).failing(old.view(), &new.view(), &[2.5 - 6.1], &[2.5 + 6.1], &[2.5 + 6.1]), vec![0], "and the failure names it");
 }
 
 /// A one-node circuit stepped under an inherited abstol.

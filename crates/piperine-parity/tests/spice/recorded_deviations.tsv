@@ -1,4 +1,5 @@
 # case	quantity	place	ngspice-47	piperine
+# diode/diodes/noise_sidewall re-pinned in the seventh digit (4e-7 relative): an equilibrium solve is judged by the flows of its rows (sect. 17.1 rule 2) and ends closer to the operating point (the value at reltol 1e-9).
 bsim/bsim2/gate_ac_subthreshold	arg v(d)	frequency 1e9 Hz	-6.550843e-1	-6.553248e-1
 bsim/bsim2/gate_ac_subthreshold	arg v(d)	frequency 2.51188643e8 Hz	2.750734e-1	2.749608e-1
 bsim/bsim2/gate_ac_subthreshold	arg v(d)	frequency 3.16227766e8 Hz	1.104529e-1	1.103151e-1
@@ -67,68 +68,68 @@ bsim/bsim4_v5/rbodymod_2	arg v(d)	frequency 1e11 Hz	2.619016e-1	2.610276e-1
 bsim/bsim4_v5/rbodymod_2	arg v(d)	frequency 3.16227766e10 Hz	4.534008e-1	4.527384e-1
 bsim/bsim4_v5/rbodymod_2	|v(d)|	frequency 1e11 Hz	6.015599e0	6.009057e0
 diode/diodes/noise_sidewall	inoise	frequency 1.25892541e1 Hz	2.015961e-6	1.973745e-6
-diode/diodes/noise_sidewall	inoise	frequency 1.25892541e2 Hz	6.378097e-7	6.245634e-7
+diode/diodes/noise_sidewall	inoise	frequency 1.25892541e2 Hz	6.378097e-7	6.245633e-7
 diode/diodes/noise_sidewall	inoise	frequency 1.25892541e3 Hz	2.026611e-7	1.987971e-7
-diode/diodes/noise_sidewall	inoise	frequency 1.25892541e4 Hz	6.707139e-8	6.681595e-8
-diode/diodes/noise_sidewall	inoise	frequency 1.58489319e1 Hz	1.796752e-6	1.759136e-6
-diode/diodes/noise_sidewall	inoise	frequency 1.58489319e2 Hz	5.685272e-7	5.567479e-7
+diode/diodes/noise_sidewall	inoise	frequency 1.25892541e4 Hz	6.707139e-8	6.681593e-8
+diode/diodes/noise_sidewall	inoise	frequency 1.58489319e1 Hz	1.796752e-6	1.759135e-6
+diode/diodes/noise_sidewall	inoise	frequency 1.58489319e2 Hz	5.685272e-7	5.567477e-7
 diode/diodes/noise_sidewall	inoise	frequency 1.58489319e3 Hz	1.808694e-7	1.775082e-7
-diode/diodes/noise_sidewall	inoise	frequency 1.99526231e1 Hz	1.601385e-6	1.567869e-6
-diode/diodes/noise_sidewall	inoise	frequency 1.99526231e2 Hz	5.067886e-7	4.963200e-7
-diode/diodes/noise_sidewall	inoise	frequency 1.99526231e3 Hz	1.614772e-7	1.585740e-7
-diode/diodes/noise_sidewall	inoise	frequency 1.99526231e4 Hz	5.476227e-8	5.501738e-8
+diode/diodes/noise_sidewall	inoise	frequency 1.99526231e1 Hz	1.601385e-6	1.567868e-6
+diode/diodes/noise_sidewall	inoise	frequency 1.99526231e2 Hz	5.067886e-7	4.963199e-7
+diode/diodes/noise_sidewall	inoise	frequency 1.99526231e3 Hz	1.614772e-7	1.585739e-7
+diode/diodes/noise_sidewall	inoise	frequency 1.99526231e4 Hz	5.476227e-8	5.501737e-8
 diode/diodes/noise_sidewall	inoise	frequency 1e1 Hz	2.261920e-6	2.214545e-6
-diode/diodes/noise_sidewall	inoise	frequency 1e2 Hz	7.155556e-7	7.006665e-7
-diode/diodes/noise_sidewall	inoise	frequency 1e3 Hz	2.271418e-7	2.227234e-7
-diode/diodes/noise_sidewall	inoise	frequency 1e4 Hz	7.450340e-8	7.397913e-8
-diode/diodes/noise_sidewall	inoise	frequency 1e5 Hz	3.076513e-8	3.255202e-8
+diode/diodes/noise_sidewall	inoise	frequency 1e2 Hz	7.155556e-7	7.006663e-7
+diode/diodes/noise_sidewall	inoise	frequency 1e3 Hz	2.271418e-7	2.227233e-7
+diode/diodes/noise_sidewall	inoise	frequency 1e4 Hz	7.450340e-8	7.397911e-8
+diode/diodes/noise_sidewall	inoise	frequency 1e5 Hz	3.076513e-8	3.255201e-8
 diode/diodes/noise_sidewall	inoise	frequency 2.51188643e1 Hz	1.427267e-6	1.397406e-6
-diode/diodes/noise_sidewall	inoise	frequency 2.51188643e2 Hz	4.517748e-7	4.424780e-7
+diode/diodes/noise_sidewall	inoise	frequency 2.51188643e2 Hz	4.517748e-7	4.424779e-7
 diode/diodes/noise_sidewall	inoise	frequency 2.51188643e3 Hz	1.442271e-7	1.417428e-7
-diode/diodes/noise_sidewall	inoise	frequency 2.51188643e4 Hz	4.971483e-8	5.021399e-8
-diode/diodes/noise_sidewall	inoise	frequency 3.16227766e1 Hz	1.272088e-6	1.245487e-6
-diode/diodes/noise_sidewall	inoise	frequency 3.16227766e2 Hz	4.027558e-7	3.945074e-7
-diode/diodes/noise_sidewall	inoise	frequency 3.16227766e3 Hz	1.288900e-7	1.267910e-7
-diode/diodes/noise_sidewall	inoise	frequency 3.16227766e4 Hz	4.530653e-8	4.604278e-8
+diode/diodes/noise_sidewall	inoise	frequency 2.51188643e4 Hz	4.971483e-8	5.021398e-8
+diode/diodes/noise_sidewall	inoise	frequency 3.16227766e1 Hz	1.272088e-6	1.245486e-6
+diode/diodes/noise_sidewall	inoise	frequency 3.16227766e2 Hz	4.027558e-7	3.945073e-7
+diode/diodes/noise_sidewall	inoise	frequency 3.16227766e3 Hz	1.288900e-7	1.267909e-7
+diode/diodes/noise_sidewall	inoise	frequency 3.16227766e4 Hz	4.530653e-8	4.604277e-8
 diode/diodes/noise_sidewall	inoise	frequency 3.98107171e1 Hz	1.133789e-6	1.110094e-6
-diode/diodes/noise_sidewall	inoise	frequency 3.98107171e2 Hz	3.590811e-7	3.517715e-7
+diode/diodes/noise_sidewall	inoise	frequency 3.98107171e2 Hz	3.590811e-7	3.517714e-7
 diode/diodes/noise_sidewall	inoise	frequency 3.98107171e3 Hz	1.152620e-7	1.135194e-7
-diode/diodes/noise_sidewall	inoise	frequency 3.98107171e4 Hz	4.147229e-8	4.243829e-8
-diode/diodes/noise_sidewall	inoise	frequency 5.01187234e1 Hz	1.010535e-6	9.894314e-7
-diode/diodes/noise_sidewall	inoise	frequency 5.01187234e2 Hz	3.201711e-7	3.137034e-7
+diode/diodes/noise_sidewall	inoise	frequency 3.98107171e4 Hz	4.147229e-8	4.243828e-8
+diode/diodes/noise_sidewall	inoise	frequency 5.01187234e1 Hz	1.010535e-6	9.894312e-7
+diode/diodes/noise_sidewall	inoise	frequency 5.01187234e2 Hz	3.201711e-7	3.137033e-7
 diode/diodes/noise_sidewall	inoise	frequency 5.01187234e3 Hz	1.031619e-7	1.017513e-7
-diode/diodes/noise_sidewall	inoise	frequency 5.01187234e4 Hz	3.815304e-8	3.934050e-8
-diode/diodes/noise_sidewall	inoise	frequency 6.30957344e1 Hz	9.006899e-7	8.818981e-7
+diode/diodes/noise_sidewall	inoise	frequency 5.01187234e4 Hz	3.815304e-8	3.934049e-8
+diode/diodes/noise_sidewall	inoise	frequency 6.30957344e1 Hz	9.006899e-7	8.818979e-7
 diode/diodes/noise_sidewall	inoise	frequency 6.30957344e2 Hz	2.855094e-7	2.797977e-7
-diode/diodes/noise_sidewall	inoise	frequency 6.30957344e3 Hz	9.242825e-8	9.132918e-8
-diode/diodes/noise_sidewall	inoise	frequency 6.30957344e4 Hz	3.529469e-8	3.669393e-8
-diode/diodes/noise_sidewall	inoise	frequency 7.94328235e1 Hz	8.027964e-7	7.860670e-7
+diode/diodes/noise_sidewall	inoise	frequency 6.30957344e3 Hz	9.242825e-8	9.132916e-8
+diode/diodes/noise_sidewall	inoise	frequency 6.30957344e4 Hz	3.529469e-8	3.669392e-8
+diode/diodes/noise_sidewall	inoise	frequency 7.94328235e1 Hz	8.027964e-7	7.860668e-7
 diode/diodes/noise_sidewall	inoise	frequency 7.94328235e2 Hz	2.546363e-7	2.496046e-7
-diode/diodes/noise_sidewall	inoise	frequency 7.94328235e3 Hz	8.291791e-8	8.211327e-8
-diode/diodes/noise_sidewall	inoise	frequency 7.94328235e4 Hz	3.284745e-8	3.444708e-8
-diode/diodes/noise_sidewall	onoise	frequency 1.25892541e3 Hz	4.012926e-9	4.020748e-9
+diode/diodes/noise_sidewall	inoise	frequency 7.94328235e3 Hz	8.291791e-8	8.211325e-8
+diode/diodes/noise_sidewall	inoise	frequency 7.94328235e4 Hz	3.284745e-8	3.444707e-8
+diode/diodes/noise_sidewall	onoise	frequency 1.25892541e3 Hz	4.012926e-9	4.020750e-9
 diode/diodes/noise_sidewall	onoise	frequency 1.25892541e4 Hz	1.328092e-9	1.351379e-9
-diode/diodes/noise_sidewall	onoise	frequency 1.58489319e3 Hz	3.581424e-9	3.590172e-9
+diode/diodes/noise_sidewall	onoise	frequency 1.58489319e3 Hz	3.581424e-9	3.590174e-9
 diode/diodes/noise_sidewall	onoise	frequency 1.58489319e4 Hz	1.198386e-9	1.224139e-9
-diode/diodes/noise_sidewall	onoise	frequency 1.99526231e3 Hz	3.197437e-9	3.207220e-9
+diode/diodes/noise_sidewall	onoise	frequency 1.99526231e3 Hz	3.197437e-9	3.207221e-9
 diode/diodes/noise_sidewall	onoise	frequency 1.99526231e4 Hz	1.084357e-9	1.112748e-9
-diode/diodes/noise_sidewall	onoise	frequency 1e3 Hz	4.497672e-9	4.504666e-9
+diode/diodes/noise_sidewall	onoise	frequency 1e3 Hz	4.497672e-9	4.504668e-9
 diode/diodes/noise_sidewall	onoise	frequency 1e4 Hz	1.475254e-9	1.496257e-9
-diode/diodes/noise_sidewall	onoise	frequency 1e5 Hz	6.091853e-10	6.583772e-10
-diode/diodes/noise_sidewall	onoise	frequency 2.51188643e3 Hz	2.855865e-9	2.866803e-9
-diode/diodes/noise_sidewall	onoise	frequency 2.51188643e4 Hz	9.844114e-10	1.015597e-9
-diode/diodes/noise_sidewall	onoise	frequency 3.16227766e3 Hz	2.552173e-9	2.564396e-9
-diode/diodes/noise_sidewall	onoise	frequency 3.16227766e4 Hz	8.971220e-10	9.312330e-10
+diode/diodes/noise_sidewall	onoise	frequency 1e5 Hz	6.091853e-10	6.583773e-10
+diode/diodes/noise_sidewall	onoise	frequency 2.51188643e3 Hz	2.855865e-9	2.866804e-9
+diode/diodes/noise_sidewall	onoise	frequency 2.51188643e4 Hz	9.844114e-10	1.015598e-9
+diode/diodes/noise_sidewall	onoise	frequency 3.16227766e3 Hz	2.552173e-9	2.564397e-9
+diode/diodes/noise_sidewall	onoise	frequency 3.16227766e4 Hz	8.971220e-10	9.312334e-10
 diode/diodes/noise_sidewall	onoise	frequency 3.98107171e3 Hz	2.282323e-9	2.295975e-9
-diode/diodes/noise_sidewall	onoise	frequency 3.98107171e4 Hz	8.211997e-10	8.583310e-10
-diode/diodes/noise_sidewall	onoise	frequency 5.01187234e3 Hz	2.042725e-9	2.057959e-9
-diode/diodes/noise_sidewall	onoise	frequency 5.01187234e4 Hz	7.554745e-10	7.956768e-10
-diode/diodes/noise_sidewall	onoise	frequency 6.30957344e3 Hz	1.830187e-9	1.847168e-9
-diode/diodes/noise_sidewall	onoise	frequency 6.30957344e4 Hz	6.988760e-10	7.421490e-10
-diode/diodes/noise_sidewall	onoise	frequency 7.94328235e2 Hz	5.042094e-9	5.048350e-9
+diode/diodes/noise_sidewall	onoise	frequency 3.98107171e4 Hz	8.211997e-10	8.583312e-10
+diode/diodes/noise_sidewall	onoise	frequency 5.01187234e3 Hz	2.042725e-9	2.057960e-9
+diode/diodes/noise_sidewall	onoise	frequency 5.01187234e4 Hz	7.554745e-10	7.956771e-10
+diode/diodes/noise_sidewall	onoise	frequency 6.30957344e3 Hz	1.830187e-9	1.847169e-9
+diode/diodes/noise_sidewall	onoise	frequency 6.30957344e4 Hz	6.988760e-10	7.421492e-10
+diode/diodes/noise_sidewall	onoise	frequency 7.94328235e2 Hz	5.042094e-9	5.048352e-9
 diode/diodes/noise_sidewall	onoise	frequency 7.94328235e3 Hz	1.641871e-9	1.660773e-9
-diode/diodes/noise_sidewall	onoise	frequency 7.94328235e4 Hz	6.504178e-10	6.967056e-10
-diode/diodes/noise_sidewall	onoise_total	band 1e1 to 1e5 Hz	4.492175e-7	4.561098e-7
+diode/diodes/noise_sidewall	onoise	frequency 7.94328235e4 Hz	6.504178e-10	6.967058e-10
+diode/diodes/noise_sidewall	onoise_total	band 1e1 to 1e5 Hz	4.492175e-7	4.561100e-7
 bipolar/hicum2/ac_lateral_nqs	arg v(c)	frequency 1e11 Hz	2.662996e0	2.663238e0
 bipolar/hicum2/ac_lateral_nqs	arg v(c)	frequency 3.98107171e10 Hz	2.937667e0	2.937781e0
 bipolar/hicum2/ac_lateral_nqs	arg v(c)	frequency 5.01187234e10 Hz	2.886934e0	2.887075e0

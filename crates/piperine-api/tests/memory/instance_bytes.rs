@@ -117,10 +117,13 @@ fn an_instance_adds_no_net_for_a_param() {
     assert!(bsim4 <= BSIM4_NETS, "an instance of Bsim4V7 adds {bsim4} nets, more than {BSIM4_NETS}");
 }
 
-/// The most nets an instance of `Mos1` adds.
-const MOS1_NETS: usize = 12;
-/// The most nets an instance of `Bsim4V7` adds.
-const BSIM4_NETS: usize = 36;
+/// The most nets an instance of `Mos1` adds. Re-pinned from 12: a param whose presence selects the structure of a body keys
+/// the body (MSL §8.1.2), and each instance holds one condition `variant of <param>` (ABI §9.3) for it, a check with a net of
+/// its own: `icvds`, `icvgs` and `icvbs`. Sharing them needs one condition a body instead of one a param, which would still
+/// cost a net, and none at all needs a check the ABI asks once a body: not built.
+const MOS1_NETS: usize = 15;
+/// The most nets an instance of `Bsim4V7` adds. Re-pinned from 36, as `Mos1`: six such params.
+const BSIM4_NETS: usize = 42;
 
 /// The most an instance of `Mos1` holds.
 const MOS1_BOUND: usize = 300_000;

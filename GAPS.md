@@ -22,7 +22,7 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 15 solver and performance points, 6 host gaps, 0 unproven. An entry
+**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 17 solver and performance points, 6 host gaps, 0 unproven. An entry
 leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
@@ -31,7 +31,7 @@ leaves this file in the commit that closes it; the decision and the test that cl
 | §3 Silent (read this first) | L120 |
 | §4 Loud | L12, L33, L121, L122, L125, L126; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
-| §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34, V35 |
+| §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34, V35, V36, V37 |
 | §7 Host surface | H15, H22, H23, H24, H25, H26 |
 | §8 Unproven | none |
 | §9 Coverage by spec part | — |
@@ -304,6 +304,8 @@ step only (60 001 rows peak at about 11 MiB).
 | V33 | The fused run of `flops10000` was about 7 % slower than at `digital-performance` T23 after `front-end-scaling` T31, alone on the machine (211 573 against 196 130 ns per cycle), with the same unit code; re-measured in T40 under a concurrent build, the spread of either tree (21 % and 72 %) is larger than the residual, so it is neither confirmed nor cleared | `front-end-scaling/profile-100k.md` site 3, `gains.md` T31 and T40 | S (owner: `fusion-widening`, after v1) |
 | V34 | A transient with a charge of tens of coulombs beside a voltage source ended in `E0508` or did not end: the flows of the sources moved by the rounding of `q / h` from one iteration to the next. Repaired in the Newton solve: each iterate is solved a second time with the same factors for what it leaves of the equations, every row of it summed with compensation, and depends on the stamps alone, so an iteration one node needs does not move another; no tolerance moved. The change touches every transient, so it waits for the user's word before the merge (**PARA REVISÃO**, question 70). In the ten transients sampled of ten other matrices the worst fraction of the bound is unchanged to three digits | `piperine_analog_solver` `charges_of_coulombs_beside_voltage_sources_settle_at_every_step`; `walk_matrix jfet/jfet 1/1 reported_charges` | M (owner: `spice-models`) |
 | V35 | A placement that writes thousands of params elaborates in a time that grows with the square of their number: `let r = R { p0: 1.0, …, p9999: 1.0 }(o);` takes 9.6 to 12.1 s and 104 MB to `piperine check` (development build), where the same module with its 10 000 defaults takes 2.0 s. Each name written is searched for from the first param on: `Classifier::struct_fields` and `child_named` when the name is resolved, `Design::later_bindings` when the field is read through an alias. A generated netlist writes such a list, an author does not | `spec-closure`, lane `long-chains`: `given_10000` | S (owner: `front-end-memory`) |
+| V36 | A stage of a transient (the step that reads a jump and the zero-width solve too) judges a row by the sum of its linearized stamps, not by the largest flow §17.1 rule 2 names, so beside a steep slope it can accept a point whose row is off by up to the whole of its flows. Equilibrium solves are strict. The strict rule in every stage costs Newton iterations with the same steps: buck closed loop +50 %, buck with gradients +46 %, mos6 ring +77 %, BSIM4 cell +35 %, mos2 inverter +14 %, vbic diffpair +99 %, coupled line +0 %. The repair is written: each flow stamps as one contribution, the scale of a row is the largest sum of one contribution, and a stage asks for it by `row_scale: RowScale::Flows` in `solve_stage` | `steep_junction` (equilibrium); `iteration_bench` | S (owner: `analog-optimization`) |
+| V37 | Four self-heated diode operating points that `main` solves end in `E0505` or `E0507` after every stage of the plan (of 160 circuits `main` solves 116 and the branch 142, with no wrong point). The circuit: a source `dc` through a resistor `r` to a diode with a series resistance `rs` to an inner node `j`, `i(j) = 1e-14 (k/300)^3 (exp(v(j)/(8.617e-5 k)) - 1)`, `k = 300 + temp(t)`, heating a thermal node through `temp(t)/rt`. `(exponent clamped at 80, rs, dc, r, rt)`: (yes, 0.1, 2, 1, 5) `E0505`; (no, 0.1, 12, 1, 200) `E0507`; (no, 10, 5, 1, 200) `E0505`; (no, 10, 12, 1, 200) `E0505`. The last three are also the starts of transients that end so. Three of the four fail too with the stamp scale on this branch, so they come from the path the solve takes, which is not identified | the program above, `piperine run --analysis op` | M (owner: `analog-optimization`) |
 
 ---
 

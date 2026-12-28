@@ -1,0 +1,33 @@
+// A junction behind a resistor, its exponent clamped: far from the solution its flow is steep, so the stamps `G·v` and
+// `G·v − I` of its linearization are far above the flow itself, and a residual test that reads them passes a point that is
+// no solution (§17.1 rule 2: the scale is that of the terms summed in the row, the flows that meet there).
+module Res(p: Electrical, n: Electrical) { r: f64 = 1000.0; }
+analog for Res { i(p, n) +> v(p, n) / r; }
+module Vs(p: Electrical) { dc: f64 = 5.0; }
+analog for Vs { v(p) +> dc; }
+
+// The junction heats itself: `id v` flows into the thermal node, which 50 K/W ties to the ambient.
+module Heated(a: Electrical, t: Thermal) {}
+analog for Heated {
+    let k = 300.0 + temp(t);
+    let id = 1e-14 * (k / 300.0).powf(3.0) * ((v(a) / (8.617e-5 * k)).min(80.0).exp() - 1.0);
+    i(a) +> id;
+    pwr(t) +> temp(t) / 50.0 - id * v(a);
+}
+module HeatedBench() { signal a: Electrical; signal b: Electrical; signal t: Thermal; let s = Vs(a); let r = Res(a, b); let d = Heated(b, t); }
+
+// The same behind a series resistance of its own, to an inner node.
+module Contacted(a: Electrical, t: Thermal) { signal j: Electrical; }
+analog for Contacted {
+    let k = 300.0 + temp(t);
+    i(a, j) +> v(a, j) / 0.1;
+    let id = 1e-14 * (k / 300.0).powf(3.0) * ((v(j) / (8.617e-5 * k)).min(80.0).exp() - 1.0);
+    i(j) +> id;
+    pwr(t) +> temp(t) / 50.0 - id * v(a);
+}
+module ContactedBench() { signal a: Electrical; signal b: Electrical; signal t: Thermal; let s = Vs(a); let r = Res(a, b); let d = Contacted(b, t); }
+
+// A steep junction that is right: at 300 K, with nothing heating it.
+module Junction(a: Electrical) {}
+analog for Junction { i(a) +> 1e-14 * ((v(a) / 25.852e-3).min(80.0).exp() - 1.0); }
+module JunctionBench() { signal a: Electrical; signal b: Electrical; let s = Vs { dc: 0.7 }(a); let r = Res(a, b); let d = Junction(b); }

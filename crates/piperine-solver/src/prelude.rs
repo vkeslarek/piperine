@@ -35,7 +35,7 @@ pub use crate::analyses::transient::{ActAt, HostHands, HostWait, LiveAction, Liv
 pub use crate::analyses::last_instant::{InstantAnalysis, InstantResult};
 pub use crate::analyses::AnalysisContext;
 pub use crate::circuit::ground::GroundName;
-pub use piperine_analog_solver::tolerances::{Policy, Tolerances};
+pub use piperine_analog_solver::tolerances::{Policy, RowScale, Tolerances};
 pub use crate::analyses::Solver;
 pub use crate::protocol::{CancelFlags, CrossingSide, GradientView, HostPlace, MissingGradient, NetId, RecordGradient, SetOutcome, SideObservation, Sink, StepObserver, StepView};
 pub use piperine_analog_solver::crossing::CrossDirection;

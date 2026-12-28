@@ -26,6 +26,6 @@ pub use crate::analyses::transient::TransientAnalysisOptions;
 pub use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 // Run config + results
 pub use crate::analyses::{ContextAnalysisKind, AnalysisContext};
-pub use piperine_analog_solver::tolerances::{Policy, Tolerances};
+pub use piperine_analog_solver::tolerances::{Policy, RowScale, Tolerances};
 pub use crate::circuit::result::{NoiseContribution, Result, SolverStats};
 pub use piperine_analog_solver::error::{AnalogError, SolverDomain};

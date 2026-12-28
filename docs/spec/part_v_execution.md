@@ -755,7 +755,10 @@ three hold:
 
 > **Resolution.** In rule 2, `scale` is the largest magnitude among the terms summed in the
 > row. Where several natures meet at a node (§4 rule 5), the row uses the smallest of their
-> potential `abstol`s, as rule 1 does.
+> potential `abstol`s, as rule 1 does. In a solve of a transient after its start, the step that
+> reads a jump and the zero-width solve included, `scale` is instead the sum of the magnitudes of
+> the linearised terms of the row, which is never smaller: such a solve starts beside an accepted
+> point, and the largest term would cost it a further iteration at each stage.
 
 > **Resolution** (what the arithmetic can hold). A rate is a difference of terms far above
 > what it leaves, as a charge over a step is of `q / h`, and only its last digit is held. The

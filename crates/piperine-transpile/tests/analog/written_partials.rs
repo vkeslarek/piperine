@@ -295,8 +295,11 @@ fn bjt() {
 fn vbic() {
     let declared = Twin { file: "bipolar/vbic/deck_diffamp_tran.msl", top: "DeckDiffampTran" }.compare();
     // the structure of the model has a fifth of the partials of what its terms read. The rate of each of its 8 `ddt` is
-    // the output of its term, so no term defines a rate by a pin of its own, with the partial 1 against that pin
-    assert!(declared.contains(&(80, 426)) && declared.contains(&(72, 403)), "{declared:?}");
+    // the output of its term, so no term defines a rate by a pin of its own, with the partial 1 against that pin. The deck gives
+    // neither `icvbe` nor `icvce`, and whether a param is given selects the body (MSL §8.1.2), so `(b, e)` and `(c, e)` are flow
+    // branches and not switch ones: each has no equation row (4 and 3 partials) and no flow unknown its flow row reads (1 each), and
+    // the flow row of `(b, e)` reads the rate of its overlap charge, which its equation row read before: 8 fewer of each count
+    assert!(declared.contains(&(72, 418)) && declared.contains(&(64, 395)), "{declared:?}");
 }
 
 #[test]

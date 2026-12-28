@@ -286,7 +286,7 @@ impl LibraryPrinter {
         for (k, f) in plan.functions().iter().enumerate() {
             let (text, call) = match f.mode {
                 PlanMode::Terms => (analog.terms(k)?, "terms".to_string()),
-                PlanMode::Prepared => (PreparedPrinter::new(&analog).function(k)?, digital.function_name(f)),
+                PlanMode::Prepared => (PreparedPrinter::new(&analog).values_functions(k)?, digital.function_name(f)),
                 PlanMode::OperatingPoint => (OperatingPointPrinter::new(&analog).function(k)?, OperatingPointPrinter::new(&analog).name(k)),
                 PlanMode::Signals => (analog.signals(k)?, digital.function_name(f)),
                 PlanMode::Output(_) => (analog.output(k, &digital.function_name(f))?, digital.function_name(f)),
@@ -327,6 +327,11 @@ impl LibraryPrinter {
             let shape = plan.shape();
             let (rname, origin) = shape.reactions.get(k).map_or(("", ""), |x| (x.name.as_str(), x.origin.as_str()));
             reaction_arms.push(format!("// reaction {k} `{rname}` @ {origin}\n{k} => Self::{call}(cx),"));
+        }
+        if functions.iter().any(|text| text.contains("Self::prepared_faults"))
+            && let Some(k) = plan.functions().iter().position(|f| f.mode == PlanMode::Prepared)
+        {
+            functions.push(PreparedPrinter::new(&analog).faults_function(k)?);
         }
         Self::distinct(body, &fn_names)?;
         for path in [

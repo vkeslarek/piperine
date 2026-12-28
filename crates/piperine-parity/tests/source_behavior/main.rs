@@ -28,6 +28,7 @@ mod reactions;
 mod recorded_deviations;
 mod self_heating_off;
 mod slew;
+mod steep_junction;
 mod spice_temperature;
 mod switch;
 mod waveform_templates;
