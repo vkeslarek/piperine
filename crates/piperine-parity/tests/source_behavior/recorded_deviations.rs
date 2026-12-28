@@ -262,6 +262,7 @@ fn the_noise_of_a_self_heating_device_is_referred_by_the_slope_of_its_operating_
 fn the_noise_of_hisim2_under_forward_body_bias_is_referred_by_the_whole_body_transconductance() {
     // HSM-2: `hsm2eval.c` 1861-1880 drops the body slope of `Vzadd`, in the reverse mode too
     RecordedCase::noise("hisim/hisim2", "pmos_noise_induced_gate_reverse", &["onoise", "onoise_total"]).hold();
+    RecordedCase::noise("hisim/hisim2", "nmos_noise_induced_gate_reverse", &["onoise", "onoise_total"]).hold();
 }
 
 #[test]

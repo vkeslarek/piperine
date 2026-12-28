@@ -1591,9 +1591,7 @@ contract = "NOISE"
 [[cell]]
 condition = "nmos, reverse mode: the output noise at the drain behind 100 Ohm from -1 V, the gate fed through 1 kOhm from 0 V (1 V above the mode's source, the drain), cothrml 1, coign 1, corsrd 1 with rd = rs = 1e-3 (rho^2 0.36 in ngspice-47)"
 analysis = "noise"
-case = "nmos_noise_induced_gate_reverse"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
+reason = "the body of this transistor is forward biased and ngspice-47 reads its gmbs short of the slope of its own drain current (deviations.md HSM-2), so its gain from the gate source stands 0.195 % above the slope of its dc solution and its output noise above, up to 1.8 % at 1e11 Hz, where the capacitances of ngspice-47 miss the same slope (at a body bias of -1 V, below the bend, the two agree to 6e-6); recorded_deviations.tsv holds every point and source_behavior compares the others"
 
 [[cell]]
 condition = "pmos, reverse mode: the output noise at the drain behind 100 Ohm from -1 V, the gate fed through 1 kOhm from 0 V (1 V above the mode's source, the drain), cothrml 1, coign 1, corsrd 1 with rd = rs = 1e-3 (rho^2 0.36 in ngspice-47)"

@@ -48,7 +48,7 @@ fn the_hisim_hv2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
 #[test]
 fn the_hisim2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = HisimMatrix::walk("hisim2");
-    // 862: the noise cell of `pmos_noise_induced_gate_reverse` is a recorded deviation (deviations.md HSM-2),
-    // compared point by point by `source_behavior`
-    assert!(cells >= 862 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    // 861: the noise cells of `nmos_noise_induced_gate_reverse` and `pmos_noise_induced_gate_reverse` are recorded
+    // deviations (deviations.md HSM-2), compared point by point by `source_behavior`
+    assert!(cells >= 861 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
