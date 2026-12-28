@@ -11,6 +11,7 @@ mod crossing_motion;
 mod outputs;
 mod reached;
 mod tangent;
+mod analysis_mark;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
