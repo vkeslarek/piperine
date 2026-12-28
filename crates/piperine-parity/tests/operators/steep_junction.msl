@@ -78,3 +78,9 @@ analog for Unclamped {
 }
 module JumpDownBench() { signal a: Electrical; signal b: Electrical; signal t: Thermal; let s = Stepped { from: 3.0, to: 0.6 }(a); let r = Res { r: 4.0 }(a, b); let d = Behind(b, t); }
 module JumpUpBench() { signal a: Electrical; signal b: Electrical; signal t: Thermal; let s = Stepped { from: 0.5, to: 3.0 }(a); let r = Res { r: 1000.0 }(a, b); let d = Unclamped(b, t); }
+
+// The same far jump written as a select on the time, which the run is not told of: an ordinary stage reads it, and is judged
+// by its flows once it has not converged in ten iterations.
+module Selected(p: Electrical) {}
+analog for Selected { v(p) +> if now() < 1.0e-6 { 0.1 } else { 9.4 }; }
+module FarSelectBench() { signal a: Electrical; signal b: Electrical; signal t: Thermal; let s = Selected(a); let r = Res { r: 4.0 }(a, b); let d = Far(b, t); }

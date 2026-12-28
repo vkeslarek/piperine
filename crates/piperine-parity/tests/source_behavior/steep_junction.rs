@@ -130,3 +130,9 @@ fn a_jump_down_and_a_jump_up_are_followed_by_solutions() {
         1e-14 * (kelvin / 300.0).powf(3.0) * ((volts / (8.617e-5 * kelvin)).exp() - 1.0)
     });
 }
+
+#[test]
+fn a_jump_the_run_is_not_told_of_accepts_no_point_that_is_not_a_solution() {
+    let message = SteepJunction::refusal("FarSelectBench");
+    assert!(message.contains("E0508"), "{message}");
+}
