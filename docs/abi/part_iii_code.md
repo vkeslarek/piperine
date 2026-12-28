@@ -110,9 +110,13 @@ the device costs nothing.
 | --- | --- | --- |
 | Called by | the analog solver | the digital solver |
 | Called when | a solve needs one of its writes other than a trace, or it has none, and the bytes it reads differ from those of its last call: at most once per Newton iteration | at a microstep, in dependency order, when something it reads changed; once at the first instant of an analysis from initial values; and on the shadow store |
-| Partials wanted | those against continuous pins, limits, small-signal sources and outputs; every one in a sensitivity analysis | none; every one in a sensitivity analysis |
+| Partials wanted | those against continuous pins, limits, small-signal sources and outputs, but those against a noise response, in an equation that is not a noise response's own, only in an analysis that injects noise; every one in a sensitivity analysis | none; every one in a sensitivity analysis |
 | Statuses | `OK`, `FAULT` | `OK`, `FAULT`, and `RESHAPE` under 9.3 |
 | A fault is reported with | the instance path, the function's name and origin | the tick and the instance path |
+
+A **noise response** is a private continuous pin, or the output of a term that names no pin, whose equation reads only
+the values of small-signal sources of kind `NOISE` and noise responses. A pin's equation is what the terms that count it
+give; an output's is its term (6.1.3).
 
 **Partials of a sensitivity along a trajectory.** A build that computes gradients (MSL §23.3) declares,
 beside the partials against continuous pins, limits and small-signal sources, those against the discrete

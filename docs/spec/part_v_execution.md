@@ -352,7 +352,7 @@ transient step that reads the change, so the set has no solve of its own.
    **A value passed through within the instant is read by a zero-width solve.** A carrier or a
    param that `analog` reads **passes through** a value when it holds that value at the end of one
    microstep of `t` (step 3.2) and loses it at a later microstep of `t`, as the high of a pulse
-   that rises and falls within the instant does, whatever host waiters suspend the instant
+   that rises and falls within the instant does, whatever host watches suspend the instant
    between. The instant does not leave it behind, so the first step after `t` cannot read it.
    When the microstep loop of a transient time point passes through a value, a **zero-width
    solve** at `t` reads every change the loop made: each carrier or param that passed through a

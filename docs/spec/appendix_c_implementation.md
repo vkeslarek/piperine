@@ -169,7 +169,7 @@ The standard library and the galleries are parsed, resolved, type-checked and el
 A result at elaboration must equal the result of the same expression in a run, bit for bit (P3.10). `f64` goes through the `float_row` path of the other float formats, which calls the platform's routines, the same ones the generated code calls, so on one machine equality is the expected case. Only `f16` and `f128` are correctly rounded. A known `f64` is never substituted outside a required evaluation, so a mismatch can touch only const contexts. Three exposures remain, named here:
 
 1. **`powi`**: the specification gives its result within one unit in the last place (H.2 rule 6), and the precision of the routine is unspecified, so two builds of the platform library may differ.
-2. **A cached device library reused under another `libm`**: the cache of C.2 is keyed by the hash of the generated source, the runtime, the ABI and the compiler, not by the system's math library, so a library built under one `libm` and loaded under another gives the run the other's last bit, while a const context computed now gives this one's.
+2. **A cached device library reused under another `libm`**: the cache of C.2 is keyed by the hash of what decides the generated source (the elaborated design, what is asked of it and the version of the code that writes it), the runtime, the ABI and the compiler, not by the system's math library, so a library built under one `libm` and loaded under another gives the run the other's last bit, while a const context computed now gives this one's.
 3. **The compiler folding a literal argument**: `rustc` may compute `x.sin()` of a literal at compile time with its own routine, which can differ from the platform's.
 
 ### C.2.5 The second opinion of each area
