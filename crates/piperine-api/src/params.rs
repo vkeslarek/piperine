@@ -762,7 +762,7 @@ impl Params {
 
 #[cfg(test)]
 mod tests {
-    use piperine_ir::{BinaryOp, BodyId as _, BodySpec, Child, ChildValue, Expression, InstanceSpec, IrBuilder, IrOrigin, BodyParam, IrReal};
+    use piperine_ir::{BinaryOp, BodySpec, Child, ChildValue, Expression, InstanceSpec, IrBuilder, IrOrigin, BodyParam, IrReal};
 
     use super::*;
 

@@ -338,15 +338,11 @@ fn a_session_times_the_setup_the_steps_and_the_teardown_of_its_transient() {
     assert!(timing.setup() + timing.steps() + timing.teardown() <= wall, "the phases lie within the run");
 }
 
-/// Opens the transient of `tran_rc.msl` and returns the session with the wall the open took.
+/// Opens the transient of `tran_rc.msl` and times the open.
 struct TimedOpen;
 
 impl TimedOpen {
-    fn rc() -> (Session, std::time::Duration) {
-        TimedOpen::rc_with(&SessionOpening::shared())
-    }
-
-    /// `rc` built into the cache of `settings`.
+    /// The session of the design built into the cache of `settings`, with the wall the open took.
     fn rc_with(settings: &Settings) -> (Session, std::time::Duration) {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
         let project = Project::file(&path).unwrap_or_else(|f| panic!("{f}"));
