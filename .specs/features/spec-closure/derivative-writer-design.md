@@ -223,6 +223,49 @@ It was not built in the session that measured it: it is the largest change of th
 partials of the bodies that take the cut (re-pins of records), and its oracle (dual numbers seeded at the same cut and
 chained in the same order) has to be written with it. What it can give is now about 1.5 us a call of SOI.
 
+## 6c. The next step: what only a root reads, across a call (measured 2026-12-28, not built)
+
+One `terms` of each large model beside ngspice 47, one transient deck each with one MOSFET, each run once on a machine that
+other lanes and tests were loading (the times are upper figures, the instructions are stable). Ours: a timer inside the
+library around `terms` for the time; the share of `libdesign.so` in the `perf` samples times the instructions of the run,
+over the calls, for the instructions. ngspice: total analysis time over its iterations for the time (all of an iteration,
+not the load alone), and the share of the model's symbols times the instructions of the run (`perf -c 1000`), over the
+iterations.
+
+| model | ours, us | ngspice, us | ours, instructions | ngspice, instructions |
+|---|---|---|---|---|
+| HiSIM2 | 75.6 | 5.9 | 635 000 | 7 100 |
+| BSIM4 v7 | 3.3 | 2.1 | 30 000 | 5 300 |
+| BSIM4 SOI | 7.2 (5.5 on a quieter machine) | 3.6 | 68 500 | 6 900 |
+| HiSIM HV1 | 24.7 | 9.5 | 128 000 | 10 500 |
+| HiSIM HV2 | 32.2 | 5.8 | 163 000 | 8 900 |
+| MOS1 | 2.4 | 1.1 | 24 500 | 820 |
+
+Where HiSIM2's time goes. It is the generated code: libm is 3 % of the samples under its frames, `memcpy` and the
+allocator 3 %. The partials of `evaluate` run once per `terms`, and no value or tangent function runs beside them. The
+counted entries for one `terms`: `channel_pass` 2, `drain_current` 2, `threshold` 10, `solve_potential` 16,
+`poisson_residual` 83, and the operators of the model's `Sensitivity` struct (a value with the four derivatives ngspice
+writes by hand) some 4 500, each written again with five columns. By entries times the lines of the function (a rough
+weight: it ignores the branches not taken) those operators are about two thirds, `poisson_residual` one sixth; by samples
+`Sensitivity * Sensitivity` alone is 27 %.
+
+Cause one: step 2 does not cross a call. `RootNarrowing` runs on the block of a body; the function written for a call is
+written whole (`PartialWriter::lane_function`): every field of the struct it returns, in every column of the union of its
+lanes. `evaluate` returns nine `Evaluation`s (the value and eight columns), each with the whole `Channel`, `LeakCurrents`
+and noise intensities, of which the terms read a few scalars; `noise_intensities` has its partials written (1 500 lines)
+and no term reads them; what only `ddx` in a `let` reads (`slope_ids`, `von`, `vdsat`) is computed with its columns.
+
+Cause two, of step 4: inside `evaluate` the columns are node unknowns (five below `channel`) where the inputs are the three
+biases.
+
+The cure of cause one: the demand of a call (which fields of the result, in which lanes) joins the key of the function
+written for it, and the narrowing runs on the body of a function for that demand, by field where it now goes by the first
+part of a pair. It is in `differentiate/` (the lane analysis, the writer, `RootNarrowing`), some 600 to 900 lines with
+tests, and it can raise the number of functions of a source (the ceilings of `source_size.rs`). The gain is not measured:
+it needs a demand analysis by field to count. It does not reach the second derivatives the terms do read, those of a
+`Sensitivity` field used as a value (the Newton steps of `solve_potential`), so it alone should not be expected to bring
+HiSIM2 to ngspice's figure.
+
 ## 7. What stays, and why
 
 - **BSIM4 at about 2 times `BSIM4load`.** Ours writes one tangent statement for each value and column, about two

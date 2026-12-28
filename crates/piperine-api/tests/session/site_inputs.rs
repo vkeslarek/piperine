@@ -88,6 +88,24 @@ fn a_convolution_in_an_arm_that_is_off_for_the_analysis_asks_for_no_kernel() {
 }
 
 #[test]
+fn a_delay_reads_the_time_and_the_bound_the_block_computed() {
+    // the time and the longest time of a delay are read where the block ends and have no partial: each `let` behind them
+    // stays in the written block, outside an arm and in one, when it is an expression, and when it is the value of a call
+    // that has a tangent
+    RampedBlock::assert_gives(
+        "",
+        &[
+            ("potential(held) +> 2.0 * v(a); let t = 0.25m * v(a); let y = delay_within(held, t, 0.5m);", 1.5),
+            ("potential(held) +> 2.0 * v(a); let t = 0.25m * v(a); let y = delay_within(held, 1.0 * t, 0.5m);", 1.5),
+            ("potential(held) +> 2.0 * v(a); let t = squared(v(a)) * 0.25m; let y = delay_within(held, t, 0.5m);", 1.5),
+            ("potential(held) +> 2.0 * v(a); let t = 0.25m * v(a); let m = 0.5m; let y = 0.0; if v(a) > 0.5 { y = delay_within(held, t, m); }", 1.5),
+            ("potential(held) +> 2.0 * v(a); let t = 0.125m; let y = delay(held, 2.0 * t);", 1.5),
+        ],
+        1e-6,
+    );
+}
+
+#[test]
 fn a_delay_in_an_arm_keeps_the_time_it_was_given() {
     // the time of a `delay` with no `max`, and its `max`, are fixed before the run whatever the arm reads (§14.6.2): under a
     // condition over the time, with a time that is a local of the arm, and with a time that moves below its `max`
