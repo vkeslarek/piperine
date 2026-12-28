@@ -167,9 +167,11 @@ impl<'a> AnalogPrinter<'a> {
     /// What statement `id` reads: its operands, and in the written block the tangents a contribution adds.
     pub(crate) fn operands_of(&self, id: StatementId) -> Vec<ExpressionId> {
         let statement = self.ir.statement(id);
-        let mut operands = statement.operands();
-        if let (Some(written), Statement::Contribute { addends, .. }) = (&self.written, statement) {
-            operands.extend(addends.iter().flat_map(|addend| written.tangents_of(addend.value)).map(|(_, tangent)| *tangent));
+        let Statement::Contribute { addends, .. } = statement else { return statement.operands() };
+        let taken = || addends.iter().filter(|addend| self.values.takes(addend));
+        let mut operands: Vec<ExpressionId> = taken().map(|addend| addend.value).collect();
+        if let Some(written) = &self.written {
+            operands.extend(taken().flat_map(|addend| written.tangents_of(addend.value)).map(|(_, tangent)| *tangent));
         }
         operands
     }
@@ -804,6 +806,8 @@ impl<'a> AnalogPrinter<'a> {
 
     /// Writes the block `request` asks of the terms function `f`, and returns the reads it takes.
     pub(crate) fn print_terms_block(&self, t: &mut Text, f: &FunctionPlan, request: &BlockRequest) -> Result<Vec<(usize, PlanSource)>, TranspileError> {
+        // the block at 0 gives no charge: its slice reaches nothing a `ddt` addend alone reads
+        self.values.leave_out_charges(request.affine_branches.is_some());
         let holders = self.holders(request);
         let statements = self.statement_list();
         // the inputs of the sites that read locals of the block root it too: each is read where the block ends
@@ -827,6 +831,7 @@ impl<'a> AnalogPrinter<'a> {
         let printed = self.terms_block(t, f, request, &slice, &inputs, &reads);
         // what is left out is left out of this function alone
         self.values.narrow(Default::default());
+        self.values.leave_out_charges(false);
         printed?;
         Ok(reads)
     }
@@ -837,8 +842,9 @@ impl<'a> AnalogPrinter<'a> {
         let ir = self.ir;
         let holds = |id: StatementId, wanted: &dyn Fn(&Statement) -> bool| crate::print::contribution::StatementTree::holds(ir, id, |statement| wanted(ir.statement(statement)));
         let kept = |id: &StatementId| match &request.affine_branches {
-            // the block at 0 gives the constants and slopes of the affine terms: the contributions to their branches
-            Some(branches) => holds(*id, &|statement| matches!(statement, Statement::Contribute { branch, .. } if branches.contains(branch))),
+            // the block at 0 gives the constants and slopes of the affine terms: the contributions to their branches that
+            // add to more than a charge
+            Some(branches) => holds(*id, &|statement| matches!(statement, Statement::Contribute { branch, addends, .. } if branches.contains(branch) && addends.iter().any(|addend| self.values.takes(addend)))),
             // a trace is kept as a contribution is: it writes what the block's conditions let it; and a statement that can
             // fault, a `let` no one reads included: it runs for that effect (§1 rule 11)
             None => holds(*id, &|statement| matches!(statement, Statement::Contribute { .. } | Statement::Trace { .. })) || ir.statement_can_fault(*id),
@@ -1073,7 +1079,7 @@ impl<'a> AnalogPrinter<'a> {
                             at.column
                         ));
                     }
-                    for a in addends {
+                    for a in addends.iter().filter(|a| self.values.takes(a)) {
                         let sum = match a.operator {
                             Operator::Direct => self.direct_sum(*branch),
                             Operator::Ddt => Self::charge_sum(*branch),

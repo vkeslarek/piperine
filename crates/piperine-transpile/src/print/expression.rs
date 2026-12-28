@@ -32,7 +32,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use piperine_ir::{HistorySiteId, ValueAnalysisKind,
+use piperine_ir::{Addend, HistorySiteId, Operator, ValueAnalysisKind,
     BinaryOp, Body, ValueEnvironment, Expression, ExpressionId, FunctionId, Ir, Local, ValueMethod, IrOrigin, StatementId, TypeData,
     PresencePart, Terminal, UnaryOp, ValueType,
 };
@@ -149,6 +149,8 @@ pub struct ExpressionPrinter<'a> {
     /// What the function of the block being printed leaves out, and what it has been found to read (`analog/narrowing.rs`);
     /// empty for any other code.
     narrowing: RefCell<Narrowing>,
+    /// Whether the block being printed takes no charge, so a `ddt` addend of a contribution is no part of it.
+    charges_left_out: Cell<bool>,
     /// The written block of the body, in the printer of it: what a contribution adds beside its value.
     pub(crate) written: Option<Rc<crate::print::analog::written::WrittenBlock<'a>>>,
 }
@@ -216,6 +218,7 @@ impl<'a> ExpressionPrinter<'a> {
             prepared: None,
             differentiated: BTreeSet::new(),
             narrowing: RefCell::default(),
+            charges_left_out: Cell::new(false),
             written: None,
         }
     }
@@ -244,6 +247,7 @@ impl<'a> ExpressionPrinter<'a> {
             prepared: None,
             differentiated: BTreeSet::new(),
             narrowing: RefCell::default(),
+            charges_left_out: Cell::new(false),
             written: None,
         }
     }
@@ -277,6 +281,7 @@ impl<'a> ExpressionPrinter<'a> {
             prepared: None,
             differentiated: BTreeSet::new(),
             narrowing: RefCell::default(),
+            charges_left_out: Cell::new(false),
             written: None,
         }
     }
@@ -313,6 +318,16 @@ impl<'a> ExpressionPrinter<'a> {
     /// Prints, from here on, without what `narrowing` leaves out; what the code reads is found in it anew.
     pub(crate) fn narrow(&self, narrowing: Narrowing) {
         *self.narrowing.borrow_mut() = narrowing;
+    }
+
+    /// Whether the block printed from here on leaves the charges out: one that gives no charge write.
+    pub(crate) fn leave_out_charges(&self, left_out: bool) {
+        self.charges_left_out.set(left_out);
+    }
+
+    /// Whether the block being printed takes `addend` of a contribution: all but a `ddt` one where it gives no charge.
+    pub(crate) fn takes(&self, addend: &Addend) -> bool {
+        !(self.charges_left_out.get() && addend.operator == Operator::Ddt)
     }
 
     /// What the code was found to read since [`ExpressionPrinter::narrow`].
