@@ -90,6 +90,7 @@ code (user, 2026-11-18 and 2026-11-21).
 18. `kicad-plugin` — after the emulators (user, 2026-12-12): a design becomes a KiCad project through a package outside the core (`piperine kicad`); symbol and footprint are separate attributes from `design-attributes`, attachable by external packages and overridden per instance; a beautiful schematic is a goal; idea in `.specs/features/kicad-plugin/idea.md`
 19. `pss-improvements` — last (user, 2026-12-23): the PSS and optimization start from an averaged or an earlier solution instead of the operating point; idea in `.specs/features/pss-improvements/idea.md`
 20. `harmonic-balance` — after everything above (user, 2026-12-27): the periodic steady state found in the frequency domain, beside the shooting PSS; wanted by the Volterine schematic editor
+21. `analog-optimization` — the end of the queue (user, 2026-12-28): what `spec-closure` left open when its scope was frozen: HiSIM2 and the coupled lines, hard convergence cases, reads between points, the PSS with a BJT, warnings for reads that are always 0, the long `session` tests; list in `.specs/features/analog-optimization/idea.md`
 
 Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI (after the core and plugins).
 
@@ -123,6 +124,7 @@ Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI 
 | `book-excellence` | The whole Book reviewed by Fable against a rubric for "excellent": didactic and precise, a coherent arc, task-first (what one does with Piperine) with the language taught along the way; every listing still held by a test | idea in `.specs/features/book-excellence/idea.md`; after `lang-server` (user, 2026-12-07) |
 | `pss-improvements` | A start state for expensive analyses (capacitor voltages, inductor currents, discrete registers), taken from an averaged model or from an earlier point's solution, so the PSS and each optimization point begin near their answer | idea in `.specs/features/pss-improvements/idea.md`; last (user, 2026-12-23) |
 | `harmonic-balance` | Harmonic balance: the periodic steady state of circuits driven by one or more tones, solved in the frequency domain, for circuits whose time constants are far longer than a period and for intermodulation | **idea only**; the end of the queue (user, 2026-12-27) |
+| `analog-optimization` | What `spec-closure` left open at its freeze: the speed of HiSIM2 and the coupled lines, convergence and accuracy cases, two diagnoses, the long test target | list in `.specs/features/analog-optimization/idea.md`; the end of the queue (user, 2026-12-28) |
 | `lang-server` | The language server, rebuilt on the POM's reflection (the old crate and the VS Code extension were removed by `code-clarity`) | last (user) |
 
 ---
