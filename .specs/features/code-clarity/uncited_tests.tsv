@@ -2689,7 +2689,7 @@ piperine-api	params	a_number_set_on_a_float_width_is_what_the_host_reads_back	ke
 piperine-api	params	a_set_gives_every_width_what_is_read_and_computed	kept: every width by `set`, number and text
 piperine-api	params	a_request_gives_every_width_what_is_read_and_computed	kept: every width by a request
 piperine-api	params	a_dc_sweep_gives_every_width_what_is_read_and_computed	kept: every width by a `dc` sweep
-piperine-api	params	a_number_halfway_between_two_values_goes_to_the_even_one	kept: ties go to even
+piperine-api	params	a_number_in_the_middle_between_two_values_goes_to_the_even_one	kept: ties go to even
 piperine-api	params	a_number_a_width_does_not_hold_is_e0802_at_every_door	kept: the code of a number a width does not hold
 piperine-abi	(unit tests) difference.rs	a_still_value_is_differenced_by_steps_of_its_own_size	kept: asserts that a value the param moves by under a rounding has the slope that steps of its own size give, alone, beside another and where the output is flat; its nearest test in the file, a_still_value_on_a_corner_or_a_jump_has_no_slope, asserts none on a corner or a jump
 piperine-abi	(unit tests) difference.rs	a_still_value_on_a_corner_or_a_jump_has_no_slope	kept: asserts that a still value on a corner or a jump has no slope, alone and beside one that moves, and one beside a jump has 0 or none; its nearest test in the file, a_still_value_is_differenced_by_steps_of_its_own_size, asserts slopes for values that stand still where the function is smooth
