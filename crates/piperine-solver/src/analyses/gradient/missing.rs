@@ -66,22 +66,22 @@ impl MatrixBlocks {
 /// own in a maximum matching, and moving what an equation reads moves that unknown. What can be reached so is the same for every
 /// matching, and holds for any matrix whose entries are among those matched over, so nothing a solve can move is left out.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct MatrixInfluence {
+pub(super) struct MatrixReach {
     /// By row, the unknown matched to it.
     solved: Vec<usize>,
     /// By unknown, the rows that read it.
     readers: Vec<Vec<usize>>,
 }
 
-impl MatrixInfluence {
-    /// The influence in a matrix of order `size` that may hold the entries `positions`, of which the entries `reading` pass a
+impl MatrixReach {
+    /// The matrix_reach in a matrix of order `size` that may hold the entries `positions`, of which the entries `reading` pass a
     /// move on; `None` where no matching gives every row an unknown of its own.
-    pub(super) fn of(size: usize, positions: &[(usize, usize)], reading: &[(usize, usize)]) -> Option<MatrixInfluence> {
+    pub(super) fn of(size: usize, positions: &[(usize, usize)], reading: &[(usize, usize)]) -> Option<MatrixReach> {
         let mut columns = vec![Vec::new(); size];
         positions.iter().for_each(|(row, column)| columns[*row].push(*column));
         let mut readers = vec![Vec::new(); size];
         reading.iter().for_each(|(row, column)| readers[*column].push(*row));
-        Some(MatrixInfluence { solved: RowMatching::of(&columns)?, readers })
+        Some(MatrixReach { solved: RowMatching::of(&columns)?, readers })
     }
 
     /// The unknowns that move with one of `slots`: `reading` tells the equations that read an unknown so marked or a slot, as
@@ -323,21 +323,21 @@ mod tests {
     fn a_move_goes_the_way_the_equations_are_read() {
         // unknowns: a source's node 0 and current 1, two nodes 2 and 3 driven by what reads node 0
         let entries = [(0, 1), (1, 0), (2, 0), (2, 2), (3, 0), (3, 3)];
-        let influence = MatrixInfluence::of(4, &entries, &entries).expect("a matching");
-        let moved_by = |row: usize| influence.reached(&[SlotMark::whole(7)], |_, _| Ok(vec![row])).unwrap();
+        let matrix_reach = MatrixReach::of(4, &entries, &entries).expect("a matching");
+        let moved_by = |row: usize| matrix_reach.reached(&[SlotMark::whole(7)], |_, _| Ok(vec![row])).unwrap();
         assert_eq!(MatrixBlocks::of(4, &entries).together_with(&[2]), [true; 4], "one block");
         assert_eq!(moved_by(2), [false, false, true, false], "a driven node moves alone");
         assert_eq!(moved_by(1), [true, false, true, true], "the source moves its node and all that reads it");
         assert_eq!(moved_by(0), [false, true, false, false], "what the source gives moves its current alone");
-        assert_eq!(MatrixInfluence::of(2, &[(0, 0), (1, 0)], &[]), None);
+        assert_eq!(MatrixReach::of(2, &[(0, 0), (1, 0)], &[]), None);
     }
 
     #[test]
     fn a_row_whose_own_unknown_is_taken_is_matched_along_a_path() {
         // row 0 takes unknown 0 first, which row 1 has no other than
         let entries = [(0, 0), (0, 1), (1, 0)];
-        let influence = MatrixInfluence::of(2, &entries, &entries).expect("a matching");
-        assert_eq!(influence.solved, [1, 0]);
+        let matrix_reach = MatrixReach::of(2, &entries, &entries).expect("a matching");
+        assert_eq!(matrix_reach.solved, [1, 0]);
     }
 
     #[test]

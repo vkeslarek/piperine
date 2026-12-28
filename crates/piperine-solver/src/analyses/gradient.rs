@@ -1221,8 +1221,8 @@ impl ForwardSensitivity {
     fn reach(&self, param: usize, analog: &Assembly) -> Result<(Vec<bool>, Vec<SlotMark>)> {
         let slots: Vec<SlotMark> = self.state.directions[param].moved.iter().copied().collect();
         let reading = |unknowns: &[bool], slots: &[SlotMark]| self.casts.equations_reached(analog, unknowns, slots);
-        let unknowns = match self.linear.influence() {
-            Some(influence) => influence.reached(&slots, reading)?,
+        let unknowns = match self.linear.matrix_reach() {
+            Some(matrix_reach) => matrix_reach.reached(&slots, reading)?,
             None => self.linear.blocks().reached(vec![false; self.linear.size()], &slots, reading)?,
         };
         Ok((unknowns, slots))

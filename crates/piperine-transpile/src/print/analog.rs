@@ -494,18 +494,18 @@ impl<'a> AnalogPrinter<'a> {
             if let Expression::Field { expression, index } = form
                 && let Expression::Local(local) = self.ir.expression(*expression)
             {
-                let revived = self.values.demand_part(*local, *index);
+                let restored = self.values.demand_part(*local, *index);
                 if !blocks.binds(block, *local) {
                     locals.insert(*local);
                 }
-                open.extend(self.operands_run(prepared, &revived, sources).into_iter().map(|operand| (operand, block)));
+                open.extend(self.operands_run(prepared, &restored, sources).into_iter().map(|operand| (operand, block)));
                 continue;
             }
             match form.own_read() {
                 ExpressionRead::Nothing => {}
                 ExpressionRead::Local(i) => {
-                    let revived = self.values.demand_whole(i);
-                    stack.extend(self.operands_run(prepared, &revived, sources));
+                    let restored = self.values.demand_whole(i);
+                    stack.extend(self.operands_run(prepared, &restored, sources));
                     if !blocks.binds(block, i) {
                         locals.insert(i);
                     }

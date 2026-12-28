@@ -5,7 +5,7 @@ use piperine_analog_solver::math::faer::{FaerSparseLinearSystem, FaerSymbolicMat
 use piperine_analog_solver::math::linear::Stamp;
 use piperine_analog_solver::netlist::AnalogReference;
 
-use super::missing::{MatrixBlocks, MatrixInfluence};
+use super::missing::{MatrixBlocks, MatrixReach};
 use crate::circuit::result::Result;
 
 /// How many linear solves the derivatives of a run took.
@@ -30,7 +30,7 @@ struct Pattern {
     /// Its blocks.
     blocks: MatrixBlocks,
     /// Which unknowns move with which; `None` where the pattern matches no unknown to some equation.
-    influence: Option<MatrixInfluence>,
+    matrix_reach: Option<MatrixReach>,
 }
 
 /// The linear systems of the derivatives of a run.
@@ -71,8 +71,8 @@ impl TangentLinear {
     }
 
     /// Which unknowns move with which in the last matrix; `None` before the first, and where only its blocks can tell.
-    pub(super) fn influence(&self) -> Option<&MatrixInfluence> {
-        self.pattern.as_ref().and_then(|pattern| pattern.influence.as_ref())
+    pub(super) fn matrix_reach(&self) -> Option<&MatrixReach> {
+        self.pattern.as_ref().and_then(|pattern| pattern.matrix_reach.as_ref())
     }
 
     /// The matrix `stamps` make, factored.
@@ -85,12 +85,12 @@ impl TangentLinear {
         let pattern = match self.pattern.take().filter(|pattern| pattern.positions == positions) {
             Some(pattern) if pattern.joining == joining => pattern,
             Some(pattern) => {
-                let influence = MatrixInfluence::of(self.size, &pattern.positions, &joining);
-                Pattern { blocks: MatrixBlocks::of(self.size, &joining), influence, joining, ..pattern }
+                let matrix_reach = MatrixReach::of(self.size, &pattern.positions, &joining);
+                Pattern { blocks: MatrixBlocks::of(self.size, &joining), matrix_reach, joining, ..pattern }
             }
             None => {
-                let influence = MatrixInfluence::of(self.size, &positions, &joining);
-                Pattern { symbolic: FaerSymbolicMatrix::new(self.size, stamps.to_vec())?, blocks: MatrixBlocks::of(self.size, &joining), influence, positions, joining }
+                let matrix_reach = MatrixReach::of(self.size, &positions, &joining);
+                Pattern { symbolic: FaerSymbolicMatrix::new(self.size, stamps.to_vec())?, blocks: MatrixBlocks::of(self.size, &joining), matrix_reach, positions, joining }
             }
         };
         let factored = system.factor(&pattern.symbolic);

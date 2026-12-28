@@ -970,22 +970,22 @@ fn a_derived_param_whose_function_refuses_far_values_keeps_its_derivative() {
 }
 
 /// A ramp `a` of `s` volts per second, a node `x` of `k * v(a)` that `g` drives, and a second node `y` that a slew drives, whose
-/// output leaves its operand at once. `Slewed::design` says what the slew reads, which says which params move its event.
-struct Slewed;
+/// output leaves its operand at once. `SlewDesign::design` says what the slew reads, which says which params move its event.
+struct SlewDesign;
 
-impl Slewed {
+impl SlewDesign {
     /// The design whose slew reads the node `reads`, with `between` placed before it.
     fn design(between: &str, reads: &str) -> WrittenDesign {
-        Slewed::of(between, reads, "")
+        SlewDesign::of(between, reads, "")
     }
 
     /// The design whose slew reads the ramp, with a crossing of `seen - 1.5` that records `x` and `a`.
-    fn watching(seen: &str) -> WrittenDesign {
+    fn watched(seen: &str) -> WrittenDesign {
         let watch = format!(
             "signal over: Tracked; }} analog for Top {{ let seen = {seen}; potential(over) +> seen - 1.5; }}
             digital for Top {{ on cross(over) {{ emit(\"hit\", x: v(x), a: v(a)); }} "
         );
-        Slewed::of("", "a", &watch)
+        SlewDesign::of("", "a", &watch)
     }
 
     /// The design of the two nodes, `between` before the slew of the node `reads` and `after` behind it, in the body of `Top`.
@@ -1032,19 +1032,19 @@ fn an_event_takes_the_derivative_only_by_a_param_that_moves_what_it_reads() {
     // does so whether the event reads the ramp itself or through a second module
     let copy = "signal w: Electrical; let rw = Res(w, gnd); let c = Gain(a, w);";
     for (between, reads) in [("", "a"), (copy, "w")] {
-        let found = Slewed::last(&Slewed::design(between, reads), "x", "g.k").unwrap_or_else(|code| panic!("`{reads}`: {code}"));
+        let found = SlewDesign::last(&SlewDesign::design(between, reads), "x", "g.k").unwrap_or_else(|code| panic!("`{reads}`: {code}"));
         GradientRun::holds(2.0, found, reads);
     }
     // an event that reads `x`, or a copy of it in a second module, is one `k` moves: its output has no derivative by `k`
     let of_x = "signal w: Electrical; let rw = Res(w, gnd); let c = Gain(x, w);";
     for (between, reads) in [("", "x"), (of_x, "w")] {
-        let found = Slewed::last(&Slewed::design(between, reads), "y", "g.k");
+        let found = SlewDesign::last(&SlewDesign::design(between, reads), "y", "g.k");
         assert!(matches!(&found, Err(code) if code == "E0807" || code == "E0808"), "`{reads}`: {found:?}");
     }
     // the slope of the ramp moves what the event reads and `x` both: neither output keeps a derivative by it
-    let design = Slewed::design("", "a");
+    let design = SlewDesign::design("", "a");
     for signal in ["x", "y"] {
-        let found = Slewed::last(&design, signal, "source.s");
+        let found = SlewDesign::last(&design, signal, "source.s");
         assert!(matches!(&found, Err(code) if code == "E0807" || code == "E0808"), "d({signal})/d(source.s): {found:?}");
     }
 }
@@ -1055,7 +1055,7 @@ fn a_crossing_read_through_a_let_moves_with_the_params_that_move_the_let() {
     // where d(x)/dk is that 0.5 and d(a)/dk is 0. Of `x`, `seen = v(x)` fires where k v(a) = 1.5: d(x)/dk is 0 there and
     // d(a)/dk is -1.5 / k^2
     for (seen, of_x, of_a) in [("3.0 * v(a)", 0.5, 0.0), ("v(x)", 0.0, -0.375)] {
-        let design = Slewed::watching(seen);
+        let design = SlewDesign::watched(seen);
         let run = design.transient(2e-6, "g.k");
         let [x, a] = run.entries() else { panic!("one entry of each field: {:?}", run.entries()) };
         GradientRun::entry_holds(x, of_x);

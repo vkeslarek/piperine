@@ -339,14 +339,14 @@ impl<'a> ExpressionPrinter<'a> {
     pub(crate) fn demand_whole(&self, local: u32) -> Vec<StatementId> {
         let mut narrowing = self.narrowing.borrow_mut();
         narrowing.demand.of_whole(local);
-        narrowing.revive(local)
+        narrowing.restore(local)
     }
 
     /// Notes a read of the part `part` of `local`, as [`ExpressionPrinter::demand_whole`] notes one of the whole.
     pub(crate) fn demand_part(&self, local: u32, part: u32) -> Vec<StatementId> {
         let mut narrowing = self.narrowing.borrow_mut();
         narrowing.demand.of_part(local, part);
-        narrowing.revive(local)
+        narrowing.restore(local)
     }
 
     /// Whether the `let` `statement` is left out, its local read nowhere.
