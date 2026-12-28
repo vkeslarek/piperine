@@ -1,6 +1,6 @@
 # analog-optimization: idea
 
-What `spec-closure` left open when its scope was frozen (user, 2026-12-28): one feature, at the end of the queue. Nothing here
+What `spec-closure` left open when its scope was frozen (user, 2026-12-28): one feature, next after `spec-closure`. Nothing here
 is designed; each item says what was seen. The rules stand: no special case in the language or the solver, step control stays
 as tuned, no tolerance moves, ngspice first.
 
