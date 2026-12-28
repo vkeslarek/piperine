@@ -69,6 +69,9 @@ pub(super) struct PartialWriter<'b> {
     known: HashMap<ExpressionId, LaneDependence>,
     /// How many tangent statements were written.
     pub(super) tangent_statements: usize,
+    /// The assignments of the source written with no tangent: they stay for the fault they can raise, and no root reads
+    /// their local.
+    pub(super) values_only: BTreeSet<StatementId>,
 }
 
 impl<'b> PartialWriter<'b> {
@@ -88,7 +91,7 @@ impl<'b> PartialWriter<'b> {
         let frame = TangentFrame::of_function(builder, locals, nothing);
         let variable = Variable::Read(ReadColumn::Noise(u32::MAX));
         let differentiation = Differentiation { builder, variable, frame: Some(frame), unwritable: None, signals: Default::default(), width: ValueType::F64, shared_below: 0 };
-        PartialWriter { differentiation, analysis, unit, layout, slots: BTreeMap::new(), loops: Vec::new(), returned: Vec::new(), asked: BTreeSet::new(), found: BTreeMap::new(), partials: BTreeMap::new(), known: HashMap::new(), tangent_statements: 0 }
+        PartialWriter { differentiation, analysis, unit, layout, slots: BTreeMap::new(), loops: Vec::new(), returned: Vec::new(), asked: BTreeSet::new(), found: BTreeMap::new(), partials: BTreeMap::new(), known: HashMap::new(), tangent_statements: 0, values_only: BTreeSet::new() }
     }
 
     /// Writes `statements`, then each root no statement holds.
@@ -611,7 +614,7 @@ impl<'b> PartialWriter<'b> {
                 if still {
                     return self.keep(statement, &self.differentiation.origin_of(value));
                 }
-                self.assign(place, operator, value)
+                self.assign(place, operator, value, !self.values_only.contains(&statement))
             }
             mut other => {
                 let operands = other.operands();
@@ -627,12 +630,13 @@ impl<'b> PartialWriter<'b> {
         }
     }
 
-    /// `place = value;` or `place op= value;`, then the tangent of the place by each lane the part written depends on.
-    fn assign(&mut self, place: Place, operator: Option<BinaryOp>, value: ExpressionId) -> Result<(), NotDifferentiable> {
+    /// `place = value;` or `place op= value;`, then, where `moves`, the tangent of the place by each lane the part
+    /// written depends on.
+    fn assign(&mut self, place: Place, operator: Option<BinaryOp>, value: ExpressionId, moves: bool) -> Result<(), NotDifferentiable> {
         let origin = self.differentiation.origin_of(value);
         let part = self.unit.locals.get(place.local as usize).map(|held| held.at(&UnitWalk::steps(&place))).unwrap_or_default();
         let local = self.layout.slot(place.local);
-        if part.is_still() {
+        if part.is_still() || !moves {
             let (path, value) = if operator.is_some() {
                 let path = self.path(&place.path, false)?;
                 (path, self.lower(value)?)

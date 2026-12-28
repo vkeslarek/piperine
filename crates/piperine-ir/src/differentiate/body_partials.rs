@@ -126,7 +126,8 @@ impl BlockToDifferentiate {
         let observation = narrowing.statements(builder, observation);
         let renamed: Vec<(ExpressionId, ExpressionId)> = roots.iter().map(|root| (*root, narrowing.expression(builder, *root))).collect();
         let written: Vec<ExpressionId> = renamed.iter().map(|(_, written)| *written).collect();
-        let mut code = Differentiation::with_partials(builder, std::mem::take(&mut narrowing.locals), &statements, &observation, &written, &self.columns)?;
+        let locals = std::mem::take(&mut narrowing.locals);
+        let mut code = Differentiation::with_values_only(builder, locals, &statements, &observation, &written, &self.columns, narrowing.values_only())?;
         Self::rename(&mut code, &renamed);
         Ok(code)
     }
