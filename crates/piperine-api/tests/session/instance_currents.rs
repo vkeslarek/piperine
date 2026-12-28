@@ -147,7 +147,7 @@ fn a_port_whose_inflow_is_read_leaves_the_current_of_the_instance_as_it_is() {
 }
 
 #[test]
-fn a_module_that_writes_no_branch_has_no_current_though_its_operator_has_one() {
+fn a_module_that_writes_no_branch_has_no_current_and_its_operator_has_one() {
     let design = "module Load(p: Electrical) -> f64 { v(p) }\nanalog for Load { i(p, gnd) +> v(p) / 1k; }\nmodule Placer(p: Electrical) { }\nanalog for Placer { let l = Load(p); }\n\
         module Top() { signal a: Electrical; let s = VoltageSource(a, gnd) { dc: 1.0 }; let x = Placer(a); }\n";
     CurrentRun::holds_at_the_operating_point(design, &[("x.l", 1e-3)]);
@@ -251,7 +251,7 @@ fn what_leaves_to_ground_inside_is_counted_at_the_first_terminal_alone() {
 }
 
 #[test]
-fn the_sensitivity_of_a_summed_current_is_the_sum_of_its_branches() {
+fn the_sensitivity_of_a_sum_of_currents_is_the_sum_of_its_branches() {
     // 1 V: `r1` sees 1.5 V and `r2` 1 V, so `i(x)` is 1.5 / r1 + 1 / r2, a source's unknown and a resistor's term
     let design = format!("{INSIDE}module Top() {{ signal a: Electrical; let v1 = VoltageSource(a, gnd) {{ dc: Some(1.0) }}; let x = Branchy(a, gnd); }}\n");
     let request = RequestOverrides { with_respect_to: vec!["x.r1.r".into(), "x.r2.r".into()], ..CurrentRun::printing("sens", &["i(x)", "i(x.r1.p, x.r1.n)"]) };
@@ -265,7 +265,7 @@ fn the_sensitivity_of_a_summed_current_is_the_sum_of_its_branches() {
 }
 
 #[test]
-fn the_noise_of_a_summed_current_is_that_of_its_branches() {
+fn the_noise_of_a_sum_of_currents_is_that_of_its_branches() {
     // `i(x)` into two resistors to the 0 V of a source: 1 k and 2 k in parallel, `sqrt(4 k T / R)`; into a capacitor, which
     // makes none and has a charge and no flow, 0. It was `has no term b0.flow`
     let design = "module Noisy(p: Electrical, n: Electrical) { r: f64 = 1k; }\nanalog for Noisy { i(p, n) +> v(p, n) / r + white_noise(4.0 * 1.380649e-23 * 300.15 / r, \"t\"); }\n\

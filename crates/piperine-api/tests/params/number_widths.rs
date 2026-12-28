@@ -223,7 +223,7 @@ fn a_dc_sweep_gives_every_width_what_is_read_and_computed() {
 
 /// A number between two values of a float width goes to the even one.
 #[test]
-fn a_number_halfway_between_two_values_goes_to_the_even_one() {
+fn a_number_in_the_middle_between_two_values_goes_to_the_even_one() {
     let design = WidthDesign::open();
     // 1 + 2^-24 in `f32`, 1 + 2^-11 in `f16`: both halfway from 1 to the next
     for (param, number, format, bits) in [("p1.x", 1.0 + 2f64.powi(-24), FloatFormat::Single, 0x3f80_0000), ("o2.x", 1.0 + 2f64.powi(-11), FloatFormat::Half, 0x3c00)] {

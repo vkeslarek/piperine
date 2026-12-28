@@ -403,7 +403,7 @@ impl Table {
                         let part = ArrayPart::of(shape, leaf.as_deref());
                         net(path, Some(part.range())).map(|bytes| Probe::shown(&part.shape, part.leaf.as_deref(), &bytes)).transpose()?
                     }
-                    Probe::Current { .. } => probe.summed(Table::current_terms(probe, flows, at)?, |asked| term(&asked.instance, &asked.term), |branch| result.get_branch(branch.clone())).map(TableCell::Real),
+                    Probe::Current { .. } => probe.sum_of_flows(Table::current_terms(probe, flows, at)?, |asked| term(&asked.instance, &asked.term), |branch| result.get_branch(branch.clone())).map(TableCell::Real),
                     Probe::Empty { .. } => Some(Probe::empty_array()),
                     Probe::Constant { cell, .. } => Some(cell.clone()),
                     Probe::OperatingPointVariable { path, instance, name, value_type, shape, .. } => variable(instance, name).map(|value| ObservablePath::cell(path, value_type, shape.as_ref(), value.reading())).transpose()?,
@@ -511,7 +511,7 @@ impl Table {
                     let phasor = match probe {
                         Probe::Node { id, minus, .. } => Probe::potential(id, minus.as_ref(), |node| step.get_node(node).copied()),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()).copied(),
-                        Probe::Current { .. } => probe.summed(Table::current_terms(probe, flows, at)?, |term| step.term_phasor(term), |branch| step.get_branch(branch.clone()).copied()),
+                        Probe::Current { .. } => probe.sum_of_flows(Table::current_terms(probe, flows, at)?, |term| step.term_phasor(term), |branch| step.get_branch(branch.clone()).copied()),
                         Probe::OperatingPointVariable { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_phasor(term)).sum(),
                         Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Empty { .. } | Probe::Constant { .. } => None,
                     };
@@ -611,7 +611,7 @@ impl Table {
                             Some(bytes) => Some(TableCell::of_param(path, ty, bytes)?),
                             None => held.iter().find(|h| h.path == *path).map(|h| h.cell_at(step.time())),
                         },
-                        Probe::Current { .. } => probe.summed(Table::current_terms(probe, flows, at)?, |term| step.term_value(term), |branch| step.get_branch(branch.clone())).map(TableCell::Real),
+                        Probe::Current { .. } => probe.sum_of_flows(Table::current_terms(probe, flows, at)?, |term| step.term_value(term), |branch| step.get_branch(branch.clone())).map(TableCell::Real),
                         Probe::Empty { .. } => Some(Probe::empty_array()),
                         Probe::Constant { cell, .. } => Some(cell.clone()),
                         Probe::OperatingPointVariable { path, instance, name, value_type, shape, .. } => {

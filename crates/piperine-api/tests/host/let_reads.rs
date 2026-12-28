@@ -20,9 +20,9 @@ module Top() {\n signal s: Electrical;\n signal o: Electrical;\n signal e: VSign
 analog for Top { v(e) +> 2.0 * v(o, gnd); }\n";
 
 /// The runs of [`CIRCUIT`].
-struct LetDoors;
+struct LetReads;
 
-impl LetDoors {
+impl LetReads {
     /// The session of `overrides`, which must name what it asks.
     fn open(overrides: RequestOverrides) -> Session {
         let directory = tempfile::tempdir().expect("a temporary directory");
@@ -36,7 +36,7 @@ impl LetDoors {
 
     /// The table of a run.
     fn run(overrides: RequestOverrides) -> Table {
-        LetDoors::open(overrides).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
+        LetReads::open(overrides).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The request of `analysis` that prints `print`.
@@ -55,63 +55,63 @@ impl LetDoors {
     /// The real in the column `name` of the first row of `table`.
     fn column(table: &Table, name: &str) -> f64 {
         let at = table.columns.iter().position(|column| column == name).unwrap_or_else(|| panic!("no column `{name}` in {table:?}"));
-        LetDoors::real(&table.rows.iter().next().expect("a row")[at])
+        LetReads::real(&table.rows.iter().next().expect("a row")[at])
     }
 
     /// The real the operating-point table `table` gives the signal `signal` in its column `column`.
     fn of_signal(table: &Table, signal: &str, column: &str) -> f64 {
         let at = table.columns.iter().position(|held| held == column).unwrap_or_else(|| panic!("no column `{column}` in {table:?}"));
         let row = table.rows.iter().find(|row| row[0] == TableCell::Text(signal.into())).unwrap_or_else(|| panic!("no `{signal}` in {table:?}"));
-        LetDoors::real(&row[at])
+        LetReads::real(&row[at])
     }
 }
 
 #[test]
 fn a_printed_let_and_explicit_node_hold_their_closed_form() {
-    let table = LetDoors::run(LetDoors::asking("op", &["sq.gm", "e"]));
-    ToleranceContract::DC_CURRENT.assert(&Point::new("doors", "sq.gm", Coordinate::Time(0.0)), 4e-3, LetDoors::of_signal(&table, "Top.sq.gm", "value"));
-    ToleranceContract::DC_VOLTAGE.assert(&Point::new("doors", "e", Coordinate::Time(0.0)), 2.0, LetDoors::of_signal(&table, "Top.e", "value"));
+    let table = LetReads::run(LetReads::asking("op", &["sq.gm", "e"]));
+    ToleranceContract::DC_CURRENT.assert(&Point::new("doors", "sq.gm", Coordinate::Time(0.0)), 4e-3, LetReads::of_signal(&table, "Top.sq.gm", "value"));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("doors", "e", Coordinate::Time(0.0)), 2.0, LetReads::of_signal(&table, "Top.e", "value"));
 }
 
 #[test]
 fn a_read_of_an_asked_let_gives_its_value() {
-    let overrides = RequestOverrides { stop: Some(1e-6), max_step: Some(1e-7), ..LetDoors::asking("transient", &["sq.gm"]) };
-    let mut session = LetDoors::open(overrides);
+    let overrides = RequestOverrides { stop: Some(1e-6), max_step: Some(1e-7), ..LetReads::asking("transient", &["sq.gm"]) };
+    let mut session = LetReads::open(overrides);
     session.run_until(&[], Some(5e-7), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-    let read = LetDoors::real(&session.read("sq.gm").unwrap_or_else(|f| panic!("{f}")));
+    let read = LetReads::real(&session.read("sq.gm").unwrap_or_else(|f| panic!("{f}")));
     ToleranceContract::DC_CURRENT.assert(&Point::new("doors", "sq.gm", Coordinate::Time(5e-7)), 4e-3, read);
 }
 
 #[test]
 fn a_gradient_of_an_asked_let_is_its_closed_form() {
     // d gm / d k = 2 v + 2 k dv/dk, with dv/dk = -v² / (1/r + 2 k v) = -200
-    let overrides = RequestOverrides { gradients: vec!["Top.sq.k".into()], ..LetDoors::asking("op", &["sq.gm"]) };
-    let table = LetDoors::run(overrides);
-    let slope = LetDoors::of_signal(&table, "Top.sq.gm", "d(value)/d(Top.sq.k)");
+    let overrides = RequestOverrides { gradients: vec!["Top.sq.k".into()], ..LetReads::asking("op", &["sq.gm"]) };
+    let table = LetReads::run(overrides);
+    let slope = LetReads::of_signal(&table, "Top.sq.gm", "d(value)/d(Top.sq.k)");
     ToleranceContract::GRADIENT.assert(&Point::new("doors", "d gm / d k", Coordinate::Time(0.0)), 1.2, slope);
 }
 
 #[test]
 fn a_sensitivity_by_a_param_is_its_closed_form() {
-    let overrides = RequestOverrides { with_respect_to: vec!["sq.k".into()], ..LetDoors::asking("sens", &["o"]) };
-    let table = LetDoors::run(overrides);
-    let slope = LetDoors::column(&table, "d(Top.o)");
+    let overrides = RequestOverrides { with_respect_to: vec!["sq.k".into()], ..LetReads::asking("sens", &["o"]) };
+    let table = LetReads::run(overrides);
+    let slope = LetReads::column(&table, "d(Top.o)");
     ToleranceContract::SENSITIVITY.assert(&Point::new("doors", "d v(o) / d k", Coordinate::Time(0.0)), -200.0, slope);
 }
 
 #[test]
 fn the_noise_of_a_strength_that_reads_a_let_is_its_closed_form() {
     // the output impedance is 1 / (1/r + gm) = 200 Ohm, and the density of the current gm
-    let overrides = RequestOverrides { output: Some("o".into()), from: Some(1e3), to: Some(1e3), points: Some(1), ..LetDoors::asking("noise", &[]) };
-    let table = LetDoors::run(overrides);
-    ToleranceContract::NOISE.assert(&Point::new("doors", "onoise", Coordinate::Frequency(1e3)), (4e-3_f64 * 200.0 * 200.0).sqrt(), LetDoors::column(&table, "onoise"));
+    let overrides = RequestOverrides { output: Some("o".into()), from: Some(1e3), to: Some(1e3), points: Some(1), ..LetReads::asking("noise", &[]) };
+    let table = LetReads::run(overrides);
+    ToleranceContract::NOISE.assert(&Point::new("doors", "onoise", Coordinate::Frequency(1e3)), (4e-3_f64 * 200.0 * 200.0).sqrt(), LetReads::column(&table, "onoise"));
 }
 
 #[test]
 fn the_phasor_of_an_asked_explicit_node_is_its_closed_form() {
     // the node is a fifth of the stimulus, so the explicit node is two fifths
-    let overrides = RequestOverrides { from: Some(1e3), to: Some(1e3), points: Some(1), ..LetDoors::asking("ac", &["e"]) };
-    let table = LetDoors::run(overrides);
-    let magnitude = LetDoors::real(&table.rows.iter().next().expect("a row")[1]);
+    let overrides = RequestOverrides { from: Some(1e3), to: Some(1e3), points: Some(1), ..LetReads::asking("ac", &["e"]) };
+    let table = LetReads::run(overrides);
+    let magnitude = LetReads::real(&table.rows.iter().next().expect("a row")[1]);
     ToleranceContract::AC_MAGNITUDE.assert(&Point::new("doors", "e", Coordinate::Frequency(1e3)), 0.4, magnitude);
 }

@@ -283,7 +283,7 @@ impl<'a> SourceHolder<'a> {
     }
 
     /// The branches the current of the instance is sought among (Part III 8.3).
-    fn sought(&self) -> Vec<(usize, &'a piperine_ir::Branch)> {
+    fn branches_to_read(&self) -> Vec<(usize, &'a piperine_ir::Branch)> {
         match &self.operator {
             Some(operator) => operator.source_branches(),
             None => self.instance.body().source_branches(),
@@ -1155,7 +1155,7 @@ impl Probe {
 
     /// The value of this `Probe::Current`: the flows `term` gives of `terms`, which [`Probe::flow_outputs`] gave, and the branch
     /// unknowns `unknown` reads, added up with their signs. `None` when one is missing, never a partial sum.
-    pub(crate) fn summed<T: std::ops::Neg<Output = T> + std::iter::Sum>(&self, terms: &[FlowTerm], term: impl Fn(&FlowTerm) -> Option<T>, unknown: impl Fn(&BranchIdentifier) -> Option<T>) -> Option<T> {
+    pub(crate) fn sum_of_flows<T: std::ops::Neg<Output = T> + std::iter::Sum>(&self, terms: &[FlowTerm], term: impl Fn(&FlowTerm) -> Option<T>, unknown: impl Fn(&BranchIdentifier) -> Option<T>) -> Option<T> {
         let Probe::Current { parts, .. } = self else { return None };
         let signed = |negated: bool, value: T| if negated { -value } else { value };
         let takes_off = |asked: &FlowTerm| parts.iter().any(|part| part.negated && matches!(&part.source, FlowOrigin::Terms { instance, terms } if *instance == asked.instance && terms.contains(&asked.term)));
@@ -1201,7 +1201,7 @@ impl Probe {
     /// transfer analysis read it (Part III 8.3): the one branch it is sought among, a potential, switch or flow one. `E0801` for
     /// none, and for several, naming each by its ends.
     fn source_flow(entry: &str, name: &str, holder: &SourceHolder<'_>) -> Result<SourceFlow, Failure> {
-        match holder.sought().as_slice() {
+        match holder.branches_to_read().as_slice() {
             [(index, only)] => Ok(SourceFlow { branch: *index, private: only.kind != BranchKind::Flow }),
             [] => Err(Probe::nothing(entry, "the instance has no potential branch and no flow contribution, so no flow to read")),
             several => {

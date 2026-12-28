@@ -61,7 +61,7 @@ const CURRENTS: [&str; 2] = ["ddt(q)", "2.0 * ddt(q)"];
 /// `i(<instance>)` of two terminals adds the unknown of a potential branch to the flow of another: the unknown is read through
 /// the sum as through its own probe (Part III §8.3).
 #[test]
-fn a_summed_current_that_holds_such_a_ddt_is_refused_when_the_run_prints_it() {
+fn a_sum_of_currents_that_holds_such_a_ddt_is_refused_when_the_run_prints_it() {
     let clamped = |print: &str| {
         let source = format!(
             "{}module Clamp(p: Electrical, n: Electrical) {{}}\n\

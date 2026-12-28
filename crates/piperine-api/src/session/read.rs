@@ -58,14 +58,14 @@ impl Session {
     pub(crate) fn require_computed(&self, path: &str, probe: &Probe) -> Result<(), Failure> {
         match probe {
             Probe::OperatingPointVariable { instance, name, .. } => self.require_printed(path, instance, name),
-            Probe::Flow { .. } | Probe::Current { .. } => self.require_accurate(probe),
+            Probe::Flow { .. } | Probe::Current { .. } => self.refuse_inexact(probe),
             _ => Ok(()),
         }
     }
 
     /// `E0512` when the flow `probe` reads holds the derivative of a derivative: a transient that does not print it runs, and
     /// the number is no solution of it (§17.2 Resolution "a derivative of a derivative").
-    fn require_accurate(&self, probe: &Probe) -> Result<(), Failure> {
+    fn refuse_inexact(&self, probe: &Probe) -> Result<(), Failure> {
         let (RequestAnalysis::Transient { .. }, Some(circuit)) = (&self.spec.analysis, self.bound_circuit()) else { return Ok(()) };
         let reads = Probe::host_reads(self.probes.iter().chain([probe]), circuit)?;
         match circuit.bound().analog.chain_refusal(&reads) {
