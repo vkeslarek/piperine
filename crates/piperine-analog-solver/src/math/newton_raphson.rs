@@ -576,7 +576,7 @@ where
             system.before_iter_callback(&self.state, iter);
             debug!("Newton Iteration {}", iter + 1);
 
-            self.iterate_timed(system, guess)?;
+            self.iterate_timed(system, tolerances, guess)?;
 
             debug!("New guess: {:?}", guess);
 
@@ -685,7 +685,7 @@ where
     /// brings the error to the last digits of each unknown's own row. The iterate is a function of the stamps and of the pivot
     /// order in force, not of the iterate before it: while the order stands the same stamps give the same bits, so an
     /// iteration that one node needs does not move another. The order starts empty with the solver, one an analysis.
-    fn solve_stamped(&mut self, solution: &mut [f64]) -> crate::error::Result<()> {
+    fn solve_stamped(&mut self, tolerances: &UnknownTolerances, solution: &mut [f64]) -> crate::error::Result<()> {
         let (terms, rounded_away) = (self.terms.as_slice(), &mut self.rounded_away);
         // what the solution `at` leaves of the right side of the full system, by row
         let mut remainder = |at: &[f64], left: &mut [f64]| {
@@ -718,6 +718,19 @@ where
         self.linear_system.solve_kept(&self.symbolic, correction);
         defined.recover_of(correction, right, solution);
         solution.iter_mut().zip(full.iter()).for_each(|(correction, full)| *correction += full);
+        // An unknown recovered through a chain of rows with large coefficients can be far from its value before the move.
+        // The sum then holds the rounding of that term, and where its row does not allow it one more move takes it from
+        // what the sum leaves.
+        if tolerances.lost_in_rounding(solution, full) {
+            full.copy_from_slice(solution);
+            remainder(full, right);
+            defined.reduce_right(right, correction);
+            if correction.iter().all(|left| left.is_finite()) {
+                self.linear_system.solve_kept(&self.symbolic, correction);
+                defined.recover_of(correction, right, solution);
+                solution.iter_mut().zip(full.iter()).for_each(|(correction, full)| *correction += full);
+            }
+        }
         Ok(())
     }
 
@@ -725,6 +738,7 @@ where
     fn iterate_timed(
         &mut self,
         system: &mut dyn NonLinearSystem<A, f64>,
+        tolerances: &UnknownTolerances,
         guess: &mut Array1<f64>,
     ) -> crate::error::Result<()> {
         let assembly_started = self.timer.start();
@@ -750,7 +764,7 @@ where
 
         let solve_started = self.timer.start();
         let solved = match guess.as_slice_mut() {
-            Some(guess) => self.solve_stamped(guess),
+            Some(guess) => self.solve_stamped(tolerances, guess),
             None => return Err(self.singular("the iterate is not one run of values")),
         };
         self.timer.add(solve_started, TimedPart::Solve);
@@ -815,6 +829,59 @@ mod tests {
         fn netlist(&self) -> &AnalogNetlist {
             &self.netlist
         }
+    }
+
+    /// `x + a1 q1 + a2 q2 + a3 q3 = 1` with the three defined rows `q1 = k (x - 1)`, `q2 = k q1` and
+    /// `q3 = k q2 + c`: three derivatives chained over one short step, `k = 1 / h`.
+    struct ChainedRates {
+        netlist: AnalogNetlist,
+        unknowns: Vec<AnalogReference>,
+    }
+
+    impl ChainedRates {
+        const RATE: f64 = 3.7990735140930806e14;
+        const WEIGHTS: [f64; 3] = [2e-5, 1e-9, 1e-24];
+        const RIGHT: f64 = 1.000_000_000_018_300_3;
+        const OFFSET: f64 = -5.213_914_149_884_92e-2;
+
+        fn new() -> Self {
+            let mut netlist = AnalogNetlist::new();
+            let unknowns = (0..4).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index + 1))).collect();
+            Self { netlist, unknowns }
+        }
+    }
+
+    impl NonLinearSystem<AnalogReference, f64> for ChainedRates {
+        fn assemble(&mut self, _: &CircularArrayBuffer2<f64>) -> crate::error::Result<Vec<Stamp<AnalogReference, f64>>> {
+            let [first, second, third] = Self::WEIGHTS;
+            let k = Self::RATE;
+            let entries = [(0, 0, 1.0), (0, 1, first), (0, 2, second), (0, 3, third), (1, 1, 1.0), (1, 0, -k), (2, 2, 1.0), (2, 1, -k), (3, 3, 1.0), (3, 2, -k)];
+            let mut stamps: Vec<_> = entries.iter().map(|&(row, column, value)| Stamp::Matrix(self.unknowns[row].clone(), self.unknowns[column].clone(), value)).collect();
+            for (row, right) in [(0, Self::RIGHT), (1, -3.799_073_514_093_082e14), (3, Self::OFFSET)] {
+                stamps.push(Stamp::RightHandSide(self.unknowns[row].clone(), right));
+            }
+            Ok(stamps)
+        }
+
+        fn defined_unknowns(&self) -> Arc<BTreeSet<usize>> {
+            Arc::new([1, 2, 3].into_iter().collect())
+        }
+
+        fn netlist(&self) -> &AnalogNetlist {
+            &self.netlist
+        }
+    }
+
+    #[test]
+    fn three_rates_chained_over_a_short_step_converge() {
+        // each recovery from `x` multiplies one last digit of it by `1 / h`: the move that cancels the result must not
+        // leave the rounding of what it cancelled
+        let mut system = ChainedRates::new();
+        let tolerances = Tolerances::default().of_unknowns(system.netlist());
+        let mut solver = Solver::new(&mut system, 4, 3).expect("a pattern");
+        let solution = solver.solve_to_tolerances(&mut system, &tolerances, &Policy::default()).expect("a linear system");
+        // the rows of the chain hold what they were given to their own tolerance, far above the unknowns: `x` is what is told apart
+        assert!((solution[0] - 1.0).abs() < 1e-6, "{solution:?}");
     }
 
     #[test]

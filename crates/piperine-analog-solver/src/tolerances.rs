@@ -200,6 +200,13 @@ impl UnknownTolerances {
         any
     }
 
+    /// Whether some unknown of `sums` holds more rounding than its row allows: a sum is exact to one last digit of the
+    /// term `before` it was added to, which the row of the unknown, of diagonal 1, holds to its residual test.
+    pub fn lost_in_rounding(&self, sums: &[f64], before: &[f64]) -> bool {
+        let rows = self.residual.iter().zip(sums).zip(before);
+        rows.into_iter().any(|((absolute, sum), term)| !self.residual_within(*absolute, f64::EPSILON * term, sum.abs()))
+    }
+
     /// The update test where a flow may move by `rounding` more than its tolerance, one value per unknown; a potential is held
     /// to its own tolerance.
     pub fn has_converged_beyond(&self, old_values: ArrayView1<f64>, new_values: &ArrayView1<f64>, rounding: &[f64]) -> bool {
