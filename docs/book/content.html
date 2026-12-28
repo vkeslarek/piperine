@@ -6859,7 +6859,7 @@ freq        mag(Divider.b)  phase(Divider.b)
 <div class="table-wrap"><table class="codes">
 <thead><tr><th>Code</th><th>What the solver was doing</th><th>Where to look</th></tr></thead>
 <tbody>
-<tr><td>E0503</td><td>Solving the table, and the table has no single answer.</td><td>The node or branches it names: a node with no DC path to ground, or two voltage sources in a loop.</td></tr>
+<tr><td>E0503</td><td>Solving the table, and the table has no single answer.</td><td>The node or branches it names: a node with no DC path to ground, or two voltage sources in a loop. <code>piperine check</code> reports the certain ones before a run.</td></tr>
 <tr><td>E0505</td><td>Looking for an operating point; the direct attempt and both rescues failed.</td><td>The unknowns it names, and the device between them: an exponential with no limiting, or a characteristic with a jump.</td></tr>
 <tr><td>E0507</td><td>Evaluating a model, and the result was not a number.</td><td>The instance and term it names: a division by something that reached zero, an <code>exp</code> that overflowed.</td></tr>
 <tr><td>E0504</td><td>Taking the first step after a digital change, at the smallest step.</td><td>The carrier it names: an ideal edge into a circuit that cannot follow it. Use <code>transition</code>.</td></tr>
@@ -7996,7 +7996,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <thead><tr><th>Code</th><th>What happened</th><th>Usual cause</th></tr></thead>
 <tbody>
 <tr><td>E0501</td><td>The microsteps at one time never go quiet.</td><td>A feedback loop of commits with no delay.</td></tr>
-<tr><td>E0503</td><td>A solve is singular; the report names the node or branches.</td><td>A node with no DC path, or a loop of voltage sources.</td></tr>
+<tr><td>E0503</td><td>A solve is singular; the report names the node or branches.</td><td>A node with no DC path, or a loop of voltage sources. <code>piperine check</code> reports a certain loop as an error, and a circuit with no path to <code>gnd</code> as a warning.</td></tr>
 <tr><td>E0504</td><td>The step after a digital change does not converge.</td><td>An ideal edge into a stiff circuit; use <code>transition</code>.</td></tr>
 <tr><td>E0505</td><td>The operating point does not converge.</td><td>A device with no limiting; use <code>limexp</code> or <code>limit</code>.</td></tr>
 <tr><td>E0507</td><td>A non-finite value in a solve.</td><td>A division by a quantity that reached zero.</td></tr>
