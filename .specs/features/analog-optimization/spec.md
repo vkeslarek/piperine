@@ -1,6 +1,6 @@
 # Analog Optimization Specification
 
-**Status**: REFINED 2026-12-28, awaiting the user's approval. Nothing is built. Next feature after `spec-closure`
+**Status**: APPROVED by the user, 2026-12-28, with the six recommendations (Q1 to Q6). Nothing is built yet. Next feature after `spec-closure`
 (user, 2026-12-28: "bota ele logo depois do spec-closure"). Design: `design.md`; tasks: `tasks.md`; what was left open:
 `idea.md`. Six questions are open (last section); each has a recommendation, and the tasks are written for the
 recommended answers.

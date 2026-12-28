@@ -7,7 +7,7 @@ Rules. If the skill cannot be activated, STOP and tell the user.
 
 ---
 
-**Spec**: `spec.md`. **Design**: `design.md`. **Status**: DRAFT, awaiting the user's approval and the answers to Q1 to Q6
+**Spec**: `spec.md`. **Design**: `design.md`. **Status**: APPROVED by the user, 2026-12-28; Q1 to Q6 as recommended
 (the tasks are written for the recommended answers; T31, T40, T50 to T53 and T61 change if an answer differs).
 **Base**: `main` once `spec-closure` is on it.
 
