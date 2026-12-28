@@ -621,7 +621,7 @@ impl<'a> DcSolver<'a> {
     /// comes back after it, whatever the outcome.
     pub fn solve(&mut self) -> crate::circuit::result::Result<DcAnalysisResult> {
         use crate::analyses::adapters::{DigitalSolverAdapter, EquilibriumSide};
-        use crate::protocol::{Ended, Protocol, ProtocolOptions};
+        use crate::protocol::{Protocol, ProtocolOptions};
         self.solver.reset_iteration_counter();
         self.newton_calls = 0;
         let more_points = self.more_points;
@@ -645,15 +645,9 @@ impl<'a> DcSolver<'a> {
             side = side.continuing(bound, changes)?;
         }
         let reasons = bound.sweep_reasons.take().filter(|_| after_point);
-        if let Some(gradients) = self.gradients.take() {
-            let later_point = reasons.is_some();
-            let gradients = gradients.with_reasons(reasons.unwrap_or_default());
-            let carried = side.carry_gradients(&bound.names, gradients.request(), gradients.reasons(), later_point);
-            self.gradients = Some(gradients);
-            if let Err(refused) = carried {
-                bound.digital = side.into_digital();
-                return Err(refused);
-            }
+        if let Err(refused) = self.carry_gradients(&mut side, reasons) {
+            self.system.circuit.abi.digital = side.into_digital();
+            return Err(refused);
         }
         let run_gradients = self.gradients.as_ref().map(ForwardSensitivity::run_gradients);
         let hooks = self.host.clone();
@@ -680,19 +674,30 @@ impl<'a> DcSolver<'a> {
         let solution = analog.solution;
         self.finished = finished;
         self.solved_gradients = solved_gradients;
+        self.hand_back(side, solution.as_ref(), ran.is_ok() && more_points);
+        let ended = ran.map_err(|error| self.system.circuit.name_error(error))?;
+        // A design with no continuous pin runs its instants with no solve.
+        Ok(self.point_result(solution.as_ref(), &ended))
+    }
+
+    /// Gives the circuit back its discrete side after a point; where the sweep `continues`, keeps the reasons of its
+    /// gradients and the point's `solution` for the next one.
+    fn hand_back(&mut self, side: crate::analyses::adapters::DigitalSolverAdapter, solution: Option<&ndarray::Array1<f64>>, continues: bool) {
         let bound = &mut self.system.circuit.abi;
-        bound.digital = match self.gradients.as_ref().filter(|_| ran.is_ok() && more_points) {
+        bound.digital = match self.gradients.as_ref().filter(|_| continues) {
             Some(gradients) => {
                 bound.sweep_reasons = Some(gradients.reasons().clone());
                 side.into_digital_between_points()
             }
             None => side.into_digital(),
         };
-        if ran.is_ok() && more_points {
-            bound.sweep_solution = solution.as_ref().map(|solution| solution.to_vec());
+        if continues {
+            bound.sweep_solution = solution.map(|solution| solution.to_vec());
         }
-        let ended = ran.map_err(|error| self.system.circuit.name_error(error))?;
-        // A design with no continuous pin runs its instants with no solve.
+    }
+
+    /// The result of the solved point: the value of each unknown of `solution`, and how the solve went.
+    fn point_result(&self, solution: Option<&ndarray::Array1<f64>>, ended: &crate::protocol::Ended) -> DcAnalysisResult {
         let mut values = HashMap::new();
         if let Some(solution) = solution {
             for reference in self.system.circuit.netlist().all_references() {
@@ -701,14 +706,25 @@ impl<'a> DcSolver<'a> {
                 }
             }
         }
-        let mut result = DcAnalysisResult::new(values).ended_by_finish(matches!(ended, Ended::Finish(_)));
+        let mut result = DcAnalysisResult::new(values).ended_by_finish(matches!(ended, crate::protocol::Ended::Finish(_)));
         result.stats.newton_iterations = self.solver.total_iterations();
         result.stats.converged = true;
         result.stats.homotopy_strategy = self.homotopy_strategy.map(str::to_string);
         result.stats.homotopy_levels = self.newton_calls.saturating_sub(1);
         result.stats.assembly_time_nanoseconds = self.solver.assembly_time_nanoseconds();
         result.stats.solve_time_nanoseconds = self.solver.solve_time_nanoseconds();
-        Ok(result)
+        result
+    }
+
+    /// Takes the gradients of the sweep into `side`, the discrete side of the point, under the reasons the point
+    /// before it left.
+    fn carry_gradients(&mut self, side: &mut crate::analyses::adapters::DigitalSolverAdapter, reasons: Option<crate::protocol::MissingReasons>) -> crate::circuit::result::Result<()> {
+        let Some(gradients) = self.gradients.take() else { return Ok(()) };
+        let later_point = reasons.is_some();
+        let gradients = gradients.with_reasons(reasons.unwrap_or_default());
+        let carried = side.carry_gradients(&self.system.circuit.abi.names, gradients.request(), gradients.reasons(), later_point);
+        self.gradients = Some(gradients);
+        carried
     }
 
 }

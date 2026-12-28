@@ -357,6 +357,18 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
         if time > self.now { time } else { self.now.next_up() }
     }
 
+    /// Puts both sides back where `checkpoint` found them after an attempt that is made again: toward the instant
+    /// `target` names, or counted against the rejections one time point allows.
+    fn drop_attempt(&mut self, checkpoint: TransientCheckpoint<D::Mark, A::Mark>, target: Option<Tick>, rejections: &mut u32, t_c: f64) -> Result<()> {
+        self.restore(&checkpoint)?;
+        self.release(checkpoint);
+        *rejections += 1;
+        if target.is_some() {
+            self.statistics.record_retake();
+        }
+        self.refuse_rejections(*rejections, t_c)
+    }
+
     /// Captures both sides and the buffered observations for a possible retake.
     fn checkpoint(&mut self, unknowns: bool) -> TransientCheckpoint<D::Mark, A::Mark> {
         let discrete = if unknowns { Some(self.discrete.mark()) } else { None };
@@ -481,13 +493,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
                 let landing = !matches!(advanced, AdvanceOutcome::Reached) || self.settle_delivered || exact;
                 match self.attempt_step(tick_c, t_c, landing, now_tick)? {
                     StepAttempt::Retake(target) => {
-                        self.restore(&c)?;
-                        self.release(c);
-                        rejections += 1;
-                        if target.is_some() {
-                            self.statistics.record_retake();
-                        }
-                        self.refuse_rejections(rejections, t_c)?;
+                        self.drop_attempt(c, target, &mut rejections, t_c)?;
                         forced = target;
                         continue;
                     }

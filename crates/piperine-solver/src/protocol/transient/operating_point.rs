@@ -42,15 +42,42 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         self.land_previous_point_settle_commits(at);
         self.started = true;
         self.collect(analysis);
-        let mut rounds = 0u32;
-        let mut finish = false;
         self.samples.clear();
-        let quiet = InstantMode { is_static: true, settle: false };
-        // Time does not advance in an operating point.
         let bound = SideHorizon { stop: at, crossing: at };
         if unknowns {
             self.settle_before_first_solve(at, bound)?;
         }
+        let mut finish = self.solve_until_the_sides_agree(at, bound, unknowns)?;
+        if unknowns && self.observe_variables()? {
+            self.analog.refresh_variables()?;
+        }
+        // the settle phase follows the instant's last microstep: its records are stamped `(t, last)`
+        self.discrete.reopen(at, false);
+        let settled = self.run_whole_instant(at, bound, InstantMode { is_static: true, settle: true })?;
+        if let Some(host) = &mut self.host {
+            let discrete = &self.discrete;
+            host.settled(at, |place, bytes| discrete.holds(place, bytes));
+        }
+        finish |= settled.finish;
+        self.held_settle = Some(settled);
+        self.view_point()?;
+        self.collect(analysis);
+        self.delivery.flush_all();
+        if finish {
+            self.finished = Some(self.now);
+            return Ok(Ended::Finish(self.now));
+        }
+        Ok(Ended::StopTime)
+    }
+
+    /// Solves the continuous side and runs the instant `at` in turns until the discrete side hands the continuous one
+    /// nothing new, within the bound of rounds; whether an instant finished the run.
+    fn solve_until_the_sides_agree(&mut self, at: Tick, bound: SideHorizon, unknowns: bool) -> Result<bool> {
+        let analysis = SideAnalysisKind::OperatingPoint;
+        let mut rounds = 0u32;
+        let mut finish = false;
+        let quiet = InstantMode { is_static: true, settle: false };
+        // Time does not advance in an operating point.
         loop {
             if unknowns {
                 rounds += 1;
@@ -84,26 +111,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             self.deliver(&outcome.boundary, Restart::None)?;
         }
         // what only a variable of the host reads makes no round: the variables are read again where the rounds ended
-        if unknowns && self.observe_variables()? {
-            self.analog.refresh_variables()?;
-        }
-        // the settle phase follows the instant's last microstep: its records are stamped `(t, last)`
-        self.discrete.reopen(at, false);
-        let settled = self.run_whole_instant(at, bound, InstantMode { is_static: true, settle: true })?;
-        if let Some(host) = &mut self.host {
-            let discrete = &self.discrete;
-            host.settled(at, |place, bytes| discrete.holds(place, bytes));
-        }
-        finish |= settled.finish;
-        self.held_settle = Some(settled);
-        self.view_point()?;
-        self.collect(analysis);
-        self.delivery.flush_all();
-        if finish {
-            self.finished = Some(self.now);
-            return Ok(Ended::Finish(self.now));
-        }
-        Ok(Ended::StopTime)
+        Ok(finish)
     }
 
     /// The discrete side starts once per sweep (§16.1 rule 2): a later point goes on from the state the last left.
