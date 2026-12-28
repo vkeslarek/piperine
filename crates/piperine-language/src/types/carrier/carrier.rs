@@ -277,6 +277,18 @@ impl CarrierTyping<'_, '_> {
         }
     }
 
+    /// Whether `expr` reads a port or a signal of a placed child (`c.p`, `c.bus.valid`, an element of one), which is none of
+    /// the module being checked. A field of a bundle of its own is not one.
+    pub(in crate::types) fn reads_a_placed_child(&mut self, expr: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Index { expression: inner, .. } => self.reads_a_placed_child(*inner),
+            BodyExpressionKind::Field { .. } if self.modules().is_field_of_a_bundle_reference(expr) => false,
+            BodyExpressionKind::Field { .. } if self.state.design.bundle_place(expr).is_some_and(|place| self.state.design.leaf_owner(place.declaration).is_some()) => false,
+            BodyExpressionKind::Field { resolution, .. } => matches!(resolution, PomResolution::Declaration(_)) || self.state.design.child_bundle_place(expr).is_some(),
+            _ => false,
+        }
+    }
+
     /// The port or signal `expr` reads, through parentheses, with the type of its declaration.
     pub(in crate::types) fn declared_port(&mut self, expr: BodyExpressionId) -> Option<(DeclarationId, CheckedType)> {
         match &self.state.design.expression_node(expr).kind {

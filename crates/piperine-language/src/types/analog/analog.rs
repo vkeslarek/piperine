@@ -38,10 +38,11 @@ impl AnalogTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
         self.expressions().apply(expr, &[], args)?;
-        let measured = match self.carriers().declared_port(recv) {
+        let of_a_child = self.carriers().reads_a_placed_child(recv);
+        let measured = !of_a_child && match self.carriers().declared_port(recv) {
             Some((decl, CheckedType::Node(nature))) => matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) && NatureRules::of(self.state.design, nature).flow,
             // a port of a nature parameter: the definition is judged by its bounds (§6 rule 10)
-            Some((decl, parameter @ CheckedType::Param(_))) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) && self.modules().is_nature_parameter(&parameter) => {
+            Some((decl, parameter @ CheckedType::Param(_))) if !of_a_child && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) && self.modules().is_nature_parameter(&parameter) => {
                 return self.inflow_of_parameter(expr, recv, &parameter, file);
             }
             _ => false,
