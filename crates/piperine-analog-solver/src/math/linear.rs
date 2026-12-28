@@ -96,7 +96,7 @@ enum Writing {
     /// The values of a table, whose places it records with them.
     Recording(u64),
     /// The values of a table whose places are recorded.
-    Tabled,
+    RecordedTable,
     /// The values of one part of a table, whose places are those of the list it is added to.
     Part,
 }
@@ -118,7 +118,7 @@ pub struct StampList<A: AsIndex, E: NumberScalar> {
     /// How many of `stamps` were written since the last clear.
     written: usize,
     /// Whether a value that is not finite may be among them.
-    suspect: bool,
+    may_be_non_finite: bool,
 }
 
 /// How far a [`StampList`] was written.
@@ -131,7 +131,7 @@ pub(crate) struct StampMark {
 impl<A: AsIndex, E: NumberScalar> Default for StampList<A, E> {
     fn default() -> Self {
         let table = StampTable { key: None, references: Vec::new(), places: Vec::new(), matrix: Vec::new(), right: Vec::new() };
-        Self { table, values: Vec::new(), writing: Writing::Listed, stamps: Vec::new(), written: 0, suspect: false }
+        Self { table, values: Vec::new(), writing: Writing::Listed, stamps: Vec::new(), written: 0, may_be_non_finite: false }
     }
 }
 
@@ -141,7 +141,7 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
         self.values.clear();
         self.writing = Writing::Listed;
         self.written = 0;
-        self.suspect = false;
+        self.may_be_non_finite = false;
     }
 
     /// Writes the stamps from here to [`end_table`](Self::end_table) to the table of `key`, at the start of an assembly: the
@@ -149,7 +149,7 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
     pub(crate) fn begin_table(&mut self, key: u64) {
         debug_assert!(self.values.is_empty() && self.written == 0, "a table comes first");
         if self.table.key == Some(key) {
-            self.writing = Writing::Tabled;
+            self.writing = Writing::RecordedTable;
         } else {
             self.table.forget();
             self.writing = Writing::Recording(key);
@@ -170,8 +170,8 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
     }
 
     /// Whether the places of the table are recorded, so that a stamping writes values alone.
-    pub(crate) fn is_tabled(&self) -> bool {
-        self.writing == Writing::Tabled
+    pub(crate) fn has_recorded_places(&self) -> bool {
+        self.writing == Writing::RecordedTable
     }
 
     /// Starts one part of a table: each stamp whose row and column have an unknown writes its value alone, to be added
@@ -184,18 +184,18 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
     /// The next values of the table: those of `part`.
     pub(crate) fn add_part(&mut self, part: &Self) {
         self.values.extend_from_slice(&part.values);
-        self.suspect |= part.suspect;
+        self.may_be_non_finite |= part.may_be_non_finite;
     }
 
     /// Whether every stamp written is finite, told without a walk over them: `false` also after [`replace`](Self::replace),
     /// whose stamps were not looked at. A value changed through [`for_each_mut`](Self::for_each_mut) is its changer's.
     pub fn all_finite(&self) -> bool {
-        !self.suspect
+        !self.may_be_non_finite
     }
 
     /// Adds `value` at `row` and `column` of the matrix.
     pub fn matrix(&mut self, row: &A, column: &A, value: E) {
-        self.suspect |= !value.is_finite();
+        self.may_be_non_finite |= !value.is_finite();
         if self.writing != Writing::Listed {
             if row.as_index().is_some() && column.as_index().is_some() {
                 self.table_value(row, Some(column), value);
@@ -211,7 +211,7 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
 
     /// Adds `value` at `row` of the right side.
     pub fn right_hand_side(&mut self, row: &A, value: E) {
-        self.suspect |= !value.is_finite();
+        self.may_be_non_finite |= !value.is_finite();
         if self.writing != Writing::Listed {
             if row.as_index().is_some() {
                 self.table_value(row, None, value);
@@ -251,7 +251,7 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
         self.clear();
         self.written = stamps.len();
         self.stamps = stamps;
-        self.suspect = true;
+        self.may_be_non_finite = true;
     }
 
     /// Where the next stamp goes.
@@ -270,7 +270,7 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
     }
 
     /// The assembly whose table holds values, the places and the values.
-    pub(crate) fn tabled(&self) -> Option<(u64, &StampTable<A>, &[E])> {
+    pub(crate) fn recorded_table(&self) -> Option<(u64, &StampTable<A>, &[E])> {
         let key = self.table.key.filter(|_| !self.values.is_empty())?;
         Some((key, &self.table, &self.values))
     }
@@ -305,8 +305,8 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
     /// Appends to `terms` the stamps written since the last clear that are not 0, by the indices of their unknowns, those of
     /// the table first.
     pub(crate) fn gather(&self, terms: &mut Vec<Term<E>>) {
-        let tabled = self.table.places.iter().zip(&self.values);
-        terms.extend(tabled.filter(|(_, value)| **value != E::zero()).map(|(place, &value)| Term { row: place.row, column: place.column, value }));
+        let recorded_table = self.table.places.iter().zip(&self.values);
+        terms.extend(recorded_table.filter(|(_, value)| **value != E::zero()).map(|(place, &value)| Term { row: place.row, column: place.column, value }));
         let listed = self.listed().iter().filter_map(|stamp| match stamp {
             Stamp::Matrix(row, column, value) => Some(Term { row: row.as_index()?, column: Some(column.as_index()?), value: *value }),
             Stamp::RightHandSide(row, value) => Some(Term { row: row.as_index()?, column: None, value: *value }),
@@ -326,11 +326,11 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
 
     /// The stamps written since the last clear as a list of their own.
     pub fn to_vec(&self) -> Vec<Stamp<A, E>> {
-        let tabled = self.table.references.iter().zip(&self.values).map(|((row, column), value)| match column {
+        let recorded_table = self.table.references.iter().zip(&self.values).map(|((row, column), value)| match column {
             Some(column) => Stamp::Matrix(row.clone(), column.clone(), *value),
             None => Stamp::RightHandSide(row.clone(), *value),
         });
-        tabled.chain(self.listed().iter().cloned()).collect()
+        recorded_table.chain(self.listed().iter().cloned()).collect()
     }
 
     /// The stamps written since the last clear, the buffer given up.
@@ -344,9 +344,9 @@ mod tests {
     use super::*;
 
     /// The list after an assembly that stamped `first` and another that stamped `second`.
-    struct TwoAssemblies;
+    struct AssemblyPair;
 
-    impl TwoAssemblies {
+    impl AssemblyPair {
         fn of(first: &[(usize, usize, f64)], second: &[(usize, usize, f64)]) -> Vec<(usize, usize, f64)> {
             let mut list = StampList::default();
             for assembly in [first, second] {
@@ -365,7 +365,7 @@ mod tests {
     fn a_list_holds_the_stamps_of_its_last_assembly_alone() {
         let first = [(0, 0, 1.0), (0, 1, 2.0), (1, 1, 3.0)];
         for second in [&[(0, 0, 4.0), (0, 1, 5.0), (1, 1, 6.0)][..], &[(1, 0, 4.0), (0, 1, 5.0)], &[], &[(0, 0, 4.0), (1, 1, 5.0), (1, 1, 6.0), (1, 0, 7.0)]] {
-            assert_eq!(TwoAssemblies::of(&first, second), second);
+            assert_eq!(AssemblyPair::of(&first, second), second);
         }
     }
 

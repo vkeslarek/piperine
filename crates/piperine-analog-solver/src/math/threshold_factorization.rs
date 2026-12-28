@@ -19,7 +19,7 @@ pub(crate) struct ThresholdFactorization<E: NumberScalar> {
     /// The position of the last column each row was reached by.
     reached_by: Vec<usize>,
     /// The rows of the column that a position has pivoted, each after those it takes part in.
-    pivoted: Vec<usize>,
+    rows_of_pivot: Vec<usize>,
     /// The rows of the column no position has pivoted.
     free: Vec<usize>,
     /// The rows being searched from, each with the entry of its column of `L` to take up next.
@@ -37,7 +37,7 @@ impl<E: NumberScalar> ThresholdFactorization<E> {
         Self {
             work: vec![E::zero(); size],
             reached_by: vec![FREE; size],
-            pivoted: Vec::with_capacity(size),
+            rows_of_pivot: Vec::with_capacity(size),
             free: Vec::with_capacity(size),
             search: Vec::with_capacity(size),
         }
@@ -71,7 +71,7 @@ impl<E: NumberScalar> ThresholdFactorization<E> {
 
     /// Finds the rows column `column` fills: those of its entries, and under each pivoted one, the rows of its column of `L`.
     fn reach(&mut self, position: usize, column: usize, matrix: SparseColMatRef<'_, usize, E>, factors: &KeptFactors<E>) {
-        self.pivoted.clear();
+        self.rows_of_pivot.clear();
         self.free.clear();
         for start in matrix.symbolic().row_idx_of_col(column) {
             if self.reached_by[start] == position {
@@ -95,7 +95,7 @@ impl<E: NumberScalar> ThresholdFactorization<E> {
                     }
                     self.search.push((deeper, 0));
                 } else {
-                    self.pivoted.push(row);
+                    self.rows_of_pivot.push(row);
                     self.search.pop();
                 }
             }
@@ -104,7 +104,7 @@ impl<E: NumberScalar> ThresholdFactorization<E> {
 
     /// Takes each pivoted row's value out of the rows under it, a row after all that add to it, and makes the column of `U`.
     fn eliminate(&mut self, factors: &mut KeptFactors<E>) {
-        for &row in self.pivoted.iter().rev() {
+        for &row in self.rows_of_pivot.iter().rev() {
             let Some(pivoted_at) = factors.position_of(row) else { continue };
             let value = self.work[row];
             self.work[row] = E::zero();

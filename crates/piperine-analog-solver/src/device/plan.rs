@@ -186,7 +186,7 @@ pub(crate) struct FnPlan {
     /// continuous pin or a held value; never against a param).
     pub seed: Vec<u8>,
     /// One zero byte per partial: what a call for the values alone asks.
-    pub unseeded: Vec<u8>,
+    pub no_partials_asked: Vec<u8>,
     /// `seed` with the partials against noise responses too (`ResponseUnknowns`): what a call of a noise analysis
     /// asks.
     pub seed_with_noise: Vec<u8>,
@@ -1238,7 +1238,7 @@ impl AnalogPlan {
             origin: specification.origin.into(),
             reads: ReadTable::of(&reads, shapes),
             write_lengths: specification.writes.iter().map(|typed| typed.byte_length as usize).collect(),
-            unseeded: vec![0; seed.len()],
+            no_partials_asked: vec![0; seed.len()],
             seed_with_noise: Vec::new(),
             seed,
             rows: limits || (has_terms && !unlinked) || FunctionKind::is_called_for_itself(specification.writes.iter().map(|typed| typed.write.aspect())),

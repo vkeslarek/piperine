@@ -741,7 +741,7 @@ where
         self.terms.clear();
         match &mut self.defined {
             None => {
-                if let Some((key, table, values)) = self.stamps.tabled() {
+                if let Some((key, table, values)) = self.stamps.recorded_table() {
                     self.linear_system.apply_table(key, table, values, &mut self.terms);
                 }
                 self.linear_system.apply_stamps_collecting(self.stamps.listed(), &mut self.terms);
@@ -954,19 +954,19 @@ mod tests {
 
     /// A node of potential `v` behind 1 mS, the flow `i` of a branch at it, and `r = K (v - 5)`, which the system defines and
     /// which is that flow: a companion conductance `K` written as the rate of a term and read by a branch.
-    struct StiffDefinedRate {
+    struct CompanionAsDefinedRate {
         netlist: AnalogNetlist,
         unknowns: Vec<AnalogReference>,
     }
 
-    impl StiffDefinedRate {
+    impl CompanionAsDefinedRate {
         const CONDUCTANCE: f64 = 1e-3;
         const COMPANION: f64 = 1.7e6;
         const POTENTIAL: f64 = 5.0;
         const SOURCE: f64 = 1e-9;
     }
 
-    impl NonLinearSystem<AnalogReference, f64> for StiffDefinedRate {
+    impl NonLinearSystem<AnalogReference, f64> for CompanionAsDefinedRate {
         fn assemble(&mut self, _: &CircularArrayBuffer2<f64>) -> crate::error::Result<Vec<Stamp<AnalogReference, f64>>> {
             let entries = [(0, 0, Self::CONDUCTANCE), (0, 1, 1.0), (1, 1, 1.0), (1, 2, -1.0), (2, 2, 1.0), (2, 0, -Self::COMPANION)];
             let mut stamps: Vec<_> = entries.iter().map(|&(row, column, value)| Stamp::Matrix(self.unknowns[row].clone(), self.unknowns[column].clone(), value)).collect();
@@ -989,17 +989,17 @@ mod tests {
         // the flow is 1 nA, and K times the last digit of 5 V is 1.5 nA: only the second solve's own move gives the flow
         let mut netlist = AnalogNetlist::new();
         let unknowns = (0..3).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index + 1))).collect();
-        let mut system = StiffDefinedRate { netlist, unknowns };
+        let mut system = CompanionAsDefinedRate { netlist, unknowns };
         let tolerances = Tolerances::default().of_unknowns(system.netlist());
         let mut solver = Solver::new(&mut system, 3, 3).expect("a pattern");
         let solution = solver.solve_to_tolerances(&mut system, &tolerances, &Policy::default()).expect("a linear circuit");
         for of in [1, 2] {
-            assert!((solution[of] - StiffDefinedRate::SOURCE).abs() < 1e-14, "flow {:e} A at unknown {of}", solution[of]);
+            assert!((solution[of] - CompanionAsDefinedRate::SOURCE).abs() < 1e-14, "flow {:e} A at unknown {of}", solution[of]);
         }
     }
 
     #[test]
-    fn an_iteration_that_comes_back_goes_on_from_halfway() {
+    fn an_iteration_that_comes_back_goes_on_from_half_the_way() {
         // x = -x from 1 goes 1, -1, 1 for ever; the solution, 0, is halfway
         let mut system = Diagonal::new(vec![1.0], |_, previous| -previous);
         let tolerances = Tolerances::default().of_unknowns(system.netlist());
@@ -1012,7 +1012,7 @@ mod tests {
     }
 
     #[test]
-    fn a_halved_step_is_not_taken_for_a_small_one() {
+    fn a_step_cut_in_half_is_not_taken_for_a_small_one() {
         // x = 1 or x = 0 by the side of 1/2 the last iterate is on: the two sides exclude each other and nothing solves it
         let mut system = Diagonal::new(vec![1.0], |_, previous| if previous > 0.5 { 0.0 } else { 1.0 });
         let tolerances = Tolerances::default().of_unknowns(system.netlist());
@@ -1054,7 +1054,7 @@ mod tests {
         }
 
         /// The voltages of the gate-source and the gate-drain charge at the drain and gate voltages.
-        fn junctions(drain: f64, gate: f64) -> [f64; 2] {
+        fn gate_junction_voltages(drain: f64, gate: f64) -> [f64; 2] {
             [gate, gate - drain]
         }
 
@@ -1083,8 +1083,8 @@ mod tests {
             for (row, column, sign) in [(1, 1, 1.0), (1, 0, -1.0), (0, 1, -1.0), (0, 0, 1.0)] {
                 stamps.push(Stamp::Matrix(at(row), at(column), sign * Self::SHUNT));
             }
-            let now = Self::junctions(drain, gate);
-            let before = Self::junctions(Self::DRAIN, self.gate[0]);
+            let now = Self::gate_junction_voltages(drain, gate);
+            let before = Self::gate_junction_voltages(Self::DRAIN, self.gate[0]);
             for (index, capacitance) in Self::CAPACITANCES.into_iter().enumerate() {
                 let row = 4 + index;
                 let (charge, slope) = Self::charge(capacitance, now[index].min(0.5));
@@ -1106,7 +1106,7 @@ mod tests {
     }
 
     #[test]
-    fn charges_of_coulombs_beside_voltage_sources_settle_at_every_step() {
+    fn large_charges_beside_voltage_sources_settle_at_every_step() {
         let mut unsettled = Vec::new();
         for decade in 3..15 {
             for point in 0..30 {
@@ -1148,7 +1148,7 @@ mod tests {
     struct HeldCharge {
         netlist: AnalogNetlist,
         unknowns: Vec<AnalogReference>,
-        assemblies: u32,
+        assembly_count: u32,
     }
 
     impl HeldCharge {
@@ -1159,9 +1159,9 @@ mod tests {
 
     impl NonLinearSystem<AnalogReference, f64> for HeldCharge {
         fn assemble(&mut self, _: &CircularArrayBuffer2<f64>) -> crate::error::Result<Vec<Stamp<AnalogReference, f64>>> {
-            self.assemblies += 1;
+            self.assembly_count += 1;
             // one last digit of the charge's term either way or none, never twice in a row the same
-            let digits = f64::from(self.assemblies % 3) - 1.0;
+            let digits = f64::from(self.assembly_count % 3) - 1.0;
             let history = -Self::CONDUCTANCE * Self::VOLTS * (1.0 + digits * f64::EPSILON);
             let at = |index: usize| self.unknowns[index].clone();
             Ok(vec![
@@ -1186,7 +1186,7 @@ mod tests {
         let node = netlist.connect_node(NodeIdentifier::Anonymous(1));
         let flows = ["source", "rate"].map(|name| netlist.connect_branch(BranchIdentifier::from(name)));
         let unknowns: Vec<_> = std::iter::once(node).chain(flows).collect();
-        let mut system = HeldCharge { netlist, unknowns, assemblies: 0 };
+        let mut system = HeldCharge { netlist, unknowns, assembly_count: 0 };
         // the rate is defined by its own row and left out of the update test; the flow, a sum of rates, is not
         let tolerances = Tolerances { defined_unknowns: std::sync::Arc::new([2].into()), ..Tolerances::default() }.of_unknowns(system.netlist());
         let mut solver = Solver::new(&mut system, 3, 3).expect("a pattern");
@@ -1205,23 +1205,23 @@ mod tests {
     /// Two nodes joined by 1024 S and held to ground by `gmin` alone (2⁻⁴⁰ S), beside a rate: a source of current into the
     /// island that never settles, its voltage moving 8 mV at each iteration, the rows balancing within their tolerance. Every
     /// number is a power of two, so the arithmetic holds the island exactly.
-    struct DriftingIsland {
+    struct IslandThatNeverSettles {
         netlist: AnalogNetlist,
         unknowns: Vec<AnalogReference>,
-        assemblies: u32,
+        assembly_count: u32,
     }
 
-    impl DriftingIsland {
+    impl IslandThatNeverSettles {
         const JOIN: f64 = 1024.0;
         const HELD: f64 = 1.0 / (1u64 << 40) as f64;
         /// The rate: one last digit of its row is 16 mV across `HELD`.
         const RATE: f64 = 32.0;
     }
 
-    impl NonLinearSystem<AnalogReference, f64> for DriftingIsland {
+    impl NonLinearSystem<AnalogReference, f64> for IslandThatNeverSettles {
         fn assemble(&mut self, _: &CircularArrayBuffer2<f64>) -> crate::error::Result<Vec<Stamp<AnalogReference, f64>>> {
-            self.assemblies += 1;
-            let volts = 1.0 + f64::from(self.assemblies % 3) / 128.0;
+            self.assembly_count += 1;
+            let volts = 1.0 + f64::from(self.assembly_count % 3) / 128.0;
             let at = |index: usize| self.unknowns[index].clone();
             let mut stamps = Vec::new();
             // the rate flows into the island and the source beside it takes it out again
@@ -1243,7 +1243,7 @@ mod tests {
         let mut netlist = AnalogNetlist::new();
         let mut unknowns: Vec<_> = (0..2).map(|index| netlist.connect_node(NodeIdentifier::Anonymous(index + 1))).collect();
         unknowns.push(netlist.connect_branch(BranchIdentifier::from("rate")));
-        let mut system = DriftingIsland { netlist, unknowns, assemblies: 0 };
+        let mut system = IslandThatNeverSettles { netlist, unknowns, assembly_count: 0 };
         // the third unknown is a rate, so the allowance is worked out; it flows into the island, whose `J⁻¹` is 1e12: the rounding
         // of its row is 16 mV there, more than the island moves, and excuses flows alone
         let tolerances = Tolerances { defined_unknowns: std::sync::Arc::new([2].into()), ..Tolerances::default() }.of_unknowns(system.netlist());

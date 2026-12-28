@@ -36,15 +36,15 @@ pub struct HostReads {
 
 /// The unknowns something reads besides the equations.
 #[derive(Debug, Default)]
-struct Observed {
+struct ReadUnknowns {
     /// Per unknown that is a flow or a kept output, whether nothing outside the equations reads it.
     silent: BTreeSet<usize>,
 }
 
-impl Observed {
+impl ReadUnknowns {
     /// The flows and kept outputs of `instances` that neither a watch of a device, a reaction (`sampled`) nor the host (`host`)
     /// reads.
-    fn of(instances: &[DeviceInstancePlan], outputs: &OutputUnknowns, sampled: &[Option<usize>], host: &HostReads) -> Observed {
+    fn of(instances: &[DeviceInstancePlan], outputs: &OutputUnknowns, sampled: &[Option<usize>], host: &HostReads) -> ReadUnknowns {
         let mut silent: BTreeSet<usize> = outputs.unknowns.values().copied().collect();
         let mut read: BTreeSet<usize> = sampled.iter().flatten().copied().collect();
         for (i, inst) in instances.iter().enumerate() {
@@ -73,7 +73,7 @@ impl Observed {
             }
         }
         silent.retain(|unknown| !read.contains(unknown));
-        Observed { silent }
+        ReadUnknowns { silent }
     }
 
     /// Takes in what the flow of the term `name` of instance `i`, which the host prints, holds: the output it keeps and those it
@@ -402,7 +402,7 @@ impl DerivativeClassification {
             return None;
         }
         let (adjacency, unknowns) = Self::adjacency(instances, &outputs);
-        let observed = Observed::of(instances, &outputs, sampled, host);
+        let observed = ReadUnknowns::of(instances, &outputs, sampled, host);
         let printed: Vec<bool> = derivatives.iter().map(|d| Self::is_printed(instances, host, d.at)).collect();
         Self::first_chain(&derivatives, &adjacency, unknowns, &|k, pattern| printed[k] || pattern.enters_an_equation(&derivatives[k].rows, &observed.silent)).map(|(reader, source)| ChainRefusal { reader: derivatives[reader].at, source: derivatives[source].at })
     }

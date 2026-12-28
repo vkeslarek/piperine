@@ -140,7 +140,7 @@ impl FnState {
         (self.valid, self.panicked) = (false, None);
         self.given = if asked == Partials::None && self.reused { Partials::Seeded } else { asked };
         let wanted = match self.given {
-            Partials::None => &f.unseeded,
+            Partials::None => &f.no_partials_asked,
             Partials::Seeded => &f.seed,
             Partials::WithNoise => &f.seed_with_noise,
         };
@@ -970,7 +970,7 @@ impl Assembly {
         // the terms stamp the same places at every solve of this assembly; what the forces stamp depends on what is held
         out.begin_table(self.table_key);
         // the first stamping records the places, in order, on this thread
-        match self.workers.threads_for(self.plan.instances.len(), self.pass.of_a_pass()).filter(|_| out.is_tabled()) {
+        match self.workers.threads_for(self.plan.instances.len(), self.pass.of_a_pass()).filter(|_| out.has_recorded_places()) {
             Some(threads) => self.assemble_split(&threads, x, amb, stage, need, out)?,
             None => {
                 self.evaluate_for(x, amb, need)?;

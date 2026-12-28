@@ -179,7 +179,7 @@ pub struct FaerSparseLinearSystem<E: NumberScalar> {
     slots: Option<MatrixSlots<E>>,
     workspace: SolveWorkspace<E>,
     /// The assembly whose table fills the first entries, when one does.
-    tabled: Option<u64>,
+    table_assembly: Option<u64>,
     /// Per row, the largest term of a remainder.
     largest: Vec<f64>,
     /// Accumulated right-hand-side contributions by row.
@@ -198,7 +198,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
             entries: Vec::with_capacity(size * 4),
             stamped: 0,
             slots: None,
-            tabled: None,
+            table_assembly: None,
             workspace: SolveWorkspace::new(size),
             largest: vec![0.0; size],
             right_hand_side_vector: vec![E::zero(); size],
@@ -223,7 +223,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
     /// Adds every stamp of `stamps`, which the caller keeps (and can refill) afterwards.
     pub fn apply_stamps_from<A: AsIndex>(&mut self, stamps: &[Stamp<A, E>]) {
         if self.stamped == 0 {
-            self.tabled = None;
+            self.table_assembly = None;
         }
         self.apply_each(stamps, |_| ());
     }
@@ -240,7 +240,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
         debug_assert_eq!(self.stamped, 0, "a table is applied first");
         let count = table.matrix.len();
         match &mut self.slots {
-            Some(slots) if self.tabled == Some(key) && slots.of_entry.len() >= count => {
+            Some(slots) if self.table_assembly == Some(key) && slots.of_entry.len() >= count => {
                 let sums = slots.matrix.val_mut();
                 for ((entry, &place), &(at, ..)) in self.entries[..count].iter_mut().zip(&slots.of_entry[..count]).zip(&table.matrix) {
                     entry.val = values[at];
@@ -252,7 +252,7 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
                 for &(at, row, column) in &table.matrix {
                     self.apply_entry(row, column, values[at]);
                 }
-                self.tabled = Some(key);
+                self.table_assembly = Some(key);
             }
         }
         for &(at, row) in &table.right {
