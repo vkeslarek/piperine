@@ -372,7 +372,7 @@ block	cli#74	85a2d61c317ba7c1	held	piperine-cli/book::every_cli_listing_of_the_b
 block	cli#75	fbf50aecd70ef960	run	piperine/book_buck::the_buck_bench_starts_with_the_supervisor_off	-	-
 block	cli#76	1c66b4b4d5d7a1e2	shown	-	-	-
 block	cli#77	47b905ff64d8b849	shown	-	-	-
-block	cli#78	e1d6c3fdf8da7fb3	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run startup
+block	cli#78	3a0c0d6805173671	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run startup
 block	cli#79	0d76250cc10f06b4	shown	-	-	-
 block	cheatsheet#1	3e637f2a12dec223	run	piperine/book::cheat_sheet::the_nature_card_is_the_standard_librarys	-	-
 block	cheatsheet#2	7efaffdcd3353ec5	run	piperine/book::cheat_sheet::the_module_card_runs_with_its_param_and_its_out_carrier	-	-
