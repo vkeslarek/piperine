@@ -1,7 +1,7 @@
 //! Typing of generic items (§3.8): [`GenericsSolver`] and the state it keeps.
 
 pub(super) mod argument_match;
-mod associated_length;
+pub(in crate::types) mod associated_length;
 pub(super) mod bounds;
 mod bundle_literals;
 pub(super) mod constant_reads;

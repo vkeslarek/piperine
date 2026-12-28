@@ -1,5 +1,7 @@
 //! The params an evaluation may read: [`Bindings`].
 
+pub(in crate::elaboration) mod nodes;
+
 use std::hash::{Hash, Hasher};
 use std::collections::BTreeMap;
 

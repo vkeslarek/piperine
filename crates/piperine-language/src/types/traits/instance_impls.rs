@@ -5,63 +5,20 @@
 use crate::pom::{DeclarationId, DeclarationKind, LanguageItem};
 use crate::types::{AnyArgument, ArgumentMatch, BoundOracle, CheckedType, GenericBound, GenericSignature, GenericValue, ImplEntry, MatchContext, Substitution, Types};
 
-impl Types<'_> {
-    /// Every `impl` of the trait `trait_declaration` that applies to `receiver` and gives the trait the arguments `wanted` (none
-    /// asks nothing of them), by its declaration, with what the comparison bound its parameters to. A derive is one, and gives the trait
-    /// its defaults, `PartialEq<Self, bool>` (H.8 rule 2). An `impl` the check read no header for is never one.
-    pub(crate) fn fitting_impls(&self, trait_declaration: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue]) -> Vec<(DeclarationId, Substitution)> {
-        InstanceBounds { types: self, open: Vec::new(), judged: Vec::new() }.fitting(trait_declaration, receiver, wanted)
-    }
-
-    /// What the `impl` `entry` binds its parameters to when its self type fits `receiver` and it gives its trait the arguments
-    /// `wanted`: those its self type fixes bound first, each admitting what its bounds admit. `None` when it does not fit, or the
-    /// check read no header for it.
-    pub(crate) fn impl_fits(&self, entry: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue]) -> Option<Substitution> {
-        InstanceBounds { types: self, open: Vec::new(), judged: Vec::new() }.header_fits(entry, receiver, wanted)
-    }
-
-    /// What the parameters of the `impl` `entry`, written for `self_type`, are bound to when `receiver` fits that type (§3.7.6);
-    /// `None` when it does not fit.
-    pub(crate) fn self_type_fits(&self, entry: DeclarationId, self_type: &CheckedType, receiver: &CheckedType) -> Option<Substitution> {
-        let signature = GenericSignature::of(self.design, entry);
-        let mut context = AnyArgument::over(self);
-        let mut matching = ArgumentMatch::new(signature.parameters().iter().map(|parameter| parameter.declaration), &mut context);
-        matching.header(&signature, (self_type, receiver), &[], &[]).fits().then(|| matching.found().clone())
-    }
-
-    /// What the `impl` `entry` binds its parameters to when its self type is met by `receiver`: those its self type fixes.
-    /// Empty for anything with no header (a derive).
-    pub(crate) fn self_type_bindings(&self, entry: DeclarationId, receiver: &CheckedType) -> Substitution {
-        let Some(header) = self.impl_header(entry) else { return Substitution::new() };
-        let signature = GenericSignature::of(self.design, entry);
-        let mut context = AnyArgument::over(self);
-        let mut matching = ArgumentMatch::new(signature.parameters().iter().map(|parameter| parameter.declaration), &mut context);
-        matching.learn(&signature, &header.self_type, receiver);
-        matching.found().clone()
-    }
-
-    /// The arguments a use of the trait `trait_declaration` that writes none gives it on `receiver`: its defaults, `Self` the type.
-    fn default_trait_arguments(&self, trait_declaration: DeclarationId, receiver: &CheckedType) -> Vec<GenericValue> {
-        let mut own = Substitution::new();
-        own.bind(trait_declaration, GenericValue::Type(receiver.clone()));
-        self.impl_header(trait_declaration).map_or_else(Vec::new, |header| header.trait_arguments.iter().map(|value| own.folded_value(self, value)).collect())
-    }
-}
-
 /// The bounds of one choice among `impl`s: whether a type of the instance meets what an `impl` asks. The check judged every bound that
 /// names no trait before the instance exists.
-struct InstanceBounds<'t, 'd> {
+pub(in crate::types) struct InstanceBounds<'t, 'd> {
     /// What the check read.
-    types: &'t Types<'d>,
+    pub(in crate::types) types: &'t Types<'d>,
     /// The parameters of the item the bound being judged is written in, which match any argument.
-    open: Vec<DeclarationId>,
+    pub(in crate::types) open: Vec<DeclarationId>,
     /// The types whose derive of a trait is being judged: a part that reaches one again holds by it.
-    judged: Vec<(CheckedType, DeclarationId)>,
+    pub(in crate::types) judged: Vec<(CheckedType, DeclarationId)>,
 }
 
 impl InstanceBounds<'_, '_> {
     /// The `impl`s of [`Types::fitting_impls`], under the bounds being judged.
-    fn fitting(&mut self, trait_declaration: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue]) -> Vec<(DeclarationId, Substitution)> {
+    pub(in crate::types) fn fitting(&mut self, trait_declaration: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue]) -> Vec<(DeclarationId, Substitution)> {
         let table = std::rc::Rc::clone(&self.types.traits);
         let entries: Vec<&ImplEntry> = table.implementing(receiver, trait_declaration, self);
         entries.into_iter().filter_map(|entry| {
@@ -71,7 +28,7 @@ impl InstanceBounds<'_, '_> {
     }
 
     /// Whether the arguments a derive gives its trait on `receiver` are the ones `wanted`; it has no parameter to bind.
-    fn derive_fits(&self, trait_declaration: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue]) -> Option<Substitution> {
+    pub(in crate::types) fn derive_fits(&self, trait_declaration: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue]) -> Option<Substitution> {
         let mut context = AnyArgument::over(self.types);
         let mut matching = ArgumentMatch::new(self.open.iter().copied(), &mut context);
         matching.arguments(&self.types.default_trait_arguments(trait_declaration, receiver), wanted);
@@ -79,7 +36,7 @@ impl InstanceBounds<'_, '_> {
     }
 
     /// The comparison of [`Types::impl_fits`], under the bounds being judged.
-    fn header_fits(&mut self, entry: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue]) -> Option<Substitution> {
+    pub(in crate::types) fn header_fits(&mut self, entry: DeclarationId, receiver: &CheckedType, wanted: &[GenericValue]) -> Option<Substitution> {
         let types = self.types;
         let header = types.impl_header(entry)?;
         let signature = GenericSignature::of(types.design, entry);
@@ -92,7 +49,7 @@ impl InstanceBounds<'_, '_> {
 
     /// The types of the parts of `ty`: the items of a tuple, the element of an array, the fields of a struct and of the variants of
     /// an enum, read at its arguments.
-    fn parts(&self, ty: &CheckedType) -> Vec<CheckedType> {
+    pub(in crate::types) fn parts(&self, ty: &CheckedType) -> Vec<CheckedType> {
         let design = self.types.design;
         let fields = |owner, nominal| self.types.instance_fields(owner, nominal).into_iter().map(|field| field.value_type);
         match ty {

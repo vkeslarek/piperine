@@ -155,7 +155,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The declarations whose fields make the type `decl`: the struct itself, or each variant of an enum.
-    fn field_owners(&self, decl: DeclarationId) -> Vec<DeclarationId> {
+    pub(in crate::elaboration) fn field_owners(&self, decl: DeclarationId) -> Vec<DeclarationId> {
         match self.state.design.declaration_data(decl).kind {
             DeclarationKind::Struct(_) => vec![decl],
             _ => self.state.design.declaration_data(decl).children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::Variant(_))).collect(),

@@ -994,7 +994,7 @@ impl ExpressionTyping<'_, '_> {
     /// call's trait arguments so the elaborator runs that `impl`'s default. Two such `impl`s are `E0181` naming none of the
     /// float widths (§1.4.2): `None` after it. Empty for a trait with no parameters; when no `impl` takes the arguments, the
     /// first one's, whose mismatch the arguments then report.
-    fn default_trait_arguments(&mut self, expr: BodyExpressionId, function: DeclarationId, recv_ty: &CheckedType, args: &[BodyArgument]) -> Option<Substitution> {
+    pub(in crate::types) fn default_trait_arguments(&mut self, expr: BodyExpressionId, function: DeclarationId, recv_ty: &CheckedType, args: &[BodyArgument]) -> Option<Substitution> {
         let owner = self.state.design.declaration_data(function).parent?;
         let signature = GenericSignature::of(self.state.design, owner);
         if signature.parameters().is_empty() {

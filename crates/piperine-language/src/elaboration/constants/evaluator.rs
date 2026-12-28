@@ -3,7 +3,7 @@
 
 mod aggregates;
 mod comparison;
-mod composite;
+pub(in crate::elaboration) mod composite;
 mod control;
 pub(in crate::elaboration) mod dispatch;
 mod floats;
@@ -15,7 +15,7 @@ mod given_lengths;
 mod instance_reads;
 mod methods;
 mod names;
-mod nodes;
+pub(in crate::elaboration) mod nodes;
 mod numbers;
 pub(in crate::elaboration) mod operator_plan;
 mod options;
@@ -23,7 +23,7 @@ mod parsed;
 mod patterns;
 mod places;
 mod open_branches;
-mod presence;
+pub(in crate::elaboration) mod presence;
 mod arena_marks;
 mod callable_values;
 mod kept_region;

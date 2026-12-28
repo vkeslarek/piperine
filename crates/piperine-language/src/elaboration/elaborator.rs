@@ -18,6 +18,14 @@ mod queries;
 mod scope;
 mod state;
 mod typing;
+mod contributed_signals;
+mod explicit_elements;
+mod explicit_nodes;
+pub(in crate::elaboration) mod explicit_readers;
+pub(in crate::elaboration) mod loop_passes;
+mod optional_nodes;
+pub(in crate::elaboration) mod site_inputs;
+mod published_lets;
 
 pub(super) use intrinsic_reach::IntrinsicReach;
 pub use documented_items::{DocumentedItem, WrittenCarrierType};

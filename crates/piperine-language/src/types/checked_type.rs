@@ -1,5 +1,8 @@
 //! The types of the supported subset, as data.
 
+mod given_expression;
+mod placed_term;
+
 use std::cell::RefCell;
 
 use crate::pom::{BodyExpressionId, CalleeMethod, DeclarationId, DeclarationKind, Design, NumberFamily, PrimitiveType, Reflect};

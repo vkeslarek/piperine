@@ -16,6 +16,8 @@
 //! any variant stays its tag (§2 rule 5), as everywhere else in this evaluator.
 
 
+pub(in crate::elaboration) mod nodes;
+
 use piperine_ir::{AggregateId, TypeConstant};
 
 use super::control::{ControlArgument};

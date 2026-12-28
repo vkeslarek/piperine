@@ -6,53 +6,13 @@
 //! What such a fold does not know (a probe, a param nothing binds) it carries as the presence probe does (`presence.rs`): a `let` or an
 //! argument that has no value is a fault where it is read, and nowhere else. A choice that reads one does not fold.
 
-use piperine_ir::{AggregateId, TypeConstant};
+use piperine_ir::TypeConstant;
 
 use super::composite::{CompositeKind, ConstTree};
 use super::{Bindings, ConstEval, ConstFault};
 use super::presence::PresenceProbe;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, CallClass, DeclarationId};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, CallClass};
 use crate::types::{Callee, CheckedType};
-
-impl ConstTree {
-    /// The node `expression` names.
-    pub(in crate::elaboration) fn node(expression: BodyExpressionId) -> ConstTree {
-        ConstTree::Composite { kind: CompositeKind::Node(expression), parts: Vec::new() }
-    }
-
-    /// The expression that names the node this is; `None` for any other value, and for a node read of a bundle a function names, which
-    /// no expression names outside it.
-    pub(in crate::elaboration) fn as_node(&self) -> Option<BodyExpressionId> {
-        match self {
-            ConstTree::Composite { kind: CompositeKind::Node(expression), parts } if parts.is_empty() => Some(*expression),
-            _ => None,
-        }
-    }
-
-    /// What a value of the library's enum `Option` holds: the payload of `Some`, or nothing. `None` for a value of another form.
-    pub(in crate::elaboration) fn as_optional(&self) -> Option<Option<&ConstTree>> {
-        match self {
-            ConstTree::Composite { kind: CompositeKind::Variant(_), parts } => Some(parts.first()),
-            _ => None,
-        }
-    }
-}
-
-impl Bindings {
-    /// The handle a value with a node in a part is bound under: it is no entry of the IR's arena, which holds no node, and every read
-    /// takes the value from its tree.
-    const NODE_VALUE: TypeConstant = TypeConstant::Aggregate(AggregateId(u32::MAX));
-
-    /// Binds `name` to `tree`, a value with a node in a part.
-    pub(in crate::elaboration) fn bind_nodes(&mut self, name: DeclarationId, tree: ConstTree) {
-        self.bind_composite(name, Self::NODE_VALUE, tree);
-    }
-
-    /// Whether `name` is bound to a value with a node in a part.
-    pub(in crate::elaboration) fn holds_nodes(&self, name: DeclarationId) -> bool {
-        self.get(name) == Some(Self::NODE_VALUE)
-    }
-}
 
 impl ConstEval<'_, '_> {
     /// What `evaluate` gives where a name of hardware is the constant of it.

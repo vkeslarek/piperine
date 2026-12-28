@@ -1,5 +1,11 @@
 //! The result table of a check, and the entry point that makes it.
 
+mod evaluated_instances;
+mod folded_lengths;
+mod placements;
+mod type_parts;
+pub(in crate::types) mod instance_impls;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::msl::{Diagnostic, Span};

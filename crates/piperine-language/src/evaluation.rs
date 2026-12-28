@@ -32,7 +32,7 @@ mod known;
 mod leaf_groups;
 mod leaves;
 mod limits;
-mod presence;
+pub(crate) mod presence;
 mod residual;
 mod specialisations;
 mod structure_choice;
