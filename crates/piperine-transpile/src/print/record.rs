@@ -38,6 +38,16 @@ pub struct RecordPrinter {
     shared: Cell<bool>,
 }
 
+/// The fields of one `emit!` as the reaction prints them.
+struct PrintedFields {
+    /// The bindings of the values whose evaluation makes a call, evaluated before the record.
+    evaluated: Vec<String>,
+    /// The writes of the values into the record, and the `finish` of a field that asks it.
+    writes: Vec<String>,
+    /// The text fields, which stay in the IR.
+    texts: Vec<String>,
+}
+
 impl RecordPrinter {
     /// The name of the buffer `terms_block` fills with the records of its trace sites.
     pub const TRACES: &'static str = "traces_";
@@ -223,28 +233,14 @@ impl RecordPrinter {
         Ok(lines.join("\n"))
     }
 
-    /// An emit site (msl-digital A4): the record's bytes in its stream's layout (`RecordLayout`),
-    /// all zero first so a field the site leaves out has its zero (ABI §4.2), each value
-    /// field written where the layout puts it, and the record committed through the site's
-    /// statement. The text fields stay in the IR (`Body::record_site`): a comment names them.
-    pub(crate) fn emit(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, stream: u32, fields: &[EmitField]) -> Result<String, TranspileError> {
-        let origin = fields
-            .iter()
-            .find_map(|f| match f {
-                EmitField::Value { value, .. } => Some(expressions.ir.expression_origin(*value).clone()),
-                EmitField::Text { .. } => None,
-            })
-            .unwrap_or_else(|| expressions.origin.clone());
-        let unsupported = |form: &str| TranspileError::Unsupported { form: form.to_string(), path: format!("{} s{}", expressions.path, s.index()), origin: origin.clone() };
-        if !self.commits {
-            return Err(unsupported("emit outside a reaction"));
-        }
-        let Some(declared) = self.streams.get(stream as usize) else {
-            return Err(unsupported("emit to a stream out of range"));
-        };
-        let Some(layout) = RecordLayout::in_ir(expressions.ir, declared) else {
-            return Err(unsupported(&format!("emit to stream `{}`, whose fields no pin holds", declared.name)));
-        };
+    /// The value fields of an `emit!` to `declared`, written at their offsets in `layout`.
+    fn printed_fields(
+        &self,
+        expressions: &ExpressionPrinter<'_>,
+        (declared, layout): (&Stream, &RecordLayout),
+        fields: &[EmitField],
+        unsupported: &impl Fn(&str) -> TranspileError,
+    ) -> Result<PrintedFields, TranspileError> {
         let stream_name = declared.name.as_str();
         let mut evaluated = Vec::new();
         let mut writes = Vec::new();
@@ -273,6 +269,32 @@ impl RecordPrinter {
                 EmitField::Text { name, text } => texts.push(format!("{name} = {text:?}")),
             }
         }
+        Ok(PrintedFields { evaluated, writes, texts })
+    }
+
+    /// An emit site (msl-digital A4): the record's bytes in its stream's layout (`RecordLayout`),
+    /// all zero first so a field the site leaves out has its zero (ABI §4.2), each value
+    /// field written where the layout puts it, and the record committed through the site's
+    /// statement. The text fields stay in the IR (`Body::record_site`): a comment names them.
+    pub(crate) fn emit(&self, expressions: &ExpressionPrinter<'_>, s: StatementId, stream: u32, fields: &[EmitField]) -> Result<String, TranspileError> {
+        let origin = fields
+            .iter()
+            .find_map(|f| match f {
+                EmitField::Value { value, .. } => Some(expressions.ir.expression_origin(*value).clone()),
+                EmitField::Text { .. } => None,
+            })
+            .unwrap_or_else(|| expressions.origin.clone());
+        let unsupported = |form: &str| TranspileError::Unsupported { form: form.to_string(), path: format!("{} s{}", expressions.path, s.index()), origin: origin.clone() };
+        if !self.commits {
+            return Err(unsupported("emit outside a reaction"));
+        }
+        let Some(declared) = self.streams.get(stream as usize) else {
+            return Err(unsupported("emit to a stream out of range"));
+        };
+        let Some(layout) = RecordLayout::in_ir(expressions.ir, declared) else {
+            return Err(unsupported(&format!("emit to stream `{}`, whose fields no pin holds", declared.name)));
+        };
+        let PrintedFields { evaluated, writes, texts } = self.printed_fields(expressions, (declared, &layout), fields, &unsupported)?;
         let index = {
             let mut done = self.committed.borrow_mut();
             done.push(StatementPlan::record(stream));

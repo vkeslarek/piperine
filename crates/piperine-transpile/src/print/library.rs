@@ -364,78 +364,88 @@ impl LibraryPrinter {
             t.line("");
             t.line(&format!("pub struct {strukt};"));
             t.line("");
-            t.line(&format!("impl {strukt} {{"));
-            t.indented(|t| {
-                t.comment(&format!("body {label}: the shape every instance gets, built once"), at);
-                t.line("fn shape() -> &'static SharedShape {");
-                t.indented(|t| {
-                    t.line("static SHAPE: OnceLock<SharedShape> = OnceLock::new();");
-                    t.line("SHAPE.get_or_init(|| {");
-                    t.indented(|t| t.line(&shape));
-                    t.line("})");
-                });
-                t.line("}");
-                for f in &functions {
-                    t.line("");
-                    t.line(f);
-                }
-            });
-            t.line("}");
+            Self::inherent_impl(t, (strukt, &label, at), &shape, &functions);
             t.line("");
-            t.line(&format!("impl DeviceImplementation for {strukt} {{"));
-            t.indented(|t| {
-                t.comment(&format!("body {label}: the shape at default values"), at);
-                t.line("fn default_shape() -> &'static SharedShape {");
-                t.indented(|t| t.line("Self::shape()"));
-                t.line("}");
-                t.line("");
-                t.comment(&format!("body {label}: every instance gets the one shape; no param is structural"), at);
-                t.line("fn create(_values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {");
-                t.indented(|t| t.line(&format!("Ok(({strukt}, Self::shape().clone()))")));
-                t.line("}");
-                t.line("");
-                t.comment(&format!("body {label}: function `k` of the shape"), at);
-                let cx = if arms.is_empty() { "_cx" } else { "cx" };
-                t.line(&format!("fn evaluate(&self, function: FunctionIndex, {cx}: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
-                t.indented(|t| {
-                    t.line("match function.position() {");
-                    t.indented(|t| {
-                        for arm in &arms {
-                            t.line(arm);
-                        }
-                        t.line(&format!("k => Err(Fault::new(2, format!(\"{}: function {{k}} does not exist\"))),", Text::in_format(name)));
-                    });
-                    t.line("}");
-                });
-                t.line("}");
-                t.line("");
-                if reaction_arms.is_empty() {
-                    t.comment(&format!("body {label}: it has no reaction"), at);
-                    t.line("fn react(&self, reaction: ReactionIndex, _cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
-                    t.indented(|t| t.line(&format!("Err(Fault::new(2, format!(\"{}: reaction {{}} does not exist\", reaction.position())))", Text::in_format(name))));
-                    t.line("}");
-                } else {
-                    t.comment(&format!("body {label}: reaction `k` of the shape"), at);
-                    t.line("fn react(&self, reaction: ReactionIndex, cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
-                    t.indented(|t| {
-                        t.line("match reaction.position() {");
-                        t.indented(|t| {
-                            for arm in &reaction_arms {
-                                t.line(arm);
-                            }
-                            t.line(&format!("k => Err(Fault::new(2, format!(\"{}: reaction {{k}} does not exist\"))),", Text::in_format(name)));
-                        });
-                        t.line("}");
-                    });
-                    t.line("}");
-                }
-            });
-            t.line("}");
+            Self::device_impl(t, (strukt, &label, at), name, (&arms, &reaction_arms));
         });
         t.line("}");
         let mut text = t.finish();
         text.pop();
         Ok(text)
+    }
+
+    /// The inherent `impl` of a body's type: its shape, built once, and its functions.
+    fn inherent_impl(t: &mut Text, (strukt, label, at): (&str, &str, &piperine_ir::IrOrigin), shape: &str, functions: &[String]) {
+        t.line(&format!("impl {strukt} {{"));
+        t.indented(|t| {
+            t.comment(&format!("body {label}: the shape every instance gets, built once"), at);
+            t.line("fn shape() -> &'static SharedShape {");
+            t.indented(|t| {
+                t.line("static SHAPE: OnceLock<SharedShape> = OnceLock::new();");
+                t.line("SHAPE.get_or_init(|| {");
+                t.indented(|t| t.line(&shape));
+                t.line("})");
+            });
+            t.line("}");
+            for f in functions {
+                t.line("");
+                t.line(f);
+            }
+        });
+        t.line("}");
+    }
+
+    /// The `DeviceImplementation` of a body's type: its shape and the dispatch of its functions and reactions.
+    fn device_impl(t: &mut Text, (strukt, label, at): (&str, &str, &piperine_ir::IrOrigin), name: &str, (arms, reaction_arms): (&[String], &[String])) {
+        t.line(&format!("impl DeviceImplementation for {strukt} {{"));
+        t.indented(|t| {
+            t.comment(&format!("body {label}: the shape at default values"), at);
+            t.line("fn default_shape() -> &'static SharedShape {");
+            t.indented(|t| t.line("Self::shape()"));
+            t.line("}");
+            t.line("");
+            t.comment(&format!("body {label}: every instance gets the one shape; no param is structural"), at);
+            t.line("fn create(_values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {");
+            t.indented(|t| t.line(&format!("Ok(({strukt}, Self::shape().clone()))")));
+            t.line("}");
+            t.line("");
+            t.comment(&format!("body {label}: function `k` of the shape"), at);
+            let cx = if arms.is_empty() { "_cx" } else { "cx" };
+            t.line(&format!("fn evaluate(&self, function: FunctionIndex, {cx}: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
+            t.indented(|t| {
+                t.line("match function.position() {");
+                t.indented(|t| {
+                    for arm in arms {
+                        t.line(arm);
+                    }
+                    t.line(&format!("k => Err(Fault::new(2, format!(\"{}: function {{k}} does not exist\"))),", Text::in_format(name)));
+                });
+                t.line("}");
+            });
+            t.line("}");
+            t.line("");
+            if reaction_arms.is_empty() {
+                t.comment(&format!("body {label}: it has no reaction"), at);
+                t.line("fn react(&self, reaction: ReactionIndex, _cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
+                t.indented(|t| t.line(&format!("Err(Fault::new(2, format!(\"{}: reaction {{}} does not exist\", reaction.position())))", Text::in_format(name))));
+                t.line("}");
+            } else {
+                t.comment(&format!("body {label}: reaction `k` of the shape"), at);
+                t.line("fn react(&self, reaction: ReactionIndex, cx: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {");
+                t.indented(|t| {
+                    t.line("match reaction.position() {");
+                    t.indented(|t| {
+                        for arm in reaction_arms {
+                            t.line(arm);
+                        }
+                        t.line(&format!("k => Err(Fault::new(2, format!(\"{}: reaction {{k}} does not exist\"))),", Text::in_format(name)));
+                    });
+                    t.line("}");
+                });
+                t.line("}");
+            }
+        });
+        t.line("}");
     }
 
     /// No two Rust functions of a body print as one name: an MSL name and a variant name

@@ -271,16 +271,8 @@ impl Transpiler {
                     cache.remove(&key)?;
                 }
                 building();
-                let printing = Instant::now();
-                let printed = self.printed()?;
-                report.transpile = printing.elapsed();
-                // the tuples of one design are part of its runtime (orphan rule); the key holds them through the digest
-                let mut runtime = runtime;
-                if !printed.tuples.is_empty() {
-                    runtime.push((Runtime::TUPLES, printed.tuples.as_str()));
-                }
-                let found = self.build_and_open(&cache, (&key, &abi_key), &rustc, &printed, &runtime, &mut report)?;
-                shapes = Shapes::built(&self.written().plans, &self.written().units);
+                let (found, built_shapes) = self.built_anew(&cache, (&key, &abi_key), &rustc, runtime, &mut report)?;
+                shapes = built_shapes;
                 found
             }
         };
@@ -325,6 +317,21 @@ impl Transpiler {
         let mut parts: Vec<&[u8]> = vec![version_text.as_bytes(), flags.as_bytes()];
         parts.extend(abi_files.iter().chain(runtime).flat_map(|(name, text)| [name.as_bytes(), text.as_bytes()]));
         Key::of(&parts)
+    }
+
+    /// Prints the design and builds it, for a key the cache holds no usable entry of; gives the entry, the opened library and
+    /// the shapes of what was built.
+    fn built_anew(&self, cache: &Cache, keys: (&Key, &Key), rustc: &Rustc, runtime: Vec<(&str, &str)>, report: &mut CompiledReport) -> Result<((CacheEntry, Loaded), Shapes<'_>), TranspileError> {
+        let printing = Instant::now();
+        let printed = self.printed()?;
+        report.transpile = printing.elapsed();
+        // the tuples of one design are part of its runtime (orphan rule); the key holds them through the digest
+        let mut runtime: Vec<(&str, &str)> = runtime;
+        if !printed.tuples.is_empty() {
+            runtime.push((Runtime::TUPLES, printed.tuples.as_str()));
+        }
+        let found = self.build_and_open(cache, keys, rustc, &printed, &runtime, report)?;
+        Ok((found, Shapes::built(&self.written().plans, &self.written().units)))
     }
 
     /// Builds the ABI and design through the cache, opens the library, and records build and load costs.

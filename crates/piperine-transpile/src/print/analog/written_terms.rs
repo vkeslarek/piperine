@@ -173,6 +173,32 @@ impl Results<'_> {
     }
 }
 
+/// The writes and partials of a terms function by the evaluation that gives them.
+struct TermsSplit {
+    /// The writes the affine rule gives.
+    affine: Vec<usize>,
+    /// The partials that are slopes of the affine writes.
+    slopes: Vec<usize>,
+    /// The other partials.
+    rest: Vec<usize>,
+    /// Whether the function is evaluated at the iterate at all.
+    at_iterate: bool,
+}
+
+/// The blocks printed for a terms function: what each reads, `None` for one not printed.
+struct TermsBlocks {
+    /// The block of the values.
+    values: Option<Vec<(usize, PlanSource)>>,
+    /// The block of the values and partials.
+    derived: Option<Vec<(usize, PlanSource)>>,
+    /// The block of the constants and slopes of the affine terms.
+    at_zero: Option<Vec<(usize, PlanSource)>>,
+    /// The reads of the block the tangents read through.
+    tangent_reads: Vec<(usize, PlanSource)>,
+    /// Every read of a printed block.
+    reads: BTreeMap<usize, PlanSource>,
+}
+
 impl<'a> AnalogPrinter<'a> {
     /// The `terms` of a body whose written code, which `quiet` prints, reads its noise responses as 0: the function of
     /// the dual numbers as `noise_terms`, then the written `terms`, which calls it where a partial against a noise
@@ -188,9 +214,9 @@ impl<'a> AnalogPrinter<'a> {
         Ok(printed)
     }
 
-    /// The blocks and the function `terms`, for function `k`, of a body whose written block `written` prints; `noise` is
-    /// the function that answers where that code does not.
-    pub(super) fn written_terms(&self, written: &AnalogPrinter<'a>, f: &FunctionPlan, k: usize, noise: Option<&NoiseArm>) -> Result<String, TranspileError> {
+    /// Which writes and partials of the terms function `f` come from the evaluation at the iterate and which from the
+    /// affine rule.
+    fn terms_split(&self, f: &FunctionPlan) -> TermsSplit {
         let faults = self.body.can_fault();
         let is_affine = |w: usize| !faults && f.affine.get(w).copied().unwrap_or(false);
         let is_slope = |p: &usize| is_affine(f.partials[*p].0) && f.reads[f.partials[*p].1].is_pin();
@@ -199,15 +225,21 @@ impl<'a> AnalogPrinter<'a> {
         let at_iterate = faults || f.writes.is_empty() || affine.len() < f.writes.len() || rest.iter().any(|p| is_affine(f.partials[*p].0));
         // where the written code tests a value or a tangent for being finite, the values are those of the written block
         // beside a noise arm the block of values is the arm's, whose values are not of the written code
+        TermsSplit { affine, slopes, rest, at_iterate }
+    }
+
+    /// Prints the blocks the split of the terms function calls for, and gives what each reads.
+    fn print_split_blocks(&self, t: &mut Text, written: &AnalogPrinter<'a>, f: &FunctionPlan, split_of: &TermsSplit, noise: Option<&NoiseArm>) -> Result<TermsBlocks, TranspileError> {
+        let TermsSplit { affine, slopes, rest, at_iterate } = split_of;
+        let at_iterate = *at_iterate;
         let split = noise.is_none() && !written.sets_values_to_zero();
-        let mut t = Text::new();
         let mut reads: BTreeMap<usize, PlanSource> = BTreeMap::new();
-        let values = if at_iterate && (split || (noise.is_none() && rest.is_empty())) { Some(self.print_terms_block(&mut t, f, &BlockRequest::values(f))?) } else { None };
+        let values = if at_iterate && (split || (noise.is_none() && rest.is_empty())) { Some(self.print_terms_block(t, f, &BlockRequest::values(f))?) } else { None };
         // a build with gradients takes its tangents from the block of the body
         let tangent_reads = match &values {
             Some(values) => values.clone(),
             None if noise.is_some() => noise.map(|noise| noise.value_reads.clone()).unwrap_or_default(),
-            None if !f.read_partials.is_empty() => self.print_terms_block(&mut t, f, &BlockRequest::values(f))?,
+            None if !f.read_partials.is_empty() => self.print_terms_block(t, f, &BlockRequest::values(f))?,
             None => Vec::new(),
         };
         reads.extend(tangent_reads.iter().copied());
@@ -216,7 +248,7 @@ impl<'a> AnalogPrinter<'a> {
             true => {
                 t.line("");
                 let request = BlockRequest { name: "terms_partials_block", about: ", its values and partials", writes: (0..f.writes.len()).collect(), partials: Some(rest.clone()), affine_branches: None, inputs: true };
-                Some(written.print_terms_block(&mut t, f, &request)?)
+                Some(written.print_terms_block(t, f, &request)?)
             }
         };
         reads.extend(derived.iter().flatten().copied());
@@ -229,10 +261,65 @@ impl<'a> AnalogPrinter<'a> {
                     _ => None,
                 });
                 let request = BlockRequest { name: "terms_affine_block", about: ", the constants and slopes of its affine terms", writes: affine.clone(), partials: Some(slopes.clone()), affine_branches: Some(branches.collect()), inputs: false };
-                Some(written.print_terms_block(&mut t, f, &request)?)
+                Some(written.print_terms_block(t, f, &request)?)
             }
         };
         reads.extend(at_zero.iter().flatten().copied());
+        Ok(TermsBlocks { values, derived, at_zero, tangent_reads, reads })
+    }
+
+    /// The lines of the terms function that call the printed blocks: at the iterate, and with every continuous pin at 0.
+    fn evaluations(&self, t: &mut Text, f: &FunctionPlan, (split_of, blocks): (&TermsSplit, &TermsBlocks), names: &[String]) {
+        let TermsSplit { affine, slopes, rest, at_iterate } = split_of;
+        let TermsBlocks { values, derived, at_zero, .. } = blocks;
+        let fault = if self.block_faults() { "?" } else { "" };
+        let call = |name: &str, reads: &[(usize, PlanSource)], zero: bool| {
+            let mut arguments: Vec<String> = reads.iter().map(|(i, read)| if zero && read.is_pin() { "0.0".to_string() } else { names[*i].clone() }).collect();
+            if self.block_faults() {
+                arguments.push((!zero).to_string());
+            }
+            if !self.body.traces().is_empty() {
+                arguments.push(if zero { format!("&mut {}", TracePrinter::empty(self.body)) } else { format!("&mut {}", RecordPrinter::TRACES) });
+            }
+            format!("Self::{name}::<f64>({}){fault}", arguments.join(", "))
+        };
+        if *at_iterate {
+            t.line("// the evaluation at the iterate");
+            // a function that writes nothing is called for the fault its block can raise (ABI §7.2); a term the affine
+            // rule folds is read from the evaluation at 0, a trace record from its buffer
+            let read = |w: usize| !affine.contains(&w) && !matches!(f.writes[w], PlanTarget::Trace(_));
+            let kept = if (0..f.writes.len()).any(read) { "at_iterate_" } else { "_" };
+            let plain = values.as_ref().map(|reads| call("terms_block", reads, false));
+            let both = derived.as_ref().map(|reads| call("terms_partials_block", reads, false));
+            match (plain, both) {
+                (Some(plain), Some(both)) => {
+                    t.line(&format!("let ({kept}, partials_) = if (0..{}).any(|p_| cx_.wanted(p_)) {{", f.partials.len()));
+                    t.indented(|t| t.line(&both));
+                    t.line("} else {");
+                    t.indented(|t| t.line(&format!("({plain}, [0.0; {}])", rest.len())));
+                    t.line("};");
+                }
+                (None, Some(both)) => t.line(&format!("let ({kept}, partials_) = {both};")),
+                (Some(plain), None) => t.line(&format!("let {kept} = {plain};")),
+                (None, None) => {}
+            }
+        }
+        if let Some(reads) = &at_zero {
+            t.line("// the evaluation with every continuous pin read as 0 (the affine rule)");
+            let sloped = if slopes.is_empty() { "_" } else { "slopes_" };
+            t.line(&format!("let (at_zero_, {sloped}) = {};", call("terms_affine_block", reads, true)));
+        }
+    }
+
+    /// The blocks and the function `terms`, for function `k`, of a body whose written block `written` prints; `noise` is
+    /// the function that answers where that code does not.
+    pub(super) fn written_terms(&self, written: &AnalogPrinter<'a>, f: &FunctionPlan, k: usize, noise: Option<&NoiseArm>) -> Result<String, TranspileError> {
+        let split = self.terms_split(f);
+        let mut t = Text::new();
+        let blocks = self.print_split_blocks(&mut t, written, f, &split, noise)?;
+        let TermsSplit { affine, slopes, rest, .. } = &split;
+        let mut reads = blocks.reads.clone();
+        let tangent_reads = &blocks.tangent_reads;
         let results = Results {
             function: f,
             names: f.reads.iter().map(|read| self.read_name(*read)).collect(),
@@ -244,7 +331,7 @@ impl<'a> AnalogPrinter<'a> {
         reads.extend(noise.iter().flat_map(|noise| noise.responses.iter().copied()));
         let reads: Vec<(usize, PlanSource)> = reads.into_iter().collect();
         let binds = self.bind_reads(f, &reads)?;
-        let tangents = ReadTangent::new(self, f, &tangent_reads).lines(&self.terms_tangent())?;
+        let tangents = ReadTangent::new(self, f, tangent_reads).lines(&self.terms_tangent())?;
         t.line("");
         t.line(&format!("// function {k} `terms`: reads {}; writes {} @ {}", results.names.join(", "), results.writes.join(", "), self.function_origin(k)));
         t.line("fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
@@ -258,43 +345,7 @@ impl<'a> AnalogPrinter<'a> {
             if !self.body.traces().is_empty() {
                 t.line(&TracePrinter::declaration(self.body));
             }
-            let fault = if self.block_faults() { "?" } else { "" };
-            let call = |name: &str, reads: &[(usize, PlanSource)], zero: bool| {
-                let mut arguments: Vec<String> = reads.iter().map(|(i, read)| if zero && read.is_pin() { "0.0".to_string() } else { results.names[*i].clone() }).collect();
-                if self.block_faults() {
-                    arguments.push((!zero).to_string());
-                }
-                if !self.body.traces().is_empty() {
-                    arguments.push(if zero { format!("&mut {}", TracePrinter::empty(self.body)) } else { format!("&mut {}", RecordPrinter::TRACES) });
-                }
-                format!("Self::{name}::<f64>({}){fault}", arguments.join(", "))
-            };
-            if at_iterate {
-                t.line("// the evaluation at the iterate");
-                // a function that writes nothing is called for the fault its block can raise (ABI §7.2); a term the affine
-                // rule folds is read from the evaluation at 0, a trace record from its buffer
-                let read = |w: usize| !affine.contains(&w) && !matches!(f.writes[w], PlanTarget::Trace(_));
-                let kept = if (0..f.writes.len()).any(read) { "at_iterate_" } else { "_" };
-                let plain = values.as_ref().map(|reads| call("terms_block", reads, false));
-                let both = derived.as_ref().map(|reads| call("terms_partials_block", reads, false));
-                match (plain, both) {
-                    (Some(plain), Some(both)) => {
-                        t.line(&format!("let ({kept}, partials_) = if (0..{}).any(|p_| cx_.wanted(p_)) {{", f.partials.len()));
-                        t.indented(|t| t.line(&both));
-                        t.line("} else {");
-                        t.indented(|t| t.line(&format!("({plain}, [0.0; {}])", rest.len())));
-                        t.line("};");
-                    }
-                    (None, Some(both)) => t.line(&format!("let ({kept}, partials_) = {both};")),
-                    (Some(plain), None) => t.line(&format!("let {kept} = {plain};")),
-                    (None, None) => {}
-                }
-            }
-            if let Some(reads) = &at_zero {
-                t.line("// the evaluation with every continuous pin read as 0 (the affine rule)");
-                let sloped = if slopes.is_empty() { "_" } else { "slopes_" };
-                t.line(&format!("let (at_zero_, {sloped}) = {};", call("terms_affine_block", reads, true)));
-            }
+            self.evaluations(t, f, (&split, &blocks), &results.names);
             results.terms(t, self);
             results.partials(t, self.block_bound);
             for line in &tangents {

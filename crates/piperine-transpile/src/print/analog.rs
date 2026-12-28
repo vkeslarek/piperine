@@ -94,6 +94,10 @@ pub struct Slice {
     pub sources: BTreeSet<PlanSource>,
 }
 
+/// The statements of a terms block: its units, the names they define, the sums declared with their types, and the lines
+/// that end them.
+type BlockUnits = (Vec<BlockUnit>, BTreeSet<String>, Vec<(String, String)>, Vec<String>);
+
 impl<'a> AnalogPrinter<'a> {
     /// A printer for the body's plan, with analog reads and contribution sums prepared.
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> AnalogPrinter<'a> {
@@ -973,8 +977,8 @@ impl<'a> AnalogPrinter<'a> {
         self.sums.as_ref().is_some_and(ContributionSums::faults)
     }
 
-    /// Writes the generic block `request` asks: the inputs of the history sites, then the contributions.
-    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, request: &BlockRequest, slice: &Slice, inputs: &InputBindings, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
+    /// The parameters of a block that reads `reads`: each with its type.
+    fn block_parameters(&self, reads: &[(usize, PlanSource)]) -> Result<Vec<(String, String)>, TranspileError> {
         let mut params: Vec<(String, String)> = Vec::with_capacity(reads.len());
         for (_, s) in reads {
             params.push((self.read_name(*s), self.block_type(*s)?));
@@ -988,15 +992,13 @@ impl<'a> AnalogPrinter<'a> {
         if !self.body.traces().is_empty() {
             params.push(TracePrinter::parameter(self.body));
         }
-        t.comment(&format!("{}.analog{}", Text::body_label(self.body.name()), request.about), self.body.origin());
-        let values = format!("[R; {}]", request.writes.len());
-        let pair = request.partials.as_ref().map_or_else(|| values.clone(), |partials| format!("({values}, [R; {}])", partials.len()));
-        let returns = if self.block_faults() { format!("Result<{pair}, Fault>") } else { pair };
-        // the inputs of the history sites come first, outside every condition (§14 rule 9); one that reads a local of the block comes
-        // after the block, which computes the local once
-        let mut lines = inputs.lines.clone();
-        // the structured form declares its sums and flags before the statements and checks `E0418` after them
-        let (units, defined, declared, mut tail) = match &self.sums {
+        Ok(params)
+    }
+
+    /// The statements of a block over `slice`, the names they define, the sums they declare and what ends them; the
+    /// declarations of the sums are added to `lines`.
+    fn block_units(&self, slice: &Slice, lines: &mut Vec<String>) -> Result<BlockUnits, TranspileError> {
+        Ok(match &self.sums {
             Some(sums) => {
                 let mut declared: Vec<(String, String)> = sums.declared().into_iter().map(|(name, rust_type)| (name, rust_type.to_string())).collect();
                 let mut declarations = sums.declarations();
@@ -1014,7 +1016,21 @@ impl<'a> AnalogPrinter<'a> {
                 let (units, defined) = self.shadowed_lines(slice)?;
                 (units, defined, Vec::new(), Vec::new())
             }
-        };
+        })
+    }
+
+    /// Writes the generic block `request` asks: the inputs of the history sites, then the contributions.
+    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, request: &BlockRequest, slice: &Slice, inputs: &InputBindings, reads: &[(usize, PlanSource)]) -> Result<(), TranspileError> {
+        let params = self.block_parameters(reads)?;
+        t.comment(&format!("{}.analog{}", Text::body_label(self.body.name()), request.about), self.body.origin());
+        let values = format!("[R; {}]", request.writes.len());
+        let pair = request.partials.as_ref().map_or_else(|| values.clone(), |partials| format!("({values}, [R; {}])", partials.len()));
+        let returns = if self.block_faults() { format!("Result<{pair}, Fault>") } else { pair };
+        // the inputs of the history sites come first, outside every condition (§14 rule 9); one that reads a local of the block comes
+        // after the block, which computes the local once
+        let mut lines = inputs.lines.clone();
+        // the structured form declares its sums and flags before the statements and checks `E0418` after them
+        let (units, defined, declared, mut tail) = self.block_units(slice, &mut lines)?;
         tail = inputs.after_block.iter().cloned().chain(tail).collect();
         let outputs = self.outputs(&request.writes_of(f), &defined, &mut tail)?;
         let mut result = format!("[{}]", outputs.join(", "));
