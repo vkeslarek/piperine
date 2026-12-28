@@ -29,8 +29,8 @@ impl<'a> TermStructure<'a> {
     pub(super) fn moves(&self, term: PlanTerm, source: PlanSource) -> bool {
         let Some(column) = Self::column(source) else { return true };
         match term {
-            PlanTerm::Flow(b) => self.summed(b, Some(QuantityRole::Flow), Operator::Direct, column),
-            PlanTerm::Charge(b) => self.summed(b, None, Operator::Ddt, column),
+            PlanTerm::Flow(b) => self.moves_through_a_sum(b, Some(QuantityRole::Flow), Operator::Direct, column),
+            PlanTerm::Charge(b) => self.moves_through_a_sum(b, None, Operator::Ddt, column),
             PlanTerm::Current(b) => column == ReadColumn::Flow(b),
             PlanTerm::HistoryOutput(site) => column == ReadColumn::History(site),
             PlanTerm::History(site) => self.history_input(site, column),
@@ -39,13 +39,13 @@ impl<'a> TermStructure<'a> {
                 let Some(branch) = self.body.branches().get(b as usize) else { return true };
                 let end = |end: Terminal| matches!((end, column), (Terminal::Node(n), ReadColumn::Node(held)) if n == held);
                 let switch_flow = branch.kind == BranchKind::Switch && column == ReadColumn::Flow(b);
-                end(branch.plus) || end(branch.minus) || switch_flow || self.summed(b, None, Operator::Direct, column)
+                end(branch.plus) || end(branch.minus) || switch_flow || self.moves_through_a_sum(b, None, Operator::Direct, column)
             }
         }
     }
 
     /// Whether a contribution of `operator` to branch `b`, of `quantity` where one is asked, moves with `column`.
-    fn summed(&self, b: u32, quantity: Option<QuantityRole>, operator: Operator, column: ReadColumn) -> bool {
+    fn moves_through_a_sum(&self, b: u32, quantity: Option<QuantityRole>, operator: Operator, column: ReadColumn) -> bool {
         // a potential branch has one sum, whichever quantity its contributions name
         let quantity = quantity.filter(|_| self.body.branches().get(b as usize).is_some_and(|branch| branch.kind != BranchKind::Potential));
         self.body
