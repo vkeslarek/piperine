@@ -514,7 +514,7 @@ block	spice-diode#2	6c1935600019f0a3	shown	-	-	-
 block	spice-diode#3	913708a735389e59	shown	-	-	-
 block	spice-diode#4	99b74e05b209e0e3	run	piperine/book::spice_diode::a_zener_diode_holds_its_breakdown_voltage_while_the_supply_moves	-	-
 block	spice-diode#5	498dd7edd2dda4e1	shown	-	-	-
-block	spice-diode#6	863ba8c01e54adb8	shown	-	-	-
+block	spice-diode#6	9594f4bcdc734d69	shown	-	-	-
 block	spice-diode#7	b97c6054fb6d5659	run	piperine/book::spice_diode::a_junction_capacitance_falls_with_the_reverse_voltage	-	-
 block	spice-diode#8	70d65f419acbc4cc	shown	-	-	-
 block	spice-diode#9	f9bb16fabdfdec36	shown	-	-	-
