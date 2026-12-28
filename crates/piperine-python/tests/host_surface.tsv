@@ -604,3 +604,7 @@ Project::at_with	-	exception	the command line's --locked and --offline flags; th
 Project::discover_with	-	exception	the command line's --locked and --offline flags; the Python host resolves with the defaults
 Project::file_with	-	exception	the command line's --locked and --offline flags; the Python host resolves with the defaults
 Resolution	-	exception	the command line's --locked and --offline flags; the Python host resolves with the defaults
+CircuitFault	-	exception	a circuit fault reaches Python as its text, in `Checked.warnings` and in the message of the `SolverError` (`E0503`)
+CircuitFaultKind	-	exception	the kind of a circuit fault is told by the words of its text, in `Checked.warnings` and `SolverError`
+CircuitFaultText	-	exception	the library's renderer of the text of a circuit fault; Python reads the rendered text
+ParamStructure	-	exception	Python reads it as the string `ParamInfo.structure`: `free`, `variant` or `whole`
