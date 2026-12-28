@@ -389,12 +389,12 @@ impl Params {
         }
     }
 
-    /// The value of `param` of `instance`; `None` when the design has no such param, and for a param no number stands for (a
-    /// composite, a number width, a `str`).
+    /// The value of `param` of `instance`; `None` when the design has no such param, for a param no number stands for (a
+    /// composite, a number width, a `str`), and for one the instance binds no value to.
     pub fn get(&self, instance: &str, param: &str) -> Option<f64> {
         let slot = self.slot(instance)?;
         let at = slot.shape.params.iter().position(|held| held.name == param && !held.value_type.is_composite() && held.value_type != ValueType::Text)?;
-        Some(slot.values[at]).filter(|_| self.held_bytes(instance, param).is_none())
+        slot.values.get(at).copied().filter(|_| self.held_bytes(instance, param).is_none())
     }
 
     /// The `f64` the leaf `leaf` of the composite param `param` of `instance` holds.
