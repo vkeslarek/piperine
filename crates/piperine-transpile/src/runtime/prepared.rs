@@ -138,6 +138,7 @@ impl PreparedFaults {
 
     /// Where the mark of `slot` is in a run of `bytes` that ends in the marks: its byte and its bit in it, slot 0 in the lowest
     /// bit of the last byte.
+    #[inline]
     fn place(bytes: usize, slot: usize) -> (usize, u8) {
         (bytes - 1 - slot / 8, 1 << (slot % 8))
     }
@@ -230,23 +231,34 @@ impl<'f, const N: usize> PreparedPin<'f, N> {
     }
 
     /// The value of type `T` at byte `offset`.
+    #[inline]
     pub fn at<T: Carried>(&self, offset: usize) -> T {
         self.read.with_bytes(|bytes| T::from_pin(&bytes[offset..N]))
     }
 
     /// This pin, for the read of a value whose fault is held in `slot`: a panic with its message when it holds one.
+    #[inline]
     pub fn sound(&self, slot: usize) -> &PreparedPin<'f, N> {
         self.raise(slot);
         self
     }
 
     /// Panics with the fault of `slot` when it holds one: where a statement that can fault stood.
+    // the test is inline, for code makes it at each read of such a value: `slot` and `N` are constants there
+    #[inline]
     pub fn raise(&self, slot: usize) {
         let (byte, bit) = PreparedFaults::place(N, slot);
         if self.read.with_bytes(|bytes| bytes[..N][byte]) & bit != 0 {
-            let message = self.faults.and_then(|compute| compute().message(slot).cloned());
-            Panic::raise(message.unwrap_or_else(|| "a value of the params faulted when it was computed and not when it was computed again".to_string()));
+            self.fail(slot);
         }
+    }
+
+    /// The panic of the fault `slot` holds.
+    #[cold]
+    #[inline(never)]
+    fn fail(&self, slot: usize) -> ! {
+        let message = self.faults.and_then(|compute| compute().message(slot).cloned());
+        Panic::raise(message.unwrap_or_else(|| "a value of the params faulted when it was computed and not when it was computed again".to_string()))
     }
 }
 

@@ -53,6 +53,8 @@ pub(crate) struct DefinedUnknowns<E: NumberScalar> {
     seen: Vec<(usize, usize, usize)>,
     /// The reduced system as stamps.
     stamps: Vec<Stamp<usize, E>>,
+    /// How many times the plan was made again for positions the pattern had not.
+    plans: usize,
 }
 
 impl<E: NumberScalar> DefinedUnknowns<E> {
@@ -60,7 +62,7 @@ impl<E: NumberScalar> DefinedUnknowns<E> {
     pub(crate) fn new(size: usize, positions: impl IntoIterator<Item = (usize, usize)>, defined: BTreeSet<usize>) -> Self {
         let plan = EliminationPlan::of(size, positions.into_iter().collect(), &defined);
         let values = vec![E::zero(); plan.places.len()];
-        Self { defined, plan, values, right: vec![E::zero(); size], seen: Vec::new(), stamps: Vec::new() }
+        Self { defined, plan, values, right: vec![E::zero(); size], seen: Vec::new(), stamps: Vec::new(), plans: 0 }
     }
 
     /// The order of the reduced system.
@@ -132,7 +134,7 @@ impl<E: NumberScalar> DefinedUnknowns<E> {
                 _ => self.plan.places.get(&(term.row, column)).copied(),
             };
             let Some(place) = place else {
-                self.widen(term.row, column);
+                self.widen(terms);
                 return self.gather(terms);
             };
             match self.seen.get_mut(at) {
@@ -144,13 +146,15 @@ impl<E: NumberScalar> DefinedUnknowns<E> {
         }
     }
 
-    /// Makes the places again with the position `(row, column)`, which a stamping gave and the pattern had not.
-    fn widen(&mut self, row: usize, column: usize) {
+    /// Makes the places again with every position of `terms` the pattern had not, all at once: a plan is made in the size of the
+    /// system, and a stamping may bring a new position for each unknown.
+    fn widen(&mut self, terms: &[Term<E>]) {
         let mut positions: BTreeSet<(usize, usize)> = self.plan.places.keys().copied().collect();
-        positions.insert((row, column));
+        positions.extend(terms.iter().filter_map(|term| Some((term.row, term.column?))));
         self.plan = EliminationPlan::of(self.right.len(), positions, &self.defined);
         self.values = vec![E::zero(); self.plan.places.len()];
         self.seen.clear();
+        self.plans += 1;
     }
 
     /// Takes the defined unknowns out of a right side given by row of the full system, in place, with the matrix of the last
@@ -398,6 +402,21 @@ mod tests {
         assert_eq!(told.len(), untold.len());
         let largest = told.iter().map(|value| value.abs()).fold(0.0, f64::max);
         assert!(told.iter().zip(&untold).all(|(a, b)| (a - b).abs() <= 1e-12 * largest));
+    }
+
+    #[test]
+    fn a_stamping_with_many_new_positions_makes_the_plan_once() {
+        let per_chain = [10, 100].map(|chains| {
+            let system = DrawnSystem::drawn(5, 5 * chains, chains, 2, |real, _| real);
+            let mut defined = DefinedUnknowns::new(system.size, system.positions().filter(|&(row, column)| row == column), system.defined.clone());
+            defined.reduce(&system.terms);
+            defined.reduce(&system.terms);
+            assert_eq!(defined.plans, 1, "{chains} chains");
+            let work: usize = defined.plan.eliminations.iter().map(|elimination| elimination.products.len()).sum();
+            work / chains
+        });
+        // the work of the plan grows with the system and no faster
+        assert!(per_chain[1] <= per_chain[0] * 5 / 4, "{per_chain:?}");
     }
 
     #[test]
