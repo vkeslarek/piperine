@@ -92,6 +92,24 @@ impl Trace {
         self.rows().iter().map(|row| row.value).sum::<f64>() / self.rows.len() as f64
     }
 
+    /// The mean of the values over each whole period of the window, at the time that period starts
+    /// (SPEC §10.1's cycle mean). Period `k` holds the rows from `k · period` up to the next; one the
+    /// window cuts is left out.
+    pub fn cycle_means(&self, period: f64) -> Trace {
+        // A row at a period's first instant may be written a rounding under it.
+        let slack = period * 1e-6;
+        let index = |row: &Sample| ((row.time + slack) / period).floor();
+        let rows = self.rows();
+        let (from, to) = self.window.unwrap_or((rows[0].time, rows[rows.len() - 1].time));
+        let means = rows
+            .chunk_by(|first, next| index(first) == index(next))
+            .map(|cycle| (index(&cycle[0]) * period, cycle))
+            .filter(|(start, _)| *start >= from - slack && *start + period <= to + slack)
+            .map(|(start, cycle)| Sample { time: start, value: cycle.iter().map(|row| row.value).sum::<f64>() / cycle.len() as f64 })
+            .collect();
+        Trace { label: self.label.clone(), window: self.window, rows: means }
+    }
+
     /// The largest value minus the smallest.
     pub fn peak_to_peak(&self) -> f64 {
         self.maximum().value - self.minimum().value
@@ -165,6 +183,15 @@ mod tests {
             let table = Table::new(vec!["time".into(), "buck.vout".into()], rows.iter().map(|&(time, value)| vec![TableCell::Real(time), TableCell::Real(value)]).collect());
             Trace::of(&table, "vout")
         }
+    }
+
+    #[test]
+    fn cycle_means_are_of_the_whole_periods_of_the_window() {
+        // periods of 2: [0, 2) is cut by the window from 1, [2, 4) and [4, 6) are whole, [6, 8) is cut at 7
+        let trace = Tables::trace(&[(0.0, 9.0), (1.0, 9.0), (2.0, 1.0), (3.0, 3.0), (4.0, 4.0), (5.0, 6.0), (6.0, 9.0)]);
+        let means = trace.between(1.0, 7.0).cycle_means(2.0);
+        assert_eq!(means.maximum(), Sample { time: 4.0, value: 5.0 });
+        assert_eq!(means.minimum(), Sample { time: 2.0, value: 2.0 });
     }
 
     #[test]

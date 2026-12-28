@@ -105,6 +105,7 @@ crates/piperine-parity/src/probe.rs::OutputProbe::ac_magnitudes	kept: test suppo
 crates/piperine-parity/src/scenario/discrete.rs::DiscreteTrace::first_time	-
 crates/piperine-parity/src/scenario/discrete.rs::DiscreteTrace::of_enum	-
 crates/piperine-parity/src/scenario/run.rs::CompletedRun::wall	-
+crates/piperine-parity/src/scenario/trace.rs::Trace::cycle_means	kept: the S1 cycle mean of the buck scenarios
 crates/piperine-parity/src/scenario/trace.rs::Trace::decay_time_constant	-
 crates/piperine-parity/src/scenario/trace.rs::Trace::deviation_from	-
 crates/piperine-parity/src/scenario/trace.rs::Trace::first_crossing	-
@@ -125,7 +126,6 @@ crates/piperine-parity/src/spice/walker.rs::MatrixWalker::walk_recorded	kept: th
 crates/piperine-plan/src/derive.rs::DerivePlan::computed_on_this_thread	kept: the diagnostic count of the derive plans computed, which proves an open computes one (front-end-scaling T16)
 crates/piperine-plan/src/plan.rs::BodyPlan::shared_shape	kept: the plan's shape behind one reference count; the shape-only devices of the fused-unit tests of piperine-plan are made from it
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_min_time_step	kept: a host bounding the transient step
-crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_record_from	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::bound_mut	kept: a host mutating the bound devices
 crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::param_block_copies	kept: the count the tests hold that equal instances share their param bytes; no product caller asks
 crates/piperine-solver/src/circuit/result.rs::TransientStep::digital_net	kept: a host reading discrete nets

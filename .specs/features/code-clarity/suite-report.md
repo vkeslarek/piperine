@@ -50,7 +50,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
-| `piperine` | 4 | 575 | 0 | 1 | 20735 | 135 |
+| `piperine` | 4 | 575 | 0 | 1 | 20750 | 135 |
 | `piperine-abi` | 2 | 117 | 120 | 0 | 5540 | 0 |
 | `piperine-abi-conformance` | 1 | 19 | 46 | 0 | 249 | 0 |
 | `piperine-conformance` | 1 | 152 | 67 | 0 | 3179 | 0 |
@@ -70,14 +70,14 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-mcu-fixtures` | 0 | 0 | 7 | 0 | 0 | 0 |
 | `piperine-numbers` | 2 | 35 | 0 | 0 | 2466 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 1277 | 89 | 0 | 33307 | 472 |
+| `piperine-parity` | 12 | 1277 | 90 | 0 | 33307 | 472 |
 | `piperine-plan` | 2 | 185 | 7 | 0 | 6757 | 0 |
 | `piperine-project` | 1 | 109 | 0 | 0 | 2560 | 0 |
 | `piperine-repository-guards` | 9 | 145 | 93 | 1 | 4530 | 27 |
 | `piperine-solver` | 7 | 463 | 72 | 1 | 15104 | 1 |
 | `piperine-transpile` | 6 | 318 | 104 | 1 | 16231 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **86** | **8405** | **1270** | **5** | **250383** | **1377** |
+| **total** | **86** | **8405** | **1271** | **5** | **250398** | **1377** |
 
 ## Difference
 

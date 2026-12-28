@@ -3224,3 +3224,4 @@ piperine-api	analyses	pss_gives_the_orbit_of_the_output_of_a_term	kept: the peri
 piperine-api	analyses	pz_reads_the_output_of_a_term	kept: pole-zero reads the output of a child's term and finds its one pole
 piperine-api	analyses	sp_takes_the_output_of_a_term_as_a_port	kept: the S-parameters take the output of a term as a port
 piperine-api	analyses	tf_and_sens_read_the_output_of_a_term	kept: the transfer and sensitivity analyses read the output of a child's term
+piperine-parity	(unit tests) scenario/trace.rs	cycle_means_are_of_the_whole_periods_of_the_window	kept: a period the window cuts is left out, the other measurements take every row
