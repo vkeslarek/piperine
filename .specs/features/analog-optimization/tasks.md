@@ -238,6 +238,14 @@ Seen by Volterine, by finite difference of the terminal current: `Hicum2` (gm, g
 (gds, 3 to 8 %), `Bsim3SoiDd` (gm, gds), `Bsim4Soi` (gds); `Vbic` reports go with the other sign. Compare each with what ngspice 47
 reports at the same bias: equal there, a note in the std beside the value; not equal, a defect to repair with a parity cell.
 
+### T37: an operand that reads an assigned `let`, and a local known by its table
+
+Two left-overs of the closing. (1) `v(x) +> slew(e, { let t = 1.0; t = 4.0; t }, r)` ends in `P0004`. The first repair (branch
+`sc-assigned-let`, 665e783fa) was taken out: it lowered the block again without the contribution that places the operator, so a `for`
+was no longer unrolled and the value came from the wrong point in silence (`loop_tracked.msl`: 0 in place of 6). The point must carry
+its iteration, and a point not met is a loud error. (2) GAPS V38: a local known by its table and its number, so that mixing the tables of
+the body, the drive and the reactions does not compile (about 300 places).
+
 ### T35: a half-bridge of plain NMOS into two coupled windings
 
 `programs/lib.msl` (with `transformer.msl`): 24 V, 100 kHz, transistors with no capacitance. It ends in `E0508` at 5.83 ns, as the gate
