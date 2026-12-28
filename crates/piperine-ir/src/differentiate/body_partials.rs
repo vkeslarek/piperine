@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use crate::build::IrBuilder;
 use crate::ids::{BodyId, ExpressionId, StatementId};
 use crate::model::{HistoryRole, HistorySiteId};
-use crate::model::{EventSource, Expression, Statement};
+use crate::model::{Expression, Statement};
 
 use super::noise_responses::NoiseResponses;
 use super::partials::{PartialCode, ReadColumn};
@@ -89,10 +89,7 @@ impl BlockToDifferentiate {
         let delays = data.history_sites.iter().filter(|(_, site)| site.locals.is_empty());
         let read_after = delays.flat_map(|(_, site)| [HistoryRole::Time, HistoryRole::Maximum].into_iter().filter_map(|role| site.computed(role).map(|(_, argument)| argument))).collect();
         let read_after = Self::once(read_after);
-        let crossings = data.events.iter().filter_map(|event| match event.source {
-            EventSource::Cross { expression, .. } => Some(expression),
-            _ => None,
-        });
+        let crossings = data.crossings_over_body_locals();
         // the explicit nodes: a small-signal analysis asks their partials from `signals`; an operating-point variable has none
         let observed = data.observables.iter().filter(|observable| observable.signal_nature().is_some()).map(|observable| observable.expression);
         let observed = observed.filter(|expression| builder.expression_data(*expression).is_some_and(|data| data.value_type.is_float()));
