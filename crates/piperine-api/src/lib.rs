@@ -5,6 +5,7 @@
 //! package `piperine` re-exports it.
 //!
 //! - [`failure`]: every way a request fails, typed, with what a host needs to report it.
+//! - `circuit_report`: the faults of a circuit no value can cure, and how one is told.
 //! - [`probe`]: what a table column shows.
 //! - [`project`]: the package a command works on, its runs and the crate graph of a run.
 //! - [`packages`]: the dependencies of a package added, removed, updated and listed.
