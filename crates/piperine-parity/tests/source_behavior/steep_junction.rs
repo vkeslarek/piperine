@@ -54,7 +54,7 @@ impl SteepJunction {
             Self::agrees("node t", t / rt, flow * b);
             last = a;
         }
-        assert_eq!(last, to, "{top}: the source jumped");
+        Self::agrees("node a, after the jump", last, to);
     }
 
     /// The voltage of each of `nodes` of the bench `top` at its operating point, and the iterations it took.
