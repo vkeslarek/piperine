@@ -115,6 +115,7 @@ impl EveryDevice {
             ListedDevice::of_implemented::<analog::ModeFaulty>(modules.faulty, Check::Generic),
             ListedDevice::of_implemented::<analog::PlainDiode>(modules.plain_diode, Check::Generic),
             ListedDevice::of_implemented::<analog::RecordingConductance>(modules.probe, Check::Generic),
+            ListedDevice::of_implemented::<analog::RecordingNoiseResponse>(analog::RecordingNoiseResponse::module(), Check::Generic),
             ListedDevice::of_implemented::<analog::SampleHold>(modules.sample_hold, Check::Generic),
             ListedDevice::of_implemented::<analog::Split>(modules.split, Check::Generic),
             ListedDevice::of_implemented::<analog::ThresholdTracer>(modules.tracer, Check::Generic),
