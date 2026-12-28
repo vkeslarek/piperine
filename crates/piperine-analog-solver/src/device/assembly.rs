@@ -1518,7 +1518,7 @@ impl AssemblyReads<'_> {
                 changed
             }
             DevicePlanSource::Slot(s) => Self::replace(cell, &self.slots[s]),
-            DevicePlanSource::Field { slot, offset } => {
+            DevicePlanSource::Field { slot, offset, .. } => {
                 let held = &self.slots[slot as usize][offset as usize..offset as usize + cell.len()];
                 Self::replace(cell, held)
             }

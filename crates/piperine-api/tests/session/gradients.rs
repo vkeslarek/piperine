@@ -163,6 +163,28 @@ module Top() {
 digital for Top { on settle() { emit(\"seen\", counted: v(b)); } }
 ";
 
+/// An instance of two params: a cast rounds `p1` on its way to a variable and `p1` is cast to an integer by a reaction; `p2` is the
+/// resistance to ground, which with the 1k above it divides 3 V.
+const CAST_BESIDE_A_PARAM: &str = "\
+module Vdc(p: Electrical) { dc: f64 = 3.0; }
+analog for Vdc { v(p) +> dc; }
+module Resistor(p: Electrical, n: Electrical) { r: f64 = 1.0e3; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Two(p: Electrical) { p1: f64 = 2.5; p2: f64 = 1.0e3; signal counted: Bit<u8> = 0u8; }
+analog for Two {
+    let narrow = (p1 as f32) as f64;
+    i(p) +> v(p) / p2;
+}
+digital for Two { on settle() { counted <- p1 as u8; } }
+module Top() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let source = Vdc(a);
+    let upper = Resistor(a, b);
+    let two = Two(b);
+}
+";
+
 /// A signal the `analog` block defines, for which the solver holds no unknown.
 const DEFINED_SIGNAL: &str = "\
 module Vdc(p: Electrical) { dc: f64 = 1.0; }
@@ -836,6 +858,19 @@ fn a_gradient_through_a_cast_is_that_without_it_to_the_precision_of_the_cast() {
         assert!((plain / exact(load) - 1.0).abs() < 1e-9, "{float}: {plain:e} against {:e}", exact(load));
         assert!((cast / plain - 1.0).abs() < 4.0 * precision, "{float}: {cast:e} against {plain:e}");
     }
+}
+
+#[test]
+fn a_cast_of_one_param_takes_no_derivative_by_another_param_of_the_instance() {
+    // v(b) = 3 p2 / (1k + p2), so dv(b)/dp2 = 3k / (1k + p2)^2 = 7.5e-4 at 1k; `narrow` reads `p1` alone, so its derivative by `p2`
+    // is 0, though a cast rounds what it reads
+    let design = WrittenDesign::of(CAST_BESIDE_A_PARAM);
+    let spec = design.spec(RequestOverrides { analysis: Some("op".into()), print: Written::list(&["b", "two.narrow"]), gradients: Written::list(&["two.p2"]), ..RequestOverrides::default() });
+    let run = GradientRun::of(Session::open(&design.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+    let slopes = run.column("d(value)/d(Top.two.p2)");
+    assert_eq!(slopes.len(), 2, "{:?}", run.table.rows);
+    GradientRun::holds(7.5e-4, slopes[0], "v(b) by p2");
+    GradientRun::holds(0.0, slopes[1], "`narrow` by p2");
 }
 
 #[test]

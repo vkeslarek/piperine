@@ -23,6 +23,7 @@ use crate::netlist::{AnalogReference, AnalogNetlist, BranchIdentifier};
 
 use super::differentiation::DerivativeClassification;
 use super::force::ForceRow;
+use super::slot_mark::SlotMark;
 
 /// What the owner bound one pin of an instance to.
 #[derive(Clone, Debug, PartialEq)]
@@ -78,6 +79,8 @@ pub(crate) enum DevicePlanSource {
         slot: u32,
         /// The first byte of the param in it.
         offset: u32,
+        /// The bytes of the param.
+        size: u32,
     },
     /// A discrete slot's bytes before its most recent change.
     Previous(usize),
@@ -503,8 +506,8 @@ pub(crate) struct DeviceInstancePlan {
 pub(crate) struct MarkedReads<'a> {
     /// Whether each unknown is marked; empty when none is.
     pub unknowns: &'a [bool],
-    /// The marked discrete slots.
-    pub slots: &'a [u32],
+    /// What is marked of the discrete slots.
+    pub slots: &'a [SlotMark],
 }
 
 impl MarkedReads<'_> {
@@ -512,8 +515,8 @@ impl MarkedReads<'_> {
     pub(crate) fn holds(self, source: &DevicePlanSource) -> bool {
         match source {
             DevicePlanSource::Unknown(unknown) => self.unknowns.get(*unknown).copied().unwrap_or(false),
-            DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot) => self.slots.contains(&(*slot as u32)),
-            DevicePlanSource::Field { slot, .. } => self.slots.contains(slot),
+            DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot) => self.slots.iter().any(|mark| mark.slot == *slot as u32),
+            DevicePlanSource::Field { slot, offset, size } => self.slots.iter().any(|mark| mark.slot == *slot && mark.is_within(*offset, *size)),
             _ => false,
         }
     }
@@ -545,12 +548,9 @@ impl DeviceInstancePlan {
     /// Whether what function `function` writes at `write` depends on one of the reads `marked`, or on a limit that does by `limits`.
     pub(crate) fn reads_marked(&self, (function, write): (usize, usize), marked: MarkedReads<'_>, limits: &[bool]) -> bool {
         self.functions[function].write_reads(write, |source| match source {
-            DevicePlanSource::Unknown(unknown) => marked.unknowns.get(*unknown).copied().unwrap_or(false),
-            DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot) => marked.slots.contains(&(*slot as u32)),
-            DevicePlanSource::Field { slot, .. } => marked.slots.contains(slot),
             DevicePlanSource::LimitValue(limit) => limits[*limit],
             DevicePlanSource::TermOutput(term) => self.term_reads(&self.terms[*term], marked, limits),
-            _ => false,
+            source => marked.holds(source),
         })
     }
 
@@ -926,7 +926,7 @@ impl AnalogPlan {
         let slot = match pin.binding {
             AnalogBinding::Discrete(s) => *s as usize,
             // a param whose change is read has a net of its own
-            AnalogBinding::Field { slot, offset, .. } => return Ok(DevicePlanSource::Field { slot: *slot, offset: *offset }),
+            AnalogBinding::Field { slot, offset, .. } => return Ok(DevicePlanSource::Field { slot: *slot, offset: *offset, size: pin.size as u32 }),
             AnalogBinding::Unknown(r) => return Ok(r.index().map_or(DevicePlanSource::Zero, DevicePlanSource::Unknown)),
             AnalogBinding::Ground => return Ok(DevicePlanSource::Zero),
             AnalogBinding::Absent if pin.table == PinTable::Continuous => {

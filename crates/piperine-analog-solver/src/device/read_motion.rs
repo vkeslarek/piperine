@@ -307,7 +307,7 @@ impl<'a> InstanceMotion<'a> {
                         moving.push(MovingReal { read, byte, motion: leaf.value });
                     }
                 }
-                DevicePlanSource::Field { slot, offset } => {
+                DevicePlanSource::Field { slot, offset, .. } => {
                     let held = offset as usize..offset as usize + *length;
                     for leaf in self.leaves(slot as usize).iter().filter(|leaf| held.contains(&(leaf.byte as usize))) {
                         let byte = leaf.byte as usize - held.start;

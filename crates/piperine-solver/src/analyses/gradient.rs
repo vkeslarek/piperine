@@ -7,7 +7,7 @@
 use std::ops::Range;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_analog_solver::device::{
+use piperine_analog_solver::device::{SlotMark, 
     Assembly, CrossingMotion, CrossingPlace, CrossingSlope, DdtStage, HistoryTangents, JumpPosition, LeafTangent, ObservedValue, PointTangent, ReadTangents, SolveEnvironment, SolvedTangent, StageTangent,
     StepMotion,
 };
@@ -187,8 +187,8 @@ struct ParamDirection {
     slots: Vec<Vec<LeafTangent>>,
     /// What has no derivative.
     losses: Losses,
-    /// The slots that moved with the param at some time of the run, in value or by the instant they changed at.
-    moved: BTreeSet<u32>,
+    /// What of the slots moved with the param at some time of the run, in value or by the instant they changed at.
+    moved: BTreeSet<SlotMark>,
     /// The reals of `slots` that had a derivative at some time of the run, by slot and byte: one that stands still now is listed with the
     /// value 0, since a device may read the value it had before.
     known: BTreeSet<(u32, u32)>,
@@ -502,7 +502,7 @@ impl ForwardSensitivity {
             direction.slots.iter_mut().for_each(Vec::clear);
             direction.losses.changed(changed, self.instant[param]);
             if self.instant[param] != Ok(0.0) {
-                direction.moved.extend(changed.iter().map(|change| change.slot.0));
+                direction.moved.extend(changed.iter().map(|change| SlotMark::whole(change.slot.0)));
             }
             for motion in moving {
                 let slot = motion.slot.position();
@@ -514,12 +514,12 @@ impl ForwardSensitivity {
                         direction.known.insert((motion.slot.0, motion.leaf));
                         let rounded = self.rounded_slots.iter().find(|(slot, held, _)| *slot == motion.slot.0 && held.contains(&motion.leaf) && value != 0.0);
                         if let Some((slot, _, position)) = rounded {
-                            direction.losses.lose_slot(*slot, self.reasons.number(self.request.rounded[*position].reason()));
+                            direction.losses.lose_slot(SlotMark::real(*slot, motion.leaf), self.reasons.number(self.request.rounded[*position].reason()));
                         }
                         leaves.push(LeafTangent { byte: motion.leaf, value });
-                        direction.moved.insert(motion.slot.0);
+                        direction.moved.insert(SlotMark::real(motion.slot.0, motion.leaf));
                     }
-                    Err(reason) => direction.losses.lose_slot(motion.slot.0, reason),
+                    Err(reason) => direction.losses.lose_slot(SlotMark::real(motion.slot.0, motion.leaf), reason),
                 }
             }
             for (slot, byte) in &direction.known {
@@ -528,8 +528,8 @@ impl ForwardSensitivity {
                     leaves.push(LeafTangent { byte: *byte, value: 0.0 });
                 }
             }
-            for slot in direction.losses.slots() {
-                direction.slots[slot as usize].clear();
+            for mark in direction.losses.slots() {
+                direction.slots[mark.slot as usize].retain(|leaf| mark.byte.is_some_and(|byte| byte != leaf.byte));
             }
         }
         Ok(())
@@ -1218,8 +1218,8 @@ impl ForwardSensitivity {
     }
 
     /// What may move with a param: the unknowns, marked, and the slots.
-    fn reach(&self, param: usize, analog: &Assembly) -> Result<(Vec<bool>, Vec<u32>)> {
-        let slots: Vec<u32> = self.state.directions[param].moved.iter().copied().collect();
+    fn reach(&self, param: usize, analog: &Assembly) -> Result<(Vec<bool>, Vec<SlotMark>)> {
+        let slots: Vec<SlotMark> = self.state.directions[param].moved.iter().copied().collect();
         let unknowns = self.linear.blocks().reached(vec![false; self.linear.size()], &slots, |unknowns, slots| self.casts.equations_reached(analog, unknowns, slots))?;
         Ok((unknowns, slots))
     }

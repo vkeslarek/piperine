@@ -7,15 +7,16 @@ use piperine_abi::shape::specification::TermOperator;
 
 use crate::device::assembly::Assembly;
 use crate::device::plan::{DevicePlanSource, MarkedReads};
+use crate::device::slot_mark::SlotMark;
 use crate::device::tangent::ObservedValue;
 use crate::error::{AnalogError, SolverDomain};
 
 impl Assembly {
-    /// The equations of every term that reads an unknown that `unknowns` marks (one entry per unknown) or one of the discrete
-    /// `slots`, and those of the forces a slot holds, by index and in order: the equations whose unknowns lose their tangent when the
+    /// The equations of every term that reads an unknown that `unknowns` marks (one entry per unknown) or one of the marked
+    /// discrete `slots`, and those of the forces a slot holds, by index and in order: the equations whose unknowns lose their tangent when the
     /// value there has none. A term reads in its value, its delay or its kernel, itself or through a limit; one that keeps its value
     /// for a later solve (`DELAY`, `CONVOLUTION`, `LAST_ACCEPTED`) reads it too, though the matrix may have no entry for it.
-    pub fn equations_reached(&self, unknowns: &[bool], slots: &[u32]) -> Result<Vec<usize>, AnalogError> {
+    pub fn equations_reached(&self, unknowns: &[bool], slots: &[SlotMark]) -> Result<Vec<usize>, AnalogError> {
         self.check_slots(slots)?;
         let mut reached = BTreeSet::new();
         for (index, instance) in self.plan.instances.iter().enumerate() {
@@ -24,14 +25,14 @@ impl Assembly {
                 reached.extend([&term.plus, &term.minus].into_iter().flatten().filter_map(|end| end.index()));
             }
         }
-        let forces = self.plan.forces.iter().filter(|force| slots.contains(&(force.slot() as u32)));
+        let forces = self.plan.forces.iter().filter(|force| slots.iter().any(|mark| mark.slot == force.slot() as u32));
         reached.extend(forces.filter_map(|force| force.row().index()));
         Ok(reached.into_iter().collect())
     }
 
     /// Whether the expression of crossing `watch` reads, itself or through a limit, an unknown that `unknowns` marks (one entry per
     /// unknown) or one of the discrete `slots`.
-    pub fn crossing_reads(&self, watch: (usize, usize), unknowns: &[bool], slots: &[u32]) -> Result<bool, AnalogError> {
+    pub fn crossing_reads(&self, watch: (usize, usize), unknowns: &[bool], slots: &[SlotMark]) -> Result<bool, AnalogError> {
         let written = self.crossing_real(watch)?;
         let (marked, limits) = self.marked_reads(watch.0, unknowns, slots)?;
         Ok(self.plan.instances[watch.0].reads_marked(written, marked, &limits))
@@ -39,7 +40,7 @@ impl Assembly {
 
     /// The same of `observed`. The flow of a `DDT`, `DELAY` or `CONVOLUTION` term reads what its argument does, and its delay or
     /// its kernel.
-    pub fn observed_reads(&self, observed: ObservedValue<'_>, unknowns: &[bool], slots: &[u32]) -> Result<bool, AnalogError> {
+    pub fn observed_reads(&self, observed: ObservedValue<'_>, unknowns: &[bool], slots: &[SlotMark]) -> Result<bool, AnalogError> {
         match observed {
             ObservedValue::Flow { instance, term } => {
                 let (index, position) = self.term_index(instance, term)?;
@@ -67,15 +68,15 @@ impl Assembly {
         ends.filter_map(|end| end.index()).collect::<BTreeSet<_>>().into_iter().collect()
     }
 
-    /// Whether some function of instance `index` reads an unknown that `unknowns` marks (one entry per unknown) or one of the discrete
-    /// `slots`, whatever its partials say of the read.
-    pub fn instance_reads(&self, index: usize, unknowns: &[bool], slots: &[u32]) -> Result<bool, AnalogError> {
+    /// Whether some function of instance `index` reads an unknown that `unknowns` marks (one entry per unknown) or one of the marked
+    /// discrete `slots`, whatever its partials say of the read.
+    pub fn instance_reads(&self, index: usize, unknowns: &[bool], slots: &[SlotMark]) -> Result<bool, AnalogError> {
         let (marked, _) = self.marked_reads(index, unknowns, slots)?;
         Ok(self.plan.instances[index].functions.iter().flat_map(|function| &function.reads).any(|(source, _)| marked.holds(source)))
     }
 
     /// Whether a term of instance `index` that keeps its value for a later solve depends on such a read.
-    pub fn instance_keeps(&self, index: usize, unknowns: &[bool], slots: &[u32]) -> Result<bool, AnalogError> {
+    pub fn instance_keeps(&self, index: usize, unknowns: &[bool], slots: &[SlotMark]) -> Result<bool, AnalogError> {
         let (marked, limits) = self.marked_reads(index, unknowns, slots)?;
         let instance = &self.plan.instances[index];
         let kept = [TermOperator::TimeDerivative, TermOperator::Delay, TermOperator::Convolution, TermOperator::LastAccepted];
@@ -84,7 +85,7 @@ impl Assembly {
 
     /// The marked reads of instance `index`, with whether each of its limits depends on one. A slot the assembly does not have, or
     /// an unknown the instance reads and `unknowns` has no entry for, is an error.
-    pub(super) fn marked_reads<'a>(&self, index: usize, unknowns: &'a [bool], slots: &'a [u32]) -> Result<(MarkedReads<'a>, Vec<bool>), AnalogError> {
+    pub(super) fn marked_reads<'a>(&self, index: usize, unknowns: &'a [bool], slots: &'a [SlotMark]) -> Result<(MarkedReads<'a>, Vec<bool>), AnalogError> {
         self.check_slots(slots)?;
         let instance = &self.plan.instances[index];
         let outside = instance.functions.iter().flat_map(|function| &function.reads).find_map(|(source, _)| match source {
