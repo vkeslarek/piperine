@@ -328,7 +328,7 @@ mod tests {
         }
 
         fn add(&mut self, row: usize, column: Option<usize>, value: E) {
-            self.terms.push(Term { row, column, value });
+            self.terms.push(Term { row, column, value, contribution: Term::<E>::ALONE });
         }
 
         fn stamps(&self) -> Vec<Stamp<usize, E>> {
@@ -421,7 +421,7 @@ mod tests {
 
     #[test]
     fn defined_unknowns_that_read_each_other_stay_in_the_matrix() {
-        let terms: Vec<Term<f64>> = [(0, 0, 2.0), (0, 1, 1.0), (1, 1, 1.0), (1, 2, 0.5), (2, 2, 1.0), (2, 1, 0.5)].map(|(row, column, value)| Term { row, column: Some(column), value }).to_vec();
+        let terms: Vec<Term<f64>> = [(0, 0, 2.0), (0, 1, 1.0), (1, 1, 1.0), (1, 2, 0.5), (2, 2, 1.0), (2, 1, 0.5)].map(|(row, column, value)| Term { row, column: Some(column), value, contribution: Term::<f64>::ALONE }).to_vec();
         let defined = DefinedUnknowns::<f64>::new(3, terms.iter().filter_map(|term| Some((term.row, term.column?))), [1, 2].into());
         assert_eq!(defined.solved(), 3);
     }

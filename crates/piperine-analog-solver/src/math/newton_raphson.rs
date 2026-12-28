@@ -9,7 +9,7 @@ use crate::math::initial_value::InitialValue;
 use crate::math::faer::{FaerSparseLinearSystem, FaerSymbolicMatrix};
 use crate::math::linear::{AsIndex, Stamp, StampList, Term};
 use crate::math::number::NumberScalar;
-use crate::tolerances::{Policy, UnknownTolerances};
+use crate::tolerances::{Policy, RowScale, UnknownTolerances};
 use ndarray::{Array1, ArrayView1, Zip};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -200,8 +200,16 @@ where
     residual: Vec<E>,
     /// Per row, what the additions of `residual` rounded away so far; added to it once the row is whole.
     rounded_away: Vec<E>,
-    /// Per-row absolute-contribution sum for the relative tolerance term.
+    /// Per row, what the relative tolerance term is held beside, read as `row_scale` says.
     scale: Vec<f64>,
+    /// Per row, the sum of the magnitudes of its linearized stamps: what the arithmetic of the row is held beside.
+    magnitude: Vec<f64>,
+    /// Per row, what the contribution being summed has added to it.
+    contributed: Vec<E>,
+    /// The rows that contribution has added to.
+    contributed_rows: Vec<usize>,
+    /// What the solve under way reads the scale of a row from.
+    row_scale: RowScale,
     /// The stamps of the iteration, refilled by `assemble_into` and kept between iterations.
     stamps: StampList<A, E>,
     /// The stamps of the iteration that are not 0, by index, as the linear system took them.
@@ -261,6 +269,10 @@ where
             residual: vec![E::zero(); size],
             rounded_away: vec![E::zero(); size],
             scale: vec![0.0; size],
+            magnitude: vec![0.0; size],
+            contributed: vec![E::zero(); size],
+            contributed_rows: Vec::new(),
+            row_scale: RowScale::Flows,
             stamps: StampList::default(),
             terms: Vec::new(),
             iterates: WorkingIterates::new(size),
@@ -326,12 +338,16 @@ where
         AnalogError::run(RunCode::E0505, SolverDomain::Newton, detail).with_unknowns(failing)
     }
 
-    /// Rebuild the nonlinear residual + scale vectors in place from the
+    /// Rebuild the nonlinear residual, scale and magnitude vectors in place from the
     /// just-assembled stamps, evaluated at the current point. For a companion
     /// (Norton) stamp set, `(A·v_old − b)[r]` equals the node's current
     /// imbalance `I_r(v_old)` (or a branch row's equation residual);
-    /// `scale[r]` accumulates the absolute contributions for the relative
-    /// tolerance. Must run before the stamps are consumed by the linear system.
+    /// Under [`RowScale::Flows`], `scale[r]` is the largest magnitude among what
+    /// each contribution adds to the row, the flow itself: its stamps `G·v` and
+    /// `G·v − I` can be far above it where its slope is steep, and they cancel.
+    /// `magnitude[r]` sums theirs, which says how much the arithmetic of the row
+    /// can hold, and is the scale under [`RowScale::Stamps`]. Must run before
+    /// the stamps are consumed by the linear system.
     ///
     /// Each row is a compensated sum (D. E. Knuth, "The Art of Computer Programming", vol. 2, §4.2.2): over a step `h` the row of
     /// a charge adds terms of `q / h` that cancel, and a plain sum would leave their rounding, which can pass the current itself.
@@ -339,13 +355,45 @@ where
         self.residual.fill(E::zero());
         self.rounded_away.fill(E::zero());
         self.scale.fill(0.0);
+        self.magnitude.fill(0.0);
         let Some(latest) = self.state.latest() else { return };
-        Self::for_each_term(&self.terms, latest, |row, term| {
-            Self::add_exactly(&mut self.residual[row], &mut self.rounded_away[row], term);
-            self.scale[row] += term.abs();
-        });
+        let mut summing = Term::<E>::ALONE;
+        for term in &self.terms {
+            let value = match term.column {
+                Some(column) => term.value * latest[column],
+                None => -term.value,
+            };
+            Self::add_exactly(&mut self.residual[term.row], &mut self.rounded_away[term.row], value);
+            self.magnitude[term.row] += value.abs();
+            if self.row_scale == RowScale::Stamps {
+                continue;
+            }
+            if term.contribution != summing {
+                Self::close_contribution(&mut self.contributed_rows, &mut self.contributed, &mut self.scale);
+                summing = term.contribution;
+            }
+            if summing == Term::<E>::ALONE {
+                self.scale[term.row] = self.scale[term.row].max(value.abs());
+            } else {
+                self.contributed_rows.push(term.row);
+                self.contributed[term.row] += value;
+            }
+        }
+        Self::close_contribution(&mut self.contributed_rows, &mut self.contributed, &mut self.scale);
+        if self.row_scale == RowScale::Stamps {
+            self.scale.copy_from_slice(&self.magnitude);
+        }
         for (left, rounded_away) in self.residual.iter_mut().zip(&self.rounded_away) {
             *left += *rounded_away;
+        }
+    }
+
+    /// Takes the magnitude of what a contribution added to each row of `rows` into the `scale` of the row, and leaves
+    /// nothing summed for the next one.
+    fn close_contribution(rows: &mut Vec<usize>, contributed: &mut [E], scale: &mut [f64]) {
+        for row in rows.drain(..) {
+            scale[row] = scale[row].max(contributed[row].abs());
+            contributed[row] = E::zero();
         }
     }
 
@@ -561,6 +609,7 @@ where
         self.seed(guess);
         self.state.push(&guess.view());
         self.timer.enable(policy.trace.timing);
+        self.row_scale = policy.row_scale;
 
         let max_iter = policy.max_iter;
         let mut failing = Vec::new();
@@ -609,14 +658,14 @@ where
     /// defined row: one more solve with the factors of this iteration, made only when the rows balance and the plain test fails.
     fn settled(&mut self, tolerances: &UnknownTolerances, guess: &Array1<f64>, rounding: &mut Array1<f64>) -> bool {
         let Some(latest) = self.state.latest() else { return false };
-        if !tolerances.residual_test(&self.residual, &self.scale) {
+        if !tolerances.residual_test(&self.residual, &self.scale, &self.magnitude) {
             return false;
         }
         if tolerances.has_converged(latest, &guess.view()) {
             return true;
         }
         let Some(rounding) = rounding.as_slice_mut() else { return false };
-        if !tolerances.defined_rounding(&self.scale, rounding) {
+        if !tolerances.defined_rounding(&self.magnitude, rounding) {
             return false;
         }
         match &self.defined {
@@ -645,7 +694,7 @@ where
     /// The unknowns of `guess` that fail the tolerances against the latest row, for the report of an exhausted solve.
     fn failing_unknowns(&self, tolerances: &UnknownTolerances, guess: &Array1<f64>) -> Vec<usize> {
         match self.state.latest() {
-            Some(previous) => tolerances.failing(previous, &guess.view(), &self.residual, &self.scale),
+            Some(previous) => tolerances.failing(previous, &guess.view(), &self.residual, &self.scale, &self.magnitude),
             None => Vec::new(),
         }
     }
@@ -1199,7 +1248,7 @@ mod tests {
         solver.stamps.replace(stamps);
         solver.linear_system.apply_stamps_collecting(solver.stamps.listed(), &mut solver.terms);
         solver.compute_residual();
-        assert!(tolerances.residual_test(&solver.residual, &solver.scale), "{:?} of {:?}", solver.residual, solver.scale);
+        assert!(tolerances.residual_test(&solver.residual, &solver.scale, &solver.magnitude), "{:?} of {:?}", solver.residual, solver.scale);
     }
 
     /// Two nodes joined by 1024 S and held to ground by `gmin` alone (2⁻⁴⁰ S), beside a rate: a source of current into the

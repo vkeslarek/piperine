@@ -23,6 +23,14 @@ pub(crate) struct Term<E> {
     /// The unknown a matrix entry multiplies; `None` for a right-hand side.
     pub column: Option<usize>,
     pub value: E,
+    /// The contribution the term is part of, one number for the stamps of one flow in one assembly;
+    /// [`Term::ALONE`] for a stamp that is one by itself.
+    pub contribution: u32,
+}
+
+impl<E> Term<E> {
+    /// The contribution of a stamp that is part of none.
+    pub(crate) const ALONE: u32 = u32::MAX;
 }
 
 /// One contribution to a linear system's matrix or right-hand side.
@@ -56,6 +64,8 @@ pub(crate) struct TablePlace {
     pub row: usize,
     /// `None` for a right-hand side.
     pub column: Option<usize>,
+    /// The contribution of the value ([`Term::contribution`]), settled with the place.
+    pub contribution: u32,
 }
 
 impl<A> StampTable<A> {
@@ -67,9 +77,9 @@ impl<A> StampTable<A> {
 
 impl<A: AsIndex + Clone> StampTable<A> {
     /// Gives the next value the place `row` and `column`, each with an unknown.
-    fn record(&mut self, row: &A, column: Option<&A>) {
+    fn record(&mut self, row: &A, column: Option<&A>, contribution: u32) {
         let at = self.places.len();
-        let place = TablePlace { row: row.as_index().unwrap_or(0), column: column.and_then(AsIndex::as_index) };
+        let place = TablePlace { row: row.as_index().unwrap_or(0), column: column.and_then(AsIndex::as_index), contribution };
         match place.column {
             Some(unknown) => self.matrix.push((at, place.row, unknown)),
             None => self.right.push((at, place.row)),
@@ -119,6 +129,10 @@ pub struct StampList<A: AsIndex, E: NumberScalar> {
     written: usize,
     /// Whether a value that is not finite may be among them.
     suspect: bool,
+    /// The contribution being stamped, [`Term::ALONE`] between two.
+    contribution: u32,
+    /// How many contributions were begun since the last clear.
+    contributions: u32,
 }
 
 /// How far a [`StampList`] was written.
@@ -131,7 +145,7 @@ pub(crate) struct StampMark {
 impl<A: AsIndex, E: NumberScalar> Default for StampList<A, E> {
     fn default() -> Self {
         let table = StampTable { key: None, references: Vec::new(), places: Vec::new(), matrix: Vec::new(), right: Vec::new() };
-        Self { table, values: Vec::new(), writing: Writing::Listed, stamps: Vec::new(), written: 0, suspect: false }
+        Self { table, values: Vec::new(), writing: Writing::Listed, stamps: Vec::new(), written: 0, suspect: false, contribution: Term::<E>::ALONE, contributions: 0 }
     }
 }
 
@@ -142,6 +156,17 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
         self.writing = Writing::Listed;
         self.written = 0;
         self.suspect = false;
+        self.contribution = Term::<E>::ALONE;
+        self.contributions = 0;
+    }
+
+    /// Writes the stamps `stamps` makes as those of one contribution: the residual test reads what they add to a row as
+    /// one term of it (§17.1 rule 2). A table keeps the contribution of each place; a stamp listed beside it is one by itself.
+    pub(crate) fn contribution(&mut self, stamps: impl FnOnce(&mut Self)) {
+        self.contribution = self.contributions;
+        self.contributions += 1;
+        stamps(self);
+        self.contribution = Term::<E>::ALONE;
     }
 
     /// Writes the stamps from here to [`end_table`](Self::end_table) to the table of `key`, at the start of an assembly: the
@@ -228,11 +253,11 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
     /// The next value of the table, at `row` and `column`.
     fn table_value(&mut self, row: &A, column: Option<&A>, value: E) {
         if matches!(self.writing, Writing::Recording(_)) {
-            self.table.record(row, column);
+            self.table.record(row, column, self.contribution);
         }
         debug_assert!(
             self.writing == Writing::Part
-                || self.table.places.get(self.values.len()).copied() == row.as_index().map(|row| TablePlace { row, column: column.and_then(AsIndex::as_index) }),
+                || self.table.places.get(self.values.len()).map(|place| (place.row, place.column)) == row.as_index().map(|row| (row, column.and_then(AsIndex::as_index))),
             "a stamping of a table takes its places in their order",
         );
         self.values.push(value);
@@ -306,10 +331,10 @@ impl<A: AsIndex + Clone, E: NumberScalar> StampList<A, E> {
     /// the table first.
     pub(crate) fn gather(&self, terms: &mut Vec<Term<E>>) {
         let tabled = self.table.places.iter().zip(&self.values);
-        terms.extend(tabled.filter(|(_, value)| **value != E::zero()).map(|(place, &value)| Term { row: place.row, column: place.column, value }));
+        terms.extend(tabled.filter(|(_, value)| **value != E::zero()).map(|(place, &value)| Term { row: place.row, column: place.column, value, contribution: place.contribution }));
         let listed = self.listed().iter().filter_map(|stamp| match stamp {
-            Stamp::Matrix(row, column, value) => Some(Term { row: row.as_index()?, column: Some(column.as_index()?), value: *value }),
-            Stamp::RightHandSide(row, value) => Some(Term { row: row.as_index()?, column: None, value: *value }),
+            Stamp::Matrix(row, column, value) => Some(Term { row: row.as_index()?, column: Some(column.as_index()?), value: *value, contribution: Term::<E>::ALONE }),
+            Stamp::RightHandSide(row, value) => Some(Term { row: row.as_index()?, column: None, value: *value, contribution: Term::<E>::ALONE }),
         });
         terms.extend(listed.filter(|term| term.value != E::zero()));
     }

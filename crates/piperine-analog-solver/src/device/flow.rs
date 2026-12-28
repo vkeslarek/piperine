@@ -89,8 +89,10 @@ impl<'a> FlowStamp<'a> {
     /// Adds `weight·g_j` at (`plus`, `j`) and its negative at (`minus`, `j`),
     /// and `rhs` to the right side of `plus` and its negative to `minus`.
     pub fn rows(&self, weight: f64, rhs: f64, out: &mut StampList<AnalogReference, f64>) {
-        self.matrix_rows(weight, out, |_, _| ());
-        self.right_hand_side(rhs, out);
+        out.contribution(|out| {
+            self.matrix_rows(weight, out, |_, _| ());
+            self.right_hand_side(rhs, out);
+        });
     }
 
     /// The matrix entries of [`rows`](Self::rows), in one walk over the partials, which `each` is given too: every partial
@@ -124,13 +126,15 @@ impl<'a> FlowStamp<'a> {
     /// writes a linear row as `c + this fold`; its test `an_affine_term_is_constant_plus_folded_products`
     /// (`piperine-transpile`) fails if the order changes.
     pub fn linearized(&self, weight: f64, x: &[f64], out: &mut StampList<AnalogReference, f64>, rhs: impl FnOnce(f64) -> f64) {
-        let mut dot = 0.0;
-        self.matrix_rows(weight, out, |c, g| {
-            if let Some(unknown) = c.index() {
-                dot += g * x[unknown];
-            }
+        out.contribution(|out| {
+            let mut dot = 0.0;
+            self.matrix_rows(weight, out, |c, g| {
+                if let Some(unknown) = c.index() {
+                    dot += g * x[unknown];
+                }
+            });
+            self.right_hand_side(rhs(dot), out);
         });
-        self.right_hand_side(rhs(dot), out);
     }
 
     /// Zeros at the positions of a `DDT` term, whose value and partials an equilibrium does not read: they may be no number.

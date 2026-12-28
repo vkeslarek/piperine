@@ -179,9 +179,10 @@ impl UnknownTolerances {
         absolute.is_none_or(|absolute| (new - old).abs() <= self.relative * old.abs().max(new.abs()) + absolute)
     }
 
-    /// The residual test of one row: `|residual| ≤ abs + reltol·scale`.
-    fn residual_within(&self, absolute: f64, residual: f64, scale: f64) -> bool {
-        !(residual.abs() > absolute + self.relative * scale)
+    /// The residual test of one row: `|residual| ≤ abs + reltol·scale`, and one last digit of the `magnitude` of what was
+    /// added up for it, which no iteration would hold closer.
+    fn residual_within(&self, absolute: f64, residual: f64, scale: f64, magnitude: f64) -> bool {
+        !(residual.abs() > absolute + self.relative * scale + f64::EPSILON * magnitude)
     }
 
     /// The update test of every unknown, which moved from `old_values` to `new_values`.
@@ -189,12 +190,12 @@ impl UnknownTolerances {
         self.update.iter().zip(old_values).zip(new_values).all(|((absolute, old), new)| self.update_within(*absolute, *old, *new))
     }
 
-    /// Writes to `rounding`, per row, one last digit of the `scale` of the rows of the quantities the solver defines by
+    /// Writes to `rounding`, per row, one last digit of the `magnitude` of the rows of the quantities the solver defines by
     /// their own equation, 0 for every other row; whether any is not 0.
-    pub fn defined_rounding(&self, scale: &[f64], rounding: &mut [f64]) -> bool {
+    pub fn defined_rounding(&self, magnitude: &[f64], rounding: &mut [f64]) -> bool {
         let mut any = false;
-        for ((rounding, scale), absolute) in rounding.iter_mut().zip(scale).zip(&self.update) {
-            *rounding = if absolute.is_none() { f64::EPSILON * scale } else { 0.0 };
+        for ((rounding, magnitude), absolute) in rounding.iter_mut().zip(magnitude).zip(&self.update) {
+            *rounding = if absolute.is_none() { f64::EPSILON * magnitude } else { 0.0 };
             any |= *rounding != 0.0;
         }
         any
@@ -204,7 +205,7 @@ impl UnknownTolerances {
     /// term `before` it was added to, which the row of the unknown, of diagonal 1, holds to its residual test.
     pub fn lost_in_rounding(&self, sums: &[f64], before: &[f64]) -> bool {
         let rows = self.residual.iter().zip(sums).zip(before);
-        rows.into_iter().any(|((absolute, sum), term)| !self.residual_within(*absolute, f64::EPSILON * term, sum.abs()))
+        rows.into_iter().any(|((absolute, sum), term)| !self.residual_within(*absolute, f64::EPSILON * term, sum.abs(), 0.0))
     }
 
     /// The update test where a flow may move by `rounding` more than its tolerance, one value per unknown; a potential is held
@@ -219,24 +220,36 @@ impl UnknownTolerances {
 
     /// ngspice `NIconvTest`: every node's current imbalance (and every branch
     /// row's equation residual) must be within tolerance.
-    pub fn residual_test(&self, residual: &[f64], scale: &[f64]) -> bool {
-        self.residual.iter().zip(residual).zip(scale).all(|((absolute, residual), scale)| self.residual_within(*absolute, *residual, *scale))
+    pub fn residual_test(&self, residual: &[f64], scale: &[f64], magnitude: &[f64]) -> bool {
+        let rows = self.residual.iter().zip(residual).zip(scale).zip(magnitude);
+        rows.into_iter().all(|(((absolute, residual), scale), magnitude)| self.residual_within(*absolute, *residual, *scale, *magnitude))
     }
 
     /// Whether a Newton iteration has converged, moving from `previous` to `guess`: the update test and the current
     /// residual test (ngspice `NIconvTest`), both. Device limiting is judged apart, by the loop.
-    pub fn newton_converged(&self, previous: ArrayView1<f64>, guess: &ArrayView1<f64>, residual: &[f64], scale: &[f64]) -> bool {
-        self.has_converged(previous, guess) && self.residual_test(residual, scale)
+    pub fn newton_converged(&self, previous: ArrayView1<f64>, guess: &ArrayView1<f64>, residual: &[f64], scale: &[f64], magnitude: &[f64]) -> bool {
+        self.has_converged(previous, guess) && self.residual_test(residual, scale, magnitude)
     }
 
     /// The unknowns that fail the update test of [`has_converged`](Self::has_converged)
     /// or the residual test of [`residual_test`](Self::residual_test), in index
     /// order: what a Newton exhaustion names (§17.1).
-    pub fn failing(&self, old_values: ArrayView1<f64>, new_values: &ArrayView1<f64>, residual: &[f64], scale: &[f64]) -> Vec<usize> {
+    pub fn failing(&self, old_values: ArrayView1<f64>, new_values: &ArrayView1<f64>, residual: &[f64], scale: &[f64], magnitude: &[f64]) -> Vec<usize> {
         let updates = self.update.iter().zip(old_values).zip(new_values).map(|((absolute, old), new)| self.update_within(*absolute, *old, *new));
-        let rows = self.residual.iter().zip(residual).zip(scale).map(|((absolute, residual), scale)| self.residual_within(*absolute, *residual, *scale));
+        let rows = self.residual.iter().zip(residual).zip(scale).zip(magnitude).map(|(((absolute, residual), scale), magnitude)| self.residual_within(*absolute, *residual, *scale, *magnitude));
         updates.zip(rows).enumerate().filter(|(_, (update, row))| !(*update && *row)).map(|(index, _)| index).collect()
     }
+}
+
+/// What the `scale` of a row in the residual test is read from (docs/spec §17.1 rule 2): a property of the solve, set where
+/// it is requested.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowScale {
+    /// The largest magnitude among the flows summed in the row: what rule 2 states.
+    Flows,
+    /// The sum of the magnitudes of the linearized stamps of the row, which lies far above its flows where a slope is steep:
+    /// for a solve that starts beside an accepted point.
+    Stamps,
 }
 
 // ── Policy (mutable, owned by drivers/plan) ────────────────────────────────
@@ -248,6 +261,8 @@ impl UnknownTolerances {
 pub struct Policy {
     /// Maximum Newton iterations per solve.
     pub max_iter: usize,
+    /// What the residual test reads the scale of a row from.
+    pub row_scale: RowScale,
     /// Diagnostic trace toggles. `Default` seeds them from the
     /// `PIPERINE_TRACE_{GMIN,SRC,TRAN}` env vars — the single env read left;
     /// every trace site reads these typed fields.
@@ -258,6 +273,7 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             max_iter: 500,
+            row_scale: RowScale::Flows,
             trace: TraceFlags::from_environment(),
         }
     }
