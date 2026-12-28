@@ -39,11 +39,11 @@ impl<E: NumberScalar> FactorColumns<E> {
 /// entry of the row under 2. Pivots taken by magnitude compare rows of unlike sizes (a companion row holds `1 / h`, a
 /// branch row ones), and unscaled they can lose every digit of a small unknown. A power of two rounds nothing.
 #[derive(Debug)]
-pub(crate) struct RowScale {
+pub(crate) struct RowFactors {
     of_row: Vec<f64>,
 }
 
-impl RowScale {
+impl RowFactors {
     /// Every factor 1, for `size` rows.
     fn new(size: usize) -> Self {
         Self { of_row: vec![1.0; size] }
@@ -69,7 +69,7 @@ impl RowScale {
     }
 }
 
-/// `P R A Q = L U` of one matrix, `R` its [`RowScale`], and what is needed to make it again of another with the same pattern.
+/// `P R A Q = L U` of one matrix, `R` its [`RowFactors`], and what is needed to make it again of another with the same pattern.
 ///
 /// The pattern is the structural one: an entry that happened to be 0 when the pivots were chosen is in it.
 #[derive(Debug)]
@@ -83,7 +83,7 @@ pub(crate) struct KeptFactors<E> {
     /// The position each row of `A` is pivoted at.
     position_of_row: Vec<usize>,
     /// The factors of the rows, as the last full factorization took them.
-    pub(crate) scale: RowScale,
+    pub(crate) scale: RowFactors,
     /// Whether an order is held: none before the first factorization, nor after [`forget`](Self::forget).
     held: bool,
     /// One value per position: the column a replay is factoring, or the middle of a solve.
@@ -105,7 +105,7 @@ impl<E: NumberScalar> KeptFactors<E> {
             upper: FactorColumns::new(),
             diagonal: Vec::with_capacity(size),
             position_of_row: vec![0; size],
-            scale: RowScale::new(size),
+            scale: RowFactors::new(size),
             held: false,
             work: vec![E::zero(); size],
         }

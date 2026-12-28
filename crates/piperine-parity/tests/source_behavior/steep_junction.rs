@@ -35,7 +35,7 @@ impl SteepJunction {
     }
 
     /// Fails when `left` and `right`, the two sides of a row, differ by more than twice `reltol` of the larger.
-    fn balanced(row: &str, left: f64, right: f64) {
+    fn agrees(row: &str, left: f64, right: f64) {
         assert!((left - right).abs() <= 2e-3 * left.abs().max(right.abs()), "{row}: {left:e} against {right:e}");
     }
 
@@ -43,38 +43,38 @@ impl SteepJunction {
     fn holds(b: f64, t: f64, junction: f64) {
         let kelvin = 300.0 + t;
         let flow = 1e-14 * (kelvin / 300.0).powf(3.0) * ((junction / (8.617e-5 * kelvin)).min(80.0).exp() - 1.0);
-        Self::balanced("node b", (5.0 - b) / 1000.0, flow);
-        Self::balanced("node t", t / 50.0, flow * b);
+        Self::agrees("node b", (5.0 - b) / 1000.0, flow);
+        Self::agrees("node t", t / 50.0, flow * b);
     }
 }
 
 #[test]
-fn a_self_heated_junction_solves_to_a_point_that_balances_its_rows() {
+fn a_self_heating_junction_solves_to_a_point_where_its_rows_agree() {
     let (at, _) = SteepJunction::solved("HeatedBench", &["b", "t"]);
     SteepJunction::holds(at[0], at[1], at[0]);
 }
 
 #[test]
-fn a_self_heated_junction_behind_a_series_resistance_solves_to_a_point_that_balances_its_rows() {
+fn a_self_heating_junction_behind_a_series_resistance_solves_to_a_point_where_its_rows_agree() {
     let (at, _) = SteepJunction::solved("ContactedBench", &["b", "t", "d.j"]);
     SteepJunction::holds(at[0], at[1], at[2]);
-    SteepJunction::balanced("node j", (at[0] - at[2]) / 0.1, (5.0 - at[0]) / 1000.0);
+    SteepJunction::agrees("node j", (at[0] - at[2]) / 0.1, (5.0 - at[0]) / 1000.0);
 }
 
 #[test]
-fn a_transient_from_a_self_heated_junction_begins_at_its_point_and_stays() {
+fn a_transient_from_a_self_heating_junction_starts_at_its_point_and_stays() {
     let points = SteepJunction::waveforms("ContactedBench", &["b", "t", "d.j"]);
     assert!(points.len() > 1, "a transient has points after its start");
     for at in &points {
         SteepJunction::holds(at[0], at[1], at[2]);
-        SteepJunction::balanced("node j", (at[0] - at[2]) / 0.1, (5.0 - at[0]) / 1000.0);
+        SteepJunction::agrees("node j", (at[0] - at[2]) / 0.1, (5.0 - at[0]) / 1000.0);
     }
 }
 
 #[test]
 fn a_steep_junction_converges_in_the_iterations_it_took() {
     let (at, iterations) = SteepJunction::solved("JunctionBench", &["b"]);
-    SteepJunction::balanced("node b", (0.7 - at[0]) / 1000.0, 1e-14 * ((at[0] / 25.852e-3).exp() - 1.0));
+    SteepJunction::agrees("node b", (0.7 - at[0]) / 1000.0, 1e-14 * ((at[0] / 25.852e-3).exp() - 1.0));
     assert!(iterations <= ITERATIONS + 1, "{iterations} iterations, {ITERATIONS} before the scale of a row was that of its flows");
 }
 
