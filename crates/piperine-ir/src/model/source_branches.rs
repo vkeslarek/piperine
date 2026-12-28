@@ -16,7 +16,7 @@ struct SourceBranches<'a> {
 
 impl<'a> SourceBranches<'a> {
     /// The branches the module writes, those with an end on a port alone where there is one, each with its index in the body.
-    fn sought(&self) -> Vec<(usize, &'a Branch)> {
+    fn candidate_branches(&self) -> Vec<(usize, &'a Branch)> {
         let ports = self.port_nodes();
         let written = self.written();
         let is_port = |terminal: &Terminal| matches!(terminal, Terminal::Node(node) if ports.contains(node));
@@ -36,7 +36,7 @@ impl<'a> SourceBranches<'a> {
     /// the module's code names there, and a node a branch held at zero makes one with either (§11 rule 3).
     fn port_nodes(&self) -> HashSet<u32> {
         let mut ports: HashSet<u32> = (0..self.body.nodes().len() as u32).filter(|node| self.is_port(*node)).collect();
-        ports.extend(self.measuring().filter_map(|index| self.body.branches().get(index as usize)).filter_map(|branch| SourceBranches::node(branch.minus)));
+        ports.extend(self.inflow_branches().filter_map(|index| self.body.branches().get(index as usize)).filter_map(|branch| SourceBranches::node(branch.minus)));
         loop {
             let ends = self.body.merges().iter().filter_map(|merge| Some((SourceBranches::node(merge.plus)?, SourceBranches::node(merge.minus)?)));
             let joined: Vec<u32> = ends.filter(|(plus, minus)| ports.contains(plus) != ports.contains(minus)).flat_map(|(plus, minus)| [plus, minus]).collect();
@@ -58,7 +58,7 @@ impl<'a> SourceBranches<'a> {
     }
 
     /// The branches that measure an `inflow()` of the module's ports.
-    fn measuring(&self) -> impl Iterator<Item = u32> + use<'a> {
+    fn inflow_branches(&self) -> impl Iterator<Item = u32> + use<'a> {
         let (operator, body) = (self.operator, self.body);
         let of_the_body = body.inflows().iter().filter(move |_| operator.is_none()).map(|inflow| inflow.branch);
         operator.into_iter().flat_map(|operator| operator.inflows.iter().copied()).chain(of_the_body)
@@ -76,14 +76,14 @@ impl<'a> SourceBranches<'a> {
 impl<'a> Body<'a> {
     /// The branches the current of an instance of this body is sought among (§8.3), each with its index.
     pub fn source_branches(&self) -> Vec<(usize, &'a Branch)> {
-        SourceBranches { body: *self, operator: None }.sought()
+        SourceBranches { body: *self, operator: None }.candidate_branches()
     }
 }
 
 impl<'a> OperatorHandle<'a> {
     /// The branches the current of the operator is sought among (§8.3), each with its index in the body of its placer.
     pub fn source_branches(&self) -> Vec<(usize, &'a Branch)> {
-        SourceBranches { body: self.placer().body(), operator: Some(self.record()) }.sought()
+        SourceBranches { body: self.placer().body(), operator: Some(self.record()) }.candidate_branches()
     }
 
     /// Every branch the module of the operator writes, each with its index in the body of its placer.

@@ -1,6 +1,6 @@
-//! [`RootNarrowing`]: the block of a body narrowed to what the roots of one function read, by part, before its tangents
+//! [`RootReads`]: the block of a body narrowed to what the roots of one function read, by part, before its tangents
 //! are written (the writer of the derivatives, step 2). It is the rule the printer has for the generic block
-//! (`piperine-transpile`, `print/analog/narrowing.rs`, design 6.7) as a pass over statements:
+//! (`piperine-transpile`, `print/analog/unread_parts.rs`, design 6.7) as a pass over statements:
 //!
 //! * a `let` whose local nothing reads, that does nothing but bind and cannot fault, leaves, with what only it read;
 //! * so does an assignment to such a local that cannot fault and whose value only computes (it writes no other local
@@ -32,9 +32,9 @@ struct PartsRead {
     past_first: bool,
 }
 
-/// The narrowing of one block: what [`RootNarrowing::find`] found the roots to read, then the block written without the
-/// rest ([`RootNarrowing::statements`], [`RootNarrowing::expression`]).
-pub(super) struct RootNarrowing {
+/// The narrowing of one block: what [`RootReads::find`] found the roots to read, then the block written without the
+/// rest ([`RootReads::statements`], [`RootReads::expression`]).
+pub(super) struct RootReads {
     /// The locals of the block; a narrowed one holds the type of its first part.
     pub(super) locals: Vec<Local>,
     /// Whether the function reads the contributions: not the function of the readouts.
@@ -44,7 +44,7 @@ pub(super) struct RootNarrowing {
     /// What is read of each local read at all.
     read: BTreeMap<u32, PartsRead>,
     /// The locals a value reads by name, apart from those only a kept assignment needs bound.
-    mentioned: BTreeSet<u32>,
+    named_by_a_value: BTreeSet<u32>,
     /// The assignments that stay for their value alone, as written in the narrowed block.
     values_only: BTreeSet<StatementId>,
     /// The statements left out.
@@ -63,12 +63,12 @@ pub(super) struct RootNarrowing {
     written: BTreeMap<ExpressionId, ExpressionId>,
 }
 
-impl RootNarrowing {
+impl RootReads {
     /// Finds what the block `statements`, over `locals`, then `observation`, reads for `roots`; `contributions` says
     /// whether the function reads the contributions of the block.
     pub(super) fn find(builder: &IrBuilder, locals: Vec<Local>, statements: &[StatementId], observation: &[StatementId], roots: &[ExpressionId], contributions: bool) -> Self {
         let fixed = Self::fixed_locals(builder, statements.iter().chain(observation).copied().collect());
-        let mut narrowing = RootNarrowing { locals, contributions, fixed, read: BTreeMap::new(), mentioned: BTreeSet::new(), values_only: BTreeSet::new(), left_out: BTreeSet::new(), narrowed: BTreeSet::new(), moving: BTreeSet::new(), moves: BTreeMap::new(), searched: BTreeSet::new(), free: FaultFree::default(), written: BTreeMap::new() };
+        let mut narrowing = RootReads { locals, contributions, fixed, read: BTreeMap::new(), named_by_a_value: BTreeSet::new(), values_only: BTreeSet::new(), left_out: BTreeSet::new(), narrowed: BTreeSet::new(), moving: BTreeSet::new(), moves: BTreeMap::new(), searched: BTreeSet::new(), free: FaultFree::default(), written: BTreeMap::new() };
         narrowing.find_moving(builder, statements.iter().chain(observation).copied().collect());
         narrowing.find_read(builder, statements, observation, roots);
         narrowing
@@ -79,7 +79,7 @@ impl RootNarrowing {
     /// local that only its own assignments read never is.
     fn find_read(&mut self, builder: &IrBuilder, statements: &[StatementId], observation: &[StatementId], roots: &[ExpressionId]) {
         loop {
-            let before = (self.read.clone(), self.mentioned.len());
+            let before = (self.read.clone(), self.named_by_a_value.len());
             self.searched.clear();
             self.left_out.clear();
             self.narrowed.clear();
@@ -91,7 +91,7 @@ impl RootNarrowing {
             for statement in observation.iter().rev().chain(statements.iter().rev()) {
                 self.search_statement(builder, *statement);
             }
-            if (&self.read, self.mentioned.len()) == (&before.0, before.1) {
+            if (&self.read, self.named_by_a_value.len()) == (&before.0, before.1) {
                 return;
             }
         }
@@ -241,12 +241,12 @@ impl RootNarrowing {
         let Some(kind) = builder.expression_kind(expression) else { return };
         match kind {
             Expression::Local(local) => {
-                self.mentioned.insert(*local);
+                self.named_by_a_value.insert(*local);
                 self.read.entry(*local).or_default().whole = true;
             }
             Expression::Field { expression: of, index } if matches!(builder.expression_kind(*of), Some(Expression::Local(_))) => {
                 if let Some(Expression::Local(local)) = builder.expression_kind(*of) {
-                    self.mentioned.insert(*local);
+                    self.named_by_a_value.insert(*local);
                     self.read.entry(*local).or_default().past_first |= *index > 0;
                 }
             }
@@ -261,7 +261,7 @@ impl RootNarrowing {
         }
     }
 
-    /// Notes the reads of the first part of the tuple `value`, one [`RootNarrowing::has_a_first_part`] accepts.
+    /// Notes the reads of the first part of the tuple `value`, one [`RootReads::has_a_first_part`] accepts.
     fn search_first_part(&mut self, builder: &IrBuilder, value: ExpressionId) {
         // a value that depends on no read is computed whole and its first part taken
         if !self.depends(builder, value) {
@@ -417,14 +417,14 @@ impl RootNarrowing {
         let written = if changed { builder.statement(data) } else { statement };
         if let Some(Statement::Assign { place, .. }) = builder.statement_kind(written)
             && self.moving.contains(&place.local)
-            && !self.mentioned.contains(&place.local)
+            && !self.named_by_a_value.contains(&place.local)
         {
             self.values_only.insert(written);
         }
         Some(written)
     }
 
-    /// The assignments of the narrowed block that no tangent follows, once [`RootNarrowing::statements`] wrote it.
+    /// The assignments of the narrowed block that no tangent follows, once [`RootReads::statements`] wrote it.
     pub(super) fn values_only(&self) -> &BTreeSet<StatementId> {
         &self.values_only
     }

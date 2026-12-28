@@ -189,10 +189,10 @@ impl<'a> IrPrinter<'a> {
         match &body.partials {
             None => {}
             Some(BodyPartials::Refused(form)) => self.line(1, &format!("partials refused: {form}")),
-            Some(BodyPartials::Written { terms, readouts }) => {
+            Some(BodyPartials::Written { terms, explicit_node_values }) => {
                 self.partial_table(scope, terms, "partial");
-                if let Some(readouts) = readouts {
-                    self.partial_table(scope, readouts, "readout partial");
+                if let Some(explicit_node_values) = explicit_node_values {
+                    self.partial_table(scope, explicit_node_values, "readout partial");
                 }
             }
         }

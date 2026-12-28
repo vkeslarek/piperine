@@ -75,17 +75,17 @@ impl Nodes {
 }
 
 /// The instances of a subtree, each with the place of its first node among `Nodes`.
-struct Subtree<'a> {
+struct InstanceTree<'a> {
     /// The nodes of every instance.
     nodes: Nodes,
     /// Each instance and its first node, the root first.
     instances: Vec<(InstanceHandle<'a>, usize)>,
 }
 
-impl<'a> Subtree<'a> {
+impl<'a> InstanceTree<'a> {
     /// No instance yet, only ground.
-    fn new() -> Subtree<'a> {
-        Subtree { nodes: Nodes::new(), instances: Vec::new() }
+    fn new() -> InstanceTree<'a> {
+        InstanceTree { nodes: Nodes::new(), instances: Vec::new() }
     }
 
     /// Joins what the instances from `at` on make one, and adds everything below them.
@@ -174,7 +174,7 @@ impl<'a> InstanceHandle<'a> {
     /// The current that enters the first terminal; `None` for an instance of any other number of terminals than two.
     pub fn first_terminal_current(&self) -> Option<TerminalCurrent<'a>> {
         let [first, second] = self.terminals()[..] else { return None };
-        let mut subtree = Subtree::new();
+        let mut subtree = InstanceTree::new();
         let own = subtree.place(*self);
         subtree.descend(0);
         let inside = subtree.nodes.class(own + first as usize);
@@ -207,7 +207,7 @@ impl<'a> OperatorHandle<'a> {
         let (placer, body) = (self.placer(), self.placer().body());
         let below = |name: &str| name == record.name || record.holds(name);
         let owned = body.hoisted().iter().filter(|other| below(&other.name)).flat_map(|other| other.branches.iter().chain(&other.inflows));
-        let mut subtree = Subtree::new();
+        let mut subtree = InstanceTree::new();
         let base = subtree.nodes.add(body.nodes().len());
         // a merge of the placer's own nodes is outside the operator
         let own = |terminal| matches!(terminal, Terminal::Node(node) if record.holds(&body.nodes()[node as usize].name));

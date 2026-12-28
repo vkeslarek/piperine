@@ -108,8 +108,8 @@ impl Tables {
                 Some(BodyPartials::Refused(form)) => {
                     self.refused.insert((body.name().to_string(), form.clone()));
                 }
-                Some(BodyPartials::Written { terms, readouts }) => {
-                    let entries = Self::entries_of(std::iter::once(terms).chain(readouts));
+                Some(BodyPartials::Written { terms, explicit_node_values }) => {
+                    let entries = Self::entries_of(std::iter::once(terms).chain(explicit_node_values));
                     self.entries.insert(body.name().to_string(), entries.len());
                     if !terms.quiet.is_empty() {
                         self.quiet.insert((module.clone(), terms.quiet.len()));

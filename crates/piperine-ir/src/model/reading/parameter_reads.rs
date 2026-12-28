@@ -26,7 +26,7 @@ pub struct ParameterReads {
 
 /// One step left of the walk of `Body::parameter_reads`.
 #[derive(Clone, Copy)]
-enum ReadStep {
+enum ParameterWalkStep {
     /// An expression, with whether it stands in a function's body, where a local is the function's own.
     Expression(ExpressionId, bool),
     /// A `let` whose value is walked: it is evaluated after what it reads.
@@ -79,7 +79,7 @@ struct ParameterReadWalk<'a> {
     reads: ParameterReads,
     /// Worked out when a local is first met.
     locals: Option<BoundOnce>,
-    open: Vec<ReadStep>,
+    open: Vec<ParameterWalkStep>,
     seen: BTreeSet<(ExpressionId, bool)>,
 }
 
@@ -88,9 +88,9 @@ impl ParameterReadWalk<'_> {
     fn finish(mut self) -> Option<ParameterReads> {
         while let Some(step) = self.open.pop() {
             match step {
-                ReadStep::Bound(statement) => self.bound(statement),
-                ReadStep::Expression(at, false) if matches!(self.body.ir().expression(at), Expression::Local(_)) => self.local(at)?,
-                ReadStep::Expression(at, in_function) => {
+                ParameterWalkStep::Bound(statement) => self.bound(statement),
+                ParameterWalkStep::Expression(at, false) if matches!(self.body.ir().expression(at), Expression::Local(_)) => self.local(at)?,
+                ParameterWalkStep::Expression(at, in_function) => {
                     if self.seen.insert((at, in_function)) {
                         self.form(at, in_function)?;
                     }
@@ -120,8 +120,8 @@ impl ParameterReadWalk<'_> {
         if body.ir().moved_expression_can_fault(value) {
             return None;
         }
-        self.open.push(ReadStep::Bound(statement));
-        self.open.push(ReadStep::Expression(value, false));
+        self.open.push(ParameterWalkStep::Bound(statement));
+        self.open.push(ParameterWalkStep::Expression(value, false));
         Some(())
     }
 
@@ -147,15 +147,15 @@ impl ParameterReadWalk<'_> {
             | Expression::VariantOf { .. }
             | Expression::Field { .. }
             | Expression::Length(_)
-            | Expression::IsVariant { .. }) => self.open.extend(form.operands().into_iter().map(|operand| ReadStep::Expression(operand, in_function))),
+            | Expression::IsVariant { .. }) => self.open.extend(form.operands().into_iter().map(|operand| ParameterWalkStep::Expression(operand, in_function))),
             Expression::Call { function, arguments } => {
-                self.open.push(ReadStep::Expression(ir.function(*function).body(), true));
-                self.open.extend(arguments.iter().map(|argument| ReadStep::Expression(*argument, in_function)));
+                self.open.push(ParameterWalkStep::Expression(ir.function(*function).body(), true));
+                self.open.extend(arguments.iter().map(|argument| ParameterWalkStep::Expression(*argument, in_function)));
             }
             Expression::Block { statements, value } if in_function => {
-                self.open.extend(value.iter().map(|value| ReadStep::Expression(*value, true)));
+                self.open.extend(value.iter().map(|value| ParameterWalkStep::Expression(*value, true)));
                 let operands = statements.iter().flat_map(|statement| Statement::operands(ir.statement(*statement)));
-                self.open.extend(operands.map(|operand| ReadStep::Expression(operand, true)));
+                self.open.extend(operands.map(|operand| ParameterWalkStep::Expression(operand, true)));
             }
             _ => return None,
         }
@@ -172,7 +172,7 @@ impl<'a> Body<'a> {
         if self.ir().moved_expression_can_fault(expression) {
             return None;
         }
-        let open = vec![ReadStep::Expression(expression, false)];
+        let open = vec![ParameterWalkStep::Expression(expression, false)];
         ParameterReadWalk { body: *self, root: expression, reads: ParameterReads::default(), locals: None, open, seen: BTreeSet::new() }.finish()
     }
 }

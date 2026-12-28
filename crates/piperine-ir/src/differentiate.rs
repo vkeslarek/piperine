@@ -55,7 +55,7 @@ mod partials;
 mod point;
 mod rules;
 mod remainder;
-mod root_narrowing;
+mod root_reads;
 mod shape;
 mod signals;
 mod statements;

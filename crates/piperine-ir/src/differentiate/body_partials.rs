@@ -11,20 +11,20 @@ use crate::model::{EventSource, Expression, Statement};
 
 use super::noise_responses::NoiseResponses;
 use super::partials::{PartialCode, ReadColumn};
-use super::root_narrowing::RootNarrowing;
+use super::root_reads::RootReads;
 use super::{Differentiation, NotDifferentiable};
 
 /// What the body keeps of its partials.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum BodyPartials {
     /// The block with the tangents of its roots, and the tables of them: one code for each function that reads partials,
-    /// each narrowed to what its own roots read ([`RootNarrowing`]).
+    /// each narrowed to what its own roots read ([`RootReads`]).
     Written {
         /// The code of the `terms`: its roots are what the contributions, the history sites, the limits and the crossings read.
         terms: PartialCode,
         /// The code of the readouts: its roots are the explicit nodes, the values `signals` has partials of. `None` where the
         /// body has none, where the code of its terms reads noise responses as 0, or where it is not written for its size.
-        readouts: Option<PartialCode>,
+        explicit_node_values: Option<PartialCode>,
     },
     /// The form that could not be differentiated, by name: no partial of the block is written.
     Refused(String),
@@ -43,8 +43,8 @@ impl Differentiation<'_> {
         };
         let partials = match terms {
             Ok(terms) => {
-                let readouts = if terms.quiet.is_empty() { block.readouts(builder) } else { None };
-                BodyPartials::Written { terms, readouts }
+                let explicit_node_values = if terms.quiet.is_empty() { block.explicit_node_values(builder) } else { None };
+                BodyPartials::Written { terms, explicit_node_values }
             }
             Err(refused) => BodyPartials::Refused(refused),
         };
@@ -116,7 +116,7 @@ impl BlockToDifferentiate {
     }
 
     /// The code of the readouts: the block and the observation narrowed to what the explicit nodes read.
-    fn readouts(&self, builder: &mut IrBuilder) -> Option<PartialCode> {
+    fn explicit_node_values(&self, builder: &mut IrBuilder) -> Option<PartialCode> {
         if self.observed.is_empty() {
             return None;
         }
@@ -127,7 +127,7 @@ impl BlockToDifferentiate {
     /// alone; the tables name each of them by the expression given.
     fn narrowed(&self, builder: &mut IrBuilder, statements: &[StatementId], observation: &[StatementId], roots: &[ExpressionId], values: &[ExpressionId], contributions: bool) -> Result<PartialCode, NotDifferentiable> {
         let read: Vec<ExpressionId> = roots.iter().chain(values).copied().collect();
-        let mut narrowing = RootNarrowing::find(builder, self.locals.clone(), statements, observation, &read, contributions);
+        let mut narrowing = RootReads::find(builder, self.locals.clone(), statements, observation, &read, contributions);
         let statements = narrowing.statements(builder, statements);
         let observation = narrowing.statements(builder, observation);
         let renamed: Vec<(ExpressionId, ExpressionId)> = roots.iter().map(|root| (*root, narrowing.expression(builder, *root))).collect();
