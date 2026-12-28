@@ -36,7 +36,7 @@
 | C25 | `run transpile / test the_loaded_shape_of_every_golden_body_equals_its_plan ... ok` | pass |
 | C26 | `run transpile / test a_fused_unit_reads_its_rows_from_the_table ... ok` | pass |
 | C27 | `run transpile / test a_short_or_foreign_table_is_a_fault_that_names_the_section ... ok` | pass |
-| C28 | `run transpile / test a_changed_table_is_another_cache_entry ... ok` | pass |
+| C28 | `run transpile / test each_input_of_the_text_changes_the_key ... ok` (the key is of the inputs, from which the table is written; it took the place of the test of the table's bytes) | pass |
 | C29 | `run compileheavy / GATE FS-P4.6 all worst of 6 PASS` | pass |
 | C29 | `run compileheavy / QUIET compileheavy` | pass |
 | C30 | `run fusion / test every_design_runs_the_same_fused_and_unfused ... ok` | pass |

@@ -67,16 +67,18 @@ fn a_derivative_no_term_reads_writes_no_tangent_in_the_terms() {
     assert!(read.terms.tangent_statements > plain.terms.tangent_statements, "a term that reads it has its tangents: {} against {}", read.terms.tangent_statements, plain.terms.tangent_statements);
 }
 
-/// A block whose one term is the voltage, with `statements` before it: nothing it reads comes from them.
-fn beside_the_term(statements: &str) -> Narrowed {
-    Narrowed::of(&format!("{statements} i(p, n) +> v(p, n);"))
+impl Narrowed {
+    /// A block whose one term is the voltage, with `statements` before it: nothing it reads comes from them.
+    fn beside_the_term(statements: &str) -> Narrowed {
+        Narrowed::of(&format!("{statements} i(p, n) +> v(p, n);"))
+    }
 }
 
 #[test]
 fn a_local_assigned_again_that_only_an_unread_derivative_reads_writes_no_tangent() {
-    let bare = beside_the_term("");
-    let plain = beside_the_term("let scale = 0.0; scale = v(p, n) * v(p, n);");
-    let unread = beside_the_term("let scale = 0.0; scale = v(p, n) * v(p, n); let gm = ddx(scale, v(p, n));");
+    let bare = Narrowed::beside_the_term("");
+    let plain = Narrowed::beside_the_term("let scale = 0.0; scale = v(p, n) * v(p, n);");
+    let unread = Narrowed::beside_the_term("let scale = 0.0; scale = v(p, n) * v(p, n); let gm = ddx(scale, v(p, n));");
     assert_eq!(plain.terms.tangent_statements, bare.terms.tangent_statements, "no tangent of a local nothing reads");
     assert_eq!(unread.terms.tangent_statements, bare.terms.tangent_statements, "nor of one only a derivative nothing reads reads");
     assert_eq!(plain.assignments, 0, "a pure assignment leaves");
@@ -86,35 +88,35 @@ fn a_local_assigned_again_that_only_an_unread_derivative_reads_writes_no_tangent
 
 #[test]
 fn an_assignment_in_one_arm_alone_leaves_when_nothing_reads_its_local() {
-    let arm = beside_the_term("let scale = 0.0; if v(p, n) > 0.0 { scale = v(p, n) * v(p, n); }");
-    assert_eq!((arm.assignments, arm.terms.tangent_statements), (0, beside_the_term("").terms.tangent_statements));
+    let arm = Narrowed::beside_the_term("let scale = 0.0; if v(p, n) > 0.0 { scale = v(p, n) * v(p, n); }");
+    assert_eq!((arm.assignments, arm.terms.tangent_statements), (0, Narrowed::beside_the_term("").terms.tangent_statements));
 }
 
 #[test]
 fn a_loop_that_reads_the_previous_value_of_its_local_keeps_it_for_a_reader_alone() {
     let body = "let sum = 0.0; let k = 0; while k < 3 { sum = sum + v(p, n); k = k + 1; }";
-    assert_eq!(beside_the_term(body).assignments, 1, "the count stays, the sum only its own assignment reads leaves");
+    assert_eq!(Narrowed::beside_the_term(body).assignments, 1, "the count stays, the sum only its own assignment reads leaves");
     assert_eq!(Narrowed::of(&format!("{body} i(p, n) +> sum;")).assignments, 4, "a term reads the sum, which stays with its two tangents");
 }
 
 #[test]
 fn an_assignment_that_can_fault_stays_when_nothing_reads_its_local() {
-    let value = beside_the_term("let scale = 0.0; scale = if v(p, n) > 1.0 { panic::<f64>(\"too high\") } else { v(p, n) };");
+    let value = Narrowed::beside_the_term("let scale = 0.0; scale = if v(p, n) > 1.0 { panic::<f64>(\"too high\") } else { v(p, n) };");
     // the value of the assignment the fault keeps is written, and no tangent of it: no root reads its local
     assert_eq!((value.assignments, value.panics), (1, 1), "the fault and its message stay");
     // the four are of what stands under the assignment, its `let`'s zeros and the arms of the `if`, none of the assignment
-    assert_eq!(value.terms.tangent_statements, beside_the_term("").terms.tangent_statements + 4, "no tangent of the assignment");
-    let element = beside_the_term("let held = [0.0, 0.0]; let k = if v(p, n) > 0.0 { 0 } else { 5 }; held[k] = v(p, n);");
+    assert_eq!(value.terms.tangent_statements, Narrowed::beside_the_term("").terms.tangent_statements + 4, "no tangent of the assignment");
+    let element = Narrowed::beside_the_term("let held = [0.0, 0.0]; let k = if v(p, n) > 0.0 { 0 } else { 5 }; held[k] = v(p, n);");
     assert_eq!(element.assignments, 1, "an element chosen at run time may be out of range");
     // the two are the zeros the `let` of the array gives its tangents, one for each node
-    assert_eq!(element.terms.tangent_statements, beside_the_term("").terms.tangent_statements + 2, "and no tangent of the assignment is written");
+    assert_eq!(element.terms.tangent_statements, Narrowed::beside_the_term("").terms.tangent_statements + 2, "and no tangent of the assignment is written");
 }
 
 #[test]
 fn an_assignment_whose_value_writes_another_local_or_makes_a_record_stays() {
-    let writes = beside_the_term("let other = 0.0; let scale = 0.0; scale = { other = 2.0 * v(p, n); v(p, n) };");
+    let writes = Narrowed::beside_the_term("let other = 0.0; let scale = 0.0; scale = { other = 2.0 * v(p, n); v(p, n) };");
     assert!(writes.assignments >= 1, "the write under the value stays");
-    let records = beside_the_term("let scale = 0.0; scale = { emit(\"seen\", at: v(p, n)); v(p, n) };");
+    let records = Narrowed::beside_the_term("let scale = 0.0; scale = { emit(\"seen\", at: v(p, n)); v(p, n) };");
     assert_eq!(records.records, 1, "the record stays");
 }
 

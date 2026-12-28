@@ -1,15 +1,9 @@
-crates/piperine-abi/src/caller.rs::CallError::call_status	kept: the status a consumer matches on (T43); the digital solver's reshape and the owner's fault read it when they move to the view (T45, T46)
 crates/piperine-abi/src/caller.rs::DeviceHandle::locks_taken	kept: the diagnostic count of an instance's locks that proves an unshared handle takes none and a hold one per instant (digital-performance T24)
 crates/piperine-abi/src/caller.rs::DeviceHandle::shares_shape_facts	kept: the count the ABI test holds that two instances of a default shape read it once; no product caller asks
 crates/piperine-abi/src/device.rs::Fault::needs_another_shape	kept: a device of the authoring surface returns it from evaluate; the producers of step B (T28 onwards) call it
-crates/piperine-abi/src/raw/library.rs::RawDeviceType::default_shape_pointer	kept: a device plugin host that calls the C `create` entry
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::made_by	kept: the safe constructor of a device type over a `&'static` factory; the fused-unit and digital test devices of piperine-plan and piperine-digital-solver are made with it
-crates/piperine-abi/src/raw/specified.rs::SpecifiedConstants::named_values	kept: the layout test that holds GROUND, SESSION_DEFAULT and WHOLE_ARRAY to the specification
 crates/piperine-abi/src/shape/builder.rs::ShapeBuilder::written_unchecked	kept: a producer outside the authoring surface that hands out a shape the validator has not checked; the malformed fixture devices are written with it
-crates/piperine-abi/src/verify.rs::VerifyVerdict::of_partials	kept: the parity host that verifies a device's declared partials (`piperine-parity` `tests/source_tables.rs`)
-crates/piperine-analog-solver/src/device/assembly.rs::Assembly::assemble_tran	kept: a transient driver outside the solver
 crates/piperine-analog-solver/src/device/assembly.rs::Assembly::convolution_history	kept: a host or a debugger that reads what a convolution's compaction kept (the `CONVOLUTION` history of ABI Annex C)
-crates/piperine-analog-solver/src/device/assembly.rs::Assembly::set_workers	kept: a test gives an assembly its own threads; a run takes those of the host's count at bind
 crates/piperine-analog-solver/src/device/plan.rs::AnalogPlan::analog_functions	kept: a host that lists the analog functions
 crates/piperine-analog-solver/src/device/workers.rs::Workers::split_from_passes_of	kept: a test splits a circuit too small to measure, to hold equal bits over counts of threads
 crates/piperine-analog-solver/src/error.rs::AnalogError::with_code	kept: a host that tags errors with a code
@@ -17,7 +11,6 @@ crates/piperine-analog-solver/src/netlist.rs::BranchIdentifier::from_component	k
 crates/piperine-api/src/session.rs::Session::noise_probe	kept: the Rust host of `piperine-api`
 crates/piperine-api/src/session/source.rs::NodeSource::with_ac	kept: the Rust host of `piperine-api`
 crates/piperine-api/src/session/source.rs::NodeSource::with_corners	kept: the Rust host of `piperine-api`
-crates/piperine-conformance/src/change_list.rs::ChangeList::of_run	kept: the crate is a test suite, and its integration target is the caller: the MSL side of the digital oracles
 crates/piperine-conformance/src/expressions.rs::ExpressionSet::smallest_difference	kept: the search for the smallest expression that still differs, which the conformance target runs on a failure; `piperine-conformance` is a test crate
 crates/piperine-conformance/src/inventory.rs::ItemId::is_note	kept: the crate is a test suite, and its integration target is the caller: the counts of the specification
 crates/piperine-conformance/src/inventory.rs::SpecInventory::walkthroughs_of_workspace	kept: the crate is a test suite, and its integration target is the caller: the walkthrough rows of the galleries
@@ -34,7 +27,6 @@ crates/piperine-digital-solver/src/engine.rs::EngineDigital::journaled_nets	kept
 crates/piperine-digital-solver/src/engine.rs::EngineDigital::settle_lookups	kept: the diagnostic count of the settle lookups the digital-performance tests read (before T23)
 crates/piperine-digital-solver/src/engine.rs::Mark::dirty_steps	kept: the diagnostic of the dirty steps a mark saves, which proves a mark costs what is dirty (digital-performance T34)
 crates/piperine-digital-solver/src/observe.rs::ObservationNames::named_count	kept: the diagnostic count of the names taken at bind the digital-performance tests read (before T23)
-crates/piperine-digital-solver/src/plan.rs::DigitalPlan::analyze	kept: the host that runs the bind rules over shapes alone (the bind tests)
 crates/piperine-digital-solver/src/plan.rs::DigitalPlan::call_scratch_capacity	kept: the diagnostic of the bytes the function-call scratch holds, which proves a call grows none (digital-performance T28)
 crates/piperine-digital-solver/src/plan.rs::DigitalPlan::microstep_scratch_capacity	kept: the diagnostic of the room the lists of a microstep's reactions hold, which proves a reaction call grows none (digital-performance T29)
 crates/piperine-digital-solver/src/plan.rs::DigitalPlan::shape_readings	kept: the diagnostic count of the function readings bind took into call plans, which proves a run takes none (digital-performance T28)
@@ -49,8 +41,6 @@ crates/piperine-ir/src/model/reading.rs::Ir::carrier_use_passes	kept: the diagno
 crates/piperine-ir/src/model/reading.rs::Ir::record_at	kept: the IR's decoder of a record's site for a host that reads one record alone; the host library finds every site once, at `Streams::of` (digital-performance T75)
 crates/piperine-ir/src/model/reading/dependencies/queries.rs::Body::param_changes	kept: an IR analysis host
 crates/piperine-language/src/elaboration/constants/evaluator.rs::ConstEval::files_read	-
-crates/piperine-language/src/elaboration/constants/evaluator.rs::ConstEval::set_limits	kept: the host's seam to move the three evaluation limits together (Appendix C.2); the tests of the evaluator use it to cross a limit without a 2^24 run
-crates/piperine-language/src/elaboration/elaborator.rs::Elaborator::writing_partials	kept: the written partials of the derivatives design are off until its step 5 prints from them, which deletes this row
 crates/piperine-language/src/evaluation/classes.rs::PositionClass::is_reduced_at	kept: the one place that says when a class reduces an expression of a stage (EVAL-03 AC 2); the conditional positions of T267 call it
 crates/piperine-language/src/evaluation/classes.rs::PositionClass::panic_code	kept: the one place that says which code a panic has in a class (`E0104` required, none elsewhere); the lowering of T247 onward reads it instead of the diagnostic's own table
 crates/piperine-language/src/msl/parser/expression.rs::ExpressionGrammar::parse_block	kept: test surface of ExpressionGrammar
@@ -68,14 +58,10 @@ crates/piperine-language/src/pom/reflect/items.rs::Namespace::submodules	kept: t
 crates/piperine-language/src/pom/reflect/items.rs::ReflectedGenericParam::is_const	kept: the reflection of a generic parameter tells a const parameter from a type parameter (docs/pom/reflection.md), for the tool authors the POM guide is written for; the tests of `pom` read it
 crates/piperine-language/src/pom/reflect/lookups.rs::Design::struct_named	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/module.rs::Generation::is_for	kept: the public reflection surface `docs/pom/reflection.md` documents
-crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::analog_blocks	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::digital_blocks	kept: the public reflection surface `docs/pom/reflection.md` documents
-crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::result_type	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/module.rs::ReflectedPort::bundle_view	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/types/result_table.rs::Types::content_chain	kept: the chain from an expression to what sets its content stage, which a tool reads beside the stage chain; the judge names the same chain through ContentStage (P2.6, T226)
 crates/piperine-language/src/types/result_table.rs::Types::content_stage	kept: the content stage of an elaboration value, which a tool reads beside its stage; the judge reads the same through ContentStage (P2.6, T226)
-crates/piperine-language/src/types/result_table.rs::Types::drive_impl	-
-crates/piperine-language/src/types/result_table.rs::Types::expression_emits	kept: whether an expression emits, which the effect judge reads through the stage table and a host of the checker may ask (P4.2)
 crates/piperine-language/src/types/result_table.rs::Types::stage_decisions	kept: the count of stage decisions, which the linear-work test reads (T758)
 crates/piperine-language/src/types/result_table.rs::Types::written_instantiation	-
 crates/piperine-language/src/types/stage/positions.rs::PositionRow::admits_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
@@ -150,3 +136,14 @@ crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::sampling_shar
 crates/piperine-solver/src/protocol/statistics.rs::StepStatistics::zero_width_for	kept: the Rust host of `piperine-api`
 crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::type_item_tables	kept: the diagnostic count of the type item tables a printer built, which proves a body of real params builds none and a composite param one (front-end-scaling T55)
 crates/piperine-transpile/src/print/text.rs::Text::characters_walked	kept: the diagnostic count of the characters the speller walked, which proves each name is walked once (front-end-scaling T20)
+crates/piperine-analog-solver/src/math/faer.rs::FaerSparseLinearSystem::forget_order	kept: the seam a unit test uses to have the column order chosen again without changing the pattern
+crates/piperine-analog-solver/src/tolerances.rs::UnknownTolerances::newton_converged	kept: the convergence criterion as one question, by which sweep_start judges a returned point
+crates/piperine-api/src/outcome.rs::RunOutcome::fourier_of	kept: the public host read of the Fourier table of one signal, which the Book lists
+crates/piperine-ir/src/model/written_locals.rs::Ir::written_local_walks	kept: the count by which a test holds that the walk is made once
+crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::is_extern	kept: the public reflection surface
+crates/piperine-language/src/types/result_table.rs::Types::stage_chain	kept: the stages of an expression, which a host of the checker may ask (P4.2)
+crates/piperine-parity/src/digital_session.rs::BenchSession::fusion_report	kept: the fusion counts the digital bench prints
+crates/piperine-parity/src/spice/matrix_walk.rs::MatrixWalk::echoing_to	kept: the seam by which a test reads the progress lines of a walk
+crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::linear_system_counts	kept: the size of the assembled system, which iteration_bench prints and the term rate tests hold
+crates/piperine-transpile/src/transpiler.rs::Transpiler::derivation_count	kept: the count by which a test holds that a cache hit derives nothing
+crates/piperine-transpile/src/transpiler.rs::Transpiler::with_dual_partials	kept: the dual numbers the written partials are compared with
