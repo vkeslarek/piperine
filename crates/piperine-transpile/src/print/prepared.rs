@@ -47,8 +47,18 @@ impl<'p, 'a> PreparedPrinter<'p, 'a> {
         PreparedPrinter { printer }
     }
 
-    /// `prepared_block` and `prepared_values`, for function `k` of the plan, which runs `PlanMode::Prepared`.
+    /// `prepared_block` and `prepared_values`, for function `k` of the plan, which runs `PlanMode::Prepared`, with
+    /// `prepared_faults` when a function of the plan reads the pin and a step can fault.
     pub fn function(&self, k: usize) -> Result<String, TranspileError> {
+        let printer = self.printer;
+        let read = printer.plan.functions().iter().any(|f| f.reads.contains(&PlanSource::Prepared));
+        let faults = if read && printer.plan.prepared().can_fault() { format!("\n{}", self.faults_function(k)?) } else { String::new() };
+        Ok(self.values_functions(k)? + &faults)
+    }
+
+    /// `prepared_block` and `prepared_values` alone: for a body printed whole, which knows whether a printed function asks
+    /// for the faults.
+    pub fn values_functions(&self, k: usize) -> Result<String, TranspileError> {
         let printer = self.printer;
         let Some(f) = printer.plan.functions().get(k).filter(|f| f.mode == PlanMode::Prepared) else {
             return Err(printer.unsupported(&format!("function {k} as the function of the prepared values")));

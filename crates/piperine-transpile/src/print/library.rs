@@ -286,7 +286,7 @@ impl LibraryPrinter {
         for (k, f) in plan.functions().iter().enumerate() {
             let (text, call) = match f.mode {
                 PlanMode::Terms => (analog.terms(k)?, "terms".to_string()),
-                PlanMode::Prepared => (PreparedPrinter::new(&analog).function(k)?, digital.function_name(f)),
+                PlanMode::Prepared => (PreparedPrinter::new(&analog).values_functions(k)?, digital.function_name(f)),
                 PlanMode::OperatingPoint => (OperatingPointPrinter::new(&analog).function(k)?, OperatingPointPrinter::new(&analog).name(k)),
                 PlanMode::Signals => (analog.signals(k)?, digital.function_name(f)),
                 PlanMode::Output(_) => (analog.output(k, &digital.function_name(f))?, digital.function_name(f)),
