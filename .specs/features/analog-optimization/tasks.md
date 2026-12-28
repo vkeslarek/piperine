@@ -232,6 +232,12 @@ Lanes A, B and C run side by side in phase 1; D is light and takes the fourth ag
   solution kept with the attempt, carried in `StepView`, read by `on_grid`; flows and variables of a row evaluated at the
   inside point; gradients straight; the `max_step` of `jump_step`'s test removed. No step, row or event is added.
 
+### T36: small-signal values a model reports that its current does not follow
+
+Seen by Volterine, by finite difference of the terminal current: `Hicum2` (gm, go), `HisimHv2` (gm, gds, gmbs, 5 to 15 %), `Bsim3SoiPd`
+(gds, 3 to 8 %), `Bsim3SoiDd` (gm, gds), `Bsim4Soi` (gds); `Vbic` reports go with the other sign. Compare each with what ngspice 47
+reports at the same bias: equal there, a note in the std beside the value; not equal, a defect to repair with a parity cell.
+
 ### T35: a half-bridge of plain NMOS into two coupled windings
 
 `programs/lib.msl` (with `transformer.msl`): 24 V, 100 kHz, transistors with no capacitance. It ends in `E0508` at 5.83 ns, as the gate
