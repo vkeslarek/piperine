@@ -12,6 +12,7 @@ use super::site_shadow::SiteCall;
 use super::unroll::Expansion;
 use crate::pom::{DeclarationId, BodyExpressionId};
 use crate::elaboration::structure::reach::analog_slice::AnalogSlice;
+use crate::elaboration::structure::reach::point_values::BlockPoint;
 
 /// What one run keeps of the analog code of every body: the IR natures, the ammeter branches, and what unrolling has
 /// learnt of loops.
@@ -86,6 +87,8 @@ pub(in crate::elaboration) struct AnalogScope {
     pub(in crate::elaboration) bound_body_lets: BTreeMap<DeclarationId, u32>,
     /// The statements left out of the `analog` block being lowered for a parent's read of its `let`s (`analog_slice.rs`).
     pub(in crate::elaboration) slice: Option<std::rc::Rc<AnalogSlice>>,
+    /// Where the lowering of the block ends, when it is lowered for the value a name holds at a point of it (`reach/point_values.rs`).
+    pub(in crate::elaboration) point: Option<BlockPoint>,
     /// The statements that run ahead of the block's own: those that compute the children's `analog` `let`s it reads (`analog_reads.rs`), and
     /// the start of each flow sum nothing adds to (`branch_flows.rs`).
     pub(in crate::elaboration) prelude: Vec<LoweredStmt>,

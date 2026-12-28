@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{BodyId, ExpressionId, NatureId, StatementId};
 use crate::real::IrReal;
-use crate::model::{Carrier, CarrierWindow, TypeConstant, Drive, ElementNames, EmptyArray, Event, GenericInstance, HistorySites, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
+use crate::model::{Carrier, CarrierWindow, TypeConstant, Drive, ElementNames, EmptyArray, Event, EventSource, GenericInstance, HistorySites, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
 
 /// A module body and the analog, digital and structural records it owns.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -152,6 +152,17 @@ impl BodyData {
     /// The table of locals the code of a drive and of an event indexes: their own, or the body's when none binds a local.
     pub(crate) fn locals_of_drives(&self) -> &[Local] {
         if self.drive_locals.is_empty() { &self.locals } else { &self.drive_locals }
+    }
+
+    /// The values of the crossings that index the body's own table of locals: none when the drives and the events have a table
+    /// of their own ([`Self::locals_of_drives`]). The number of a local says nothing without its table, so a reader of the body's
+    /// code, which keeps, renames and prints locals by their numbers, takes no code of the other.
+    pub(crate) fn crossings_over_body_locals(&self) -> impl Iterator<Item = ExpressionId> + '_ {
+        let events = if self.drive_locals.is_empty() { self.events.as_slice() } else { &[] };
+        events.iter().filter_map(|event| match event.source {
+            EventSource::Cross { expression, .. } => Some(expression),
+            _ => None,
+        })
     }
 
     /// Releases the spare capacity of the lists that grow with the size of the body (its params, nodes, children and

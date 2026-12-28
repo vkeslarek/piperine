@@ -37,10 +37,19 @@ impl AnalogSlice {
             slice.want(*target);
         }
         slice.wake();
-        let kept = slice.kept;
-        // the places are in the order of a walk of the block, so is this list
-        let kept_expressions = kept.iter().flat_map(|place| table.statement(*place).expressions.iter().copied()).collect();
-        AnalogSlice { table, kept, kept_expressions }
+        slice.finished()
+    }
+
+    /// The slice of the block `table` describes that computes `binding` for a lowering that ends at the statement `point`: the
+    /// statements `point` stands in are kept, with what they read, whether they give `binding` a value or not.
+    pub(in crate::elaboration) fn up_to(table: Rc<BlockDependencies>, binding: DeclarationId, point: BodyStatementId) -> Self {
+        let mut slice = GrowingSlice::over(Rc::clone(&table));
+        slice.want(binding);
+        if let Some(place) = table.place(point) {
+            slice.keep_around(place);
+        }
+        slice.wake();
+        slice.finished()
     }
 
     /// Whether `statement` is left out: a statement the table places, under no statement that is itself left out.
@@ -81,6 +90,24 @@ impl GrowingSlice {
     /// The slice of the block `table` describes that keeps nothing yet.
     pub(in crate::elaboration) fn over(table: Rc<BlockDependencies>) -> Self {
         GrowingSlice { table, contributions: BTreeSet::new(), wanted: BTreeSet::new(), pending: Vec::new(), reached: BTreeSet::new(), kept: BTreeSet::new(), fresh: Vec::new() }
+    }
+
+    /// The slice of what is kept.
+    fn finished(self) -> AnalogSlice {
+        let GrowingSlice { table, kept, .. } = self;
+        // the places are in the order of a walk of the block, so is this list
+        let kept_expressions = kept.iter().flat_map(|place| table.statement(*place).expressions.iter().copied()).collect();
+        AnalogSlice { table, kept, kept_expressions }
+    }
+
+    /// Keeps the statements the one at `place` stands in, from the outermost one down, not itself.
+    fn keep_around(&mut self, place: usize) {
+        let table = Rc::clone(&self.table);
+        let mut around: Vec<usize> = std::iter::successors(table.statement(place).parent, |at| table.statement(*at).parent).collect();
+        while let Some(at) = around.pop() {
+            self.reached.insert(at);
+            self.keep(at);
+        }
     }
 
     /// Adds what computes the `let` `binding`: the expressions of the statements the slice did not keep before.
