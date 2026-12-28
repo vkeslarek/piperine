@@ -67,6 +67,8 @@ pub(crate) struct Bindings {
 pub(crate) struct Narrowing {
     /// The `let`s left out.
     dead: BTreeSet<StatementId>,
+    /// The `let`s left out, by the local each binds: those a later read brings back.
+    revivable: BTreeMap<u32, Vec<StatementId>>,
     /// The expressions printed without some of their parts, each with those parts.
     projected: BTreeMap<ExpressionId, BTreeSet<u32>>,
     /// The parts left out of each narrowed local.
@@ -79,6 +81,16 @@ impl Narrowing {
     /// Whether the `let` `statement` is left out.
     pub(crate) fn drops(&self, statement: StatementId) -> bool {
         self.dead.contains(&statement)
+    }
+
+    /// Keeps again the `let`s of `local`, now read, and gives them: the walk of what the code reads goes on into their
+    /// values, so a chain of `let`s that read one another is found in one round and not in one round for each.
+    pub(crate) fn revive(&mut self, local: u32) -> Vec<StatementId> {
+        let revived = self.revivable.remove(&local).unwrap_or_default();
+        revived.iter().for_each(|statement| {
+            self.dead.remove(statement);
+        });
+        revived
     }
 
     /// The parts left out of the value `expression`, when some are.
@@ -192,6 +204,7 @@ impl Bindings {
         for binding in &self.lets {
             if binding.droppable && !demand.read.contains(&binding.local) {
                 narrowing.dead.insert(binding.statement);
+                narrowing.revivable.entry(binding.local).or_default().push(binding.statement);
             }
             if demand.whole.contains(&binding.local) {
                 continue;
