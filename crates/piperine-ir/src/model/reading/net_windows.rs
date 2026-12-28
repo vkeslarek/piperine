@@ -10,18 +10,6 @@ use crate::model::{CarrierRole, CarrierWindow, Ir, ReachedItem};
 
 use super::{Body, InstanceHandle};
 
-impl CarrierWindow {
-    /// This window of an array that is itself the window `outer` of another, as a window of the other.
-    pub fn within(self, outer: CarrierWindow) -> CarrierWindow {
-        CarrierWindow { first: outer.first + self.first, length: self.length }
-    }
-
-    /// The first element of the window and the one after its last.
-    pub fn bounds(self) -> (u64, u64) {
-        (self.first, self.first + self.length.unwrap_or(1))
-    }
-}
-
 /// The windows of every array net of one design: the tables are built in one pass, and a window is asked for per carrier of
 /// an instance. A design with no array of carriers holds no table.
 #[derive(Debug)]

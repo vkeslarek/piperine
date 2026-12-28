@@ -9,6 +9,8 @@ pub(crate) mod memo;
 pub(crate) mod path_index;
 mod reached_functions;
 mod variant_reads;
+mod source_branches;
+mod terminal_current;
 
 pub use crate::build::fault_free::FaultFree;
 

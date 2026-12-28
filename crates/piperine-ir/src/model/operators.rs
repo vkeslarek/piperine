@@ -2,6 +2,9 @@
 //! code runs in the body of the module that places it (Appendix C.1.1): the body keeps the record of where its items went, so a host
 //! that names the instance, its current or one of its params reads it there.
 
+mod source_branches;
+mod terminal_current;
+
 use serde::{Deserialize, Serialize};
 
 use crate::model::reading::InstanceHandle;
