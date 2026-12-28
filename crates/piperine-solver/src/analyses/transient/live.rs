@@ -4,6 +4,8 @@
 
 mod engine_reads;
 mod param_writes;
+mod last_instant;
+mod stop;
 
 use piperine_analog_solver::crossing::CrossDirection;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
