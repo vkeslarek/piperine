@@ -212,7 +212,7 @@ impl StepBudget {
             self.floor_accepts,
             self.smallest_time_step,
         );
-        message.push_str(&self.spending(statistics));
+        message.push_str(&self.cost_sentence(statistics));
         if self.floor_hits + self.floor_accepts > 0 {
             message.push_str(
                 "The timestep has collapsed onto the smallest one allowed: the circuit is stiff at a switching edge or has a \
@@ -226,7 +226,7 @@ impl StepBudget {
     }
 
     /// The sentence that says what spent the attempts, the largest part first; empty when none was made.
-    fn spending(&self, statistics: &StepStatistics) -> String {
+    fn cost_sentence(&self, statistics: &StepStatistics) -> String {
         let ends = StepEnd::ALL.iter().map(|end| (statistics.ended(*end), end.reason()));
         let rejected = (self.rejected as u64, "the attempt was rejected and made again");
         let retaken = (statistics.retaken(), "the attempt went past a crossing and was made again to it");
@@ -261,9 +261,9 @@ mod tests {
     }
 
     /// A run of 12 attempts that ended by its budget, with `floor_hits` steps at the smallest one.
-    struct SpentBudget;
+    struct ExhaustedBudget;
 
-    impl SpentBudget {
+    impl ExhaustedBudget {
         fn with_floor_hits(floor_hits: usize) -> StepBudget {
             StepBudget { attempts: 12, time: 8e-9, start: 0.0, stop: 1e-7, time_step: 1e-9, smallest_time_step: 1e-10, accepted: 9, rejected: 3, floor_hits, floor_accepts: 0 }
         }
@@ -278,8 +278,8 @@ mod tests {
     }
 
     #[test]
-    fn a_spent_budget_says_what_spent_it_the_largest_part_first() {
-        let text = SpentBudget::with_floor_hits(0).refusal(&SpentBudget::statistics()).to_string();
+    fn an_exhausted_budget_says_what_used_it_the_largest_part_first() {
+        let text = ExhaustedBudget::with_floor_hits(0).refusal(&ExhaustedBudget::statistics()).to_string();
         assert!(text.contains("exceeded the 12 step budget at t = 8.000000e-9 s of 1.000000e-7 s (8.00% of the run)"), "{text}");
         let spent = "What spent the attempts: 7 because the step reached the largest one allowed, \
                      3 because the attempt was rejected and made again, 2 because something the host watches happened. ";
@@ -287,8 +287,8 @@ mod tests {
     }
 
     #[test]
-    fn only_a_run_at_the_smallest_step_is_said_to_have_collapsed() {
-        let refusal = |floor_hits| SpentBudget::with_floor_hits(floor_hits).refusal(&SpentBudget::statistics()).to_string();
+    fn only_a_run_at_the_smallest_step_is_said_to_have_failed_by_collapse() {
+        let refusal = |floor_hits| ExhaustedBudget::with_floor_hits(floor_hits).refusal(&ExhaustedBudget::statistics()).to_string();
         assert!(!refusal(0).contains("collapsed"), "{}", refusal(0));
         assert!(refusal(2).contains("collapsed onto the smallest one allowed"), "{}", refusal(2));
     }

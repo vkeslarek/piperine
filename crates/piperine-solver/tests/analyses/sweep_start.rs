@@ -37,7 +37,7 @@ impl SweptCircuit {
     }
 
     /// `v1` through 1 ohm into a diode beside a conductance of 1e-12 S, which carries most of the reverse current.
-    fn leaking_diode() -> SweptCircuit {
+    fn diode_with_leak() -> SweptCircuit {
         SweptCircuit::with(1.0, |builder, mid, ground| {
             CircuitBuilding::add_diode(builder, "d1", 1.0e-14, mid, ground);
             CircuitBuilding::add_resistor(builder, "leak", 1.0e12, mid, ground);
@@ -66,7 +66,7 @@ impl SweptCircuit {
 
     /// `v1` through 2 ohms into the limited diode beside -1 ohm: with `v1` at -0.2 V, `mid` rests at 0.2 V, where the diode is
     /// off, or at 0.8 V, where it conducts.
-    fn latching_diode() -> SweptCircuit {
+    fn diode_with_latch() -> SweptCircuit {
         SweptCircuit::with(2.0, |builder, mid, ground| {
             let ends = [BindPort::Node(mid.clone()), BindPort::Node(ground.clone())];
             builder.device(LimitedDiode::module(), "d1", &[("is_sat", ParamValue::Real(1.0e-14))], &ends);
@@ -131,7 +131,7 @@ fn a_reverse_current_keeps_its_digits_behind_a_large_voltage() {
     // the saturation current and the conductance, -1 V to -20 V: 1e-12 A to 2e-11 A, where the last digit of 20 V is
     // 3.6e-15 A through the ohm
     let values: Vec<f64> = (1..=20).map(|volts| -f64::from(volts)).collect();
-    let currents = SweptCircuit::leaking_diode().source_currents(&values);
+    let currents = SweptCircuit::diode_with_leak().source_currents(&values);
     for (value, current) in values.iter().zip(&currents) {
         let expected = (1.0e-14 - value * 1.0e-12) / (1.0 + 1.0e-12);
         assert!((current - expected).abs() < 1e-18, "{value} V: {current:e} A for {expected:e} A");
@@ -180,7 +180,7 @@ fn a_point_newton_does_not_reach_from_the_one_before_is_solved_as_a_first_point(
 #[test]
 fn a_given_start_value_chooses_the_solution_of_a_limited_device() {
     let start = |nodeset| {
-        let mut circuit = SweptCircuit::latching_diode();
+        let mut circuit = SweptCircuit::diode_with_latch();
         circuit.nodeset = nodeset;
         circuit.point(-0.2, false)
     };

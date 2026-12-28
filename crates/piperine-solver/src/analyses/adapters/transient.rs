@@ -94,8 +94,8 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_attempt(&mut self.run, to, landing)
     }
 
-    fn spent_budget(&self) -> Option<StepBudget> {
-        self.tran.device_spent_budget(&self.run)
+    fn exhausted_budget(&self) -> Option<StepBudget> {
+        self.tran.device_exhausted_budget(&self.run)
     }
 
     fn accept(&mut self) -> Result<AcceptedSolution> {

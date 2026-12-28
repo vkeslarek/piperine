@@ -754,7 +754,7 @@ pub trait AnalogSide {
     fn attempt(&mut self, to: f64, landing: bool) -> Result<AttemptOutcome>;
     /// The numbers of a run that has made every attempt it is allowed: the protocol, which knows what ended each step, refuses
     /// the next one with them.
-    fn spent_budget(&self) -> Option<StepBudget> {
+    fn exhausted_budget(&self) -> Option<StepBudget> {
         None
     }
     /// Accepts the last converged attempt.

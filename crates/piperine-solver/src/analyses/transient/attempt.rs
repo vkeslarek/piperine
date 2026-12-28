@@ -571,7 +571,7 @@ impl TransientSolver<'_> {
     }
 
     /// The numbers of the run once its attempts have used `max_steps` up; none before, or while a failure waits to be reported.
-    pub(crate) fn device_spent_budget(&self, run: &DeviceRun) -> Option<StepBudget> {
+    pub(crate) fn device_exhausted_budget(&self, run: &DeviceRun) -> Option<StepBudget> {
         if run.failed.is_some() || run.attempts < self.options.max_steps {
             return None;
         }
