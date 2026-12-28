@@ -1,6 +1,7 @@
 //! What the engine knows of a net: its identity and its description, taken
 //! from the pins bound to it. The owner assigns the ids.
 
+use crate::shared_bytes::SharedBytes;
 use crate::array::{ArrayInitialValue, ElementRuns};
 
 /// A net of the design, numbered by the owner.
@@ -70,9 +71,10 @@ pub struct DigitalNetSpec {
     /// copy's slots. The engine hands the analog side those bytes only (`Store::analog_value`); an array net no analog function reads
     /// has none, and its elements are never copied (sparse storage, §5.1.8).
     pub analog_windows: Vec<(u64, u64)>,
-    /// The param net of an instance (`param_block`): the params of the instance one after another. It keeps no
-    /// previous bytes, for no function or reaction reads the change of a param that is in it.
-    pub block: bool,
+    /// The param net of an instance (`param_block`): the params of the instance one after another, with the bytes it
+    /// starts with, which nets that start alike share; `initial_value` is then empty. It keeps no previous bytes, for no
+    /// function or reaction reads the change of a param that is in it.
+    pub block: Option<SharedBytes>,
 }
 
 impl DigitalNetSpec {
@@ -96,8 +98,13 @@ impl DigitalNetSpec {
             element_runs: ElementRuns::default(),
             count: 0,
             analog_windows: Vec::new(),
-            block: false,
+            block: None,
         }
+    }
+
+    /// The bytes the net starts with: a param net's, or `initial_value`.
+    pub fn initial(&self) -> &[u8] {
+        self.block.as_deref().unwrap_or(&self.initial_value)
     }
 
     /// Whether a variable of the host is all that reads this net on the analog side.

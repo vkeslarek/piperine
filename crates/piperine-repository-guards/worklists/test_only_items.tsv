@@ -141,6 +141,7 @@ crates/piperine-plan/src/plan.rs::BodyPlan::shared_shape	kept: the plan's shape 
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_min_time_step	kept: a host bounding the transient step
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_record_from	kept: the Rust host of `piperine-api`
 crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::bound_mut	kept: a host mutating the bound devices
+crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::param_block_copies	kept: the count the tests hold that equal instances share their param bytes; no product caller asks
 crates/piperine-solver/src/circuit/result.rs::TransientStep::digital_net	kept: a host reading discrete nets
 crates/piperine-solver/src/circuit/result.rs::TransientStep::digital_nets	kept: a host reading discrete nets
 crates/piperine-solver/src/circuit/result.rs::TransientStep::with_digital	kept: a host re-entering a transient

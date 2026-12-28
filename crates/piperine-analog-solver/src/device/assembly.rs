@@ -12,6 +12,9 @@ mod outputs;
 mod reached;
 mod tangent;
 
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use super::equal_slots::EqualSlots;
 use num_complex::Complex64;
 use rayon::ThreadPool;
 use rayon::prelude::*;
@@ -401,10 +404,14 @@ pub struct Assembly {
     pub(crate) plan: AnalogPlan,
     /// What tells the places this assembly stamps from those of any other.
     pub(super) table_key: u64,
-    pub(super) slots: Vec<Vec<u8>>,
+    pub(super) slots: Vec<Arc<[u8]>>,
+    /// Which slots hold a param net: equal ones are one copy.
+    pub(super) param_slots: Vec<bool>,
+    /// The distinct bytes of those slots.
+    pub(super) equal: EqualSlots,
     /// Whether the discrete side has written each slot since the assembly was made.
     pub(super) written: Vec<bool>,
-    pub(super) previous: Vec<Vec<u8>>,
+    pub(super) previous: Vec<Arc<[u8]>>,
     pub(crate) state: Vec<InstanceState>,
     /// The revision of `slots` and `previous`, which grows whenever `set_discrete` changes them: a function packs its reads of them
     /// again when it holds another one ([`AssemblyReads::refresh`]).
@@ -440,7 +447,13 @@ impl Assembly {
     pub fn new(plan: AnalogPlan) -> Assembly {
         static KEYS: AtomicU64 = AtomicU64::new(0);
         let table_key = KEYS.fetch_add(1, Ordering::Relaxed);
-        let slots: Vec<Vec<u8>> = plan.slots.iter().map(|n| vec![0; *n]).collect();
+        let mut slots: Vec<Arc<[u8]>> = plan.slots.iter().map(|n| Arc::from(vec![0; *n])).collect();
+        let mut param_slots = vec![false; slots.len()];
+        for slot in plan.instances.iter().flat_map(|instance| &instance.functions).filter_map(|function| function.reads.param_slot()) {
+            param_slots[slot as usize] = true;
+        }
+        let mut equal = EqualSlots::default();
+        slots.iter_mut().zip(&param_slots).filter(|(_, param)| **param).for_each(|(slot, _)| equal.join(slot));
         let state: Vec<InstanceState> = plan
             .instances
             .iter()
@@ -470,7 +483,7 @@ impl Assembly {
                 watched: Watched::of(inst),
             })
             .collect();
-        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, table_key,
+        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, param_slots, equal, table_key,
             plan, state, discrete_revision: 1, traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, tolerances: Vec::new(), jump_read: false, workers: Workers::alone(), pass: PassTime::default(), parts: Vec::new(), forks: 0 }
     }
 
@@ -512,9 +525,13 @@ impl Assembly {
         let s = slot as usize;
         assert_eq!(bytes.len(), self.slots[s].len(), "discrete slot {slot} holds {} bytes", self.slots[s].len());
         self.written[s] = true;
-        if self.slots[s] != bytes {
-            std::mem::swap(&mut self.slots[s], &mut self.previous[s]);
-            self.slots[s].copy_from_slice(bytes);
+        if *self.slots[s] != *bytes {
+            if self.param_slots[s] {
+                self.write_param_slot(s, 0, bytes);
+            } else {
+                std::mem::swap(&mut self.slots[s], &mut self.previous[s]);
+                Arc::make_mut(&mut self.slots[s]).copy_from_slice(bytes);
+            }
             self.discrete_revision += 1;
         }
     }
@@ -526,10 +543,29 @@ impl Assembly {
         let range = offset as usize..offset as usize + bytes.len();
         self.written[s] = true;
         if self.slots[s][range.clone()] != *bytes {
-            self.previous[s].copy_from_slice(&self.slots[s]);
-            self.slots[s][range].copy_from_slice(bytes);
+            if self.param_slots[s] {
+                self.write_param_slot(s, range.start, bytes);
+            } else {
+                Arc::make_mut(&mut self.previous[s]).copy_from_slice(&self.slots[s]);
+                Arc::make_mut(&mut self.slots[s])[range].copy_from_slice(bytes);
+            }
             self.discrete_revision += 1;
         }
+    }
+
+    /// Writes `bytes` at `at` of the param net in slot `slot`, whose holder gets a whole copy of its own: the other
+    /// holders of its bytes keep theirs. No function reads the previous bytes of a param that is in such a net.
+    fn write_param_slot(&mut self, slot: usize, at: usize, bytes: &[u8]) {
+        let held = &mut self.slots[slot];
+        Arc::make_mut(held)[at..at + bytes.len()].copy_from_slice(bytes);
+        self.equal.join(held);
+        self.previous[slot] = Arc::clone(held);
+    }
+
+    /// How many copies of bytes the slots that hold a param net have between them.
+    pub fn distinct_param_blocks(&self) -> usize {
+        let held = self.slots.iter().zip(&self.param_slots).filter(|(_, param)| **param);
+        held.map(|(slot, _)| slot.as_ptr() as usize).collect::<BTreeSet<_>>().len()
     }
 
     /// The nodes the host holds at a voltage now.
@@ -1221,8 +1257,8 @@ struct InstanceEvaluation<'a> {
     solution: &'a [f64],
     ambient: SolveEnvironment,
     need: Need,
-    slots: &'a [Vec<u8>],
-    previous: &'a [Vec<u8>],
+    slots: &'a [Arc<[u8]>],
+    previous: &'a [Arc<[u8]>],
     revision: u64,
     iteration: u64,
 }
@@ -1349,7 +1385,7 @@ enum InstanceStage {
     Stamp,
 }
 
-/// The instances of one solve, shared out over the threads of a pool.
+/// The instances of one solve, shared out over the threads of a equal.
 struct SplitInstances<'a> {
     threads: &'a ThreadPool,
     instances: &'a [DeviceInstancePlan],
@@ -1460,8 +1496,8 @@ impl Need {
 pub(crate) struct AssemblyReads<'a> {
     pub solution: &'a [f64],
     pub ambient: SolveEnvironment,
-    pub slots: &'a [Vec<u8>],
-    pub previous: &'a [Vec<u8>],
+    pub slots: &'a [Arc<[u8]>],
+    pub previous: &'a [Arc<[u8]>],
     /// `Assembly::discrete_revision` of `slots` and `previous`.
     pub revision: u64,
     pub held: &'a [AssemblyHeld],

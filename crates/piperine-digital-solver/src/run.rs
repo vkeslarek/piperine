@@ -576,7 +576,7 @@ impl<'a> FunctionRun<'a> {
         if changed {
             // the pin of a record stream delivers the record (`ObserveObservation::Record`), not a value of a net: it may share its path
             // with a signal of the same size, and a host could not tell the two apart
-            if !self.plan.nets[net.0 as usize].record && !self.plan.nets[net.0 as usize].block {
+            if !self.plan.nets[net.0 as usize].record && self.plan.nets[net.0 as usize].block.is_none() {
                 self.observer.observe_change(&self.plan.names, net, None, at, self.store.value(net));
             }
             self.dirty.mark_net(self.plan, net);

@@ -777,3 +777,32 @@ fn a_long_let_left_to_the_functions_and_captured_by_a_closure_is_computed_where_
     let mut running = bench.running();
     DeviceBench::assert_divider("v(o) through the closure", 9.0e-3, DeviceBench::operating_point(&mut running).expect("the operating point solves"));
 }
+
+#[test]
+fn equal_instances_hold_their_params_in_one_copy_until_a_set_tells_them_apart() {
+    // a hundred devices of the same params: one copy; a `set` on one makes a second, the same `set` on fifty leaves two
+    let bench = DeviceBench::placing(
+        "module Device(a: Electrical) { r: f64 = 1000.0; w: f64 = 2.0; l: f64 = 3.0; } analog for Device { i(a, gnd) +> v(a) * (w + l - 5.0 + 1.0 / r); }",
+        "signal o: [Electrical; 100]; for k in 0..100 { let series = Series(s, o[k]); let bank = Device(o[k]); }",
+    );
+    let mut running = bench.running();
+    let copies = |running: &Running| (running.circuit.param_block_copies().digital, running.circuit.param_block_copies().analog);
+    let solve = |running: &mut Running| running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+    solve(&mut running);
+    // the feed and the series resistors have their params in nets of their own shape
+    let shared = copies(&running);
+    DeviceBench::set(&mut running, "Bench.bank[0]", "r", 250.0);
+    solve(&mut running);
+    let after_one = copies(&running);
+    for k in 1..50 {
+        DeviceBench::set(&mut running, &format!("Bench.bank[{k}]"), "r", 250.0);
+    }
+    let solved = solve(&mut running);
+    assert!(shared.0 <= 3 && shared.1 <= 3, "a hundred equal instances share their bytes: {shared:?}");
+    assert_eq!(after_one, (shared.0 + 1, shared.1 + 1));
+    assert_eq!(copies(&running), after_one);
+    for (k, r) in [(0, 250.0), (49, 250.0), (50, 1000.0), (99, 1000.0)] {
+        let node = NodeIdentifier::Anonymous(running.ir.node_at(&format!("Bench.o[{k}]")).expect("a node of the array").id().index());
+        DeviceBench::assert_divider(&format!("v(o[{k}])"), 1.0 / r, solved.get_node(&node).expect("the potential of the device"));
+    }
+}

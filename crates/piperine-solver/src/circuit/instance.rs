@@ -126,7 +126,22 @@ pub struct CircuitInstance {
     host_temperature: Option<f64>,
 }
 
+/// How many copies of bytes the param nets of a circuit's instances have between them: instances whose params hold
+/// the same values share one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParamBlockCopies {
+    /// Those the digital engine holds.
+    pub digital: usize,
+    /// Those the analog assembly holds.
+    pub analog: usize,
+}
+
 impl CircuitInstance {
+    /// How many copies of bytes the param nets have now.
+    pub fn param_block_copies(&self) -> ParamBlockCopies {
+        ParamBlockCopies { digital: self.abi.digital.distinct_param_blocks(), analog: self.abi.analog.distinct_param_blocks() }
+    }
+
     /// Sets the threads the analog devices are evaluated on.
     pub fn set_workers(&mut self, workers: piperine_analog_solver::device::Workers) {
         self.abi.analog.set_workers(workers);

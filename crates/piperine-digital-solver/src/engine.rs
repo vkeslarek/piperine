@@ -27,6 +27,7 @@ use crate::plan::{DigitalBinding, DigitalPlan, NetWriter};
 use crate::queue::{Instant, Pending, PendingKind, Queue, QueueMark, QueueWriter};
 use crate::run::{InstantEnvironment, DirtyContent, DirtyOrder, FunctionRun};
 use crate::settle::SettleCommits;
+use crate::shared_bytes::SharedBytes;
 use crate::store::{Store, StoreMark};
 use crate::tangent::CarrierTangents;
 use crate::tangent::commit::CommitTangents;
@@ -866,6 +867,16 @@ impl EngineDigital {
             (id, self.store.analog_value(id, spec), store.analog_value(id, spec))
         });
         Ok(values.filter(|(_, now, moved)| now != moved).map(|(id, _, moved)| (id, moved)).collect())
+    }
+
+    /// The bytes of the param net `net`, which shares them with the param nets that hold the same.
+    pub fn read_block(&self, net: DigitalNetId) -> Option<&SharedBytes> {
+        self.store.block(net)
+    }
+
+    /// How many copies of bytes the param nets hold between them.
+    pub fn distinct_param_blocks(&self) -> usize {
+        self.store.distinct_blocks()
     }
 
     /// The name of `net` as the user reads it, for error reports.

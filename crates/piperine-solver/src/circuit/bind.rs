@@ -27,6 +27,7 @@ use piperine_analog_solver::device::{SolveEnvironment, AnalogBinding, AnalogInst
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 use piperine_analog_solver::tolerances::Tolerances;
+use piperine_digital_solver::shared_bytes::{EqualBytes, SharedBytes};
 use piperine_digital_solver::array::{ArrayInitialValue, ElementRunInitialValue};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::engine::{EngineDigital, EngineShadow};
@@ -337,7 +338,7 @@ impl NameMap {
     /// at bytes of their own, else the net's seed (`slot_bytes`).
     pub(crate) fn initial_slot_bytes(&self, slot: u32, spec: &DigitalNetSpec) -> Result<Vec<u8>> {
         if spec.element_runs.is_empty() {
-            return self.slot_bytes(slot, &spec.name, &spec.initial_value, spec.size);
+            return self.slot_bytes(slot, &spec.name, spec.initial(), spec.size);
         }
         let (first, length) = self.slot_windows[slot as usize].map_or((0, spec.count), |(first, length)| (u64::from(first), u64::from(length)));
         Ok(spec.initial_elements(first, length))
@@ -783,6 +784,8 @@ impl BindGlobals {
 struct BindNets {
     specs: Vec<DigitalNetSpec>,
     named: HashMap<NetKey, usize>,
+    /// The distinct bytes the param nets start with.
+    blocks: EqualBytes,
 }
 
 impl BindNets {
@@ -824,7 +827,9 @@ impl BindNets {
 
     /// The param net `name` of `size` bytes aligned to `align`, which start at `bytes`.
     fn add_block(&mut self, name: &str, size: u32, align: u32, bytes: Vec<u8>) -> usize {
-        self.specs.push(DigitalNetSpec { initial_value: bytes, param: true, block: true, ..DigitalNetSpec::discrete(name, size, align) });
+        let mut bytes = SharedBytes::from(bytes);
+        self.blocks.join(&mut bytes);
+        self.specs.push(DigitalNetSpec { param: true, block: Some(bytes), ..DigitalNetSpec::discrete(name, size, align) });
         self.specs.len() - 1
     }
 

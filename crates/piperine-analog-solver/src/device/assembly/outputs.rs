@@ -3,6 +3,7 @@
 //! accepted before it, and what comes of it is what the functions that observe a solution read as `TERM_OUTPUT`. A solve calls none of
 //! its functions, it adds no unknown, and the truncation test measures none of its states.
 
+use std::sync::Arc;
 use piperine_abi::shape::specification::TermOperator;
 
 use super::{Assembly, AssemblyReads, InstanceState, Partials, SolveEnvironment};
@@ -26,7 +27,7 @@ struct OutputReads<'a> {
     /// The discrete slots.
     slots: SlotView<'a>,
     /// The discrete slots before their last change.
-    previous: &'a [Vec<u8>],
+    previous: &'a [Arc<[u8]>],
     /// `Assembly::discrete_revision` of both.
     revision: u64,
     /// The run's compaction tolerances.

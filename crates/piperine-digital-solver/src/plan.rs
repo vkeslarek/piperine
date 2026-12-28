@@ -983,9 +983,9 @@ impl DigitalPlan {
     /// The bytes the net or param `id` names starts with, empty for none.
     pub fn initial_value(&self, id: DigitalNetId) -> Vec<u8> {
         match self.params.param(id) {
-            Some(place) if place.block.is_seeded(place.position) => self.nets[place.block.net.0 as usize].initial_value[place.field.range()].to_vec(),
+            Some(place) if place.block.is_seeded(place.position) => self.nets[place.block.net.0 as usize].initial()[place.field.range()].to_vec(),
             Some(_) => Vec::new(),
-            None => self.nets.get(id.0 as usize).map_or_else(Vec::new, |spec| spec.initial_value.clone()),
+            None => self.nets.get(id.0 as usize).map_or_else(Vec::new, |spec| spec.initial().to_vec()),
         }
     }
 
@@ -1281,7 +1281,7 @@ impl DigitalPlan {
                     }
                     (DigitalBinding::Sample(_), PinKind::Continuous) => {}
                     (DigitalBinding::Field { net, offset }, PinKind::Discrete) => {
-                        let held = nets.get(net.0 as usize).filter(|spec| spec.block);
+                        let held = nets.get(net.0 as usize).filter(|spec| spec.block.is_some());
                         if pin.count != 0 || held.is_none_or(|spec| offset + pin.size > spec.size || offset % pin.align.max(1) != 0) {
                             return Err(Self::bind_error("P4", vec![format!("{name}: bytes {offset}..+{} are no param of net {}", pin.size, net.0)]));
                         }

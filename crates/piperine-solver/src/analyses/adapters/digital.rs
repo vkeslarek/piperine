@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
+use piperine_digital_solver::shared_bytes::SharedBytes;
 use piperine_digital_solver::advance::AdvanceStep;
 use piperine_digital_solver::engine::{
     EngineCheckpoint, EngineDigital, EngineHorizon as DigitalHorizon, EngineMode, EngineShadow as DigitalShadow, Mark as DigitalMark,
@@ -71,7 +72,7 @@ pub(crate) struct DigitalSolverAdapter {
     /// The bytes of each slot as the analog copy holds them: bind seeded the
     /// copy with each net's `init`, so a boundary is a slot whose bytes differ
     /// from it (the engine's own store starts at zero).
-    copy: Vec<Vec<u8>>,
+    copy: Vec<SharedBytes>,
     /// Host commits made at the start of the analysis (its kind's global).
     on_start: Vec<(DigitalNetId, Vec<u8>)>,
     /// Where each mark also leaves the settled state (a transient's steps).
@@ -141,15 +142,18 @@ impl DigitalSolverAdapter {
             .enumerate()
             .map(|(slot, n)| {
                 let spec = &digital.plan().nets[n.0 as usize];
-                if spec.block {
-                    return Ok(Self::block_bytes(digital.plan(), *n, &bound.host_writes));
+                if let Some(initial) = &spec.block {
+                    // the engine's own copy of these bytes, when it holds them
+                    let bytes = Self::block_bytes(digital.plan(), *n, &bound.host_writes);
+                    let held = digital.read_block(*n).filter(|held| ***held == *bytes).unwrap_or(initial);
+                    return Ok(if **held == *bytes { held.clone() } else { SharedBytes::from(bytes) });
                 }
                 match written(*n).or_else(|| bound.analysis_value(*n, &spec.initial_value, analyses)) {
-                    Some(whole) => NameMap::window_bytes(&spec.name, names.slot_windows[slot], &whole, spec.size),
-                    None => names.initial_slot_bytes(slot as u32, spec),
+                    Some(whole) => NameMap::window_bytes(&spec.name, names.slot_windows[slot], &whole, spec.size).map(SharedBytes::from),
+                    None => names.initial_slot_bytes(slot as u32, spec).map(SharedBytes::from),
                 }
             })
-            .collect::<Result<Vec<_>>>()?;
+            .collect::<Result<Vec<SharedBytes>>>()?;
         let mut net_slots: HashMap<DigitalNetId, Vec<AnalogCopySlot>> = HashMap::new();
         for (slot, net) in names.slot_nets.iter().enumerate() {
             net_slots.entry(*net).or_default().push(AnalogCopySlot(slot as u32));
@@ -176,10 +180,18 @@ impl DigitalSolverAdapter {
         Ok(DigitalSolverAdapter { digital, net_slots, slot_nets, first_force_net, slot_windows, slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps, changes: Vec::new(), refusal: None, reasons: None, failed_instant: None })
     }
 
+    /// What the copy of slot `slot` holds for `bytes`: of a param net the engine's own copy of them, when it holds those.
+    fn held_copy(&self, slot: usize, bytes: Vec<u8>) -> SharedBytes {
+        match self.digital.read_block(self.slot_nets[slot]) {
+            Some(held) if **held == *bytes => held.clone(),
+            _ => SharedBytes::from(bytes),
+        }
+    }
+
     /// The bytes the param net `net` starts an analysis with: its initial ones with each write of the host's to a param
     /// of it over them, in the order made.
     fn block_bytes(plan: &DigitalPlan, net: DigitalNetId, writes: &[(DigitalNetId, Vec<u8>)]) -> Vec<u8> {
-        let mut bytes = plan.nets[net.0 as usize].initial_value.clone();
+        let mut bytes = plan.nets[net.0 as usize].initial().to_vec();
         for (written, value) in writes {
             let (held, offset, size) = plan.place_of(*written);
             if held == net && written.is_param_field() {
@@ -196,8 +208,8 @@ impl DigitalSolverAdapter {
         if self.digital.is_running() {
             for slot in 0..self.slot_nets.len() {
                 let whole = self.digital.read_analog(self.slot_nets[slot]);
-                self.copy[slot] = self.slot_of_bytes(slot, &whole)?;
-                if bound.analog.discrete(slot as u32) != self.copy[slot].as_slice() {
+                self.copy[slot] = self.held_copy(slot, self.slot_of_bytes(slot, &whole)?);
+                if *bound.analog.discrete(slot as u32) != *self.copy[slot] {
                     bound.analog.set_discrete(slot as u32, &self.copy[slot]);
                 }
             }
@@ -388,7 +400,7 @@ impl DigitalSolverAdapter {
         let mut slots = Vec::with_capacity(self.slot_nets.len());
         for slot in 0..self.slot_nets.len() {
             let bytes = self.slot_of_bytes(slot, &nets[self.slot_nets[slot].0 as usize])?;
-            self.copy[slot].clone_from(&bytes);
+            self.copy[slot] = self.held_copy(slot, bytes.clone());
             slots.push((AnalogCopySlot(slot as u32), bytes));
         }
         Ok(slots)
@@ -401,8 +413,8 @@ impl DigitalSolverAdapter {
         for (net, whole) in nets {
             for slot in self.net_slots[&net].clone() {
                 let bytes = self.slot_of_bytes(slot.position(), &whole)?;
-                if self.copy[slot.position()] != bytes {
-                    self.copy[slot.position()].clone_from(&bytes);
+                if *self.copy[slot.position()] != *bytes {
+                    self.copy[slot.position()] = self.held_copy(slot.position(), bytes.clone());
                     boundary.push(DeliveredChange { slot, bytes });
                 }
             }
@@ -428,8 +440,8 @@ impl DigitalSolverAdapter {
     fn restore_passed(&self, passing: &[DeliveredChange], boundary: &mut Vec<DeliveredChange>) {
         for passed in passing {
             let kept = &self.copy[passed.slot.position()];
-            if passed.bytes != *kept && !boundary.iter().any(|b| b.slot == passed.slot) {
-                boundary.push(DeliveredChange { slot: passed.slot, bytes: kept.clone() });
+            if *passed.bytes != **kept && !boundary.iter().any(|b| b.slot == passed.slot) {
+                boundary.push(DeliveredChange { slot: passed.slot, bytes: kept.to_vec() });
             }
         }
     }

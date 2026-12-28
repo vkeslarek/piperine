@@ -7,6 +7,7 @@ mod analysis_mark;
 pub mod assembly;
 pub mod workers;
 mod slot_mark;
+mod equal_slots;
 mod cell;
 mod convolution;
 mod crossing_motion;

@@ -16,7 +16,7 @@
 pub use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 pub use crate::circuit::bind::{BindPort, NetKey, ParamValue};
 pub use crate::circuit::builder::CircuitBuilder;
-pub use crate::circuit::instance::{CircuitInstance, ParamWrite, WriteRefusal};
+pub use crate::circuit::instance::{CircuitInstance, ParamBlockCopies, ParamWrite, WriteRefusal};
 pub use crate::circuit::net::{CircuitNet, CircuitNetKind};
 
 // ── Run configuration ──────────────────────────────────────────────────────

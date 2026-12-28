@@ -33,7 +33,7 @@ enum ReadHome {
 
 /// What the shape settles of one read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-struct ReadPlace {
+struct DeclaredReadPlace {
     /// The first of its bytes in those of the function.
     start: u32,
     /// Its byte length.
@@ -44,7 +44,7 @@ struct ReadPlace {
     home: ReadHome,
 }
 
-impl ReadPlace {
+impl DeclaredReadPlace {
     /// Its bytes in those of the function.
     fn cell(&self) -> Range<usize> {
         self.start as usize..(self.start + self.length) as usize
@@ -55,7 +55,7 @@ impl ReadPlace {
 #[derive(Debug, PartialEq, Eq, Hash)]
 pub(crate) struct ShapeReads {
     /// By read position.
-    places: Box<[ReadPlace]>,
+    places: Box<[DeclaredReadPlace]>,
     /// The positions of the params of the param net, in order.
     fields: Box<[u32]>,
     /// The position of each of the instance's own sources.
@@ -111,7 +111,7 @@ impl ReadTable {
                     ReadHome::Own(own.len() as u32 - 1)
                 }
             };
-            places.push(ReadPlace { start: length as u32, length: read.length as u32, pin: read.pin, home });
+            places.push(DeclaredReadPlace { start: length as u32, length: read.length as u32, pin: read.pin, home });
             length += read.length;
         }
         let made = ShapeReads { places: places.into(), fields: fields.into(), owned: owned.into() };
@@ -123,13 +123,18 @@ impl ReadTable {
         self.shape.places.len()
     }
 
+    /// The slot of the instance's param net, when a read is a param of it.
+    pub(crate) fn param_slot(&self) -> Option<u32> {
+        (!self.shape.fields.is_empty()).then_some(self.block)
+    }
+
     /// The byte length of all of them, one after the other.
     pub(crate) fn length(&self) -> usize {
         self.length
     }
 
     /// The source of the read at `position`, which lies at `place`.
-    fn source_at(&self, place: &ReadPlace) -> DevicePlanSource {
+    fn source_at(&self, place: &DeclaredReadPlace) -> DevicePlanSource {
         match place.home {
             ReadHome::Field(offset) => DevicePlanSource::Field { slot: self.block, offset, size: place.length },
             ReadHome::Own(index) => self.own[index as usize],
