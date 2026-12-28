@@ -23,6 +23,8 @@ digital for G { on above(y) && x > 1.0 { m <- true; } }
 module R(x: f64) -> f64 { signal y: Tracked; signal m: Bit<f64> = 0.0; m }
 analog for R { potential(y) +> x; }
 digital for R { on above(y) { m <- x; } }
+module P(x: f64) -> f64 { signal y: Tracked; potential(y) }
+analog for P { potential(y) +> x; }
 module Vs(p: Electrical) {} analog for Vs { v(p) +> 1.0e5 * now(); }
 module Res(p: Electrical, n: Electrical) {} analog for Res { i(p, n) +> v(p, n) / 1.0e3; }
 module M(a: Electrical, x: Electrical) {}
@@ -97,4 +99,10 @@ fn a_reaction_reads_a_let_assigned_in_both_arms() {
         "let w = 0.0; if v(a) > 0.3 { w = 3.0*v(a); } else { w = v(a); } v(x) +> R(w);",
         "v(x) +> R(if v(a) > 0.3 { 3.0*v(a) } else { v(a) });",
     );
+}
+
+/// A module placed in a loop whose node has no solve reads the value the `let` holds in its own pass of the loop: 1, 2 and 3.
+#[test]
+fn a_module_placed_in_a_loop_reads_the_value_of_its_own_pass() {
+    OperandDesign::assert_as_written_out("let q = 0.0; for k in 0..3 { q = q + 1.0; v(x) +> P(q); }", "v(x) +> 6.0;");
 }

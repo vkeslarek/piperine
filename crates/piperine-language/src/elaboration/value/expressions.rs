@@ -612,7 +612,7 @@ impl ValueLowering<'_, '_, '_> {
             (Some(index), _) if self.state.digital.structure.carriers[index as usize].count.is_some() => self.digital().whole_array_read(scope, decl, index, origin),
             (Some(index), _) => Some(self.digital().carrier_read(index, origin)),
             // one that reads a local of the block: the local its placement bound (`analog/placement_inputs.rs`)
-            (None, Some(Some(_))) if !self.writes_out(scope) && let Some(local) = self.analog().placed_input(scope, decl) => Some(self.emit(Expression::Local(local), ty, origin)),
+            (None, Some(Some(given))) if !self.writes_out(scope, given) && let Some(local) = self.analog().placed_input(scope, decl) => Some(self.emit(Expression::Local(local), ty, origin)),
             // A value input of a hoisted module: the caller's expression, in the caller's frame.
             (None, Some(Some(given))) => self.structure().in_caller(scope, |this, scope| this.values().lower_given(scope, given)),
             // A value input its placement leaves out: `Omittable::omitted()` of its type (§3.2.2).
@@ -631,34 +631,36 @@ impl ValueLowering<'_, '_, '_> {
     /// The caller's expression `given` of an operand, in the caller's frame: with each `let` it reads read as its source where
     /// [`Self::writes_out`] says so.
     fn lower_given(&mut self, scope: &mut ElaboratorScope, given: BodyExpressionId) -> Option<LoweredExpr> {
-        let written_out = if scope.values.ahead_of_the_block { self.lets_to_write_out(given) } else { BTreeSet::new() };
-        let hidden: Vec<(DeclarationId, u32)> = written_out.into_iter().filter_map(|binding| scope.values.local_index.remove_entry(&binding)).collect();
+        let written_out = if scope.values.ahead_of_the_block { self.lets_to_write_out(given) } else { None };
+        let hidden: Vec<(DeclarationId, u32)> = written_out.into_iter().flatten().filter_map(|binding| scope.values.local_index.remove_entry(&binding)).collect();
         let lowered = self.lower_expression(scope, given);
         scope.values.local_index.extend(hidden);
         lowered
     }
 
-    /// Whether an operand is read here as written out: ahead of the statements of the block, where the locals of the `let`s it
-    /// reads are not bound yet, each is read as its source, and an assigned one as the value it holds at the read (§8.1.13).
-    pub(in crate::elaboration) fn writes_out(&self, scope: &ElaboratorScope) -> bool {
-        scope.values.ahead_of_the_block
+    /// Whether the operand `given` is read here as written out: ahead of the statements of the block, where the locals of the
+    /// `let`s it reads are not bound yet, each is read as its source (§8.1.13). One that reads an assigned name has no such
+    /// source and keeps the locals.
+    pub(in crate::elaboration) fn writes_out(&self, scope: &ElaboratorScope, given: BodyExpressionId) -> bool {
+        scope.values.ahead_of_the_block && self.lets_to_write_out(given).is_some()
     }
 
-    /// The `let`s of `analog` blocks `given` reads, directly or through the source of another.
-    fn lets_to_write_out(&self, given: BodyExpressionId) -> BTreeSet<DeclarationId> {
+    /// The `let`s of `analog` blocks `given` reads, directly or through another; `None` where one of the names read is assigned.
+    fn lets_to_write_out(&self, given: BodyExpressionId) -> Option<BTreeSet<DeclarationId>> {
         let (mut lets, mut pending) = (BTreeSet::new(), vec![given]);
         while let Some(expression) = pending.pop() {
             for name in self.state.design.bindings_read_in(expression) {
-                if self.state.design.analog_let_block(name).is_some()
+                if self.state.types.is_assigned(name) {
+                    return None;
+                }
+                if let Some(source) = self.state.design.analog_statement_initializer(name)
                     && lets.insert(name)
-                    && !self.state.types.is_assigned(name)
-                    && let Some(source) = self.state.design.analog_statement_initializer(name)
                 {
                     pending.push(source);
                 }
             }
         }
-        lets
+        Some(lets)
     }
 
     /// A read of a function parameter or a binding: the constant of the unrolled iteration or call, the carrier a handle was
@@ -693,8 +695,6 @@ impl ValueLowering<'_, '_, '_> {
             None if self.body_let_source(decl).is_some() && self.state.structure.generated.of(self.state.design.declaration_data(decl).parent?).is_some() => self.structure().lower_generated_let(scope, expr, decl, ty, origin),
             // A module-body `let`: bound once by the root that reads it (Appendix C.1.1, `bound_lets.rs`, `hoist.rs`).
             None if self.body_let_source(decl).is_some() => self.lower_body_binding(scope, decl, origin),
-            // an assigned `let` of an `analog` block, read by code outside it: the value it holds where the name is written
-            None if self.state.types.is_assigned(decl) && self.state.design.analog_let_block(decl).is_some() => self.structure().value_at_read(scope, decl, expr, origin),
             // a closure that differentiates stands for its source, read among the names it was bound among
             None if scope.values.callable_environments.contains_key(&decl) => {
                 let source = scope.values.let_sources.get(&decl).copied()?;
@@ -1016,10 +1016,6 @@ impl ValueLowering<'_, '_, '_> {
         let (mut arms, held) = (ExitArms::opened_in(scope), scope.values.held.clone());
         scope.values.named.open(scope.values.locals.len());
         for (i, stmt) in stmts.iter().enumerate() {
-            // nothing runs from the point on whose values are read (`reach/point_values.rs`)
-            if scope.analog.point.as_mut().is_some_and(|point| point.ends_at(*stmt, &scope.values.loop_ordinals)) {
-                break;
-            }
             // a statement a parent's read of an `analog` `let` does not need (`analog_slice.rs`)
             if scope.analog.slice.as_ref().is_some_and(|slice| slice.drops(*stmt)) {
                 continue;

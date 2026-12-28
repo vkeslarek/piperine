@@ -26,7 +26,6 @@ pub(in crate::elaboration) mod frozen_params;
 pub(in crate::elaboration) mod instance_items;
 mod placed_lengths;
 pub(in crate::elaboration) mod placement_params;
-pub(in crate::elaboration) mod point_values;
 pub(in crate::elaboration) mod port_nodes;
 pub(in crate::elaboration) mod published_lets;
 pub(in crate::elaboration) mod seed;

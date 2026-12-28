@@ -126,13 +126,6 @@ impl BlockTables {
         read.get(&block).into_iter().flatten().copied().collect()
     }
 
-    /// The slice of `block` that computes the `let` `binding` as it is at `point`, with the statements `point` stands in.
-    pub(in crate::elaboration) fn slice_up_to(&mut self, design: &Design, block: DeclarationId, binding: DeclarationId, point: BodyStatementId) -> Rc<AnalogSlice> {
-        let slice = AnalogSlice::up_to(self.table(design, block), binding, point);
-        self.steps += slice.steps();
-        Rc::new(slice)
-    }
-
     /// How many tables were built.
     pub(in crate::elaboration) fn tables_built(&self) -> usize {
         self.tables.len()
