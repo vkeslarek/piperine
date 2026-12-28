@@ -181,6 +181,32 @@ unchanged (`session`); `sens` and a gradient of `i` by `k`, and one optimizer ru
 explicit node (`analyses`). Each asserts the value against the closed form, not against 0, and that `terms`' code holds no `ddx`
 tangent (the count of step 2).
 
+## 6a. Step 3 as decided (2026-12-27): today's rule stays
+
+A signal is compiled when the run asks for it (`--print`, a request's `print`, a record or measure over the table,
+`StructuralOverrides::with_observed`); `Session::read` of a `let` that was not asked is `E0801`, whose message says how
+to ask. Nothing is always carried, and nothing changes in the solver or in fusion. Sections 1 (row 3) and 6 above are not
+built. The reasons, measured before any code (operating point, step-2 writer; "values only" is the build with every
+signal printed and the partials of the readouts taken out of the generated source; `rustc` user seconds and peak memory,
+machine loaded):
+
+| model | nothing printed | every value, no partial |
+|---|---|---|
+| BSIM4 v7 | 16.4 s, 608 MB, 6.15 MB | 16.9 s, 705 MB, 6.62 MB (+3 %, +16 %, +8 %) |
+| BSIM4SOI self heating | 19 to 24 s, 956 to 1005 MB, 6.79 MB | 27 s, 1180 MB, 7.30 MB (about +33 %, +20 %, +8 %) |
+
+The bound was 25 %. Two more obstacles: the analog solver calls every `operating_point` function at each accept, so a
+value always carried would need to be called on read; and a carried `let` leaves a digital instance out of fusion
+(`ObservedLet`), because a fused unit holds no such function, so "always carried" would unfuse every digital module with a
+named `let`, or those `let`s would still be refused.
+
+Shipped libraries (`module-libraries`) must decide this again: there nothing can be compiled on request cheaply.
+
+A print in a run that takes no partial still writes `signals_partials_block` in the library (it is not called): the
+compile does not know the analysis, and a `CompiledDesign` built for a transient opens sessions of every analysis, so
+leaving it out would need a second mark and a new build for a small-signal session. Left as it is: all 913 signals of SOI
+cost 20 s and 1.3 GB. Gradients by params stay compiled on request (`read_partials`), as before.
+
 ## 7. What stays, and why
 
 - **BSIM4 at about 2 times `BSIM4load`.** Ours writes one tangent statement for each value and column, about two
