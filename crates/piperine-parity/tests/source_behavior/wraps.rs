@@ -199,11 +199,13 @@ impl RoundsBench {
 
 #[test]
 fn a_change_made_after_a_zero_width_solve_is_read_once_at_its_value() {
-    // §15.2 rule 4 over two rounds, on the real sides: at each wrap round 1 counts `level` up and
-    // pulses idtmod's `seat` (a zero-width solve for the value passed through); that solve seats the
-    // phase, which makes the bench's second crossing, and round 2 counts `level` up once more (a
-    // zero-width solve for the crossing's change). The solution at each wrap holds the count of both
-    // rounds, every reading is counted under its own cause, and no value round 1 read counts again
+    // §15.2 rule 4 over two rounds, on the real sides: at each wrap round 1 counts `level` up (the
+    // bench's crossing of the unwrapped ramp, at the instant idtmod pulses `seat`); the zero-width solve
+    // for that change makes the bench's second crossing, and round 2 counts `level` up once more (a
+    // zero-width solve for the crossing's change). The instant of the wrap has one solution, which holds
+    // the count of both rounds, every reading is counted under its own cause, and no value round 1 read
+    // counts again. The bench crosses no top of idtmod: §22.2.9 gives its result "wrapped into
+    // `[lo, lo + modulus)`"
     let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/wraps/rounds.msl");
     let built = BuiltDesign::of(&ParityProject::new(&path), "Rounds");
     let (_, result) = built.run_with(9e-6, 0.05e-6);
@@ -217,8 +219,10 @@ fn a_change_made_after_a_zero_width_solve_is_read_once_at_its_value() {
     for k in 1..=3u32 {
         let wrap = RoundsBench::wrap(k);
         let at = points.iter().filter(|(time, ..)| (time - wrap).abs() < 1e-12).collect::<Vec<_>>();
-        assert_eq!(at.len(), 1, "one solution at wrap {k} ({wrap:e} s): {at:?}");
-        let (_, seated, counted) = *at[0];
+        let (instant, seated, counted) = **at.first().unwrap_or_else(|| panic!("no solution at wrap {k} ({wrap:e} s)"));
+        // one solution at the instant (the tick of the digital engine, 1 fs); the steps after it hold the count
+        assert_eq!(at.iter().filter(|(time, ..)| (time - instant).abs() < 1e-15).count(), 1, "one solution at wrap {k} ({wrap:e} s): {at:?}");
+        assert!(at.iter().all(|(.., counted)| *counted == 2.0 * f64::from(k)), "nothing counts again after wrap {k}: {at:?}");
         assert!((seated - (-0.5)).abs() < 1e-8, "wrap {k} seats the phase at the bottom: {seated}");
         assert_eq!(counted, 2.0 * f64::from(k), "the solution at wrap {k} reads both rounds' counts");
     }
