@@ -31,7 +31,8 @@ use super::slot_view::SlotView;
 use super::small_signal::{ComplexStamps, NoiseColumn, SmallSignal, StimulusColumn, TermLinearization};
 use super::workers::{PassTime, Workers};
 use super::watch::{RunWarning, VariableValue, WatchAccepted, TraceRecord, Watched, Watches};
-use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, ReadLayout, TermPlan};
+use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, TermPlan};
+use super::read_table::ReadTable;
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -79,7 +80,7 @@ pub(crate) struct AssemblyHeld {
 /// The last call of one function.
 #[derive(Clone, Debug)]
 pub(crate) struct FnState {
-    /// The bytes of every read, concatenated (`FnPlan::layout`): between two calls, those of the last one. The frame holds
+    /// The bytes of every read, concatenated (`FnPlan::reads`): between two calls, those of the last one. The frame holds
     /// the pointer to each too, laid down with the instance.
     read: ReadFrame,
     /// The revision of the discrete slots its reads of them hold; 0 before they are first packed.
@@ -116,7 +117,7 @@ impl FnState {
     /// whether it was called on new bytes and gave its results. Its `TRACE` buffers start each call empty (A5). The panic of a function that only
     /// observes is kept in `panicked` and is no error (§21 rule 6).
     pub fn call(&mut self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>, asked: Partials) -> Result<bool, AnalogError> {
-        let changed = ctx.refresh(&f.layout, self.read.bytes_mut(), &mut self.packed_revision);
+        let changed = ctx.refresh(&f.reads, self.read.bytes_mut(), &mut self.packed_revision);
         // a call for values alone is worth it only where the partials it leaves out are not asked for on the same bytes next
         match asked {
             Partials::None => self.asked_values = true,
@@ -689,7 +690,7 @@ impl Assembly {
     pub fn variables_read_time(&self) -> bool {
         let reads_time = |inst: &DeviceInstancePlan| {
             let mut writers = inst.variables.iter().filter_map(|variable| variable.value);
-            writers.any(|(function, _)| inst.functions[function].reads.iter().any(|(source, _)| matches!(source, DevicePlanSource::Ambient(AmbientRead::Time) | DevicePlanSource::TermOutput(_))))
+            writers.any(|(function, _)| inst.functions[function].reads.sources().any(|source| matches!(source, DevicePlanSource::Ambient(AmbientRead::Time) | DevicePlanSource::TermOutput(_))))
         };
         self.plan.instances.iter().any(reads_time)
     }
@@ -1473,25 +1474,25 @@ pub(crate) struct AssemblyReads<'a> {
 impl AssemblyReads<'_> {
     /// The bytes of every read of function `f`, one after the other.
     pub fn bytes_of(&self, f: &FnPlan) -> Vec<u8> {
-        let mut bytes = vec![0; f.layout.length];
-        for read in f.layout.changing() {
-            self.place(read.source, &mut bytes[read.cell.clone()]);
+        let mut bytes = vec![0; f.reads.length()];
+        for (source, cell) in f.reads.discrete().chain(f.reads.solve()) {
+            self.place(source, &mut bytes[cell]);
         }
         bytes
     }
 
-    /// Brings `bytes`, the reads of a function as `layout` places them, up to date: the reads of discrete slots only when
+    /// Brings `bytes`, the reads of a function as `reads` places them, up to date: the reads of discrete slots only when
     /// the slots changed since `revision`, which it takes to theirs, and the reads of the solve always. Whether any byte changed.
-    fn refresh(&self, layout: &ReadLayout, bytes: &mut [u8], revision: &mut u64) -> bool {
+    fn refresh(&self, reads: &ReadTable, bytes: &mut [u8], revision: &mut u64) -> bool {
         let mut changed = false;
         if *revision != self.revision {
-            for read in &layout.discrete {
-                changed |= self.place(read.source, &mut bytes[read.cell.clone()]);
+            for (source, cell) in reads.discrete() {
+                changed |= self.place(source, &mut bytes[cell]);
             }
             *revision = self.revision;
         }
-        for read in &layout.solve {
-            changed |= self.place(read.source, &mut bytes[read.cell.clone()]);
+        for (source, cell) in reads.solve() {
+            changed |= self.place(source, &mut bytes[cell]);
         }
         changed
     }

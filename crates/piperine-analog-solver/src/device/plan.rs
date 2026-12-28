@@ -23,6 +23,7 @@ use crate::netlist::{AnalogReference, AnalogNetlist, BranchIdentifier};
 
 use super::differentiation::DerivativeClassification;
 use super::force::ForceRow;
+use super::read_table::{BoundRead, ReadShapes, ReadTable};
 use super::slot_mark::SlotMark;
 
 /// What the owner bound one pin of an instance to.
@@ -127,49 +128,6 @@ impl DevicePlanSource {
     }
 }
 
-/// One read placed in the packed bytes of its function.
-#[derive(Debug)]
-pub(crate) struct PackedRead {
-    /// Where its bytes come from.
-    pub source: DevicePlanSource,
-    /// Which of the packed bytes are its own.
-    pub cell: std::ops::Range<usize>,
-}
-
-/// The packed bytes of a function's reads, one after the other, split once, at bind, by when each read can change
-/// ([`DevicePlanSource::change`]): a read that never does is in neither list and stays zero.
-#[derive(Debug)]
-pub(crate) struct ReadLayout {
-    /// The length of the packed bytes.
-    pub length: usize,
-    /// The reads that change only with the discrete slots.
-    pub discrete: Vec<PackedRead>,
-    /// The reads packed again at every call.
-    pub solve: Vec<PackedRead>,
-}
-
-impl ReadLayout {
-    /// The layout of `reads`, each the source and byte length of one, by read position.
-    fn of(reads: &[(DevicePlanSource, usize)]) -> ReadLayout {
-        let mut layout = ReadLayout { length: 0, discrete: Vec::new(), solve: Vec::new() };
-        for &(source, length) in reads {
-            let read = PackedRead { source, cell: layout.length..layout.length + length };
-            layout.length += length;
-            match source.change() {
-                ReadChange::Never => {}
-                ReadChange::Discrete => layout.discrete.push(read),
-                ReadChange::Solve => layout.solve.push(read),
-            }
-        }
-        layout
-    }
-
-    /// Every read whose bytes are not always zero.
-    pub(crate) fn changing(&self) -> impl Iterator<Item = &PackedRead> {
-        self.discrete.iter().chain(&self.solve)
-    }
-}
-
 /// A coordinate of the solve a function reads (ABI §7.1, the call's own aspects).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AmbientRead {
@@ -219,10 +177,8 @@ pub(crate) struct FnPlan {
     pub name: String,
     /// The function's origin.
     pub origin: String,
-    /// The source and byte length of each read, by read position.
-    pub reads: Vec<(DevicePlanSource, usize)>,
-    /// Where `reads` lie in the bytes a call takes.
-    pub layout: ReadLayout,
+    /// The source and byte length of each read, by read position, and where they lie in the bytes a call takes.
+    pub reads: ReadTable,
     /// The byte length of each write, by write position.
     pub write_lengths: Vec<usize>,
     /// One byte per partial: 1 when a Newton solve seeds it (against a
@@ -251,8 +207,6 @@ pub(crate) struct FnPlan {
     pub kernel: KernelRole,
     /// `(write position, trace index)` of each trace it writes.
     pub traces: Vec<(usize, usize)>,
-    /// For each read, the discrete pin it reads, in any aspect; `None` for any other read.
-    pub discrete_reads: Vec<Option<DiscretePinIndex>>,
     /// For each partial, the real written and the real read it relates.
     pub partial_places: Vec<PartialPlace>,
     /// For each write, whether it takes a partial against every read that flows into it, so that one missing against a read
@@ -535,7 +489,7 @@ impl FnPlan {
             let mut declared = self.partial_places.iter().filter(|place| place.read == read).peekable();
             declared.peek().is_none() || !self.differentiated_writes[write] || declared.any(|place| place.write == write)
         };
-        self.reads.iter().enumerate().filter(move |(read, _)| depends(*read)).map(|(_, (source, _))| *source)
+        self.reads.sources().enumerate().filter(move |(read, _)| depends(*read)).map(|(_, source)| source)
     }
 }
 
@@ -602,8 +556,9 @@ impl AnalogPlan {
         let mut bound = Vec::with_capacity(instances.len());
         let mut slots = Vec::new();
         let mut samples = Vec::new();
+        let mut shapes = ReadShapes::default();
         for inst in instances {
-            bound.push(Self::bind_instance(inst, netlist, &mut slots, &mut samples)?);
+            bound.push(Self::bind_instance(inst, netlist, (&mut slots, &mut samples), &mut shapes)?);
         }
         Self::refuse_self_reads(&bound)?;
         let mut defined_unknowns = DerivativeClassification::defined_unknowns(&bound);
@@ -695,8 +650,8 @@ impl AnalogPlan {
     pub fn refuse_kernel_reads(&self, constant: &[bool]) -> Result<(), AnalogError> {
         for inst in &self.instances {
             for f in inst.functions.iter().filter(|f| f.kernel != KernelRole::None) {
-                for (source, _) in &f.reads {
-                    let slot = match *source {
+                for source in f.reads.sources() {
+                    let slot = match source {
                         DevicePlanSource::Slot(slot) | DevicePlanSource::Previous(slot) => slot,
                         DevicePlanSource::Field { slot, .. } => slot as usize,
                         _ => continue,
@@ -947,8 +902,8 @@ impl AnalogPlan {
     fn bind_instance(
         inst: AnalogInstance,
         netlist: &mut AnalogNetlist,
-        slots: &mut Vec<Option<usize>>,
-        samples: &mut Vec<Option<usize>>,
+        (slots, samples): (&mut Vec<Option<usize>>, &mut Vec<Option<usize>>),
+        shapes: &mut ReadShapes,
     ) -> Result<DeviceInstancePlan, AnalogError> {
         let shape = inst.handle.shape();
         let view = ShapeView::of(shape).map_err(|e| AnalogError::device(format!("instance `{}`: {e}", inst.path)))?;
@@ -968,7 +923,7 @@ impl AnalogPlan {
             traces: reading.view.traces().map(|(_, t)| WatchPlan::unwritten(t.name, t.origin)).collect(),
             function_names: Vec::new(),
         };
-        let functions = Self::bind_functions(&mut tables, &reading)?;
+        let functions = Self::bind_functions(&mut tables, &reading, shapes)?;
         let limit_order = tables.order_limits(&reading, &functions)?;
         let output_order = tables.order_outputs(&reading, &functions)?;
         if functions.is_empty() {
@@ -1196,7 +1151,7 @@ impl AnalogPlan {
 
     /// The analog functions of the shape, in order; each one also records in `tables` what it writes
     /// and the partials it declares.
-    fn bind_functions(tables: &mut InstanceTables, reading: &ShapeReading<'_, '_>) -> Result<Vec<FnPlan>, AnalogError> {
+    fn bind_functions(tables: &mut InstanceTables, reading: &ShapeReading<'_, '_>, shapes: &mut ReadShapes) -> Result<Vec<FnPlan>, AnalogError> {
         let mut functions = Vec::new();
         for (function, specification) in reading.view.functions() {
             if FunctionKind::of(specification) != FunctionKind::Analog {
@@ -1204,22 +1159,22 @@ impl AnalogPlan {
             }
             tables.claim_writes(reading, function, specification, functions.len())?;
             tables.link_partials(reading, specification)?;
-            functions.push(Self::bind_function(reading, &tables.terms, function, specification)?);
+            functions.push(Self::bind_function(reading, &tables.terms, (function, specification), shapes)?);
         }
         Ok(functions)
     }
 
     /// The plan of analog function `function` of a shape whose terms are `terms`: where each read comes from, how long each
     /// write is, which partials a Newton solve seeds, and what the function is needed for.
-    fn bind_function(reading: &ShapeReading<'_, '_>, terms: &[TermPlan], function: FunctionIndex, specification: &FunctionSpecification<'_>) -> Result<FnPlan, AnalogError> {
+    fn bind_function(reading: &ShapeReading<'_, '_>, terms: &[TermPlan], (function, specification): (FunctionIndex, &FunctionSpecification<'_>), shapes: &mut ReadShapes) -> Result<FnPlan, AnalogError> {
         let mut reads = Vec::with_capacity(specification.reads.len());
-        let mut discrete_reads = Vec::with_capacity(specification.reads.len());
         for typed in &specification.reads {
-            reads.push((Self::source(reading, terms, specification, typed.read)?, typed.byte_length as usize));
+            let source = Self::source(reading, terms, specification, typed.read)?;
             let aspect = typed.read.aspect();
             let discrete = matches!(aspect, Aspect::DiscretePinValue | Aspect::DiscretePinPrevious | Aspect::DiscretePinChanged);
             let pin = DiscretePinIndex::at(typed.read.index());
-            discrete_reads.push(if discrete { reading.discrete(pin).map(|_| Some(pin))? } else { None });
+            let pin = if discrete { reading.discrete(pin).map(|_| Some(pin))? } else { None };
+            reads.push(BoundRead { source, length: typed.byte_length as usize, pin });
         }
         let mut seed = Vec::with_capacity(specification.partials.len());
         let mut partial_places = Vec::with_capacity(specification.partials.len());
@@ -1270,8 +1225,7 @@ impl AnalogPlan {
             function_index: function.position(),
             name: specification.name.into(),
             origin: specification.origin.into(),
-            layout: ReadLayout::of(&reads),
-            reads,
+            reads: ReadTable::of(&reads, shapes),
             write_lengths: specification.writes.iter().map(|typed| typed.byte_length as usize).collect(),
             unseeded: vec![0; seed.len()],
             seed,
@@ -1285,7 +1239,6 @@ impl AnalogPlan {
             observes: !specification.writes.is_empty() && specification.writes.iter().all(|typed| typed.write.aspect() == Aspect::OperatingPointVariableValue),
             kernel: KernelRole::of(specification),
             traces,
-            discrete_reads,
             partial_places,
             differentiated_writes,
         })
@@ -1330,8 +1283,8 @@ impl InstanceTables {
         let mut order = Vec::with_capacity(waiting.len());
         while !waiting.is_empty() {
             let is_ready = |function: &usize| {
-                functions[*function].reads.iter().all(|(source, _)| match source {
-                    DevicePlanSource::LimitValue(limit) => self.limits[*limit].writers().all(|writer| !waiting.contains(&writer)),
+                functions[*function].reads.sources().all(|source| match source {
+                    DevicePlanSource::LimitValue(limit) => self.limits[limit].writers().all(|writer| !waiting.contains(&writer)),
                     _ => true,
                 })
             };
@@ -1356,7 +1309,7 @@ impl InstanceTables {
             let is_ready = |position: &usize| {
                 let term = &self.terms[*position];
                 let writers = [term.value, term.delay, term.kernel.steady_gain].into_iter().flatten();
-                writers.flat_map(|(function, _)| &functions[function].reads).all(|(source, _)| !matches!(source, DevicePlanSource::TermOutput(read) if waiting.contains(read)))
+                writers.flat_map(|(function, _)| functions[function].reads.sources()).all(|source| !matches!(source, DevicePlanSource::TermOutput(read) if waiting.contains(&read)))
             };
             let Some(next) = waiting.iter().position(is_ready) else {
                 let term = &self.terms[waiting[0]];

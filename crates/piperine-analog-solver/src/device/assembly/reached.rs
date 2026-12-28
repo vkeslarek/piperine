@@ -72,7 +72,7 @@ impl Assembly {
     /// discrete `slots`, whatever its partials say of the read.
     pub fn instance_reads(&self, index: usize, unknowns: &[bool], slots: &[SlotMark]) -> Result<bool, AnalogError> {
         let (marked, _) = self.marked_reads(index, unknowns, slots)?;
-        Ok(self.plan.instances[index].functions.iter().flat_map(|function| &function.reads).any(|(source, _)| marked.holds(source)))
+        Ok(self.plan.instances[index].functions.iter().flat_map(|function| function.reads.sources()).any(|source| marked.holds(&source)))
     }
 
     /// Whether a term of instance `index` that keeps its value for a later solve depends on such a read.
@@ -88,8 +88,8 @@ impl Assembly {
     pub(super) fn marked_reads<'a>(&self, index: usize, unknowns: &'a [bool], slots: &'a [SlotMark]) -> Result<(MarkedReads<'a>, Vec<bool>), AnalogError> {
         self.check_slots(slots)?;
         let instance = &self.plan.instances[index];
-        let outside = instance.functions.iter().flat_map(|function| &function.reads).find_map(|(source, _)| match source {
-            DevicePlanSource::Unknown(unknown) if *unknown >= unknowns.len() => Some(*unknown),
+        let outside = instance.functions.iter().flat_map(|function| function.reads.sources()).find_map(|source| match source {
+            DevicePlanSource::Unknown(unknown) if unknown >= unknowns.len() => Some(unknown),
             _ => None,
         });
         if let Some(unknown) = outside {

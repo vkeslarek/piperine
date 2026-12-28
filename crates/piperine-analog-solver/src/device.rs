@@ -19,6 +19,7 @@ mod force;
 mod history_tangent;
 mod limit;
 mod read_motion;
+mod read_table;
 mod slot_view;
 mod small_signal;
 mod tangent;
