@@ -31,7 +31,8 @@ impl BoundLocals {
     fn source_bytes(top: &str) -> usize {
         let ir = Self::project().elaborate(top).unwrap_or_else(|report| panic!("{report}"));
         let transpiler = piperine_transpile::Transpiler::new(std::sync::Arc::new(ir)).unwrap_or_else(|error| panic!("{error}"));
-        transpiler.source().unwrap_or_else(|error| panic!("{error}")).len()
+        let text = transpiler.source().unwrap_or_else(|error| panic!("{error}"));
+        text.len()
     }
 
     /// The partials the `terms` function of the body `body` of the bench `top` declares, as `(write, read)` names of its plan.
@@ -244,11 +245,13 @@ fn a_ddx_reads_a_name_a_pattern_binds_as_the_part_it_was_bound_to_and_what_assig
 #[test]
 fn the_twins_of_a_loop_go_as_deep_as_the_ddx_nesting_so_its_code_grows_with_the_calls_not_their_power() {
     // `m = m u w + u` twice with `u` = 0.7, `w` = 0.5: `ddx(m)` is 1.5 then 2.05, so `r` sums 3.55 per call, 42.6 for twelve; every call
-    // is first order, so the loop has first-order twins only and twelve calls print about what one prints (17 KB each, where a
-    // twin order per call printed 66 MB)
+    // is first order, so the loop has first-order twins only and twelve calls print about what one prints (16 KB for one,
+    // 19.5 KB for twelve, where a twin order per call printed 66 MB). Each further term of the sum costs about 280 bytes: the
+    // derivatives are written statements, so one addition is a statement of the value and one of each of the two tangents,
+    // where a dual number added all three in one (bound 1.1 then, 1.2 now).
     BoundLocals::assert_all(&[("BenchLoopOneDdx", 3.55), ("BenchLoopTwelveDdx", 42.6)]);
     let (one, twelve) = (BoundLocals::source_bytes("BenchLoopOneDdx"), BoundLocals::source_bytes("BenchLoopTwelveDdx"));
-    assert!(twelve * 10 <= one * 11, "twelve first-order calls print {twelve} bytes, one prints {one}: more than 1.1 times");
+    assert!(twelve * 10 <= one * 12, "twelve first-order calls print {twelve} bytes, one prints {one}: more than 1.2 times");
 }
 
 #[test]
