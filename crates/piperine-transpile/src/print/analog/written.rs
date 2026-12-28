@@ -25,18 +25,31 @@ impl<'a> WrittenBlock<'a> {
     /// a form, keeps code that reads noise responses as 0, or has a history site over its own locals, whose input the
     /// table does not hold.
     pub(crate) fn of(body: Body<'a>, sums: &ContributionSums) -> Option<WrittenBlock<'a>> {
-        Self::reading(body, sums, false)
+        Self::reading(body, Self::terms_code(body)?, sums, false)
+    }
+
+    /// The written code of the readouts of `body`, as [`WrittenBlock::of`] is that of its terms.
+    pub(crate) fn readouts_of(body: Body<'a>, sums: &ContributionSums) -> Option<WrittenBlock<'a>> {
+        let Some(BodyPartials::Written { readouts, .. }) = body.partials() else { return None };
+        Self::reading(body, readouts.as_ref()?, sums, false)
     }
 
     /// The written code of the terms of `body` in an analysis that injects no noise, its noise responses read as 0
     /// (`PartialCode::quiet`); `None` where the body keeps none.
     pub(crate) fn quiet_of(body: Body<'a>, sums: &ContributionSums) -> Option<WrittenBlock<'a>> {
-        Self::reading(body, sums, true)
+        Self::reading(body, Self::terms_code(body)?, sums, true)
     }
 
-    /// The written code of `body` that reads noise responses as 0 when `quiet`, and every read when not.
-    fn reading(body: Body<'a>, sums: &ContributionSums, quiet: bool) -> Option<WrittenBlock<'a>> {
-        let Some(BodyPartials::Written(code)) = body.partials() else { return None };
+    /// The code of the terms `body` keeps.
+    fn terms_code(body: Body<'a>) -> Option<&'a PartialCode> {
+        match body.partials() {
+            Some(BodyPartials::Written { terms, .. }) => Some(terms),
+            _ => None,
+        }
+    }
+
+    /// The written code `code` of `body`, one that reads noise responses as 0 when `quiet`, and every read when not.
+    fn reading(body: Body<'a>, code: &'a PartialCode, sums: &ContributionSums, quiet: bool) -> Option<WrittenBlock<'a>> {
         if code.quiet.is_empty() == quiet || body.history_sites().iter().any(|(_, site)| !site.locals.is_empty()) {
             return None;
         }

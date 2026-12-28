@@ -99,13 +99,13 @@ impl Differentiation<'_> {
     pub const TOO_MANY_SUM_TANGENTS: &'static str = "a block of more tangents of its contributions than are written in scalars";
 
     /// The most tangent statements of a block that is written in scalars. The code of a block grows with them, one for
-    /// each value and read it moves with, and so does the time `rustc` takes: BSIM4 has 17 040, HiSIM_HV1 59 346 and
-    /// HiSIM_HV2 65 713, or 107 701 with self heating, which compile in under a minute. BSIM4SOI has 183 639 (196 969 in
-    /// another of its designs): 58 s of `rustc` and 2.7 GB, for an evaluation 2.4 times faster than by dual numbers.
+    /// each value and read it moves with, and so does the time `rustc` takes: of the standard models BSIM4 has 4 480 in
+    /// its terms, BSIM4SOI 32 548, HiSIM_HV1 47 329 and HiSIM_HV2 103 986 with self heating, which compile in under a
+    /// minute; a block of 183 639 took 58 s of `rustc` and 2.7 GB.
     pub const MOST_TANGENT_STATEMENTS: usize = 200_000;
 
     /// The most tangent statements of a block with noise responses that is written whole. A larger one is written without
-    /// them: HiSIM2 has 104 302, of which the noise responses alone need two in three.
+    /// them: HiSIM2 is over it, mostly by its noise responses.
     pub const MOST_STATEMENTS_WITH_NOISE_RESPONSES: usize = 80_000;
 
     /// What [`BodyPartials::Refused`](super::BodyPartials::Refused) says of a block over

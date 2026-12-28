@@ -144,22 +144,23 @@ impl Twin {
     /// The calls of each function.
     const CALLS: usize = 300;
 
-    fn handles(&self, dual: bool) -> Vec<(String, DeviceHandle)> {
+    fn ir(&self) -> Arc<Ir> {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-parity/tests/spice").join(self.file);
-        let ir = Arc::new(ParityProject::new(&path).elaborate(self.top).unwrap_or_else(|rejection| panic!("{rejection}")));
-        Built::handles(ir, dual)
+        Arc::new(ParityProject::new(&path).elaborate(self.top).unwrap_or_else(|rejection| panic!("{rejection}")))
     }
 
     /// Fails with what differs; the partials each `terms` function declares, of those it has declaring every one.
     fn compare(&self) -> Vec<(usize, usize)> {
-        Built::compare(self.file, &self.handles(true), &self.handles(false), &[])
+        let (dual, written) = Built::both(self.ir());
+        Built::compare(self.file, &dual, &written, &[])
     }
 
     /// Fails with what differs on calls that ask no noise analysis of a device written without its noise responses: the
     /// outputs of the terms named `responses` are read as 0 and no partial against them is wanted, which is where the written code of
     /// such a device answers in place of the dual numbers.
     fn compare_without_noise(&self, responses: &[&str]) {
-        Built::compare(self.file, &self.handles(true), &self.handles(false), responses);
+        let (dual, written) = Built::both(self.ir());
+        Built::compare(self.file, &dual, &written, responses);
     }
 }
 
@@ -167,10 +168,19 @@ impl Twin {
 struct Built;
 
 impl Built {
-    fn handles(ir: Arc<Ir>, dual: bool) -> Vec<(String, DeviceHandle)> {
-        let transpiler = Transpiler::new(ir.clone()).expect("transpiles");
-        let transpiler = if dual { transpiler.with_dual_partials() } else { transpiler };
-        Self::devices(&ir, transpiler)
+    /// The devices of `ir` built both ways, the dual numbers first. The two libraries are built side by side: each is one
+    /// `rustc` of its own, and the larger of the two is what a test waits for.
+    fn both(ir: Arc<Ir>) -> (Vec<(String, DeviceHandle)>, Vec<(String, DeviceHandle)>) {
+        let transpiled = |dual: bool| {
+            let transpiler = Transpiler::new(ir.clone()).expect("transpiles");
+            if dual { transpiler.with_dual_partials() } else { transpiler }
+        };
+        let (dual, written) = (transpiled(true), transpiled(false));
+        std::thread::scope(|scope| {
+            let built = scope.spawn(|| Self::devices(&ir, dual));
+            let written = Self::devices(&ir, written);
+            (built.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)), written)
+        })
     }
 
     /// The device of each body of `ir` that `transpiler` builds.
@@ -505,7 +515,8 @@ fn the_forms_a_person_writes_build_with_written_partials_that_are_the_dual_ones(
     let items = "struct P { g: f64, h: f64 }\nfn add(i: Iterator<f64>) -> f64 { i.sum() }\nfn total(r: Range<u32>, x: f64) -> f64 { let n = 0.0; for i in r { n += x * (i as f64); } n }\n";
     let source = format!("{items}{modules}module Top() {{\n{instances}}}\n");
     let ir = Arc::new(SourceElaboration::ir(&source, "Top"));
-    Built::compare("the forms", &Built::handles(ir.clone(), true), &Built::handles(ir, false), &[]);
+    let (dual, written) = Built::both(ir);
+    Built::compare("the forms", &dual, &written, &[]);
 }
 
 /// One form for a kind of read a block can be differentiated by: the module it is, and the path the partials go through.

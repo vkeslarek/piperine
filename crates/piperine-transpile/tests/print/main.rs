@@ -7,6 +7,7 @@ mod control;
 mod derive;
 mod generics;
 mod narrowed_pairs;
+mod narrowed_partials;
 mod number_widths;
 mod prepared;
 mod probe;

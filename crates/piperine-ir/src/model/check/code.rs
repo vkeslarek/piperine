@@ -3,7 +3,7 @@
 //! reaction, a function body) is walked once, with the owner that bounds it. A function may call
 //! itself wherever it is reached from, `analog` included (§3 rule 12): it makes no structure.
 
-use crate::differentiate::BodyPartials;
+use crate::differentiate::{BodyPartials, PartialCode};
 use super::walk::{BodyOwners, CodeWalk, LocalTable, Owner, WalkPosition, WalkStep};
 use super::{ClassCheck, TypeCheck};
 use crate::model::{BodyData, CarrierRole, ChildValue, EventSource, Expression, HistorySite, HistorySiteId, Local, ObservableScope, Projection, ValueType};
@@ -61,7 +61,15 @@ impl TypeCheck<'_> {
     /// root by a read, and its tangent is a float of that code.
     fn partials_code(&mut self, owners: &BodyOwners<'_>) {
         let body = owners.body;
-        let Some(BodyPartials::Written(code)) = &body.partials else { return };
+        let Some(BodyPartials::Written { terms, readouts }) = &body.partials else { return };
+        for code in std::iter::once(terms).chain(readouts) {
+            self.partial_code(owners, code);
+        }
+    }
+
+    /// One of the written codes of a body: its statements over its own locals, and its tables.
+    fn partial_code(&mut self, owners: &BodyOwners<'_>, code: &PartialCode) {
+        let body = owners.body;
         let item = format!("body {} partials", body.name);
         let mut owner = owners.owner(true, item.clone());
         owner.locals = LocalTable::of(&code.locals);

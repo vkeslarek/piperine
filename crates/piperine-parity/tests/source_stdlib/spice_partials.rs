@@ -108,14 +108,14 @@ impl Tables {
                 Some(BodyPartials::Refused(form)) => {
                     self.refused.insert((body.name().to_string(), form.clone()));
                 }
-                Some(BodyPartials::Written(code)) => {
-                    let count = code.partials.values().map(Vec::len).sum();
-                    self.entries.insert(body.name().to_string(), count);
-                    if !code.quiet.is_empty() {
-                        self.quiet.insert((module.clone(), code.quiet.len()));
+                Some(BodyPartials::Written { terms, readouts }) => {
+                    let entries = Self::entries_of(std::iter::once(terms).chain(readouts));
+                    self.entries.insert(body.name().to_string(), entries.len());
+                    if !terms.quiet.is_empty() {
+                        self.quiet.insert((module.clone(), terms.quiet.len()));
                     }
                     if body.name().starts_with("Mos2~") || body.name().starts_with("Vbic~") {
-                        self.rows.insert(body.name().to_string(), Self::by_row(&ir, body, code));
+                        self.rows.insert(body.name().to_string(), Self::by_row(&ir, body, &entries));
                     }
                 }
                 None => assert!(body.analog().is_none(), "{}: {} has a block and no partials", path.display(), body.name()),
@@ -123,9 +123,14 @@ impl Tables {
         }
     }
 
+    /// Each root and column a code of a body has a partial of: a root two of its codes hold counts once.
+    fn entries_of<'a>(codes: impl Iterator<Item = &'a PartialCode>) -> BTreeSet<(ExpressionId, ReadColumn)> {
+        codes.flat_map(|code| code.partials.iter().flat_map(|(root, tangents)| tangents.iter().map(|(column, _)| (*root, *column)))).collect()
+    }
+
     /// The entries of a table by what reads them: the pairs of a contributed branch, by `ddt` or not, and a column; those
     /// of the other roots; and the rows that have an entry by the node `substrate`.
-    fn by_row(ir: &Ir, body: Body<'_>, code: &PartialCode) -> String {
+    fn by_row(ir: &Ir, body: Body<'_>, entries: &BTreeSet<(ExpressionId, ReadColumn)>) -> String {
         let mut contributed: BTreeMap<ExpressionId, (u32, bool)> = BTreeMap::new();
         let mut statements: Vec<StatementId> = body.analog().unwrap_or_default().to_vec();
         let mut expressions = Vec::new();
@@ -146,18 +151,16 @@ impl Tables {
         let mut pairs = BTreeSet::new();
         let mut others = 0;
         let mut by_substrate = BTreeSet::new();
-        for (root, tangents) in &code.partials {
-            for (column, _) in tangents {
-                match contributed.get(root) {
-                    Some(row) => {
-                        pairs.insert((*row, *column));
-                    }
-                    None => others += 1,
+        for (root, column) in entries {
+            match contributed.get(root) {
+                Some(row) => {
+                    pairs.insert((*row, *column));
                 }
-                if matches!(column, ReadColumn::Node(node) if body.nodes().get(*node as usize).is_some_and(|node| node.name == "substrate")) {
-                    let branch = contributed.get(root).map(|(branch, _)| &body.branches()[*branch as usize]);
-                    by_substrate.insert(branch.map(|branch| format!("{:?}->{:?}", branch.plus, branch.minus)));
-                }
+                None => others += 1,
+            }
+            if matches!(column, ReadColumn::Node(node) if body.nodes().get(*node as usize).is_some_and(|node| node.name == "substrate")) {
+                let branch = contributed.get(root).map(|(branch, _)| &body.branches()[*branch as usize]);
+                by_substrate.insert(branch.map(|branch| format!("{:?}->{:?}", branch.plus, branch.minus)));
             }
         }
         format!("{} branch by column, {others} of other roots, substrate in {by_substrate:?}", pairs.len())
@@ -186,26 +189,26 @@ fn every_std_spice_block_has_its_partials() {
     let tables = tables.into_inner().expect("every worker ended");
     let rows: Vec<String> = tables.rows.iter().map(|(name, row)| format!("{}: {row}", name.split('~').next().unwrap_or_default())).collect();
     // `substrate` is read by the substrate resistor alone among the contributions (rows of `None` are other roots)
+    // the branch entries are those of the contributions; the other roots are what a site, a limit or a crossing reads: an
+    // operating-point `let` has no entry, since no function takes its partials
     assert_eq!(
         rows,
         [
-            "Mos2: 42 branch by column, 359 of other roots, substrate in {}",
-            "Vbic: 52 branch by column, 151 of other roots, substrate in {None, Some(\"Node(3)->Node(7)\")}",
-            "Vbic: 60 branch by column, 154 of other roots, substrate in {None, Some(\"Node(3)->Node(7)\")}",
+            "Mos2: 42 branch by column, 209 of other roots, substrate in {}",
+            "Vbic: 52 branch by column, 50 of other roots, substrate in {None, Some(\"Node(3)->Node(7)\")}",
+            "Vbic: 60 branch by column, 50 of other roots, substrate in {None, Some(\"Node(3)->Node(7)\")}",
         ]
     );
     assert!(tables.elaborated > 80, "{} twins elaborated", tables.elaborated);
     // the blocks that keep the dual numbers: those over a limit of the writer, and those with a history site over their
     // own locals, whose input the table does not hold
     let refused: BTreeSet<(&str, &str)> = tables.refused.iter().map(|(name, form)| (name.split('~').next().unwrap_or_default(), form.as_str())).collect();
-    let statements = Differentiation::TOO_MANY_TANGENTS;
     // HiSIM2 whole has more statements than a block with noise responses is written whole with: it is written without
     // those of its two tracked noise signals
     assert_eq!(tables.quiet, BTreeSet::from([("Hisim2".to_string(), 2)]));
     assert_eq!(
         refused,
         BTreeSet::from([
-            ("Bsim4SoiDevice", statements),
             ("CoupledTransmissionLines::<2>", Differentiation::TOO_MANY_SUM_TANGENTS),
         ])
     );
@@ -238,7 +241,7 @@ fn the_table_is_printed_and_checked() {
     // an entry of an expression that is no root of the block does not pass `Ir::check`
     let mut data = serde_json::to_value(&ir).expect("serializes");
     let bodies = data["bodies"].as_array_mut().expect("bodies");
-    let table = bodies.iter_mut().find_map(|body| body.get_mut("partials")?.get_mut("Written")?.get_mut("partials")?.as_object_mut()).expect("a table");
+    let table = bodies.iter_mut().find_map(|body| body.get_mut("partials")?.get_mut("Written")?.get_mut("terms")?.get_mut("partials")?.as_object_mut()).expect("a table");
     let root = table.keys().next().cloned().expect("an entry");
     let tangents = table.remove(&root).expect("its tangents");
     table.insert("0".into(), tangents);

@@ -134,6 +134,17 @@ impl<'a> AnalogPrinter<'a> {
         Some(Self::over(self.values.facts.clone(), self.body, self.plan, locals, Some(written)).with_block_bound(self.block_bound))
     }
 
+    /// The printer of the code of the readouts, when the body's table holds it.
+    pub(crate) fn readouts_printer(&self) -> Option<AnalogPrinter<'a>> {
+        if self.dual_partials {
+            return None;
+        }
+        let sums = ContributionSums::of(self.body);
+        let written = Rc::new(WrittenBlock::readouts_of(self.body, &sums)?);
+        let locals: &'a [piperine_ir::Local] = &written.code.locals;
+        Some(Self::over(self.values.facts.clone(), self.body, self.plan, locals, Some(written)).with_block_bound(self.block_bound))
+    }
+
     /// The printer of the code that reads noise responses as 0, where the body keeps that in place of its written block.
     pub(crate) fn quiet_printer(&self) -> Option<AnalogPrinter<'a>> {
         if self.dual_partials {
@@ -863,7 +874,7 @@ impl<'a> AnalogPrinter<'a> {
         let mut t = Text::new();
         let reads = self.print_signals_block(&mut t, f, None)?;
         t.line("");
-        match self.written_printer() {
+        match self.readouts_printer() {
             Some(written) => self.written_signals(&written, &mut t, f, k, &reads)?,
             None => TermsFunction::of_signals(self, f, &reads, "signals").print(&mut t, k)?,
         }
