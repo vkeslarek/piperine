@@ -151,7 +151,11 @@ fn two_calls_of_the_shared_cache_give_one_directory_under_the_target_directory()
 #[test]
 fn the_cache_of_the_tests_is_bounded_by_the_limit_the_user_cache_reads() {
     // One rule: the settings of the tests carry a `CacheLimit`, which `Transpiler::compile` hands to `Cache::bounded`.
-    assert_eq!(CompileCache::shared().settings().limit, CompileCache::LIMIT);
+    assert_eq!(CompileCache::shared().settings().limit, CompileCache::limit_of(&|name| std::env::var(name).ok()));
+    let given = |text: &'static str| CompileCache::limit_of(&move |name| (name == CacheLimit::SETTING).then(|| text.to_string()));
+    assert_eq!(given("4G"), CacheLimit::of(4 * 1024 * 1024 * 1024));
+    assert_eq!(given(""), CompileCache::LIMIT);
+    assert_eq!(CompileCache::limit_of(&|_| None), CompileCache::LIMIT);
     let base = tempfile::tempdir().expect("a base directory");
     assert_eq!(CompileCache::open(base.path(), CacheLimit::of(4096)).settings().limit, CacheLimit::of(4096));
 }
