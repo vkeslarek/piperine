@@ -181,6 +181,48 @@ unchanged (`session`); `sens` and a gradient of `i` by `k`, and one optimizer ru
 explicit node (`analyses`). Each asserts the value against the closed form, not against 0, and that `terms`' code holds no `ddx`
 tangent (the count of step 2).
 
+## 6a. Step 3 as decided (2026-12-27): today's rule stays
+
+A signal is compiled when the run asks for it (`--print`, a request's `print`, a record or measure over the table,
+`StructuralOverrides::with_observed`); `Session::read` of a `let` that was not asked is `E0801`, whose message says how
+to ask. Nothing is always carried, and nothing changes in the solver or in fusion. Sections 1 (row 3) and 6 above are not
+built. The reasons, measured before any code (operating point, step-2 writer; "values only" is the build with every
+signal printed and the partials of the readouts taken out of the generated source; `rustc` user seconds and peak memory,
+machine loaded):
+
+| model | nothing printed | every value, no partial |
+|---|---|---|
+| BSIM4 v7 | 16.4 s, 608 MB, 6.15 MB | 16.9 s, 705 MB, 6.62 MB (+3 %, +16 %, +8 %) |
+| BSIM4SOI self heating | 19 to 24 s, 956 to 1005 MB, 6.79 MB | 27 s, 1180 MB, 7.30 MB (about +33 %, +20 %, +8 %) |
+
+The bound was 25 %. Two more obstacles: the analog solver calls every `operating_point` function at each accept, so a
+value always carried would need to be called on read; and a carried `let` leaves a digital instance out of fusion
+(`ObservedLet`), because a fused unit holds no such function, so "always carried" would unfuse every digital module with a
+named `let`, or those `let`s would still be refused.
+
+Shipped libraries (`module-libraries`) must decide this again: there nothing can be compiled on request cheaply.
+
+A print in a run that takes no partial still writes `signals_partials_block` in the library (it is not called): the
+compile does not know the analysis, and a `CompiledDesign` built for a transient opens sessions of every analysis, so
+leaving it out would need a second mark and a new build for a small-signal session. Left as it is: all 913 signals of SOI
+cost 20 s and 1.3 GB. Gradients by params stay compiled on request (`read_partials`), as before.
+
+## 6b. Step 4: where SOI stands after steps 1 and 2 (measured 2026-12-28, not built)
+
+One `terms` of the SOI device (floating body transient, 40 000 calls, timed inside the library, one core pinned, machine
+loaded): **5.4 to 5.6 us**, against 162 us before step 1 and 52 to 59 us after it; ngspice's is 3.6 us. `rustc` of the
+design 11.6 s, 943 MB.
+
+The least cut counted again on the narrowed block (the probe of section 4 over what `with_partials` writes now): of the
+statements of the source that bind or assign, times the lanes of their locals, 12 880 by columns and 5 985 by the cut
+(-54 %). The writer counts 29 853 tangent statements for that block; `terms_partials_block` of the printed source holds
+24 730 statements, 21 674 of them tangents. Taking 54 % of the tangents, less a chain of some hundreds to a thousand,
+removes about 40 % of the statements: **over the third the bar asks**. This is an estimate from counts, not a build.
+
+It was not built in the session that measured it: it is the largest change of the writer, it moves the last bits of the
+partials of the bodies that take the cut (re-pins of records), and its oracle (dual numbers seeded at the same cut and
+chained in the same order) has to be written with it. What it can give is now about 1.5 us a call of SOI.
+
 ## 7. What stays, and why
 
 - **BSIM4 at about 2 times `BSIM4load`.** Ours writes one tangent statement for each value and column, about two

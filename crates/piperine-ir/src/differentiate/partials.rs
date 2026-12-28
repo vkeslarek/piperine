@@ -115,6 +115,11 @@ impl Differentiation<'_> {
     /// Writes `statements`, over the locals `locals`, again with the tangents of `roots` by each column of `columns`. A
     /// root is an expression the statements hold, or one read after them.
     pub fn with_partials(builder: &mut IrBuilder, locals: Vec<Local>, statements: &[StatementId], observation: &[StatementId], roots: &[ExpressionId], columns: &[ReadColumn]) -> Result<PartialCode, NotDifferentiable> {
+        Self::with_values_only(builder, locals, statements, observation, roots, columns, &BTreeSet::new())
+    }
+
+    /// [`Differentiation::with_partials`], no tangent following the assignments `values_only`, whose locals no root reads.
+    pub(super) fn with_values_only(builder: &mut IrBuilder, locals: Vec<Local>, statements: &[StatementId], observation: &[StatementId], roots: &[ExpressionId], columns: &[ReadColumn], values_only: &BTreeSet<StatementId>) -> Result<PartialCode, NotDifferentiable> {
         let all: Vec<StatementId> = statements.iter().chain(observation).copied().collect();
         let mut analysis = LaneAnalysis::of(builder, locals.len(), &all, roots, columns);
         let sums = analysis.sum_tangents(builder, &all);
@@ -125,7 +130,9 @@ impl Differentiation<'_> {
             return Err(NotDifferentiable { form: Self::TOO_MANY_SUM_TANGENTS, origin: Self::no_origin(), pass: None });
         }
         let asked: BTreeSet<ExpressionId> = roots.iter().copied().collect();
-        let code = PartialWriter::of_body(builder, analysis, locals, asked).write_block(statements, observation, roots)?;
+        let mut writer = PartialWriter::of_body(builder, analysis, locals, asked);
+        writer.values_only = values_only.clone();
+        let code = writer.write_block(statements, observation, roots)?;
         if code.tangent_statements > Self::MOST_TANGENT_STATEMENTS {
             return Err(NotDifferentiable { form: Self::TOO_MANY_TANGENTS, origin: Self::no_origin(), pass: None });
         }

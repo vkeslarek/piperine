@@ -100,10 +100,14 @@ fn a_loop_that_reads_the_previous_value_of_its_local_keeps_it_for_a_reader_alone
 #[test]
 fn an_assignment_that_can_fault_stays_when_nothing_reads_its_local() {
     let value = beside_the_term("let scale = 0.0; scale = if v(p, n) > 1.0 { panic::<f64>(\"too high\") } else { v(p, n) };");
-    // the assignment the fault keeps has a reader in its local, so its tangents by the two nodes are written with it
-    assert_eq!((value.assignments, value.panics), (3, 1), "the fault and its message stay");
+    // the value of the assignment the fault keeps is written, and no tangent of it: no root reads its local
+    assert_eq!((value.assignments, value.panics), (1, 1), "the fault and its message stay");
+    // the four are of what stands under the assignment, its `let`'s zeros and the arms of the `if`, none of the assignment
+    assert_eq!(value.terms.tangent_statements, beside_the_term("").terms.tangent_statements + 4, "no tangent of the assignment");
     let element = beside_the_term("let held = [0.0, 0.0]; let k = if v(p, n) > 0.0 { 0 } else { 5 }; held[k] = v(p, n);");
-    assert_eq!(element.assignments, 3, "an element chosen at run time may be out of range");
+    assert_eq!(element.assignments, 1, "an element chosen at run time may be out of range");
+    // the two are the zeros the `let` of the array gives its tangents, one for each node
+    assert_eq!(element.terms.tangent_statements, beside_the_term("").terms.tangent_statements + 2, "and no tangent of the assignment is written");
 }
 
 #[test]

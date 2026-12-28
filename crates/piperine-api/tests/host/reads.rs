@@ -78,6 +78,8 @@ fn a_read_gives_the_value_at_the_instant() {
     let (TableCell::Real(out), TableCell::Real(current)) = (ReadBench::read(&session, "out"), ReadBench::read(&session, "i(r1)")) else { panic!("two reals") };
     ToleranceContract::DC_CURRENT.assert(&Point::new("rc", "i(r1)", Coordinate::Time(1e-6)), (source - out) / 1e3, current);
     assert_eq!(ReadBench::refusal(&session, "r1.g"), "E0801", "a `let` the run does not print is computed by no one");
+    let refused = session.read("r1.g").expect_err("refused").to_string();
+    assert!(refused.contains("before the session opens") && refused.contains("--print r1.g") && refused.contains("RunSpec::print"), "the refusal says how to ask: {refused}");
     assert_eq!(ReadBench::refusal(&session, "nothing"), "E0801");
 }
 
