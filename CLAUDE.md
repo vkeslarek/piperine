@@ -11,7 +11,7 @@ workspace, edition 2024. `docs/spec/` is the only grammar and semantics source.
 MSL source (.msl) + embedded std (crates/piperine-language/std/*.msl)
   │ piperine-language   msl/ parse ─► pom/ Design (the source, resolved) ─► types/ check ─► elaboration/ elaborate
   ▼
-Ir                  piperine-ir     arenas + typed ids, check, printer/parser
+Ir                  piperine-ir     arenas + typed ids, check, printer
   │                 piperine-plan   BodyPlan (ABI shape + function table), FusionPlan (which instances run as one fused unit), Netlist::circuit
   ▼
 device library      piperine-transpile  IR ─► Rust ─► rustc ─► cdylib exporting piperine_abi_1 (cached)
@@ -49,11 +49,12 @@ stored as written (its own bindings); the chain to its module is a derived walk,
 | Crate | Role |
 |---|---|
 | `piperine-language` | Front end: `msl/` (lexer, parser, printer, formatter), `pom/` (the object model + reflection), `types/` (checker), `elaboration/` (POM → `Ir`), `std/` (the standard library, in MSL; a namespace such as `std::spice` is read only when a path reaches it). |
-| `piperine-ir` | The IR object model, builder, `Ir::check`, printer and parser. |
+| `piperine-ir` | The IR object model, builder, `Ir::check`, and the printer (the text is for reading: there is no parser). |
 | `piperine-plan` | What the transpiler reads: a body's ABI shape and function table; the fusion plan (the domains of a design that run as one unit, a side table beside the `Ir`); the design's circuit. |
 | `piperine-transpile` | IR printed as Rust, built by `rustc`, cached by hash, loaded. |
 | `piperine-abi` | Device ABI: raw layout, shapes, `DeviceImplementation` and `DeviceFactory` traits, thunks, `caller::DeviceHandle`, partials verification. `unsafe` only in `raw.rs`, `thunk.rs`, `caller.rs`. |
 | `piperine-abi-macros` | The device-authoring attributes (`shape_tables`, `device_code`, `function`, `reaction`): the one crate that may define macros; a proc-macro crate, used only by its own tests and the Book's listings. |
+| `piperine-abi-conformance` | The checks a device library is held to from outside, one line per check (`LibraryConformance`); for whoever writes a library by hand or generates one. |
 | `piperine-numbers` | Integers of any width, exact `f16`, correctly rounded `f128`; also embedded as runtime source. |
 | `piperine-solver` | Owner: analyses (op/dc/ac/tran/noise/…), owner protocol, device binding, `CircuitNet` naming. |
 | `piperine-analog-solver` | MNA + linear algebra, `ConvergencePlan` (gmin/source stepping, Newton), `TrBdf2` + LTE, device assembly. |
@@ -64,6 +65,7 @@ stored as written (its own bindings); the chain to its module is a derived walk,
 | `piperine-mcu` | The generic MCU (feature `mcu-cosim`): `Firmware`, `Mcu` and its `embedded-hal` handles, the firmware thread run in lockstep with its reaction, the PWM generator. Depends on `piperine-abi` (feature `simulator`, the default) and `embedded-hal`; with `default-features = false` it is `no_std` and holds the analog traits alone. No core crate depends on it. |
 | `piperine-project` | `Piperine.toml`, dependencies, lockfile. |
 | `piperine-parity` | Test-only: ngspice parity of the MSL twins under one `ToleranceContract`, runs MSL from source, the buck targets. |
+| `piperine-conformance` | Test-only: the conformance suite of the MSL specification: the ledger of its rules (`ledger/`), its cases in MSL (`cases/`) and its oracles. |
 | `piperine-device-fixtures` | Test-only: the hand-written ABI devices the back-end test suites share, one type per device, `PartialsCheck`, and `View` (an ABI shape read as plain values). Depends on the ABI and the sub-solvers. |
 | `piperine-numbers-fixtures` | Test-only: `ExactRational`/`ExactOracle` (the exact oracle) and `ShiftGenerator` (the deterministic operand generator) the number tests of `piperine-numbers` and `piperine-parity` share. Depends on `piperine-numbers` alone. |
 | `piperine-heap-fixtures` | Test-only: `HeapCounter`, the counting allocator the two memory-bound `piperine-api` targets share. No in-tree dependency. |
