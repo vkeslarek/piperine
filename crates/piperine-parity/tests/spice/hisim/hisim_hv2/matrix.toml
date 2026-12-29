@@ -5835,6 +5835,10 @@ case = "inverter_chain"
 quantities = ["v(a)", "v(z)"]
 contract = "TRAN_VOLTAGE"
 
+# The deck asks reltol 1e-6 on both sides, as hisim2's ring does, not 1e-9: Piperine's truncation estimate is second
+# order in the step (GAPS V43), so at 1e-9 it takes about 60 times ngspice's steps and passes its step budget. ngspice's
+# own trace moves by 2.1e-3 V between the two. Back to 1e-9 once V43 is closed.
+# The run stops at 10 ns, about 7 edges of each node, not 100 ns: the later periods repeat the same behaviour.
 [[cell]]
 condition = "a ring oscillator of three inverters at 10 V, started by a current pulse into the first node, 1e-12 F at each node"
 analysis = "tran"
