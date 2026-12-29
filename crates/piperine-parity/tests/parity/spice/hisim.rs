@@ -1,9 +1,10 @@
 //! Scope: the parity of the HiSIM transistors of `std::spice::hisim` with ngspice-47 (design §6.2): the matrix of `Hisim2`
 //! and of the HiSIM_HV models, and the smoke matrix of each model of the family, walked against the real oracle, every
 //! cell compared under its contract; the cells a recorded deviation of ngspice-47 touches are `reason` cells of their matrix
-//! (`.specs/features/spice-models/deviations.md`, its `HSM` rows).
+//! (`.specs/features/spice-models/deviations.md`, its `HSM` rows). A large matrix is walked over its covering set
+//! (`spice::covering`); `full_matrices` walks it whole.
 
-use super::family_matrix::FamilyMatrix;
+use super::family_matrix::{FamilyMatrix, Pinned};
 
 /// The matrices of the HiSIM transistors: `tests/spice/hisim/<matrix>`.
 pub(super) struct HisimMatrix;
@@ -34,24 +35,16 @@ fn every_terminal_list_of_the_hisim_hv2_transistor_solves_its_smoke_operating_po
 }
 
 #[test]
-fn the_hisim_hv1_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = HisimMatrix::walk("hisim_hv1");
-    // 748: `nmos_ac_overlap_source_doping` and its pmos twin are recorded deviations (deviations.md HSM-10), compared
-    // point by point by `source_behavior`; `nmos_ac_zero_drain_bias` is a cell
-    assert!(cells >= 748 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_hisim_hv1_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("hisim", "hisim_hv1", &[], Pinned { cells: 748, features: 25, walked: 12 });
 }
 
 #[test]
-fn the_hisim_hv2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = HisimMatrix::walk("hisim_hv2");
-    assert!(cells >= 812 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_hisim_hv2_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("hisim", "hisim_hv2", &[], Pinned { cells: 812, features: 806, walked: 61 });
 }
 
 #[test]
-fn the_hisim2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = HisimMatrix::walk("hisim2");
-    // 860: `nmos_ac_lateral_field` and its pmos twin are recorded deviations (deviations.md HSM-9), compared point by
-    // point by `source_behavior`; so are the noise cells of the two `noise_induced_gate_reverse` cases (HSM-2), which
-    // stay cells; `nmos_ac_zero_drain_bias` is a cell
-    assert!(cells >= 860 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_hisim2_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("hisim", "hisim2", &[], Pinned { cells: 860, features: 617, walked: 51 });
 }

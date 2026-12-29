@@ -1,13 +1,14 @@
 //! Scope: the parity of the diodes of `std::spice::diode` and of the shared junction functions of `std::spice::junction`
 //! with ngspice-47 (design §6.2): the functions against the C original on a committed grid, the diode's matrices walked
 //! against the real oracle.
+//! A matrix of many compiles is walked over its covering set (`spice::covering`); `full_matrices` walks it whole.
 
 use std::path::Path;
 
 use piperine_parity::contract::ToleranceContract;
 use piperine_parity::project::ParityProject;
 
-use super::family_matrix::FamilyMatrix;
+use super::family_matrix::{FamilyMatrix, Pinned};
 use super::function_grid::{FunctionGrid, GridRow};
 
 #[test]
@@ -92,9 +93,8 @@ fn the_diode_currents_match_ngspice_in_every_cell_of_their_matrix() {
 }
 
 #[test]
-fn the_diodes_match_ngspice_in_every_cell_of_their_matrix() {
-    let (cells, comparisons) = DiodeMatrix::walk("diodes");
-    assert!(cells >= 45 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_diodes_match_ngspice_in_the_covering_set_of_their_matrix() {
+    FamilyMatrix::covered("diode", "diodes", &[], Pinned { cells: 62, features: 138, walked: 34 });
 }
 
 /// The count of nodes of a design that places one `Diode` with the given params between a node and ground.

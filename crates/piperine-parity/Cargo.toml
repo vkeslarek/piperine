@@ -59,6 +59,13 @@ name = "buck_closed_loop"
 path = "tests/buck_closed_loop.rs"
 test = false
 
+# Every cell of every matrix against ngspice: hours, a measurement run by name. The gate walks each large matrix's
+# covering set.
+[[test]]
+name = "full_matrices"
+path = "tests/full_matrices.rs"
+test = false
+
 # The counts of the analog solve on three decks: measurements, run by name.
 [[test]]
 name = "iteration_bench"

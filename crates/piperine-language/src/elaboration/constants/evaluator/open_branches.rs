@@ -6,7 +6,7 @@
 //! left the branch open. A param is so recorded when it is read as a value on some path, never only on the path a default
 //! picks.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::TypeConstant;
 
@@ -114,13 +114,13 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// The locals after a branch: each is the value the arms left it with, joined as the value of the branch is.
     fn joined_locals(&mut self, cause: &ConstFault, arms: Vec<BTreeMap<DeclarationId, TypeConstant>>) -> BTreeMap<DeclarationId, TypeConstant> {
-        let mut joined = BTreeMap::new();
-        let names: Vec<DeclarationId> = arms.iter().flat_map(|locals| locals.keys().copied()).collect();
-        for name in names {
-            if joined.contains_key(&name) {
-                continue;
-            }
-            let held: Vec<Option<TypeConstant>> = arms.iter().map(|locals| locals.get(&name).copied()).collect();
+        let mut arms = arms.into_iter();
+        // the first arm's locals are kept and only what the arms left differently is written: a branch of a large body
+        // opens with thousands of locals and changes few
+        let Some(mut joined) = arms.next() else { return BTreeMap::new() };
+        let others: Vec<BTreeMap<DeclarationId, TypeConstant>> = arms.collect();
+        for name in Self::left_differently(&joined, &others) {
+            let held: Vec<Option<TypeConstant>> = std::iter::once(&joined).chain(&others).map(|locals| locals.get(&name).copied()).collect();
             let value = match self.joined_value(cause, &held) {
                 Some(value) => value,
                 None => self.unknown_from(cause.clone()),
@@ -128,6 +128,25 @@ impl<'d, 't> ConstEval<'d, 't> {
             joined.insert(name, value);
         }
         joined
+    }
+
+    /// The locals `others` do not all leave as `first` does: those of `first` in its order, then those it does not hold, in
+    /// the order of the arms that do.
+    fn left_differently(first: &BTreeMap<DeclarationId, TypeConstant>, others: &[BTreeMap<DeclarationId, TypeConstant>]) -> Vec<DeclarationId> {
+        let mut walked: Vec<_> = others.iter().map(|locals| locals.iter().peekable()).collect();
+        let mut names = Vec::new();
+        for (name, value) in first {
+            let same = walked.iter_mut().all(|locals| {
+                while locals.next_if(|(held, _)| *held < name).is_some() {}
+                locals.peek().is_some_and(|(held, other)| *held == name && *other == value)
+            });
+            if !same {
+                names.push(*name);
+            }
+        }
+        let mut added = BTreeSet::new();
+        names.extend(others.iter().flat_map(BTreeMap::keys).copied().filter(|name| !first.contains_key(name) && added.insert(*name)));
+        names
     }
 
     /// In the flow of a body, keeps beside `cause` the params the unknowns among `values`, joined under it, stand for.

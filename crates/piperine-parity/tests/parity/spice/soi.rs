@@ -1,7 +1,8 @@
 //! Scope: the parity of the silicon-on-insulator transistors of `std::spice::soi` with ngspice-47 (design §6.2): the matrix
 //! of `Soi3`, of each BSIM3SOI model and of `Bsim4Soi`, and the smoke matrix of each model of the family, walked against the real oracle,
 //! every cell compared under its contract, the refusals of the twins whose search the library does not finish, and the records of the
-//! safe-operating-area check of `Bsim4Soi`.
+//! safe-operating-area check of `Bsim4Soi`. A large matrix is walked over its covering set (`spice::covering`);
+//! `full_matrices` walks it whole.
 
 use std::path::{Path, PathBuf};
 
@@ -11,7 +12,7 @@ use piperine_parity::ngspice::Ngspice;
 use piperine_parity::spice::recorded::RecordedPoints;
 use piperine_parity::spice::walker::{MatrixWalker, TwinRun};
 
-use super::family_matrix::FamilyMatrix;
+use super::family_matrix::{FamilyMatrix, Pinned};
 use super::host_operating_point::ExceededLimit;
 
 /// The matrices of the silicon-on-insulator transistors: `tests/spice/soi/<matrix>`.
@@ -25,13 +26,7 @@ impl SoiMatrix {
 
     /// Walks the matrix `name` and returns the number of cells and of comparisons.
     pub(super) fn walk(name: &str) -> (usize, usize) {
-        Self::walk_without(name, &[])
-    }
-
-    /// Walks the matrix `name` but for the ring oscillators `split`, whose runs are tests of their own ([`ring`](Self::ring)),
-    /// and returns the number of cells and of comparisons.
-    fn walk_without(name: &str, split: &[&str]) -> (usize, usize) {
-        FamilyMatrix::totals(FamilyMatrix::walk("soi", name).without(split).unwrap_or_else(|refusal| panic!("{refusal}")))
+        FamilyMatrix::totals(FamilyMatrix::walk("soi", name))
     }
 
     /// Walks the one ring oscillator `case` of the matrix `name`, the heaviest of its cells, and returns the number of
@@ -42,33 +37,23 @@ impl SoiMatrix {
 }
 
 #[test]
-fn the_soi3_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = SoiMatrix::walk("soi3");
-    // 72 are the twins of the matrix: the eleven AC cases apart under SOI3-2 and BSIM3V1-2 are held by `source_behavior`
-    // (`recorded_deviations.tsv`)
-    assert!(cells == 72 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_soi3_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("soi", "soi3", &[], Pinned { cells: 72, features: 128, walked: 32 });
 }
 
 #[test]
-fn the_partially_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix_but_the_rings() {
-    let (cells, comparisons) = SoiMatrix::walk_without("bsim3_soi_pd", &["ring51_dc"]);
-    // 126 are the twins of the matrix but the rings; the two AC twins of capmod 3 are held by `source_behavior`
-    // (B3SOIPD-8, `recorded_deviations.tsv`)
-    assert!(cells == 126 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_partially_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix_but_the_rings() {
+    FamilyMatrix::covered("soi", "bsim3_soi_pd", &["ring51_dc"], Pinned { cells: 0, features: 0, walked: 0 });
 }
 
 #[test]
-fn the_fully_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = SoiMatrix::walk("bsim3_soi_fd");
-    assert!(cells >= 98 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_fully_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("soi", "bsim3_soi_fd", &[], Pinned { cells: 0, features: 0, walked: 0 });
 }
 
 #[test]
-fn the_dynamically_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = SoiMatrix::walk("bsim3_soi_dd");
-    // 110 are the twins of the matrix: ac_accumulation is held by `source_behavior` (L120), and three twins the solver
-    // does not finish by the test of their refusals (V41, V42)
-    assert!(cells == 110 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_dynamically_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("soi", "bsim3_soi_dd", &[], Pinned { cells: 110, features: 445, walked: 31 });
 }
 
 #[test]
@@ -97,14 +82,12 @@ fn every_terminal_list_of_the_dynamically_depleted_bsim3soi_transistor_solves_it
 
 #[test]
 fn every_terminal_list_of_the_bsim4soi_transistor_solves_its_smoke_operating_point_as_ngspice_does() {
-    let (cells, comparisons) = SoiMatrix::walk("smoke_bsim4_soi");
-    assert!(cells >= 72 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    FamilyMatrix::covered("soi", "smoke_bsim4_soi", &[], Pinned { cells: 72, features: 214, walked: 12 });
 }
 
 #[test]
-fn the_bsim4soi_transistor_matches_ngspice_in_every_cell_of_its_matrix_but_the_rings() {
-    let (cells, comparisons) = SoiMatrix::walk_without("bsim4_soi", &["ring_oscillator"]);
-    assert!(cells >= 604 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim4soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix_but_the_rings() {
+    FamilyMatrix::covered("soi", "bsim4_soi", &["ring_oscillator"], Pinned { cells: 604, features: 991, walked: 75 });
 }
 
 #[test]

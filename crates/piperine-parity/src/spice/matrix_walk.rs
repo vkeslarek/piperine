@@ -1,6 +1,6 @@
-//! The walk of a whole matrix in processes of its own: the cases are shared out over parts, each part is one run of the
-//! program `walk_matrix`, and at most [`WalkSlot::LIMIT`] of them run at once in a test process, whatever its threads. The
-//! memory of a matrix is thus that of a few cases. A part that ends in the middle of a case, or is stopped above
+//! The walk of a matrix in processes of its own: the cases are shared out over parts, the cases of one compiled text
+//! together and the largest such groups first, a large group cut into parts, each part is one run of the program `walk_matrix`, and at most
+//! [`WalkSlot::limit`] of them run at once in a test process, whatever its threads. The memory of a matrix is thus that of a few cases. A part that ends in the middle of a case, or is stopped above
 //! [`PartProcess::MEMORY_LIMIT_KIBIBYTES`], fails that case, and a new process walks the cases after it: no case is dropped.
 //! The lines of a case are written out as the case ends ([`CaseEcho`]), so a walk that is stopped loses no case that ended.
 
@@ -9,10 +9,11 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::io::Write;
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use crate::spice::case_report::CaseReport;
+use crate::spice::compile_keys::CompileKeys;
 use crate::spice::matrix::Matrix;
 
 /// The walk of a matrix, or of some of its cases, by processes that run `walk_matrix`.
@@ -20,6 +21,7 @@ pub struct MatrixWalk {
     program: PathBuf,
     matrix: String,
     cases: Vec<String>,
+    keys: CompileKeys,
     echo: Echo,
 }
 
@@ -27,7 +29,8 @@ pub struct MatrixWalk {
 type Echo = Arc<dyn Fn(&str) + Send + Sync>;
 
 impl MatrixWalk {
-    /// The cases one process walks. A part starts one process and reads the library once, so a small matrix is one part.
+    /// The most cases one process is given. A part starts one process and reads the library once, so a small matrix is one
+    /// part.
     const CASES_PER_PART: usize = 8;
 
     /// The walk of every case of `matrix` (`family/matrix`), whose directory is `directory`, by the program `program`. A
@@ -38,12 +41,13 @@ impl MatrixWalk {
         if !incomplete.is_empty() {
             return Err(incomplete.join("\n"));
         }
-        let cases = read.cases().into_iter().map(String::from).collect();
+        let cases: Vec<String> = read.cases().into_iter().map(String::from).collect();
+        let keys = CompileKeys::of(directory, &read, cases.iter().map(String::as_str))?;
         // written to the handle itself: the capture of a test takes what `print!` writes and drops it with a stopped run
         let echo: Echo = Arc::new(|line: &str| {
             let _ = writeln!(std::io::stderr(), "{line}");
         });
-        Ok(MatrixWalk { program: program.to_path_buf(), matrix: matrix.to_string(), cases, echo })
+        Ok(MatrixWalk { program: program.to_path_buf(), matrix: matrix.to_string(), cases, keys, echo })
     }
 
     /// The walk whose ended cases are written by `echo`, in the place of the standard error of the process.
@@ -57,6 +61,13 @@ impl MatrixWalk {
     pub fn without(mut self, split: &[&str]) -> Result<MatrixWalk, String> {
         self.require(split)?;
         self.cases.retain(|case| !split.contains(&case.as_str()));
+        Ok(self)
+    }
+
+    /// The walk of the cases `kept` alone.
+    pub fn limited_to(mut self, kept: &[&str]) -> Result<MatrixWalk, String> {
+        self.require(kept)?;
+        self.cases.retain(|case| kept.contains(&case.as_str()));
         Ok(self)
     }
 
@@ -77,15 +88,34 @@ impl MatrixWalk {
 
     /// Walks every case and returns what each came to, the cases of a part together.
     pub fn walk(&self) -> WalkedMatrix {
-        let parts = self.cases.len().div_ceil(Self::CASES_PER_PART);
-        let queue: Mutex<VecDeque<Vec<String>>> = Mutex::new((0..parts).map(|part| self.cases.iter().skip(part).step_by(parts).cloned().collect()).collect());
+        let shared = self.parts();
+        let parts = shared.len();
+        let queue: Mutex<VecDeque<Vec<String>>> = Mutex::new(shared.into());
         let reports = Mutex::new(Vec::new());
         std::thread::scope(|scope| {
-            for _ in 0..parts.min(WalkSlot::LIMIT) {
+            for _ in 0..parts.min(WalkSlot::limit()) {
                 scope.spawn(|| self.walk_parts(&queue, &reports));
             }
         });
         WalkedMatrix { matrix: self.matrix.clone(), reports: reports.into_inner().unwrap_or_else(PoisonError::into_inner) }
+    }
+
+    /// The cases of each process. The cases of one compiled text stand together, cut into runs of at most
+    /// [`CASES_PER_PART`](Self::CASES_PER_PART), small groups gathered until a part has that many. The first run of every
+    /// group goes before the second of any, so processes that run at once build different libraries and the later runs
+    /// of a group find its library built.
+    pub fn parts(&self) -> Vec<Vec<String>> {
+        let mut runs: Vec<(usize, Vec<String>)> = Vec::new();
+        for group in self.keys.groups(&self.cases) {
+            for (place, run) in group.chunks(Self::CASES_PER_PART).enumerate() {
+                match runs.last_mut() {
+                    Some((0, part)) if place == 0 && part.len() + run.len() <= Self::CASES_PER_PART => part.extend_from_slice(run),
+                    _ => runs.push((place, run.to_vec())),
+                }
+            }
+        }
+        runs.sort_by_key(|(place, _)| *place);
+        runs.into_iter().map(|(_, part)| part).collect()
     }
 
     /// Takes parts from `queue` until it is empty and adds their reports to `reports`.
@@ -149,8 +179,8 @@ impl WalkedMatrix {
     }
 }
 
-/// The right to run one part: a process has [`LIMIT`](Self::LIMIT) of them, given back when dropped.
-struct WalkSlot;
+/// The right to run one part: a process has [`limit`](Self::limit) of them, given back when dropped.
+pub struct WalkSlot;
 
 /// The slots taken.
 static TAKEN: Mutex<usize> = Mutex::new(0);
@@ -159,13 +189,29 @@ static TAKEN: Mutex<usize> = Mutex::new(0);
 static GIVEN_BACK: Condvar = Condvar::new();
 
 impl WalkSlot {
-    /// The parts that run at once.
-    const LIMIT: usize = 3;
+    /// The memory a walker and the `rustc` it runs hold, about [KiB].
+    const MEMORY_PER_PART_KIBIBYTES: u64 = 1_258_291;
+
+    /// The parts that run at once: found when first asked, from the processors and the free memory of the machine.
+    fn limit() -> usize {
+        static LIMIT: LazyLock<usize> = LazyLock::new(|| {
+            let processors = std::thread::available_parallelism().map_or(1, usize::from);
+            WalkSlot::of(processors, MachineMemory::free_kibibytes())
+        });
+        *LIMIT
+    }
+
+    /// The parts for `processors` and `free` memory [KiB]: one for two processors, a `rustc` working on more than one, and
+    /// no more than the memory holds; at least one.
+    pub fn of(processors: usize, free: Option<u64>) -> usize {
+        let held = free.map_or(usize::MAX, |free| usize::try_from(free / Self::MEMORY_PER_PART_KIBIBYTES).unwrap_or(usize::MAX));
+        processors.div_ceil(2).min(held).max(1)
+    }
 
     /// Waits for a slot and takes it.
     fn take() -> WalkSlot {
         let taken = TAKEN.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut free = GIVEN_BACK.wait_while(taken, |taken| *taken >= Self::LIMIT).unwrap_or_else(PoisonError::into_inner);
+        let mut free = GIVEN_BACK.wait_while(taken, |taken| *taken >= Self::limit()).unwrap_or_else(PoisonError::into_inner);
         *free += 1;
         WalkSlot
     }
@@ -176,6 +222,32 @@ impl Drop for WalkSlot {
     fn drop(&mut self) {
         *TAKEN.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
         GIVEN_BACK.notify_one();
+    }
+}
+
+/// The memory of the machine a walk may use.
+struct MachineMemory;
+
+impl MachineMemory {
+    /// The memory free for new programs [KiB]: what Linux says is available, and no more than what the control group of
+    /// this process leaves; none where neither is told.
+    fn free_kibibytes() -> Option<u64> {
+        let available = std::fs::read_to_string("/proc/meminfo").ok().and_then(|text| {
+            text.lines().find_map(|line| line.strip_prefix("MemAvailable:"))?.split_whitespace().next()?.parse::<u64>().ok()
+        });
+        match (available, Self::left_in_control_group()) {
+            (Some(one), Some(other)) => Some(one.min(other)),
+            (one, other) => one.or(other),
+        }
+    }
+
+    /// What the memory limit of this process's control group leaves [KiB]; none when it has no limit.
+    fn left_in_control_group() -> Option<u64> {
+        let group = std::fs::read_to_string("/proc/self/cgroup").ok()?;
+        let path = group.lines().find_map(|line| line.strip_prefix("0::/"))?;
+        let directory = Path::new("/sys/fs/cgroup").join(path);
+        let bytes = |file: &str| std::fs::read_to_string(directory.join(file)).ok()?.trim().parse::<u64>().ok();
+        Some(bytes("memory.max")?.saturating_sub(bytes("memory.current")?) / 1024)
     }
 }
 
