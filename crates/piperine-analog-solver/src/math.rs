@@ -7,6 +7,7 @@ mod defined;
 pub mod faer;
 pub mod initial_value;
 mod kept_factors;
+mod minimum_degree;
 pub mod linear;
 pub mod number;
 pub mod singular;
