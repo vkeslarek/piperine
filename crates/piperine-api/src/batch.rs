@@ -367,6 +367,9 @@ pub enum OptimizeStop {
     Flat,
     /// `Optimize::max_iterations` was reached.
     MaxIterations,
+    /// The batch was cancelled. Only the report of a `CancelledBatch` says so: its `best` is the best of the candidates
+    /// judged until then that meets every constraint, empty when none does, and its `iterations` are not counted.
+    Interrupted,
 }
 
 /// The batch a request asks.

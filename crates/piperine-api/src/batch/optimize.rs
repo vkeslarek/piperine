@@ -14,7 +14,7 @@ use super::gradient_search::{AskedMargin, GradientSearch, MarginLine, Slopes};
 use super::point::{BatchPoint, PointOutcome, StructuralValues};
 use super::runner::BatchRunner;
 use super::search::{CandidateRank, SearchEnd, SimplexSearch};
-use super::{BatchOptions, BatchSink, Combine, Method, MonteCarlo, Objective, Optimize, OptimizeReport, OptimizeStop, PointResult, Unwatched};
+use super::{BatchOptions, BatchReport, BatchSink, CancelledBatch, Combine, CutPoint, Method, MonteCarlo, Objective, Optimize, OptimizeReport, OptimizeStop, PointResult, Unwatched};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::gradients::{GradientEntry, Gradients, NoGradient};
@@ -52,7 +52,8 @@ impl Optimize {
             return self.run_gradient(&space, BatchCall { design, spec, options }, sink);
         }
         let mut candidates = Candidates::new(BatchCall { design, spec, options }, &space, sink);
-        let end = self.search(&space).run(&space.start(), &mut |points| candidates.judge_targets(self, points))?;
+        let searched = self.search(&space).run(&space.start(), &mut |points| candidates.judge_targets(self, points));
+        let end = candidates.told_if_cancelled(searched)?;
         candidates.report(&end)
     }
 
@@ -65,7 +66,8 @@ impl Optimize {
         candidates.shown = &call.spec.streams;
         let limits = space.limits();
         let search = GradientSearch { combine: self.combine, max_iterations: self.iterations(limits.len()), limits };
-        let end = search.run(&space.start(), &mut |point| candidates.judge_slopes(self, point))?;
+        let searched = search.run(&space.start(), &mut |point| candidates.judge_slopes(self, point));
+        let end = candidates.told_if_cancelled(searched)?;
         candidates.report(&end)
     }
 
@@ -84,7 +86,8 @@ impl Optimize {
         }
         let space = self.space(design, spec)?;
         let mut candidates = Candidates::new(BatchCall { design, spec, options }, &space, sink);
-        let end = self.search(&space).run(&space.start(), &mut |points| candidates.judge_yields(monte_carlo, points))?;
+        let searched = self.search(&space).run(&space.start(), &mut |points| candidates.judge_yields(monte_carlo, points));
+        let end = candidates.told_if_cancelled(searched)?;
         candidates.report(&end)
     }
 
@@ -229,6 +232,12 @@ impl SearchSpace {
     /// The params `point` puts on a bound, by full path.
     fn at_bounds(&self, point: &[f64]) -> Vec<String> {
         self.coordinates.iter().zip(point).filter(|(coordinate, at)| coordinate.is_at_bound(**at)).map(|(coordinate, _)| coordinate.label.clone()).collect()
+    }
+
+    /// The params `values`, those of a candidate, put on a bound of their `where`, by full path.
+    fn on_a_bound(&self, values: &[(String, f64)]) -> Vec<String> {
+        let on = |(coordinate, (_, value)): &(&VariedParam, &(String, f64))| coordinate.limits.lo == Some(*value) || coordinate.limits.hi == Some(*value);
+        self.coordinates.iter().zip(values).filter(on).map(|(coordinate, _)| coordinate.label.clone()).collect()
     }
 
     /// The value of each param at `point`, by full path.
@@ -408,12 +417,14 @@ struct Candidates<'a> {
     names_checked: bool,
     /// Why the first candidate that failed did.
     first_failure: Option<Failure>,
+    /// The candidates a cancel found in the middle of their run.
+    cut: Vec<CutPoint>,
 }
 
 impl<'a> Candidates<'a> {
     /// No candidate yet.
     fn new(call: BatchCall<'a>, space: &'a SearchSpace, sink: &'a mut dyn BatchSink) -> Candidates<'a> {
-        Candidates { shown: &call.spec.streams, call, space, sink, judged: Vec::new(), ran: 0, not_simulated: 0, names_checked: false, first_failure: None }
+        Candidates { shown: &call.spec.streams, call, space, sink, judged: Vec::new(), ran: 0, not_simulated: 0, names_checked: false, first_failure: None, cut: Vec::new() }
     }
 
     /// Runs the candidates at `points` as one batch and ranks each by the targets of `optimize`.
@@ -449,6 +460,8 @@ impl<'a> Candidates<'a> {
                 unknown = self.take(optimize, values, outcome).err();
             }
         });
+        let cut = runner.cut().into_iter().map(|cut| CutPoint { index: first as u32 + cut.index, values: cut.values });
+        self.cut.extend(cut);
         match unknown {
             Some(failure) => Err(failure),
             None => ended.map(|()| self.ranks_from(first)),
@@ -491,6 +504,10 @@ impl<'a> Candidates<'a> {
                 Ok((share, point)) => (Some(share), Ok(point)),
                 // a value the param's `where` refuses: the candidate is not simulated, and the search goes on
                 Err(refusal) if refusal.is_refused_by_where() => (None, Err(refusal)),
+                Err(Failure::Cancelled) => {
+                    self.cut.push(CutPoint { index: self.judged.len() as u32, values: given });
+                    return Err(Failure::Cancelled);
+                }
                 Err(failure) => return Err(failure),
             };
             self.hand_over(&given, result);
@@ -575,6 +592,34 @@ impl<'a> Candidates<'a> {
         let Some(first) = scores.next() else { return false };
         let mut others = scores.peekable();
         others.peek().is_some() && others.all(|score| score == first)
+    }
+
+    /// `searched` as it is; a cancelled search first tells the sink what it made.
+    fn told_if_cancelled<T>(&mut self, searched: Result<T, Failure>) -> Result<T, Failure> {
+        if let Err(Failure::Cancelled) = searched {
+            let report = BatchReport::Optimize(self.so_far());
+            let cut = std::mem::take(&mut self.cut);
+            self.sink.interrupted(CancelledBatch { report, cut });
+        }
+        searched
+    }
+
+    /// The report of a search that stops with the candidates judged so far: the first of the best of those that meet every
+    /// constraint.
+    fn so_far(&self) -> OptimizeReport {
+        let feasible = self.judged.iter().rev().filter(|candidate| candidate.rank.class == CandidateRank::FEASIBLE);
+        let best = feasible.max_by(|one, other| one.rank.score.total_cmp(&other.rank.score));
+        let candidates = self.judged.len() as u32 - self.not_simulated;
+        OptimizeReport {
+            best: best.map_or_else(Vec::new, |best| best.values.clone()),
+            margins: best.map_or_else(Vec::new, |best| best.margins.clone()),
+            at_bounds: best.map_or_else(Vec::new, |best| self.space.on_a_bound(&best.values)),
+            candidates,
+            failed: candidates - self.ran,
+            not_simulated: self.not_simulated,
+            iterations: 0,
+            stopped: OptimizeStop::Interrupted,
+        }
     }
 
     /// The report of a search that ended at `end`. `Failure::Infeasible` when its candidate misses a constraint, and the failure of

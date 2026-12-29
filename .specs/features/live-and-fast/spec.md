@@ -123,7 +123,8 @@ Where fast lies, measured:
   point, write the rows and records made to every output the run names, print the table made with a line that says where
   it stopped, and exit with status 130; a second interrupt shall end the process. A run of a batch (a sweep, a Monte
   Carlo run, an optimization) shall so end with the points that finished written whole to the outputs it names, a line
-  that says it was interrupted and how many of how many finished (a search says how many candidates), and each point the
+  that says it was interrupted and how many of how many finished (a search says how many candidates, and gives the best
+  of them that meets every constraint, with its params and margins, when there is one), and each point the
   interrupt found in the middle of its run named and left out. When the REPL receives an interrupt with no run to stop, it
   shall say in one line how to leave, under a new prompt, and go on with its session as it was.
 - **LF-L6.** When the REPL receives an interrupt during `run` or `continue`, it shall suspend the run and return to its

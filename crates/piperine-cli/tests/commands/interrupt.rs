@@ -54,9 +54,14 @@ impl Running {
 
     /// `piperine <args>` in a package of `manifest` whose root module is the design.
     pub(crate) fn package(manifest: &str, args: &[&str]) -> Running {
+        Running::sources(manifest, DESIGN, args)
+    }
+
+    /// `piperine <args>` in a package of `manifest` whose root module is `design`.
+    pub(crate) fn sources(manifest: &str, design: &str, args: &[&str]) -> Running {
         let directory = tempfile::tempdir().expect("tmp");
         let source = directory.path().join("src");
-        std::fs::create_dir(&source).and_then(|()| std::fs::write(source.join("lib.msl"), DESIGN)).expect("write");
+        std::fs::create_dir(&source).and_then(|()| std::fs::write(source.join("lib.msl"), design)).expect("write");
         std::fs::write(directory.path().join("Piperine.toml"), manifest).expect("write");
         Running::spawn(directory, args)
     }
@@ -305,4 +310,29 @@ fn an_interrupt_at_the_idle_prompt_leaves_the_shell_and_its_run() {
     let (left, _directory) = shell.end(read);
     assert_eq!(left.code, Some(0), "{}", left.errors);
     assert_eq!(left.out.lines().filter(|line| line.contains("edge")).count(), 10_000, "the suspended run went on whole");
+}
+
+/// A clock whose edges are far more records than a pipe holds, and a target no search ever stops raising.
+const SEARCH: &str = "module Clock(out clk: Bit = false) {}\n\
+digital for Clock { on clk.changed() { clk <- !clk after 100n; } }\n\
+module Counter(in clk: Bit) {}\n\
+digital for Counter { on clk.rise() { emit(\"edge\", t: now()); } }\n\
+module Goal() { weight: f64 = 1.0; }\n\
+digital for Goal { on at(1u) { target(\"reach\", weight); } }\n\
+module Search() {\n signal clk: Bit;\n let osc = Clock(clk);\n let counter = Counter(clk);\n let goal = Goal();\n}\n";
+
+#[test]
+fn an_interrupted_search_gives_the_best_of_the_candidates_finished() {
+    // LF-L5: the first candidate blocks on its records, so the interrupt finds one finished
+    let manifest = "[package]\nname = \"search\"\nversion = \"0.1.0\"\n\n[run.best]\nanalysis = \"transient\"\ntop = \"Search\"\nstop = 2e-3\noptimize = { vary = [\"goal.weight\"], objectives = [\"reach\"] }\n";
+    let mut run = Running::sources(manifest, SEARCH, &["run", "best", "--jobs", "1"]);
+    let mut read = String::new();
+    run.read_until("edge", &mut read);
+    run.interrupt();
+    let (left, _directory) = run.end(read);
+    assert_eq!(left.code, Some(130), "{}", left.errors);
+    let end: Vec<&str> = left.out.lines().skip_while(|line| !line.starts_with("best: ")).collect();
+    assert!(end.first().is_some_and(|best| best.contains("goal.weight = 1") && best.contains("reach")), "{end:?}");
+    assert!(end.contains(&"best of the 1 candidate finished, search interrupted"), "{end:?}");
+    assert!(!left.out.contains("interrupted: "), "said once: {}", left.out);
 }

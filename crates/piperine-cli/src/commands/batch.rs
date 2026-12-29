@@ -131,9 +131,12 @@ impl BatchCommand<'_> {
     /// how many of how many finished and the points left out in the middle of their run.
     fn interrupted(&self, printer: &mut BatchPrinter, out: &Out) -> Result<CliExit, CommandRunStop> {
         let cancelled = printer.cancelled.take();
+        // the report of a search says itself that it was interrupted, and after how many candidates
+        let mut said = false;
         let cut = match cancelled {
             // nothing to lay out when no point finished
             Some(CancelledBatch { report, cut }) if printer.finished > 0 => {
+                said = matches!(report, BatchReport::Optimize(_));
                 self.report(report, printer, out)?;
                 cut
             }
@@ -142,13 +145,14 @@ impl BatchCommand<'_> {
                 cancelled.map_or_else(Vec::new, |cancelled| cancelled.cut)
             }
         };
-        Self::print(out, &self.interrupted_lines(printer.finished, &cut)?)?;
+        Self::print(out, &self.interrupted_lines((!said).then_some(printer.finished), &cut)?)?;
         Ok(CliExit::Interrupted)
     }
 
-    /// The lines that say a batch was interrupted after `finished` points, `cut` running.
-    fn interrupted_lines(&self, finished: usize, cut: &[CutPoint]) -> Result<String, Failure> {
-        let of = match self.batch {
+    /// The lines that say a batch was interrupted after `finished` points, when that is not said yet, and name `cut`, the
+    /// points that were running.
+    fn interrupted_lines(&self, finished: Option<usize>, cut: &[CutPoint]) -> Result<String, Failure> {
+        let count = |finished: usize| Ok::<_, Failure>(match self.batch {
             Batch::Sweep(sweep) => format!("{finished} of {}", Self::counted(sweep.point_count()?, "point")),
             Batch::MonteCarlo(monte_carlo) => format!("{finished} of {}", Self::counted(monte_carlo.draws as usize, "draw")),
             Batch::SweptMonteCarlo { sweep, monte_carlo } => {
@@ -156,8 +160,11 @@ impl BatchCommand<'_> {
             }
             // a search has no number of candidates before it ends
             Batch::Optimize(_) | Batch::YieldOptimize { .. } => Self::counted(finished, "candidate"),
+        });
+        let mut lines = match finished {
+            Some(finished) => format!("interrupted: {} finished\n", count(finished)?),
+            None => String::new(),
         };
-        let mut lines = format!("interrupted: {of} finished\n");
         for point in cut {
             lines.push_str(&format!("left out, stopped in the middle of its run: {}\n", BatchLines::point_header(point.index, &point.values)));
         }
@@ -293,7 +300,9 @@ impl BatchCommand<'_> {
         if self.judge {
             text = format!("PASS {} ({})\n", self.spec.name, BatchLines::searched(report));
         }
-        let end = [Some(BatchLines::best(&report.best, &report.margins)), BatchLines::at_bounds(&report.at_bounds), Some(BatchLines::stopped(report))];
+        // an interrupted search may have found no candidate that meets every constraint
+        let best = (!report.best.is_empty()).then(|| BatchLines::best(&report.best, &report.margins));
+        let end = [best, BatchLines::at_bounds(&report.at_bounds), Some(BatchLines::stopped(report))];
         for line in end.into_iter().flatten() {
             text.push_str(&line);
             text.push('\n');
