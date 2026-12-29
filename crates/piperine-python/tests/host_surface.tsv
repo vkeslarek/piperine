@@ -445,6 +445,8 @@ BatchOptions::MOST_AT_ONCE	-	exception	the highest `jobs`, which a refusal of th
 BatchOptions::points_at_once	-	exception	the header of the command line reads it; Python names the number with `jobs=`
 BatchOptions	-	exception	keywords: `jobs=` and `cancel=`
 BatchSink	-	exception	a callable: `on_point=`
+CancelledBatch	-	exception	a cancelled Python batch raises; `on_point=` has had every finished point
+CutPoint	-	exception	a cancelled Python batch raises and names no point
 Unwatched	-	exception	a callable: no `on_point=` observes nothing
 SweptReport	SweptReport	bound	a Monte Carlo run at one point of a sweep, by `monte_carlo` with `axes` or a `sweeps` key
 SweptReport	SweptReport.values	bound	the value of each axis

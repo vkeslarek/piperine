@@ -123,6 +123,15 @@ impl BatchLines {
     /// `stopped: <why> after <searched>`. A search its iterations ended names them beside the candidates, which are more.
     pub fn stopped(report: &OptimizeReport) -> String {
         let why = match report.stopped {
+            OptimizeStop::Interrupted => {
+                let tried = report.candidates + report.not_simulated;
+                let finished = format!("{tried} candidate{} finished", if tried == 1 { "" } else { "s" });
+                return if report.best.is_empty() {
+                    format!("search interrupted: no feasible candidate among the {finished}")
+                } else {
+                    format!("best of the {finished}, search interrupted")
+                };
+            }
             OptimizeStop::Converged => "converged".to_string(),
             OptimizeStop::Flat => "flat (no feasible candidate changed the objective)".to_string(),
             OptimizeStop::MaxIterations => {

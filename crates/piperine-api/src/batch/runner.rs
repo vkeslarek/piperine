@@ -6,6 +6,7 @@
 //! depend on the number of threads: with one job the calling thread runs each point itself, by the same rules.
 
 use std::any::Any;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -13,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, PoisonError};
 
-use super::BatchOptions;
+use super::{BatchOptions, CutPoint};
 use super::design_cache::DesignCache;
 use super::point::{BatchPoint, PointOutcome};
 use crate::cancel::CancelToken;
@@ -29,6 +30,8 @@ pub(crate) struct BatchRunner<'a> {
     spec: &'a RunSpec,
     /// How the batch runs.
     options: &'a BatchOptions,
+    /// The points the token found in the middle of their run.
+    cut: RefCell<Vec<CutPoint>>,
 }
 
 impl BatchOptions {
@@ -57,7 +60,7 @@ impl BatchOptions {
 impl<'a> BatchRunner<'a> {
     /// The runner of `spec` on `design`.
     pub(crate) fn new(design: &'a CompiledDesign, spec: &'a RunSpec, options: &'a BatchOptions) -> BatchRunner<'a> {
-        BatchRunner { design, spec, options }
+        BatchRunner { design, spec, options, cut: RefCell::default() }
     }
 
     /// How many points run at once: the number given, else 1 for a design whose sessions share state, else one for each core.
@@ -75,6 +78,11 @@ impl<'a> BatchRunner<'a> {
             1 => self.run_here(points, deliver),
             jobs => self.run_on_threads(jobs, points, deliver),
         }
+    }
+
+    /// The points the token found in the middle of their run.
+    pub(crate) fn cut(&self) -> Vec<CutPoint> {
+        self.cut.take()
     }
 
     /// The number of threads the options name, else the one the request names.
@@ -116,16 +124,19 @@ impl<'a> BatchRunner<'a> {
 
     /// Every point run on the calling thread.
     fn run_here(&self, points: &mut dyn Iterator<Item = BatchPoint>, deliver: &mut dyn FnMut(PointOutcome)) -> Result<(), Failure> {
-        let mut designs = DesignCache::new(self.design);
+        let mut designs = DesignCache::new(self.design, self.options);
         while !self.is_cancelled() {
             let Some(point) = points.next() else { return Ok(()) };
             let end = match designs.design(self.spec, &point) {
                 Ok(design) => PointEnd::of(point, &design, self.spec, self.options.cancel.as_ref()),
-                Err(failure) => PointEnd::Finished(point.failed(failure)),
+                Err(failure) => PointEnd::undesigned(point, failure),
             };
             match end {
                 PointEnd::Finished(outcome) => deliver(outcome),
-                PointEnd::Cancelled => return Err(Failure::Cancelled),
+                PointEnd::Cancelled(cut) => {
+                    self.cut.borrow_mut().push(cut);
+                    return Err(Failure::Cancelled);
+                }
                 PointEnd::Panicked(failure) => return Err(failure),
             }
         }
@@ -147,7 +158,7 @@ impl<'a> BatchRunner<'a> {
             let mut coordinator = Coordinator {
                 runner: self,
                 jobs,
-                designs: DesignCache::new(self.design),
+                designs: DesignCache::new(self.design, self.options),
                 hire: &mut hire,
                 hired: 0,
                 sender,
@@ -171,7 +182,7 @@ enum PointEnd {
     /// It ran, or a refusal or a failure of its own stopped it.
     Finished(PointOutcome),
     /// The token stopped it: it has no outcome.
-    Cancelled,
+    Cancelled(CutPoint),
     /// The code that ran it panicked, which ends the batch with this failure.
     Panicked(Failure),
 }
@@ -187,9 +198,17 @@ impl PointEnd {
     /// the point's own and is dropped by it, and a design is never written after its build.
     fn caught(index: u32, run: impl FnOnce() -> PointOutcome) -> PointEnd {
         match catch_unwind(AssertUnwindSafe(run)) {
-            Ok(outcome) if matches!(outcome.result, Err(Failure::Cancelled)) => PointEnd::Cancelled,
+            Ok(outcome) if matches!(outcome.result, Err(Failure::Cancelled)) => PointEnd::Cancelled(CutPoint { index: outcome.index, values: outcome.values }),
             Ok(outcome) => PointEnd::Finished(outcome),
             Err(payload) => PointEnd::Panicked(Failure::Backend(format!("the run of point {index} panicked: {}", PointEnd::panic_text(payload.as_ref())))),
+        }
+    }
+
+    /// The end of a point that has no design: the token stopped it while it was built, or it does not build.
+    fn undesigned(point: BatchPoint, failure: Failure) -> PointEnd {
+        match failure {
+            Failure::Cancelled => PointEnd::Cancelled(CutPoint { index: point.index, values: point.values }),
+            failure => PointEnd::Finished(point.failed(failure)),
         }
     }
 
@@ -327,7 +346,10 @@ impl Coordinator<'_> {
             self.delivered += 1;
             match end {
                 PointEnd::Finished(outcome) => deliver(outcome),
-                PointEnd::Cancelled => self.stopped = true,
+                PointEnd::Cancelled(cut) => {
+                    self.runner.cut.borrow_mut().push(cut);
+                    self.stopped = true;
+                }
                 PointEnd::Panicked(failure) => return Err(failure),
             }
         }
@@ -352,7 +374,7 @@ impl Coordinator<'_> {
                 match self.designs.design(self.runner.spec, &point) {
                     Ok(design) => (point, design),
                     Err(failure) => {
-                        self.arrived.insert(self.sent, PointEnd::Finished(point.failed(failure)));
+                        self.arrived.insert(self.sent, PointEnd::undesigned(point, failure));
                         self.sent += 1;
                         return Ok(true);
                     }
@@ -473,7 +495,7 @@ mod tests {
         let mut coordinator = Coordinator {
             runner: &runner,
             jobs: 2,
-            designs: DesignCache::new(&batch.design),
+            designs: DesignCache::new(&batch.design, &options),
             hire: &mut || Err(std::io::Error::other("no more threads")),
             hired: 0,
             sender,

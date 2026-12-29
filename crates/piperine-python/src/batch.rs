@@ -708,6 +708,8 @@ impl NativeOptimizeReport {
             OptimizeStop::Converged => "converged",
             OptimizeStop::Flat => "flat",
             OptimizeStop::MaxIterations => "max_iterations",
+            // a cancelled Python batch raises: no report of one reaches Python
+            OptimizeStop::Interrupted => "interrupted",
         }
     }
 }
