@@ -19,8 +19,8 @@ impl<'s> SmallSignalRunner<'s> {
     }
 
     /// The DC transfer function from the input source to the output node.
-    pub(super) fn transfer_function(self) -> Result<Table, Failure> {
-        let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
+    pub(super) fn transfer_function(self) -> Result<(), Failure> {
+        let AnalysisRun { session, circuit, delivery, design, mut rows, .. } = self.run;
         let transfer = session.transfer()?;
         let options = TransferFunctionAnalysisOptions { output: AnalogVariable::Node(transfer.output.clone()), output_ref: None, input: transfer.input.clone() };
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
@@ -28,12 +28,13 @@ impl<'s> SmallSignalRunner<'s> {
             .tf(options)
             .and_then(|mut tf| tf.solve())
             .map_err(|error| Failure::from_fault("tf", error, None, &design))?;
-        Ok(Table::transfer(&result))
+        rows.give(Table::transfer(&result));
+        Ok(())
     }
 
     /// The poles and zeros of the transfer from the input source to the output node.
-    pub(super) fn poles_and_zeros(self) -> Result<Table, Failure> {
-        let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
+    pub(super) fn poles_and_zeros(self) -> Result<(), Failure> {
+        let AnalysisRun { session, circuit, delivery, design, mut rows, .. } = self.run;
         let transfer = session.transfer()?;
         let options = PoleZeroOptions { input: transfer.input.clone(), output: AnalogVariable::Node(transfer.output.clone()), output_ref: None };
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
@@ -41,6 +42,7 @@ impl<'s> SmallSignalRunner<'s> {
             .pz(options)
             .and_then(|pz| Ok(PoleZeroResult { poles: pz.poles()?, zeros: pz.zeros()? }))
             .map_err(|error| Failure::from_fault("pz", error, None, &design))?;
-        Ok(Table::roots(&roots))
+        rows.give(Table::roots(&roots));
+        Ok(())
     }
 }

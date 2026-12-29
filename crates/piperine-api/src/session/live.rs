@@ -167,8 +167,8 @@ impl Session {
                 let message = format!("only a `transient` run waits or stops on its way: this run is `{}`", self.spec().analysis.name());
                 return Err(Failure::Host { code: "P0010", message });
             }
-            self.run_analysis(sink)?;
-            return Ok(Stop { at: Instant { time: 0.0, microstep: 0 }, reason: StopReason::StopTime });
+            let reason = if self.run_analysis(sink)? { StopReason::Cancelled } else { StopReason::StopTime };
+            return Ok(Stop { at: Instant { time: 0.0, microstep: 0 }, reason });
         }
         self.run_on(waits, stop, sink)
     }
@@ -231,8 +231,14 @@ impl Session {
             }
         }
         let until = Until { waits: self.host_waits(waits)?, stop: pause };
+        let begins = matches!(self.stage, RunStage::Ready);
         let call = TransientCall { until, watched: self.watched_external(waits)?, streams: self.streams.clone(), design: self.design.ir().clone(), deny_warnings: self.design.denies_warnings(), verdict: self.verdict.clone() };
-        let report = match self.take_run().and_then(|run| run.advance(call, sink)) {
+        let report = match self.take_run().and_then(|run| {
+            if begins {
+                sink.columns(&run.recorder.table().columns);
+            }
+            run.advance(call, sink)
+        }) {
             Ok(report) => report,
             Err(failure) => return Err(self.failed(failure)),
         };

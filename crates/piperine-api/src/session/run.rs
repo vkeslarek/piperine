@@ -10,6 +10,7 @@ use piperine_ir::Ir;
 use piperine_solver::prelude::CircuitInstance;
 
 use super::Session;
+use super::row_feed::RowFeed;
 use crate::held::Held;
 use crate::record::RecordDelivery;
 
@@ -25,4 +26,6 @@ pub(super) struct AnalysisRun<'s> {
     pub(super) design: Arc<Ir>,
     /// The params `print` names that no net holds, with their values.
     pub(super) held: Vec<Held>,
+    /// Where the rows go as they are made.
+    pub(super) rows: RowFeed<'s>,
 }

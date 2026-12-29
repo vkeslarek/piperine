@@ -91,7 +91,7 @@ Covers LF-F8 for Python.
 
 ## Phase 3: live
 
-### T8: rows of every analysis, and a cancelled sweep keeps them (M)
+### T8: rows of every analysis, and a cancelled sweep keeps them (M)  -- DONE
 One `sink.row` where each row is made in the session's `dc`, `ac`, `noise` and `sp` runs, and where the tables of `op`,
 `tf`, `pz`, `sens` and `pss` are finished; a `Cancelled` from the solver in those runs keeps the rows and ends the
 session `Finished`. Target `live_rows`: one design, each analysis once, a sink that counts: the rows handed equal the

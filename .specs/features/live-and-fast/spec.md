@@ -111,7 +111,8 @@ Where fast lies, measured:
 ### Live
 
 - **LF-L1.** While an analysis with points runs (`dc`, `ac`, `noise`, `sp`, `transient`, `pss`), the session shall hand
-  each row of its table to the run's sink when no later change can reach the row, in the order of the table.
+  each row of its table to the run's sink when no later change can reach the row, in the order of the table. A `pss`
+  orbit is whole only once it is found, so its rows are handed together then (`design.md` §5).
 - **LF-L2.** When an analysis without a sweep ends (`op`, `tf`, `pz`, `sens`), the session shall hand its rows to the
   sink before the call returns.
 - **LF-L3.** When the run's `CancelToken` is cancelled during an analysis with points that is no transient, the run
