@@ -6044,8 +6044,23 @@ module Stuck() {
 
 <pre data-lang="sh">piperine run stuck.msl --analysis op</pre>
 
-<pre data-lang="text" data-cli-output="piperine run stuck.msl --analysis op" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2">compiling run `stuck` (top Stuck) with rustc
-error: the op analysis failed: Newton: E0505: Newton failed to converge after 500 iterations: node Stuck.n (Stuck.r1.p, Stuck.c1.p)</pre>
+<pre data-lang="text" data-cli-output="piperine run stuck.msl --analysis op" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2-17">compiling run `stuck` (top Stuck) with rustc
+E0505
+
+  × Newton failed to converge after 500 iterations
+    ╭─[stuck.msl:23:14]
+ 22 │     signal n: Electrical;
+ 23 │     let r1 = Resistor(n, gnd);
+    ·              ────────┬────────
+    ·                      ╰── `Stuck.r1` is placed here
+ 24 │     let c1 = Chatter(n, gnd);
+    ·              ────────┬───────
+    ·                      ╰── `Stuck.c1` is placed here
+ 25 │ }
+    ╰────
+  help: give the solve a starting point with `--nodeset &lt;node&gt;=&lt;value&gt;`, and check that the equations of the named unknowns have a solution; every continuation method was already tried
+
+error: the op analysis failed: E0505: Newton failed to converge after 500 iterations: node Stuck.n (Stuck.r1.p, Stuck.c1.p)</pre>
 
 <p>Read it from the right. <strong>The names at the end are where to look</strong>: the node that <code>r1.p</code> and <code>c1.p</code> share never passed the two tests. The number in the middle is the bound: one solve is allowed 500 iterations. The code says which kind of failure it was. The cure is in the model, almost never in the tolerances: here the step in <code>Chatter</code> has no slope for Newton to follow. Chapter 14 lists the run errors and the usual cause of each.</p>
 
@@ -7896,6 +7911,7 @@ module Broken() {
    ·                        ╰── wrong number of connections
  7 │ }
    ╰────
+  help: its ports are `p`, `n`
 
 error: typeck failed with 1 diagnostic(s)</pre>
 <pre data-lang="python" data-host-run="diagnostics">import piperine
@@ -13092,8 +13108,8 @@ reltol   = 1e-4</pre>
 
 <pre data-lang="sh">piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout</pre>
 <pre data-lang="text" data-cli-output="piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2-3">compiling run `filter` (top Filter) with rustc
-error: the transient analysis failed: Transient: at t = 6.02857418308e-4 s
-Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.000000e-3 s (11.06% of the run) with dt = 5.000e-5 s (accepted 20, rejected 0, step floor hits 0, accepted at the floor 0, smallest dt seen 5.000e-6 s). What spent the attempts: 18 because the truncation error allowed no longer step, 2 because the step reached the largest one allowed. Raise `max_steps` to let it run longer.</pre>
+error: the transient analysis failed: at t = 602.8574 us
+Caused by: exceeded the 20 step budget at t = 552.8574 us of 5 ms (11.06% of the run) with dt = 50 us (accepted 20, rejected 0, step floor hits 0, accepted at the floor 0, smallest dt seen 5 us). What spent the attempts: 18 because the truncation error allowed no longer step, 2 because the step reached the largest one allowed. Raise `max_steps` to let it run longer.</pre>
 
 <p>The numbers in the message are the ones to read. Here every attempt was accepted and the step had grown from 5&nbsp;µs to 50&nbsp;µs, which is <code>stop</code>/1000 and <code>stop</code>/100: the run was healthy and the budget was simply too small for it. Many rejections at a step near the floor mean the opposite, a jump the solver cannot land on.</p>
 

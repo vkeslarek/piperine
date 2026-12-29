@@ -10,6 +10,7 @@ use std::time::Instant;
 
 use piperine_ir::{ExternalAbi, Ir};
 use piperine_plan::GradientReads;
+use piperine_language::pom::Design;
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
 use crate::compile_timing::CompileTiming;
@@ -187,6 +188,11 @@ impl CompiledDesign {
     /// The warnings of the check of the design, each rendered against its file.
     pub fn warnings(&self) -> &[String] {
         &self.parts.warnings
+    }
+
+    /// The design of `spec` as its source reads now, for the lines a failure shows; `None` when it no longer loads.
+    pub(crate) fn source(&self, spec: &RunSpec) -> Option<Design> {
+        self.parts.origin.project.design(spec).ok()
     }
 
     /// Whether a warning of a run fails it, as one of the check did (`Project::set_deny_warnings`).

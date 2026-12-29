@@ -49,7 +49,7 @@ impl UnwrapDesign {
         assert!(matches!(failure, Failure::Host { code: "E0105", .. }), "{text}");
         assert!(text.contains("Option::unwrap()"), "the operation: {text}");
         assert!(text.contains("Top.x1"), "the instance: {text}");
-        assert!(text.contains("t = 0e0 s"), "the time: {text}");
+        assert!(text.contains("t = 0 s"), "the time: {text}");
         text
     }
 }

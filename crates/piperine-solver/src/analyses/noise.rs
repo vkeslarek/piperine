@@ -447,7 +447,7 @@ impl<'a> NoiseSolver<'a> {
         let source = match &part.source {
             FlowOrigin::Unknown(branch) => {
                 let found = circuit.netlist().reference_for(&AnalogVariable::Branch(branch.clone()));
-                let refuse = || piperine_analog_solver::error::AnalogError::simple(piperine_analog_solver::error::SolverDomain::Noise, format!("output branch `{branch:?}` not found"));
+                let refuse = || piperine_analog_solver::error::AnalogError::simple(piperine_analog_solver::error::SolverDomain::Noise, format!("output branch `{}` not found", branch.component));
                 FlowReference::Branch(found.ok_or_else(refuse)?.clone())
             }
             FlowOrigin::Terms { instance, terms } => {

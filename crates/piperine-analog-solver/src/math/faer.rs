@@ -679,6 +679,6 @@ mod tests {
         let mut system: FaerSparseLinearSystem<f64> = FaerSparseLinearSystem::new(2);
         system.apply_stamps(entries.to_vec());
         let refused = system.factor(&symbolic).and_then(|factored| factored.solve_transposed(&[1.0, 0.0])).expect_err("a singular matrix has no solution").to_string();
-        assert!(refused.contains("SpaceMatrix") || refused.contains("singular"), "{refused}");
+        assert!(refused.contains("could not be factored") || refused.contains("singular"), "{refused}");
     }
 }

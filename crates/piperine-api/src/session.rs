@@ -1154,7 +1154,12 @@ impl Session {
     /// The run works on a stack of its own, on the thread of the call, so any thread may ask for it; `sink` is called on that thread
     /// too, on the thread's own stack.
     pub fn run(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {
-        RunStack::lent()?.observed(sink, |sink| self.run_whole(sink))
+        RunStack::lent()?.observed(sink, |sink| self.run_whole(sink)).map_err(|failure| self.located(failure))
+    }
+
+    /// `failure` of a run at the placements it names, the design read again for their lines.
+    pub(crate) fn located(&self, failure: Failure) -> Failure {
+        failure.located(self.ir(), || self.design.source(&self.spec))
     }
 
     /// [`Session::run`], on the stack of the run.
