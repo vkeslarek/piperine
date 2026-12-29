@@ -456,6 +456,22 @@ impl Names<'_, '_> {
         self.context.scope_lookup(self.namespace, name, prefer, visiting)
     }
 
+    /// Every name that could be written here: what the frames bind, and the namespace's own.
+    fn visible_names(&self) -> BTreeSet<String> {
+        let mut names = self.context.namespace_names(self.namespace);
+        for frame in &self.frames {
+            match frame {
+                NameFrame::Items(items) => names.extend(items.iter().map(|(name, _)| name.clone())),
+                NameFrame::Imports { named, .. } => names.extend(named.iter().map(|(name, _)| name.clone())),
+                NameFrame::Locals(locals) => names.extend(locals.by_name.keys().cloned()),
+                NameFrame::Module(module) => names.extend(self.context.scopes.members.get(module).into_iter().flatten().map(|(name, _)| name.clone())),
+                NameFrame::Generics(owner) => names.extend(self.context.scopes.generics.get(owner).into_iter().flatten().map(|(name, _)| name.clone())),
+                NameFrame::SelfType(..) | NameFrame::Barrier => {}
+            }
+        }
+        names
+    }
+
     /// Is `name` bound here by a `use` that reported `E0163`: in a block, or in the namespace?
     fn names_errored_import(&self, name: &str) -> bool {
         self.frames.iter().any(|f| matches!(f, NameFrame::Imports { errored, .. } if errored.iter().any(|n| n == name))) || self.context.errored_import(self.namespace, name)
@@ -497,7 +513,7 @@ impl Names<'_, '_> {
             }
             let file = ctx.design.declaration_data(node.owner).file;
             let param = matches!(error, WalkError::Missing { at: 0 }).then(|| self.param_read_by_an_alias(&node.segments[0].name.text, node.span)).flatten();
-            let diagnostic = param.unwrap_or_else(|| error.diagnostic(self.context.design, &node.segments, node.span));
+            let diagnostic = param.unwrap_or_else(|| ctx.unresolved(error, &walked.resolution, node, &|| self.visible_names()));
             self.out.diagnostics.push((file, diagnostic));
         }
         for segment in &node.segments {

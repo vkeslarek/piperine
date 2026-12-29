@@ -1877,3 +1877,17 @@ fn diag04_ac4_extern_declaration_has_wrong_abi_string_signature() {
     let design = PomSource::with_core("extern \"C\" fn k(x: f64, n: u32, b: bool) -> f64;\nmodule Top() { }\n");
     assert!(PomSource::codes(&design).is_empty(), "{:?}", PomSource::codes(&design));
 }
+
+#[test]
+fn an_unresolved_name_says_what_the_author_likely_meant() {
+    // one rule for every unresolved name: a public item not imported, a method called as a function, a near name
+    for (body, help) in [
+        ("module Top() { signal a: Electrical; let r = Resistor(a, gnd); }", "`Resistor` is not in scope here: add `use std::spice::passive::Resistor;`"),
+        ("module Top() { } analog for Top { let y = exp(1.0); }", "`exp` is a method: write it after a value, `x.exp(..)`"),
+        ("module Top() { signal mid: Electrical; signal a: Electrical = mdi; }", "did you mean `mid`?"),
+    ] {
+        let design = Design::builder().source("top.msl", body).build();
+        let helps: Vec<String> = design.diagnostics().iter().filter(|found| found.diagnostic.code == "E0161").filter_map(|found| found.diagnostic.help.clone()).collect();
+        assert_eq!(helps, [help], "{body}: {:?}", design.diagnostics());
+    }
+}

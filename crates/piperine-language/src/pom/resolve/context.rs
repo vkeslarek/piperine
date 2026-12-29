@@ -11,6 +11,7 @@ use super::super::language_items::LanguageItem;
 use super::super::resolution::{DeferReason, PomResolution};
 use super::imports::{ImportEntry, Prefer, Visit, WalkError, Walked};
 use super::Output;
+use super::suggestion::Suggestion;
 use super::prelude_family::PreludeFamilyAnswer;
 use crate::msl::Diagnostic;
 use crate::msl::words::PathWord;
@@ -33,6 +34,9 @@ pub(super) struct ResolveContext<'a> {
     /// Set by a lookup that found a name through two glob imports of
     /// different declarations: the walk reports it as `E0162`, not `E0161`.
     pub(super) ambiguous: Cell<bool>,
+    /// How many unresolved names have had what they may have meant looked for: [`Suggestion::LIMIT`] bounds it, so a source
+    /// with a name unknown in every line costs no more than its size.
+    suggested: Cell<usize>,
 }
 
 impl<'a> ResolveContext<'a> {
@@ -47,6 +51,7 @@ impl<'a> ResolveContext<'a> {
             links: BTreeMap::new(),
             impls: BTreeMap::new(),
             ambiguous: Cell::new(false),
+            suggested: Cell::new(0),
         };
         context.release_path_patterns();
         context
@@ -616,11 +621,43 @@ impl ResolveContext<'_> {
                 if let Some(error) = walked.error
                     && !self.enters_unread_namespace(&walked.resolution)
                 {
-                    out.diagnostics.push((file, error.diagnostic(self.design, &node.segments, node.span)));
+                    let in_scope = || self.namespace_names(*ns);
+                    out.diagnostics.push((file, self.unresolved(error, &walked.resolution, node, &in_scope)));
                 }
             }
             self.import_collisions(*ns, &named_targets, out);
         }
+    }
+
+    /// The diagnostic of a path that stopped at `error`, resolved as far as `resolution` says: an unresolved name has what it
+    /// may have meant, `in_scope` being the names that could have been written where a first segment is.
+    pub(super) fn unresolved(&self, error: WalkError, resolution: &[PomResolution], node: &PathNode, in_scope: &dyn Fn() -> BTreeSet<String>) -> Diagnostic {
+        let diagnostic = error.diagnostic(self.design, &node.segments, node.span);
+        let WalkError::Missing { at } = error else { return diagnostic };
+        if diagnostic.help.is_some() || self.suggested.replace(self.suggested.get() + 1) >= Suggestion::LIMIT {
+            return diagnostic;
+        }
+        let candidates = match at.checked_sub(1).map(|owner| resolution[owner]) {
+            None => in_scope(),
+            Some(PomResolution::Declaration(owner)) => self.namespace_names(owner),
+            Some(_) => BTreeSet::new(),
+        };
+        match Suggestion::new(self).help(&node.segments[at].name.text, &candidates) {
+            Some(help) => diagnostic.with_help(help),
+            None => diagnostic,
+        }
+    }
+
+    /// The names the namespace `ns` declares and imports.
+    pub(super) fn namespace_names(&self, ns: DeclarationId) -> BTreeSet<String> {
+        let mut names = BTreeSet::new();
+        if let Some(table) = self.scopes.namespaces.get(&ns) {
+            names.extend(table.types.iter().chain(&table.values).map(|(name, _)| name.clone()));
+        }
+        if let Some(imports) = self.imports.by_namespace.get(&ns) {
+            names.extend(imports.named.iter().map(|entry| entry.name.clone()));
+        }
+        names
     }
 
     /// Whether a path resolved as `resolution` goes into a namespace whose file was not read (§3.6.2): the re-export
