@@ -96,7 +96,7 @@ Covers LF-F8 for Python.
 ### T8: rows of every analysis, and a cancelled sweep keeps them (M)  -- DONE
 One `sink.row` where each row is made in the session's `dc`, `ac`, `noise` and `sp` runs, and where the tables of `op`,
 `tf`, `pz`, `sens` and `pss` are finished; a `Cancelled` from the solver in those runs keeps the rows and ends the
-session `Finished`. Target `live_rows`: one design, each analysis once, a sink that counts: the rows handed equal the
+session `Finished`. Module `live_rows` of the target `host`: one design, each analysis once, a sink that counts: the rows handed equal the
 table's, in order; a `dc` sweep cancelled from the sink after its third row has three rows in `Session::table`; a
 transient suspended twice and gone on with has the table and records of one never suspended, normal and fast.
 **Gate**: Build; Run live. Covers LF-L1 to LF-L4.
@@ -153,6 +153,8 @@ One claim a requirement, each with the test that proves it. The lines of phase 1
   Proof: run fast | test fast_mode::a_fast_buck_keeps_its_mean_and_instants_and_reports_what_it_did_not_check ... ok
 - C11 (LF-F9, LF-F10): a run that cannot be fast is refused before it starts with `P0010` naming the key.
   Proof: run fast | test fast_mode::a_run_that_cannot_be_fast_is_refused_before_it_starts ... ok
+- C13 (LF-F8): every result the command line shows of a fast run says that it is one and at which step: header, closing lines, raw title, plot, verdict line and shell.
+  Proof: run cli | test fast::every_result_of_a_fast_run_says_it_is_fast ... ok
 
 ## How Volterine takes it
 

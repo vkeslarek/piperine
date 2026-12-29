@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use piperine_api::{RenderNumber, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, SessionState, Settings, Table, TableCell, Verdict};
+use piperine_api::{CancelToken, RenderNumber, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, SessionState, Settings, Table, TableCell, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
@@ -83,6 +83,8 @@ struct LiveRecords {
     fatal: Option<Record>,
     /// The CSV on standard output, when `csv` is `-`.
     csv: Option<LiveCsv>,
+    /// The token of the run, cancelled at a write that fails: nobody reads what the rest of the run would give.
+    run: CancelToken,
 }
 
 impl RunSink for LiveRecords {
@@ -97,6 +99,9 @@ impl RunSink for LiveRecords {
     fn row(&mut self, row: &[TableCell]) {
         if let Some(csv) = &mut self.csv {
             csv.row(row);
+            if csv.is_closed() {
+                self.run.cancel();
+            }
         }
     }
 
@@ -119,6 +124,7 @@ impl RunSink for LiveRecords {
         };
         if let Err(error) = written {
             self.closed = Some(error);
+            self.run.cancel();
         }
     }
 }
@@ -223,7 +229,7 @@ impl RunCommand {
             Some(path) if OutputDestination::read(path) == OutputDestination::StandardOutput => Some(LiveCsv::new(delivery.stream(path)?)),
             _ => None,
         };
-        let mut live = LiveRecords { to, closed: None, fatal: None, csv };
+        let mut live = LiveRecords { to, closed: None, fatal: None, csv, run: interrupt.token() };
         let ran = {
             let _watched = interrupt.watch();
             session.run(&mut live)

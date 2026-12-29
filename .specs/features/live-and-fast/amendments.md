@@ -53,7 +53,8 @@ In the list of run keys, after `dt_min`: `fast` and `fast_step`. After the sente
 In §21, a new paragraph (Part VIII has no text on the rows a run hands as it goes; the rule lives only in the doc
 comment of `RunSink::row`, which T8 rewrites to the same words):
 
-> The columns of the run's table once, then one row of it, once no later change can reach it. An analysis with points
+> The columns of the run's table once (again when a run stopped inside its operating point begins again), then one row
+> of it, once no later change can reach it. An analysis with points
 > (`dc`, `ac`, `noise`, `sp`, `transient`) hands each row as it is made; `op`, `tf`, `pz`, `sens` and `pss` (whose
 > orbit is whole once it is found) hand theirs when they end. A run stopped
 > by its cancel token keeps the rows it made: a transient is suspended and goes on once the token is reset; any other

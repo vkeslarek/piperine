@@ -59,6 +59,11 @@ impl LiveCsv {
         }
     }
 
+    /// Whether a write failed: the reader is gone, or the disk is full.
+    pub(crate) fn is_closed(&self) -> bool {
+        self.closed.is_some()
+    }
+
     /// Writes what is left once the run is over, `table` being what it made: the whole table of composite values, the
     /// header of a run with no row. The error of a failed write, whenever it happened.
     pub(crate) fn finish(&mut self, table: &Table) -> io::Result<()> {
