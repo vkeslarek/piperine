@@ -109,7 +109,7 @@ dependency is listed in the boundaries allowance). Covers LF-L5, LF-L7.
 An interrupt during `run` or `continue` suspends; `continue` with no argument goes on to the stop. **Gate**: Run cli.
 Covers LF-L6.
 
-### T11: Python (S) [P with T9, T10; after T6]
+### T11: Python (S) [P with T9, T10; after T6]  -- DONE
 The rows of every analysis reach `sink.row`; `KeyboardInterrupt` during `run_until` leaves the session suspended with
 its table. **Gate**: Run python. Covers LF-L8.
 

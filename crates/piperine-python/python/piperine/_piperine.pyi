@@ -80,7 +80,9 @@ class _Verdict:
     @property
     def covers(self) -> list[tuple[str, int]]: ...
 
-_Sink = tuple[Callable[..., object] | None, Callable[..., object] | None, Callable[..., object] | None]
+_Sink = tuple[
+    Callable[..., object] | None, Callable[..., object] | None, Callable[..., object] | None, Callable[..., object] | None
+]
 
 class _Session:
     """The native session mirror."""

@@ -5,7 +5,8 @@ suspends it there; the host reads (``read``), acts (``set``, ``drive``, ``force`
 ``at=`` says when an action acts: :data:`START` (before the run), :data:`NOW` (before the run, else the microstep after
 the instant the session is at) or a time in seconds.
 
-A ``sink`` is any object with one or more of ``row(values)``, ``record(record)`` and ``progress(progress)``. It only
+A ``sink`` is any object with one or more of ``columns(names)``, ``row(values)``, ``record(record)`` and
+``progress(progress)``. ``columns`` is told once, before the first row; every analysis hands its rows. It only
 observes: it runs on the calling thread while the run waits, a call it makes on the session is refused, and an exception
 it raises ends the run there and is raised by the call.
 """
@@ -154,14 +155,15 @@ class _Arguments:
 
     @staticmethod
     def sink(sink: object) -> tuple[Callable[..., None] | None, ...]:
-        """The callables ``(row, record, progress)`` the native session calls for ``sink``."""
+        """The callables ``(row, record, progress, columns)`` the native session calls for ``sink``."""
         if sink is None:
-            return (None, None, None)
+            return (None, None, None, None)
         row = getattr(sink, "row", None)
         record = getattr(sink, "record", None)
         progress = getattr(sink, "progress", None)
-        if row is None and record is None and progress is None:
-            raise TypeError("a sink has a row, record or progress method")
+        columns = getattr(sink, "columns", None)
+        if row is None and record is None and progress is None and columns is None:
+            raise TypeError("a sink has a row, record, progress or columns method")
 
         def recorded(native: object) -> None:
             record(Record._from_native(native))
@@ -169,7 +171,7 @@ class _Arguments:
         def progressed(time: float, microstep: int, stop: float, steps: int) -> None:
             progress(Progress(Instant(time, microstep), stop, steps))
 
-        return (row, recorded if record is not None else None, progressed if progress is not None else None)
+        return (row, recorded if record is not None else None, progressed if progress is not None else None, columns)
 
 
 __all__ = ["NOW", "START", "Instant", "Progress", "SessionState", "Stop", "Wait"]
