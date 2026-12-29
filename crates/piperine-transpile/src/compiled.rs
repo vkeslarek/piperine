@@ -55,7 +55,7 @@ impl<'a> Shapes<'a> {
 pub struct CompiledReport {
     /// Planning each body that runs (`Transpiler::new`), before the compile.
     pub plan: Duration,
-    /// Deriving the partials and printing the IR as Rust; zero on a cache hit.
+    /// Deriving the partials and printing the IR as Rust; zero when the design's own key finds its library.
     pub transpile: Duration,
     /// Everything between the plans and the library, but the print: locating the compiler, the cache keys, the look in the
     /// cache and the build (running `rustc` is `compile`, within it).

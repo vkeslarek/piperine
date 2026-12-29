@@ -219,9 +219,14 @@ impl Transpiler {
     /// `settings.cache`, and loads it. The library each external module links is opened once per path, through a copy
     /// under the cache, and each external body binds its device type after its descriptor is held to its interface.
     ///
+    /// A design the digest's key does not find is printed and looked up again by everything `rustc` would receive
+    /// ([`Transpiler::text_key`]): designs that differ only in what the text does not hold, such as the value of a param, are
+    /// one library, and the digest's key is pointed at it. The library is bound against the design in hand, so no value of
+    /// the design it was built from is in it.
+    ///
     /// The cache key is the SHA-256 of the design's digest (its IR, the reads of a gradient request, how it is printed
     /// and the version of the code that prints it), the runtime source, the embedded ABI sources, the output of
-    /// `rustc -vV` and the flags. A hit derives no partial, prints nothing and invokes the compiler zero times. A
+    /// `rustc -vV` and the flags. A hit by this key derives no partial, prints nothing and invokes the compiler zero times. A
     /// cached library whose bytes fail the manifest hash is removed and rebuilt once; a second failure is the load
     /// error. A compiler error is `Error::CompileFailed` with the compiler's standard error, and the generated source
     /// stays on disk where the error names it.
@@ -251,13 +256,7 @@ impl Transpiler {
         // complete in one rename, so a build that found nothing must not delete the entry a
         // concurrent build of the same design has placed since (RS-04 AC 4).
         let present = cache.rust_directory().join(key.as_str()).exists();
-        let hit = cache.entry(&key).and_then(|entry| {
-            let at = Instant::now();
-            let opened = Loaded::open(&entry);
-            report.load += at.elapsed();
-            let units = entry.left_members()?;
-            opened.ok().map(|loaded| (entry, loaded, units))
-        });
+        let hit = cache.found(&key).and_then(|entry| Self::opened(entry, &mut report));
         let shapes;
         let (entry, loaded) = match hit {
             Some((entry, loaded, left)) => {
@@ -267,13 +266,35 @@ impl Transpiler {
                 (entry, loaded)
             }
             None => {
-                if present {
-                    cache.remove(&key)?;
+                let printing = Instant::now();
+                let printed = self.printed()?;
+                report.transpile = printing.elapsed();
+                let text_key = self.text_key(&printed, &runtime, rustc.version_text())?;
+                let same_text = cache.found(&text_key);
+                let stale = same_text.as_ref().map(|entry| entry.directory().to_path_buf());
+                match same_text.and_then(|entry| Self::opened(entry, &mut report)) {
+                    Some((entry, loaded, _)) => {
+                        report.cache_hit = true;
+                        report.warnings = entry.warnings();
+                        cache.point(&key, &entry)?;
+                        shapes = Shapes::built(&self.written().plans, &self.written().units);
+                        (entry, loaded)
+                    }
+                    None => {
+                        // an entry that is there and does not open is not what it recorded: it goes before the build
+                        if let Some(name) = stale.as_deref().and_then(Path::file_name).and_then(|name| name.to_str()) {
+                            cache.remove_named(name)?;
+                        }
+                        if present {
+                            cache.remove(&key)?;
+                        }
+                        building();
+                        let (found, built_shapes) = self.built_anew(&cache, (&key, &abi_key), &rustc, &printed, runtime, &mut report)?;
+                        cache.point(&text_key, &found.0)?;
+                        shapes = built_shapes;
+                        found
+                    }
                 }
-                building();
-                let (found, built_shapes) = self.built_anew(&cache, (&key, &abi_key), &rustc, runtime, &mut report)?;
-                shapes = built_shapes;
-                found
             }
         };
         report.rustc_invocations = rustc.invocations();
@@ -319,18 +340,35 @@ impl Transpiler {
         Key::of(&parts)
     }
 
-    /// Prints the design and builds it, for a key the cache holds no usable entry of; gives the entry, the opened library and
+    /// The library of `entry`, opened, and the members its fused units leave out; `None` for an entry that does not open.
+    fn opened(entry: CacheEntry, report: &mut CompiledReport) -> Option<(CacheEntry, Loaded, Vec<(u32, String)>)> {
+        let at = Instant::now();
+        let opened = Loaded::open(&entry);
+        report.load += at.elapsed();
+        let left = entry.left_members()?;
+        opened.ok().map(|loaded| (entry, loaded, left))
+    }
+
+    /// The key of everything `rustc` receives for this design: each printed file and table, the members the fused units
+    /// leave out (kept beside the library), the runtime, the ABI, the compiler and its flags.
+    fn text_key(&self, printed: &PrintedDesign, runtime: &[(&str, &str)], version_text: &str) -> Result<Key, TranspileError> {
+        let left: Vec<(u32, &str)> = self.written().units.left.iter().map(|(member, form)| (member.0, form.as_str())).collect();
+        let left = serde_json::to_string(&left).map_err(|error| TranspileError::Digest(error.to_string()))?;
+        let flags = Rustc::FLAGS.join(" ");
+        let mut parts: Vec<&[u8]> = vec![b"text", printed.source.as_bytes(), printed.tuples.as_bytes(), &printed.tables, left.as_bytes(), version_text.as_bytes(), flags.as_bytes()];
+        parts.extend(runtime.iter().chain(AbiSource::FILES).flat_map(|(name, text)| [name.as_bytes(), text.as_bytes()]));
+        Ok(Key::of(&parts))
+    }
+
+    /// Builds the printed design, for a design the cache holds no usable library of; gives the entry, the opened library and
     /// the shapes of what was built.
-    fn built_anew(&self, cache: &Cache, keys: (&Key, &Key), rustc: &Rustc, runtime: Vec<(&str, &str)>, report: &mut CompiledReport) -> Result<((CacheEntry, Loaded), Shapes<'_>), TranspileError> {
-        let printing = Instant::now();
-        let printed = self.printed()?;
-        report.transpile = printing.elapsed();
+    fn built_anew(&self, cache: &Cache, keys: (&Key, &Key), rustc: &Rustc, printed: &PrintedDesign, runtime: Vec<(&str, &str)>, report: &mut CompiledReport) -> Result<((CacheEntry, Loaded), Shapes<'_>), TranspileError> {
         // the tuples of one design are part of its runtime (orphan rule); the key holds them through the digest
         let mut runtime: Vec<(&str, &str)> = runtime;
         if !printed.tuples.is_empty() {
             runtime.push((Runtime::TUPLES, printed.tuples.as_str()));
         }
-        let found = self.build_and_open(cache, keys, rustc, &printed, &runtime, report)?;
+        let found = self.build_and_open(cache, keys, rustc, printed, &runtime, report)?;
         Ok((found, Shapes::built(&self.written().plans, &self.written().units)))
     }
 

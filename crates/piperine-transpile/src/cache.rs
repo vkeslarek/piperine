@@ -55,6 +55,11 @@ impl Key {
         Key(digest[..16].iter().map(|b| format!("{b:02x}")).collect())
     }
 
+    /// The key `text` writes; `None` for anything but the 32 hexadecimal digits of one.
+    fn parse(text: &str) -> Option<Key> {
+        (text.len() == 32 && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))).then(|| Key(text.to_string()))
+    }
+
     /// The hexadecimal cache key.
     pub fn as_str(&self) -> &str {
         &self.0
@@ -323,15 +328,46 @@ impl Cache {
         builder.create(dir)
     }
 
+    /// The prefix of the file by which one key names the entry stored under another: `alias-<key>`.
+    const ALIAS: &'static str = "alias-";
+
+    /// The entry `key` names: its own, else the one [`Cache::point`] gave it.
+    pub fn found(&self, key: &Key) -> Option<CacheEntry> {
+        self.entry(key).or_else(|| self.entry(&self.target(key)?))
+    }
+
+    /// The key `key` was pointed at.
+    fn target(&self, key: &Key) -> Option<Key> {
+        Key::parse(&std::fs::read_to_string(self.alias_path(key)).ok()?)
+    }
+
+    /// The file that names the entry of `key` when it is stored under another.
+    fn alias_path(&self, key: &Key) -> PathBuf {
+        self.rust.join(format!("{}{}", Self::ALIAS, key.as_str()))
+    }
+
+    /// Makes `key` name the entry `entry`: the library is stored, and counted by the bound, once. The file is written aside
+    /// and renamed into place, so a reader sees all of it or none.
+    pub fn point(&self, key: &Key, entry: &CacheEntry) -> Result<(), TranspileError> {
+        let Some(target) = entry.directory().file_name().and_then(|name| name.to_str()) else { return Ok(()) };
+        if target == key.as_str() {
+            return Ok(());
+        }
+        let aside = self.stage(key.as_str());
+        let fail = |e: std::io::Error| TranspileError::Cache { directory: self.rust.clone(), cause: e.to_string() };
+        std::fs::write(&aside, target).map_err(fail)?;
+        std::fs::rename(&aside, self.alias_path(key)).map_err(fail)
+    }
+
     /// Whether `name`, an entry of `<cache>/rust`, is one this layout writes: an entry `<key>`, its lock file `<key>.lock`,
-    /// an ABI library `abi-<key>`, a runtime library `runtime-<key>`, or the staging directory or probe of a build. A host that
+    /// the file `alias-<key>` that names the entry of another key, an ABI library `abi-<key>`, a runtime library `runtime-<key>`, or the staging directory or probe of a build. A host that
     /// clears the cache removes these and nothing else.
     pub fn owns(name: &str) -> bool {
         let key = |k: &str| k.len() == 32 && k.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
         let entry = |k: &str| {
             key(k) || k.strip_prefix("abi-").is_some_and(key) || k.strip_prefix(Self::RUNTIME).is_some_and(key) || k.strip_prefix(Self::EXTERNAL).is_some_and(Self::is_content_hash)
         };
-        entry(name) || name.strip_suffix(Self::LOCK).is_some_and(entry) || name.starts_with(".staging-") || name.starts_with(".probe-")
+        entry(name) || name.strip_prefix(Self::ALIAS).is_some_and(key) || name.strip_suffix(Self::LOCK).is_some_and(entry) || name.starts_with(".staging-") || name.starts_with(".probe-")
     }
 
     /// The prefix of the entry of an external library's copy: `external-<sha256>`.
@@ -477,6 +513,14 @@ impl Cache {
         }
     }
 
+    /// [`Cache::remove`] for the entry a directory's name states.
+    pub(crate) fn remove_named(&self, name: &str) -> Result<(), TranspileError> {
+        match Key::parse(name) {
+            Some(key) => self.remove(&key),
+            None => Ok(()),
+        }
+    }
+
     /// Removes every entry; the cache stays usable.
     pub fn clear(&self) -> Result<(), TranspileError> {
         let fail = |e: std::io::Error| TranspileError::Cache { directory: self.rust.clone(), cause: e.to_string() };
@@ -581,11 +625,16 @@ impl Cache {
     }
 
     /// Removes what no running process can use: the staging directories and probes of processes that are gone (a build that failed
-    /// leaves its staging directory for the error to name, until its process ends), and the lock files of entries that are not there.
+    /// leaves its staging directory for the error to name, until its process ends), the lock files of entries that are not there
+    /// and the aliases of such entries.
     fn sweep(&self) {
         let Ok(names) = std::fs::read_dir(&self.rust) else { return };
         for name in names.flatten().map(|found| found.file_name().to_string_lossy().into_owned()) {
-            if let Some(stem) = name.strip_suffix(Self::LOCK) {
+            if let Some(key) = name.strip_prefix(Self::ALIAS).and_then(Key::parse) {
+                if !self.target(&key).is_some_and(|target| self.rust.join(target.as_str()).exists()) {
+                    let _ = std::fs::remove_file(self.alias_path(&key));
+                }
+            } else if let Some(stem) = name.strip_suffix(Self::LOCK) {
                 if !self.rust.join(stem).exists() {
                     self.discard_lock(stem);
                 }
