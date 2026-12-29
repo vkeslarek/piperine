@@ -165,7 +165,7 @@ fn the_bsim4_soi_writes_a_record_for_each_limit_ngspice_warns_of() {
 
 /// A twin of the dynamically depleted SOI transistor whose search the solver does not finish: ngspice-47 solves it, the
 /// library refuses it by name. The day it solves, or fails otherwise, this fails and the twin goes back to its matrix.
-struct UnfinishedSearch {
+struct RefusedSearch {
     /// The `.cir` and `.msl` of the matrix.
     case: &'static str,
     /// The analysis, as a matrix names it.
@@ -178,13 +178,13 @@ struct UnfinishedSearch {
     refusal: &'static str,
 }
 
-impl UnfinishedSearch {
+impl RefusedSearch {
     /// The currents of the seven transistors of the full card.
     const FULL_CARD_CURRENTS: &'static [&'static str] = &["i(vd1)", "i(vd2)", "i(vd3)", "i(vd4)", "i(vd5)", "i(vd6)", "i(vd7)"];
 
     /// The transient that stops at the foot of the gate pulse, under either name.
-    const fn self_heating(case: &'static str) -> UnfinishedSearch {
-        UnfinishedSearch { case, analysis: "tran", quantities: &["v(d)"], contract: ToleranceContract::TRAN_VOLTAGE, refusal: "64 consecutive rejected attempts from t = 2.299997e-9 s" }
+    const fn self_heating(case: &'static str) -> RefusedSearch {
+        RefusedSearch { case, analysis: "tran", quantities: &["v(d)"], contract: ToleranceContract::TRAN_VOLTAGE, refusal: "64 consecutive rejected attempts from t = 2.299997e-9 s" }
     }
 
     /// Runs the twin and requires its refusal.
@@ -201,7 +201,7 @@ impl UnfinishedSearch {
 
 #[test]
 fn the_searches_the_library_does_not_finish_are_refused_by_name() {
-    UnfinishedSearch { case: "full_card_transfer", analysis: "op", quantities: UnfinishedSearch::FULL_CARD_CURRENTS, contract: ToleranceContract::DC_CURRENT, refusal: "E0505" }.hold();
-    UnfinishedSearch::self_heating("self_heating_transient").hold();
-    UnfinishedSearch::self_heating("self_heating_transient_card").hold();
+    RefusedSearch { case: "full_card_transfer", analysis: "op", quantities: RefusedSearch::FULL_CARD_CURRENTS, contract: ToleranceContract::DC_CURRENT, refusal: "E0505" }.hold();
+    RefusedSearch::self_heating("self_heating_transient").hold();
+    RefusedSearch::self_heating("self_heating_transient_card").hold();
 }
