@@ -2,6 +2,7 @@
 //! constants and the instance temperature, the rule that no item is visible without its path, and Appendix I, the
 //! catalogue the library's sources generate.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use piperine_language::pom::{Declaration, Design, Namespace, Reflect, ReflectedFunction, ReflectedModule, ReflectedTrait};
@@ -769,4 +770,95 @@ mod gates {
         let table: BTreeSet<String> = GateTables::devices().into_iter().map(|row| row.device).collect();
         assert_eq!(map, table);
     }
+}
+
+/// The variants of one device: the modules of `std::spice` that declare no behaviour and place one and the same module
+/// once, each a list of params and terminals of its own handed on to it.
+struct DeviceVariants<'d> {
+    /// The variants, in source order.
+    variants: Vec<ReflectedModule<'d>>,
+}
+
+impl<'d> DeviceVariants<'d> {
+    /// Every device of `std::spice` that two modules or more are variants of, by the path of the device.
+    fn of(design: &'d Design) -> BTreeMap<String, DeviceVariants<'d>> {
+        let mut found: BTreeMap<String, DeviceVariants<'d>> = BTreeMap::new();
+        for module in design.std_crate().modules() {
+            if !module.declaration().qualified_name().starts_with("spice::") || !module.behaviors().is_empty() {
+                continue;
+            }
+            let instances = module.instances();
+            let [instance] = instances[..] else { continue };
+            let Some(device) = instance.module() else { continue };
+            found.entry(device.declaration().qualified_name()).or_insert_with(|| DeviceVariants { variants: Vec::new() }).variants.push(module);
+        }
+        found.retain(|_, device| device.variants.len() > 1);
+        found
+    }
+
+    /// Where a variant does not hand on its params and terminals as they are, or says another thing of them than another
+    /// variant does.
+    fn faults(&self) -> Vec<String> {
+        let mut faults = Vec::new();
+        // the first variant to say each thing: a default and its `where`, the params bound, the net of a port it lacks
+        let mut said: BTreeMap<String, (String, String)> = BTreeMap::new();
+        for variant in &self.variants {
+            let name = variant.declaration().qualified_name();
+            let instance = variant.instances()[0];
+            let bindings: BTreeMap<&str, &str> = instance.callee().fields().into_iter().chain(instance.param_bindings()).map(|binding| (binding.name(), binding.value().text())).collect();
+            let params: BTreeSet<&str> = variant.params().into_iter().filter_map(|param| param.declaration().name()).collect();
+            let mut claims = vec![("the params of the device bound".to_string(), bindings.keys().copied().collect::<Vec<_>>().join(", "))];
+            for param in variant.params() {
+                let param_name = param.declaration().name().expect("a param has a name");
+                if bindings.get(param_name) != Some(&param_name) {
+                    faults.push(format!("{name}: `{param_name}` goes to the device as {:?}", bindings.get(param_name)));
+                }
+                let written = (param.default().map(|value| value.text()), param.where_clause().map(|value| value.text()));
+                claims.push((format!("the default and `where` of `{param_name}`"), format!("{written:?}")));
+            }
+            for (bound, value) in bindings.iter().filter(|(bound, value)| !params.contains(**bound) && params.contains(**value)) {
+                faults.push(format!("{name}: the param `{value}` goes to the device's `{bound}`"));
+            }
+            let device = instance.module().expect("a variant places a module");
+            let nets: Vec<&str> = instance.connections().into_iter().map(|net| net.text()).collect();
+            let terminals: Vec<&str> = variant.ports().into_iter().filter_map(|port| port.declaration().name()).collect();
+            for (port, net) in device.ports().into_iter().zip(&nets) {
+                let port_name = port.declaration().name().expect("a port has a name");
+                if terminals.contains(&port_name) {
+                    if *net != port_name {
+                        faults.push(format!("{name}: the device's `{port_name}` is connected to `{net}`, not to the terminal `{port_name}`"));
+                    }
+                } else {
+                    if terminals.contains(net) {
+                        faults.push(format!("{name}: the terminal `{net}` is connected to the device's `{port_name}`"));
+                    }
+                    claims.push((format!("what stands at the device's `{port_name}` with no terminal"), net.to_string()));
+                }
+            }
+            for terminal in &terminals {
+                if !nets.contains(terminal) {
+                    faults.push(format!("{name}: the terminal `{terminal}` reaches no port of the device"));
+                }
+            }
+            for (subject, claim) in claims {
+                let (first, held) = said.entry(subject.clone()).or_insert_with(|| (name.clone(), claim.clone()));
+                if *held != claim {
+                    faults.push(format!("{name}: {subject} is `{claim}`, and `{held}` in {first}"));
+                }
+            }
+        }
+        faults
+    }
+}
+
+#[test]
+fn every_variant_of_a_spice_device_hands_its_params_and_terminals_on_as_they_are() {
+    // a variant (a body node, a substrate, a self-heating terminal) is its own list of params and terminals: no value of it
+    // is compared where the plain one is, so what it hands to the device is held here
+    let design = SpiceLibrary::design();
+    let devices = DeviceVariants::of(&design);
+    let variants: usize = devices.values().map(|device| device.variants.len()).sum();
+    assert_eq!((devices.len(), variants), (7, 35), "the devices with variants and their variants: {:?}", devices.keys());
+    let faults: Vec<String> = devices.values().flat_map(DeviceVariants::faults).collect();
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

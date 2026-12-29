@@ -1,7 +1,7 @@
 //! The covering set of a matrix: the cases the gate walks in the place of the whole matrix. It is computed from the files of
 //! the matrix, never written by hand. A case is kept for what it exercises (a [`Feature`]): first the fullest case of each
 //! analysis of each polarity, which moves most params at once, then one case for each temperature and for a circuit of
-//! several stages (the cheapest of the matrix), then every case that still moves [`CoveringSet::MANY`] features or more.
+//! several stages (the cheapest of the matrix) and for each shape of transmission line in each analysis, then every case that still moves [`CoveringSet::MANY`] features or more.
 //! An older version of a model keeps one case of each polarity, and of the rest only what no newer version has.
 //!
 //! What this leaves out is named: a param or a selector value that only cases moving fewer than `MANY` new features have
@@ -35,6 +35,13 @@ pub enum Feature {
         /// The model types of the deck.
         polarity: String,
     },
+    /// A transmission line of one shape in one analysis: the shape selects the equations the line is solved by.
+    Line {
+        /// The quantities the line is given a value other than zero.
+        shape: String,
+        /// The analysis, as the matrix names it.
+        analysis: String,
+    },
     /// The temperature of the run.
     Temperature(String),
     /// A circuit of several transistors, one driving the next: a ring or a chain.
@@ -47,6 +54,7 @@ impl std::fmt::Display for Feature {
             Feature::Param(name) => write!(formatter, "param {name}"),
             Feature::Selected { param, value } => write!(formatter, "selector {param} = {value}"),
             Feature::Analysis { analysis, polarity } => write!(formatter, "analysis {analysis} ({polarity})"),
+            Feature::Line { shape, analysis } => write!(formatter, "a line of {shape} in {analysis}"),
             Feature::Temperature(temperature) => write!(formatter, "temperature {temperature}"),
             Feature::Stages => formatter.write_str("a circuit of several stages"),
         }
@@ -80,9 +88,9 @@ impl<'a> Choice<'a> {
         held.iter().filter(|feature| self.left.contains(*feature)).count()
     }
 
-    /// Whether `held` has a temperature or the stages still to be had, which a set holds however few they are.
+    /// Whether `held` has a temperature, the stages or a line's shape still to be had, which a set holds however few they are.
     fn holds_a_run(&self, held: &BTreeSet<Feature>) -> bool {
-        held.iter().any(|feature| matches!(feature, Feature::Temperature(_) | Feature::Stages) && self.left.contains(feature))
+        held.iter().any(|feature| matches!(feature, Feature::Temperature(_) | Feature::Stages | Feature::Line { .. }) && self.left.contains(feature))
     }
 
     /// Keeps `case`.
@@ -171,6 +179,8 @@ impl CoveringSet {
         for cell in matrix.cells() {
             let CellBody::Twin { case, .. } = &cell.body else { continue };
             let Some(twin) = twins.iter().find(|twin| twin.case() == case) else { continue };
+            let shapes = twin.line_shapes(&devices).into_iter().map(|shape| Feature::Line { shape, analysis: cell.analysis.clone() });
+            features.entry(case.clone()).or_default().extend(shapes);
             features.entry(case.clone()).or_default().insert(Feature::Analysis { analysis: cell.analysis.clone(), polarity: twin.polarity().to_string() });
         }
         let keys = CompileKeys::of(directory, &matrix, twins.iter().map(TwinFacts::case))?;

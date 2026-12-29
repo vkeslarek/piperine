@@ -327,6 +327,19 @@ fn every_element_written_at_an_array_port_meets_the_nature_of_the_port() {
     // an array written anywhere else keeps what each element is: the elements have one type, or the array is refused
     StandardTopCheck::assert_one(&top("let n = [two, odd]; let p = Pull(n);"), "E0180", "");
     StandardTopCheck::assert_one(&top("let n = [two, odd]; let p = Nest([n, vv]);"), "E0180", "");
+    // an array wrong as a whole has one code, told once, whether it is written at the port or named (part III, §8.1.10)
+    let wrong = |body: &str, code: &str| {
+        let found = StandardTopCheck::found(&top(&format!("signal hot: Thermal; signal odd2: Odd; signal e: [VSignal; 3]; {body}")));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), [code], "{body}: {found:?}");
+    };
+    for written in ["[odd, odd2]", "[odd, gnd]", "[hot, hot]"] {
+        wrong(&format!("let p = Pull({written});"), "E0251");
+    }
+    wrong("let n = [odd, odd2]; let p = Pull(n);", "E0251");
+    for written in ["[e, e]", "[[two, two, two], [two, two, two]]"] {
+        wrong(&format!("let p = Nest({written});"), "E0313");
+    }
+    wrong("let n = [e, e]; let p = Nest(n);", "E0313");
 }
 
 #[test]

@@ -46,6 +46,8 @@ impl TwinFacts {
     const MODEL_TYPES: [&'static str; 8] = ["nmos", "pmos", "npn", "pnp", "njf", "pjf", "nmf", "pmf"];
     /// The transistors from which a circuit is one of several stages.
     const STAGED_FROM: usize = 4;
+    /// The params per unit length that a transmission line declares.
+    const PER_LENGTH: [&'static str; 4] = ["r", "l", "g", "c"];
     /// The temperature of a deck that states none [C].
     const AMBIENT: &'static str = "27";
 
@@ -254,6 +256,20 @@ impl TwinFacts {
     pub fn staged_cost(&self, library: &LibraryDevices) -> Option<f64> {
         let transistors = self.devices(library).filter(|(_, params)| params.contains_key("polarity")).count();
         (transistors >= Self::STAGED_FROM).then_some(transistors as f64 * self.steps)
+    }
+
+    /// What each transmission line of the case is made of: the quantities it is given a value other than zero. A device
+    /// that declares `r`, `l`, `g` and `c` per unit length takes its equations by which of them are zero (RC, RG, LC,
+    /// RLC), and its initial conditions by whether they are given.
+    pub fn line_shapes(&self, library: &LibraryDevices) -> BTreeSet<String> {
+        let line = |params: &BTreeMap<String, bool>| Self::PER_LENGTH.iter().all(|name| params.contains_key(*name));
+        self.devices(library)
+            .filter(|(_, params)| line(params))
+            .map(|(placement, params)| {
+                let given = placement.values.iter().filter(|(param, value)| params.get(*param) == Some(&false) && Self::canonical(value) != "0.0");
+                given.map(|(param, _)| param.as_str()).collect::<Vec<_>>().join(" ")
+            })
+            .collect()
     }
 
     /// The features the texts of the case give it; the analyses are the matrix's.

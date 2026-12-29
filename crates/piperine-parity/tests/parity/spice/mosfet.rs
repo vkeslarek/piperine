@@ -52,7 +52,9 @@ fn the_level_one_mosfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
 
 #[test]
 fn the_level_six_mosfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("mosfet", "mos6", &[], Pinned { cells: 57, features: 67, walked: 12 });
+    // the ring oscillator and the inverter chain are walked by `every_mosfet_cell_matches_ngspice` alone (`measurements`):
+    // the gate holds no level-six circuit of many stages
+    FamilyMatrix::covered("mosfet", "mos6", &["ring_oscillator", "inverter_chain"], Pinned { cells: 55, features: 65, walked: 12 });
 }
 
 #[test]
