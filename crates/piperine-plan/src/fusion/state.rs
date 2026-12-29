@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_abi::raw::aspect;
-use piperine_ir::{CarrierRole, InstanceId, Ir, TypeConstant, ValueType};
+use piperine_ir::{InstanceId, Ir, TypeConstant, ValueType};
 
 use crate::fusion::grouping::FusedDomain;
 use crate::fusion::nets::{FusedNet, FusionInputs};
@@ -153,11 +153,10 @@ impl FusedBoundary {
                 written.insert(*net, SlotWriter::Definition);
             });
         }
-        let outside_use = Self::used_outside(ir, usage, domain);
-        let internal: Vec<FusedNet> = written.keys().filter(|net| !outside_use.contains(net)).copied().collect();
+        let internal: Vec<FusedNet> = written.keys().filter(|net| !inputs.nets.is_used_outside(domain, net)).copied().collect();
         let outputs = written
             .iter()
-            .filter(|(net, _)| outside_use.contains(net))
+            .filter(|(net, _)| inputs.nets.is_used_outside(domain, net))
             .map(|(net, writer)| BoundaryOutput { net: *net, name: net.path(ir), writer: *writer, aspects: reads.nets.get(net).copied().unwrap_or_default() })
             .collect();
         let nets = reads.nets.iter().filter(|(net, _)| !written.contains_key(net)).map(|(net, aspects)| BoundaryInput { source: BoundarySource::Net(*net), name: net.path(ir), aspects: *aspects });
@@ -167,20 +166,6 @@ impl FusedBoundary {
             BoundaryInput { source: BoundarySource::Param { instance: *instance, param: *param }, name: format!("{}.{name}", held.path()), aspects: *aspects }
         });
         FusedBoundary { internal, inputs: nets.chain(params).collect(), outputs }
-    }
-
-    /// The nets something outside the domain reads or writes, and the ports of the design (an `in` or `out` carrier of
-    /// the top), which the host reaches.
-    fn used_outside(ir: &Ir, usage: &crate::fusion::nets::NetUsage, domain: &FusedDomain) -> BTreeSet<FusedNet> {
-        let mut used: BTreeSet<FusedNet> = BTreeSet::new();
-        for instance in ir.instances().filter(|i| !domain.holds(i.id())) {
-            let nets = usage.instance(instance.id());
-            used.extend(nets.reads.iter().chain(&nets.analog_reads).chain(&nets.defines).chain(&nets.commits).copied());
-        }
-        let top = ir.top();
-        let ports = top.body().carriers().iter().enumerate().filter(|(_, c)| matches!(c.role, CarrierRole::In | CarrierRole::Out));
-        used.extend(ports.map(|(c, _)| FusedNet::of(top, c as u32)));
-        used
     }
 
     /// Whether `net` is internal to the domain.
@@ -283,21 +268,21 @@ impl FusedState {
     pub fn of(inputs: &FusionInputs<'_>, domain: &FusedDomain, boundary: &FusedBoundary, definitions: &[(InstanceId, u32)]) -> FusedState {
         let (ir, usage) = (inputs.ir, inputs.usage);
         let reads = MemberReads::of(inputs, domain);
-        let seeds = Self::seeds(inputs);
+        let seeds = inputs.nets.seeds();
         let previous_read = |net: &FusedNet| reads.nets.get(net).is_some_and(|aspects| aspects.previous);
         let commits = domain.members.iter().flat_map(|member| usage.instance(*member).commits.iter().copied());
         let registers_order = Self::first_seen(commits.filter(|net| boundary.is_internal(net)));
-        let defined = definitions.iter().flat_map(|(member, function)| usage.instance(*member).functions.iter().filter(move |f| f.function == *function).flat_map(|f| f.writes.iter().copied()));
+        let defined = definitions.iter().filter_map(|(member, function)| usage.instance(*member).function(*function)).flat_map(|f| f.writes.iter().copied());
         let derived_order = Self::first_seen(defined.filter(|net| boundary.is_internal(net)));
         let mut cursor = SlotCursor::default();
-        let registers = Self::slots(ir, &seeds, &registers_order, SlotWriter::Register, &mut cursor);
-        let register_previous = Self::slots(ir, &seeds, &registers_order.iter().filter(|n| previous_read(n)).copied().collect::<Vec<_>>(), SlotWriter::Register, &mut cursor);
+        let registers = Self::slots(ir, seeds, &registers_order, SlotWriter::Register, &mut cursor);
+        let register_previous = Self::slots(ir, seeds, &registers_order.iter().filter(|n| previous_read(n)).copied().collect::<Vec<_>>(), SlotWriter::Register, &mut cursor);
         let mask_length = (registers.len() as u32).div_ceil(8);
         let mask = (cursor.place(mask_length, 1), mask_length);
         let registers_size = cursor.size();
         let mut cursor = SlotCursor::default();
-        let derived = Self::slots(ir, &seeds, &derived_order, SlotWriter::Definition, &mut cursor);
-        let derived_previous = Self::slots(ir, &seeds, &derived_order.iter().filter(|n| previous_read(n)).copied().collect::<Vec<_>>(), SlotWriter::Definition, &mut cursor);
+        let derived = Self::slots(ir, seeds, &derived_order, SlotWriter::Definition, &mut cursor);
+        let derived_previous = Self::slots(ir, seeds, &derived_order.iter().filter(|n| previous_read(n)).copied().collect::<Vec<_>>(), SlotWriter::Definition, &mut cursor);
         let derived_pin_size = cursor.size();
         let changed = reads.nets.iter().filter(|(net, aspects)| aspects.changed && boundary.is_internal(net)).map(|(net, _)| StateByte { about: *net, offset: cursor.place(1, 1) }).collect();
         let triggers = Self::member_reactions(inputs, domain).into_iter().map(|about| StateByte { about, offset: cursor.place(1, 1) }).collect();
@@ -336,20 +321,6 @@ impl FusedState {
                 body.carriers().get(*carrier as usize).map_or((ValueType::Bool, None), |c| (c.value_type.clone(), c.initial_value))
             }
         }
-    }
-
-    /// The initial value each design net starts with: that of the first carrier bound to it, in instance and carrier
-    /// order, that holds one (the bind's rule: the first pin with `HAS_INIT` seeds the net).
-    pub(crate) fn seeds(inputs: &FusionInputs<'_>) -> BTreeMap<FusedNet, TypeConstant> {
-        let mut seeds = BTreeMap::new();
-        for instance in inputs.ir.instances().filter(|i| inputs.plan_of(i.id()).is_some()) {
-            for (c, carrier) in instance.body().carriers().iter().enumerate() {
-                if let (FusedNet::Design(_), Some(value)) = (FusedNet::of(instance, c as u32), carrier.initial_value) {
-                    seeds.entry(FusedNet::of(instance, c as u32)).or_insert(value);
-                }
-            }
-        }
-        seeds
     }
 
     /// Every reaction of every member, in member and reaction order.
