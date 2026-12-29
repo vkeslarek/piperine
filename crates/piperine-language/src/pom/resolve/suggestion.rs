@@ -22,6 +22,7 @@ struct StandardNames {
 }
 
 impl StandardNames {
+    /// The names of the embedded standard library, read once in a process.
     fn read() -> &'static StandardNames {
         static NAMES: OnceLock<StandardNames> = OnceLock::new();
         NAMES.get_or_init(|| {
@@ -42,6 +43,7 @@ impl StandardNames {
         stem.replace('/', Suggestion::SEPARATOR)
     }
 
+    /// Takes the public items and the methods of `items`, those of the namespace `namespace`.
     fn add(&mut self, namespace: &str, items: &[Item]) {
         for item in items {
             match &item.kind {
@@ -97,6 +99,7 @@ impl StandardNames {
         }
     }
 
+    /// Takes the public item `name` of `namespace`.
     fn item(&mut self, namespace: &str, name: &str) {
         self.items.entry(name.to_string()).or_default().insert(format!("{namespace}{}{name}", Suggestion::SEPARATOR));
     }
@@ -107,6 +110,7 @@ impl StandardNames {
 struct EditDistance;
 
 impl EditDistance {
+    /// The distance between `a` and `b`.
     fn between(a: &str, b: &str) -> usize {
         let a: Vec<char> = a.chars().map(|c| c.to_ascii_lowercase()).collect();
         let b: Vec<char> = b.chars().map(|c| c.to_ascii_lowercase()).collect();
@@ -151,6 +155,7 @@ impl<'c, 'a> Suggestion<'c, 'a> {
     /// How many paths a help names for one item.
     const PATHS: usize = 3;
 
+    /// The helps of the names `context` resolves.
     pub(super) fn new(context: &'c ResolveContext<'a>) -> Self {
         Suggestion { context }
     }

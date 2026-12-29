@@ -200,11 +200,7 @@ impl RunCommand {
             spec.options.table_file = Some(base.join(file));
         }
         let line = StatusLine::on_terminal();
-        // CLI-07 AC 8: said before `rustc` runs, while the user waits for it
-        let mut session = Session::open_announced(&project, &spec, &settings, &mut |top, step| match &line {
-            Some(line) => line.change(|status| status.building(&spec.name, top, step)),
-            None => Self::announce(err, &spec.name, top, step),
-        })?;
+        let mut session = Self::open(&project, &spec, &settings, line.as_ref(), err)?;
         Self::around(line.as_ref(), || Warnings::write(session.warnings(), err));
         let delivery = Delivery { base: &base, standard: out };
         let to = Self::destination(&spec, &delivery, &report)?;
@@ -230,10 +226,24 @@ impl RunCommand {
             // a closed standard error leaves nothing to tell
             let _ = writeln!(err, "{}", RunSummary::of(&status, &session, ran).line());
         }
-        let Some(fatal) = fatal else { return Ok(CliExit::Done) };
+        Ok(Self::exit_of(fatal, err))
+    }
+
+    /// The session of `spec`, saying on `line`, else on `err`, what `rustc` builds while the user waits for it.
+    fn open(project: &Project, spec: &RunSpec, settings: &Settings, line: Option<&StatusLine>, err: &mut dyn Write) -> Result<Session, CommandRunStop> {
+        let session = Session::open_announced(project, spec, settings, &mut |top, step| match line {
+            Some(line) => line.change(|status| status.building(&spec.name, top, step)),
+            None => Self::announce(err, &spec.name, top, step),
+        })?;
+        Ok(session)
+    }
+
+    /// The exit of a run that ran: failed when a record was fatal, which `err` then says.
+    fn exit_of(fatal: Option<Record>, err: &mut dyn Write) -> CliExit {
+        let Some(fatal) = fatal else { return CliExit::Done };
         // a closed standard error leaves nothing to tell; the command fails either way
         let _ = writeln!(err, "{}", Self::fatal_line(&fatal));
-        Ok(CliExit::Failed)
+        CliExit::Failed
     }
 
     /// Runs `write` with the status line, when there is one, off the screen.

@@ -63,6 +63,7 @@ impl StatusLine {
         StatusLine { drawn, redraw: Some((stop, thread)) }
     }
 
+    /// What is drawn, for one thread at a time; a panic of the other leaves it as good as it was.
     fn locked(drawn: &Mutex<Drawn>) -> MutexGuard<'_, Drawn> {
         drawn.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -85,6 +86,7 @@ impl StatusLine {
         std::mem::take(&mut StatusLine::locked(&self.drawn).status)
     }
 
+    /// Ends the redrawing and takes the line off the screen; nothing when it was ended already.
     fn end(&mut self) {
         if let Some((stop, thread)) = self.redraw.take() {
             drop(stop);

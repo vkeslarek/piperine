@@ -12,6 +12,7 @@
 //! - [`raw_file`]: a run's table as an ngspice raw plot and the file of it.
 //! - [`plot`]: the geometry of a plot, as numbers.
 //! - [`session`]: a run request from source to a bound circuit of the compiled design, and its run.
+//! - [`run_status`]: where a run is while it goes, and how it went, as the line a person reads.
 //! - [`fusion`]: whether a run is fused, why not, and what a session says of its fusion plan.
 //! - [`outcome`]: what a run gives beside its table, in one value.
 //! - [`gradients`]: the derivatives of a run's records and signals, and which params have any.
