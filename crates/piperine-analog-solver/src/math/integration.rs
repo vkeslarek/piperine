@@ -123,9 +123,9 @@ impl TrBdf2 {
 
     /// The truncation error of a step over its `ddt` states, normalized as ngspice's `CKTterr`:
     /// per state, Milne's difference `|q_{n+1} − (q_{n+γ} + ((1−γ)/γ)(q_{n+γ} − q_n))|` over
-    /// [`state_bound`](Self::state_bound); the worst is returned, with its place in `states`. No
-    /// state is skipped and a run with no state returns `0.0` (nothing limits the step).
-    pub fn state_lte(states: &[DdtState], tol: &Tolerances, h: f64) -> (f64, Option<usize>) {
+    /// [`state_bound`](Self::state_bound); the worst is returned. No state is skipped and a
+    /// run with no state returns `0.0` (nothing limits the step).
+    pub fn state_lte(states: &[DdtState], tol: &Tolerances, h: f64) -> f64 {
         let slope_scale = (1.0 - Self::GAMMA) / Self::GAMMA;
         Self::worst_ratio(states, tol, h, |state| {
             let [q_n, q_gamma, q_n1] = state.charge;
@@ -139,7 +139,7 @@ impl TrBdf2 {
     /// `q''·(1−γ)h/2`, and backward Euler's local error over `h` is `(h²/2)·q''`, which gives
     /// `h·|s_1 − s_γ|/(1−γ)` per state. It uses only the step's own two stages, nothing from
     /// before the jump, so the jump itself is not measured. A run with no state returns `0.0`.
-    pub fn jump_lte(states: &[DdtState], tol: &Tolerances, h: f64) -> (f64, Option<usize>) {
+    pub fn jump_lte(states: &[DdtState], tol: &Tolerances, h: f64) -> f64 {
         Self::worst_ratio(states, tol, h, |state| {
             let [q_n, q_gamma, q_n1] = state.charge;
             let secant_gamma = (q_gamma - q_n) / (Self::GAMMA * h);
@@ -160,21 +160,16 @@ impl TrBdf2 {
         by_current.max(by_charge).max(floor)
     }
 
-    /// The largest `error(state) / state_bound(state)` over the states, `0.0` for none, and the place of the first state
-    /// with that ratio; no place when every ratio is zero.
-    fn worst_ratio(states: &[DdtState], tol: &Tolerances, h: f64, error: impl Fn(&DdtState) -> f64) -> (f64, Option<usize>) {
+    /// The largest `error(state) / state_bound(state)` over the states, `0.0` for none.
+    fn worst_ratio(states: &[DdtState], tol: &Tolerances, h: f64, error: impl Fn(&DdtState) -> f64) -> f64 {
         let mut worst = 0.0_f64;
-        let mut place = None;
-        for (at, state) in states.iter().enumerate() {
+        for state in states {
             let bound = Self::state_bound(state, tol, h);
             if bound > 0.0 {
-                let ratio = error(state) / bound;
-                if ratio > worst {
-                    (worst, place) = (ratio, Some(at));
-                }
+                worst = worst.max(error(state) / bound);
             }
         }
-        (worst, place)
+        worst
     }
 }
 
@@ -313,8 +308,8 @@ mod tests {
         let state = DdtState { charge: [0.0, 1e-16, 3e-16], current: [0.0, 0.0], abstol: None };
         let slope_scale = (1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA;
         let error = 3e-16 - (1e-16 + slope_scale * 1e-16);
-        let under = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9).0;
-        let above = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-16), 1e-9).0;
+        let under = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9);
+        let above = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-16), 1e-9);
         assert!((under - error / 1e-17).abs() < 1e-6 * under, "chgtol above the charge: {under}");
         assert!((above - error / 3e-19).abs() < 1e-6 * above, "chgtol below the charge: {above}");
         assert!(above > 10.0 * under);
@@ -326,9 +321,9 @@ mod tests {
         // 2.29289322e-6 V. The bound is the larger of reltol·4e-6 = 4e-9 V and the state's 1e-6 V, so the ratio is 2.29289322,
         // whatever the run's chgtol; the floor reltol·1e-6 gave 573.2.
         let state = DdtState { charge: [0.0, 1e-6, 4e-6], current: [0.0, 0.0], abstol: Some(1e-6) };
-        let ratio = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9).0;
+        let ratio = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9);
         assert!((ratio - 2.292_893_218_8).abs() < 1e-9, "ratio {ratio}");
-        assert_eq!(TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1.0), 1e-9).0, ratio, "chgtol is not read");
+        assert_eq!(TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1.0), 1e-9), ratio, "chgtol is not read");
     }
 
     #[test]
@@ -337,9 +332,9 @@ mod tests {
         // state: 9.9009901, as without a tolerance of its own.
         let state = DdtState { charge: [1.0, 1.0, 1.01], current: [0.0, 0.0], abstol: Some(1e-6) };
         let tolerances = ChargeTolerance::with_chgtol(1e-14);
-        let ratio = TrBdf2::state_lte(&[state], &tolerances, 1e-9).0;
+        let ratio = TrBdf2::state_lte(&[state], &tolerances, 1e-9);
         assert!((ratio - 9.900_990_099).abs() < 1e-8, "ratio {ratio}");
-        assert_eq!(TrBdf2::state_lte(&[DdtState { abstol: None, ..state }], &tolerances, 1e-9).0, ratio);
+        assert_eq!(TrBdf2::state_lte(&[DdtState { abstol: None, ..state }], &tolerances, 1e-9), ratio);
     }
 
     #[test]
@@ -347,7 +342,7 @@ mod tests {
         // v = [0, 0, 1e-6] V: backward Euler's estimate is h·(1e-6/h)/(1 − γ) = 1e-6/0.41421356 = 2.41421356e-6 V, against the
         // state's 1e-6 V.
         let state = DdtState { charge: [0.0, 0.0, 1e-6], current: [0.0, 0.0], abstol: Some(1e-6) };
-        let ratio = TrBdf2::jump_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9).0;
+        let ratio = TrBdf2::jump_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9);
         assert!((ratio - 2.414_213_562_4).abs() < 1e-9, "ratio {ratio}");
     }
 
@@ -357,8 +352,8 @@ mod tests {
         let h = 1e-6;
         let q = |fraction: f64| 2e-9 * fraction * h;
         let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [2e-9, 2e-9], abstol: None };
-        assert!(TrBdf2::state_lte(&[state], &Tolerances::default(), h).0 < 1e-9);
-        assert_eq!(TrBdf2::state_lte(&[], &Tolerances::default(), h).0, 0.0, "no state, nothing limits the step");
+        assert!(TrBdf2::state_lte(&[state], &Tolerances::default(), h) < 1e-9);
+        assert_eq!(TrBdf2::state_lte(&[], &Tolerances::default(), h), 0.0, "no state, nothing limits the step");
     }
 
     #[test]
@@ -366,7 +361,7 @@ mod tests {
         let h = 1e-6;
         let q = |fraction: f64| 2e-9 * fraction * h;
         let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [2e-9, 2e-9], abstol: None };
-        assert!(TrBdf2::jump_lte(&[state], &Tolerances::default(), h).0 < 1e-9);
+        assert!(TrBdf2::jump_lte(&[state], &Tolerances::default(), h) < 1e-9);
     }
 
     #[test]
@@ -378,14 +373,14 @@ mod tests {
         let tol = Tolerances { abstol: 0.0, ..Tolerances::default() };
         let q = |fraction: f64| (fraction * h).powi(2);
         let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [0.0, 0.0], abstol: None };
-        let ratio = TrBdf2::jump_lte(&[state], &tol, h).0;
+        let ratio = TrBdf2::jump_lte(&[state], &tol, h);
         let expected = 1.0 / tol.reltol;
         assert!((ratio - expected).abs() < 0.01 * expected, "ratio {ratio}, expected {expected}");
     }
 
     #[test]
     fn the_jump_estimate_of_no_state_is_zero() {
-        assert_eq!(TrBdf2::jump_lte(&[], &Tolerances::default(), 1e-6).0, 0.0);
+        assert_eq!(TrBdf2::jump_lte(&[], &Tolerances::default(), 1e-6), 0.0);
     }
 
     #[test]
@@ -397,7 +392,7 @@ mod tests {
         let state = DdtState { charge: [0.0, 1e-10, 4e-10], current: [0.0, 1e-4], abstol: None };
         let milne = (4e-10 - (1e-10 + (1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA * 1e-10_f64)).abs();
         let secants = h * (4e-10 / h - 1e-10 / (TrBdf2::GAMMA * h)).abs() / (1.0 - TrBdf2::GAMMA);
-        let ratio = TrBdf2::jump_lte(&[state], &tol, h).0 / TrBdf2::state_lte(&[state], &tol, h).0;
+        let ratio = TrBdf2::jump_lte(&[state], &tol, h) / TrBdf2::state_lte(&[state], &tol, h);
         assert!((ratio - secants / milne).abs() < 1e-9 * ratio, "ratio {ratio}");
     }
 
@@ -407,7 +402,7 @@ mod tests {
         // asymmetric differences), the state estimate measures 1e-9 / (reltol·1e-9) = 1000.
         let tol = Tolerances::default();
         let state = DdtState { charge: [0.0, 0.0, 1e-9], current: [0.0, 1e-3], abstol: None };
-        let error = TrBdf2::state_lte(&[state], &tol, 1e-6).0;
+        let error = TrBdf2::state_lte(&[state], &tol, 1e-6);
         assert!(error > tol.trtol, "error {error} against trtol {}", tol.trtol);
     }
 

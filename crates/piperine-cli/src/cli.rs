@@ -194,7 +194,7 @@ const COMMANDS: &[CommandRow] = &[
             ArgumentRow { id: "ttol", kind: ArgumentKind::Real { value: "SECONDS" }, help: "the time tolerance of a `cross` that writes none (default 1 ps)" },
             ArgumentRow { id: "dt-min", kind: ArgumentKind::Real { value: "SECONDS" }, help: "the smallest step a transient takes (default 1 fs)" },
             ArgumentRow { id: "fast", kind: ArgumentKind::Switch, help: "a fast transient, at the stop time divided by 1000: what is shorter than one fast step is not there" },
-            ArgumentRow { id: "fast-step", kind: ArgumentKind::Real { value: "SECONDS" }, help: "a fast transient with this fast step: an oscillation needs twenty fast steps a period to keep its size" },
+            ArgumentRow { id: "fast-step", kind: ArgumentKind::Real { value: "SECONDS" }, help: "a fast transient with this fast step: an oscillation needs twenty fast steps a period to keep its size, and one of four or five loses it without a warning" },
             ArgumentRow { id: "nodeset", kind: ArgumentKind::Param, help: "seed an operating point's first iterate: <node>=<value> (repeatable)" },
             ArgumentRow { id: "simparam", kind: ArgumentKind::Setting, help: "set a session parameter a design reads with simparam(): <name>=<value> (repeatable)" },
             ArgumentRow { id: "input", kind: ArgumentKind::Text { value: "SOURCE" }, help: "tf, pz: the instance that excites; noise: the instance the noise is referred to" },

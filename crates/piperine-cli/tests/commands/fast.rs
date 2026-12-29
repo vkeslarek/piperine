@@ -24,6 +24,7 @@ fn every_result_of_a_fast_run_says_it_is_fast() {
     // the closing lines, on standard error alone: counts, and no verdict on the run
     let closing: Vec<&str> = left.errors.lines().skip_while(|line| !line.starts_with("fast: ")).collect();
     assert!(closing.len() == 2 && closing[0].contains(" steps untested (") && closing[1].contains(" step bounds raised; "), "{}", left.errors);
+    assert!(!left.errors.contains("warning: "), "no pulse in this run: {}", left.errors);
     assert!(!left.out.contains("steps untested"), "{}", left.out);
 
     let (left, _) = Running::package(MANIFEST, &["test"]).end(String::new());

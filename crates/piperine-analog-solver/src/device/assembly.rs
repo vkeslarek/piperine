@@ -1294,12 +1294,6 @@ impl Assembly {
         out
     }
 
-    /// The state at `place` of [`ddt_states`](Self::ddt_states), as `<instance>.<term>`; `None` past the last.
-    pub fn ddt_state_path(&self, place: usize) -> Option<String> {
-        let states = self.plan.instances.iter().flat_map(|instance| instance.terms.iter().filter(|term| term.is_ddt_state()).map(move |term| (instance, term)));
-        states.into_iter().nth(place).map(|(instance, term)| format!("{}.{}", instance.path, term.name))
-    }
-
     /// The term histories and limit states, to restore when a step is rejected.
     pub fn snapshot(&self) -> AssemblySnapshot {
         AssemblySnapshot {

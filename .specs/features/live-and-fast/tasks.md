@@ -149,12 +149,14 @@ One claim a requirement, each with the test that proves it. The lines of phase 1
   Proof: run fast | test fast_mode::a_fast_oscillator_keeps_what_its_steps_see_and_loses_the_rest ... ok
 - C9 (LF-F12): one rule serves a switching stage, a ring and an oscillator.
   Proof: run fast | test fast_mode::a_fast_ring_keeps_its_frequency ... ok
-- C10 (LF-F7, LF-F11): a fast run reports what it did not check with the state's path, its table says the step, and `fast` alone is the stop time over 1000; a normal run does neither.
+- C10 (LF-F7, LF-F11): a fast run reports what it did not check, its table says the step, and `fast` alone is the stop time over 1000; a normal run does neither.
   Proof: run fast | test fast_mode::a_fast_buck_keeps_its_mean_and_instants_and_reports_what_it_did_not_check ... ok
 - C11 (LF-F9, LF-F10): a run that cannot be fast is refused before it starts with `P0010` naming the key.
   Proof: run fast | test fast_mode::a_run_that_cannot_be_fast_is_refused_before_it_starts ... ok
 - C13 (LF-F8): every result the command line shows of a fast run says that it is one and at which step: header, closing lines, raw title, plot, verdict line and shell.
   Proof: run cli | test fast::every_result_of_a_fast_run_says_it_is_fast ... ok
+- C14 (LF-F7): a fast run counts a pulse shorter than its fast step, warns of it with the time and node of the first, and counts none of the same circuit at its honest duty.
+  Proof: run fast | test fast_mode::a_fast_run_counts_a_pulse_shorter_than_its_fast_step ... ok
 
 ## How Volterine takes it
 

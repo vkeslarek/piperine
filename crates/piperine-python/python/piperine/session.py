@@ -17,6 +17,7 @@ stopped: the exception follows it.
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from os import PathLike
@@ -69,19 +70,20 @@ class TransientStatistics:
 @dataclass(frozen=True)
 class FastReport:
     """What a fast transient did not check (Rust ``FastReport``): the fast ``step``, the ``untested_steps`` among all
-    ``steps`` and the share of the run's time they cover, the largest truncation error they were accepted with (a
-    multiple of the bound) with its state and time, the step bounds raised and the time points closer than the step."""
+    ``steps`` and the share of the run's time they cover, the step bounds raised, the time points closer than the step, and
+    the ``pulses`` shorter than the step with the ``first_pulse`` (time, node). ``warning`` says them; ``None`` does not say
+    that the run is right: an oscillation of four or five steps a period loses its size and leaves no pulse."""
 
     step: float
     untested_steps: int
     steps: int
     untested_time: float
-    worst_error: float
-    worst_state: str | None
-    worst_time: float
     raised_bounds: int
     close_points: int
     closest: float
+    pulses: int
+    first_pulse: tuple[float, str] | None
+    warning: str | None
 
 
 @dataclass(frozen=True)
@@ -219,13 +221,22 @@ class Session:
 
     def run(self, sink: object = None) -> Table:
         """Run the selected analysis to its end, a suspended transient from where it is, and return its typed table."""
-        return Table(self._native.run(_Arguments.sink(sink)))
+        table = Table(self._native.run(_Arguments.sink(sink)))
+        self._warn_of_pulses()
+        return table
 
     def run_until(self, waits: Wait | Iterable[Wait] = (), stop: float | None = None, sink: object = None) -> Stop:
         """Run the transient until the first of ``waits`` fires or to ``stop`` (the run's own when ``None``) and suspend
         it there."""
         time, microstep, reason, index, record = self._native.run_until(_Arguments.waits(waits), stop, _Arguments.sink(sink))
+        self._warn_of_pulses()
         return Stop(Instant(time, microstep), reason, index, None if record is None else Record._from_native(record))
+
+    def _warn_of_pulses(self) -> None:
+        """Gives ``warnings`` the text of a fast run whose points show pulses shorter than its fast step."""
+        fast = self.outcome.fast
+        if fast is not None and fast.warning is not None:
+            warnings.warn(fast.warning, stacklevel=3)
 
     def continue_to(self, stop: float) -> None:
         """Move the stop of a finished transient to the later time ``stop``; nothing runs until the next run."""

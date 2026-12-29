@@ -5,7 +5,7 @@
 
 mod circuit;
 
-use piperine_api::{Failure, RequestOverrides};
+use piperine_api::{Failure, HostValue, RequestOverrides};
 
 use circuit::{Circuit, Ran};
 
@@ -74,9 +74,23 @@ fn a_fast_buck_keeps_its_mean_and_instants_and_reports_what_it_did_not_check() {
     assert!(report.untested_time > 0.0 && report.untested_time < 1.0, "a share of the run, {report:?}");
     // no step under the fast step is proposed: the closest points are the landing 1 ns after an edge, where the ramp ends
     assert!(report.close_points > 0 && (report.closest - 1e-9).abs() < 1e-12, "{report:?}");
-    assert!(report.worst_error > 1.0 && report.worst_time > 0.0, "{report:?}");
-    // the state by its path: the flux of the inductor
-    assert_eq!(report.worst_state.as_deref(), Some("Buck.l1.b0.charge"), "{report:?}");
+    // every pulse of this run is longer than the fast step: an edge goes and stays
+    assert_eq!((report.pulses, &report.first_pulse, report.warning()), (0, &None, None));
+}
+
+#[test]
+fn a_fast_run_counts_a_pulse_shorter_than_its_fast_step() {
+    // the buck with a pulse of 100 ns, a fifth of the default fast step
+    let narrow = Circuit::finish(Circuit::BUCK.open_with(|asked| {
+        asked.fast = Some(true);
+        asked.params = vec![("pulse.high".into(), HostValue::Real(100e-9))];
+    }));
+    let report = narrow.session.outcome().fast.clone().expect("a fast run leaves its report");
+    let (time, node) = report.first_pulse.clone().expect("the first pulse");
+    // one a period and a node at most: ten periods
+    assert!(report.pulses >= 9 && node.starts_with("Buck.") && time < 60e-6, "{report:?}");
+    let pulses = report.pulses;
+    assert_eq!(report.warning(), Some(format!("{pulses} pulses shorter than the fast step, first at {time:.6e} on {node}")));
 }
 
 #[test]

@@ -617,9 +617,6 @@ FastReport	FastReport.step	bound	a field of the report
 FastReport	FastReport.steps	bound	a field of the report
 FastReport	FastReport.untested_steps	bound	a field of the report
 FastReport	FastReport.untested_time	bound	a field of the report
-FastReport	FastReport.worst_error	bound	a field of the report
-FastReport	FastReport.worst_state	bound	a field of the report
-FastReport	FastReport.worst_time	bound	a field of the report
 RunOutcome	Outcome.fast	bound	the report of a fast transient, `None` for another run
 FastReport::label	-	exception	what the command line and the plots say of a fast run; a Python host reads `Outcome.fast.step`
 FastReport::closing_lines	-	exception	the lines the command line says after a fast run; a Python host reads the fields of `Outcome.fast`
@@ -628,3 +625,6 @@ Session::set_fast	-	exception	how the shell of the command line changes an open 
 RunSpec::fast_step	-	exception	the validated request is internal; Python reads `Outcome.fast.step`
 RunSpec::heading	-	exception	the header line of the command line
 RunSpec::with_fast	-	exception	how the shell of the command line changes an open session; Python gives `fast` when it opens the session
+FastReport	FastReport.pulses	bound	a field of the report
+FastReport	FastReport.first_pulse	bound	a field of the report
+FastReport::warning	FastReport.warning	bound	the text of the warning of pulses shorter than the fast step, which Python also gives to `warnings`
