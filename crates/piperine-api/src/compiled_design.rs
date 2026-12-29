@@ -14,7 +14,7 @@ use piperine_language::pom::Design;
 use piperine_transpile::{BuildStep, Compiled, Settings, Transpiler};
 
 use crate::compile_timing::CompileTiming;
-use crate::failure::Failure;
+use crate::failure::{Failure, SourceTexts};
 use crate::gradients::DesignCasts;
 use crate::host_value::HostValue;
 use crate::metadata::DeclaredItems;
@@ -51,6 +51,8 @@ struct DesignParts {
     casts: DesignCasts,
     /// What another build of the project starts from.
     origin: Arc<DesignOrigin>,
+    /// What each file of the design read as at this build.
+    sources: SourceTexts,
 }
 
 /// The project and the settings a design was built from: what `CompiledDesign::variant` builds the next one from.
@@ -190,6 +192,11 @@ impl CompiledDesign {
         &self.parts.warnings
     }
 
+    /// What each file of the design read as when it was built.
+    pub(crate) fn sources(&self) -> &SourceTexts {
+        &self.parts.sources
+    }
+
     /// The design of `spec` as its source reads now, for the lines a failure shows; `None` when it no longer loads.
     pub(crate) fn source(&self, spec: &RunSpec) -> Option<Design> {
         self.parts.origin.project.design(spec).ok()
@@ -211,7 +218,7 @@ impl CompiledDesign {
     /// compiles, so a typo costs no `rustc`.
     fn build_resolved<'r>(origin: Arc<DesignOrigin>, spec: &'r RunSpec, compiling: &mut dyn FnMut(&str, BuildStep)) -> Result<(CompiledDesign, ResolvedRequest<'r>), Failure> {
         let opening = Instant::now();
-        let FrontEnd { ir, top, declared, mut warnings, timing: front } = Session::elaborate(&origin.project, spec)?;
+        let FrontEnd { ir, top, declared, mut warnings, timing: front, sources } = Session::elaborate(&origin.project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
         warnings.extend(Session::probes_left_out(&ir, spec));
         let ir = Session::with_observed(ir, &probes);
@@ -220,7 +227,7 @@ impl CompiledDesign {
         let gradient_reads = request.gradients.reads(&ir);
         let (compiled, casts) = CompiledDesign::compile(&ir, &origin, spec, gradient_reads.clone(), &mut |step| compiling(&top, step))?;
         let timing = CompileTiming::of(&front, compiled.report(), opening.elapsed());
-        Ok((CompiledDesign { parts: Arc::new(DesignParts { ir, compiled, top, declared, warnings, timing, structure, gradient_reads, casts, origin }) }, request))
+        Ok((CompiledDesign { parts: Arc::new(DesignParts { ir, compiled, top, declared, warnings, timing, structure, gradient_reads, casts, origin, sources }) }, request))
     }
 
     /// `ir`, the design of `spec`, compiled or found in the cache, with the partials of `reads`, and the casts of its code; `compiling` is called once

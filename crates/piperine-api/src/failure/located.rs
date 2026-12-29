@@ -1,12 +1,42 @@
 //! A run failure at the placements it names: the same frame a `check` error has, with the help of its code. The
 //! solver names unknowns and devices by the paths of their instances; the design holds where each was placed.
 
+use std::collections::BTreeMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use piperine_ir::{Ir, IrOrigin};
 use piperine_language::msl::{Diagnostic, Span};
 use piperine_language::pom::Design;
 use piperine_solver::prelude::{AnalogError, RunCode};
 
 use crate::failure::Failure;
+
+/// What each file of a design read as when the design was elaborated: a run frames a fault at lines of that text, and
+/// the file on disk may be another by then.
+#[derive(Debug, Clone)]
+pub(crate) struct SourceTexts {
+    /// The hash of each file's text, by the file's name.
+    read: BTreeMap<String, u64>,
+}
+
+impl SourceTexts {
+    /// The texts of `design`.
+    pub(crate) fn of(design: &Design) -> SourceTexts {
+        SourceTexts { read: design.files().iter().map(|file| (file.name().to_string(), SourceTexts::hash(file.text()))).collect() }
+    }
+
+    /// The hash of a text.
+    fn hash(text: &str) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        text.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// Whether the file `name`, which reads `text` now, is the one the design was elaborated from.
+    fn holds(&self, name: &str, text: &str) -> bool {
+        self.read.get(name) == Some(&SourceTexts::hash(text))
+    }
+}
 
 /// The placements a fault's text names.
 struct NamedPlacements<'ir> {
@@ -50,10 +80,13 @@ impl<'ir> NamedPlacements<'ir> {
 
     /// The frame of `code` saying `message` at these placements in the files of `design`, those of the first one's file;
     /// `None` when none is found in a file.
-    fn frame(&self, design: &Design, code: RunCode, message: &str) -> Option<String> {
+    fn frame(&self, design: Option<Design>, read: &SourceTexts, code: RunCode, message: &str) -> Option<String> {
         let (_, first) = self.found.first()?;
-        let files = design.files();
-        let file = files.iter().find(|file| file.name() == &*first.file)?;
+        let files = design.as_ref().map(Design::files);
+        let file = files.as_ref().and_then(|files| files.iter().find(|file| file.name() == &*first.file));
+        let Some(file) = file.filter(|file| read.holds(file.name(), file.text())) else {
+            return Some(format!("note: `{}` changed since the design was built, so its lines are not shown\n  help: {}", first.file, code.help()));
+        };
         let mut marks = self.found.iter().filter(|(_, origin)| origin.file == first.file).filter_map(|(path, origin)| {
             Some((NamedPlacements::span(file.text(), origin)?, format!("`{path}` is placed here")))
         });
@@ -66,17 +99,15 @@ impl<'ir> NamedPlacements<'ir> {
 impl Failure {
     /// This failure with the frame of the placements it names, when it is a solver's fault with a run code that names
     /// some and `design` reads; else the failure as it is.
-    pub(crate) fn located(mut self, ir: &Ir, design: impl FnOnce() -> Option<Design>) -> Failure {
+    pub(crate) fn located(mut self, ir: &Ir, read: &SourceTexts, design: impl FnOnce() -> Option<Design>) -> Failure {
         if let Failure::Solver { error, frame, .. } = &mut self
             && frame.is_none()
             && let Some(run) = Failure::run_fault(error)
         {
             // a fault in the code of one instance names it in what it says, with no unknown
             let placements = NamedPlacements::of(ir, &format!("{}\n{}", run.names.join(", "), run.detail));
-            if !placements.found.is_empty()
-                && let Some(design) = design()
-            {
-                *frame = placements.frame(&design, run.code, &run.detail);
+            if !placements.found.is_empty() {
+                *frame = placements.frame(design(), read, run.code, &run.detail);
             }
         }
         self
