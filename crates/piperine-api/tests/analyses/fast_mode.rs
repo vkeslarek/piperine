@@ -151,6 +151,8 @@ fn a_run_that_cannot_be_fast_is_refused_before_it_starts() {
         let refusal = Circuit::BUCK.request(|asked| ask(asked, stop)).spec.err();
         assert!(matches!(&refusal, Some(Failure::Host { code: "P0010", message }) if message.contains(&format!("`{key}`"))), "{key}: {refusal:?}");
     }
-    // the largest step itself is a fast step
-    assert!(Circuit::BUCK.request(|asked| asked.fast_step = Some(stop / 100.0)).spec.is_ok());
+    // the largest step itself is a fast step, also where the division by 100 leaves it an ulp under the number written
+    for (stop, fast_step) in [(stop, stop / 100.0), (100e-9, 1e-9)] {
+        assert!(Circuit::BUCK.request(|asked| (asked.stop, asked.fast_step) = (Some(stop), Some(fast_step))).spec.is_ok());
+    }
 }

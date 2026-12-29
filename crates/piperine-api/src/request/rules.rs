@@ -183,9 +183,11 @@ impl Rules<'_> {
         let smallest = values.dt_min.unwrap_or(TransientAnalysisOptions::SMALLEST_STEP);
         let written = values.max_step.unwrap_or(stop / 100.0);
         let largest = TransientAnalysisOptions::grid_time(written, self.tick()).max(written);
-        let wrong = if step < smallest {
+        // half a tick apart, two steps are one
+        let same = self.tick() / 2.0;
+        let wrong = if step + same < smallest {
             format!("under the smallest step of the transient, {smallest:e} s")
-        } else if step > largest {
+        } else if step > largest + same {
             format!("above the largest step of the transient, {largest:e} s")
         } else {
             return Ok(());
