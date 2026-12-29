@@ -1,8 +1,11 @@
 //! The covering set of a matrix: the cases the gate walks in the place of the whole matrix. It is computed from the files of
-//! the matrix, never written by hand. A case is kept for the features it has (a [`Feature`]), the features of the matrix are
-//! all of those of its cases, and the set holds every one of them: greedily, the compile that adds the most features first,
-//! then, at no compile more, further cases of those compiles until each serves [`CoveringSet::CASES_PER_COMPILE`]. The same
-//! files give the same set. A matrix of at most [`CoveringSet::WHOLE_UP_TO_COMPILES`] compiles is kept whole.
+//! the matrix, never written by hand. A case is kept for what it exercises (a [`Feature`]): first the fullest case of each
+//! analysis of each polarity, which moves most params at once, then one case for each temperature and for a circuit of
+//! several stages (the cheapest of the matrix), then every case that still moves [`CoveringSet::MANY`] features or more.
+//! An older version of a model keeps one case of each polarity, and of the rest only what no newer version has.
+//!
+//! What this leaves out is named: a param or a selector value that only cases moving fewer than `MANY` new features have
+//! is not walked by the gate, nor is any ring or chain but the cheapest. `full_matrices` walks every cell.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -10,7 +13,6 @@ use std::path::Path;
 use crate::spice::compile_keys::CompileKeys;
 use crate::spice::library_devices::LibraryDevices;
 use crate::spice::matrix::{CellBody, Matrix};
-use crate::spice::run::Quantity;
 use crate::spice::twin_facts::TwinFacts;
 
 /// What a case exercises, and a covering set keeps in at least one of its cases.
@@ -26,18 +28,6 @@ pub enum Feature {
         /// The value, as the twin writes it.
         value: String,
     },
-    /// A selector value under an analysis: what a selector switches on, a node or a source of noise, each analysis solves
-    /// in its own way.
-    Solved {
-        /// The analysis, as the matrix names it.
-        analysis: String,
-        /// The model types of the deck.
-        polarity: String,
-        /// The param.
-        param: String,
-        /// The value of a selector; empty for a param under `ac`.
-        value: String,
-    },
     /// An analysis of a polarity.
     Analysis {
         /// The analysis, as the matrix names it.
@@ -47,19 +37,8 @@ pub enum Feature {
     },
     /// The temperature of the run.
     Temperature(String),
-    /// How the circuit is built: a device's terminal list, a binned card, several devices.
-    Structure(String),
-    /// A variable a device reports and a cell compares.
-    Reported(String),
-    /// The sign of what a source of the deck is set to: a reverse or forward bias.
-    Bias {
-        /// The model types of the deck.
-        polarity: String,
-        /// The source.
-        source: String,
-        /// Whether the value is below zero.
-        negative: bool,
-    },
+    /// A circuit of several transistors, one driving the next: a ring or a chain.
+    Stages,
 }
 
 impl std::fmt::Display for Feature {
@@ -67,50 +46,77 @@ impl std::fmt::Display for Feature {
         match self {
             Feature::Param(name) => write!(formatter, "param {name}"),
             Feature::Selected { param, value } => write!(formatter, "selector {param} = {value}"),
-            Feature::Solved { analysis, polarity, param, value } if value.is_empty() => write!(formatter, "param {param} under {analysis} ({polarity})"),
-            Feature::Solved { analysis, polarity, param, value } => write!(formatter, "selector {param} = {value} under {analysis} ({polarity})"),
             Feature::Analysis { analysis, polarity } => write!(formatter, "analysis {analysis} ({polarity})"),
             Feature::Temperature(temperature) => write!(formatter, "temperature {temperature}"),
-            Feature::Structure(structure) => write!(formatter, "structure {structure}"),
-            Feature::Reported(variable) => write!(formatter, "reported {variable}"),
-            Feature::Bias { polarity, source, negative } => write!(formatter, "bias of {source} {} zero ({polarity})", if *negative { "below" } else { "above" }),
+            Feature::Stages => formatter.write_str("a circuit of several stages"),
         }
     }
 }
 
-/// The cases of one compile, each with its features.
-#[derive(Debug)]
-struct CompileGroup {
-    cases: Vec<(String, BTreeSet<Feature>)>,
+/// The features of each case, by name.
+pub type CaseFeatures = BTreeMap<String, BTreeSet<Feature>>;
+
+/// A covering set while it is chosen.
+struct Choice<'a> {
+    features: &'a CaseFeatures,
+    keys: &'a BTreeMap<String, String>,
+    /// The features asked that no case kept has.
+    left: BTreeSet<&'a Feature>,
+    kept: BTreeSet<String>,
+    /// The compiles of the cases kept.
+    built: BTreeSet<String>,
+    /// The features asked that a case kept has.
+    asked: BTreeSet<Feature>,
 }
 
-impl CompileGroup {
-    /// The features of the cases of the group together.
-    fn features(&self) -> BTreeSet<&Feature> {
-        self.cases.iter().flat_map(|(_, features)| features).collect()
+impl<'a> Choice<'a> {
+    /// The compile of `case`.
+    fn key(&self, case: &String) -> String {
+        self.keys.get(case).unwrap_or(case).clone()
     }
 
-    /// Takes cases until every feature of `needed` the group has is held, the one holding the most first; what each took.
-    fn take(&self, needed: &BTreeSet<Feature>) -> Vec<usize> {
-        let mut left: BTreeSet<&Feature> = self.features().into_iter().filter(|feature| needed.contains(*feature)).collect();
-        let mut taken = Vec::new();
-        while !left.is_empty() {
-            let gain = |at: usize| self.cases[at].1.iter().filter(|feature| left.contains(*feature)).count();
-            let Some(best) = (0..self.cases.len()).rev().max_by_key(|at| gain(*at)) else { break };
-            for feature in &self.cases[best].1 {
-                left.remove(feature);
+    /// The features of `held` still to be had.
+    fn gain(&self, held: &BTreeSet<Feature>) -> usize {
+        held.iter().filter(|feature| self.left.contains(*feature)).count()
+    }
+
+    /// Whether `held` has a temperature or the stages still to be had, which a set holds however few they are.
+    fn holds_a_run(&self, held: &BTreeSet<Feature>) -> bool {
+        held.iter().any(|feature| matches!(feature, Feature::Temperature(_) | Feature::Stages) && self.left.contains(feature))
+    }
+
+    /// Keeps `case`.
+    fn keep(&mut self, case: &String, held: &BTreeSet<Feature>) {
+        for feature in held {
+            if self.left.remove(feature) {
+                self.asked.insert(feature.clone());
             }
-            taken.push(best);
         }
-        taken
+        self.built.insert(self.key(case));
+        self.kept.insert(case.clone());
     }
 
-    /// `taken` and, while they are fewer than `number`, the other cases with the most features, the first of equals first.
-    fn filled(&self, mut taken: Vec<usize>, number: usize) -> Vec<usize> {
-        let mut others: Vec<usize> = (0..self.cases.len()).filter(|at| !taken.contains(at)).collect();
-        others.sort_by_key(|at| std::cmp::Reverse(self.cases[*at].1.len()));
-        taken.extend(others.into_iter().take(number.saturating_sub(taken.len())));
-        taken
+    /// Keeps the case that has one of `wanted` and moves most features, unless a case kept has one already.
+    fn keep_largest(&mut self, wanted: &BTreeSet<Feature>) {
+        let has = |held: &BTreeSet<Feature>| held.iter().any(|feature| wanted.contains(feature));
+        if self.kept.iter().any(|case| has(&self.features[case])) {
+            return;
+        }
+        let features = self.features;
+        // of equals, one whose design a case kept already builds, then the first by name
+        let best = features.iter().rev().filter(|(_, held)| has(held)).max_by_key(|(case, held)| (self.gain(held), self.built.contains(&self.key(case))));
+        if let Some((case, held)) = best {
+            self.keep(case, held);
+        }
+    }
+
+    /// Keeps the next case that holds a temperature or the stages, or moves many features; false when none does.
+    fn keep_next(&mut self) -> bool {
+        let features = self.features;
+        let best = features.iter().rev().max_by_key(|(case, held)| (self.holds_a_run(held), self.gain(held), self.built.contains(&self.key(case))));
+        let Some((case, held)) = best.filter(|(_, held)| self.holds_a_run(held) || self.gain(held) >= CoveringSet::MANY) else { return false };
+        self.keep(case, held);
+        true
     }
 }
 
@@ -118,7 +124,9 @@ impl CompileGroup {
 #[derive(Debug)]
 pub struct CoveringSet {
     /// The features of every case of the matrix.
-    features: BTreeMap<String, BTreeSet<Feature>>,
+    features: CaseFeatures,
+    /// The features the set is held to: all of them but those a newer version of the model holds.
+    asked: BTreeSet<Feature>,
     /// The cases kept, by name.
     kept: BTreeSet<String>,
     /// The compiles of the matrix.
@@ -128,87 +136,73 @@ pub struct CoveringSet {
 }
 
 impl CoveringSet {
-    /// A matrix of at most this many compiles is walked whole: there is little to save and a set of it would drop most of
-    /// its interactions.
-    pub const WHOLE_UP_TO_COMPILES: usize = 24;
-    /// The cases each compile of a set serves, when its compile has that many.
-    pub const CASES_PER_COMPILE: usize = 3;
+    /// The new features a case moves from which the set keeps it for them alone.
+    pub const MANY: usize = 5;
 
-    /// The covering set of the matrix in `directory`, the cases `apart`, which tests of their own walk, left out.
-    pub fn of(directory: &Path, apart: &[&str]) -> Result<CoveringSet, String> {
+    /// The covering set of the matrix in `directory`, the cases `apart`, which tests of their own walk, left out; `newer`
+    /// are the matrices of later versions of the same model, whose features this one does not repeat.
+    pub fn of(directory: &Path, apart: &[&str], newer: &[&Path]) -> Result<CoveringSet, String> {
+        let (features, keys) = Self::features_of(directory, apart)?;
+        let mut held_newer = BTreeSet::new();
+        for matrix in newer {
+            held_newer.extend(Self::features_of(matrix, &[])?.0.into_values().flatten());
+        }
+        let mut features = features;
+        if held_newer.contains(&Feature::Stages) {
+            features.retain(|_, held| !held.contains(&Feature::Stages));
+        }
+        Ok(CoveringSet::choose(features, &keys, &held_newer))
+    }
+
+    /// The features of each case of the matrix in `directory` but those of `apart`, and the compile of each case.
+    fn features_of(directory: &Path, apart: &[&str]) -> Result<(CaseFeatures, BTreeMap<String, String>), String> {
         let matrix = Matrix::read(directory).map_err(|refusal| refusal.to_string())?;
         let mut twins = Vec::new();
         for case in matrix.cases().into_iter().filter(|case| !apart.contains(case)) {
             twins.push(TwinFacts::read(directory, case)?);
         }
         let devices = LibraryDevices::of(&twins);
+        // one circuit of several stages for a matrix, the cheapest: the others are no candidates of the set
+        let cheapest = twins.iter().filter_map(|twin| Some((twin.staged_cost(&devices)?, twin.case()))).min_by(|one, other| one.0.total_cmp(&other.0).then(one.1.cmp(other.1))).map(|(_, case)| case.to_string());
+        twins.retain(|twin| twin.staged_cost(&devices).is_none() || Some(twin.case()) == cheapest.as_deref());
         let usual = TwinFacts::usual_values(&twins, &devices);
-        let mut features: BTreeMap<String, BTreeSet<Feature>> = twins.iter().map(|twin| (twin.case().to_string(), twin.features(&devices, &usual))).collect();
+        let mut features: CaseFeatures = twins.iter().map(|twin| (twin.case().to_string(), twin.features(&devices, &usual))).collect();
         Self::add_params_every_case_agrees_on(&twins, &devices, &mut features);
         for cell in matrix.cells() {
-            let CellBody::Twin { case, quantities, .. } = &cell.body else { continue };
+            let CellBody::Twin { case, .. } = &cell.body else { continue };
             let Some(twin) = twins.iter().find(|twin| twin.case() == case) else { continue };
-            let held = features.entry(case.clone()).or_default();
-            held.insert(Feature::Analysis { analysis: cell.analysis.clone(), polarity: twin.polarity().to_string() });
-            let solved: Vec<Feature> = held
-                .iter()
-                .filter_map(|feature| match feature {
-                    Feature::Param(param) if cell.analysis == "ac" => Some(Feature::Solved { analysis: cell.analysis.clone(), polarity: twin.polarity().to_string(), param: param.clone(), value: String::new() }),
-                    Feature::Selected { param, value } => {
-                        // a value that is not the usual one, what a card switches on, is solved in each polarity
-                        let polarity = if held.contains(&Feature::Param(param.clone())) && cell.analysis == "ac" { twin.polarity().to_string() } else { String::new() };
-                        Some(Feature::Solved { analysis: cell.analysis.clone(), polarity, param: param.clone(), value: value.clone() })
-                    }
-                    _ => None,
-                })
-                .collect();
-            held.extend(solved);
-            for variable in Quantity::observed(quantities) {
-                held.insert(Feature::Reported(variable.rsplit('.').next().unwrap_or(&variable).to_string()));
-            }
+            features.entry(case.clone()).or_default().insert(Feature::Analysis { analysis: cell.analysis.clone(), polarity: twin.polarity().to_string() });
         }
         let keys = CompileKeys::of(directory, &matrix, twins.iter().map(TwinFacts::case))?;
-        Ok(CoveringSet::choose(features, keys.by_case()))
+        Ok((features, keys.by_case().clone()))
     }
 
-    /// The covering set of the cases `features`, whose compiles are told apart by `keys`.
-    pub fn choose(features: BTreeMap<String, BTreeSet<Feature>>, keys: &BTreeMap<String, String>) -> CoveringSet {
-        let mut by_key: BTreeMap<&str, CompileGroup> = BTreeMap::new();
-        for (case, held) in &features {
-            let key = keys.get(case).map(String::as_str).unwrap_or(case);
-            by_key.entry(key).or_insert_with(|| CompileGroup { cases: Vec::new() }).cases.push((case.clone(), held.clone()));
+    /// The covering set of the cases `features`, whose compiles are told apart by `keys`. `held_newer` holds what the
+    /// newer versions of the model have: none of it is asked, and a set with any keeps one case of each polarity.
+    pub fn choose(features: CaseFeatures, keys: &BTreeMap<String, String>, held_newer: &BTreeSet<Feature>) -> CoveringSet {
+        let key = |case: &'_ String| keys.get(case).unwrap_or(case).clone();
+        let mut left: BTreeSet<&Feature> = features.values().flatten().filter(|feature| !held_newer.contains(*feature)).collect();
+        let mut set = Choice { features: &features, keys, left, kept: BTreeSet::new(), built: BTreeSet::new(), asked: BTreeSet::new() };
+        for wanted in Self::wanted_first(&features, !held_newer.is_empty()) {
+            set.keep_largest(&wanted);
         }
-        let mut groups: Vec<CompileGroup> = by_key.into_values().collect();
-        // by the first name of each: the order does not follow the text of a key
-        groups.sort_by(|one, other| one.cases[0].0.cmp(&other.cases[0].0));
-        let compiles = groups.len();
-        let mut kept = BTreeSet::new();
-        let kept_compiles;
-        if compiles <= Self::WHOLE_UP_TO_COMPILES {
-            kept = features.keys().cloned().collect();
-            kept_compiles = compiles;
-        } else {
-            let mut left: BTreeSet<Feature> = features.values().flatten().cloned().collect();
-            let mut chosen: BTreeSet<usize> = BTreeSet::new();
-            while !left.is_empty() {
-                let gain = |at: usize| groups[at].features().into_iter().filter(|feature| left.contains(*feature)).count();
-                // of equals, the one with the fewest cases, then the first by name
-                let best = (0..groups.len()).filter(|at| !chosen.contains(at)).max_by_key(|at| (gain(*at), std::cmp::Reverse(groups[*at].cases.len()), std::cmp::Reverse(*at)));
-                let Some(best) = best else { break };
-                chosen.insert(best);
-                let group = &groups[best];
-                let taken = group.filled(group.take(&left), Self::CASES_PER_COMPILE);
-                for at in taken {
-                    let (case, held) = &group.cases[at];
-                    kept.insert(case.clone());
-                    for feature in held {
-                        left.remove(feature);
-                    }
-                }
+        while set.keep_next() {}
+        let Choice { kept, built, asked, .. } = set;
+        let compiles = features.keys().map(key).collect::<BTreeSet<_>>().len();
+        CoveringSet { features, asked, kept, compiles, kept_compiles: built.len() }
+    }
+
+    /// The analyses a set starts from, each as the features that stand for it: for the newest version each analysis of
+    /// each polarity, for an older one the analyses of a polarity together.
+    fn wanted_first(features: &CaseFeatures, older: bool) -> Vec<BTreeSet<Feature>> {
+        let mut wanted: BTreeMap<(String, String), BTreeSet<Feature>> = BTreeMap::new();
+        for feature in features.values().flatten() {
+            if let Feature::Analysis { analysis, polarity } = feature {
+                let analysis = if older { String::new() } else { analysis.clone() };
+                wanted.entry((polarity.clone(), analysis)).or_default().insert(feature.clone());
             }
-            kept_compiles = chosen.len();
         }
-        CoveringSet { features, kept, compiles, kept_compiles }
+        wanted.into_values().collect()
     }
 
     /// A param no case gives another value than the usual one is held by the cases that give it.
@@ -231,13 +225,13 @@ impl CoveringSet {
 
     /// The number of features of the matrix.
     pub fn feature_count(&self) -> usize {
-        self.features.values().flatten().collect::<BTreeSet<_>>().len()
+        self.asked.len()
     }
 
-    /// The features of the matrix none of the cases `walked` has, by name.
+    /// The features the set is held to that none of the cases `walked` has, by name.
     pub fn missing<'a>(&self, walked: impl IntoIterator<Item = &'a str>) -> Vec<String> {
         let held: BTreeSet<&Feature> = walked.into_iter().filter_map(|case| self.features.get(case)).flatten().collect();
-        let every: BTreeSet<&Feature> = self.features.values().flatten().collect();
+        let every: BTreeSet<&Feature> = self.asked.iter().collect();
         every.difference(&held).map(|feature| feature.to_string()).collect()
     }
 

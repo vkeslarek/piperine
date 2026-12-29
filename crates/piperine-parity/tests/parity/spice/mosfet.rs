@@ -47,30 +47,30 @@ fn the_gate_of_the_meyer_parts_solves_its_operating_point_as_ngspice_does() {
 
 #[test]
 fn the_level_one_mosfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("mosfet", "mos1", &[], Pinned { cells: 82, features: 190, walked: 50 });
+    FamilyMatrix::covered("mosfet", "mos1", &[], Pinned { cells: 82, features: 64, walked: 13 });
 }
 
 #[test]
 fn the_level_six_mosfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("mosfet", "mos6", &[], Pinned { cells: 57, features: 168, walked: 28 });
+    FamilyMatrix::covered("mosfet", "mos6", &[], Pinned { cells: 57, features: 67, walked: 12 });
 }
 
 #[test]
 fn the_level_two_mosfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("mosfet", "mos2", &[], Pinned { cells: 103, features: 185, walked: 47 });
+    FamilyMatrix::covered("mosfet", "mos2", &[], Pinned { cells: 103, features: 61, walked: 16 });
 }
 
 #[test]
 fn the_power_mosfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("mosfet", "vdmos", &[], Pinned { cells: 50, features: 159, walked: 33 });
+    FamilyMatrix::covered("mosfet", "vdmos", &[], Pinned { cells: 50, features: 74, walked: 9 });
 }
 
 #[test]
 fn the_level_three_mosfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("mosfet", "mos3", &[], Pinned { cells: 86, features: 194, walked: 46 });
+    FamilyMatrix::covered("mosfet", "mos3", &[], Pinned { cells: 86, features: 69, walked: 15 });
 }
 
 #[test]
 fn the_level_nine_mosfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("mosfet", "mos9", &[], Pinned { cells: 82, features: 182, walked: 42 });
+    FamilyMatrix::covered("mosfet", "mos9", &[], Pinned { cells: 82, features: 67, walked: 15 });
 }

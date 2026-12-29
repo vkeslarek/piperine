@@ -272,6 +272,7 @@ case = "simple_inverter"
 quantities = ["v(n1)", "v(n11)"]
 contract = "TRAN_VOLTAGE"
 
+# The run stops after about 7 edges of each node (hisim2: 5): the later periods repeat the same behaviour.
 [[cell]]
 condition = "a three-stage ring oscillator started by a current pulse"
 analysis = "tran"

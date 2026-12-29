@@ -13,14 +13,14 @@ fn every_crate_states_its_purpose_and_module_map() {
 #[test]
 fn every_crate_states_its_data_path_with_existing_types() {
     let tree = SourceTree::of_workspace();
-    let scan = ItemScan::of(&tree);
-    StructureRules::data_paths(&tree, &scan).judge("data_paths").assert_clean("data_paths");
+    let scan = ItemScan::of_workspace();
+    StructureRules::data_paths(&tree, scan).judge("data_paths").assert_clean("data_paths");
 }
 
 #[test]
 fn no_module_is_named_for_no_concern() {
-    let scan = ItemScan::of(&SourceTree::of_workspace());
-    StructureRules::empty_module_names(&scan).judge("empty_module_names").assert_clean("empty_module_names");
+    let scan = ItemScan::of_workspace();
+    StructureRules::empty_module_names(scan).judge("empty_module_names").assert_clean("empty_module_names");
 }
 
 #[test]
@@ -60,7 +60,7 @@ impl ArchitectureRows {
 fn the_architecture_document_names_every_step_and_owner() {
     let root = SourceTree::workspace_root();
     let document = std::fs::read_to_string(root.join("ARCHITECTURE.md")).expect("ARCHITECTURE.md exists at the root");
-    let scan = ItemScan::of(&SourceTree::of_workspace());
+    let scan = ItemScan::of_workspace();
     let rows: Vec<Vec<String>> = document.lines().filter_map(ArchitectureRows::cells).collect();
     let mut problems = Vec::new();
     let mut last_line = 0;

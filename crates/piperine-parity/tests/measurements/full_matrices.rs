@@ -1,6 +1,6 @@
 //! Scope: every cell of every matrix of `tests/spice`, walked against ngspice-47: the measurement the gate's covering sets
 //! stand in the place of (`covering`). It takes hours, is run by name (`cargo test -p piperine-parity --test
-//! full_matrices`, a family by its name after `--`) and is no part of a gate. Beside them is the one test of a line whose
+//! measurements`, a family by `every_<family>_` after `--`) and is no part of a gate. Beside them is the one test of a line whose
 //! device library cannot be built under the memory a gate run has.
 
 use std::path::{Path, PathBuf};
@@ -116,7 +116,7 @@ fn every_switch_cell_matches_ngspice() {
 #[test]
 fn every_family_of_the_tree_has_its_walk() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice");
-    let written = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/full_matrices.rs")).expect("this file");
+    let written = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/measurements/full_matrices.rs")).expect("this file");
     for entry in std::fs::read_dir(root).expect("the matrices").filter_map(Result::ok) {
         let family = entry.file_name().into_string().expect("a name");
         // the scaffold is the walk's own, and `temperature` holds no matrix

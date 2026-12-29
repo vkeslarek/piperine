@@ -1,5 +1,6 @@
 //! The scan: one `ScannedItem` for each thing of the repository's Rust sources a guard may judge.
 
+use std::sync::OnceLock;
 use std::path::PathBuf;
 
 use crate::scan_visitor::ScanVisitor;
@@ -111,6 +112,13 @@ pub struct ItemScan {
 }
 
 impl ItemScan {
+    /// The scan of the workspace, made once in a process and shared by its checks: the syntax of the whole tree is large
+    /// and is let go as soon as it is scanned.
+    pub fn of_workspace() -> &'static ItemScan {
+        static WORKSPACE: OnceLock<ItemScan> = OnceLock::new();
+        WORKSPACE.get_or_init(|| ItemScan::of(&SourceTree::of_workspace()))
+    }
+
     /// Scans every file of the tree; a file that does not parse is listed in `unparsed`.
     pub fn of(tree: &SourceTree) -> ItemScan {
         let mut items = Vec::new();
@@ -303,7 +311,7 @@ mod tests {
 
     #[test]
     fn the_workspace_scan_reaches_this_file_and_parses_every_source() {
-        let scan = ItemScan::of(&SourceTree::of_workspace());
+        let scan = ItemScan::of_workspace();
         let this_file = Scenario::find(&scan, ScannedKind::File, "crates/piperine-repository-guards/src/item_scan.rs");
         assert_eq!((this_file.crate_name.as_str(), this_file.documented), ("piperine-repository-guards", true));
         assert_eq!(scan.unparsed(), &[] as &[PathBuf], "every .rs file of the tree parses");

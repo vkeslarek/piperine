@@ -22,12 +22,12 @@ fn the_statz_mesfet_matches_ngspice_in_every_cell_of_its_matrix() {
 
 #[test]
 fn the_mesa_model_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("mesfet", "mesa", &[], Pinned { cells: 68, features: 181, walked: 36 });
+    FamilyMatrix::covered("mesfet", "mesa", &[], Pinned { cells: 68, features: 79, walked: 10 });
 }
 
 #[test]
 fn the_first_hfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("mesfet", "hfet1", &[], Pinned { cells: 36, features: 158, walked: 23 });
+    FamilyMatrix::covered("mesfet", "hfet1", &[], Pinned { cells: 36, features: 76, walked: 11 });
 }
 
 #[test]

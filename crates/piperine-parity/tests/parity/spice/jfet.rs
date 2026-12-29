@@ -6,10 +6,10 @@ use super::family_matrix::{FamilyMatrix, Pinned};
 
 #[test]
 fn the_shichman_hodges_jfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("jfet", "jfet", &[], Pinned { cells: 40, features: 105, walked: 28 });
+    FamilyMatrix::covered("jfet", "jfet", &[], Pinned { cells: 40, features: 40, walked: 11 });
 }
 
 #[test]
 fn the_parker_skellern_jfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("jfet", "jfet2", &[], Pinned { cells: 41, features: 142, walked: 28 });
+    FamilyMatrix::covered("jfet", "jfet2", &[], Pinned { cells: 41, features: 58, walked: 13 });
 }

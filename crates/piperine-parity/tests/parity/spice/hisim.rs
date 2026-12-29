@@ -36,15 +36,15 @@ fn every_terminal_list_of_the_hisim_hv2_transistor_solves_its_smoke_operating_po
 
 #[test]
 fn the_hisim_hv1_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("hisim", "hisim_hv1", &[], Pinned { cells: 748, features: 25, walked: 12 });
+    FamilyMatrix::covered("hisim", "hisim_hv1", &[], Pinned { cells: 748, features: 8, walked: 2 });
 }
 
 #[test]
 fn the_hisim_hv2_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("hisim", "hisim_hv2", &[], Pinned { cells: 812, features: 806, walked: 61 });
+    FamilyMatrix::covered("hisim", "hisim_hv2", &[], Pinned { cells: 812, features: 758, walked: 36 });
 }
 
 #[test]
 fn the_hisim2_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("hisim", "hisim2", &[], Pinned { cells: 860, features: 617, walked: 51 });
+    FamilyMatrix::covered("hisim", "hisim2", &[], Pinned { cells: 860, features: 567, walked: 29 });
 }

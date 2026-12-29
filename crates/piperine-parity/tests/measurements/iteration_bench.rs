@@ -1,5 +1,5 @@
 //! The counts of one Newton iteration and of a short run of the three decks that hold what the analog solve costs
-//! (`cargo test -p piperine-parity --test iteration_bench -- --nocapture`): the unknowns, those the solver defines by
+//! (`cargo test -p piperine-parity --test measurements iteration_bench -- --nocapture`): the unknowns, those the solver defines by
 //! their own equation, the order of the matrix it factors, the matrix positions, the stamps of one assembly, and the iterations and steps of a transient cut
 //! short. Each deck prints one `GATE` line. It holds no bound: the lines are read and compared between two builds.
 

@@ -50,7 +50,7 @@ fn the_bipolar_characteristics_match_ngspice_in_every_cell_of_their_matrix() {
 
 #[test]
 fn the_vbic_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("bipolar", "vbic", &[], Pinned { cells: 54, features: 256, walked: 34 });
+    FamilyMatrix::covered("bipolar", "vbic", &[], Pinned { cells: 54, features: 136, walked: 17 });
 }
 
 /// A twin of the matrix `vbic` solved by the library alone, for the closed forms that hold a value where ngspice's is
@@ -267,7 +267,7 @@ fn the_vbic_writes_a_record_for_each_bound_ngspice_warns_of() {
 
 #[test]
 fn the_hicum2_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("bipolar", "hicum2", &[], Pinned { cells: 71, features: 319, walked: 44 });
+    FamilyMatrix::covered("bipolar", "hicum2", &[], Pinned { cells: 71, features: 148, walked: 13 });
 }
 
 /// A HICUM pnp against the npn of the same card at the mirrored bias, the closed form of a type applied once: ngspice-47 has

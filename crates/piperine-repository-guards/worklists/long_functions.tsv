@@ -59,3 +59,4 @@ crates/piperine-ir/src/model/value/method_facts.rs::ValueMethod::facts	kept: one
 crates/piperine-language/src/types/result_table.rs::Types::empty	kept: one line per field of the table
 crates/piperine-digital-solver/src/engine/instant.rs::EngineDigital::microsteps	kept: the microstep loop of one instant, each phase of a microstep a call; the host stop and the look-ahead leave from inside it, and its counter and output carry across passes
 crates/piperine-solver/src/protocol/transient.rs::Protocol::transient_loop	kept: one time step per pass in the order of the protocol, its phases calls; what links them is a dozen values of the pass, which a helper would take as parameters
+crates/piperine-transpile/src/transpiler.rs::Transpiler::compile_announced	kept: the steps of one compile in order, the digest lookup before the print
