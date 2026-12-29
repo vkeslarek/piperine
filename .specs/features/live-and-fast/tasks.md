@@ -50,7 +50,7 @@ both edit `commands/repl.rs`, T6 and T11 both edit `piperine-python`: each pair 
 
 ## Phase 1: fast in the solver
 
-### T1: the option (S)
+### T1: the option (S)  -- DONE
 `fast_step: Option<f64>` in `TransientAnalysisOptions`, with its doc; `TransientAnalysisOptions::truncation_floor()`
 gives it bounded by `max_time_step`. No behaviour yet. **Gate**: Build; Run solver.
 
