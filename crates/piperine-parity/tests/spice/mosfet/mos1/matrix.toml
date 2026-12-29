@@ -346,6 +346,7 @@ case = "inverter"
 quantities = ["v(out)", "v(g)"]
 contract = "TRAN_VOLTAGE"
 
+# The run stops after about 7 edges of each node (hisim2: 5): the later periods repeat the same behaviour.
 [[cell]]
 condition = "a three-stage CMOS ring oscillator started by a 5 ns pulse through 100 kOhm into its first node: the first oscillations"
 analysis = "tran"
