@@ -223,7 +223,7 @@ block	simulation#29	d6ececc44ef3ca50	held	piperine/book::host::the_rust_listings
 block	simulation#30	de5d492296aa687c	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	simulation#31	46325a63d4934d47	refused	piperine/book::simulation::a_circuit_with_no_operating_point_stops_with_e0505_naming_its_unknowns	-	-
 block	simulation#32	46c98d81de37db71	shown	-	-	-
-block	simulation#33	db341ad766136883	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run stuck.msl --analysis op
+block	simulation#33	0e568340cc0f47a1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run stuck.msl --analysis op
 block	simulation#34	5068c25da271a189	shown	-	-	-
 block	simulation#35	8a9e5cd263f938e2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis transient --stop 40e-6 --print b --print-step 10e-6
 block	simulation#36	e9f2e26422078619	shown	-	-	-
@@ -291,7 +291,7 @@ block	errors#3	e4bc76897a516209	refused	piperine/book::errors::the_worked_sample
 block	errors#4	d6f143186449ee41	shown	-	-	-
 block	errors#5	ae082796cb5c52aa	refused	piperine/book::errors::the_broken_file_of_the_program_section_is_refused_with_e0312	-	-
 block	errors#6	8a981b6cc3d545fc	shown	-	-	-
-block	errors#7	c35f3e23d43a4218	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check broken.msl
+block	errors#7	dbe763b02918b979	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check broken.msl
 block	errors#8	54e9f6b91ce5ccf8	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	errors#9	0b0bab8fcaadf32b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	errors#10	269dbeb01137aab5	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
@@ -396,7 +396,7 @@ block	abi#1	30c3504b382a7487	run	piperine/book::abi::two_resistors_of_one_shape_
 block	abi#2	b5b4dc3f29a0829c	held	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	-
 block	abi#3	7f56c990874e7013	run	piperine/book::abi::the_flip_flop_starts_low_and_takes_its_input_at_the_rising_edge	-	-
 block	abi#4	38512091ef50417b	held	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	-
-block	abi#5	5c5099ed39126bf2	held	piperine/book::abi::a_refused_host_write_is_shown_with_its_message	-	-
+block	abi#5	bbdd5675dbebc1c6	held	piperine/book::abi::a_refused_host_write_is_shown_with_its_message	-	-
 block	abi#6	f919ff9a7d0ae926	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
 block	abi#7	7c0e5e4a52fc8e31	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
 block	abi#8	52d88434e9aadf8a	run	piperine/book::abi_structures::the_blocks_print_the_structures_of_the_crate_as_the_specification_measures_them	-	-
@@ -449,7 +449,7 @@ block	solver#17	cdcd861b458be80e	shown	-	-	-
 block	solver#18	564bfb8cf5036e94	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run hiss.msl --analysis noise --input v1 --output vout --from 10 --to 1e4 --per-decade 1
 block	solver#19	6f7e18a9dd9c3243	shown	-	-	-
 block	solver#20	c2057ebbb7378f77	shown	-	-	-
-block	solver#21	f2283dfff0e55359	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout
+block	solver#21	a3ed066b9373de18	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout
 block	compiler#1	07f51b3645a3ebce	run	piperine/book::compiler::the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same	-	-
 block	compiler#2	36b2b88bf27f91af	run	piperine/book::compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equation_says	-	-
 block	compiler#3	3874eaf8a72899f6	shown	-	-	-
@@ -688,7 +688,7 @@ block	sizing#11	8d6200a9044cde25	shown	-	-	-
 block	sizing#12	c0a26a4a99ea5120	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test loose
 block	sizing#13	cf21498c62bd7918	shown	-	-	-
 block	sizing#14	59ca77ff6f4ab15b	shown	-	-	-
-block	sizing#15	c36c8b46101c2ba9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run starved
+block	sizing#15	c46219fad0d8bf65	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run starved
 block	sizing#16	10ed5c86a0bfbbd1	shown	-	-	-
 block	sizing#17	36d07ab370df22e0	shown	-	-	-
 block	sizing#18	524084af6ed59d2f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test frugal
