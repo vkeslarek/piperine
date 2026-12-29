@@ -1,6 +1,6 @@
 //! The circuits, and one transient of one of them as its host reads it.
 
-use piperine_api::{At, HostValue, Project, Record, RequestOverrides, RunSink, Session, Table, TableCell};
+use piperine_api::{At, Failure, HostValue, Project, Record, RequestOverrides, RunSink, RunSpec, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_solver::prelude::FastCounts;
 
@@ -191,29 +191,51 @@ impl Circuit {
 
     /// The session of the transient of this circuit, fast at `fast_step` or normal.
     fn open(&self, fast_step: Option<f64>) -> Session {
+        self.open_with(|overrides| overrides.fast_step = fast_step)
+    }
+
+    /// The session of the request of this circuit that `change` makes of its transient.
+    pub fn open_with(&self, change: impl FnOnce(&mut RequestOverrides)) -> Session {
+        let requested = self.request(change);
+        let spec = requested.spec.unwrap_or_else(|f| panic!("{f}"));
+        Session::open(&requested.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// What the host answers to the request of this circuit that `change` makes of its transient.
+    pub fn request(&self, change: impl FnOnce(&mut RequestOverrides)) -> Requested {
         let dir = tempfile::tempdir().expect("a directory");
         let file = dir.path().join("circuit.msl");
         std::fs::write(&file, self.source).expect("the source is written");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides {
+        let mut overrides = RequestOverrides {
             analysis: Some("transient".into()),
             top: Some(self.top.into()),
             stop: Some(self.stop),
             max_step: self.max_step,
-            fast_step,
             print: vec![self.node.into()],
             ..RequestOverrides::default()
         };
-        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
+        change(&mut overrides);
+        let spec = project.request(None, &overrides);
+        Requested { project, spec, _directory: dir }
     }
 
     /// Runs `session` to its stop.
-    fn finish(mut session: Session) -> Ran {
+    pub fn finish(mut session: Session) -> Ran {
         let mut records = Records::default();
         let table = session.run(&mut records).unwrap_or_else(|f| panic!("{f}"));
         Ran { table, records: records.kept, session }
     }
+}
+
+/// A circuit's project and the request made of it, or the refusal.
+pub struct Requested {
+    /// The project of the circuit's source.
+    project: Project,
+    /// The request, or why it is refused.
+    pub spec: Result<RunSpec, Failure>,
+    /// The directory of the source, removed with this.
+    _directory: tempfile::TempDir,
 }
 
 /// The records a run hands.
@@ -255,6 +277,11 @@ impl Ran {
     /// The `(time, value)` of each row.
     pub fn wave(&self) -> Vec<(f64, f64)> {
         self.table.rows.iter().map(|row| (Ran::real(&row[0]), Ran::real(&row[1]))).collect()
+    }
+
+    /// The fast step the run's table says.
+    pub fn table_fast_step(&self) -> Option<f64> {
+        self.table.fast_step
     }
 
     /// The FNV-1a of the bits of every cell of the table and of the instant of every record.

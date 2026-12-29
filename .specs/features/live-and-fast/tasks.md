@@ -73,7 +73,7 @@ the buck at a duty of 0.4 and at an on-time of a twentieth of the fast step and 
 
 ## Phase 2: fast in the hosts
 
-### T4: the run keys and the report (M)
+### T4: the run keys and the report (M)  -- DONE
 `fast` and `fast_step` in `RequestOverrides`, the run table and `RequestOptions`; the default of LF-F11; the refusals of
 LF-F9 and LF-F10; `FastReport` in `RunOutcome` with the state's path resolved; `Table` says the fast step. Tests in
 `fast_mode`: the report's fields on the buck, the three refusals. **Gate**: Build; Run fast; Run api (the request
@@ -149,6 +149,10 @@ One claim a requirement, each with the test that proves it. The lines of phase 1
   Proof: run fast | test pins::a_normal_run_keeps_its_steps_rejections_table_and_records ... ok
 - C9 (LF-F12): one rule serves a switching stage, a ring and an oscillator.
   Proof: run fast | test fast::a_fast_ring_keeps_its_frequency ... ok
+- C10 (LF-F7, LF-F11): a fast run reports what it did not check with the state's path, its table says the step, and `fast` alone is the stop time over 1000; a normal run does neither.
+  Proof: run fast | test report::a_run_that_says_fast_reports_what_it_did_not_check ... ok
+- C11 (LF-F9, LF-F10): a run that cannot be fast is refused before it starts with `P0010` naming the key.
+  Proof: run fast | test report::a_run_that_cannot_be_fast_is_refused_before_it_starts ... ok
 
 ## How Volterine takes it
 

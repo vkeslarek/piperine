@@ -889,6 +889,7 @@ mod tests {
             threads: Some(3),
             ttol: Some(2e-12),
             dt_min: Some(3e-15),
+            fast: None,
             fast_step: None,
             input: Some("v1".into()),
             output: Some("Top.out".into()),

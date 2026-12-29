@@ -37,7 +37,10 @@ pub struct RequestOptions {
     pub ttol: Option<f64>,
     /// Smallest step of a transient in seconds (Appendix C.2.1).
     pub dt_min: Option<f64>,
-    /// The fast step of a transient in seconds (§17.2): the shortest time whose detail the run keeps.
+    /// Whether a transient is fast (§17.2); `true` without a `fast_step` takes the stop time divided by 1000.
+    pub fast: Option<bool>,
+    /// The fast step of a transient in seconds (§17.2): the shortest time whose detail the run keeps. A run that gives
+    /// it is fast.
     pub fast_step: Option<f64>,
     /// The node values that seed the first Newton iterate of an operating point: a path and a
     /// value each, in the order given.
@@ -67,4 +70,15 @@ pub struct RequestOptions {
     /// The token another thread cancels to end the run with `Failure::Cancelled`: a transient stops after the step it is
     /// accepting, any other analysis between two solves. A host field: no run key, no flag names it, so a run table never gives it.
     pub cancel: Option<CancelToken>,
+}
+
+impl RequestOptions {
+    /// The share of the stop time that is the fast step of a run that says `fast` and no step.
+    const FAST_STEPS_TO_THE_STOP: f64 = 1000.0;
+
+    /// The fast step of a transient that ends at `stop`: the one given, else for a `fast` run the stop time divided by
+    /// 1000; `None` for a normal run.
+    pub(crate) fn fast_step_for(&self, stop: f64) -> Option<f64> {
+        self.fast_step.or_else(|| (self.fast == Some(true)).then(|| stop / Self::FAST_STEPS_TO_THE_STOP))
+    }
 }

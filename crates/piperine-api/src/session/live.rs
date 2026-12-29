@@ -20,7 +20,7 @@ use crate::request::{PointLimit, RequestAnalysis};
 use crate::run_control::{Instant, RunPast, SessionCall, SessionState, Stop, StopReason, Wait};
 use crate::run_sink::RunSink;
 use crate::run_stack::RunStack;
-use crate::statistics::TransientStatistics;
+use crate::statistics::{FastReport, TransientStatistics};
 use crate::table::Table;
 use crate::table_file::TableFile;
 
@@ -65,6 +65,8 @@ pub(crate) struct LiveRun {
     /// The params as they are at the instant, once a `set` given there made the session's table that of the next microstep;
     /// `None` while the two are the same.
     pub(crate) before_set: Option<Params>,
+    /// The fast step of a fast run, seconds; `None` for a normal one.
+    pub(super) fast_step: Option<f64>,
 }
 
 impl LiveRun {
@@ -310,6 +312,10 @@ impl Session {
     /// files and its Fourier tables at its end.
     fn keep(&mut self, mut run: LiveRun, end: CallEnd, file_rows: Option<u64>) -> Result<Stop, Failure> {
         if let Some((steps, analog)) = run.transient.statistics() {
+            self.outcome.fast = run.fast_step.map(|step| {
+                let state = analog.fast.worst_state.and_then(|place| run.transient.ddt_state_path(place));
+                FastReport::new(step, &analog, run.transient.at().time, state)
+            });
             self.outcome.statistics = Some(TransientStatistics::new(steps, analog));
         }
         self.keep_gradients(run.gradients.as_ref());

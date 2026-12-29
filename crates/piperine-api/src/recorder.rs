@@ -348,6 +348,11 @@ impl Recorder {
         &self.table
     }
 
+    /// Marks the table of the run with its fast step, when it has one.
+    pub(crate) fn mark_fast(&mut self, fast_step: Option<f64>) {
+        self.table.fast_step = fast_step;
+    }
+
     /// Moves the stop of the grid to the later time `stop`: the multiples after the last row made are still to come, and the
     /// first of them is read between the last step and the next one.
     pub(crate) fn extend_stop(&mut self, stop: f64) {

@@ -134,6 +134,9 @@ pub struct Table {
     shown: Vec<Shown>,
     /// What each row shows in a table whose rows are signals, by place; a row past its end shows no probe.
     row_shown: Vec<Shown>,
+    /// The fast step of the fast run whose table this is, in seconds, which whatever shows the table says; `None` for any
+    /// other. Two tables are compared by names and cells alone.
+    pub fast_step: Option<f64>,
 }
 
 impl PartialEq for Table {
@@ -228,13 +231,13 @@ impl TableCell {
 impl Table {
     /// The table of `rows` under the columns `names`, none of which shows a probe.
     pub fn new(names: Vec<String>, rows: TableRows) -> Table {
-        Table { columns: names, rows, shown: Vec::new(), row_shown: Vec::new() }
+        Table { columns: names, rows, shown: Vec::new(), row_shown: Vec::new(), fast_step: None }
     }
 
     /// The table of `rows` under `columns`.
     pub fn of(columns: Vec<TableColumn>, rows: TableRows) -> Table {
         let (columns, shown) = columns.into_iter().map(|column| (column.name, column.shown)).unzip();
-        Table { columns, rows, shown, row_shown: Vec::new() }
+        Table { columns, rows, shown, row_shown: Vec::new(), fast_step: None }
     }
 
     /// What the column at `column` shows.
@@ -285,7 +288,7 @@ impl Table {
             other => other.clone(),
         };
         let rows = self.rows.iter().map(|row| row.iter().map(plot).collect()).collect();
-        Table { columns: self.columns.clone(), rows, shown: self.shown.clone(), row_shown: self.row_shown.clone() }
+        Table { columns: self.columns.clone(), rows, shown: self.shown.clone(), row_shown: self.row_shown.clone(), fast_step: self.fast_step }
     }
 
     /// The table with each column that holds composite values replaced by one column per leaf, named
@@ -346,7 +349,7 @@ impl Table {
                     .collect::<Result<Vec<_>, Failure>>()
             })
             .collect::<Result<Vec<_>, Failure>>()?;
-        Ok(Table { row_shown: self.row_shown.clone(), ..Table::of(columns, rows.into()) })
+        Ok(Table { row_shown: self.row_shown.clone(), fast_step: self.fast_step, ..Table::of(columns, rows.into()) })
     }
 
     /// Whether the rows are signals, each with a type of its own, as an operating point's are: the table whose
@@ -368,7 +371,7 @@ impl Table {
     pub(crate) fn without_last(&self, count: usize) -> Table {
         let kept = self.columns.len().saturating_sub(count);
         let rows = self.rows.iter().map(|row| row.iter().take(kept).cloned().collect()).collect();
-        Table { row_shown: self.row_shown.clone(), ..Table::of(self.named_columns().take(kept).collect(), rows) }
+        Table { row_shown: self.row_shown.clone(), fast_step: self.fast_step, ..Table::of(self.named_columns().take(kept).collect(), rows) }
     }
 
     /// The operating point: columns `signal` and `value`, one row per probe in order. `net`
@@ -682,7 +685,7 @@ impl Table {
             }
             rows.push(row);
         }
-        Ok(Table::of(self.named_columns().collect(), rows.into()))
+        Ok(Table { fast_step: self.fast_step, ..Table::of(self.named_columns().collect(), rows.into()) })
     }
 }
 
