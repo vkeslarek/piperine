@@ -2,7 +2,7 @@
 //! and `cargo` never; the flags are fixed so the cache key can name them.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitStatus};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::error::TranspileError;
@@ -174,6 +174,18 @@ impl Rustc {
         self.builds.load(Ordering::SeqCst)
     }
 
+    /// The signal that ended a process of this `status`; `None` for one that exited.
+    #[cfg(unix)]
+    fn ending_signal(status: ExitStatus) -> Option<i32> {
+        std::os::unix::process::ExitStatusExt::signal(&status)
+    }
+
+    /// The signal that ended a process of this `status`: none on a system without signals.
+    #[cfg(not(unix))]
+    fn ending_signal(_status: ExitStatus) -> Option<i32> {
+        None
+    }
+
     /// Runs the compiler for the requested library kind and returns its standard error on success.
     fn build(&self, src: &Path, out: &Path, kind: &[&str], externs: &[(&str, &Path)]) -> Result<String, TranspileError> {
         self.builds.fetch_add(1, Ordering::SeqCst);
@@ -191,6 +203,9 @@ impl Rustc {
         let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
         if output.status.success() {
             Ok(stderr)
+        } else if let Some(signal) = Rustc::ending_signal(output.status) {
+            let bytes = std::fs::metadata(src).map_or(0, |metadata| metadata.len());
+            Err(TranspileError::CompilerKilled { signal, source: src.to_path_buf(), bytes })
         } else {
             Err(TranspileError::CompileFailed { stderr, source: src.to_path_buf() })
         }
