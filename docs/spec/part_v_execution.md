@@ -646,14 +646,20 @@ procedure. No model can observe it.
    unknowns and for what one accepted point determines, the charge of a `ddt` and the value
    `last_accepted` reads, not for the history of a `delay` or of a `convolve` nor for the queue
    of commits, so an orbit that is found is refused with `E0513` unless each such history over
-   all its term reaches back (the `max` of a delay, all of its past for a `convolve`) at the start
-   of the period, moved by one period, is the history at its end, and the commits pending at the
-   two are the same, each as long before it is due: values within the tolerances within which the
-   orbit itself repeats, times within the relative tolerance of the period. A history that changes
-   by less can still have far to go, so one that changes from the first period to the second and by
-   `r` times as much from the second to the third is refused unless `r` is under 1 and the change
-   divided by `1 - r` is within that tolerance; a change under the tolerance the shooting
-   converges to is no change. A history is judged
+   all its term reaches back (the `max` of a delay, all of its past for a `convolve`) at the
+   start of the period, moved by one period, is the history at its end, and the commits pending
+   at the two are the same, each as long before it is due: values within the tolerances within
+   which the orbit itself repeats, times within the relative tolerance of the period. A history
+   that changes by less can still have far to go, so one that changes from the first period to
+   the second and by `r` times as much from the second to the third is refused unless `r` is
+   under 1 and the change divided by `1 - r` is within that tolerance; a change of no more than
+   the run's relative tolerance times that tolerance is no change. The tolerance is taken of the
+   greatest value of the history, so a linear circuit is judged alike at every size of its
+   signals above the absolute one. **This sees one rate, over two periods.** It misses what they
+   do not show: a history with several rates whose parts nearly cancel, one that settles while
+   it swings, and one so slow that its change is already taken for none can be accepted before
+   they have settled, further from the orbit than the tolerance. A longer `tstab` lets the slow
+   part be seen or die out, and a transient shows the settling itself. A history is judged
    whether or not a transient still reads its site; a `convolve` whose input has moved since the
    operating point, and a commit still pending from the warm-up, however far off, are refused. A
    run that finds no orbit fails with its own error. The report names the instance and the term,

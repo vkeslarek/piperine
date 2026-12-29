@@ -27,6 +27,13 @@ operating point once converged, so a nodeset cannot carry an averaged solution i
 2. **The solution of an earlier point**, for sweeps and optimization. A neighbour's orbit, its discrete state
    included, is already a good guess and needs no averaged model. Likely the first to build.
 
+## A shooting that solves for the past
+
+`pss` solves for the unknowns and not for the history of a `delay` or of a `convolve`, nor for the queue of commits
+(`GAPS.md` H27, §16.3 rule 4). It judges the history of the orbit it found, by one rate over two periods, so a line runs
+only after a long `tstab`, and a history with several rates can be accepted before it has settled. The cure is to make
+the history over the reach of its term, and the queue, part of what the shooting solves for.
+
 ## Points to settle when it is planned
 
 - How the averaged form is tied to the switching one, and how the digital modules are quieted while it is solved

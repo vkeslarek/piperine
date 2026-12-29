@@ -16,8 +16,8 @@ pub struct PeriodRepeat {
     pub second_end: f64,
     /// The length of a tick: how far two times that are one may lie apart.
     pub tick: f64,
-    /// The change of a value from one period to the next that is no change.
-    pub floor: f64,
+    /// The part of the allowed distance under which a change from one period to the next is no change.
+    pub unresolved: f64,
     /// How far in time a value may lie from where the other history has it.
     pub slack: f64,
     /// The part of the allowed distance of two values proportional to their magnitude.
@@ -99,16 +99,18 @@ impl PeriodRepeat {
 
     /// Whether what is left of the change is within the allowed distance: a change that shrinks by a factor `r` from one
     /// period to the next has `change / (1 - r)` still to go, `first` to `second` being the one and `second` to `third`
-    /// the next.
+    /// the next. Both are measured against the size of the history, so a linear circuit settles at the same period whatever
+    /// the size of its signals. One rate is seen, over two periods: several that nearly cancel are not told apart.
     fn settled(&self, [first, second, third]: [HistoryRead<'_>; 3], from: f64) -> bool {
         let period = self.end - self.start;
         let change = self.change(first, second, (from, self.start), period);
-        if change <= self.floor {
+        let size = second.history.points().iter().fold(0.0_f64, |size, point| size.max(point.1.abs()));
+        let allowed = self.allowed(size);
+        if change <= self.unresolved * allowed {
             return true;
         }
         let ratio = self.change(second, third, (from + period, self.end), self.second_end - self.end) / change;
-        let size = second.history.points().iter().fold(0.0_f64, |size, point| size.max(point.1.abs()));
-        ratio < 1.0 && change / (1.0 - ratio) <= self.allowed(size)
+        ratio < 1.0 && change / (1.0 - ratio) <= allowed
     }
 
     /// Whether the history at the start of the period, `histories[0]`, is the one at its end, `histories[1]`, moved by it,

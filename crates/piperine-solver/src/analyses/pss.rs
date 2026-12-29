@@ -476,7 +476,7 @@ impl<'a> PssSolver<'a> {
             end: end.time(),
             second_end: second.time(),
             tick: self.circuit.abi.digital.plan().resolution.seconds_per_tick,
-            floor: self.options.shoot_tolerance,
+            unresolved: self.context.tolerances.reltol,
             slack: self.options.period * self.context.tolerances.reltol,
             relative: Self::ORBIT_RELATIVE,
             absolute: Self::ORBIT_ABSOLUTE,
