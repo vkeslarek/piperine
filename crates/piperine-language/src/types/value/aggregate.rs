@@ -510,7 +510,8 @@ impl ExpressionTyping<'_, '_> {
                 return None;
             }
             (None, _) => {
-                let first = items.iter().copied().find(|i| !self.integer_literal_waits(*i)).unwrap_or(items[0]);
+                // an integer literal and `gnd`, a node of every continuous nature, wait for another's type
+                let first = items.iter().copied().find(|i| !self.integer_literal_waits(*i) && !self.is_ground(*i)).unwrap_or(items[0]);
                 // the elements meet in the element type (§1.2.11)
                 let ty = self.infer(first).map(|found| self.opened(&found))?;
                 // an array of templates is a value of the elaboration (§8.4.1, GAPS L88); an array of nodes is a connection (§8.1.10)
@@ -535,16 +536,54 @@ impl ExpressionTyping<'_, '_> {
 
     /// The element `item` of an array written in place meets the element type `element`. A node of a compatible nature meets a
     /// node element, as it connects to a port of that nature (§4 rule 13, §8.1.10): `[a, b]` is a connection, element by
-    /// element. Every other element has the element type itself.
+    /// element, and so is an array of nodes named in it. Every other element has the element type itself.
     fn element_meets(&mut self, item: BodyExpressionId, element: &CheckedType) {
-        if let CheckedType::Node(wanted) = element
-            && let Some((_, CheckedType::Node(found))) = self.carriers().declared_port(item)
-            && NatureIdentity::compatible(self.state.design, *wanted, found)
+        if let Some((_, found)) = self.carriers().declared_port(item)
+            && self.nodes_meet(element, &found)
         {
             self.infer(item);
             return;
         }
         self.check(item, element);
+    }
+
+    /// Whether `value` is `gnd` written, through parentheses.
+    fn is_ground(&self, value: BodyExpressionId) -> bool {
+        let design = self.state.design;
+        let BodyExpressionKind::Path(path) = &design.expression_node(design.inside_parentheses(value)).kind else { return false };
+        design.path_node(*path).segments.last().is_some_and(|segment| matches!(segment.resolution, PomResolution::Ground))
+    }
+
+    /// Whether `found` is nodes of the shape of `wanted`, each of a nature compatible with its.
+    fn nodes_meet(&self, wanted: &CheckedType, found: &CheckedType) -> bool {
+        match (wanted, found) {
+            (CheckedType::Node(wanted), CheckedType::Node(found)) => NatureIdentity::compatible(self.state.design, *wanted, *found),
+            (CheckedType::Array(wanted, length), CheckedType::Array(found, given)) => length == given && self.nodes_meet(wanted, found),
+            _ => false,
+        }
+    }
+
+    /// The type of `value`, connected to a port of `port`. In `[a, b]` written at a port of nodes each element meets the
+    /// element of the port, whichever is written first, `gnd` included, and the array is of the port's type; every other
+    /// value has its own type, one of another number of elements too, which the connection refuses by the shape.
+    pub(in crate::types) fn found_at_port(&mut self, value: BodyExpressionId, port: &CheckedType) -> Option<CheckedType> {
+        match self.written_at_node_port(value, port) {
+            Some(found) => Some(found),
+            None => self.infer(value),
+        }
+    }
+
+    /// `value` checked as `[a, b]` written at a port of nodes, giving the port's type; `None`, with nothing done, for any
+    /// other expression or port.
+    fn written_at_node_port(&mut self, value: BodyExpressionId, port: &CheckedType) -> Option<CheckedType> {
+        let CheckedType::Array(_, length) = port else { return None };
+        let written = self.state.design.inside_parentheses(value);
+        let BodyExpressionKind::Array(items) = &self.state.design.expression_node(written).kind else { return None };
+        if !matches!(port.innermost(), CheckedType::Node(_)) || *length != Length::Fixed(items.len() as u64) {
+            return None;
+        }
+        self.check(value, port);
+        Some(port.clone())
     }
 
     /// `[x; N]` (§1.2.5): `x` is `Copy`; `N` a const expression the checker folds or evaluates, else `E0188`

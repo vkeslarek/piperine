@@ -311,6 +311,21 @@ fn nodes_of_compatible_natures_meet_in_an_array_written_in_place() {
 }
 
 #[test]
+fn every_element_written_at_an_array_port_meets_the_nature_of_the_port() {
+    // §4 rule 13, §8.1.10: compatibility is not transitive, so each element is judged against the port's nature and not
+    // against the first one written; `gnd` connects anywhere, and an array of nodes named in a written one connects too
+    let top = |body: &str| {
+        format!("nature Odd;\nimpl Potential<Voltage> for Odd {{ const ABSTOL: f64 = 1u; }}\nimpl Flow<Power> for Odd {{ const ABSTOL: f64 = 1n; }}\nmodule Pull(u: [Electrical; 2]) {{ }}\nmodule Nest(u: [[VSignal; 2]; 2]) {{ }}\nmodule Top() {{ signal two: VSignal; signal cap: Electrical; signal odd: Odd; signal vv: [VSignal; 2]; signal w: [Electrical; 2]; {body} }}")
+    };
+    StandardTopCheck::assert_one(&top("let p = Pull([two, odd]);"), "E0180", "");
+    StandardTopCheck::assert_clean(&top("let p = Pull([gnd, two]);"));
+    StandardTopCheck::assert_clean(&top("let p = Pull([gnd, cap]); let q = Pull([two, gnd]);"));
+    StandardTopCheck::assert_clean(&top("let p = Nest([vv, w]); let q = Nest([[gnd, cap], vv]);"));
+    let open = |body: &str| format!("module Many<const N: usize>(u: [VSignal; N]) {{ }}\nmodule Top() {{ signal two: VSignal; signal cap: Electrical; {body} }}");
+    StandardTopCheck::assert_clean(&open("let p = Many([gnd, cap, two]);"));
+}
+
+#[test]
 fn an_element_of_another_nature_is_e0180() {
     // an element that is not a node of the port's nature is E0180 (the elements meet in the type of the first)
     let top = |body: &str| format!("module Pair(c: [Electrical; 2]) {{ }}\nmodule Top(in clk: Bit) {{ signal a: Electrical; {body} }}");
