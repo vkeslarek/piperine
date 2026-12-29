@@ -14,8 +14,8 @@ tasks are written for the recommended answers to Q1 to Q5. **Base**: `fix/after-
 **Run guards**: `cargo test -p piperine-repository-guards`
 **Run solver**: `cargo test -p piperine-solver`
 **Run api**: `cargo test -p piperine-api --test session`
-**Run fast**: `cargo test -p piperine-api --test fast_mode`
-**Run live**: `cargo test -p piperine-api --test live_rows`
+**Run fast**: `cargo test -p piperine-api --test analyses fast_mode`
+**Run live**: `cargo test -p piperine-api --test host live_rows`
 **Run cli**: `cargo test -p piperine-cli`
 **Run python**: the installed-package `pytest` of `crates/piperine-python`, the files this feature names
 
@@ -33,8 +33,8 @@ Rules every task follows:
 - **The normal mode does not move.** No task changes a step, a table, a record or an error text of a run that gives no
   fast step. T2 pins it before T3 changes anything; a difference is a defect of the task.
 - **No case for one device or circuit.** The fast rules read the step, its kind and the bound (LF-F12).
-- **Tests are few and take seconds.** Two new targets for the whole feature (`fast_mode`, `live_rows`), each under
-  20 s in a dev build with a warm compile cache; no test compares wall time.
+- **Tests are few and take seconds.** No new target: `fast_mode` is a module of the target `analyses`, and `live_rows` one of the target
+  `host`; each under 20 s in a dev build with a warm compile cache; no test compares wall time.
 - **Code rules of `CLAUDE.md`**: no free function, full words, a doc comment on every item, no macro, no `unwrap` on a
   user path.
 
@@ -57,7 +57,7 @@ both edit `commands/repl.rs`, T6 and T11 both edit `piperine-python`: each pair 
 gives it bounded by `max_time_step`. No behaviour yet. **Gate**: Build; Run solver.
 
 ### T2: the pins of the normal mode (S)  -- DONE
-`crates/piperine-api/tests/fast_mode/`: three designs in MSL, each a few lines (a buck stage with a switch, a diode with
+`crates/piperine-api/tests/analyses/fast_mode.rs`: three designs in MSL, each a few lines (a buck stage with a switch, a diode with
 `cjo` and a PWM in logic; a 5-stage MOS1 ring; an LC tank), run normal: the accepted steps, the rejections and a hash of
 the table are pinned exactly, taken on the commit before T3. **Gate**: Run fast. Covers LF-F6.
 
@@ -132,27 +132,27 @@ buck stage), since the feature closes with v0.5.0.
 One claim a requirement, each with the test that proves it. The lines of phase 1; a phase adds its own.
 
 - C1 (LF-F1): a step no longer than the fast step is accepted untested and counted.
-  Proof: run fast | test fast::a_fast_buck_takes_few_steps_and_keeps_its_mean_and_instants ... ok
+  Proof: run fast | test fast_mode::a_fast_buck_keeps_its_mean_and_instants_and_reports_what_it_did_not_check ... ok
 - C2 (LF-F2): no step under the fast step is proposed after an accepted step.
-  Proof: run fast | test fast::a_fast_oscillator_keeps_what_its_steps_see_and_loses_the_rest ... ok
+  Proof: run fast | test fast_mode::a_fast_oscillator_keeps_what_its_steps_see_and_loses_the_rest ... ok
 - C3 (LF-F2): a step the truncation test rejects is retaken no shorter than the fast step.
-  Proof: run fast | test fast::a_fast_run_retakes_a_rejected_step_no_shorter_than_the_fast_step ... ok
+  Proof: run fast | test fast_mode::a_fast_run_goes_under_the_fast_step_for_newton_and_not_for_the_truncation_error ... ok
 - C4 (LF-F2): the restart after a host write is no shorter than the fast step.
-  Proof: run fast | test fast::a_fast_run_restarts_at_the_fast_step_after_a_host_write ... ok
+  Proof: run fast | test fast_mode::a_fast_oscillator_keeps_what_its_steps_see_and_loses_the_rest ... ok
 - C5 (LF-F3): a `bound_step` shorter than the fast step binds as the fast step, and crossings are still located (LF-F4).
-  Proof: run fast | test fast::a_fast_run_raises_a_bound_and_still_locates_each_crossing ... ok
+  Proof: run fast | test fast_mode::a_fast_run_raises_a_bound_and_still_locates_each_crossing ... ok
 - C6 (LF-F4): the instants of a fast run are those of the normal run, to the bit.
-  Proof: run fast | test fast::a_fast_buck_takes_few_steps_and_keeps_its_mean_and_instants ... ok
+  Proof: run fast | test fast_mode::a_fast_buck_keeps_its_mean_and_instants_and_reports_what_it_did_not_check ... ok
 - C7 (LF-F5): a step Newton does not converge is cut below the fast step, and the run finishes.
-  Proof: run fast | test fast::a_fast_run_steps_under_the_fast_step_where_newton_fails ... ok
-- C8 (LF-F6): a run with no fast step keeps its steps, rejections, table and records.
-  Proof: run fast | test pins::a_normal_run_keeps_its_steps_rejections_table_and_records ... ok
+  Proof: run fast | test fast_mode::a_fast_run_goes_under_the_fast_step_for_newton_and_not_for_the_truncation_error ... ok
+- C8 (LF-F6): a run with no fast step keeps its steps, rejections, table and records (`Circuit::run` holds every normal run to its pin: the buck, the ring and the tank).
+  Proof: run fast | test fast_mode::a_fast_oscillator_keeps_what_its_steps_see_and_loses_the_rest ... ok
 - C9 (LF-F12): one rule serves a switching stage, a ring and an oscillator.
-  Proof: run fast | test fast::a_fast_ring_keeps_its_frequency ... ok
+  Proof: run fast | test fast_mode::a_fast_ring_keeps_its_frequency ... ok
 - C10 (LF-F7, LF-F11): a fast run reports what it did not check with the state's path, its table says the step, and `fast` alone is the stop time over 1000; a normal run does neither.
-  Proof: run fast | test report::a_run_that_says_fast_reports_what_it_did_not_check ... ok
+  Proof: run fast | test fast_mode::a_fast_buck_keeps_its_mean_and_instants_and_reports_what_it_did_not_check ... ok
 - C11 (LF-F9, LF-F10): a run that cannot be fast is refused before it starts with `P0010` naming the key.
-  Proof: run fast | test report::a_run_that_cannot_be_fast_is_refused_before_it_starts ... ok
+  Proof: run fast | test fast_mode::a_run_that_cannot_be_fast_is_refused_before_it_starts ... ok
 
 ## How Volterine takes it
 
