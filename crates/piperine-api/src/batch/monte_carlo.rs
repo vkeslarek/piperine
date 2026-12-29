@@ -10,7 +10,7 @@ use super::generator::DrawGenerator;
 use super::point::{BatchPoint, PointOutcome};
 use super::runner::BatchRunner;
 use super::vary::VaryTargets;
-use super::{BatchOptions, BatchSink, CheckVerdict, DrawOutcome, DrawResult, MonteCarlo, MonteCarloReport};
+use super::{CancelledBatch, BatchOptions, BatchReport, BatchSink, CheckVerdict, DrawOutcome, DrawResult, MonteCarlo, MonteCarloReport};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::verdict::Verdict;
@@ -34,7 +34,8 @@ impl MonteCarlo {
         let mut draws = DrawList::of(&self.constraints);
         let mut fault = None;
         let mut points = (0..self.draws).take_while(|_| !stopped.get()).map(|index| MonteCarlo::point(&targets, &generator, index));
-        BatchRunner::new(design, spec, options).run(&mut points, &mut |outcome| {
+        let runner = BatchRunner::new(design, spec, options);
+        let ran = runner.run(&mut points, &mut |outcome| {
             if stopped.get() {
                 return;
             }
@@ -43,7 +44,15 @@ impl MonteCarlo {
                 fault = Some(failure);
                 stopped.set(true);
             }
-        })?;
+        });
+        if let Err(Failure::Cancelled) = ran {
+            // the yield is of the draws that finished
+            let finished = u32::try_from(draws.draws.len()).unwrap_or(self.draws).max(1);
+            let report = BatchReport::MonteCarlo(draws.report(finished));
+            sink.interrupted(CancelledBatch { report, cut: runner.cut() });
+            return Err(Failure::Cancelled);
+        }
+        ran?;
         match fault {
             Some(failure) => Err(failure),
             None => Ok(draws.report(self.draws)),

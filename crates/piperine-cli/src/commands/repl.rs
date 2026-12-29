@@ -42,14 +42,27 @@ impl ReplCommand {
                 return CliExit::Failed;
             }
         };
+        let stdin = io::stdin();
+        let prompt = stdin.is_terminal();
+        if let Err(failure) = Self::stay_at_an_interrupt(prompt) {
+            let _ = DiagnosticReport::write(&failure, err);
+            return CliExit::Failed;
+        }
         if let Some(run) = &self.run
             && let Some(exit) = shell.perform(ReplLine::Open(run.clone()), out, err)
         {
             return exit;
         }
-        let stdin = io::stdin();
-        let prompt = stdin.is_terminal();
         shell.session(&mut stdin.lock(), prompt, out, err)
+    }
+
+    /// An interrupt with no run to stop says how to leave, under a new prompt when the shell writes one, and the shell
+    /// goes on: a suspended run is not lost to it.
+    fn stay_at_an_interrupt(prompt: bool) -> Result<(), Failure> {
+        let leave = "to leave, type `quit` or end the input";
+        let notice = if prompt { format!("\n{leave}\n{PROMPT}") } else { format!("{leave}\n") };
+        Interrupt::handled()?.keep_idle(notice);
+        Ok(())
     }
 
     /// The shell over the package asked for, with the compiler settings of this process's environment.

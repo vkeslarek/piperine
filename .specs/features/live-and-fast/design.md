@@ -151,7 +151,8 @@ Added:
 | The rows of `dc`, `ac`, `noise`, `sp` handed at each point; of `op`, `tf`, `pz`, `sens`, `pss` when they end | `piperine-api/src/session/{sweep,frequency,small_signal,operating_point,periodic,scattering,sensitivity}.rs`: one call of `sink.row` where a row is pushed; the solver's analyses already test the cancel token at each point (`dc.rs` 536, `ac.rs` 235) | M |
 | A cancelled analysis with points keeps its rows | the same files: on `Cancelled` the session keeps `self.rows` and is `Finished` | S |
 | Interrupt in the command | `piperine-cli`: a handler that cancels the token; second interrupt restores the default action. Needs one dependency (`ctrlc`) or a `signal` call through `libc` in the cli alone: decision D1 below | S |
-| Interrupt in the REPL, `continue` with no argument | `commands/repl.rs` | S |
+| Interrupt in the REPL, `continue` with no argument | `commands/repl.rs`; at the idle prompt the handler writes how to leave and returns (`Interrupt::keep_idle`), so no interrupt there ends the shell | S |
+| Interrupt of a batch | `commands/batch.rs` gives the batch the handler's token (`BatchOptions::cancel`). A cancelled sweep or Monte Carlo run tells its sink what it made (`BatchSink::interrupted`: the report of the finished points and the points cut), then returns `Failure::Cancelled` as before; the command writes that report as a whole batch's, says how many of how many finished and names the cut points. The points run on threads of the process, so none is left behind. `piperine test` is not watched: it judges a whole batch or none | S |
 | `--csv -`, `--records -` | `commands/run.rs`: `Destination::Lines` already writes to standard output for records; the table file takes the same | S |
 | Python: the same, `KeyboardInterrupt` suspends | `piperine-python` | S |
 
