@@ -1,7 +1,7 @@
 //! The text a twin of a matrix is compiled from. The generated source of a design holds the name of its top module, of its
 //! file and the line the module stands on, so two twins of equal circuits would be two libraries. Every twin of the matrices
 //! is therefore compiled under one module name and one file name, its module on one line: twins that differ only in the
-//! values of their run-time params are one library of the compile cache. The files on disk are not touched.
+//! values of their params are one library of the compile cache. The files on disk are not touched.
 
 use std::path::Path;
 
@@ -64,27 +64,39 @@ impl SharedTwin {
         rest.starts_with("()").then_some(rest)
     }
 
-    /// The texts of the twin without their comments and the values its `Source`s are given: twins of one such text are, as
-    /// far as the texts tell, one library of the compile cache.
+    /// The texts of the twin without their comments and with every number written `0`: the transpiler prints no value of
+    /// a param, so twins of one such text are, as far as the texts tell, one library of the compile cache. A number that
+    /// does shape the library (a param of form) only gathers two libraries in one group.
     pub fn compiled_text(&self) -> String {
         let lines = self.sources.iter().flat_map(|(_, text)| text.lines()).filter(|line| {
             let line = line.trim_start();
             !line.is_empty() && !line.starts_with("//")
         });
-        Self::without_source_values(&lines.collect::<Vec<_>>().join("\n"))
+        Self::without_numbers(&lines.collect::<Vec<_>>().join("\n"))
     }
 
-    /// `text` with the block of each `Source { .. }` emptied.
-    fn without_source_values(text: &str) -> String {
-        const OPENING: &str = "Source {";
-        let mut left = text;
+    /// `text` with each number, its fraction, exponent and sign, written `0`; a digit of a name stays.
+    fn without_numbers(text: &str) -> String {
         let mut kept = String::with_capacity(text.len());
-        while let Some(at) = left.find(OPENING) {
-            let (head, tail) = left.split_at(at + OPENING.len());
-            kept.push_str(head);
-            left = tail.find('}').map_or("", |end| &tail[end..]);
+        let mut letters = text.chars().peekable();
+        while let Some(letter) = letters.next() {
+            let in_a_name = kept.ends_with(|last: char| last.is_alphanumeric() || last == '_');
+            let signed = letter == '-' && letters.peek().is_some_and(char::is_ascii_digit);
+            if in_a_name || !(letter.is_ascii_digit() || signed) {
+                kept.push(letter);
+                continue;
+            }
+            let mut last = letter;
+            while let Some(&next) = letters.peek() {
+                let exponent_sign = matches!(last, 'e' | 'E') && matches!(next, '+' | '-');
+                if !(next.is_ascii_alphanumeric() || next == '.' || next == '_' || exponent_sign) {
+                    break;
+                }
+                last = next;
+                letters.next();
+            }
+            kept.push('0');
         }
-        kept.push_str(left);
         kept
     }
 

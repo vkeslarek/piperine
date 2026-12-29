@@ -134,14 +134,14 @@ fn the_cases_of_one_compiled_text_are_walked_together_the_largest_group_first() 
 }
 
 #[test]
-fn twins_that_differ_only_in_the_value_of_a_source_have_one_compiled_text() {
+fn twins_that_differ_only_in_numbers_have_one_compiled_text() {
     let without = |value: &str| {
         let scratch = tempfile::tempdir().expect("a scratch directory");
         std::fs::write(scratch.path().join("a.msl"), format!("module A() {{\n    let v1 = Source {{ dc: {value} }}(d, gnd);\n    let r1 = Load {{ r: 2.0 }}(d, gnd);\n}}\n")).expect("the twin");
         SharedTwin::read(scratch.path(), "a").expect("a twin").compiled_text()
     };
     assert_eq!(without("1.0"), without("-3.5"));
-    assert!(without("1.0").contains("r: 2.0"));
+    assert!(without("-1.5e-07").contains("let v1 = Source { dc: 0 }") && without("1.0").contains("r: 0"));
 }
 
 #[test]

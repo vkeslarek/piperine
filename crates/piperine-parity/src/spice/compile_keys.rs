@@ -1,5 +1,5 @@
-//! What tells the compiled text of one case of a matrix from that of another: the text its twin is compiled from, the values
-//! of its sources left out, and the variables its cells observe, which the device library writes. Cases of one key are one
+//! What tells the compiled text of one case of a matrix from that of another: the text its twin is compiled from, its
+//! numbers left out, and the variables its cells observe, which the device library writes. Cases of one key are one
 //! library of the compile cache, as far as the texts tell: they are walked one after another in one process.
 
 use std::collections::{BTreeMap, BTreeSet};

@@ -3253,4 +3253,4 @@ piperine-parity	parity	the_cases_of_one_compiled_text_are_walked_together_the_la
 piperine-parity	parity	the_one_case_with_a_feature_is_kept_and_its_loss_is_named	kept: the only case with a feature is kept, and without it the feature is named
 piperine-parity	parity	the_parts_that_run_at_once_follow_the_processors_and_the_free_memory	kept: the processes at once follow processors and free memory
 piperine-parity	parity	the_same_cases_give_the_same_set	kept: the set does not depend on chance or order
-piperine-parity	parity	twins_that_differ_only_in_the_value_of_a_source_have_one_compiled_text	kept: a source value costs no compile of its own
+piperine-parity	parity	twins_that_differ_only_in_numbers_have_one_compiled_text	kept: the values of a twin cost no compile of their own

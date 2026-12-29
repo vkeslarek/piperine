@@ -1,5 +1,5 @@
 //! The walk of a matrix in processes of its own: the cases are shared out over parts, the cases of one compiled text
-//! together and the largest such groups first, each part is one run of the program `walk_matrix`, and at most
+//! together and the largest such groups first, a large group cut into parts, each part is one run of the program `walk_matrix`, and at most
 //! [`WalkSlot::limit`] of them run at once in a test process, whatever its threads. The memory of a matrix is thus that of a few cases. A part that ends in the middle of a case, or is stopped above
 //! [`PartProcess::MEMORY_LIMIT_KIBIBYTES`], fails that case, and a new process walks the cases after it: no case is dropped.
 //! The lines of a case are written out as the case ends ([`CaseEcho`]), so a walk that is stopped loses no case that ended.
@@ -29,8 +29,8 @@ pub struct MatrixWalk {
 type Echo = Arc<dyn Fn(&str) + Send + Sync>;
 
 impl MatrixWalk {
-    /// The cases one process walks at least, when there are that many. A part starts one process and reads the library
-    /// once, so a small matrix is one part.
+    /// The most cases one process is given. A part starts one process and reads the library once, so a small matrix is one
+    /// part.
     const CASES_PER_PART: usize = 8;
 
     /// The walk of every case of `matrix` (`family/matrix`), whose directory is `directory`, by the program `program`. A
@@ -100,17 +100,22 @@ impl MatrixWalk {
         WalkedMatrix { matrix: self.matrix.clone(), reports: reports.into_inner().unwrap_or_else(PoisonError::into_inner) }
     }
 
-    /// The cases of each process: the groups of one compiled text whole, the largest first, gathered until a part has
-    /// [`CASES_PER_PART`](Self::CASES_PER_PART).
+    /// The cases of each process. The cases of one compiled text stand together, cut into runs of at most
+    /// [`CASES_PER_PART`](Self::CASES_PER_PART), small groups gathered until a part has that many. The first run of every
+    /// group goes before the second of any, so processes that run at once build different libraries and the later runs
+    /// of a group find its library built.
     pub fn parts(&self) -> Vec<Vec<String>> {
-        let mut parts: Vec<Vec<String>> = Vec::new();
+        let mut runs: Vec<(usize, Vec<String>)> = Vec::new();
         for group in self.keys.groups(&self.cases) {
-            match parts.last_mut() {
-                Some(part) if part.len() < Self::CASES_PER_PART => part.extend(group),
-                _ => parts.push(group),
+            for (place, run) in group.chunks(Self::CASES_PER_PART).enumerate() {
+                match runs.last_mut() {
+                    Some((0, part)) if place == 0 && part.len() + run.len() <= Self::CASES_PER_PART => part.extend_from_slice(run),
+                    _ => runs.push((place, run.to_vec())),
+                }
             }
         }
-        parts
+        runs.sort_by_key(|(place, _)| *place);
+        runs.into_iter().map(|(_, part)| part).collect()
     }
 
     /// Takes parts from `queue` until it is empty and adds their reports to `reports`.

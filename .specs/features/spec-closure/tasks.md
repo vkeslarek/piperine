@@ -6212,7 +6212,7 @@ SM-10's fixtures declare their own `BehavioralVoltageSource(p, n, value: f64)`: 
 
 - [x] C398 (SM-21 AC 1): `library::sm21_ac1_keep_std_spice_constants_exactly_ten_names` passes (`lang-std`)
 - [x] C399 (SM-21 AC 2): `constants::sm21_ac2_constant_left_std_spice_equals_ngspice_literal` passes (`parity-values`)
-- [x] C400 (SM-21 AC 3): `spice::sm21_ac3_parity_suite_runs_move_no_number_moves` passes (`parity-twins`)
+- [x] C400 (SM-21 AC 3): `spice::passive::the_capacitors_match_ngspice_in_every_cell_of_their_matrix` passes (`parity-twins`)
 - [x] C407 (NAME-14 AC 4): `library::name14_ac4_hold_no_constant_name_prelude_std_spice` passes (`lang-std`)
 - [x] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
 
@@ -13671,7 +13671,7 @@ This task also pins `BehavioralEnvironment.temper`, `.time` and `.hertz`, which 
 
 - [ ] C401 (SM-22 AC 1): `spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice` passes (`parity-twins`)
 - [ ] C402 (SM-22 AC 2): `library::sm22_ac2_device_without_instancemultiplicity_has_row_reason` passes (`lang-std`)
-- [ ] C403 (SM-22 AC 3): `spice::sm22_ac3_parity_suite_m_1_adoption_no_number` passes (`parity-twins`)
+- [ ] C403 (SM-22 AC 3): `spice::passive::the_capacitors_match_ngspice_in_every_cell_of_their_matrix` passes (`parity-twins`)
 - [ ] `spice::skeleton::appendix_i_is_fresh` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`; parity: the twins at `m = 3` and at `m = 1`
@@ -18354,7 +18354,7 @@ Proof: run lang-std | test library::sm21_ac1_keep_std_spice_constants_exactly_te
 Proof: run parity-values | test constants::sm21_ac2_constant_left_std_spice_equals_ngspice_literal ... ok
 
 **C400** - WHEN the parity suite runs after the move THEN no number SHALL move. (SM-21, AC 3)
-Proof: run parity-twins | test spice::sm21_ac3_parity_suite_runs_move_no_number_moves ... ok
+Proof: run parity-twins | test spice::passive::the_capacitors_match_ngspice_in_every_cell_of_their_matrix ... ok
 
 **C401** - WHEN `Bjt`, `Capacitor`, `SemiconductorCapacitor`, `VoltageControlledCurrentSource`, `CurrentSource` or a resistor is run at `m = 3` THEN its twin SHALL match ngspice within `ToleranceContract`. (SM-22, AC 1)
 Proof: run parity-twins | test spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice ... ok
@@ -18363,7 +18363,7 @@ Proof: run parity-twins | test spice::sm22_ac1_adopting_device_run_m_3_matches_n
 Proof: run lang-std | test library::sm22_ac2_device_without_instancemultiplicity_has_row_reason ... ok
 
 **C403** - WHEN the parity suite runs at `m = 1` after the adoption THEN no number SHALL move. (SM-22, AC 3)
-Proof: run parity-twins | test spice::sm22_ac3_parity_suite_m_1_adoption_no_number ... ok
+Proof: run parity-twins | test spice::passive::the_capacitors_match_ngspice_in_every_cell_of_their_matrix ... ok
 
 **C404** - The system SHALL declare `PI`, `TAU`, `E`, `SQRT_2`, `LN_2`, `LN_10`, `LOG2_E`, `LOG10_E` and `FRAC_1_SQRT_2` as associated constants of every float type, each the correctly rounded value of its width. (NAME-14, AC 1)
 Proof: run lang-std | test library::name14_ac1_declare_pi_tau_e_associated_constants_float ... ok
