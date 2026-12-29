@@ -201,3 +201,27 @@ none of this feature's.
 ## Merge decision (orchestrator, 2026-12-10)
 
 The user asked to stop waiting and merge ("acelera o digital-performance e interpreter-removal"). The Verifier found no code defect, and the full gate is green: workspace 4928/0, parity 688/0, every buck target, fusion 29/0, every guard. The open items F1, F2, F3 and F6 were bookkeeping and were fixed in 22229d45f. The re-run of `check_proofs.py` at that head was stopped before it finished. The timed proofs (DP-P6.4 fsm and pipeline100 under a quiet machine) are re-proven by the feature `test-suite-speed`, which reworks the gate. Until then `validate_verification.py digital-performance` stays red on the stale proofs.md.
+
+## Planning time of the fused units (`fix/fusion-plan-time`, 5735e1bf8): judged 2026-12-29
+
+**PASS**, with one case the repair does not reach (F7).
+
+| Asked | Judged | Evidence |
+| --- | --- | --- |
+| Refused domains that leave together give the plan one by one gives | holds | by reading: an instance changes another only through a net they share, and a set of joined instances with one a rule held back still leaves one domain at a time. By run: 600 random designs (seeds 0 to 599: flops, reactions with two edges, shared and derived clocks, resolved nets, hierarchy, analog readers), 525 elaborate and 75 are refused by the language as loops. Against main 13fa96c0c the plan, the report and the generated source are the same bytes in all 525. In 337 at least two members are left for a form, and 240 of those also have an instance a grouping rule held back |
+| The same, for refusals the printer does not make | holds | 400 of those designs with 16 invented refusal rules each: 6400 cases, 0 differ, and in 1802 of them a held-back instance came back. The comparison can fail: with the rule for held-back instances taken out, 146 of 2400 differ (seeds 141, 142, 155) |
+| `DesignNets` is never stale | holds | it is built in `FusionPlan::leaving` from the design, the body plans and the net usage, none of which the grouping changes, and each round builds its own |
+| One count more, for the scans over the whole design | not added | the table is built once a round by construction, so its count is the round count; a count of scans would see only the scans that report themselves |
+| `Transpiler::grouping_rounds` in public | removed | it served one test, and `FusedUnits::rounds` was already public; the test reads that |
+
+One thing did change: the order of the members `FusedUnits::left` lists (32 of the 525 designs, the first seeds 0, 13, 18, 28, 29).
+The list is in the cache's text key, so such a design may be built once more after the upgrade; its library is the same.
+
+Not judged by run: `SharedWriter` and `FalseLoop`, which no MSL source can state. They were judged by reading.
+
+| Finding | Evidence | Fix | Closed |
+| --- | --- | --- | --- |
+| F7: one instance a grouping rule holds back, anywhere on the nets that join the refused domains (a common clock is enough), brings back a round per refused domain, and the time grows with the square of the design | buses of 24 bits on one clock, planning time without and with one module whose `out` is never written: 8 buses 0.04 s and 3.8 s, 16 buses 0.08 s and 14.5 s | not made here. Proposed: let all of them leave, and go back to one at a time only when a held-back instance returns. Tried outside the tree on 2400 cases: 0 differ | open |
+
+Linear as measured, planning only: 256 buses of 24 bits 1.4 s; one domain of 1000 flops 16 ms and of 4000 flops 67 ms;
+500 domains 0.20 s and 2000 domains 0.75 s. The times were taken in a debug build on a loaded machine: they show growth, not speed.
