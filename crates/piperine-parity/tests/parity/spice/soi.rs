@@ -157,7 +157,7 @@ impl RefusedSearch {
 
     /// The transient that stops at the foot of the gate pulse, under either name.
     const fn self_heating(case: &'static str) -> RefusedSearch {
-        RefusedSearch { case, analysis: "tran", quantities: &["v(d)"], contract: ToleranceContract::TRAN_VOLTAGE, refusal: "64 consecutive rejected attempts from t = 2.299997e-9 s" }
+        RefusedSearch { case, analysis: "tran", quantities: &["v(d)"], contract: ToleranceContract::TRAN_VOLTAGE, refusal: "64 consecutive rejected attempts from t = 2.299997 ns" }
     }
 
     /// Runs the twin and requires its refusal.

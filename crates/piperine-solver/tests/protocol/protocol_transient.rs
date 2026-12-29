@@ -381,7 +381,7 @@ fn consecutive_rejections_beyond_the_cap_fail_loud() {
         let err = p.transient(1.0).expect_err("a step that never converges");
         let text = err.to_string();
         assert!(text.contains(&format!("{want} consecutive rejected attempts")), "{text}");
-        assert!(text.contains("from t = 0e0 s"), "the error names the instant it could not leave: {text}");
+        assert!(text.contains("from t = 0 s"), "the error names the instant it could not leave: {text}");
         assert_eq!(TransientAttempts::attempts(&log).len(), want as usize);
     }
     // An acceptance resets the count.
