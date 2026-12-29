@@ -22,7 +22,7 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 23 solver and performance points, 7 host gaps, 0 unproven. An entry
+**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 23 solver and performance points, 8 host gaps, 0 unproven. An entry
 leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
@@ -32,7 +32,7 @@ leaves this file in the commit that closes it; the decision and the test that cl
 | §4 Loud | L12, L33, L121, L122, L125, L126; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43 |
-| §7 Host surface | H15, H22, H23, H24, H25, H26, H27 |
+| §7 Host surface | H15, H22, H23, H24, H25, H26, H27, H28 |
 | §8 Unproven | none |
 | §9 Coverage by spec part | — |
 | §10 Reference lists, changed entries, clusters | — |
@@ -328,6 +328,7 @@ The host runs ten analyses: `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens`, `
 | H25 | A reaction that commits under an `if` whose level lies within about 1e-6 of the size of such a node (`if v(drain) > 1.5 - 1u { a <- .. }` at 1.5 V) is in doubt: `E0808`, though no change of the param reaches the level. The same `if` as a value of an `emit` has its derivative at 1e-6 and 1e-7. Never a wrong number. Owner: ABI 1.1 (H22) | §23.3 | S |
 | H26 | A derivative refuses with `E0459` some code that runs straight on, although the function is known: a tuple whose part is given again after it holds a nested tuple, a function kept in an `Option` or in an array, and a write in an arm that returns. Never a wrong number. Owner: `spec-closure` review | §17.1 | S |
 | H27 | `pss` does not solve for the history of a `delay` or of a `convolve` nor for the queue of commits: an orbit found is refused with `E0513`, naming the instance, or the net and its driver, unless each history and the queue at the start of the period, moved by it, are those at its end, with nothing left of a change that shrinks geometrically, as the reflections of a line on a high load do, by what the second period tells of its rate (a matched lossless line was off by 0.289 V in silence). **The check sees one rate, over two periods, and what it misses is silent**: a history with two rates whose parts nearly cancel (0.99 and 0.8 a period, at one `tstab` of the seven tried around it: 7.7 % off), one that settles while it swings (0.99 a period, turning by 0.1 rad: 1.7 %), or one that keeps more than about 0.999 of itself each period, whose change is taken for none. The remedy is a longer `tstab`, or a `transient`. So a line runs only once a `tstab` has reached a past that repeats, a `convolve` only while its input has not moved since the operating point, and a commit pending from the warm-up stays refused. The cure is a shooting that solves for the history and the queue as it does for the unknowns. Owner: `pss-improvements`, the feature on periodic states that comes after the release | §16.3 | M |
+| H28 | **Silent.** `pss` accepts a state once a period moves it by less than 1e-6, whatever that says of its value, so a state with a very slow leak, or none, is given a wrong orbit with no fault: 1 uF charged by 5 uA with 1e15 ohm across it gives -1.6e8 V (its orbit is 5e9 V), and 1 nF charged by 5 nA gives 5.50e6 V for 5.00e6. And `E0514` refuses a right orbit whose value is so large that a period's change from the start is under its rounding: 1e9 V with a swing of 1 mV, or of 1 V behind 1e5 periods of time constant. The cure tried in the verification of 2026-12-29: judge the rounding by how far shooting carried the state and not by its value, and keep on shooting while the Newton step left, with that rounding as the least residual, is more than an orbit may move. Owner: `pss-improvements` | §16.3 | S |
 
 ---
 
