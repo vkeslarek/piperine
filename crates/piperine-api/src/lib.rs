@@ -137,7 +137,7 @@ pub use run_timing::RunTiming;
 pub use session::{SessionBuilt, ParamPath, ParamTarget, Session};
 pub use settings::Settings;
 pub use source::NodeSource;
-pub use statistics::TransientStatistics;
+pub use statistics::{FastReport, TransientStatistics};
 pub use param_text::ParamText;
 pub use params::{Changed, Derive, Params};
 pub use piperine_solver::prelude::{CrossDirection, ParamValue};

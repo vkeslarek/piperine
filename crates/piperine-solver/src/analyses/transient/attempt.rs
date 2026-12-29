@@ -189,6 +189,8 @@ pub(super) struct PendingStep {
     pub(super) milne: f64,
     /// The attempt is at the step floor and fails the truncation test: it is accepted anyway.
     pub(super) over_error_at_floor: bool,
+    /// The error of a step a fast run accepts untested.
+    pub(super) untested: Option<crate::circuit::result::UntestedError>,
 }
 
 /// A checkpoint of the analog side.
@@ -520,7 +522,7 @@ impl TransientSolver<'_> {
         let outcome = self.execute_time_step(st.origin, st.current_time, prediction.time_step_actual, st.last_step_accepted);
         if let Ok(Some(snapshot)) = outcome {
             let kind = prediction.kind;
-            let assessment = self.assess_step(&prediction);
+            let assessment = self.assess_step(&prediction, run.sample_point);
             // The floor rule, ngspice's (`dctran.c`, "Timestep too small"): nothing smaller than
             // `dt_min` is tried, so an attempt already at it that only fails the truncation test
             // is accepted and counted; a Newton failure there ends the run (below).
@@ -528,7 +530,7 @@ impl TransientSolver<'_> {
             if assessment.accept || over_error_at_floor {
                 let (origin, start, length) = (run.time_loop.origin, run.time_loop.current_time, prediction.time_step_actual);
                 self.keep_solve(before, &[(TrBdf2Phase::Trapezoidal, origin + (start + TrBdf2::GAMMA * length)), (TrBdf2Phase::Bdf2, origin + (start + length))]);
-                run.pending = Some(PendingStep { prediction, snapshot, milne: assessment.milne, over_error_at_floor });
+                run.pending = Some(PendingStep { prediction, snapshot, milne: assessment.milne, over_error_at_floor, untested: assessment.untested });
                 // §17.3 rule 8: a step that reads a jump does not locate its crossings.
                 if run.locates && !kind.reads_jump()
                     && let Some(landing) = self.device_locate(run, t_next)?
@@ -622,7 +624,7 @@ impl TransientSolver<'_> {
     /// Accepts the converged attempt: `accept_step`'s bookkeeping without the
     /// old discrete engine; the restart comes with `device_deliver`.
     pub(crate) fn device_accept(&mut self, run: &mut DeviceRun) -> crate::circuit::result::Result<crate::protocol::AcceptedSolution> {
-        let PendingStep { prediction, snapshot, milne, over_error_at_floor } =
+        let PendingStep { prediction, snapshot, milne, over_error_at_floor, untested } =
             run.pending.take().expect("accept follows a converged attempt");
         run.retaking = false;
         run.undo = Some(AcceptUndo {
@@ -646,6 +648,7 @@ impl TransientSolver<'_> {
         st.last_step_accepted = true;
         st.min_time_step_seen = st.min_time_step_seen.min(dt_actual);
         st.max_time_step_seen = st.max_time_step_seen.max(dt_actual);
+        self.count_fast(run, dt_actual, t_next, untested);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         let amb = SolveEnvironment { time: run.time_loop.origin + t_next, ..self.system.ambient() };
         let (mut accepted, cap) = self.device_bound().accepted(&x, amb)?;
@@ -679,6 +682,16 @@ impl TransientSolver<'_> {
         run.delivered.clear();
         run.last_time_step = dt_actual;
         Ok(accepted)
+    }
+
+    /// What a fast run did not check in the step of `length` seconds it accepts at `t_next`, taken under the `CAP` the run
+    /// still holds. A normal run counts nothing.
+    fn count_fast(&self, run: &mut DeviceRun, length: f64, t_next: f64, untested: Option<crate::circuit::result::UntestedError>) {
+        let floor = self.options.truncation_floor();
+        if floor > 0.0 {
+            let time = run.time_loop.origin + t_next;
+            run.time_loop.fast.count(length, floor, run.sample_point, run.cap, time, untested);
+        }
     }
 
     /// Takes back the last `device_accept`: the time loop, the controller and the recorded step
@@ -783,7 +796,7 @@ impl TransientSolver<'_> {
             }
             Restart::IntegratorSmall => {
                 self.system.prev_time_step = 0.0;
-                run.time_loop.time_step = (Self::HOST_RESTART_FRACTION * run.last_time_step).max(self.options.min_time_step);
+                run.time_loop.time_step = (Self::HOST_RESTART_FRACTION * run.last_time_step).max(self.options.min_time_step).max(self.options.truncation_floor());
                 run.time_loop.next_step = StepKind::ReadsJump;
             }
         }

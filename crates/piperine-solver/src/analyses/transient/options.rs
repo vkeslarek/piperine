@@ -67,6 +67,11 @@ pub struct TransientAnalysisOptions {
     /// Maximum allowed timestep (default: stop_time / 100)
     pub max_time_step: f64,
 
+    /// The shortest time whose detail the run keeps, in seconds; `None` (the default) is the normal run. A fast run
+    /// accepts a step no longer than it without testing its truncation error, and nothing asks for a shorter one on
+    /// behalf of accuracy in time; landings and Newton are those of a normal run.
+    pub fast_step: Option<f64>,
+
     /// Earliest time at which a step is *recorded* (host `run_tran` `start`
     /// `TranConfig.start`). The solver still integrates from t=0 — the state
     /// evolution matters — but steps with `t < record_from` are dropped from
@@ -142,6 +147,12 @@ impl TransientAnalysisOptions {
         piperine_analog_solver::convergence::StepLimits { min_time_step: self.min_time_step, max_time_step }
     }
 
+    /// The step under which a fast run tests no truncation error: the fast step, at most the largest step of the run.
+    /// Zero for a normal run, which no step is under.
+    pub fn truncation_floor(&self) -> f64 {
+        self.fast_step.map_or(0.0, |fast_step| fast_step.min(self.step_limits().max_time_step))
+    }
+
     /// Create transient options. The integrator is always adaptive (PI
     /// controller); `dt` is the initial step size, grown/shrunk from there.
     pub fn new(stop_time: f64, time_step: f64) -> Self {
@@ -151,6 +162,7 @@ impl TransientAnalysisOptions {
             min_time_step: Self::SMALLEST_STEP,
             max_steps: 2_000_000,
             max_time_step: (stop_time / 100.0),
+            fast_step: None,
             record_from: 0.0,
             start_time: 0.0,
             record_operating_point_variables: false,

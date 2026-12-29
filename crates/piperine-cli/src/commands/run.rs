@@ -5,20 +5,22 @@
 //! where the run is and, at its end, how it went.
 
 use std::cell::RefCell;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
-use piperine_api::{BuildStep, Progress, RunStatus, RunSummary, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
+use piperine_api::{BuildStep, Progress, RenderNumber, RunStatus, RunSummary, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, SessionState, Settings, Table, TableCell, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
 use crate::commands::batch::BatchCommand;
 use crate::exit::CliExit;
+use crate::interrupt::Interrupt;
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::delivery::Delivery;
 use crate::render::gradients::GradientTable;
+use crate::render::live_csv::LiveCsv;
 use crate::render::record::RecordLine;
 use crate::render::status_line::StatusLine;
 use crate::render::plot_output::PlotOutput;
@@ -74,21 +76,40 @@ enum Destination {
     Lines { to: Box<dyn Write>, path: PathBuf },
 }
 
-/// The records of a run, written as the solver delivers them. A write that fails is kept, for
-/// the command to report once the solve ends.
-struct LiveRecords<'a> {
+/// What a run writes as the solver delivers it, with the status line that says where it is. The line leaves the screen
+/// before anything else is written to it.
+struct LiveRecords {
     to: Destination,
-    /// The status line, when there is one: a record written to the screen goes where the line is.
-    line: Option<&'a StatusLine>,
+    /// The status line, when there is one and the run has not ended.
+    line: Option<StatusLine>,
+    /// Standard output is the screen the status line is on.
+    output_on_screen: bool,
     closed: Option<io::Error>,
     /// The first `sim` record whose `failed` is true: a `fatal` of the model.
     fatal: Option<Record>,
+    /// The CSV on standard output, when `csv` is `-`.
+    csv: Option<LiveCsv>,
 }
 
-impl RunSink for LiveRecords<'_> {
+impl RunSink for LiveRecords {
     fn progress(&mut self, progress: &Progress) {
-        if let Some(line) = self.line {
+        if let Some(line) = &self.line {
             line.change(|status| status.reach(progress));
+        }
+    }
+
+    /// Takes the columns of a CSV written as the run goes.
+    fn columns(&mut self, columns: &[String]) {
+        if let Some(csv) = &mut self.csv {
+            csv.columns(columns);
+        }
+    }
+
+    /// Writes a row of a CSV written as the run goes.
+    fn row(&mut self, row: &[TableCell]) {
+        let line = self.line.as_ref().filter(|_| self.output_on_screen);
+        if let Some(csv) = &mut self.csv {
+            RunCommand::around(line, || csv.row(row));
         }
     }
 
@@ -103,17 +124,14 @@ impl RunSink for LiveRecords<'_> {
         let written = match &mut self.to {
             // CLI-06 AC 7: the terminal hides a passing check unless asked; a file keeps every record
             Destination::Terminal { all_checks: false, .. } if record.is_passing_check() => return,
-            Destination::Terminal { out, .. } => {
-                let write = || {
-                    let mut out = out.borrow_mut();
-                    RecordLine::write(record, &mut *out).and_then(|()| out.flush())
-                };
-                match self.line {
-                    Some(line) => line.around(write),
-                    None => write(),
-                }
+            Destination::Terminal { out, .. } => RunCommand::around(self.line.as_ref(), || {
+                let mut out = out.borrow_mut();
+                RecordLine::write(record, &mut *out).and_then(|()| out.flush())
+            }),
+            Destination::Lines { to, path } => {
+                let on_screen = self.output_on_screen && OutputDestination::read(path) == OutputDestination::StandardOutput;
+                RunCommand::around(self.line.as_ref().filter(|_| on_screen), || JsonRecord::write(record, to))
             }
-            Destination::Lines { to, .. } => JsonRecord::write(record, to),
         };
         if let Err(error) = written {
             self.closed = Some(error);
@@ -121,7 +139,12 @@ impl RunSink for LiveRecords<'_> {
     }
 }
 
-impl LiveRecords<'_> {
+impl LiveRecords {
+    /// Takes the status line off the screen for good and gives what it said last.
+    fn stop_line(&mut self) -> Option<RunStatus> {
+        self.line.take().map(StatusLine::stop)
+    }
+
     /// Writes out what a file has buffered; the error of a failed write, whenever it happened,
     /// is the command's to report.
     fn finish(&mut self) -> Result<(), CommandRunStop> {
@@ -200,37 +223,18 @@ impl RunCommand {
             spec.options.table_file = Some(base.join(file));
         }
         let line = StatusLine::on_terminal();
+        let interrupt = Interrupt::handled()?;
+        spec.options.cancel = Some(interrupt.token());
         let mut session = Self::open(&project, &spec, &settings, line.as_ref(), err)?;
         Self::around(line.as_ref(), || Warnings::write(session.warnings(), err));
         let delivery = Delivery { base: &base, standard: out };
-        let to = Self::destination(&spec, &delivery, &report)?;
-        Self::around(line.as_ref(), || {
-            let mut out = report.borrow_mut();
-            writeln!(out, "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
-            out.flush()
-        })?;
-        if let Some(line) = &line {
-            line.change(RunStatus::running);
-        }
-        let mut live = LiveRecords { to, line: line.as_ref(), closed: None, fatal: None };
-        let running = Instant::now();
-        let table = session.run(&mut live);
-        let ran = running.elapsed();
-        let finished = live.finish();
-        let fatal = live.fatal.clone();
-        let status = line.map(StatusLine::stop);
-        finished?;
-        let table = table?;
-        Self::write_result(&spec, &session, &table, &delivery, &report)?;
-        if let Some(status) = status {
-            // a closed standard error leaves nothing to tell
-            let _ = writeln!(err, "{}", RunSummary::of(&status, &session, ran).line());
-        }
-        Ok(Self::exit_of(fatal, err))
+        let outputs = RunOutputs { spec: &spec, delivery, report: &report };
+        outputs.run(interrupt, &mut session, line, err)
     }
 
     /// The session of `spec`, saying on `line`, else on `err`, what `rustc` builds while the user waits for it.
     fn open(project: &Project, spec: &RunSpec, settings: &Settings, line: Option<&StatusLine>, err: &mut dyn Write) -> Result<Session, CommandRunStop> {
+        // CLI-07 AC 8: said before `rustc` runs, while the user waits for it
         let session = Session::open_announced(project, spec, settings, &mut |top, step| match line {
             Some(line) => line.change(|status| status.building(&spec.name, top, step)),
             None => Self::announce(err, &spec.name, top, step),
@@ -266,54 +270,6 @@ impl RunCommand {
         let date = RawDate::utc(SystemTime::now());
         RawPlot::of(session)?.write(spec.raw_format, &date, &mut bytes).map_err(|error| Failure::Io { path: file.to_path_buf(), error })?;
         Ok(bytes)
-    }
-
-    /// Where the records of the run go: what `--records` names, else the terminal of the report.
-    fn destination(spec: &RunSpec, delivery: &Delivery, report: &Out) -> Result<Destination, CommandRunStop> {
-        Ok(match &spec.records {
-            Some(path) => Destination::Lines { to: delivery.stream(path)?, path: path.clone() },
-            None => Destination::Terminal { out: report.clone(), all_checks: spec.all_checks },
-        })
-    }
-
-    /// The table of the run as the request asks: the CSV table (already written as the run went when the options named a
-    /// file for it), else the text table; then the gradients, the Fourier tables, the plot and the raw file.
-    fn write_result(spec: &RunSpec, session: &Session, table: &Table, delivery: &Delivery, report: &Out) -> Result<(), CommandRunStop> {
-        let mut out = report.borrow_mut();
-        writeln!(out)?;
-        match (&spec.csv, session.table_file_rows()) {
-            (Some(file), Some(rows)) => writeln!(out, "wrote {} ({rows} rows)", file.display())?,
-            (Some(file), None) => {
-                let mut text = Vec::new();
-                CsvTable::write(table, &mut text)?;
-                if delivery.whole(file, &text)? {
-                    writeln!(out, "wrote {} ({} rows)", file.display(), table.rows.len())?;
-                }
-            }
-            (None, _) => {
-                TextTable::write(table, &mut *out)?;
-                if let Some(noise) = session.outcome().noise.as_ref() {
-                    TextTable::write_summary(&Table::summary(noise), &mut *out)?;
-                }
-            }
-        }
-        // after the table or the `wrote` line, never in the CSV: the derivatives of the run's records
-        if let Some(gradients) = &session.outcome().gradients {
-            GradientTable::write_lost(gradients, table, &mut *out)?;
-            GradientTable::write(gradients, &mut *out)?;
-        }
-        // after the table or the `wrote` line: the Fourier tables are part of the report, never of the CSV
-        Self::write_fourier(&session.outcome().fourier, &mut *out)?;
-        if let Some(target) = spec.plot_target() {
-            PlotOutput::write(&session.plot()?, &target, delivery.base, &mut *out)?;
-        }
-        if let Some(file) = &spec.raw
-            && delivery.whole(file, &Self::raw_bytes(spec, session, file)?)?
-        {
-            writeln!(out, "wrote {}", file.display())?;
-        }
-        out.flush()?;
-        Ok(())
     }
 
     /// One block for each of `tables`, each after an empty line: `fourier <signal>`, the harmonics, then `thd`, `hd2`
@@ -372,5 +328,146 @@ impl RunCommand {
     fn lone(&self) -> Option<&Path> {
         self.target.as_deref().map(Path::new).filter(|p| p.extension().is_some_and(|e| e == "msl"))
     }
+}
 
+/// The outputs of one run: what its request names, and where its report goes.
+struct RunOutputs<'a> {
+    spec: &'a RunSpec,
+    delivery: Delivery<'a>,
+    report: &'a Out,
+}
+
+impl RunOutputs<'_> {
+    /// Runs the open session, watched by `interrupt`, and writes what it made: to its outputs as it goes and at its end,
+    /// or where an interrupt stopped it. `line` says where the run is until then.
+    fn run(&self, interrupt: &'static Interrupt, session: &mut Session, line: Option<StatusLine>, err: &mut dyn Write) -> Result<CliExit, CommandRunStop> {
+        let mut live = self.live(line)?;
+        self.head(session, live.line.as_ref())?;
+        let running = Instant::now();
+        let ran = {
+            let _watched = interrupt.watch();
+            session.run(&mut live)
+        };
+        let elapsed = running.elapsed();
+        let status = live.stop_line();
+        live.finish()?;
+        let table = match ran {
+            Err(Failure::Cancelled) => return self.write_stopped(session, &mut live),
+            ran => ran?,
+        };
+        if let Some(csv) = &mut live.csv {
+            csv.finish(&table)?;
+        }
+        self.write_result(session, &table)?;
+        if let Some(status) = status {
+            // a closed standard error leaves nothing to tell
+            let _ = writeln!(err, "{}", RunSummary::of(&status, session, elapsed).line());
+        }
+        Ok(RunCommand::exit_of(live.fatal, err))
+    }
+
+    /// What the run writes as it goes.
+    fn live(&self, line: Option<StatusLine>) -> Result<LiveRecords, CommandRunStop> {
+        let csv = match &self.spec.csv {
+            Some(path) if OutputDestination::read(path) == OutputDestination::StandardOutput => Some(LiveCsv::new(self.delivery.stream(path)?)),
+            _ => None,
+        };
+        let to = match &self.spec.records {
+            Some(path) => Destination::Lines { to: self.delivery.stream(path)?, path: path.clone() },
+            None => Destination::Terminal { out: self.report.clone(), all_checks: self.spec.all_checks },
+        };
+        Ok(LiveRecords { to, line, output_on_screen: io::stdout().is_terminal(), closed: None, fatal: None, csv })
+    }
+
+    /// The line of the report that says what runs, after which the status line says it runs.
+    fn head(&self, session: &Session, line: Option<&StatusLine>) -> io::Result<()> {
+        RunCommand::around(line, || {
+            let mut out = self.report.borrow_mut();
+            writeln!(out, "run {}: {}, top {}", self.spec.name, self.spec.analysis.name(), session.top())?;
+            out.flush()
+        })?;
+        if let Some(line) = line {
+            line.change(RunStatus::running);
+        }
+        Ok(())
+    }
+
+    /// What a run an interrupt stopped made, to every output the run names, with a line that says where it stopped: exit
+    /// 130. The status line has left the screen.
+    fn write_stopped(&self, session: &mut Session, live: &mut LiveRecords) -> Result<CliExit, CommandRunStop> {
+        let at = match session.state() {
+            SessionState::Suspended(at) => {
+                session.end_here(live)?;
+                Some(format!("stopped at t = {:e} s", at.time))
+            }
+            // cancelled inside its operating point: nothing began
+            SessionState::Ready => Some("stopped inside the operating point".to_string()),
+            SessionState::Finished(_) | SessionState::Failed => None,
+        };
+        let table = session.table().clone();
+        if let Some(csv) = &mut live.csv {
+            csv.finish(&table)?;
+        }
+        let line = at.unwrap_or_else(|| match table.rows.last() {
+            Some(row) => format!("stopped at {} = {}", table.columns[0], RenderNumber::text(&row[0])),
+            None => "stopped before the first row".to_string(),
+        });
+        // an analysis that was ended has its outputs; one that never gave a row has no plot to draw
+        // a table that went to its file as the run went holds no row here, and the file is still reported
+        let has_rows = !table.rows.is_empty() || session.table_file_rows().is_some_and(|rows| rows > 0);
+        if matches!(session.state(), SessionState::Finished(_)) && has_rows {
+            self.write_result(session, &table)?;
+        }
+        let mut out = self.report.borrow_mut();
+        writeln!(out, "{line}")?;
+        out.flush()?;
+        Ok(CliExit::Interrupted)
+    }
+
+    /// The table of the run as the request asks: the CSV table (already written as the run went when the options named a
+    /// file for it), else the text table; then the gradients, the Fourier tables, the plot and the raw file.
+    fn write_result(&self, session: &Session, table: &Table) -> Result<(), CommandRunStop> {
+        let (spec, delivery) = (self.spec, &self.delivery);
+        let mut out = self.report.borrow_mut();
+        writeln!(out)?;
+        // LF-L7: an output on standard output as the run went takes the place of the table
+        let records_alone = spec.records.as_ref().is_some_and(|path| OutputDestination::read(path) == OutputDestination::StandardOutput);
+        match (&spec.csv, session.table_file_rows()) {
+            (Some(file), Some(rows)) => writeln!(out, "wrote {} ({rows} rows)", file.display())?,
+            // already written, a row at a time (`LiveCsv`)
+            (Some(file), None) if OutputDestination::read(file) == OutputDestination::StandardOutput => {}
+            (Some(file), None) => {
+                let mut text = Vec::new();
+                CsvTable::write(table, &mut text)?;
+                if delivery.whole(file, &text)? {
+                    writeln!(out, "wrote {} ({} rows)", file.display(), table.rows.len())?;
+                }
+            }
+            (None, _) => {
+                if !records_alone {
+                    TextTable::write(table, &mut *out)?;
+                }
+                if let Some(noise) = session.outcome().noise.as_ref() {
+                    TextTable::write_summary(&Table::summary(noise), &mut *out)?;
+                }
+            }
+        }
+        // after the table or the `wrote` line, never in the CSV: the derivatives of the run's records
+        if let Some(gradients) = &session.outcome().gradients {
+            GradientTable::write_lost(gradients, table, &mut *out)?;
+            GradientTable::write(gradients, &mut *out)?;
+        }
+        // after the table or the `wrote` line: the Fourier tables are part of the report, never of the CSV
+        RunCommand::write_fourier(&session.outcome().fourier, &mut *out)?;
+        if let Some(target) = spec.plot_target() {
+            PlotOutput::write(&session.plot()?, &target, delivery.base, &mut *out)?;
+        }
+        if let Some(file) = &spec.raw
+            && delivery.whole(file, &RunCommand::raw_bytes(spec, session, file)?)?
+        {
+            writeln!(out, "wrote {}", file.display())?;
+        }
+        out.flush()?;
+        Ok(())
+    }
 }

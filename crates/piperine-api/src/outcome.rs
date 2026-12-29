@@ -5,7 +5,7 @@ use crate::fusion::FusionRunReport;
 use crate::gradients::Gradients;
 use crate::noise::NoiseReport;
 use crate::run_timing::RunTiming;
-use crate::statistics::TransientStatistics;
+use crate::statistics::{FastReport, TransientStatistics};
 
 /// What a run gives beside its rows. Before the run it holds the fusion report alone, which the open of the session decides.
 #[derive(Debug, Clone)]
@@ -23,12 +23,14 @@ pub struct RunOutcome {
     pub fusion: FusionRunReport,
     /// The derivatives of a run with the key `gradients`; `None` without it.
     pub gradients: Option<Gradients>,
+    /// What a fast transient did not check; `None` for any other run.
+    pub fast: Option<FastReport>,
 }
 
 impl RunOutcome {
     /// The outcome of a session opened and not yet run.
     pub(crate) fn opened(fusion: FusionRunReport) -> RunOutcome {
-        RunOutcome { noise: None, fourier: Vec::new(), statistics: None, timing: None, fusion, gradients: None }
+        RunOutcome { noise: None, fourier: Vec::new(), statistics: None, timing: None, fusion, gradients: None, fast: None }
     }
 
     /// The Fourier table of the column `signal`, by the name the run's table gives it.

@@ -1,15 +1,23 @@
 //! The scattering matrix of an `sp` run as rows: one row per frequency, the magnitude and the phase of each entry.
 
+use ndarray::Array2;
+use num_complex::Complex64;
 use piperine_solver::prelude::SpResult;
 
-use crate::table::{TableColumn, Table, TableCell};
+use crate::table::{TableColumn, TableRows, Table, TableCell};
 
 impl Table {
     /// The rows of `result`: the column `freq`, then `mag(S<i><j>)` and `phase(S<i><j>)` for `i` and `j` over the ports in
     /// row-major order, `S<i>_<j>` with more than 9 ports, where two digits would not tell `i` from `j`. The magnitude is
     /// `|S|` and the phase `arg(S)` in degrees.
     pub fn scattering(result: &SpResult) -> Table {
-        let ports = result.port_count;
+        let mut table = Table::scattering_columns(result.port_count);
+        table.rows = result.frequencies.iter().zip(&result.scattering).map(|(frequency, matrix)| Table::scattering_row(*frequency, matrix)).collect();
+        table
+    }
+
+    /// The columns of [`Table::scattering`] over `ports` ports, with no row.
+    pub(crate) fn scattering_columns(ports: usize) -> Table {
         let separator = if ports > 9 { "_" } else { "" };
         let mut columns = vec![TableColumn::from("freq")];
         for i in 1..=ports {
@@ -19,31 +27,27 @@ impl Table {
                 columns.push(TableColumn::phase(entry, None));
             }
         }
-        let rows = result
-            .frequencies
-            .iter()
-            .zip(&result.scattering)
-            .map(|(frequency, matrix)| {
-                let mut row = vec![TableCell::Real(*frequency)];
-                for i in 0..ports {
-                    for j in 0..ports {
-                        let entry = matrix[[i, j]];
-                        row.push(TableCell::Real(entry.norm()));
-                        row.push(TableCell::Real(entry.arg().to_degrees()));
-                    }
-                }
-                row
-            })
-            .collect();
-        Table::of(columns, rows)
+        Table::of(columns, TableRows::default())
+    }
+
+    /// The row of [`Table::scattering`] at `frequency`, from the scattering matrix there.
+    pub(crate) fn scattering_row(frequency: f64, matrix: &Array2<Complex64>) -> Vec<TableCell> {
+        let mut row = vec![TableCell::Real(frequency)];
+        for i in 0..matrix.nrows() {
+            for j in 0..matrix.ncols() {
+                let entry = matrix[[i, j]];
+                row.push(TableCell::Real(entry.norm()));
+                row.push(TableCell::Real(entry.arg().to_degrees()));
+            }
+        }
+        row
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ndarray::{Array2, arr2};
-    use num_complex::Complex64;
+    use ndarray::arr2;
 
     /// A result of one frequency.
     struct SampleScattering;

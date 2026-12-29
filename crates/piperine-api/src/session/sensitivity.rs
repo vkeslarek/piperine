@@ -20,8 +20,8 @@ impl<'s> SensitivityRunner<'s> {
     }
 
     /// The sensitivity of each printed signal to each param `wrt` names.
-    pub(super) fn solve(self) -> Result<Table, Failure> {
-        let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
+    pub(super) fn solve(self) -> Result<(), Failure> {
+        let AnalysisRun { session, circuit, delivery, design, mut rows, .. } = self.run;
         let nets = circuit.nets();
         // a printed signal is a solved net, or a current that is a sum, which the solver differentiates through its parts and
         // keeps under the probe's own label, or an explicit node, whose value it differentiates and keeps under that label too
@@ -76,7 +76,8 @@ impl<'s> SensitivityRunner<'s> {
         // every difference is read from the derivatives the solver gave before any is written under a probe's label
         let formed: Vec<_> = differences.into_iter().map(|difference| difference.of(&result, session.gradients.paths())).collect();
         formed.into_iter().for_each(|difference| difference.write(&mut result));
-        Table::sensitivities(&session.probes, &keys, session.gradients.paths(), &result)
+        rows.give(Table::sensitivities(&session.probes, &keys, session.gradients.paths(), &result)?);
+        Ok(())
     }
 }
 

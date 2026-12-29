@@ -111,6 +111,9 @@ impl Session {
         };
         let circuit = self.circuit.take().ok_or_else(Session::ran)?;
         let mut options = Session::bounded(Session::transient_options(stop, max_step), &self.spec.options);
+        options.fast_step = self.spec.options.fast_step_for(stop);
+        let fast_step = options.truncation_floor();
+        let fast_step = (fast_step > 0.0).then_some(fast_step);
         let gradients = self.gradient_columns(&circuit)?;
         if let Some(columns) = &gradients {
             options = options.with_gradients(self.gradient_request(columns, &circuit)?);
@@ -123,12 +126,13 @@ impl Session {
         let held = self.held_params(transient.digital_plan(), &changes)?;
         let columns = self.probes.iter().map(|probe| probe.column_with(transient.circuit(), &held)).collect::<Result<Vec<_>, Failure>>()?;
         let window = self.fourier_window(&columns);
-        let recorder = self.recorder(columns, gradients, stop, print_step, from)?;
+        let mut recorder = self.recorder(columns, gradients, stop, print_step, from)?;
+        recorder.mark_fast(fast_step);
         let lines = self.spec.options.record_file.as_deref().map(RecordLines::create).transpose()?;
         let mut external = ExternalDelivery::new(self.streams.external_read(), transient.digital_plan().resolution.seconds_per_tick);
         external.stop_at(stop);
         let state = SessionState::Suspended(Instant { time: transient.at().time, microstep: 0 });
-        Ok(LiveRun { transient, state, stop, stop_moved: false, finish: None, recorder, window, external, lines, gradients: self.gradient_entries(), held, held_changed: false, before_set: None })
+        Ok(LiveRun { transient, state, stop, stop_moved: false, ended_here: false, finish: None, recorder, window, external, lines, gradients: self.gradient_entries(), held, held_changed: false, before_set: None, fast_step })
     }
 
     /// The steps a Fourier table of the request is computed from, of the printed analog signals among `columns`.

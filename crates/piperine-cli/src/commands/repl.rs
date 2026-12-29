@@ -5,7 +5,7 @@
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::PathBuf;
 
-use piperine_api::{At, Batch, Failure, HostValue, Project, Record, RenderNumber, RequestOverrides, Resolution, RunSink, Session, Settings, Table, Verdict};
+use piperine_api::{At, Batch, Failure, HostValue, Project, Record, RenderNumber, RequestOverrides, Resolution, RunSink, Session, SessionState, Settings, Table, Verdict};
 
 use crate::cli::Out;
 use crate::commands::info::InfoCommand;
@@ -13,6 +13,7 @@ use crate::commands::run::{CommandRunStop, RunCommand};
 use crate::commands::repl_line::ReplLine;
 use crate::commands::{Locate, Warnings};
 use crate::exit::CliExit;
+use crate::interrupt::Interrupt;
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::record::RecordLine;
 use crate::render::table::TextTable;
@@ -192,10 +193,11 @@ impl ReplShell {
     /// `open <run>`: a session of that run of the manifest, in place of the one open. One that does not open leaves the
     /// one open as it was.
     fn open(&mut self, run: &str, out: &Out, err: &mut dyn Write) -> Result<(), CommandRunStop> {
-        let spec = self.project.request(Some(run), &RequestOverrides::default())?;
+        let mut spec = self.project.request(Some(run), &RequestOverrides::default())?;
         if Batch::of(&spec)?.is_some() {
             return Err(CommandRunStop::Failed(Failure::Host { code: "P0010", message: "a batch has no session: run it with `piperine run`".to_string() }));
         }
+        spec.options.cancel = Some(Interrupt::handled()?.token());
         let session = Session::open_announced(&self.project, &spec, &self.settings, &mut |top, step| RunCommand::announce(err, &spec.name, top, step))?;
         Warnings::write(session.warnings(), err);
         writeln!(out.borrow_mut(), "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
@@ -211,18 +213,28 @@ impl ReplShell {
     }
 
     /// `run`: the session to its stop, then the rows not printed yet. A `fatal` of the model is said on standard error
-    /// and fails the line.
+    /// and fails the line. An interrupt stops the run where it is, and says where.
     fn run(&mut self, out: &Out, err: &mut dyn Write) -> Result<(), CommandRunStop> {
         let open = Self::current(&mut self.open)?;
         let mut records = ReplRecords { out: out.clone(), all_checks: open.session.spec().all_checks, closed: None, fatal: None };
-        let table = open.session.run(&mut records);
+        let ran = {
+            let _watched = Interrupt::handled()?.watch();
+            open.session.run(&mut records)
+        };
         if let Some(error) = records.closed {
             return Err(error.into());
         }
-        let table = table?;
+        let (table, stopped) = match ran {
+            Ok(table) => (table, None),
+            Err(Failure::Cancelled) => (open.session.table().clone(), Some(Self::stopped(open.session.state()))),
+            Err(failure) => return Err(failure.into()),
+        };
         let rows: Vec<_> = table.rows.range(open.printed..table.rows.len()).cloned().collect();
         open.printed = table.rows.len();
         TextTable::write(&Table::new(table.columns.clone(), rows.into()), &mut *out.borrow_mut())?;
+        if let Some(line) = stopped {
+            writeln!(out.borrow_mut(), "{line}")?;
+        }
         if let Some(fatal) = records.fatal {
             self.failed = true;
             let _ = writeln!(err, "{}", RunCommand::fatal_line(&fatal));
@@ -230,10 +242,22 @@ impl ReplShell {
         Ok(())
     }
 
-    /// `continue <stop>`: the stop of a finished transient moved, then as `run`.
-    fn continue_to(&mut self, stop: f64, out: &Out, err: &mut dyn Write) -> Result<(), CommandRunStop> {
-        Self::current(&mut self.open)?.session.continue_to(stop)?;
+    /// `continue <stop>`: the stop of a finished transient moved, then as `run`. `continue` alone is `run`: a suspended
+    /// transient goes on to its stop.
+    fn continue_to(&mut self, stop: Option<f64>, out: &Out, err: &mut dyn Write) -> Result<(), CommandRunStop> {
+        if let Some(stop) = stop {
+            Self::current(&mut self.open)?.session.continue_to(stop)?;
+        }
         self.run(out, err)
+    }
+
+    /// The line that says where an interrupt left a session in `state`.
+    fn stopped(state: SessionState) -> String {
+        match state {
+            SessionState::Suspended(at) => format!("stopped at t = {:e} s: `continue` goes on", at.time),
+            SessionState::Ready => "stopped inside the operating point: `run` begins again".to_string(),
+            SessionState::Finished(_) | SessionState::Failed => "stopped: the analysis ended where it was".to_string(),
+        }
     }
 
     /// `print <path>`: the value at the instant the session is at, written as a table cell is.

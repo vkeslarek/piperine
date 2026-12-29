@@ -104,6 +104,7 @@ impl RunCode {
             RunCode::E0508 => "look for a jump in the equations of the named unknowns (an `if` with no smooth transition), or give them a capacitance",
             RunCode::E0512 => "break the chain of derivatives: give one of the two quantities a state of its own",
             RunCode::E0513 => "start the period later (`tstab`), once the history repeats, or take the delay out of the circuit",
+            RunCode::E0514 => "wrap a state such as a phase with `idtmod`, or run a transient: a state that only grows has no periodic steady state",
         }
     }
 

@@ -270,6 +270,15 @@ impl RequestAnalysis {
             RequestAnalysis::Sp { .. } => "sp",
         }
     }
+
+    /// Whether the analysis solves points one after another, whose rows a stopped run keeps. A transient is one, and is
+    /// suspended rather than ended.
+    pub(crate) fn has_points(&self) -> bool {
+        match self {
+            RequestAnalysis::Dc { .. } | RequestAnalysis::Ac { .. } | RequestAnalysis::Noise { .. } | RequestAnalysis::Sp { .. } | RequestAnalysis::Transient { .. } | RequestAnalysis::Pss { .. } => true,
+            RequestAnalysis::Op | RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sensitivity { .. } => false,
+        }
+    }
 }
 
 /// One run request, validated.
@@ -379,15 +388,15 @@ const ABSOLUTE_ZERO: f64 = -273.15;
 
 /// The keys of a run table, in the order of the request spec, then the session options of
 /// a session.
-const RUN_KEYS: [&str; 51] = [
+const RUN_KEYS: [&str; 53] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "csv", "records", "plot", "raw", "raw_format", "all_checks", "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds",
-    "maxmicro", "nodeset", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "simparam",
+    "maxmicro", "nodeset", "max_steps", "ttol", "dt_min", "fast", "fast_step", "input", "output", "wrt", "period", "tstab", "simparam",
     "ports", "z0", "fourier", "harmonics", "sweeps", "mc", "vary", "optimize", "jobs", "gradients", "exclude_gradients", "threads",
 ];
 
 /// The keys whose meaning belongs to an analysis; each analysis reads the ones `reads` lists.
-const ANALYSIS_KEYS: [&str; 18] = ["stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "plot", "input", "output", "wrt", "period", "tstab", "ports", "z0", "gradients"];
+const ANALYSIS_KEYS: [&str; 20] = ["fast", "fast_step", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "plot", "input", "output", "wrt", "period", "tstab", "ports", "z0", "gradients"];
 
 impl RunSpec {
     /// The params the run differentiates by, as written: those of `wrt` for a `sens` run, else those of `gradients`.
@@ -563,6 +572,8 @@ mod tests {
                 threads: None,
                 ttol: None,
                 dt_min: None,
+                fast: None,
+                fast_step: None,
                 nodeset: vec![("Top.a".into(), 1.5), ("Top.b".into(), 0.0)],
                 session_parameters: vec![],
                 time_point_rule: None,
@@ -589,6 +600,8 @@ stop = 10e-6
 max_step = 10e-9
 print_step = 1e-6
 from = 2e-6
+fast = true
+fast_step = 2e-9
 print = ["out", "i(v1)"]
 streams = ["trip", "checks"]
 params = { "r1.r" = 2000.0, "c1.c" = 1 }
@@ -624,6 +637,7 @@ points = 5
         assert_eq!(step.bench.as_deref(), Some(Path::new("benches/step.msl")));
         assert_eq!(step.top.as_deref(), Some("Step"));
         assert_eq!(step.analysis, RequestAnalysis::Transient { stop: 10e-6, max_step: Some(10e-9), print_step: Some(1e-6), from: Some(2e-6) });
+        assert_eq!((step.options.fast, step.options.fast_step), (Some(true), Some(2e-9)));
         assert_eq!(step.print, ["out", "i(v1)"]);
         assert_eq!(step.streams, ["trip", "checks"]);
         assert_eq!(step.params, [("r1.r".to_string(), HostValue::Real(2000.0)), ("c1.c".to_string(), HostValue::Real(1.0))], "an integer is a number");
@@ -636,21 +650,21 @@ points = 5
         assert_eq!(runs[3].analysis, RequestAnalysis::Ac { from: 1e3, to: 5e3, grid: RequestGrid::Points(5) });
         // the nineteen keys of CLI-03 AC 1 but the removed `backend` (a design is always compiled), `all_checks`
         // (CLI-06 AC 7), the nine session options of HII-01, `max_steps` (HII-01 amendment), the four of `sp` and `fourier` and the five batch
-        // keys (SMO), the two of the raw file and the two of gradients, and `threads` (the count of threads of a run), no more
-        assert_eq!(RUN_KEYS.len(), 51);
+        // keys (SMO), the two of the raw file and the two of gradients, `threads` (the count of threads of a run) and the two of the fast transient, no more
+        assert_eq!(RUN_KEYS.len(), 53);
         // a manifest with no run table has no run
         assert_eq!(RunManifest::read("").map(|r| r.len()).ok(), Some(0));
     }
 
     #[test]
     fn a_run_key_named_backend_is_an_unknown_key() {
-        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 51 keys
+        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 53 keys
         let f = RunManifest::fault("[run.x]\nanalysis = \"op\"\nbackend = \"rust\"\n");
         let (code, message, at) = RunManifest::located(&f);
         assert_eq!((code, at), ("P0010", "backend"));
         assert!(message.contains("unknown key `backend`"), "{message}");
         assert!(message.ends_with(&format!("a run takes {}", RUN_KEYS.join(", "))), "{message}");
-        assert_eq!(RUN_KEYS.len(), 51);
+        assert_eq!(RUN_KEYS.len(), 53);
         assert!(!RUN_KEYS.contains(&"backend"), "{message}");
     }
 

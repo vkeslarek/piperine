@@ -29,6 +29,11 @@ impl LiveTransient {
         Some((parts.protocol.statistics().clone(), parts.device.time_loop.counts(&parts.solver.solver)))
     }
 
+    /// The `ddt` state at `place` among the circuit's, as `<instance>.<term>` (`FastCounts::worst_state`).
+    pub fn ddt_state_path(&self, place: usize) -> Option<String> {
+        self.circuit.abi.analog.ddt_state_path(place)
+    }
+
     /// The stop of the run on its tick grid: the one it was made with, or the last `extend` gave.
     pub fn stop(&self) -> StopTick {
         let stop = self.parts.as_ref().map_or(self.options.stop_time, |parts| parts.solver.options.stop_time);

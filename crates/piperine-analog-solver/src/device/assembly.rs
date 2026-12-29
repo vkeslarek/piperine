@@ -1281,7 +1281,7 @@ impl Assembly {
     pub fn ddt_states(&self) -> Vec<DdtState> {
         let mut out = Vec::new();
         for (inst, st) in self.plan.instances.iter().zip(&self.state) {
-            for (ti, t) in inst.terms.iter().enumerate().filter(|(_, t)| t.operator == TermOperator::TimeDerivative && !t.unlinked) {
+            for (ti, t) in inst.terms.iter().enumerate().filter(|(_, t)| t.is_ddt_state()) {
                 let h = &st.ddt[ti];
                 let abstol = t.abstol.map(|s| RealCell::read(&self.slots[s]));
                 out.push(DdtState {
@@ -1292,6 +1292,12 @@ impl Assembly {
             }
         }
         out
+    }
+
+    /// The state at `place` of [`ddt_states`](Self::ddt_states), as `<instance>.<term>`; `None` past the last.
+    pub fn ddt_state_path(&self, place: usize) -> Option<String> {
+        let states = self.plan.instances.iter().flat_map(|instance| instance.terms.iter().filter(|term| term.is_ddt_state()).map(move |term| (instance, term)));
+        states.into_iter().nth(place).map(|(instance, term)| format!("{}.{}", instance.path, term.name))
     }
 
     /// The term histories and limit states, to restore when a step is rejected.

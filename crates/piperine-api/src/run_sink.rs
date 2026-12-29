@@ -16,8 +16,16 @@ pub trait RunSink {
         let _ = record;
     }
 
-    /// One row of a transient's table, its time first, once no later change can reach it: the rows a sink gets are those of
-    /// the table, in order.
+    /// The columns of the run's table, told once before its first row.
+    fn columns(&mut self, columns: &[String]) {
+        let _ = columns;
+    }
+
+    /// One row of the run's table, once no later change can reach it: the rows a sink gets are those of the table, in
+    /// order. An analysis with points (`dc`, `ac`, `noise`, `sp`, `transient`) hands each row as it is made; `op`, `tf`,
+    /// `pz`, `sens` and `pss` (whose orbit is whole once it is found) hand theirs when they end. A run stopped by its
+    /// `CancelToken` keeps the rows it made: a transient is suspended and goes on once the token is reset; any other
+    /// analysis with points ends at the point it was at.
     fn row(&mut self, row: &[TableCell]) {
         let _ = row;
     }
@@ -49,6 +57,10 @@ impl<'s> LentSink<'s> {
 impl RunSink for LentSink<'_> {
     fn record(&mut self, record: &Record) {
         self.0.borrow_mut().record(record);
+    }
+
+    fn columns(&mut self, columns: &[String]) {
+        self.0.borrow_mut().columns(columns);
     }
 
     fn row(&mut self, row: &[TableCell]) {

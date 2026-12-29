@@ -22,7 +22,7 @@ pub use crate::circuit::net::{CircuitNet, CircuitNetKind};
 
 // ── Run configuration ──────────────────────────────────────────────────────
 pub use crate::analyses::ac::AcSweepAnalysisOptions;
-pub use crate::analyses::noise::NoiseAnalysisOptions;
+pub use crate::analyses::noise::{NoiseAnalysisOptions, NoisePoint};
 pub use crate::analyses::tf::TransferFunctionAnalysisOptions;
 pub use crate::analyses::transfer_input::TransferInput;
 pub use crate::analyses::pss::{PssAnalysisOptions, PssResult, PssStats};
@@ -56,4 +56,4 @@ pub use crate::circuit::result::{
 // ── Errors ─────────────────────────────────────────────────────────────────
 pub use piperine_analog_solver::error::{AnalogError, RunError};
 pub use crate::circuit::result::Result;
-pub use crate::circuit::result::SolverStats;
+pub use crate::circuit::result::{FastCounts, SolverStats};

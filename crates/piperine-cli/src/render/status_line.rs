@@ -3,12 +3,16 @@
 //! takes it off the screen when it is stopped or dropped.
 
 use std::io::{self, IsTerminal, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use piperine_api::RunStatus;
+
+/// Whether a line is drawn at this moment.
+static ON_SCREEN: AtomicBool = AtomicBool::new(false);
 
 /// The line's state, shared with the thread that redraws it.
 struct Drawn {
@@ -27,11 +31,13 @@ impl Drawn {
         // in one write, so an interrupt never leaves the terminal without its wrapping
         let drawing = format!("\r\x1b[2K\x1b[?7l{line}\x1b[?7h");
         self.shown = self.to.write_all(drawing.as_bytes()).and_then(|()| self.to.flush()).is_ok();
+        ON_SCREEN.store(self.shown, Ordering::SeqCst);
     }
 
     /// Takes the line off the screen.
     fn erase(&mut self) {
         if std::mem::take(&mut self.shown) {
+            ON_SCREEN.store(false, Ordering::SeqCst);
             let _ = write!(self.to, "\r\x1b[2K").and_then(|()| self.to.flush());
         }
     }
@@ -45,6 +51,14 @@ pub struct StatusLine {
 }
 
 impl StatusLine {
+    /// Erases the line of this process's screen, for a process that ends without stopping its lines.
+    pub(crate) fn clear_screen() {
+        if ON_SCREEN.load(Ordering::SeqCst) {
+            // a standard error that cannot be written has no line to erase
+            let _ = write!(io::stderr(), "\r\x1b[2K").and_then(|()| io::stderr().flush());
+        }
+    }
+
     /// How often the line is redrawn, and how long a run is quiet before it has one.
     const EVERY: Duration = Duration::from_millis(200);
 
