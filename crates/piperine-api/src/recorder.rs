@@ -431,6 +431,17 @@ impl Recorder {
         }
     }
 
+    /// The end of a run that stops here for good: the rows still waiting on their instant are settled as they are and handed
+    /// to `sink`, and a file is written out, whose number of rows is given. No row of a print grid past the last step is made.
+    pub(crate) fn write_out_made(&mut self, sink: &mut dyn RunSink) -> Result<Option<u64>, Failure> {
+        self.pending.clear();
+        self.hand_settled(sink);
+        if let Some(failure) = &self.failure {
+            return Err(failure.duplicate());
+        }
+        self.file.as_mut().map(TableFile::write_out).transpose()
+    }
+
     /// Writes to the file, when there is one, the rows up to the place `settled` that are not in it yet.
     fn write_rows(&mut self, settled: usize) -> Result<(), Failure> {
         let Some(file) = self.file.as_mut() else { return Ok(()) };

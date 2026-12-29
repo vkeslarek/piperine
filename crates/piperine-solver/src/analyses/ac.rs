@@ -227,6 +227,16 @@ impl<'a> AcSolver<'a> {
         &mut self,
         options: AcSweepAnalysisOptions,
     ) -> crate::circuit::result::Result<AcAnalysisResult> {
+        self.solve_sweep_observed(options, &mut |_, _| {})
+    }
+
+    /// [`solve_sweep`](Self::solve_sweep), `observer` told each point as soon as it is solved, with the circuit it was
+    /// solved on. A sweep that ends at a point (cancelled or failed) has told every point before it.
+    pub fn solve_sweep_observed(
+        &mut self,
+        options: AcSweepAnalysisOptions,
+        observer: &mut dyn FnMut(&AcAnalysisStep, &CircuitInstance),
+    ) -> crate::circuit::result::Result<AcAnalysisResult> {
         let frequencies = if self.system.small_signal.is_finished() { Vec::new() } else { options.generate_frequencies() };
 
         let mut data = Vec::new();
@@ -247,7 +257,9 @@ impl<'a> AcSolver<'a> {
                 }
             }
             let phasors = self.system.term_phasors(&self.terms, &solution.to_vec())?;
-            data.push(AcAnalysisStep::new(f_hz, values).with_term_phasors(phasors));
+            let step = AcAnalysisStep::new(f_hz, values).with_term_phasors(phasors);
+            observer(&step, self.system.circuit);
+            data.push(step);
         }
 
         let result = AcAnalysisResult::new(data);

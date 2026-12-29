@@ -93,7 +93,7 @@ Covers LF-F8 for Python.
 
 ## Phase 3: live
 
-### T8: rows of every analysis, and a cancelled sweep keeps them (M)
+### T8: rows of every analysis, and a cancelled sweep keeps them (M)  -- DONE
 One `sink.row` where each row is made in the session's `dc`, `ac`, `noise` and `sp` runs, and where the tables of `op`,
 `tf`, `pz`, `sens` and `pss` are finished; a `Cancelled` from the solver in those runs keeps the rows and ends the
 session `Finished`. Target `live_rows`: one design, each analysis once, a sink that counts: the rows handed equal the
@@ -101,17 +101,17 @@ table's, in order; a `dc` sweep cancelled from the sink after its third row has 
 transient suspended twice and gone on with has the table and records of one never suspended, normal and fast.
 **Gate**: Build; Run live. Covers LF-L1 to LF-L4.
 
-### T9: the command (S) [P with T10, T11; after T5]
+### T9: the command (S) [P with T10, T11; after T5]  -- DONE
 The interrupt handler (design D1) that cancels the run's token, a second interrupt ends the process; on a stopped run
 the outputs are flushed, the table made is printed with `stopped at t = ...`, status 130; `--csv -` and `--records -`.
 One test that sends the interrupt to a child process running a long transient. **Gate**: Run cli; Run guards (the new
 dependency is listed in the boundaries allowance). Covers LF-L5, LF-L7.
 
-### T10: the REPL (S) [P with T9, T11; after T7]
+### T10: the REPL (S) [P with T9, T11; after T7]  -- DONE
 An interrupt during `run` or `continue` suspends; `continue` with no argument goes on to the stop. **Gate**: Run cli.
 Covers LF-L6.
 
-### T11: Python (S) [P with T9, T10; after T6]
+### T11: Python (S) [P with T9, T10; after T6]  -- DONE
 The rows of every analysis reach `sink.row`; `KeyboardInterrupt` during `run_until` leaves the session suspended with
 its table. **Gate**: Run python. Covers LF-L8.
 

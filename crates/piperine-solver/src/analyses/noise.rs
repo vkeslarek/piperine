@@ -104,6 +104,17 @@ pub struct NoiseSolver<'a> {
     output: OutputTarget,
 }
 
+/// One point of a noise sweep, as it is solved.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NoisePoint {
+    /// Its frequency, hertz.
+    pub frequency: f64,
+    /// The output noise power density there.
+    pub output_squared: f64,
+    /// With an input: the output density referred to it.
+    pub input_squared: Option<f64>,
+}
+
 impl<'a> NoiseSolver<'a> {
     /// Creates a new noise solver and computes DC operating point.
     ///
@@ -198,15 +209,21 @@ impl<'a> NoiseSolver<'a> {
     /// - Output noise PSD at each frequency (V²/Hz)
     /// - Integrated RMS noise voltage (V)
     pub fn solve(&mut self) -> crate::circuit::result::Result<NoiseAnalysisResult> {
+        self.solve_observed(&mut |_, _| {})
+    }
+
+    /// [`solve`](Self::solve), `observer` told each point of the sweep as soon as it is solved, with the circuit. A sweep
+    /// that ends at a point (cancelled or failed) has told every point before it.
+    pub fn solve_observed(&mut self, observer: &mut dyn FnMut(NoisePoint, &CircuitInstance)) -> crate::circuit::result::Result<NoiseAnalysisResult> {
         // the partials against noise responses carry what the sources inject: the sweep asks them, and it alone
         self.circuit.abi.analog.want_noise_partials(true);
-        let result = self.sweep();
+        let result = self.sweep(observer);
         self.circuit.abi.analog.want_noise_partials(false);
         result
     }
 
     /// [`solve`](Self::solve) with the devices giving the partials against noise responses.
-    fn sweep(&mut self) -> crate::circuit::result::Result<NoiseAnalysisResult> {
+    fn sweep(&mut self, observer: &mut dyn FnMut(NoisePoint, &CircuitInstance)) -> crate::circuit::result::Result<NoiseAnalysisResult> {
         // a `finish` at the operating point ends the analysis there: no sweep is performed (§19 rule 5)
         let frequencies = if self.small_signal.is_finished() { Vec::new() } else { self.options.sweep_options.generate_frequencies() };
         let referred = self.options.input_source_name.is_some();
@@ -229,9 +246,13 @@ impl<'a> NoiseSolver<'a> {
                 Self::record(&mut psd_map, (element, source), val, i, frequencies.len());
             }
             out_noise_sq.push(step_density);
+            let mut input_squared = None;
             if referred {
-                input_gain_squared.push(self.input_gain_squared(f, &adjoint_sol)?);
+                let gain = self.input_gain_squared(f, &adjoint_sol)?;
+                input_gain_squared.push(gain);
+                input_squared = Some(step_density / gain);
             }
+            observer(NoisePoint { frequency: f, output_squared: step_density, input_squared }, self.circuit);
             for series in psd_map.values_mut() {
                 if series.len() == i {
                     series.push(0.0);

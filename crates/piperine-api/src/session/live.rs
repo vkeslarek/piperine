@@ -46,6 +46,8 @@ pub(crate) struct LiveRun {
     pub(crate) stop: f64,
     /// `continue_to` moved the stop since the run reached it.
     pub(crate) stop_moved: bool,
+    /// The host ended the run where it was (`Session::end_here`): nothing of it goes on.
+    pub(crate) ended_here: bool,
     /// The record the model finished the run with.
     pub(crate) finish: Option<Record>,
     /// The rows so far.
@@ -99,8 +101,16 @@ impl Session {
         }
     }
 
-    /// Refuses `call` when the session's state does not take it (`SessionState::refuse`); changes nothing.
+    /// Refuses `call` when the session's state does not take it (`SessionState::refuse`), and every call but a read once the
+    /// host ended the run where it was; changes nothing.
     pub(crate) fn admit(&self, call: SessionCall) -> Result<(), Failure> {
+        if let RunStage::Live(run) = &self.stage
+            && run.ended_here
+            && call != SessionCall::Read
+        {
+            let message = format!("`{}` is not taken now: the session was ended where it stopped (`end_here`)", call.name());
+            return Err(Failure::Host { code: "P0012", message });
+        }
         let past = match &self.stage {
             RunStage::Live(run) => run.past(),
             RunStage::Failed(failure) => RunPast { failure: Some(failure.to_string()), ..RunPast::default() },
@@ -169,10 +179,24 @@ impl Session {
                 let message = format!("only a `transient` run waits or stops on its way: this run is `{}`", self.spec().analysis.name());
                 return Err(Failure::Host { code: "P0010", message });
             }
-            self.run_analysis(sink)?;
-            return Ok(Stop { at: Instant { time: 0.0, microstep: 0 }, reason: StopReason::StopTime });
+            let reason = if self.run_analysis(sink)? { StopReason::Cancelled } else { StopReason::StopTime };
+            return Ok(Stop { at: Instant { time: 0.0, microstep: 0 }, reason });
         }
         self.run_on(waits, stop, sink)
+    }
+
+    /// Ends a suspended transient where it is, for a host that will not go on with it: the rows not yet handed go to `sink`
+    /// and to the `table_file`, which is written out (`table_file_rows`), and the session is finished at its instant, so its
+    /// outputs can be made (`plot`, a raw file). The rows of a print grid past the last step are not made, and no Fourier
+    /// table. `P0012` unless the transient is suspended.
+    pub fn end_here(&mut self, sink: &mut dyn RunSink) -> Result<(), Failure> {
+        let refused = || Failure::Host { code: "P0012", message: "`end_here` ends a suspended transient, and this session holds none".to_string() };
+        let RunStage::Live(run) = &mut self.stage else { return Err(refused()) };
+        let SessionState::Suspended(at) = run.state else { return Err(refused()) };
+        self.table_rows = run.recorder.write_out_made(sink)?;
+        run.state = SessionState::Finished(at);
+        run.ended_here = true;
+        Ok(())
     }
 
     /// Moves the stop of a finished transient to the later time `stop`; nothing runs until the next `run_until` or `run`, which
@@ -233,8 +257,14 @@ impl Session {
             }
         }
         let until = Until { waits: self.host_waits(waits)?, stop: pause };
+        let begins = matches!(self.stage, RunStage::Ready);
         let call = TransientCall { until, watched: self.watched_external(waits)?, streams: self.streams.clone(), design: self.design.ir().clone(), deny_warnings: self.design.denies_warnings(), verdict: self.verdict.clone() };
-        let report = match self.take_run().and_then(|run| run.advance(call, sink)) {
+        let report = match self.take_run().and_then(|run| {
+            if begins {
+                sink.columns(&run.recorder.table().columns);
+            }
+            run.advance(call, sink)
+        }) {
             Ok(report) => report,
             Err(failure) => return Err(self.failed(failure)),
         };

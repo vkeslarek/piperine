@@ -227,6 +227,48 @@ def test_an_interrupt_leaves_a_run_that_goes_on(tmp_path: Path) -> None:
     assert session.table()["Top.out"][-1] == voltage(1.0 - math.exp(-3e-3 / TAU))
 
 
+def test_a_sink_is_handed_every_row_of_every_analysis(tmp_path: Path) -> None:
+    # LF-L8: the columns and rows of an analysis without a transient, and of a transient interrupted and gone on with
+    session = rc_session(tmp_path)
+
+    class Rows:
+        def __init__(self) -> None:
+            self.names: list[tuple[str, ...]] = []
+            self.rows: list[tuple[object, ...]] = []
+            self.interrupted = False
+
+        def columns(self, names: tuple[str, ...]) -> None:
+            self.names.append(names)
+
+        def row(self, values: tuple[object, ...]) -> None:
+            self.rows.append(values)
+
+        def progress(self, progress: piperine.Progress) -> None:
+            if progress.steps >= 20 and not self.interrupted:
+                self.interrupted = True
+                _thread.interrupt_main()
+
+    whole = Rows()
+    with pytest.raises(KeyboardInterrupt):
+        session.run_until(sink=whole)
+    assert session.state.kind == "suspended"
+    assert len(session.table()) == len(whole.rows), "the table of the suspended session is what the sink was handed"
+    session.run(sink=whole)
+    table = session.table()
+    assert len(whole.rows) == len(table)
+    assert [row[0] for row in whole.rows] == list(table["time"])
+    assert set(whole.names) == {tuple(table.columns)}
+
+    swept = Rows()
+    swept.interrupted = True
+    run = '[run.main]\nanalysis = "ac"\ntop = "Top"\nfrom = 10.0\nto = 1000.0\npoints = 3\nprint = ["out"]\n'
+    package = write_project(tmp_path, "rc_swept", run, {"src/lib.msl": RC_SOURCE})
+    analysis = piperine.Project.open(package).session("main")
+    ac = analysis.run(sink=swept)
+    assert swept.names == [tuple(ac.columns)]
+    assert [row[0] for row in swept.rows] == list(ac[ac.columns[0]]) and len(ac) > 0
+
+
 def test_a_cancel_is_a_stop_the_run_goes_on_from_after_a_reset(tmp_path: Path) -> None:
     token = piperine.CancelToken()
     session = rc_session(tmp_path, cancel=token)

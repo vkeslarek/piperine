@@ -4,7 +4,8 @@ piperine-abi	2
 piperine-abi-conformance	1
 piperine-abi-macros	1
 piperine-analog-solver	3
-piperine-api	7
+# `fast_mode` and `live_rows` are targets of their own by the tasks of `live-and-fast`, which the user approved (2026-12-29).
+piperine-api	8
 piperine-cli	3
 piperine-conformance	1
 piperine-device-fixtures	1
