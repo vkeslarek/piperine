@@ -71,7 +71,7 @@ impl BatchCommand<'_> {
 
     /// Builds the design, runs the batch and writes what it gives.
     fn attempt(&self, out: &Out, err: &mut dyn Write) -> Result<CliExit, CommandRunStop> {
-        let design = CompiledDesign::build_announced(self.project, self.spec, self.settings, &mut |top| RunCommand::announce(err, &self.spec.name, top))?;
+        let design = CompiledDesign::build_announced(self.project, self.spec, self.settings, &mut |top, step| RunCommand::announce(err, &self.spec.name, top, step))?;
         Warnings::write(design.warnings(), err);
         if !self.judge {
             let header = self.header(&design)?;

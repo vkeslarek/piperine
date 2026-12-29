@@ -1,15 +1,16 @@
 //! `RunCommand`: `piperine run`. Discover the project, take the run, open the
 //! session, print the header, every record as it arrives, an empty line and the result table, then the gradient table of a
 //! run with `gradients` and one block for each Fourier table of the run.
-//! Standard output is data and deterministic; a first compile is announced on standard error.
+//! Standard output is data and deterministic; a first compile is announced on standard error. On a terminal, standard error also has the line of
+//! where the run is and, at its end, how it went.
 
 use std::cell::RefCell;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
-use piperine_api::{Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
+use piperine_api::{BuildStep, Progress, RunStatus, RunSummary, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
@@ -19,6 +20,7 @@ use crate::render::diagnostic::DiagnosticReport;
 use crate::render::delivery::Delivery;
 use crate::render::gradients::GradientTable;
 use crate::render::record::RecordLine;
+use crate::render::status_line::StatusLine;
 use crate::render::plot_output::PlotOutput;
 use crate::render::table::TextTable;
 
@@ -74,14 +76,22 @@ enum Destination {
 
 /// The records of a run, written as the solver delivers them. A write that fails is kept, for
 /// the command to report once the solve ends.
-struct LiveRecords {
+struct LiveRecords<'a> {
     to: Destination,
+    /// The status line, when there is one: a record written to the screen goes where the line is.
+    line: Option<&'a StatusLine>,
     closed: Option<io::Error>,
     /// The first `sim` record whose `failed` is true: a `fatal` of the model.
     fatal: Option<Record>,
 }
 
-impl RunSink for LiveRecords {
+impl RunSink for LiveRecords<'_> {
+    fn progress(&mut self, progress: &Progress) {
+        if let Some(line) = self.line {
+            line.change(|status| status.reach(progress));
+        }
+    }
+
     /// Writes a record to its destination and retains the first fatal record or write error.
     fn record(&mut self, record: &Record) {
         if self.fatal.is_none() && Verdict::is_fatal(record) {
@@ -94,8 +104,14 @@ impl RunSink for LiveRecords {
             // CLI-06 AC 7: the terminal hides a passing check unless asked; a file keeps every record
             Destination::Terminal { all_checks: false, .. } if record.is_passing_check() => return,
             Destination::Terminal { out, .. } => {
-                let mut out = out.borrow_mut();
-                RecordLine::write(record, &mut *out).and_then(|()| out.flush())
+                let write = || {
+                    let mut out = out.borrow_mut();
+                    RecordLine::write(record, &mut *out).and_then(|()| out.flush())
+                };
+                match self.line {
+                    Some(line) => line.around(write),
+                    None => write(),
+                }
             }
             Destination::Lines { to, .. } => JsonRecord::write(record, to),
         };
@@ -105,7 +121,7 @@ impl RunSink for LiveRecords {
     }
 }
 
-impl LiveRecords {
+impl LiveRecords<'_> {
     /// Writes out what a file has buffered; the error of a failed write, whenever it happened,
     /// is the command's to report.
     fn finish(&mut self) -> Result<(), CommandRunStop> {
@@ -183,26 +199,49 @@ impl RunCommand {
         {
             spec.options.table_file = Some(base.join(file));
         }
+        let line = StatusLine::on_terminal();
         // CLI-07 AC 8: said before `rustc` runs, while the user waits for it
-        let mut session = Session::open_announced(&project, &spec, &settings, &mut |top| Self::announce(err, &spec.name, top))?;
-        Warnings::write(session.warnings(), err);
+        let mut session = Session::open_announced(&project, &spec, &settings, &mut |top, step| match &line {
+            Some(line) => line.change(|status| status.building(&spec.name, top, step)),
+            None => Self::announce(err, &spec.name, top, step),
+        })?;
+        Self::around(line.as_ref(), || Warnings::write(session.warnings(), err));
         let delivery = Delivery { base: &base, standard: out };
         let to = Self::destination(&spec, &delivery, &report)?;
-        {
+        Self::around(line.as_ref(), || {
             let mut out = report.borrow_mut();
             writeln!(out, "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
-            out.flush()?;
+            out.flush()
+        })?;
+        if let Some(line) = &line {
+            line.change(RunStatus::running);
         }
-        let mut live = LiveRecords { to, closed: None, fatal: None };
+        let mut live = LiveRecords { to, line: line.as_ref(), closed: None, fatal: None };
+        let running = Instant::now();
         let table = session.run(&mut live);
-        live.finish()?;
-        let table = table?;
+        let ran = running.elapsed();
+        let finished = live.finish();
         let fatal = live.fatal.clone();
+        let status = line.map(StatusLine::stop);
+        finished?;
+        let table = table?;
         Self::write_result(&spec, &session, &table, &delivery, &report)?;
+        if let Some(status) = status {
+            // a closed standard error leaves nothing to tell
+            let _ = writeln!(err, "{}", RunSummary::of(&status, &session, ran).line());
+        }
         let Some(fatal) = fatal else { return Ok(CliExit::Done) };
         // a closed standard error leaves nothing to tell; the command fails either way
         let _ = writeln!(err, "{}", Self::fatal_line(&fatal));
         Ok(CliExit::Failed)
+    }
+
+    /// Runs `write` with the status line, when there is one, off the screen.
+    fn around<T>(line: Option<&StatusLine>, write: impl FnOnce() -> T) -> T {
+        match line {
+            Some(line) => line.around(write),
+            None => write(),
+        }
     }
 
     /// Where the report of the run goes (its header, records, table and `wrote` lines): `out`, but standard error
@@ -286,10 +325,12 @@ impl RunCommand {
         Ok((spec, settings))
     }
 
-    /// The line on standard error that says the run's design is being compiled, flushed before
-    /// the compiler starts; a closed standard error leaves nothing to tell.
-    pub(crate) fn announce(err: &mut dyn Write, run: &str, top: &str) {
-        let _ = writeln!(err, "compiling run `{run}` (top {top}) with rustc").and_then(|()| err.flush());
+    /// The line on standard error that says the run's design is being compiled, written at the build's first step and
+    /// flushed before the compiler starts; a closed standard error leaves nothing to tell.
+    pub(crate) fn announce(err: &mut dyn Write, run: &str, top: &str, step: BuildStep) {
+        if step == BuildStep::Started {
+            let _ = writeln!(err, "compiling run `{run}` (top {top}) with rustc").and_then(|()| err.flush());
+        }
     }
 
     /// What a relative output path is under: the project directory, the working

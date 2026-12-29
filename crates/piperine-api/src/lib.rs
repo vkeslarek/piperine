@@ -88,6 +88,7 @@ pub mod request;
 pub mod compile_timing;
 pub mod run_control;
 pub mod run_sink;
+pub mod run_status;
 mod run_stack;
 pub mod run_timing;
 pub mod session;
@@ -99,6 +100,7 @@ mod table_file;
 pub mod verdict;
 
 pub use advanced::Advanced;
+pub use piperine_transpile::BuildStep;
 pub use batch::{
     Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, Combine, Distribution, DrawOutcome, DrawResult, DrawScope, Method, MonteCarlo, MonteCarloReport, Objective,
     Optimize, OptimizeReport, OptimizeStop, PointResult, Spread, Sweep, SweepAxis, SweepReport, SweptReport, Unwatched, Vary,
@@ -111,6 +113,7 @@ pub use composite::{CellShape, CompositeCell, VariantShape};
 pub use csv_table::CsvTable;
 pub use json_record::JsonRecord;
 pub use render_number::RenderNumber;
+pub use run_status::{RunPhase, RunStatus, RunSummary};
 pub use failure::{Code, Failure};
 pub use fourier::{Fourier, FourierTable, Harmonic};
 pub use gradients::{GradientAvailability, GradientEntry, Gradients, NoGradient, NoGradientReason};

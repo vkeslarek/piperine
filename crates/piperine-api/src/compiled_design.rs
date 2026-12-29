@@ -11,7 +11,7 @@ use std::time::Instant;
 use piperine_ir::{ExternalAbi, Ir};
 use piperine_plan::GradientReads;
 use piperine_language::pom::Design;
-use piperine_transpile::{Compiled, Settings, Transpiler};
+use piperine_transpile::{BuildStep, Compiled, Settings, Transpiler};
 
 use crate::compile_timing::CompileTiming;
 use crate::failure::Failure;
@@ -86,12 +86,12 @@ impl std::fmt::Debug for CompiledDesign {
 impl CompiledDesign {
     /// `spec` of `project` elaborated, compiled (or found in the cache) and loaded; `settings` locate `rustc` and the cache.
     pub fn build(project: &Project, spec: &RunSpec, settings: &Settings) -> Result<CompiledDesign, Failure> {
-        CompiledDesign::build_announced(project, spec, settings, &mut |_| {})
+        CompiledDesign::build_announced(project, spec, settings, &mut |_, _| {})
     }
 
-    /// [`CompiledDesign::build`], calling `compiling` with the top's name once, before `rustc` runs, when the cache does not
-    /// hold the design.
-    pub fn build_announced(project: &Project, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<CompiledDesign, Failure> {
+    /// [`CompiledDesign::build`], calling `compiling` with the top's name and each [`BuildStep`] when the cache does not hold
+    /// the design; `BuildStep::Started` comes once, before `rustc` runs.
+    pub fn build_announced(project: &Project, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str, BuildStep)) -> Result<CompiledDesign, Failure> {
         let origin = Arc::new(DesignOrigin { project: project.clone(), settings: settings.clone() });
         CompiledDesign::build_resolved(origin, spec, compiling).map(|(design, _)| design)
     }
@@ -127,7 +127,7 @@ impl CompiledDesign {
         // a param path this design does not have may be one of the other structure: that build says so when it is not
         match self.differs_from(spec) {
             Ok(None) => Ok(self.clone()),
-            Ok(Some(_)) | Err(_) => CompiledDesign::build_resolved(self.parts.origin.clone(), spec, &mut |_| {}).map(|(design, _)| design),
+            Ok(Some(_)) | Err(_) => CompiledDesign::build_resolved(self.parts.origin.clone(), spec, &mut |_, _| {}).map(|(design, _)| design),
         }
     }
 
@@ -201,7 +201,7 @@ impl CompiledDesign {
     }
 
     /// The session [`Session::open_announced`] gives: the build, then a session on the names the build resolved.
-    pub(crate) fn open(project: &Project, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
+    pub(crate) fn open(project: &Project, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str, BuildStep)) -> Result<Session, Failure> {
         let origin = Arc::new(DesignOrigin { project: project.clone(), settings: settings.clone() });
         let (design, request) = CompiledDesign::build_resolved(origin, spec, compiling)?;
         Session::bound(&design, spec, request, &[], Instant::now())
@@ -209,7 +209,7 @@ impl CompiledDesign {
 
     /// The design of `spec`, with the names of `spec` as the build resolved them: every one of them is resolved before anything
     /// compiles, so a typo costs no `rustc`.
-    fn build_resolved<'r>(origin: Arc<DesignOrigin>, spec: &'r RunSpec, compiling: &mut dyn FnMut(&str)) -> Result<(CompiledDesign, ResolvedRequest<'r>), Failure> {
+    fn build_resolved<'r>(origin: Arc<DesignOrigin>, spec: &'r RunSpec, compiling: &mut dyn FnMut(&str, BuildStep)) -> Result<(CompiledDesign, ResolvedRequest<'r>), Failure> {
         let opening = Instant::now();
         let FrontEnd { ir, top, declared, mut warnings, timing: front } = Session::elaborate(&origin.project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
@@ -218,7 +218,7 @@ impl CompiledDesign {
         let request = ResolvedRequest::of(&ir, spec, probes)?;
         let structure = DesignStructure::of(&ir, spec)?;
         let gradient_reads = request.gradients.reads(&ir);
-        let (compiled, casts) = CompiledDesign::compile(&ir, &origin, spec, gradient_reads.clone(), &mut || compiling(&top))?;
+        let (compiled, casts) = CompiledDesign::compile(&ir, &origin, spec, gradient_reads.clone(), &mut |step| compiling(&top, step))?;
         let timing = CompileTiming::of(&front, compiled.report(), opening.elapsed());
         Ok((CompiledDesign { parts: Arc::new(DesignParts { ir, compiled, top, declared, warnings, timing, structure, gradient_reads, casts, origin }) }, request))
     }
@@ -226,7 +226,7 @@ impl CompiledDesign {
     /// `ir`, the design of `spec`, compiled or found in the cache, with the partials of `reads`, and the casts of its code; `compiling` is called once
     /// before `rustc` runs. The compiled design owns what a bind reads: the transpiler's plans are dropped here, so the two never live together with a circuit. A
     /// library of an extern module that cannot be opened or matched is a coded diagnostic at the module.
-    fn compile(ir: &Arc<Ir>, origin: &DesignOrigin, spec: &RunSpec, reads: GradientReads, compiling: &mut dyn FnMut()) -> Result<(Compiled, DesignCasts), Failure> {
+    fn compile(ir: &Arc<Ir>, origin: &DesignOrigin, spec: &RunSpec, reads: GradientReads, compiling: &mut dyn FnMut(BuildStep)) -> Result<(Compiled, DesignCasts), Failure> {
         let failures = LinkFailure { project: &origin.project, spec };
         let transpiler = Transpiler::differentiated(ir.clone(), reads).map_err(|e| failures.of(e))?;
         let compiled = transpiler.compile_announced(&origin.settings, compiling).map_err(|e| failures.of(e))?;

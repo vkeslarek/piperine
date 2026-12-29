@@ -196,7 +196,7 @@ impl ReplShell {
         if Batch::of(&spec)?.is_some() {
             return Err(CommandRunStop::Failed(Failure::Host { code: "P0010", message: "a batch has no session: run it with `piperine run`".to_string() }));
         }
-        let session = Session::open_announced(&self.project, &spec, &self.settings, &mut |top| RunCommand::announce(err, &spec.name, top))?;
+        let session = Session::open_announced(&self.project, &spec, &self.settings, &mut |top, step| RunCommand::announce(err, &spec.name, top, step))?;
         Warnings::write(session.warnings(), err);
         writeln!(out.borrow_mut(), "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
         self.open = Some(OpenRun { session, printed: 0 });
