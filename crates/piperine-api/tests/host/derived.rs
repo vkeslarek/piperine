@@ -203,10 +203,11 @@ fn instances_of_one_body_derive_each_from_its_own_params() {
     // r = 1k and 3k, then with `k`'s `rr` set to 2000 (r = 4k) and `m` untouched
     let text = format!("{PARTS}{TWO_DESIGN}");
     let shown = RequestOverrides { print: vec!["b".into(), "c".into()], ..DerivedSession::op() };
-    let mut session = DerivedSession::open(&text, shown);
-    let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
+    let mut placed = DerivedSession::open(&text, shown.clone());
+    let table = DerivedSession::run(&mut placed).unwrap_or_else(|f| panic!("{f}"));
     DerivedReading::close(DerivedReading::real(&table.rows[0][1]), 0.5, "`m` as placed");
     DerivedReading::close(DerivedReading::real(&table.rows[1][1]), 0.75, "`k` as placed");
+    let mut session = DerivedSession::open(&text, shown);
     session.set("Top.k.rr", HostValue::Real(2000.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
     let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
     DerivedReading::close(DerivedReading::real(&table.rows[0][1]), 0.5, "`m` is untouched");
