@@ -184,7 +184,7 @@ impl ConstEval<'_, '_> {
             return Ok(*known);
         }
         if let Some(known) = self.remembered_let(&read, bindings) {
-            return Ok(known);
+            return known;
         }
         self.open_lets.push(decl);
         self.let_depth += 1;
@@ -195,6 +195,9 @@ impl ConstEval<'_, '_> {
         self.locals = outer;
         self.let_depth -= 1;
         self.open_lets.pop();
+        if let Err(fault) = &result {
+            self.remember_let_panic(read.clone(), bindings, fault);
+        }
         let result = result.map(|found| {
             // a composite of this evaluation may belong to a region that ends inside the read: a probe builds it again
             if self.composite_of(found).is_none() {
