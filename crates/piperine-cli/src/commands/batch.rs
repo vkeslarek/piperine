@@ -166,7 +166,8 @@ impl BatchCommand<'_> {
             None => String::new(),
         };
         for point in cut {
-            lines.push_str(&format!("left out, stopped in the middle of its run: {}\n", BatchLines::point_header(point.index, &point.values)));
+            let named = BatchLines::point_header(point.index, &point.values);
+            lines.push_str(&format!("left out, stopped in the middle of its run: {}\n", named.trim_end_matches(':')));
         }
         Ok(lines)
     }

@@ -523,7 +523,7 @@ impl<'a> Candidates<'a> {
     /// are many runs, so the point has no verdict and no record of its own, and its outcome is that of a session not yet run.
     fn drawn(&self, monte_carlo: &MonteCarlo, given: &[(String, HostValue)]) -> Result<(f64, PointResult), Failure> {
         let point = BatchPoint { index: 0, values: given.to_vec() };
-        let design = DesignCache::new(self.call.design).design(self.call.spec, &point)?;
+        let design = DesignCache::new(self.call.design, self.call.options).design(self.call.spec, &point)?;
         let spec = point.request_on(&design, self.call.spec)?;
         let outcome = monte_carlo.opened(&design, &spec, self.call.options)?;
         let report = monte_carlo.run(&design, &spec, self.call.options, &mut Unwatched)?;

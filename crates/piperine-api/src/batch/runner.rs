@@ -124,12 +124,12 @@ impl<'a> BatchRunner<'a> {
 
     /// Every point run on the calling thread.
     fn run_here(&self, points: &mut dyn Iterator<Item = BatchPoint>, deliver: &mut dyn FnMut(PointOutcome)) -> Result<(), Failure> {
-        let mut designs = DesignCache::new(self.design);
+        let mut designs = DesignCache::new(self.design, self.options);
         while !self.is_cancelled() {
             let Some(point) = points.next() else { return Ok(()) };
             let end = match designs.design(self.spec, &point) {
                 Ok(design) => PointEnd::of(point, &design, self.spec, self.options.cancel.as_ref()),
-                Err(failure) => PointEnd::Finished(point.failed(failure)),
+                Err(failure) => PointEnd::undesigned(point, failure),
             };
             match end {
                 PointEnd::Finished(outcome) => deliver(outcome),
@@ -158,7 +158,7 @@ impl<'a> BatchRunner<'a> {
             let mut coordinator = Coordinator {
                 runner: self,
                 jobs,
-                designs: DesignCache::new(self.design),
+                designs: DesignCache::new(self.design, self.options),
                 hire: &mut hire,
                 hired: 0,
                 sender,
@@ -201,6 +201,14 @@ impl PointEnd {
             Ok(outcome) if matches!(outcome.result, Err(Failure::Cancelled)) => PointEnd::Cancelled(CutPoint { index: outcome.index, values: outcome.values }),
             Ok(outcome) => PointEnd::Finished(outcome),
             Err(payload) => PointEnd::Panicked(Failure::Backend(format!("the run of point {index} panicked: {}", PointEnd::panic_text(payload.as_ref())))),
+        }
+    }
+
+    /// The end of a point that has no design: the token stopped it while it was built, or it does not build.
+    fn undesigned(point: BatchPoint, failure: Failure) -> PointEnd {
+        match failure {
+            Failure::Cancelled => PointEnd::Cancelled(CutPoint { index: point.index, values: point.values }),
+            failure => PointEnd::Finished(point.failed(failure)),
         }
     }
 
@@ -366,7 +374,7 @@ impl Coordinator<'_> {
                 match self.designs.design(self.runner.spec, &point) {
                     Ok(design) => (point, design),
                     Err(failure) => {
-                        self.arrived.insert(self.sent, PointEnd::Finished(point.failed(failure)));
+                        self.arrived.insert(self.sent, PointEnd::undesigned(point, failure));
                         self.sent += 1;
                         return Ok(true);
                     }
@@ -487,7 +495,7 @@ mod tests {
         let mut coordinator = Coordinator {
             runner: &runner,
             jobs: 2,
-            designs: DesignCache::new(&batch.design),
+            designs: DesignCache::new(&batch.design, &options),
             hire: &mut || Err(std::io::Error::other("no more threads")),
             hired: 0,
             sender,

@@ -66,7 +66,7 @@ impl MonteCarlo {
         self.refuse_draws()?;
         let targets = self.targets(design, spec)?;
         let generator = DrawGenerator::new(self.seed);
-        let mut designs = DesignCache::new(design);
+        let mut designs = DesignCache::new(design, options);
         let mut first = None;
         for index in 0..self.draws {
             let point = MonteCarlo::point(&targets, &generator, index);

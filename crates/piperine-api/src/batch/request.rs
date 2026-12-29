@@ -134,7 +134,7 @@ impl SweptRun<'_> {
             let why = format!("`sweeps` has {} points of `mc`'s {draws} draws each, more than {} points in all", grid.len(), PointLimit::MOST);
             return Err(Batch::refused(self.spec, &why));
         }
-        let mut designs = DesignCache::new(self.design);
+        let mut designs = DesignCache::new(self.design, self.options);
         let mut reports = Vec::with_capacity(grid.len());
         for point in grid {
             if self.options.cancel.as_ref().is_some_and(|cancel| cancel.is_cancelled()) {
