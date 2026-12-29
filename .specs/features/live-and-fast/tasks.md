@@ -15,7 +15,7 @@ tasks are written for the recommended answers to Q1 to Q5. **Base**: `fix/after-
 **Run solver**: `cargo test -p piperine-solver`
 **Run api**: (name the test; the target is long) `cargo test -p piperine-api --test session`
 **Run fast**: `cargo test -p piperine-api --test fast_mode`
-**Run live**: `cargo test -p piperine-api --test live_rows`
+**Run live**: `cargo test -p piperine-api --test host live_rows`
 **Run cli**: `cargo test -p piperine-cli`
 **Run python**: the installed-package `pytest` of `crates/piperine-python`, the files this feature names
 
@@ -31,8 +31,8 @@ Rules every task follows:
 - **The normal mode does not move.** No task changes a step, a table, a record or an error text of a run that gives no
   fast step. T2 pins it before T3 changes anything; a difference is a defect of the task.
 - **No case for one device or circuit.** The fast rules read the step, its kind and the bound (LF-F12).
-- **Tests are few and take seconds.** Two new targets for the whole feature (`fast_mode`, `live_rows`), each under
-  20 s in a dev build with a warm compile cache; no test compares wall time.
+- **Tests are few and take seconds.** One new target for the whole feature (`fast_mode`) and a module of `host` (`live_rows`), each
+  under 20 s in a dev build with a warm compile cache; no test compares wall time.
 - **Code rules of `CLAUDE.md`**: no free function, full words, a doc comment on every item, no macro, no `unwrap` on a
   user path.
 
@@ -94,7 +94,7 @@ Covers LF-F8 for Python.
 ### T8: rows of every analysis, and a cancelled sweep keeps them (M)  -- DONE
 One `sink.row` where each row is made in the session's `dc`, `ac`, `noise` and `sp` runs, and where the tables of `op`,
 `tf`, `pz`, `sens` and `pss` are finished; a `Cancelled` from the solver in those runs keeps the rows and ends the
-session `Finished`. Target `live_rows`: one design, each analysis once, a sink that counts: the rows handed equal the
+session `Finished`. Module `live_rows` of the target `host`: one design, each analysis once, a sink that counts: the rows handed equal the
 table's, in order; a `dc` sweep cancelled from the sink after its third row has three rows in `Session::table`; a
 transient suspended twice and gone on with has the table and records of one never suspended, normal and fast.
 **Gate**: Build; Run live. Covers LF-L1 to LF-L4.
