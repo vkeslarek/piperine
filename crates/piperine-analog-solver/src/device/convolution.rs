@@ -9,8 +9,11 @@
 //! An equilibrium solve adds `g·x`.
 
 use piperine_abi::difference::{CentralDifference, OwnFunction};
+use piperine_abi::shape::specification::DelayInterpolation;
 
 use super::flow::{FlowStamp, Linear};
+use super::delay::Delayed;
+use super::history_period::{HistoryRead, PeriodRepeat};
 use super::history_tangent::SampleTangent;
 use super::plan::TermPlan;
 use crate::error::AnalogError;
@@ -212,6 +215,15 @@ impl Convolved {
     /// A corridor no dropped sample narrows.
     const OPEN: (f64, f64) = (f64::NEG_INFINITY, f64::INFINITY);
 
+    /// Whether this history, the one a period starts with, is the one `end`, the history the period ends with, moved by the
+    /// period (§16.3 rule 4). A convolution reaches all of its past, from the operating point on.
+    pub(super) fn repeats(&self, end: &Convolved, repeat: &PeriodRepeat) -> bool {
+        let Some(&(origin, _)) = self.samples.first() else { return end.samples.is_empty() };
+        let (start, end) = (Delayed::of(&self.samples), Delayed::of(&end.samples));
+        let read = |history| HistoryRead { history, interpolation: DelayInterpolation::Linear };
+        repeat.holds(read(&start), read(&end), origin - (repeat.end - repeat.start))
+    }
+
     /// The kept samples, oldest first.
     pub fn samples(&self) -> &[(f64, f64)] {
         &self.samples
@@ -245,11 +257,6 @@ impl Convolved {
     /// Takes the jumps `other`, a later state of this history, found in the step it was solved for.
     pub(super) fn take_jumps(&mut self, other: &Convolved) {
         self.jumps.clone_from(&other.jumps);
-    }
-
-    /// Whether some kept sample has a value other than 0.
-    pub(super) fn holds_a_value(&self) -> bool {
-        self.samples.iter().any(|(_, value)| *value != 0.0)
     }
 
     /// Records the value `x` of an accepted solution at `t`. An equilibrium solution starts the history

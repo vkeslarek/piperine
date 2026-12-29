@@ -458,8 +458,13 @@ impl PastBench {
     const RESISTOR: &'static str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Sine(p: Electrical) { }\nanalog for Sine { v(p) +> (6.283185307179586e6 * now()).sin(); }\n";
 
     fn run(body: &str) -> Result<Table, Failure> {
+        PastBench::run_after(body, 0.0)
+    }
+
+    /// [`PastBench::run`], the shooting starting after a warm-up of `tstab` seconds.
+    fn run_after(body: &str, tstab: f64) -> Result<Table, Failure> {
         let text = format!("{}{body}", PastBench::RESISTOR);
-        let overrides = RequestOverrides { analysis: Some("pss".into()), top: Some("Top".into()), period: Some(1e-6), max_step: Some(2e-9), print_step: Some(2.5e-7), print: vec!["b".into()], ..RequestOverrides::default() };
+        let overrides = RequestOverrides { analysis: Some("pss".into()), top: Some("Top".into()), period: Some(1e-6), tstab: Some(tstab), max_step: Some(2e-9), print_step: Some(2.5e-7), print: vec!["b".into()], ..RequestOverrides::default() };
         AnalysisRun::run_text(&text, overrides)
     }
 }
@@ -472,6 +477,30 @@ fn pss_refuses_a_past_that_a_shot_does_not_carry() {
     for (body, term) in [(line, "the delay at"), (convolution, "the convolution at")] {
         let message = AnalysisRun::message(&PastBench::run(body).expect_err("a past a shot does not carry"));
         assert!(message.contains("E0513") && message.contains(term) && message.contains("in `Top.t`"), "{message}");
+    }
+    // a pulse the warm-up left in a delay, which no period makes again, would enter the orbit unseen
+    let ghost = "module Once(b: Electrical) { signal w: Electrical; }\nanalog for Once { v(w) +> if now() > 1.9u && now() < 1.95u { 1.0 } else { 0.0 }; v(b) +> delay(w, 150n); }\nmodule Top() {\n    signal b: Electrical;\n    let t = Once(b);\n    let r2 = Resistor { r: 50.0 }(b, gnd);\n}\n";
+    let message = AnalysisRun::message(&PastBench::run_after(ghost, 2e-6).expect_err("a past that does not repeat"));
+    assert!(message.contains("E0513") && message.contains("in `Top.t`"), "{message}");
+}
+
+#[test]
+fn pss_judges_a_past_only_on_an_orbit_it_found() {
+    // §16.3 rule 4: the run's own error stays the answer when there is no orbit to judge
+    let fault = "module Fault(a: Electrical, b: Electrical) { }\nanalog for Fault { v(b) +> delay(a, 100n) + if now() > 1.3u { 1.0 / (v(a) - v(a)) } else { 0.0 }; }\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let s = Sine(a);\n    let t = Fault(a, b);\n    let r2 = Resistor { r: 50.0 }(b, gnd);\n}\n";
+    let message = AnalysisRun::message(&PastBench::run(fault).expect_err("an infinite contribution"));
+    assert!(message.contains("E0507") && !message.contains("E0513"), "{message}");
+}
+
+#[test]
+fn pss_runs_a_past_that_repeats() {
+    // §16.3 rule 4: a delayed constant, and a delayed sine once the warm-up is longer than the delay
+    let delayed = |source: &str| format!("module Line(a: Electrical, b: Electrical) {{ }}\nanalog for Line {{ v(b) +> delay(a, 100n); }}\nmodule Rail(p: Electrical) {{ }}\nanalog for Rail {{ v(p) +> 2.0; }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let s = {source}(a);\n    let t = Line(a, b);\n    let r2 = Resistor {{ r: 50.0 }}(b, gnd);\n}}\n");
+    // at a quarter of the period: the rail, and the sine 100 ns before
+    for (source, tstab, followed) in [("Rail", 0.0, 2.0), ("Sine", 2e-6, (6.283185307179586 * 0.15_f64).sin())] {
+        let table = PastBench::run_after(&delayed(source), tstab).unwrap_or_else(|f| panic!("{f}"));
+        let found = TableReading::real(&table.rows[1][1]);
+        assert!((found - followed).abs() < 1e-2, "{source}: {found} for {followed}");
     }
 }
 

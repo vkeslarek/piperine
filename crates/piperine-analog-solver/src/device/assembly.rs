@@ -27,6 +27,7 @@ use super::cell::RealCell;
 use super::ddt::{DdtStamp, History, DdtStage, JumpPosition};
 use super::convolution::{CompactionTolerances, ConvolutionStamp, ConvolutionStep, Convolved};
 use super::delay::{DelayStamp, Delayed};
+use super::history_period::PeriodRepeat;
 use super::dependence::TranscendentalEntry;
 use super::differentiation::{DerivativeClassification, HostReads};
 use super::flow::FlowStamp;
@@ -666,19 +667,21 @@ impl Assembly {
         Some(format!("{reader} differentiates the derivative that {source} forms: a transient does not form a derivative of a derivative; a small-signal analysis does"))
     }
 
-    /// Why a periodic steady state cannot have shot the circuit: the first term whose history, as the run left it, holds a
-    /// past beyond its last accepted point, a `DELAY` or a `CONVOLUTION` with a value other than 0 in it, named by instance
-    /// and source position (§16.3 rule 4). `None` in every other circuit: what a `DDT` and a `LAST_ACCEPTED` term keep, the
-    /// start of a shot gives them, and a site the run reads nowhere keeps zeros (§14 rule 9).
-    pub fn long_past(&self) -> Option<String> {
-        self.plan.instances.iter().zip(&self.state).find_map(|(instance, state)| {
+    /// Why a period from the state `start` to the state `end` is no periodic steady state: the first `DELAY` or
+    /// `CONVOLUTION` term whose history at the start, moved by the period, is not its history at the end, named by instance
+    /// and source position (§16.3 rule 4). `None` when every history repeats.
+    pub fn past_that_does_not_repeat(&self, start: &AssemblySnapshot, end: &AssemblySnapshot, repeat: &PeriodRepeat) -> Option<String> {
+        let slots = SlotView { bytes: &self.slots, written: &self.written };
+        self.plan.instances.iter().enumerate().find_map(|(at, instance)| {
             instance.terms.iter().enumerate().find_map(|(position, term)| {
-                let operator = match term.operator {
-                    TermOperator::Delay if state.delay[position].holds_a_value() => "delay",
-                    TermOperator::Convolution if state.convolution[position].holds_a_value() => "convolution",
-                    TermOperator::Delay | TermOperator::Convolution => return None,
+                let (operator, repeats) = match term.operator {
+                    TermOperator::Delay => ("delay", start.delay[at][position].repeats(&end.delay[at][position], slots.bound_of(term), term.interpolation, repeat)),
+                    TermOperator::Convolution => ("convolution", start.convolution[at][position].repeats(&end.convolution[at][position], repeat)),
                     TermOperator::Direct | TermOperator::TimeDerivative | TermOperator::LastAccepted => return None,
                 };
+                if repeats {
+                    return None;
+                }
                 let origin = if term.origin.is_empty() { term.name.as_str() } else { term.origin.as_str() };
                 Some(format!("the {operator} at {origin} in `{}`", instance.path))
             })

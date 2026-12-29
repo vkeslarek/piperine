@@ -16,6 +16,7 @@ use std::sync::Arc;
 use crate::analyses::adapters::{AtStartSink, HostHooks, SinkCell};
 use crate::analyses::transient::{ExactStop, TransientAnalysisOptions, TransientSolver};
 use crate::circuit::instance::CircuitInstance;
+use piperine_analog_solver::device::PeriodRepeat;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use crate::circuit::result::TransientAnalysisResult;
 use crate::circuit::result::{FlowTerm, TransientStep};
@@ -209,6 +210,12 @@ impl<'a> PssSolver<'a> {
         Some(x)
     }
 
+    /// The part of the distance two values of a repeating orbit may lie apart that is proportional to them.
+    const ORBIT_RELATIVE: f64 = 1.0e-3;
+
+    /// The part of that distance that does not depend on them.
+    const ORBIT_ABSOLUTE: f64 = 1.0e-9;
+
     /// Prepares shooting after validating the period and pre-roll duration.
     pub fn new(
         circuit: &'a mut CircuitInstance,
@@ -323,15 +330,6 @@ impl<'a> PssSolver<'a> {
 
     /// Finds a periodic orbit and returns its one-period trace and shooting diagnostics.
     pub fn solve(mut self) -> crate::circuit::result::Result<PssResult> {
-        let found = self.shoot_to_an_orbit();
-        // what the histories hold is known once the run has made them, and a past the shots dropped is the better answer
-        // than whatever they found or failed to find with it
-        self.refuse_long_past()?;
-        found
-    }
-
-    /// The shooting itself.
-    fn shoot_to_an_orbit(&mut self) -> crate::circuit::result::Result<PssResult> {
         let period = self.options.period;
         let t0 = self.options.tstab;
         let vars = self.variables();
@@ -385,14 +383,24 @@ impl<'a> PssSolver<'a> {
         ))
     }
 
-    /// Refuses a circuit with a term that has kept more of its past than its last accepted point: a shot starts from the unknowns and that point, so the past of a `delay` or of a convolution would be that of the
-    /// warm-up, and the orbit found would be another circuit's (`E0513`).
-    fn refuse_long_past(&self) -> crate::circuit::result::Result<()> {
-        match self.circuit.abi.analog.long_past() {
+    /// Refuses an orbit whose `delay` or `convolve` histories do not repeat: a shot solves for the unknowns, not for them,
+    /// so the orbit of `trace` is the circuit's only if the history it starts with, moved by the period, is the one it ends
+    /// with (`E0513`). Judged on an orbit found, so that the error of a run that found none is the run's own.
+    fn check_past_repeats(&self, trace: &crate::circuit::result::TransientAnalysisResult) -> crate::circuit::result::Result<()> {
+        let (start, end) = (trace.iter().next(), trace.final_step()?);
+        let Some(((first, start), last)) = start.and_then(|first| Some((first, first.reentry()?))).zip(end.reentry()) else { return Ok(()) };
+        let repeat = PeriodRepeat {
+            start: first.time(),
+            end: end.time(),
+            slack: self.options.period * self.context.tolerances.reltol,
+            relative: Self::ORBIT_RELATIVE,
+            absolute: Self::ORBIT_ABSOLUTE,
+        };
+        match self.circuit.abi.analog.past_that_does_not_repeat(&start.assembly, &last.assembly, &repeat) {
             Some(term) => Err(AnalogError::run(
                 piperine_analog_solver::error::RunCode::E0513,
                 SolverDomain::Pss,
-                format!("{term} keeps a past that a periodic steady state does not carry from one period to the next; a transient runs the circuit"),
+                format!("{term} does not hold at the end of the period the past it holds at its start: a periodic steady state does not carry a history from one period to the next; a transient runs the circuit, and a longer `tstab` may reach a past that repeats"),
             )),
             None => Ok(()),
         }
@@ -416,6 +424,7 @@ impl<'a> PssSolver<'a> {
         // the period of the orbit found: the one shot the host observes
         let ticks = self.period_ticks()?;
         let mut trace = self.shoot_to(x0_step, t0, period, ticks, self.host.clone())?;
+        self.check_past_repeats(&trace)?;
         trace.close_terms(&self.companion_currents());
         let estimated_settle_time = jacobian
             .and_then(|j| Self::dominant_monodromy_magnitude(j))
@@ -506,7 +515,7 @@ impl<'a> PssSolver<'a> {
         let second = self.shoot_to(arrival_step, t0 + period, period, ticks, Default::default())?;
         let x_2t = Self::step_to_vector(second.final_step()?, vars);
         for (i, (a, b)) in x_t.iter().zip(&x_2t).enumerate() {
-            let tol = 1.0e-9 + 1.0e-3 * a.abs().max(b.abs());
+            let tol = Self::ORBIT_ABSOLUTE + Self::ORBIT_RELATIVE * a.abs().max(b.abs());
             if (a - b).abs() > tol {
                 return Err(AnalogError::simple(
                     SolverDomain::Pss,

@@ -642,15 +642,18 @@ In a periodic small-signal or periodic noise analysis:
 How a shooting method updates the state between continued transients is the simulator's
 procedure. No model can observe it.
 
-4. **A circuit that keeps more of its past than one point has no periodic steady state here**
-   (PARA REVISAO). A shot starts from the values of the unknowns at its start and from what one
-   accepted point determines: the charge of a `ddt` and the value `last_accepted` reads. It
-   solves for neither the history of a `delay` or of a `convolve` nor the queue of commits.
-   A circuit is refused with `E0513` when, as the run left it, such a history holds a value
-   other than 0, naming the instance and the term, also where the delay is 0 (the transmission
-   lines and `zi_nd` among them; a site no transient reads holds zeros, §14 rule 9), or when the
-   commits pending at the start of the period are not those pending at its end, each as long
-   before it is due within the relative tolerance of the period, naming the net and its driver.
+4. **What a period starts with is what it ends with** (PARA REVISAO). A shot solves for the
+   unknowns and for what one accepted point determines, the charge of a `ddt` and the value
+   `last_accepted` reads, not for the history of a `delay` or of a `convolve` nor for the queue
+   of commits, so an orbit that is found is refused with `E0513` unless each such history over
+   all its term reaches back (the `max` of a delay, all of its past for a `convolve`) at the start
+   of the period, moved by one period, is the history at its end, and the commits pending at the
+   two are the same, each as long before it is due: values within the tolerances within which the
+   orbit itself repeats, times within the relative tolerance of the period. A history is judged
+   whether or not a transient still reads its site; a `convolve` whose input has moved since the
+   operating point, and a commit still pending from the warm-up, however far off, are refused. A
+   run that finds no orbit fails with its own error. The report names the instance and the term,
+   or the net and its driver.
 
 > **Resolution** (PARA REVISAO). The period `T` of a periodic steady state is exact: it is never
 > rounded to a tick. The warm-up ends at `tstab`, and the state is compared at `tstab + T` and
@@ -924,7 +927,7 @@ A digital clock that nothing analog depends on costs the solver nothing.
 | `E0508` | A transient step cannot be completed at the smallest step the simulator takes: Newton does not converge there, an attempt already at that step having failed (a step first cut to it is retaken there once; a step that fails the truncation error (§17.2 rule 1) at it is accepted and counted, as ngspice does, never failed). The report names the time and the failing unknowns or `limit` instances. | run |
 | `E0509` | `bound_step(dt)` evaluated with `dt` not finite or `dt ≤ 0`. | run |
 | `E0512` | A transient of a circuit with a chain of derivatives: a differentiating `ddt` whose argument depends on the value of another differentiating `ddt` (Resolution "a derivative of a derivative"), naming both `ddt`s by instance and source position. | run |
-| `E0513` | A periodic steady state of a circuit with a past a shot does not carry: a `delay` or a `convolve` with a history other than 0, or a queue of commits that does not close over the period (§16.3 rule 4). The report names the instance and the term, or the net and its driver. | run |
+| `E0513` | A periodic steady state found for a circuit whose past does not repeat: the history of a `delay` or of a `convolve`, or the queue of commits, that the period starts with is not the one it ends with (§16.3 rule 4). The report names the instance and the term, or the net and its driver. | run |
 
 ### 17.3 Locating crossings
 

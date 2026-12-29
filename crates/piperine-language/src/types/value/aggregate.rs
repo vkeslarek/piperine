@@ -523,20 +523,22 @@ impl ExpressionTyping<'_, '_> {
                     return None;
                 }
                 for item in items.iter().filter(|i| **i != first) {
-                    self.element_meets(*item, &ty);
+                    self.check(*item, &ty);
                 }
                 return Some(CheckedType::array(ty, items.len() as u64));
             }
         };
+        let connects = self.state.values.connected_arrays.contains(&expr);
         for item in items {
-            self.element_meets(*item, &element);
+            if connects { self.element_meets(*item, &element) } else { self.check(*item, &element) }
         }
         Some(CheckedType::array(element, items.len() as u64))
     }
 
-    /// The element `item` of an array written in place meets the element type `element`. A node of a compatible nature meets a
-    /// node element, as it connects to a port of that nature (§4 rule 13, §8.1.10): `[a, b]` is a connection, element by
-    /// element, and so is an array of nodes named in it. Every other element has the element type itself.
+    /// The element `item` of an array written at a port of nodes meets the element `element` of the port: a node of a
+    /// compatible nature as it connects to a port of that nature (§4 rule 13, §8.1.10), an array of such nodes named there
+    /// likewise. Every other element has the element type itself, as every element of an array written anywhere else has:
+    /// an array keeps what each of its elements is.
     fn element_meets(&mut self, item: BodyExpressionId, element: &CheckedType) {
         if let Some((_, found)) = self.carriers().declared_port(item)
             && self.nodes_meet(element, &found)
@@ -573,17 +575,30 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// `value` checked as `[a, b]` written at a port of nodes, giving the port's type; `None`, with nothing done, for any
-    /// other expression or port.
+    /// `value` checked as `[a, b]` written at a port of nodes, giving an array of the port's element type, of as many
+    /// elements as are written, so that a port of another length refuses it by the shape and a port of a const length takes
+    /// that length from it; `None`, with nothing done, for any other expression or port.
     fn written_at_node_port(&mut self, value: BodyExpressionId, port: &CheckedType) -> Option<CheckedType> {
-        let CheckedType::Array(_, length) = port else { return None };
+        let CheckedType::Array(element, _) = port else { return None };
         let written = self.state.design.inside_parentheses(value);
         let BodyExpressionKind::Array(items) = &self.state.design.expression_node(written).kind else { return None };
-        if !matches!(port.innermost(), CheckedType::Node(_)) || *length != Length::Fixed(items.len() as u64) {
+        if items.is_empty() || !matches!(port.innermost(), CheckedType::Node(_)) {
             return None;
         }
-        self.check(value, port);
-        Some(port.clone())
+        let ty = CheckedType::array((**element).clone(), items.len() as u64);
+        self.mark_connected(written);
+        self.check(value, &ty);
+        Some(ty)
+    }
+
+    /// Records that the array written `array`, and every array written in it, connects its elements.
+    fn mark_connected(&mut self, array: BodyExpressionId) {
+        let BodyExpressionKind::Array(items) = &self.state.design.expression_node(array).kind else { return };
+        self.state.values.connected_arrays.insert(array);
+        for item in items {
+            let written = self.state.design.inside_parentheses(*item);
+            self.mark_connected(written);
+        }
     }
 
     /// `[x; N]` (§1.2.5): `x` is `Copy`; `N` a const expression the checker folds or evaluates, else `E0188`
