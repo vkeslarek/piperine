@@ -666,15 +666,17 @@ impl Assembly {
         Some(format!("{reader} differentiates the derivative that {source} forms: a transient does not form a derivative of a derivative; a small-signal analysis does"))
     }
 
-    /// Why a periodic steady state cannot shoot the circuit: the first term that keeps more of its past than its last
-    /// accepted point, a `DELAY` or a `CONVOLUTION`, named by instance and source position (§16.3 rule 4). `None` in
-    /// every other circuit: what a `DDT` and a `LAST_ACCEPTED` term keep, the start of a shot gives them.
+    /// Why a periodic steady state cannot have shot the circuit: the first term whose history, as the run left it, holds a
+    /// past beyond its last accepted point, a `DELAY` or a `CONVOLUTION` with a value other than 0 in it, named by instance
+    /// and source position (§16.3 rule 4). `None` in every other circuit: what a `DDT` and a `LAST_ACCEPTED` term keep, the
+    /// start of a shot gives them, and a site the run reads nowhere keeps zeros (§14 rule 9).
     pub fn long_past(&self) -> Option<String> {
-        self.plan.instances.iter().find_map(|instance| {
-            instance.terms.iter().find_map(|term| {
+        self.plan.instances.iter().zip(&self.state).find_map(|(instance, state)| {
+            instance.terms.iter().enumerate().find_map(|(position, term)| {
                 let operator = match term.operator {
-                    TermOperator::Delay => "delay",
-                    TermOperator::Convolution => "convolution",
+                    TermOperator::Delay if state.delay[position].holds_a_value() => "delay",
+                    TermOperator::Convolution if state.convolution[position].holds_a_value() => "convolution",
+                    TermOperator::Delay | TermOperator::Convolution => return None,
                     TermOperator::Direct | TermOperator::TimeDerivative | TermOperator::LastAccepted => return None,
                 };
                 let origin = if term.origin.is_empty() { term.name.as_str() } else { term.origin.as_str() };

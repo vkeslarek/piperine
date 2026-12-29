@@ -247,6 +247,11 @@ impl Convolved {
         self.jumps.clone_from(&other.jumps);
     }
 
+    /// Whether some kept sample has a value other than 0.
+    pub(super) fn holds_a_value(&self) -> bool {
+        self.samples.iter().any(|(_, value)| *value != 0.0)
+    }
+
     /// Records the value `x` of an accepted solution at `t`. An equilibrium solution starts the history
     /// over with its value as the operating point's. A value at the time of the newest sample (a
     /// zero-width solve, which follows a jump) is a jump of the history: it joins the newest sample as

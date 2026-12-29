@@ -94,6 +94,11 @@ impl Pending {
         (self.made, self.writer.source_order(), self.statement, self.call)
     }
 
+    /// Whether this commit does what `other` does: the same bytes to the same place, by the same statement.
+    pub fn repeats(&self, other: &Pending) -> bool {
+        self.kind == other.kind && self.same_statement(other) && self.offset == other.offset && self.bytes == other.bytes
+    }
+
     /// Whether both commits come from the same writer and statement for the same net element.
     fn same_statement(&self, other: &Pending) -> bool {
         self.writer == other.writer && self.statement == other.statement && self.net == other.net && self.element == other.element
@@ -517,6 +522,11 @@ impl Queue {
     /// The number of pending commits.
     pub fn len(&self) -> usize {
         self.by_due.iter().map(|list| list.entries.len()).sum()
+    }
+
+    /// Every pending commit, the earliest due first, each instant's in push order.
+    pub(crate) fn all(&self) -> impl Iterator<Item = &Pending> {
+        self.by_due.iter().rev().flat_map(|list| self.commits(list))
     }
 
     /// Whether there are no pending commits.

@@ -476,6 +476,24 @@ fn pss_refuses_a_past_that_a_shot_does_not_carry() {
 }
 
 #[test]
+fn pss_runs_a_delay_that_no_transient_reads() {
+    // §16.3 rule 4, §14 rule 9: the site keeps zeros in a transient, so no past is dropped
+    let idle = "module Phase(a: Electrical, b: Electrical) { }\nanalog for Phase { v(b) +> if !analysis(Analysis::Transient) { delay(a, 100n) } else { v(a) }; }\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let s = Sine(a);\n    let t = Phase(a, b);\n    let r2 = Resistor { r: 50.0 }(b, gnd);\n}\n";
+    let table = PastBench::run(idle).unwrap_or_else(|f| panic!("{f}"));
+    let followed: Vec<f64> = table.rows.iter().map(|row| TableReading::real(&row[1])).collect();
+    assert!((followed[1] - 1.0).abs() < 1e-2, "{followed:?}");
+}
+
+#[test]
+fn pss_refuses_a_commit_that_the_period_does_not_hand_on() {
+    // §16.3 rule 4, `E0513`: the delayed commits of the first period fall in the second, and a shot starts with no queue of
+    // its own
+    let late = "module Late(f: Electrical, b: Electrical, out q: Bit = false) { signal over: Electrical; }\nanalog for Late { v(over) +> v(f) - 0.5; v(b) +> if q { 1.0 } else { 0.0 }; }\ndigital for Late { on cross(over) { q <- true after 950n; } on q.rise() { q <- false after 200n; } }\nmodule Top() {\n    signal f: Electrical;\n    signal b: Electrical;\n    signal q: Bit;\n    let s = Sine(f);\n    let k = Late(f, b, q);\n}\n";
+    let message = AnalysisRun::message(&PastBench::run(late).expect_err("a commit a shot does not carry"));
+    assert!(message.contains("E0513") && message.contains("`Top.q` by `Top.k`"), "{message}");
+}
+
+#[test]
 fn pss_starts_a_held_value_from_the_steady_state() {
     // the hold keeps, over the first half of each period, the value the filtered sine had at the end of the last:
     // a shot takes it from its start, not from the warm-up, so `b` is at once what it is at the end of the period

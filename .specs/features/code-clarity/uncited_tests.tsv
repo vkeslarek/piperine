@@ -3265,3 +3265,6 @@ piperine-transpile	compile	designs_of_one_text_compiled_by_two_processes_at_once
 piperine-api	analyses	pss_refuses_a_past_that_a_shot_does_not_carry	kept: asserts that a pss of a delay and of a convolution is E0513 naming the instance; its neighbours run circuits a shot carries whole
 piperine-api	analyses	pss_starts_a_held_value_from_the_steady_state	kept: asserts that last_accepted reads at the start of the orbit the value of the orbit, not of the warm-up; no neighbour reads a past across the period
 piperine-language	types_carriers	nodes_of_compatible_natures_meet_in_an_array_written_in_place	kept: asserts that nodes of compatible natures written in one array connect whichever is first, and an incompatible one stays E0180; its neighbours connect nodes of one nature
+piperine-api	analyses	pss_refuses_a_commit_that_the_period_does_not_hand_on	kept: asserts that a queue which does not close over the period is refused by net and driver
+piperine-api	analyses	pss_runs_a_delay_that_no_transient_reads	kept: asserts that a delay site no transient reads does not refuse a pss
+piperine-language	types_carriers	every_element_written_at_an_array_port_meets_the_nature_of_the_port	kept: asserts that each element of a written array, gnd and named arrays included, is judged against the port

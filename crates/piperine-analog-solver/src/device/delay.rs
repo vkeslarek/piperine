@@ -187,6 +187,11 @@ impl Bracket {
 }
 
 impl Delayed {
+    /// Whether some accepted point has a value other than 0.
+    pub(super) fn holds_a_value(&self) -> bool {
+        self.points.iter().any(|(_, value)| *value != 0.0)
+    }
+
     /// Records the value at an accepted time and drops what no delay up to
     /// `max` can read any more (two points before `t − max` stay, for an
     /// interpolation through three points). A value at the time of the last one (a zero-width solve, which replaces

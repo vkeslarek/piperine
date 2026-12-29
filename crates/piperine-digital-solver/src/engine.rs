@@ -207,6 +207,11 @@ impl EngineCheckpoint {
         self.position.now
     }
 
+    /// Each commit pending when it was taken, with the ticks left from that instant to the one it is due at.
+    pub fn pending(&self) -> Vec<(&Pending, i64)> {
+        self.queue.all().map(|pending| (pending, pending.due.0.0 - self.position.now.0)).collect()
+    }
+
     /// The bytes of every element of array net `net`, one after another, an element never committed at its initial value; `None`
     /// for a net that is no array.
     pub fn array_value(&self, net: DigitalNetId) -> Option<Vec<u8>> {
@@ -884,6 +889,15 @@ impl EngineDigital {
     /// How many copies of bytes the param nets hold between them.
     pub fn distinct_param_blocks(&self) -> usize {
         self.store.distinct_blocks()
+    }
+
+    /// The net of `pending` and what drives it, as the user reads them.
+    pub fn describe(&self, pending: &Pending) -> (String, String) {
+        let driver = match pending.writer {
+            QueueWriter::Host => "the host".to_string(),
+            QueueWriter::Reaction { instance, .. } => self.plan.instances.get(instance as usize).map_or_else(|| "a reaction".to_string(), |plan| format!("`{}`", plan.path)),
+        };
+        (self.net_name(pending.net), driver)
     }
 
     /// The name of `net` as the user reads it, for error reports.

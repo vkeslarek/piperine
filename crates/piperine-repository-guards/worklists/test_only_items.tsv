@@ -148,3 +148,5 @@ crates/piperine-parity/src/spice/matrix_walk.rs::MatrixWalk::with_echo	kept: the
 crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::linear_system_counts	kept: the size of the assembled system, which iteration_bench prints and the term rate tests hold
 crates/piperine-transpile/src/transpiler.rs::Transpiler::derivation_count	kept: the count by which a test holds that a cache hit derives nothing
 crates/piperine-transpile/src/transpiler.rs::Transpiler::with_dual_partials	kept: the dual numbers the written partials are compared with
+crates/piperine-parity/src/mixed_design.rs::Seen::from_observations	kept: the fixes tests read a run made once from several tests; the parity crate is a test library
+crates/piperine-parity/src/project.rs::ParityProject::elaborate_each	kept: a test loads and checks one design for the several benches it refuses; the parity crate is a test library

@@ -170,7 +170,7 @@ impl CallMatrix {
 
     /// The codes the check and the elaboration of each bench refuse `project` with.
     fn codes(project: &ParityProject) -> Vec<BTreeSet<String>> {
-        project.elaborations(&["BenchP", "BenchB", "BenchD"]).into_iter().map(|elaborated| match elaborated {
+        project.elaborate_each(&["BenchP", "BenchB", "BenchD"]).into_iter().map(|elaborated| match elaborated {
             Ok(_) => BTreeSet::new(),
             Err(rejection) => rejection.diagnostics.iter().map(|found| found.diagnostic.code.to_string()).collect(),
         }).collect()

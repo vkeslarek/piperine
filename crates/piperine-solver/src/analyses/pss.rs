@@ -21,6 +21,7 @@ use crate::circuit::result::TransientAnalysisResult;
 use crate::circuit::result::{FlowTerm, TransientStep};
 use crate::AnalysisContext;
 use piperine_analog_solver::netlist::AnalogVariable;
+use piperine_digital_solver::queue::Pending;
 
 // ── request/state ────────────────────────────────────────────────────────
 
@@ -322,7 +323,15 @@ impl<'a> PssSolver<'a> {
 
     /// Finds a periodic orbit and returns its one-period trace and shooting diagnostics.
     pub fn solve(mut self) -> crate::circuit::result::Result<PssResult> {
+        let found = self.shoot_to_an_orbit();
+        // what the histories hold is known once the run has made them, and a past the shots dropped is the better answer
+        // than whatever they found or failed to find with it
         self.refuse_long_past()?;
+        found
+    }
+
+    /// The shooting itself.
+    fn shoot_to_an_orbit(&mut self) -> crate::circuit::result::Result<PssResult> {
         let period = self.options.period;
         let t0 = self.options.tstab;
         let vars = self.variables();
@@ -376,8 +385,7 @@ impl<'a> PssSolver<'a> {
         ))
     }
 
-    /// Refuses, before anything runs, a circuit with a term that keeps more of its past than its last accepted point: a
-    /// shot starts from the unknowns and that point, so the past of a `delay` or of a convolution would be that of the
+    /// Refuses a circuit with a term that has kept more of its past than its last accepted point: a shot starts from the unknowns and that point, so the past of a `delay` or of a convolution would be that of the
     /// warm-up, and the orbit found would be another circuit's (`E0513`).
     fn refuse_long_past(&self) -> crate::circuit::result::Result<()> {
         match self.circuit.abi.analog.long_past() {
@@ -582,7 +590,7 @@ impl<'a> PssSolver<'a> {
             }
         };
         if matches(start, arrival) {
-            return Ok(());
+            return self.check_events_close(start, arrival);
         }
         // Walk forward whole periods looking for the true digital period.
         let mut state = arrival.clone();
@@ -609,6 +617,41 @@ impl<'a> PssSolver<'a> {
 }
 
 
+
+impl PssSolver<'_> {
+    /// The commits pending at the start of a period must be those pending at its end, as far from each: a shot solves for
+    /// no queue, so a commit of the warm-up that the period does not make again, or one the period leaves for the next that
+    /// the warm-up had not made, is a past the shooting does not carry (§16.3 rule 4, `E0513`). The time left to each may
+    /// differ by the relative tolerance of the period, as a crossing that made it is located.
+    fn check_events_close(&self, start: &TransientStep, arrival: &TransientStep) -> crate::circuit::result::Result<()> {
+        let Some((start, arrival)) = start.reentry().zip(arrival.reentry()) else { return Ok(()) };
+        let period = arrival.digital.now().0 - start.digital.now().0;
+        let slack = (period as f64 * self.context.tolerances.reltol).ceil() as i64;
+        let (first, last) = (start.digital.pending(), arrival.digital.pending());
+        let unmatched = |mine: &[(&Pending, i64)], other: &[(&Pending, i64)]| -> Option<(String, String)> {
+            let mut free: Vec<bool> = vec![true; other.len()];
+            mine.iter().find_map(|(commit, left)| {
+                let found = other.iter().enumerate().position(|(at, (theirs, theirs_left))| free[at] && commit.repeats(theirs) && (left - theirs_left).abs() <= slack);
+                match found {
+                    Some(at) => {
+                        free[at] = false;
+                        None
+                    }
+                    None => Some(self.circuit.abi.digital.describe(commit)),
+                }
+            })
+        };
+        let named = unmatched(&first, &last).map(|found| (found, "start")).or_else(|| unmatched(&last, &first).map(|found| (found, "end")));
+        match named {
+            Some(((net, driver), side)) => Err(AnalogError::run(
+                piperine_analog_solver::error::RunCode::E0513,
+                SolverDomain::Pss,
+                format!("a commit to `{net}` by {driver} is pending at the {side} of the period and not at the other: a periodic steady state does not carry the queue from one period to the next; a transient runs the circuit, and a longer `tstab` may reach the period's own events"),
+            )),
+            None => Ok(()),
+        }
+    }
+}
 
 impl std::fmt::Debug for PssSolver<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
