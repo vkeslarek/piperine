@@ -268,10 +268,10 @@ truncation test. In a small-signal analysis the output is the operator's phasor.
 another. A term whose value reads its own output, directly or through others, is refused at bind.
 
 > **Amendment.** (question 43, decided 2026-12-24 by delegation) Before, a term that names no pin kept its history and was tested
-> against the truncation tolerance, and what it gave could be read only through an unknown of its own. *(PARA REVISÃO)*
+> against the truncation tolerance, and what it gave could be read only through an unknown of its own.
 
 > **Amendment.** (2026-12-27, the user's design of unknowns that define themselves) Before, a function of a solve read no
-> output, and a definition a solve reads had a private pin, a `DIRECT` term and a term of its operator. *(PARA REVISÃO)*
+> output, and a definition a solve reads had a private pin, a `DIRECT` term and a term of its operator.
 
 **6.2 Limits.** A limit has four aspects (section 7): the value `x̂` held for the present iteration,
 the value held before it, its age, and the proposed value `x`. A function that limits reads the

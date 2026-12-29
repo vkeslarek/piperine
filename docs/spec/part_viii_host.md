@@ -114,7 +114,7 @@ param path. A **host drive** writes one of the drives the host holds (rule 1).
    `noise` run and a wait on a crossing; in an `ac` run it is the difference of the two phasors, and in a `sens` run of the two
    derivatives. A node the solver holds no unknown for is read against `gnd` alone (`E0801`). A column printed as `v(<node>)` is
    named by the node's path, one of a difference `v(<path>,<path>)`. `gnd` is a node like any other: `gnd`, `v(gnd)` and
-   `v(gnd, gnd)` read 0 in every analysis (0 + 0j in `ac`), and `gnd` may stand on either side of a difference. *(PARA REVISÃO)*
+   `v(gnd, gnd)` read 0 in every analysis (0 + 0j in `ac`), and `gnd` may stand on either side of a difference.
 5. Monte Carlo is a host loop. It assigns a distribution to any param by path, draws per
    instance or globally, and sets the values before the run: a structural value before
    elaboration, and any other as a `set` of rule 4. A point of a sweep of the host, a draw
@@ -146,7 +146,7 @@ param path. A **host drive** writes one of the drives the host holds (rule 1).
    whatever held before. Two `set` calls are two writes, each judged by itself.
 7. A `set` of a structural param during a run is refused (`E0803`); the host re-elaborates
    (§8.1.2). Where only the variant of a param is structural, the refusal is of a `set` that changes the variant; the
-   metadata lists the param as settable and says that its variant is fixed *(PARA REVISÃO)*. So is a `set` of a param of an elaboration-value type (§8.1.19), at any time: such
+   metadata lists the param as settable and says that its variant is fixed. So is a `set` of a param of an elaboration-value type (§8.1.19), at any time: such
    a param is fixed at elaboration, the metadata lists it as not settable, and the host that
    wants another value elaborates again. A `set` that would change the structure of an extern
    module (§8.5.10) is refused the same way, with `E0803`; in a `Dc` sweep that point
@@ -199,7 +199,7 @@ before its end and can go on from there. A **wait** is what the host asks it to 
   | `v(a)` or `v(a, b)` crosses a level, rising, falling or either | the `(t, 0)` of the crossing, located as a `cross` with the session's `ttol` (§17.3), and as there not in a step that reads a jump (§17.3 rule 7) |
 
   A signal whose value follows from others is waited on as any node is: its value is worked out at the accepted points and at those
-  the search of the crossing asks for, and the wait adds no unknown (question 43, *(PARA REVISÃO)*).
+  the search of the crossing asks for, and the wait adds no unknown (question 43,).
 
 - **W3.** The waits are read at the end of each microstep, after its reactions, and the transient is
   suspended at the first `(t, n)` at which one fires. Of several that fire there, the host is told
@@ -223,7 +223,7 @@ before its end and can go on from there. A **wait** is what the host asks it to 
 - **W8.** The host **MAY** ask a running transient to suspend without naming an instant. It is
   suspended after the step it is taking; a design with no analog
   unknown is suspended after the first instant that runs after the request: the instant the request was made in is not that one
-  (question 40, decided 2026-12-24 by delegation) *(PARA REVISÃO)*. Asked inside the operating point the
+  (question 40, decided 2026-12-24 by delegation). Asked inside the operating point the
   transient begins with, that solve ends: nothing of the transient has happened, no record was
   written, and it is as if it had never been run, with everything the host said before it kept
  . An analysis at the transient's last instant
@@ -285,22 +285,21 @@ before its end and can go on from there. A **wait** is what the host asks it to 
 > variant `{"Variant": {..}}`), and one column per dotted leaf in CSV and a plot (`st.n`,
 > `bits[3]`, `t.0`; an enum a variant column and its payload leaves `st.Data.n`). An enum with no
 > payload reads as the name of its variant, not its tag; the names live in the module's metadata,
-> and the bytes of a net do not change. *(PARA REVISÃO, pending user review)* An `Option` is an enum here
+> and the bytes of a net do not change. An `Option` is an enum here
 > as everywhere: its column holds `None` or `Some` and its payload is the leaf `Some.0`; in JSON Lines `None` is `null` and
 > `Some(x)` is `x`, save where `x` is an `Option` itself, written `{"Some": x}` (`Some(None)` is `{"Some":null}`). A host
 > writes the variant of an enum or an `Option` by the leaf `tag` under its path, its discriminant (`0` for `None`, `1` for
 > `Some`), and a printed `<path>.tag` reads the variant column; a tag that names no variant is refused with `E0802`.
 > A value whose `Repr` is written by hand ([§2](part_i_values.md#2-repr) rule 2) reads as its levels, `[bool; WIDTH]` with level 0
 > first and the leaves `[k]`, alone or as a part of another value: the host runs no `decode`, so levels that `decode` rejects read as
-> they are and never as a value of the type, and a text for a param of such a type is refused with `E0802`. *(PARA REVISÃO, pending user
-> review)*
+> they are and never as a value of the type, and a text for a param of such a type is refused with `E0802`.
 > A printed path that names a leaf (`Top.st.n`,
 > `Top.v[2]`) prints that leaf alone. A composite param is set by the path of one leaf
 > (`Top.f.num[2]`, `Top.p.x`, `Top.t.0`), before the run; a scheduled
 > write of a leaf is refused with `E0806`; the `where` of the param is checked on the whole value
 > after the write and a false one is `E0802` (rule 6), a path that names no leaf `E0801`. A `Dc`
 > analysis may step one leaf (`--sweep Top.m.p.0`) by the rule of a param of one value, and a leaf of
-> a param that selects structure is refused as the whole param is *(PARA REVISÃO, pending user review)*.
+> a param that selects structure is refused as the whole param is.
 
 > **Resolution.** A cell of a table is a value of its type, and a host that cannot read one fails
 > with the cause: a row with no cell for a column, a plain value in a column of composite values,
@@ -365,7 +364,7 @@ edge that does not fit the carrier is `E0802`. Four refusals are the implementat
 | `P0013` | A `force` of a node the host did not name before the run. | host |
 | `P0014` | A wait on a carrier or a stream, or a `force` of a carrier, in a run that started with instances fused into one unit (ABI §9.2). A run that starts with a wait, a stop or a forced carrier fuses none. | host |
 
-> **Amendment.** (question 42, decided 2026-12-24 by delegation) §23: `P0010` is the code of a request the run cannot serve, a `fourier` that `finish` ends in its first period included. *(PARA REVISÃO)*
+> **Amendment.** (question 42, decided 2026-12-24 by delegation) §23: `P0010` is the code of a request the run cannot serve, a `fourier` that `finish` ends in its first period included.
 
 ### 23.2 Optimization
 
@@ -400,7 +399,7 @@ The language already states an optimization problem; the host solves it.
    its start (of 1 for a start at 0). It then tries a ring of candidates around the best, and a new simplex from it. The
    new simplex makes progress only when its best candidate ranks above the one before and differs from it by more than
    `1e-6` in some coordinate: a better rank nearer than that is what the runs cannot tell apart. The candidate is kept,
-   and the search ends. *(PARA REVISÃO, pending user review)*
+   and the search ends.
 
 8. **`method = "gradient"`** searches along the gradients of the margins (§23.3). It searches
    the box of `nelder-mead`, from the same start, and ranks candidates the same way: a feasible
@@ -691,7 +690,7 @@ live state of the design, never with the number of steps.
 `E0807` and `E0808` replace the number for the records that depend on the named event.
 The implementation's own `P0010` covers what has no gradient yet.
 
-> **Amendment.** (question 1, decided 2026-12-24 by delegation) §23.3: a gradient passes a cast to `f16`, `f32` or `f128` inside an `analog` block, where it was refused with `P0010`. *(PARA REVISÃO)*
+> **Amendment.** (question 1, decided 2026-12-24 by delegation) §23.3: a gradient passes a cast to `f16`, `f32` or `f128` inside an `analog` block, where it was refused with `P0010`.
 
 **Example.** For `Comparator` (§13) with `inn` at a threshold `vth`, the edge time solves
 `v(inp)(t*) = vth`. So `dt*/dvth = 1 / v'(inp)(t*)`: the edge moves by the threshold change

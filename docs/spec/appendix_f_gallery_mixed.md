@@ -128,7 +128,7 @@ analog for SarAdc {
 | Last edge (`bit == 0`) | `code <- kept; done <- true; busy <- false`. `code` changes only if bit 0 was cleared. |
 | Never together | `busy` separates the two reactions. If both guards held, source order would decide each level (§12.1.2). |
 
-> **Amendment.** (question 34, decided 2026-12-24 by delegation) F.1: the microsteps follow §15.2 rule 4. *(PARA REVISÃO)*
+> **Amendment.** (question 34, decided 2026-12-24 by delegation) F.1: the microsteps follow §15.2 rule 4.
 
 **Semantics walkthrough: time points and analyses.**
 
@@ -256,7 +256,7 @@ module Pll(in fref: Bit, out clk: Bit) {
 | `Ac`, `Noise` | Their operating point fails the same way. Run at a transient's last instant they solve no point: they are linearized around the transient's final solution and have a response (§16.4 rule 2). The loop is closed through discrete carriers and event times, so the response of the loop needs a periodic analysis (§16.3, G.30). |
 | Gradients | Edge times move with `kvco`, `f0`, `icp` and the filter params through the located VCO crossings (§23.3.2). |
 
-> **Amendment.** (question 56, decided 2026-12-24 by delegation) F.2: `ac` and `noise` at a transient's last instant follow §16.4 rule 2: they are not singular there. *(PARA REVISÃO)*
+> **Amendment.** (question 56, decided 2026-12-24 by delegation) F.2: `ac` and `noise` at a transient's last instant follow §16.4 rule 2: they are not singular there.
 
 ## F.3 DRAM array with a swappable cell
 
