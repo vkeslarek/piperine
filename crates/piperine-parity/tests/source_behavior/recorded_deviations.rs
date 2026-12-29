@@ -186,6 +186,9 @@ fn the_gmin_of_the_silicon_on_insulator_models_responds() {
     }
     // BSIM3V1-2
     RecordedSlope { twin: RecordedTwin { file: "soi/soi3/noise_nlev0.msl", top: "NoiseNlev0" }, probe: "d", frequency: 1e-3, slope: 1.62378082, ngspice: 1.62844941 }.hold();
+    RecordedSlope { twin: RecordedTwin { file: "soi/soi3/noise_nlev1.msl", top: "NoiseNlev1" }, probe: "d", frequency: 1e-3, slope: 1.62378082, ngspice: 1.62844941 }.hold();
+    RecordedSlope { twin: RecordedTwin { file: "soi/soi3/noise_nlev2.msl", top: "NoiseNlev2" }, probe: "d", frequency: 1e-3, slope: 1.62378082, ngspice: 1.62844941 }.hold();
+    RecordedSlope { twin: RecordedTwin { file: "soi/soi3/turned_noise_nlev2.msl", top: "TurnedNoiseNlev2" }, probe: "d", frequency: 1e-3, slope: 1.62378097, ngspice: 1.62844941 }.hold();
 }
 
 #[test]
@@ -324,4 +327,14 @@ fn the_known_limit_of_the_dynamically_depleted_soi_body_at_the_clamp_keeps_its_t
     // L120: not a fault of ngspice. A junction's slope through `vbs.max(0.0)` cannot be declared, so the body rests
     // elsewhere; both numbers are held until the library can
     RecordedCase::small_signal("soi/bsim3_soi_dd", "ac_accumulation", &["v(g)", "v(d)"]).hold();
+}
+
+#[test]
+fn the_capacitances_of_the_soi3_transistor_are_those_its_charges_give() {
+    // SOI3-2: Part 8 of `soi3cap.c` differentiates the body charge of the saturated region, `-gamma csf (..)`, without
+    // `gamma`, in the small-signal load; ngspice's own small-signal transient gives the library's phase. The points near
+    // the body's pole are BSIM3V1-2
+    for case in ["ac_depletion", "ac_junction_given", "ac_junction_grading", "ac_linear", "ac_overlaps", "ac_overlaps_derived", "ac_pinched_off", "ac_reverse", "ac_saturation", "psoi_ac_saturation", "turned_ac_overlaps"] {
+        RecordedCase::small_signal("soi/soi3", case, &["v(g)", "v(d)"]).hold();
+    }
 }
