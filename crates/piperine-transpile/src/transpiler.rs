@@ -215,6 +215,12 @@ impl Transpiler {
         self.derived_times.load(Ordering::Relaxed)
     }
 
+    /// How many times the fused units of the design were grouped before every one of them printed: a design of many
+    /// parts that share no net takes as many as one of the parts.
+    pub fn grouping_rounds(&self) -> usize {
+        self.written().units.rounds
+    }
+
     /// Compiles the design with the compiler `settings` names, through the cache at
     /// `settings.cache`, and loads it. The library each external module links is opened once per path, through a copy
     /// under the cache, and each external body binds its device type after its descriptor is held to its interface.

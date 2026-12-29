@@ -498,6 +498,30 @@ fn a_cold_open_prints_the_design_once() {
     assert_eq!(fresh.prints(), 1, "the compile's own print");
 }
 
+// Domains no chain of nets joins leave the fused units in one round, however many there are: a round each made the
+// planning of a design grow with the square of its refused domains.
+#[test]
+fn separate_refused_domains_leave_in_the_same_round() {
+    let rounds = |buses: usize| {
+        let declared: String = (0..buses).map(|i| format!("signal bus{i}: [Wire; 2]; let a{i} = Drive(bus{i}); let b{i} = Drive(bus{i});\n")).collect();
+        let source = format!(
+            "use std::nets::{{Driven, Tribuf}};
+pub nature Wire;
+impl Discrete<Driven> for Wire {{}}
+impl Resolve<Driven> for Wire {{
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {{ Driven::strongest(drives) }}
+}}
+module Drive(y: [Wire; 2]) {{ for k in 0..2 {{ y[k] = Driven::strong(true); }} }}
+pub module Top() {{ {declared} }}"
+        );
+        let transpiler = Transpiler::new(Arc::new(SourceElaboration::ir(&source, "Top"))).unwrap_or_else(|e| panic!("{e}"));
+        transpiler.grouping_rounds()
+    };
+    let one = rounds(1);
+    assert!(one > 1, "a unit of one bus is refused and its domain left: {one}");
+    assert_eq!(rounds(6), one);
+}
+
 /// A cache of stand-in entries bounded by a number of bytes.
 struct BoundedCache {
     root: tempfile::TempDir,

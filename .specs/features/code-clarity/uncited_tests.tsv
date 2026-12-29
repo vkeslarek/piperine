@@ -3263,3 +3263,4 @@ piperine-parity	parity	twins_that_differ_only_in_numbers_have_one_compiled_text	
 piperine-parity	parity	the_parts_that_run_at_once_follow_the_processors_and_the_free_memory	kept: holds the number of parts a walk runs at once
 piperine-transpile	compile	designs_of_one_text_are_one_library_bound_with_their_own_values	kept: two designs of one printed text are one library, each bound with its own values
 piperine-transpile	compile	designs_of_one_text_compiled_by_two_processes_at_once_keep_their_own_values	kept: the same under two processes building at once
+piperine-transpile	compile	separate_refused_domains_leave_in_the_same_round	kept: holds that refused domains of parts that share no net leave the fused units in one round of grouping, a work count: six buses take as many rounds as one

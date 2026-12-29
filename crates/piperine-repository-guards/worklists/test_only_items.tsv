@@ -147,4 +147,5 @@ crates/piperine-parity/src/digital_session.rs::BenchSession::fusion_report	kept:
 crates/piperine-parity/src/spice/matrix_walk.rs::MatrixWalk::with_echo	kept: the seam by which a test reads the progress lines of a walk
 crates/piperine-solver/src/circuit/instance.rs::CircuitInstance::linear_system_counts	kept: the size of the assembled system, which iteration_bench prints and the term rate tests hold
 crates/piperine-transpile/src/transpiler.rs::Transpiler::derivation_count	kept: the count by which a test holds that a cache hit derives nothing
+crates/piperine-transpile/src/transpiler.rs::Transpiler::grouping_rounds	kept: the count by which a test holds that refused parts which share no net are grouped in the same rounds
 crates/piperine-transpile/src/transpiler.rs::Transpiler::with_dual_partials	kept: the dual numbers the written partials are compared with
