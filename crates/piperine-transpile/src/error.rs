@@ -84,6 +84,15 @@ pub enum TranspileError {
         /// The retained generated source.
         source: PathBuf,
     },
+    /// The system ended the compiler by a signal before it answered: nothing says the source is wrong.
+    CompilerKilled {
+        /// The signal that ended it.
+        signal: i32,
+        /// The retained generated source.
+        source: PathBuf,
+        /// The size of that source.
+        bytes: u64,
+    },
     /// A cache directory or its contents could not be used.
     Cache {
         /// The affected cache directory.
@@ -132,6 +141,17 @@ pub enum TranspileError {
     },
 }
 
+impl TranspileError {
+    /// Writes what a `CompilerKilled` says.
+    fn write_killed(f: &mut fmt::Formatter<'_>, signal: i32, source: &std::path::Path, bytes: u64) -> fmt::Result {
+        write!(
+            f,
+            "rustc was ended by signal {signal} while it built the generated source {} ({bytes} bytes); the usual cause is that the memory ran out, of the machine or of the limit on this process",
+            source.display()
+        )
+    }
+}
+
 impl fmt::Display for TranspileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let at = |o: &IrOrigin| format!("{}:{}:{}", o.file, o.line, o.column);
@@ -177,6 +197,7 @@ impl fmt::Display for TranspileError {
             TranspileError::CompileFailed { stderr, source } => {
                 write!(f, "rustc refused the generated source {} (a transpiler defect):\n{stderr}", source.display())
             }
+            TranspileError::CompilerKilled { signal, source, bytes } => TranspileError::write_killed(f, *signal, source, *bytes),
             TranspileError::Cache { directory: dir, cause } => write!(f, "the cache directory {} cannot be used: {cause}", dir.display()),
             TranspileError::Digest(cause) => write!(f, "the design cannot be keyed (a transpiler defect): {cause}"),
             TranspileError::Load { file, cause } => write!(f, "the library {} cannot be loaded: {cause}", file.display()),

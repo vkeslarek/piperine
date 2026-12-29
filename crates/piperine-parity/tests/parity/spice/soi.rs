@@ -43,12 +43,12 @@ fn the_soi3_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
 
 #[test]
 fn the_partially_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix_but_the_rings() {
-    FamilyMatrix::covered("soi", "bsim3_soi_pd", &["ring51_transient", "ring51_dc"], Pinned { cells: 126, features: 533, walked: 34 });
+    FamilyMatrix::covered("soi", "bsim3_soi_pd", &["ring51_dc"], Pinned { cells: 0, features: 0, walked: 0 });
 }
 
 #[test]
-fn the_fully_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix_but_the_rings() {
-    FamilyMatrix::covered("soi", "bsim3_soi_fd", &["ring51_transient"], Pinned { cells: 100, features: 444, walked: 29 });
+fn the_fully_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("soi", "bsim3_soi_fd", &[], Pinned { cells: 0, features: 0, walked: 0 });
 }
 
 #[test]
@@ -91,18 +91,8 @@ fn the_bsim4soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix_but
 }
 
 #[test]
-fn the_ring_of_fifty_one_partially_depleted_stages_oscillates_as_ngspice_s_does() {
-    assert!(SoiMatrix::ring("bsim3_soi_pd", "ring51_transient") > 0, "the ring compared nothing");
-}
-
-#[test]
 fn the_ring_of_fifty_one_partially_depleted_stages_follows_its_supply_as_ngspice_s_does() {
     assert!(SoiMatrix::ring("bsim3_soi_pd", "ring51_dc") > 0, "the ring compared nothing");
-}
-
-#[test]
-fn the_ring_of_fifty_one_fully_depleted_stages_oscillates_as_ngspice_s_does() {
-    assert!(SoiMatrix::ring("bsim3_soi_fd", "ring51_transient") > 0, "the ring compared nothing");
 }
 
 #[test]
