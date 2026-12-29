@@ -133,9 +133,7 @@ fast: 874 of 916 steps untested (93.1 % of the time); worst error 3.1e2 of the b
 Rule of thumb for the Book and the help: *an oscillation needs twenty fast steps a period to keep its size; what is
 shorter than one fast step is not there; means and slow envelopes hold.*
 
-Not measured: whether `worst_error` tells the lying run (the 100 ns pulse) from the honest one (the same buck at a duty
-of 0.4). The prototype did not keep the error of an untested step. T3 measures it on both before the wording of the
-closing line is fixed; if it does not separate them, the line keeps the counts and drops no claim.
+Measured at T3: `worst_error` does not tell the lying run from the honest one (55 against 165 on the measured buck, 244 on an honest run of the README's), so the closing lines state the counts and figures, and no text shown to a person suggests that the size of the figure says how right a run is.
 
 ## 5. Live: what exists and what is added
 
