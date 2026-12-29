@@ -94,6 +94,11 @@ impl Seen {
             .collect()
     }
 
+    /// The observations of a run already made.
+    pub fn from_observations(observations: Vec<SideObservation>) -> Seen {
+        Seen(Rc::new(RefCell::new(observations)))
+    }
+
     /// Every observation, in the order the sink saw them.
     pub fn all(&self) -> Vec<SideObservation> {
         self.0.borrow().clone()

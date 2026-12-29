@@ -5,12 +5,15 @@
 #![cfg(unix)]
 
 use piperine_parity::source::bytes::CarrierBytes;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::ParityProject;
-use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
-use piperine_solver::protocol::ObservationKind;
+use piperine_ir::Ir;
+use piperine_solver::prelude::{AnalysisContext, DcAnalysisResult, NodeIdentifier};
+use piperine_solver::protocol::{ObservationKind, SideObservation};
 
 use piperine_parity::mixed_design;
 
@@ -34,6 +37,30 @@ impl FixesModels {
     }
 }
 
+/// What a design gives, made once a process for each file and top however many rows of however many tests read it: a
+/// run of a design is deterministic, so a second one would repeat the first at the cost of a load of the standard library.
+struct OncePerDesign<V> {
+    made: Mutex<BTreeMap<(String, String), Arc<OnceLock<V>>>>,
+}
+
+impl<V> OncePerDesign<V> {
+    const fn new() -> OncePerDesign<V> {
+        OncePerDesign { made: Mutex::new(BTreeMap::new()) }
+    }
+
+    /// The place of what `top` of `file` gives; the lock on the table is released before it is made.
+    fn of(&self, file: &str, top: &str) -> Arc<OnceLock<V>> {
+        let mut made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
+        made.entry((file.to_string(), top.to_string())).or_default().clone()
+    }
+}
+
+/// The operating points solved, each with the design its nodes are named by.
+static POINTS: OncePerDesign<(Arc<Ir>, DcAnalysisResult)> = OncePerDesign::new();
+
+/// What the 10 ns transients observed.
+static COMMITS: OncePerDesign<Vec<SideObservation>> = OncePerDesign::new();
+
 /// What the benches of `tests/fixes/` commit, record and settle to, read back from a run.
 struct FixesReadings;
 
@@ -41,7 +68,9 @@ impl FixesReadings {
     /// What `top` of `file` commits to the carrier `path` in a 10 ns transient: the one change at
     /// the first rising edge (2.5 ns).
     fn first_commit(file: &str, top: &str, path: &str) -> Vec<(i64, Vec<u8>)> {
-        NetChanges::transient(&BuiltDesign::of(&FixesModels::project(file), top).run(10e-9, 1e-9), path)
+        let run = COMMITS.of(file, top);
+        let observed = run.get_or_init(|| BuiltDesign::of(&FixesModels::project(file), top).run(10e-9, 1e-9).all().to_vec());
+        NetChanges::transient(&Seen::from_observations(observed.clone()), path)
     }
 
     /// The operating point of `top` of `literal_sources.msl`: `v(a)`.
@@ -56,11 +85,14 @@ impl FixesReadings {
 
     /// The operating point of `top` of `file`: the potential of the node `node` of the top.
     fn node_op(file: &str, top: &str, node: &str) -> f64 {
-        let mut running = FixesModels::project(file).compile(top).unwrap_or_else(|r| panic!("{r}"));
-        let found = running.ir.node_at(&format!("{top}.{node}")).unwrap_or_else(|| panic!("node {node}"));
-        let id = NodeIdentifier::Anonymous(found.id().index());
-        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
-        solved.get_node(&id).unwrap_or_else(|| panic!("v({node})"))
+        let point = POINTS.of(file, top);
+        let (ir, solved) = point.get_or_init(|| {
+            let mut running = FixesModels::project(file).compile(top).unwrap_or_else(|r| panic!("{r}"));
+            let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+            (running.ir.clone(), solved)
+        });
+        let found = ir.node_at(&format!("{top}.{node}")).unwrap_or_else(|| panic!("node {node}"));
+        solved.get_node(&NodeIdentifier::Anonymous(found.id().index())).unwrap_or_else(|| panic!("v({node})"))
     }
 
     /// The instants of every record of the transient of `top` of `file`, in order.
