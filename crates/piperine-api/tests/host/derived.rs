@@ -194,6 +194,26 @@ fn a_set_neither_elaborates_nor_compiles() {
     assert_eq!(entries(), before);
 }
 
+/// Two instances of `Mid`, each its own `rr`, each giving its resistor `r: rr * 2.0`: 1 V over 1 kOhm into each.
+const TWO_DESIGN: &str = "module Mid(p: Electrical, n: Electrical) {\n    rr: f64 = 1k;\n    let res = Resistor(p, n) { r: rr * 2.0 };\n}\nanalog for Mid { i(p, n) +> 0.0 * rr; }\n\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal c: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let rb = Resistor(a, b) { r: 1k };\n    let rc = Resistor(a, c) { r: 1k };\n    let m = Mid(b, gnd) { rr: 500.0 };\n    let k = Mid(c, gnd) { rr: 1500.0 };\n}\n";
+
+#[test]
+fn instances_of_one_body_derive_each_from_its_own_params() {
+    // the two instances share the function that computes `r`, and each gives it its own `rr`: `r / (r + 1k)` with
+    // r = 1k and 3k, then with `k`'s `rr` set to 2000 (r = 4k) and `m` untouched
+    let text = format!("{PARTS}{TWO_DESIGN}");
+    let shown = RequestOverrides { print: vec!["b".into(), "c".into()], ..DerivedSession::op() };
+    let mut placed = DerivedSession::open(&text, shown.clone());
+    let table = DerivedSession::run(&mut placed).unwrap_or_else(|f| panic!("{f}"));
+    DerivedReading::close(DerivedReading::real(&table.rows[0][1]), 0.5, "`m` as placed");
+    DerivedReading::close(DerivedReading::real(&table.rows[1][1]), 0.75, "`k` as placed");
+    let mut session = DerivedSession::open(&text, shown);
+    session.set("Top.k.rr", HostValue::Real(2000.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
+    let table = DerivedSession::run(&mut session).unwrap_or_else(|f| panic!("{f}"));
+    DerivedReading::close(DerivedReading::real(&table.rows[0][1]), 0.5, "`m` is untouched");
+    DerivedReading::close(DerivedReading::real(&table.rows[1][1]), 0.8, "`k` follows its own `rr`");
+}
+
 /// `Mid` is a resistor of `rr` written through a body `let`: `g = 1 / rr` inside its behavior.
 const LET_DESIGN: &str = "module Mid(p: Electrical, n: Electrical) {\n    rr: f64 = 1k;\n}\nanalog for Mid { let g = 1.0 / rr; i(p, n) +> v(p, n) * g; }\n\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, b) { r: 1k };\n    let m = Mid(b, gnd);\n}\n";
 

@@ -86,9 +86,7 @@ contract = "TRAN_VOLTAGE"
 [[cell]]
 condition = "ngspice's tests/bsim3soifd/ring51.cir (its nodes in and out named nin and nout, its options left out): the 51-stage floating-body ring oscillator, held by the 2 V between its ends until the supply has settled and then released, its transient: the output of the buffer after the ring"
 analysis = "tran"
-case = "ring51_transient"
-quantities = ["v(buf)"]
-contract = "TRAN_VOLTAGE"
+reason = "not run, for its length: more than 10 minutes of this transient alone (102 transistors at reltol 1e-7), and no shorter stop keeps a comparison, for the output's first edge is at 4.9 ns of the 5.5. The soi family keeps its oscillating rings in the cases ring_oscillator of soi3 and bsim4_soi, and a 51-stage ring in ring51_dc of bsim3_soi_pd"
 
 [[cell]]
 condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod), vds 1.5 V, the body contact at 0.0 V: the drain current from subthreshold to strong inversion"
@@ -735,7 +733,7 @@ contract = "TRAN_VOLTAGE"
 [[cell]]
 condition = "ngspice's tests/bsim3soifd/ring51.cir: the supply sweep"
 analysis = "dc"
-reason = "the deck comments its `.dc vdd 0 2 0.01` out (`*.dc`), so ngspice's own regression has no DC run of this model's ring; the transient is the case ring51_transient"
+reason = "the deck comments its `.dc vdd 0 2 0.01` out (`*.dc`), so ngspice's own regression has no DC run of this model's ring; its transient is not run (above)"
 
 [[cell]]
 condition = "the drain sweep of self_heating_contact (n-channel, shmod 1), vds 0 to 3 V in steps of 0.05 V: the drain current i(vd)"

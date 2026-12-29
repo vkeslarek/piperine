@@ -147,3 +147,22 @@ fn the_compiler_is_run_directly_and_cargo_never() {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn a_compiler_ended_by_a_signal_is_its_own_error() {
+    // the system ends a compiler that runs out of memory by a signal: the source was not refused, and the error says
+    // what ended the build, how large the source is and that memory is the usual cause
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let wrapper = dir.path().join("rustc");
+    CompilerScript::script(&wrapper, "if [ \"$1\" = \"-vV\" ]; then exec rustc -vV; fi\nkill -9 $$");
+    let rustc = Rustc::locate(&CompilerScript::settings(&wrapper)).expect("the stand-in answers `-vV`");
+    let src = dir.path().join("abi.rs");
+    std::fs::write(&src, "pub fn f() -> u32 { 1 }\n").unwrap();
+    let err = rustc.rlib(&src, &dir.path().join("libpiperine_abi.rlib")).expect_err("ended by a signal");
+    let TranspileError::CompilerKilled { signal, source, bytes } = &err else { panic!("{err:?}") };
+    assert_eq!((*signal, source.as_path(), *bytes), (9, src.as_path(), 24));
+    let text = err.to_string();
+    assert!(text.contains("signal 9") && text.contains("24 bytes") && text.contains("memory"), "{text}");
+    assert!(!text.contains("defect") && !text.contains("refused"), "{text}");
+}

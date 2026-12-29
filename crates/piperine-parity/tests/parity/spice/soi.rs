@@ -51,15 +51,15 @@ fn the_soi3_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
 
 #[test]
 fn the_partially_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix_but_the_rings() {
-    let (cells, comparisons) = SoiMatrix::walk_without("bsim3_soi_pd", &["ring51_transient", "ring51_dc"]);
+    let (cells, comparisons) = SoiMatrix::walk_without("bsim3_soi_pd", &["ring51_dc"]);
     // 126 are the twins of the matrix but the rings; the two AC twins of capmod 3 are held by `source_behavior`
     // (B3SOIPD-8, `recorded_deviations.tsv`)
     assert!(cells == 126 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
-fn the_fully_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix_but_the_rings() {
-    let (cells, comparisons) = SoiMatrix::walk_without("bsim3_soi_fd", &["ring51_transient"]);
+fn the_fully_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
+    let (cells, comparisons) = SoiMatrix::walk("bsim3_soi_fd");
     assert!(cells >= 98 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
@@ -108,18 +108,8 @@ fn the_bsim4soi_transistor_matches_ngspice_in_every_cell_of_its_matrix_but_the_r
 }
 
 #[test]
-fn the_ring_of_fifty_one_partially_depleted_stages_oscillates_as_ngspice_s_does() {
-    assert!(SoiMatrix::ring("bsim3_soi_pd", "ring51_transient") > 0, "the ring compared nothing");
-}
-
-#[test]
 fn the_ring_of_fifty_one_partially_depleted_stages_follows_its_supply_as_ngspice_s_does() {
     assert!(SoiMatrix::ring("bsim3_soi_pd", "ring51_dc") > 0, "the ring compared nothing");
-}
-
-#[test]
-fn the_ring_of_fifty_one_fully_depleted_stages_oscillates_as_ngspice_s_does() {
-    assert!(SoiMatrix::ring("bsim3_soi_fd", "ring51_transient") > 0, "the ring compared nothing");
 }
 
 #[test]

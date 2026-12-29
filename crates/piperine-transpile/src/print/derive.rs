@@ -1,6 +1,6 @@
 //! `DerivePrinter`: the generated functions that recompute a derived param (features `host-ii`, X9,
-//! and `params-and-io`, §8.1.19 and §8.1.23). One `derive_<k>_` per binding of the design's
-//! `DerivePlan`, over the parent's params as the bytes of their pins, one after another in the
+//! and `params-and-io`, §8.1.19 and §8.1.23). One `derive_<k>_` per function of the design's
+//! `DerivePlan` (which the bindings that compute the same share), over the parent's params as the bytes of their pins, one after another in the
 //! parent's declaration order, each as wide as its pin (`PinLayout::size`), and giving the pin
 //! bytes of the child's param: every param crosses as the typed value it is (an integer exactly, a
 //! `bool`, an `f64`, an enum's tag, an `Option` or a composite), never as an `f64`. The export
@@ -34,7 +34,7 @@ impl DerivePrinter {
         }
         let mut t = Text::new();
         let mut arms = Vec::new();
-        for binding in plan.bindings() {
+        for binding in plan.functions() {
             let (text, width) = Self::function(facts, binding)?;
             t.line(&text);
             t.line("");
@@ -74,10 +74,7 @@ impl DerivePrinter {
     /// `derive_<k>_` of `binding`, and the width in bytes of the parent's params it reads by position.
     fn function(facts: &Rc<PrintFacts<'_>>, binding: &DeriveBinding) -> Result<(String, usize), TranspileError> {
         let ir = facts.ir();
-        let parent = ir.instances().find(|i| i.path() == binding.parent).map(|i| i.body());
-        let Some(parent) = parent else {
-            return Err(TranspileError::Unsupported { form: "a derived param whose parent is no instance".into(), path: binding.child.clone(), origin: ir.top().body().origin().clone() });
-        };
+        let parent = ir.body(binding.parent_body);
         let printer = ExpressionPrinter::of_placement(facts.clone(), parent);
         let value = printer.expression(binding.expression)?;
         let params = Text::generated("params");
