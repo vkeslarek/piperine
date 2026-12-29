@@ -181,7 +181,7 @@ impl CoveringSet {
     /// newer versions of the model have: none of it is asked, and a set with any keeps one case of each polarity.
     pub fn choose(features: CaseFeatures, keys: &BTreeMap<String, String>, held_newer: &BTreeSet<Feature>) -> CoveringSet {
         let key = |case: &'_ String| keys.get(case).unwrap_or(case).clone();
-        let mut left: BTreeSet<&Feature> = features.values().flatten().filter(|feature| !held_newer.contains(*feature)).collect();
+        let left: BTreeSet<&Feature> = features.values().flatten().filter(|feature| !held_newer.contains(*feature)).collect();
         let mut set = Choice { features: &features, keys, left, kept: BTreeSet::new(), built: BTreeSet::new(), asked: BTreeSet::new() };
         for wanted in Self::wanted_first(&features, !held_newer.is_empty()) {
             set.keep_largest(&wanted);
