@@ -22,6 +22,7 @@ mod child_index;
 mod circuit_faults;
 mod composite;
 mod derive;
+mod expression_shape;
 mod digital;
 mod error;
 mod fusion;

@@ -540,7 +540,7 @@ impl LibraryPrinter {
     /// order.
     fn reached(ir: &Ir, running: &[(piperine_ir::Body<'_>, &BodyPlan)], derived: &DerivePlan) -> Vec<FunctionId> {
         let mut exprs = Self::roots(ir, running.iter().map(|(b, _)| *b));
-        exprs.extend(derived.bindings().iter().map(|b| b.expression));
+        exprs.extend(derived.functions().map(|b| b.expression));
         // the written blocks call the functions written for their partials
         for (body, _) in running {
             if let Some(piperine_ir::BodyPartials::Written { terms, explicit_node_values }) = body.partials() {
