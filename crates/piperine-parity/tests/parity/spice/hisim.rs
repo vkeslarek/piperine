@@ -2,8 +2,9 @@
 //! and of the HiSIM_HV models, and the smoke matrix of each model of the family, walked against the real oracle, every
 //! cell compared under its contract; the cells a recorded deviation of ngspice-47 touches are `reason` cells of their matrix
 //! (`.specs/features/spice-models/deviations.md`, its `HSM` rows).
+//! A matrix of many compiles is walked over its covering set (`spice::covering`); `full_matrices` walks it whole.
 
-use super::family_matrix::FamilyMatrix;
+use super::family_matrix::{FamilyMatrix, Pinned};
 
 /// The matrices of the HiSIM transistors: `tests/spice/hisim/<matrix>`.
 pub(super) struct HisimMatrix;
@@ -34,21 +35,16 @@ fn every_terminal_list_of_the_hisim_hv2_transistor_solves_its_smoke_operating_po
 }
 
 #[test]
-fn the_hisim_hv1_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = HisimMatrix::walk("hisim_hv1");
-    assert!(cells >= 749 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_hisim_hv1_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("hisim", "hisim_hv1", &[], Pinned { cells: 749, features: 1532, walked: 118 });
 }
 
 #[test]
-fn the_hisim_hv2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = HisimMatrix::walk("hisim_hv2");
-    assert!(cells >= 811 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_hisim_hv2_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("hisim", "hisim_hv2", &[], Pinned { cells: 811, features: 1805, walked: 146 });
 }
 
 #[test]
-fn the_hisim2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = HisimMatrix::walk("hisim2");
-    // 861: the noise cells of `nmos_noise_induced_gate_reverse` and `pmos_noise_induced_gate_reverse` are recorded
-    // deviations (deviations.md HSM-2), compared point by point by `source_behavior`
-    assert!(cells >= 861 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_hisim2_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("hisim", "hisim2", &[], Pinned { cells: 861, features: 976, walked: 147 });
 }

@@ -4,6 +4,7 @@
 mod bipolar;
 mod bsim;
 mod controlled;
+mod covering;
 mod diode;
 mod family_matrix;
 mod function_grid;

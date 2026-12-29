@@ -1,5 +1,6 @@
 //! Scope: the parity of the bipolar transistors of `std::spice::bipolar` with ngspice-47 (design §6.2): the matrix of each
 //! device walked against the real oracle, every cell compared under its contract.
+//! A matrix of many compiles is walked over its covering set (`spice::covering`); `full_matrices` walks it whole.
 
 use std::path::{Path, PathBuf};
 
@@ -11,7 +12,7 @@ use piperine_parity::sinks::Kept;
 use piperine_parity::source::run::SourceRun;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext};
 
-use super::family_matrix::FamilyMatrix;
+use super::family_matrix::{FamilyMatrix, Pinned};
 
 /// The matrices of the bipolar transistors: `tests/spice/bipolar/<matrix>`.
 pub(super) struct BipolarMatrix;
@@ -48,9 +49,8 @@ fn the_bipolar_characteristics_match_ngspice_in_every_cell_of_their_matrix() {
 }
 
 #[test]
-fn the_vbic_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = BipolarMatrix::walk("vbic");
-    assert!(cells >= 53 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_vbic_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("bipolar", "vbic", &[], Pinned { cells: 54, features: 256, walked: 34 });
 }
 
 /// A twin of the matrix `vbic` solved by the library alone, for the closed forms that hold a value where ngspice's is
@@ -266,9 +266,8 @@ fn the_vbic_writes_a_record_for_each_bound_ngspice_warns_of() {
 }
 
 #[test]
-fn the_hicum2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = BipolarMatrix::walk("hicum2");
-    assert!(cells >= 63 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_hicum2_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("bipolar", "hicum2", &[], Pinned { cells: 71, features: 319, walked: 44 });
 }
 
 /// A HICUM pnp against the npn of the same card at the mirrored bias, the closed form of a type applied once: ngspice-47 has

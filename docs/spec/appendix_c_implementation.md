@@ -182,7 +182,7 @@ There is one implementation of every function and of every rule, so a test that 
 | transients | ngspice, run live on a twin deck | `tran::tran_rc`, target `parity` of `piperine-parity` |
 | `ac` | ngspice, run live on a twin deck | `ac::ac_rc`, target `parity` of `piperine-parity` |
 | `noise` | ngspice, run live on a twin deck | `noise::noise_diode`, target `parity` of `piperine-parity` |
-| the device models of `std::spice` | ngspice, over a matrix of cards and biases | `spice::bsim::the_bsim3_transistor_matches_ngspice_in_every_cell_of_its_matrix`, target `parity` of `piperine-parity` |
+| the device models of `std::spice` | ngspice, over a matrix of cards and biases | `spice::bsim::the_bsim3_transistor_matches_ngspice_in_the_covering_set_of_its_matrix`, target `parity` of `piperine-parity` |
 | derivatives of a compiled device | the finite differences of the values it gives | `tables::the_table_diode_passes_the_partials_verifier`, target `source_io` of `piperine-parity` |
 | digital designs | Verilator, by the recorded results of a Verilog twin | `oracle_digital::uart_equals_its_record`, target `conformance` of `piperine-conformance` |
 | designs that are analog and digital | XSPICE, the digital part of ngspice, run live on a twin deck | `oracle_mixed::delta_sigma_agrees_with_xspice`, target `conformance` of `piperine-conformance` |

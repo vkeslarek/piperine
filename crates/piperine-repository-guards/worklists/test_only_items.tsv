@@ -54,7 +54,6 @@ crates/piperine-language/src/pom/reflect/instance.rs::ReflectedInstance::param_b
 crates/piperine-language/src/pom/reflect/instance.rs::ReflectedInstance::via_template	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/items.rs::Declaration::as_use	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/items.rs::Namespace::source_file	kept: the public reflection surface `docs/pom/reflection.md` documents
-crates/piperine-language/src/pom/reflect/items.rs::Namespace::submodules	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/items.rs::ReflectedGenericParam::is_const	kept: the reflection of a generic parameter tells a const parameter from a type parameter (docs/pom/reflection.md), for the tool authors the POM guide is written for; the tests of `pom` read it
 crates/piperine-language/src/pom/reflect/lookups.rs::Design::struct_named	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/module.rs::Generation::is_for	kept: the public reflection surface `docs/pom/reflection.md` documents
@@ -118,7 +117,9 @@ crates/piperine-parity/src/source/widths.rs::ValueBytes::of_bool	kept: test supp
 crates/piperine-parity/src/source/widths.rs::ValueBytes::of_limbs	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
 crates/piperine-parity/src/source/widths.rs::ValueBytes::of_pattern	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
 crates/piperine-parity/src/source/widths.rs::WidthBench::assert_first_edge	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
+crates/piperine-parity/src/spice/covering.rs::CoveringSet::feature_count	kept: the exact count of features each covering test of the parity target pins, so a feature cannot be lost in silence
 crates/piperine-parity/src/spice/harmonics.rs::RandomStatistics::assert_closed_form	kept: the 1/f tests of `tests/parity/spice/source.rs` hold a run to the closed form; no other target does
+crates/piperine-parity/src/spice/matrix_walk.rs::MatrixWalk::limited_to	kept: the walk of a covering set is asked for by the parity tests; the whole matrix is walked by `full_matrices`
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::node_voltage	kept: the BSIM tests of `tests/parity/spice/bsim.rs` take the slope of a twin's operating points through it, where ngspice's own derivative is no oracle
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::noise_density	kept: the BSIM tests of `tests/parity/spice/bsim.rs` read the density of one source, which no table of a run gives
 crates/piperine-parity/src/spice/twin_trace.rs::TwinTrace::source_currents	kept: the BSIM tests of `tests/parity/spice/bsim.rs` read the channel current a closed form of the noise takes

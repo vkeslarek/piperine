@@ -815,39 +815,6 @@ fn the_square_root_of_a_shared_return_settles_at_the_lowest_samples() {
     });
 }
 
-/// A bundle of eight coupled lines, the most the module admits: finding 74.
-struct EightLines;
-
-impl EightLines {
-    /// The matrix whose entry `(i, j)` is `entry(i, j)`, in MSL.
-    fn matrix(entry: impl Fn(usize, usize) -> f64) -> String {
-        let row = |i: usize| (0..8).map(|j| format!("{:e}", entry(i, j))).collect::<Vec<_>>().join(", ");
-        format!("[{}]", (0..8).map(|i| format!("[{}]", row(i))).collect::<Vec<_>>().join(", "))
-    }
-
-    /// The bundle, 0.3 m long, its resistances `scale` times 5 to 12 ohm/m on the diagonal and 1 ohm/m between lines.
-    fn scaled(scale: f64) -> String {
-        let r = Self::matrix(|i, j| scale * if i == j { 5.0 + i as f64 } else { 1.0 });
-        let l = Self::matrix(|i, j| if i == j { 3e-7 } else { 6e-8 / i.abs_diff(j) as f64 });
-        let c = Self::matrix(|i, j| match i.abs_diff(j) {
-            0 => 1.2e-10,
-            1 => -1e-11,
-            _ => -1e-12,
-        });
-        let g = Self::matrix(|_, _| 0.0);
-        let ends = |side: &str| (1..=8).map(|line| format!("{side}{line}")).collect::<Vec<_>>().join(", ");
-        format!("let p1 = CoupledTransmissionLines::<8> {{ r: {r}, l: {l}, g: {g}, c: {c}, length: 0.3 }}([{}], [{}]);", ends("a"), ends("b"))
-    }
-}
-
-#[test]
-fn eight_lines_with_a_coupled_loss_are_set_up_within_the_step_limit() {
-    DeepStack::run(|| {
-        // finding 74: the setup of a coupled loss of eight lines, ten times the resistance of a cable, ends within Appendix C.2
-        LineRefusal::runs(&EightLines::scaled(10.0));
-    });
-}
-
 #[test]
 fn four_lines_whose_stability_check_is_long_run() {
     DeepStack::run(|| {

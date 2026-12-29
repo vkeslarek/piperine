@@ -64,6 +64,30 @@ impl SharedTwin {
         rest.starts_with("()").then_some(rest)
     }
 
+    /// The texts of the twin without their comments and the values its `Source`s are given: twins of one such text are, as
+    /// far as the texts tell, one library of the compile cache.
+    pub fn compiled_text(&self) -> String {
+        let lines = self.sources.iter().flat_map(|(_, text)| text.lines()).filter(|line| {
+            let line = line.trim_start();
+            !line.is_empty() && !line.starts_with("//")
+        });
+        Self::without_source_values(&lines.collect::<Vec<_>>().join("\n"))
+    }
+
+    /// `text` with the block of each `Source { .. }` emptied.
+    fn without_source_values(text: &str) -> String {
+        const OPENING: &str = "Source {";
+        let mut left = text;
+        let mut kept = String::with_capacity(text.len());
+        while let Some(at) = left.find(OPENING) {
+            let (head, tail) = left.split_at(at + OPENING.len());
+            kept.push_str(head);
+            left = tail.find('}').map_or("", |end| &tail[end..]);
+        }
+        kept.push_str(left);
+        kept
+    }
+
     /// The compiled twin, its failures reported under `label`, the name of the case; its device library writes the
     /// operating-point variables `observed` names below the top (`m1.gm`).
     pub fn load(self, label: &str, observed: &[String]) -> Bench {

@@ -287,6 +287,7 @@ between
 beyond
 bias
 biased
+biases
 bidirectionals
 big
 bigger
@@ -298,6 +299,7 @@ binders
 binding
 bindings
 binds
+binned
 binning
 bipolar
 bistable
@@ -2466,6 +2468,7 @@ points
 poison
 poisoned
 poker
+polarity
 pole
 poles
 policy
@@ -2535,6 +2538,7 @@ procedure
 process
 processes
 processor
+processors
 produce
 producer
 producers
@@ -3705,6 +3709,7 @@ used
 user
 users
 uses
+usual
 utility
 valid
 validate

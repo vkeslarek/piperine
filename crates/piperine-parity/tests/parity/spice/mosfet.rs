@@ -1,9 +1,10 @@
 //! Scope: the parity of the shared parts of the MOS transistors of `std::spice::mosfet` with ngspice-47 (design §6.2): the
 //! functions against the C original on a committed grid, and the matrices walked against the real oracle.
+//! A matrix of many compiles is walked over its covering set (`spice::covering`); `full_matrices` walks it whole.
 
 use std::path::Path;
 
-use super::family_matrix::FamilyMatrix;
+use super::family_matrix::{FamilyMatrix, Pinned};
 use super::function_grid::FunctionGrid;
 
 #[test]
@@ -45,37 +46,31 @@ fn the_gate_of_the_meyer_parts_solves_its_operating_point_as_ngspice_does() {
 }
 
 #[test]
-fn the_level_one_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = MosfetMatrix::walk("mos1");
-    assert!(cells >= 67 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_level_one_mosfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("mosfet", "mos1", &[], Pinned { cells: 82, features: 190, walked: 50 });
 }
 
 #[test]
-fn the_level_six_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = MosfetMatrix::walk("mos6");
-    assert!(cells >= 42 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_level_six_mosfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("mosfet", "mos6", &[], Pinned { cells: 57, features: 168, walked: 28 });
 }
 
 #[test]
-fn the_level_two_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = MosfetMatrix::walk("mos2");
-    assert!(cells >= 85 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_level_two_mosfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("mosfet", "mos2", &[], Pinned { cells: 103, features: 185, walked: 47 });
 }
 
 #[test]
-fn the_power_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = MosfetMatrix::walk("vdmos");
-    assert!(cells >= 35 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_power_mosfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("mosfet", "vdmos", &[], Pinned { cells: 50, features: 159, walked: 33 });
 }
 
 #[test]
-fn the_level_three_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = MosfetMatrix::walk("mos3");
-    assert!(cells >= 69 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_level_three_mosfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("mosfet", "mos3", &[], Pinned { cells: 86, features: 194, walked: 46 });
 }
 
 #[test]
-fn the_level_nine_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = MosfetMatrix::walk("mos9");
-    assert!(cells >= 65 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_level_nine_mosfet_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("mosfet", "mos9", &[], Pinned { cells: 82, features: 182, walked: 42 });
 }

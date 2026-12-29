@@ -2,6 +2,7 @@
 //! device walked against the real oracle, every cell compared under its contract, and what ngspice-47 computes against its
 //! own equations (the channel noise, a recorded deviation, the relaxation constants, the records of the safe-operating-area
 //! checks), held to closed forms.
+//! A matrix of many compiles is walked over its covering set (`spice::covering`); `full_matrices` walks it whole.
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +11,7 @@ use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::spice::twin_trace::{TwinNoiseProbe, TwinTrace};
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions};
 
-use super::family_matrix::FamilyMatrix;
+use super::family_matrix::{FamilyMatrix, Pinned};
 use super::host_operating_point::{ExceededLimit, HostOperatingPoint};
 
 /// The matrices of the BSIM transistors: `tests/spice/bsim/<matrix>`.
@@ -35,9 +36,8 @@ fn the_bsim1_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
 }
 
 #[test]
-fn the_bsim2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = BsimMatrix::walk("bsim2");
-    assert!(cells >= 30 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim2_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("bsim", "bsim2", &[], Pinned { cells: 44, features: 299, walked: 24 });
 }
 
 /// The closed forms of `b1noi.c` and `b2noi.c` with the device's own `gm` and `cd`: the channel noise `8/3 k T |gm| m` and
@@ -148,9 +148,8 @@ fn the_reverse_body_biased_bsim2_ac_gain_is_the_slope_of_its_dc() {
 }
 
 #[test]
-fn the_bsim3_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = BsimMatrix::walk("bsim3");
-    assert!(cells >= 151 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim3_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("bsim", "bsim3", &[], Pinned { cells: 168, features: 696, walked: 66 });
 }
 
 /// A twin of a matrix whose four terminals one AC source drives together: a closed form, since a model that depends on
@@ -321,9 +320,8 @@ fn the_bsim3_elmore_constant_is_the_intended_tconst_of_its_sized_elm() {
 }
 
 #[test]
-fn the_bsim3_v32_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = BsimMatrix::walk("bsim3_v32");
-    assert!(cells >= 113 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim3_v32_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("bsim", "bsim3_v32", &[], Pinned { cells: 125, features: 1039, walked: 45 });
 }
 
 /// The safe-operating-area records of `Bsim3V32` (`b3v32soachk.c` 36-341) on the twins `safe_operating_area` (n-channel)
@@ -431,15 +429,13 @@ fn the_bsim3_v32_relaxation_constant_is_the_intended_tconst() {
 }
 
 #[test]
-fn the_bsim3_version_3_1_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = BsimMatrix::walk("bsim3_v1");
-    assert!(cells >= 97 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim3_version_3_1_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("bsim", "bsim3_v1", &[], Pinned { cells: 101, features: 848, walked: 47 });
 }
 
 #[test]
-fn the_bsim3_version_3_0_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = BsimMatrix::walk("bsim3_v0");
-    assert!(cells >= 60 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim3_version_3_0_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("bsim", "bsim3_v0", &[], Pinned { cells: 68, features: 542, walked: 32 });
 }
 
 #[test]
@@ -449,25 +445,21 @@ fn the_bsim4_smoke_twins_answer_as_ngspice_does() {
 }
 
 #[test]
-fn the_bsim4_matrix_answers_as_ngspice_does() {
-    let (cells, comparisons) = BsimMatrix::walk("bsim4");
-    assert!(cells == 283 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim4_covering_set_answers_as_ngspice_does() {
+    FamilyMatrix::covered("bsim", "bsim4", &[], Pinned { cells: 283, features: 1577, walked: 172 });
 }
 
 #[test]
-fn the_bsim4_version_4_7_matrix_answers_as_ngspice_does() {
-    let (cells, comparisons) = BsimMatrix::walk("bsim4_v7");
-    assert!(cells == 216 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim4_version_4_7_covering_set_answers_as_ngspice_does() {
+    FamilyMatrix::covered("bsim", "bsim4_v7", &[], Pinned { cells: 216, features: 1324, walked: 165 });
 }
 
 #[test]
-fn the_bsim4_version_4_6_matrix_answers_as_ngspice_does() {
-    let (cells, comparisons) = BsimMatrix::walk("bsim4_v6");
-    assert!(cells == 200 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim4_version_4_6_covering_set_answers_as_ngspice_does() {
+    FamilyMatrix::covered("bsim", "bsim4_v6", &[], Pinned { cells: 200, features: 1256, walked: 152 });
 }
 
 #[test]
-fn the_bsim4_version_4_5_matrix_answers_as_ngspice_does() {
-    let (cells, comparisons) = BsimMatrix::walk("bsim4_v5");
-    assert!(cells == 183 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim4_version_4_5_covering_set_answers_as_ngspice_does() {
+    FamilyMatrix::covered("bsim", "bsim4_v5", &[], Pinned { cells: 183, features: 1161, walked: 141 });
 }
