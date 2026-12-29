@@ -16,7 +16,8 @@ pub trait RunSink {
         let _ = record;
     }
 
-    /// The columns of the run's table, told once before its first row.
+    /// The columns of the run's table, told once before its first row. A run stopped inside its operating point has given no
+    /// row and begins again, so it tells them again.
     fn columns(&mut self, columns: &[String]) {
         let _ = columns;
     }
