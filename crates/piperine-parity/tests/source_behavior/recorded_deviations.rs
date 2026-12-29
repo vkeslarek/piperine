@@ -4,6 +4,7 @@
 //! proof under `ngspice-faults/`, the twin is run against ngspice itself and each point that differs is held to both numbers
 //! (`tests/spice/recorded_deviations.tsv`).
 
+use std::f64::consts::TAU;
 use std::path::Path;
 
 use piperine_api::{Project, RequestOverrides, Session, TableCell};
@@ -256,6 +257,26 @@ fn the_output_conductance_of_mesa_moves_with_every_term_at_the_frequency() {
 fn the_noise_of_a_self_heating_device_is_referred_by_the_slope_of_its_operating_points() {
     // VDMOS-6: `vdmosacld.c` 139-156 is not the matrix of `vdmosload.c` 684-693
     RecordedCase::noise("mosfet/vdmos", "noise_self_heating", &["onoise", "onoise_total"]).hold();
+}
+
+#[test]
+fn the_field_charge_of_hisim2_responds_with_its_own_slope() {
+    // HSM-9: the central difference of ngspice-47's own `@m1[qg]` over 2 mV is 6.545159e-14 F, its `@m1[cgg]` 5.508774e-14 F
+    let slope = TAU * 1e3 * 6.545159e-14;
+    RecordedSlope { twin: RecordedTwin { file: "hisim/hisim2/nmos_ac_lateral_field.msl", top: "NmosAcLateralField" }, probe: "i(vg)", frequency: 1e3, slope, ngspice: 3.46126478e-10 }.hold();
+    RecordedCase::small_signal("hisim/hisim2", "nmos_ac_lateral_field", &["i(vg)", "i(vd)", "i(vs)", "i(vb)"]).hold();
+    // the pmos twin: 6.812900e-14 F against 4.968390e-14 F, at the mirrored bias
+    let slope = TAU * 1e3 * 6.812900e-14;
+    RecordedSlope { twin: RecordedTwin { file: "hisim/hisim2/pmos_ac_lateral_field.msl", top: "PmosAcLateralField" }, probe: "i(vg)", frequency: 1e3, slope, ngspice: 3.1195164e-10 }.hold();
+    RecordedCase::small_signal("hisim/hisim2", "pmos_ac_lateral_field", &["i(vg)", "i(vd)", "i(vs)", "i(vb)"]).hold();
+}
+
+#[test]
+fn the_source_overlap_of_hisim_hv1_keeps_the_current_law() {
+    // HSM-10: with the real parts of `i(vd)` and `i(vg)` 0, the current law gives `Re i(vs) = -Re i(vb) = -gmin`;
+    // ngspice-47 prints -1.818989e-12 = -2^-39 beside `Re i(vb) = 1e-12`
+    RecordedCase::small_signal("hisim/hisim_hv1", "nmos_ac_overlap_source_doping", &["i(vs)", "i(vg)"]).hold();
+    RecordedCase::small_signal("hisim/hisim_hv1", "pmos_ac_overlap_source_doping", &["i(vs)", "i(vg)"]).hold();
 }
 
 #[test]

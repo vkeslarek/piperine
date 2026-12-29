@@ -36,19 +36,22 @@ fn every_terminal_list_of_the_hisim_hv2_transistor_solves_its_smoke_operating_po
 #[test]
 fn the_hisim_hv1_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = HisimMatrix::walk("hisim_hv1");
-    assert!(cells >= 749 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    // 748: `nmos_ac_overlap_source_doping` and its pmos twin are recorded deviations (deviations.md HSM-10), compared
+    // point by point by `source_behavior`; `nmos_ac_zero_drain_bias` is a cell
+    assert!(cells >= 748 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_hisim_hv2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = HisimMatrix::walk("hisim_hv2");
-    assert!(cells >= 811 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 812 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_hisim2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = HisimMatrix::walk("hisim2");
-    // 861: the noise cells of `nmos_noise_induced_gate_reverse` and `pmos_noise_induced_gate_reverse` are recorded
-    // deviations (deviations.md HSM-2), compared point by point by `source_behavior`
-    assert!(cells >= 861 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    // 860: `nmos_ac_lateral_field` and its pmos twin are recorded deviations (deviations.md HSM-9), compared point by
+    // point by `source_behavior`; so are the noise cells of the two `noise_induced_gate_reverse` cases (HSM-2), which
+    // stay cells; `nmos_ac_zero_drain_bias` is a cell
+    assert!(cells >= 860 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }

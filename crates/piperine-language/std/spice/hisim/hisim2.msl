@@ -1447,6 +1447,28 @@ fn solve_potential(
     }
 }
 
+/// `Psl` where it stands on `Ps0` (no drain voltage, or its noise), from `Ps0`'s value `source`: no Newton step set
+/// its slope against `Vds`, so the value is `source + Vds dPsl/dVds` with the implicit slope of the drain-end residual
+/// (`d f1/dVds = -beta f1`): the value stays and its derivative is that of the solution, as the hand derivatives
+/// `-dF / (dF/dP)` are. From ngspice-47 `hsm2eval.c` lines 3989-3993 and 4173-4204; see `std/spice/NOTICE`.
+fn potential_on_source(
+    c: Hisim2Instance,
+    b: Biases,
+    vds: Sensitivity,
+    fac1: Sensitivity,
+    vgp: Sensitivity,
+    source: f64,
+) -> Sensitivity {
+    let residual = poisson_residual(c, b, vds, fac1, vgp, Sensitivity::constant(source), true);
+    let value = source;
+    if residual.f2.value > 0.0 {
+        value = source + vds.value * (c.beta * fac1.value * residual.f1.value / (2.0 * residual.f2.value) / -residual.slope);
+    }
+    let f = residual.residual;
+    let s = residual.slope;
+    Sensitivity { value, vbs: -f.vbs / s, vds: -f.vds / s, vgs: -f.vgs / s, ps0z: -f.ps0z / s }
+}
+
 /// The powers of the normalized depletion potential at a surface potential `P`: `Xi = fb^2`, `Xi^(1/2) = fb`,
 /// `Xi^(3/2) = fb^3` (each plus `epsm10`) below zone bound 5, `Xi = Chi - 1` and its powers above it.
 /// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 3648-3698 and 4206-4250; see `std/spice/NOTICE`.
@@ -2259,6 +2281,9 @@ fn channel_pass(
         }
         // Psl (4081-4250)
         psl = solve_potential(c, b, vdseff, ox.fac1, th.vgp, psl_start, true, converged);
+        if psl.value <= ps0.value {
+            psl = potential_on_source(c, b, vdseff, ox.fac1, th.vgp, ps0.value);
+        }
         xil = depletion_powers(c, b, psl);
         // Pds (4255-4271)
         let pds_value = psl.value - ps0.value;
