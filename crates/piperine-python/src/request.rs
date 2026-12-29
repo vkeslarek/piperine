@@ -25,7 +25,7 @@ struct KeywordState {
 const KEYS: [&str; 48] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
-    "time_resolution", "maxrounds", "maxmicro", "max_steps", "threads", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
+    "time_resolution", "maxrounds", "maxmicro", "max_steps", "threads", "ttol", "dt_min", "fast", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
     "ports", "z0", "fourier", "harmonics", "table_file", "record_file", "sweeps", "mc", "vary", "jobs", "cancel", "gradients", "exclude_gradients",
 ];
 
@@ -150,6 +150,11 @@ impl KeywordOverrides {
             "temp" => request.temp = Some(KeywordOverrides::number(py, key, value)?),
             "ttol" => request.ttol = Some(KeywordOverrides::number(py, key, value)?),
             "dt_min" => request.dt_min = Some(KeywordOverrides::number(py, key, value)?),
+            // `fast=True` or `fast=<seconds>`: the run keys `fast` and `fast_step` under one keyword
+            "fast" => match value.downcast::<PyBool>() {
+                Ok(fast) => request.fast = Some(fast.is_true()),
+                Err(_) => request.fast_step = Some(KeywordOverrides::number(py, key, value)?),
+            },
             "maxrounds" => request.maxrounds = Some(KeywordOverrides::integer(py, key, value)?),
             "maxmicro" => request.maxmicro = Some(KeywordOverrides::integer(py, key, value)?),
             "max_steps" => request.max_steps = Some(KeywordOverrides::integer(py, key, value)?),

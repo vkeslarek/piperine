@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 
 use piperine_api::{
-    At, CancelToken, CompiledDesign, Failure, HostValue, Metadata, NodeSource, Project, Record, RequestAnalysis, RunOutcome, RunSpec,
+    At, CancelToken, CompiledDesign, Failure, FastReport, HostValue, Metadata, NodeSource, Project, Record, RequestAnalysis, RunOutcome, RunSpec,
     Session, SessionState, Settings, Stop, Table, TableCell, TransientStatistics, Verdict, Wait,
 };
 use pyo3::prelude::*;
@@ -220,8 +220,11 @@ pub(crate) enum Answer {
 pub(crate) type NamedCounts = HashMap<&'static str, u64>;
 
 /// The sections of an outcome as the facade reads them: the noise report, the Fourier tables in print order, and the
-/// protocol's and the analog side's counts, and the gradients of a run that asked for them.
-pub(crate) type OutcomeSections = (Option<NativeNoiseReport>, Vec<FourierSections>, Option<(NamedCounts, NamedCounts)>, Option<GradientSections>);
+/// protocol's and the analog side's counts, the gradients of a run that asked for them and the report of a fast run.
+pub(crate) type OutcomeSections = (Option<NativeNoiseReport>, Vec<FourierSections>, Option<(NamedCounts, NamedCounts)>, Option<GradientSections>, Option<FastSections>);
+
+/// The fields of a fast run's report, in the order of the Rust struct.
+pub(crate) type FastSections = (f64, usize, usize, f64, f64, Option<String>, f64, usize, usize, f64);
 
 /// The counts of one transient as owned numbers, by name: the protocol's count of its steps and the
 /// analog side's count of its attempts.
@@ -239,7 +242,14 @@ impl StatisticsSnapshot {
         let counts = outcome.statistics.as_ref().map(StatisticsSnapshot::of).map(|snapshot| (snapshot.steps, snapshot.analog));
         let fourier = outcome.fourier.iter().map(NativeFourier::sections).collect();
         let gradients = outcome.gradients.as_ref().map(GradientSnapshot::sections);
-        (outcome.noise.clone().map(|report| NativeNoiseReport { report }), fourier, counts, gradients)
+        let fast = outcome.fast.as_ref().map(StatisticsSnapshot::fast);
+        (outcome.noise.clone().map(|report| NativeNoiseReport { report }), fourier, counts, gradients, fast)
+    }
+
+    /// The fields of `report`.
+    fn fast(report: &FastReport) -> FastSections {
+        let FastReport { step, untested_steps, steps, untested_time, worst_error, worst_state, worst_time, raised_bounds, close_points, closest } = report.clone();
+        (step, untested_steps, steps, untested_time, worst_error, worst_state, worst_time, raised_bounds, close_points, closest)
     }
 
     /// The counts of `statistics`.

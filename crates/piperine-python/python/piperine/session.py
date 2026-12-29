@@ -67,6 +67,24 @@ class TransientStatistics:
 
 
 @dataclass(frozen=True)
+class FastReport:
+    """What a fast transient did not check (Rust ``FastReport``): the fast ``step``, the ``untested_steps`` among all
+    ``steps`` and the share of the run's time they cover, the largest truncation error they were accepted with (a
+    multiple of the bound) with its state and time, the step bounds raised and the time points closer than the step."""
+
+    step: float
+    untested_steps: int
+    steps: int
+    untested_time: float
+    worst_error: float
+    worst_state: str | None
+    worst_time: float
+    raised_bounds: int
+    close_points: int
+    closest: float
+
+
+@dataclass(frozen=True)
 class NoiseReport:
     """The report of a noise run: densities, band totals, groups and unit, beside its table."""
 
@@ -94,23 +112,25 @@ class NoiseReport:
 
 @dataclass(frozen=True)
 class Outcome:
-    """What a run gives beside its table: ``noise`` of a noise run, ``fourier`` by signal, ``statistics`` of a transient and
-    ``gradients`` of a run with the key ``gradients``."""
+    """What a run gives beside its table: ``noise`` of a noise run, ``fourier`` by signal, ``statistics`` of a transient,
+    ``gradients`` of a run with the key ``gradients`` and ``fast`` of a fast transient."""
 
     noise: NoiseReport | None
     fourier: Mapping[str, FourierTable]
     statistics: TransientStatistics | None
     gradients: Gradients | None
+    fast: FastReport | None
 
     @classmethod
     def _from_native(cls, sections: tuple[object, ...]) -> Outcome:
-        """The outcome of the native ``(noise, tables, counts, gradients)`` of a session or of a point of a batch."""
-        report, tables, counts, derivatives = sections
+        """The outcome of the native ``(noise, tables, counts, gradients, fast)`` of a session or of a point of a batch."""
+        report, tables, counts, derivatives, unchecked = sections
         noise = NoiseReport._from_native(report) if report is not None else None
         statistics = TransientStatistics(StepCounts(**counts[0]), AnalogCounts(**counts[1])) if counts is not None else None
         fourier = {table.signal: table for table in map(FourierTable._from_native, tables)}
         gradients = None if derivatives is None else Gradients._from_native(derivatives)
-        return cls(noise, MappingProxyType(fourier), statistics, gradients)
+        fast = None if unchecked is None else FastReport(*unchecked)
+        return cls(noise, MappingProxyType(fourier), statistics, gradients, fast)
 
 
 class Session:
