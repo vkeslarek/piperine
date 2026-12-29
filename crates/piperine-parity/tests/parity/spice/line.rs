@@ -110,7 +110,7 @@ fn the_uniform_rc_line_matches_ngspice_in_every_cell_of_its_matrix() {
 #[test]
 fn the_single_lossy_line_matches_ngspice_in_the_covering_set_of_its_matrix() {
     DeepStack::run(|| {
-        FamilyMatrix::covered("line", "single_lossy", &[], Pinned { cells: 13, features: 28, walked: 3 });
+        FamilyMatrix::covered("line", "single_lossy", &[], Pinned { cells: 13, features: 33, walked: 4 });
     });
 }
 
@@ -159,7 +159,9 @@ fn the_lossy_line_matches_ngspice_in_the_covering_set_of_its_matrix() {
     DeepStack::run(|| {
         // the inverter decks are walked by `every_line_cell_matches_ngspice` alone (`measurements`): what the gate loses is a
         // nonlinear driver and load on the line
-        FamilyMatrix::covered("line", "lossy", &["inverter_one_line", "inverter_two_lines"], Pinned { cells: 19, features: 23, walked: 5 });
+        // the RC, RG, LC and RLC equations are walked in each analysis the matrix has for them, the initial conditions of
+        // a line among them
+        FamilyMatrix::covered("line", "lossy", &["inverter_one_line", "inverter_two_lines"], Pinned { cells: 19, features: 45, walked: 12 });
     });
 }
 
@@ -248,20 +250,6 @@ fn a_seeded_rlc_line_starts_from_its_solved_baseline() {
         for (node, wanted, trace) in [("v(a)", near, &traces[0]), ("v(b)", far, &traces[1])] {
             let point = Point::new("rlc_initial_conditions", node, Coordinate::Time(time));
             ToleranceContract::TRAN_VOLTAGE.assert(&point, wanted, trace.at(time).expect("inside"));
-        }
-    });
-}
-
-#[test]
-fn each_case_of_the_lossy_line_runs_a_step_response() {
-    DeepStack::run(|| {
-        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/lossy");
-        // a level each far end passes once the step has arrived (below what it settles at, far above zero): a smoke check that
-        // the case runs a step, not a tolerance; the values are held by the matrix cells
-        for (case, stop, far_end) in [("rlc_step", 47e-9, 0.1), ("lc_step", 30e-9, 0.4), ("rc_step", 3e-9, 0.5), ("rg_step", 20e-9, 0.5)] {
-            let trace = TwinTrace::load(case, directory.join(format!("{case}.msl"))).waveform("b", stop, stop / 400.0);
-            let reached = (1..400).map(|index| trace.at(index as f64 * stop / 400.0).expect("inside")).fold(f64::MIN, f64::max);
-            assert!(reached > far_end, "{case}: the far end reaches {reached} V, below {far_end} V");
         }
     });
 }
