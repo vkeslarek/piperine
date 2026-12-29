@@ -22,7 +22,7 @@ module Clock(out clk: Bit = false) {}\n\
 digital for Clock { on clk.changed() { clk <- !clk after 100n; } }\n\
 module Counter(in clk: Bit) {}\n\
 digital for Counter { on clk.rise() { emit(\"edge\", t: now()); } }\n\
-module Top() {\n signal a: Electrical;\n signal b: Electrical;\n signal clk: Bit;\n\
+module Top() {\n signal a: Electrical;\n signal b: Electrical;\n signal clk: Bit;\n signal pair: [Bit; 2] = [false; 2];\n\
  let v1 = Vsource(a, gnd);\n let r1 = Resistor(a, b) { r: 1k };\n let c1 = Capacitor(b, gnd) { c: 1n };\n\
  let osc = Clock(clk);\n let counter = Counter(clk);\n}\n\
 module Rc() {\n signal a: Electrical;\n signal b: Electrical;\n\
