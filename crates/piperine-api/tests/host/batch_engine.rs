@@ -80,10 +80,12 @@ impl EngineRun {
         table.rows.iter().map(|row| row.iter().map(cell).collect()).collect()
     }
 
-    /// The names of the designs in the cache directory `cache`, sorted: neither the libraries of the ABI and the runtime nor a lock file.
+    /// The names of the designs in the cache directory `cache`, sorted: neither the libraries of the ABI and the runtime, nor the
+    /// alias by which another key names a design, nor a lock file.
     fn entries(cache: &Path) -> Vec<String> {
         let names = std::fs::read_dir(cache.join("rust")).expect("the entries").map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned());
-        let mut designs: Vec<String> = names.filter(|name| !name.starts_with("abi-") && !name.starts_with("runtime-") && !name.contains('.')).collect();
+        let other = ["abi-", "runtime-", "alias-"];
+        let mut designs: Vec<String> = names.filter(|name| !other.iter().any(|prefix| name.starts_with(prefix)) && !name.contains('.')).collect();
         designs.sort();
         designs
     }

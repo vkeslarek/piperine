@@ -653,10 +653,10 @@ fn each_scenario_runs_in_a_directory_of_its_own() {
     let first = Scenario::of("divider").run();
     let second = Scenario::of("isrc_r").run();
     // a compiled run keeps `rust/abi-<hash>` and `rust/runtime-<hash>` (the ABI and the runtime, shared by the designs) and one
-    // `rust/<hash>` per design, each with the `.lock` file the cache holds it by (not a design)
+    // `rust/<hash>` per design, each with the `.lock` file the cache holds it by and the `alias-<hash>` of its other key (no designs)
     let designs = |ran: &Ran| -> Vec<String> {
         let found = std::fs::read_dir(ran.build_directory().join("rust")).expect("a compiled run builds into its directory");
-        let mut names: Vec<String> = found.map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).filter(|name| !name.starts_with("abi-") && !name.starts_with("runtime-") && !name.ends_with(".lock")).collect();
+        let mut names: Vec<String> = found.map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).filter(|name| !["abi-", "runtime-", "alias-"].iter().any(|prefix| name.starts_with(prefix)) && !name.ends_with(".lock")).collect();
         names.sort();
         names
     };
