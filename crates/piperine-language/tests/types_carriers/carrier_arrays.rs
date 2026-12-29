@@ -6,6 +6,7 @@
 use piperine_language::pom::{DeclarationKind, Reflect};
 use piperine_language::types::{Length, CheckedType, Types};
 use piperine_language_fixtures::checked::CheckedSource;
+use piperine_language_fixtures::elaboration::SourceElaboration;
 
 
 /// A module `Top` checked over the standard library, whatever it says.
@@ -324,6 +325,13 @@ fn every_element_written_at_an_array_port_meets_the_nature_of_the_port() {
     let open = |body: &str| format!("module Many<const N: usize>(u: [VSignal; N]) {{ }}\nmodule Top() {{ signal two: VSignal; signal cap: Electrical; {body} }}");
     StandardTopCheck::assert_clean(&open("let p = Many([gnd, cap, two]);"));
     StandardTopCheck::assert_clean(&open("let p = Many([gnd, gnd]);"));
+    // a port of two const lengths takes both from what is written, each row written or named
+    let table = |body: &str| format!("module Table<const N: usize, const M: usize>(u: [[Electrical; N]; M]) {{ }}\nmodule Top() {{ signal a: Electrical; signal b: Electrical; signal w: [Electrical; 2]; signal e: [Electrical; 3]; {body} }}");
+    for rows in ["[[a, b], [gnd, a], w]", "[w, w]", "[[gnd, a], w]"] {
+        SourceElaboration::ir(&table(&format!("let p = Table({rows});")), "Top");
+    }
+    StandardTopCheck::assert_one(&table("let p = Table([[a, b], [b, a, a]]);"), "E0180", "");
+    StandardTopCheck::assert_one(&table("let p = Table([w, e]);"), "E0180", "");
     // an array written anywhere else keeps what each element is: the elements have one type, or the array is refused
     StandardTopCheck::assert_one(&top("let n = [two, odd]; let p = Pull(n);"), "E0180", "");
     StandardTopCheck::assert_one(&top("let n = [two, odd]; let p = Nest([n, vv]);"), "E0180", "");

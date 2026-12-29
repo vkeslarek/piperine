@@ -66,3 +66,30 @@ its smoke level, moves beyond its bound. The gate's tests themselves were run on
   crate names a test that exists. The guards of the suite's hygiene, of its report and of the ledger pass (24 tests); the rest of
   the guards was not run to its end here.
 - Run by filter: 8 tests of the lines, HiSIM_HV1 and BSIM3SOI-FD smoke, all green in 148 s on a loaded machine.
+
+# Verdict 2 (2026-12-29, over `6f9f0b7d1`)
+
+**PASS, with two repairs made here.** P1, P2 and P3 are closed.
+
+- **Arrays at ports.** 87 spellings (nested, mixed, repeated, named and written rows, alias, const lengths, arrays in a struct,
+  `gnd`, numbers, bits) against a binary with main's typing. One regression found and repaired (`48374fdac`): a port of two const
+  lengths, `[[VSignal; N]; M]`, given `[[a, b], [b, a]]`, which main takes, was `P0004`: the inner length was left a
+  parameter. Every open length is now taken from the rows written; a test elaborates it. An array wrong as a whole has main's
+  code (`E0251`, `E0313`). A mixture of natures is `E0180` on each wrong element, where main also said `E0251` or `E0313` for
+  the first; `gnd` for a row is `E0180`, `E0112` on main. Nothing wrong was accepted.
+  Left open, small: a row written as a repeat is not looked into. `Nest([[h; 2], [h; 2]])` and `Nest([[v1; 3], [v1; 3]])` give two
+  `E0180` where main gives one `E0251` and one `E0313`, and `Nest([[e1; 2], vv])` is refused (`E0180`, as on main) though
+  `[[e1, e1], vv]` connects. `written_in_shape`, `type_as_written` and `element_meets` need the case of a repeat.
+- **The variant test.** It could pass wrongly in one way that matters: a constant flag (`body`, `body_port`, `substrate_port`,
+  `cosubnode`, `thermal_port`) was read by nothing for the variants no cell places. Repaired (`47d17c950`): each flag must follow
+  from the variant's terminals, and every param of the device must be bound, so no default of the inner device is ever read (`vbsusr_evaluation`, which the
+  device gives to its own copy, is the one named exception). Seen to fail for a width doubled, a param left out, two flags
+  turned, a body kind changed and two terminals swapped. A variant left out changes the pinned 7 devices and 35 variants.
+- **The four mutations of verdict 1** are all seen by the gate's own tests, run by filter: `rc_step`, `rc_ac` and
+  `lc_initial_conditions` fail in the covering set of the lossy line, the doubled width in the variant test. Sources put back:
+  the covering set passes (114 s on a loaded machine).
+- **The removed smoke test** alone held that the RLC step runs from 10 ns to 47 ns without failing. It compared no value
+  there: its level, 0.1 V, is reached before 10 ns. The other three cases ran as long as their cells do.
+
+Run: the 18 tests of `carrier_arrays`, the variant test, the covering set of the lossy line, the repository guards. Not run: the
+whole parity target, the rest of the language suites after `48374fdac`.

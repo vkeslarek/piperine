@@ -796,6 +796,23 @@ impl<'d> DeviceVariants<'d> {
         found
     }
 
+    /// What a variant with `terminals` says to the device's `param`, which it has no param for: which terminals it has.
+    /// `None` for a param that says no such thing.
+    fn constant(param: &str, terminals: &[&str]) -> Option<&'static str> {
+        let has = |terminal: &str| terminals.contains(&terminal);
+        let flag = |terminal: &str| Some(if has(terminal) { "true" } else { "false" });
+        match param {
+            "thermal_port" => flag("t"),
+            "substrate_port" => flag("sub"),
+            "body_port" => flag("b"),
+            "cosubnode" => Some(if has("sub") { "1" } else { "0" }),
+            "body" if has("b") => Some("SoiBody::Node"),
+            "body" if has("p") => Some("SoiBody::Contact"),
+            "body" => Some("SoiBody::Floating"),
+            _ => None,
+        }
+    }
+
     /// Where a variant does not hand on its params and terminals as they are, or says another thing of them than another
     /// variant does.
     fn faults(&self) -> Vec<String> {
@@ -816,12 +833,20 @@ impl<'d> DeviceVariants<'d> {
                 let written = (param.default().map(|value| value.text()), param.where_clause().map(|value| value.text()));
                 claims.push((format!("the default and `where` of `{param_name}`"), format!("{written:?}")));
             }
-            for (bound, value) in bindings.iter().filter(|(bound, value)| !params.contains(**bound) && params.contains(**value)) {
-                faults.push(format!("{name}: the param `{value}` goes to the device's `{bound}`"));
-            }
             let device = instance.module().expect("a variant places a module");
             let nets: Vec<&str> = instance.connections().into_iter().map(|net| net.text()).collect();
             let terminals: Vec<&str> = variant.ports().into_iter().filter_map(|port| port.declaration().name()).collect();
+            for (bound, value) in bindings.iter().filter(|(bound, _)| !params.contains(**bound)) {
+                if Self::constant(bound, &terminals) != Some(*value) {
+                    faults.push(format!("{name}: the device's `{bound}` is `{value}` with the terminals {}", terminals.join(", ")));
+                }
+            }
+            // every param is given by the variant, so no default of the device is ever read; `vbsusr_evaluation` alone is
+            // the device's word to the copy of itself it places
+            let unbound = |param: &&str| !bindings.contains_key(param) && *param != "vbsusr_evaluation";
+            for param in device.params().into_iter().filter_map(|param| param.declaration().name()).filter(unbound) {
+                faults.push(format!("{name}: the device's `{param}` can not be given"));
+            }
             for (port, net) in device.ports().into_iter().zip(&nets) {
                 let port_name = port.declaration().name().expect("a port has a name");
                 if terminals.contains(&port_name) {

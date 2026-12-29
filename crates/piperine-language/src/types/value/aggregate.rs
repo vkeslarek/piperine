@@ -597,10 +597,40 @@ impl ExpressionTyping<'_, '_> {
         if !shaped || other {
             return None;
         }
-        let ty = CheckedType::array((**element).clone(), items.len() as u64);
+        let ty = self.type_as_written(written, port)?;
         self.mark_connected(written);
         self.check(value, &ty);
         Some(ty)
+    }
+
+    /// The type `wanted` with the lengths that `value` writes, or that the nodes it names have, in the place of its own: a port
+    /// of const lengths takes each of them from it. `None` where nothing written says a length the port leaves open.
+    fn type_as_written(&mut self, value: BodyExpressionId, wanted: &CheckedType) -> Option<CheckedType> {
+        if let Some((_, found)) = self.carriers().declared_port(value) {
+            return Some(Self::with_lengths_of(wanted, &found));
+        }
+        let written = self.state.design.inside_parentheses(value);
+        let BodyExpressionKind::Array(items) = &self.state.design.expression_node(written).kind else { return None };
+        let CheckedType::Array(element, _) = wanted else { return None };
+        let row = items.iter().find_map(|item| self.type_as_written(*item, element));
+        let row = row.or_else(|| Self::has_fixed_lengths(element).then(|| (**element).clone()))?;
+        Some(CheckedType::array(row, items.len() as u64))
+    }
+
+    /// Whether every length of `ty` is a number already.
+    fn has_fixed_lengths(ty: &CheckedType) -> bool {
+        match ty {
+            CheckedType::Array(element, length) => matches!(length, Length::Fixed(_)) && Self::has_fixed_lengths(element),
+            _ => true,
+        }
+    }
+
+    /// `wanted` with the lengths of `found`, an array of the same depth.
+    fn with_lengths_of(wanted: &CheckedType, found: &CheckedType) -> CheckedType {
+        match (wanted, found) {
+            (CheckedType::Array(wanted, _), CheckedType::Array(found, length)) => CheckedType::Array(Box::new(Self::with_lengths_of(wanted, found)), length.clone()),
+            _ => wanted.clone(),
+        }
     }
 
     /// Whether the nodes `value` writes or names have the shape of `wanted`, each node's nature collected into `natures`. A
@@ -622,7 +652,7 @@ impl ExpressionTyping<'_, '_> {
                 natures.push(*found);
                 true
             }
-            (CheckedType::Array(wanted, length), CheckedType::Array(found, given)) => length == given && Self::nodes_in_shape(wanted, found, natures),
+            (CheckedType::Array(wanted, length), CheckedType::Array(found, given)) => (length == given || !matches!(length, Length::Fixed(_))) && Self::nodes_in_shape(wanted, found, natures),
             (CheckedType::Node(_), CheckedType::Array(..)) | (CheckedType::Array(..), CheckedType::Node(_)) => false,
             _ => true,
         }
