@@ -113,8 +113,8 @@ skipped by any path of `SourceEditor`.
 
 ### T6. Every refusal
 
-- **Does**: the rows of SED-07 as diagnostics of one new family (numbers taken from the first free block of the
-  specification's code table, written in `docs/spec` Appendix C where the other codes are), each with its span and
+- **Does**: the rows of SED-07 as diagnostics of one new family (the first free block of numbers; the task finds where the
+  front end's codes are declared and listed, and adds these the same way, with the list the documentation guard reads), each with its span and
   help line. If the base's `E0161` has no help line naming the `use` to add, this task adds it in the checker, for
   every reader.
 - **Spec**: SED-07, SED-10, SED-14.
