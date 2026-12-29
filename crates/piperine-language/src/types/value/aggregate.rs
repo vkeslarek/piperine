@@ -583,10 +583,10 @@ impl ExpressionTyping<'_, '_> {
     fn written_at_node_port(&mut self, value: BodyExpressionId, port: &CheckedType) -> Option<CheckedType> {
         let CheckedType::Array(element, _) = port else { return None };
         let written = self.state.design.inside_parentheses(value);
-        let BodyExpressionKind::Array(items) = &self.state.design.expression_node(written).kind else { return None };
         let CheckedType::Node(nature) = port.innermost() else { return None };
         let nature = *nature;
-        if items.is_empty() {
+        let (items, length) = self.written_elements(written)?;
+        if length == Length::Fixed(0) {
             return None;
         }
         let mut natures = Vec::new();
@@ -609,12 +609,11 @@ impl ExpressionTyping<'_, '_> {
         if let Some((_, found)) = self.carriers().declared_port(value) {
             return Some(Self::with_lengths_of(wanted, &found));
         }
-        let written = self.state.design.inside_parentheses(value);
-        let BodyExpressionKind::Array(items) = &self.state.design.expression_node(written).kind else { return None };
+        let (items, length) = self.written_elements(value)?;
         let CheckedType::Array(element, _) = wanted else { return None };
         let row = items.iter().find_map(|item| self.type_as_written(*item, element));
         let row = row.or_else(|| Self::has_fixed_lengths(element).then(|| (**element).clone()))?;
-        Some(CheckedType::array(row, items.len() as u64))
+        Some(CheckedType::Array(Box::new(row), length))
     }
 
     /// Whether every length of `ty` is a number already.
@@ -639,10 +638,27 @@ impl ExpressionTyping<'_, '_> {
         if let Some((_, found)) = self.carriers().declared_port(value) {
             return Self::nodes_in_shape(wanted, &found, natures);
         }
-        let written = self.state.design.inside_parentheses(value);
-        let BodyExpressionKind::Array(items) = &self.state.design.expression_node(written).kind else { return true };
+        let Some((items, written)) = self.written_elements(value) else { return true };
         let CheckedType::Array(element, length) = wanted else { return false };
-        (!matches!(length, Length::Fixed(wanted) if *wanted != items.len() as u64)) && items.iter().all(|item| self.written_in_shape(*item, element, natures))
+        let other_length = matches!((length, &written), (Length::Fixed(wanted), Length::Fixed(given)) if wanted != given);
+        !other_length && items.iter().all(|item| self.written_in_shape(*item, element, natures))
+    }
+
+    /// The elements `value` writes, through parentheses, and how many the array of them has: each of `[a, b]`, the one that
+    /// `[x; N]` repeats, so that a repeat is judged as the same elements written out. `None` for any other expression, and
+    /// for a repeat whose count is none (the check of the repeat says so).
+    fn written_elements(&mut self, value: BodyExpressionId) -> Option<(Vec<BodyExpressionId>, Length)> {
+        let written = self.state.design.inside_parentheses(value);
+        match &self.state.design.expression_node(written).kind {
+            BodyExpressionKind::Array(items) => Some((items.clone(), Length::Fixed(items.len() as u64))),
+            BodyExpressionKind::ArrayRepeat { element, len } => {
+                let (element, len) = (*element, *len);
+                let file = self.file_of_expression(written);
+                let length = self.constant_length(file, len).flatten()?;
+                Some((vec![element], length))
+            }
+            _ => None,
+        }
     }
 
     /// `written_in_shape` for the type `found` of a named value.
@@ -660,10 +676,14 @@ impl ExpressionTyping<'_, '_> {
 
     /// Records that the array written `array`, and every array written in it, connects its elements.
     fn mark_connected(&mut self, array: BodyExpressionId) {
-        let BodyExpressionKind::Array(items) = &self.state.design.expression_node(array).kind else { return };
+        let items = match &self.state.design.expression_node(array).kind {
+            BodyExpressionKind::Array(items) => items.clone(),
+            BodyExpressionKind::ArrayRepeat { element, .. } => vec![*element],
+            _ => return,
+        };
         self.state.values.connected_arrays.insert(array);
         for item in items {
-            let written = self.state.design.inside_parentheses(*item);
+            let written = self.state.design.inside_parentheses(item);
             self.mark_connected(written);
         }
     }
@@ -674,7 +694,11 @@ impl ExpressionTyping<'_, '_> {
         let file = self.file_of_expression(expr);
         let ty = match expected {
             Some(CheckedType::Array(want, _)) => {
-                self.check(element, want);
+                if self.state.values.connected_arrays.contains(&expr) {
+                    self.element_meets(element, want);
+                } else {
+                    self.check(element, want);
+                }
                 Some((**want).clone())
             }
             _ => self.infer(element),
