@@ -204,7 +204,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
 
     /// The refusal of `what`, the time `time`, which the run has passed.
     fn time_passed(&self, what: &str, time: f64) -> AnalogError {
-        AnalogError::simple(SolverDomain::Transient, format!("{what}, {time}, lies before what is left of the run, which is past t = {}", Seconds(self.now), time = Seconds(time)))
+        let [time, now] = Seconds::apart(time, self.now);
+        AnalogError::simple(SolverDomain::Transient, format!("{what}, {time}, lies before what is left of the run, which is past t = {now}"))
     }
 
     /// Runs the transient to `stop`, the stop of the run, from where it is: a paused step goes on first, and no

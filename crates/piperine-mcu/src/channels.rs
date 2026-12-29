@@ -118,15 +118,17 @@ impl PwmPin {
         let period = 1.0 / (frequency_hz * resolution);
         if !(frequency_hz.is_finite() && frequency_hz > 0.0 && period >= 2.0) {
             panic!(
-                "the PWM frequency {frequency_hz:e} Hz on GPIO {pin} is a period of {period:.3} ticks of the resolution {resolution}; a period takes at least two ticks"
-            , resolution = Seconds(resolution));
+                "the PWM frequency {frequency_hz:e} Hz on GPIO {pin} is a period of {period:.3} ticks of the resolution {}; a period takes at least two ticks",
+                Seconds(resolution)
+            );
         }
         // `u64::MAX as f64` is 2^64, itself past the tick range; the period is no NaN (at least two, above).
         if period >= u64::MAX as f64 {
             panic!(
-                "the PWM frequency {frequency_hz:e} Hz on GPIO {pin} is a period of {period:e} ticks of the resolution {resolution}; a period takes at most {} ticks",
+                "the PWM frequency {frequency_hz:e} Hz on GPIO {pin} is a period of {period:e} ticks of the resolution {}; a period takes at most {} ticks",
+                Seconds(resolution),
                 u64::MAX
-            , resolution = Seconds(resolution));
+            );
         }
         let pwm = PwmPin { pin, period, clock };
         pwm.write_duty(0);

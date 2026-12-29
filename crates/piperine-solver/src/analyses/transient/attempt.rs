@@ -561,9 +561,10 @@ impl TransientSolver<'_> {
         if t_next <= st.current_time {
             // A zero-length step integrates nothing (a `DDT` stamps no companion
             // at `h <= 0`): never attempted, never accepted.
+            let [to, from] = Seconds::apart(st.origin + t_next, st.origin + st.current_time);
             return Err(piperine_analog_solver::error::AnalogError::simple(
                 piperine_analog_solver::error::SolverDomain::Transient,
-                format!("a step to t = {} does not advance from t = {}", Seconds(st.origin + t_next), Seconds(st.origin + st.current_time)),
+                format!("a step to t = {to} does not advance from t = {from}"),
             ));
         }
         let prediction = StepPrediction {

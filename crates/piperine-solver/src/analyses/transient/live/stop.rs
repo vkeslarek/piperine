@@ -31,7 +31,8 @@ impl LiveTransient {
             return Err(AnalogError::run(RunCode::E0502, SolverDomain::Transient, format!("the stop time {stop} is outside the range of the tick count", stop = Seconds(stop))));
         };
         if tick <= now_tick {
-            return Err(LiveTransient::refused(format!("the stop {stop} is not after the last instant of the run, t = {now}", stop = Seconds(stop), now = Seconds(now))));
+            let [stop, now] = Seconds::apart(stop, now);
+            return Err(LiveTransient::refused(format!("the stop {stop} is not after the last instant of the run, t = {now}")));
         }
         let written = max_step.or(self.written_step);
         let largest = StopTick::largest_step(written.unwrap_or(stop / 100.0), written.is_some(), resolution)?;

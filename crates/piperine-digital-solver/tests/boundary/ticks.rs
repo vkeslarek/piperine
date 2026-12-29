@@ -53,9 +53,9 @@ fn a_time_outside_the_tick_range_is_e0502() {
             other => panic!("{seconds}: expected E0502, got {other:?}"),
         }
     }
-    // a due instant that overflows the count
+    // a due instant that overflows the count, its time written as a person does
     match r.due(DigitalTick(i64::MAX - 1), 5e-15) {
-        Err(DigitalError::TickRange { code, .. }) => assert_eq!(code, "E0502"),
+        Err(error @ DigitalError::TickRange { code: "E0502", .. }) => assert!(error.to_string().starts_with("E0502: 5 fs is outside the range of the tick count"), "{error}"),
         other => panic!("expected E0502, got {other:?}"),
     }
 }

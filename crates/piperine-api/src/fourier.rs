@@ -109,7 +109,8 @@ impl Fourier {
         // false for a time that is not a number, which is refused with the short table
         let reaches = first <= start + Fourier::SPAN_SLACK * period;
         if !reaches {
-            return Err(Fourier::refused(format!("the table spans {}, shorter than the period of {period}", Seconds(end - first), period = Seconds(period))));
+            let [span, period] = Seconds::apart(end - first, period);
+            return Err(Fourier::refused(format!("the table spans {span}, shorter than the period of {period}")));
         }
         Ok((0..Fourier::GRID).map(|index| Fourier::sample(times, values, start + index as f64 * period / Fourier::GRID as f64)).collect())
     }

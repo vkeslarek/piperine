@@ -79,13 +79,17 @@ impl<'ir> NamedPlacements<'ir> {
     }
 
     /// The frame of `code` saying `message` at these placements in the files of `design`, those of the first one's file;
-    /// `None` when none is found in a file.
+    /// `None` when none is found in a file of the design. A source that reads otherwise than in `read`, or no longer, is
+    /// said in place of the lines.
     fn frame(&self, design: Option<Design>, read: &SourceTexts, code: RunCode, message: &str) -> Option<String> {
         let (_, first) = self.found.first()?;
+        if !read.read.contains_key(&*first.file) {
+            return None;
+        }
         let files = design.as_ref().map(Design::files);
         let file = files.as_ref().and_then(|files| files.iter().find(|file| file.name() == &*first.file));
         let Some(file) = file.filter(|file| read.holds(file.name(), file.text())) else {
-            return Some(format!("note: `{}` changed since the design was built, so its lines are not shown\n  help: {}", first.file, code.help()));
+            return Some(format!("note: the source changed since the design was built, so the lines of `{}` are not shown\n  help: {}", first.file, code.help()));
         };
         let mut marks = self.found.iter().filter(|(_, origin)| origin.file == first.file).filter_map(|(path, origin)| {
             Some((NamedPlacements::span(file.text(), origin)?, format!("`{path}` is placed here")))
@@ -98,7 +102,7 @@ impl<'ir> NamedPlacements<'ir> {
 
 impl Failure {
     /// This failure with the frame of the placements it names, when it is a solver's fault with a run code that names
-    /// some and `design` reads; else the failure as it is.
+    /// some, `design` being the design as its source reads now and `read` what it read as when it was built; else the failure as it is.
     pub(crate) fn located(mut self, ir: &Ir, read: &SourceTexts, design: impl FnOnce() -> Option<Design>) -> Failure {
         if let Failure::Solver { error, frame, .. } = &mut self
             && frame.is_none()

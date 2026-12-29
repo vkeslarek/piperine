@@ -154,7 +154,8 @@ impl Rules<'_> {
         let largest = keys.values.max_step.unwrap_or(stop / 100.0);
         let ceiling = TransientAnalysisOptions::grid_time(largest, tick).max(tick);
         if floor > ceiling {
-            let message = format!("run `{}`: `dt_min` is {floor}, above the largest step of the transient, {ceiling}", self.name, floor = Seconds(floor), ceiling = Seconds(ceiling));
+            let [floor, ceiling] = Seconds::apart(floor, ceiling);
+            let message = format!("run `{}`: `dt_min` is {floor}, above the largest step of the transient, {ceiling}", self.name);
             return Err(self.fault(keys.at("dt_min"), message, "above the largest step"));
         }
         Ok(())
@@ -442,7 +443,8 @@ impl Rules<'_> {
         let harmonics = self.harmonics()?;
         let period = 1.0 / fundamental;
         if span + Fourier::SPAN_SLACK * period < period {
-            let message = format!("run `{}`: one period of `fourier` is {period}, and {spanning} is only {span}", self.name, period = Seconds(period), span = Seconds(span));
+            let [period, span] = Seconds::apart(period, span);
+            let message = format!("run `{}`: one period of `fourier` is {period}, and {spanning} is only {span}", self.name);
             return Err(self.fault(keys.at("fourier"), message, "a period longer than the run"));
         }
         Ok(Some(FourierRequest { fundamental, harmonics }))

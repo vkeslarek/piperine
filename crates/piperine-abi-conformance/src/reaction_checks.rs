@@ -148,7 +148,10 @@ impl ReactionRules {
         if after.is_nan() {
             return Some(format!("a commit through the commit site {site} has the delay NaN"));
         }
-        (promised > 0.0 && after < promised).then(|| format!("a commit through the commit site {site} comes after {after}, and the site promises at least {promised}", after = Seconds(after), promised = Seconds(promised)))
+        (promised > 0.0 && after < promised).then(|| {
+            let [after, promised] = Seconds::apart(after, promised);
+            format!("a commit through the commit site {site} comes after {after}, and the site promises at least {promised}")
+        })
     }
 }
 
