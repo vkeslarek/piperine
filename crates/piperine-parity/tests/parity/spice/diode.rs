@@ -94,7 +94,7 @@ fn the_diode_currents_match_ngspice_in_every_cell_of_their_matrix() {
 
 #[test]
 fn the_diodes_match_ngspice_in_the_covering_set_of_their_matrix() {
-    FamilyMatrix::covered("diode", "diodes", &[], Pinned { cells: 62, features: 138, walked: 34 });
+    FamilyMatrix::covered("diode", "diodes", &[], Pinned { cells: 62, features: 71, walked: 14 });
 }
 
 /// The count of nodes of a design that places one `Diode` with the given params between a node and ground.

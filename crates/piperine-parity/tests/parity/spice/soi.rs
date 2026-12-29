@@ -38,22 +38,22 @@ impl SoiMatrix {
 
 #[test]
 fn the_soi3_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("soi", "soi3", &[], Pinned { cells: 72, features: 128, walked: 32 });
+    FamilyMatrix::covered("soi", "soi3", &[], Pinned { cells: 72, features: 88, walked: 13 });
 }
 
 #[test]
 fn the_partially_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix_but_the_rings() {
-    FamilyMatrix::covered("soi", "bsim3_soi_pd", &["ring51_dc"], Pinned { cells: 0, features: 0, walked: 0 });
+    FamilyMatrix::covered("soi", "bsim3_soi_pd", &["ring51_dc"], Pinned { cells: 126, features: 500, walked: 14 });
 }
 
 #[test]
 fn the_fully_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("soi", "bsim3_soi_fd", &[], Pinned { cells: 0, features: 0, walked: 0 });
+    FamilyMatrix::covered("soi", "bsim3_soi_fd", &[], Pinned { cells: 100, features: 423, walked: 14 });
 }
 
 #[test]
 fn the_dynamically_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("soi", "bsim3_soi_dd", &[], Pinned { cells: 110, features: 445, walked: 31 });
+    FamilyMatrix::covered("soi", "bsim3_soi_dd", &[], Pinned { cells: 110, features: 425, walked: 15 });
 }
 
 #[test]
@@ -82,12 +82,12 @@ fn every_terminal_list_of_the_dynamically_depleted_bsim3soi_transistor_solves_it
 
 #[test]
 fn every_terminal_list_of_the_bsim4soi_transistor_solves_its_smoke_operating_point_as_ngspice_does() {
-    FamilyMatrix::covered("soi", "smoke_bsim4_soi", &[], Pinned { cells: 72, features: 214, walked: 12 });
+    FamilyMatrix::covered("soi", "smoke_bsim4_soi", &[], Pinned { cells: 72, features: 210, walked: 8 });
 }
 
 #[test]
 fn the_bsim4soi_transistor_matches_ngspice_in_the_covering_set_of_its_matrix_but_the_rings() {
-    FamilyMatrix::covered("soi", "bsim4_soi", &["ring_oscillator"], Pinned { cells: 604, features: 991, walked: 75 });
+    FamilyMatrix::covered("soi", "bsim4_soi", &["ring_oscillator"], Pinned { cells: 604, features: 904, walked: 27 });
 }
 
 #[test]

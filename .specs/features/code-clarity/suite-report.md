@@ -70,14 +70,14 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-mcu-fixtures` | 0 | 0 | 7 | 0 | 0 | 0 |
 | `piperine-numbers` | 2 | 35 | 0 | 0 | 2466 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 1282 | 90 | 0 | 33542 | 472 |
+| `piperine-parity` | 12 | 1287 | 90 | 0 | 33821 | 472 |
 | `piperine-plan` | 2 | 185 | 8 | 0 | 6757 | 0 |
 | `piperine-project` | 1 | 109 | 0 | 0 | 2560 | 0 |
-| `piperine-repository-guards` | 9 | 145 | 93 | 1 | 4530 | 27 |
+| `piperine-repository-guards` | 9 | 145 | 93 | 1 | 4510 | 27 |
 | `piperine-solver` | 7 | 463 | 72 | 1 | 15104 | 1 |
-| `piperine-transpile` | 6 | 320 | 104 | 1 | 16333 | 60 |
+| `piperine-transpile` | 6 | 322 | 104 | 1 | 16413 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **86** | **8414** | **1277** | **5** | **250802** | **1377** |
+| **total** | **86** | **8421** | **1277** | **5** | **251141** | **1377** |
 
 ## Difference
 
@@ -105,14 +105,14 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-mcu-fixtures` | +0 | +0 | +0 |
 | `piperine-numbers` | -6 | +13 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
-| `piperine-parity` | -50 | +686 | -152 |
+| `piperine-parity` | -50 | +691 | -152 |
 | `piperine-plan` | -7 | +124 | +0 |
 | `piperine-project` | -4 | +56 | +0 |
 | `piperine-repository-guards` | +9 | +145 | +27 |
 | `piperine-solver` | -49 | +119 | -2 |
-| `piperine-transpile` | -23 | +203 | -85 |
+| `piperine-transpile` | -23 | +205 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-288** | **+4355** | **-825** |
+| **total** | **-288** | **+4362** | **-825** |
 
 The suite is 84 targets, not 374, with 6 755 integration tests, not 4 059, the unit tests rising from 306 to 861 (tests that
 moved into `src/`), and 5 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.

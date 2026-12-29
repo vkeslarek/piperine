@@ -11,6 +11,6 @@ fn no_test_support_is_shared_by_path() {
 
 #[test]
 fn no_allow_in_test_code() {
-    let findings = OwnershipRules::allow_in_test_code(&ItemScan::of(&SourceTree::of_workspace()));
+    let findings = OwnershipRules::allow_in_test_code(ItemScan::of_workspace());
     findings.judge("allow_in_test_code").assert_clean("allow_in_test_code");
 }

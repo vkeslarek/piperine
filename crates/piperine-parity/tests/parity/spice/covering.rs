@@ -19,14 +19,14 @@ struct Cases {
 }
 
 impl Cases {
-    /// `compiles` compiles of `of_each` cases, each case with a param of its own compile.
+    /// `compiles` compiles of `of_each` cases; the cases of a compile move the same `CoveringSet::MANY` params.
     fn of(compiles: usize, of_each: usize) -> Cases {
         let mut features = BTreeMap::new();
         let mut keys = BTreeMap::new();
         for compile in 0..compiles {
             for number in 0..of_each {
                 let case = format!("case{compile:03}_{number}");
-                features.insert(case.clone(), BTreeSet::from([Feature::Param(format!("p{compile}"))]));
+                features.insert(case.clone(), (0..CoveringSet::MANY).map(|param| Feature::Param(format!("p{compile}_{param}"))).collect());
                 keys.insert(case, format!("compile{compile}"));
             }
         }
@@ -35,32 +35,31 @@ impl Cases {
 
     /// The set of these cases.
     fn chosen(&self) -> CoveringSet {
-        CoveringSet::choose(self.features.clone(), &self.keys)
+        CoveringSet::choose(self.features.clone(), &self.keys, &BTreeSet::new())
     }
 }
 
 #[test]
-fn a_matrix_of_few_compiles_is_kept_whole() {
-    let cases = Cases::of(CoveringSet::WHOLE_UP_TO_COMPILES, 5);
-    let set = cases.chosen();
-    assert_eq!(set.cases().len(), 5 * CoveringSet::WHOLE_UP_TO_COMPILES);
-}
-
-#[test]
-fn a_compile_of_a_set_serves_three_cases_and_no_more_than_the_features_ask() {
-    let set = Cases::of(30, 5).chosen();
-    assert_eq!(set.sizes(), (150, 30, 90, 30));
-    assert!(set.missing(set.cases()).is_empty());
-}
-
-#[test]
-fn the_one_case_with_a_feature_is_kept_and_its_loss_is_named() {
+fn a_set_keeps_the_cases_that_move_many_features_and_no_case_for_one() {
     let mut cases = Cases::of(30, 5);
     cases.features.get_mut("case007_4").expect("the case").insert(Feature::Selected { param: "comod".into(), value: "2.0".into() });
     let set = cases.chosen();
+    assert_eq!(set.sizes(), (150, 30, 30, 30));
     assert!(set.cases().contains(&"case007_4"));
     let without: Vec<&str> = set.cases().into_iter().filter(|case| *case != "case007_4").collect();
-    assert_eq!(set.missing(without), ["selector comod = 2.0"]);
+    assert_eq!(set.missing(without).len(), CoveringSet::MANY + 1);
+    cases.features.insert("one".into(), BTreeSet::from([Feature::Param("alone".into())]));
+    assert!(!cases.chosen().cases().contains(&"one"));
+    cases.features.insert("hot".into(), BTreeSet::from([Feature::Temperature("150".into())]));
+    assert!(cases.chosen().cases().contains(&"hot"));
+}
+
+#[test]
+fn an_older_version_leaves_what_a_newer_one_holds() {
+    let cases = Cases::of(30, 5);
+    let held = cases.features["case000_0"].clone();
+    let older = CoveringSet::choose(cases.features.clone(), &cases.keys, &held);
+    assert_eq!((older.sizes().2, older.feature_count()), (29, 29 * CoveringSet::MANY));
 }
 
 #[test]
@@ -102,12 +101,10 @@ fn a_param_counts_when_it_is_not_the_usual_value_and_a_selector_at_every_value()
 }
 
 #[test]
-fn a_reverse_bias_a_temperature_and_a_binned_card_are_features() {
-    let twin = Transistor::facts("a", "vth0: Some(0.4), lvth0: 0.01", "m: Some(3.0)", &Transistor::deck("-0.5", ".options temp=150.0"));
+fn a_temperature_is_a_feature() {
+    let twin = Transistor::facts("a", "vth0: Some(0.4)", "", &Transistor::deck("-0.5", ".options temp=150.0"));
     let features = &Transistor::features(&[twin])[0];
-    for wanted in ["temperature 150", "bias of vd below zero (nmos)", "structure a binned card", "structure Bsim4 with m", "structure Bsim4 of 4 terminals (nmos)"] {
-        assert!(features.contains(&wanted.to_string()), "no `{wanted}` in {features:?}");
-    }
+    assert!(features.contains(&"temperature 150".to_string()), "{features:?}");
 }
 
 /// The matrix of the scaffold's analyses.

@@ -134,15 +134,14 @@ cargo test -p piperine-cli --test buck --test book_buck --no-run
 cargo test -p piperine --test buck_scenarios --test book_buck --no-run
 cargo test -p piperine-numbers --test floats_exhaustive --no-run
 cargo test -p piperine-transpile --test evaluation_bench --no-run
-cargo test -p piperine-parity --test iteration_bench --no-run
-cargo test -p piperine-parity --test full_matrices --no-run
+cargo test -p piperine-parity --test measurements --no-run
 ```
 
 Four on-demand targets are not about the buck but follow the same rule, and none is a stage of the full gate.
 
-`full_matrices` of `piperine-parity` follows it too: every cell of every SPICE matrix against ngspice, hours of runs.
+The `full_matrices` module of the `measurements` target of `piperine-parity` follows it too: every cell of every SPICE matrix against ngspice, hours of runs.
 The gate walks the covering set of each large matrix (`spice::covering`); the whole matrices are a measurement, run by
-name after a change of the models or of what compiles them: `cargo test -p piperine-parity --test full_matrices`.
+name after a change of the models or of what compiles them: `cargo test -p piperine-parity --test measurements full_matrices`.
 
 The large tiers are opt-in measurements, outside the gate of every feature (user, 2026-12-11): the 100 000-element
 cases (`DIGITAL_BENCH_HEAVY=1`, `COMPILE_BENCH_HEAVY=1`), the 1 000 000-element cases (`COMPILE_BENCH_MILLION=1`), the

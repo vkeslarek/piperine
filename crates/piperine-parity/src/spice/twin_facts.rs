@@ -1,5 +1,5 @@
 //! What the files of one case of a matrix state, read without compiling: the devices the `.msl` places with the values it
-//! gives them (an `alias` read through), and the model types, the temperature and the source settings of the `.cir`.
+//! gives them (an `alias` read through), and the model types and the temperature of the `.cir`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -18,7 +18,6 @@ pub type UsualValues = BTreeMap<(String, String), Option<String>>;
 #[derive(Clone, Debug)]
 struct PlacedDevice {
     module: String,
-    connections: usize,
     /// The values given, an alias's bindings first and the placement's over them.
     values: BTreeMap<String, String>,
 }
@@ -38,12 +37,15 @@ pub struct TwinFacts {
     placements: Vec<PlacedDevice>,
     polarity: String,
     temperature: String,
-    biases: BTreeSet<(String, bool)>,
+    /// The steps the deck's transient asks at least, its stop over its largest step; one for a deck with none.
+    steps: f64,
 }
 
 impl TwinFacts {
     /// The model types a `.model` line may state.
     const MODEL_TYPES: [&'static str; 8] = ["nmos", "pmos", "npn", "pnp", "njf", "pjf", "nmf", "pmf"];
+    /// The transistors from which a circuit is one of several stages.
+    const STAGED_FROM: usize = 4;
     /// The temperature of a deck that states none [C].
     const AMBIENT: &'static str = "27";
 
@@ -62,7 +64,7 @@ impl TwinFacts {
         if !parsed.diagnostics.is_empty() {
             return Err(format!("{case}.msl does not parse: {:?}", parsed.diagnostics));
         }
-        let mut facts = TwinFacts { case: case.to_string(), uses: Vec::new(), placements: Vec::new(), polarity: String::new(), temperature: Self::AMBIENT.to_string(), biases: BTreeSet::new() };
+        let mut facts = TwinFacts { case: case.to_string(), uses: Vec::new(), placements: Vec::new(), polarity: String::new(), temperature: Self::AMBIENT.to_string(), steps: 1.0 };
         let mut aliases = BTreeMap::new();
         for Item { kind, span, .. } in &parsed.file.items {
             match kind {
@@ -134,7 +136,7 @@ impl TwinFacts {
 
     /// Adds the placement `value` is, when it is one: `Name(..)`, `Name(..) { .. }` or `Name { .. }(..)`.
     fn place_call(&mut self, text: &str, value: &SyntaxExpression, aliases: &BTreeMap<String, Alias>) {
-        let SyntaxExpressionKind::Call { callee, arguments, params } = &value.kind else { return };
+        let SyntaxExpressionKind::Call { callee, params, .. } = &value.kind else { return };
         let (path, mut written) = match &callee.kind {
             SyntaxExpressionKind::Path(path) => (path, Vec::new()),
             SyntaxExpressionKind::Struct { path, fields } => (path, Self::values(text, fields)),
@@ -155,10 +157,10 @@ impl TwinFacts {
             values.extend(alias.values.iter().cloned());
         }
         values.extend(written);
-        self.placements.push(PlacedDevice { module, connections: arguments.len(), values });
+        self.placements.push(PlacedDevice { module, values });
     }
 
-    /// Reads the model types, the temperature and the source settings of the deck.
+    /// Reads the model types and the temperature of the deck.
     fn read_deck(&mut self, deck: &str) -> Result<(), String> {
         let mut models = BTreeSet::new();
         for line in deck.lines().skip(1) {
@@ -169,27 +171,22 @@ impl TwinFacts {
                 models.extend(words.get(2).filter(|kind| Self::MODEL_TYPES.contains(kind)).map(|kind| kind.to_string()));
             } else if first.starts_with(".temp") {
                 self.temperature = words.get(1).map(|word| word.to_string()).unwrap_or_else(|| Self::AMBIENT.to_string());
+            } else if *first == ".tran" {
+                let numbers: Vec<f64> = words.iter().skip(1).filter_map(|word| AnalysisCard::number(word).ok()).collect();
+                if let [step, stop, rest @ ..] = numbers.as_slice() {
+                    let largest = rest.get(1).copied().unwrap_or(*step);
+                    if largest > 0.0 {
+                        self.steps = self.steps.max(stop / largest);
+                    }
+                }
             } else if *first == ".options" {
                 if let Some(value) = words.iter().find_map(|word| word.strip_prefix("temp=")) {
                     self.temperature = AnalysisCard::number(value)?.to_string();
                 }
-            } else if *first == ".dc" {
-                if let [_, source, start, stop, ..] = words.as_slice() {
-                    self.bias(source, [start, stop].into_iter().copied());
-                }
-            } else if first.starts_with('v') || first.starts_with('i') {
-                self.bias(first, words.iter().skip(3).copied());
             }
         }
         self.polarity = models.into_iter().collect::<Vec<_>>().join("+");
         Ok(())
-    }
-
-    /// Records the signs of the numbers among `words` for `source`.
-    fn bias<'a>(&mut self, source: &str, words: impl Iterator<Item = &'a str>) {
-        for value in words.filter_map(|word| AnalysisCard::number(word).ok()).filter(|value| *value != 0.0) {
-            self.biases.insert((source.to_string(), value < 0.0));
-        }
     }
 
     /// The case.
@@ -253,17 +250,20 @@ impl TwinFacts {
             .collect()
     }
 
-    /// The features the texts of the case give it; the analyses and the reported variables are the matrix's.
+    /// For a circuit of several stages, what running it costs: its transistors times the steps its deck asks.
+    pub fn staged_cost(&self, library: &LibraryDevices) -> Option<f64> {
+        let transistors = self.devices(library).filter(|(_, params)| params.contains_key("polarity")).count();
+        (transistors >= Self::STAGED_FROM).then_some(transistors as f64 * self.steps)
+    }
+
+    /// The features the texts of the case give it; the analyses are the matrix's.
     pub fn features(&self, library: &LibraryDevices, usual: &UsualValues) -> BTreeSet<Feature> {
         let mut features = BTreeSet::new();
         features.insert(Feature::Temperature(self.temperature.clone()));
-        for (source, negative) in &self.biases {
-            features.insert(Feature::Bias { polarity: self.polarity.clone(), source: source.clone(), negative: *negative });
+        if self.staged_cost(library).is_some() {
+            features.insert(Feature::Stages);
         }
-        let mut devices = 0;
         for (placement, params) in self.devices(library) {
-            devices += 1;
-            features.insert(Feature::Structure(format!("{} of {} terminals ({})", placement.module, placement.connections, self.polarity)));
             for (param, value) in &placement.values {
                 let value = Self::canonical(value);
                 if usual.get(&(self.polarity.clone(), param.clone())) != Some(&Some(value.clone())) {
@@ -272,18 +272,7 @@ impl TwinFacts {
                 if params.get(param) == Some(&true) {
                     features.insert(Feature::Selected { param: param.clone(), value });
                 }
-                // a card with a dependence on the size: `lvth0` beside `vth0`
-                let base = param.strip_prefix(['l', 'w', 'p']);
-                if base.is_some_and(|base| base.len() > 1 && params.contains_key(base)) || matches!(param.as_str(), "lmin" | "lmax" | "wmin" | "wmax") {
-                    features.insert(Feature::Structure("a binned card".to_string()));
-                }
-                if matches!(param.as_str(), "m" | "area") {
-                    features.insert(Feature::Structure(format!("{} with {param}", placement.module)));
-                }
             }
-        }
-        if devices > 1 {
-            features.insert(Feature::Structure("several devices".to_string()));
         }
         features
     }
