@@ -323,6 +323,10 @@ fn every_element_written_at_an_array_port_meets_the_nature_of_the_port() {
     StandardTopCheck::assert_clean(&top("let p = Nest([vv, w]); let q = Nest([[gnd, cap], vv]);"));
     let open = |body: &str| format!("module Many<const N: usize>(u: [VSignal; N]) {{ }}\nmodule Top() {{ signal two: VSignal; signal cap: Electrical; {body} }}");
     StandardTopCheck::assert_clean(&open("let p = Many([gnd, cap, two]);"));
+    StandardTopCheck::assert_clean(&open("let p = Many([gnd, gnd]);"));
+    // an array written anywhere else keeps what each element is: the elements have one type, or the array is refused
+    StandardTopCheck::assert_one(&top("let n = [two, odd]; let p = Pull(n);"), "E0180", "");
+    StandardTopCheck::assert_one(&top("let n = [two, odd]; let p = Nest([n, vv]);"), "E0180", "");
 }
 
 #[test]

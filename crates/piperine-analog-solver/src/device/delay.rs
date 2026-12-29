@@ -17,6 +17,7 @@ use crate::math::linear::StampList;
 use crate::netlist::AnalogReference;
 
 use super::flow::{FlowStamp, Linear};
+use super::history_period::{HistoryRead, PeriodRepeat};
 use super::history_tangent::SampleTangent;
 use super::plan::TermPlan;
 
@@ -187,11 +188,6 @@ impl Bracket {
 }
 
 impl Delayed {
-    /// Whether some accepted point has a value other than 0.
-    pub(super) fn holds_a_value(&self) -> bool {
-        self.points.iter().any(|(_, value)| *value != 0.0)
-    }
-
     /// Records the value at an accepted time and drops what no delay up to
     /// `max` can read any more (two points before `t − max` stay, for an
     /// interpolation through three points). A value at the time of the last one (a zero-width solve, which replaces
@@ -213,6 +209,18 @@ impl Delayed {
         let times = self.points.iter().map(|(s, _)| *s).chain((!replaces).then_some(t));
         let before = times.take_while(|s| *s < horizon).count();
         DelayAdmission { replaces, dropped: before.saturating_sub(2) }
+    }
+
+    /// Whether this history, the one a period starts with, is over the `max` a delay reaches the one `end`, the history the
+    /// period ends with, moved by the period (§16.3 rule 4).
+    pub(super) fn repeats(&self, end: &Delayed, max: f64, interpolation: DelayInterpolation, repeat: &PeriodRepeat) -> bool {
+        let read = |history| HistoryRead { history, interpolation };
+        repeat.holds(read(self), read(end), repeat.start - max)
+    }
+
+    /// The history of the accepted points `points`, oldest first.
+    pub(super) fn of(points: &[(f64, f64)]) -> Delayed {
+        Delayed { points: points.to_vec() }
     }
 
     /// The accepted points, oldest first.
