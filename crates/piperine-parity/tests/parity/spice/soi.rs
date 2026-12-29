@@ -24,11 +24,6 @@ impl SoiMatrix {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/soi").join(name)
     }
 
-    /// Walks the matrix `name` and returns the number of cells and of comparisons.
-    pub(super) fn walk(name: &str) -> (usize, usize) {
-        FamilyMatrix::totals(FamilyMatrix::walk("soi", name))
-    }
-
     /// Walks the one ring oscillator `case` of the matrix `name`, the heaviest of its cells, and returns the number of
     /// comparisons.
     fn ring(name: &str, case: &str) -> usize {
@@ -57,27 +52,23 @@ fn the_dynamically_depleted_bsim3soi_transistor_matches_ngspice_in_the_covering_
 }
 
 #[test]
-fn every_terminal_list_of_the_soi3_transistor_solves_its_smoke_operating_point_as_ngspice_does() {
-    let (cells, comparisons) = SoiMatrix::walk("smoke_soi3");
-    assert!(cells >= 12 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_soi3_smoke_operating_points_match_ngspice_in_the_covering_set_of_their_matrix() {
+    FamilyMatrix::covered("soi", "smoke_soi3", &[], Pinned { cells: 12, features: 19, walked: 2 });
 }
 
 #[test]
-fn every_terminal_list_of_the_partially_depleted_bsim3soi_transistor_solves_its_smoke_operating_point_as_ngspice_does() {
-    let (cells, comparisons) = SoiMatrix::walk("smoke_bsim3_soi_pd");
-    assert!(cells >= 28 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim3soi_pd_smoke_operating_points_match_ngspice_in_the_covering_set_of_their_matrix() {
+    FamilyMatrix::covered("soi", "smoke_bsim3_soi_pd", &[], Pinned { cells: 28, features: 133, walked: 4 });
 }
 
 #[test]
-fn every_terminal_list_of_the_fully_depleted_bsim3soi_transistor_solves_its_smoke_operating_point_as_ngspice_does() {
-    let (cells, comparisons) = SoiMatrix::walk("smoke_bsim3_soi_fd");
-    assert!(cells >= 24 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim3soi_fd_smoke_operating_points_match_ngspice_in_the_covering_set_of_their_matrix() {
+    FamilyMatrix::covered("soi", "smoke_bsim3_soi_fd", &[], Pinned { cells: 24, features: 125, walked: 4 });
 }
 
 #[test]
-fn every_terminal_list_of_the_dynamically_depleted_bsim3soi_transistor_solves_its_smoke_operating_point_as_ngspice_does() {
-    let (cells, comparisons) = SoiMatrix::walk("smoke_bsim3_soi_dd");
-    assert!(cells >= 16 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim3soi_dd_smoke_operating_points_match_ngspice_in_the_covering_set_of_their_matrix() {
+    FamilyMatrix::covered("soi", "smoke_bsim3_soi_dd", &[], Pinned { cells: 16, features: 124, walked: 4 });
 }
 
 #[test]

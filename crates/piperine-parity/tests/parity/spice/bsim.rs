@@ -22,17 +22,11 @@ impl BsimMatrix {
     fn directory(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/bsim").join(name)
     }
-
-    /// Walks the matrix `name` against ngspice-47 and returns the number of cells and of comparisons.
-    pub(super) fn walk(name: &str) -> (usize, usize) {
-        FamilyMatrix::totals(FamilyMatrix::walk("bsim", name))
-    }
 }
 
 #[test]
-fn the_bsim1_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
-    let (cells, comparisons) = BsimMatrix::walk("bsim1");
-    assert!(cells >= 30 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_bsim1_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
+    FamilyMatrix::covered("bsim", "bsim1", &[], Pinned { cells: 42, features: 110, walked: 12 });
 }
 
 #[test]
@@ -440,8 +434,7 @@ fn the_bsim3_version_3_0_matches_ngspice_in_the_covering_set_of_its_matrix() {
 
 #[test]
 fn the_bsim4_smoke_twins_answer_as_ngspice_does() {
-    let (cells, comparisons) = BsimMatrix::walk("smoke");
-    assert!(cells == 11 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    FamilyMatrix::covered("bsim", "smoke", &[], Pinned { cells: 11, features: 11, walked: 5 });
 }
 
 #[test]

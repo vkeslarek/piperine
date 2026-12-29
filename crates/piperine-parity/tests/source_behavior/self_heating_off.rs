@@ -3,7 +3,7 @@
 //! equation (E0503). The VDMOS without `rthjc` is also `Vdmos`, value for value.
 #![cfg(unix)]
 
-use piperine_api::{Project, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{CompiledDesign, Project, RequestOverrides, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Ignore;
@@ -40,30 +40,6 @@ impl Device {
         )
     }
 
-    /// The table of `analysis` on `source`, printing `print`, and the output noise densities of a noise run.
-    fn run(source: &str, analysis: &str, print: &[&str]) -> (Table, Vec<f64>) {
-        let directory = tempfile::tempdir().expect("tmp");
-        let file = directory.path().join("thermal.msl");
-        std::fs::write(&file, source).expect("write");
-        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{failure}\n{source}"));
-        let mut overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), ..RequestOverrides::default() };
-        if analysis != "op" {
-            overrides.from = Some(1e1);
-            overrides.to = Some(1e3);
-            overrides.per_decade = Some(1);
-        }
-        if analysis == "noise" {
-            overrides.output = Some("o".into());
-        } else {
-            overrides.print = print.iter().map(|name| name.to_string()).collect();
-        }
-        let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}\n{source}"));
-        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}\n{source}"));
-        let table = session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{analysis}: {failure}\n{source}"));
-        let noise = session.outcome().noise.as_ref().map(|report| report.output.clone()).unwrap_or_default();
-        (table, noise)
-    }
-
     /// The reals of a table, row by row.
     fn reals(table: &Table) -> Vec<f64> {
         table
@@ -80,20 +56,76 @@ impl Device {
     /// Asserts that the three analyses solve with the thermal ports left open and that the operating point gives no rise,
     /// then that a port the circuit holds keeps the circuit's rise.
     fn assert_solves(&self) {
-        let open = self.source(self.path, self.module, self.thermal, None);
-        let (rises, _) = Device::run(&open, "op", self.thermal);
-        for rise in Device::reals(&rises) {
-            ToleranceContract::DC_VOLTAGE.assert(&Point::new(self.module, "the rise of an open port", Coordinate::OperatingPoint), 0.0, rise);
-        }
-        let (response, _) = Device::run(&open, "ac", &["o"]);
-        assert!(!response.rows.is_empty(), "{}: no AC row", self.module);
-        let (_, noise) = Device::run(&open, "noise", &[]);
+        let mut printed = self.thermal.to_vec();
+        printed.push("o");
+        let open = Loaded::of(&self.source(self.path, self.module, self.thermal, None), &printed);
+        self.assert_rise(&open, 0.0, "the rise of an open port");
+        assert!(!open.run("ac").0.rows.is_empty(), "{}: no AC row", self.module);
+        let (_, noise) = open.run("noise");
         assert!(!noise.is_empty() && noise.iter().all(|density| density.is_finite() && *density > 0.0), "{}: {noise:?}", self.module);
-        let held = self.source(self.path, self.module, self.thermal, Some(5.0));
-        let (rises, _) = Device::run(&held, "op", self.thermal);
-        for rise in Device::reals(&rises) {
-            ToleranceContract::DC_VOLTAGE.assert(&Point::new(self.module, "the rise of a held port", Coordinate::OperatingPoint), 5.0, rise);
+        let held = Loaded::of(&self.source(self.path, self.module, self.thermal, Some(5.0)), &printed);
+        self.assert_rise(&held, 5.0, "the rise of a held port");
+    }
+
+    /// Holds the operating point of `loaded` to `rise` at every thermal port, the rows before that of `o`.
+    fn assert_rise(&self, loaded: &Loaded, rise: f64, quantity: &str) {
+        let values = Device::reals(&loaded.run("op").0);
+        assert_eq!(values.len(), self.thermal.len() + 1, "{}: {quantity}", self.module);
+        for value in &values[..self.thermal.len()] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(self.module, quantity, Coordinate::OperatingPoint), rise, *value);
         }
+    }
+}
+
+/// A design of the test, elaborated once for every analysis run of it.
+struct Loaded {
+    /// The source, for a failure's text.
+    source: String,
+    /// The directory of its file.
+    _directory: tempfile::TempDir,
+    /// Its project.
+    project: Project,
+    /// The signals every run of it prints, which a design fixes when it is built.
+    printed: Vec<String>,
+    /// The design of an operating point that prints them.
+    design: CompiledDesign,
+}
+
+impl Loaded {
+    /// The design of `source` printing `printed`.
+    fn of(source: &str, printed: &[&str]) -> Loaded {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("thermal.msl");
+        std::fs::write(&file, source).expect("write");
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{failure}\n{source}"));
+        let printed: Vec<String> = printed.iter().map(|name| name.to_string()).collect();
+        let spec = project.request(None, &Loaded::overrides("op", &printed)).unwrap_or_else(|failure| panic!("{failure}\n{source}"));
+        let design = CompiledDesign::build(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}\n{source}"));
+        Loaded { source: source.to_string(), _directory: directory, project, printed, design }
+    }
+
+    /// The request of `analysis` printing `printed`.
+    fn overrides(analysis: &str, printed: &[String]) -> RequestOverrides {
+        let mut overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), print: printed.to_vec(), ..RequestOverrides::default() };
+        if analysis != "op" {
+            overrides.from = Some(1e1);
+            overrides.to = Some(1e3);
+            overrides.per_decade = Some(1);
+        }
+        if analysis == "noise" {
+            overrides.output = Some("o".into());
+        }
+        overrides
+    }
+
+    /// The table of `analysis`, and the output noise densities of a noise run.
+    fn run(&self, analysis: &str) -> (Table, Vec<f64>) {
+        let source = &self.source;
+        let spec = self.project.request(None, &Loaded::overrides(analysis, &self.printed)).unwrap_or_else(|failure| panic!("{failure}\n{source}"));
+        let mut session = self.design.session(&spec).unwrap_or_else(|failure| panic!("{failure}\n{source}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{analysis}: {failure}\n{source}"));
+        let noise = session.outcome().noise.as_ref().map(|report| report.output.clone()).unwrap_or_default();
+        (table, noise)
     }
 }
 
@@ -103,19 +135,17 @@ const VDMOS: Device = Device { path: "mosfet", module: "VdmosSelfHeating", param
 #[test]
 fn a_power_transistor_without_thermal_resistance_solves_as_the_plain_one() {
     VDMOS.assert_solves();
-    let with_ports = VDMOS.source("mosfet", "VdmosSelfHeating", VDMOS.thermal, None);
-    let without = VDMOS.source("mosfet", "Vdmos", &[], None);
+    let with_ports = Loaded::of(&VDMOS.source("mosfet", "VdmosSelfHeating", VDMOS.thermal, None), &["o"]);
+    let without = Loaded::of(&VDMOS.source("mosfet", "Vdmos", &[], None), &["o"]);
     for (analysis, contract) in [("op", &ToleranceContract::DC_VOLTAGE), ("ac", &ToleranceContract::AC_MAGNITUDE)] {
-        let (heated, _) = Device::run(&with_ports, analysis, &["o"]);
-        let (plain, _) = Device::run(&without, analysis, &["o"]);
-        let (heated, plain) = (Device::reals(&heated), Device::reals(&plain));
+        let (heated, plain) = (Device::reals(&with_ports.run(analysis).0), Device::reals(&without.run(analysis).0));
         assert_eq!(heated.len(), plain.len(), "{analysis}");
         for (index, (heated, plain)) in heated.iter().zip(&plain).enumerate() {
             contract.assert(&Point::new(VDMOS.module, analysis, Coordinate::Sweep(index as f64)), *plain, *heated);
         }
     }
-    let (_, heated) = Device::run(&with_ports, "noise", &[]);
-    let (_, plain) = Device::run(&without, "noise", &[]);
+    let (_, heated) = with_ports.run("noise");
+    let (_, plain) = without.run("noise");
     assert_eq!(heated.len(), plain.len());
     for (index, (heated, plain)) in heated.iter().zip(&plain).enumerate() {
         ToleranceContract::NOISE.assert(&Point::new(VDMOS.module, "output density", Coordinate::Sweep(index as f64)), *plain, *heated);

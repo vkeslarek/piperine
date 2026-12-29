@@ -10,41 +10,38 @@ use super::family_matrix::{FamilyMatrix, Pinned};
 pub(super) struct HisimMatrix;
 
 impl HisimMatrix {
-    /// Walks the matrix `name` against ngspice-47 and returns the number of cells and of comparisons.
-    pub(super) fn walk(name: &str) -> (usize, usize) {
-        FamilyMatrix::totals(FamilyMatrix::walk("hisim", name))
-    }
+    /// The circuits of several HiSIM transistors, which the covering sets leave out: each takes minutes of a slow model,
+    /// and `full_matrices` of the target `measurements` walks them. What the gate loses: a HiSIM transistor driving another
+    /// in a transient (and in HiSIM_HV2 the four params only its ring gives); one-transistor transients stay.
+    const STAGED: &'static [&'static str] = &["ring_oscillator", "inverter_chain"];
 }
 
 #[test]
 fn the_hisim2_transistor_solves_its_smoke_operating_points_as_ngspice_does() {
-    let (cells, comparisons) = HisimMatrix::walk("smoke_hisim2");
-    assert!(cells >= 15 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    FamilyMatrix::covered("hisim", "smoke_hisim2", &[], Pinned { cells: 15, features: 242, walked: 6 });
 }
 
 #[test]
-fn every_terminal_list_of_the_hisim_hv1_transistor_solves_its_smoke_operating_point_as_ngspice_does() {
-    let (cells, comparisons) = HisimMatrix::walk("smoke_hisim_hv1");
-    assert!(cells >= 8 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_hisim_hv1_smoke_operating_points_match_ngspice_in_the_covering_set_of_their_matrix() {
+    FamilyMatrix::covered("hisim", "smoke_hisim_hv1", &[], Pinned { cells: 8, features: 317, walked: 2 });
 }
 
 #[test]
-fn every_terminal_list_of_the_hisim_hv2_transistor_solves_its_smoke_operating_point_as_ngspice_does() {
-    let (cells, comparisons) = HisimMatrix::walk("smoke_hisim_hv2");
-    assert!(cells >= 8 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_hisim_hv2_smoke_operating_points_match_ngspice_in_the_covering_set_of_their_matrix() {
+    FamilyMatrix::covered("hisim", "smoke_hisim_hv2", &[], Pinned { cells: 8, features: 353, walked: 2 });
 }
 
 #[test]
 fn the_hisim_hv1_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("hisim", "hisim_hv1", &[], Pinned { cells: 748, features: 8, walked: 2 });
+    FamilyMatrix::covered("hisim", "hisim_hv1", HisimMatrix::STAGED, Pinned { cells: 746, features: 8, walked: 2 });
 }
 
 #[test]
 fn the_hisim_hv2_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("hisim", "hisim_hv2", &[], Pinned { cells: 812, features: 758, walked: 36 });
+    FamilyMatrix::covered("hisim", "hisim_hv2", HisimMatrix::STAGED, Pinned { cells: 810, features: 754, walked: 35 });
 }
 
 #[test]
 fn the_hisim2_transistor_matches_ngspice_in_the_covering_set_of_its_matrix() {
-    FamilyMatrix::covered("hisim", "hisim2", &[], Pinned { cells: 860, features: 567, walked: 29 });
+    FamilyMatrix::covered("hisim", "hisim2", HisimMatrix::STAGED, Pinned { cells: 858, features: 567, walked: 32 });
 }

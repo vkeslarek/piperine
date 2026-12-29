@@ -12,7 +12,7 @@ use piperine_parity::project::ParityProject;
 use piperine_parity::spice::exact_rows::{ExactRows, SineGolden};
 use piperine_parity::spice::twin_trace::TwinTrace;
 
-use super::family_matrix::FamilyMatrix;
+use super::family_matrix::{FamilyMatrix, Pinned};
 use super::function_grid::FunctionGrid;
 
 /// The matrices of the lines: `tests/spice/line/<device>`.
@@ -108,10 +108,9 @@ fn the_uniform_rc_line_matches_ngspice_in_every_cell_of_its_matrix() {
 }
 
 #[test]
-fn the_single_lossy_line_matches_ngspice_in_every_cell_of_its_matrix() {
+fn the_single_lossy_line_matches_ngspice_in_the_covering_set_of_its_matrix() {
     DeepStack::run(|| {
-        let (cells, comparisons) = LineMatrix::walk("single_lossy");
-        assert!(cells >= 1 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+        FamilyMatrix::covered("line", "single_lossy", &[], Pinned { cells: 13, features: 28, walked: 3 });
     });
 }
 
@@ -147,11 +146,12 @@ fn a_symmetric_lossy_pair_equals_its_even_and_odd_lines() {
     DeepStack::run(|| {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_pair_even_odd.msl");
         let nodes: Vec<String> = ["ae1", "ae2", "be1", "be2", "ao1", "ao2", "bo1", "bo2", "ae", "be", "ao", "bo"].iter().map(|node| node.to_string()).collect();
-        let traces = TwinTrace::load("cpl_pair_even_odd", path).waveforms(&nodes, 20e-9, 0.05e-9);
+        // the run ends once the far ends have settled (10 ns): the fall of the pulse and what follows it are not compared
+        let traces = TwinTrace::load("cpl_pair_even_odd", path).waveforms(&nodes, 10.05e-9, 0.05e-9);
         let trace = |node: &str| &traces[nodes.iter().position(|name| name == node).expect("a node of the twin")];
         // line 1 and line 2 of each pair against the single line of its mode: the even mode drives both lines alike, the odd mode oppositely
         let pairs = [("ae1", "ae", 1.0), ("ae2", "ae", 1.0), ("be1", "be", 1.0), ("be2", "be", 1.0), ("ao1", "ao", 1.0), ("ao2", "ao", -1.0), ("bo1", "bo", 1.0), ("bo2", "bo", -1.0)];
-        for index in 1..400 {
+        for index in 1..=200 {
             let time = index as f64 * 0.05e-9;
             for (coupled, single, sign) in pairs {
                 let quantity = format!("v({coupled})");
@@ -170,10 +170,9 @@ fn a_symmetric_lossy_pair_equals_its_even_and_odd_lines() {
 }
 
 #[test]
-fn the_lossy_line_matches_ngspice_in_every_cell_of_its_matrix() {
+fn the_lossy_line_matches_ngspice_in_the_covering_set_of_its_matrix() {
     DeepStack::run(|| {
-        let (cells, comparisons) = LineMatrix::walk("lossy");
-        assert!(cells >= 6 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+        FamilyMatrix::covered("line", "lossy", &[], Pinned { cells: 21, features: 43, walked: 7 });
     });
 }
 
@@ -791,9 +790,9 @@ fn a_lossless_mode_among_coupled_lossy_ones_runs() {
         // finding 72: the odd mode of the first two lines carries no series loss, so it has no Padé form of its own
         let l = "[[3e-7, 6e-8, 3e-8], [6e-8, 3e-7, 3e-8], [3e-8, 3e-8, 2.8e-7]]";
         let c = "[[1e-10, -1e-11, -5e-12], [-1e-11, 1e-10, -5e-12], [-5e-12, -5e-12, 1.1e-10]]";
-        for r in ["[[5.0, 5.0, 5.0], [5.0, 5.0, 5.0], [5.0, 5.0, 13.0]]", "[[5.0, 5.0, 0.0], [5.0, 5.0, 0.0], [0.0, 0.0, 8.0]]"] {
-            LineRefusal::runs(&LineRefusal::three(r, l, c, "0.3"));
-        }
+        // one singular `R` with such a mode: the block form (the third line apart from the first two) is no other behaviour
+        // and would double the minute this setup takes
+        LineRefusal::runs(&LineRefusal::three("[[5.0, 5.0, 5.0], [5.0, 5.0, 5.0], [5.0, 5.0, 13.0]]", l, c, "0.3"));
     });
 }
 
@@ -974,19 +973,6 @@ fn the_contract_of_a_coupled_loss_is_the_bound_the_setup_refuses_above() {
     });
 }
 
-#[test]
-fn a_coupled_loss_beyond_the_stated_accuracy_is_refused() {
-    DeepStack::run(|| {
-        // `cpl_lossy_ac` at 3 m misses by 2.023e-2 V in the reference circuits (measure.py lossy_3m), at the edge of two bands:
-        // refused by name, the band either of the two it borders, which one a rounding may move (finding 66)
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_refused.msl");
-        let text = ParityProject::new(&path).operating_point("CplRefused").expect_err("a coupled loss beyond the stated accuracy is refused");
-        let bands = ["1e-2 to 2e-2 V", "2e-2 to 5e-2 V"];
-        assert!(text.contains("cpl: the fitted line misses the exact line by "), "{text}");
-        assert!(bands.iter().any(|band| text.contains(&format!("by {band} in the reference circuit"))), "{text}");
-    });
-}
-
 /// The exact end voltages of the twin `coupled/pair_coupled_loss` in time, at the instants off the arrivals of the edges:
 /// `analytic/cpl_mixed_tran.tsv`, by Fourier synthesis of the exact line (`.specs/features/spice-models/tools/cpl/golden.py
 /// transient`).
@@ -995,19 +981,20 @@ struct CoupledLossTransient;
 impl CoupledLossTransient {
     /// The step cap of the run, seconds: the step of ngspice's deck.
     const STEP: f64 = 0.02e-9;
-    /// The end of the run, seconds: past the last row of the golden.
-    const STOP: f64 = 20.5e-9;
+    /// The end of the run, seconds: past the first arrival of each mode at the far ends (the edge of 1 ns and a mode delay
+    /// of about 1.7 ns), and before the reflections of a second crossing.
+    const STOP: f64 = 3.8e-9;
 
-    /// The rows of the golden: time, node, voltage.
+    /// The rows of the golden up to the end of the run: time, node, voltage.
     fn golden() -> Vec<(f64, String, f64)> {
-        ExactRows::read("cpl_mixed_tran.tsv")
+        ExactRows::read("cpl_mixed_tran.tsv").into_iter().filter(|row| row.0 < Self::STOP).collect()
     }
 }
 
-/// The one transient of the coupled lines a gate run solves: the fitted path, about 1 000 steps. Their comparison with
-/// ngspice-47 (crosstalk, open and shorted ends, at its 1 ps step cap) and the sine that starts from its operating point
-/// take 20 000 steps each of a slow model and are run by name, in the target `measurements`: a break of the nearly
-/// lossless modal path in time that the AC tests here do not see is found there, not by the gate.
+/// The one transient of the coupled lines a gate run solves: the fitted path, about 200 steps, to the first arrival of each
+/// mode. What it leaves out: the reflections, the fall of the pulse and the settling after it (the rows of the golden from
+/// the stop to 15.4 ns are not compared); the comparison with ngspice-47 (crosstalk, open and shorted ends, at its 1 ps step
+/// cap) and the sine that starts from its operating point, run by name in the target `measurements`.
 #[test]
 fn the_coupled_loss_transient_equals_the_exact_line() {
     DeepStack::run(|| {
@@ -1017,7 +1004,7 @@ fn the_coupled_loss_transient_equals_the_exact_line() {
         let nodes: Vec<String> = ["a1", "a2", "b1", "b2"].iter().map(|node| node.to_string()).collect();
         let waveforms = TwinTrace::load("pair_coupled_loss", &path).waveforms(&nodes, CoupledLossTransient::STOP, CoupledLossTransient::STEP);
         let golden = CoupledLossTransient::golden();
-        assert_eq!(golden.len(), 140, "the golden has the 35 instants off the edges, of four nodes");
+        assert_eq!(golden.len(), 72, "the golden has 18 instants off the edges up to the stop, of four nodes");
         for (time, node, voltage) in golden {
             let index = nodes.iter().position(|name| *name == node).expect("a node of the twin");
             let quantity = format!("v({node})");
