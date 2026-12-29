@@ -8,6 +8,7 @@ mod float_leaves;
 mod params;
 mod seeds;
 
+use piperine_solver::prelude::Seconds;
 use std::fmt;
 
 use piperine_plan::GradientObstacle;
@@ -159,7 +160,7 @@ impl NoGradient {
     /// Why there is no derivative, without the code.
     pub(crate) fn reason(&self) -> String {
         match self {
-            NoGradient::Grazing { cross, time } => format!("`{cross}` only touches its level at {time:e} s, so its time has no derivative"),
+            NoGradient::Grazing { cross, time } => format!("`{cross}` only touches its level at {time}, so its time has no derivative", time = Seconds(*time)),
             NoGradient::EventAppears { event } => format!("a small change of the param makes `{event}` appear, disappear, change its order or commit another value"),
             NoGradient::EventUndecided { event } => format!("whether a small change of the param makes `{event}` appear cannot be told: in the first step after a jump, or of the run, the step does not resolve where its value meets the level"),
             NoGradient::NotCarried { what } => format!("the run does not carry the derivative of `{what}`"),

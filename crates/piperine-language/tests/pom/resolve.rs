@@ -1895,4 +1895,10 @@ fn an_unresolved_name_says_what_the_author_likely_meant() {
         let helps: Vec<String> = design.diagnostics().iter().filter(|found| found.diagnostic.code == "E0161").filter_map(|found| found.diagnostic.help.clone()).collect();
         assert_eq!(helps, [help], "{body}: {:?}", design.diagnostics());
     }
+
+    // past the limit the design is told once that the rest has no suggestion
+    let many = format!("module Top() {{ {} }}", (0..40).map(|i| format!("signal a{i}: Electrical = zz{i};")).collect::<String>());
+    let design = Design::builder().source("top.msl", many).build();
+    let helps: Vec<String> = design.diagnostics().iter().filter_map(|found| found.diagnostic.help.clone()).filter(|help| help.starts_with("only the first")).collect();
+    assert_eq!(helps.len(), 1, "{:?}", design.diagnostics());
 }

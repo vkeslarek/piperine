@@ -6,6 +6,7 @@
 //! device commits: high at `t + round(k·period)`, low at `t + round((k + duty)·period)`, from the write at `t`
 //! until the next write to the pad.
 
+use piperine_abi::seconds::Seconds;
 use std::convert::Infallible;
 use std::rc::Rc;
 
@@ -117,15 +118,15 @@ impl PwmPin {
         let period = 1.0 / (frequency_hz * resolution);
         if !(frequency_hz.is_finite() && frequency_hz > 0.0 && period >= 2.0) {
             panic!(
-                "the PWM frequency {frequency_hz:e} Hz on GPIO {pin} is a period of {period:.3} ticks of the resolution {resolution:e} s; a period takes at least two ticks"
-            );
+                "the PWM frequency {frequency_hz:e} Hz on GPIO {pin} is a period of {period:.3} ticks of the resolution {resolution}; a period takes at least two ticks"
+            , resolution = Seconds(resolution));
         }
         // `u64::MAX as f64` is 2^64, itself past the tick range; the period is no NaN (at least two, above).
         if period >= u64::MAX as f64 {
             panic!(
-                "the PWM frequency {frequency_hz:e} Hz on GPIO {pin} is a period of {period:e} ticks of the resolution {resolution:e} s; a period takes at most {} ticks",
+                "the PWM frequency {frequency_hz:e} Hz on GPIO {pin} is a period of {period:e} ticks of the resolution {resolution}; a period takes at most {} ticks",
                 u64::MAX
-            );
+            , resolution = Seconds(resolution));
         }
         let pwm = PwmPin { pin, period, clock };
         pwm.write_duty(0);
@@ -196,7 +197,7 @@ mod tests {
             let mut solver = ScriptedSolver::run_mcu(move |mcu: &mut Mcu| drop(mcu.pwm(4, frequency)));
             let fault = solver.resume(0).expect_err("the firmware panics");
             let message = format!(
-                "the PWM frequency {frequency:e} Hz on GPIO 4 is a period of {period} ticks of the resolution 1e-9 s; a period takes at most {} ticks",
+                "the PWM frequency {frequency:e} Hz on GPIO 4 is a period of {period} ticks of the resolution 1 ns; a period takes at most {} ticks",
                 u64::MAX
             );
             assert_eq!(fault, LinkFault::Panicked { message, at: Tick(0) });
@@ -212,7 +213,7 @@ mod tests {
         // 1 ns per tick: 600 MHz is a period of 1.67 ticks.
         let mut solver = ScriptedSolver::run_mcu(|mcu: &mut Mcu| drop(mcu.pwm(4, 6e8)));
         let fault = solver.resume(0).expect_err("the firmware panics");
-        let message = "the PWM frequency 6e8 Hz on GPIO 4 is a period of 1.667 ticks of the resolution 1e-9 s; a period takes at least two ticks";
+        let message = "the PWM frequency 6e8 Hz on GPIO 4 is a period of 1.667 ticks of the resolution 1 ns; a period takes at least two ticks";
         assert_eq!(fault, LinkFault::Panicked { message: message.to_string(), at: Tick(0) });
         // 500 MHz is exactly two ticks: it runs.
         let mut solver = ScriptedSolver::run_mcu(|mcu: &mut Mcu| {

@@ -80,6 +80,7 @@ use crate::cancel::CancelToken;
 use crate::compiled_design::CompiledDesign;
 use crate::composite::OptionType;
 use crate::failure::Failure;
+use crate::failure::SourceTexts;
 use crate::gradients::{FloatLeaf, GradientParams, SignalNames};
 use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::NoiseProbe;
@@ -185,6 +186,8 @@ pub(crate) struct FrontEnd {
     pub(crate) warnings: Vec<String>,
     /// The time of the load, check and elaboration stages.
     pub(crate) timing: FrontEndTiming,
+    /// What each file read as.
+    pub(crate) sources: SourceTexts,
 }
 
 /// The input and the output of a `tf` or `pz` run, by what the solver knows them by.
@@ -968,7 +971,7 @@ impl Session {
             Ok((checked, check)) => match Session::elaborated(&checked, spec) {
                 Ok((ir, declared)) => {
                     let timing = FrontEndTiming { load, check, elaborate: clock.since_last() };
-                    Ok(FrontEnd { ir, top: checked.top, declared, warnings: checked.warnings, timing })
+                    Ok(FrontEnd { ir, top: checked.top, declared, warnings: checked.warnings, timing, sources: SourceTexts::of(&design) })
                 }
                 Err(found) => {
                     drop(checked);
@@ -1160,7 +1163,7 @@ impl Session {
 
     /// `failure` of a run at the placements it names, the design read again for their lines.
     pub(crate) fn located(&self, failure: Failure) -> Failure {
-        failure.located(self.ir(), || self.design.source(&self.spec))
+        failure.located(self.ir(), self.design.sources(), || self.design.source(&self.spec))
     }
 
     /// [`Session::run`], on the stack of the run.

@@ -144,4 +144,9 @@ fn a_fault_of_a_run_is_framed_at_the_placements_it_names() {
         assert!(report.contains(text), "{text}:\n{report}");
     }
     assert!(!report.contains("Newton:") && !report.contains("DC:"), "no name of a part of the solver:\n{report}");
+    // a file edited after the build is not framed: its lines are others
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    std::fs::write(&file, format!("// moved\n{between}")).expect("write");
+    let report = session.run(&mut Ignore).err().expect("a singular circuit").report();
+    assert!(report.contains("changed since the design was built") && !report.contains("is placed here") && report.contains("help: "), "{report}");
 }

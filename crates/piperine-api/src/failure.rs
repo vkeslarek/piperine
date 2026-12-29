@@ -15,6 +15,8 @@ use piperine_solver::prelude::{AnalogError, Seconds};
 use crate::host_value::HostValue;
 
 mod located;
+
+pub(crate) use located::SourceTexts;
 mod report;
 
 /// A diagnostic code (`E0801`, `P0010`).

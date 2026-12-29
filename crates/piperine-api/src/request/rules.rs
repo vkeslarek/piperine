@@ -1,6 +1,7 @@
 //! The rules over the keys of a run: which keys an analysis reads, the bounds
 //! of the options, and one reader per analysis that types its keys into an [`RequestAnalysis`].
 
+use piperine_solver::prelude::Seconds;
 use piperine_language::msl::Span;
 use piperine_digital_solver::tick::TickResolution;
 use piperine_solver::prelude::TransientAnalysisOptions;
@@ -126,7 +127,7 @@ impl Rules<'_> {
         if let Some(step) = given
             && (TickResolution { seconds_per_tick: tick }).tick_of(step).is_ok_and(|ticks| ticks.0 < 1)
         {
-            let message = format!("run `{}`: `{key}` is {step:e} s, zero ticks of {tick:e} s", self.name);
+            let message = format!("run `{}`: `{key}` is {step}, zero ticks of {tick}", self.name, step = Seconds(step), tick = Seconds(tick));
             return Err(self.fault(self.keys.at(key), message, "zero ticks"));
         }
         Ok(())
@@ -153,7 +154,7 @@ impl Rules<'_> {
         let largest = keys.values.max_step.unwrap_or(stop / 100.0);
         let ceiling = TransientAnalysisOptions::grid_time(largest, tick).max(tick);
         if floor > ceiling {
-            let message = format!("run `{}`: `dt_min` is {floor:e} s, above the largest step of the transient, {ceiling:e} s", self.name);
+            let message = format!("run `{}`: `dt_min` is {floor}, above the largest step of the transient, {ceiling}", self.name, floor = Seconds(floor), ceiling = Seconds(ceiling));
             return Err(self.fault(keys.at("dt_min"), message, "above the largest step"));
         }
         Ok(())
@@ -441,7 +442,7 @@ impl Rules<'_> {
         let harmonics = self.harmonics()?;
         let period = 1.0 / fundamental;
         if span + Fourier::SPAN_SLACK * period < period {
-            let message = format!("run `{}`: one period of `fourier` is {period:e} s, and {spanning} is only {span:e} s", self.name);
+            let message = format!("run `{}`: one period of `fourier` is {period}, and {spanning} is only {span}", self.name, period = Seconds(period), span = Seconds(span));
             return Err(self.fault(keys.at("fourier"), message, "a period longer than the run"));
         }
         Ok(Some(FourierRequest { fundamental, harmonics }))

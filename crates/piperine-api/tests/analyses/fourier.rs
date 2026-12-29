@@ -136,7 +136,7 @@ fn a_column_that_is_not_real_or_a_short_table_is_p0010() {
     short.rows = short.rows.into_iter().take(181).collect();
     let (code, message) = Synthesized::refusal(&short, "v");
     assert_eq!(code, "P0010");
-    assert!(message.contains("9e-4 s") && message.contains("1e-3 s"), "{message}");
+    assert!(message.contains("900 us") && message.contains("1 ms"), "{message}");
 }
 
 #[test]

@@ -10,6 +10,7 @@
 //! the host sets a param of a running transient, and what changed is given to the run again: of two
 //! writes of one param at one time the last given wins.
 
+use piperine_solver::prelude::Seconds;
 use std::sync::Arc;
 
 use piperine_ir::{CarrierRole, ValueType};
@@ -174,7 +175,7 @@ impl Session {
             // a leaf of a composite param is written whole: a timed write of one leaf would need the schedule to hold the
             // bytes of the rest
             (ActionTime::Later(at), Some(_)) => {
-                Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {at:e} s: a leaf of a composite param is set before the run or where it is suspended, at no later time") })
+                Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {at}: a leaf of a composite param is set before the run or where it is suspended, at no later time", at = Seconds(at)) })
             }
             (ActionTime::Later(at), None) => self.set_later(TimedSet { path: target.param, value, at }),
             (ActionTime::BeforeRun, _) => {
@@ -303,7 +304,7 @@ impl Session {
     fn set_later(&mut self, mut set: TimedSet) -> Result<(), Failure> {
         self.take_due_sets()?;
         let resolution = self.digital_plan().ok_or_else(Session::ran)?.resolution;
-        let tick = resolution.tick_of(set.at).map_err(|error| Failure::Host { code: "E0806", message: format!("the set of `{}` is scheduled at {:e} s: {error}", set.path.label(), set.at) })?;
+        let tick = resolution.tick_of(set.at).map_err(|error| Failure::Host { code: "E0806", message: format!("the set of `{}` is scheduled at {}: {error}", set.path.label(), Seconds(set.at)) })?;
         set.at = tick.0 as f64 * resolution.seconds_per_tick;
         let mut sets = self.timed_sets.clone();
         sets.push(set);
@@ -415,7 +416,7 @@ impl Session {
 
     /// `E0806` for an action at `time`, which is over.
     fn past(time: f64, action: &str) -> Failure {
-        Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time:e} s, a time already past") }
+        Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time}, a time already past", time = Seconds(time)) }
     }
 
     /// When an action given `at` takes effect. Before the run a time waits for a transient to land on it, up to the run's stop
@@ -432,7 +433,7 @@ impl Session {
         };
         self.refuse_after_the_stop(time, action)?;
         let now = transient.at().tick;
-        let tick = transient.digital_plan().resolution.tick_of(time).map_err(|error| Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time:e} s: {error}") })?;
+        let tick = transient.digital_plan().resolution.tick_of(time).map_err(|error| Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time}: {error}", time = Seconds(time)) })?;
         match tick.0.cmp(&now) {
             std::cmp::Ordering::Less => Err(Session::past(time, action)),
             std::cmp::Ordering::Equal => Ok(ActionTime::NextMicrostep),
@@ -449,7 +450,7 @@ impl Session {
         self.refuse_after_the_stop(time, action)?;
         match &self.spec().analysis {
             RequestAnalysis::Transient { .. } => Ok(ActionTime::Later(time)),
-            other => Err(Failure::Host { code: "P0010", message: format!("{action} is scheduled at {time:e} s: only a `transient` run has a time to land on, this run is `{}`", other.name()) }),
+            other => Err(Failure::Host { code: "P0010", message: format!("{action} is scheduled at {time}: only a `transient` run has a time to land on, this run is `{}`", other.name(), time = Seconds(time)) }),
         }
     }
 
@@ -457,7 +458,7 @@ impl Session {
     fn refuse_after_the_stop(&self, time: f64, action: &str) -> Result<(), Failure> {
         let Some(stop) = self.stop_time().filter(|stop| time > *stop) else { return Ok(()) };
         let way_out = if matches!(self.state(), crate::run_control::SessionState::Finished(_)) { ": move the stop with `continue_to` first" } else { ": the run never reaches it" };
-        Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time:e} s, after the run's stop at {stop:e} s{way_out}") })
+        Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time}, after the run's stop at {stop}{way_out}", time = Seconds(time), stop = Seconds(stop)) })
     }
 
     /// The plan's net, the type held and whether the net is a resolved drive net (its layout ends in the `driving` byte) of the discrete

@@ -1,5 +1,6 @@
 //! The analog side of a transient of devices, as the owner protocol calls it: the operating point, re-entry, each attempt, its acceptance and the delivery of the discrete side's boundary.
 
+use piperine_analog_solver::error::Seconds;
 use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot, JumpPosition, Rising, VariableValue};
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::dc::DcSolver;
@@ -562,7 +563,7 @@ impl TransientSolver<'_> {
             // at `h <= 0`): never attempted, never accepted.
             return Err(piperine_analog_solver::error::AnalogError::simple(
                 piperine_analog_solver::error::SolverDomain::Transient,
-                format!("a step to t = {:e} s does not advance from t = {:e} s", st.origin + t_next, st.origin + st.current_time),
+                format!("a step to t = {} does not advance from t = {}", Seconds(st.origin + t_next), Seconds(st.origin + st.current_time)),
             ));
         }
         let prediction = StepPrediction {

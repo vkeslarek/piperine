@@ -398,7 +398,7 @@ fn a_firmware_panic_faults_naming_the_instance_and_the_time_in_seconds() {
     match bench.run_until(10_000) {
         Err(piperine_digital_solver::error::DigitalError::Fault { code, message, tick, instance }) => {
             assert_eq!((code, tick, instance.as_str()), (piperine_mcu::reaction::McuFault::FIRMWARE, 5_000, "top.mcu"));
-            assert_eq!(message, "the firmware panicked at t = 5e-6 s: overload on the output");
+            assert_eq!(message, "the firmware panicked at t = 5 us: overload on the output");
         }
         other => panic!("expected the firmware's fault, got {other:?}"),
     }
