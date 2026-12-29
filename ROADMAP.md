@@ -50,21 +50,20 @@ the messages, and nothing below changes it.
 | 11 | `module-libraries` | each module compiled once and reused by every design; the models shipped compiled |
 | 12 | `source-edits` | the bridge from the POM back to the source: an edit of the model is the smallest edit of the text (13 tasks) |
 
-### 3. Specified, waiting for the user's answers
+### 3. Not approved yet, in the order the Volterine editor needs them
 
-| # | Feature | What waits |
-| --- | --- | --- |
-| 13 | `design-attributes` | questions N1 to N5 |
-| 14 | `pss-improvements` | seven questions |
+What makes the first version of the editor's own modules comes first (user, 2026-12-29). They are refined with the user after
+v0.5.0 and Volterine 0.1.0 are out.
 
-### 4. To be specified for v0.6
+| # | Feature | What it delivers | State |
+| --- | --- | --- | --- |
+| 13 | `design-attributes` | attributes that a tool reads: `#[Component(...)]`, a symbol, a description; `std` marked from outside | specified; questions N1 to N5 |
+| 14 | `lang-server` | the language server, on the reflection of the POM | to be specified again |
+| 15 | `pss-improvements` | the periodic steady state with less work | specified; seven questions |
+| 16 | `device-plugins` | devices not written in MSL, from a separately built library | an idea |
 
-| # | Feature | What it delivers |
-| --- | --- | --- |
-| 15 | `lang-server` | the language server, on the reflection of the POM |
-| 16 | `device-plugins` | devices not written in MSL, from a separately built library |
-
-The list ends here (user, 2026-12-29). `loop-stability` is not for now, and the other ideas under `.specs/features/` are not planned.
+The list of v0.6 ends here (user, 2026-12-29). `loop-stability` is not for now, and the other ideas under `.specs/features/` are not
+planned.
 
 ### v0.6: what the Volterine editor waits for
 
