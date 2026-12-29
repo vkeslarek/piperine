@@ -29,9 +29,10 @@ impl Code {
     /// The codes a fault of a run begins its text with, which no field of the solver's error holds: those of the phase `run` of the
     /// specification, `E0317`, judged again when a run starts, and the `P0010` of a derivative a solver refuses (§23.3). A
     /// unit test holds it to the specification and to the texts of the engines, so a new code is a row here.
-    const WRITTEN: [&'static str; 21] = [
+    const WRITTEN: [&'static str; 22] = [
         "E0105", "E0231", "E0317", "E0418", "E0435", "E0453", "E0454", "E0501", "E0502", "E0503", "E0504", "E0505", "E0506", "E0507", "E0508", "E0509",
-        "E0510", "E0511", "E0512", "E0705", "P0010",
+        "E0510", "E0511", "E0512", "E0513", "E0705",
+        "P0010",
     ];
 
     /// The code `text` begins with (`E0506: the operating point ..`); one written further in is part of a message.

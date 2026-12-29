@@ -451,6 +451,43 @@ impl SineRc {
     }
 }
 
+/// A sine of 1 V at 1 MHz into 1 kOhm, with what `body` adds at `a` and at `b`.
+struct PastBench;
+
+impl PastBench {
+    const RESISTOR: &'static str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Sine(p: Electrical) { }\nanalog for Sine { v(p) +> (6.283185307179586e6 * now()).sin(); }\n";
+
+    fn run(body: &str) -> Result<Table, Failure> {
+        let text = format!("{}{body}", PastBench::RESISTOR);
+        let overrides = RequestOverrides { analysis: Some("pss".into()), top: Some("Top".into()), period: Some(1e-6), max_step: Some(2e-9), print_step: Some(2.5e-7), print: vec!["b".into()], ..RequestOverrides::default() };
+        AnalysisRun::run_text(&text, overrides)
+    }
+}
+
+#[test]
+fn pss_refuses_a_past_that_a_shot_does_not_carry() {
+    // §16.3, `E0513`: a lossless line of the library (a `delay`) and a `convolve`, each named by its instance
+    let line = "use std::spice::line::lossless::LosslessTransmissionLine;\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal src: Electrical;\n    let s = Sine(src);\n    let r1 = Resistor { r: 50.0 }(src, a);\n    let t = LosslessTransmissionLine { z0: 50.0, td: Some(100n) }(a, gnd, b, gnd);\n    let r2 = Resistor { r: 50.0 }(b, gnd);\n}\n";
+    let convolution = "module Smoother(a: Electrical, b: Electrical) { }\nanalog for Smoother { v(b) +> convolve(a, |t| 0.5 * t * t, 1.0, |w| (1.0, 0.0)); }\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let s = Sine(a);\n    let t = Smoother(a, b);\n    let r2 = Resistor { r: 50.0 }(b, gnd);\n}\n";
+    for (body, term) in [(line, "the delay at"), (convolution, "the convolution at")] {
+        let message = AnalysisRun::message(&PastBench::run(body).expect_err("a past a shot does not carry"));
+        assert!(message.contains("E0513") && message.contains(term) && message.contains("in `Top.t`"), "{message}");
+    }
+}
+
+#[test]
+fn pss_starts_a_held_value_from_the_steady_state() {
+    // the hold keeps, over the first half of each period, the value the filtered sine had at the end of the last:
+    // a shot takes it from its start, not from the warm-up, so `b` is at once what it is at the end of the period
+    let hold = "module Hold(f: Electrical, b: Electrical) { }\nanalog for Hold { let phase = now() - 1e-6 * (now() / 1e-6).floor(); v(b) +> if phase >= 0.5e-6 { v(f) } else { last_accepted(b).unwrap_or(0.0) }; }\nmodule Capacitance(p: Electrical) { signal q: Charge; }\nanalog for Capacitance { charge(q) +> 1e-10 * v(p); i(p) +> ddt(q); }\nmodule Top() {\n    signal src: Electrical;\n    signal f: Electrical;\n    signal b: Electrical;\n    let s = Sine(src);\n    let r1 = Resistor { r: 1k }(src, f);\n    let c1 = Capacitance(f);\n    let h = Hold(f, b);\n}\n";
+    let table = PastBench::run(hold).unwrap_or_else(|f| panic!("{f}"));
+    let held: Vec<f64> = table.rows.iter().map(|row| TableReading::real(&row[1])).collect();
+    // f = sin(wt - atan(wRC)) / sqrt(1 + (wRC)^2) at the end of a period
+    let omega_rc = std::f64::consts::TAU * 0.1;
+    let steady = -omega_rc / (1.0 + omega_rc * omega_rc);
+    assert!((held[1] - held[4]).abs() < 1e-6 && (held[1] - steady).abs() < 1e-2, "{held:?}, steady {steady}");
+}
+
 #[test]
 fn pss_solves_a_period_that_is_no_whole_number_of_ticks_and_ends_at_it() {
     // §16.3: the period is exact, not a tick. The orbit of the RC is the analytic one

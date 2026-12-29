@@ -322,6 +322,7 @@ impl<'a> PssSolver<'a> {
 
     /// Finds a periodic orbit and returns its one-period trace and shooting diagnostics.
     pub fn solve(mut self) -> crate::circuit::result::Result<PssResult> {
+        self.refuse_long_past()?;
         let period = self.options.period;
         let t0 = self.options.tstab;
         let vars = self.variables();
@@ -373,6 +374,20 @@ impl<'a> PssSolver<'a> {
                 self.options.max_shoot_iter, self.options.shoot_tolerance
             ),
         ))
+    }
+
+    /// Refuses, before anything runs, a circuit with a term that keeps more of its past than its last accepted point: a
+    /// shot starts from the unknowns and that point, so the past of a `delay` or of a convolution would be that of the
+    /// warm-up, and the orbit found would be another circuit's (`E0513`).
+    fn refuse_long_past(&self) -> crate::circuit::result::Result<()> {
+        match self.circuit.abi.analog.long_past() {
+            Some(term) => Err(AnalogError::run(
+                piperine_analog_solver::error::RunCode::E0513,
+                SolverDomain::Pss,
+                format!("{term} keeps a past that a periodic steady state does not carry from one period to the next; a transient runs the circuit"),
+            )),
+            None => Ok(()),
+        }
     }
 
     /// Converged: a fixed point of the period map is only a steady state when the drive itself is T-periodic (a linear

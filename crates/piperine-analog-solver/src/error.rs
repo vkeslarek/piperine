@@ -85,6 +85,8 @@ pub enum RunCode {
     /// A transient of a circuit in which a differentiating `ddt` reads the derivative of another (§17.2 Resolution
     /// "a derivative of a derivative").
     E0512,
+    /// A periodic steady state of a circuit with a delay or a convolution (§16.3 rule 4).
+    E0513,
 }
 
 impl RunCode {
@@ -98,6 +100,7 @@ impl RunCode {
             RunCode::E0507 => "E0507",
             RunCode::E0508 => "E0508",
             RunCode::E0512 => "E0512",
+            RunCode::E0513 => "E0513",
         }
     }
 }

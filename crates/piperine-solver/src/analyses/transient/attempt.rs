@@ -417,6 +417,7 @@ impl TransientSolver<'_> {
                 })
                 .collect();
             self.push_initial(ivs.clone())?;
+            self.keep_last_accepted()?;
             self.push_initial(ivs)?;
             self.terms_evaluated = true;
         }
@@ -424,6 +425,14 @@ impl TransientSolver<'_> {
         self.device_record_start(run)?;
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         Ok(self.device_bound().analog.samples(&x))
+    }
+
+    /// Gives the terms that keep their last accepted value the one they have at the start a run restarts from.
+    fn keep_last_accepted(&mut self) -> crate::circuit::result::Result<()> {
+        let x = self.device_solution().to_vec();
+        let ambient = SolveEnvironment { time: self.options.start_time, is_static: true, equilibrium: true, ..self.system.ambient() };
+        self.device_bound().analog.keep_last_accepted(&x, ambient)?;
+        Ok(())
     }
 
     /// Evaluates the terms at the captured solution a run re-enters from, when the run records any: no solve does it

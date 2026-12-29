@@ -642,6 +642,14 @@ In a periodic small-signal or periodic noise analysis:
 How a shooting method updates the state between continued transients is the simulator's
 procedure. No model can observe it.
 
+**A circuit that keeps more of its past than one point has no periodic steady state here**
+(PARA REVISAO). A shot starts from the values of the unknowns at its start and from what one
+accepted point determines: the charge of a `ddt` and the value `last_accepted` reads. The
+history of a `delay` or of a `convolve` spans more than a point, and a shot does not carry it.
+A circuit with such a term, in a model of the library too (the transmission lines, `zi_nd`),
+is refused before anything runs (`E0513`), naming the instance and the term, also where the
+delay is 0.
+
 > **Resolution** (PARA REVISAO). The period `T` of a periodic steady state is exact: it is never
 > rounded to a tick. The warm-up ends at `tstab`, and the state is compared at `tstab + T` and
 > `tstab + 2T`, each an exact stop (§15 T8). A `max_step` is rounded (§15 T2).
@@ -914,6 +922,7 @@ A digital clock that nothing analog depends on costs the solver nothing.
 | `E0508` | A transient step cannot be completed at the smallest step the simulator takes: Newton does not converge there, an attempt already at that step having failed (a step first cut to it is retaken there once; a step that fails the truncation error (§17.2 rule 1) at it is accepted and counted, as ngspice does, never failed). The report names the time and the failing unknowns or `limit` instances. | run |
 | `E0509` | `bound_step(dt)` evaluated with `dt` not finite or `dt ≤ 0`. | run |
 | `E0512` | A transient of a circuit with a chain of derivatives: a differentiating `ddt` whose argument depends on the value of another differentiating `ddt` (Resolution "a derivative of a derivative"), naming both `ddt`s by instance and source position. | run |
+| `E0513` | A periodic steady state of a circuit with a `delay` or a `convolve`, whose past a shot does not carry (§16.3 rule 4). The report names the instance and the term. | run |
 
 ### 17.3 Locating crossings
 

@@ -666,6 +666,44 @@ impl Assembly {
         Some(format!("{reader} differentiates the derivative that {source} forms: a transient does not form a derivative of a derivative; a small-signal analysis does"))
     }
 
+    /// Why a periodic steady state cannot shoot the circuit: the first term that keeps more of its past than its last
+    /// accepted point, a `DELAY` or a `CONVOLUTION`, named by instance and source position (§16.3 rule 4). `None` in
+    /// every other circuit: what a `DDT` and a `LAST_ACCEPTED` term keep, the start of a shot gives them.
+    pub fn long_past(&self) -> Option<String> {
+        self.plan.instances.iter().find_map(|instance| {
+            instance.terms.iter().find_map(|term| {
+                let operator = match term.operator {
+                    TermOperator::Delay => "delay",
+                    TermOperator::Convolution => "convolution",
+                    TermOperator::Direct | TermOperator::TimeDerivative | TermOperator::LastAccepted => return None,
+                };
+                let origin = if term.origin.is_empty() { term.name.as_str() } else { term.origin.as_str() };
+                Some(format!("the {operator} at {origin} in `{}`", instance.path))
+            })
+        })
+    }
+
+    /// Records, for every `LAST_ACCEPTED` term, its value at `x`, the start a transient restarts from, as the value of its
+    /// last accepted point: the past of the captured state the restart takes its other histories from belongs to another
+    /// solution.
+    pub fn keep_last_accepted(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
+        let keeps = |instance: &DeviceInstancePlan| instance.terms.iter().any(|term| term.operator == TermOperator::LastAccepted);
+        if !self.plan.instances.iter().any(keeps) {
+            return Ok(());
+        }
+        self.evaluate_unrecorded(x, amb, Need { small_signal: true, partials: Partials::None, ..Need::NEWTON })?;
+        self.iteration = 0;
+        for (instance, state) in self.plan.instances.iter().zip(self.state.iter_mut()) {
+            for (position, term) in instance.terms.iter().enumerate() {
+                if term.operator == TermOperator::LastAccepted {
+                    let value = Limits::new(instance).linear(term, state).value;
+                    state.last_accepted[position].accept(value);
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Writes to `x`, the iterate a transient stage starts from, the output of every `LAST_ACCEPTED` term that is an unknown:
     /// the value the term keeps, which its row solves it to. An iterate that held another one, as the `0` of the operating
     /// point at the first step, would give a model a value of its past that no accepted point had (§14.15.6).

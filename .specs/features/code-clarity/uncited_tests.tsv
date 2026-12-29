@@ -3263,3 +3263,5 @@ piperine-parity	parity	twins_that_differ_only_in_numbers_have_one_compiled_text	
 piperine-parity	parity	the_parts_that_run_at_once_follow_the_processors_and_the_free_memory	kept: holds the number of parts a walk runs at once
 piperine-transpile	compile	designs_of_one_text_are_one_library_bound_with_their_own_values	kept: two designs of one printed text are one library, each bound with its own values
 piperine-transpile	compile	designs_of_one_text_compiled_by_two_processes_at_once_keep_their_own_values	kept: the same under two processes building at once
+piperine-api	analyses	pss_refuses_a_past_that_a_shot_does_not_carry	kept: asserts that a pss of a delay and of a convolution is E0513 naming the instance; its neighbours run circuits a shot carries whole
+piperine-api	analyses	pss_starts_a_held_value_from_the_steady_state	kept: asserts that last_accepted reads at the start of the orbit the value of the orbit, not of the warm-up; no neighbour reads a past across the period
