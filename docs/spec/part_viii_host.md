@@ -199,7 +199,7 @@ before its end and can go on from there. A **wait** is what the host asks it to 
   | `v(a)` or `v(a, b)` crosses a level, rising, falling or either | the `(t, 0)` of the crossing, located as a `cross` with the session's `ttol` (§17.3), and as there not in a step that reads a jump (§17.3 rule 7) |
 
   A signal whose value follows from others is waited on as any node is: its value is worked out at the accepted points and at those
-  the search of the crossing asks for, and the wait adds no unknown (question 43,).
+  the search of the crossing asks for, and the wait adds no unknown (question 43).
 
 - **W3.** The waits are read at the end of each microstep, after its reactions, and the transient is
   suspended at the first `(t, n)` at which one fires. Of several that fire there, the host is told
@@ -225,8 +225,7 @@ before its end and can go on from there. A **wait** is what the host asks it to 
   unknown is suspended after the first instant that runs after the request: the instant the request was made in is not that one
   (question 40, decided 2026-12-24 by delegation). Asked inside the operating point the
   transient begins with, that solve ends: nothing of the transient has happened, no record was
-  written, and it is as if it had never been run, with everything the host said before it kept
- . An analysis at the transient's last instant
+  written, and it is as if it had never been run, with everything the host said before it kept. An analysis at the transient's last instant
   is ended by the same request (§16.4 rule 3), and the transient can still go on.
 - **W9.** A failure ends the transient for good. A refused wait, stop or action is
   no failure. An action given before the run for a later time, which its `where` refuses only when
@@ -534,8 +533,7 @@ solved value, times the param, with the rounding of the value.
   constant of the circuit, as under loose tolerances, the error may be larger. Events that fire at the
   end of one such step are of one instant: a param that moves them apart has no derivative there.
 - The derivative of a located crossing is taken where the event landed, up to `ttol` after the
-  crossing. Near an extremum of `e` its relative error is about `ttol` over the time to the extremum
- .
+  crossing. Near an extremum of `e` its relative error is about `ttol` over the time to the extremum.
 - **An expression that stands on its level** (`E0807`, `E0808`) has no derivative of
   the time it leaves it, and what its event would write has none, even where the reaction would write
   nothing. `slew` (§22.2.10) waits for its output to meet its operand again, and their difference is 0
