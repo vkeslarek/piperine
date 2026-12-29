@@ -2227,16 +2227,12 @@ contract = "AC_MAGNITUDE"
 [[cell]]
 condition = "nmos, the source overlap doping novers with its l, w, p coefficients (coovlps 1, lovers): the admittances from the source at vgs = -2 V, vds = 0 V; held as well (lnovers, pnovers, wnovers)"
 analysis = "ac"
-case = "nmos_ac_overlap_source_doping"
-quantities = ["i(vs)", "i(vg)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47 (HSM-10 of .specs/features/spice-models/deviations.md): the printed small-signal currents break the current law. The source is driven, i(vd) and i(vg) have no real part and i(vb) = +1e-12 A (gmin), so the real part of i(vs) is -1e-12 A; ngspice-47 prints -1.818989e-12 A (= -2^-39, the last bit of a large sum), which turns arg i(vs) by up to 2e-3 rad below 16 kHz. Every other point is held to the contract by source_behavior: recorded_deviations"
 
 [[cell]]
 condition = "pmos, the source overlap doping novers with its l, w, p coefficients (coovlps 1, lovers): the admittances from the source at vgs = -2 V, vds = 0 V"
 analysis = "ac"
-case = "pmos_ac_overlap_source_doping"
-quantities = ["i(vs)", "i(vg)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47 (HSM-10 of .specs/features/spice-models/deviations.md), the pmos twin: the same printed small-signal currents, 8.2e-13 A off the current law. Every other point is held to the contract by source_behavior: recorded_deviations"
 
 [[cell]]
 condition = "nmos, the simplified overlap model (coovlp 1, nover 0) with ovslp = 1e-4 and ovmag = 5: the admittances from the gate at vgs = 0 V, vds = 5 V"
@@ -5416,3 +5412,10 @@ reason = "HiSIM_HV has no well-proximity effect: hsmhv.c names no `sca`/`scb`/`s
 condition = "binned cards selected by geometry (lmin, lmax, wmin, wmax)"
 analysis = "dc"
 reason = "the choice among the cards hm.1, hm.2, ... of the one whose lmin-lmax, wmin-wmax holds the instance is made by the netlist reader of ngspice-47, outside the device (src/spicelib/parser/inpgmod.c lines 309-320 list HiSIMHV1 as binnable, inp2m.c line 84 calls INPgetModBin with the instance line), and a twin is one module with one set of params, so the selection has no twin. Measured in ngspice-47 with hm.1 (lmin = 0, lmax = 3 um, vfbc = -1.0) and hm.2 (lmin = 3 um, lmax = 100 um, vfbc = -1.2), W = 50 um, vgs = vds = 5 V: L = 2 um gives i(vd) = -1.4477062657e-02 A, that of hm.1 alone, and L = 5 um -7.9289016987e-03 A, that of hm.2 alone. The device itself only checks the instance against lmin-lmax, wmin-wmax (hsmhvset.c); the binned rows are the l, w, p parameters of one card, and the range parameters are set in `instance_flags_op`"
+
+[[cell]]
+condition = "nmos at vds = 0 and vgs = 5.0 V, the channel conducting: the admittances from the drain (the output conductance and the drain capacitances where the drain end of the channel is the source end)"
+analysis = "ac"
+case = "nmos_ac_zero_drain_bias"
+quantities = ["i(vd)", "i(vs)", "i(vg)"]
+contract = "AC_MAGNITUDE"

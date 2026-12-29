@@ -526,7 +526,7 @@ fn drain_surface_potential(
     cnst1: f64,
     fac1: f64,
     exp_bvbs_vds: f64,
-) -> (f64, f64, f64, f64, f64, f64, f64, bool) {
+) -> (f64, f64, f64, f64, f64, f64, f64, bool, f64) {
     let psl = initial;
     let converged = converged_before;
     let chi = 0.0;
@@ -535,6 +535,7 @@ fn drain_surface_potential(
     let fb = 0.0;
     let xil = 0.0;
     let rho = 0.0;
+    let root_slope = 0.0;
     let lp_sl = 1;
     while lp_sl <= LP_SL_MAX + 1 {
         chi = beta * (psl - vbscl);
@@ -560,6 +561,7 @@ fn drain_surface_potential(
             fsl2 = (xil + fsl1).sqrt();
             fsl2_dpsl = (beta + fsl1_dpsl) / (fsl2 + fsl2);
         }
+        root_slope = fsl2_dpsl;
         let fsl = vgp - psl - fac1 * fsl2;
         let fsl_dpsl = -1.0e0 - fac1 * fsl2_dpsl;
         if converged {
@@ -587,7 +589,7 @@ fn drain_surface_potential(
         }
         lp_sl += 1;
     }
-    (psl, chi, fsl1, fsl2, fb, xil, rho, converged)
+    (psl, chi, fsl1, fsl2, fb, xil, rho, converged, root_slope)
 }
 
 /// The inputs of one overlap-charge evaluation (`hsmhveval_qover.h`): the bias pair, the impurity of the overlap and the
@@ -3355,7 +3357,7 @@ analog for HisimHv1Device {
                 }
             }
             // hsmhveval.c 2994-3089: Psl by Newton's method
-            let (psl_solved, chi_l, fsl1, fsl2, fb_drain, xil_d3, rho, converged_drain) = drain_surface_potential(
+            let solution = drain_surface_potential(
                 psl_initial,
                 converged_start,
                 ps0,
@@ -3367,6 +3369,25 @@ analog for HisimHv1Device {
                 fac1,
                 exp_bvbs_vds,
             );
+            // Where Psl stands on Ps0 (no drain voltage, or its noise) no step set its slope against Vds, which
+            // ngspice writes from the residual (`Psl_dVds`): `dPsl/dVds = -(dF/dVds) / (dF/dPsl)`, with `d fsl1/dVds
+            // = -beta fsl1`. It is added times `Vds`, so the value stays and the slope is the implicit one.
+            if solution.0 <= ps0 && solution.3 > 0.0 {
+                let slope = beta * fac1 * solution.2 / (2.0 * solution.3) / (1.0 + fac1 * solution.8);
+                solution = drain_surface_potential(
+                    ps0 + vds_eff * slope,
+                    true,
+                    ps0,
+                    vbscl,
+                    vds_eff,
+                    vgp,
+                    beta,
+                    cnst1,
+                    fac1,
+                    exp_bvbs_vds,
+                );
+            }
+            let (psl_solved, chi_l, fsl1, fsl2, fb_drain, xil_d3, rho, converged_drain, _) = solution;
             psl = psl_solved;
             // hsmhveval.c 3135-3189: Xil and its powers
             if chi_l < ZNBD5 {
