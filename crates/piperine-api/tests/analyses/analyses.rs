@@ -479,6 +479,39 @@ impl PastBench {
     }
 }
 
+/// A phase that is not wrapped grows by one turn each period and has no periodic value: it is named before shooting
+/// moves it, which would send it where its sine is noise and events fire without end.
+#[test]
+fn pss_refuses_a_state_that_grows_each_period() {
+    let grows = "module Top() { signal q: Bit = true; signal d: Bit = false; signal turns: VSignal; signal over: Tracked; signal y: VSignal; }\nanalog for Top { potential(turns) +> if is_static() { 0.0 } else { idt(1k, 0.0) }; potential(over) +> (2.0 * PI * v(turns)).sin(); potential(y) +> if d { 5.0 } else { 0.0 }; }\ndigital for Top { on above(over) { q <- true; } on q.changed() { d <- q after 1p; } }\n";
+    let overrides = RequestOverrides { analysis: Some("pss".into()), top: Some("Top".into()), period: Some(1e-3), max_step: Some(2e-5), max_steps: Some(20_000), ..RequestOverrides::default() };
+    let said = AnalysisRun::message(&AnalysisRun::run_text(grows, overrides).map(drop).expect_err("a phase that grows"));
+    assert!(said.contains("E0514: `node Top.turns` grows by 1 each period: it never repeats"), "{said}");
+}
+
+#[test]
+fn pss_solves_a_slow_leak_and_refuses_an_orbit_lost_in_rounding() {
+    let parts = "module Res(p: Electrical, n: Electrical) { r: f64; }\nanalog for Res { i(p, n) +> v(p, n) / r; }\nmodule Cap(p: Electrical, n: Electrical) { c: f64; signal q: Charge; }\nanalog for Cap { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n";
+    let run = |top: &str| {
+        let overrides = RequestOverrides { analysis: Some("pss".into()), top: Some("Top".into()), print: vec!["b".into()], period: Some(1e-6), max_step: Some(1e-8), ..RequestOverrides::default() };
+        AnalysisRun::run_text(&format!("{parts}{top}"), overrides)
+    };
+    // a time constant of a million periods moves alike in two periods, and has its orbit
+    let leak = "module Source(p: Electrical) { }\nanalog for Source { v(p) +> 50.0 * (1.0 - (6.283185307179586e6 * now()).cos()); }\nmodule Top() { signal x: Electrical; signal b: Electrical; let s = Source(x); let r = Res { r: 1e6 }(x, b); let c = Cap { c: 1u }(b, gnd); }\n";
+    run(leak).expect("a slow leak is solved for");
+    // 5 nA on 1 nF with 1e15 ohm across it: near its orbit of 5 MV, a period moves it by less than the tolerance from half a
+    // megavolt off. Beside it a node that starts at 1 GV and moves by less than the rounding of its value in a period
+    let charger = "module Source(p: Electrical) { mean: f64; }\nanalog for Source { i(p) +> -(mean * (1.0 - (6.283185307179586e6 * now()).cos())); }\n";
+    let high = "module High(p: Electrical) { }\nanalog for High { v(p) +> 1e9 + 0.5 * (1.0 - (6.283185307179586e6 * now()).cos()); }\nmodule Top() { signal x: Electrical; signal high: Electrical; signal b: Electrical; let h = High(x); let r = Res { r: 1k }(x, high); let c = Cap { c: 100u }(high, gnd); let i = Source { mean: 5n }(b); let cb = Cap { c: 1n }(b, gnd); let rb = Res { r: 1e15 }(b, gnd); }\n";
+    let table = run(&format!("{charger}{high}")).unwrap_or_else(|f| panic!("{f}"));
+    let found = TableReading::real(&table.rows[0][1]);
+    assert!((found / 5e6 - 1.0).abs() < 1e-2, "{found} for 5e6");
+    // a capacitor charged for ever: shooting carries it to where a period's charge no longer shows
+    let charged = "module Top() { signal b: Electrical; let i = Source { mean: 5e-4 }(b); let c = Cap { c: 1u }(b, gnd); let r = Res { r: 1e15 }(b, gnd); }\n";
+    let said = AnalysisRun::message(&run(&format!("{charger}{charged}")).expect_err("no orbit"));
+    assert!(said.contains("E0514: `node Top.b"), "{said}");
+}
+
 #[test]
 fn pss_refuses_a_past_that_a_shot_does_not_carry() {
     // §16.3, `E0513`: a lossless line of the library (a `delay`) and a `convolve`, each named by its instance

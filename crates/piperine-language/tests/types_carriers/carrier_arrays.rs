@@ -6,6 +6,7 @@
 use piperine_language::pom::{DeclarationKind, Reflect};
 use piperine_language::types::{Length, CheckedType, Types};
 use piperine_language_fixtures::checked::CheckedSource;
+use piperine_language_fixtures::elaboration::SourceElaboration;
 
 
 /// A module `Top` checked over the standard library, whatever it says.
@@ -324,9 +325,36 @@ fn every_element_written_at_an_array_port_meets_the_nature_of_the_port() {
     let open = |body: &str| format!("module Many<const N: usize>(u: [VSignal; N]) {{ }}\nmodule Top() {{ signal two: VSignal; signal cap: Electrical; {body} }}");
     StandardTopCheck::assert_clean(&open("let p = Many([gnd, cap, two]);"));
     StandardTopCheck::assert_clean(&open("let p = Many([gnd, gnd]);"));
+    // a port of two const lengths takes both from what is written, each row written or named
+    let table = |body: &str| format!("module Table<const N: usize, const M: usize>(u: [[Electrical; N]; M]) {{ }}\nmodule Top() {{ signal a: Electrical; signal b: Electrical; signal w: [Electrical; 2]; signal e: [Electrical; 3]; {body} }}");
+    for rows in ["[[a, b], [gnd, a], w]", "[w, w]", "[[gnd, a], w]"] {
+        SourceElaboration::ir(&table(&format!("let p = Table({rows});")), "Top");
+    }
+    StandardTopCheck::assert_one(&table("let p = Table([[a, b], [b, a, a]]);"), "E0180", "");
+    StandardTopCheck::assert_one(&table("let p = Table([w, e]);"), "E0180", "");
     // an array written anywhere else keeps what each element is: the elements have one type, or the array is refused
     StandardTopCheck::assert_one(&top("let n = [two, odd]; let p = Pull(n);"), "E0180", "");
     StandardTopCheck::assert_one(&top("let n = [two, odd]; let p = Nest([n, vv]);"), "E0180", "");
+    // an array wrong as a whole has one code, told once, whether it is written at the port or named (part III, §8.1.10)
+    let wrong = |body: &str, code: &str| {
+        let found = StandardTopCheck::found(&top(&format!("signal hot: Thermal; signal odd2: Odd; signal e: [VSignal; 3]; {body}")));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), [code], "{body}: {found:?}");
+    };
+    for written in ["[odd, odd2]", "[odd, gnd]", "[hot, hot]"] {
+        wrong(&format!("let p = Pull({written});"), "E0251");
+    }
+    wrong("let n = [odd, odd2]; let p = Pull(n);", "E0251");
+    for written in ["[e, e]", "[[two, two, two], [two, two, two]]"] {
+        wrong(&format!("let p = Nest({written});"), "E0313");
+    }
+    wrong("let n = [e, e]; let p = Nest(n);", "E0313");
+    // a repeat is the same elements written out, and is judged as they are
+    for (repeat, code) in [("[[hot; 2], [hot; 2]]", "E0251"), ("[[hot; 2]; 2]", "E0251"), ("[[two; 3], [two; 3]]", "E0313"), ("[[two; 2]; 3]", "E0313")] {
+        wrong(&format!("let p = Nest({repeat});"), code);
+    }
+    for connected in ["Nest([[cap; 2], vv])", "Nest([[gnd; 2], [cap; 2]])", "Nest([[cap, two]; 2])", "Nest([[cap; 2]; 2])", "Pull([cap; 2])", "Pull([gnd; 2])"] {
+        StandardTopCheck::assert_clean(&top(&format!("let p = {connected};")));
+    }
 }
 
 #[test]

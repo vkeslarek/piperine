@@ -577,26 +577,113 @@ impl ExpressionTyping<'_, '_> {
 
     /// `value` checked as `[a, b]` written at a port of nodes, giving an array of the port's element type, of as many
     /// elements as are written, so that a port of another length refuses it by the shape and a port of a const length takes
-    /// that length from it; `None`, with nothing done, for any other expression or port.
+    /// that length from it; `None`, with nothing done, for any other expression or port, and for an array that is wrong as a
+    /// whole (of another shape inside, or every node of one nature the port does not take): it has its own type, as the same
+    /// nodes named have, and the connection refuses it once.
     fn written_at_node_port(&mut self, value: BodyExpressionId, port: &CheckedType) -> Option<CheckedType> {
         let CheckedType::Array(element, _) = port else { return None };
         let written = self.state.design.inside_parentheses(value);
-        let BodyExpressionKind::Array(items) = &self.state.design.expression_node(written).kind else { return None };
-        if items.is_empty() || !matches!(port.innermost(), CheckedType::Node(_)) {
+        let CheckedType::Node(nature) = port.innermost() else { return None };
+        let nature = *nature;
+        let (items, length) = self.written_elements(written)?;
+        if length == Length::Fixed(0) {
             return None;
         }
-        let ty = CheckedType::array((**element).clone(), items.len() as u64);
+        let mut natures = Vec::new();
+        let shaped = items.iter().all(|item| self.written_in_shape(*item, element, &mut natures));
+        let other = natures.first().is_some_and(|first| {
+            natures.iter().all(|found| !NatureIdentity::compatible(self.state.design, nature, *found) && NatureIdentity::compatible(self.state.design, *first, *found))
+        });
+        if !shaped || other {
+            return None;
+        }
+        let ty = self.type_as_written(written, port)?;
         self.mark_connected(written);
         self.check(value, &ty);
         Some(ty)
     }
 
+    /// The type `wanted` with the lengths that `value` writes, or that the nodes it names have, in the place of its own: a port
+    /// of const lengths takes each of them from it. `None` where nothing written says a length the port leaves open.
+    fn type_as_written(&mut self, value: BodyExpressionId, wanted: &CheckedType) -> Option<CheckedType> {
+        if let Some((_, found)) = self.carriers().declared_port(value) {
+            return Some(Self::with_lengths_of(wanted, &found));
+        }
+        let (items, length) = self.written_elements(value)?;
+        let CheckedType::Array(element, _) = wanted else { return None };
+        let row = items.iter().find_map(|item| self.type_as_written(*item, element));
+        let row = row.or_else(|| Self::has_fixed_lengths(element).then(|| (**element).clone()))?;
+        Some(CheckedType::Array(Box::new(row), length))
+    }
+
+    /// Whether every length of `ty` is a number already.
+    fn has_fixed_lengths(ty: &CheckedType) -> bool {
+        match ty {
+            CheckedType::Array(element, length) => matches!(length, Length::Fixed(_)) && Self::has_fixed_lengths(element),
+            _ => true,
+        }
+    }
+
+    /// `wanted` with the lengths of `found`, an array of the same depth.
+    fn with_lengths_of(wanted: &CheckedType, found: &CheckedType) -> CheckedType {
+        match (wanted, found) {
+            (CheckedType::Array(wanted, _), CheckedType::Array(found, length)) => CheckedType::Array(Box::new(Self::with_lengths_of(wanted, found)), length.clone()),
+            _ => wanted.clone(),
+        }
+    }
+
+    /// Whether the nodes `value` writes or names have the shape of `wanted`, each node's nature collected into `natures`. A
+    /// value that is no node (`gnd`, a number) says nothing of the shape: the element check judges it.
+    fn written_in_shape(&mut self, value: BodyExpressionId, wanted: &CheckedType, natures: &mut Vec<DeclarationId>) -> bool {
+        if let Some((_, found)) = self.carriers().declared_port(value) {
+            return Self::nodes_in_shape(wanted, &found, natures);
+        }
+        let Some((items, written)) = self.written_elements(value) else { return true };
+        let CheckedType::Array(element, length) = wanted else { return false };
+        let other_length = matches!((length, &written), (Length::Fixed(wanted), Length::Fixed(given)) if wanted != given);
+        !other_length && items.iter().all(|item| self.written_in_shape(*item, element, natures))
+    }
+
+    /// The elements `value` writes, through parentheses, and how many the array of them has: each of `[a, b]`, the one that
+    /// `[x; N]` repeats, so that a repeat is judged as the same elements written out. `None` for any other expression, and
+    /// for a repeat whose count is none (the check of the repeat says so).
+    fn written_elements(&mut self, value: BodyExpressionId) -> Option<(Vec<BodyExpressionId>, Length)> {
+        let written = self.state.design.inside_parentheses(value);
+        match &self.state.design.expression_node(written).kind {
+            BodyExpressionKind::Array(items) => Some((items.clone(), Length::Fixed(items.len() as u64))),
+            BodyExpressionKind::ArrayRepeat { element, len } => {
+                let (element, len) = (*element, *len);
+                let file = self.file_of_expression(written);
+                let length = self.constant_length(file, len).flatten()?;
+                Some((vec![element], length))
+            }
+            _ => None,
+        }
+    }
+
+    /// `written_in_shape` for the type `found` of a named value.
+    fn nodes_in_shape(wanted: &CheckedType, found: &CheckedType, natures: &mut Vec<DeclarationId>) -> bool {
+        match (wanted, found) {
+            (CheckedType::Node(_), CheckedType::Node(found)) => {
+                natures.push(*found);
+                true
+            }
+            (CheckedType::Array(wanted, length), CheckedType::Array(found, given)) => (length == given || !matches!(length, Length::Fixed(_))) && Self::nodes_in_shape(wanted, found, natures),
+            (CheckedType::Node(_), CheckedType::Array(..)) | (CheckedType::Array(..), CheckedType::Node(_)) => false,
+            _ => true,
+        }
+    }
+
     /// Records that the array written `array`, and every array written in it, connects its elements.
     fn mark_connected(&mut self, array: BodyExpressionId) {
-        let BodyExpressionKind::Array(items) = &self.state.design.expression_node(array).kind else { return };
+        let items = match &self.state.design.expression_node(array).kind {
+            BodyExpressionKind::Array(items) => items.clone(),
+            BodyExpressionKind::ArrayRepeat { element, .. } => vec![*element],
+            _ => return,
+        };
         self.state.values.connected_arrays.insert(array);
         for item in items {
-            let written = self.state.design.inside_parentheses(*item);
+            let written = self.state.design.inside_parentheses(item);
             self.mark_connected(written);
         }
     }
@@ -607,7 +694,11 @@ impl ExpressionTyping<'_, '_> {
         let file = self.file_of_expression(expr);
         let ty = match expected {
             Some(CheckedType::Array(want, _)) => {
-                self.check(element, want);
+                if self.state.values.connected_arrays.contains(&expr) {
+                    self.element_meets(element, want);
+                } else {
+                    self.check(element, want);
+                }
                 Some((**want).clone())
             }
             _ => self.infer(element),

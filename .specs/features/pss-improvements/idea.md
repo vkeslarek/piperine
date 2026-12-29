@@ -45,3 +45,11 @@ the history over the reach of its term, and the queue, part of what the shooting
   switching one, chosen by a structural param. This feature can take that stage as the source of its averaged
   solution, so `surrogate-models` comes first or is planned with it.
 - Measure: periods and time the PSS takes on the example buck, with and without the guess.
+
+## An orbit where a period's change is lost in rounding (2026-12-29)
+
+`E0514` refuses an orbit to which shooting carried a state so far that a period's change is lost in rounding, and an orbit
+is taken only once the Newton step left there is within what an orbit may move (§16.3 rule 5). What stays is `GAPS.md` H28:
+a start state that moves by less than the tolerance is taken for the orbit, and true orbits that shooting does not reach are
+refused. Shooting's Jacobian is finite differences of 1e-10 around a state near zero and is noise for a state with a slow
+leak or none, which is what carries Newton that far; a better Jacobian along a slowly moving state is the repair to study.

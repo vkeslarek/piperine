@@ -76,20 +76,9 @@ fn the_junction_charge_at_an_exponent_of_one_is_the_limit_of_the_power_form() {
     }
 }
 
-/// The diode's matrices: `tests/spice/diode/<matrix>`.
-pub(super) struct DiodeMatrix;
-
-impl DiodeMatrix {
-    /// Walks the matrix `name` against ngspice-47 and returns the number of cells and of comparisons.
-    pub(super) fn walk(name: &str) -> (usize, usize) {
-        FamilyMatrix::totals(FamilyMatrix::walk("diode", name))
-    }
-}
-
 #[test]
-fn the_diode_currents_match_ngspice_in_every_cell_of_their_matrix() {
-    let (cells, comparisons) = DiodeMatrix::walk("currents");
-    assert!(cells >= 13 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+fn the_diode_currents_match_ngspice_in_the_covering_set_of_their_matrix() {
+    FamilyMatrix::covered("diode", "currents", &[], Pinned { cells: 24, features: 59, walked: 8 });
 }
 
 #[test]

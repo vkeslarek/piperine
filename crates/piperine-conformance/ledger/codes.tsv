@@ -191,3 +191,4 @@ E0807	code	e8f42af2aea02aab	-	test:piperine-cli/commands::gradients::a_grazing_c
 E0808	code	2b35c7db4e077438	-	test:piperine-parity/source_host::gradient_events::an_event_about_to_appear_or_to_swap_is_e0808	
 E0809	code	06ef607380f80f0f	-	test:piperine-api/session::gradients::a_param_with_no_gradient_is_e0809_with_its_reason	
 E0513	code	80d66f135978340e	-	test:piperine-api/analyses::analyses::pss_refuses_a_past_that_a_shot_does_not_carry	
+E0514	code	491351a2d208fe6c	-	test:piperine-api/analyses::analyses::pss_refuses_a_state_that_grows_each_period	
