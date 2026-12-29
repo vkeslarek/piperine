@@ -666,6 +666,23 @@ impl Assembly {
         Some(format!("{reader} differentiates the derivative that {source} forms: a transient does not form a derivative of a derivative; a small-signal analysis does"))
     }
 
+    /// Writes to `x`, the iterate a transient stage starts from, the output of every `LAST_ACCEPTED` term that is an unknown:
+    /// the value the term keeps, which its row solves it to. An iterate that held another one, as the `0` of the operating
+    /// point at the first step, would give a model a value of its past that no accepted point had (§14.15.6).
+    pub fn seed_last_accepted(&self, x: &mut [f64]) {
+        for (instance, state) in self.plan.instances.iter().zip(&self.state) {
+            for (term, kept) in instance.terms.iter().zip(&state.last_accepted) {
+                if term.operator != TermOperator::LastAccepted {
+                    continue;
+                }
+                let output = [&term.plus, &term.minus].into_iter().flatten().find_map(AnalogReference::index);
+                if let Some(value) = output.and_then(|unknown| x.get_mut(unknown)) {
+                    *value = kept.contribution(true);
+                }
+            }
+        }
+    }
+
     /// The limits that veto convergence of the iteration just assembled:
     /// those with `|x̂ − x| > 1e-6 + 1e-4·|x|`.
     pub fn limiting_active(&self) -> Vec<LimitState> {
