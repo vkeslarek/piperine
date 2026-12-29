@@ -287,6 +287,7 @@ impl Rules<'_> {
             threads: keys.values.threads,
             ttol: keys.values.ttol,
             dt_min: keys.values.dt_min,
+            fast_step: keys.values.fast_step,
             nodeset: keys.values.nodeset.clone(),
             session_parameters: keys.values.simparam.clone(),
             time_point_rule: None,

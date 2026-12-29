@@ -55,4 +55,4 @@ pub use crate::circuit::result::{
 // ── Errors ─────────────────────────────────────────────────────────────────
 pub use piperine_analog_solver::error::AnalogError;
 pub use crate::circuit::result::Result;
-pub use crate::circuit::result::SolverStats;
+pub use crate::circuit::result::{FastCounts, SolverStats};

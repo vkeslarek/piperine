@@ -37,6 +37,8 @@ pub struct RequestOptions {
     pub ttol: Option<f64>,
     /// Smallest step of a transient in seconds (Appendix C.2.1).
     pub dt_min: Option<f64>,
+    /// The fast step of a transient in seconds (§17.2): the shortest time whose detail the run keeps.
+    pub fast_step: Option<f64>,
     /// The node values that seed the first Newton iterate of an operating point: a path and a
     /// value each, in the order given.
     pub nodeset: Vec<(String, f64)>,

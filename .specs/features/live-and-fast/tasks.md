@@ -13,11 +13,13 @@ tasks are written for the recommended answers to Q1 to Q5. **Base**: `fix/after-
 **Build**: `cargo build --workspace --all-targets 2>&1 | tee /dev/stderr | (! grep -qE '^(warning|error)')`
 **Run guards**: `cargo test -p piperine-repository-guards`
 **Run solver**: `cargo test -p piperine-solver`
-**Run api**: `cargo test -p piperine-api --test session` (name the test; the target is long)
+**Run api**: `cargo test -p piperine-api --test session`
 **Run fast**: `cargo test -p piperine-api --test fast_mode`
 **Run live**: `cargo test -p piperine-api --test live_rows`
 **Run cli**: `cargo test -p piperine-cli`
 **Run python**: the installed-package `pytest` of `crates/piperine-python`, the files this feature names
+
+`Run api` names one test of its target, which is long.
 
 Executors: **Sonnet** for every task; an independent **Opus** verifies each phase (an author never verifies). At most
 four agents, at most three heavy lanes.
@@ -59,7 +61,7 @@ gives it bounded by `max_time_step`. No behaviour yet. **Gate**: Build; Run solv
 `cjo` and a PWM in logic; a 5-stage MOS1 ring; an LC tank), run normal: the accepted steps, the rejections and a hash of
 the table are pinned exactly, taken on the commit before T3. **Gate**: Run fast. Covers LF-F6.
 
-### T3: the four places (M)
+### T3: the four places (M)  -- DONE
 `step_control.rs` and `attempt.rs` as `design.md` §2: the truncation gate, the proposal and the truncation retake, the
 step after a jump and the restart, the cap. `FastCounts` beside `SolverStats` (untested steps and their time, the worst
 error with its state and time, raised bounds, close points and the closest). Then, in `fast_mode`: fast at stop/1000 on
@@ -124,6 +126,29 @@ book` for the chapter touched; the documentation guard.
 ### T13: verification and the full gate (the Verifier)
 One check for each requirement against its test; then the full gate once (the Build line, `cargo test --workspace`, the
 buck stage), since the feature closes with v0.5.0.
+
+## Checks
+
+One claim a requirement, each with the test that proves it. The lines of phase 1; a phase adds its own.
+
+- C1 (LF-F1): a step no longer than the fast step is accepted untested and counted.
+  Proof: run fast | test fast::a_fast_buck_takes_few_steps_and_keeps_its_mean_and_instants ... ok
+- C2 (LF-F2): no step under the fast step is proposed after an accepted step.
+  Proof: run fast | test fast::a_fast_oscillator_keeps_what_its_steps_see_and_loses_the_rest ... ok
+- C3 (LF-F2): a step the truncation test rejects is retaken no shorter than the fast step.
+  Proof: run fast | test fast::a_fast_run_retakes_a_rejected_step_no_shorter_than_the_fast_step ... ok
+- C4 (LF-F2): the restart after a host write is no shorter than the fast step.
+  Proof: run fast | test fast::a_fast_run_restarts_at_the_fast_step_after_a_host_write ... ok
+- C5 (LF-F3): a `bound_step` shorter than the fast step binds as the fast step, and crossings are still located (LF-F4).
+  Proof: run fast | test fast::a_fast_run_raises_a_bound_and_still_locates_each_crossing ... ok
+- C6 (LF-F4): the instants of a fast run are those of the normal run, to the bit.
+  Proof: run fast | test fast::a_fast_buck_takes_few_steps_and_keeps_its_mean_and_instants ... ok
+- C7 (LF-F5): a step Newton does not converge is cut below the fast step, and the run finishes.
+  Proof: run fast | test fast::a_fast_run_steps_under_the_fast_step_where_newton_fails ... ok
+- C8 (LF-F6): a run with no fast step keeps its steps, rejections, table and records.
+  Proof: run fast | test pins::a_normal_run_keeps_its_steps_rejections_table_and_records ... ok
+- C9 (LF-F12): one rule serves a switching stage, a ring and an oscillator.
+  Proof: run fast | test fast::a_fast_ring_keeps_its_frequency ... ok
 
 ## How Volterine takes it
 

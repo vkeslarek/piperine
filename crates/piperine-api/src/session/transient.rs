@@ -111,6 +111,7 @@ impl Session {
         };
         let circuit = self.circuit.take().ok_or_else(Session::ran)?;
         let mut options = Session::bounded(Session::transient_options(stop, max_step), &self.spec.options);
+        options.fast_step = self.spec.options.fast_step;
         let gradients = self.gradient_columns(&circuit)?;
         if let Some(columns) = &gradients {
             options = options.with_gradients(self.gradient_request(columns, &circuit)?);

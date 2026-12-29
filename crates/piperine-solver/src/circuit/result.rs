@@ -99,6 +99,58 @@ pub struct SolverStats {
     pub assembly_time_nanoseconds: u64,
     /// Time spent solving systems, in nanoseconds.
     pub solve_time_nanoseconds: u64,
+    // Fast transient
+    /// What a fast transient did not check (§17.2); all zero for a normal run.
+    pub fast: FastCounts,
+}
+
+/// The truncation error of a step accepted untested.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct UntestedError {
+    /// The largest error over the `ddt` states, as a multiple of the bound the test would have held it to (`trtol`).
+    pub(crate) ratio: f64,
+    /// The place of the state with that error among the circuit's `ddt` states; `None` when no state has an error.
+    pub(crate) state: Option<usize>,
+}
+
+/// What a fast transient accepted without testing, and where it raised a bound. All zero for a normal run.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct FastCounts {
+    /// Accepted steps no longer than the fast step, whose truncation error was not tested.
+    pub untested_steps: usize,
+    /// The time those steps cover, in seconds.
+    pub untested_time: f64,
+    /// The largest truncation error of those steps, as a multiple of the bound (`trtol`).
+    pub worst_error: f64,
+    /// The place of the `ddt` state of `worst_error` among the circuit's; `None` when no step had an error.
+    pub worst_state: Option<usize>,
+    /// The time of the step of `worst_error`, in seconds.
+    pub worst_time: f64,
+    /// Accepted steps taken under a `bound_step` that was raised to the fast step.
+    pub raised_bounds: usize,
+    /// Accepted steps shorter than the fast step: time points closer to the one before than it.
+    pub close_points: usize,
+    /// The shortest of those distances, in seconds; 0 when there is none.
+    pub closest: f64,
+}
+
+impl FastCounts {
+    /// Counts the accepted step of `length` seconds that ends at `time`: whether it lies closer than `floor` to the point
+    /// before (by more than a `tick`), whether it was under the raised bound `cap`, and the `error` it was not tested for.
+    pub(crate) fn count(&mut self, length: f64, floor: f64, tick: f64, cap: f64, time: f64, error: Option<UntestedError>) {
+        if length + tick < floor {
+            self.closest = if self.close_points == 0 { length } else { self.closest.min(length) };
+            self.close_points += 1;
+        }
+        self.raised_bounds += usize::from(cap < floor);
+        if let Some(UntestedError { ratio, state }) = error {
+            self.untested_steps += 1;
+            self.untested_time += length;
+            if ratio > self.worst_error {
+                (self.worst_error, self.worst_state, self.worst_time) = (ratio, state, time);
+            }
+        }
+    }
 }
 
 /// Solved analog variables and convergence statistics at an operating point.

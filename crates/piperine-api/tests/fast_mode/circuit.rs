@@ -1,7 +1,8 @@
-//! The three circuits, and one transient of one of them as its host reads it.
+//! The circuits, and one transient of one of them as its host reads it.
 
-use piperine_api::{Project, Record, RequestOverrides, RunSink, Session, Table, TableCell};
+use piperine_api::{At, HostValue, Project, Record, RequestOverrides, RunSink, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
+use piperine_solver::prelude::FastCounts;
 
 /// A buck stage: 12 V, a switch driven through a 1 ns edge by a 20 kHz pulse of the logic side at a duty of 0.4, a diode
 /// of 100 pF, 100 uH, 22 uF and 5 ohm. The driver bounds the step to a two-hundredth of its edge while it moves.
@@ -95,7 +96,49 @@ module Tank() {
 }
 "#;
 
-/// One of the three circuits with the span of its run.
+/// The tank with a watch on the node, a record at every rising zero of its voltage, and a step bound of 1 ns.
+const WATCHED_TANK: &str = r#"
+use std::spice::passive::{Capacitor, Inductor, Resistor};
+
+module Tank() {
+    signal a: Electrical = 1.0;
+    signal b: Electrical;
+    signal over: Tracked;
+    let rises = above(over);
+    let l1 = Inductor(b, gnd) { l: 15.9155u };
+    let r1 = Resistor(a, b) { r: 1.0 };
+    let c1 = Capacitor(a, gnd) { c: 1.59155n };
+}
+analog for Tank {
+    potential(over) +> v(a);
+    bound_step(1n);
+}
+digital for Tank {
+    on rises { emit("zero", v: v(a)); }
+}
+"#;
+
+/// An exponential of 25 mV with no limiting behind 1 ohm, on a sine of 2 V: Newton does not reach it from far away.
+const STEEP: &str = r#"
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::{VoltageSource, sine};
+
+module Exponential(p: Electrical, n: Electrical) {}
+analog for Exponential {
+    i(p, n) +> 1e-14 * ((v(p, n) / 5m).exp() - 1.0);
+}
+
+module Steep() {
+    signal input: Electrical;
+    signal a: Electrical;
+    let v1 = VoltageSource(input, gnd) { waveform: sine { vo: 0.0, va: 100.0, freq: 1k } };
+    let r1 = Resistor(input, a) { r: 1.0 };
+    let d1 = Exponential(a, gnd);
+    let c1 = Capacitor(a, gnd) { c: 1u };
+}
+"#;
+
+/// One of the circuits with the span of its run.
 #[derive(Clone, Copy)]
 pub struct Circuit {
     /// Its source text.
@@ -118,8 +161,36 @@ impl Circuit {
     /// Twenty periods of the tank.
     pub const TANK: Circuit = Circuit { source: TANK, top: "Tank", node: "a", stop: 20e-6, max_step: Some(250e-9) };
 
+    /// The tank with its watch and its bound.
+    pub const WATCHED_TANK: Circuit = Circuit { source: WATCHED_TANK, ..Circuit::TANK };
+
+    /// Two periods of the steep element.
+    pub const STEEP: Circuit = Circuit { source: STEEP, top: "Steep", node: "a", stop: 2e-3, max_step: None };
+
+    /// The fast step of a run that says `fast` and no step (LF-F11).
+    pub fn default_fast_step(&self) -> f64 {
+        self.stop / 1000.0
+    }
+
     /// The transient of this circuit, run to its stop.
     pub fn run(&self) -> Ran {
+        self.run_at(None)
+    }
+
+    /// The transient of this circuit with the fast step `fast_step`, or a normal one.
+    pub fn run_at(&self, fast_step: Option<f64>) -> Ran {
+        Circuit::finish(self.open(fast_step))
+    }
+
+    /// The transient of this circuit, fast at `fast_step`, in which the host writes `value` to `path` at `time`.
+    pub fn run_writing(&self, fast_step: f64, path: &str, value: f64, time: f64) -> Ran {
+        let mut session = self.open(Some(fast_step));
+        session.set(path, HostValue::Real(value), At::Time(time)).unwrap_or_else(|f| panic!("{f}"));
+        Circuit::finish(session)
+    }
+
+    /// The session of the transient of this circuit, fast at `fast_step` or normal.
+    fn open(&self, fast_step: Option<f64>) -> Session {
         let dir = tempfile::tempdir().expect("a directory");
         let file = dir.path().join("circuit.msl");
         std::fs::write(&file, self.source).expect("the source is written");
@@ -129,11 +200,16 @@ impl Circuit {
             top: Some(self.top.into()),
             stop: Some(self.stop),
             max_step: self.max_step,
+            fast_step,
             print: vec![self.node.into()],
             ..RequestOverrides::default()
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// Runs `session` to its stop.
+    fn finish(mut session: Session) -> Ran {
         let mut records = Records::default();
         let table = session.run(&mut records).unwrap_or_else(|f| panic!("{f}"));
         Ran { table, records: records.kept, session }
@@ -169,6 +245,16 @@ impl Ran {
         let statistics = self.session.outcome().statistics.as_ref().expect("a transient leaves its statistics");
         let analog = statistics.analog();
         (analog.steps_accepted, analog.rejected_truncation, analog.rejected_newton)
+    }
+
+    /// What the run did not check.
+    pub fn fast(&self) -> FastCounts {
+        self.session.outcome().statistics.as_ref().expect("a transient leaves its statistics").analog().fast
+    }
+
+    /// The `(time, value)` of each row.
+    pub fn wave(&self) -> Vec<(f64, f64)> {
+        self.table.rows.iter().map(|row| (Ran::real(&row[0]), Ran::real(&row[1]))).collect()
     }
 
     /// The FNV-1a of the bits of every cell of the table and of the instant of every record.

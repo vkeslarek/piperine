@@ -563,6 +563,7 @@ mod tests {
                 threads: None,
                 ttol: None,
                 dt_min: None,
+                fast_step: None,
                 nodeset: vec![("Top.a".into(), 1.5), ("Top.b".into(), 0.0)],
                 session_parameters: vec![],
                 time_point_rule: None,
