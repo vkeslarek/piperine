@@ -490,6 +490,22 @@ fn pss_refuses_a_state_that_grows_each_period() {
 }
 
 #[test]
+fn pss_solves_a_slow_leak_and_refuses_an_orbit_lost_in_rounding() {
+    let parts = "module Res(p: Electrical, n: Electrical) { r: f64; }\nanalog for Res { i(p, n) +> v(p, n) / r; }\nmodule Cap(p: Electrical, n: Electrical) { c: f64; signal q: Charge; }\nanalog for Cap { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n";
+    let run = |top: &str| {
+        let overrides = RequestOverrides { analysis: Some("pss".into()), top: Some("Top".into()), period: Some(1e-6), max_step: Some(1e-8), ..RequestOverrides::default() };
+        AnalysisRun::run_text(&format!("{parts}{top}"), overrides).map(drop)
+    };
+    // a time constant of a million periods moves alike in two periods, and has its orbit
+    let leak = "module Source(p: Electrical) { }\nanalog for Source { v(p) +> 50.0 * (1.0 - (6.283185307179586e6 * now()).cos()); }\nmodule Top() { signal x: Electrical; signal b: Electrical; let s = Source(x); let r = Res { r: 1e6 }(x, b); let c = Cap { c: 1u }(b, gnd); }\n";
+    run(leak).expect("a slow leak is solved for");
+    // a capacitor charged for ever: shooting carries it to where a period's charge no longer shows
+    let charged = "module Source(p: Electrical) { }\nanalog for Source { i(p) +> -(5e-4 * (1.0 - (6.283185307179586e6 * now()).cos())); }\nmodule Top() { signal b: Electrical; let i = Source(b); let c = Cap { c: 1u }(b, gnd); let r = Res { r: 1e15 }(b, gnd); }\n";
+    let said = AnalysisRun::message(&run(charged).expect_err("no orbit"));
+    assert!(said.contains("E0514: `node Top.b"), "{said}");
+}
+
+#[test]
 fn pss_refuses_a_past_that_a_shot_does_not_carry() {
     // §16.3, `E0513`: a lossless line of the library (a `delay`) and a `convolve`, each named by its instance
     let line = "use std::spice::line::lossless::LosslessTransmissionLine;\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal src: Electrical;\n    let s = Sine(src);\n    let r1 = Resistor { r: 50.0 }(src, a);\n    let t = LosslessTransmissionLine { z0: 50.0, td: Some(100n) }(a, gnd, b, gnd);\n    let r2 = Resistor { r: 50.0 }(b, gnd);\n}\n";

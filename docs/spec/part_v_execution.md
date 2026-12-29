@@ -664,12 +664,17 @@ procedure. No model can observe it.
    operating point, and a commit still pending from the warm-up, however far off, are refused. A
    run that finds no orbit fails with its own error. The report names the instance and the term,
    or the net and its driver.
-5. **A state that only grows has no periodic value** (PARA REVISAO). Where the first period from
-   the start state moves an unknown, the second moves it as much again, and a period started as
-   far along as a thousand periods would take it moves it as much still, such as a phase `idt(f)`
-   that is not wrapped, there is no periodic steady state: the run fails with `E0514` before
-   shooting moves the state, and names the unknown and the amount. Amounts are as much as each
-   other within the tolerances within which the orbit repeats. A shot keeps
+5. **A state that only grows has no periodic value** (PARA REVISAO). Where shooting finds no orbit,
+   and a state moves in the second period from the start state as much as in the first and as much
+   still in the last period shooting ran (or that period ran so far off that the change of a period
+   is under the rounding of the value), such as a phase `idt(f)` that is not wrapped, there is no
+   periodic steady state: the run fails with `E0514`, in place of the error of the shooting, and
+   names the unknown and the amount. Amounts are as much as each other within the tolerances within
+   which the orbit repeats. A state that
+   only settles slowly, such as a capacitor with a leak, moves alike in two periods too: it is
+   never refused for that, and is solved for. Nor is an orbit one where shooting carried a state so
+   far that what a period adds to it is under the rounding of its value over the steps of a period:
+   it fails with `E0514` too. A shot keeps
    the state it arrives at and no other step, so that a run that goes astray is bounded in memory
    and by its step budget.
 
@@ -946,7 +951,7 @@ A digital clock that nothing analog depends on costs the solver nothing.
 | `E0509` | `bound_step(dt)` evaluated with `dt` not finite or `dt ≤ 0`. | run |
 | `E0512` | A transient of a circuit with a chain of derivatives: a differentiating `ddt` whose argument depends on the value of another differentiating `ddt` (Resolution "a derivative of a derivative"), naming both `ddt`s by instance and source position. | run |
 | `E0513` | A periodic steady state found for a circuit whose past does not repeat: the history of a `delay` or of a `convolve`, or the queue of commits, that the period starts with is not the one it ends with (§16.3 rule 4). The report names the instance and the term, or the net and its driver. | run |
-| `E0514` | A periodic steady state of a circuit with an unknown that grows by the same amount in each period (§16.3 rule 5), naming the unknown and the amount. | run |
+| `E0514` | A periodic steady state of a circuit with an unknown that grows by the same amount in each period, or that shooting carried where a period's change is lost in rounding (§16.3 rule 5), naming the unknown and the amount. | run |
 
 ### 17.3 Locating crossings
 

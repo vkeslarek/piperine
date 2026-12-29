@@ -140,6 +140,14 @@ pub struct PssSolver<'a> {
     host: HostHooks<'a>,
 }
 
+/// A state shooting ran a period from, and how far the period moved each unknown.
+struct Reached {
+    /// The unknowns at the start of the period.
+    x: Vec<f64>,
+    /// What the period added to each.
+    drift: Vec<f64>,
+}
+
 impl<'a> PssSolver<'a> {
     /// Dominant eigenvalue magnitude of the monodromy `M = J + I` (the shooting
     /// Jacobian is `M − I`) by power iteration — the per-period decay factor of
@@ -344,17 +352,38 @@ impl<'a> PssSolver<'a> {
         solver.solve()
     }
 
-    /// Finds a periodic orbit and returns its one-period trace and shooting diagnostics.
+    /// Finds a periodic orbit and returns its one-period trace and shooting diagnostics. Where none is found and a
+    /// state only grows, the failure is told as that (`E0514`).
     pub fn solve(mut self) -> crate::circuit::result::Result<PssResult> {
+        let vars = self.variables();
+        // Starting state: DC operating point, optionally rolled to `tstab`.
+        let start = self.starting_step()?;
+        let mut reached = None;
+        match (self.shoot_for_orbit(&start, &vars, &mut reached), reached) {
+            (Err(error), Some(reached)) if !matches!(error, AnalogError::Cancelled { .. }) => {
+                Err(self.growth(&start, &reached, &vars).ok().flatten().unwrap_or(error))
+            }
+            (Ok(found), Some(reached)) => match self.lost_in_rounding(&start, &reached, &vars)? {
+                Some(refusal) => Err(refusal),
+                None => Ok(found),
+            },
+            (found, _) => found,
+        }
+    }
+
+    /// Shooting's Newton from `start`, leaving in `reached` the last state a period was run from.
+    fn shoot_for_orbit(
+        &mut self,
+        start: &TransientStep,
+        vars: &[(usize, Arc<AnalogVariable>)],
+        reached: &mut Option<Reached>,
+    ) -> crate::circuit::result::Result<PssResult> {
         let period = self.options.period;
         let t0 = self.options.tstab;
-        let vars = self.variables();
         let n = vars.len();
 
-        // Starting state: DC operating point, optionally rolled to `tstab`.
-        let mut x0_step: TransientStep = self.starting_step()?;
-
-        let mut x0 = Self::step_to_vector(&x0_step, &vars);
+        let mut x0_step = start.clone();
+        let mut x0 = Self::step_to_vector(&x0_step, vars);
         let mut jacobian: Option<Vec<Vec<f64>>> = None; // (M − I), row-major
         let mut last_dx: Vec<f64> = vec![0.0; n];
         let mut last_g: Vec<f64> = Vec::new();
@@ -362,32 +391,29 @@ impl<'a> PssSolver<'a> {
 
         for iter in 0..self.options.max_shoot_iter.max(1) {
             let arrival = self.shoot(&x0_step, t0, period)?;
-            let x_t = Self::step_to_vector(arrival.final_step()?, &vars);
+            let x_t = Self::step_to_vector(arrival.final_step()?, vars);
             let g: Vec<f64> = x_t.iter().zip(&x0).map(|(a, b)| a - b).collect();
+            *reached = Some(Reached { x: x0.clone(), drift: g.clone() });
             residual = g.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
 
             if residual < self.options.shoot_tolerance {
                 let arrival_step = arrival.final_step()?.clone();
-                let (trace, estimated_settle_time) = self.verify_orbit(&x0_step, &arrival_step, &x_t, &vars, jacobian.as_ref())?;
+                let (trace, estimated_settle_time) = self.verify_orbit(&x0_step, &arrival_step, &x_t, vars, jacobian.as_ref())?;
                 return Ok(PssResult {
                     trace,
                     stats: PssStats { shoot_iterations: iter, residual, estimated_settle_time },
                 });
             }
 
-            if iter == 0 {
-                self.check_state_returns(&x0_step, arrival.final_step()?, &g, &vars)?;
-            }
-
             // Jacobian: FD on the first iteration, Broyden updates after.
             let j = match jacobian.take() {
-                None => self.finite_difference_jacobian(&x0, &x_t, &x0_step, &vars)?,
+                None => self.finite_difference_jacobian(&x0, &x_t, &x0_step, vars)?,
                 Some(m) => Self::update_jacobian(m, &g, &last_g, &last_dx),
             };
 
             let dx = Self::solve_update(&j, &g, iter, residual)?;
             Self::damp_update(&mut x0, &dx);
-            x0_step = Self::vector_to_step(&x0, &vars, t0, &x0_step);
+            x0_step = Self::vector_to_step(&x0, vars, t0, &x0_step);
             jacobian = Some(j);
             last_dx = dx;
             last_g = g;
@@ -403,51 +429,84 @@ impl<'a> PssSolver<'a> {
         ))
     }
 
-    /// Refuses (`E0514`) a state that grows by the same amount in each period, before Newton moves it. Such a state
-    /// approaches no periodic value: the matrix `M − I` of shooting is singular along it and the residual is not in its
-    /// range, so a Newton step sends it as far as the noise of the finite difference lets it. It is one that moves in
-    /// the second period as in the first and, set as far along as `1 / ORBIT_RELATIVE` periods would take it, still moves
-    /// as much: a state that only settles slowly has by then less far to go, and one that runs into a bound has met it.
-    fn check_state_returns(
+    /// The refusal (`E0514`) of an orbit that is none: shooting carried a state to a value so large that what a period
+    /// adds to it, seen from `start`, is under its rounding, so the period leaves it where it was. Each step of a period
+    /// rounds it once.
+    fn lost_in_rounding(
         &mut self,
-        x0_step: &TransientStep,
-        arrival_step: &TransientStep,
-        first: &[f64],
+        start: &TransientStep,
+        reached: &Reached,
         vars: &[(usize, Arc<AnalogVariable>)],
-    ) -> crate::circuit::result::Result<()> {
+    ) -> crate::circuit::result::Result<Option<AnalogError>> {
         let (period, t0) = (self.options.period, self.options.tstab);
-        let ticks = self.ticks_as_long_as(x0_step, arrival_step);
-        let second = self.arrive(arrival_step, t0 + period, period, ticks)?;
-        let x_t = Self::step_to_vector(arrival_step, vars);
-        let x_2t = Self::step_to_vector(second.final_step()?, vars);
-        let second_drift: Vec<f64> = x_2t.iter().zip(&x_t).map(|(end, start)| end - start).collect();
-        let grows: Vec<bool> = first
-            .iter()
-            .zip(&second_drift)
-            .map(|(drift, next)| drift.abs() > self.options.shoot_tolerance && Self::moves_alike(*drift, *next))
-            .collect();
-        if !grows.contains(&true) {
-            return Ok(());
+        let rounding: Vec<f64> = reached.x.iter().map(|value| self.rounding(*value)).collect();
+        // a value whose rounding is within the tolerance is told by the residual
+        if rounding.iter().all(|rounding| *rounding <= self.options.shoot_tolerance) {
+            return Ok(None);
         }
-        let x0 = Self::step_to_vector(x0_step, vars);
-        let far: Vec<f64> = x0
+        let first_end = self.shoot(start, t0, period)?;
+        let drift: Vec<f64> = Self::step_to_vector(first_end.final_step()?, vars)
             .iter()
-            .zip(first.iter().zip(&grows))
-            .map(|(value, (drift, grows))| if *grows { value + drift / Self::ORBIT_RELATIVE } else { *value })
+            .zip(Self::step_to_vector(start, vars))
+            .map(|(end, start)| end - start)
             .collect();
-        // A run that cannot be made from so far proves nothing.
-        let Ok(arrived) = self.shoot(&Self::vector_to_step(&far, vars, t0, x0_step), t0, period) else { return Ok(()) };
-        let x_far = Self::step_to_vector(arrived.final_step()?, vars);
-        let found = (0..vars.len()).find(|&at| grows[at] && Self::moves_alike(first[at], x_far[at] - far[at]));
-        let Some(((unknown, _), drift)) = found.and_then(|at| Some((vars.get(at)?, first.get(at)?))) else { return Ok(()) };
+        let found = (0..vars.len()).find(|&at| drift[at].abs() > self.options.shoot_tolerance && rounding[at] >= drift[at].abs());
+        let Some((at, (unknown, _))) = found.and_then(|at| Some((at, vars.get(at)?))) else { return Ok(None) };
         let name = self.circuit.abi.names.describe(*unknown).unwrap_or_else(|| format!("unknown {unknown}"));
-        // the drift as it is judged, not to the digits a period's integration leaves in it
-        let by: f64 = format!("{drift:.3e}").parse().unwrap_or(*drift);
-        Err(AnalogError::run(
+        Ok(Some(AnalogError::run(
             piperine_analog_solver::error::RunCode::E0514,
             SolverDomain::Pss,
-            format!("`{name}` grows by {by} each period: it never repeats, so there is no periodic steady state; a state such as a phase is wrapped with `idtmod`"),
-        ))
+            format!(
+                "`{name}` reached {:.3e}, where the {:.3e} a period adds to it is lost in rounding: shooting has found no periodic steady state",
+                reached.x[at], drift[at]
+            ),
+        )))
+    }
+
+    /// The refusal (`E0514`) of a state that only grows, for a run that found no orbit. Such a state approaches no
+    /// periodic value: the matrix `M − I` of shooting is singular along it and the residual is not in its range. It is
+    /// one that the second period from `start` moves as the first, and that the last period shooting ran, from
+    /// `reached`, still moved as much. It is judged only once shooting has failed, since a state with a leak however
+    /// slow moves alike in two periods too, and is solved for.
+    fn growth(
+        &mut self,
+        start: &TransientStep,
+        reached: &Reached,
+        vars: &[(usize, Arc<AnalogVariable>)],
+    ) -> crate::circuit::result::Result<Option<AnalogError>> {
+        let (period, t0) = (self.options.period, self.options.tstab);
+        let first_end = self.shoot(start, t0, period)?;
+        let arrival_step = first_end.final_step()?;
+        let ticks = self.ticks_as_long_as(start, arrival_step);
+        let second_end = self.arrive(arrival_step, t0 + period, period, ticks)?;
+        let x0 = Self::step_to_vector(start, vars);
+        let x_t = Self::step_to_vector(arrival_step, vars);
+        let x_2t = Self::step_to_vector(second_end.final_step()?, vars);
+        let found = (0..vars.len()).find(|&at| {
+            let (first, second) = (x_t[at] - x0[at], x_2t[at] - x_t[at]);
+            // carried so far that a period's change is under the rounding, the last period tells nothing against it
+            first.abs() > self.options.shoot_tolerance
+                && Self::moves_alike(first, second)
+                && (Self::moves_alike(first, reached.drift[at]) || self.rounding(reached.x[at]) >= first.abs())
+        });
+        let Some((at, (unknown, _))) = found.and_then(|at| Some((at, vars.get(at)?))) else { return Ok(None) };
+        let name = self.circuit.abi.names.describe(*unknown).unwrap_or_else(|| format!("unknown {unknown}"));
+        let followed = reached.x[at];
+        // the drift as it is judged, not to the digits a period's integration leaves in it
+        let drift = x_t[at] - x0[at];
+        let by: f64 = format!("{drift:.3e}").parse().unwrap_or(drift);
+        Ok(Some(AnalogError::run(
+            piperine_analog_solver::error::RunCode::E0514,
+            SolverDomain::Pss,
+            format!("`{name}` grows by {by} each period: it never repeats as far as shooting followed it, to {followed:.1e}, so no periodic steady state was found; a state such as a phase is wrapped with `idtmod`"),
+        )))
+    }
+
+    /// What the steps of one period leave undecided in a value, each rounding it once.
+    fn rounding(&self, value: f64) -> f64 {
+        let period = self.options.period;
+        let step = self.options.max_time_step.or(self.options.time_step).unwrap_or(period / 100.0);
+        value.abs() * f64::EPSILON * (period / step).max(1.0)
     }
 
     /// Whether a period that moves a value by `next` moves it as the one that moved it by `drift` did.

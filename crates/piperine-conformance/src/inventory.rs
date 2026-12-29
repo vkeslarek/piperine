@@ -513,7 +513,7 @@ mod tests {
         ("part_ii_carriers.md", 88, 12, 25),
         ("part_iii_structure.md", 130, 31, 49),
         ("part_iv_behavior.md", 167, 25, 23),
-        ("part_v_execution.md", 106, 26, 13),
+        ("part_v_execution.md", 107, 26, 14),
         ("part_vi_io.md", 34, 6, 9),
         ("part_vii_stdlib.md", 303, 18, 5),
         ("part_viii_host.md", 47, 12, 15),

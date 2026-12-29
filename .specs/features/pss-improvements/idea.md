@@ -45,3 +45,12 @@ the history over the reach of its term, and the queue, part of what the shooting
   switching one, chosen by a structural param. This feature can take that stage as the source of its averaged
   solution, so `surrogate-models` comes first or is planned with it.
 - Measure: periods and time the PSS takes on the example buck, with and without the guess.
+
+## An orbit where a period's change is lost in rounding (2026-12-29)
+
+`E0514` refuses an orbit found where the value of a state, times the rounding of a float and the steps of a period, is at
+least what a period adds to it from the start. Below that bound a wrong orbit is still accepted: 1 uF charged by 10 uA
+with 1e15 ohm across it gives -1.6e8 V, where the change (5e-6 V a period) is just above the bound (3.5e-6). Shooting's
+Jacobian is finite differences of 1e-10 around a state near zero and is noise for a state with a slow leak or none, which
+is what carries Newton that far; a better Jacobian along a slowly moving state is the repair to study. A leak of 1e7
+periods on 1 kH also ends there, refused with the same code.
