@@ -455,6 +455,9 @@ impl SineRc {
 struct PastBench;
 
 impl PastBench {
+    /// A tenth of the sine and nine tenths of its own output one period before.
+    const ECHO: &'static str = "module Echo(a: Electrical, b: Electrical) { }\nanalog for Echo { v(b) +> 0.1 * v(a) + 0.9 * delay(b, 1u); }\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let s = Sine(a);\n    let t = Echo(a, b);\n    let r2 = Resistor { r: 50.0 }(b, gnd);\n}\n";
+
     const RESISTOR: &'static str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Sine(p: Electrical) { }\nanalog for Sine { v(p) +> (6.283185307179586e6 * now()).sin(); }\n";
 
     fn run(body: &str) -> Result<Table, Failure> {
@@ -482,6 +485,13 @@ fn pss_refuses_a_past_that_a_shot_does_not_carry() {
     let ghost = "module Once(b: Electrical) { signal w: Electrical; }\nanalog for Once { v(w) +> if now() > 1.9u && now() < 1.95u { 1.0 } else { 0.0 }; v(b) +> delay(w, 150n); }\nmodule Top() {\n    signal b: Electrical;\n    let t = Once(b);\n    let r2 = Resistor { r: 50.0 }(b, gnd);\n}\n";
     let message = AnalysisRun::message(&PastBench::run_after(ghost, 2e-6).expect_err("a past that does not repeat"));
     assert!(message.contains("E0513") && message.contains("in `Top.t`"), "{message}");
+    // an echo that keeps 0.9 of itself each period: 50 periods in, one period changes it by less than the tolerance, and
+    // ten times that is still to come
+    let message = AnalysisRun::message(&PastBench::run_after(PastBench::ECHO, 50e-6).expect_err("a past that has not settled"));
+    assert!(message.contains("E0513") && message.contains("in `Top.t`"), "{message}");
+    // settled, it runs: the echo of a sine a period long adds up to the sine
+    let table = PastBench::run_after(PastBench::ECHO, 100e-6).unwrap_or_else(|f| panic!("{f}"));
+    assert!((TableReading::real(&table.rows[0][1]) - 1.0).abs() < 1e-3, "a quarter of a period in: {table:?}");
 }
 
 #[test]

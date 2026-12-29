@@ -385,18 +385,23 @@ impl<'a> PssSolver<'a> {
 
     /// Refuses an orbit whose `delay` or `convolve` histories do not repeat: a shot solves for the unknowns, not for them,
     /// so the orbit of `trace` is the circuit's only if the history it starts with, moved by the period, is the one it ends
-    /// with (`E0513`). Judged on an orbit found, so that the error of a run that found none is the run's own.
-    fn check_past_repeats(&self, trace: &crate::circuit::result::TransientAnalysisResult) -> crate::circuit::result::Result<()> {
+    /// with (`E0513`), and no change is left in it that the second period, ended at `second`, tells of. Judged on an orbit
+    /// found, so that the error of a run that found none is the run's own.
+    fn check_past_repeats(&self, trace: &crate::circuit::result::TransientAnalysisResult, second: &TransientStep) -> crate::circuit::result::Result<()> {
         let (start, end) = (trace.iter().next(), trace.final_step()?);
-        let Some(((first, start), last)) = start.and_then(|first| Some((first, first.reentry()?))).zip(end.reentry()) else { return Ok(()) };
+        let ends = end.reentry().zip(second.reentry());
+        let Some(((first, start), (last, next))) = start.and_then(|first| Some((first, first.reentry()?))).zip(ends) else { return Ok(()) };
         let repeat = PeriodRepeat {
             start: first.time(),
             end: end.time(),
+            second_end: second.time(),
+            tick: self.circuit.abi.digital.plan().resolution.seconds_per_tick,
+            floor: self.options.shoot_tolerance,
             slack: self.options.period * self.context.tolerances.reltol,
             relative: Self::ORBIT_RELATIVE,
             absolute: Self::ORBIT_ABSOLUTE,
         };
-        match self.circuit.abi.analog.past_that_does_not_repeat(&start.assembly, &last.assembly, &repeat) {
+        match self.circuit.abi.analog.past_that_does_not_repeat([&start.assembly, &last.assembly, &next.assembly], &repeat) {
             Some(term) => Err(AnalogError::run(
                 piperine_analog_solver::error::RunCode::E0513,
                 SolverDomain::Pss,
@@ -419,12 +424,12 @@ impl<'a> PssSolver<'a> {
         jacobian: Option<&Vec<Vec<f64>>>,
     ) -> crate::circuit::result::Result<(crate::circuit::result::TransientAnalysisResult, Option<f64>)> {
         let (period, t0) = (self.options.period, self.options.tstab);
-        self.check_orbit_repeats(x0_step, arrival_step, x_t, vars)?;
+        let second = self.check_orbit_repeats(x0_step, arrival_step, x_t, vars)?;
         self.verify_digital_periodicity(x0_step, arrival_step, t0, period)?;
         // the period of the orbit found: the one shot the host observes
         let ticks = self.period_ticks()?;
         let mut trace = self.shoot_to(x0_step, t0, period, ticks, self.host.clone())?;
-        self.check_past_repeats(&trace)?;
+        self.check_past_repeats(&trace, &second)?;
         trace.close_terms(&self.companion_currents());
         let estimated_settle_time = jacobian
             .and_then(|j| Self::dominant_monodromy_magnitude(j))
@@ -508,7 +513,7 @@ impl<'a> PssSolver<'a> {
         arrival_step: &TransientStep,
         x_t: &[f64],
         vars: &[(usize, Arc<AnalogVariable>)],
-    ) -> crate::circuit::result::Result<()> {
+    ) -> crate::circuit::result::Result<TransientStep> {
         let (period, t0) = (self.options.period, self.options.tstab);
         let first = x0_step.reentry().zip(arrival_step.reentry()).map(|(start, end)| end.digital.now().0 - start.digital.now().0);
         let ticks = first.map_or(ExactStop::Nearest, ExactStop::AtMost);
@@ -530,7 +535,7 @@ impl<'a> PssSolver<'a> {
                 ));
             }
         }
-        Ok(())
+        Ok(second.final_step()?.clone())
     }
 
     /// The shooting Jacobian `M − I` by finite differences: each unknown of `x0` perturbed in turn and shot over one

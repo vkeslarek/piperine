@@ -667,16 +667,16 @@ impl Assembly {
         Some(format!("{reader} differentiates the derivative that {source} forms: a transient does not form a derivative of a derivative; a small-signal analysis does"))
     }
 
-    /// Why a period from the state `start` to the state `end` is no periodic steady state: the first `DELAY` or
-    /// `CONVOLUTION` term whose history at the start, moved by the period, is not its history at the end, named by instance
-    /// and source position (§16.3 rule 4). `None` when every history repeats.
-    pub fn past_that_does_not_repeat(&self, start: &AssemblySnapshot, end: &AssemblySnapshot, repeat: &PeriodRepeat) -> Option<String> {
+    /// Why a period from the state `start` to the state `end`, and a second one on to `second`, show no periodic steady
+    /// state: the first `DELAY` or `CONVOLUTION` term whose history does not repeat, named by instance and source position
+    /// (§16.3 rule 4). `None` when every history repeats.
+    pub fn past_that_does_not_repeat(&self, [start, end, second]: [&AssemblySnapshot; 3], repeat: &PeriodRepeat) -> Option<String> {
         let slots = SlotView { bytes: &self.slots, written: &self.written };
         self.plan.instances.iter().enumerate().find_map(|(at, instance)| {
             instance.terms.iter().enumerate().find_map(|(position, term)| {
                 let (operator, repeats) = match term.operator {
-                    TermOperator::Delay => ("delay", start.delay[at][position].repeats(&end.delay[at][position], slots.bound_of(term), term.interpolation, repeat)),
-                    TermOperator::Convolution => ("convolution", start.convolution[at][position].repeats(&end.convolution[at][position], repeat)),
+                    TermOperator::Delay => ("delay", start.delay[at][position].repeats([&end.delay[at][position], &second.delay[at][position]], slots.bound_of(term), term.interpolation, repeat)),
+                    TermOperator::Convolution => ("convolution", start.convolution[at][position].repeats([&end.convolution[at][position], &second.convolution[at][position]], repeat)),
                     TermOperator::Direct | TermOperator::TimeDerivative | TermOperator::LastAccepted => return None,
                 };
                 if repeats {
