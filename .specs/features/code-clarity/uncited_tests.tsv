@@ -3270,3 +3270,4 @@ piperine-api	analyses	pss_runs_a_delay_that_no_transient_reads	kept: asserts tha
 piperine-language	types_carriers	every_element_written_at_an_array_port_meets_the_nature_of_the_port	kept: asserts that each element of a written array, gnd and named arrays included, is judged against the port
 piperine-api	analyses	pss_judges_a_past_only_on_an_orbit_it_found	kept: asserts that a run that finds no orbit keeps its own error, not E0513; its neighbours judge orbits found
 piperine-api	analyses	pss_runs_a_past_that_repeats	kept: asserts that a delayed constant and a delayed periodic sine run and give the delayed values; its neighbour runs a delay no transient reads
+piperine-api	analyses	pss_refuses_a_state_that_grows_each_period	kept: asserts a state that only grows is named (E0514) before shooting moves it; its neighbour pss_that_does_not_converge_fails asserts a period the drive does not have ends in the residual

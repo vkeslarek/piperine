@@ -327,7 +327,7 @@ The host runs ten analyses: `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens`, `
 | H24 | A clamp, a corner or a jump within about 1e-7 of the size of a node that a param moves by less than its rounding may be told as one the node stands on: the entry is `P0010`, though the node's own side has a slope. Never a wrong number. The steps of the difference go down to 2.4e-10 of the size. Owner: ABI 1.1 (H22), whose stated derivatives need no difference | §23.3.4a | S |
 | H25 | A reaction that commits under an `if` whose level lies within about 1e-6 of the size of such a node (`if v(drain) > 1.5 - 1u { a <- .. }` at 1.5 V) is in doubt: `E0808`, though no change of the param reaches the level. The same `if` as a value of an `emit` has its derivative at 1e-6 and 1e-7. Never a wrong number. Owner: ABI 1.1 (H22) | §23.3 | S |
 | H26 | A derivative refuses with `E0459` some code that runs straight on, although the function is known: a tuple whose part is given again after it holds a nested tuple, a function kept in an `Option` or in an array, and a write in an arm that returns. Never a wrong number. Owner: `spec-closure` review | §17.1 | S |
-| H27 | `pss` does not solve for the history of a `delay` or of a `convolve` nor for the queue of commits: an orbit found is refused with `E0513`, naming the instance, or the net and its driver, unless each history and the queue at the start of the period, moved by it, are those at its end (a matched lossless line was off by 0.289 V in silence). So a line runs only once a `tstab` has reached a past that repeats, a `convolve` only while its input has not moved since the operating point, and a commit pending from the warm-up stays refused. A shooting that carries the history and the queue over the period is what is missing; `transient` runs the circuit. Owner: `pss-improvements` | §16.3 | M |
+| H27 | `pss` does not solve for the history of a `delay` or of a `convolve` nor for the queue of commits: an orbit found is refused with `E0513`, naming the instance, or the net and its driver, unless each history and the queue at the start of the period, moved by it, are those at its end, with nothing left of a change that shrinks geometrically, as the reflections of a line on a high load do, by what the second period tells of its rate (a matched lossless line was off by 0.289 V in silence). So a line runs only once a `tstab` has reached a past that repeats, a `convolve` only while its input has not moved since the operating point, and a commit pending from the warm-up stays refused. A shooting that carries the history and the queue over the period is what is missing; `transient` runs the circuit. Owner: `pss-improvements` | §16.3 | M |
 
 ---
 
@@ -350,8 +350,8 @@ the value they give, a `code` a program that raises it, and a `definition` cites
 | `appendices` | 243 | 31 definition, 115 refusable, 97 value | 1 |
 | `behavior` | 192 | 25 definition, 69 refusable, 98 value | 1 |
 | `carriers` | 100 | 9 definition, 46 refusable, 45 value | 0 |
-| `codes` | 191 | 191 code | 2 |
-| `execution` | 172 | 2 code, 7 definition, 38 refusable, 125 value | 6 |
+| `codes` | 192 | 192 code | 2 |
+| `execution` | 173 | 2 code, 7 definition, 39 refusable, 125 value | 6 |
 | `library_1` | 172 | 25 definition, 31 refusable, 116 value | 1 |
 | `library_2` | 208 | 5 definition, 52 refusable, 151 value | 1 |
 | `structure` | 161 | 41 definition, 81 refusable, 39 value | 1 |
@@ -365,7 +365,7 @@ the value they give, a `code` a program that raises it, and a `definition` cites
 
 ## 10. Reference lists
 
-**Error codes of the spec that no source file mentions (2 of 188).** A code counts as mentioned when it is spelled
+**Error codes of the spec that no source file mentions (2 of 189).** A code counts as mentioned when it is spelled
 outside a comment in `crates/*/src` (a literal, or an enum variant's `as_str`); `E0375` left the spec with the implicit params (generics phase D, T94), `E0702` left the list when T45 raised it, and `E0203` and `E0225` when `resolved-nets` raised them, and `E0458` when `spice-models` T87 raised it, and `E0371`, `E0372`, `E0373` and `E0374` when `mcu-cosim` raised them (the ABI string, the `#[link]` and its library, the match with the descriptor and the ports of an extern module). `E0440` is retired (T182, amendment A1) and has no row in the specification's tables: `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180` naming the missing impl. `E0444` (a `cross` tolerance later than `param`, §13 rule 21) is written by spec-closure T205, named by the position table (`types/stage/positions.rs`, row 5) and raised by T228; `E0122` left the spec when spec-closure T213 retired it. `E0503`, `E0504`, `E0505`, `E0507` and `E0508` are
 raised: they are the variants of `RunCode` (`piperine-analog-solver/src/error.rs`). `E0803` to `E0806` are raised
 by `session.rs` and `host.rs`; `E0701` is retired (T55): the width mismatch of `cast` is the `E0127` of its `where`, raised by the elaborator.

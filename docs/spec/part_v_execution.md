@@ -649,7 +649,11 @@ procedure. No model can observe it.
    all its term reaches back (the `max` of a delay, all of its past for a `convolve`) at the start
    of the period, moved by one period, is the history at its end, and the commits pending at the
    two are the same, each as long before it is due: values within the tolerances within which the
-   orbit itself repeats, times within the relative tolerance of the period. A history is judged
+   orbit itself repeats, times within the relative tolerance of the period. A history that changes
+   by less can still have far to go, so one that changes from the first period to the second and by
+   `r` times as much from the second to the third is refused unless `r` is under 1 and the change
+   divided by `1 - r` is within that tolerance; a change under the tolerance the shooting
+   converges to is no change. A history is judged
    whether or not a transient still reads its site; a `convolve` whose input has moved since the
    operating point, and a commit still pending from the warm-up, however far off, are refused. A
    run that finds no orbit fails with its own error. The report names the instance and the term,

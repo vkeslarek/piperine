@@ -424,7 +424,7 @@ impl<'a> PssSolver<'a> {
         let grows: Vec<bool> = first
             .iter()
             .zip(&second_drift)
-            .map(|(drift, next)| drift.abs() > self.options.shoot_tolerance && Self::drifts_alike(*drift, *next))
+            .map(|(drift, next)| drift.abs() > self.options.shoot_tolerance && Self::moves_alike(*drift, *next))
             .collect();
         if !grows.contains(&true) {
             return Ok(());
@@ -438,7 +438,7 @@ impl<'a> PssSolver<'a> {
         // A run that cannot be made from so far proves nothing.
         let Ok(arrived) = self.shoot(&Self::vector_to_step(&far, vars, t0, x0_step), t0, period) else { return Ok(()) };
         let x_far = Self::step_to_vector(arrived.final_step()?, vars);
-        let found = (0..vars.len()).find(|&at| grows[at] && Self::drifts_alike(first[at], x_far[at] - far[at]));
+        let found = (0..vars.len()).find(|&at| grows[at] && Self::moves_alike(first[at], x_far[at] - far[at]));
         let Some(((unknown, _), drift)) = found.and_then(|at| Some((vars.get(at)?, first.get(at)?))) else { return Ok(()) };
         let name = self.circuit.abi.names.describe(*unknown).unwrap_or_else(|| format!("unknown {unknown}"));
         // the drift as it is judged, not to the digits a period's integration leaves in it
@@ -451,7 +451,7 @@ impl<'a> PssSolver<'a> {
     }
 
     /// Whether a period that moves a value by `next` moves it as the one that moved it by `drift` did.
-    fn drifts_alike(drift: f64, next: f64) -> bool {
+    fn moves_alike(drift: f64, next: f64) -> bool {
         (next - drift).abs() <= Self::ORBIT_ABSOLUTE + Self::ORBIT_RELATIVE * drift.abs()
     }
 
@@ -465,18 +465,23 @@ impl<'a> PssSolver<'a> {
 
     /// Refuses an orbit whose `delay` or `convolve` histories do not repeat: a shot solves for the unknowns, not for them,
     /// so the orbit of `trace` is the circuit's only if the history it starts with, moved by the period, is the one it ends
-    /// with (`E0513`). Judged on an orbit found, so that the error of a run that found none is the run's own.
-    fn check_past_repeats(&self, trace: &crate::circuit::result::TransientAnalysisResult) -> crate::circuit::result::Result<()> {
+    /// with (`E0513`), and no change is left in it that the second period, ended at `second`, tells of. Judged on an orbit
+    /// found, so that the error of a run that found none is the run's own.
+    fn check_past_repeats(&self, trace: &crate::circuit::result::TransientAnalysisResult, second: &TransientStep) -> crate::circuit::result::Result<()> {
         let (start, end) = (trace.iter().next(), trace.final_step()?);
-        let Some(((first, start), last)) = start.and_then(|first| Some((first, first.reentry()?))).zip(end.reentry()) else { return Ok(()) };
+        let ends = end.reentry().zip(second.reentry());
+        let Some(((first, start), (last, next))) = start.and_then(|first| Some((first, first.reentry()?))).zip(ends) else { return Ok(()) };
         let repeat = PeriodRepeat {
             start: first.time(),
             end: end.time(),
+            second_end: second.time(),
+            tick: self.circuit.abi.digital.plan().resolution.seconds_per_tick,
+            floor: self.options.shoot_tolerance,
             slack: self.options.period * self.context.tolerances.reltol,
             relative: Self::ORBIT_RELATIVE,
             absolute: Self::ORBIT_ABSOLUTE,
         };
-        match self.circuit.abi.analog.past_that_does_not_repeat(&start.assembly, &last.assembly, &repeat) {
+        match self.circuit.abi.analog.past_that_does_not_repeat([&start.assembly, &last.assembly, &next.assembly], &repeat) {
             Some(term) => Err(AnalogError::run(
                 piperine_analog_solver::error::RunCode::E0513,
                 SolverDomain::Pss,
@@ -499,12 +504,12 @@ impl<'a> PssSolver<'a> {
         jacobian: Option<&Vec<Vec<f64>>>,
     ) -> crate::circuit::result::Result<(crate::circuit::result::TransientAnalysisResult, Option<f64>)> {
         let (period, t0) = (self.options.period, self.options.tstab);
-        self.check_orbit_repeats(x0_step, arrival_step, x_t, vars)?;
+        let second = self.check_orbit_repeats(x0_step, arrival_step, x_t, vars)?;
         self.verify_digital_periodicity(x0_step, arrival_step, t0, period)?;
         // the period of the orbit found: the one shot the host observes
         let ticks = self.period_ticks()?;
         let mut trace = self.shoot_to(x0_step, t0, period, ticks, Keep::Every, self.host.clone())?;
-        self.check_past_repeats(&trace)?;
+        self.check_past_repeats(&trace, &second)?;
         trace.close_terms(&self.companion_currents());
         let estimated_settle_time = jacobian
             .and_then(|j| Self::dominant_monodromy_magnitude(j))
@@ -585,7 +590,7 @@ impl<'a> PssSolver<'a> {
         arrival_step: &TransientStep,
         x_t: &[f64],
         vars: &[(usize, Arc<AnalogVariable>)],
-    ) -> crate::circuit::result::Result<()> {
+    ) -> crate::circuit::result::Result<TransientStep> {
         let (period, t0) = (self.options.period, self.options.tstab);
         let ticks = self.ticks_as_long_as(x0_step, arrival_step);
         let second = self.arrive(arrival_step, t0 + period, period, ticks)?;
@@ -606,7 +611,7 @@ impl<'a> PssSolver<'a> {
                 ));
             }
         }
-        Ok(())
+        Ok(second.final_step()?.clone())
     }
 
     /// The shooting Jacobian `M − I` by finite differences: each unknown of `x0` perturbed in turn and shot over one

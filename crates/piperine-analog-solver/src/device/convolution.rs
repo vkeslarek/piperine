@@ -215,13 +215,13 @@ impl Convolved {
     /// A corridor no dropped sample narrows.
     const OPEN: (f64, f64) = (f64::NEG_INFINITY, f64::INFINITY);
 
-    /// Whether this history, the one a period starts with, is the one `end`, the history the period ends with, moved by the
-    /// period (§16.3 rule 4). A convolution reaches all of its past, from the operating point on.
-    pub(super) fn repeats(&self, end: &Convolved, repeat: &PeriodRepeat) -> bool {
-        let Some(&(origin, _)) = self.samples.first() else { return end.samples.is_empty() };
-        let (start, end) = (Delayed::of(&self.samples), Delayed::of(&end.samples));
+    /// Whether this history, the one a period starts with, repeats, `ends` being the ones the period and the second period
+    /// end with (§16.3 rule 4). A convolution reaches all of its past, from the operating point on.
+    pub(super) fn repeats(&self, ends: [&Convolved; 2], repeat: &PeriodRepeat) -> bool {
+        let Some(&(origin, _)) = self.samples.first() else { return ends.iter().all(|end| end.samples.is_empty()) };
+        let [first, second, third] = [self, ends[0], ends[1]].map(|history| Delayed::of(&history.samples));
         let read = |history| HistoryRead { history, interpolation: DelayInterpolation::Linear };
-        repeat.holds(read(&start), read(&end), origin - (repeat.end - repeat.start))
+        repeat.repeats([read(&first), read(&second), read(&third)], origin - (repeat.end - repeat.start))
     }
 
     /// The kept samples, oldest first.

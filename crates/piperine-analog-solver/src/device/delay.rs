@@ -211,11 +211,11 @@ impl Delayed {
         DelayAdmission { replaces, dropped: before.saturating_sub(2) }
     }
 
-    /// Whether this history, the one a period starts with, is over the `max` a delay reaches the one `end`, the history the
-    /// period ends with, moved by the period (§16.3 rule 4).
-    pub(super) fn repeats(&self, end: &Delayed, max: f64, interpolation: DelayInterpolation, repeat: &PeriodRepeat) -> bool {
+    /// Whether this history, the one a period starts with, repeats over the `max` a delay reaches, `ends` being the ones
+    /// the period and the second period end with (§16.3 rule 4).
+    pub(super) fn repeats(&self, ends: [&Delayed; 2], max: f64, interpolation: DelayInterpolation, repeat: &PeriodRepeat) -> bool {
         let read = |history| HistoryRead { history, interpolation };
-        repeat.holds(read(self), read(end), repeat.start - max)
+        repeat.repeats([read(self), read(ends[0]), read(ends[1])], repeat.start - max)
     }
 
     /// The history of the accepted points `points`, oldest first.
