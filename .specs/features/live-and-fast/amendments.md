@@ -50,7 +50,8 @@ In the list of run keys, after `dt_min`: `fast` and `fast_step`. After the sente
 > steps accepted untested and the share of the run's time they cover, the largest truncation error accepted with its
 > state and time, the caps raised, and the time points that lie closer to the one before than the fast step.
 
-In §21, where the sink of a run is described, replace "One row of a transient's table" by:
+In §21, a new paragraph (Part VIII has no text on the rows a run hands as it goes; the rule lives only in the doc
+comment of `RunSink::row`, which T8 rewrites to the same words):
 
 > One row of the run's table, once no later change can reach it. An analysis with points (`dc`, `ac`, `noise`, `sp`,
 > `transient`, `pss`) hands each row as it is made; `op`, `tf`, `pz` and `sens` hand theirs when they end. A run stopped
