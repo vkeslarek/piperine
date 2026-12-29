@@ -145,6 +145,8 @@ impl EditDistance {
 /// The help of an unresolved name.
 pub(super) struct Suggestion<'c, 'a> {
     context: &'c ResolveContext<'a>,
+    /// Where the name is written: what its crate names its dependencies, and which items it can reach.
+    reader: DeclarationId,
 }
 
 impl<'c, 'a> Suggestion<'c, 'a> {
@@ -155,9 +157,9 @@ impl<'c, 'a> Suggestion<'c, 'a> {
     /// How many paths a help names for one item.
     const PATHS: usize = 3;
 
-    /// The helps of the names `context` resolves.
-    pub(super) fn new(context: &'c ResolveContext<'a>) -> Self {
-        Suggestion { context }
+    /// The help of a name `context` does not resolve in `reader`.
+    pub(super) fn new(context: &'c ResolveContext<'a>, reader: DeclarationId) -> Self {
+        Suggestion { context, reader }
     }
 
     /// What `name` may have meant, `in_scope` being the names that could have been written where it is.
@@ -173,11 +175,16 @@ impl<'c, 'a> Suggestion<'c, 'a> {
         if standard.methods.contains(name) || self.design_methods().contains(name) {
             return Some(format!("`{name}` is a method: write it after a value, `x.{name}(..)`"));
         }
-        if let Some(near) = EditDistance::nearest(name, in_scope.iter().map(String::as_str)) {
+        if let Some(near) = Suggestion::near(name, in_scope) {
             return Some(format!("did you mean `{near}`?"));
         }
         let near = EditDistance::nearest(name, items.keys().map(String::as_str))?;
         Some(format!("did you mean `{near}`? {}", Self::uses(&items[near])))
+    }
+
+    /// The nearest of `names` to `name`, near enough to be a slip of the keys.
+    pub(super) fn near<'n>(name: &str, names: &'n BTreeSet<String>) -> Option<&'n str> {
+        EditDistance::nearest(name, names.iter().map(String::as_str))
     }
 
     /// `add \`use a::Name;\``, naming the shortest paths.
@@ -210,18 +217,24 @@ impl<'c, 'a> Suggestion<'c, 'a> {
         items
     }
 
-    /// The path of the item `name` of `namespace` from the root crate: `crate::a::Name`, or through the dependency's name.
+    /// The path of the item `name` of `namespace` from the crate that reads it: `crate::a::Name`, or through the name of a
+    /// dependency of it. `None` for an item that crate cannot name: of no dependency, or in a private namespace of one.
     fn path_of(&self, namespace: DeclarationId, name: &str) -> Option<String> {
         let design = self.context.design;
         let mut segments = vec![name.to_string()];
         let mut at = namespace;
+        let mut public = true;
         while let Some(parent) = design.declaration_data(at).parent {
             segments.push(design.declaration_data(at).name.as_ref()?.text.clone());
+            public &= design.declaration_data(at).public;
             at = parent;
         }
-        let root = self.context.dependencies.first();
-        let head = root.and_then(|named| named.iter().find(|(_, root)| **root == at).map(|(name, _)| name.clone()));
-        segments.push(head.unwrap_or_else(|| PathWord::CRATE.to_string()));
+        if at == self.context.crate_root(self.reader) {
+            segments.push(PathWord::CRATE.to_string());
+        } else {
+            let named = &self.context.dependencies[self.context.crate_of(self.reader)];
+            segments.push(named.iter().find(|(_, root)| public && **root == at).map(|(name, _)| name.clone())?);
+        }
         segments.reverse();
         Some(segments.join(Suggestion::SEPARATOR))
     }

@@ -458,7 +458,7 @@ impl Names<'_, '_> {
 
     /// Every name that could be written here: what the frames bind, and the namespace's own.
     fn visible_names(&self) -> BTreeSet<String> {
-        let mut names = self.context.namespace_names(self.namespace);
+        let mut names = self.context.names_seen_in(self.namespace, self.namespace);
         for frame in &self.frames {
             match frame {
                 NameFrame::Items(items) => names.extend(items.iter().map(|(name, _)| name.clone())),

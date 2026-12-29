@@ -20,10 +20,13 @@ struct Drawn {
 }
 
 impl Drawn {
-    /// Draws the line over itself. A standard error that cannot be written loses the line and nothing else.
+    /// Draws the line over itself, cut at the edge of a narrow terminal: a wrapped line would leave its first rows behind.
+    /// A standard error that cannot be written loses the line and nothing else.
     fn draw(&mut self) {
         let line = self.status.line(self.since.elapsed());
-        self.shown = write!(self.to, "\r\x1b[2K{line}").and_then(|()| self.to.flush()).is_ok();
+        // in one write, so an interrupt never leaves the terminal without its wrapping
+        let drawing = format!("\r\x1b[2K\x1b[?7l{line}\x1b[?7h");
+        self.shown = self.to.write_all(drawing.as_bytes()).and_then(|()| self.to.flush()).is_ok();
     }
 
     /// Takes the line off the screen.
@@ -45,9 +48,10 @@ impl StatusLine {
     /// How often the line is redrawn, and how long a run is quiet before it has one.
     const EVERY: Duration = Duration::from_millis(200);
 
-    /// The line of this process's standard error; `None` when that is no terminal.
+    /// The line of this process's standard error; `None` when that is no terminal, or one that cannot redraw a line
+    /// (`TERM=dumb`).
     pub fn on_terminal() -> Option<StatusLine> {
-        io::stderr().is_terminal().then(|| StatusLine::on(Box::new(io::stderr())))
+        (io::stderr().is_terminal() && std::env::var_os("TERM").is_none_or(|kind| kind != "dumb")).then(|| StatusLine::on(Box::new(io::stderr())))
     }
 
     /// A line drawn on `to`.
@@ -133,11 +137,11 @@ mod tests {
         let screen = Screen::default();
         let line = StatusLine::on(Box::new(screen.clone()));
         std::thread::sleep(StatusLine::EVERY * 2);
-        assert!(screen.text().starts_with("\r\x1b[2Kchecking, 0."), "{:?}", screen.text());
+        assert!(screen.text().starts_with("\r\x1b[2K\x1b[?7lchecking, 0."), "{:?}", screen.text());
         line.around(|| assert!(screen.text().ends_with("\r\x1b[2K"), "nothing of the line is left under what is written"));
         line.change(RunStatus::running);
         std::thread::sleep(StatusLine::EVERY * 2);
-        assert!(screen.text().contains("\r\x1b[2Krunning, "), "{:?}", screen.text());
+        assert!(screen.text().contains("\r\x1b[2K\x1b[?7lrunning, "), "{:?}", screen.text());
         line.stop();
         assert!(screen.text().ends_with("\r\x1b[2K"), "{:?}", screen.text());
     }

@@ -71,7 +71,8 @@ impl Failure {
             && frame.is_none()
             && let Some(run) = Failure::run_fault(error)
         {
-            let placements = NamedPlacements::of(ir, &run.names.join(", "));
+            // a fault in the code of one instance names it in what it says, with no unknown
+            let placements = NamedPlacements::of(ir, &format!("{}\n{}", run.names.join(", "), run.detail));
             if !placements.found.is_empty()
                 && let Some(design) = design()
             {
