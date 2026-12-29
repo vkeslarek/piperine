@@ -48,13 +48,13 @@ the messages, and nothing below changes it.
 | --- | --- | --- |
 | 10 | `analog-optimization` | the time of a whole run, convergence and accuracy cases (54 tasks) |
 | 11 | `module-libraries` | each module compiled once and reused by every design; the models shipped compiled |
+| 12 | `source-edits` | the bridge from the POM back to the source: an edit of the model is the smallest edit of the text (13 tasks) |
 
 ### 3. Specified, waiting for the user's answers
 
 | # | Feature | What waits |
 | --- | --- | --- |
-| 12 | `design-attributes` | questions N1 to N5 |
-| 13 | `source-edits` | the bridge from the POM back to the source: an edit of the model is the smallest edit of the text (being specified) |
+| 13 | `design-attributes` | questions N1 to N5 |
 | 14 | `pss-improvements` | seven questions |
 
 ### 4. To be specified for v0.6
