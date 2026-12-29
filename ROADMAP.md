@@ -20,77 +20,54 @@ native solver cross-validated against ngspice.
 
 ---
 
-## Development pool
+## Order of work
 
-Each feature lives in `.specs/features/<name>/`. Up to three lanes run at a time, each with its
-own worktree and target directory. Implementation on Sonnet, verification on Opus, planning on
-Opus or Fable; a feature merges to `main` and upstream when its verifier passes.
+Each feature lives in `.specs/features/<name>/`. Implementation on Sonnet, verification on Opus, specification on Fable; a
+feature merges to `main` when its verifier passes and the gate is green. The order below is the user's of 2026-12-29: first
+merge and test what is already written, then build what is specified and approved, last specify the rest. v0.5.0 is closed: it
+holds `live-and-fast`, the repairs of the periodic steady state, the planning time of large digital designs and the polish of
+the messages, and nothing below changes it.
 
-### In flight
+### 1. Written: merge, verify, close
 
-| Feature | What it delivers | Progress | Lane |
+| # | Feature | Where the code is | What is left |
 | --- | --- | --- | --- |
-| `composite-values` (+ `value-semantics`, MD-76) | Structs, tuples, payload enums, arrays and ranges, `Option` of aggregates, iterators (Appendix H.5–H.7), `normal`; value semantics: no borrows, moves, `Clone` or `Copy`, every `let` reassignable (`E0903`, `E0161`) | B1–B10 done (T1 to T63, MD-79); phase C (arrays of carriers) delivered T64 to T90; then verifier, merge | C |
-| `explicit-unknowns` B1–B3 | The spec and Book amendment of the explicit model (MD-78): no hidden known flag, `Logic`, `Option`, `Default`, traits as capabilities, `Resolve<X, V>` on natures, strengths, the ABI without known bytes | done on the branch; user reads the Book, then Opus verifier and merge to `main` ahead of the code | A |
+| 1 | `cli-packages` | `main` | verified (PASS); the ledger of its tasks and its rows here |
+| 2 | `host-iii`, `host-analyses` | `main` | the verifier's verdict on each criterion, then the repairs |
+| 3 | `sweeps-montecarlo-optimization` | `main` | the same |
+| 4 | `gradients` | `main` | the same |
+| 5 | `conformance` | `main` | the same; its questions A to D |
+| 6 | `spice-models`, the rest | `main` | the count of what is proven against `tasks.md`, the verdicts of the phases after 8 |
+| 7 | `live-param-defaults` | `live-defaults-join` | the join with `main` (it stopped on 2026-12-25), the approval of its rules, the verdict |
+| 8 | `mcu-toolkit` | `mcu/join` | the join with `main` (it stopped on 2026-12-25; 33 000 lines), the verdict |
+| 9 | `book-excellence` | `book-excellence/join` | read and approved; brought up to v0.5.0, then shown where it changed |
 
-### Waiting, in order (all unblock when `composite-values` merges)
+### 2. Approved: build
 
-| # | Feature | What is left | Waits on |
-| --- | --- | --- | --- |
-| 1 | `explicit-unknowns` phase A (B4–B7) | No hidden known flag: values are what their type says, `Default` decides whether a carrier may start without a value (`E0187`), `analog` reads binary carriers directly, the ABI without known bytes (still major 1), `E0511`; the spec and Book amendment (B1–B3) merges to `main` first (MD-78, user 2026-11-21) | composite-values |
-| 2 | `generics` | Generic structs, enums, functions and traits, const generics, `Fn` values (phases A to C delivered: L4, L7, L8, L9, L30, L31, X6 and S3 closed; phase D delivered: L29 and L32 closed; L78 to L80, found by the phase D verification, closed by its fix round 2, which found L81; phase E delivered: L40, L58's generics group, L77, L88 and L89 closed; left: nothing; the wrap of `idtmod`, S9, closed by `fix/idtmod-wrap`); tasks amended for value semantics and explicit unknowns (`impl` on natures) | explicit-unknowns A |
-| 2C | `generics` phase C (`tasks-c.md`, T53–T82 plus T116 and T117, batches B9–B13; generic modules and generation behind an interim gate until T71/T77/T80, amendment 2026-11-23) | L70, then `cast`/`same` compiled from `std/values.msl` (moved from `explicit-unknowns` T48, user 2026-11-23), then GN-32 (`encode`/`decode` of every layout, generic hand-written `Repr`, default levels: L69, L70); then generic modules (S3), placement inference, `Short`, structural params, generation `for`/`if` in a body and a `digital` block, recursion by generation, the ladder (L30, L31); flips digital#26, cheatsheet#2, cheatsheet#3, core-std#8, modules#1, #2, #6, #8 and their claims | B9: nothing (may start now); B10 on: `composite-values` phase C on `main` |
-| 2D | `generics` phase D (`tasks-d.md`, T83–T102, batches B14–B16) | Templates as values, placement through a template or a binning function, `Fn(P)` bounds, trait impls on module types (the swappable MOSFET; `E0130` leaves the spec), L32; `temperature()` (core) and `multiplicity()` (a stdlib MSL function over `simparam("multiplicity")`, with `DEFAULT_MULTIPLICITY = 1.0`; no core row, no `--multiplicity` key, no `E0802`, no IR/ABI read — user decision 2026-11-23: "É, melhor voltar Option") as `Option<f64>` run settings the model reads, no implicit params (user decision 2026-11-23, L29); T99–T101 need `analog-operators`' `simparam -> Option<f64>` on `main`; flips modules#12 and modules~1faf8c12; `resolved-nets-bundles` owns modules#10 and cheatsheet#8; one multiplicity per run, an instance combines its own `m` param as `m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY)` (user 2026-11-23) | generics C; delivered: templates and `Fn(P)` bounds (B14 and B15, T83–T93, L32 closed) and the run settings `temperature()` and `multiplicity()` (B16 (T94–T102), L29 closed); the verification's fix round 1 added `inst.name` in the placing module, templates of generic modules and a module `impl` through the bound, and left L78 to L80 to `spec-closure`; fix round 2 closed L80 (a param default reads the params before it, §8.1.16) and L79 (the type `Name<G>` of a template carries its arguments, §8.4.3) and L78 (an item of a child placed through a template read as a value, §8.4.8), and found L81 (a `let` over the solve or a carrier of a child's child) for `spec-closure`. |
-| 2E | `generics` phase E (`tasks-e.md`, T103–T120, batches B17–B18; delivered) | The L58 generics group against §22 (`merge` struck, MD-78), `std` under the whole-model check; closes the feature (`checks.md`, Verifier) | generics D, `analog-operators` B4–B7 (user 2026-11-23) |
-| 3 | `explicit-unknowns` phase B (B8) | Operator traits, `Logic<N>` from source in `std/logic.msl` (L68: `Logic`, `logic`, `matches_bits`) | generics A |
-| 4 | `analog-operators` | Delivered, B1–B7 (MD-82): `ddx`, `delay`, `simparam(name) -> Option<f64>` (no run `tnom`: a per-instance model param, user 2026-11-23), `noise`, `white_noise` and `flicker_noise` with the noise analysis (per-source totals, `onoise`/`inoise`, the `noise` run and `--analysis noise`), `emit!` in `analog` as traces, and the retaken step that makes `slew` limit an ideal step (L43–L45, L47, L49, L60, U7 closed; L72 found and closed); the ngspice twins `delay_tline`, `noise_rc`, `noise_diode`, `tnom_res` agree, `noise_switch` is held to its closed form (ngspice reads a closed switch as open in `.noise`) | composite-values |
-| 5 | `unknown-semantics-events` | Delivered, B1–B5 (MD-74): `settle`, held settle commits, events read as `bool` (`Pfd3`), `limexp`, the Book's clipper and buck, functions that return `Event` (L51, L52, L53 closed) | generics A–B |
-| 6 | `params-and-io` | Delivered, B1–B6 (MD-75): the host's node sources, integer, enum (payload enums included) and `Option` params, `E0122`, `parse_table`, `parse_hex`, `table_model`; B5–B6 ran on composite-values and explicit-unknowns A | composite-values, explicit-unknowns A |
-| 7 | `resolved-nets` | **Delivered** (MD-83): `Resolve<X, V>` as a capability of a nature, `Strength` (five levels), `Driven`, `strongest`, `Pullup`, `Pulldown`, `Keeper`, `Tribuf`, `Tran`, `Tgate`, `Bidir`; `E0220`, `E0225`, `E0511`; a parent drives a child's `pub` resolved signal; the Book's net rows run (L21, L22, L23 and the net group of L58 closed; L71 the host's `Logic` pattern) | generics, explicit-unknowns B |
-| 8 | `resolved-nets-bundles` | B2 and later: connecting and resolving bundles (L25) | resolved-nets |
-| 9 | `code-clarity` (**delivered**, MD-85; awaiting the user's review and merge) | Readability and structure refactor under the seven cleanliness rules, CC-11 included (no language special cases: builtins declared in the MSL prelude), and the split of the three oversized `pom/{resolve,reflect,lower}/mod.rs`; a Fable inventory first | items 1–8 |
-| 10 | `composite-values` phase D | Number widths (L13, CV-29 to CV-33): `f32` as Rust's, `f16` and `f128` correctly rounded in every operation and H.2 method (user Q4 (a), 2026-11-23), integers of any width; the leaf crate `piperine-numbers` embedded as runtime source. Delivered (2026-11-23): `design-d.md`, `tasks-d.md` (T91 to T126, batches D1 to D6); a `Logic<N>` of more than 64 levels runs | composite-values phase C (D4 to D6 only) |
-| 11 | `spec-closure` (**item 13**) | Fable closure of spec ↔ implementation; G1, G2, G4, G5, X2, H13 (X1 closed by `fix/idtmod-wrap`), the discrepancies logged during the run, and the sweep of the refusal table (`crates/piperine-language/src/refusal/forms.rs`): it gives every `Unswept` form an owner and ends with none (`tests/support/unswept_count.txt` reaches 0); S9 of `findings.md` (the arithmetic operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, `Neg`, which no code-clarity task took); the open items of `code-clarity`'s Handoff for the user's review: the four carrier methods `changed`/`prev`/`others`/`inflow` kept as `BUILTINS` rows (design.md "Decisions of T112" 7), the spelling allowance (47 comparisons in 22 files), the two CC-04 golden exceptions of findings.md §1.2 | code-clarity, composite-values phase D, and **no Book listing still refused by a feature** (below) |
-
-`unknown-semantics-per-level` is **dropped**: explicit unknowns replace per-level flags (user, 2026-11-21).
-
-**Every Book listing runs before item 13** (user, 2026-11-21: "as listagens que não rodam precisam rodar [...] Tem que colocar em alguma feature ANTES do spec closure"). A listing that cannot run yet is a `refused` row of `tests/book/inventory.tsv` (or an `unraised` claim) with a `GAPS.md` §11 row naming the feature that makes it run, and its test asserts today's refusal, so it fails "now runs" the day it runs. Each owning feature's closing task flips its rows; a feature does not close with one of its listings still refused. `spec-closure` does not start while any row is owned by a feature of this table. The owners of the rows the explicit-unknowns amendment left refused:
-
-| Listings | Refused today with | Made to run by |
+| # | Feature | What it delivers |
 | --- | --- | --- |
-| welcome#17, analog#13, modules#9, mixed#12, mixed#14, mixed#18, values#25 (`analog` reads a discrete carrier directly) | `E0150` | `explicit-unknowns` phase A (T20, closed by T40) |
-| The `E0187` and `Default` initial-value sentences of the values chapter | not raised | `explicit-unknowns` phase A (T21, T22, T30) |
-| values#18 (`Option` as a carried type) | `E0112` | `explicit-unknowns` phase A |
-| values#22 and the other `Logic<4>` listings | `P0001` | `explicit-unknowns` phase B (T48) |
+| 10 | `analog-optimization` | the time of a whole run, convergence and accuracy cases (54 tasks) |
+| 11 | `module-libraries` | each module compiled once and reused by every design; the models shipped compiled |
 
-**The automatic run stops after item 13** for the user's review of the closure, the spec and the
-code (user, 2026-11-18 and 2026-11-21).
+### 3. Specified, waiting for the user's answers
 
-### After the review
+| # | Feature | What waits |
+| --- | --- | --- |
+| 12 | `design-attributes` | questions N1 to N5 |
+| 13 | `source-edits` | the bridge from the POM back to the source: an edit of the model is the smallest edit of the text (being specified) |
+| 14 | `pss-improvements` | seven questions |
+| 15 | `loop-stability` | twenty-four questions |
 
-**V1 order after the code-clarity review** (user, 2026-11-29; host improvements moved after `spec-closure` + `conformance` by the user, 2026-12-07: core, performance and completeness first, then the rest; `python-host` went early only as a task off the core):
+### 4. To be specified
 
-1. `code-clarity` (delivered: every task T1–T155 done, the `///` tasks included), then the user's review
-2. `resolved-nets-bundles` (required for v1)
-3. `device-abi-simplification` (merged 2026-12-08)
-4. `digital-performance` ("super importante"; verification, then delivered once merged)
-5. `interpreter-removal` (a design is always compiled: the interpreter crate, `--backend` and the choice of a backend leave every layer, MD-92; user, 2026-12-10, right after `digital-performance`)
-6. `spice-models` phase 0 (the `alias` amendment; **delivered**: `alias` in the language, the library's place in `std::spice`, the parity scaffold and gates, the scale spike T17 and the capability fixtures T18; `GAPS.md` §4.9 lists what is not provided) and phase 9 (**delivered**: `convolve`, capability N3; its three open rows L101 to L103 are tasks T149 to T151, before phase 10) — the parts that touch the language, ABI and solver
-7. `front-end-scaling` (**done** on `feature/front-end-scaling`, T1 to T41; the final verification T42 and the Verifier before the merge): the compile path is linear from 1 000 to 1 000 000 elements (100 000 cold in at most 13.7 s, `grid1000000` in 15 s, `flops1000000` in 86 s), GAPS V19 closed; FS-P6 amended to 16 GiB on the 24 GB laptop (user, 2026-12-11: "Ajustar ao laptop de 24 GB"), the memory back to 5 GiB is `front-end-memory`; its phase 7, the work named `compact-model-scale`, compiles a compact model of 900 params and 3 000 `let`s in 39 s of `rustc` and 840 MiB (GAPS V27 to V30 closed)
-8. **`spec-closure` + `conformance`** (conformance is "muito importante"; its device twins, U1, are done by `spice-models`' parity) — after this the language and the core are closed Then `analog-optimization` (item 21), before anything else (user, 2026-12-28).
-9. host improvements: `host-iii`, `host-analyses`, `sweeps-montecarlo-optimization`, `gradients`, `live-param-defaults`
-10. `spice-models`, the rest (library MSL and parity only, no core change); refined 2026-12-10 (`.specs/features/spice-models/tasks.md`, "Needs from spec-closure"): the oracle (T153), the walker (T154, T155), the capacitors, sources, controlled sources, inductors, waveforms, behavioural sources and the lossless line run now; the resistor and every noisy model wait for SC1, every reported quantity for SC2 and SC3, `txl` and `cpl` for SC4, HICUM and HiSIM for SC5; the phases from the junction functions on wait for F1; phases 11 to 16 (BSIM1 to BSIM4, VBIC, HICUM, the SOI models, HiSIM) no longer wait for F2: phase 7 of `front-end-scaling` compiles the compact model (GAPS V27 to V30 closed) once it is on `main`; phase 13 (VBIC and HICUM: `Vbic`, `VbicSelfHeating`, `Hicum2`, `Hicum2SelfHeating`, their parity matrices, and the Book's chapter 24 "Bipolar transistors", the first of a new Part 3, The SPICE model library) is written and untested (2026-12-22), waiting for F2, SC1, SC2, SC3 and SC5 before its first run; phase 12 (BSIM3: `Bsim3`, `Bsim3V32`, `Bsim3V1`, `Bsim3V0`, their parity matrices, and the Book's chapter 25 "MOSFETs: BSIM" in Part 3) is written and untested (2026-12-22), waiting for F2, SC1, SC2 and SC3 before its first run
-11. `design-attributes` — declared, typed attributes on modules, ports and fields, reflected in the POM (device vs convenience modules, schematic symbols and pins, later PCB layout); idea in `.specs/features/design-attributes/idea.md` (user, 2026-11-29)
-12. `device-plugins` + `cli-packages` (packages extend the tooling, as in Rust)
-13. `foreign-models`
-14. `python-host` (delivered 2026-12-06)
-15. `lang-server`
-16. `book-excellence` — the whole Book reviewed until it earns "excellent": didactic and precise, an internal arc (each chapter knows where it comes from and where it goes), organised around what one does with the language and not only the language itself; idea in `.specs/features/book-excellence/idea.md` (user, 2026-12-07)
-17. `mcu-toolkit`: grows `piperine-mcu` and `std::mcu` out of the `mcu-cosim` proof of concept into an MCU integration kit (user, 2026-12-21: "o std::mcu vai ser bem alterado até o final"); then `arduino-simulator` and `esp32-simulator` on top of it
-18. `kicad-plugin` — after the emulators (user, 2026-12-12): a design becomes a KiCad project through a package outside the core (`piperine kicad`); symbol and footprint are separate attributes from `design-attributes`, attachable by external packages and overridden per instance; a beautiful schematic is a goal; idea in `.specs/features/kicad-plugin/idea.md`
-19. `pss-improvements` — last (user, 2026-12-23): the PSS and optimization start from an averaged or an earlier solution instead of the operating point; idea in `.specs/features/pss-improvements/idea.md`
-20. `harmonic-balance` — after everything above (user, 2026-12-27): the periodic steady state found in the frequency domain, beside the shooting PSS; wanted by the Volterine schematic editor
-21. `analog-optimization` — **moved: next, right after `spec-closure`** (user, 2026-12-28), before the module libraries; being refined. What `spec-closure` left open when its scope was frozen, the time of a whole run first (100 BSIM4: 8.9 s against 0.06 s in ngspice); `.specs/features/analog-optimization/idea.md`
+`lang-server`, `device-plugins`, `foreign-models` (to be refined), `kicad-plugin`, `arduino-simulator`, `esp32-simulator` (a plugin, outside this
+repository), `harmonic-balance`, `periodic-small-signal`, `surrogate-models`.
+
+### v0.6: what the Volterine editor waits for
+
+`design-attributes` (symbols and descriptions on modules, `std` marked from outside), `source-edits` (a drawing that changes the
+source, and a source that changes the drawing), `module-libraries` (an edit builds one module), `cli-packages` (its library as a
+package), `live-param-defaults` (a value changes without a build) and `lang-server` (the code editor). KiCad stands on the first two as well.
 
 Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI (after the core and plugins).
 
