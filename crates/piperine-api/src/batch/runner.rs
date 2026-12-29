@@ -129,7 +129,7 @@ impl<'a> BatchRunner<'a> {
             let Some(point) = points.next() else { return Ok(()) };
             let end = match designs.design(self.spec, &point) {
                 Ok(design) => PointEnd::of(point, &design, self.spec, self.options.cancel.as_ref()),
-                Err(failure) => PointEnd::undesigned(point, failure),
+                Err(failure) => PointEnd::without_design(point, failure),
             };
             match end {
                 PointEnd::Finished(outcome) => deliver(outcome),
@@ -205,7 +205,7 @@ impl PointEnd {
     }
 
     /// The end of a point that has no design: the token stopped it while it was built, or it does not build.
-    fn undesigned(point: BatchPoint, failure: Failure) -> PointEnd {
+    fn without_design(point: BatchPoint, failure: Failure) -> PointEnd {
         match failure {
             Failure::Cancelled => PointEnd::Cancelled(CutPoint { index: point.index, values: point.values }),
             failure => PointEnd::Finished(point.failed(failure)),
@@ -374,7 +374,7 @@ impl Coordinator<'_> {
                 match self.designs.design(self.runner.spec, &point) {
                     Ok(design) => (point, design),
                     Err(failure) => {
-                        self.arrived.insert(self.sent, PointEnd::undesigned(point, failure));
+                        self.arrived.insert(self.sent, PointEnd::without_design(point, failure));
                         self.sent += 1;
                         return Ok(true);
                     }
