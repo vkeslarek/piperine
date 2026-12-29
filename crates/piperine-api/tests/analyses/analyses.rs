@@ -469,6 +469,16 @@ impl PastBench {
     }
 }
 
+/// A phase that is not wrapped grows by one turn each period and has no periodic value: it is named before shooting
+/// moves it, which would send it where its sine is noise and events fire without end.
+#[test]
+fn pss_refuses_a_state_that_grows_each_period() {
+    let grows = "module Top() { signal q: Bit = true; signal d: Bit = false; signal turns: VSignal; signal over: Tracked; signal y: VSignal; }\nanalog for Top { potential(turns) +> if is_static() { 0.0 } else { idt(1k, 0.0) }; potential(over) +> (2.0 * PI * v(turns)).sin(); potential(y) +> if d { 5.0 } else { 0.0 }; }\ndigital for Top { on above(over) { q <- true; } on q.changed() { d <- q after 1p; } }\n";
+    let overrides = RequestOverrides { analysis: Some("pss".into()), top: Some("Top".into()), period: Some(1e-3), max_step: Some(2e-5), max_steps: Some(20_000), ..RequestOverrides::default() };
+    let said = AnalysisRun::message(&AnalysisRun::run_text(grows, overrides).map(drop).expect_err("a phase that grows"));
+    assert!(said.starts_with("E0514") && said.contains("node Top.turns` grows by 1 each period: it never repeats"), "{said}");
+}
+
 #[test]
 fn pss_refuses_a_past_that_a_shot_does_not_carry() {
     // §16.3, `E0513`: a lossless line of the library (a `delay`) and a `convolve`, each named by its instance

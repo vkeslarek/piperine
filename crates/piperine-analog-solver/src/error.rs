@@ -87,6 +87,9 @@ pub enum RunCode {
     E0512,
     /// A periodic steady state of a circuit with a delay or a convolution (§16.3 rule 4).
     E0513,
+    /// A periodic steady state of a circuit with an unknown that grows by the same amount in each period (§16.3 rule
+    /// 5).
+    E0514,
 }
 
 impl RunCode {
@@ -101,6 +104,7 @@ impl RunCode {
             RunCode::E0508 => "E0508",
             RunCode::E0512 => "E0512",
             RunCode::E0513 => "E0513",
+            RunCode::E0514 => "E0514",
         }
     }
 }
