@@ -59,7 +59,8 @@ Download the archive for your platform from the
 [latest release](https://github.com/vkeslarek/piperine/releases/latest) (Linux x86_64 and aarch64,
 macOS Apple silicon and Intel, Windows x86_64), check it against `SHA256SUMS`, unpack it and put
 `piperine` on your `PATH`. Or build it, with Rust 1.85 or newer:
-`cargo install --path crates/piperine-cli`.
+`cargo install --path crates/piperine-cli`. That release build links with full LTO: give it 6 GB of free memory (one
+`rustc` takes 5.7 GB at its peak, on `piperine-language`).
 
 ```sh
 piperine new rc && cd rc       # a project: an RC low-pass filter and a step-response bench
@@ -196,6 +197,8 @@ Structure is generated the same way. `for` and `if` in a module body place hardw
 design is built, and a const parameter sizes it:
 
 ```rust
+use std::spice::passive::Resistor;
+
 module Ladder<const N: usize>(a: Electrical, b: Electrical) where N >= 1 {
     r: f64 = 1k;
     signal tap: [Electrical; N - 1];
@@ -233,6 +236,11 @@ A netlist translates line by line. A `.model` card becomes an `alias`, and a mis
 error, not a new floating net:
 
 ```rust
+use std::spice::diode::Diode;
+use std::spice::passive::{Capacitor, Inductor, Resistor};
+use std::spice::source::{VoltageSource, pulse};
+use std::spice::switch::VoltageControlledSwitch;
+
 /// `.model SMOD SW(vt=2.5 vh=0.5 ron=50m roff=1meg)`
 alias Smod = VoltageControlledSwitch { vt: 2.5, vh: 0.5, ron: 50m, roff: 1M };
 
@@ -283,6 +291,10 @@ The file describes the circuit. The analysis is a choice of the run: `op`, `dc`,
 <summary>The circuit: <code>amplifier.msl</code></summary>
 
 ```rust
+use std::spice::bipolar::Bjt;
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::VoltageSource;
+
 alias Q2n2222 = Bjt { is: 14.34f, bf: 255.9, vaf: 74.03, ikf: 0.2847, ise: 14.34f, ne: 1.307, br: 6.092,
                       rb: 10.0, rc: 1.0, cjc: 7.306p, cje: 22.01p, tf: 411.1p, tr: 46.91n };
 
@@ -552,7 +564,9 @@ on the bench, with a scope and a load box. Here it is one run.
 ## The command line, Rust and Python
 
 `piperine` is a thin shell over one library, and your own programs reach the same library: as the
-Rust crate `piperine`, or as a Python package (`piperine py init` sets a project up). A host opens
+Rust crate `piperine`, or as a Python package (`piperine py init` sets a project up). Both are
+built from a checkout of this repository: the release archive holds the command alone, with no
+wheel, and `py init` looks for the checkout above the project (or takes `--source`). A host opens
 a session, sets params, drives ports, forces nodes, runs a transient in pieces and reads every
 table and record.
 

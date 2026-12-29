@@ -132,7 +132,7 @@ The words **MUST**, **MUST NOT**, **SHALL**, **SHOULD** and **MAY** are used as 
    conforming implementation never raises one for a model the specification accepts, except as
    these two codes say.
 
-> **Amendment.** (question 27, decided 2026-12-24 by delegation) §0.3 rule 4: which token of the construct a diagnostic marks is the implementation's choice. *(PARA REVISÃO)*
+> **Amendment.** (question 27, decided 2026-12-24 by delegation) §0.3 rule 4: which token of the construct a diagnostic marks is the implementation's choice.
 
    | Code | Means |
    | --- | --- |
@@ -380,7 +380,7 @@ Each term has one defining occurrence. The table points at it.
 | `force`, `release`, suspended transient, wait | [§23.1](part_viii_host.md#231-testbenches) |
 | stage, position | [§3](part_i_values.md#3-functions) |
 | generation | [§8.2.7](part_iii_structure.md#82-the-body) |
-| generic MCU, `GenericMcu`, `McuIo` | [§22.15](part_vii_stdlib.md#2215-the-generic-mcu) (PARA REVISÃO) |
+| generic MCU, `GenericMcu`, `McuIo` | [§22.15](part_vii_stdlib.md#2215-the-generic-mcu) |
 | `gnd` | [§6](part_ii_carriers.md#6-continuous-carriers) rule 1 |
 | gradient param | [§21](part_vi_io.md#21-metadata) rule 7 |
 | gradient, sensitivity, saltation correction, grazing crossing | [§23.3](part_viii_host.md#233-gradients-across-events) |

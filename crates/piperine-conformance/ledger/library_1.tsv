@@ -47,7 +47,7 @@ note 22.1.4/1	definition	0aa9a1a183c7e54c	-	-	see 22.1.4/2, 22.1.4/3; why the tw
 22.1.7/3	value	ed1a5dd148a2ee8b	case:library_1/events_in_time.msl	value	
 22.1.7/4	value	3ba9d5a630a95b4e	case:library_1/library_at_an_operating_point.msl	value	
 22.1.7/5	value	9cd314d6ed230ab4	case:library_1/library_in_a_transient.msl;case:library_1/every_period_zero.msl;test:piperine-api/host::library_instants::every_keeps_its_count_over_a_continuation	value	
-22.1.7/6	refusable	5e28953b9fc4735e	test:piperine-api/params::session_parameters::the_session_hands_its_options_and_entries_to_the_circuit	test:piperine-api/session::timer_params::a_period_under_one_tick_is_refused_where_it_is_armed	
+22.1.7/6	refusable	19b36072acd39a61	test:piperine-api/params::session_parameters::the_session_hands_its_options_and_entries_to_the_circuit	test:piperine-api/session::timer_params::a_period_under_one_tick_is_refused_where_it_is_armed	
 22.1.8/1	value	ed99ca9c698b676d	test:piperine-parity/source_stdlib::standard_library_generic::since_reads_the_time_from_the_last_change	value	
 22.1.8/2	value	8c9c366aef7568dd	test:piperine-parity/source_stdlib::standard_library_generic::since_reads_the_time_from_the_last_change	value	
 22.1.8/3	value	805212107029fad8	test:piperine-parity/source_stdlib::standard_library_generic::since_reads_the_time_from_the_last_change	value	
@@ -97,7 +97,7 @@ note 22.2.4/1	value	4c9bb7afad2a9c83	test:piperine-language/std::library::pnjlim
 22.2.8/3	value	5bcd7c32a65072bc	test:piperine-parity/source_stdlib::standard_library_generic::idt_and_idtmod_integrate_against_section_22	value	
 22.2.8/4	value	aa64144f5cd38e38	test:piperine-parity/source_behavior::operands::call07_ac4_idt_any_f64_expression_ddt_branch_net_derivative;case:library_1/idt_probes_its_initial_condition.msl	value	
 22.2.8/5	value	63b77b81c3276c30	case:library_1/events_in_time.msl	value	
-22.2.8/6	value	1dfe6bd6790a6f65	case:library_1/library_in_a_transient.msl;test:piperine-api/host::library_instants::an_integral_is_one_over_j_omega_in_a_sweep_and_silent_while_reset	value	the tolerance of the row is that of 17.1/2
+22.2.8/6	value	a6c1203e6e173da0	case:library_1/library_in_a_transient.msl;test:piperine-api/host::library_instants::an_integral_is_one_over_j_omega_in_a_sweep_and_silent_while_reset	value	the tolerance of the row is that of 17.1/2
 22.2.8/7	refusable	ad480da4ccf19f2b	case:library_1/library_at_an_operating_point.msl	case:library_1/integral_without_a_loop.msl	
 22.2.8/8	value	0f0e86f5d74d660e	test:piperine-parity/source_stdlib::standard_library_generic::idt_and_idtmod_integrate_against_section_22	value	
 22.2.8/9	definition	18bc1edc8cf33d2a	-	-	see 22.2.8/8; the reference the definition follows
@@ -137,7 +137,7 @@ note 22.2.12/2	refusable	654227b192de0344	test:piperine-parity/source_stdlib::st
 22.2.12/8	value	6f4487625d1d4636	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation	value	
 22.2.12/9	value	068f1b5f1f5e5067	case:library_1/events_in_time.msl	value	
 22.2.12/10	value	da019607241b6ec9	gap:V16	value	
-22.2.12/11	value	98fbae5e4baa2cb9	test:piperine-api/host::library_instants::a_sampled_filter_at_the_last_instant_gives_its_direct_current_gain_and_keeps_its_samples;test:piperine-language/elab_digital::commits::an_element_of_an_empty_array_in_a_loop_is_no_refusal	value	
+22.2.12/11	value	b80ce7bea68f643a	test:piperine-api/host::library_instants::a_sampled_filter_at_the_last_instant_gives_its_direct_current_gain_and_keeps_its_samples;test:piperine-language/elab_digital::commits::an_element_of_an_empty_array_in_a_loop_is_no_refusal	value	
 22.2.13/1	value	a1e5d754b5cf0071	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation;case:library_1/library_at_an_operating_point.msl	value	
 22.2.13/2	refusable	51d39a18f0992b6e	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation	test:piperine-parity/source_stdlib::standard_library_generic::an_unpaired_zi_pole_is_refused	
 22.2.13/3	value	b950ad4c3b7e2190	test:piperine-parity/source_stdlib::standard_library_generic::the_zi_family_follows_its_difference_equation	value	

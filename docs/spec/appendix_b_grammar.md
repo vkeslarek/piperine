@@ -120,7 +120,7 @@ is the latest stage of the order of §3 (`const` < `param` < `analysis` < `discr
 param read there is structural (§8.1.2). What stands at a position is judged by its content stage (P2.6): its stage, and for a
 value that holds a function value (a closure, a function named as a value, one chosen by a selector or held in an aggregate)
 what a call of that value reads, the closure's parameters taken as `const`; so a closure over params is a param value and one
-that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
+that probes is not (`E0321`, §8.1.19).
 
 | # | Position | Admits | Emits | Places | Code when exceeded |
 | --- | --- | --- | --- | --- | --- |
@@ -146,7 +146,7 @@ that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
 
 Rows 6, 14, 15, 17 and 19 are retired, row 5 holding them, and their numbers are not reused.
 
-Row 16 is judged by elaboration, which alone knows the branch a contribution reaches (`E0414`, `E0415`; `E0418` in the run): which contributions share a branch is known only once the nodes a port, an alias or an index names are resolved; the content stage of a selector adds nothing to its stage. The carrier and the `b` of a function over a carrier are references, read as a probe's are, and are in no row; the function stands where a probe stands (rows 20, 22, 23 and 24) and the result of `last_accepted` is `solve`. In row 20 the operands are those of a module placed in a module body: inside `analog` they are statements of row 23. Rows 20 and 24 admit `linearized` as row 23 does (SM-23, user-approved 2026-12-22): `ddx`, `ac_stim` and `bound_step` stand wherever the module computes a run-time value, and only a reaction body (row 22) refuses them, `E0450`, since no small-signal sweep exists at an event instant (PARA REVISÃO). A `linearized` read in a definition is the code of row 12, `E0336`. Row 15 holds the `max` of `delay` beside its `td`: either sizes the delay line once per analysis (§14.6.2). *(PARA REVISÃO, pending user review)*
+Row 16 is judged by elaboration, which alone knows the branch a contribution reaches (`E0414`, `E0415`; `E0418` in the run): which contributions share a branch is known only once the nodes a port, an alias or an index names are resolved; the content stage of a selector adds nothing to its stage. The carrier and the `b` of a function over a carrier are references, read as a probe's are, and are in no row; the function stands where a probe stands (rows 20, 22, 23 and 24) and the result of `last_accepted` is `solve`. In row 20 the operands are those of a module placed in a module body: inside `analog` they are statements of row 23. Rows 20 and 24 admit `linearized` as row 23 does (SM-23, user-approved 2026-12-22): `ddx`, `ac_stim` and `bound_step` stand wherever the module computes a run-time value, and only a reaction body (row 22) refuses them, `E0450`, since no small-signal sweep exists at an event instant. A `linearized` read in a definition is the code of row 12, `E0336`. Row 15 holds the `max` of `delay` beside its `td`: either sizes the delay line once per analysis (§14.6.2).
 
 `emit` where the position does not emit is `E0601`; of row 22, the guard does not (§19 rule 10). `<-` and `+>` in a block of the wrong kind are `E0404`, in a `fn` `E0121`.
 
@@ -165,13 +165,13 @@ Which expression forms stand in which position is a consequence of the stage of 
 3. Placing a module is allowed where "Places" says yes and nowhere else: a placement in a reaction body or in a `fn` is
    `E0350`, an instance in a `for` whose trip count is not `const` is `E0416` (row 18). Placing `at` in an
    `analog` block is a placement like any other there; in a reaction body it is `E0350`; in the body of a `fn` whose result is `Event` it is placed
-   where the `fn` is called (*PARA REVISÃO, pending user review*); and `E0443` is retired: the `Event` of a `cross` or an `at` that stands as a definition or an argument is judged as any `Event` there (`E0441`, Part IV §13 rules 10 and 22). A function
+   where the `fn` is called; and `E0443` is retired: the `Event` of a `cross` or an `at` that stands as a definition or an argument is judged as any `Event` there (`E0441`, Part IV §13 rules 10 and 22). A function
    over a carrier places nothing and stands where a probe stands, in a reaction body and a `fn` too (§14 rule 3a).
 4. A generation `for` or `if` (rows 3 and 4) unrolls over `const` values, one instance per iteration; under a `const`
    condition an `if` or `match` in `analog` elaborates one arm, and under any other every arm exists.
 5. The environment functions are not elaboration constants: none of them stands in a `const` position.
 
-> **Amendment.** (question 18, decided 2026-12-24 by delegation) B.2.2 rule 2: the rule follows §14.2.1. *(PARA REVISÃO)*
+> **Amendment.** (question 18, decided 2026-12-24 by delegation) B.2.2 rule 2: the rule follows §14.2.1.
 
 ### B.2.3 Notes
 
@@ -269,7 +269,7 @@ STAGE           ::= 'const' | 'param' | 'analysis' | 'discrete' | 'solve' | 'con
 1. `where` and `;` end a param's default without lookahead.
 2. `flip` belongs to the type, so `rx: flip Stream<T>` and `[flip Stream<T>; N]` both parse.
 3. A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the block. An instance with a param block, or a template, is parenthesized there: `on cross(a) { … }` is a reaction.
-4. A `place` takes no parentheses, in a definition and in a commit alike: `(q) = 1;` and `(q) <- 1;` are parse errors (`E0900`). A tuple index is a step of a place as a field name is, a tuple's field being `.0` (§1.2.4): `q.0 = 1;` and `q.0 <- 1;` name the field, and `n.0.1` the field of a field. The two parenthesized forms give the one message "expected a place", whether the statement stands in a module body or in a block. *(PARA REVISÃO: amended at the end of `spec-closure`; a tuple index was no place.)* A `place` names levels: a commit to `st.n` or `sh[3]` writes those levels of the carrier and no others.
+4. A `place` takes no parentheses, in a definition and in a commit alike: `(q) = 1;` and `(q) <- 1;` are parse errors (`E0900`). A tuple index is a step of a place as a field name is, a tuple's field being `.0` (§1.2.4): `q.0 = 1;` and `q.0 <- 1;` name the field, and `n.0.1` the field of a field. The two parenthesized forms give the one message "expected a place", whether the statement stands in a module body or in a block. A `place` names levels: a commit to `st.n` or `sh[3]` writes those levels of the carrier and no others.
 5. A trailing `expr` in a module body is the module's result (§8.3.2). It is allowed only when the head has `-> type`.
 6. `value_item` is the item of the value language (B.3.7): `fn`, `struct`, `enum`, `trait`, `impl`, `const`, `mod`, `use`. Their `struct_field`, `impl_block` and `fn_decl` are the productions above. (`const fn` is not among them: `const` begins a `const_item` only.)
 
@@ -299,7 +299,7 @@ Constraints on the productions that are checked after parsing; item 7 is checked
 13. The left side of a `contribution` is a probe call (§11 rule 1) (elaboration, at name resolution).
 14. `names` repeats the generic names of the module, the same names in the same order; bounds come from the module (§10 rule 1, rule 6) (elaboration, at name resolution).
 
-> **Amendment.** (question 19, decided 2026-12-24 by delegation) B.3.3 rules 9 and 12 and B.3.7 rule 11: rules 9 (question 41), 12 (question 19) and 11 of B.3.7 (question 20) state what §8.1.7 and B.3.2 give. *(PARA REVISÃO)*
+> **Amendment.** (question 19, decided 2026-12-24 by delegation) B.3.3 rules 9 and 12 and B.3.7 rule 11: rules 9 (question 41), 12 (question 19) and 11 of B.3.7 (question 20) state what §8.1.7 and B.3.2 give.
 
 ### B.3.4 Statements inside behavior blocks
 

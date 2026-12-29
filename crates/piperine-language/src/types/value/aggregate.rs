@@ -302,7 +302,9 @@ impl ExpressionTyping<'_, '_> {
             let name = init.name.text.as_str();
             let Some(position) = declared.iter().position(|f| f.name.as_deref() == Some(name)) else {
                 let of = open.name(self.state.design);
+                let mark = self.state.diagnostics.count();
                 self.coded(file, "E0186", init.span, format!("{of} has no field `{name}` (§1.3.3)"), "no such field");
+                self.help_with_fields(mark, &declared);
                 self.infer(init.value);
                 continue;
             };
@@ -446,8 +448,22 @@ impl ExpressionTyping<'_, '_> {
     /// `E0186`: a field access or tuple index the type does not have (§1.3.4).
     fn no_field(&mut self, file: FileId, span: Span, ty: &CheckedType, name: &Name) -> Option<CheckedType> {
         let of = ty.name(self.state.design);
+        let mark = self.state.diagnostics.count();
         self.coded(file, "E0186", span, format!("{of} has no field `{}` (§1.3.4)", name.text), "no such field");
+        if let CheckedType::Struct(Nominal { declaration, .. }) = ty
+            && let Some(layout) = self.generics().instance_layout(*declaration, ty)
+        {
+            self.help_with_fields(mark, &layout);
+        }
         None
+    }
+
+    /// Says the fields a type has under the `E0186` reported since `mark`: the set is closed.
+    fn help_with_fields(&mut self, mark: usize, fields: &[FieldType]) {
+        let names: Vec<String> = fields.iter().filter_map(|field| field.name.as_deref()).map(|name| format!("`{name}`")).collect();
+        if !names.is_empty() {
+            self.state.diagnostics.help_since(mark, "E0186", &format!("its fields are {}", names.join(", ")));
+        }
     }
 
     // ---- tuples ----------------------------------------------------------------------------

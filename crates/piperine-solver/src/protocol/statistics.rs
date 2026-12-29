@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use piperine_analog_solver::error::{AnalogError, SolverDomain};
+use piperine_analog_solver::error::{AnalogError, Seconds, SolverDomain};
 
 use super::sides::SideLandingCause;
 
@@ -199,18 +199,18 @@ impl StepBudget {
     pub fn refusal(&self, statistics: &StepStatistics) -> AnalogError {
         let progress = (self.time - self.start) / (self.stop - self.start).max(f64::MIN_POSITIVE);
         let mut message = format!(
-            "exceeded the {} step budget at t = {:.6e} s of {:.6e} s ({:.2}% of the run) with dt = {:.3e} s \
-             (accepted {}, rejected {}, step floor hits {}, accepted at the floor {}, smallest dt seen {:.3e} s). ",
+            "exceeded the {} step budget at t = {} of {} ({:.2}% of the run) with dt = {} \
+             (accepted {}, rejected {}, step floor hits {}, accepted at the floor {}, smallest dt seen {}). ",
             self.attempts,
-            self.time,
-            self.stop,
+            Seconds(self.time),
+            Seconds(self.stop),
             progress * 100.0,
-            self.time_step,
+            Seconds(self.time_step),
             self.accepted,
             self.rejected,
             self.floor_hits,
             self.floor_accepts,
-            self.smallest_time_step,
+            Seconds(self.smallest_time_step),
         );
         message.push_str(&self.cost_sentence(statistics));
         if self.floor_hits + self.floor_accepts > 0 {
@@ -280,7 +280,7 @@ mod tests {
     #[test]
     fn an_exhausted_budget_says_what_used_it_the_largest_part_first() {
         let text = ExhaustedBudget::with_floor_hits(0).refusal(&ExhaustedBudget::statistics()).to_string();
-        assert!(text.contains("exceeded the 12 step budget at t = 8.000000e-9 s of 1.000000e-7 s (8.00% of the run)"), "{text}");
+        assert!(text.contains("exceeded the 12 step budget at t = 8 ns of 100 ns (8.00% of the run)"), "{text}");
         let spent = "What spent the attempts: 7 because the step reached the largest one allowed, \
                      3 because the attempt was rejected and made again, 2 because something the host watches happened. ";
         assert!(text.contains(spent), "{text}");

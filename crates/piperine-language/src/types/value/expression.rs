@@ -53,7 +53,27 @@ impl ExpressionTyping<'_, '_> {
         if self.optional_reference_argument(expr, expected) {
             return;
         }
+        let mark = self.state.diagnostics.count();
         self.lifted_argument(expr, expected);
+        self.say_how_the_literal_is_written(expr, expected, mark);
+    }
+
+    /// A mismatch whose source is a literal says how the type wanted writes one: the help of the `E0180`s reported at
+    /// `expr` since `mark`.
+    fn say_how_the_literal_is_written(&mut self, expr: BodyExpressionId, expected: &CheckedType, mark: usize) {
+        if self.state.diagnostics.count() == mark || !matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Literal(_)) {
+            return;
+        }
+        let held = expected.optional_payload(self.state.design).unwrap_or(expected);
+        let written = match held {
+            CheckedType::F16 | CheckedType::F32 | CheckedType::F64 | CheckedType::F128 => "with a point or an SI suffix and no quotes: `1.0`, `1k`, `1e-9`",
+            CheckedType::Str => "between double quotes: `\"text\"`",
+            CheckedType::Bool => "`true` or `false`",
+            CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => "as digits alone: `1`",
+            _ => return,
+        };
+        let held = held.name(self.state.design);
+        self.state.diagnostics.help_since(mark, "E0180", &format!("a literal of `{held}` is written {written}"));
     }
 
     /// `check` of an argument no `Lift` applies to: a mismatch carries the code of the call's form (`misfit_code`).
@@ -88,6 +108,7 @@ impl ExpressionTyping<'_, '_> {
     /// `check`, where a mismatch of `expr` itself carries `code` (a rule of the specification
     /// with a code of its own, `E0318` for a `where`) instead of the plain `E0180`.
     pub(in crate::types) fn check_as(&mut self, expr: BodyExpressionId, expected: &CheckedType, code: &'static str) {
+        let mark = self.state.diagnostics.count();
         Stack::deep(|| {
             let node = self.state.design.expression_node(expr).clone();
             let file = self.file_of_expression(expr);
@@ -118,7 +139,8 @@ impl ExpressionTyping<'_, '_> {
                 }
                 _ => self.settle_checked(expr, found, expected),
             }
-        })
+        });
+        self.say_how_the_literal_is_written(expr, expected, mark);
     }
 
     /// Records the type of `expr`, checked against `expected` and found to be `found`: the expected type, unless the found one

@@ -155,7 +155,7 @@ impl Session {
     /// or of the time to come, and `E0806` for a stop that is past or after the run's own: each leaves the session as it was. A
     /// failure of the run is the session's end.
     pub fn run_until(&mut self, waits: &[Wait], stop: Option<f64>, sink: &mut dyn RunSink) -> Result<Stop, Failure> {
-        RunStack::lent()?.observed(sink, |sink| self.run_part(waits, stop, sink))
+        RunStack::lent()?.observed(sink, |sink| self.run_part(waits, stop, sink)).map_err(|failure| self.located(failure))
     }
 
     /// [`Session::run_until`], on the stack of the run.
@@ -196,7 +196,7 @@ impl Session {
         {
             return Err(Failure::Host { code: "P0010", message });
         }
-        run.transient.extend(stop, None).map_err(|error| Failure::Solver { analysis: "transient", error })?;
+        run.transient.extend(stop, None).map_err(|error| Failure::Solver { analysis: "transient", error, frame: None })?;
         run.recorder.extend_stop(stop);
         run.external.stop_at(stop);
         run.stop_moved = true;

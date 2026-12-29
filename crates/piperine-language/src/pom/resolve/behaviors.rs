@@ -9,6 +9,7 @@ use super::super::declaration::{BehaviorData, DeclarationKind};
 use super::super::ids::DeclarationId;
 use super::super::resolution::PomResolution;
 use super::imports::{Prefer, WalkError};
+use super::suggestion::Suggestion;
 use super::{ResolveContext, Output};
 use crate::msl::{Diagnostic, Span};
 
@@ -52,7 +53,12 @@ impl<'context, 'design> BehaviorBinding<'context, 'design> {
             let text = node.segments.iter().map(|s| s.name.text.as_str()).collect::<Vec<_>>().join("::");
             let Some(target) = target else {
                 let message = format!("cannot find a module `{text}` for this behavior block");
-                report(Diagnostic::new("E0401", message, node.span, "no such module"));
+                let diagnostic = Diagnostic::new("E0401", message, node.span, "no such module");
+                let modules = self.context.modules_of(ns);
+                report(match (node.segments.as_slice(), Suggestion::near(&text, &modules)) {
+                    ([_], Some(near)) => diagnostic.with_help(format!("did you mean `{near}`?")),
+                    _ => diagnostic,
+                });
                 continue;
             };
             let DeclarationKind::Module(module) = &design.declaration_data(target).kind else {

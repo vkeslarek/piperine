@@ -6044,8 +6044,23 @@ module Stuck() {
 
 <pre data-lang="sh">piperine run stuck.msl --analysis op</pre>
 
-<pre data-lang="text" data-cli-output="piperine run stuck.msl --analysis op" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2">compiling run `stuck` (top Stuck) with rustc
-error: the op analysis failed: Newton: E0505: Newton failed to converge after 500 iterations: node Stuck.n (Stuck.r1.p, Stuck.c1.p)</pre>
+<pre data-lang="text" data-cli-output="piperine run stuck.msl --analysis op" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2-17">compiling run `stuck` (top Stuck) with rustc
+E0505
+
+  × Newton failed to converge after 500 iterations
+    ╭─[stuck.msl:23:14]
+ 22 │     signal n: Electrical;
+ 23 │     let r1 = Resistor(n, gnd);
+    ·              ────────┬────────
+    ·                      ╰── `Stuck.r1` is placed here
+ 24 │     let c1 = Chatter(n, gnd);
+    ·              ────────┬───────
+    ·                      ╰── `Stuck.c1` is placed here
+ 25 │ }
+    ╰────
+  help: give the solve a starting point with `--nodeset &lt;node&gt;=&lt;value&gt;`, and check that the equations of the named unknowns have a solution; every continuation method was already tried
+
+error: the op analysis failed: E0505: Newton failed to converge after 500 iterations: node Stuck.n (Stuck.r1.p, Stuck.c1.p)</pre>
 
 <p>Read it from the right. <strong>The names at the end are where to look</strong>: the node that <code>r1.p</code> and <code>c1.p</code> share never passed the two tests. The number in the middle is the bound: one solve is allowed 500 iterations. The code says which kind of failure it was. The cure is in the model, almost never in the tolerances: here the step in <code>Chatter</code> has no slope for Newton to follow. Chapter 14 lists the run errors and the usual cause of each.</p>
 
@@ -7896,6 +7911,7 @@ module Broken() {
    ·                        ╰── wrong number of connections
  7 │ }
    ╰────
+  help: its ports are `p`, `n`
 
 error: typeck failed with 1 diagnostic(s)</pre>
 <pre data-lang="python" data-host-run="diagnostics">import piperine
@@ -10979,7 +10995,7 @@ flowchart TB
 
 <p>For an instance called <code>x</code>, the refusal reads like this; <code>ok</code> is the name of the pin of the condition:</p>
 
-<pre data-lang="text" data-held="tests/book/listings/host_write_refusal.txt">Device: `x.r`: the write is refused, where condition x.ok is false</pre>
+<pre data-lang="text" data-held="tests/book/listings/host_write_refusal.txt">`x.r`: the write is refused, where condition x.ok is false</pre>
 
 <p>Two more outcomes exist for devices whose structure depends on a parameter. A parameter may be marked <code>STRUCTURAL</code>: every change of it needs another shape, so the owner destroys and creates the instances again on each accepted write, and refuses such a write during a run. And a digital function of the parameter cone may return the status <code>RESHAPE</code> when one particular value does not fit the present shape; only the device can know this. Between analyses the owner then creates the instance again with the new value; inside a transient the write is refused.</p>
 
@@ -13092,8 +13108,8 @@ reltol   = 1e-4</pre>
 
 <pre data-lang="sh">piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout</pre>
 <pre data-lang="text" data-cli-output="piperine run filter.msl --analysis transient --stop 5e-3 --max-steps 20 --print vout" data-cli-stream="stderr" data-cli-cache="empty" data-cli-lines="2-3">compiling run `filter` (top Filter) with rustc
-error: the transient analysis failed: Transient: at t = 6.02857418308e-4 s
-Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.000000e-3 s (11.06% of the run) with dt = 5.000e-5 s (accepted 20, rejected 0, step floor hits 0, accepted at the floor 0, smallest dt seen 5.000e-6 s). What spent the attempts: 18 because the truncation error allowed no longer step, 2 because the step reached the largest one allowed. Raise `max_steps` to let it run longer.</pre>
+error: the transient analysis failed: at t = 602.8574 us
+Caused by: exceeded the 20 step budget at t = 552.8574 us of 5 ms (11.06% of the run) with dt = 50 us (accepted 20, rejected 0, step floor hits 0, accepted at the floor 0, smallest dt seen 5 us). What spent the attempts: 18 because the truncation error allowed no longer step, 2 because the step reached the largest one allowed. Raise `max_steps` to let it run longer.</pre>
 
 <p>The numbers in the message are the ones to read. Here every attempt was accepted and the step had grown from 5&nbsp;µs to 50&nbsp;µs, which is <code>stop</code>/1000 and <code>stop</code>/100: the run was healthy and the budget was simply too small for it. Many rejections at a step near the floor mean the opposite, a jump the solver cannot land on.</p>
 
@@ -29064,7 +29080,7 @@ optimize = { vary = ["vg", "rd"], objectives = ["gain"], constraints = ["speed",
 <pre data-lang="text" data-cli-output="piperine run starved" data-cli-project="stage">run starved: transient, top Stage, optimize 2 params
 candidate 0: Stage.vg = 0.9, Stage.rd = 5000 | gain = -5.995020e-1, speed = 9.994445e-1, bias = 1.083323e0, power = 1.999875e-1 | feasible
 candidate 1: Stage.vg = 0.9600000000000002, Stage.rd = 5000 | gain = -5.395023e-1, speed = 9.994386e-1, bias = 8.683240e-1, power = -5.801121e-2 | infeasible
-candidate 2: Stage.vg = 0.9, Stage.rd = 7450 | failed: Transient: exceeded the 150 step budget at t = 9.786625e-7 s of 1.000000e-6 s (97.87% of the run) with dt = 1.000e-8 s (accepted 149, rejected 1, step floor hits 0, accepted at the floor 0, smallest dt seen 1.152e-10 s). What spent the attempts: 87 because the step reached the largest one allowed, 59 because the truncation error allowed no longer step, 3 because a reaction read a potential or a flow, 1 because the attempt was rejected and made again. Raise `max_steps` to let it run longer.
+candidate 2: Stage.vg = 0.9, Stage.rd = 7450 | failed: exceeded the 150 step budget at t = 978.6625 ns of 1 us (97.87% of the run) with dt = 10 ns (accepted 149, rejected 1, step floor hits 0, accepted at the floor 0, smallest dt seen 115.2344 ps). What spent the attempts: 87 because the step reached the largest one allowed, 59 because the truncation error allowed no longer step, 3 because a reaction read a potential or a flow, 1 because the attempt was rejected and made again. Raise `max_steps` to let it run longer.
 candidate 3: Stage.vg = 0.9600000000000002, Stage.rd = 2549.9999999999995 | gain = -7.651456e-1, speed = 1.000000e0, bias = 1.300344e0, power = -5.801380e-2 | infeasible
 candidate 4: Stage.vg = 0.9450000000000001, Stage.rd = 3774.9999999999995 | gain = -6.636488e-1, speed = 1.000005e0, bias = 1.127038e0, power = 9.862238e-3 | feasible
 candidate 5: Stage.vg = 0.8849999999999998, Stage.rd = 3775 | gain = -7.089486e-1, speed = 1.000002e0, bias = 1.283700e0, power = 2.588613e-1 | feasible
@@ -29072,9 +29088,9 @@ candidate 6: Stage.vg = 0.90375, Stage.rd = 4081.2499999999995 | gain = -6.70032
 candidate 7: Stage.vg = 0.9412499999999999, Stage.rd = 4693.75 | gain = -5.853091e-1, speed = 9.998005e-1, bias = 9.884236e-1, power = 2.648026e-2 | feasible
 candidate 8: Stage.vg = 0.96, Stage.rd = 5000 | gain = -5.395023e-1, speed = 9.994386e-1, bias = 8.683240e-1, power = -5.801121e-2 | infeasible
 candidate 9: Stage.vg = 0.8962500000000002, Stage.rd = 5918.75 | gain = -5.303500e-1, speed = 9.964923e-1, bias = 9.755492e-1, power = 2.149178e-1 | feasible
-candidate 10: Stage.vg = 0.8718750000000002, Stage.rd = 6990.624999999999 | failed: Transient: exceeded the 150 step budget at t = 9.957028e-7 s of 1.000000e-6 s (99.57% of the run) with dt = 1.000e-8 s (accepted 149, rejected 1, step floor hits 0, accepted at the floor 0, smallest dt seen 1.152e-10 s). What spent the attempts: 88 because the step reached the largest one allowed, 58 because the truncation error allowed no longer step, 3 because a reaction read a potential or a flow, 1 because the attempt was rejected and made again. Raise `max_steps` to let it run longer.
+candidate 10: Stage.vg = 0.8718750000000002, Stage.rd = 6990.624999999999 | failed: exceeded the 150 step budget at t = 995.7028 ns of 1 us (99.57% of the run) with dt = 10 ns (accepted 149, rejected 1, step floor hits 0, accepted at the floor 0, smallest dt seen 115.2344 ps). What spent the attempts: 88 because the step reached the largest one allowed, 58 because the truncation error allowed no longer step, 3 because a reaction read a potential or a flow, 1 because the attempt was rejected and made again. Raise `max_steps` to let it run longer.
 candidate 11: Stage.vg = 0.9375, Stage.rd = 5612.5 | gain = -5.083478e-1, speed = 9.977766e-1, bias = 8.547666e-1, power = 4.295762e-2 | feasible
-candidate 12: Stage.vg = 0.95625, Stage.rd = 5918.750000000001 | failed: Transient: exceeded the 150 step budget at t = 9.074967e-7 s of 1.000000e-6 s (90.75% of the run) with dt = 3.848e-9 s (accepted 149, rejected 1, step floor hits 0, accepted at the floor 0, smallest dt seen 6.674e-11 s). What spent the attempts: 81 because the step reached the largest one allowed, 65 because the truncation error allowed no longer step, 3 because a reaction read a potential or a flow, 1 because the attempt was rejected and made again. Raise `max_steps` to let it run longer.
+candidate 12: Stage.vg = 0.95625, Stage.rd = 5918.750000000001 | failed: exceeded the 150 step budget at t = 907.4967 ns of 1 us (90.75% of the run) with dt = 3.848469 ns (accepted 149, rejected 1, step floor hits 0, accepted at the floor 0, smallest dt seen 66.73834 ps). What spent the attempts: 81 because the step reached the largest one allowed, 65 because the truncation error allowed no longer step, 3 because a reaction read a potential or a flow, 1 because the attempt was rejected and made again. Raise `max_steps` to let it run longer.
 candidate 13: Stage.vg = 0.8925000000000001, Stage.rd = 6837.500000000001 | gain = -4.625762e-1, speed = 9.874087e-1, bias = 8.721875e-1, power = 2.297075e-1 | feasible
 candidate 14: Stage.vg = 0.8681250000000003, Stage.rd = 7909.375000000001 | gain = -4.168859e-1, speed = 9.649251e-1, bias = 8.567795e-1, power = 3.224088e-1 | feasible
 best: Stage.vg = 0.8681250000000003, Stage.rd = 7909.375000000001 | gain = -4.168859e-1, speed = 9.649251e-1, bias = 8.567795e-1, power = 3.224088e-1

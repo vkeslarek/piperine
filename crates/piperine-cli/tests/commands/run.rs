@@ -153,6 +153,7 @@ fn a_first_compile_is_announced_on_stderr() {
     let stderr = std::fs::read_to_string(&err).expect("stderr");
     assert_eq!(second.status.code(), Some(0), "{stderr}");
     assert!(!stderr.contains("compiling"), "a cached design is not announced:\n{stderr}");
+    assert_eq!(stderr, "", "no status line and no summary when standard error is no terminal");
 }
 
 #[test]

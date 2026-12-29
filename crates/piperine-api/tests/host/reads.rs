@@ -145,7 +145,7 @@ digital for Cell { on at(0.5u) { n <- 5; } on at(1.5u) { n <- 0; } }\nmodule Top
     let mut session = ReadBench::open_printing(source, &["cell.bad", "cell.good"]);
     session.run_until(&[], Some(1.25e-6), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     match session.read("cell.bad") {
-        Err(Failure::Host { code: "E0105", message }) => assert!(message.contains("Top.cell.bad") && message.contains("t = 1.25e-6 s") && message.contains("out of range"), "{message}"),
+        Err(Failure::Host { code: "E0105", message }) => assert!(message.contains("Top.cell.bad") && message.contains("t = 1.25 us") && message.contains("out of range"), "{message}"),
         other => panic!("expected E0105, found {other:?}"),
     }
     assert_eq!(session.read("cell.good").unwrap_or_else(|f| panic!("{f}")), TableCell::Real(6.0));

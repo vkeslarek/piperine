@@ -92,7 +92,7 @@ fn a_division_by_zero_under_known_control_fails_the_run_with_e0105() {
     assert!(matches!(failure, Failure::Host { code: "E0105", .. }), "{text}");
     assert!(text.contains("integer division by zero"), "the operation: {text}");
     assert!(text.contains("Divide.x1"), "the instance: {text}");
-    assert!(text.contains("t = 0e0 s"), "the time: {text}");
+    assert!(text.contains("t = 0 s"), "the time: {text}");
 }
 
 /// An `unwrap` of `None` under known control is `E0105` too.
@@ -103,7 +103,7 @@ fn an_unwrap_of_none_under_known_control_fails_the_run_with_e0105() {
     assert!(matches!(failure, Failure::Host { code: "E0105", .. }), "{text}");
     assert!(text.contains("Option::unwrap()"), "the operation: {text}");
     assert!(text.contains("Unwrap.x1"), "the instance: {text}");
-    assert!(text.contains("t = 0e0 s"), "the time: {text}");
+    assert!(text.contains("t = 0 s"), "the time: {text}");
 }
 
 /// The outer choice of an event function is made before the one inside it (§1.8.3): its division by zero fails the run `E0105`

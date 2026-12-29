@@ -316,7 +316,7 @@ that makes it, and a caller MUST NOT depend on them. Every other value, the sign
 bit for bit. An instance MAY keep scratch and caches that nothing can observe. The solver relies on this to skip a call whose read bytes did not
 change, to call twice, to call on a copy of its storage, and to call in any order. What a function depends on that is
 not a pin (the time, the environment, a limit's held value, an operator's output) is a read like any other, so a
-skipped call is exact for every device *(PARA REVISÃO)*.
+skipped call is exact for every device.
 
 *Statuses.* `OK` and `FAULT`; and `RESHAPE` from a digital function, under the two conditions of 9.3.
 
@@ -408,7 +408,7 @@ A parameter of which only one part selects the shape (MSL §8.1.2: which variant
 parameter and is not flagged `STRUCTURAL`. The producer declares a **where condition** (4.2, 9.4) that holds while
 the parameter has the variant its shape was built for, named `variant of <parameter>`. A host write that changes the
 variant is therefore refused by 9.4, whoever the host is; the owner that knows the design refuses it before that,
-naming the param (MSL §23.1 rule 7). *(PARA REVISÃO)*
+naming the param (MSL §23.1 rule 7).
 
 **9.4 Host writes and where conditions.** Before the solver accepts a host write to a parameter net or
 a session net, it MUST run the parameter cone downstream of that net on a copy of the discrete store

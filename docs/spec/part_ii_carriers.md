@@ -156,7 +156,7 @@ impl<Q, N: Flow<Q>> Conservative for N {}
 | `E0203` | an `impl Resolve<X, V>` whose `V` is not the `V` of the nature's `Discrete<V>`, one for a continuous nature, or one whose `resolve` is not a pure function with one const parameter `N: usize` and the signature `fn([X; N]) -> V` | elaboration |
 | `E0204` | a `UNITS` of an impl of `Potential<Q>` or `Flow<Q>` that is not a string literal, an `ABSTOL` that is not positive, or either written twice | elaboration |
 
-> **Amendment.** (question 26, decided 2026-12-24 by delegation) §4: `E0204` is judged for every nature that a carrier of the design has; a nature no carrier has is not judged. *(PARA REVISÃO)*
+> **Amendment.** (question 26, decided 2026-12-24 by delegation) §4: `E0204` is judged for every nature that a carrier of the design has; a nature no carrier has is not judged.
 
 **Examples**
 
@@ -280,7 +280,7 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
   `std::core` (P1.5) and apply to **one carrier**, a param name or a field or element of a carrier. On an array of carriers and on a
   bundle they are written on an element or a field: `lines[k].changed()`; applied to the array or the bundle itself they are `E0211`.
   In a part named by an index (`v[k].changed()`), the index may be chosen during the run: each element the index can name has a
-  history of its own, and the read takes the history of the element the index names when it is read. *(PARA REVISÃO)*
+  history of its own, and the read takes the history of the element the index names when it is read.
   Two receivers are not a nature type, so the engine gives their impl of `Changes<V>`: a param name (§5.3.1) and a field or element of a
   discrete carrier.
 - **§5.1.11** A signal may carry a `where`: `signal code: Bit<u8> = 0 where code <= 168;`. It stands on a signal that is
@@ -290,8 +290,8 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
   of stage `param`: it reads the committed value and what the `where` of a param reads (`E0318` when it reads anything
   else, §8.1.1). It is checked at **each commit** to the carrier, in the run, and a commit that makes it false is `E0231`;
   a false initial value is `E0231` at elaboration, judged over the params each instance has. A delayed definition (`code = x after d`) is checked when its value is
-  computed, so a value the delay then cancels is judged too (**PARA REVISAO**). After a host `set` of a param the `where` reads, the first commit of the
-  analysis is checked like any commit: the initial value itself, committed at `(0, 0)` (rule 5) (**PARA REVISAO**).
+  computed, so a value the delay then cancels is judged too. After a host `set` of a param the `where` reads, the first commit of the
+  analysis is checked like any commit: the initial value itself, committed at `(0, 0)` (rule 5).
 
 > **Resolution.** Rule 5: an initial value is committed at `(0, 0)` before any solve, so it
 > can depend on nothing that exists over time. Rule 7 keeps the carrier methods per carrier;
@@ -605,7 +605,7 @@ the flow of a branch.
   the next keep its unknown. An explicit node has no error code of its own: the one-driver rule is rule 2
   (`E0242`, `E0413`). An explicit node is a value over time and is read by the host as any named node is, at the accepted
   solution ([§21](part_vi_io.md#21-metadata)). What the host prints of it is worked out from that solution, its small-signal
-  quantities from the expression linearized there, and changes nothing the solver holds, solves, steps or records (PARA REVISAO).
+  quantities from the expression linearized there, and changes nothing the solver holds, solves, steps or records.
 
 **Errors**
 

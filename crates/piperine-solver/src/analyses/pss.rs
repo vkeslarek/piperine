@@ -677,11 +677,11 @@ impl<'a> PssSolver<'a> {
                     SolverDomain::Pss,
                     format!(
                         "shooting found a fixed point, but the orbit does not repeat: \
-                         |x(2T) − x(T)| = {:.3e} on `{:?}` — either the drive is not \
+                         |x(2T) − x(T)| = {:.3e} on {} — either the drive is not \
                          periodic at T={period:.3e}, or a step of the integration misplaces \
                          one of its edges (a smaller maximum step may close the orbit)",
                         (a - b).abs(),
-                        vars[i].1
+                        self.circuit.abi.names.described(vars[i].0, false).unwrap_or_else(|| format!("unknown #{}", vars[i].0))
                     ),
                 ));
             }

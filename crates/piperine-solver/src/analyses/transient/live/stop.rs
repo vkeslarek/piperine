@@ -24,7 +24,7 @@ impl LiveTransient {
         let (now, now_tick) = parts.protocol.instant();
         let reached = resolution.tick_of(parts.solver.options.stop_time).is_ok_and(|tick| now_tick >= tick.0) || self.left_stop == Some(now_tick);
         if parts.protocol.is_inside_an_instant() || !reached {
-            return Err(LiveTransient::refused(format!("the run is at t = {now:e} s and has not got to its stop, {:e} s", parts.solver.options.stop_time)));
+            return Err(LiveTransient::refused(format!("the run is at t = {} and has not got to its stop, {}", piperine_analog_solver::error::Seconds(now), piperine_analog_solver::error::Seconds(parts.solver.options.stop_time))));
         }
         let Ok(DigitalTick(tick)) = resolution.tick_of(stop) else {
             return Err(AnalogError::run(RunCode::E0502, SolverDomain::Transient, format!("the stop time {stop:e} s is outside the range of the tick count")));

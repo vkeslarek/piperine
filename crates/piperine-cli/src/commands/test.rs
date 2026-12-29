@@ -132,7 +132,7 @@ impl TestCommand {
     /// One run executed and judged.
     fn judge(project: &Project, spec: &RunSpec, settings: &Settings, err: &mut dyn Write) -> Result<Verdict, Failure> {
         Batch::of(spec)?;
-        let mut session = Session::open_announced(project, spec, settings, &mut |top| RunCommand::announce(err, &spec.name, top))?;
+        let mut session = Session::open_announced(project, spec, settings, &mut |top, step| RunCommand::announce(err, &spec.name, top, step))?;
         Warnings::write(session.warnings(), err);
         let mut verdict = Verdict::new();
         let ran = session.run(&mut verdict);

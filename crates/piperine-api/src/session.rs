@@ -28,7 +28,7 @@ use piperine_solver::prelude::{
     AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier,
     TransferInput, TransientAnalysisOptions,
 };
-use piperine_transpile::{Compiled, ExternalStructure, Settings, Transpiler};
+use piperine_transpile::{BuildStep, Compiled, ExternalStructure, Settings, Transpiler};
 
 mod force;
 mod fourier_window;
@@ -670,13 +670,12 @@ impl Session {
 impl Session {
     /// `spec` of `project`, from source to a bound circuit of the compiled design; `settings` locate `rustc` and the cache.
     pub fn open(project: &Project, spec: &RunSpec, settings: &Settings) -> Result<Session, Failure> {
-        Session::open_announced(project, spec, settings, &mut |_| {})
+        Session::open_announced(project, spec, settings, &mut |_, _| {})
     }
 
-    /// [`Session::open`], calling `compiling` with the top's name once, before `rustc` runs, when
-    /// the transpiler builds a design the cache does not hold: a host says so
-    /// while the build runs, not after.
-    pub fn open_announced(project: &Project, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
+    /// [`Session::open`], calling `compiling` with the top's name and each [`BuildStep`] when the transpiler builds a design
+    /// the cache does not hold (`BuildStep::Started` once, before `rustc` runs): a host says so while the build runs, not after.
+    pub fn open_announced(project: &Project, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str, BuildStep)) -> Result<Session, Failure> {
         CompiledDesign::open(project, spec, settings, compiling)
     }
 
@@ -1154,7 +1153,12 @@ impl Session {
     /// The run works on a stack of its own, on the thread of the call, so any thread may ask for it; `sink` is called on that thread
     /// too, on the thread's own stack.
     pub fn run(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {
-        RunStack::lent()?.observed(sink, |sink| self.run_whole(sink))
+        RunStack::lent()?.observed(sink, |sink| self.run_whole(sink)).map_err(|failure| self.located(failure))
+    }
+
+    /// `failure` of a run at the placements it names, the design read again for their lines.
+    pub(crate) fn located(&self, failure: Failure) -> Failure {
+        failure.located(self.ir(), || self.design.source(&self.spec))
     }
 
     /// [`Session::run`], on the stack of the run.

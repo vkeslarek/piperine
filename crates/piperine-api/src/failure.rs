@@ -10,10 +10,11 @@ use piperine_language::msl::Diagnostic;
 use piperine_language::pom::{Design, DesignDiagnostic};
 use piperine_language::types::PatternFault;
 use piperine_project::PackageError;
-use piperine_solver::prelude::AnalogError;
+use piperine_solver::prelude::{AnalogError, Seconds};
 
 use crate::host_value::HostValue;
 
+mod located;
 mod report;
 
 /// A diagnostic code (`E0801`, `P0010`).
@@ -130,6 +131,8 @@ pub enum Failure {
         analysis: &'static str,
         /// Failure reported by the solver.
         error: piperine_solver::prelude::AnalogError,
+        /// The frame of the placements the fault names, when it names some.
+        frame: Option<String>,
     },
     /// The circuit has no single solution whatever its values (`E0503`), found before a solve: an island with no path to
     /// `gnd`, or a loop of potential contributions.
@@ -266,7 +269,7 @@ impl Failure {
             Failure::NoRun { asked, runs } => Failure::NoRun { asked: asked.clone(), runs: runs.clone() },
             Failure::Host { code, message } => Failure::Host { code: *code, message: message.clone() },
             Failure::Backend(message) => Failure::Backend(message.clone()),
-            Failure::Solver { analysis, error } => Failure::Solver { analysis: *analysis, error: Failure::duplicate_fault(error) },
+            Failure::Solver { analysis, error, frame } => Failure::Solver { analysis: *analysis, error: Failure::duplicate_fault(error), frame: frame.clone() },
             Failure::Circuit { faults } => Failure::Circuit { faults: faults.clone() },
             Failure::Io { path, error } => Failure::Io { path: path.clone(), error: std::io::Error::new(error.kind(), error.to_string()) },
             Failure::Cancelled => Failure::Cancelled,
@@ -386,11 +389,11 @@ impl Failure {
         if let Some(unsettled) = LoopDrives::of(ir).failure(&error) {
             return unsettled;
         }
-        let Some(panic) = PanicFault::read(&error.to_string()) else { return Failure::Solver { analysis, error } };
+        let Some(panic) = PanicFault::read(&error.to_string()) else { return Failure::Solver { analysis, error, frame: None } };
         let (code, operation) = panic.leading_code().unwrap_or(("E0105", panic.operation.as_str()));
         let at = match (&panic.tick, time) {
             (Some(tick), _) => format!("tick {tick}"),
-            (None, Some(seconds)) => format!("t = {seconds:e} s"),
+            (None, Some(seconds)) => format!("t = {}", Seconds(seconds)),
             (None, None) => format!("the {analysis} analysis"),
         };
         Failure::Host { code, message: format!("a model panicked under known control in `{}` at {at}: {operation}", panic.instance) }
@@ -408,7 +411,7 @@ impl Failure {
 
     /// The failure of the read of the `let` at `path`, whose evaluation for the host panicked with `message` at `time` (§21 rule 6).
     pub(crate) fn from_let(path: &str, message: &str, time: f64) -> Failure {
-        Failure::Host { code: "E0105", message: format!("the `let` `{path}` panicked when it was evaluated for the host at t = {time:e} s: {message}") }
+        Failure::Host { code: "E0105", message: format!("the `let` `{path}` panicked when it was evaluated for the host at t = {}: {message}", Seconds(time)) }
     }
 }
 
@@ -431,7 +434,7 @@ impl std::fmt::Display for Failure {
             }
             Failure::Host { code, message } => write!(f, "{code}: {message}"),
             Failure::Backend(message) => f.write_str(message),
-            Failure::Solver { analysis, error } => write!(f, "the {analysis} analysis failed: {error}"),
+            Failure::Solver { analysis, error, .. } => write!(f, "the {analysis} analysis failed: {error}"),
             Failure::Io { path, error } => write!(f, "{}: {error}", path.display()),
             Failure::Circuit { faults } => {
                 let told: Vec<String> = faults.iter().map(|fault| format!("E0503: {}", crate::circuit_report::CircuitFaultText(fault))).collect();
@@ -528,7 +531,7 @@ mod tests {
         use super::Failure;
         use piperine_solver::device_authoring::{AnalogError, SolverDomain};
         let under = |detail: &str, cause: Box<dyn std::error::Error + Send + Sync>| AnalogError::WithCause { domain: SolverDomain::Transient, detail: detail.into(), cause };
-        let failure = Failure::Solver { analysis: "transient", error: under("outer", Box::new(under("middle", "inner".into()))) };
+        let failure = Failure::Solver { analysis: "transient", error: under("outer", Box::new(under("middle", "inner".into()))), frame: None };
         assert_eq!(failure.root_cause().as_deref(), Some("inner"));
         assert_eq!(Failure::Backend("no cause".into()).root_cause(), None);
     }

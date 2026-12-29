@@ -609,6 +609,7 @@ compile
 compiled
 compiler
 compiles
+compiling
 complement
 complete
 completed
@@ -1129,6 +1130,7 @@ equations
 equilibria
 equilibrium
 equivalent
+erase
 error
 errored
 errors
@@ -1387,6 +1389,7 @@ fraction
 fragment
 fragments
 frame
+framed
 frames
 free
 freely
@@ -1529,6 +1532,7 @@ held
 help
 helper
 helpers
+helps
 here
 hertz
 hex
@@ -1887,6 +1891,7 @@ lift
 lifts
 lifted
 like
+likely
 limb
 limbs
 limit
@@ -2022,6 +2027,7 @@ mean
 meaning
 meanings
 means
+meant
 measure
 measured
 measurement
@@ -2715,6 +2721,7 @@ recursively
 redeclared
 redefined
 redirection
+redraw
 reduce
 reduced
 reduction
@@ -2986,6 +2993,7 @@ scope
 scopes
 score
 scratch
+screen
 script
 scripted
 scrutinee
@@ -3147,6 +3155,7 @@ slew
 slice
 sliced
 slices
+slip
 slope
 slot
 slots
@@ -3321,6 +3330,8 @@ suffix
 suffixed
 suffixes
 sugar
+suggested
+suggestion
 suite
 sum
 summaries

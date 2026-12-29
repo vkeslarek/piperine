@@ -465,7 +465,7 @@ fn e0504_is_a_step_after_a_digital_change_that_does_not_converge() {
     let source = format!("{CIRCUIT_PARTS}module Chatter(p: Electrical, n: Electrical, in go: Bit) {{ }}\nanalog for Chatter {{ i(p, n) +> if go {{ if v(p, n) > 0.5 {{ 1e-3 }} else {{ -1e-3 }} }} else {{ 0.0 }}; }}\nmodule Top() {{ signal n: Electrical; signal go: Bit = false; let r1 = R(n, gnd); let c = Chatter(n, gnd, go); }}\ndigital for Top {{ on at(5e-7) {{ go <- true; }} }}\n");
     let faulty = Faulty::running("errors~5c44ed1d", &source, Faulty::transient_of_top(2e-6, Some(1e-8)));
     let run = faulty.first("E0504");
-    assert!(run.message.contains("it reads the delivery of Top.go") && run.message.contains("at t = 5.0000000"), "{}", run.message);
+    assert!(run.message.contains("it reads the delivery of Top.go") && run.message.contains("at t = 500 ns"), "{}", run.message);
 }
 
 #[test]
@@ -495,7 +495,7 @@ fn e0508_is_a_transient_step_that_cannot_be_completed_at_the_smallest_step() {
     let source = format!("{CIRCUIT_PARTS}module Chatter(p: Electrical, n: Electrical) {{ from_time: f64 = 1e-6; }}\nanalog for Chatter {{ i(p, n) +> if now() > from_time {{ if v(p, n) > 0.5 {{ 1e-3 }} else {{ -1e-3 }} }} else {{ 0.0 }}; }}\nmodule Top() {{ signal n: Electrical; let r1 = R(n, gnd); let c = Chatter(n, gnd); }}\n");
     let faulty = Faulty::running("errors~5c44e91d", &source, Faulty::transient_of_top(2e-6, Some(1e-8)));
     let run = faulty.first("E0508");
-    assert!(run.message.contains("the step fails at the smallest step") && run.message.contains("at t = 1.0000000"), "{}", run.message);
+    assert!(run.message.contains("the step fails at the smallest step") && run.message.contains("at t = 1 us"), "{}", run.message);
 }
 
 #[test]
