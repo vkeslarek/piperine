@@ -6,6 +6,7 @@
 //! into [`FieldType`]s kept in `Types::layouts`. A type that contains itself, directly or
 //! through structs, enums, tuples, arrays and `Option`, is `E0186` (§1.3.8).
 
+use crate::types::carrier::nature_identity::NatureIdentity;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, Name, PomResolution, BodyTypeId};
@@ -521,15 +522,29 @@ impl ExpressionTyping<'_, '_> {
                     return None;
                 }
                 for item in items.iter().filter(|i| **i != first) {
-                    self.check(*item, &ty);
+                    self.element_meets(*item, &ty);
                 }
                 return Some(CheckedType::array(ty, items.len() as u64));
             }
         };
         for item in items {
-            self.check(*item, &element);
+            self.element_meets(*item, &element);
         }
         Some(CheckedType::array(element, items.len() as u64))
+    }
+
+    /// The element `item` of an array written in place meets the element type `element`. A node of a compatible nature meets a
+    /// node element, as it connects to a port of that nature (§4 rule 13, §8.1.10): `[a, b]` is a connection, element by
+    /// element. Every other element has the element type itself.
+    fn element_meets(&mut self, item: BodyExpressionId, element: &CheckedType) {
+        if let CheckedType::Node(wanted) = element
+            && let Some((_, CheckedType::Node(found))) = self.carriers().declared_port(item)
+            && NatureIdentity::compatible(self.state.design, *wanted, found)
+        {
+            self.infer(item);
+            return;
+        }
+        self.check(item, element);
     }
 
     /// `[x; N]` (§1.2.5): `x` is `Copy`; `N` a const expression the checker folds or evaluates, else `E0188`

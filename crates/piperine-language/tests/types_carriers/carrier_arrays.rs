@@ -302,6 +302,15 @@ fn an_array_expression_of_nodes_connects_an_array_port_element_by_element() {
 }
 
 #[test]
+fn nodes_of_compatible_natures_meet_in_an_array_written_in_place() {
+    // §4 rule 13, §8.1.10: each element connects as one node does, whichever is written first; an incompatible one stays refused
+    let top = |body: &str| format!("module Many<const N: usize>(u: [VSignal; N], y: VSignal) {{ }}\nmodule Top() {{ signal two: VSignal; signal cap: Electrical; signal hot: Thermal; signal b: VSignal; {body} }}");
+    StandardTopCheck::assert_clean(&top("let p = Many([two, cap], b);"));
+    StandardTopCheck::assert_clean(&top("let p = Many([cap, two, gnd], b);"));
+    StandardTopCheck::assert_one(&top("let p = Many([two, hot], b);"), "E0180", "");
+}
+
+#[test]
 fn an_element_of_another_nature_is_e0180() {
     // an element that is not a node of the port's nature is E0180 (the elements meet in the type of the first)
     let top = |body: &str| format!("module Pair(c: [Electrical; 2]) {{ }}\nmodule Top(in clk: Bit) {{ signal a: Electrical; {body} }}");
