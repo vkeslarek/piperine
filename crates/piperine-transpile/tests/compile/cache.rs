@@ -499,12 +499,13 @@ fn a_cold_open_prints_the_design_once() {
     assert_eq!(fresh.prints(), 1, "the compile's own print");
 }
 
-// Domains no chain of nets joins leave the fused units in one round, however many there are: a round each made the
-// planning of a design grow with the square of its refused domains.
+// Refused domains leave the fused units in one round, however many there are, also with an instance on their nets that
+// a rule of the grouping holds back (one whose `never` is written by nothing): a round each made the planning of a
+// design grow with the square of its refused domains.
 #[test]
-fn separate_refused_domains_leave_in_the_same_round() {
+fn refused_domains_leave_in_the_same_round() {
     let rounds = |buses: usize| {
-        let declared: String = (0..buses).map(|i| format!("signal bus{i}: [Wire; 2]; let a{i} = Drive(bus{i}); let b{i} = Drive(bus{i});\n")).collect();
+        let declared: String = (0..buses).map(|i| format!("signal bus{i}: [Wire; 2]; let a{i} = Drive(bus{i}, high); let b{i} = Drive(bus{i}, high);\n")).collect();
         let source = format!(
             "use std::nets::{{Driven, Tribuf}};
 pub nature Wire;
@@ -512,8 +513,10 @@ impl Discrete<Driven> for Wire {{}}
 impl Resolve<Driven> for Wire {{
     fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {{ Driven::strongest(drives) }}
 }}
-module Drive(y: [Wire; 2]) {{ for k in 0..2 {{ y[k] = Driven::strong(true); }} }}
-pub module Top() {{ {declared} }}"
+module Drive(y: [Wire; 2], in a: Bit) {{ for k in 0..2 {{ y[k] = Driven::strong(a); }} }}
+module Idle(in a: Bit, out q: Bit = false, out never: Bit = true) {{}}
+digital for Idle {{ on a.rise() {{ q <- a; }} }}
+pub module Top() {{ signal high: Bit = true; signal q: Bit; signal never: Bit; let idle = Idle(high, q, never); {declared} }}"
         );
         let transpiler = Transpiler::new(Arc::new(SourceElaboration::ir(&source, "Top"))).unwrap_or_else(|e| panic!("{e}"));
         FusedUnits::of(transpiler.ir(), transpiler.plans()).rounds

@@ -119,26 +119,11 @@ impl FusionPlan {
         FusedUnitPlan::of(&FusionInputs { ir, plans, usage: &self.usage, nets: &self.nets }, held)
     }
 
-    /// Of the domains `refused` (their indices, in order) of this plan of `ir`, planned by `plans` and grouped without
-    /// `left`, those that may all be left at once with the plan that leaving them one by one would give. Domains no
-    /// chain of nets joins never change each other. Within a set that nets join, leaving a domain changes another only
-    /// by letting back an instance a rule of the grouping had left out: a set with none lets all its refused domains go,
-    /// a set with one the first.
-    pub fn left_together(&self, ir: &Ir, plans: &[Option<BodyPlan>], left: &[(InstanceId, FusionExclusion)], refused: &[usize]) -> Vec<usize> {
-        let asked = FusionCandidates::of(ir, plans);
-        let ours: BTreeSet<InstanceId> = left.iter().map(|(instance, _)| *instance).collect();
-        let held_back: BTreeSet<usize> = asked
-            .candidates()
-            .into_iter()
-            .filter(|instance| *self.standings.standing(*instance) != InstanceStanding::Candidate && !ours.contains(instance))
-            .map(|instance| self.nets.component(instance))
-            .collect();
-        let mut taken = BTreeSet::new();
-        let together = |domain: &usize| {
-            let first = self.domains.get(*domain).and_then(|held| held.domain.members.first());
-            first.map(|member| self.nets.component(*member)).is_some_and(|set| taken.insert(set) || !held_back.contains(&set))
-        };
-        refused.iter().copied().filter(together).collect()
+    /// Whether the domains of `next` are those of this plan less the ones at `gone` (their indices): leaving the
+    /// members of those brought back no instance a rule of the grouping had held back and changed no other domain.
+    pub fn only_loses(&self, next: &FusionPlan, gone: &BTreeSet<usize>) -> bool {
+        let kept = self.domains.iter().enumerate().filter(|(index, _)| !gone.contains(index));
+        kept.map(|(_, held)| &held.domain).eq(next.domains.iter().map(|held| &held.domain))
     }
 
     /// The mode each domain runs in under `request`, in plan order: its rule's choice, or the mode forced on all.

@@ -34,26 +34,45 @@ pub struct FusedUnits {
 impl FusedUnits {
     /// The units of `ir`, its bodies planned by `plans`: the design's fusion plan, grouped again without the members of
     /// each domain whose unit is refused until every domain prints. Each round leaves at least one candidate out, so
-    /// the grouping ends; the domains that cannot change each other leave in one round
-    /// ([`FusionPlan::left_together`]).
+    /// the grouping ends. What is left is what leaving the refused domains one by one, the first first, would leave.
+    /// A round takes many domains unless leaving them brings back an instance a rule had held back: at worst, when each
+    /// refused domain brings one back, there is a round each, as one by one.
     pub fn of(ir: &Ir, plans: &[Option<BodyPlan>]) -> FusedUnits {
         let mut left: Vec<(InstanceId, FusionExclusion)> = Vec::new();
+        let mut plan = FusionPlan::leaving(ir, plans, &left);
+        let mut width = usize::MAX;
         let mut rounds = 0;
         loop {
             rounds += 1;
-            let plan = FusionPlan::leaving(ir, plans, &left);
-            match FusedUnits::printed(ir, plans, &plan) {
+            let refused = match FusedUnits::printed(ir, plans, &plan) {
                 Ok(units) => return FusedUnits { left: Self::forms(&left), rounds, ..units },
-                Err(refused) => {
-                    let domains: Vec<usize> = refused.iter().map(|(domain, _)| *domain).collect();
-                    let together: BTreeSet<usize> = plan.left_together(ir, plans, &left, &domains).into_iter().collect();
-                    for (domain, form) in refused.iter().filter(|(domain, _)| together.contains(domain)) {
-                        let members = plan.domains.get(*domain).map_or(&[][..], |held| held.domain.members.as_slice());
-                        left.extend(members.iter().map(|member| (*member, FusionExclusion::UnprintedForm(form.clone()))));
-                    }
+                Err(refused) => refused,
+            };
+            // As many of the first refused domains as leave together without any other domain changing, by halving:
+            // a plan that changes another one is where leaving one by one may part from leaving together. One alone is
+            // a step of leaving one by one, whatever it changes.
+            let mut count = width.min(refused.len());
+            loop {
+                let (together, next) = FusedUnits::without(ir, plans, &plan, &left, &refused[..count]);
+                if count == 1 || plan.only_loses(&next, &refused[..count].iter().map(|(domain, _)| *domain).collect()) {
+                    (left, plan) = (together, next);
+                    width = count.saturating_mul(2);
+                    break;
                 }
+                count /= 2;
             }
         }
+    }
+
+    /// `left` with the members of the domains `refused` of `plan`, and the plan of the design without them.
+    fn without(ir: &Ir, plans: &[Option<BodyPlan>], plan: &FusionPlan, left: &[(InstanceId, FusionExclusion)], refused: &[(usize, String)]) -> (Vec<(InstanceId, FusionExclusion)>, FusionPlan) {
+        let mut left = left.to_vec();
+        for (domain, form) in refused {
+            let members = plan.domains.get(*domain).map_or(&[][..], |held| held.domain.members.as_slice());
+            left.extend(members.iter().map(|member| (*member, FusionExclusion::UnprintedForm(form.clone()))));
+        }
+        let next = FusionPlan::leaving(ir, plans, &left);
+        (left, next)
     }
 
     /// The units of `plan`, or each domain whose unit is refused, with the refusal's text: the units that do not
