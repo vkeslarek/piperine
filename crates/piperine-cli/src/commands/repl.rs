@@ -204,14 +204,20 @@ impl ReplShell {
     }
 
     /// `open <run>`: a session of that run of the manifest, in place of the one open. One that does not open leaves the
-    /// one open as it was.
+    /// one open as it was; so does an interrupt while it opens.
     fn open(&mut self, run: &str, out: &Out, err: &mut dyn Write) -> Result<(), CommandRunStop> {
         let mut spec = self.project.request(Some(run), &RequestOverrides::default())?;
         if Batch::of(&spec)?.is_some() {
             return Err(CommandRunStop::Failed(Failure::Host { code: "P0010", message: "a batch has no session: run it with `piperine run`".to_string() }));
         }
-        spec.options.cancel = Some(Interrupt::handled()?.token());
-        let session = Session::open_announced(&self.project, &spec, &self.settings, &mut |top| RunCommand::announce(err, &spec.name, top))?;
+        let interrupt = Interrupt::handled()?;
+        spec.options.cancel = Some(interrupt.token());
+        let opened = {
+            let _watched = interrupt.watch();
+            Session::open_announced(&self.project, &spec, &self.settings, &mut |top| RunCommand::announce(err, &spec.name, top))
+        };
+        // an interrupt of the terminal reaches the compiler too, whose complaint of it says nothing of the design
+        let session = opened.map_err(|failure| if interrupt.token().is_cancelled() { Failure::Cancelled } else { failure })?;
         Warnings::write(session.warnings(), err);
         writeln!(out.borrow_mut(), "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
         self.open = Some(OpenRun { session, printed: 0 });
