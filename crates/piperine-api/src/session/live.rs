@@ -187,7 +187,8 @@ impl Session {
         let at = run.transient.at();
         let is_later = run.transient.digital_plan().resolution.tick_of(stop).is_ok_and(|tick| tick.0 > at.tick);
         if !is_later {
-            let message = format!("`continue_to` is given the stop {stop}, which is not after the last instant of the run, {}", Seconds(at.time), stop = Seconds(stop));
+            let [stop, last] = Seconds::apart(stop, at.time);
+            let message = format!("`continue_to` is given the stop {stop}, which is not after the last instant of the run, {last}");
             return Err(Failure::Host { code: "E0806", message });
         }
         // with a table file the rows leave as they settle
@@ -253,13 +254,14 @@ impl Session {
     fn pause(&self, stop: Option<f64>) -> Result<Option<f64>, Failure> {
         let Some(stop) = stop else { return Ok(None) };
         let (Some(end), Some(plan)) = (self.stop_time(), self.digital_plan()) else { return Err(Session::ran()) };
-        let refused = |why: String| Failure::Host { code: "E0806", message: format!("`run_until` is given the stop {stop}, {why}", stop = Seconds(stop)) };
+        let [given, end_text] = Seconds::apart(stop, end);
+        let refused = |why: String| Failure::Host { code: "E0806", message: format!("`run_until` is given the stop {given}, {why}") };
         let tick = plan.resolution.tick_of(stop).map_err(|_| refused("which is no time of the run".to_string()))?.0;
         let last = plan.resolution.tick_of(end).map_err(|error| Failure::Backend(format!("the stop of the run, {end}, is no tick: {error}", end = Seconds(end))))?.0;
         let now = self.transient().map_or(0, |transient| transient.at().tick);
         match tick {
             _ if tick < now => Err(refused("a time already past".to_string())),
-            _ if tick > last => Err(refused(format!("after the run's own at {end}: `continue_to` moves that one", end = Seconds(end)))),
+            _ if tick > last => Err(refused(format!("after the run's own at {end_text}: `continue_to` moves that one"))),
             _ => Ok((tick < last).then_some(stop)),
         }
     }

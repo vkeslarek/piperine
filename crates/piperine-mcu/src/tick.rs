@@ -75,12 +75,14 @@ impl fmt::Display for TimingError {
         match self {
             TimingError::NotPositive { param, value } => write!(formatter, "`{param}` must be finite and positive, got {value}", value = Seconds(*value)),
             TimingError::UnderOneTick { param, value, resolution } => {
-                write!(formatter, "`{param}` = {value} is under one tick of the resolution {resolution}", value = Seconds(*value), resolution = Seconds(*resolution))
+                let [value, resolution] = Seconds::apart(*value, *resolution);
+                write!(formatter, "`{param}` = {value} is under one tick of the resolution {resolution}")
             }
             TimingError::Inexact { unit, resolution } => write!(
                 formatter,
-                "the resolution {resolution} gives no exact count of ticks per {unit}: the reduced ratio does not fit two 64-bit integers"
-            , resolution = Seconds(*resolution)),
+                "the resolution {} gives no exact count of ticks per {unit}: the reduced ratio does not fit two 64-bit integers",
+                Seconds(*resolution)
+            ),
             TimingError::OutOfRange { param, value, resolution } => {
                 write!(formatter, "`{param}` = {value} is more than {} ticks of the resolution {resolution}", u64::MAX, value = Seconds(*value), resolution = Seconds(*resolution))
             }

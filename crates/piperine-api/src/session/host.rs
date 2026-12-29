@@ -458,7 +458,8 @@ impl Session {
     fn refuse_after_the_stop(&self, time: f64, action: &str) -> Result<(), Failure> {
         let Some(stop) = self.stop_time().filter(|stop| time > *stop) else { return Ok(()) };
         let way_out = if matches!(self.state(), crate::run_control::SessionState::Finished(_)) { ": move the stop with `continue_to` first" } else { ": the run never reaches it" };
-        Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time}, after the run's stop at {stop}{way_out}", time = Seconds(time), stop = Seconds(stop)) })
+        let [time, stop] = Seconds::apart(time, stop);
+        Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time}, after the run's stop at {stop}{way_out}") })
     }
 
     /// The plan's net, the type held and whether the net is a resolved drive net (its layout ends in the `driving` byte) of the discrete

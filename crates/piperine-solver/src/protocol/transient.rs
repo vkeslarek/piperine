@@ -569,12 +569,13 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         if stop > self.now && stop_tick <= self.now_tick {
             // Every step ends on a later tick, past this stop: a run that took
             // no step would end short of it with no error.
+            let [stop, now] = Seconds::apart(stop, self.now);
             return Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!(
-                    "the stop {stop} lies after t = {} but inside its tick {}: no step reaches it",
-                    Seconds(self.now), self.now_tick
-                , stop = Seconds(stop)),
+                    "the stop {stop} lies after t = {now} but inside its tick {}: no step reaches it",
+                    self.now_tick
+                ),
             ));
         }
         Ok(stop_tick)

@@ -85,7 +85,10 @@ impl NodeSource {
             return Err(refused(format!("the corner ({time}, {value}) of the source of `{port}` is not a finite point")));
         }
         match self.corners.windows(2).find(|pair| pair[1].0 <= pair[0].0) {
-            Some(pair) => Err(refused(format!("the corners of the source of `{port}` are not strictly increasing in time: {} is followed by {}", Seconds(pair[0].0), Seconds(pair[1].0)))),
+            Some(pair) => {
+                let [first, next] = Seconds::apart(pair[0].0, pair[1].0);
+                Err(refused(format!("the corners of the source of `{port}` are not strictly increasing in time: {first} is followed by {next}")))
+            }
             None => Ok(()),
         }
     }

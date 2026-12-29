@@ -1385,7 +1385,8 @@ impl CommitCheck<'_> {
             && self.keeps_bounds
             && c.after < seconds
         {
-            return Err(self.reject(format!("reaction {reaction} statement {} is LATER with a bound of {seconds} and committed after {}", c.commit_site, Seconds(c.after), seconds = Seconds(seconds))));
+            let [bound, after] = Seconds::apart(seconds, c.after);
+            return Err(self.reject(format!("reaction {reaction} statement {} is LATER with a bound of {bound} and committed after {after}", c.commit_site)));
         }
         Ok(s)
     }

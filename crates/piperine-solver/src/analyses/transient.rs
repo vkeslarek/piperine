@@ -416,9 +416,10 @@ impl TransientSolver<'_> {
         }
         if self.reentry_state.is_none() && stop > start && resolution.tick_of(start).is_ok_and(|start| tick <= start) {
             let spt = resolution.seconds_per_tick;
+            let [stop, start] = Seconds::apart(stop, start);
             return Err(AnalogError::simple(
                 SolverDomain::Transient,
-                format!("the stop {stop} is zero ticks of {spt} after t = {start}: no step reaches it", stop = Seconds(stop), spt = Seconds(spt), start = Seconds(start)),
+                format!("the stop {stop} is zero ticks of {} after t = {start}: no step reaches it", Seconds(spt)),
             ));
         }
         let rounded = TransientAnalysisOptions::grid_time(stop, resolution.seconds_per_tick);
