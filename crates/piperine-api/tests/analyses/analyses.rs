@@ -451,6 +451,146 @@ impl SineRc {
     }
 }
 
+/// A sine of 1 V at 1 MHz into 1 kOhm, with what `body` adds at `a` and at `b`.
+struct PastBench;
+
+impl PastBench {
+    const RESISTOR: &'static str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Sine(p: Electrical) { }\nanalog for Sine { v(p) +> (6.283185307179586e6 * now()).sin(); }\n";
+
+    fn run(body: &str) -> Result<Table, Failure> {
+        PastBench::run_after(body, 0.0)
+    }
+
+    /// A tenth of a sine of `volts` and nine tenths of its own output one period before.
+    fn echo(volts: f64) -> String {
+        format!("module Echo(a: Electrical, b: Electrical) {{ }}\nanalog for Echo {{ v(b) +> {volts:e} * 0.1 * v(a) + 0.9 * delay(b, 1u); }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let s = Sine(a);\n    let t = Echo(a, b);\n    let r2 = Resistor {{ r: 50.0 }}(b, gnd);\n}}\n")
+    }
+
+    /// [`PastBench::run`], the shooting starting after a warm-up of `tstab` seconds.
+    fn run_after(body: &str, tstab: f64) -> Result<Table, Failure> {
+        PastBench::run_in_steps(body, tstab, 2e-9)
+    }
+
+    /// [`PastBench::run_after`], in steps of at most `max_step` seconds.
+    fn run_in_steps(body: &str, tstab: f64, max_step: f64) -> Result<Table, Failure> {
+        let text = format!("{}{body}", PastBench::RESISTOR);
+        let overrides = RequestOverrides { analysis: Some("pss".into()), top: Some("Top".into()), period: Some(1e-6), tstab: Some(tstab), max_step: Some(max_step), print_step: Some(2.5e-7), print: vec!["b".into()], ..RequestOverrides::default() };
+        AnalysisRun::run_text(&text, overrides)
+    }
+}
+
+/// A phase that is not wrapped grows by one turn each period and has no periodic value: it is named before shooting
+/// moves it, which would send it where its sine is noise and events fire without end.
+#[test]
+fn pss_refuses_a_state_that_grows_each_period() {
+    let grows = "module Top() { signal q: Bit = true; signal d: Bit = false; signal turns: VSignal; signal over: Tracked; signal y: VSignal; }\nanalog for Top { potential(turns) +> if is_static() { 0.0 } else { idt(1k, 0.0) }; potential(over) +> (2.0 * PI * v(turns)).sin(); potential(y) +> if d { 5.0 } else { 0.0 }; }\ndigital for Top { on above(over) { q <- true; } on q.changed() { d <- q after 1p; } }\n";
+    let overrides = RequestOverrides { analysis: Some("pss".into()), top: Some("Top".into()), period: Some(1e-3), max_step: Some(2e-5), max_steps: Some(20_000), ..RequestOverrides::default() };
+    let said = AnalysisRun::message(&AnalysisRun::run_text(grows, overrides).map(drop).expect_err("a phase that grows"));
+    assert!(said.contains("E0514: `node Top.turns` grows by 1 each period: it never repeats"), "{said}");
+}
+
+#[test]
+fn pss_solves_a_slow_leak_and_refuses_an_orbit_lost_in_rounding() {
+    let parts = "module Res(p: Electrical, n: Electrical) { r: f64; }\nanalog for Res { i(p, n) +> v(p, n) / r; }\nmodule Cap(p: Electrical, n: Electrical) { c: f64; signal q: Charge; }\nanalog for Cap { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n";
+    let run = |top: &str| {
+        let overrides = RequestOverrides { analysis: Some("pss".into()), top: Some("Top".into()), print: vec!["b".into()], period: Some(1e-6), max_step: Some(1e-8), ..RequestOverrides::default() };
+        AnalysisRun::run_text(&format!("{parts}{top}"), overrides)
+    };
+    // a time constant of a million periods moves alike in two periods, and has its orbit
+    let leak = "module Source(p: Electrical) { }\nanalog for Source { v(p) +> 50.0 * (1.0 - (6.283185307179586e6 * now()).cos()); }\nmodule Top() { signal x: Electrical; signal b: Electrical; let s = Source(x); let r = Res { r: 1e6 }(x, b); let c = Cap { c: 1u }(b, gnd); }\n";
+    run(leak).expect("a slow leak is solved for");
+    // 5 nA on 1 nF with 1e15 ohm across it: near its orbit of 5 MV, a period moves it by less than the tolerance from half a
+    // megavolt off. Beside it a node that starts at 1 GV and moves by less than the rounding of its value in a period
+    let charger = "module Source(p: Electrical) { mean: f64; }\nanalog for Source { i(p) +> -(mean * (1.0 - (6.283185307179586e6 * now()).cos())); }\n";
+    let high = "module High(p: Electrical) { }\nanalog for High { v(p) +> 1e9 + 0.5 * (1.0 - (6.283185307179586e6 * now()).cos()); }\nmodule Top() { signal x: Electrical; signal high: Electrical; signal b: Electrical; let h = High(x); let r = Res { r: 1k }(x, high); let c = Cap { c: 100u }(high, gnd); let i = Source { mean: 5n }(b); let cb = Cap { c: 1n }(b, gnd); let rb = Res { r: 1e15 }(b, gnd); }\n";
+    let table = run(&format!("{charger}{high}")).unwrap_or_else(|f| panic!("{f}"));
+    let found = TableReading::real(&table.rows[0][1]);
+    assert!((found / 5e6 - 1.0).abs() < 1e-2, "{found} for 5e6");
+    // a capacitor charged for ever: shooting carries it to where a period's charge no longer shows
+    let charged = "module Top() { signal b: Electrical; let i = Source { mean: 5e-4 }(b); let c = Cap { c: 1u }(b, gnd); let r = Res { r: 1e15 }(b, gnd); }\n";
+    let said = AnalysisRun::message(&run(&format!("{charger}{charged}")).expect_err("no orbit"));
+    assert!(said.contains("E0514: `node Top.b"), "{said}");
+}
+
+#[test]
+fn pss_refuses_a_past_that_a_shot_does_not_carry() {
+    // §16.3, `E0513`: a lossless line of the library (a `delay`) and a `convolve`, each named by its instance
+    let line = "use std::spice::line::lossless::LosslessTransmissionLine;\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal src: Electrical;\n    let s = Sine(src);\n    let r1 = Resistor { r: 50.0 }(src, a);\n    let t = LosslessTransmissionLine { z0: 50.0, td: Some(100n) }(a, gnd, b, gnd);\n    let r2 = Resistor { r: 50.0 }(b, gnd);\n}\n";
+    let convolution = "module Smoother(a: Electrical, b: Electrical) { }\nanalog for Smoother { v(b) +> convolve(a, |t| 0.5 * t * t, 1.0, |w| (1.0, 0.0)); }\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let s = Sine(a);\n    let t = Smoother(a, b);\n    let r2 = Resistor { r: 50.0 }(b, gnd);\n}\n";
+    for (body, term) in [(line, "the delay at"), (convolution, "the convolution at")] {
+        let message = AnalysisRun::message(&PastBench::run(body).expect_err("a past a shot does not carry"));
+        assert!(message.contains("E0513") && message.contains(term) && message.contains("in `Top.t`"), "{message}");
+    }
+    // a pulse the warm-up left in a delay, which no period makes again, would enter the orbit unseen
+    let ghost = "module Once(b: Electrical) { signal w: Electrical; }\nanalog for Once { v(w) +> if now() > 1.9u && now() < 1.95u { 1.0 } else { 0.0 }; v(b) +> delay(w, 150n); }\nmodule Top() {\n    signal b: Electrical;\n    let t = Once(b);\n    let r2 = Resistor { r: 50.0 }(b, gnd);\n}\n";
+    let message = AnalysisRun::message(&PastBench::run_after(ghost, 2e-6).expect_err("a past that does not repeat"));
+    assert!(message.contains("E0513") && message.contains("in `Top.t`"), "{message}");
+}
+
+#[test]
+fn pss_refuses_an_echo_that_has_not_settled_at_any_size_of_the_signal() {
+    // §16.3 rule 4: an echo that keeps 0.9 of itself each period changes, 50 periods in, by less than the tolerance, and ten
+    // times that is still to come; after 100 it is the sine. The circuit is linear, so 100 uV are judged as 1 V is
+    for volts in [1.0, 1e-4] {
+        let echo = PastBench::echo(volts);
+        let message = AnalysisRun::message(&PastBench::run_in_steps(&echo, 50e-6, 1e-8).err().unwrap_or_else(|| panic!("{volts} V: a past that has not settled ran")));
+        assert!(message.contains("E0513") && message.contains("in `Top.t`"), "{volts} V: {message}");
+        let table = PastBench::run_in_steps(&echo, 100e-6, 1e-8).unwrap_or_else(|f| panic!("{volts} V: {f}"));
+        assert!((TableReading::real(&table.rows[0][1]) / volts - 1.0).abs() < 1e-3, "{volts} V, a quarter of a period in: {table:?}");
+    }
+}
+
+#[test]
+fn pss_judges_a_past_only_on_an_orbit_it_found() {
+    // §16.3 rule 4: the run's own error stays the answer when there is no orbit to judge
+    let fault = "module Fault(a: Electrical, b: Electrical) { }\nanalog for Fault { v(b) +> delay(a, 100n) + if now() > 1.3u { 1.0 / (v(a) - v(a)) } else { 0.0 }; }\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let s = Sine(a);\n    let t = Fault(a, b);\n    let r2 = Resistor { r: 50.0 }(b, gnd);\n}\n";
+    let message = AnalysisRun::message(&PastBench::run(fault).expect_err("an infinite contribution"));
+    assert!(message.contains("E0507") && !message.contains("E0513"), "{message}");
+}
+
+#[test]
+fn pss_runs_a_past_that_repeats() {
+    // §16.3 rule 4: a delayed constant, and a delayed sine once the warm-up is longer than the delay
+    let delayed = |source: &str| format!("module Line(a: Electrical, b: Electrical) {{ }}\nanalog for Line {{ v(b) +> delay(a, 100n); }}\nmodule Rail(p: Electrical) {{ }}\nanalog for Rail {{ v(p) +> 2.0; }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let s = {source}(a);\n    let t = Line(a, b);\n    let r2 = Resistor {{ r: 50.0 }}(b, gnd);\n}}\n");
+    // at a quarter of the period: the rail, and the sine 100 ns before
+    for (source, tstab, followed) in [("Rail", 0.0, 2.0), ("Sine", 2e-6, (6.283185307179586 * 0.15_f64).sin())] {
+        let table = PastBench::run_after(&delayed(source), tstab).unwrap_or_else(|f| panic!("{f}"));
+        let found = TableReading::real(&table.rows[1][1]);
+        assert!((found - followed).abs() < 1e-2, "{source}: {found} for {followed}");
+    }
+}
+
+#[test]
+fn pss_runs_a_delay_that_no_transient_reads() {
+    // §16.3 rule 4, §14 rule 9: the site keeps zeros in a transient, so no past is dropped
+    let idle = "module Phase(a: Electrical, b: Electrical) { }\nanalog for Phase { v(b) +> if !analysis(Analysis::Transient) { delay(a, 100n) } else { v(a) }; }\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let s = Sine(a);\n    let t = Phase(a, b);\n    let r2 = Resistor { r: 50.0 }(b, gnd);\n}\n";
+    let table = PastBench::run(idle).unwrap_or_else(|f| panic!("{f}"));
+    let followed: Vec<f64> = table.rows.iter().map(|row| TableReading::real(&row[1])).collect();
+    assert!((followed[1] - 1.0).abs() < 1e-2, "{followed:?}");
+}
+
+#[test]
+fn pss_refuses_a_commit_that_the_period_does_not_hand_on() {
+    // §16.3 rule 4, `E0513`: the delayed commits of the first period fall in the second, and a shot starts with no queue of
+    // its own
+    let late = "module Late(f: Electrical, b: Electrical, out q: Bit = false) { signal over: Electrical; }\nanalog for Late { v(over) +> v(f) - 0.5; v(b) +> if q { 1.0 } else { 0.0 }; }\ndigital for Late { on cross(over) { q <- true after 950n; } on q.rise() { q <- false after 200n; } }\nmodule Top() {\n    signal f: Electrical;\n    signal b: Electrical;\n    signal q: Bit;\n    let s = Sine(f);\n    let k = Late(f, b, q);\n}\n";
+    let message = AnalysisRun::message(&PastBench::run(late).expect_err("a commit a shot does not carry"));
+    assert!(message.contains("E0513") && message.contains("`Top.q` by `Top.k`"), "{message}");
+}
+
+#[test]
+fn pss_starts_a_held_value_from_the_steady_state() {
+    // the hold keeps, over the first half of each period, the value the filtered sine had at the end of the last:
+    // a shot takes it from its start, not from the warm-up, so `b` is at once what it is at the end of the period
+    let hold = "module Hold(f: Electrical, b: Electrical) { }\nanalog for Hold { let phase = now() - 1e-6 * (now() / 1e-6).floor(); v(b) +> if phase >= 0.5e-6 { v(f) } else { last_accepted(b).unwrap_or(0.0) }; }\nmodule Capacitance(p: Electrical) { signal q: Charge; }\nanalog for Capacitance { charge(q) +> 1e-10 * v(p); i(p) +> ddt(q); }\nmodule Top() {\n    signal src: Electrical;\n    signal f: Electrical;\n    signal b: Electrical;\n    let s = Sine(src);\n    let r1 = Resistor { r: 1k }(src, f);\n    let c1 = Capacitance(f);\n    let h = Hold(f, b);\n}\n";
+    let table = PastBench::run(hold).unwrap_or_else(|f| panic!("{f}"));
+    let held: Vec<f64> = table.rows.iter().map(|row| TableReading::real(&row[1])).collect();
+    // f = sin(wt - atan(wRC)) / sqrt(1 + (wRC)^2) at the end of a period
+    let omega_rc = std::f64::consts::TAU * 0.1;
+    let steady = -omega_rc / (1.0 + omega_rc * omega_rc);
+    assert!((held[1] - held[4]).abs() < 1e-6 && (held[1] - steady).abs() < 1e-2, "{held:?}, steady {steady}");
+}
+
 #[test]
 fn pss_solves_a_period_that_is_no_whole_number_of_ticks_and_ends_at_it() {
     // §16.3: the period is exact, not a tick. The orbit of the RC is the analytic one

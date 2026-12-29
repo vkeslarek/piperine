@@ -642,6 +642,45 @@ In a periodic small-signal or periodic noise analysis:
 How a shooting method updates the state between continued transients is the simulator's
 procedure. No model can observe it.
 
+4. **What a period starts with is what it ends with** (PARA REVISAO). A shot solves for the
+   unknowns and for what one accepted point determines, the charge of a `ddt` and the value
+   `last_accepted` reads, not for the history of a `delay` or of a `convolve` nor for the queue
+   of commits, so an orbit that is found is refused with `E0513` unless each such history over
+   all its term reaches back (the `max` of a delay, all of its past for a `convolve`) at the
+   start of the period, moved by one period, is the history at its end, and the commits pending
+   at the two are the same, each as long before it is due: values within the tolerances within
+   which the orbit itself repeats, times within the relative tolerance of the period. A history
+   that changes by less can still have far to go, so one that changes from the first period to
+   the second and by `r` times as much from the second to the third is refused unless `r` is
+   under 1 and the change divided by `1 - r` is within that tolerance; a change of no more than
+   the run's relative tolerance times that tolerance is no change. The tolerance is taken of the
+   greatest value of the history, so a linear circuit is judged alike at every size of its
+   signals above the absolute one. **This sees one rate, over two periods.** It misses what they
+   do not show: a history with several rates whose parts nearly cancel, one that settles while
+   it swings, and one so slow that its change is already taken for none can be accepted before
+   they have settled, further from the orbit than the tolerance. A longer `tstab` lets the slow
+   part be seen or die out, and a transient shows the settling itself. A history is judged
+   whether or not a transient still reads its site; a `convolve` whose input has moved since the
+   operating point, and a commit still pending from the warm-up, however far off, are refused. A
+   run that finds no orbit fails with its own error. The report names the instance and the term,
+   or the net and its driver.
+5. **A state that only grows has no periodic value** (PARA REVISAO). Where shooting finds no orbit,
+   and a state moves in the second period from the start state as much as in the first and as much
+   still in the last period shooting ran (or that period ran so far off that the change of a period
+   is under the rounding of the value), such as a phase `idt(f)` that is not wrapped, there is no
+   periodic steady state: the run fails with `E0514`, in place of the error of the shooting, and
+   names the unknown and the amount. Amounts are as much as each other within the tolerances within
+   which the orbit repeats. A state that
+   only settles slowly, such as a capacitor with a leak, moves alike in two periods too: it is
+   never refused for that, and is solved for. Nor is an orbit one to which shooting carried a state
+   so far from the start state that what a period adds to it there is under the rounding of the way it was
+   carried, over the steps of a period: it fails with `E0514` too. A state that starts at a large
+   value and stays there is not carried. And a period that hardly moves a state is not enough for an
+   orbit: shooting goes on while the step it would still take is more than an orbit may move, since
+   along a state with a slow leak a small change leaves a long way. A shot keeps
+   the state it arrives at and no other step, so that a run that goes astray is bounded in memory
+   and by its step budget.
+
 > **Resolution** (PARA REVISAO). The period `T` of a periodic steady state is exact: it is never
 > rounded to a tick. The warm-up ends at `tstab`, and the state is compared at `tstab + T` and
 > `tstab + 2T`, each an exact stop (§15 T8). A `max_step` is rounded (§15 T2).
@@ -914,6 +953,8 @@ A digital clock that nothing analog depends on costs the solver nothing.
 | `E0508` | A transient step cannot be completed at the smallest step the simulator takes: Newton does not converge there, an attempt already at that step having failed (a step first cut to it is retaken there once; a step that fails the truncation error (§17.2 rule 1) at it is accepted and counted, as ngspice does, never failed). The report names the time and the failing unknowns or `limit` instances. | run |
 | `E0509` | `bound_step(dt)` evaluated with `dt` not finite or `dt ≤ 0`. | run |
 | `E0512` | A transient of a circuit with a chain of derivatives: a differentiating `ddt` whose argument depends on the value of another differentiating `ddt` (Resolution "a derivative of a derivative"), naming both `ddt`s by instance and source position. | run |
+| `E0513` | A periodic steady state found for a circuit whose past does not repeat: the history of a `delay` or of a `convolve`, or the queue of commits, that the period starts with is not the one it ends with (§16.3 rule 4). The report names the instance and the term, or the net and its driver. | run |
+| `E0514` | A periodic steady state of a circuit with an unknown that grows by the same amount in each period, or that shooting carried so far that a period's change is lost in rounding (§16.3 rule 5), naming the unknown and the amount. | run |
 
 ### 17.3 Locating crossings
 

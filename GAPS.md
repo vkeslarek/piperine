@@ -22,7 +22,7 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 23 solver and performance points, 6 host gaps, 0 unproven. An entry
+**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 23 solver and performance points, 8 host gaps, 0 unproven. An entry
 leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
@@ -32,7 +32,7 @@ leaves this file in the commit that closes it; the decision and the test that cl
 | §4 Loud | L12, L33, L121, L122, L125, L126; §4.9: what `std::spice` does not provide |
 | §5 Spec holes and disagreements | none |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43 |
-| §7 Host surface | H15, H22, H23, H24, H25, H26 |
+| §7 Host surface | H15, H22, H23, H24, H25, H26, H27, H28 |
 | §8 Unproven | none |
 | §9 Coverage by spec part | — |
 | §10 Reference lists, changed entries, clusters | — |
@@ -327,6 +327,8 @@ The host runs ten analyses: `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens`, `
 | H24 | A clamp, a corner or a jump within about 1e-7 of the size of a node that a param moves by less than its rounding may be told as one the node stands on: the entry is `P0010`, though the node's own side has a slope. Never a wrong number. The steps of the difference go down to 2.4e-10 of the size. Owner: ABI 1.1 (H22), whose stated derivatives need no difference | §23.3.4a | S |
 | H25 | A reaction that commits under an `if` whose level lies within about 1e-6 of the size of such a node (`if v(drain) > 1.5 - 1u { a <- .. }` at 1.5 V) is in doubt: `E0808`, though no change of the param reaches the level. The same `if` as a value of an `emit` has its derivative at 1e-6 and 1e-7. Never a wrong number. Owner: ABI 1.1 (H22) | §23.3 | S |
 | H26 | A derivative refuses with `E0459` some code that runs straight on, although the function is known: a tuple whose part is given again after it holds a nested tuple, a function kept in an `Option` or in an array, and a write in an arm that returns. Never a wrong number. Owner: `spec-closure` review | §17.1 | S |
+| H27 | `pss` does not solve for the history of a `delay` or of a `convolve` nor for the queue of commits: an orbit found is refused with `E0513`, naming the instance, or the net and its driver, unless each history and the queue at the start of the period, moved by it, are those at its end, with nothing left of a change that shrinks geometrically, as the reflections of a line on a high load do, by what the second period tells of its rate (a matched lossless line was off by 0.289 V in silence). **The check sees one rate, over two periods, and what it misses is silent**: a history with two rates whose parts nearly cancel (0.99 and 0.8 a period, at one `tstab` of the seven tried around it: 7.7 % off), one that settles while it swings (0.99 a period, turning by 0.1 rad: 1.7 %), or one that keeps more than about 0.999 of itself each period, whose change is taken for none. The remedy is a longer `tstab`, or a `transient`. So a line runs only once a `tstab` has reached a past that repeats, a `convolve` only while its input has not moved since the operating point, and a commit pending from the warm-up stays refused. The cure is a shooting that solves for the history and the queue as it does for the unknowns. Owner: `pss-improvements`, the feature on periodic states that comes after the release | §16.3 | M |
+| H28 | **Silent, in two cases left.** (1) `pss` takes the start state for the orbit when the first period moves it by less than 1e-6, since it has no Jacobian yet to tell how far the orbit is: 1 uF behind 10 Mohm, fed by a mean of 6 V from a start at 1 V, moves by 5e-7 V a period and is given as 1 V. No `tstab` short of the time constant cures it. (2) Beside a state so large that the rounding of its value reaches the others through the Jacobian, a small unknown is held to that rounding and not to its own size: 1 nF charged by 5 nA over 1e15 ohm, beside a node of 1e9 V, is 0.3 % off its 5e6 V. And a true orbit that shooting does not reach is refused, never given wrong: a clamp thousands of periods of growth away, 1 kH with a leak of 1e7 periods, 1 nF charged by 15 nA over 1e15 ohm. The cure is the Jacobian at the start state, taken along the slow states without a shot for each unknown. Owner: `pss-improvements` | §16.3 | S |
 
 ---
 
@@ -349,8 +351,8 @@ the value they give, a `code` a program that raises it, and a `definition` cites
 | `appendices` | 243 | 31 definition, 115 refusable, 97 value | 1 |
 | `behavior` | 192 | 25 definition, 69 refusable, 98 value | 1 |
 | `carriers` | 100 | 9 definition, 46 refusable, 45 value | 0 |
-| `codes` | 190 | 190 code | 2 |
-| `execution` | 171 | 2 code, 7 definition, 37 refusable, 125 value | 6 |
+| `codes` | 192 | 192 code | 2 |
+| `execution` | 173 | 2 code, 7 definition, 39 refusable, 125 value | 6 |
 | `library_1` | 172 | 25 definition, 31 refusable, 116 value | 1 |
 | `library_2` | 208 | 5 definition, 52 refusable, 151 value | 1 |
 | `structure` | 161 | 41 definition, 81 refusable, 39 value | 1 |
@@ -364,7 +366,7 @@ the value they give, a `code` a program that raises it, and a `definition` cites
 
 ## 10. Reference lists
 
-**Error codes of the spec that no source file mentions (2 of 188).** A code counts as mentioned when it is spelled
+**Error codes of the spec that no source file mentions (2 of 189).** A code counts as mentioned when it is spelled
 outside a comment in `crates/*/src` (a literal, or an enum variant's `as_str`); `E0375` left the spec with the implicit params (generics phase D, T94), `E0702` left the list when T45 raised it, and `E0203` and `E0225` when `resolved-nets` raised them, and `E0458` when `spice-models` T87 raised it, and `E0371`, `E0372`, `E0373` and `E0374` when `mcu-cosim` raised them (the ABI string, the `#[link]` and its library, the match with the descriptor and the ports of an extern module). `E0440` is retired (T182, amendment A1) and has no row in the specification's tables: `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180` naming the missing impl. `E0444` (a `cross` tolerance later than `param`, §13 rule 21) is written by spec-closure T205, named by the position table (`types/stage/positions.rs`, row 5) and raised by T228; `E0122` left the spec when spec-closure T213 retired it. `E0503`, `E0504`, `E0505`, `E0507` and `E0508` are
 raised: they are the variants of `RunCode` (`piperine-analog-solver/src/error.rs`). `E0803` to `E0806` are raised
 by `session.rs` and `host.rs`; `E0701` is retired (T55): the width mismatch of `cast` is the `E0127` of its `where`, raised by the elaborator.

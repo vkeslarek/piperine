@@ -17,6 +17,7 @@ use crate::math::linear::StampList;
 use crate::netlist::AnalogReference;
 
 use super::flow::{FlowStamp, Linear};
+use super::history_period::{HistoryRead, PeriodRepeat};
 use super::history_tangent::SampleTangent;
 use super::plan::TermPlan;
 
@@ -208,6 +209,18 @@ impl Delayed {
         let times = self.points.iter().map(|(s, _)| *s).chain((!replaces).then_some(t));
         let before = times.take_while(|s| *s < horizon).count();
         DelayAdmission { replaces, dropped: before.saturating_sub(2) }
+    }
+
+    /// Whether this history, the one a period starts with, repeats over the `max` a delay reaches, `ends` being the ones
+    /// the period and the second period end with (§16.3 rule 4).
+    pub(super) fn repeats(&self, ends: [&Delayed; 2], max: f64, interpolation: DelayInterpolation, repeat: &PeriodRepeat) -> bool {
+        let read = |history| HistoryRead { history, interpolation };
+        repeat.repeats([read(self), read(ends[0]), read(ends[1])], repeat.start - max)
+    }
+
+    /// The history of the accepted points `points`, oldest first.
+    pub(super) fn of(points: &[(f64, f64)]) -> Delayed {
+        Delayed { points: points.to_vec() }
     }
 
     /// The accepted points, oldest first.

@@ -9,8 +9,11 @@
 //! An equilibrium solve adds `g·x`.
 
 use piperine_abi::difference::{CentralDifference, OwnFunction};
+use piperine_abi::shape::specification::DelayInterpolation;
 
 use super::flow::{FlowStamp, Linear};
+use super::delay::Delayed;
+use super::history_period::{HistoryRead, PeriodRepeat};
 use super::history_tangent::SampleTangent;
 use super::plan::TermPlan;
 use crate::error::AnalogError;
@@ -211,6 +214,15 @@ impl Convolved {
 
     /// A corridor no dropped sample narrows.
     const OPEN: (f64, f64) = (f64::NEG_INFINITY, f64::INFINITY);
+
+    /// Whether this history, the one a period starts with, repeats, `ends` being the ones the period and the second period
+    /// end with (§16.3 rule 4). A convolution reaches all of its past, from the operating point on.
+    pub(super) fn repeats(&self, ends: [&Convolved; 2], repeat: &PeriodRepeat) -> bool {
+        let Some(&(origin, _)) = self.samples.first() else { return ends.iter().all(|end| end.samples.is_empty()) };
+        let [first, second, third] = [self, ends[0], ends[1]].map(|history| Delayed::of(&history.samples));
+        let read = |history| HistoryRead { history, interpolation: DelayInterpolation::Linear };
+        repeat.repeats([read(&first), read(&second), read(&third)], origin - (repeat.end - repeat.start))
+    }
 
     /// The kept samples, oldest first.
     pub fn samples(&self) -> &[(f64, f64)] {

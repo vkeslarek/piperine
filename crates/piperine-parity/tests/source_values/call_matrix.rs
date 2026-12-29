@@ -72,6 +72,7 @@
 //! fixed as an `i8` before the call that joins it (`caller_width_first`), and `UInt<N>` bound to a `u8` (`caller_width_opaque`)
 //! are each one `E0180`, one item set apiece.
 use std::collections::BTreeSet;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
 use piperine_parity::buck_fixture::NetChanges;
@@ -169,10 +170,31 @@ impl CallMatrix {
 
     /// The codes the check and the elaboration of each bench refuse `project` with.
     fn codes(project: &ParityProject) -> Vec<BTreeSet<String>> {
-        ["BenchP", "BenchB", "BenchD"].iter().map(|top| match project.elaborate(top) {
+        project.elaborate_each(&["BenchP", "BenchB", "BenchD"]).into_iter().map(|elaborated| match elaborated {
             Ok(_) => BTreeSet::new(),
             Err(rejection) => rejection.diagnostics.iter().map(|found| found.diagnostic.code.to_string()).collect(),
         }).collect()
+    }
+
+    /// The cells of `refused` whose benches are not refused by their one code. Each is a design of its own, so that one
+    /// refusal hides no other, and each load reads the standard library: the cells are shared out over the threads of
+    /// the machine, each thread writing a source of its own.
+    fn refusal_misses(refused: &[&MatrixCell]) -> Vec<String> {
+        let threads = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+        std::thread::scope(|scope| {
+            let running: Vec<_> = (0..threads)
+                .map(|thread| scope.spawn(move || refused.iter().skip(thread).step_by(threads).filter_map(|cell| Self::refusal_miss(&format!("refused{thread}"), cell)).collect::<Vec<String>>()))
+                .collect();
+            running.into_iter().flat_map(|thread| thread.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))).collect()
+        })
+    }
+
+    /// What `cell` found when its benches, written as the project `name`, are not refused by its one code.
+    fn refusal_miss(name: &str, cell: &MatrixCell) -> Option<String> {
+        let project = Self::project(name, &Self::items(&cell.impls), &[cell]);
+        let wanted: BTreeSet<String> = [cell.expected.clone()].into_iter().collect();
+        let found = Self::codes(&project);
+        (found != vec![wanted.clone(), wanted.clone(), wanted]).then(|| format!("{}: `{}` wants {}, found {found:?}", cell.name, cell.call, cell.expected))
     }
 }
 
@@ -183,14 +205,8 @@ fn every_call_form_of_the_matrix_meets_the_rule() {
     // every cell is judged, and every miss is listed at once: the matrix is read whole
     let mut misses: Vec<String> = Vec::new();
     // the cells with a code: each one alone, refused by that one code in every bench
-    for cell in cells.iter().filter(|cell| cell.value().is_none()) {
-        let project = CallMatrix::project("refused", &CallMatrix::items(&cell.impls), &[cell]);
-        let wanted: BTreeSet<String> = [cell.expected.clone()].into_iter().collect();
-        let found = CallMatrix::codes(&project);
-        if found != vec![wanted.clone(), wanted.clone(), wanted] {
-            misses.push(format!("{}: `{}` wants {}, found {found:?}", cell.name, cell.call, cell.expected));
-        }
-    }
+    let refused: Vec<&MatrixCell> = cells.iter().filter(|cell| cell.value().is_none()).collect();
+    misses.extend(CallMatrix::refusal_misses(&refused));
     // the cells with a value: all of one impl set in one design, by value in a param value, an analog body and a reaction
     for impls in ["one", "two", "two_reversed", "mixed", "integer", "integer_reversed", "integer_unsigned", "integer_weighing", "integer_generic", "integer_generic_unsigned", "owner_path"] {
         let rows: Vec<&MatrixCell> = cells.iter().filter(|cell| cell.impls == impls && cell.value().is_some()).collect();

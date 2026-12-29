@@ -96,11 +96,29 @@ impl ParityProject {
 
     /// `top`, a module of the root crate, type-checked and elaborated.
     pub fn elaborate(&self, top: &str) -> Result<Ir, ProjectRejection> {
+        Self::elaborate_in(&self.checked_model()?, top)
+    }
+
+    /// Each of `tops` as `elaborate` gives it, over one load of the design and one check of its items, which are the same
+    /// for every top: what a test refuses or elaborates several benches of one source by.
+    pub fn elaborate_each(&self, tops: &[&str]) -> Vec<Result<Ir, ProjectRejection>> {
+        match self.checked_model() {
+            Ok(design) => tops.iter().map(|top| Self::elaborate_in(&design, top)).collect(),
+            Err(refused) => tops.iter().map(|_| Err(refused.clone())).collect(),
+        }
+    }
+
+    /// The design with every item typed, reached from a top or not, as `Session::elaborate` does.
+    fn checked_model(&self) -> Result<Design, ProjectRejection> {
         let design = self.design()?;
-        // every item is typed, reached from the top or not, as `Session::elaborate` does (S3, GN-09)
         Types::check_model(&design).map_err(|found| Self::diagnosed("typeck", found))?;
-        Types::check(&design, top).map_err(|found| Self::diagnosed("typeck", found))?;
-        Elaborator::new(&design).run(top).map_err(|found| Self::diagnosed("elaborate", found))
+        Ok(design)
+    }
+
+    /// `top` of a checked design, type-checked from it and elaborated.
+    fn elaborate_in(design: &Design, top: &str) -> Result<Ir, ProjectRejection> {
+        Types::check(design, top).map_err(|found| Self::diagnosed("typeck", found))?;
+        Elaborator::new(design).run(top).map_err(|found| Self::diagnosed("elaborate", found))
     }
 
     /// `top` elaborated, transpiled, compiled and bound to the solver.

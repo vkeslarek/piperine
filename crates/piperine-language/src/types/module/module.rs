@@ -731,7 +731,7 @@ impl ModuleTyping<'_, '_> {
             return;
         }
         let carrier = self.carriers().declared_port(arg);
-        let found = self.expressions().infer(arg);
+        let found = self.expressions().found_at_port(arg, port);
         if carrier.is_some() {
             self.carriers().note_chosen_elements(arg, "the index in a connection");
         }

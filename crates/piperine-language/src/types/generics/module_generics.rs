@@ -204,7 +204,7 @@ impl GenericsSolver<'_, '_> {
         {
             return Some(CheckedType::Array(element.clone(), Length::Fixed(0)));
         }
-        let found = self.expressions().infer(value)?;
+        let found = self.expressions().found_at_port(value, port)?;
         if takes_an_expression && !self.names_a_reference(&found) {
             values.push(port.read_value(), value, span);
             return None;

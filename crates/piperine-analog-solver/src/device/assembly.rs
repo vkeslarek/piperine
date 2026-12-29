@@ -27,6 +27,7 @@ use super::cell::RealCell;
 use super::ddt::{DdtStamp, History, DdtStage, JumpPosition};
 use super::convolution::{CompactionTolerances, ConvolutionStamp, ConvolutionStep, Convolved};
 use super::delay::{DelayStamp, Delayed};
+use super::history_period::PeriodRepeat;
 use super::dependence::TranscendentalEntry;
 use super::differentiation::{DerivativeClassification, HostReads};
 use super::flow::FlowStamp;
@@ -664,6 +665,48 @@ impl Assembly {
         };
         let (reader, source) = (place(chain.reader), place(chain.source));
         Some(format!("{reader} differentiates the derivative that {source} forms: a transient does not form a derivative of a derivative; a small-signal analysis does"))
+    }
+
+    /// Why a period from the state `start` to the state `end`, and a second one on to `second`, show no periodic steady
+    /// state: the first `DELAY` or `CONVOLUTION` term whose history does not repeat, named by instance and source position
+    /// (§16.3 rule 4). `None` when every history repeats.
+    pub fn past_that_does_not_repeat(&self, [start, end, second]: [&AssemblySnapshot; 3], repeat: &PeriodRepeat) -> Option<String> {
+        let slots = SlotView { bytes: &self.slots, written: &self.written };
+        self.plan.instances.iter().enumerate().find_map(|(at, instance)| {
+            instance.terms.iter().enumerate().find_map(|(position, term)| {
+                let (operator, repeats) = match term.operator {
+                    TermOperator::Delay => ("delay", start.delay[at][position].repeats([&end.delay[at][position], &second.delay[at][position]], slots.bound_of(term), term.interpolation, repeat)),
+                    TermOperator::Convolution => ("convolution", start.convolution[at][position].repeats([&end.convolution[at][position], &second.convolution[at][position]], repeat)),
+                    TermOperator::Direct | TermOperator::TimeDerivative | TermOperator::LastAccepted => return None,
+                };
+                if repeats {
+                    return None;
+                }
+                let origin = if term.origin.is_empty() { term.name.as_str() } else { term.origin.as_str() };
+                Some(format!("the {operator} at {origin} in `{}`", instance.path))
+            })
+        })
+    }
+
+    /// Records, for every `LAST_ACCEPTED` term, its value at `x`, the start a transient restarts from, as the value of its
+    /// last accepted point: the past of the captured state the restart takes its other histories from belongs to another
+    /// solution.
+    pub fn keep_last_accepted(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
+        let keeps = |instance: &DeviceInstancePlan| instance.terms.iter().any(|term| term.operator == TermOperator::LastAccepted);
+        if !self.plan.instances.iter().any(keeps) {
+            return Ok(());
+        }
+        self.evaluate_unrecorded(x, amb, Need { small_signal: true, partials: Partials::None, ..Need::NEWTON })?;
+        self.iteration = 0;
+        for (instance, state) in self.plan.instances.iter().zip(self.state.iter_mut()) {
+            for (position, term) in instance.terms.iter().enumerate() {
+                if term.operator == TermOperator::LastAccepted {
+                    let value = Limits::new(instance).linear(term, state).value;
+                    state.last_accepted[position].accept(value);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Writes to `x`, the iterate a transient stage starts from, the output of every `LAST_ACCEPTED` term that is an unknown:
