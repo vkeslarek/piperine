@@ -56,7 +56,8 @@ impl FusedUnits {
         }
     }
 
-    /// The units of `plan`, or each domain whose unit is refused, with the refusal's text: the units that do not freeze, then the modules that do not print.
+    /// The units of `plan`, or each domain whose unit is refused, with the refusal's text: the units that do not
+    /// freeze, then the modules that do not print.
     fn printed(ir: &Ir, plans: &[Option<BodyPlan>], plan: &FusionPlan) -> Result<FusedUnits, Vec<(usize, String)>> {
         let mut shapes_printer = ShapePrinter::new();
         let mut uses = BTreeSet::new();

@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use piperine_ir::{Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, Ir, IrBuilder, IrOrigin, NodeRole, Operator, QuantityRole, Statement, Terminal};
 use piperine_transpile::print::PrintOptions;
+use piperine_transpile::print::fused::FusedUnits;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 use piperine_transpile::{AbiSource, Cache, CacheEntry, Compiled, CacheLimit, DesignDigest, TranspileError, Key, Settings, Transpiler};
@@ -515,7 +516,7 @@ module Drive(y: [Wire; 2]) {{ for k in 0..2 {{ y[k] = Driven::strong(true); }} }
 pub module Top() {{ {declared} }}"
         );
         let transpiler = Transpiler::new(Arc::new(SourceElaboration::ir(&source, "Top"))).unwrap_or_else(|e| panic!("{e}"));
-        transpiler.grouping_rounds()
+        FusedUnits::of(transpiler.ir(), transpiler.plans()).rounds
     };
     let one = rounds(1);
     assert!(one > 1, "a unit of one bus is refused and its domain left: {one}");
