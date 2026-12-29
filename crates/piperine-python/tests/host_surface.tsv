@@ -628,3 +628,4 @@ RunSpec::with_fast	-	exception	how the shell of the command line changes an open
 FastReport	FastReport.pulses	bound	a field of the report
 FastReport	FastReport.first_pulse	bound	a field of the report
 FastReport::warning	FastReport.warning	bound	the text of the warning of pulses shorter than the fast step, which Python also gives to `warnings`
+Table	Table.fast_step	bound	the fast step of a fast run's table, `None` for any other

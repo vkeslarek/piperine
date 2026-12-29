@@ -22,8 +22,9 @@ def test_a_fast_run_says_its_step_and_warns_of_the_pulses_shorter_than_it(tmp_pa
     keywords = {"top": "Top", "analysis": "transient", "stop": 500e-6, "print": ["o"]}
     with piperine.Session(bench, fast=True, **keywords) as session:
         with pytest.warns(UserWarning, match="shorter than the fast step, first at .* on Top.o"):
-            session.run()
+            table = session.run()
         report = session.outcome.fast
+    assert table.fast_step == 500e-9
     assert report is not None and report.step == 500e-9 and report.pulses >= 9
     assert report.warning is not None and report.first_pulse is not None and report.first_pulse[1] == "Top.o"
     with piperine.Session(bench, fast=1e-9, **keywords) as session:
