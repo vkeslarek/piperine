@@ -56,20 +56,21 @@ the messages, and nothing below changes it.
 | 12 | `design-attributes` | questions N1 to N5 |
 | 13 | `source-edits` | the bridge from the POM back to the source: an edit of the model is the smallest edit of the text (being specified) |
 | 14 | `pss-improvements` | seven questions |
-| 15 | `loop-stability` | twenty-four questions |
 
-### 4. To be specified
+### 4. To be specified for v0.6
 
-`lang-server`, `device-plugins`, `foreign-models` (to be refined), `kicad-plugin`, `arduino-simulator`, `esp32-simulator` (a plugin, outside this
-repository), `harmonic-balance`, `periodic-small-signal`, `surrogate-models`.
+| # | Feature | What it delivers |
+| --- | --- | --- |
+| 15 | `lang-server` | the language server, on the reflection of the POM |
+| 16 | `device-plugins` | devices not written in MSL, from a separately built library |
+
+The list ends here (user, 2026-12-29). `loop-stability` is not for now, and the other ideas under `.specs/features/` are not planned.
 
 ### v0.6: what the Volterine editor waits for
 
 `design-attributes` (symbols and descriptions on modules, `std` marked from outside), `source-edits` (a drawing that changes the
 source, and a source that changes the drawing), `module-libraries` (an edit builds one module), `cli-packages` (its library as a
-package), `live-param-defaults` (a value changes without a build) and `lang-server` (the code editor). KiCad stands on the first two as well.
-
-Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI (after the core and plugins).
+package), `live-param-defaults` (a value changes without a build) and `lang-server` (the code editor).
 
 | Feature | What it delivers | State |
 | --- | --- | --- |
