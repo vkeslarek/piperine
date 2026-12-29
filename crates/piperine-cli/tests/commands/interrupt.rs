@@ -52,6 +52,15 @@ impl Running {
         Running::spawn(directory, args)
     }
 
+    /// `piperine <args>` in a package of `manifest` whose root module is the design.
+    pub(crate) fn package(manifest: &str, args: &[&str]) -> Running {
+        let directory = tempfile::tempdir().expect("tmp");
+        let source = directory.path().join("src");
+        std::fs::create_dir(&source).and_then(|()| std::fs::write(source.join("lib.msl"), DESIGN)).expect("write");
+        std::fs::write(directory.path().join("Piperine.toml"), manifest).expect("write");
+        Running::spawn(directory, args)
+    }
+
     /// `piperine <args>` in `directory`.
     fn spawn(directory: tempfile::TempDir, args: &[&str]) -> Running {
         let mut child = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_piperine")))
@@ -78,6 +87,12 @@ impl Running {
                 return;
             }
         }
+    }
+
+    /// Writes `line` to the child's standard input.
+    pub(crate) fn say(&mut self, line: &str) {
+        let input = self.child.stdin.as_mut().expect("piped");
+        writeln!(input, "{line}").and_then(|()| input.flush()).expect("standard input");
     }
 
     /// Sends the child one interrupt.
@@ -212,4 +227,24 @@ fn an_interrupted_sweep_says_its_last_point_and_a_second_interrupt_ends_the_proc
     let mut read = String::new();
     run.read_until(",", &mut read);
     assert_eq!(run.interrupt_until_it_ends(), Some(130));
+}
+
+#[test]
+fn the_shell_suspends_at_an_interrupt_and_continue_goes_on() {
+    // LF-L6: the records of the two halves are those of the run never interrupted
+    let manifest = "[package]\nname = \"live\"\nversion = \"0.1.0\"\n\n[run.long]\nanalysis = \"transient\"\nstop = 2e-3\nprint_step = 1e-4\nprint = [\"b\"]\n";
+    let mut shell = Running::package(manifest, &["repl", "long"]);
+    shell.say("run");
+    let mut read = String::new();
+    shell.read_until("edge", &mut read);
+    shell.interrupt();
+    shell.read_until("`continue` goes on", &mut read);
+    shell.say("continue");
+    let (left, _directory) = shell.end(read);
+    assert_eq!(left.code, Some(0), "{}", left.errors);
+    let edges = left.out.lines().filter(|line| line.contains("edge")).count();
+    assert_eq!(edges, 10_000, "an edge each 200 ns to 2 ms, none lost or given twice");
+    let times: Vec<f64> = left.out.lines().filter_map(|line| line.split_whitespace().next()?.parse().ok()).collect();
+    assert_eq!(times.len(), 21, "each row of the grid once: {times:?}");
+    assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "{times:?}");
 }

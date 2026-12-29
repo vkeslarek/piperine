@@ -105,7 +105,7 @@ the outputs are flushed, the table made is printed with `stopped at t = ...`, st
 One test that sends the interrupt to a child process running a long transient. **Gate**: Run cli; Run guards (the new
 dependency is listed in the boundaries allowance). Covers LF-L5, LF-L7.
 
-### T10: the REPL (S) [P with T9, T11; after T7]
+### T10: the REPL (S) [P with T9, T11; after T7]  -- DONE
 An interrupt during `run` or `continue` suspends; `continue` with no argument goes on to the stop. **Gate**: Run cli.
 Covers LF-L6.
 
