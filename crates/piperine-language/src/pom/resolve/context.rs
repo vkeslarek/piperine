@@ -634,7 +634,14 @@ impl ResolveContext<'_> {
     pub(super) fn unresolved(&self, error: WalkError, resolution: &[PomResolution], node: &PathNode, in_scope: &dyn Fn() -> BTreeSet<String>) -> Diagnostic {
         let diagnostic = error.diagnostic(self.design, &node.segments, node.span);
         let WalkError::Missing { at } = error else { return diagnostic };
-        if diagnostic.help.is_some() || self.suggested.replace(self.suggested.get() + 1) >= Suggestion::LIMIT {
+        if diagnostic.help.is_some() {
+            return diagnostic;
+        }
+        let before = self.suggested.replace(self.suggested.get() + 1);
+        if before == Suggestion::LIMIT {
+            return diagnostic.with_help(format!("only the first {} unresolved names of a design are given a suggestion: this one and the ones after it have none", Suggestion::LIMIT));
+        }
+        if before > Suggestion::LIMIT {
             return diagnostic;
         }
         let candidates = match at.checked_sub(1).map(|owner| resolution[owner]) {
