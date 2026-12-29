@@ -2589,24 +2589,42 @@ analog for Bsim3SoiFdDevice {
         i(d, s) +> 0.0;
     }
     i(drain, source) +> multiplier * sign * mode_sign * channel_current + white_noise(channel_thermal, "id") + noise(flicker, "1overf") + white_noise(0.0, "fb");
+    // b3soifdld.c 2739-2740, 2770-2771: with debug -1 the load computes the charges, to observe them, and loads none
+    let charges_loaded = debug != -1;
     charge(stored_drain_charge) +> qdrn;
-    i(drain) +> multiplier * sign * (0.5 * minimum_isub + ddt(stored_drain_charge));
+    i(drain) +> multiplier * sign * (0.5 * minimum_isub + if charges_loaded {
+        ddt(stored_drain_charge)
+    } else {
+        0.0
+    });
     charge(stored_total_charge) +> qgate + qbody + qdrn + qsub;
-    i(source) +> multiplier * sign * (0.5 * minimum_isub - ddt(stored_total_charge));
+    i(source) +> multiplier * sign * (0.5 * minimum_isub - if charges_loaded {
+        ddt(stored_total_charge)
+    } else {
+        0.0
+    });
     if ic[1].is_some() && held {
         v(g, s) +> initial_voltages[1];
     } else {
         i(g, s) +> 0.0;
     }
     charge(stored_gate_charge) +> qgate;
-    i(g) +> multiplier * sign * ddt(stored_gate_charge);
+    i(g) +> multiplier * sign * if charges_loaded {
+        ddt(stored_gate_charge)
+    } else {
+        0.0
+    };
     if ic[3].is_some() && held {
         v(e, s) +> initial_voltages[3];
     } else {
         i(e, s) +> 0.0;
     }
     charge(stored_back_gate_charge) +> qsub;
-    i(e) +> multiplier * sign * ddt(stored_back_gate_charge);
+    i(e) +> multiplier * sign * if charges_loaded {
+        ddt(stored_back_gate_charge)
+    } else {
+        0.0
+    };
     i(g, drain) +> multiplier * gmin() * v(g, drain);
 
     // b3soifdset.c 1007-1025: the body; the fully depleted body is not a node of the equations, its voltage is reported
@@ -2636,7 +2654,11 @@ analog for Bsim3SoiFdDevice {
     potential(stored_heat) +> thermal_capacitance * rise;
     // b3soifdld.c 2912-2947, 3140-3142, 3257: the temperature node (`rth`, `cth`, the dissipated power)
     if selfheat {
-        flow(t) +> multiplier * (rise / thermal_resistance + ddt(stored_heat) - channel_current * frame_vds);
+        flow(t) +> multiplier * (rise / thermal_resistance + if charges_loaded {
+            ddt(stored_heat)
+        } else {
+            0.0
+        } - channel_current * frame_vds);
     } else if !thermal_port {
         potential(t) +> 0.0;
     } else {
