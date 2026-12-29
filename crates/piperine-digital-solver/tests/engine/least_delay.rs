@@ -149,7 +149,7 @@ fn the_promise_follows_a_host_write_of_its_param() {
     Oscillator::go(&mut engine, DigitalTick(30 * NS)).expect("250 ns keeps the promise of 250 ns");
     Oscillator::set(&mut engine, "o.scale", 0.5, DigitalTick(40 * NS));
     let refused = Oscillator::refusal(Oscillator::go(&mut engine, DigitalTick(40 * NS)));
-    assert!(refused.contains("LATER") && refused.contains("0.00000025 s"), "{refused}");
+    assert!(refused.contains("LATER") && refused.contains("250 ns"), "{refused}");
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn a_rewind_brings_back_the_promise_of_the_store_it_restores() {
     engine.release(mark);
     Oscillator::set(&mut engine, "o.scale", 0.5, DigitalTick(10 * NS));
     let refused = Oscillator::refusal(Oscillator::go(&mut engine, DigitalTick(10 * NS)));
-    assert!(refused.contains("0.0000005 s"), "the promise of 1 MHz again: {refused}");
+    assert!(refused.contains("500 ns"), "the promise of 1 MHz again: {refused}");
 }
 
 #[test]
@@ -226,7 +226,7 @@ fn a_run_started_again_forgets_the_promise_of_the_last_one() {
     assert_eq!(Oscillator::flags(&engine), (true, false));
     Oscillator::set(&mut engine, "o.scale", 0.5, DigitalTick(10 * NS));
     let refused = Oscillator::refusal(Oscillator::go(&mut engine, DigitalTick(10 * NS)));
-    assert!(refused.contains("0.0000005 s"), "{refused}");
+    assert!(refused.contains("500 ns"), "{refused}");
 }
 
 /// What the least delay of a `Bounded` device's commit is read from.
