@@ -2,8 +2,8 @@
 
 use piperine_api::{CancelToken, Failure, RequestOverrides, SessionState};
 
-use crate::sinks::Live;
-use crate::Bench;
+use crate::live_rows::sinks::Live;
+use crate::live_rows::Bench;
 
 #[test]
 fn a_transient_suspended_twice_gives_the_run_never_suspended() {

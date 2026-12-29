@@ -151,35 +151,45 @@ pub struct Circuit {
     pub stop: f64,
     /// The largest step, in seconds, where the default of the stop over 100 does not serve.
     max_step: Option<f64>,
+    /// What a run that gives no fast step makes, as the commit before the fast transient made it; `None` where no test holds it.
+    pin: Option<Pin>,
 }
+
+/// The accepted steps, the attempts the truncation test rejected, those Newton did, and the [`Ran::fingerprint`] of a run.
+type Pin = ((usize, usize, usize), u64);
 
 impl Circuit {
     /// Ten periods of the buck stage.
-    pub const BUCK: Circuit = Circuit { source: BUCK, top: "Buck", node: "load", stop: 500e-6, max_step: None };
+    pub const BUCK: Circuit = Circuit { source: BUCK, top: "Buck", node: "load", stop: 500e-6, max_step: None, pin: Some(((10715, 14, 0), 12268012480816243314)) };
     /// Six periods of the ring.
-    pub const RING: Circuit = Circuit { source: RING, top: "Ring", node: "n0", stop: 5e-9, max_step: None };
+    pub const RING: Circuit = Circuit { source: RING, top: "Ring", node: "n0", stop: 5e-9, max_step: None, pin: Some(((1792, 0, 0), 11208374355168240982)) };
     /// Twenty periods of the tank.
-    pub const TANK: Circuit = Circuit { source: TANK, top: "Tank", node: "a", stop: 20e-6, max_step: Some(250e-9) };
+    pub const TANK: Circuit = Circuit { source: TANK, top: "Tank", node: "a", stop: 20e-6, max_step: Some(250e-9), pin: Some(((1796, 1, 0), 13735190129253139515)) };
 
     /// The tank with its watch and its bound.
-    pub const WATCHED_TANK: Circuit = Circuit { source: WATCHED_TANK, ..Circuit::TANK };
+    pub const WATCHED_TANK: Circuit = Circuit { source: WATCHED_TANK, pin: None, ..Circuit::TANK };
 
     /// Two periods of the steep element.
-    pub const STEEP: Circuit = Circuit { source: STEEP, top: "Steep", node: "a", stop: 2e-3, max_step: None };
+    pub const STEEP: Circuit = Circuit { source: STEEP, top: "Steep", node: "a", stop: 2e-3, max_step: None, pin: None };
 
     /// The fast step of a run that says `fast` and no step (LF-F11).
     pub fn default_fast_step(&self) -> f64 {
         self.stop / 1000.0
     }
 
-    /// The transient of this circuit, run to its stop.
+    /// The normal transient of this circuit, run to its stop: bit for bit the pinned one (LF-F6), which counts and says
+    /// nothing of a fast run.
     pub fn run(&self) -> Ran {
-        self.run_at(None)
+        let ran = Circuit::finish(self.open(None));
+        assert_eq!(Some((ran.steps(), ran.fingerprint())), self.pin, "the normal run of `{}`", self.top);
+        assert_eq!(ran.fast(), FastCounts::default());
+        assert!(ran.session.outcome().fast.is_none() && ran.table_fast_step().is_none());
+        ran
     }
 
-    /// The transient of this circuit with the fast step `fast_step`, or a normal one.
-    pub fn run_at(&self, fast_step: Option<f64>) -> Ran {
-        Circuit::finish(self.open(fast_step))
+    /// The transient of this circuit with the fast step `fast_step`.
+    pub fn run_at(&self, fast_step: f64) -> Ran {
+        Circuit::finish(self.open(Some(fast_step)))
     }
 
     /// The transient of this circuit, fast at `fast_step`, in which the host writes `value` to `path` at `time`.

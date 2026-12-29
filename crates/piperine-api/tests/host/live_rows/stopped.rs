@@ -2,8 +2,8 @@
 
 use piperine_api::{CancelToken, Failure, RequestOverrides, SessionState, StopReason};
 
-use crate::sinks::Live;
-use crate::Bench;
+use crate::live_rows::sinks::Live;
+use crate::live_rows::Bench;
 
 #[test]
 fn a_cancelled_sweep_ends_at_the_next_point_and_keeps_its_rows() {
