@@ -771,7 +771,6 @@ impl Assembly {
                 if t.operator == TermOperator::Delay {
                     let v = Limits::new(inst).linear(t, st).value;
                     st.delay[ti].push(amb.time, v, slots.bound_of(t));
-                    acc.cap_at_delay(t.delay.map_or(0.0, |(f, w)| st.functions[f].f64(w)));
                 }
                 if t.operator == TermOperator::Convolution {
                     let v = Limits::new(inst).linear(t, st).value;

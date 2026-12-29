@@ -196,7 +196,7 @@ the pin as `positive` and a minus sign where it names it as `negative`.
 | --- | --- | --- |
 | `DIRECT` | adds the value | — |
 | `TIME_DERIVATIVE` | differentiates the value in time, keeps its history, and tests truncation against `state_tolerance` | `state_tolerance` |
-| `DELAY` | uses the value as it was `TERM_DELAY` seconds earlier, from a history it keeps up to `maximum_delay`, read between accepted points by `interpolation`; the solver takes no step longer than a `TERM_DELAY` above 0 written at the accepted solution it starts from | `maximum_delay`, `interpolation` |
+| `DELAY` | uses the value as it was `TERM_DELAY` seconds earlier, from a history it keeps up to `maximum_delay`, read between accepted points by `interpolation` | `maximum_delay`, `interpolation` |
 | `CONVOLUTION` | keeps the accepted history of the value and adds its convolution with the device's kernel | `compaction_relative_tolerance`, `compaction_absolute_tolerance` |
 | `LAST_ACCEPTED` | uses the value the term's function wrote at the last accepted solution, kept from there on (6.1.2) | — |
 

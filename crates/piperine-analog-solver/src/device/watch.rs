@@ -22,19 +22,8 @@ use super::plan::{CrossingPlan, DeviceInstancePlan, FnPlan};
 pub struct WatchAccepted {
     /// `(instance, event pin)` of each `CROSS` watch that fired here.
     pub fired: Vec<(usize, EventPinIndex)>,
-    /// The longest step the accepted solution allows the next one: the smallest `CAP` value evaluated here and the smallest
-    /// delay of a `DELAY` term; infinite when there is neither.
+    /// The smallest `CAP` value evaluated here; infinite when there is none.
     pub cap: f64,
-}
-
-impl WatchAccepted {
-    /// A `DELAY` term of delay `delay` caps the next step at it: a longer step would read the past inside itself, on a line
-    /// to its own unknown end, which no error test sees (docs/spec §14.6). A delay of 0 reads the present and caps nothing.
-    pub(super) fn cap_at_delay(&mut self, delay: f64) {
-        if delay > 0.0 {
-            self.cap = self.cap.min(delay);
-        }
-    }
 }
 
 /// A warning the analog side raised at an accepted solution (§0.2): the host reads it as a record on `sim`.
