@@ -51,6 +51,9 @@ impl PngPlot {
             PngPlot::lanes(plot, panel, &mut raster);
             PngPlot::legend(plot, panel, &mut raster);
         }
+        if let Some(note) = &plot.note {
+            raster.text((plot.width - 8.0, 14.0), TextAnchor::End, false, note, INK);
+        }
         raster
     }
 

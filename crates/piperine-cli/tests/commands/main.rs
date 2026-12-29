@@ -6,6 +6,7 @@ mod batches;
 mod commands;
 mod cosim;
 mod external;
+mod fast;
 mod gradients;
 mod info;
 mod integrated;

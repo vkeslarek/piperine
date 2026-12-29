@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_plan::{FusionChoice, FusionModeRequest};
+use piperine_solver::prelude::TransientAnalysisOptions;
 
 use crate::cancel::CancelToken;
 
@@ -70,6 +71,47 @@ pub struct RequestOptions {
     /// The token another thread cancels to end the run with `Failure::Cancelled`: a transient stops after the step it is
     /// accepting, any other analysis between two solves. A host field: no run key, no flag names it, so a run table never gives it.
     pub cancel: Option<CancelToken>,
+}
+
+/// What a host asks of the speed of a transient before it runs (§17.2).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FastChoice {
+    /// The normal run.
+    Off,
+    /// Fast, at the stop time divided by 1000.
+    On,
+    /// Fast at this fast step, seconds.
+    Step(f64),
+}
+
+/// The fast steps a run takes: from its smallest step to its largest.
+pub(crate) struct FastStepRange {
+    /// `dt_min`, seconds.
+    smallest: f64,
+    /// `max_step`, else the stop time over 100, on the tick grid.
+    largest: f64,
+    /// Half a tick: two steps closer than this are one.
+    same: f64,
+}
+
+impl FastStepRange {
+    /// The range of a run that ends at `stop` on the tick `tick`, with the `max_step` and `dt_min` written.
+    pub(crate) fn new(stop: f64, max_step: Option<f64>, dt_min: Option<f64>, tick: f64) -> FastStepRange {
+        let written = max_step.unwrap_or(stop / 100.0);
+        let largest = TransientAnalysisOptions::grid_time(written, tick).max(written);
+        FastStepRange { smallest: dt_min.unwrap_or(TransientAnalysisOptions::SMALLEST_STEP), largest, same: tick / 2.0 }
+    }
+
+    /// Why `step` is no fast step of the run, as the end of a sentence; `None` when it is one.
+    pub(crate) fn refusal(&self, step: f64) -> Option<String> {
+        if !(step.is_finite() && step > 0.0) {
+            return Some("not a finite number greater than 0".to_string());
+        }
+        if step + self.same < self.smallest {
+            return Some(format!("under the smallest step of the transient, {:e} s", self.smallest));
+        }
+        (step > self.largest + self.same).then(|| format!("above the largest step of the transient, {:e} s", self.largest))
+    }
 }
 
 impl RequestOptions {

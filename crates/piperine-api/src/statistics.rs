@@ -56,6 +56,26 @@ pub struct FastReport {
 }
 
 impl FastReport {
+    /// What whatever shows a result of a run fast at `step` says of it: `fast (step 2.000000e-6)`.
+    pub fn label(step: f64) -> String {
+        format!("fast (step {step:.6e})")
+    }
+
+    /// The two lines that close what the command line says of a fast run: the counts and figures of the report. They
+    /// state what was accepted untested, and no figure of them says how right the run is.
+    pub fn closing_lines(&self) -> String {
+        let share = self.untested_time * 100.0;
+        let worst = match &self.worst_state {
+            Some(state) => format!("worst error {:.1e} of the bound at {:.6e} on {state}", self.worst_error, self.worst_time),
+            None => "no untested step had an error".to_string(),
+        };
+        let closest = if self.close_points > 0 { format!(", the closest {:.6e}", self.closest) } else { String::new() };
+        format!(
+            "fast: {} of {} steps untested ({share:.1} % of the time); {worst};\n      {} step bounds raised; {} time points closer than the step{closest}",
+            self.untested_steps, self.steps, self.raised_bounds, self.close_points
+        )
+    }
+
     /// The report of a run fast at `step` with the counts of `analog`, which got to the time `reached`, whose worst state
     /// is `worst_state`.
     pub(crate) fn new(step: f64, analog: &SolverStats, reached: f64, worst_state: Option<String>) -> FastReport {

@@ -7,7 +7,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use piperine_api::{Resolution, Batch, Failure, Project, RunSpec, Session, Verdict};
+use piperine_api::{Resolution, Batch, FastReport, Failure, Project, RunSpec, Session, Verdict};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
@@ -88,6 +88,7 @@ impl TestCommand {
     /// What `test` prints of a run that was judged: its `PASS` or `FAIL` line, the records that failed and the margins
     /// of its targets.
     fn judged_lines(spec: &RunSpec, verdict: &Verdict) -> Vec<u8> {
+        let fast = spec.fast_step().map(|step| format!(", {}", FastReport::label(step))).unwrap_or_default();
             let mut text = Vec::new();
             if let Some(fatal) = verdict.fatal() {
                     let _ = writeln!(text, "FAIL {} ({})", spec.name, RunCommand::fatal_line(fatal));
@@ -95,9 +96,9 @@ impl TestCommand {
                     let _ = RecordLine::write(record, &mut text);
                 }
             } else if verdict.passed() {
-                    let _ = writeln!(text, "PASS {} ({} checks)", spec.name, verdict.checks());
+                    let _ = writeln!(text, "PASS {} ({} checks){fast}", spec.name, verdict.checks());
             } else {
-                    let _ = writeln!(text, "FAIL {} ({} of {} checks failed)", spec.name, verdict.failed().len(), verdict.checks());
+                    let _ = writeln!(text, "FAIL {} ({} of {} checks failed){fast}", spec.name, verdict.failed().len(), verdict.checks());
                 for record in verdict.failed() {
                     let _ = RecordLine::write(record, &mut text);
                 }

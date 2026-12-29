@@ -5,7 +5,7 @@ use piperine_language::msl::Span;
 use piperine_digital_solver::tick::TickResolution;
 use piperine_solver::prelude::TransientAnalysisOptions;
 
-use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, OutputDestination, PlotTarget, PointLimit, RawFormat, RequestAnalysis, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
+use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, OutputDestination, PlotTarget, PointLimit, RawFormat, RequestAnalysis, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource, FastStepRange};
 use crate::failure::Failure;
 use crate::fourier::Fourier;
 
@@ -180,19 +180,9 @@ impl Rules<'_> {
         }
         let Some(stop) = values.stop else { return Ok(()) };
         let Some(step) = self.options().fast_step_for(stop) else { return Ok(()) };
-        let smallest = values.dt_min.unwrap_or(TransientAnalysisOptions::SMALLEST_STEP);
-        let written = values.max_step.unwrap_or(stop / 100.0);
-        let largest = TransientAnalysisOptions::grid_time(written, self.tick()).max(written);
-        // half a tick apart, two steps are one
-        let same = self.tick() / 2.0;
-        let wrong = if step + same < smallest {
-            format!("under the smallest step of the transient, {smallest:e} s")
-        } else if step > largest + same {
-            format!("above the largest step of the transient, {largest:e} s")
-        } else {
-            return Ok(());
-        };
-        let message = format!("run `{}`: the fast step of `{key}` is {step:e} s, {wrong}", self.name);
+        let range = FastStepRange::new(stop, values.max_step, values.dt_min, self.tick());
+        let Some(why) = range.refusal(step) else { return Ok(()) };
+        let message = format!("run `{}`: the fast step of `{key}` is {step:e} s, {why}", self.name);
         Err(self.fault(keys.at(key), message, "outside the steps"))
     }
 

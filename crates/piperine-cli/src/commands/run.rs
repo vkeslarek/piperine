@@ -210,7 +210,7 @@ impl RunCommand {
         let to = Self::destination(&spec, &delivery, &report)?;
         {
             let mut out = report.borrow_mut();
-            writeln!(out, "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
+            writeln!(out, "{}", spec.heading(session.top()))?;
             out.flush()?;
         }
         Self::run_watched(interrupt, &spec, &mut session, to, &delivery, &report, err)
@@ -230,7 +230,11 @@ impl RunCommand {
         };
         live.finish()?;
         let table = match ran {
-            Err(Failure::Cancelled) => return Self::write_stopped(spec, session, &mut live, delivery, report),
+            Err(Failure::Cancelled) => return {
+                let stopped = Self::write_stopped(spec, session, &mut live, delivery, report);
+                Self::write_fast(session, err);
+                stopped
+            },
             ran => ran?,
         };
         let fatal = live.fatal.clone();
@@ -238,6 +242,7 @@ impl RunCommand {
             csv.finish(&table)?;
         }
         Self::write_result(spec, session, &table, delivery, report)?;
+        Self::write_fast(session, err);
         let Some(fatal) = fatal else { return Ok(CliExit::Done) };
         // a closed standard error leaves nothing to tell; the command fails either way
         let _ = writeln!(err, "{}", Self::fatal_line(&fatal));
@@ -274,6 +279,14 @@ impl RunCommand {
         writeln!(out, "{line}")?;
         out.flush()?;
         Ok(CliExit::Interrupted)
+    }
+
+    /// What a fast run did not check, on standard error after what it made.
+    fn write_fast(session: &Session, err: &mut dyn Write) {
+        if let Some(fast) = &session.outcome().fast {
+            // a closed standard error leaves nothing to tell, as for any line said there
+            let _ = writeln!(err, "{}", fast.closing_lines());
+        }
     }
 
     /// Where the report of the run goes (its header, records, table and `wrote` lines): `out`, but standard error
