@@ -57,3 +57,11 @@ its columns again; a sink first given at a later call is told no columns (read `
 - `fast_mode` as a target of its own makes the api 7 again: it can be a module of `host` as `live_rows` is; then "Run fast"
   of `tasks.md` and `target_plan.tsv` change. `proof_ledger` fails here only for naming it.
 - LF-L4 for a fast run suspended twice, and the fast keys in Python's `host_surface.tsv`.
+
+## What was run, and what was not
+
+Passed on the repaired tree: the unit tests of the api and its targets `analyses`, `host`, `memory`, `params` and `records`;
+195 of the 746 tests of `session` (those of the host surface; the others elaborate and run designs this change does not
+reach); `piperine-cli` whole; `piperine-digital-solver`; the small-signal, noise and scattering tests of the solver; the
+guards but `proof_ledger` (above); the Python suite, 234 tests, but `test_setup.py`, which builds a release wheel from source.
+Not run: the build of the whole workspace to its end (stopped half way, no warning until there), parity, the buck targets, the Book's target `book`, anything on Windows or macOS.
