@@ -790,3 +790,314 @@ hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 6.30957344e10 Hz	1
 hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 7.94328235e10 Hz	1.246133e-9	1.236490e-9
 hisim/hisim2/pmos_noise_induced_gate_reverse	onoise	frequency 1e11 Hz	1.246222e-9	1.236548e-9
 hisim/hisim2/pmos_noise_induced_gate_reverse	onoise_total	band 1e3 to 1e11 Hz	3.961657e-4	3.933753e-4
+# B3SOIPD-8: the small-signal load of capmod 3 is not the slope of the charges; ngspice's own small-signal transient gives the library's numbers
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 7.94328235e6 Hz	-2.637292e-2	-2.647964e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 1e7 Hz	-3.319702e-2	-3.333132e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 1.25892541e7 Hz	-4.178355e-2	-4.195252e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 1.58489319e7 Hz	-5.258441e-2	-5.279690e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 1.99526231e7 Hz	-6.616406e-2	-6.643113e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 2.51188643e7 Hz	-8.322437e-2	-8.355974e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 3.16227766e7 Hz	-1.046317e-1	-1.050522e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 3.98107171e7 Hz	-1.314428e-1	-1.319688e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 5.01187234e7 Hz	-1.649220e-1	-1.655776e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 6.30957344e7 Hz	-2.065348e-1	-2.073472e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 7.94328235e7 Hz	-2.578896e-1	-2.588876e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 1e8 Hz	-3.205840e-1	-3.217941e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 1.25892541e8 Hz	-3.959013e-1	-3.973406e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 1.58489319e8 Hz	-4.843187e-1	-4.859848e-1
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 1.99526231e8 Hz	8.332265e-1	8.321967e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 1.99526231e8 Hz	-5.848866e-1	-5.867469e-1
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 2.51188643e8 Hz	7.674309e-1	7.661565e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 2.51188643e8 Hz	-6.947231e-1	-6.967091e-1
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 3.16227766e8 Hz	6.890571e-1	6.875961e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 3.16227766e8 Hz	-8.090369e-1	-8.110519e-1
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 3.98107171e8 Hz	6.026806e-1	6.011323e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 3.98107171e8 Hz	-9.219610e-1	-9.239010e-1
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 5.01187234e8 Hz	5.144472e-1	5.129220e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 5.01187234e8 Hz	-1.027942e0	-1.029721e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 6.30957344e8 Hz	4.301898e-1	4.287770e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 6.30957344e8 Hz	-1.122957e0	-1.124523e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 7.94328235e8 Hz	3.540177e-1	3.527703e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 7.94328235e8 Hz	-1.204984e0	-1.206320e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 1e9 Hz	2.879481e-1	2.868846e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 1e9 Hz	-1.273742e0	-1.274855e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 1.25892541e9 Hz	2.323125e-1	2.314275e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 1.25892541e9 Hz	-1.330084e0	-1.330997e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 1.58489319e9 Hz	1.864050e-1	1.856805e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 1.58489319e9 Hz	-1.375417e0	-1.376159e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 1.99526231e9 Hz	1.490343e-1	1.484476e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 1.99526231e9 Hz	-1.411288e0	-1.411888e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 2.51188643e9 Hz	1.188818e-1	1.184100e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 2.51188643e9 Hz	-1.439151e0	-1.439634e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 3.16227766e9 Hz	9.469297e-2	9.431515e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 3.16227766e9 Hz	-1.460251e0	-1.460641e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 3.98107171e9 Hz	7.536048e-2	7.505877e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 3.98107171e9 Hz	-1.475595e0	-1.475911e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 5.01187234e9 Hz	5.994702e-2	5.970649e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 5.01187234e9 Hz	-1.485943e0	-1.486199e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 6.30957344e9 Hz	4.767849e-2	4.748689e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 6.30957344e9 Hz	-1.491823e0	-1.492035e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 7.94328235e9 Hz	3.792508e-2	3.777250e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 7.94328235e9 Hz	-1.493554e0	-1.493732e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(g)|	frequency 1e10 Hz	3.017919e-2	3.005765e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(g)	frequency 1e10 Hz	-1.491260e0	-1.491412e0
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 7.94328235e6 Hz	3.113644e0	3.113530e0
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 1e7 Hz	3.106412e0	3.106268e0
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 1.25892541e7 Hz	3.097312e0	3.097131e0
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 1.58489319e7 Hz	3.085864e0	3.085637e0
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 1.99526231e7 Hz	3.071471e0	3.071185e0
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 2.51188643e7 Hz	3.053386e0	3.053027e0
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 3.16227766e7 Hz	3.030688e0	3.030238e0
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 3.98107171e7 Hz	3.002253e0	3.001690e0
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 5.01187234e7 Hz	2.966730e0	2.966027e0
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 6.30957344e7 Hz	2.922543e0	2.921671e0
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 7.94328235e7 Hz	2.867948e0	2.866875e0
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 1e8 Hz	2.801175e0	2.799871e0
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 1.25892541e8 Hz	2.720724e0	2.719167e0
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 1.58489319e8 Hz	2.625845e0	2.624030e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 1.99526231e8 Hz	6.463017e-2	6.455190e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 1.99526231e8 Hz	2.517146e0	2.515098e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 2.51188643e8 Hz	5.955088e-2	5.945371e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 2.51188643e8 Hz	2.397079e0	2.394858e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 3.16227766e8 Hz	5.350370e-2	5.339216e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 3.16227766e8 Hz	2.269899e0	2.267588e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 3.98107171e8 Hz	4.684448e-2	4.672628e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 3.98107171e8 Hz	2.140802e0	2.138490e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 5.01187234e8 Hz	4.005084e-2	3.993458e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 5.01187234e8 Hz	2.014512e0	2.012266e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 6.30957344e8 Hz	3.357647e-2	3.346914e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 6.30957344e8 Hz	1.894028e0	1.891877e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 7.94328235e8 Hz	2.774204e-2	2.764782e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 7.94328235e8 Hz	1.780134e0	1.778068e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 1e9 Hz	2.270672e-2	2.262715e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 1e9 Hz	1.671644e0	1.669623e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 1.25892541e9 Hz	1.849972e-2	1.843451e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 1.25892541e9 Hz	1.566031e0	1.563997e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 1.58489319e9 Hz	1.507032e-2	1.501819e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 1.58489319e9 Hz	1.460104e0	1.457994e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 1.99526231e9 Hz	1.233030e-2	1.228962e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 1.99526231e9 Hz	1.350634e0	1.348392e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 2.51188643e9 Hz	1.018099e-2	1.015009e-2
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 2.51188643e9 Hz	1.234978e0	1.232567e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 3.16227766e9 Hz	8.526989e-3	8.504313e-3
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 3.16227766e9 Hz	1.111752e0	1.109172e0
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 3.98107171e9 Hz	7.281210e-3	7.265338e-3
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 3.98107171e9 Hz	9.814592e-1	9.787554e-1
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 5.01187234e9 Hz	6.365464e-3	6.355102e-3
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 5.01187234e9 Hz	8.467623e-1	8.440267e-1
+soi/bsim3_soi_pd/binned_charge_inversion	|v(d)|	frequency 6.30957344e9 Hz	5.709743e-3	5.703708e-3
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 6.30957344e9 Hz	7.120206e-1	7.093718e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 7.94328235e9 Hz	5.820574e-1	5.796088e-1
+soi/bsim3_soi_pd/binned_charge_inversion	arg v(d)	frequency 1e10 Hz	4.607122e-1	4.585449e-1
+soi/bsim3_soi_pd/full_card_ac	arg v(g)	frequency 2.51188643e9 Hz	-1.496339e0	-1.496441e0
+soi/bsim3_soi_pd/full_card_ac	arg v(g)	frequency 3.16227766e9 Hz	-1.495201e0	-1.495330e0
+soi/bsim3_soi_pd/full_card_ac	arg v(g)	frequency 3.98107171e9 Hz	-1.490219e0	-1.490381e0
+soi/bsim3_soi_pd/full_card_ac	arg v(g)	frequency 5.01187234e9 Hz	-1.481294e0	-1.481496e0
+soi/bsim3_soi_pd/full_card_ac	arg v(g)	frequency 6.30957344e9 Hz	-1.468276e0	-1.468526e0
+soi/bsim3_soi_pd/full_card_ac	arg v(g)	frequency 7.94328235e9 Hz	-1.451082e0	-1.451387e0
+soi/bsim3_soi_pd/full_card_ac	arg v(g)	frequency 1e10 Hz	-1.429900e0	-1.430267e0
+# L120 (SOIDD-1): here ngspice is right and the library is not; its numbers are held so that a change is seen
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 7.94328235e5 Hz	-5.014537e-3	-4.907546e-3
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1e6 Hz	-6.312896e-3	-6.178204e-3
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1.25892541e6 Hz	-7.947400e-3	-7.777837e-3
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1.58489319e6 Hz	-1.000505e-2	-9.791596e-3
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1.99526231e6 Hz	-1.259536e-2	-1.232665e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 2.51188643e6 Hz	-1.585611e-2	-1.551785e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 3.16227766e6 Hz	-1.996063e-2	-1.953485e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 3.98107171e6 Hz	-2.512690e-2	-2.459101e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 5.01187234e6 Hz	-3.162881e-2	-3.095442e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 6.30957344e6 Hz	-3.981018e-2	-3.896168e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 7.94328235e6 Hz	-5.010183e-2	-4.903465e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1e7 Hz	-6.304216e-2	-6.170069e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1.25892541e7 Hz	-7.930108e-2	-7.761629e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1.58489319e7 Hz	-9.970631e-2	-9.759327e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1.99526231e7 Hz	-1.252692e-1	-1.226248e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 2.51188643e7 Hz	-1.572033e-1	-1.539052e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 3.16227766e7 Hz	-1.969214e-1	-1.928298e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 3.98107171e7 Hz	9.689463e-1	9.702024e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 3.98107171e7 Hz	-2.459862e-1	-2.409513e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 5.01187234e7 Hz	9.520729e-1	9.539633e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 5.01187234e7 Hz	-3.059729e-1	-2.998535e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 6.30957344e7 Hz	9.270488e-1	9.298187e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 6.30957344e7 Hz	-3.781889e-1	-3.708856e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 7.94328235e7 Hz	8.911414e-1	8.950484e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 7.94328235e7 Hz	-4.632073e-1	-4.547150e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 1e8 Hz	8.419072e-1	8.471417e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1e8 Hz	-5.602520e-1	-5.507197e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 1.25892541e8 Hz	7.782619e-1	7.848345e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1.25892541e8 Hz	-6.666470e-1	-6.564167e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 1.58489319e8 Hz	7.015994e-1	7.092546e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1.58489319e8 Hz	-7.777298e-1	-7.673136e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 1.99526231e8 Hz	6.161322e-1	6.243712e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1.99526231e8 Hz	-8.875576e-1	-8.775374e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 2.51188643e8 Hz	5.278916e-1	5.361187e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 2.51188643e8 Hz	-9.902473e-1	-9.811387e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 3.16227766e8 Hz	4.428729e-1	4.505742e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 3.16227766e8 Hz	-1.081258e0	-1.073413e0
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 3.98107171e8 Hz	3.654964e-1	3.723447e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 3.98107171e8 Hz	-1.157975e0	-1.151563e0
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 5.01187234e8 Hz	2.980852e-1	3.039458e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 5.01187234e8 Hz	-1.219529e0	-1.214579e0
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 6.30957344e8 Hz	2.411913e-1	2.460694e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 6.30957344e8 Hz	-1.266207e0	-1.262666e0
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 7.94328235e8 Hz	1.942360e-1	1.982160e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 7.94328235e8 Hz	-1.298853e0	-1.296636e0
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 1e9 Hz	1.560876e-1	1.592857e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1e9 Hz	-1.318446e0	-1.317462e0
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 1.25892541e9 Hz	1.254468e-1	1.279836e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1.25892541e9 Hz	-1.325892e0	-1.326049e0
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 1.58489319e9 Hz	1.010580e-1	1.030448e-1
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1.58489319e9 Hz	-1.322019e0	-1.323206e0
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 1.99526231e9 Hz	8.180197e-2	8.333585e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1.99526231e9 Hz	-1.307766e0	-1.309805e0
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 2.51188643e9 Hz	6.671840e-2	6.788293e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 2.51188643e9 Hz	-1.284546e0	-1.287123e0
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 3.16227766e9 Hz	5.499265e-2	5.586121e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 3.16227766e9 Hz	-1.254775e0	-1.257359e0
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 3.98107171e9 Hz	4.592555e-2	4.656583e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 3.98107171e9 Hz	-1.222366e0	-1.224151e0
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 5.01187234e9 Hz	3.890181e-2	3.937949e-2
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 6.30957344e9 Hz	3.337113e-2	3.375017e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 6.30957344e9 Hz	-1.172399e0	-1.169554e0
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 7.94328235e9 Hz	2.885322e-2	2.919112e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 7.94328235e9 Hz	-1.166497e0	-1.160222e0
+soi/bsim3_soi_dd/ac_accumulation	|v(g)|	frequency 1e10 Hz	2.496675e-2	2.530570e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(g)	frequency 1e10 Hz	-1.177641e0	-1.168004e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1e3 Hz	1.627568e-7	1.568210e-7
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1e3 Hz	1.570786e0	1.506979e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.25892541e3 Hz	2.048986e-7	1.972777e-7
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.25892541e3 Hz	1.570785e0	1.520076e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.58489319e3 Hz	2.579521e-7	2.482401e-7
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.58489319e3 Hz	1.570784e0	1.530491e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.99526231e3 Hz	3.247425e-7	3.124222e-7
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.99526231e3 Hz	1.570782e0	1.538770e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 2.51188643e3 Hz	4.088265e-7	3.932419e-7
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 2.51188643e3 Hz	1.570779e0	1.545348e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 3.16227766e3 Hz	5.146821e-7	4.950031e-7
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 3.16227766e3 Hz	1.570775e0	1.550573e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 3.98107171e3 Hz	6.479464e-7	6.231251e-7
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 3.98107171e3 Hz	1.570770e0	1.554722e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 5.01187234e3 Hz	8.157162e-7	7.844308e-7
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 5.01187234e3 Hz	1.570763e0	1.558016e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 6.30957344e3 Hz	1.026926e-6	9.875102e-7
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 6.30957344e3 Hz	1.570755e0	1.560629e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 7.94328235e3 Hz	1.292823e-6	1.243178e-6
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 7.94328235e3 Hz	1.570744e0	1.562702e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1e4 Hz	1.627568e-6	1.565050e-6
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1e4 Hz	1.570731e0	1.564343e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.25892541e4 Hz	2.048986e-6	1.970266e-6
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.25892541e4 Hz	1.570714e0	1.565641e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.58489319e4 Hz	2.579521e-6	2.480406e-6
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.58489319e4 Hz	1.570693e0	1.566664e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.99526231e4 Hz	3.247425e-6	3.122637e-6
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.99526231e4 Hz	1.570667e0	1.567467e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 2.51188643e4 Hz	4.088265e-6	3.931160e-6
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 2.51188643e4 Hz	1.570633e0	1.568093e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 3.16227766e4 Hz	5.146821e-6	4.949031e-6
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 3.16227766e4 Hz	1.570591e0	1.568575e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 3.98107171e4 Hz	6.479464e-6	6.230456e-6
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 3.98107171e4 Hz	1.570538e0	1.568938e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 5.01187234e4 Hz	8.157161e-6	7.843676e-6
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 5.01187234e4 Hz	1.570471e0	1.569203e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 6.30957344e4 Hz	1.026926e-5	9.874600e-6
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 6.30957344e4 Hz	1.570386e0	1.569383e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 7.94328235e4 Hz	1.292823e-5	1.243138e-5
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 7.94328235e4 Hz	1.570280e0	1.569487e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1e5 Hz	1.627567e-5	1.565018e-5
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1e5 Hz	1.570147e0	1.569522e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.25892541e5 Hz	2.048986e-5	1.970240e-5
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.25892541e5 Hz	1.569979e0	1.569489e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.58489319e5 Hz	2.579520e-5	2.480385e-5
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.58489319e5 Hz	1.569767e0	1.569386e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.99526231e5 Hz	3.247422e-5	3.122619e-5
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.99526231e5 Hz	1.569500e0	1.569208e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 2.51188643e5 Hz	4.088260e-5	3.931143e-5
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 2.51188643e5 Hz	1.569165e0	1.568946e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 3.16227766e5 Hz	5.146811e-5	4.949012e-5
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 3.16227766e5 Hz	1.568742e0	1.568585e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 3.98107171e5 Hz	6.479443e-5	6.230429e-5
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 3.98107171e5 Hz	1.568211e0	1.568106e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 5.01187234e5 Hz	8.157120e-5	7.843631e-5
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 6.30957344e5 Hz	1.026917e-4	9.874518e-5
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 7.94328235e5 Hz	1.292806e-4	1.243122e-4
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1e6 Hz	1.627534e-4	1.564987e-4
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.25892541e6 Hz	2.048920e-4	1.970179e-4
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.25892541e6 Hz	1.562620e0	1.562747e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.58489319e6 Hz	2.579388e-4	2.480264e-4
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.58489319e6 Hz	1.560503e0	1.560686e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.99526231e6 Hz	3.247159e-4	3.122377e-4
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.99526231e6 Hz	1.557837e0	1.558088e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 2.51188643e6 Hz	4.087735e-4	3.930659e-4
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 2.51188643e6 Hz	1.554483e0	1.554812e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 3.16227766e6 Hz	5.145763e-4	4.948047e-4
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 3.16227766e6 Hz	1.550260e0	1.550686e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 3.98107171e6 Hz	6.477353e-4	6.228505e-4
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 3.98107171e6 Hz	1.544944e0	1.545491e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 5.01187234e6 Hz	8.152952e-4	7.839793e-4
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 5.01187234e6 Hz	1.538254e0	1.538950e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 6.30957344e6 Hz	1.026086e-3	9.866863e-4
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 6.30957344e6 Hz	1.529837e0	1.530717e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 7.94328235e6 Hz	1.291149e-3	1.241596e-3
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 7.94328235e6 Hz	1.519247e0	1.520360e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1e7 Hz	1.624231e-3	1.561945e-3
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1e7 Hz	1.505932e0	1.507334e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.25892541e7 Hz	2.042341e-3	1.964120e-3
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.25892541e7 Hz	1.489202e0	1.490966e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.58489319e7 Hz	2.566300e-3	2.468207e-3
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.58489319e7 Hz	1.468203e0	1.470418e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.99526231e7 Hz	3.221162e-3	3.098425e-3
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.99526231e7 Hz	1.441892e0	1.444667e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 2.51188643e7 Hz	4.036233e-3	3.883195e-3
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 2.51188643e7 Hz	1.409017e0	1.412480e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 3.16227766e7 Hz	5.044143e-3	4.854351e-3
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 3.16227766e7 Hz	1.368114e0	1.372415e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 3.98107171e7 Hz	6.278088e-3	6.044649e-3
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 3.98107171e7 Hz	1.317558e0	1.322857e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 5.01187234e7 Hz	7.765889e-3	7.482284e-3
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 5.01187234e7 Hz	1.255693e0	1.262147e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 6.30957344e7 Hz	9.519474e-3	9.181021e-3
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 6.30957344e7 Hz	1.181113e0	1.188838e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 7.94328235e7 Hz	1.151968e-2	1.112561e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 7.94328235e7 Hz	1.093119e0	1.102142e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1e8 Hz	1.370034e-2	1.325588e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1e8 Hz	9.923288e-1	1.002529e0
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.25892541e8 Hz	1.594229e-2	1.545936e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.25892541e8 Hz	8.812187e-1	8.922900e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.58489319e8 Hz	1.809037e-2	1.758546e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.58489319e8 Hz	7.642016e-1	7.756764e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.99526231e8 Hz	1.999523e-2	1.948481e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.99526231e8 Hz	6.469059e-1	6.582582e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 2.51188643e8 Hz	2.155905e-2	2.105517e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 2.51188643e8 Hz	5.348204e-1	5.456050e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 3.16227766e8 Hz	2.275615e-2	2.226476e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 3.16227766e8 Hz	4.319932e-1	4.419459e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 3.98107171e8 Hz	2.362017e-2	2.314234e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 3.98107171e8 Hz	3.404228e-1	3.494831e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 5.01187234e8 Hz	2.421457e-2	2.374883e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 5.01187234e8 Hz	2.602158e-1	2.684905e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 6.30957344e8 Hz	2.460653e-2	2.415077e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 6.30957344e8 Hz	1.901463e-1	1.978536e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 7.94328235e8 Hz	2.485242e-2	2.440501e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 7.94328235e8 Hz	1.282328e-1	1.356569e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1e9 Hz	2.499297e-2	2.455329e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1e9 Hz	7.215021e-2	7.961427e-2
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.25892541e9 Hz	2.505342e-2	2.462212e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.25892541e9 Hz	1.945747e-2	2.731253e-2
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.58489319e9 Hz	2.504509e-2	2.462440e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.58489319e9 Hz	-3.230827e-2	-2.368497e-2
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1.99526231e9 Hz	2.496639e-2	2.456055e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1.99526231e9 Hz	-8.561032e-2	-7.581408e-2
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 2.51188643e9 Hz	2.480271e-2	2.441861e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 2.51188643e9 Hz	-1.429100e-1	-1.315116e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 3.16227766e9 Hz	2.452511e-2	2.417306e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 3.16227766e9 Hz	-2.066324e-1	-1.931946e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 3.98107171e9 Hz	2.408888e-2	2.378329e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 3.98107171e9 Hz	-2.790455e-1	-2.631641e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 5.01187234e9 Hz	2.343425e-2	2.319343e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 5.01187234e9 Hz	-3.619898e-1	-3.433738e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 6.30957344e9 Hz	2.249312e-2	2.233726e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 6.30957344e9 Hz	-4.564195e-1	-4.350131e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 7.94328235e9 Hz	2.120661e-2	2.115270e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 7.94328235e9 Hz	-5.618041e-1	-5.379267e-1
+soi/bsim3_soi_dd/ac_accumulation	|v(d)|	frequency 1e10 Hz	1.955325e-2	1.960769e-2
+soi/bsim3_soi_dd/ac_accumulation	arg v(d)	frequency 1e10 Hz	-6.756277e-1	-6.500599e-1

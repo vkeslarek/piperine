@@ -310,3 +310,18 @@ fn the_noise_of_a_diode_with_a_separate_side_wall_is_referred_by_its_own_gain() 
     // its slope on another
     RecordedCase::noise("diode/diodes", "noise_sidewall", &["onoise", "inoise", "onoise_total"]).hold();
 }
+
+#[test]
+fn the_capacitances_of_the_capmod_3_partially_depleted_soi_transistor_are_those_its_charges_give() {
+    // B3SOIPD-8: the small-signal load of `b3soipdld.c` with capMod 3 is not the slope of its charges; ngspice's own
+    // small-signal transient gives the library's numbers
+    RecordedCase::small_signal("soi/bsim3_soi_pd", "binned_charge_inversion", &["v(g)", "v(d)"]).hold();
+    RecordedCase::small_signal("soi/bsim3_soi_pd", "full_card_ac", &["v(g)", "v(d)"]).hold();
+}
+
+#[test]
+fn the_known_limit_of_the_dynamically_depleted_soi_body_at_the_clamp_keeps_its_two_numbers() {
+    // L120: not a fault of ngspice. A junction's slope through `vbs.max(0.0)` cannot be declared, so the body rests
+    // elsewhere; both numbers are held until the library can
+    RecordedCase::small_signal("soi/bsim3_soi_dd", "ac_accumulation", &["v(g)", "v(d)"]).hold();
+}

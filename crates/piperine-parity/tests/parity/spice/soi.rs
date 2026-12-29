@@ -1,8 +1,15 @@
 //! Scope: the parity of the silicon-on-insulator transistors of `std::spice::soi` with ngspice-47 (design §6.2): the matrix
 //! of `Soi3`, of each BSIM3SOI model and of `Bsim4Soi`, and the smoke matrix of each model of the family, walked against the real oracle,
-//! every cell compared under its contract, and the records of the safe-operating-area check of `Bsim4Soi`.
+//! every cell compared under its contract, the refusals of the twins whose search the library does not finish, and the records of the
+//! safe-operating-area check of `Bsim4Soi`.
 
 use std::path::{Path, PathBuf};
+
+use piperine_parity::contract::ToleranceContract;
+use piperine_parity::deep_stack::DeepStack;
+use piperine_parity::ngspice::Ngspice;
+use piperine_parity::spice::recorded::RecordedPoints;
+use piperine_parity::spice::walker::{MatrixWalker, TwinRun};
 
 use super::family_matrix::FamilyMatrix;
 use super::host_operating_point::ExceededLimit;
@@ -43,7 +50,9 @@ fn the_soi3_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
 #[test]
 fn the_partially_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix_but_the_rings() {
     let (cells, comparisons) = SoiMatrix::walk_without("bsim3_soi_pd", &["ring51_transient", "ring51_dc"]);
-    assert!(cells >= 129 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    // 126 are the twins of the matrix but the rings; the two AC twins of capmod 3 are held by `source_behavior`
+    // (B3SOIPD-8, `recorded_deviations.tsv`)
+    assert!(cells == 126 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
@@ -55,7 +64,9 @@ fn the_fully_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_m
 #[test]
 fn the_dynamically_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = SoiMatrix::walk("bsim3_soi_dd");
-    assert!(cells >= 113 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    // 110 are the twins of the matrix: ac_accumulation is held by `source_behavior` (L120), and three twins the solver
+    // does not finish by the test of their refusals (V41, V42)
+    assert!(cells == 110 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
@@ -148,4 +159,47 @@ impl Bsim4SoiSafeOperatingArea {
 fn the_bsim4_soi_writes_a_record_for_each_limit_ngspice_warns_of() {
     Bsim4SoiSafeOperatingArea::hold("safe_operating_area", "SafeOperatingArea", &Bsim4SoiSafeOperatingArea::EVERY_LIMIT);
     Bsim4SoiSafeOperatingArea::hold("safe_operating_area_soimod2", "SafeOperatingAreaSoimod2", &Bsim4SoiSafeOperatingArea::IDEAL_FULL_DEPLETION);
+}
+
+/// A twin of the dynamically depleted SOI transistor whose search the solver does not finish: ngspice-47 solves it, the
+/// library refuses it by name. The day it solves, or fails otherwise, this fails and the twin goes back to its matrix.
+struct UnfinishedSearch {
+    /// The `.cir` and `.msl` of the matrix.
+    case: &'static str,
+    /// The analysis, as a matrix names it.
+    analysis: &'static str,
+    /// What the twin compares.
+    quantities: &'static [&'static str],
+    /// The contract of the cell.
+    contract: ToleranceContract,
+    /// What the refusal says: the code of the solve, or where the transient stops.
+    refusal: &'static str,
+}
+
+impl UnfinishedSearch {
+    /// The currents of the seven transistors of the full card.
+    const FULL_CARD_CURRENTS: &'static [&'static str] = &["i(vd1)", "i(vd2)", "i(vd3)", "i(vd4)", "i(vd5)", "i(vd6)", "i(vd7)"];
+
+    /// The transient that stops at the foot of the gate pulse, under either name.
+    const fn self_heating(case: &'static str) -> UnfinishedSearch {
+        UnfinishedSearch { case, analysis: "tran", quantities: &["v(d)"], contract: ToleranceContract::TRAN_VOLTAGE, refusal: "64 consecutive rejected attempts from t = 2.299997e-9 s" }
+    }
+
+    /// Runs the twin and requires its refusal.
+    fn hold(self) {
+        DeepStack::run(move || {
+            let walker = MatrixWalker::new(&SoiMatrix::directory("bsim3_soi_dd"), Ngspice::from_environment()).unwrap_or_else(|refusal| panic!("{refusal}"));
+            let quantities: Vec<String> = self.quantities.iter().map(|quantity| quantity.to_string()).collect();
+            let twin = TwinRun { analysis: self.analysis, case: self.case, quantities: &quantities, contract: self.contract, input: None };
+            let refusal = walker.walk_recorded(&twin, RecordedPoints::default()).expect_err("the twin solves: move it back to its matrix");
+            assert!(refusal.contains(self.refusal), "{}: the refusal is another one: {refusal}", self.case);
+        });
+    }
+}
+
+#[test]
+fn the_searches_the_library_does_not_finish_are_refused_by_name() {
+    UnfinishedSearch { case: "full_card_transfer", analysis: "op", quantities: UnfinishedSearch::FULL_CARD_CURRENTS, contract: ToleranceContract::DC_CURRENT, refusal: "E0505" }.hold();
+    UnfinishedSearch::self_heating("self_heating_transient").hold();
+    UnfinishedSearch::self_heating("self_heating_transient_card").hold();
 }
