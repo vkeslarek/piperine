@@ -3271,7 +3271,7 @@ piperine-language	types_carriers	every_element_written_at_an_array_port_meets_th
 piperine-api	analyses	pss_refuses_an_echo_that_has_not_settled_at_any_size_of_the_signal	kept: asserts that a delayed echo still settling is E0513 and a settled one runs, at 1 V and at 100 uV alike; its neighbours judge histories that repeat or do not at once
 piperine-api	analyses	pss_judges_a_past_only_on_an_orbit_it_found	kept: asserts that a run that finds no orbit keeps its own error, not E0513; its neighbours judge orbits found
 piperine-api	analyses	pss_runs_a_past_that_repeats	kept: asserts that a delayed constant and a delayed periodic sine run and give the delayed values; its neighbour runs a delay no transient reads
-piperine-analog-solver	(unit tests) error.rs	a_time_is_written_as_a_person_does	kept: asserts how a time of a run reads in each unit; its nearest test in the file asserts the text of a run error
+piperine-abi	(unit tests) seconds.rs	a_time_is_written_as_a_person_does	kept: asserts how a time of a run reads in each unit; its nearest test in the file asserts the text of a run error
 piperine-api	(unit tests) run_status.rs	a_run_says_its_phase_and_how_it_went	kept: asserts the line of each phase of a run and of its summary; no other test in the file
 piperine-api	host	a_fault_of_a_run_is_framed_at_the_placements_it_names	kept: asserts the report of a solver fault shows the placements and the help of its code; its nearest test in the file asserts the code of each failure
 piperine-cli	(unit tests) render/status_line.rs	the_line_is_drawn_while_it_waits_and_leaves_the_screen	kept: asserts what the status line writes to its screen and takes off it; no other test in the file

@@ -10,6 +10,7 @@
 //! and when the digital state closes only after `k ≤ 4` periods the error
 //! names "circuit period appears to be k·T" (divider case).
 
+use piperine_analog_solver::error::Seconds;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -292,7 +293,7 @@ impl<'a> PssSolver<'a> {
             AnalogError::run(
                 piperine_analog_solver::error::RunCode::E0502,
                 SolverDomain::Pss,
-                format!("the period {:e} s is outside the range of the tick count", self.options.period),
+                format!("the period {} is outside the range of the tick count", Seconds(self.options.period)),
             )
         })?;
         Ok(ExactStop::AtLeast(ticks.0))
@@ -377,8 +378,8 @@ impl<'a> PssSolver<'a> {
             SolverDomain::Pss,
             format!(
                 "shooting did not converge in {} iterations (final residual {residual:.3e}, \
-                 tol {:.1e}) — the circuit may not be periodic at T={period:.3e}",
-                self.options.max_shoot_iter, self.options.shoot_tolerance
+                 tol {:.1e}) — the circuit may not be periodic at T={}",
+                self.options.max_shoot_iter, self.options.shoot_tolerance, Seconds(period)
             ),
         ))
     }
@@ -527,10 +528,11 @@ impl<'a> PssSolver<'a> {
                     format!(
                         "shooting found a fixed point, but the orbit does not repeat: \
                          |x(2T) − x(T)| = {:.3e} on {} — either the drive is not \
-                         periodic at T={period:.3e}, or a step of the integration misplaces \
+                         periodic at T={}, or a step of the integration misplaces \
                          one of its edges (a smaller maximum step may close the orbit)",
                         (a - b).abs(),
-                        self.circuit.abi.names.described(vars[i].0, false).unwrap_or_else(|| format!("unknown #{}", vars[i].0))
+                        self.circuit.abi.names.described(vars[i].0, false).unwrap_or_else(|| format!("unknown #{}", vars[i].0)),
+                        Seconds(period)
                     ),
                 ));
             }

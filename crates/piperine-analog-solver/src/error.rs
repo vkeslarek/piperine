@@ -1,4 +1,6 @@
 //! Solver error taxonomy: `SolverDomain` + the loud-error types every layer returns.
+pub use piperine_abi::seconds::Seconds;
+
 use thiserror::Error;
 
 /// Where an error originated. Replaces the free string titles (`"DC"`, `"TF"`,
@@ -122,26 +124,6 @@ impl RunCode {
 impl std::fmt::Display for RunCode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
-    }
-}
-
-/// A time of a run as a person writes it: at most seven figures, in the largest unit that keeps it at one or more
-/// (`6.832768 us`, `100 us`, `0 s`).
-pub struct Seconds(pub f64);
-
-impl std::fmt::Display for Seconds {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        const UNITS: [(f64, &str); 6] = [(1.0, "s"), (1e-3, "ms"), (1e-6, "us"), (1e-9, "ns"), (1e-12, "ps"), (1e-15, "fs")];
-        if self.0 == 0.0 {
-            return f.write_str("0 s");
-        }
-        // a value a rounding away from its unit is the unit's
-        let (scale, unit) = UNITS.into_iter().find(|(scale, _)| self.0.abs() >= scale * (1.0 - 5e-7)).unwrap_or(UNITS[5]);
-        let value = self.0 / scale;
-        let decimals = (6 - value.abs().log10().floor() as i32).clamp(0, 6) as usize;
-        let text = format!("{value:.decimals$}");
-        let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { &text };
-        write!(f, "{text} {unit}")
     }
 }
 
@@ -377,14 +359,6 @@ mod tests {
             "E0508: step fails at the floor at t = 1.5 us: node of Top.n1.p"
         );
         assert_eq!(timed.code(), Some(RunCode::E0508));
-    }
-
-    #[test]
-    fn a_time_is_written_as_a_person_does() {
-        let cases = [(6.832_768_197_000_001e-6, "6.832768 us"), (100e-6, "100 us"), (1e-3, "1 ms"), (0.999_999_999_9e-3, "1 ms"), (2.5, "2.5 s"), (0.0, "0 s"), (3e-18, "0.003 fs")];
-        for (seconds, want) in cases {
-            assert_eq!(Seconds(seconds).to_string(), want);
-        }
     }
 
     #[test]

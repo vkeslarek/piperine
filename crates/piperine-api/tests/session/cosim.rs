@@ -160,7 +160,7 @@ fn firmware_panic_fails_with_path_time_and_message() {
     // the panic's message, and the transient stops there, not at 3 ms
     let report = CosimDesign::firmware(McuFixtureLibrary::PANIC, 10.0).run_failure(3e-3);
     assert!(report.contains("`Top.core`"), "the instance path: {report}");
-    assert!(report.contains("the firmware panicked at t = 2.003e-3 s: the fixture firmware panics in pass 2"), "the firmware time and the message: {report}");
+    assert!(report.contains("the firmware panicked at t = 2.003 ms: the fixture firmware panics in pass 2"), "the firmware time and the message: {report}");
 }
 
 #[test]
@@ -182,7 +182,7 @@ fn spinning_firmware_trips_the_watchdog() {
         let report = design.run_failure_with(overrides);
         assert!(report.contains("`Top.core`"), "the instance path: {report}");
         // the hangs of this process in `mcu_spin`, counted: a thread cannot be stopped, so the fault says it is detached
-        let fault = format!("the firmware made no HAL call for 0.2 s of real time after t = 1e-6 s (a loop with no HAL call?); its thread is detached and holds one core until the process exits ({detached} detached in this firmware library)");
+        let fault = format!("the firmware made no HAL call for 0.2 s of real time after t = 1 us (a loop with no HAL call?); its thread is detached and holds one core until the process exits ({detached} detached in this firmware library)");
         assert!(report.contains(&fault), "the watchdog, the last firmware time and the detached thread: {report}");
         assert!(started.elapsed() < std::time::Duration::from_secs(10), "the run ends at the watchdog, not the default 10 s");
     }

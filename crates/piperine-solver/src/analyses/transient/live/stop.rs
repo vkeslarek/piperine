@@ -1,5 +1,6 @@
 //! The move of a live transient's stop time (`transient/stop.rs`).
 
+use piperine_analog_solver::error::Seconds;
 use crate::analyses::transient::live::{LiveTransient, RunParts};
 use crate::analyses::transient::TransientAnalysisOptions;
 use crate::circuit::result::Result;
@@ -27,10 +28,10 @@ impl LiveTransient {
             return Err(LiveTransient::refused(format!("the run is at t = {} and has not got to its stop, {}", piperine_analog_solver::error::Seconds(now), piperine_analog_solver::error::Seconds(parts.solver.options.stop_time))));
         }
         let Ok(DigitalTick(tick)) = resolution.tick_of(stop) else {
-            return Err(AnalogError::run(RunCode::E0502, SolverDomain::Transient, format!("the stop time {stop:e} s is outside the range of the tick count")));
+            return Err(AnalogError::run(RunCode::E0502, SolverDomain::Transient, format!("the stop time {stop} is outside the range of the tick count", stop = Seconds(stop))));
         };
         if tick <= now_tick {
-            return Err(LiveTransient::refused(format!("the stop {stop:e} s is not after the last instant of the run, t = {now:e} s")));
+            return Err(LiveTransient::refused(format!("the stop {stop} is not after the last instant of the run, t = {now}", stop = Seconds(stop), now = Seconds(now))));
         }
         let written = max_step.or(self.written_step);
         let largest = StopTick::largest_step(written.unwrap_or(stop / 100.0), written.is_some(), resolution)?;

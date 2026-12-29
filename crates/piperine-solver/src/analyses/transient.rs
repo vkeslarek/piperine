@@ -33,6 +33,7 @@ pub use options::{ExactStop, Keep, Reentry, TransientAnalysisOptions};
 pub use stop::StopTick;
 pub use system::TransientSystem;
 
+use piperine_analog_solver::error::Seconds;
 use piperine_analog_solver::device::{CompactionTolerances, JumpPosition, VariableValue};
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::tolerances::UnknownTolerances;
@@ -407,7 +408,7 @@ impl TransientSolver<'_> {
             return Err(AnalogError::run(
                 piperine_analog_solver::error::RunCode::E0502,
                 SolverDomain::Transient,
-                format!("the stop time {stop:e} s is outside the range of the tick count"),
+                format!("the stop time {stop} is outside the range of the tick count", stop = Seconds(stop)),
             ));
         };
         if self.options.exact_stop.is_some() {
@@ -417,7 +418,7 @@ impl TransientSolver<'_> {
             let spt = resolution.seconds_per_tick;
             return Err(AnalogError::simple(
                 SolverDomain::Transient,
-                format!("the stop {stop:e} s is zero ticks of {spt:e} s after t = {start:e} s: no step reaches it"),
+                format!("the stop {stop} is zero ticks of {spt} after t = {start}: no step reaches it", stop = Seconds(stop), spt = Seconds(spt), start = Seconds(start)),
             ));
         }
         let rounded = TransientAnalysisOptions::grid_time(stop, resolution.seconds_per_tick);
@@ -469,9 +470,9 @@ impl TransientSolver<'_> {
             None if !self.options.start_time.is_finite() || self.options.start_time < 0.0 => Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!(
-                    "the start time {:e} s is not a finite time at or after 0; a transient starts at a \
+                    "the start time {} is not a finite time at or after 0; a transient starts at a \
                      time `t >= 0` with an operating point there",
-                    self.options.start_time
+                    Seconds(self.options.start_time)
                 ),
             )),
             None => Ok(None),
@@ -480,9 +481,9 @@ impl TransientSolver<'_> {
                     return Err(AnalogError::simple(
                         SolverDomain::Transient,
                         format!(
-                            "the step at {:e} s carries no state of the device instances: \
+                            "the step at {} carries no state of the device instances: \
                              re-enter from a step a transient of this circuit recorded",
-                            step.time()
+                            Seconds(step.time())
                         ),
                     ));
                 };

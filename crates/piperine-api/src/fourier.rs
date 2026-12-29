@@ -1,6 +1,7 @@
 //! `Fourier`: the harmonics of one column of a table over its last period, with the grid, the interpolation, the sums
 //! and the phase convention of ngspice's `fourier` (`CKTfour`): a sine has phase 0.
 
+use piperine_solver::prelude::Seconds;
 use crate::failure::Failure;
 use crate::request::FourierRequest;
 use crate::table::{Table, TableCell};
@@ -99,7 +100,7 @@ impl Fourier {
     fn grid(times: &[f64], values: &[f64], fundamental: f64) -> Result<Vec<f64>, Failure> {
         let period = 1.0 / fundamental;
         let (Some(&first), Some(&end)) = (times.first(), times.last()) else {
-            return Err(Fourier::refused(format!("an empty table spans no period of {period:e} s")));
+            return Err(Fourier::refused(format!("an empty table spans no period of {period}", period = Seconds(period))));
         };
         if times.windows(2).any(|pair| pair[1] < pair[0]) {
             return Err(Fourier::refused("the times of the table go backwards: it has no Fourier table".to_string()));
@@ -108,7 +109,7 @@ impl Fourier {
         // false for a time that is not a number, which is refused with the short table
         let reaches = first <= start + Fourier::SPAN_SLACK * period;
         if !reaches {
-            return Err(Fourier::refused(format!("the table spans {:e} s, shorter than the period of {period:e} s", end - first)));
+            return Err(Fourier::refused(format!("the table spans {}, shorter than the period of {period}", Seconds(end - first), period = Seconds(period))));
         }
         Ok((0..Fourier::GRID).map(|index| Fourier::sample(times, values, start + index as f64 * period / Fourier::GRID as f64)).collect())
     }

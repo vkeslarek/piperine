@@ -1,5 +1,6 @@
 //! The checks common to every entry, made on reactions, and those of `destroy`, `react` and threads (ABI §8.1, §8.3, §8.5, §8.6, §12).
 
+use piperine_abi::seconds::Seconds;
 use std::sync::Barrier;
 
 use piperine_abi::caller::DeviceHandle;
@@ -147,7 +148,7 @@ impl ReactionRules {
         if after.is_nan() {
             return Some(format!("a commit through the commit site {site} has the delay NaN"));
         }
-        (promised > 0.0 && after < promised).then(|| format!("a commit through the commit site {site} comes after {after:e} s, and the site promises at least {promised:e} s"))
+        (promised > 0.0 && after < promised).then(|| format!("a commit through the commit site {site} comes after {after}, and the site promises at least {promised}", after = Seconds(after), promised = Seconds(promised)))
     }
 }
 
@@ -368,7 +369,7 @@ mod tests {
     fn a_commit_earlier_than_its_site_allows_is_reported() {
         let report = SampleReport::of(SampleDefect::CommitsEarly);
         assert_eq!(report.failed_sections(), ["8.6"]);
-        assert!(report.cause("8.6").starts_with("a commit through the commit site 0 comes after 0e0 s, and the site promises at least 1e-9 s"), "{}", report.cause("8.6"));
+        assert!(report.cause("8.6").starts_with("a commit through the commit site 0 comes after 0 s, and the site promises at least 1 ns"), "{}", report.cause("8.6"));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! The most points or rows one request may ask for, and the count each form of a request gives.
 
+use piperine_solver::prelude::Seconds;
 use super::RequestGrid;
 use crate::failure::Failure;
 
@@ -65,7 +66,7 @@ impl PointLimit {
 
     /// What a print grid of `step` seconds over `span` seconds says when it has more rows than the limit; `None` within it.
     pub(crate) fn rows(run: &str, step: f64, span: f64) -> Option<String> {
-        (span / step >= PointLimit::MOST as f64).then(|| format!("run `{run}`: `print_step` {step:e} s over {span:e} s gives more than {} rows", PointLimit::MOST))
+        (span / step >= PointLimit::MOST as f64).then(|| format!("run `{run}`: `print_step` {step} over {span} gives more than {} rows", PointLimit::MOST, step = Seconds(step), span = Seconds(span)))
     }
 
     /// The points of a grid of `points` with one more axis of `count` values; `None` above the limit.

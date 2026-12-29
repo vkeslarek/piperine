@@ -572,9 +572,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             return Err(AnalogError::simple(
                 SolverDomain::Transient,
                 format!(
-                    "the stop {stop:e} s lies after t = {:e} s but inside its tick {}: no step reaches it",
-                    self.now, self.now_tick
-                ),
+                    "the stop {stop} lies after t = {} but inside its tick {}: no step reaches it",
+                    Seconds(self.now), self.now_tick
+                , stop = Seconds(stop)),
             ));
         }
         Ok(stop_tick)
@@ -645,7 +645,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         if tick_c <= now_tick {
             return Err(AnalogError::simple(
                 SolverDomain::Transient,
-                format!("a landing at tick {tick_c} does not advance from tick {now_tick} ({:e} s)", self.now),
+                format!("a landing at tick {tick_c} does not advance from tick {now_tick} ({})", Seconds(self.now)),
             ));
         }
         let exact = raised || (target < stop_tick && tick_c == target) || self.discrete.next_due() == Some(tick_c);
