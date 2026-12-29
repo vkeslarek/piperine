@@ -9,6 +9,7 @@ use piperine_parity::sinks::Kept;
 use piperine_parity::deep_stack::DeepStack;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::ParityProject;
+use piperine_parity::spice::exact_rows::{ExactRows, SineGolden};
 use piperine_parity::spice::twin_trace::TwinTrace;
 
 use super::family_matrix::FamilyMatrix;
@@ -124,14 +125,6 @@ fn the_poles_and_residues_of_the_single_lossy_line_equal_the_setup_of_ngspice() 
         assert!(differences.is_empty(), "{} of {} rows differ:\n{}", differences.len(), grid.rows.len(), differences.join("\n"));
         let lines: Vec<&[f64]> = grid.rows.iter().filter(|row| row.function == "single_lossy_delay").map(|row| row.arguments.as_slice()).collect();
         assert_eq!(lines.len(), 4, "the grid holds four lines, the last with a complex pole pair");
-    });
-}
-
-#[test]
-fn the_coupled_lines_match_ngspice_in_every_cell_of_their_matrix() {
-    DeepStack::run(|| {
-        let (cells, comparisons) = LineMatrix::walk("coupled");
-        assert!(cells >= 3 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
     });
 }
 
@@ -1007,19 +1000,14 @@ impl CoupledLossTransient {
 
     /// The rows of the golden: time, node, voltage.
     fn golden() -> Vec<(f64, String, f64)> {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_mixed_tran.tsv");
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-        text.lines().filter(|line| !line.starts_with('#')).map(Self::row).collect()
-    }
-
-    /// One row of the table.
-    fn row(line: &str) -> (f64, String, f64) {
-        let fields: Vec<&str> = line.split('\t').collect();
-        let number = |index: usize| fields[index].parse::<f64>().unwrap_or_else(|error| panic!("{line}: {error}"));
-        (number(0), fields[1].to_string(), number(2))
+        ExactRows::read("cpl_mixed_tran.tsv")
     }
 }
 
+/// The one transient of the coupled lines a gate run solves: the fitted path, about 1 000 steps. Their comparison with
+/// ngspice-47 (crosstalk, open and shorted ends, at its 1 ps step cap) and the sine that starts from its operating point
+/// take 20 000 steps each of a slow model and are run by name, in the target `measurements`: a break of the nearly
+/// lossless modal path in time that the AC tests here do not see is found there, not by the gate.
 #[test]
 fn the_coupled_loss_transient_equals_the_exact_line() {
     DeepStack::run(|| {
@@ -1036,46 +1024,6 @@ fn the_coupled_loss_transient_equals_the_exact_line() {
             let point = Point::new("pair_coupled_loss", &quantity, Coordinate::Time(time));
             ToleranceContract::COUPLED_LINE_TRANSIENT.assert(&point, voltage, waveforms[index].at(time).expect("inside the run"));
         }
-    });
-}
-
-/// The exact end voltages of a sine twin that starts from a nonzero operating point (fix round 4, finding 61): ngspice's
-/// `txl` and `cpl` do not start from it (two recorded deviations), so the twin is held to the line itself, by Fourier
-/// synthesis (`.specs/features/spice-models/tools/cpl/sine.py`), at every 0.1 ns of its run.
-struct SineGolden;
-
-impl SineGolden {
-    /// The step cap of the run, seconds: a thousandth of the 0.1 ns rows, so the integrator's error is not the line's.
-    const STEP: f64 = 1e-12;
-
-    /// The rows of `analytic/<file>`: time, node, voltage.
-    fn golden(file: &str) -> Vec<(f64, String, f64)> {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic").join(file);
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-        text.lines().filter(|line| !line.starts_with('#')).map(CoupledLossTransient::row).collect()
-    }
-
-    /// Holds the twin `<directory>/<case>` on `nodes` to the rows of `file` under `TRAN_VOLTAGE`, a run to `stop`.
-    fn hold(directory: &str, case: &str, nodes: &[&str], file: &str, stop: f64) {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line").join(directory).join(format!("{case}.msl"));
-        let nodes: Vec<String> = nodes.iter().map(|node| node.to_string()).collect();
-        let waveforms = TwinTrace::load(case, &path).waveforms(&nodes, stop, SineGolden::STEP);
-        let golden = SineGolden::golden(file);
-        assert_eq!(golden.len(), nodes.len() * (stop / 1e-10).round() as usize, "a row per node every 0.1 ns");
-        for (time, node, voltage) in golden {
-            let index = nodes.iter().position(|name| *name == node).expect("a node of the twin");
-            let quantity = format!("v({node})");
-            let point = Point::new(case, &quantity, Coordinate::Time(time));
-            ToleranceContract::TRAN_VOLTAGE.assert(&point, voltage, waveforms[index].at(time).expect("inside the run"));
-        }
-    }
-}
-
-#[test]
-fn the_coupled_sine_starts_from_its_operating_point_and_follows_the_exact_line() {
-    DeepStack::run(|| {
-        // pair_sine: a cosine, so the run starts at a1 = b1 = 0.5 V; the exact line from that state (ngspice jumps, CPL-8)
-        SineGolden::hold("coupled", "pair_sine", &["a1", "a2", "b1", "b2"], "pair_sine_tran.tsv", 20e-9);
     });
 }
 

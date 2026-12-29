@@ -10,6 +10,7 @@ pub mod case_report;
 pub mod compile_keys;
 pub mod covering;
 pub mod deck;
+pub mod exact_rows;
 pub mod exceeded_limits;
 pub mod generate;
 pub mod harmonics;
