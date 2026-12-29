@@ -290,8 +290,8 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
   of stage `param`: it reads the committed value and what the `where` of a param reads (`E0318` when it reads anything
   else, §8.1.1). It is checked at **each commit** to the carrier, in the run, and a commit that makes it false is `E0231`;
   a false initial value is `E0231` at elaboration, judged over the params each instance has. A delayed definition (`code = x after d`) is checked when its value is
-  computed, so a value the delay then cancels is judged too (**PARA REVISAO**). After a host `set` of a param the `where` reads, the first commit of the
-  analysis is checked like any commit: the initial value itself, committed at `(0, 0)` (rule 5) (**PARA REVISAO**).
+  computed, so a value the delay then cancels is judged too. After a host `set` of a param the `where` reads, the first commit of the
+  analysis is checked like any commit: the initial value itself, committed at `(0, 0)` (rule 5).
 
 > **Resolution.** Rule 5: an initial value is committed at `(0, 0)` before any solve, so it
 > can depend on nothing that exists over time. Rule 7 keeps the carrier methods per carrier;
@@ -605,7 +605,7 @@ the flow of a branch.
   the next keep its unknown. An explicit node has no error code of its own: the one-driver rule is rule 2
   (`E0242`, `E0413`). An explicit node is a value over time and is read by the host as any named node is, at the accepted
   solution ([§21](part_vi_io.md#21-metadata)). What the host prints of it is worked out from that solution, its small-signal
-  quantities from the expression linearized there, and changes nothing the solver holds, solves, steps or records (PARA REVISAO).
+  quantities from the expression linearized there, and changes nothing the solver holds, solves, steps or records.
 
 **Errors**
 

@@ -58,7 +58,7 @@ when §17.2.2 makes it one.
   exact landing on the tick (§17.2.2), and a reaction due there reads the solution at that
   tick, never the solution of an earlier time. With a coarse resolution, a step smaller than
   a tick therefore cannot run a reaction on a solution of up to one tick before.
-- **T8.** **An exact stop is not a tick, and its tick runs at it.** (PARA REVISAO) Where an
+- **T8.** **An exact stop is not a tick, and its tick runs at it.** Where an
   analysis ends a transient at an **exact** time `x` (§16.3), T2 does not round `x`. The tick of
   that stop is the tick nearest `x`, which lies up to half a tick to either side; an analysis that
   compares two stops may take the tick next to it, less than one tick from `x` (§16.3). The last step
@@ -73,7 +73,7 @@ when §17.2.2 makes it one.
 > "`d ≤ 0` is the next microstep" (§12.1) to a positive delay that rounds to no advance
 > (G.60).
 
-> **Resolution** (PARA REVISAO). The stop time of a transient and its largest step, `max_step`,
+> **Resolution**. The stop time of a transient and its largest step, `max_step`,
 > are each the tick nearest the time given, by T2. A stop that rounds to zero ticks after the
 > start (under half a tick) is refused: no step reaches it. A `max_step` that rounds to zero
 > ticks is refused too. The default largest step, the stop time over 100, is rounded to the nearest
@@ -642,7 +642,7 @@ In a periodic small-signal or periodic noise analysis:
 How a shooting method updates the state between continued transients is the simulator's
 procedure. No model can observe it.
 
-4. **What a period starts with is what it ends with** (PARA REVISAO). A shot solves for the
+4. **What a period starts with is what it ends with**. A shot solves for the
    unknowns and for what one accepted point determines, the charge of a `ddt` and the value
    `last_accepted` reads, not for the history of a `delay` or of a `convolve` nor for the queue
    of commits, so an orbit that is found is refused with `E0513` unless each such history over
@@ -665,7 +665,7 @@ procedure. No model can observe it.
    run that finds no orbit fails with its own error. The report names the instance and the term,
    or the net and its driver.
 
-> **Resolution** (PARA REVISAO). The period `T` of a periodic steady state is exact: it is never
+> **Resolution**. The period `T` of a periodic steady state is exact: it is never
 > rounded to a tick. The warm-up ends at `tstab`, and the state is compared at `tstab + T` and
 > `tstab + 2T`, each an exact stop (§15 T8). A `max_step` is rounded (§15 T2).
 >
@@ -691,7 +691,7 @@ again, nothing is held, no `changed()` fires and `init()` does not.
    transient**. `is_static()` is never true in it. The old stop time remains a time
    point. Whatever the host `set` or drove between the two runs is a commit at the next
    microstep of that instant (§23.1 W6), not an initial value. Where the host gave no largest
-   step, it is the new stop time over 100 from there on (PARA REVISAO).
+   step, it is the new stop time over 100 from there on.
 2. **An analysis without time (`Dc`, `Ac`, `Noise`) run there is one more instant of that
    transient, at which time does not advance** (§16.1). `now()` stays. The queue stays and
    nothing in it comes due.
@@ -699,19 +699,19 @@ again, nothing is held, no `changed()` fires and `init()` does not.
      equilibrium solves: nothing is seeded over the state the transient built. So is
      `is_operating_point()`, which is true only where `is_static()` is (§11.1.1): what a model
      reports there is what it reports in a step of the transient. `analysis(kind)` answers for the
-     analysis that runs, and `analysis(Analysis::Transient)` is false (PARA REVISAO).
-   - Its microsteps start at 0 again, at every point it solves (PARA REVISAO).
+     analysis that runs, and `analysis(Analysis::Transient)` is false.
+   - Its microsteps start at 0 again, at every point it solves.
    - `Ac` and `Noise` are linearized around the transient's final solution, and solve no point.
    - `Dc` starts Newton from the transient's final solution. In a sweep that is the first point; each
      later one starts from the point before (§16.1 rule 5) and, when Newton does not converge from
      there, from the transient's final solution. The continuation methods of §16 step 3 come only
-     after that (PARA REVISAO).
+     after that.
 3. **Nothing such an analysis does survives it.** When it ends, fails or is cancelled, the
    transient is as it was before it, and its continuation gives what it would have given without
    it. The commits the analysis made are gone with it, the delayed ones and those of its settle
    phase included. A settle commit the transient made at its last instant is neither read nor
-   applied in the analysis: it applies in the continued transient (§15 S6; PARA REVISAO).
-4. **What cannot be taken back is refused, before anything runs** (PARA REVISAO): an operating
+   applied in the analysis: it applies in the continued transient (§15 S6).
+4. **What cannot be taken back is refused, before anything runs**: an operating
    point or a `Dc` sweep of a design with an `extern "cosim"` module (§8.5), whose reactions act
    outside the simulator, and a sweep of a structural param. `Ac` and `Noise` run no reaction and
    are not refused for one.
@@ -817,7 +817,7 @@ three hold:
    the running analysis has no error to measure: nothing reads it. An arm is off for the whole of an analysis when a condition that
    reads only literals, params and what is constant during an analysis (§14.4.1, `analysis(kind)` among them) turns it off. The
    history, the kernel, the gain and the response of a `convolve`, and the history of a `delay`, every call of which stands
-   in such an arm, hold no input in that analysis, which nothing in it can tell (PARA REVISAO).
+   in such an arm, hold no input in that analysis, which nothing in it can tell.
    Neither has a `ddt` that only what the host observes reads: its rate is worked out after the step from the accepted history. The
    same holds of a `delay`, a `convolve` and a `last_accepted`: one only the host reads adds no unknown to the solve. So what a run
    prints moves none of its time points.

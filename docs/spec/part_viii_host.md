@@ -86,7 +86,7 @@ A **host action** is something the host does to a running or about-to-run design
 names: a `set`, a host drive, a `force`, a `release`, a read or a probe. A **`set`** assigns a
 param by path. A param path is the instance's path and the param's name (`r1.r`), in full (`Top.r1.r`) or from
 the top; a param of the top itself is its bare name (`r`, the same param as `Top.r`), wherever a host reads a
-param path (PARA REVISAO). A **host drive** writes one of the drives the host holds (rule 1).
+param path. A **host drive** writes one of the drives the host holds (rule 1).
 
 **Semantics.**
 
@@ -120,7 +120,7 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    elaboration, and any other as a `set` of rule 4. A point of a sweep of the host, a draw
    or a candidate whose values a `where` refuses is **skipped**: it is not simulated, it is
    reported with `E0802`, a structural value as any other though its `where` is judged at
-   elaboration, and the others go on (**PARA REVISAO**). A sweep point of a `Dc` analysis (§16.1)
+   elaboration, and the others go on. A sweep point of a `Dc` analysis (§16.1)
    is part of one run: a `where` its value makes false ends the analysis with `E0802`. A value the type of its param
    does not hold, and a param that is not set (one a placement gives), is an error of the request,
    given before any point runs; so is the param a `Dc` sweep of the same run steps, given again as
@@ -135,7 +135,7 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    from it and the `where`s are as before. One condition has one code: a `where` a host `set`
    makes false is `E0802` in every path. `E0317` is a `where` false for the values of the source
    or for a structural value of a single run; a point of a batch is reported with `E0802` in
-   both cases (**PARA REVISAO**). After a `set` of a param that a signal's `where` reads, the
+   both cases. After a `set` of a param that a signal's `where` reads, the
    first commit of the analysis is checked like any commit (`E0231`, §5.1.11). The params
    written together are one `set` and are judged together: the `--param` entries of one command
    line, the params of one run of the manifest, the values of a point of a sweep, of a draw or of a
@@ -143,7 +143,7 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    Every value is put in place, then each `where` they reach is judged once over the final
    values; a false one writes none of them, and the refusal names the `where` and the entries
    that reach it. So `low = 5` and `high = 10` given together hold `low < high` in either order,
-   whatever held before. Two `set` calls are two writes, each judged by itself (**PARA REVISAO**).
+   whatever held before. Two `set` calls are two writes, each judged by itself.
 7. A `set` of a structural param during a run is refused (`E0803`); the host re-elaborates
    (§8.1.2). Where only the variant of a param is structural, the refusal is of a `set` that changes the variant; the
    metadata lists the param as settable and says that its variant is fixed *(PARA REVISÃO)*. So is a `set` of a param of an elaboration-value type (§8.1.19), at any time: such
@@ -185,7 +185,7 @@ before its end and can go on from there. A **wait** is what the host asks it to 
   and the records of the run that was never suspended, exactly, and its analog values within the
   tolerances of §17: a suspension that is a time point (W4) moves the steps after it, as a scheduled
   time does (§17.2). What runs on `settle` runs at that time point too, and the time of a located
-  crossing is an analog value (PARA REVISAO).
+  crossing is an analog value.
 - **W2.** The host waits for any number of these at once. A model's own events have no path (§21)
   and are not waited for.
 
@@ -205,9 +205,9 @@ before its end and can go on from there. A **wait** is what the host asks it to 
   suspended at the first `(t, n)` at which one fires. Of several that fire there, the host is told
   the first in the order it gave them. At time 0 they are read once, when the operating point has
   settled: a wait for a value fires if the carrier took that value there and has it then, no edge
-  fires, and one that fires is told before a `finish` of the same instant (PARA REVISAO).
+  fires, and one that fires is told before a `finish` of the same instant.
 - **W4.** A wait for a time, a wait for a crossing and a stop (W5) make their instant a time point.
-  The other waits do not: the solver lands there, and `settle` does not run for it (PARA REVISAO).
+  The other waits do not: the solver lands there, and `settle` does not run for it.
 - **W5.** The host **MAY** give a **stop** earlier than the end of the transient. The transient is
   suspended there after the whole instant, its settle phase included. A wait that fires at the time of
   the stop is told instead of it. Only a continuation (§16.4 rule 1) moves the end of the transient:
@@ -217,7 +217,7 @@ before its end and can go on from there. A **wait** is what the host asks it to 
   microstep, `(t, n + 1)`. Where the instant had ended, it is opened again there: it makes no second
   time point and no second settle phase. An instant that had nothing to run ended at microstep 0, so
   an action there is due at `(t, 1)`. A host commit is made after the reactions of `(t, n)`, so on a carrier one of them also
-  committed to for `(t, n + 1)` the host's value is the last (§12.1.2; PARA REVISAO).
+  committed to for `(t, n + 1)` the host's value is the last (§12.1.2).
 - **W7.** When a wait fires in the settle phase, the phase is not run again on going on (PARA
   REVISAO).
 - **W8.** The host **MAY** ask a running transient to suspend without naming an instant. It is
@@ -226,11 +226,11 @@ before its end and can go on from there. A **wait** is what the host asks it to 
   (question 40, decided 2026-12-24 by delegation) *(PARA REVISÃO)*. Asked inside the operating point the
   transient begins with, that solve ends: nothing of the transient has happened, no record was
   written, and it is as if it had never been run, with everything the host said before it kept
-  (PARA REVISAO). An analysis at the transient's last instant
-  is ended by the same request (§16.4 rule 3), and the transient can still go on (PARA REVISAO).
+ . An analysis at the transient's last instant
+  is ended by the same request (§16.4 rule 3), and the transient can still go on.
 - **W9.** A failure ends the transient for good. A refused wait, stop or action is
   no failure. An action given before the run for a later time, which its `where` refuses only when
-  the run begins, is one (PARA REVISAO).
+  the run begins, is one.
 - **W10.** What a session takes depends on its state. Whatever a state does not take is refused, and
   changes nothing.
 
@@ -260,7 +260,7 @@ before its end and can go on from there. A **wait** is what the host asks it to 
 > and its release are each a time point and a jump, and a loop of potential contributions
 > through it is singular (`E0503`).
 
-> **Resolution** (PARA REVISAO). What a `force` takes. On the discrete side, the whole value of one
+> **Resolution**. What a `force` takes. On the discrete side, the whole value of one
 > carrier, or of one element of an array of carriers; never a param, an event or a whole array. It
 > applies after the commits of its microstep, which go underneath. Of several host actions on one
 > carrier at one instant the last decides, the value changes once, and each is recorded. The rest of
@@ -408,7 +408,7 @@ The language already states an optimization problem; the host solves it.
    the score `combine` gives, among infeasible ones by the sum of what their constraints miss.
    Each candidate is one run, differentiated by every param of `vary` besides those the request
    names, and it keeps the stream `checks` whatever the request keeps, for the search alone: the
-   host is shown the streams its request keeps (**PARA REVISAO**). At the best candidate so
+   host is shown the streams its request keeps. At the best candidate so
    far the margin of each instance that writes a target is taken as a line, and the next
    candidate is the point of a region around it where the lines promise the highest score with
    every constraint met, or, where no point of the region meets them all, the smallest sum of
@@ -428,7 +428,7 @@ The language already states an optimization problem; the host solves it.
     or the start had none, the search ends with that diagnostic, even when an earlier candidate
     met every constraint.
 
-> **Resolution** (PARA REVISAO). Rule 8's sum of what is missed, its reserve, its line per
+> **Resolution**. Rule 8's sum of what is missed, its reserve, its line per
 > instance, and its end with the diagnostic of rule 10 are choices of this specification.
 
 > **Resolution.** Rules 3–4 state how a host counts records: each `require` is counted as a
@@ -459,7 +459,7 @@ and along a `transient`. Both are defined piece by piece:
    an event starts at the moving time and takes the motion up whole: nothing of it is carried
    past that step. Several events of one instant move together when one caused the other, and
    their corrections apply in microstep order.
-   - **2a.** (**PARA REVISAO**) A crossing in the step that reads a jump is not located (§15.2.4,
+   - **2a.** A crossing in the step that reads a jump is not located (§15.2.4,
      §17.3 rule 7): its event is at the end of that step. Its `dt*/dp` is not taken there. It is
      `−(∂e/∂p) / (de/dt)` at the crossing itself, where the solution of the circuit that starts
      the step, with the jump taken, meets the level; `∂e/∂p` is at that time, held fixed, and
@@ -503,7 +503,7 @@ the events it causes. A param that reaches a device only through a param another
 derives from it has the derivative of the whole chain. Where a derivative cannot be given, the
 diagnostic stands in the place of the number, and it is never 0.
 
-An entry is known only to the rounding of the run (**PARA REVISAO**). Where a change of the param by
+An entry is known only to the rounding of the run. Where a change of the param by
 its own size would move a solved value by about the rounding of that value or less, the derivative of
 the value may be noise of the solve, and it is printed as computed: a value the param does not move may
 have one that is not 0. What is computed from the value carries that noise times its own slope, so a
@@ -523,28 +523,28 @@ solved value, times the param, with the rounding of the value.
 - **A crossing in the step after a jump** (`E0808`): the first step after a jump, and the first of a
   run, is looked at as a whole, since no slope before it says how `e` bends. Where the step does not
   resolve whether `e` touches its level, or `e` passes it and comes back inside the step, the
-  diagnostic says that it cannot be told (**PARA REVISAO**). How far a wave may be from what the step
+  diagnostic says that it cannot be told. How far a wave may be from what the step
   shows of it is an estimate, not a bound. A crossing whose own reaction makes the jump keeps its
   derivative, also when the jump throws `e` back under its level and `e` is over it again at the end
   of the step. `E0807` applies as above where the crossing lies within its `ttol` of an extremum of
-  `e` in the step (**PARA REVISAO**). A wave that turns and turns back between two stages of one step leaves no trace in the
+  `e` in the step. A wave that turns and turns back between two stages of one step leaves no trace in the
   values of the run, nor here.
-- **A derivative the step does not resolve** (`E0808`, **PARA REVISAO**): in the step after a jump,
+- **A derivative the step does not resolve** (`E0808`): in the step after a jump,
   where the solver estimates that the error of `dt*/dp` (rule 2a), or of the motion the event gives a
   charge, is over `1e-4` of it. It is an estimate, not a bound: where the step is long beside a time
   constant of the circuit, as under loose tolerances, the error may be larger. Events that fire at the
   end of one such step are of one instant: a param that moves them apart has no derivative there.
 - The derivative of a located crossing is taken where the event landed, up to `ttol` after the
   crossing. Near an extremum of `e` its relative error is about `ttol` over the time to the extremum
-  (**PARA REVISAO**).
-- **An expression that stands on its level** (`E0807`, `E0808`, **PARA REVISAO**) has no derivative of
+ .
+- **An expression that stands on its level** (`E0807`, `E0808`) has no derivative of
   the time it leaves it, and what its event would write has none, even where the reaction would write
   nothing. `slew` (§22.2.10) waits for its output to meet its operand again, and their difference is 0
   while the output follows. So once the output of a `slew` has left its operand, what reads it has no
   derivative by any param that moves the two apart.
 - Of a crossing that grazes or cannot be told, only the params that move something `e` reads lose the
-  derivative (**PARA REVISAO**).
-- **A value on a corner or a jump** (`P0010`, **PARA REVISAO**): what any body writes, a reaction, a
+  derivative.
+- **A value on a corner or a jump** (`P0010`): what any body writes, a reaction, a
   definition or an `analog` block, where it jumps or turns a corner has no derivative by a param that
   moves what it reads, also when the param moves it by less than its rounding.
   - The number stays where the two sides have the same derivative, to `1e-6` of it, where the param
@@ -568,7 +568,7 @@ solved value, times the param, with the rounding of the value.
 
 - An array of carriers that hold a real, printed whole, when it is longer than the arrays the
   default table shows (1024 elements): the request is refused before the design is built, naming the
-  array and its length. One of its elements is printed with its derivatives (**PARA REVISAO**).
+  array and its length. One of its elements is printed with its derivatives.
 - A reaction that carries `IRREVERSIBLE` (a firmware, ABI §8.5) and writes a real carrier that a
   gradient would cross: it cannot be called again to be differenced. The run goes on, and what the
   reaction writes when a value it reads moves has no derivative, naming the instance (**PARA
@@ -578,7 +578,7 @@ solved value, times the param, with the rounding of the value.
   derivative (§14.2.3), but the run finds that of digital code by calling it again with what it reads
   moved a little, and there the cast rounds the move away. What is written there loses its derivative
   by each param that moves what is read, naming both, and by no other param: a cast nothing moves
-  costs nothing (**PARA REVISAO**).
+  costs nothing.
   - This holds in a reaction, a definition, a `resolve`, a delay and the time of an `at`; for an operating-point
     variable; and, in an `analog` block, for the kernel of a convolution and
     `others()`. A param derived from the one asked through such a cast is refused before the first
@@ -650,7 +650,7 @@ than it changes the values.
 - **4g.** A `Logic` or an `Option` carrier has no sensitivity. A `Logic` reaches a real
   expression through a function that returns an `f64` (§3.3.6), and that expression carries
   the sensitivity of what it reads. A real that moves inside an `Option` is a real inside a variant
-  of an `enum`: what reads it is refused by name (`P0010`), and never given 0 (**PARA REVISAO**).
+  of an `enum`: what reads it is refused by name (`P0010`), and never given 0.
 - **4h.** In a periodic small-signal or periodic noise analysis (§16.3) the same rules hold
   with the perturbation phasor in place of `dp`. A real carrier then carries the perturbation
   committed to it and event times move with it. `SampleHold` (§12.1) has its zero-order-hold
@@ -671,7 +671,7 @@ than it changes the values.
 > derivative at `t*`; after a jump, the derivative of the right value. Rules 4b–4g are stated
 > here as consequences of rule 4 and of differentiation through the readers.
 
-> **Resolution** (PARA REVISAO). `last_accepted(x)` carries along a trajectory the sensitivity
+> **Resolution**. `last_accepted(x)` carries along a trajectory the sensitivity
 > of `x` at the previous accepted point (§14.15.10). The refusals of "What has no gradient yet",
 > and the thresholds of `E0807` and `E0808`, are choices of this specification.
 
