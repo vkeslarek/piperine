@@ -57,17 +57,17 @@ fn the_soi3_smoke_operating_points_match_ngspice_in_the_covering_set_of_their_ma
 }
 
 #[test]
-fn the_bsim3soi_pd_smoke_operating_points_match_ngspice_in_the_covering_set_of_their_matrix() {
+fn the_partially_depleted_bsim3soi_smoke_operating_points_match_ngspice_in_the_covering_set_of_their_matrix() {
     FamilyMatrix::covered("soi", "smoke_bsim3_soi_pd", &[], Pinned { cells: 28, features: 133, walked: 4 });
 }
 
 #[test]
-fn the_bsim3soi_fd_smoke_operating_points_match_ngspice_in_the_covering_set_of_their_matrix() {
+fn the_fully_depleted_bsim3soi_smoke_operating_points_match_ngspice_in_the_covering_set_of_their_matrix() {
     FamilyMatrix::covered("soi", "smoke_bsim3_soi_fd", &[], Pinned { cells: 24, features: 125, walked: 4 });
 }
 
 #[test]
-fn the_bsim3soi_dd_smoke_operating_points_match_ngspice_in_the_covering_set_of_their_matrix() {
+fn the_dynamically_depleted_bsim3soi_smoke_operating_points_match_ngspice_in_the_covering_set_of_their_matrix() {
     FamilyMatrix::covered("soi", "smoke_bsim3_soi_dd", &[], Pinned { cells: 16, features: 124, walked: 4 });
 }
 
