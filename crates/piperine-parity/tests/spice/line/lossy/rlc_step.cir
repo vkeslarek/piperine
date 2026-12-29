@@ -1,0 +1,9 @@
+* the RLC line of ngspice's ltra1_1_line deck, a pulse of 2 ns edges through 50 ohms into it, a 50 ohm load, to 10 ns, before the fall of the pulse
+V1 s 0 PULSE(0 1 1n 2n 2n 15n 32n)
+Rs s a 50
+O1 a 0 b 0 lline
+Rl b 0 50
+.model lline ltra r=12.45 g=0 l=8.972e-9 c=0.468e-12 len=16 steplimit truncdontcut compactrel=1.0e-3 compactabs=1.0e-14
+.options interp
+.tran 0.05n 10n 0 4p
+.end

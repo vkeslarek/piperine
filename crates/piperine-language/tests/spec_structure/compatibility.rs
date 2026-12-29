@@ -118,6 +118,11 @@ impl CompatibilityLedger {
         self.rows.iter().filter(|row| !row.test.is_empty()).filter(|row| !Self::test_exists(root, &row.test)).map(|row| format!("{}: {}", row.test, row.text)).collect()
     }
 
+    /// The rows of a kind `of` accepts that name no test.
+    fn unheld(&self, of: impl Fn(&str) -> bool) -> Vec<String> {
+        self.rows.iter().filter(|row| of(&row.kind) && row.test.is_empty()).map(|row| row.text.clone()).collect()
+    }
+
     /// Whether `path::function` names a function in an existing file.
     fn test_exists(root: &Path, test: &str) -> bool {
         let Some((path, function)) = test.split_once("::") else { return false };
@@ -146,4 +151,22 @@ fn the_ledger_has_a_row_per_row_of_the_spec() {
     assert_eq!(short.faults_against(spec).len(), 2, "a missing table row and a sentence with no row are both found");
     let whole = CompatibilityLedger::of("removed\t6c\t\ta\nremoved\t6c\t\tb\nnot-a-change\t6b\t\tOne stays.\nnot-a-change\t6b\t\tTwo stays.");
     assert!(whole.faults_against(spec).is_empty());
+}
+
+#[test]
+fn compat01_ac1_hold_row_four_tables_below_test_source() {
+    // COMPAT-01 AC 1: every row of the four tables names a test, one that exists
+    let ledger = CompatibilityLedger::read();
+    assert_eq!(ledger.unheld(|kind| kind != "not-a-change"), Vec::<String>::new());
+    assert_eq!(ledger.missing_tests(&CompatibilityLedger::root()), Vec::<String>::new());
+    assert_eq!(CompatibilityLedger::of("removed\t6c\t\tx").unheld(|kind| kind != "not-a-change"), ["x"]);
+}
+
+#[test]
+fn compat02_ac1_keep_outcome_program_not_change_list_below() {
+    // COMPAT-02 AC 1: every program of "Not a change" names a test, one that exists
+    let ledger = CompatibilityLedger::read();
+    assert_eq!(ledger.unheld(|kind| kind == "not-a-change"), Vec::<String>::new());
+    assert_eq!(ledger.missing_tests(&CompatibilityLedger::root()), Vec::<String>::new());
+    assert_eq!(CompatibilityLedger::of("not-a-change\t6b\t\ty").unheld(|kind| kind == "not-a-change"), ["y"]);
 }

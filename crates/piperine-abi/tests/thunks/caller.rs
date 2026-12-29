@@ -263,6 +263,8 @@ enum Divergence {
     Extra,
     /// The parameter `g` has the layout of a bit.
     Layout,
+    /// The parameter `g` is an array of two reals.
+    Count,
 }
 
 /// A device whose created shape diverges from its default shape as `DIVERGENCE` says.
@@ -280,6 +282,13 @@ impl Divergent {
         }
         builder.freeze().expect("a shape of parameters freezes")
     }
+
+    /// A shape whose parameter `g` has two elements.
+    fn array_shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        builder.discrete_pin(DiscretePinSpecification::new("g", &F64, Linkage::parameter()).element_count(2));
+        builder.freeze().expect("a shape of one array parameter freezes")
+    }
 }
 
 impl DeviceImplementation for Divergent {
@@ -294,6 +303,7 @@ impl DeviceImplementation for Divergent {
             Divergence::Missing => Divergent::shape(true, false, false),
             Divergence::Extra => Divergent::shape(false, false, true),
             Divergence::Layout => Divergent::shape(false, true, false),
+            Divergence::Count => Divergent::array_shape(),
         };
         Ok((Divergent, shape))
     }
@@ -309,7 +319,12 @@ fn a_created_shape_is_validated_and_checked_against_the_default_shape() {
     let module = ShapeParts::module_of::<Divergent>(&MODULE, "divergent");
     DIVERGENCE.with(|divergence| divergence.set(Divergence::None));
     assert!(DeviceHandle::create(module, &[]).is_ok(), "a shape of the default parameters is accepted");
-    let cases = [(Divergence::Missing, "lacks the parameter `g`"), (Divergence::Extra, "has the parameter `extra`"), (Divergence::Layout, "`g` has another layout")];
+    let cases = [
+        (Divergence::Missing, "lacks the parameter `g`"),
+        (Divergence::Extra, "has the parameter `extra`"),
+        (Divergence::Layout, "`g` has another layout"),
+        (Divergence::Count, "`g` has element count Some(2)"),
+    ];
     for (divergence, wanted) in cases {
         DIVERGENCE.with(|cell| cell.set(divergence));
         let error = DeviceHandle::create(module, &[]).expect_err("a shape that differs from the default shape");
@@ -404,4 +419,19 @@ fn a_status_the_entry_does_not_allow_is_a_fault_naming_instance_entry_and_status
     assert!(error.message.contains("FINISH"), "{}", error.message);
     assert_eq!(handle.react(0, &[&x], &mut |_| status::OK), Ok(ReactionOutcome::Finish), "a reaction may finish");
     RETURNED.with(|cell| cell.set(status::OK));
+}
+
+#[test]
+fn a_value_of_a_size_the_parameter_does_not_accept_is_refused_before_create() {
+    // ABI §2.5, §8.2: the caller checks the size, so a device written against the raw contract never receives such a value;
+    // this one answers FINISH to every call, which would be the error if it were called
+    RETURNED.with(|cell| cell.set(status::FINISH));
+    let refused = |bytes: &[u8]| DeviceHandle::create(StatusDevice::device_type(), &[(0, bytes)]).err().expect("refused");
+    for length in [0, 4, 9, 16] {
+        let error = refused(&vec![0u8; length]);
+        assert_eq!(error.status, status::FAULT, "{length} bytes");
+        let wanted = format!("`status_device`: value for discrete pin 0 (g) has {length} bytes, its layout 8");
+        assert!(error.message.contains(&wanted), "{}", error.message);
+    }
+    assert!(refused(&[0u8; 8]).message.contains("FINISH"), "a value of the size of the layout reaches the device");
 }

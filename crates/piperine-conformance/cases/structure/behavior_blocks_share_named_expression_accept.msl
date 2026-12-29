@@ -1,0 +1,16 @@
+//! items: 8/6
+//! expect: accept
+
+module Two(p: Electrical) {
+    g: f64 = 1m;
+    let gain = 2.0 * g;
+    signal q: Bit = false;
+}
+analog for Two { i(p, gnd) +> v(p) * gain; }
+digital for Two {
+    on q.changed() { require("x", gain > 0.0); }
+}
+module Top() {
+    signal a: Electrical;
+    let t = Two(a);
+}

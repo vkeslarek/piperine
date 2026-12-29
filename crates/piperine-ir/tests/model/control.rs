@@ -265,6 +265,35 @@ fn a_loop_trip_count_reaches_what_the_loop_assigns() {
     assert_eq!(Shape::reads(&ir).nodes, vec![0, 1], "the condition decides the trip count (§3.3.3)");
 }
 
+#[test]
+fn an_exit_in_the_condition_of_a_while_decides_the_loop_around_it() {
+    // `let mut n = 0.0; for k in 0..3 { while (if v(p, n) < 1.0 { break } else { false }) {} n += 1.0; }`: the `break` is of the
+    // `for` (§1.8.10), so how often `n` grew depends on the probe
+    let ir = Shape::ir(|b| {
+        let zero = Shape::digital_expression_builder(b, 2).real(0.0);
+        let declare = Shape::digital_expression_builder(b, 2).let_(0, zero);
+        let (probe, one) = (Shape::probe(b, 4), Shape::digital_expression_builder(b, 4).real(1.0));
+        let below = Shape::digital_expression_builder(b, 4).bin(BinaryOp::LessThan, probe, one, ValueType::Bool);
+        let leave = Shape::expression(b, Expression::Break(None), ValueType::Bool, 4);
+        let stay = Shape::expression(b, Expression::Bool(false), ValueType::Bool, 4);
+        let condition = Shape::expression(b, Expression::If { condition: below, then: leave, otherwise: stay }, ValueType::Bool, 4);
+        let whiled = Shape::expression(b, Expression::While { condition, body: vec![] }, ValueType::Unit, 4);
+        let whiled = b.statement(Statement::Expression(whiled));
+        let step = Shape::digital_expression_builder(b, 5).real(1.0);
+        let add = Shape::assign(b, 0, Some(BinaryOp::Add), step);
+        let (low, high) = {
+            let mut x = Shape::digital_expression_builder(b, 3);
+            (x.integer(0, ValueAliases::unsigned(8)), x.integer(3, ValueAliases::unsigned(8)))
+        };
+        let ranged = Shape::expression(b, Expression::ForRange { local: 1, low, high, inclusive: false, reverse: false, body: vec![whiled, add] }, ValueType::Unit, 3);
+        let ranged = b.statement(Statement::Expression(ranged));
+        let read = Shape::digital_expression_builder(b, 6).local(0, ValueType::F64);
+        Written { locals: vec![Shape::mutable("n", ValueType::F64), Shape::local("k", ValueAliases::unsigned(8))], statements: vec![declare, ranged], value: read }
+    });
+    assert_eq!(ir.check(), vec![]);
+    assert_eq!(Shape::reads(&ir).nodes, vec![0, 1], "the exit decides how many passes of the `for` ran");
+}
+
 // ---- T4: `return` (CV-03) ------------------------------------------------------------------------------
 
 #[test]
@@ -363,6 +392,28 @@ fn a_function_value_is_called_through_its_reference() {
     assert_eq!(Entries::with(&broken, "calls a function value with 0 args, it takes 1").len(), 1, "{broken:?}");
 }
 
+#[test]
+fn a_comparison_of_two_function_values_is_refused() {
+    // `let f = scale; if f == f { 1.0 } else { 0.0 }`: two function values have no equality, whichever operator asks.
+    for (operator, name) in [(BinaryOp::Eq, "Eq"), (BinaryOp::Ne, "Ne"), (BinaryOp::LessThan, "LessThan")] {
+        let ir = Shape::ir(|b| {
+            let scale = {
+                let read = Shape::digital_expression_builder(b, 9).local(0, ValueType::F64);
+                Shape::function(b, "scale", read)
+            };
+            let signature = ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64));
+            let reference = Shape::expression(b, Expression::FunctionRef(scale), signature, 2);
+            let compared = Shape::digital_expression_builder(b, 3).bin(operator, reference, reference, ValueType::Bool);
+            let (one, zero) = (Shape::digital_expression_builder(b, 3).real(1.0), Shape::digital_expression_builder(b, 3).real(0.0));
+            let value = Shape::digital_expression_builder(b, 3).if_(compared, one, zero, ValueType::F64);
+            Written { locals: vec![], statements: vec![], value }
+        });
+        let broken = ir.check();
+        let message = format!("`{name}` does not apply to function pointers");
+        assert_eq!(Entries::with(&broken, &message).len(), 1, "{broken:?}");
+    }
+}
+
 /// `fn name(x) = if x > 0.0 { name(x - 1.0) + temperature() } else { x }`: the function is
 /// recursive and reads what the recursion reaches.
 struct Counting;
@@ -374,11 +425,12 @@ impl Counting {
         let mut x = Shape::digital_expression_builder(b, 9);
         let (read, zero, one) = (x.local(0, ValueType::F64), x.real(0.0), x.real(1.0));
         let positive = x.bin(BinaryOp::GreaterThan, read, zero, ValueType::Bool);
-        let below = x.bin(BinaryOp::Sub, read, one, ValueType::F64);
+        let (from, last) = (x.local(0, ValueType::F64), x.local(0, ValueType::F64));
+        let below = x.bin(BinaryOp::Sub, from, one, ValueType::F64);
         let again = x.call(me, vec![below], ValueType::F64);
         let temperature = Shape::temperature(b, 9);
         let sum = Shape::digital_expression_builder(b, 9).bin(BinaryOp::Add, again, temperature, ValueType::F64);
-        let body = Shape::digital_expression_builder(b, 9).if_(positive, sum, read, ValueType::F64);
+        let body = Shape::digital_expression_builder(b, 9).if_(positive, sum, last, ValueType::F64);
         Shape::function(b, name, body)
     }
 }
@@ -398,7 +450,7 @@ fn recursion_is_accepted_outside_analog() {
     let value = Shape::digital_expression_builder(&mut b, 4).real(0.0);
     let contribute = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
     let port = |name: &str| BodyNode { name: name.into(), nature: electrical, role: NodeRole::Port, initial_value: None, origin: Shape::origin() };
-    let tolerance = BodyParam { name: "n".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(3.0))), check: Some(check), check_label: None, structural: false, origin: Shape::origin() };
+    let tolerance = BodyParam { name: "n".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(3.0))), check: Some(check), check_label: None, structure: Default::default(), source: Default::default(), origin: Shape::origin() };
     let body = b.body(BodySpec {
         name: "Shape".into(),
         origin: Shape::origin(),
@@ -428,22 +480,18 @@ fn recursion_is_accepted_outside_analog() {
 }
 
 #[test]
-fn recursion_reached_from_analog_is_refused() {
-    // The same recursive function, called from the contribution: §3 rule 12 has the elaborator
-    // unroll it, so the IR never carries it. Directly, and through a second function.
+fn recursion_reached_from_analog_is_accepted() {
+    // The same recursive function, called from the contribution: a recursion makes no structure, so it is a residual recursive
+    // function wherever it is called from (§3 rule 12). Directly, and through a second function.
     let ir = Shape::ir(|b| {
         let count = Counting::function(b, "count", FunctionId(0));
         let probe = Shape::probe(b, 3);
         let call = Shape::digital_expression_builder(b, 3).call(count, vec![probe], ValueType::F64);
         Written { locals: vec![], statements: vec![], value: call }
     });
-    let broken = ir.check();
-    let hits = Entries::with(&broken, "calls itself");
-    assert_eq!(hits.len(), 1, "{broken:?}");
-    assert_eq!(hits[0].item, "function count");
-    assert!(hits[0].what.contains("`analog` reaches it"), "the entry says why: {}", hits[0].what);
+    assert_eq!(ir.check(), vec![]);
 
-    // `outer` is not recursive but calls the recursive function: only `count` is named.
+    // `outer` is not recursive but calls the recursive function.
     let ir = Shape::ir(|b| {
         let count = Counting::function(b, "count", FunctionId(0));
         let read = Shape::digital_expression_builder(b, 8).local(0, ValueType::F64);
@@ -453,7 +501,5 @@ fn recursion_reached_from_analog_is_refused() {
         let call = Shape::digital_expression_builder(b, 3).call(outer, vec![probe], ValueType::F64);
         Written { locals: vec![], statements: vec![], value: call }
     });
-    let broken = ir.check();
-    let items: Vec<&str> = Entries::with(&broken, "calls itself").iter().map(|entry| entry.item.as_str()).collect();
-    assert_eq!(items, vec!["function count"], "{broken:?}");
+    assert_eq!(ir.check(), vec![]);
 }

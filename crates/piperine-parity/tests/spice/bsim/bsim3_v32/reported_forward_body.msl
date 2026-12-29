@@ -1,0 +1,15 @@
+//! Twin of `reported_forward_body.cir`: the quantities ngspice reports for an n-channel transistor with a forward body, a million in parallel.
+mod devices;
+use devices::*;
+use std::spice::bsim::Bsim3V32;
+use std::spice::mosfet::MosfetPolarity;
+
+module ReportedForwardBody() {
+    signal d: Electrical;
+    signal g: Electrical;
+    signal b: Electrical;
+    let vd = Source { dc: 1.0 }(d, gnd);
+    let vg = Source { dc: 1.5 }(g, gnd);
+    let vb = Source { dc: 0.62 }(b, gnd);
+    let m1 = Bsim3V32 { polarity: MosfetPolarity::Nmos, l: 5e-07, w: 6e-06, ad: Some(8e-12), as_: Some(9e-12), pd: Some(1.5e-05), ps: Some(1.6e-05), nrd: Some(1.5), nrs: Some(1.2), m: Some(1000000.0), tox: 1.4e-08, nch: Some(1.7e+17), vth0: Some(0.68), k1: Some(0.52), k2: Some(-0.02), k3: 78.0, k3b: 0.4, w0: 2.4e-06, nlx: 1.7e-07, dvt0: 2.1, dvt1: 0.52, dvt2: -0.03, dvt0w: 0.05, dvt1w: 1000000.0, dvt2w: -0.3, drout: 0.55, dsub: Some(0.57), xj: 1.6e-07, cdsc: 0.00023, cdscb: 1e-05, cdscd: 1e-05, cit: 1e-05, voff: -0.085, nfactor: 1.1, eta0: 0.07, etab: -0.06, u0: Some(640.0), ua: 2.2e-09, ub: 5.8e-19, uc: Some(-4.6e-11), vsat: 82000.0, a0: 1.1, ags: 0.1, a1: 0.01, a2: 0.95, b0: 1e-07, b1: 1e-07, keta: -0.045, rsh: 30.0, rdsw: 250.0, prwg: 0.03, prwb: 0.03, wr: 1.02, dwg: 1e-09, dwb: 2e-09, pclm: 1.25, pdiblc1: 0.38, pdiblc2: 0.009, pdiblcb: -0.1, pscbe1: 400000000.0, pscbe2: 1.1e-05, pvag: 0.1, delta: 0.012, kt1: -0.12, js: 0.00012, cj: 0.00048, cjsw: 4.9e-10, mj: 0.48, mjsw: 0.32, pb: 0.92, pbsw: 0.85, cgso: Some(2e-10), cgdo: Some(2.1e-10), cgbo: Some(1e-10), cgsl: 1e-11, cgdl: 1.1e-11, ckappa: 0.62, cf: Some(1.1e-11), xpart: 0.0, alpha0: 2e-07, beta0: 12.0, cjswg: Some(4e-10), mjswg: Some(0.3), pbswg: Some(0.8), jsw: 1e-10, nj: 1.05, capmod: 3, paramchk: 1 }(d, g, gnd, b);
+}

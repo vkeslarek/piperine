@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use crate::commit_bytes::{CommitBytes, SpareBytes};
 use crate::journal::Journal;
 use crate::net::DigitalNetId;
+use crate::tangent::commit::CommitTangents;
 use crate::tick::DigitalTick;
 
 /// An instant: a tick and a microstep inside it.
@@ -41,9 +42,23 @@ impl QueueWriter {
     }
 }
 
-/// One commit waiting for its instant.
+/// What a queue entry does to its net at its instant.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PendingKind {
+    /// A commit: the net's writer gives it the bytes.
+    #[default]
+    Commit,
+    /// The host forces the net to the bytes, after the commits of the microstep.
+    Force,
+    /// The host releases the net from its force, after the commits of the microstep; it holds no bytes.
+    Release,
+}
+
+/// One commit waiting for its instant, or a force or a release of the host's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pending {
+    /// What it does to its net.
+    pub kind: PendingKind,
     /// The destination net.
     pub net: DigitalNetId,
     /// The element of an array net the commit is to; `None` for a net of one carrier.
@@ -62,12 +77,15 @@ pub struct Pending {
     pub call: u32,
     /// The instant at which the commit is applied.
     pub due: Instant,
+    /// How its reals and its time move with the params of a run with gradients: held here, they are transported, taken,
+    /// put back and dropped with the commit. `None` in any other run, and for a commit that does not move.
+    pub tangent: Option<Box<CommitTangents>>,
 }
 
 impl Pending {
     /// A copy of this commit whose bytes, when they are held on the heap, are in a buffer of `spares`.
     fn copied(&self, spares: &mut SpareBytes) -> Pending {
-        Pending { bytes: spares.copy(&self.bytes), ..*self }
+        Pending { bytes: spares.copy(&self.bytes), tangent: self.tangent.clone(), ..*self }
     }
 
     /// Its place among the commits that apply at one instant, of which the last wins a byte (§12.1.2, ABI §9.2): the
@@ -149,6 +167,14 @@ impl PendingByTarget {
         }
     }
 
+    /// The pending commits of `target`; none for one that never had any.
+    fn of(&self, target: CommitTarget) -> &[Placed] {
+        match target {
+            (net, None) => self.nets.get(net.0 as usize).map_or(&[], Vec::as_slice),
+            (net, Some(element)) => self.elements.get(&(net, element)).map_or(&[], Vec::as_slice),
+        }
+    }
+
     /// Notes the commit `order` of `target`, due at `due`, in `slot`.
     fn add(&mut self, target: CommitTarget, placed: Placed) {
         self.list(target).push(placed);
@@ -221,6 +247,11 @@ impl Queue {
     /// An empty queue with no open marks.
     pub fn new() -> Queue {
         Queue::default()
+    }
+
+    /// Forgets how the pending commits move: the request they moved for ended.
+    pub(crate) fn drop_tangents(&mut self) {
+        self.slots.iter_mut().flatten().for_each(|pending| pending.tangent = None);
     }
 
     /// The commits of `list`, in push order.
@@ -463,6 +494,24 @@ impl Queue {
     pub fn due_at(&self, at: Instant) -> impl Iterator<Item = &Pending> {
         let list = self.find(at).ok().map(|position| &self.by_due[position]);
         list.into_iter().flat_map(|list| self.commits(list))
+    }
+
+    /// The last force or release of `net`, or of its `element`, due at or before `by`: what the host has asked of the
+    /// place by then. `None` when it asked for nothing.
+    pub fn last_force(&self, net: DigitalNetId, element: Option<u64>, by: Instant) -> Option<PendingKind> {
+        let asked = self.by_target.of((net, element)).iter().filter(|(due, ..)| *due <= by);
+        asked
+            .filter_map(|&(due, order, slot)| self.slots[slot as usize].as_ref().filter(|pending| pending.kind != PendingKind::Commit).map(|pending| (due, order, pending.kind)))
+            .max_by_key(|&(due, order, _)| (due, order))
+            .map(|(_, _, kind)| kind)
+    }
+
+    /// Whether a reaction committed to `net`, or to its `element` (any of them, for `None`), at the instant `made`, and
+    /// the commit is still pending.
+    pub fn holds_made_at(&self, net: DigitalNetId, element: Option<u64>, made: Instant) -> bool {
+        let made_then = |&(_, _, slot): &Placed| self.slots[slot as usize].as_ref().is_some_and(|pending| pending.made == made && pending.writer != QueueWriter::Host);
+        self.by_target.of((net, element)).iter().any(made_then)
+            || (element.is_none() && self.by_target.elements.range((net, 0)..=(net, u64::MAX)).any(|(_, placed)| placed.iter().any(made_then)))
     }
 
     /// The number of pending commits.

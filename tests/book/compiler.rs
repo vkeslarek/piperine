@@ -10,7 +10,7 @@ use crate::support;
 
 use std::path::{Path, PathBuf};
 
-use piperine::{TableCell, RequestOverrides, ApiProject, Session};
+use piperine::{TableCell, RequestOverrides, Project, Session};
 use piperine_cli::{Cli, Invocation};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
@@ -54,7 +54,7 @@ impl BuiltFiles {
     /// Opens a session of `model` building into a new cache directory.
     fn of(model: &Model, overrides: &RequestOverrides) -> BuiltFiles {
         let cache = FreshCache::seeded();
-        let project = ApiProject::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
+        let project = Project::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
         let spec = project.request(None, &RequestOverrides { ..overrides.clone() }).unwrap_or_else(|failure| panic!("{failure}"));
         Session::open(&project, &spec, &cache.settings()).unwrap_or_else(|failure| panic!("{failure}"));
         let mut files = Vec::new();
@@ -123,10 +123,10 @@ fn the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same() {
 
 #[test]
 fn the_diode_with_a_limited_junction_settles_where_the_junction_equation_says() {
-    // compiler#2 (run): `Diode`, `limit(..)`, `gmin()` and `ddt(cj0 * vd)`: fed from 5 V through 1k, its
+    // compiler#2 (run): `Diode`, `limit(..)`, `gmin()` and the `ddt` of the charge `cj0 * vd`: fed from 5 V through 1k, its
     // node settles where the current of the resistor is the junction's (is = 1e-14, n = 1, 300.15 K)
     let chapter = Chapter::read();
-    let before = "module Vdc(p: Electrical) { dc: f64 = 1.0; }\nanalog for Vdc { v(p) +> dc; }\nmodule R(p: Electrical, n: Electrical) { r: f64 = 1k; }\nanalog for R { i(p, n) +> v(p, n) / r; }\nmodule Diode(a: Electrical, k: Electrical) { n: f64 = 1.0; is: f64 = 1e-14; cj0: f64 = 0.0; }\n";
+    let before = "module Vdc(p: Electrical) { dc: f64 = 1.0; }\nanalog for Vdc { v(p) +> dc; }\nmodule R(p: Electrical, n: Electrical) { r: f64 = 1k; }\nanalog for R { i(p, n) +> v(p, n) / r; }\nmodule Diode(a: Electrical, k: Electrical) { n: f64 = 1.0; is: f64 = 1e-14; cj0: f64 = 0.0; signal q: Charge; }\n";
     let after = "module Top() { signal s: Electrical; signal a: Electrical; let v = Vdc(s) { dc: 5.0 }; let r = R(s, a); let d = Diode(a, gnd); }\n";
     let ran = chapter.wrapped("diode.msl", before, "compiler#2", after).run(Faulty::operating_point_of("Top")).unwrap_or_else(|failure| panic!("{failure}"));
     let a = ran.signal("Top.a");
@@ -139,9 +139,8 @@ fn the_diode_with_a_limited_junction_settles_where_the_junction_equation_says() 
 #[test]
 fn the_compiled_design_prints_one_source_file_and_loads_the_library_it_builds() {
     // compiler~931761f9 "The Rust backend prints the whole design as one Rust source file, compiles it
-    // with the rustc it finds on the machine, and loads the library through the device ABI."; compiler~13572839
-    // "The block is generic over a number type: run with plain floats it gives the current, run with dual
-    // numbers it gives the current and its derivatives, which is the Jacobian."
+    // with the rustc it finds on the machine, and loads the library through the device ABI."; compiler~b2ec4139 "The block is generic over a number type, and it returns the current together with its two
+    // derivatives."
     let chapter = Chapter::read();
     let built = BuiltFiles::of(&Divider::model(&chapter), &Divider::operating_point());
     let sources = built.of_the_design("design.rs");
@@ -149,11 +148,11 @@ fn the_compiled_design_prints_one_source_file_and_loads_the_library_it_builds() 
     assert_eq!(built.of_the_design("libdesign.so").len(), 1, "and the library compiled from it, beside it");
     let source = std::fs::read_to_string(sources[0]).expect("the generated source");
     assert!(source.contains("use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues, ReactionOutcome};"), "the library is loaded through the device ABI");
-    assert!(source.contains("// Resistor.analog @ devices.msl:4:1"), "every item names the MSL it came from, as the listing of compiler#3 says");
+    assert!(source.contains("// Resistor.analog, the constants and slopes of its affine terms @ devices.msl:4:1"), "every item names the MSL it came from, as the listing of compiler#3 says");
     assert!(source.contains("// contribution to i(p, n), branch b0 @ devices.msl:8:34"), "and the position of the contribution inside it");
-    assert!(source.contains("fn terms_block<R: RuntimeReal>(p: R, n: R, r: R) -> [R; 1] {"), "the block is generic over a number type");
+    assert!(source.contains("fn terms_affine_block<R: RuntimeReal>(p: R, n: R, r: R) -> ([R; 1], [R; 2]) {"), "the block is generic over a number type and returns the current with its derivatives");
     assert!(source.contains("let b0_flow_ = (p - n) / r;"), "the current of the resistor, over any number type");
-    assert!(source.contains("Self::terms_block(RealDual::<2>::seeded(") && source.contains("RealDual::<2>::constant(r)"), "run with dual numbers it also gives the derivatives");
+    assert!(source.contains("let b0_flow_dn0_ = R::constant(1.0) / r;") && source.contains("let b0_flow_dn1_ = R::constant(1.0) / r * R::constant(-1.0);"), "the two derivatives are written out from the equation");
 }
 
 #[test]
@@ -162,12 +161,12 @@ fn a_compiler_code_says_what_the_chapter_says() {
     // (`P0002`, a value of the wrong type, is gone: a mismatch is `E0180` of chapter 11, PI-06.)
     // compiler~79f44fb1 "P0003": the top module asked for does not exist. (compiler~79f44ab1 "P0004" is
     // a bug of Piperine no source raises: a `prose` row.)
-    // the example is a param of type `str` (L93, `GAPS.md`), valid MSL the compiler refuses by name; an array of module templates was
-    // the example until `generics` phase E ran it, a bundle until `resolved-nets-bundles` ran it, an `extern` module before that (the Book left `foreign-models` to its own
-    // feature), a module template as a value (`R { r: 2.0 }`, §8.4) until `generics` phase D ran it, and a generic module until phase C
-    let labelled = "module Top() { label: str = \"hi\"; }\n";
-    let given = Refusal::of(Model::written("m.msl", labelled).run(Faulty::operating_point_of("Top")), "compiler~79f44db1");
-    assert!(given.iter().any(|(code, message)| code == "P0001" && message == "param of type `str` is not supported yet"), "P0001 names the construct it cannot run: {given:?}");
+    // the example is an `extern` module, valid MSL the compiler refuses by name until `foreign-models` runs it; a param of a function type was
+    // the example until `spec-closure` T853 ran it, a `str` param until T287, an array of module templates
+    // until `generics` phase E ran it, a bundle until `resolved-nets-bundles` ran it, a module template as a value (`R { r: 2.0 }`, §8.4) until `generics` phase D ran it, and a generic module until phase C
+    let foreign = "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\nmodule Top() { signal a: Electrical; let x = X(a); }\n";
+    let given = Refusal::of(Model::written("m.msl", foreign).run(Faulty::operating_point_of("Top")), "compiler~79f44db1");
+    assert!(given.iter().any(|(code, message)| code == "P0001" && message == "`extern \"osdi\" module` is not supported yet"), "P0001 names the construct it cannot run: {given:?}");
     Refusal::expect(Model::written("m.msl", "module Top() { }\n").run(Faulty::operating_point_of("Nope")), "compiler~79f44fb1", "P0003", "`Nope` is not a module of the root crate");
 }
 
@@ -231,14 +230,22 @@ fn the_reverse_bias_sweep_goes_down_to_minus_20_volts() {
 
 #[test]
 fn the_reverse_sweep_worst_difference_is_the_one_the_book_prints() {
-    // compiler~dc42a66e "5.0 × 10−20 A": the table gives the worst difference of the reverse-bias sweep
-    // from ngspice, measured with the harness; it stays inside the 1 pA floor of the chapter's tolerance
+    // compiler~9a4d0af4 "2.4 × 10−15 A": the table gives the worst difference of the reverse-bias sweep
+    // from ngspice, measured with the harness; it stays inside the 1 pA floor of the chapter's tolerance.
+    // compiler~0e2e4942 compiler~0322d60c: the difference is ngspice's rounding: against the closed form of the circuit,
+    // `(is + gmin |v|) / (1 + gmin)` through 1 ohm, Piperine is within 1e-18 A and ngspice off by the whole difference
     let twin = Corpus::of_repository().twin("diode_rev");
     let ran = Circuit::model(&twin).run(Circuit::overrides(&twin)).unwrap_or_else(|failure| panic!("{failure}"));
     let NgspiceReference::Golden(golden) = Ngspice::from_environment().run("diode_rev") else { return };
     let wanted = golden.real("diode_rev_sweep");
     assert_eq!(wanted.len(), ran.table.rows.len(), "one row per sweep value");
     let worst = wanted.iter().enumerate().map(|(row, (_, current))| (current - ran.real(row, "i(DiodeRev.v1)")).abs()).fold(0.0, f64::max);
-    Printed::holds("5.0e-20", worst, "the worst difference of the reverse-bias sweep, in amperes");
+    Printed::holds("2.4e-15", worst, "the worst difference of the reverse-bias sweep, in amperes");
     assert!(worst <= ToleranceContract::DC_CURRENT.floor(), "the worst difference {worst:e} A is inside the floor");
+    let largest = |errors: Vec<f64>| errors.into_iter().fold(0.0, f64::max);
+    let exact = |volts: f64| (1e-14 + 1e-12 * volts.abs()) / (1.0 + 1e-12);
+    let own = largest((0..wanted.len()).map(|row| (ran.real(row, "i(DiodeRev.v1)") - exact(ran.real(row, "DiodeRev.v1.dc"))).abs()).collect());
+    let reference = largest(wanted.iter().map(|(volts, current)| (current - exact(*volts)).abs()).collect());
+    assert!(own < 1e-18, "Piperine is {own:e} A from the closed form");
+    Printed::holds("2.4e-15", reference, "ngspice's distance from the closed form, in amperes");
 }

@@ -41,12 +41,14 @@ impl FrameAccess {
         format!("{cx}.array(ReadPosition::at({i}))?")
     }
 
-    /// The statement that writes `value` to the write at `j`: a value of more than one token is borrowed in
-    /// parentheses, so `&` takes the whole of it; a name or an array literal is borrowed as it is.
+    /// The statement that writes the place, the call or the array literal `value` to the write at `j`.
     pub fn write(j: usize, value: &str) -> String {
-        let whole = !value.contains(' ') || (value.starts_with('[') && value.ends_with(']'));
-        let borrowed = if whole { format!("&{value}") } else { format!("&({value})") };
-        format!("cx_.write(WritePosition::at({j}), {borrowed})?;")
+        format!("cx_.write(WritePosition::at({j}), &{value})?;")
+    }
+
+    /// The statement that writes what the operation `value` gives to the write at `j`: `&` takes the whole of it.
+    pub fn write_operation(j: usize, value: &str) -> String {
+        Self::write(j, &format!("({value})"))
     }
 
     /// The statement that lends the bytes of the write at `j` to `encode`, a closure body over the bytes `out_`.

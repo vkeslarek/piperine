@@ -1,0 +1,9 @@
+* the gate capacitances of an n-channel jfet, the gate-source junction forward biased above fc pb (its linearized charge) and the gate-drain junction reverse biased, driven through 100 kOhm
+V1 vin 0 DC 0.25 AC 1
+V2 supply 0 DC 10
+R1 vin g 100000
+R2 supply d 2000
+J1 d g 0 jm
+.model jm njf (vt0=-2 beta=2e-4 lambda=0.02 b=0.9 cgs=10p cgd=5p pb=0.6 fc=0.3)
+.ac dec 10 1k 100Meg
+.end

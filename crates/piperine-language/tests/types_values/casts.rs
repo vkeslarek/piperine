@@ -1,7 +1,7 @@
 //! `x as T` as the function `As<T>::cast` of the one `impl` `std` writes for the type of `x` (§1.4.5, Appendix H.10): the rows of the table
 //! type, an enum without fields takes the integer types by its declaration, and a pair no impl gives is `E0182`.
 
-use piperine_language::types::CheckedType;
+use piperine_language::types::{CheckedType, Types};
 use piperine_language_fixtures::checked::CheckedSource;
 
 #[test]
@@ -61,4 +61,19 @@ fn a_cast_through_a_bound_reads_the_impls_it_implies() {
     assert_eq!(piperine_language_fixtures::elaboration_forms::IrReading::param_values(&src), ["2.0".to_string(), "1.0".to_string()]);
     let refused = CheckedSource::standard_findings("enum E { A, B, C }\nfn c<T: EnumWithoutFields>(x: T) -> f64 { x as f64 }\nmodule Top() { a: f64 = c(E::C); }\n");
     assert_eq!(refused, [("E0182".to_string(), "no `as` conversion from `T` to `f64`".to_string())]);
+}
+
+#[test]
+fn name10_ac3_x_t_written_x_t_give_x() {
+    // §1.4.5, the last row: a cast of a value to its own type types as that type and is the warning `W0101` naming it, at the
+    // operand; a cast that converts is not warned about
+    let src = CheckedSource::source("", "let n: u8 = 7; let same = n as u8; let wide = n as u32;");
+    let design = CheckedSource::design_of(&src);
+    let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{:?}", CheckedSource::messages(&d)));
+    assert_eq!(types.local(CheckedSource::binding(&design, "same")), Some(&CheckedType::UnsignedInteger(8)));
+    let warnings = types.warnings();
+    assert_eq!(CheckedSource::codes(warnings), ["W0101"], "{:?}", CheckedSource::messages(warnings));
+    assert!(warnings[0].diagnostic.is_warning());
+    assert!(warnings[0].diagnostic.message.contains("`u8`"), "{}", warnings[0].diagnostic.message);
+    assert_eq!(CheckedSource::snippet(&src, &warnings[0]), "n");
 }

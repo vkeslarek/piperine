@@ -23,7 +23,7 @@ analog for Ramp { v(p, gnd) +> now() * 1.0e3; }
 
 /// Injects `k * v(c) * dv(a)/dt` into `o`.
 module Mixer(a: Electrical, c: Electrical, o: Electrical) { k: f64 = 1m; }
-analog for Mixer { i(gnd, o) +> k * v(c) * ddt(v(a)); }
+analog for Mixer { i(gnd, o) +> k * v(c) * ddt(a); }
 
 module ProductBench() {
     signal a: Electrical;
@@ -48,7 +48,7 @@ module ProductAcBench() {
 // -- AS-07 AC 4: a `ddt` result read by an event
 
 module Watcher(a: Electrical) {
-    let dv = ddt(v(a));
+    let dv = ddt(a);
 }
 digital for Watcher { on at(1m) { emit("d", x: dv); } }
 
@@ -67,21 +67,36 @@ module EquilibriumBench() {
     let load = Resistor { r: 1k }(a, gnd);
 }
 
-// -- AS-07 AC 5: the `abstol` of a `ddt` term
+// -- AS-07 AC 5: the tolerance of the state of a `ddt`, the `ABSTOL` of the nature of its carrier
 
-/// A capacitor whose charge has the absolute tolerance `tol`.
-module ToleranceCapacitor(p: Electrical, n: Electrical) {
+/// A charge kept to 1e-18 C.
+pub nature FineCharge;
+impl Potential<Coulomb> for FineCharge { const UNITS: str = "C"; const ABSTOL: f64 = 1e-18; }
+
+/// A charge kept to 1e-3 C.
+pub nature LooseCharge;
+impl Potential<Coulomb> for LooseCharge { const UNITS: str = "C"; const ABSTOL: f64 = 1e-3; }
+
+/// A capacitor whose charge has the absolute tolerance 1e-18 C.
+module FineCapacitor(p: Electrical, n: Electrical) {
+    signal q: FineCharge;
     c: f64 = 1.5915494309189535e-9;
-    tol: f64 = 1e-18;
 }
-analog for ToleranceCapacitor { i(p, n) +> ddt(c * v(p, n), tol); }
+analog for FineCapacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+/// The same capacitor whose charge has the absolute tolerance 1e-3 C.
+module LooseCapacitor(p: Electrical, n: Electrical) {
+    signal q: LooseCharge;
+    c: f64 = 1.5915494309189535e-9;
+}
+analog for LooseCapacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 
 module RcBench() {
     signal vin: Electrical;
     signal r#out: Electrical = 0.0;
     let source = Level { volts: 1.0 }(vin);
     let r1 = Resistor { r: 1000.0 }(vin, r#out);
-    let c1 = ToleranceCapacitor { tol: 1e-18 }(r#out, gnd);
+    let c1 = FineCapacitor(r#out, gnd);
 }
 
 module LooseRcBench() {
@@ -89,7 +104,7 @@ module LooseRcBench() {
     signal r#out: Electrical = 0.0;
     let source = Level { volts: 1.0 }(vin);
     let r1 = Resistor { r: 1000.0 }(vin, r#out);
-    let c1 = ToleranceCapacitor { tol: 1e-3 }(r#out, gnd);
+    let c1 = LooseCapacitor(r#out, gnd);
 }
 
 // -- AS-04 AC 1: §11.2's `Bounded`, held at its bound by a switch branch
@@ -99,17 +114,21 @@ module Square(p: Electrical) {}
 analog for Square { v(p, gnd) +> if now() < 2.0 { 1000.0 } else { -1000.0 }; }
 
 module Bounded(p: Electrical, n: Electrical) {
+    signal over: Tracked;
+    signal under: Tracked;
     hi: f64 = 1.0;
     signal xs: State = 0.0;
     signal at_hi: Bit = false;
     let drift = v(p, n) * 1e-3;
 }
 analog for Bounded {
-    if at_hi { pos(xs) +> hi; } else { rate(xs) +> ddt(pos(xs)) - drift; }
+    if at_hi { pos(xs) +> hi; } else { rate(xs) +> ddt(xs) - drift; }
+    potential(under) +> -drift;
+    potential(over) +> pos(xs) - hi;
 }
 digital for Bounded {
-    on above(pos(xs) - hi) { at_hi <- true; }
-    on above(-drift) && at_hi { at_hi <- false; }
+    on above(over) { at_hi <- true; }
+    on above(under) && at_hi { at_hi <- false; }
 }
 
 module BoundedBench() {
@@ -126,22 +145,24 @@ fn gain_of(factor: f64) -> f64 {
     factor * milli
 }
 
-/// `ddt(3m * v(a))` written inline, into `o`.
-module InlineIfMixer(a: Electrical, o: Electrical) {}
-analog for InlineIfMixer { i(gnd, o) +> ddt(if true { 3m * v(a) } else { v(a) }); }
+/// The derivative of `3m * v(a)`, chosen by an `if` over a constant, into `o`.
+module InlineIfMixer(a: Electrical, o: Electrical) { signal q: Charge; }
+analog for InlineIfMixer { charge(q) +> if true { 3m * v(a) } else { v(a) }; i(gnd, o) +> ddt(q); }
 
 /// The same through a `let` that calls a `fn`, read by the condition and an arm of an `if`.
-module FnIfMixer(a: Electrical, o: Electrical) {}
+module FnIfMixer(a: Electrical, o: Electrical) { signal q: Charge; }
 analog for FnIfMixer {
     let gain = gain_of(3.0);
-    i(gnd, o) +> ddt(if gain > 0.0 { gain * v(a) } else { v(a) });
+    charge(q) +> if gain > 0.0 { gain * v(a) } else { v(a) };
+    i(gnd, o) +> ddt(q);
 }
 
 /// The same through a `let` that binds an `Option`, read by the condition and an arm of an `if`.
-module OptionIfMixer(a: Electrical, o: Electrical) { factor: Option<f64> = Some(3.0); }
+module OptionIfMixer(a: Electrical, o: Electrical) { signal q: Charge; factor: Option<f64> = Some(3.0); }
 analog for OptionIfMixer {
     let gain = factor.unwrap_or(1.0) * 1m;
-    i(gnd, o) +> ddt(if factor.is_some() { gain * v(a) } else { v(a) });
+    charge(q) +> if factor.is_some() { gain * v(a) } else { v(a) };
+    i(gnd, o) +> ddt(q);
 }
 
 module InlineIfBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = InlineIfMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
@@ -149,10 +170,11 @@ module FnIfBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp
 module OptionIfBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = OptionIfMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
 
 /// The same through a `let` that binds an `Option` read by a `match` under the `if`.
-module HeldIfMixer(a: Electrical, o: Electrical) { factor: Option<f64> = Some(3.0); }
+module HeldIfMixer(a: Electrical, o: Electrical) { signal q: Charge; factor: Option<f64> = Some(3.0); }
 analog for HeldIfMixer {
     let held = factor;
-    i(gnd, o) +> ddt(if factor.is_some() { match held { Some(k) => k * 1m * v(a), None => v(a) } } else { v(a) });
+    charge(q) +> if factor.is_some() { match held { Some(k) => k * 1m * v(a), None => v(a) } } else { v(a) };
+    i(gnd, o) +> ddt(q);
 }
 
 module HeldIfBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = HeldIfMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
@@ -244,13 +266,14 @@ module OptionLocalBench() {
 analog for OptionLocalBench { v(a, gnd) +> 0.7; }
 
 /// The same through a body `let` (§8.2.12) that calls a `fn`, read by the condition and an arm of an `if`.
-module BodyFnMixer(a: Electrical, o: Electrical) { let gain = gain_of(3.0); }
-analog for BodyFnMixer { i(gnd, o) +> ddt(if gain > 0.0 { gain * v(a) } else { v(a) }); }
+module BodyFnMixer(a: Electrical, o: Electrical) { signal q: Charge; let gain = gain_of(3.0); }
+analog for BodyFnMixer { charge(q) +> if gain > 0.0 { gain * v(a) } else { v(a) }; i(gnd, o) +> ddt(q); }
 
 /// The same through a body `let` that binds an `Option`, read by a `match` under the `if`.
-module BodyOptionMixer(a: Electrical, o: Electrical) { factor: Option<f64> = Some(3.0); let held = factor; }
+module BodyOptionMixer(a: Electrical, o: Electrical) { signal q: Charge; factor: Option<f64> = Some(3.0); let held = factor; }
 analog for BodyOptionMixer {
-    i(gnd, o) +> ddt(if factor.is_some() { match held { Some(k) => k * 1m * v(a), None => v(a) } } else { v(a) });
+    charge(q) +> if factor.is_some() { match held { Some(k) => k * 1m * v(a), None => v(a) } } else { v(a) };
+    i(gnd, o) +> ddt(q);
 }
 
 module BodyFnBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = BodyFnMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
@@ -447,8 +470,8 @@ module LoopedClosureBench() {
 }
 analog for LoopedClosureBench { v(a, gnd) +> 0.7; }
 
-/// `ddx(f(v(a)), v(a))` through a capturing closure chosen at run time: the argument moves with the probe, so it is refused
-/// (`E0459`) as a `fn` pointer of the other arm is.
+/// `ddx(f(v(a)), v(a))` through a capturing closure chosen at run time: the argument moves with the probe, and each leaf has its
+/// own derivative.
 module MovingChosenClosure(a: Electrical, o: Electrical) {}
 analog for MovingChosenClosure {
     let k = v(a, gnd) * v(a, gnd);
@@ -462,6 +485,26 @@ module MovingChosenClosureBench() {
     let c = MovingChosenClosure(a, o);
 }
 analog for MovingChosenClosureBench { v(a, gnd) +> 0.7; }
+
+/// `ddx` through a function that is given a function: an `Option` mapped by a closure, chained by one that captured a value that moves,
+/// and a closure called twice by the function it is given to.
+module GivenClosure(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical) {}
+fn applied_twice<F: Fn(f64) -> f64>(f: F, x: f64) -> f64 { f(f(x)) }
+fn square_above(x: f64, least: f64) -> f64? { if x > least { Some(x * x) } else { None } }
+analog for GivenClosure {
+    let x = v(a, gnd);
+    let square = square_above(x, 0.5);
+    v(o1, gnd) +> ddx(square.map(|q| q * 3.0).unwrap_or(x), v(a, gnd));
+    v(o2, gnd) +> ddx(square.and_then(|q| square_above(q * x, 0.1)).unwrap_or(x), v(a, gnd));
+    v(o3, gnd) +> ddx(applied_twice(|q| q * q * x, x), v(a, gnd));
+}
+
+module GivenClosureBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical;
+    let c = GivenClosure(a, o1, o2, o3);
+}
+analog for GivenClosureBench { v(a, gnd) +> 0.7; }
 
 /// Closures chosen at run time that forward their constant argument to another chosen function value: a closure chosen by an
 /// `if` that calls a chosen closure, one that calls a chosen named `fn`, an element read at a run-time index that calls the
@@ -529,8 +572,8 @@ module LoopAssignedClosureBench() {
 }
 analog for LoopAssignedClosureBench { v(a, gnd) +> 0.7; }
 
-/// `ddx(f(v(a)), v(a))` after a `while` that assigns a capturing closure: the argument moves with the probe and the value the
-/// loop left has no leaf the differentiator can name, so it is refused (`E0459`) as a call through a `fn` pointer is.
+/// `ddx(f(v(a)), v(a))` after a `while` that assigns a capturing closure: the argument moves with the probe, and the value the
+/// loop left is one of the two closures, each with its own derivative.
 module MovingLoopAssignedClosure(a: Electrical, o: Electrical) {}
 analog for MovingLoopAssignedClosure {
     let k = v(a, gnd) * v(a, gnd);
@@ -632,8 +675,8 @@ module RebindAtCallBench() {
 }
 analog for RebindAtCallBench { v(a, gnd) +> 0.7; }
 
-/// A constant argument of a chosen closure assigned in an `if` arm before the call: what the arm leaves is not known at the
-/// call, so the argument may move and the call is refused (`E0459`).
+/// A constant argument of a chosen closure assigned in an `if` arm before the call: the argument holds what the arm that ran left,
+/// with its tangent.
 module ArmBeforeCall(a: Electrical, o: Electrical) {}
 analog for ArmBeforeCall {
     let k = v(a, gnd) * v(a, gnd);
@@ -824,14 +867,28 @@ module AggregateCastsBench() {
 }
 analog for AggregateCastsBench { v(a, gnd) +> 0.7; }
 
-/// A local assigned the value a `loop` gives by `break`, read by a `ddx`: refused by name (GAPS L109).
+/// A local assigned the value a `loop` gives by `break`, read by a `ddx`: the replay carries it.
 module LoopBreakValue(a: Electrical, o: Electrical) {}
 analog for LoopBreakValue { let m = 1.0; let n = 0; m = loop { n += 1; if n > 2 { break v(a, gnd) * v(a, gnd); } }; v(o, gnd) +> ddx(m, v(a, gnd)); }
 
 module LoopBreakValueBench() { signal a: Electrical; signal o: Electrical; let c = LoopBreakValue(a, o); }
 analog for LoopBreakValueBench { v(a, gnd) +> 0.7; }
 
-/// A `let` bound to a `loop` whose break value is a constant, read by a `ddx`: refused by name (GAPS L109).
+/// The same assignment under an arm the run takes.
+module LoopBreakArm(a: Electrical, o: Electrical) {}
+analog for LoopBreakArm { let m = 1.0; let n = 0; if v(a, gnd) > 0.5 { m = loop { n += 1; if n > 2 { break v(a, gnd) * v(a, gnd); } }; } v(o, gnd) +> ddx(m, v(a, gnd)); }
+
+module LoopBreakArmBench() { signal a: Electrical; signal o: Electrical; let c = LoopBreakArm(a, o); }
+analog for LoopBreakArmBench { v(a, gnd) +> 0.7; }
+
+/// A `let` bound to a `loop`, read by a `ddx`.
+module LoopBreakLet(a: Electrical, o: Electrical) {}
+analog for LoopBreakLet { let n = 0; let m = loop { n += 1; if n > 2 { break v(a, gnd) * v(a, gnd); } }; v(o, gnd) +> ddx(m, v(a, gnd)); }
+
+module LoopBreakLetBench() { signal a: Electrical; signal o: Electrical; let c = LoopBreakLet(a, o); }
+analog for LoopBreakLetBench { v(a, gnd) +> 0.7; }
+
+/// A `let` bound to a `loop` whose break value is a constant, read by a `ddx`: its derivative is 0.
 module LoopBreakConstant(a: Electrical, o: Electrical) {}
 analog for LoopBreakConstant { let n = 0; let m = loop { n += 1; if n > 2 { break 3.0; } }; v(o, gnd) +> ddx(m, v(a, gnd)); }
 
@@ -934,3 +991,66 @@ module OptionClosureBench() {
     let s = OptionClosureSource(p) { dc: option_square(Some(3.0)) + 10.0 * option_cast_back(Some(0.5)) + 100.0 * option_square(None) + 1000.0 * option_cast_back(None) };
 }
 analog for OptionClosureBench { v(a, gnd) +> 0.7; }
+
+/// An assignment under an `if` whose condition reads a local a loop that stays a loop assigns, read by a `ddx`. The loop is
+/// bounded: it ends at every iterate of the solve, `v(a)` = 0 included.
+module LoopCondition(a: Electrical, o: Electrical) {}
+analog for LoopCondition { let s = 0.0; let n = 0; while s < 1.0 && n < 2 { s += v(a, gnd); n += 1; } let y = v(a, gnd); if s > 0.5 { y = v(a, gnd) * v(a, gnd); } v(o, gnd) +> ddx(y, v(a, gnd)); }
+
+module LoopConditionBench() { signal a: Electrical; signal o: Electrical; let c = LoopCondition(a, o); }
+analog for LoopConditionBench { v(a, gnd) +> 0.7; }
+
+/// The same under an arm of a `match` whose scrutinee reads the local.
+module LoopScrutinee(a: Electrical, o: Electrical) {}
+analog for LoopScrutinee { let s = 0.0; let n = 0; while s < 1.0 && n < 2 { s += v(a, gnd); n += 1; } let y = v(a, gnd); match s > 0.5 { true => { y = v(a, gnd) * v(a, gnd); } false => {} } v(o, gnd) +> ddx(y, v(a, gnd)); }
+
+module LoopScrutineeBench() { signal a: Electrical; signal o: Electrical; let c = LoopScrutinee(a, o); }
+analog for LoopScrutineeBench { v(a, gnd) +> 0.7; }
+
+/// A guard of a `match` that reads the local, in the value an assignment writes.
+module LoopGuard(a: Electrical, o: Electrical) {}
+analog for LoopGuard { let s = 0.0; let n = 0; while s < 1.0 && n < 2 { s += v(a, gnd); n += 1; } let k = 1; let y = 0.0; y = match k { _ if s > 0.5 => v(a, gnd) * v(a, gnd), _ => v(a, gnd) }; v(o, gnd) +> ddx(y, v(a, gnd)); }
+
+module LoopGuardBench() { signal a: Electrical; signal o: Electrical; let c = LoopGuard(a, o); }
+analog for LoopGuardBench { v(a, gnd) +> 0.7; }
+
+/// Assignments under arms with guards: a guard reading the name its arm binds, taken and not, and an arm after a guarded one.
+module GuardedArms(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical) {}
+analog for GuardedArms {
+    let k = 1;
+    let y1 = v(a, gnd); match k { n if n == 1 => { y1 = v(a, gnd) * v(a, gnd); } _ => { y1 = 3.0 * v(a, gnd); } }
+    let y2 = v(a, gnd); match k { n if n == 2 => { y2 = v(a, gnd) * v(a, gnd); } _ => { y2 = 3.0 * v(a, gnd); } }
+    let y3 = v(a, gnd); match k { _ if v(a, gnd) > 0.5 => { y3 = v(a, gnd) * v(a, gnd) * v(a, gnd); } 1 => { y3 = v(a, gnd) * v(a, gnd); } _ => { y3 = 5.0 * v(a, gnd); } }
+    let y4 = v(a, gnd); match k { _ if v(a, gnd) > 1.0 => { y4 = v(a, gnd) * v(a, gnd) * v(a, gnd); } 1 => { y4 = v(a, gnd) * v(a, gnd); } _ => { y4 = 5.0 * v(a, gnd); } }
+    v(o1, gnd) +> ddx(y1, v(a, gnd));
+    v(o2, gnd) +> ddx(y2, v(a, gnd));
+    v(o3, gnd) +> ddx(y3, v(a, gnd));
+    v(o4, gnd) +> ddx(y4, v(a, gnd));
+}
+
+module GuardedArmsBench() {
+    signal a: Electrical; signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical;
+    let c = GuardedArms(a, o1, o2, o3, o4);
+}
+analog for GuardedArmsBench { v(a, gnd) +> 0.7; }
+
+/// A closure that wraps itself in a run-time loop: each pass holds the one before it and `y`, which moves with the
+/// variable, so the value chosen among holds a value of its own group with a tangent.
+fn self_wrapped(y: f64, n: u8) -> f64 { let g = |x: f64| x * x; let i = 0u8; while i < n { g = |x: f64| g(x) * y; i += 1; } g(y) }
+
+module SelfWrapped(a: Electrical, o1: Electrical, o2: Electrical) {}
+analog for SelfWrapped { let y = v(a, gnd); v(o1, gnd) +> ddx(self_wrapped(y, 2), v(a, gnd)); v(o2, gnd) +> ddx(self_wrapped(y, 0), v(a, gnd)); }
+
+module SelfWrappedBench() { signal a: Electrical; signal o1: Electrical; signal o2: Electrical; let c = SelfWrapped(a, o1, o2); }
+analog for SelfWrappedBench { v(a, gnd) +> 0.7; }
+
+/// The same wrapping, where the closure it starts from calls a function value it captured: the value of a group of its own
+/// holds a function value beside itself.
+fn triple(x: f64) -> f64 { 3.0 * x }
+fn self_wrapped_over(y: f64, h: fn(f64) -> f64, n: u8) -> f64 { let g = |x: f64| h(x) * x; let i = 0u8; while i < n { g = |x: f64| g(x) * y; i += 1; } g(y) }
+
+module SelfWrappedOver(a: Electrical, o1: Electrical) {}
+analog for SelfWrappedOver { let y = v(a, gnd); v(o1, gnd) +> ddx(self_wrapped_over(y, triple, 2), v(a, gnd)); }
+
+module SelfWrappedOverBench() { signal a: Electrical; signal o1: Electrical; let c = SelfWrappedOver(a, o1); }
+analog for SelfWrappedOverBench { v(a, gnd) +> 0.7; }

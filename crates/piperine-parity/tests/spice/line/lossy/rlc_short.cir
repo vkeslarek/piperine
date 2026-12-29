@@ -1,0 +1,9 @@
+* the RLC line with its far end shorted through 1 ohm
+V1 s 0 PULSE(0 1 1n 2n 2n 10n 40n)
+Rs s a 50
+O1 a 0 b 0 lline
+Rl b 0 1
+.model lline ltra r=12.45 l=8.972e-9 c=0.468e-12 len=16
+.options interp
+.tran 0.05n 11n 0 4p
+.end

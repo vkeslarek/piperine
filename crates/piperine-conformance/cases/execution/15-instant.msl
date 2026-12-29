@@ -1,0 +1,175 @@
+//! items: 15/T1, 15/T3, 15/T6, 15/T7, 15/1, 15/2, 15/3, 15/5, 15/I2, 15/I3, 15/I5, 15/I6, 15/S1, note 15/5
+//! expect: run transient stop=100n max_step=1n
+//! checks: 15/T1, 15/T3, 15/T6, 15/T7, 15/1, 15/2, 15/3 made, 15/3 definition, 15/3 once, 15/5, 15/I2, 15/I3, 15/I5, 15/I6, 15/S1, note 15/5
+// The tick is the default, 1 fs. Each module holds one rule; `Top` places them all in one run.
+
+/// The default resolution is 1 fs: `at(2.4f)` is tick 2, where `now()` reads 2 fs (T1, T2).
+module Resolution(in power: Bit) {}
+digital for Resolution {
+    on at(2.4f) { require("15/T1", (now() - 2f).abs() < 1e-18); }
+}
+
+/// No delay, a negative one, and one under half a tick are all due at the next microstep of the same time (T3).
+module NextMicrostep(in power: Bit) {
+    signal plain: Bit = false;
+    signal negative: Bit = false;
+    signal under: Bit = false;
+}
+digital for NextMicrostep {
+    on at(10n) {
+        plain <- true;
+        negative <- true after -1n;
+        under <- true after 0.4f;
+    }
+    on under.rise() {
+        require("15/T3", plain.rise() && negative.rise() && (now() - 10n).abs() < 1e-18);
+    }
+}
+
+/// 20 ns less 0.4 fs and 20 ns plus 0.4 fs are one tick, so their reactions run in one microstep and what they commit applies in one (T6).
+module SameTick(in power: Bit) {
+    signal early: Bit = false;
+    signal late: Bit = false;
+}
+digital for SameTick {
+    on at(20n - 0.4f) { early <- true; }
+    on at(20n + 0.4f) { late <- true; }
+    on early.rise() || late.rise() {
+        require("15/T6", early.rise() && late.rise());
+    }
+}
+
+/// A ramp of 1 V per 100 ns, whatever step the solver would take.
+module Ramp(a: Electrical) {}
+analog for Ramp { v(a) +> 1e7 * now(); }
+
+/// A reaction due at a tick reads the solution at that tick (T7): 33.3456784 ns is tick 33 345 678, where the ramp is at 0.33345678 V.
+module AtItsTick(a: Electrical) {}
+digital for AtItsTick {
+    on at(33.3456784n) { require("15/T7", (v(a) - 0.33345678).abs() < 1e-10); }
+}
+
+/// 1 V while `high`, 0 V otherwise: a source of the discrete state.
+module Level(a: Electrical, in high: Bit) {}
+analog for Level { v(a) +> if high { 1.0 } else { 0.0 }; }
+
+/// `high` changes at 40 ns. The solution there was solved before it (steps 1 and I5), every microstep of 40 ns reads that one solution (I6), and
+/// the first step after reads the change (step 5).
+module Change(a: Electrical, out high: Bit = false) {
+    signal first: Bit = false;
+    signal second: Bit = false;
+}
+digital for Change {
+    on at(40n) { high <- true; }
+    on high.rise() {
+        require("15/1", v(a) == 0.0);
+        first <- true;
+    }
+    on first.rise() {
+        require("15/I5", high && v(a) == 0.0);
+        second <- true;
+    }
+    on second.rise() { require("15/I6", v(a) == 0.0 && (now() - 40n).abs() < 1e-18); }
+    on at(41n) { require("15/5", (v(a) - 1.0).abs() < 1e-9); }
+}
+
+/// A delayed commit due at 50 ns applies at microstep 0, so the `at` that fires there already reads it (step 2).
+module Collected(in power: Bit) { signal seen: Bit = false; }
+digital for Collected {
+    on at(45n) { seen <- true after 5n; }
+    on at(50n) { require("15/2", seen && seen.rise()); }
+}
+
+/// Commits to one level due at one instant are ordered by when they were made, not by where they are written (step 3.1).
+module MadeLater(in power: Bit) { signal level: Bit<u8> = 0; }
+digital for MadeLater {
+    on at(58n) { level <- 2 after 2n; }
+    on at(55n) { level <- 1 after 5n; }
+    on level.changed() && now() > 1n { require("15/3 made", level == 2); }
+}
+
+/// A definition follows its input in the microstep of the change (step 3.2), and a reaction on two events that both fire runs once (step 3.3).
+module OneMicrostep(in power: Bit) {
+    signal source: Bit<u8> = 0;
+    signal twice: Bit<u8>;
+    signal runs: Bit<u8> = 0;
+    twice = source * 2;
+}
+digital for OneMicrostep {
+    on at(62n) { source <- 21; }
+    on (source.changed() || twice.changed()) && now() > 1n {
+        require("15/3 definition", twice.changed() && source.changed() && twice == 42);
+        runs <- runs + 1;
+    }
+    on at(63n) { require("15/3 once", runs == 1); }
+}
+
+/// The reactions of one microstep read one state: neither sees what the other commits (I2).
+module Snapshot(in power: Bit) {
+    signal x: Bit<u8> = 1;
+    signal y: Bit<u8> = 2;
+    signal sum: Bit<u8> = 0;
+}
+digital for Snapshot {
+    on at(70n) { x <- y; }
+    on at(70n) { y <- x; }
+    on at(70n) { sum <- x + 10 * y; }
+    on at(71n) { require("15/I2", x == 2 && y == 1 && sum == 21); }
+}
+
+/// A commit applies after the instant that makes it and before any later one (I3): three commits in a row take three microsteps of 75 ns, in order.
+module Chain(in power: Bit) {
+    signal a: Bit = false;
+    signal b: Bit = false;
+    signal c: Bit = false;
+    signal order: Bit<u8> = 0;
+}
+digital for Chain {
+    on at(75n) { a <- true; order <- if a || b || c { 100 } else { 1 }; }
+    on a.rise() { b <- true; order <- if b || c { 100 } else { order * 2 + 1 }; }
+    on b.rise() { c <- true; order <- if c { 100 } else { order * 2 + 1 }; }
+    on c.rise() { require("15/I3", order == 7 && (now() - 75n).abs() < 1e-18); }
+}
+
+/// A commit of the settle phase is read at the next time point, with its `changed()`, and never at the one that makes it (S1).
+module NextTimePoint(in power: Bit) {
+    signal points: Bit<u16> = 0;
+    signal changes: Bit<u16> = 0;
+}
+digital for NextTimePoint {
+    on settle() {
+        points <- points + 1;
+        require("15/S1", changes == points + 1);
+    }
+    on points.changed() { changes <- changes + 1; }
+}
+
+/// In the settle phase only `settle` has fired: the edge of the same time point reads false there.
+module OnlySettle(a: Electrical) { signal edge: Bit = false; }
+digital for OnlySettle {
+    on at(80n) { if v(a) > 0.5 { edge <- true; } }
+    on settle() || edge.rise() {
+        require("note 15/5", settle() != edge.rise());
+    }
+}
+
+module Top() {
+    signal power: Bit = true;
+    signal ramp: Electrical;
+    signal level: Electrical;
+    signal high: Bit;
+    let resolution = Resolution(power);
+    let next_microstep = NextMicrostep(power);
+    let same_tick = SameTick(power);
+    let source = Ramp(ramp);
+    let at_its_tick = AtItsTick(ramp);
+    let level_source = Level(level, high);
+    let change = Change(level, high);
+    let collected = Collected(power);
+    let made_later = MadeLater(power);
+    let one_microstep = OneMicrostep(power);
+    let snapshot = Snapshot(power);
+    let chain = Chain(power);
+    let next_time_point = NextTimePoint(power);
+    let only_settle = OnlySettle(ramp);
+}

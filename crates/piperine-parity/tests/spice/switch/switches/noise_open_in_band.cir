@@ -1,0 +1,8 @@
+* an open switch held inside its hysteresis band has the noise of its open conductance
+Vin in 0 DC 1 AC 1
+Vc c 0 DC 1
+R1 in a 1k noisy=0
+S1 a 0 c 0 smod
+.model smod sw vt=1 vh=0.3 ron=1 roff=10k
+.noise v(a) Vin dec 10 1k 10k
+.end

@@ -14,6 +14,7 @@ analog for Resistor {
 
 /// Capacitor with an equivalent series resistance, through an internal node.
 pub module Capacitor(p: Electrical, n: Electrical) {
+    signal q: Charge;
     c: f64 where c > 0.0;
     esr: f64 = 1m where esr > 0.0;
     signal mid: Electrical;
@@ -21,17 +22,20 @@ pub module Capacitor(p: Electrical, n: Electrical) {
 
 analog for Capacitor {
     i(p, mid) +> v(p, mid) / esr;
-    i(mid, n) +> ddt(c * v(mid, n));
+    charge(q) +> c * v(mid, n);
+    i(mid, n) +> ddt(q);
 }
 
 /// Inductor with its winding resistance (DCR) in the same branch.
 pub module Inductor(p: Electrical, n: Electrical) {
+    signal phi: Flux;
     l: f64 where l > 0.0;
     dcr: f64 = 0.0 where dcr >= 0.0;
 }
 
 analog for Inductor {
-    v(p, n) +> ddt(l * i(p, n)) + dcr * i(p, n);
+    flux(phi) +> l * i(p, n);
+    v(p, n) +> ddt(phi) + dcr * i(p, n);
 }
 
 /// The lab supply (SPEC §2): an ideal source behind its wiring resistance. The line-step scenario
@@ -66,6 +70,7 @@ fn body_diode(vsd: f64, vf: f64, rd: f64) -> f64 {
 /// when its gate command changes, the body diode from source to drain, and the output
 /// capacitance.
 pub module PowerSwitch(d: Electrical, s: Electrical, in g: Bit) {
+    signal q: Charge;
     ron: f64 = 20m where ron > 0.0;
     roff: f64 = 1M where roff > ron;
     /// Channel transition time (SPEC §2: 5 ns).
@@ -90,12 +95,18 @@ pub module PowerSwitch(d: Electrical, s: Electrical, in g: Bit) {
 
 analog for PowerSwitch {
     let gch = gate / ron + (1.0 - gate) / roff;
-    i(d, s) +> gch * v(d, s) - body_diode(v(s, d), vf, rd) + ddt(coss * v(d, s));
+    charge(q) +> coss * v(d, s);
+    i(d, s) +> gch * v(d, s) - body_diode(v(s, d), vf, rd) + ddt(q);
 }
 
 /// The gate driver (SPEC §5.3): a propagation delay on both gates and a shoot-through interlock.
 /// A command to both switches is a command to neither. Dead time itself comes from the DPWM.
-pub module GateDriver(in hs_cmd: Bit, in ls_cmd: Bit, out hs_gate: Bit = false, out ls_gate: Bit = false) {
+pub module GateDriver(
+    in hs_cmd: Bit,
+    in ls_cmd: Bit,
+    out hs_gate: Bit = false,
+    out ls_gate: Bit = false,
+) {
     tpd: f64 = 10n where tpd > 0.0;
     hs_gate = (hs_cmd & !ls_cmd) after tpd;
     ls_gate = (ls_cmd & !hs_cmd) after tpd;

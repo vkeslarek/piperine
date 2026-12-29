@@ -1,24 +1,22 @@
-//! Patterns matched against composite constants: tuples, arrays, structs, enum variants and `Option`s (§3.5).
+//! Patterns matched against composite constants: tuples, arrays, structs and enum variants (§3.5).
 
 use piperine_ir::{TypeConstant};
 use crate::elaboration::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::{ConstantForm};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, LanguageItem, PatternId, BodyPatternKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, PatternId, BodyPatternKind, PomResolution};
 
 impl ConstEval<'_, '_> {
     /// Whether `value` matches the pattern `pat` of a composite form (a tuple, a tuple struct, a
-    /// struct, an array, `None`, a unit struct or a variant with fields); the names it binds are
+    /// struct, an array, a unit struct or a variant with fields); the names it binds are
     /// bound. `None` when the pattern is not one of those, so the scalar patterns decide.
     pub(super) fn matches_composite(&mut self, pat: PatternId, value: TypeConstant, at: BodyExpressionId, bindings: &Bindings) -> Option<Result<bool, ConstFault>> {
         let kind = self.design.pattern_node(pat).kind.clone();
         match &kind {
+            // `()` has one value
+            BodyPatternKind::Tuple(pats) if pats.is_empty() => Some(Ok(true)),
             BodyPatternKind::Tuple(pats) => Some(self.matches_parts(pats, value, at, bindings)),
             BodyPatternKind::Array(pats) => Some(self.matches_array(pats, value, at, bindings)),
             BodyPatternKind::TupleStruct { path, patterns: pats } => {
-                if self.names_item(*path, LanguageItem::OptionSome) {
-                    return Some(self.matches_option(pats, value, at, bindings));
-                }
                 let variant = self.pattern_owner(*path);
                 Some(self.matches_owner(variant, value, at, bindings, |this, parts| this.matches_each(pats, &parts, at, bindings)))
             }
@@ -27,9 +25,9 @@ impl ConstEval<'_, '_> {
                 let fields = fields.clone();
                 Some(self.matches_owner(owner, value, at, bindings, |this, parts| {
                     for field in &fields {
-                        let PomResolution::Declaration(decl) = field.resolution else { return Err(ConstFault::refused(at, ConstantForm::FieldPatternThatNamesNoField)) };
+                        let PomResolution::Declaration(decl) = field.resolution else { return Err(ConstFault::mistyped(at, "a field pattern that names no field")) };
                         let layout = this.pattern_layout(owner);
-                        let Some(position) = layout.iter().position(|f| *f == decl) else { return Err(ConstFault::refused(at, ConstantForm::FieldStructDoesNotHave)) };
+                        let Some(position) = layout.iter().position(|f| *f == decl) else { return Err(ConstFault::mistyped(at, "a field the struct does not have")) };
                         let part = parts[position];
                         match (field.pattern, field.binding) {
                             (Some(sub), _) => {
@@ -46,8 +44,6 @@ impl ConstEval<'_, '_> {
                     Ok(true)
                 }))
             }
-            BodyPatternKind::Identifier { resolution: res, .. } if self.design.language_items().names(*res, LanguageItem::OptionNone) => Some(Ok(self.composite_of(value).is_some_and(|c| c.kind == CompositeKind::Option && c.parts.is_empty()))),
-            BodyPatternKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.composite_of(value).is_some_and(|c| c.kind == CompositeKind::Option && c.parts.is_empty()))),
             BodyPatternKind::Path(path) => {
                 let owner = self.pattern_owner(*path);
                 let Some(decl) = owner else { return None };
@@ -78,7 +74,7 @@ impl ConstEval<'_, '_> {
     /// `value` against the struct or variant `owner`: the same variant (a struct has one shape), then
     /// `parts_match` over its parts.
     pub(super) fn matches_owner(&mut self, owner: Option<DeclarationId>, value: TypeConstant, at: BodyExpressionId, _bindings: &Bindings, parts_match: impl FnOnce(&mut Self, Vec<TypeConstant>) -> Result<bool, ConstFault>) -> Result<bool, ConstFault> {
-        let Some(owner) = owner else { return Err(ConstFault::refused(at, ConstantForm::PatternThatNamesNoStructOrVariant)) };
+        let Some(owner) = owner else { return Err(ConstFault::mistyped(at, "a pattern that names no struct or variant")) };
         let (kind, parts) = self.parts_of(at, value, "a pattern over a value")?;
         match (self.design.declaration_data(owner).kind.clone(), kind) {
             (DeclarationKind::Struct(_), CompositeKind::Struct) => parts_match(self, parts),
@@ -98,7 +94,7 @@ impl ConstEval<'_, '_> {
 
     /// Each sub-pattern against the part at its position; `..` skips what lies between.
     pub(super) fn matches_each(&mut self, pats: &[PatternId], parts: &[TypeConstant], at: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
-        let rest = pats.iter().position(|p| matches!(self.design.pattern_node(*p).kind, BodyPatternKind::Range { low: None, high: None, .. }));
+        let rest = pats.iter().position(|p| self.design.is_rest_pattern(*p));
         let (before, after): (&[PatternId], &[PatternId]) = match rest {
             Some(at_rest) => (&pats[..at_rest], &pats[at_rest + 1..]),
             None => (pats, &[]),
@@ -122,7 +118,7 @@ impl ConstEval<'_, '_> {
     /// `[a, .., z]`, `[h, rest @ ..]` over an array: with no `..`, the lengths agree.
     pub(super) fn matches_array(&mut self, pats: &[PatternId], value: TypeConstant, at: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
         let (_, parts) = self.parts_of(at, value, "an array pattern over a value")?;
-        let rest = pats.iter().position(|p| self.is_rest(*p));
+        let rest = pats.iter().position(|p| self.design.is_rest_pattern(*p));
         let Some(at_rest) = rest else {
             return if parts.len() == pats.len() { self.matches_each(pats, &parts, at, bindings) } else { Ok(false) };
         };
@@ -146,23 +142,5 @@ impl ConstEval<'_, '_> {
             }
         }
         Ok(true)
-    }
-
-    /// Whether `pat` is `..` or `name @ ..`.
-    pub(super) fn is_rest(&self, pat: PatternId) -> bool {
-        match &self.design.pattern_node(pat).kind {
-            BodyPatternKind::Range { low: None, high: None, .. } => true,
-            BodyPatternKind::Identifier { sub: Some(sub), .. } => self.is_rest(*sub),
-            _ => false,
-        }
-    }
-
-    /// `Some(p)` over an `Option`.
-    pub(super) fn matches_option(&mut self, pats: &[PatternId], value: TypeConstant, at: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
-        let (_, parts) = self.parts_of(at, value, "a `Some` pattern over a value")?;
-        match (parts.first(), pats) {
-            (Some(part), [inner]) => self.matches(*inner, *part, at, bindings),
-            _ => Ok(false),
-        }
     }
 }

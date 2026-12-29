@@ -1,0 +1,23 @@
+//! Twin of `soa_warnings.cir`: the safe-operating-area warnings: a conducting n-channel device past its forward limits, one with its gate reversed, a p-channel device of multiplier 2, a fixed power limit, a power derated at the instance temperature, and a device inside every limit.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Vdmos, VdmosPolarity};
+
+module SoaWarnings() {
+    signal d: Electrical;
+    signal g: Electrical;
+    signal n: Electrical;
+    signal dp: Electrical;
+    signal gp: Electrical;
+    let vd = Source { dc: 3.0 }(d, gnd);
+    let vg = Source { dc: 5.0 }(g, gnd);
+    let vn = Source { dc: -4.0 }(n, gnd);
+    let vdp = Source { dc: -3.0 }(dp, gnd);
+    let vgp = Source { dc: -5.0 }(gp, gnd);
+    let m1 = Vdmos { vto: Some(4.0), kp: Some(2.0), vgs_max: 4.5, vgd_max: 1.5, vds_max: 2.5, vgsr_max: Some(20.0), vgdr_max: Some(20.0), id_max: Some(0.5), idr_max: Some(0.6) }(d, g, gnd);
+    let m2 = Vdmos { vto: Some(4.0), kp: Some(2.0), vgs_max: 20.0, vgd_max: 20.0, vgsr_max: Some(3.0), vgdr_max: Some(6.0) }(d, n, gnd);
+    let m3 = Vdmos { polarity: VdmosPolarity::Vdmosp, m: Some(2.0), vto: Some(-4.0), kp: Some(2.0), vgs_max: 4.2, vgd_max: 1.2, vds_max: 2.2, id_max: Some(0.4), idr_max: Some(0.7), pd_max: Some(1.1) }(dp, gp, gnd);
+    let m4 = Vdmos { vto: Some(4.0), kp: Some(2.0), pd_max: Some(2.0), id_max: Some(10.0) }(d, g, gnd);
+    let m5 = Vdmos { temp: Some(77.0), vto: Some(4.0), kp: Some(2.0), pd_max: Some(1.5), id_max: Some(10.0), derating: Some(0.01), tnom: 27.0 }(d, g, gnd);
+    let m6 = Vdmos { vto: Some(4.0), kp: Some(2.0), vgs_max: 6.0, vgd_max: 3.0, vds_max: 4.0, id_max: Some(5.0), idr_max: Some(5.0), pd_max: Some(50.0) }(d, g, gnd);
+}

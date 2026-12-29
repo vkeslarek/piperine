@@ -1,0 +1,14 @@
+//! Twin of `pmos_small_signal.cir`: a BSIM4 pmos with its defaults as a common-source stage, the charges of capmod 2 setting the response.
+mod devices;
+use devices::*;
+use std::spice::bsim::{Bsim4, MosfetPolarity};
+
+module PmosSmallSignal() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: -1.0 }(vdd, gnd);
+    let r1 = Resistor { r: 1000.0 }(vdd, d);
+    let v2 = Source { dc: -1.0, ac: 1.0 }(g, gnd);
+    let m1 = Bsim4 { polarity: MosfetPolarity::Pmos, l: 1e-6, w: 10e-6 }(d, g, gnd, gnd);
+}

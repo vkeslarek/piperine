@@ -1,0 +1,15 @@
+//! Twin of `voltage_negative_hysteresis.cir`: a control swept up and down through an inverted band.
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::{VoltageSource, piecewise_linear};
+use std::spice::switch::VoltageControlledSwitch;
+
+module VoltageNegativeHysteresis() {
+    signal c: Electrical;
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(c, gnd) { waveform: piecewise_linear::<3> { points: [(0.0, 0.0), (5u, 2.0), (10u, 0.0)] } };
+    let v2 = VoltageSource(vin, gnd) { dc: Some(5.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let c1 = Capacitor(r#out, gnd) { c: 1n };
+    let s1 = VoltageControlledSwitch(r#out, gnd, c, gnd) { vt: 1.0, vh: -0.3, ron: 10.0, roff: Some(100k) };
+}

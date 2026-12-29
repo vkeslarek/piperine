@@ -6,84 +6,88 @@
 //! byte, nonzero when it fires (ABI §7.1). An event fires when its source fired and its guard
 //! holds; the guard is evaluated only then.
 
+pub(crate) mod commit_checks;
 pub mod cross;
 pub mod reaction;
 
+use std::collections::BTreeSet;
+use std::rc::Rc;
+
 use piperine_abi::raw::aspect;
-use piperine_ir::{Body, EventSource, Ir, ValueType};
+use piperine_ir::{Body, CarrierRole, EventSource, Statement, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
 use crate::print::expression::ExpressionReads;
 use crate::print::frame::{FrameAccess, ReadAccess};
-use crate::print::{AnalogPrinter, Text, ExpressionPrinter};
+use crate::print::{AnalogPrinter, HistoryPrinter, OutputPrinter, Text, ExpressionPrinter, BodyNames, PrintFacts};
 
 /// Prints the discrete functions of one body from its plan.
 #[derive(Debug)]
 pub struct DigitalPrinter<'a> {
-    pub(crate) ir: &'a Ir,
     pub(crate) body: Body<'a>,
     pub(crate) plan: &'a BodyPlan,
     /// The names of the reads and writes, shared with the analog printer.
     pub(crate) names: AnalogPrinter<'a>,
+    /// The names of the body, shared by the printers of its drives, events and reactions.
+    pub(crate) body_names: Rc<BodyNames>,
+    /// The reads of those printers: nodes and carriers by their variables.
+    pub(crate) reads: Rc<ExpressionReads>,
+    /// The carriers the body reads as the drives of a `resolve` (`Body::resolve_drive_carriers`).
+    resolve_drives: BTreeSet<u32>,
 }
 
 impl<'a> DigitalPrinter<'a> {
     /// A printer for the discrete functions of the body and its plan.
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> DigitalPrinter<'a> {
-        DigitalPrinter { ir: body.ir(), body, plan, names: AnalogPrinter::new(body, plan) }
+        Self::sharing(PrintFacts::of(body.ir()), body, plan)
     }
 
-    /// The reads of `ExpressionPrinter`s of this body: nodes and carriers by their variables.
-    pub(crate) fn reads(&self) -> ExpressionReads {
+    /// As [`new`](Self::new), with the facts of the design shared.
+    pub fn sharing(facts: Rc<PrintFacts<'a>>, body: Body<'a>, plan: &'a BodyPlan) -> DigitalPrinter<'a> {
+        let names = AnalogPrinter::sharing(facts, body, plan);
+        let (body_names, reads) = (names.values.names.clone(), Rc::new(Self::reads(&names)));
+        DigitalPrinter { body, plan, names, body_names, reads, resolve_drives: body.resolve_drive_carriers().into_iter().collect() }
+    }
+
+    /// The reads of the `ExpressionPrinter`s of the body `names` prints: nodes and carriers by their variables.
+    fn reads(names: &AnalogPrinter<'a>) -> ExpressionReads {
+        let body = names.body;
         ExpressionReads {
-            nodes: self.body.nodes().iter().map(|n| Text::identifier(&n.name)).collect(),
+            nodes: body.nodes().iter().map(|n| Text::identifier(&n.name)).collect(),
             limits: Vec::new(),
             stimuli: Vec::new(),
-            carriers: self.body.carriers().iter().map(|c| Text::identifier(&c.name)).collect(),
-            flows: Vec::new(),
-            derivatives: (0..self.body.derivatives().len() as u32).map(AnalogPrinter::derivative_pin).collect(),
-            delays: (0..self.body.delays().len() as u32).map(|k| self.names.read_name(PlanSource::Delay(k))).collect(),
-            convolutions: (0..self.body.convolutions().len() as u32).map(|k| self.names.read_name(PlanSource::Convolution(k))).collect(),
-            last_accepted: (0..self.body.last_accepted().len() as u32).map(|k| self.names.read_name(PlanSource::LastAccepted(k))).collect(),
+            carriers: body.carriers().iter().map(|c| Text::identifier(&c.name)).collect(),
+            flows: (0..body.branches().len() as u32).map(|b| names.read_name(PlanSource::BranchFlow(b))).collect(),
+            histories: body.history_sites().iter().map(|(site, _)| (site, HistoryPrinter::output_name(site))).collect(),
             noises: Vec::new(),
-            session_parameters: (0..self.body.session_parameters().len() as u32).map(|k| self.names.read_name(PlanSource::SessionParameter(k))).collect(),
-            param_previous: (0..self.body.params().len() as u32).map(|p| self.names.read_name(PlanSource::ParamPrevious(p))).collect(),
-            previous: (0..self.body.carriers().len() as u32).map(|c| AnalogPrinter::carrier_part(self.body, c, "previous")).collect(),
-            others: (0..self.body.carriers().len() as u32).map(|c| AnalogPrinter::carrier_part(self.body, c, "others")).collect(),
-            driving: (0..self.body.carriers().len() as u32).map(|c| ExpressionPrinter::driving_name(self.body, c)).collect(),
+            session_parameters: (0..body.session_parameters().len() as u32).map(|k| names.read_name(PlanSource::SessionParameter(k))).collect(),
+            param_previous: (0..body.params().len() as u32).map(|p| names.read_name(PlanSource::ParamPrevious(p))).collect(),
+            previous: (0..body.carriers().len() as u32).map(|c| AnalogPrinter::carrier_part(body, c, "previous")).collect(),
+            others: (0..body.carriers().len() as u32).map(|c| AnalogPrinter::carrier_part(body, c, "others")).collect(),
+            driving: (0..body.carriers().len() as u32).map(|c| ExpressionPrinter::driving_name(body, c)).collect(),
+            at_solution: false,
         }
     }
 
     /// The name of the Rust function that runs function `f` of the plan.
     pub fn function_name(&self, f: &FunctionPlan) -> String {
-        let carrier = |k: u32| {
-            let c = self.body.drives().get(k as usize).map_or(u32::MAX, |d| d.carrier);
-            self.body.carriers().get(c as usize).map_or_else(|| format!("drive{k}"), |x| Text::identifier(&x.name))
-        };
         match f.mode {
-            PlanMode::Drive(k) => match self.body.drives().get(k as usize).and_then(|d| d.element) {
-                Some(element) => format!("{}_element{element}_drive", carrier(k)),
-                None => format!("{}_drive", carrier(k)),
-            },
-            PlanMode::DelayedEvent(k) => format!("{}_drive_changed", carrier(k)),
+            PlanMode::Drive(k) => format!("{}_drive", Text::identifier(&self.names.driven_name(k))),
+            PlanMode::DelayedEvent(k) => format!("{}_drive_changed", Text::identifier(&self.names.driven_name(k))),
             PlanMode::Event(k) => format!("event{k}"),
             PlanMode::Cross(k) => format!("cross{k}"),
             PlanMode::Ttol(k) => format!("ttol{k}"),
+            PlanMode::LeastDelay(after) => format!("after{}", after.index()),
             PlanMode::Etol(k) => format!("etol{k}"),
-            PlanMode::Rearm { event, carrier } => {
-                let name = self.body.carriers().get(carrier as usize).map_or_else(|| format!("carrier{carrier}"), |x| Text::identifier(&x.name));
-                format!("at{event}_{name}_changed")
-            }
+            PlanMode::Rearm { event, cause } => format!("at{event}_{}_changed", Text::identifier(&cause.name(self.body))),
             PlanMode::Cap(site) => format!("cap{site}"),
-            PlanMode::DerivativeAbstol(k) => format!("derivative{k}_abstol"),
-            PlanMode::DelayMaximum(k) => format!("delay{k}_maximum"),
-            PlanMode::Noise(k) => format!("noise{k}"),
-            PlanMode::ConvolutionKernel(k) => format!("convolution{k}_kernel"),
-            PlanMode::ConvolutionSteady(k) => format!("convolution{k}_steady"),
-            PlanMode::ConvolutionResponse(k) => format!("convolution{k}_response"),
-            PlanMode::ConvolutionTolerances(k) => format!("convolution{k}_tolerances"),
+            PlanMode::History(site, function) => format!("{site}_{}", function.what),
+            PlanMode::Noise => "noise_densities".to_string(),
             PlanMode::OperatingPoint => "operating_point".to_string(),
+            PlanMode::Signals => "signals".to_string(),
+            PlanMode::Output(site) => OutputPrinter::function_name(site),
+            PlanMode::Prepared => "prepared_values".to_string(),
             PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::Check(_) => "terms".to_string(),
         }
     }
@@ -114,7 +118,7 @@ impl<'a> DigitalPrinter<'a> {
         Ok(Some(match s {
             // a previous value is in the carrier's own layout (ABI §7.1)
             // the drive input of a resolver also binds whether the drive is present: the byte after the value (ABI §9.1)
-            PlanSource::Carrier(c) if self.body.resolve_drive_carriers().contains(&c) => match self.body.carriers().get(c as usize) {
+            PlanSource::Carrier(c) if self.resolve_drives.contains(&c) => match self.body.carriers().get(c as usize) {
                 Some(carrier) => {
                     let driving = ExpressionPrinter::driving_name(self.body, c);
                     let rust = values.pin_type(&carrier.value_type)?;
@@ -126,8 +130,12 @@ impl<'a> DigitalPrinter<'a> {
                 Some(carrier) => pin(&carrier.value_type)?,
                 None => return Ok(None),
             },
+            // the undelayed value of a resolved carrier's drive has the type it is driven with, not the one it reads (§5.2.15)
             PlanSource::Delayed(k) => match self.body.carriers().get(carrier_of_drive(k) as usize) {
-                Some(carrier) => pin(&carrier.value_type)?,
+                Some(carrier) => pin(match &carrier.role {
+                    CarrierRole::Resolved { driven: Some(driven), .. } => driven,
+                    _ => &carrier.value_type,
+                })?,
                 None => return Ok(None),
             },
             PlanSource::CarrierChanged(_)
@@ -138,15 +146,15 @@ impl<'a> DigitalPrinter<'a> {
             | PlanSource::Settle
             | PlanSource::ParamChanged(_) => format!("let {name} = {};", access.flag(i)),
             PlanSource::Node(_)
-            | PlanSource::Derivative(_)
-            | PlanSource::Delay(_)
-            | PlanSource::Convolution(_)
-            | PlanSource::LastAccepted(_)
+            | PlanSource::BranchFlow(_)
+            | PlanSource::History(_)
             | PlanSource::KernelLag(_)
             | PlanSource::Temperature
             | PlanSource::Gmin
             | PlanSource::SourceScale
             | PlanSource::Time
+            | PlanSource::Reached(_)
+            | PlanSource::Resolution
             | PlanSource::Frequency => {
                 format!("let {name} = {};", access.real(i))
             }
@@ -163,11 +171,14 @@ impl<'a> DigitalPrinter<'a> {
                 Some(ty) if ExpressionPrinter::is_number_width(ty) => format!("let {name} = {};", access.pin(&values.pin_type(ty)?, i)),
                 // a composite param is the bytes of a composite pin
                 Some(ty) if self.body.ir().is_composite_value(ty) || matches!(ty, ValueType::Enum(_)) => format!("let {name} = {};", access.pin(&values.pin_type(ty)?, i)),
-                _ => format!("let {name} = {};", access.real(i)),
+                // a `str` param is the index of its text
+                Some(ty @ ValueType::Text) => format!("let {name} = {};", access.pin(&values.pin_type(ty)?, i)),
+                Some(ValueType::F64) | None => format!("let {name} = {};", access.real(i)),
+                Some(ty) => return Err(self.unsupported(&format!("a read of a param of type {ty}"))),
             },
             // the pin of a session parameter holds an `Option<f64>`: known when the host gave it
             PlanSource::SessionParameter(_) => format!("let {name} = {};", held(access.decoded(i, "(pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]]))"))?),
-            PlanSource::BranchFlow(_) | PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_) | PlanSource::LimitLast(_) | PlanSource::LimitAge(_) => {
+            PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_) | PlanSource::LimitLast(_) | PlanSource::LimitAge(_) | PlanSource::Prepared => {
                 return Ok(None);
             }
             // the one `CarrierArray` over an array pin, a reaction's read (`print/carrier_array.rs`)
@@ -252,14 +263,63 @@ impl<'a> DigitalPrinter<'a> {
         let Some(carrier) = self.body.carriers().get(drive.carrier as usize) else {
             return Err(self.unsupported(&format!("a drive of carrier {}", drive.carrier)));
         };
-        let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
+        // the elaborator makes one drive of the whole value of the definitions of its fields
+        if !drive.path.is_empty() {
+            return Err(self.unsupported(&format!("a drive of a part of the value of `{}`", carrier.name)));
+        }
+        let values = ExpressionPrinter::of_drive(self.names.values.facts.clone(), self.body, self.body_names.clone()).with_reads(self.reads.clone());
         let value = values.expression(drive.value)?;
         let mut lines = self.binds(&values, access, &f.reads, &[])?;
         let mut t = Text::new();
-        t.comment(&format!("drive of {}.{}: the value its pin takes", self.body.name(), carrier.name), &drive.origin);
+        t.comment(&format!("drive of {}.{}: the value its pin takes", Text::body_label(self.body.name()), carrier.name), &drive.origin);
         lines.push(t.finish().trim_end().to_string());
         lines.push(format!("let value_ = {value};"));
         Ok(FunctionBody { lines })
+    }
+
+    /// The function `k` of the plan, which runs `PlanMode::LeastDelay`: the delay, computed as the reaction computes it,
+    /// to the pin its commit sites promise it from.
+    pub fn least_delay(&self, k: usize) -> Result<String, TranspileError> {
+        let Some((f, PlanMode::LeastDelay(after))) = self.plan.functions().get(k).map(|f| (f, f.mode)) else {
+            return Err(self.unsupported(&format!("function {k} as a least delay")));
+        };
+        let Some(reads) = self.body.parameter_reads(after) else {
+            return Err(self.unsupported(&format!("function {k}: a least delay of a value that is not constant")));
+        };
+        let (facts, names) = (self.names.values.facts.clone(), self.body_names.clone());
+        let values = match reads.reaction {
+            Some(reaction) => ExpressionPrinter::of_reaction(facts, self.body, reaction as usize, names),
+            None => ExpressionPrinter::of_drive(facts, self.body, names),
+        }
+        .with_reads(self.reads.clone());
+        // the `let`s the delay is computed through, as the reaction binds them
+        let mut lets = Vec::new();
+        for id in reads.lets {
+            if let Statement::Let { local, initial_value } = self.body.ir().statement(id) {
+                let Some(name) = values.local(*local) else {
+                    return Err(self.unsupported(&format!("a `let` of local {local} in a least delay")));
+                };
+                lets.push(format!("let {name} = {};", values.expression(*initial_value)?));
+            }
+        }
+        let value = values.expression(after)?;
+        let mut lines = self.binds(&values, &ReadAccess::Frame("cx_"), &f.reads, &[])?;
+        lines.extend(lets);
+        let mut t = Text::new();
+        self.header(&mut t, k, f);
+        t.line(&format!("fn {}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{", self.function_name(f)));
+        t.indented(|t| {
+            for line in &lines {
+                t.line(line);
+            }
+            t.line(&format!("let value_ = {value};"));
+            t.line(&FrameAccess::write_bytes(0, "runtime::Carried::write_pin(value_, out_)"));
+            t.line("Ok(())");
+        });
+        t.line("}");
+        let mut text = t.finish();
+        text.pop();
+        Ok(text)
     }
 
     /// The function `k` of the plan, which runs `PlanMode::Event` or `PlanMode::DelayedEvent`: the
@@ -285,9 +345,9 @@ impl<'a> DigitalPrinter<'a> {
         Ok(text)
     }
 
-    /// What fired event function `f` (the name of the `CHANGED` read it gates), its guard, where it was written and
+    /// What fired event function `f` (the names of the `CHANGED` reads it gates, any of them), its guard, where it was written and
     /// what it says, by the function's mode.
-    fn event_source(&self, k: usize, f: &FunctionPlan) -> Result<(String, Option<piperine_ir::ExpressionId>, piperine_ir::IrOrigin, String), TranspileError> {
+    fn event_source(&self, k: usize, f: &FunctionPlan) -> Result<(Vec<String>, Option<piperine_ir::ExpressionId>, piperine_ir::IrOrigin, String), TranspileError> {
         Ok(match f.mode {
             PlanMode::Event(e) => {
                 let Some(event) = self.body.events().get(e as usize) else {
@@ -312,21 +372,23 @@ impl<'a> DigitalPrinter<'a> {
                         format!("element {element} of carrier {} changed", self.carrier_name(carrier)),
                     ),
                 };
-                (source, event.guard, event.origin.clone(), what)
+                (vec![source], event.guard, event.origin.clone(), what)
             }
             PlanMode::DelayedEvent(d) => {
                 let Some(drive) = self.body.drives().get(d as usize) else {
                     return Err(self.unsupported(&format!("drive {d}")));
                 };
                 let what = format!("the undelayed value of {} changed", self.carrier_name(drive.carrier));
-                (self.names.read_name(PlanSource::DelayedChanged(d)), None, drive.origin.clone(), what)
+                (vec![self.names.read_name(PlanSource::DelayedChanged(d))], None, drive.origin.clone(), what)
             }
-            PlanMode::Rearm { event, carrier } => {
+            PlanMode::Rearm { event, cause } => {
                 let Some(at) = self.body.events().get(event as usize) else {
                     return Err(self.unsupported(&format!("event {event}")));
                 };
-                let what = format!("carrier {} changed, which the time of event {event} reads", self.carrier_name(carrier));
-                (self.names.read_name(PlanSource::CarrierChanged(carrier)), None, at.origin.clone(), what)
+                let what = format!("{} changed, which the time of event {event} reads", cause.name(self.body));
+                // an array carrier read at a run-time index changes with any of its elements
+                let changes: Vec<String> = cause.changes(self.body).into_iter().map(|read| self.names.read_name(read)).collect();
+                (changes, None, at.origin.clone(), what)
             }
             _ => return Err(self.unsupported(&format!("function {k} as an event"))),
         })
@@ -337,22 +399,23 @@ impl<'a> DigitalPrinter<'a> {
         let Some(f) = self.plan.functions().get(k) else {
             return Err(self.unsupported(&format!("function {k} as an event")));
         };
-        let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
+        let values = ExpressionPrinter::of_drive(self.names.values.facts.clone(), self.body, self.body_names.clone()).with_reads(self.reads.clone());
         let (fired, guard, origin, what) = self.event_source(k, f)?;
         let condition = match guard {
             Some(g) => Some(values.condition(g)?),
             None => None,
         };
-        let forced: Vec<PlanSource> = f.reads.iter().copied().filter(|s| self.names.read_name(*s) == fired).collect();
+        let forced: Vec<PlanSource> = f.reads.iter().copied().filter(|s| fired.contains(&self.names.read_name(*s))).collect();
         let mut lines = self.binds(&values, access, &f.reads, &forced)?;
+        let fired = if fired.len() > 1 { format!("({})", fired.join(" || ")) } else { fired.concat() };
         let mut t = Text::new();
         match &condition {
             Some(guard) => {
-                t.comment(&format!("event of {}: it fires when {what} and its guard holds", self.body.name()), &origin);
+                t.comment(&format!("event of {}: it fires when {what} and its guard holds", Text::body_label(self.body.name())), &origin);
                 t.line(&format!("let fired_ = {fired} && {guard};"));
             }
             None => {
-                t.comment(&format!("event of {}: it fires when {what}", self.body.name()), &origin);
+                t.comment(&format!("event of {}: it fires when {what}", Text::body_label(self.body.name())), &origin);
                 t.line(&format!("let fired_ = {fired};"));
             }
         }

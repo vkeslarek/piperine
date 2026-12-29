@@ -1,0 +1,17 @@
+//! Twin of `pmos_body_diode_junction_params.cir`: pmos, the forward junctions with js0, js0sw, nj, njsw, xti moved at 150 C (xti acts away from tnom; njsw sets the sidewall current of js0sw, which the QA card leaves at 0, hsmhvtemp_eval.h 303-305; js0sw = 1e-13, so the area current of js0 is not hidden under it): vbs from 0 to 0.8 V; the binned coefficients of js0, nj set as on the binned card.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosBodyDiodeJunctionParams() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, ad: 2.5e-11, as_: 2.5e-11, pd: 0.00012, ps: 0.00012, coovlps: Some(0), nover: 1e+17, novers: Some(0.0), rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, js0: 5.5e-07, js0sw: 1e-13, nj: 1.1, njsw: 1.1, xti: 2.2, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrqover: 0.0, ljs0: 2.5e-07, lnj: 0.5, wjs0: 2.5e-06, wnj: 5.0, pjs0: 1.25e-05, pnj: 25.0 }(d, g, s, b);
+}

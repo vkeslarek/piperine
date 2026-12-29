@@ -159,3 +159,17 @@ fn the_rc_example_resolves_with_no_diagnostic() {
     }
     assert!(rc.join("benches/step.msl").is_file(), "the bench of the runs `op` and `step`");
 }
+
+#[test]
+fn core03_ac4_single_root_file_has_stem_keyword_std() {
+    // §3.6.4 (H18): a single root file that is no package names its crate by its stem; a keyword or `std` gets a
+    // `_` appended, with no error
+    let dir = tempfile::tempdir().expect("tmp");
+    for (file, name) in [("module.msl", "module_"), ("std.msl", "std_"), ("fn.msl", "fn_")] {
+        std::fs::write(dir.path().join(file), "module Top() {}\n").expect("write");
+        let design = piperine_language::pom::Design::load(dir.path().join(file));
+        assert_eq!(design.root_crate().name(), name, "{file}");
+        let codes: Vec<&str> = design.diagnostics().iter().map(|d| d.diagnostic.code.as_ref()).collect();
+        assert!(codes.is_empty(), "{file}: {codes:?}");
+    }
+}

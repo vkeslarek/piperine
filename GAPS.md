@@ -22,19 +22,18 @@ yet"; `P0002` of a plain type mismatch.
 **Size hints.** S: days, one crate. M: one feature of 10 to 25 tasks. L: several features, or a
 change of the IR or the ABI.
 
-**Counts.** 0 silent, 2 broken, 22 loud (L1 to L97 less the seven `analog-operators` rows (L43, L44, L45, L47, L49, L60, and L72, which it found and closed), the nine `msl-fixes`, the one `host-ii`, the two `unknown-semantics`, the nine `analog-structure`, the three `unknown-semantics-events` (L51, L52, L53), the four `params-and-io` (L20, L28, L39, L57) and the eleven `composite-values` rows (L1, L2, L3, L5, L6, L10, L13, L16, L24, L63, L66), the four `resolved-nets` rows (L21, L22, L23, L71) the three `explicit-unknowns` rows (L64, L65, L68) and L25 (`resolved-nets-bundles`) closed, S8 closed by `explicit-unknowns` phase A, L4, L7, L8 and L9 closed by `generics` phases A and B, L30, L31, L69 and L70 closed by `generics` phase C, L29, L32, L78, L79 and L80 closed by `generics` phase D, L40, L77, L88 and L89 closed by `generics` phase E, L81 and L82 closed by `nested-reach`, L90 and L91 never rows, L97 closed by `spec-closure` T65 (`sm09_ac2_initial_value_written_generation_reads_both_loop`), in six tables) plus
-7 backend and diagnostic notes, 9 spec holes or disagreements, 13 solver and performance points,
-17 host gaps, 8 unproven.
+**Counts.** 1 silent, 1 broken, 6 loud, 0 spec holes, 23 solver and performance points, 6 host gaps, 0 unproven. An entry
+leaves this file in the commit that closes it; the decision and the test that closed it are in `.specs/STATE.md` and the feature's folder.
 
 | Section | Ids |
 | ------- | --- |
-| §2 Broken | B3, B4 |
-| §3 Silent (read this first) | none (S3 closed by `generics` phase C; S6 and S8 closed by `explicit-unknowns`) |
-| §4 Loud | L1–L101, L104, L105, L107, L108, L110, L118 (L118 opened by `fix/unrolled-break`, owner `spec-closure` T905; L110 opened by `mcu-cosim` T41, owner `spec-closure` phase 8; L108 opened by the `spec-closure` round 1 fix, owner its T291; L104 opened by `spec-closure` T56, owner its T310; L105 opened by the `spec-closure` round 2 fix, owner its T310; L102 closed by `spec-closure` T55; §4.9: what `std::spice` does not provide; L103 opened by `spice-models` T87 and closed by `spec-closure` (the convolution site keeps the locals its input binds), L102 by its T86 (owner its T150), L101 by its T18 (owner its T149), all before phase 10; L101 closed by `spec-closure` T115 (an inlined placement reads a param value over its placer's params in place); L100 opened by `spice-models` T14 and closed by its T154; L99 opened by `spice-models` T3 and closed by its T6; L98 found by `code-clarity` T115 and closed by its T117; L94, L95, L96 and L97 found by the `nested-reach` verification, owner `spec-closure` (L97 closed by its T65); L81 and L82 closed by `nested-reach` (L81 found by the `generics` phase D fix round 2, L82 by its fix round 10); L92 and L93 found by the `generics` phase E round 2 verification, owner `spec-closure`; L90 and L91 never rows; L40, L77, L88 and L89 closed by `generics` phase E (L88 found by the `generics` phase D round 14 verification; L89, a param of an array of templates, found by its T119 and closed by T121); L83 to L87 found by the `generics` phase D fix round 14, owners `spec-closure` (L83), `generics` (L84), `closures` (L85, with `spec-closure` for its code, and L86) and `params-and-io` (L87); L21, L22, L23 and L71 closed by `resolved-nets`, L25 by `resolved-nets-bundles`; L82 found by the `generics` phase D fix round 10, owner `spec-closure`; L78, L79 and L80 found by the `generics` phase D verification and fix round 1, L78, L79 and L80 closed by its fix round 2, which found L81, owner `spec-closure`; L76 and L77 found by the `generics` phase C round 4 fix, owners `spec-closure` and `generics` phase E (T118); L75 found by the `unknown-semantics-events` closing round, owner `spec-closure`; L73 and L74 found by the `analog-operators` closing round, owner `spec-closure` (L74 closed by `spec-closure` T90: a `fn` the symbolic run has no reading of is left to the differentiator; L73 closed by its T86: the flow of a branch without a potential contribution is a local that every contribution adds to); L43, L44, L45, L47, L49, L60 and L72 closed by `analog-operators` (L72 found by it); L64 and L65 closed by `explicit-unknowns`; L13 closed by `composite-values` phase D; L11, L14, L15, L17, L18, L19, L20, L28, L39, L41, L57, L46, L48, L54, L55, L56, L26, L27, L34–L38, L42, L50, L5, L6, L10, L1, L2, L3, L16, L66, L51, L53, L22, L23 closed; L4, L7, L8 and L9 closed by `generics` phases A and B; L64 to L66 found by `composite-values`; L68 split from L58 and closed by `explicit-unknowns` phase B) |
-| §5 Spec holes and disagreements | G1–G5 (the buck's; G6 closed by `explicit-unknowns`), X2 (X1 closed by `fix/idtmod-wrap`; X6 decided by `generics`; X3, X4, X7, X8, X9 decided by `host-ii`; X5 closed by `params-and-io`) |
-| §6 Solver, numerics, performance | V13, V16, V17, V18, V20–V25, V31–V33 (V19 and the four rows of the compact model, V27 to V30, closed by `front-end-scaling`; V12 closed by `transient-performance`) |
-| §7 Host surface | H1–H20 (H11 closed by `root-e2e`, H12 by `params-and-io`; H20 found by the `spec-closure` phase 1a fix) |
-| §8 Unproven | U1–U11 (U5, U10 closed by `root-e2e`, U7 by `analog-operators`) |
+| §2 Broken | B3 |
+| §3 Silent (read this first) | L120 |
+| §4 Loud | L12, L33, L121, L122, L125, L126; §4.9: what `std::spice` does not provide |
+| §5 Spec holes and disagreements | none |
+| §6 Solver, numerics, performance | V13, V16, V17, V18, V20, V21, V22, V23, V24, V25, V31, V32, V33, V34, V35, V36, V37, V38, V39, V40, V41, V42, V43 |
+| §7 Host surface | H15, H22, H23, H24, H25, H26 |
+| §8 Unproven | none |
 | §9 Coverage by spec part | — |
 | §10 Reference lists, changed entries, clusters | — |
 | §11 The Book against the binary | one row per Book block or claim the binary refuses, does not meet, never raises or the spec disputes |
@@ -50,7 +49,7 @@ change of the IR or the ABI.
 | type check and elaboration | a **subset**: `bool`, `UInt<N>`/`Int<N>` up to 64 bits, `f64`, structs, tuples, arrays and enums with or without a payload (value types; `#[derive(Repr)]` on the ones a carrier holds), `Option` and its methods (H.3), plain functions, continuous natures with a flow, `Bit<T>` of a scalar, an enum, a struct, a tuple, an array or an `Option`, modules with `f64`/`bool` params and `where`, definitions with `after`, an `analog` block whose contributions sit under `if`/`match` (switch branches), `ddt` anywhere, modules with a result, a value input or a node (hoisted), feedback through them, `inst.name`, `p.inflow()`, a body `let` as a param value, an initial value over params, `changed` and `prev` of a param, reactions with `if`/`match`/`if let`, `at`, `cross`, `changed`, `prev`. Everything else is `P0001` by name (§4) |
 | the compiled design | IR → Rust → `rustc` → device library: everything the checker accepts; the one path a design runs |
 | analyses from a host | `op`, `dc` (one sweep), `ac`, `transient`; compared with ngspice for the 7 twins |
-| digital and mixed-signal | `examples/buck` whole, closed loop at 0.8 V (`buck_closed_loop`, `buck_long`), scenarios S2 to S10 (`buck_scenarios`) |
+| digital and mixed-signal | `examples/buck` whole, closed loop at 0.8 V (`buck_closed_loop`, `buck_long`), scenarios S1 to S10 (`buck_scenarios`) |
 | stdlib that runs | `since`, `idt`, `idtmod`, `zi_*`, `laplace_*`, `noise_table`, `Stable`, `Setup`, `Hold`, `MinPulse`, `inertial`, `TribufDelayed`, `Short`, `cast`, `same`, `rise`, `fall`, `init`, `every`, `settle`, `vt`, `pnjlim`, `fetlim`, `deltalim`, `limexp`, `above`, `last_crossing`, `transition`, `normal`, `D2A`, `A2D`, `Never`, `State`, `log`, `require`, `cover`, `target`, the six constants. About 30 of the 75 names of the §22 index |
 | command line and host library | `check`, `build`, `run`, `test`, `new`, `clean`, `fmt`; tables, record lines, CSV, JSON Lines, SVG; `--param` before a run; a transient keeps rows, not steps: `piperine run startup` in `examples/buck` prints the whole 600 µs start |
 
@@ -66,24 +65,15 @@ change of the IR or the ABI.
   bem depois." `piperine check` gives the same diagnostics meanwhile. The `lang-server` feature covers `alias`
   (`spice-models`): parsing it, completing the param names of its block, and go-to-definition on an alias head.
 
-### B4. No Python host — size L
-
-- Delivered in part by `python-host` (current host): the `piperine` Python package
-  (`crates/piperine-python`, a PyO3/maturin extension with a pure-Python facade) opens a project or a
-  lone file, runs a `Session`, sets params and drives top inputs, and returns typed tables, records,
-  verdicts and typed failures; `piperine py init` creates a project venv. The Python host is held to
-  the Rust host's typed tables value for value (the seven twins), not to the CLI's text; CSV and SVG
-  are Python-side presentation, with no byte-parity claim.
-- Left with `host-iii`: `force` and `release`, waits for an event, `run_until`, a read at an
-  instant, continued transients, interrupting a run. `examples/buck/README.md`'s Python scenarios
-  and the sketches of §23 that need them stay deferred. No Python test discovery was added and the
-  solver is unchanged.
-
 ---
 
 ## 3. Silent — accepted, then wrong or ignored
 
 S3, the check of a generic module's body, closed by `generics` phase C (T60 to T71): `Types::check_model` types every generic module once at its definition and a placement of one is typed and lowered per instance.
+
+| Id | Gap | Owner |
+| -- | --- | ----- |
+| L120 | `Bsim3SoiDd` with a floating body at `vbs` near 0: the body rests at -0.086 V where ngspice-47 has -0.0004 V, and the gate capacitance is 2.1 percent low. ngspice clamps `vbs` at 0 and keeps the slope of the junctions through the clamp; MSL has no function that declares its own partials. The twin `ac_accumulation` of `soi/bsim3_soi_dd` is not compared under the contract: its points that differ are held to both numbers in `recorded_deviations.tsv` (deviation SOIDD-1). | `spice-models` |
 
 ---
 
@@ -98,13 +88,7 @@ quotes the text after `P0001:` unless another code is shown.
 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
-| L12 | `extern "C" fn`, `#[derivative]` | §3 rules 2, 10, 11 | `extern function` | M |
-| L83 | a call whose callee names a declaration that is no function, module, struct, variant or local: an `enum`'s name called, `E(1.0)`. Owner `spec-closure` (Part III's `callee` admits the path and §1.5 gives calling such a name no code; `E0180` is the likely reading) (found by the `generics` phase D fix round 14) | §1.5.10, §3.2 | `P0001`: "call of this declaration" | S |
-| L84 | a deferred `let` of a function type, `let f; f = h; f(1.0)`, and a call of one no path assigned, `let f; f(1.0)` (which §1.7.5 makes `E0183`). `let f = h;` and a `let` of a closure run. Owner `generics` (found by the phase D fix round 14) | §1.7.5, §1.2.10 | `P0001`: "a deferred `let` of a type with no zero in the IR"; "a call of a value whose type is unknown" | S |
-| L85 | a closure that captures where a function pointer `fn(..) -> R` is expected: `apply(\|y\| y * k, 1.0)` for `fn apply(f: fn(f64) -> f64, x: f64)` with `k` a local. A closure that captures nothing coerces to one, and a capturing closure held by a `let` and called runs. A language rule stated as a refusal: owner `closures`, with `spec-closure` to give it a code (found by the `generics` phase D fix round 14) | §1.2.10, §1.5.14 | `P0001`: "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one)" | S |
-| L86 | a function whose parameter or result is an `Option` used as a value: `let f = h;` or `apply(h)` for `fn h(x: Option<f64>) -> f64` or `fn h(x: f64) -> Option<f64>`. A function of other types used as a value runs. Owner `closures` (found by the `generics` phase D fix round 14; the lowering's own refusal, "a function with an `Option` parameter or result used as a value", sits behind the two the probe meets) | §1.2.10 | `P0001`: "a name whose type is not a value type"; "an expression the type checker gave no value type"; "a function with an `Option` parameter or result used as a value" | S |
-| L92 | a param of type `Option<Option<T>>` read as a value: `c: Option<Option<f64>> = Some(None)` with `c.unwrap_or(None).unwrap_or(2.0)` or `match c { Some(Some(v)) => v, _ => 2.0 }`, in a module with a result or without one; the param declared and left unread elaborates, and an `Option` of any other payload runs as a param (`generics` phase E fix round 1). Owner `spec-closure` (found by the `generics` phase E round 2 verification; the ids L90 and L91, named in phase E's Handoff for gaps that became S9 and were fixed in place, were never rows) | §3.2.3, §3.2.10 | `P0001`: "this form of an `Option` value"; "an `Option` whose payload has no value in the IR" | S |
-| L93 | a param of type `str`: `c: str = "hi"`, in a module with a result or without one. Owner `spec-closure` (found by the `generics` phase E round 2 verification; pinned in `elab_entry.rs` as the generic `P0001` example) | §8.1 | `P0001`: "param of type `str`" | S |
+| L12 | `extern "C" fn`, `#[derivative]`, owner `foreign-models` | §3 rules 2, 10, 11 | `extern function` | M |
 
 ### 4.2 Carriers (Part II §4–§7)
 
@@ -122,18 +106,7 @@ before and after the first change, `E0150`, `E0210`, `E0220`, `E0221`, `E0222`, 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
 | L33 | `extern "osdi"` modules, owner `foreign-models` | §8.5.7–§8.5.16 | `extern "osdi" module` | L |
-| L76 | an item (a node, a carrier, a `let`) declared in a generation `if` that only some iterations of the `for` around it elaborate: the array it makes would have elements that do not exist, which neither the IR's arrays of nodes and carriers nor a value array holds. An item of an `if` every iteration takes, or of an `if` outside every `for`, runs; so do definitions and placements in such an arm (not named arrays). Owner `spec-closure` (found by the `generics` phase C round 4 fix; a decision on what a gap reads is the spec's first) | §8.2.23, §8.2.24 | `P0001`: "an item declared in a generation `if` that not every iteration of the `for` around it elaborates (a generated array with gaps)" | S |
-| L87 | a value input of module type, `module Top(cell: Cell)`, and the placement through it, `cell(a)`: a param of module type runs (§8.4.1). Owner `params-and-io` (its design named the placement through one; found again by the `generics` phase D fix round 14, which removed the cascade that followed it) | §8.1.4, §8.1.13, §8.4.1 | `P0001`: "value input port of type `module ..`" | S |
-| L94 | a node or a carrier declared in generation of a module a parent reads through: `module GenNode(a: Electrical) { for j in 0..2 { pub signal s: Electrical; } pub let c0 = Cell(a); }` with `v(p.c0.sn)` in the parent, at one level or at any depth. The number of nodes the module's body has of its own is known to the module's own lowering only, so no reach can name the slot of a reached node after them; the read is one `P0001`. Owner `spec-closure` (found by the `nested-reach` verification; named in its Out of Scope; pinned in `elab_nested_reach.rs`) | §8.2.8 | `P0001`: "a node declared in generation of a module a parent reads through" | M |
-| L95 | a placement of a module that is not hoisted (one with neither a result nor a value input) inside a hoisted placer (a module with a result, or one with a value input that is inlined, §8.3): `module Placer(p: Electrical) -> f64 { let r1 = Resistor { r: 1k }(p, gnd); v(p) }` placed as `let x = Placer(a);`, and the read through one, `module HW(x: f64) -> f64 { signal n: Electrical; pub let w = Level2(n); x }` with `v(h.w.c0.sn)`; and the same plain module placed inside a behavior block, as a statement or bound by a `let` (`analog for Placer { Resistor { r: 1k }(p, gnd); }`), which §8.3.4 and §10 rule 9 make an anonymous instance while the instance tree holds the placements of a module body only (`P0001`: "a placement inside a behavior block of a module with neither a result nor a value input", pinned in `elab_structure/refused_placements.rs`, `a_plain_module_placed_inside_an_analog_block_is_p0001_by_name`). A hoisted module has no body of its own, so its placements are inlined into the body that places it, and one that is not hoisted needs a body inside a frame; the placer's placement is refused, whether or not anything reads through it. The same plain module in a placer that keeps its instance is an instance (`i(x.r1)`, §8.3). Owner `spec-closure` T310, which makes every placement an instance, so the plain module is an instance under the placer's own (the reach through it is GEN-02, T325) (found by the `nested-reach` verification; refused before it, `hoist.rs`; pinned in `elab_nested_reach.rs` and in `crates/piperine-api/tests/session/value_input_instances.rs`, `a_plain_module_placed_in_a_placer_with_a_result_is_p0001_by_name`) | §8.2.8, §8.3, §10 rule 9 | `P0001`: "a hoisted module that holds a placement of a module that is not hoisted"; "a placement inside a behavior block of a module with neither a result nor a value input" | M |
-| L96 | a node of a hoisted placement (a module with a result or a value input) read through a child: `module HN(x: f64) -> f64 { pub signal n: Electrical; x }` placed in `module MidH(a: Electrical) { pub let h = HN(1.0); }`, with `v(r.h.n)` in the parent of `MidH` (depth 2, and the same at depth 3). The hoisted module's node is a node the child's body gained (`hoist.rs`), not one of the child's own, so no reached slot of the child names it; the read is one `P0001`. Owner `spec-closure` (found by the `nested-reach` fix round 2; pinned in `elab_nested_reach.rs`) | §8.2.8 | `P0001`: "a name of a child that is not one of its nodes, as a node" | M |
-| L104 | the instance of an inlined placement of a module that has a result or takes a value input: `hoist.rs` inlines into the placer every placement of a module with a result (`let l = Load(a);` with `Load(p: Electrical) -> f64`), and every placement of a module with a value input written inside a behavior block, in a placer that has a result or a value input, or whose value input reads what the placer computes (a probe, a carrier or a result: `BehavioralVoltageSource {}(y, gnd, 2.0 * v(vin, mid))`). Each is inlined into its placer, its nodes named under its name, so the host's `i(b1)`, `b1.<param>` and `--print l.r` name no instance. A placement of a module with no result whose value inputs are param values keeps its instance (§8.3). A placement of a module with neither a result nor a value input is never inlined: it is an instance wherever its placer keeps one (`i(x.r1)`), and in an inlined placer it is `P0001` (L95). A body `let` whose value places a module with a result, bound to the placement (`let l = Load(d);`, `let l = (Load(d));`) or inside an expression (`let viaload = 2.0 * Load(d);`), holds a value of such an inlined placement, so it is not listed, and the host's `--print x.l` and `--print x.viaload` are refused by name, `P0001`: "`Top.x.viaload` is a `let` whose value places the module `Load` (bound to the placement or inside an expression)". Owner `spec-closure` T310, which makes every placement an instance (the behavioural sources take a closure in T481; opened by `spec-closure` T56; pinned in `crates/piperine-api/tests/session/value_input_instances.rs`, `a_placement_of_a_module_with_a_result_is_inlined_and_its_param_is_e0801` (the placement of a device that lists a value type is `E0324` since T522, `a_device_that_lists_a_value_type_is_e0324`, and its sensing form returns with T481), and in `crates/piperine-api/tests/session/operating_point_lets.rs`, `sm03_ac2_a_body_let_that_places_a_module_with_a_result_is_p0001_naming_the_module` and `sm03_ac2_a_body_let_bound_to_a_placement_of_a_module_with_a_result_is_p0001_naming_the_module`) | §8.3, §21 rule 5 | `E0801`: "no instance of that path"; for the body `let`, `P0001`: "`Top.x.viaload` is a `let` whose value places the module `Load` (bound to the placement or inside an expression)" | M |
-| L105 | a body `let` whose value places a primitive and no module (`let late = 2.0 * delay(v(d), 1n);`, `let q = ddt(..)`; one that places a module with a result is L104): its operating-point variable would add a site (a delay's history, a `ddt`'s state) to every design that never reads it, and an addend-only `ddt` `let` has no site by §8.2.25, so it is not listed; the host's `--print x.late` is refused by name, `P0001`. Owner `spec-closure` T310, where a `let` that places a primitive is an instance with its own path whose result is read at the solution (found by the round 2 verification, R2-4; pinned in `crates/piperine-api/tests/session/operating_point_lets.rs`, `sm03_ac2_a_body_let_that_places_a_delay_is_p0001_by_name_never_names_nothing`) | §21 rule 5 | `P0001`: "`Top.x.late` is a `let` whose value places a primitive" | S |
-| L107 | the flow of a branch the module gives no potential contribution is the sum of every contribution to it, wherever the read stands: each block of the `analog` code puts the statements that add to it before the statements that read it; a `trace` or an `emit` is never moved across another one, so a read in a trace that must follow an add made in a later trace is refused by name, `P0001`: "a trace that reads the flow of a branch without a potential contribution, before a later trace whose statement adds to it" (owner `spec-closure` T440, which writes the trace from source; found by T86's flow sum) | §11 rule 1, §14.2.3 | `P0001`: "a trace that reads the flow of a branch without a potential contribution, before a later trace whose statement adds to it" | M |
-| L108 | the flow of a branch the module gives no potential contribution, read in the input of a primitive (`ddt`, `delay`, `limit`, `noise`, `convolve`, `last_accepted`), is the sum of the contributions as code that stands alone reads them; a contribution to the branch whose right side binds a local (a `for` or `loop` that yields a value, a block of the right side that a replay cannot hold) does not lower there, and the read is refused by name. Owner `spec-closure` T291 (the inputs lower in the scope of the block, so no local is out of reach; found by the round 1 fix of the phase 2 verification, V2-3) | §11 rule 1, §14.2.3 | `P0001`: "the flow of a branch is read in the input of a primitive, and a contribution to it binds a local that input has nowhere to hold" | M |
-| L109 | the value a `loop` gives by `break`, read where code stands alone (a `ddx`, a site input): `m = loop { n += 1; if n > 2 { break v(a) * v(a); } }` then `ddx(m, v(a))`, and a `let` bound to such a `loop`. The replay after a loop does not carry break values yet, so the read is refused by name; `main` read 0 whatever the break value. Owner `spec-closure` T506 (phase 6d: the replay carries break values, then the refusal goes) (found by the phase 2 verification V23R11) | §1.7, §11 rule 12, Part IV §14.2 | `P0001`: "the break value of a `loop` read by a `ddx`" | M |
-| L110 | an array of resolved carriers: `signal pad: [McuPad; 16];` with `McuPad` a nature with `impl Resolve<Driven>`, written as a port, a signal or a field; each element would be one resolved net. The elaborator refuses the whole array by name, so `std::mcu` writes one `McuGpio` per pad by a generation `for` (mcu-cosim design R5). Owner `spec-closure` phase 8 (the refusal ledger's "arrays of carriers": implemented element by element, a length that is not constant `E0188`) (found by `mcu-cosim` T41) | §4 rule 8, §5 | `P0001`: "an array of resolved carriers" | S |
-| L118 | a `break` or a `continue` inside an operand of an unrolled `analog` loop: the right side of an assignment, the value of a `let`, an argument, a bound of an inner `for`, or the condition of an inner `while` (`w = w + { if v(a) > 1.0 { break; } 1.0 }`); and, in every loop, one in the condition of a `while`, which leaves the loop around it. Main ran what reads the operand after the exit, a wrong value with no message, and the printed Rust of the `while` did not build. Owner `spec-closure` T905 (the operands before the exit run first, what reads them runs only where it did not leave) | §1.8.10, §11 rule 12 | `P0001`: "a `break` in an expression used as a value"; "a `continue` in an expression used as a value" | S |
+| L126 | a write, or a `dc` sweep, of a param that the value of another placement's param reads: `let second = Leaf(a) { r: first.r * 2.0 };` makes `first.r` structural, though it selects no structure; owner `live-param-defaults`. A value given when the session opens is taken | §8.1.2, §9 rule 4 | `E0803`: "`Top.first.r` is a structural param" | S |
 
 Works, by probe: `where` at elaboration and on a set (`E0317`, `E0802`), `E0312`, `E0314`,
 `E0316`, `E0320`, `E0330`, `E0335` to `E0339`, `E0343`, `E0457`, definitions with and without
@@ -144,7 +117,8 @@ blocks.
 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
-| L75 | a function that returns `Event` whose body has a form the inliner cannot run: a `match` arm with a guard of its own or a name bound by its pattern, an `if let`, a `while` or `loop`, a `break`, a `continue` or a `return` with no value, a `let` of a pattern that is no name, and an expression statement that is no assignment, `if`, `match` or `for`. What runs: `let`s and assignments, a `for` over constant bounds, an `if` or a `match` that folds (the branch it takes) or is decided at the instant (each branch's event guarded by the choice), a `return`, a call of another event function, a recursion that folds. A `fn` that calls `emit` is `E0601` in an event position (§19 rule 10, the effect *emits*), by the spec and not a gap. Owner `spec-closure` | §3, §13 rule 7 | `P0001`: "a `match` arm with a guard in a function that returns an `Event`"; "a `match` arm whose pattern binds a name"; "an `if let` in a function that returns an `Event`"; "a `while`, `loop`, `break`, `continue` or `return` with no value"; "a `let` of a pattern that is no name in a `fn` that returns an `Event`"; "a statement that is no `let`, assignment, `if`, `match` or `for`" | M |
+| L122 | a call of `delay`, `convolve`, `limit`, `ac_stim` or `bound_step` written in a closure that is called through its value (the limiter of a `limit`, the kernel of a `convolve`), owner `user`; bound to a name outside the closure and read in it, it runs | §14 rules 3a, 5 | `P0001`: "a call of `delay` in a closure that is called through its value" | S |
+| L125 | an operand of a module with a result that a placed child places, read by the parent (`r.h.x` with `pub let h = H(i(p));`), where the operand reads a flow the child contributes to or an `inflow()`, owner `user`; the flow is of the child's body, which gives its parents its `let`s and no operand. Bound to a `pub let` of the child, it runs | §8.2.8, §11 rule 1 | `E0353`, `is read where no sum and no unknown of the code holds it` | S |
 
 Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, coupled inductors),
 `limit` with a closure and a seed, `ac_stim` with a phase, `temperature()`, `gmin()`,
@@ -154,21 +128,18 @@ Works, by probe: `ddt` of a flow and of a potential (capacitor, inductor, couple
 
 | # | Refused | Spec | Diagnostic (probe) | Size |
 | - | ------- | ---- | ------------------ | ---- |
+| L121 | a commit at run-time indexes that choose among more than 4096 elements of one value (`v[k] <- x` for `v: Bit<[u8; 8192]>`; an array of carriers has no such bound), owner `user` | §12.1.7 | `P0001`: "a commit at a run-time index that chooses among 8192 elements of a value" | S |
 
 Works, by probe: commits with and without `after`, transport per statement (a pulse from two
 commits), `at(0.0)` at `(0, 1)` and a negative `at` never, `every`, `cross` located within 0.1 ps
 of `RC·ln 2`, `changed`, `rise`, `fall`, an event named by a body `let`, `a.rise() || b.rise()` as
-a head, a reaction that probes, `E0430`, `E0432`, `E0433`, `E0442`, `E0443`, `E0501` naming the
+a head, a reaction that probes, `E0430`, `E0432`, `E0433`, `E0188`, `E0443`, `E0501` naming the
 carrier, wrapping arithmetic, an integer division by zero as a fault naming the operation.
 
 ### 4.6 Output, input, stdlib (Parts VI–VII)
 
 | # | Refused | Spec | Size |
 | - | ------- | ---- | ---- |
-| L58 | Stdlib refused with the form it is built on: `AckWithin` (a `u32` param), `limvds` as a function value (L9). The generics group runs since `generics` phase E | §22 | by its group |
-| L59 | the closure of `map`, `and_then` or `then` when it is not a literal; an `expect` message that is not a string literal | H.3 | `P0001` naming the form | S |
-| L61 | sweeping or setting a key param after `Session::open`: a param that fixes the structure (a selector, an initial value, a reached param, or an extern module's param its descriptor marks `STRUCTURAL`, read when the instance is created, §8.5.10) is folded into the body at elaboration, so a `dc` sweep of it, or a `set` of it between open and the run, needs one elaboration per value. Today `E0803` refuses both naming the param; the before-run request param (`--param`) works (owner `sweeps-montecarlo-optimization`; found by `analog-structure` verification F1) | §23.1 rule 7, §8.1.2 | `E0803` | M |
-| L62 | a `switch` branch between two floating nodes with an undriven control panics in faer (`attempt to subtract with overflow`, `faer.rs:47`) instead of a named solver error (owner `spec-closure`; found by the `analog-structure` fix round) | §11 (switch branches), §15 | a switch between two floating nodes whose control no source drives | S |
 
 ### 4.7 The compiled design
 
@@ -179,19 +150,11 @@ carrier, wrapping arithmetic, an integer division by zero as a fault naming the 
   `f64`, `bool` nor an integer is not supported yet"), and a struct or tuple holding one is `E0180` (probed 2026-12-10 on a
   lone file with `piperine check`). Only an IR built by hand reaches it. Owner `ir-rust`: `Ir::check` or the transpiler
   names the refusal.
-- **`ir-rust` refuses** `UInt<N>`/`Int<N>` with N outside 1..=64 by name; the ABI's leaves end at
-  64 bits.
-- **A DC sweep's points deliver no records**, so a `dc` run of a design with a record stream is `P0010`
-  before anything compiles; `piperine test` counts it `FAIL <name> (did not run)`.
 
 ### 4.8 Diagnostics that are loud and say too little
 
-- **67 of the spec's 187 error codes are raised nowhere in the source** (list in §10). Most belong to
-  a refused construct; `E0105` does not.
-
-| ID | Gap | Where | Size |
-| -- | --- | ----- | ---- |
-| D3 | An error code the spec names that no source raises, for a construct the compiler does implement: the checker stops the model with another code (`E0333` is `P0002`, a type mismatch), `params-and-io`'s PI-13 keeps the code listed | `docs/spec/part_iii_structure.md`, §10 | S |
+- The error codes of the spec that no source file mentions are listed in §10; each belongs to a construct another feature owns or
+  is retired.
 
 ### 4.9 Not provided by `std::spice` (`spice-models`)
 
@@ -299,7 +262,7 @@ What `spice-models` does not write, each by name, with the statement that it is 
 | Parameters | Devices | Why | Owner |
 | --- | --- | --- | --- |
 | `distof1`, `distof2` (id `distortion`) | `vsrc`, `isrc` | MSL has no `.disto` (§16.3); distortion is measured from a transient | none, by the language's design |
-| `portnum`, `z0`, `pwr`, `freq`, `phase` (id `port-analysis`) | `vsrc` | ports of an S-parameter analysis belong to the host | the host surface (§16.3, §23.1) |
+| `portnum`, `z0`, `pwr`, `freq`, `phase` (id `port-analysis`) | `vsrc` | ports of an S-parameter analysis belong to the host: a run of `analysis = "sp"` names them (`ports`, `z0`), and each port ties its node to `gnd` through its `z0`, at the operating point too | the host surface (§16.3, §23.1) |
 | `external`, `snd` (id `host-drive`) | `vsrc`, `isrc` | a host drive (§23.1) | the host surface |
 
 **Capability N3 (design §8, risk R5), closed by `spice-models` phase 9 (T84 to T88).** `convolve` (Part IV §14.14, the `CONVOLUTION` operator of ABI §6) convolves the accepted history with a kernel the model gives by its second integral, its steady gain and its response, on the compiled backend (the interpreter refuses it by name, MD-92); it equals an RC filter in transient, DC and AC and a pure delay for a kernel zero before a lag. What stays open for the lossy lines is theirs: `ltra` and `txl` themselves (phase 10).
@@ -308,19 +271,8 @@ What `spice-models` does not write, each by name, with the statement that it is 
 
 ## 5. Spec holes and disagreements
 
-Each has a provisional rule or a note so work is not blocked; the spec sentence is still owed.
-G1 to G5 are the buck's (`examples/buck/GAPS.md`; G6, unknown integers per value, closed with S6 by `explicit-unknowns`). The spec's own open list is Appendix G
-(`G.1` to `G.68`, about 30 open) and is not repeated here.
+None. The spec's own open list is Appendix G and is not repeated here; it also holds the answers to the buck's questions (`examples/buck/GAPS.md`).
 
-- **QC3 — an array of carriers as a function parameter.** §3 rule 7 makes a nature or bundle parameter a handle and is silent on an array of them; it is `P0001` "an array of carriers as a function parameter" and the spec sentence is owed (owner `user`).
-- **G4 — `f64 as u10` outside the range.** §1 rule 1 says "truncates or extends, as in Rust".
-  Provisional: saturate, NaN → 0 (probe: `5000.7 as u10` is 1023).
-- **G5 — shift by N or more bits.** No rule. Provisional: the mathematical result truncated to N
-  bits (probe: `1u8 << 9` is 0). A negative amount panics in compiled code (a fault, F-B9).
-- **G1 — no fixed-point type; G2 — no ranged integer.** Language proposals of the buck.
-- **X2 — Appendix C.2.3 and G.38 say "nothing is executed".** Of the conformance set,
-  `transition` runs; `zi_nd`, `inertial` and `Tran` are refused; the §15.1 trace has no test from
-  source.
 ---
 
 ## 6. Solver, numerics and performance
@@ -337,8 +289,8 @@ step only (60 001 rows peak at about 11 MiB).
 
 | # | Point | Evidence | Size |
 | - | ----- | -------- | ---- |
-| V13 | No surrogate or averaged model for runs longer than a start | ROADMAP 3c | L |
-| V16 | The periodic small-signal and periodic noise linearization is not implemented | C.2, G.37 | L |
+| V13 | No surrogate or averaged model for runs longer than a start. Owner `surrogate-models` | ROADMAP 3c | L |
+| V16 | The periodic small-signal and periodic noise linearization is not implemented. Owner `periodic-small-signal` | C.2, G.37 | L |
 | V17 | The bench case `flops10000_horizon` and its gate `GATE DP-P2.9` (one `HORIZON`-reading device beside 10 000 MSL flops, at most 1.2x the cost per flop of `flops10000`) are not written: a hand-written device cannot be put beside an MSL design until external modules link properly. Owner `device-plugins` (user decision D7, 2026-12-07; no `CircuitExtension`, no temporary seam). The optimization itself, `HORIZON` re-calls only its readers, is `digital-performance` T16, held by a solver-level test with fixture devices | `digital-performance/spec.md` DP-P2 AC 9, R16 | S |
 | V18 | A table with a composite column (a struct, tuple or array cell) is not written as the run goes: its CSV header is derived from the rows (`Table::expanded`), so `table_file` and `--csv` write such a table whole at the run's end and keep its rows in memory until then. A table of scalar columns streams. Owner `digital-performance` follow-up (T70) | `digital-performance/spec.md` DP-P1 AC 8 | S |
 | V20 | The first cut of fusion leaves these on the event engine, each named in the fusion report (`FusionExclusion`): an analog part, a definition or commit with `after`, a read of `HORIZON`, a resolved net, a timer or `settle` event, an array of carriers, a `simparam`, a param with a `where`, a carrier nothing writes, a carrier also written outside its domain, a false loop, a combinational instance between two domains, a form the fused printer refuses. An array of carriers left out costs memory at scale: `genflops1000000` (one `for` placing 1 000 000 flops on an array signal) binds one device per flop, 9.2 kB per element, a 13.6 GB group peak (`front-end-scaling/profile-1m.md`); its 1 000 000 gates (FS-P6) are this owner's | design.md §8.1, T60; `front-end-scaling` spec A18 | L (owner: `fusion-widening`, after v1) |
@@ -350,105 +302,73 @@ step only (60 001 rows peak at about 11 MiB).
 | V31 | The build costs about 0.32 s of `rustc` per distinct module definition: `modules1000` (1 000 leaf modules, each defined once and placed once) prints 6.8 MB of source and builds in 320.9 s on one core, its front end, plan and print in 0.78 s; `modules10000` (about 68 MB of source) is killed at 13 GiB in the build. An instance of one definition costs 0.0005 s (`flops`). Measured only (`COMPILE_BENCH=modules`), no gate | `front-end-scaling/gains.md` "The costs the feature leaves (T40)" | M (owner: `front-end-memory`) |
 | V32 | The analog compile grows with the instances where a digital one does not: `ladder` prints about 113 bytes of source per resistor (147 kB at 1 000, 1.17 MB at 10 000), so `rustc` adds 1.1 ms per resistor, and the bind is super-linear (0.052 s at 1 000, 0.984 s at 10 000 resistors: twice the cost per element in the upper decade). Measured only (`COMPILE_BENCH=ladder`), no gate | `front-end-scaling/gains.md` "The costs the feature leaves (T40)" | M (owner: `front-end-memory`) |
 | V33 | The fused run of `flops10000` was about 7 % slower than at `digital-performance` T23 after `front-end-scaling` T31, alone on the machine (211 573 against 196 130 ns per cycle), with the same unit code; re-measured in T40 under a concurrent build, the spread of either tree (21 % and 72 %) is larger than the residual, so it is neither confirmed nor cleared | `front-end-scaling/profile-100k.md` site 3, `gains.md` T31 and T40 | S (owner: `fusion-widening`, after v1) |
+| V34 | A transient with a charge of tens of coulombs beside a voltage source ended in `E0508` or did not end: the flows of the sources moved by the rounding of `q / h` from one iteration to the next. Repaired in the Newton solve: each iterate is solved a second time with the same factors for what it leaves of the equations, every row of it summed with compensation, and depends on the stamps alone, so an iteration one node needs does not move another; no tolerance moved. The change touches every transient, so it waits for the user's word before the merge (**PARA REVISÃO**, question 70). In the ten transients sampled of ten other matrices the worst fraction of the bound is unchanged to three digits | `piperine_analog_solver` `charges_of_coulombs_beside_voltage_sources_settle_at_every_step`; `walk_matrix jfet/jfet 1/1 reported_charges` | M (owner: `spice-models`) |
+| V35 | A placement that writes thousands of params elaborates in a time that grows with the square of their number: `let r = R { p0: 1.0, …, p9999: 1.0 }(o);` takes 9.6 to 12.1 s and 104 MB to `piperine check` (development build), where the same module with its 10 000 defaults takes 2.0 s. Each name written is searched for from the first param on: `Classifier::struct_fields` and `child_named` when the name is resolved, `Design::later_bindings` when the field is read through an alias. A generated netlist writes such a list, an author does not | `spec-closure`, lane `long-chains`: `given_10000` | S (owner: `front-end-memory`) |
+| V36 | A stage of an ordinary transient step (one with a step behind it and no jump between) judges a row by the sum of its linearized stamps, not by the largest flow §17.1 rule 2 names, so beside a steep slope it can accept a point whose row is off by up to the whole of its flows. Equilibrium solves, the first step of a run, the step that reads a jump and the zero-width solve are strict. After ten iterations such a stage is judged by its flows, so one accepted within ten is what is left: none was found in 120 circuits whose source jumps untold (a select on `now()` across a self-heated diode). Before that bound they were accepted near -300 K: `main` does the same on the diode with no inner node; with an inner node `main` rounds a full cancellation (`id + (d id/d t)(-100)`) to noise, throws the node to -6553.6 V and cycles to `E0508`, which is why it failed by name where this branch's compensated solve reached the wrong point. The strict rule in every stage costs Newton iterations with the same steps: buck closed loop +50 %, buck with gradients +46 %, mos6 ring +77 %, BSIM4 cell +35 %, mos2 inverter +14 %, vbic diffpair +99 %, coupled line +0 %. The repair is written: each flow stamps as one contribution, the scale of a row is the largest sum of one contribution, and a stage asks for it by `row_scale: RowScale::Flows` in `solve_stage` | `steep_junction` (equilibrium); `iteration_bench` | S (owner: `analog-optimization`) |
+| V37 | Four self-heated diode operating points that `main` solves end in `E0505` or `E0507` after every stage of the plan (of 160 circuits `main` solves 116 and the branch 142, with no wrong point). The circuit: a source `dc` through a resistor `r` to a diode with a series resistance `rs` to an inner node `j`, `i(j) = 1e-14 (k/300)^3 (exp(v(j)/(8.617e-5 k)) - 1)`, `k = 300 + temp(t)`, heating a thermal node through `temp(t)/rt`. `(exponent clamped at 80, rs, dc, r, rt)`: (yes, 0.1, 2, 1, 5) `E0505`; (no, 0.1, 12, 1, 200) `E0507`; (no, 10, 5, 1, 200) `E0505`; (no, 10, 12, 1, 200) `E0505`. The last three are also the starts of transients that end so. Three of the four fail too with the stamp scale on this branch, so they come from the path the solve takes, which is not identified. A self-heated bipolar with its exponents clamped at 80, which `main` solves, ends in `E0503`: the transistor of the verifier's sweep (`is` 1e-15, `bf` 100, `eg` 1.12; 0.946859 V through 5.65596 ohm to the collector, 4.90677 V through 13.7393 ohm to the base, 3.13977 K/W). A few other self-heated bipolars end in `E0503`, and two sources of a steep `tanh` in `E0507`, where `main` solves some of them | the program above, `piperine run --analysis op` | M (owner: `analog-optimization`) |
+| V38 | A local is named by its number alone (`Expression::Local(u32)`, `Statement::Let`), and a body has several tables of them (the `analog` block, the drives and events, each reaction, a history site, a function). Nothing stops code from keying, renaming or printing a number under another table than its own: the written partials and the gradient walk of the event heads did, both repaired where the tables met. A local known by its table and its number, with types that do not mix, would make such a mix not compile; no wrong value is known today | about 300 uses of `Local` in `piperine-ir`, `piperine-plan`, `piperine-transpile` and `piperine-language` | L (owner: `analog-optimization`) |
+| V39 | An operand that reads a `let` the `analog` block assigns is refused `P0004` where the code that reads the operand runs outside the block (§8.1.13, §8.3.13): the rate of a `slew`, the times of a `transition`, the argument of an `idtmod`, and a module whose reaction or explicit node reads it. A first repair (branch `sc-assigned-let`) lowered the block again up to the read. Proven by trace: that second lowering leaves out the contribution that places the operator, so its `for` is no longer unrolled, the point (statement and iteration) is never met, and it gave the value of another point in silence. It is taken out. A repair must unroll every loop around the point as the block does, and a point not met must be a loud error. Two forms in an `if` arm are refused worse: an `idt` whose `ic` is an assigned `let` ends in `E0414` where `main` runs it and gives 1.0, and a `delay` whose time is an assigned `let` ends in "the IR fails check()" with no code. A future repair must test a block in straight-line code too, which the removed one got wrong with no loop: `let w = 1.0; w = 2.0; v(x) +> G({ w }); w = 5.0;` gave 5 for 2 | `let acc = 1.0; acc = acc + v(a, gnd); v(o, gnd) +> slew(v(a, gnd), acc, acc);` is refused; `idt`: `module Vs(p: Electrical) {} analog for Vs { v(p) +> 1.0; } module M(a: Electrical, x: Electrical) {} analog for M { let r = 0.0; let q = 0.0; for k in 0..2 { q += 0.5; } if v(a) > 0.8 { r = idt(v(a), q); } v(x) +> r; } module Top() { signal a: Electrical; signal x: Electrical; let s = Vs(a); let m = M(a, x); }`; `delay`: `module DL(x: f64, k: f64) -> f64 { signal y: Electrical; delay(y, k) } analog for DL { v(y) +> x; }` placed in the same arm as `r = DL(v(a), q);` after `q = 1.0e-6;` | M (owner: `analog-optimization`) |
+| V40 | Eight coupled lossy lines (`CoupledTransmissionLines::<8>` with a resistance) elaborate and print about 54 MB of source, which `rustc` does not build: it passes 6 GB of memory and did not end in 25 minutes. The build is not refused by name; it ends when the memory does. Four lines build. Lossless and distortionless modes are not concerned. The test `eight_lines_with_a_coupled_loss_are_set_up_within_the_step_limit` cannot pass on a machine of 24 GB and is an opt-in measurement, not a stage of the gate | the placement of `EightLines::scaled` in `crates/piperine-parity/tests/parity/spice/line.rs` | L (owner: `analog-optimization`) |
+| V41 | `Bsim3SoiDd` with every param of the card moved (`full_card_transfer`, seven transistors with floating bodies): the operating point ends in `E0505` after every stage of the plan. ngspice-47 solves it only with true gmin stepping (1173 iterations; its dynamic gmin fails). Given ngspice's body voltages as nodesets the library converges to ngspice's currents, so the equations are right and the search is what is missing. Held by `soi::the_searches_the_library_does_not_finish_are_refused_by_name` | `analog-optimization`, item solver-search |
+| V42 | `Bsim3SoiDd` with self-heating and a floating body, the gate pulsed (`self_heating_transient` and `_card`): the transient ends at the foot of the pulse, t = 2.299997 ns, after 64 rejected attempts. The cause is not known; no run of these twins that passes is recorded. Held by the same test as V41 | `analog-optimization`, item solver-search |
+| V43 | The truncation estimate of a transient is second order in the step on a method whose own error is third: `TrBdf2::state_lte` takes each `ddt` state's `q_{n+1}` against the line through `q_n` and `q_{n+γ}`, `(1−γ)/2·h²·q''`, so the step goes as `reltol^1/2` and at a tight `reltol` a run takes many times ngspice's steps. HV1 ring, 1 ns, steps at `reltol` 1e-9, 1e-8, 1e-7, 1e-6: 13 203, 4 176, 1 319, 433; at a fixed step of 40, 20, 10 fs the estimate is 2.16e-22, 5.4e-23, 1.35e-23 C (HV2: 2.20e-22, 5.50e-23, 1.37e-23). The `ring_oscillator` cells of `hisim_hv1` and `hisim_hv2` failed at the 2 000 000 step budget at `reltol` 1e-9 (ngspice: 70 000 and 136 000 points) and run at 1e-6 on both sides. The step control is not changed without the user's decision. | `TrBdf2::state_lte` (`piperine-analog-solver/src/math/integration.rs`); the `ring_oscillator` cells of `tests/spice/hisim/hisim_hv1` and `hisim_hv2` | M (owner: `analog-optimization`) |
 
 ---
 
 ## 7. Host surface (Part VIII, §21)
 
-`piperine-solver` still has noise, transfer function, pole-zero, S-parameters, sensitivity,
-adjoint and PSS (`circuit/circuit.rs:111` to `:172`); the host exposes four analyses.
+The host runs ten analyses: `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens`, `pss`, `noise` and `sp`.
 
 | # | Missing | Spec | Size |
 | - | ------- | ---- | ---- |
-| H1 | **No host sequences from the command line**, and from the library only what a Rust host does: `Session::drive` of a top `in` port and `Session::set_at` (a param set at a time) are delivered, and the command line takes neither (decision X8: a bench in MSL is its stimulus), and Python is B4. Left: `force` and `release`, a wait for an event, a read at an instant. The buck's scenarios S2 to S10 run on the Rust host (`buck-scenarios`) | §23.1 rules 1–4, 8, 11 | L |
-| H2 | Analyses beyond `op`, `dc`, `ac`, `transient`, `tf`, `pz`, `sens`, `pss` (delivered by `host-ii`) and `noise` (delivered by `analog-operators` B1 to B3: `analysis = "noise"` with `output`, `input` and the sweep, per-source totals, the library report; a `noise()`, `white_noise` and `flicker_noise` source in a design, B6): S-parameters, Fourier and distortion, more than one sweep axis | §11.1, §16.3 | M each, on the device ABI |
-| H3 | Session options: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps` and `nodeset` are run keys (delivered). `tnom` is no run key: it is a per-instance model param (user decision 2026-11-23, `analog-operators` T45). Left: `ttol` (each `cross` carries its own default) | §23 table | S |
-| H4 | Metadata: `piperine info` and `Session::metadata` list params, ports and streams (delivered), `--print Top.r1.r` reads a param back, and `--print Top.g.id` reads an operating-point variable (every named `let` of a type with `Repr`, §21 rules 5 and 6; delivered by `spec-closure` T53). Left: the public items and sites (owner `spec-closure` T325); the flow of a branch that is not a potential source in `transient`, `ac`, `pss` and `sens` (H14) | §21 table, rule 6 | S |
-| H5 | A `set` of a param that has no device pin and that nothing derives from (`--param Top.r=..` where `r` is read by nobody): `E0802: .. no PARAM pin r; the instance declares no writable parameters`. A param a child derives from is no longer in this case: a `set` recomputes it through the generated function (`host-ii`, MD-69) | §23.1 rule 6 | S |
-| H6 | Continued transients, and an analysis at a transient's last instant: both need a solver mechanism that does not exist (a transient the host can resume) | §16.4 | M |
-| H7 | Monte Carlo, optimization, objectives and constraints from `target`s, bounds from `where` | §23.1 rule 5, §23.2 | L |
-| H8 | Gradients: gradient params, `∂(record)/∂p`, saltation, `E0807` to `E0809`. The solver's `adjoint` and `sens` are not reached from MSL. A param bound by an `alias` is an ordinary param of its instance (§21 rule 11): `gradients` proves `∂(record)/∂p` on it with the others (`spice-models`, T7) | §21 rule 7, §23.3 | L |
-| H9 | Host error codes: `E0804` (drive of a carrier that is no top `in` port), `E0805` (late subscription) and `E0806` (past time) are delivered. `E0803` (timed `set` of a structural param) is checked and is reachable by a param an array length reads (structural since composite-values phase C, QC2: marked by the IR's `structural`); generation in a module body is still `P0001` | §23.1 | with L-generation |
-| H10 | Command line: `add`, `remove`, `tree`, `update`, `--locked`, `--offline`, plugin scripts, a REPL, ngspice raw output, a terminal or PNG plot | — | S each |
-| H13 | Stale repository documents: the first 270 lines of `ROADMAP.md` (PHDL, a Python bench, Cranelift), the `STATE.md` handoff below `solver-restructure`, `SPEC_DEVIATIONS.md`, `CLEANUP_PLAN.md`, `docs/audit/`, `docs/reference/` and `VAMS-LRM-2-4.md` are deleted (2026-11-20) | — | S |
-| H14 | A flow term `i(<instance>)` of an instance with no potential branch prints in `op` and `dc` only; `transient`, `ac`, `pss` and `sens` refuse it (`E0801`/`P0010`) because `StepView` carries no device term, so a transient table cannot show it. Needs a `StepView` read of `Assembly::term_value`. Owner: `host-analyses` | §21 | S |
 | H15 | `pss` of a design whose `transition` holds an absolute time (`ramp.t0`, a `D2A` driven by a discrete clock) never closes its digital periodicity (`digital state is not periodic at T`), so a D2A-driven design cannot shoot; the `pss_rc` twin drives the source from `now()` instead. Any digital state that grows with time breaks it too (the stdlib `every` counter rises +2 per period). Needs time-like state marked through lang, IR, plan, transpile and solver; a `now()`-computed edge also lacks a breakpoint, so it needs a step cap. Owner: `periodic-small-signal` (user, 2026-11-18) | §16.3 | M |
-| H16 | No run key or flag for the transient's minimum step (`dt_min`, ngspice's `delmin`): `piperine run` always runs the default floor, so a design that needs ngspice's `delmin=1n` (the `tran_corner` twin) is run through the library (`Session::circuit` into `transient`). Owner: `host-analyses` | §23 table | S |
-| H17 | A `--stream <name>` that is also the name of a signal fails after the run prints: `error: cannot decode a value of type bool: 24 bytes where its layout holds 2` (the record layout of the stream is read with the signal's). Owner: `host-analyses` | §19 | S |
-| H18 | A root file whose stem is a keyword (`module.msl`, `analog.msl`, `extern.msl`) is `E0171`: the crate takes the stem as its name, so the file must be renamed; the message says the crate would be named `module_`. Owner: `cli-packages` | §3.5 | S |
-| H19 | The owner's `force` and `release` overlay on a net: specified (`docs/spec/` Part VIII; the device ABI's P8), implemented nowhere (no `force` in `piperine-solver`, `piperine-digital-solver` or `piperine-api`; the only `release` is the checkpoint's). By its specification no device takes part, so the device ABI is not involved. Under the project's rule that code follows the specification this is a defect, accepted knowingly until the feature is scheduled (`device-abi-simplification` decision 7). Owner: the host surface (`host-iii`) | Part VIII | M |
-| H20 | An operating-point variable (§21 rule 5) whose `let` reads a carrier that holds an array (`let first = bus[0];` at the top level of a body): the variable is written by the body's `operating_point` function, an analog function, and an analog function reads no array pin (ABI §7.3, condition 3), so the device library does not carry it. Every other named `let` of a type with `Repr` is read by path. Found by the `spec-closure` phase 1a fix (V-4); owner `spec-closure` T338 (an array of carriers; its What names both halves of the row) | §21 rule 5, ABI §7.3 | `P0001`: "`Top.x.first` is a `let` whose value reads an array carrier: its operating-point variable is written by an analog function, which reads no array" | S |
+| H22 | A gradient through a reaction is a difference of the reaction along the motion of its reads (§23.3.4a), exact to about 1e-10, and no derivative the device states: ABI 1.0 carries no sensitivity lane of a commit. A reaction that carries `IRREVERSIBLE` cannot be called again, so one that writes a real carrier has no gradient (`P0010`). Owner: ABI 1.1 | §23.3.4 | M |
+| H23 | No gradient through an `extern "osdi"` instance: a run that asks for one is refused with `E0809` naming the instance (and the model itself does not run yet, L33). Owner: `foreign-models` | §23.3.6, §8.5 | M |
+| H24 | A clamp, a corner or a jump within about 1e-7 of the size of a node that a param moves by less than its rounding may be told as one the node stands on: the entry is `P0010`, though the node's own side has a slope. Never a wrong number. The steps of the difference go down to 2.4e-10 of the size. Owner: ABI 1.1 (H22), whose stated derivatives need no difference | §23.3.4a | S |
+| H25 | A reaction that commits under an `if` whose level lies within about 1e-6 of the size of such a node (`if v(drain) > 1.5 - 1u { a <- .. }` at 1.5 V) is in doubt: `E0808`, though no change of the param reaches the level. The same `if` as a value of an `emit` has its derivative at 1e-6 and 1e-7. Never a wrong number. Owner: ABI 1.1 (H22) | §23.3 | S |
+| H26 | A derivative refuses with `E0459` some code that runs straight on, although the function is known: a tuple whose part is given again after it holds a nested tuple, a function kept in an `Option` or in an array, and a write in an arm that returns. Never a wrong number. Owner: `spec-closure` review | §17.1 | S |
 
 ---
 
 ## 8. Unproven
 
-- **U1. Parity covers 23 small circuits** (`tests/e2e/twins/*.msl` less the shared `devices.msl`: a divider, a
-  current source, four diode circuits, `ac_rc`, `tran_rc`, `tran_dq`, `tran_jump`, `tran_corner`, `tran_floor`,
-  `uic_rc`, `tf_divider`, `pz_lowpass`, `sens_divider`, `pss_rc`, `temp_res`, `tnom_res`, `delay_tline`, and the
-  noise twins `noise_rc`, `noise_switch`, `noise_diode`). 43 of the 66 `.cir` fixtures have no MSL twin: BJT, JFET,
-  MOS 1 to 3, the MOS and JFET noise netlists, distortion, homotopy, the URC lines. Two twins (`diode_iv`,
-  `tran_rc`) sit near the tolerance floor.
-- **U2. No second implementation of digital or mixed-signal behavior.** It is tested against the spec's own
-  expected values, `examples/buck/SPEC.md` and the event engine for a fused run.
-- **U3. The buck's scenarios S2 to S10 run on the Rust host** (`buck-scenarios`:
-  `tests/buck_scenarios.rs` over `tests/e2e/buck/`). Only S1 at 3.3 V and S1b stay unrun: the start is
-  proven at one operating point (0.8 V, Vin 12 V, 6.6 Ω, 600 µs by `buck_long`), and each 3.3 V
-  scenario run checks its own start only as a precondition.
-- **U4. The galleries (Appendices D, E, F: 18 fences) are parsed and resolved only**
-  (`std_galleries`); none is type-checked, elaborated or run. Most use a refused form.
-- **U6. Rules of Part V with no test that names them**: record order within a microstep (§19
-  rule 8), the tick rounding of T2 to T4, `E0502`, the round bound `E0506`, crossings between
-  sweep points (§16.1.2), a rejected step leaving no record (§19 rule 7).
-- **U8. AC from MSL is proven on one RC.** Nothing checks an AC run of a design with a digital
-  part (§16.1.4) or a DC sweep that crosses a threshold (§16.1.2).
-- **U9. One implementation of every function.** The interpreter and the bit-for-bit comparison with it were
-  removed by `interpreter-removal`; ngspice parity, the partials verifier, closed forms and goldens hold the
-  compiled path. Owner `conformance`.
-- **U11. `analysis(Analysis::Noise)` is proven in the solver and from source.** The noise analysis's operating point carries
-  the `NOISE` flag (`piperine-solver/tests/environment.rs`) and `source_noise` runs a design that reads it through a
-  noise run from source (`analysis_noise_is_true_and_ac_stim_zero_in_a_noise_run`).
+None. There is one implementation of every function and of the digital and mixed-signal behaviour, by design (MD-92): what
+holds it is ngspice parity, the partials verifier, closed forms, the spec's own expected values and the goldens.
 
 ---
 
 ## 9. Coverage by spec part
 
-A rough share of the normative constructs of each part that run end to end from `.msl`. "Parses"
-does not count.
+Every rule of the specification has a row in a table of `crates/piperine-conformance/ledger/`, and each row a proof that runs or
+an entry of this file. The numbers are the ledger's: the test `ledger::gaps_shares_equal_the_ledger` prints the rows to write here
+when they change. `refusable` rules have a proof that a program is accepted and one that a program is refused, `value` rules a proof of
+the value they give, a `code` a program that raises it, and a `definition` cites the rules that carry its meaning.
 
-| Part | Runs | Biggest holes |
-| ---- | ---- | ------------- |
-| I §1–§2 values, `Repr` | 60 % | generic enums; `let mut`, assignment, patterns, structs, tuples, arrays and payload enums run |
-| I §3–§3.3 functions, calls, uncertainty and absence | 70 % | generic functions, `impl`, traits and handles, then loops, recursion, closures, function values, arrays, composites and the level reads run |
-| I §3.4–§3.6 files, crates, packages | 100 % | nothing: the check of an unreached generic module (S3) closed (generics phase C) |
-| II §4–§5 natures, discrete carriers | 40 % | `Resolve`, arrays, user discrete natures, initial values by `Default` run (`explicit-unknowns` phase A) |
-| II §6 nodes, probes | 90 % | signal-flow; an array of nodes inside a hoisted module runs (`laplace_nd`) |
-| II §7 bundles | 95 % | bundles, `flip`, literals, `impl` on a bundle, generic bundles and arrays of bundles run (`resolved-nets-bundles`); a bundle is no value, by design (`E0264`) |
-| III §8–§8.2 modules, ports, params, the body | 90 % | generic modules and generation (the body and a `digital` block, and the body of a hoisted module, phase E) run: placements, nodes, carriers, definitions, hoisted placements and `let`s in generation; not an item only some iterations make (L76); arrays of carriers and nodes as ports and signals run |
-| III §8.3 instances in expressions | 90 % | `Water` and the stdlib items of §22 run (`generics` phase E) |
-| III §8.4–§8.5 templates, run settings (`temperature()`, `multiplicity()`), extern | 85 % | templates (of generic modules too), placement through a template or a binning function, `Fn(P)` bounds, `inst.name` through a template, the run settings `temperature()` and `multiplicity()` run, and `inst.name` reads a node, a carrier, a param and a `let` through children of children at any depth; `extern "cosim"` modules run (their library opened and matched when the host opens the design); left: `extern "osdi"` modules (L33) |
-| IV §10–§11 analog | 80 % | an ideal-step `slew` (L60) |
-| IV §12–§13 digital, events | 70 % | the forms L75 lists; arrays of carriers, element and field commits run (composite-values phase C) |
-| IV §14 core primitives | 85 % | `others`, `include_str` |
-| V §15–§18 execution | 60 % | digital-only runs, error naming |
-| VI §19–§21 output, input, metadata | 45 % | files, host metadata |
-| VII §22 stdlib | 60 % (about 45 of 75 names; `normal` runs, and the generics group since `generics` phase E) | `AckWithin` and `limvds` as a function value (L58); the nets of §22.3 run: `Strength`, `Driven`, `Tribuf`, `Pullup`, `Pulldown`, `Keeper`, `Tran`, `Tgate`, `Bidir` |
-| VIII §23 host | 15 % | host actions, options, Monte Carlo, optimization, gradients |
-| A lexical, B grammar | 100 % parsed | the placement matrix B.2 is enforced for the subset only |
-| C reference implementation | defaults in place | the C.2 text is stale (X2); 1 of the 5 conformance items runs |
-| D, E, F galleries | 0 % proven | U4 |
-| H inherited library | 100 % (75 of 75 method rows) | none: H.5 to H.7 run |
+| Table | Items | By class | Behind a gap |
+| ----- | ----- | -------- | ------------ |
+| `appendices` | 243 | 31 definition, 115 refusable, 97 value | 1 |
+| `behavior` | 192 | 25 definition, 69 refusable, 98 value | 1 |
+| `carriers` | 100 | 9 definition, 46 refusable, 45 value | 0 |
+| `codes` | 190 | 190 code | 2 |
+| `execution` | 171 | 2 code, 7 definition, 37 refusable, 125 value | 6 |
+| `library_1` | 172 | 25 definition, 31 refusable, 116 value | 1 |
+| `library_2` | 208 | 5 definition, 52 refusable, 151 value | 1 |
+| `structure` | 161 | 41 definition, 81 refusable, 39 value | 1 |
+| `values_1` | 149 | 7 definition, 80 refusable, 62 value | 0 |
+| `values_2` | 141 | 15 definition, 89 refusable, 37 value | 4 |
+
+`values_1` is §1 and §2, `values_2` §3, `carriers` §4 to §7, `structure` §8 and §9, `behavior` §11 to §14, `execution` §15 to §21,
+`library_1` §22 and its first sections, `library_2` the rest of §22 and §23, `appendices` the appendices, and `codes` the diagnostics. The gaps a table cites are its `gap:` proofs.
 
 ---
 
 ## 10. Reference lists
 
-**Error codes of the spec that no source file mentions (7 of 192).** A code counts as mentioned when it is spelled
-outside a comment in `crates/*/src` (a literal, or an enum variant's `as_str`); `E0375` left the spec with the implicit params (generics phase D, T94), `E0702` left the list when T45 raised it, and `E0203` and `E0225` when `resolved-nets` raised them, and `E0458` when `spice-models` T87 raised it, and `E0371`, `E0372`, `E0373` and `E0374` when `mcu-cosim` raised them (the ABI string, the `#[link]` and its library, the match with the descriptor and the ports of an extern module). `E0440` is retired (T182, amendment A1): `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180` naming the missing impl. `E0444` (a `cross` tolerance later than `param`, §13 rule 21) is written by spec-closure T205, named by the position table (`types/stage/positions.rs`, row 17) and raised by T228; `E0122` left the spec when spec-closure T213 retired it. `E0503`, `E0504`, `E0505`, `E0507` and `E0508` are
+**Error codes of the spec that no source file mentions (2 of 188).** A code counts as mentioned when it is spelled
+outside a comment in `crates/*/src` (a literal, or an enum variant's `as_str`); `E0375` left the spec with the implicit params (generics phase D, T94), `E0702` left the list when T45 raised it, and `E0203` and `E0225` when `resolved-nets` raised them, and `E0458` when `spice-models` T87 raised it, and `E0371`, `E0372`, `E0373` and `E0374` when `mcu-cosim` raised them (the ABI string, the `#[link]` and its library, the match with the descriptor and the ports of an extern module). `E0440` is retired (T182, amendment A1) and has no row in the specification's tables: `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180` naming the missing impl. `E0444` (a `cross` tolerance later than `param`, §13 rule 21) is written by spec-closure T205, named by the position table (`types/stage/positions.rs`, row 5) and raised by T228; `E0122` left the spec when spec-closure T213 retired it. `E0503`, `E0504`, `E0505`, `E0507` and `E0508` are
 raised: they are the variants of `RunCode` (`piperine-analog-solver/src/error.rs`). `E0803` to `E0806` are raised
 by `session.rs` and `host.rs`; `E0701` is retired (T55): the width mismatch of `cast` is the `E0127` of its `where`, raised by the elaborator.
-`E0123 E0124 E0189
-E0440 E0807 E0808 E0809`
+`E0123 E0124`
 
 **Entries of the previous file that changed.**
 
@@ -458,25 +378,21 @@ E0440 E0807 E0808 E0809`
   checker stops it first (`types/call.rs:54`, there since `295b5ab8`); closed by `params-and-io` as `E0180` (L20).
 - `examples/buck/GAPS.md` G3 (a method on a carrier left unresolved) was already closed by
   `msl-digital`: it is a `P0001` naming the method (L15, since closed).
-- Every other entry is kept: B3, B4, §4.7, G1 to G5, the solver points (now V1 to V11), U1 to
-  U3.
 
 **Clusters one feature would close.** Sizes are rough; the order is the user's.
 
 | Cluster | Closes | Size |
 | ------- | ------ | ---- |
-| `set` and params | H5, H4 | M |
 | Analog structure (delivered, MD-71) | nothing open (L40 closed by `generics` phase E: the stdlib `idt` and `Water` run) | S |
 | Analog operators (delivered, MD-82) | L43, L44, L45, L47, L49, L60, H2 (`Noise`), U7, L72 | M to L |
 | Composite values | phase C closed L24 (arrays of carriers, MD-79); phase D (number widths) follows | L |
 | Generics and generation (delivered, phases A to E: L4, L7, L8, L9, L29, L30, L31, L32, L40, L77, L88, L89, X6; S3 closed) | nothing open (L89, a param of an array of templates, closed by phase E T121) | S |
 | Resolved nets and bundles (delivered) | nothing open (L25, bundles, closed by `resolved-nets-bundles`; the nets of §22.3 run) | L |
 | Unknown semantics (delivered) | nothing open (L18 and L19 closed by `unknown-semantics`; L51, L52 and L53 by `unknown-semantics-events`; S6, S8 and G6 closed by `explicit-unknowns`; its phase B delivered `Logic<N>`, `logic` and `matches_bits`, L68) | L |
-| Host II (delivered in part by `host-ii`) | H1, H3, H6, H9; B4 (Python) is closed for the current host by `python-host`, the rest with `host-iii` | L |
+| Host II and III (delivered by `host-ii`, `python-host` and `host-iii`) | nothing open (H1, H6, H19 and B4 closed) | L |
 | Speed | V13, V16, PSS on the device ABI | L |
 | Foreign models | L12, L33 (`extern "osdi"`; `extern "cosim"` delivered by `mcu-cosim`) | L |
 | Language server | B3 | M, deferred |
-| Documents | X2, H13 (X1 closed by `fix/idtmod-wrap`) | S |
 
 ---
 
@@ -491,9 +407,3 @@ for a `diverges` row until its Phase 9 fix, `user` for a `disputed` one.
 
 | Book | Gap | Owner | Today |
 | ---- | --- | ----- | ----- |
-
-Three observations the root tests made are no Book row, so they are not above: they are entries of §7,
-each with its owner. A run has no key or flag for `dt_min` (H16, `host-analyses`); a `--stream` named like
-a signal fails decoding (H17, `host-analyses`); a root file stem that is a keyword is `E0171` (H18,
-`cli-packages`).
-

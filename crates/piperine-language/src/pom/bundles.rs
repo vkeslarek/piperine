@@ -7,7 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::body::{BodyExpressionKind, BodyTypeKind};
+use super::body::{BodyExpressionKind, BodyTypeKind, GenericArgumentNode};
 use super::declaration::{DeclarationKind, Direction};
 use super::Design;
 use super::ids::{DeclarationId, BodyExpressionId, BodyTypeId};
@@ -70,10 +70,15 @@ impl BundleView {
 pub(crate) struct BundleLeaf {
     /// The port or signal declaration standing for the field.
     pub(crate) declaration: DeclarationId,
+    /// The field of the `struct` it stands for.
+    pub(crate) field: DeclarationId,
     /// The field's path under the bundle: `valid`, `inner.x`.
     pub(crate) path: String,
     /// Whether the field is a nested bundle (a group of leaves) and not a carrier or a node itself.
     pub(crate) nested: bool,
+    /// What each generic parameter the initial value of the field may read is given: those of the `struct` that declares the field,
+    /// after those of the ones around it, whose arguments it may be written over. Empty for a field with no initial value.
+    pub(crate) arguments: Vec<(DeclarationId, GenericArgumentNode)>,
 }
 
 /// The leaves of every bundle port and signal of a design, in declaration order of the owners.
@@ -97,6 +102,9 @@ pub(crate) struct BundlePlace {
     pub(crate) declaration: DeclarationId,
     /// The element indexes, one per element level the chain names.
     pub(crate) elements: Vec<BodyExpressionId>,
+    /// The generation `for`s around the bundle that the name is written inside: the iteration being elaborated fixes that many
+    /// outer levels of the array a generated bundle is, so no index of the chain names them (§8.2.23).
+    pub(crate) inside: usize,
 }
 
 /// How a person reads the name of one element of a port or signal: the subscript goes between `before` and `after`. An array
@@ -125,6 +133,31 @@ enum ChainStep {
     Index(BodyExpressionId),
 }
 
+/// What a place is of the place it is a part of ([`Design::place_part`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PlacePart {
+    /// The element `index` of `whole`.
+    Element {
+        /// The place the element is of.
+        whole: BodyExpressionId,
+        /// The index written.
+        index: BodyExpressionId,
+    },
+    /// The field `name` of the value `whole` holds.
+    Field {
+        /// The place the field is of.
+        whole: BodyExpressionId,
+        /// The name of the field.
+        name: String,
+    },
+    /// A part of no other place: the root a place starts at. Of a field of an array of bundles (`rx[k].valid`) the root is the
+    /// array its leaf is, and `elements` are the indexes of that array the field names, outermost first.
+    Whole {
+        /// The indexes the root itself names.
+        elements: Vec<BodyExpressionId>,
+    },
+}
+
 impl Design {
     /// Records the leaves of the bundle port or signal `owner`, an array of bundles of `levels` element levels.
     pub(super) fn add_bundle_leaves(&mut self, owner: DeclarationId, leaves: Vec<BundleLeaf>, levels: usize) {
@@ -145,11 +178,44 @@ impl Design {
         self.bundle_leaves.owner_of.get(&leaf).copied()
     }
 
+    /// What the initial value of `leaf` reads each generic parameter of its bundle as ([`BundleLeaf::arguments`]); empty for any other
+    /// declaration.
+    pub(crate) fn leaf_arguments(&self, leaf: DeclarationId) -> &[(DeclarationId, GenericArgumentNode)] {
+        let leaves = self.leaf_owner(leaf).map_or(&[][..], |owner| self.bundle_leaves(owner));
+        leaves.iter().find(|held| held.declaration == leaf).map_or(&[], |held| held.arguments.as_slice())
+    }
+
+    /// The field of a `struct` the leaf `leaf` stands for; `None` for any other declaration.
+    pub(crate) fn field_of_leaf(&self, leaf: DeclarationId) -> Option<DeclarationId> {
+        let owner = self.leaf_owner(leaf)?;
+        self.bundle_leaves(owner).iter().find(|held| held.declaration == leaf).map(|held| held.field)
+    }
+
     /// The number of element levels of the bundle port or signal `decl` is, or is a leaf of: 0 for a single bundle and for any
     /// declaration that is no bundle.
     pub(crate) fn element_levels(&self, decl: DeclarationId) -> usize {
         let owner = self.leaf_owner(decl).unwrap_or(decl);
         self.bundle_leaves.element_levels.get(&owner).copied().unwrap_or(0)
+    }
+
+    /// The declaration `decl` of a bundle as the name written at `expr` stands for it: whole, in the iteration of the generation
+    /// `for`s around it that `expr` is inside.
+    pub(crate) fn bundle_named_at(&self, decl: DeclarationId, expr: BodyExpressionId) -> BundlePlace {
+        let mut around = Vec::new();
+        let mut at = Some(self.expression_node(expr).owner);
+        while let Some(current) = at {
+            around.push(current);
+            at = self.declaration_data(current).parent;
+        }
+        let inside = self.generation_loops(decl).iter().take_while(|generation| around.contains(generation)).count();
+        BundlePlace { declaration: decl, elements: Vec::new(), inside }
+    }
+
+    /// The number of array levels of `place` that no index names: those of the generation `for`s around the bundle that its name is
+    /// outside of, then its element levels, less the indexes written.
+    pub(crate) fn open_levels(&self, place: &BundlePlace) -> usize {
+        let levels = self.generation_loops(place.declaration).len() - place.inside + self.element_levels(place.declaration);
+        levels.saturating_sub(place.elements.len())
     }
 
     /// How the elements of the port or signal `decl` are named: a leaf whose levels are all element levels of its array of
@@ -233,35 +299,67 @@ impl Design {
     /// What the chain `expr` names of a bundle port or signal of the module: a leaf, a group or the bundle (an element of an
     /// array of bundles, `lanes[1]`), with its element indexes.
     pub(crate) fn bundle_place(&self, expr: BodyExpressionId) -> Option<BundlePlace> {
-        self.bundle_place_through(expr, &|root| Some(BundlePlace { declaration: root, elements: Vec::new() }))
+        self.bundle_place_through(expr, self.bundle_named_at(self.bundle_chain_root(expr)?, expr))
     }
 
-    /// The name a chain of fields and indexes (`rx[k].valid`) starts at, through parentheses: `None` when it starts at
-    /// anything else than a name.
-    pub(crate) fn bundle_chain_root(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+    /// What `place`, written without parentheses around it, is of the place it is a part of. A carrier is no part of another: a
+    /// field of a bundle port or signal is the carrier its leaf stands for, and so is a port or a signal of an instance.
+    pub(crate) fn place_part(&self, place: BodyExpressionId) -> PlacePart {
+        match &self.expression_node(place).kind {
+            BodyExpressionKind::Index { expression, index } => PlacePart::Element { whole: *expression, index: *index },
+            BodyExpressionKind::Field { .. } if let Some(leaf) = self.bundle_place(place).filter(|leaf| self.leaf_owner(leaf.declaration).is_some()) => PlacePart::Whole { elements: leaf.elements },
+            BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } if matches!(self.declaration_data(*item).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => PlacePart::Whole { elements: Vec::new() },
+            BodyExpressionKind::Field { expression, name, .. } => PlacePart::Field { whole: *expression, name: name.text.clone() },
+            _ => PlacePart::Whole { elements: Vec::new() },
+        }
+    }
+
+    /// Whether the chain of fields and indexes `expr` goes through an index that is a range (`b[1..3]`, `b[1..3][0]`): it names a
+    /// value then, and no place (§1.5.9).
+    pub(crate) fn goes_through_a_range(&self, expr: BodyExpressionId) -> bool {
+        match &self.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.goes_through_a_range(*inner),
+            BodyExpressionKind::Field { expression: whole, .. } => self.goes_through_a_range(*whole),
+            BodyExpressionKind::Index { expression: whole, index } => matches!(self.expression_node(*index).kind, BodyExpressionKind::Range { .. }) || self.goes_through_a_range(*whole),
+            _ => false,
+        }
+    }
+
+    /// What the chain of fields and indexes `expr` starts at (`rx` of `rx[k].valid`, the call of `pick(a, b).valid`), through
+    /// parentheses: `expr` itself when it is no chain.
+    pub(crate) fn bundle_chain_start(&self, expr: BodyExpressionId) -> BodyExpressionId {
         let mut at = expr;
         loop {
             match &self.expression_node(at).kind {
                 BodyExpressionKind::Parenthesized(inner) => at = *inner,
                 BodyExpressionKind::Field { expression: receiver, .. } => at = *receiver,
                 BodyExpressionKind::Index { expression: base, .. } => at = *base,
-                BodyExpressionKind::Path(root) => {
-                    return match self.path_node(*root).segments.last().map(|segment| segment.resolution) {
-                        Some(PomResolution::Declaration(named)) => Some(named),
-                        _ => None,
-                    };
-                }
-                _ => return None,
+                _ => return at,
             }
         }
     }
 
-    /// [`Design::bundle_place`] where the root name of the chain is first mapped by `root_bundle`: a name that stands for a
-    /// bundle port, signal or group gives what it stands for (a handle `self` an inlined function was given is the place the
-    /// call named, `elab/bundles.rs`), any other name `None`. Each index of the chain before its first field names an element
-    /// of an array of bundles, one per element level; the fields then need every level named (`tx.a` of `tx: [Lane; N]`
-    /// names no field), and an index after a field is the field's own, which the caller reads (`None` here).
-    pub(crate) fn bundle_place_through(&self, expr: BodyExpressionId, root_bundle: &dyn Fn(DeclarationId) -> Option<BundlePlace>) -> Option<BundlePlace> {
+    /// The name a chain of fields and indexes (`rx[k].valid`) starts at, through parentheses: `None` when it starts at
+    /// anything else than a name.
+    pub(crate) fn bundle_chain_root(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Path(root) = &self.expression_node(self.bundle_chain_start(expr)).kind else { return None };
+        match self.path_node(*root).segments.last().map(|segment| segment.resolution) {
+            Some(PomResolution::Declaration(named)) => Some(named),
+            _ => None,
+        }
+    }
+
+    /// Whether the `struct` `declaration` is a bundle.
+    pub(crate) fn is_bundle_struct(&self, declaration: DeclarationId) -> bool {
+        matches!(&self.declaration_data(declaration).kind, DeclarationKind::Struct(data) if data.bundle == Some(true))
+    }
+
+    /// [`Design::bundle_place`] where what the chain starts at stands for the bundle port, signal or group `start` (a handle `self`
+    /// an inlined function was given is the place the call named, a call the place it gives,
+    /// `elaboration/structure/bundle_references.rs`). Each index of the chain before its first field names an element of an array
+    /// of bundles, one per element level; the fields then need every level named (`tx.a` of `tx: [Lane; N]` names no field), and
+    /// an index after a field is the field's own, which the caller reads (`None` here).
+    pub(crate) fn bundle_place_through(&self, expr: BodyExpressionId, start: BundlePlace) -> Option<BundlePlace> {
         let mut steps = Vec::new();
         let mut at = expr;
         loop {
@@ -275,10 +373,35 @@ impl Design {
                     steps.push(ChainStep::Index(*index));
                     at = *base;
                 }
-                BodyExpressionKind::Path(root) if !steps.is_empty() => {
-                    let Some(PomResolution::Declaration(named)) = self.path_node(*root).segments.last().map(|segment| segment.resolution) else { return None };
+                _ if !steps.is_empty() => {
                     steps.reverse();
-                    return self.walk_chain(root_bundle(named)?, steps);
+                    return self.walk_chain(start, steps);
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    /// What the chain `expr` names of a `pub` bundle port or signal of a placed child (`c.bus.valid`, `c.lanes[1].a`, §8.2.8), with
+    /// the field access that names the bundle itself (`c.bus`): a leaf or a group, and its element indexes. `None` for any other
+    /// expression.
+    pub(crate) fn child_bundle_place(&self, expr: BodyExpressionId) -> Option<(BodyExpressionId, BundlePlace)> {
+        let mut steps = Vec::new();
+        let mut at = expr;
+        loop {
+            match &self.expression_node(at).kind {
+                BodyExpressionKind::Parenthesized(inner) => at = *inner,
+                BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } if !steps.is_empty() && self.is_bundle_owner(*item) => {
+                    steps.reverse();
+                    return self.walk_chain(BundlePlace { declaration: *item, elements: Vec::new(), inside: 0 }, steps).map(|place| (at, place));
+                }
+                BodyExpressionKind::Field { expression: receiver, name, .. } => {
+                    steps.push(ChainStep::Field(name.text.clone()));
+                    at = *receiver;
+                }
+                BodyExpressionKind::Index { expression: base, index } => {
+                    steps.push(ChainStep::Index(*index));
+                    at = *base;
                 }
                 _ => return None,
             }
@@ -290,8 +413,8 @@ impl Design {
         if !self.is_bundle_owner(start.declaration) && !self.is_bundle_group(start.declaration) {
             return None;
         }
-        let levels = self.element_levels(start.declaration);
-        let mut elements = start.elements;
+        let levels = start.elements.len() + self.open_levels(&start);
+        let (mut elements, inside) = (start.elements, start.inside);
         let mut fields: Vec<String> = Vec::new();
         for step in steps {
             match step {
@@ -301,13 +424,13 @@ impl Design {
             }
         }
         if fields.is_empty() {
-            return Some(BundlePlace { declaration: start.declaration, elements });
+            return Some(BundlePlace { declaration: start.declaration, elements, inside });
         }
         if elements.len() != levels {
             return None;
         }
         let decl = self.leaf_under(start.declaration, &fields.join("."))?;
-        Some(BundlePlace { declaration: decl, elements })
+        Some(BundlePlace { declaration: decl, elements, inside })
     }
 
     /// The `struct` a bundle type names, through `flip` (`Stream<u8>`, `flip Stream`): `None` for any other type.
@@ -375,13 +498,10 @@ impl Design {
     /// The bundle port, signal, nested group or element of an array of bundles `expr` names (`s`, `o.inner`, `lanes[1]`), through
     /// parentheses: what a connection passes.
     pub(crate) fn bundle_named(&self, expr: BodyExpressionId) -> Option<BundlePlace> {
-        let mut expr = expr;
-        while let BodyExpressionKind::Parenthesized(inner) = &self.expression_node(expr).kind {
-            expr = *inner;
-        }
+        let expr = self.inside_parentheses(expr);
         match &self.expression_node(expr).kind {
             BodyExpressionKind::Path(path) => match self.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(decl)) if self.is_bundle_owner(decl) => Some(BundlePlace { declaration: decl, elements: Vec::new() }),
+                Some(PomResolution::Declaration(decl)) if self.is_bundle_owner(decl) => Some(self.bundle_named_at(decl, expr)),
                 _ => None,
             },
             BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } => self.bundle_place(expr).filter(|place| self.is_bundle_owner(place.declaration) || self.is_bundle_group(place.declaration)),

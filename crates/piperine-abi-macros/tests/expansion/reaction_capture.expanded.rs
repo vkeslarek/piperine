@@ -32,7 +32,7 @@ impl FlipFlop {
                         1,
                     )
                     .replaces_pending()
-                    .minimum_delay(1.0e-9),
+                    .minimum_delay(Self::LEAST),
             );
         specification
     }

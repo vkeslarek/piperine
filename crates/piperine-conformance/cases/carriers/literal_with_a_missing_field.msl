@@ -1,0 +1,13 @@
+//! items: 7/8
+//! expect: refuse E0263 at 12:19
+
+struct Cell { in wl: Bit = false, bl: Electrical }
+module Store(c: Cell) { }
+analog for Store {
+    i(c.bl) +> v(c.bl);
+}
+
+module Top() {
+    signal wl: Bit = false;
+    let s = Store(Cell { wl: wl });
+}

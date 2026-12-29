@@ -1,0 +1,9 @@
+* the safe-operating-area limits all exceeded with tnom and rth0 given: ngspice only warns, so the answer is the one without limits
+V1 vcc 0 DC 5
+V2 vb 0 DC 2
+R1 vb b 10k
+R2 vcc c 1k
+Q1 c b 0 0 qm
+.model qm NPN (is=1e-16 bf=100 tnom=25 vbe_max=0.5 vbc_max=0.1 vce_max=1 pd_max=1e-4 ic_max=1e-4 ib_max=1e-6 te_max=300 rth0=100)
+.op
+.end

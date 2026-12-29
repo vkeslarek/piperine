@@ -1,0 +1,12 @@
+//! Twin of `cut_off.cir`: cut-off: the base swept from -2 V to 0.3 V under a collector at 5 V, the leakage and the reverse cubic currents.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module CutOff() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: 0.0 }(b, gnd);
+    let v2 = Source { dc: 5.0 }(c, gnd);
+    let q1 = Bjt { is: 1e-15, bf: 100.0, ise: 1e-13, ne: 1.5, isc: 1e-13, nc: 2.0 }(c, b, gnd, gnd);
+}

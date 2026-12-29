@@ -1,0 +1,16 @@
+//! Twin of `capacitances_triode_ac.cir`: the gate-drain capacitance in its tanh branch: a device in its triode region (vgd above zero), the gate driven through 1 kOhm, the drain fed from 2 V through 100 Ohm.
+mod devices;
+use devices::*;
+use std::spice::mosfet::Vdmos;
+
+module CapacitancesTriodeAc() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal vin: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 2.0 }(vdd, gnd);
+    let r1 = Resistor { r: 100.0 }(vdd, d);
+    let v2 = Source { dc: 8.0, ac: 1.0 }(vin, gnd);
+    let r2 = Resistor { r: 1000.0 }(vin, g);
+    let m1 = Vdmos { vto: Some(4.0), kp: Some(2.0), cgdmax: 2.1n, cgdmin: 0.05n, a: 0.5, cgs: 1.8n, cjo: 0.55n }(d, g, gnd);
+}

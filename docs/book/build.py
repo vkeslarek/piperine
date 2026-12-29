@@ -129,6 +129,8 @@ def pre_block(m):
     # Extra attributes of the <pre> (data-cli-output: a listing the command line prints) are kept on the block.
     lang, attrs, raw = m.group(1), m.group(2), m.group(3)
     raw = raw.strip("\n")
+    # A block may be written with its marks escaped; the highlighters escape it, so it must not arrive escaped.
+    raw = re.sub(r"&(?:lt|gt|amp);", lambda mark: html.unescape(mark.group()), raw)
     # data-cli-lines="a-b" (or "a"): the block holds the command's whole output, which the CLI's
     # Book guard holds to the binary; the page shows only those lines, 1-based and inclusive.
     # data-host-lines="a-b" does the same for a host program: the block holds the whole program, which the

@@ -1,0 +1,31 @@
+//! Twin of `output_family_forward_bias.cir`: the output curves of four n-channel level-9 transistors at vgs = 1, 2, 3 and 4 V and vbs = 0.3 V, each read through its own ammeter: the linear region, the velocity saturation and the drain feedback (eta, kappa).
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos9, MosfetPolarity};
+
+module OutputFamilyForwardBias() {
+    signal d: Electrical;
+    signal b: Electrical;
+    signal g1: Electrical;
+    signal d1: Electrical;
+    signal g2: Electrical;
+    signal d2: Electrical;
+    signal g3: Electrical;
+    signal d3: Electrical;
+    signal g4: Electrical;
+    signal d4: Electrical;
+    let v1 = Source { dc: 0.0 }(d, gnd);
+    let v2 = Source { dc: 0.3 }(b, gnd);
+    let vg1 = Source { dc: 1.0 }(g1, gnd);
+    let vm1 = Source { dc: 0.0 }(d, d1);
+    let m1 = Mos9 { polarity: MosfetPolarity::Nmos, w: Some(2e-05), l: Some(2e-06), vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 550.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07 }(d1, g1, gnd, b);
+    let vg2 = Source { dc: 2.0 }(g2, gnd);
+    let vm2 = Source { dc: 0.0 }(d, d2);
+    let m2 = Mos9 { polarity: MosfetPolarity::Nmos, w: Some(2e-05), l: Some(2e-06), vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 550.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07 }(d2, g2, gnd, b);
+    let vg3 = Source { dc: 3.0 }(g3, gnd);
+    let vm3 = Source { dc: 0.0 }(d, d3);
+    let m3 = Mos9 { polarity: MosfetPolarity::Nmos, w: Some(2e-05), l: Some(2e-06), vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 550.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07 }(d3, g3, gnd, b);
+    let vg4 = Source { dc: 4.0 }(g4, gnd);
+    let vm4 = Source { dc: 0.0 }(d, d4);
+    let m4 = Mos9 { polarity: MosfetPolarity::Nmos, w: Some(2e-05), l: Some(2e-06), vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 550.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07 }(d4, g4, gnd, b);
+}

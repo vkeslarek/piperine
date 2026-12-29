@@ -5,19 +5,21 @@
 //! the printer's text.
 #![cfg(unix)]
 
+use piperine_solver::prelude::NetKey;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use piperine_abi::caller::{CallError, DeviceHandle, RequestedCommit};
-use piperine_abi::raw::{List, RawCommitSite, RawDeviceType, RawRead, RawShape, aspect, status};
+use piperine_abi::raw::{NO_LEAST_DELAY, List, RawCommitSite, RawDeviceType, RawRead, RawShape, aspect, status};
 use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::view::ShapeView;
-use piperine_ir::{BinaryOp, BodyId, BuildNetSpec, Carrier, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, InstanceSpec, Ir, IrBuilder, MathFn, IrOrigin, TypeConstant, ValueType};
+use piperine_ir::{BinaryOp, BodyId, Carrier, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, ValueMethod, IrOrigin, TypeConstant, ValueType};
 use piperine_plan::{PlanMode, Modules, PlanNetlist, PlanSource};
 use piperine_transpile::{Compiled, Transpiler};
 
 use crate::pin_bytes::PinBytes;
 use piperine_ir_fixtures::digital;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 use piperine_ir_fixtures::single_body;
 
 use single_body::Alone;
@@ -103,13 +105,13 @@ impl ReactionBodies {
         let mut x = DigitalExpressionBuilder::new(b, F, 62, 9);
         let mut stmts = Vec::new();
         let (a, bb) = (x.carrier(1, ValueAliases::unsigned(8)), x.carrier(2, ValueAliases::unsigned(8)));
-        let same = x.same(a, bb);
+        let same = x.bin(BinaryOp::Eq, a, bb, ValueType::Bool);
         stmts.push(x.commit(4, same, None));
-        let recast = x.level_cast(a, ValueAliases::signed(8), None, ValueType::Option(Box::new(ValueAliases::signed(8))));
-        let recast = x.option_value(recast, ValueAliases::signed(8));
+        let a = x.carrier(1, ValueAliases::unsigned(8));
+        let recast = x.level_cast(a, ValueAliases::signed(8), None, piperine_ir::PresencePart::Value);
         stmts.push(x.commit(5, recast, None));
         let v = x.carrier(3, ValueType::F64);
-        let exp = x.math(MathFn::Exp, v, ValueType::F64);
+        let exp = x.math(ValueMethod::Exp, v, ValueType::F64);
         stmts.push(x.commit(6, exp, None));
         Buck::reaction(b, body, vec![rise], stmts, vec![], F, 61);
         body
@@ -187,7 +189,7 @@ impl ReactionBodies {
         let mut x = DigitalExpressionBuilder::new(b, F, 41, 9);
         let (a, c) = (x.carrier(0, ValueAliases::unsigned(8)), x.carrier(1, ValueAliases::unsigned(8)));
         let quotient = x.bin(BinaryOp::Div, a, c, ValueAliases::unsigned(8));
-        let origin = IrOrigin { file: F.to_string(), line: 41, column: 5 };
+        let origin = IrOrigin { file: F.into(), line: 41, column: 5 };
         b.drive(body, Drive { carrier: 2, value: quotient, after: None, origin, element: None, path: vec![] }).expect("a body this builder handed out");
         body
     }
@@ -328,8 +330,10 @@ fn a_reaction_commits_in_source_order() {
     assert!(sites.iter().all(|s| s.target.aspect == aspect::DISCRETE_PIN_VALUE), "every site commits to a discrete pin");
     let pins: Vec<String> = sites.iter().map(|s| ReactionRun::items(&shape.discrete_pins)[s.target.index as usize].name.as_str().to_string()).collect();
     assert_eq!(pins, ["a", "b", "b", "c"], "one commit site per commit, in source order");
-    let later: Vec<(bool, f64)> = sites.iter().map(|s| (s.minimum_delay > 0.0, s.minimum_delay)).collect();
-    assert_eq!(later, [(false, 0.0), (false, 0.0), (false, 0.0), (true, 1e-9)]);
+    // a promised delay is named by the pin that holds it from the start
+    let held = |pin: u32| <[u8; 8]>::try_from(ReactionRun::items(&shape.discrete_pins)[pin as usize].initial_value.as_slice()).map(f64::from_le_bytes).ok();
+    let later: Vec<Option<f64>> = sites.iter().map(|s| (s.minimum_delay != NO_LEAST_DELAY).then(|| held(s.minimum_delay)).flatten()).collect();
+    assert_eq!(later, [None, None, None, Some(1e-9)]);
 
     // clk high: the `then` arm; every commit in the order the source makes them, the bytes of
     // each carrier's pin (its value), the delay as written
@@ -503,55 +507,41 @@ fn a_settle_event_function_fires_on_the_settle_pin_and_its_guard() {
     assert_eq!(fire(0, false), 0);
 }
 
-/// The design of `core01_ac1`: one top body whose two reactions on `clk.changed()` both commit `q`, the
-/// first through its second statement and the second through its first.
+/// The design of `core01_ac1`: one body, placed once, whose two reactions on `clk.changed()` both commit `q`,
+/// the first through its second statement and the second through its first.
 struct SourceOrderDesign;
 
 impl SourceOrderDesign {
     /// ```text
-    /// module Top(out other: Bit<u8>, out q: Bit<u8>) {
-    ///     signal clk: Bit = false;
-    /// }
-    /// digital for Top {
+    /// module Order(out clk: Bit = false, out other: Bit<u8>, out q: Bit<u8>) {}
+    /// digital for Order {
     ///     on clk.changed() { other <- 1; q <- 1; }
     ///     on clk.changed() { q <- 2; }
     /// }
     /// ```
     fn ir() -> Ir {
-        let origin = IrOrigin { file: F.to_string(), line: 1, column: 1 };
-        let mut b = IrBuilder::new();
-        let top_body = b.body(Buck::spec("Top", F, 1));
-        for (name, ty, role, init) in [
-            ("clk", ValueType::Bool, CarrierRole::Signal, Some(TypeConstant::Bool(false))),
-            ("other", ValueAliases::unsigned(8), CarrierRole::Out, None),
-            ("q", ValueAliases::unsigned(8), CarrierRole::Out, None),
-        ] {
-            b.carrier(top_body, Carrier { name: name.into(), value_type: ty, role, initial_value: init, origin: origin.clone(), count: None })
+        let origin = IrOrigin { file: F.into(), line: 1, column: 1 };
+        let mut w = TopDesign::new();
+        let body = w.builder.body(Buck::spec("Order", F, 1));
+        let types = [("clk", ValueType::Bool, Some(TypeConstant::Bool(false))), ("other", ValueAliases::unsigned(8), None), ("q", ValueAliases::unsigned(8), None)];
+        for (name, ty, init) in &types {
+            w.builder
+                .carrier(body, Carrier { name: (*name).into(), value_type: ty.clone(), role: CarrierRole::Out, initial_value: init.clone(), origin: origin.clone(), count: None })
                 .expect("a body this builder handed out");
         }
-        let changed = b.event(top_body, Event { source: EventSource::Changed(0), guard: None, origin: origin.clone() }).expect("a body this builder handed out");
-        let mut x = DigitalExpressionBuilder::new(&mut b, F, 3, 9);
+        let changed = w.builder.event(body, Event { source: EventSource::Changed(0), guard: None, origin: origin.clone() }).expect("a body this builder handed out");
+        let mut x = DigitalExpressionBuilder::new(&mut w.builder, F, 3, 9);
         let one = x.integer(1, ValueAliases::unsigned(8));
         let other = x.commit(1, one, None);
+        let one = x.integer(1, ValueAliases::unsigned(8));
         let first = x.commit(2, one, None);
         x.at(4, 9);
         let two = x.integer(2, ValueAliases::unsigned(8));
         let second = x.commit(2, two, None);
-        Buck::reaction(&mut b, top_body, vec![changed], vec![other, first], vec![], F, 3);
-        Buck::reaction(&mut b, top_body, vec![changed], vec![second], vec![], F, 4);
-        let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body: top_body, parent: None, nodes: vec![], params: vec![], origin: origin.clone() });
-        let nets = ["clk", "other", "q"]
-            .into_iter()
-            .map(|name| {
-                let value_type = if name == "clk" { ValueType::Bool } else { ValueAliases::unsigned(8) };
-                let initial_value = (name == "clk").then_some(TypeConstant::Bool(false));
-                b.net(BuildNetSpec { path: format!("Top.{name}"), value_type, declared_by: top, initial_value, origin: origin.clone() })
-            })
-            .collect();
-        b.bind_nets(top, nets).expect("a body this builder handed out");
-        let ir = b.finish(top);
-        assert_eq!(ir.check(), vec![], "the fixture passes check()");
-        ir
+        Buck::reaction(&mut w.builder, body, vec![changed], vec![other, first], vec![], F, 3);
+        Buck::reaction(&mut w.builder, body, vec![changed], vec![second], vec![], F, 4);
+        w.place("order", body, vec![], &types.map(|(name, ty, _)| (name, ty)));
+        w.finish()
     }
 }
 
@@ -563,7 +553,7 @@ fn core01_ac1_two_reactions_commit_one_signal_one_instant() {
     let compiled = Transpiler::new(ir.clone()).unwrap_or_else(|e| panic!("{e}")).compile(&CompileCache::shared().settings()).unwrap_or_else(|e| panic!("{e}"));
     let mut circuit = PlanNetlist::new(&ir).circuit(&compiled).unwrap_or_else(|e| panic!("{e}"));
     let bound = circuit.bound_mut();
-    let net = *bound.names.nets.get("net:Top.q").unwrap_or_else(|| panic!("no net `Top.q`"));
+    let net = *bound.names.nets.get(&NetKey::Wire("Top.q".into())).unwrap_or_else(|| panic!("no net `Top.q`"));
     bound.digital.start().unwrap_or_else(|e| panic!("{e:?}"));
     bound.digital.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(0)), EngineMode::default()).unwrap_or_else(|e| panic!("{e:?}"));
     // both reactions run at (0, 0) and commit at (0, 1); the last one in source order wins, whatever its site index

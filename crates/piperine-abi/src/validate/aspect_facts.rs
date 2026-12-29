@@ -67,6 +67,24 @@ impl AspectBytes<'_> {
         }
     }
 
+    /// Where the floating-point values of the bytes start, each with its width in bytes, inside one value of
+    /// `stride` bytes; a write of more bytes repeats them every `stride` (an array).
+    pub(crate) fn floats(self) -> (Option<u32>, Vec<(u32, u32)>) {
+        match self {
+            AspectBytes::Real => (None, vec![(0, 8)]),
+            AspectBytes::TwoReals => (None, vec![(0, 8), (8, 8)]),
+            AspectBytes::NoReal => (None, Vec::new()),
+            AspectBytes::Layout(layout) => {
+                let widths = layout.fields.iter().filter_map(|field| match field.leaf {
+                    leaf::F64 => Some((field, 8)),
+                    leaf::F32 => Some((field, 4)),
+                    _ => None,
+                });
+                (Some(layout.size), widths.flat_map(|(field, width)| (0..field.count).map(move |at| (field.offset + at * width, width))).collect())
+            }
+        }
+    }
+
     /// Whether `field` is a run of reals one of which starts at byte `at`.
     fn field_has_real_at(field: &ShapeField<'_>, at: u32) -> bool {
         field.leaf == leaf::F64 && at >= field.offset && (at - field.offset).is_multiple_of(8) && (at - field.offset) / 8 < field.count
@@ -80,7 +98,7 @@ pub(crate) struct AspectFacts;
 impl AspectFacts {
     /// Whether `value` is a defined aspect.
     pub(crate) fn is_defined(value: u32) -> bool {
-        (aspect::CONTINUOUS_PIN_VALUE..=aspect::TERM_RESPONSE).contains(&value)
+        (aspect::CONTINUOUS_PIN_VALUE..=aspect::TERM_OUTPUT).contains(&value)
     }
 
     /// The table the aspect indexes; none for the eight that index none.
@@ -89,7 +107,7 @@ impl AspectFacts {
             aspect::CONTINUOUS_PIN_VALUE => Some(AspectTable::ContinuousPins),
             aspect::DISCRETE_PIN_VALUE | aspect::DISCRETE_PIN_PREVIOUS | aspect::DISCRETE_PIN_CHANGED => Some(AspectTable::DiscretePins),
             aspect::EVENT_PIN_FIRED => Some(AspectTable::EventPins),
-            aspect::TERM_VALUE | aspect::TERM_DELAY | aspect::TERM_KERNEL_LAG | aspect::TERM_KERNEL_VALUE | aspect::TERM_STEADY_GAIN | aspect::TERM_RESPONSE => Some(AspectTable::Terms),
+            aspect::TERM_VALUE | aspect::TERM_DELAY | aspect::TERM_KERNEL_LAG | aspect::TERM_KERNEL_VALUE | aspect::TERM_STEADY_GAIN | aspect::TERM_RESPONSE | aspect::TERM_OUTPUT => Some(AspectTable::Terms),
             aspect::LIMIT_VALUE | aspect::LIMIT_PREVIOUS | aspect::LIMIT_AGE | aspect::LIMIT_PROPOSED => Some(AspectTable::Limits),
             aspect::SMALL_SIGNAL_SOURCE_VALUE | aspect::SMALL_SIGNAL_SOURCE_STRENGTH => Some(AspectTable::SmallSignalSources),
             aspect::CROSSING_VALUE => Some(AspectTable::Crossings),
@@ -150,6 +168,7 @@ impl AspectFacts {
             | aspect::TERM_KERNEL_LAG
             | aspect::TERM_KERNEL_VALUE
             | aspect::TERM_STEADY_GAIN
+            | aspect::TERM_OUTPUT
             | aspect::LIMIT_VALUE
             | aspect::LIMIT_PREVIOUS
             | aspect::LIMIT_PROPOSED

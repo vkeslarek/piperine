@@ -1,0 +1,18 @@
+//! items: 8.1.15
+//! expect: accept
+
+enum Mode { Fast, Slow }
+struct Geo { w: f64, l: f64 }
+module Cell(p: Electrical) { }
+module Top() {
+    a: u8 = 1;
+    b: bool = true;
+    c: Mode = Mode::Fast;
+    d: str = "x";
+    e: Geo = Geo { w: 1.0, l: 2.0 };
+    f: (f64, u8) = (1.0, 2);
+    g: [f64; 2] = [1.0, 2.0];
+    h: Option<f64>;
+    i: Cell = Cell { };
+    signal n: Electrical;
+}

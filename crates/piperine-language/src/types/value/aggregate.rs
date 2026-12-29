@@ -7,13 +7,17 @@
 //! through structs, enums, tuples, arrays and `Option`, is `E0186` (§1.3.8).
 
 use crate::refusal::RefusedForm;
-use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, Name, PomResolution, BodyTypeId};
 
 use super::visibility::MemberVisibility;
 use super::ExpressionTyping;
+use super::lengths::EvaluatedInteger;
+use crate::evaluation::ConstPosition;
 use super::call::{CallParameters, PositionalCallee};
+use crate::types::generics::constant_reads::ConstantReads;
+use crate::types::generics::tables::GenericsTables;
+use crate::types::module::template_items::TemplatePart;
 use crate::types::{Capture, CheckedType, ConstTerm, Length, Nominal};
 
 /// One typed field of a struct or of an enum variant, in declaration order.
@@ -45,7 +49,7 @@ impl ExpressionTyping<'_, '_> {
             return self.cyclic_type(decl, file, span);
         }
         self.state.values.declaring.insert(decl);
-        let declared = self.declare_struct(decl, file, span);
+        let declared = self.declare_struct(decl, file, span) && self.declares_within_parts(decl, CheckedType::structure(decl));
         self.state.values.declaring.remove(&decl);
         if declared {
             Some(CheckedType::structure(decl))
@@ -71,11 +75,18 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// The bundle `decl` typed where it is declared: the type each field writes, as a module that names the bundle types it.
+    /// The bundle `decl` typed where it is declared: the type each field writes, as a module that names the bundle types it, and the
+    /// initial value of a field, a position of row 10 used or not. One that reads no parameter, of a field over a parameter of the
+    /// bundle, is of the type each use gives it (`Bit<T> = 0`), so it is judged there.
     fn declared_bundle(&mut self, decl: DeclarationId) {
         for child in self.state.design.declaration_data(decl).children.clone() {
             if let DeclarationKind::Field(field) = &self.state.design.declaration_data(child).kind {
-                self.modules().bundle_type(field.value_type);
+                let (written, initial, directed) = (field.value_type, field.initial_value, field.direction.is_some());
+                let ty = self.modules().bundle_type(written);
+                let is_judged_here = |initial| ty.as_ref().is_some_and(|ty| !ty.has_param() || ConstantReads::of(self.state.design, initial).reads_a_generic_parameter());
+                if directed && initial.is_some_and(is_judged_here) {
+                    self.modules().field_initial_value(child);
+                }
             }
         }
     }
@@ -100,11 +111,12 @@ impl ExpressionTyping<'_, '_> {
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or("", |n| n.text.as_str());
         if matches!(&data.kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) || self.holds_carriers(decl) {
-            // the type of a handle: a bundle is named, never held (`bundle_handles.rs`)
+            // the type of a handle: a bundle is named, never held (`references.rs`)
             if self.state.modules.naming_bundle() {
                 return true;
             }
-            self.refuse_with(file, span, ValueForm::StructItemUsedAsTypeHasCarrier, [name.to_string()]);
+            let message = format!("the bundle `{name}` is a reference, no value: it is the type of a port, a signal, a parameter or a result, and no value holds it (§7 rule 9)");
+            self.coded(file, "E0112", span, message, "a bundle where a value type is");
             return false;
         }
         let Some(fields) = self.fields_of(decl) else { return false };
@@ -116,6 +128,16 @@ impl ExpressionTyping<'_, '_> {
         if let Some(found) = self.state.result.layouts.get(&owner) {
             return Some(found.clone());
         }
+        // the lengths the fields write are over the parameters of `owner`, whichever item names it first
+        let scope = GenericsTables::scope_of(self.state.design, owner);
+        let outer = self.state.generics.replace_generic_item(scope);
+        let fields = self.typed_fields(owner);
+        self.state.generics.replace_generic_item(outer);
+        fields
+    }
+
+    /// The fields `owner` declares, typed and kept in the table of layouts; `None` after a diagnostic.
+    fn typed_fields(&mut self, owner: DeclarationId) -> Option<Vec<FieldType>> {
         let mut fields: Vec<FieldType> = Vec::new();
         let mut ok = true;
         for child in self.state.design.declaration_data(owner).children.clone() {
@@ -130,10 +152,9 @@ impl ExpressionTyping<'_, '_> {
                 continue;
             }
             match self.lower_type(data.value_type) {
-                Some(ty) if self.is_field_type(&ty) => fields.push(FieldType { name, declaration: child, value_type: ty }),
+                Some(ty) if ty.may_be_held() => fields.push(FieldType { name, declaration: child, value_type: ty }),
                 Some(ty) => {
-                    let what = ty.name(self.state.design);
-                    self.refuse_with(field.file, field.span, ValueForm::FieldOfTypeInValueType, [what.to_string()]);
+                    self.reference_held(field.file, field.span, &ty, "a field of a struct or an enum");
                     ok = false;
                 }
                 None => ok = false,
@@ -145,9 +166,11 @@ impl ExpressionTyping<'_, '_> {
         })
     }
 
-    /// Whether a value type may be held by a field: what a value is (§1.2).
-    fn is_field_type(&self, ty: &CheckedType) -> bool {
-        ty.is_value()
+    /// `E0112`: `holder`, a part of an aggregate, holds a value or a template, and `ty` is a reference (§3.1.5): hardware is
+    /// aggregated by a bundle or an array of carriers.
+    fn reference_held(&mut self, file: FileId, span: Span, ty: &CheckedType, holder: &str) {
+        let name = ty.source_name(self.state.design);
+        self.coded(file, "E0112", span, format!("{holder} holds a value, and `{name}` is a reference (§3.1.5)"), "a reference where a value is held");
     }
 
     /// `(A, B)` and `(A,)` (§1.2.4).
@@ -155,9 +178,9 @@ impl ExpressionTyping<'_, '_> {
         let types: Option<Vec<CheckedType>> = items.iter().map(|t| self.lower_type(*t)).collect();
         let types = types?;
         for (ty, node) in types.iter().zip(items) {
-            if !ty.is_value() {
+            if !ty.may_be_held() {
                 let (file, span) = self.type_place(*node);
-                self.checker.refuse_with(file, span, ValueForm::InsideTupleType, [ty.name(self.checker.state.design).to_string()]);
+                self.reference_held(file, span, ty, "a part of a tuple");
                 return None;
             }
         }
@@ -168,54 +191,88 @@ impl ExpressionTyping<'_, '_> {
     /// param stays an expression the elaborator folds per body variant (§8.1.2, QC2).
     pub(in crate::types) fn array_type(&mut self, file: FileId, span: Span, elem: BodyTypeId, len: BodyExpressionId) -> Option<CheckedType> {
         let element = self.lower_type(elem);
-        let length = self.array_length(file, span, len)?;
+        let length = self.array_length(file, len)?;
         let element = element?;
         // an array of carriers or of nodes (CV-23): `CheckedType::Array` over a `Carrier` or a `Node` element, which no value is
         if element.is_carrier_element() {
             return Some(CheckedType::Array(Box::new(element), length));
         }
-        if !element.is_value() && !matches!(element, CheckedType::Module(_)) {
-            self.checker.refuse_with(file, span, ValueForm::ArrayOf, [element.name(self.checker.state.design).to_string()]);
+        if !element.may_be_held() {
+            self.reference_held(file, span, &element, "an element of an array");
             return None;
         }
         Some(CheckedType::Array(Box::new(element), length))
     }
 
+    /// The length `len` of an array type or an array repeat: a number, a length over const
+    /// parameters, one that reads a module param, or the value the evaluator gives it in demand order (P3.2). `Some(None)`
+    /// when it has none and no diagnostic said so yet, `None` when one did.
+    fn constant_length(&mut self, file: FileId, len: BodyExpressionId) -> Option<Option<Length>> {
+        if let Some(count) = self.fold_length(len) {
+            return self.length_within_limit(file, len, u128::from(count)).map(Some);
+        }
+        if let Some(parameter) = self.generics().generic_parameter_of(len) {
+            return Some(Some(Length::Generic(ConstTerm::Param(parameter))));
+        }
+        // `[bool; T::WIDTH]`: the level count of the type argument, known at the instantiation (§2)
+        if let Some(parameter) = self.generics().width_parameter_of(len) {
+            return Some(Some(Length::Generic(ConstTerm::Width(Box::new(CheckedType::Param(parameter))))));
+        }
+        if ConstantReads::of(self.state.design, len).waits_for_the_elaborator() {
+            return self.deferred_length(len);
+        }
+        match self.evaluated_integer(file, len, ConstPosition::ArrayLength) {
+            EvaluatedInteger::Value(count) => self.length_within_limit(file, len, count).map(Some),
+            EvaluatedInteger::NotOne | EvaluatedInteger::Truth(_) | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => Some(None),
+            EvaluatedInteger::Reported => None,
+        }
+    }
+
+    /// The length `count` that `len` gives; `None` after `E0104` when it is past the limit of Appendix C.2.1.
+    fn length_within_limit(&mut self, file: FileId, len: BodyExpressionId, count: u128) -> Option<Length> {
+        if let Some(message) = Length::past_limit(count) {
+            let span = self.state.design.expression_node(len).span;
+            self.coded(file, "E0104", span, message, "too many elements");
+            return None;
+        }
+        u64::try_from(count).ok().map(Length::Fixed)
+    }
+
     /// The length `len` of an array type: a number the checker folds, a length over const parameters, or one that reads a
     /// module param; else `E0188` naming it (§1.2.5).
-    pub(in crate::types) fn array_length(&mut self, file: FileId, span: Span, len: BodyExpressionId) -> Option<Length> {
-        let Some(length) = self.fold_length(len).map(Length::Fixed).or_else(|| self.generic_length(len)).or_else(|| self.module_param_length(len)) else {
+    pub(in crate::types) fn array_length(&mut self, file: FileId, len: BodyExpressionId) -> Option<Length> {
+        // the position is noted first, so a length that is later than `const` is judged whether or not it types (`E0188` beside the type's own fault)
+        self.state.positions.note(len, 1, "the length of an array type");
+        let Some(length) = self.constant_length(file, len)? else {
             let what = self.expression_name(len);
-            self.coded(file, "E0188", span, format!("the length of an array type is a constant, and {what} is not one the checker folds (§1.2.5)"), "not a constant");
+            self.checker.does_not_fold(file, "E0188", len, format!("the length of an array type is a constant, and {what} is not one the checker folds (§1.2.5)"), "not a constant");
             return None;
         };
-        self.state.positions.note(len, 1, "the length of an array type");
         Some(length)
     }
 
-    /// The length that reads a module param (`[T; n]`, `[T; n + 1]`), left as the expression: the checker types it so the
-    /// elaborator's evaluator reads it, and the elaborator folds it per body variant (§8.1.2, QC2).
-    fn module_param_length(&mut self, len: BodyExpressionId) -> Option<Length> {
-        if !self.generics().reads_module_param(len) {
+    /// The length `len` that the elaborator folds, left as the expression: over const parameters (`[T; N + 1]`, §3.8.3, D14) when the
+    /// item is instantiated, over a module param (`[T; n + 1]`) per body variant (§8.1.2, QC2). The checker types it, so that the
+    /// evaluator reads it. `Some(None)` for one that is no integer, which counts nothing; `None` when a diagnostic said why it has no
+    /// type.
+    fn deferred_length(&mut self, len: BodyExpressionId) -> Option<Option<Length>> {
+        let file = self.file_of_expression(len);
+        self.type_deferred(file, len);
+        // an item of an instance placed through a template has the type its module gives it (§8.4.8): elaboration, which folds the length,
+        // knows the module
+        let counted = self.state.design.same_value(len);
+        let is_template_read = self.modules().template_read_of(counted).is_some();
+        let typed = self.state.result.value_type(len);
+        if !is_template_read && typed.is_some_and(|ty| !ty.is_integer()) {
+            return Some(None);
+        }
+        let is_typed = typed.is_some();
+        if ConstantReads::of(self.state.design, len).reads_a_generic_parameter() {
+            self.generics().defer_constant(len);
+        } else if !is_typed {
             return None;
         }
-        self.infer(len)?;
-        Some(Length::Generic(ConstTerm::Expression(self.generics().canonical_length(len))))
-    }
-
-    /// The length `[T; N]` or `[T; N + 1]` writes when it names const parameters (§3.8.3, D14): a
-    /// generic length, folded when the item is instantiated; `None` for any other expression.
-    fn generic_length(&mut self, len: BodyExpressionId) -> Option<Length> {
-        match self.generics().generic_parameter_of(len) {
-            Some(parameter) => Some(Length::Generic(ConstTerm::Param(parameter))),
-            // `[bool; T::WIDTH]`: the level count of the type argument, known at the instantiation (§2)
-            None if let Some(parameter) = self.generics().width_parameter_of(len) => Some(Length::Generic(ConstTerm::Width(parameter))),
-            None if self.generics().mentions_generic_parameter(len) => {
-                self.generics().defer_constant(len);
-                Some(Length::Generic(ConstTerm::Expression(self.generics().canonical_length(len))))
-            }
-            None => None,
-        }
+        Some(Some(Length::Generic(ConstTerm::Expression(self.generics().canonical_length(len)))))
     }
 
     /// The file and span of a type node.
@@ -233,7 +290,7 @@ impl ExpressionTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
         let Some(PomResolution::Declaration(target)) = self.state.design.path_node(path).segments.last().map(|s| s.resolution) else {
-            self.refuse(file, node.span, ValueForm::StructExpressionOfNameThatIsNo);
+            self.coded(file, "E0186", node.span, "a struct expression names a struct or a variant, and this name is neither (§1.3.3)".to_string(), "not a struct");
             return None;
         };
         let (open, owner) = self.constructed_type(target, file, node.span)?;
@@ -284,7 +341,8 @@ impl ExpressionTyping<'_, '_> {
                 self.enum_type(parent, file, span).map(|_| (self.generics().open_type(parent), target))
             }
             other => {
-                self.refuse_with(file, span, ValueForm::AsStructExpression, [RefusedForm::declaration_name(other).to_string()]);
+                let what = RefusedForm::declaration_name(other);
+                self.coded(file, "E0186", span, format!("a struct expression names a struct or a variant, and this name is a {what} (§1.3.3)"), "not a struct");
                 None
             }
         }
@@ -298,7 +356,8 @@ impl ExpressionTyping<'_, '_> {
         let (open, owner) = self.constructed_type(target, file, node.span)?;
         let declared = self.fields_of(owner)?;
         if declared.iter().any(|f| f.name.is_some()) {
-            self.refuse(file, node.span, ValueForm::CallOfStructOrVariantWithNamed);
+            let name = open.name(self.state.design);
+            self.coded(file, "E0186", node.span, format!("the fields of {name} have names: it is built by a struct expression, `{{ name: value }}`, and not by a call (§1.3.3, §1.3.6)"), "fields with names");
             return None;
         }
         let positional: Vec<(usize, BodyExpressionId)> = args.iter().enumerate().filter(|(_, arg)| arg.name.is_none()).map(|(position, arg)| (position, arg.value)).collect();
@@ -331,7 +390,7 @@ impl ExpressionTyping<'_, '_> {
         let (ty, layout) = self.generics().close_constructor(expr, open, declared, &[], file, span)?;
         if !layout.is_empty() {
             let name = ty.name(self.state.design);
-            self.refuse_with(file, span, ValueForm::NameOfWhichHasFieldsUsedAs, [name.to_string()]);
+            self.coded(file, "E0186", span, format!("the name of {name}, which has fields, is no value: it is built with its fields, by a call or a struct expression (§1.3.3, §1.3.6)"), "fields left out");
             return None;
         }
         Some(ty)
@@ -365,8 +424,21 @@ impl ExpressionTyping<'_, '_> {
                 Some(ty) => Some(ty.clone()),
                 None => self.no_field(file, node.span, &found, name),
             },
-            CheckedType::Module(_) => None,
+            CheckedType::Module(module) => self.modules().module_value_item(module, &name.text, file, node.span),
             other => self.no_field(file, node.span, other, name),
+        }
+    }
+
+    /// Whether a value of the type `held` has the field `name`.
+    pub(in crate::types) fn has_field(&mut self, held: &CheckedType, name: &str) -> bool {
+        let position = name.parse::<usize>().ok();
+        match held {
+            CheckedType::Struct(Nominal { declaration, .. }) => self.generics().instance_layout(*declaration, held).is_some_and(|layout| match position {
+                Some(position) => layout.get(position).is_some_and(|field| field.name.is_none()),
+                None => layout.iter().any(|field| field.name.as_deref() == Some(name)),
+            }),
+            CheckedType::Tuple(items) => position.is_some_and(|position| position < items.len()),
+            _ => false,
         }
     }
 
@@ -390,7 +462,7 @@ impl ExpressionTyping<'_, '_> {
             _ => None,
         };
         let mut types = Vec::new();
-        let mut typed = true;
+        let (mut typed, mut ends) = (true, false);
         for (i, item) in items.iter().enumerate() {
             let ty = match wanted.and_then(|w| w.get(i)) {
                 Some(want) => {
@@ -400,17 +472,23 @@ impl ExpressionTyping<'_, '_> {
                 None => self.infer(*item),
             };
             match ty {
-                Some(ty) if ty.is_value() => types.push(ty),
-                Some(ty) => {
-                    let file = self.file_of_expression(*item);
-                    let span = self.state.design.expression_node(*item).span;
-                    self.checker.refuse_with(file, span, ValueForm::InsideTuple, [ty.name(self.checker.state.design).to_string()]);
-                    typed = false;
-                }
+                Some(ty) if ty.may_be_held() => types.push(ty),
+                // a part that never gives a value leaves no tuple to give (§1.5.16)
+                Some(CheckedType::Never) => ends = true,
+                Some(ty) => match self.modules().template_part(*item) {
+                    TemplatePart::Waits => types.push(ty),
+                    TemplatePart::Untyped => typed = false,
+                    TemplatePart::None => {
+                        let file = self.file_of_expression(*item);
+                        let span = self.state.design.expression_node(*item).span;
+                        self.reference_held(file, span, &ty, "a part of a tuple");
+                        typed = false;
+                    }
+                },
                 None => typed = false,
             }
         }
-        typed.then(|| CheckedType::Tuple(types))
+        typed.then(|| if ends { CheckedType::Never } else { CheckedType::Tuple(types) })
     }
 
     // ---- arrays ----------------------------------------------------------------------------
@@ -437,9 +515,9 @@ impl ExpressionTyping<'_, '_> {
                 // an array of templates is a value of the elaboration (§8.4.1, GAPS L88); an array of nodes is a connection (§8.1.10)
                 // an array of arrays of nodes is a connection too (`[[a, b], [c, d]]`, §8.1.10)
                 let nodes = ty.is_carrier_element() && matches!(ty.innermost(), CheckedType::Node(_));
-                if !ty.is_value() && !nodes && !matches!(ty, CheckedType::Module(_) | CheckedType::Node(_)) {
+                if !ty.may_be_held() && !nodes && !matches!(ty, CheckedType::Node(_)) {
                     let span = self.state.design.expression_node(first).span;
-                    self.checker.refuse_with(file, span, ValueForm::InsideArray, [ty.name(self.checker.state.design).to_string()]);
+                    self.reference_held(file, span, &ty, "an element of an array");
                     return None;
                 }
                 for item in items.iter().filter(|i| **i != first) {
@@ -454,8 +532,8 @@ impl ExpressionTyping<'_, '_> {
         Some(CheckedType::array(element, items.len() as u64))
     }
 
-    /// `[x; N]` (§1.2.5): `x` is `Copy`; `N` a const expression the checker folds, else `E0180`
-    /// naming it (the specification gives no code of its own, D6).
+    /// `[x; N]` (§1.2.5): `x` is `Copy`; `N` a const expression the checker folds or evaluates, else `E0188`
+    /// naming it, an array length being of row 1 of T1, and `E0180` for what is no integer.
     pub(super) fn array_repeat(&mut self, expr: BodyExpressionId, element: BodyExpressionId, len: BodyExpressionId, expected: Option<&CheckedType>) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let ty = match expected {
@@ -466,14 +544,36 @@ impl ExpressionTyping<'_, '_> {
             _ => self.infer(element),
         };
         // `[x; N + 1]`: a length over const parameters is generic, folded at an instantiation (§3.8.3)
-        let Some(length) = self.fold_length(len).map(Length::Fixed).or_else(|| self.generic_length(len)).or_else(|| self.module_param_length(len)) else {
-            let span = self.state.design.expression_node(len).span;
-            let what = self.expression_name(len);
-            self.mismatch_text(file, span, "a constant array length", &what);
+        let Some(length) = self.constant_length(file, len)? else {
+            self.repeat_not_folded(file, len);
             return None;
         };
+        // the elaborator evaluates the count, a lone `N` or `T::WIDTH` too, and reads the type the check gave it
+        if matches!(length, Length::Generic(ConstTerm::Param(_) | ConstTerm::Width(_))) {
+            self.type_deferred(file, len);
+        }
+        // the count of a repeat is an array length, so a param it reads is structural (Appendix B.2.1, row 1 †)
+        self.state.positions.note_structural_read(len);
+        if matches!(length, Length::Generic(ConstTerm::Expression(_))) {
+            // a `let` of the module it names may read a value of the run: the judge of the row says so (`E0188`)
+            self.state.positions.note(len, 1, "the length of an array");
+        }
         let ty = ty?;
         Some(CheckedType::Array(Box::new(ty), length))
+    }
+
+    /// The count `count` of an array repeat gives no length: `E0188` for an integer (Appendix B.2.1, row 1), `E0180` for what is no
+    /// integer.
+    fn repeat_not_folded(&mut self, file: FileId, count: BodyExpressionId) {
+        let what = self.expression_name(count);
+        if self.infer(count).is_some_and(|found| found.is_integer()) {
+            self.state.positions.note(count, 1, "the length of an array");
+            let message = format!("the length of an array is a constant, and {what} is not one the checker folds (§1.2.5)");
+            self.checker.does_not_fold(file, "E0188", count, message, "not a constant");
+        } else {
+            let span = self.state.design.expression_node(count).span;
+            self.mismatch_text(file, span, "a constant array length", &what);
+        }
     }
 
     /// `e[i]` reads an element of an array (§1.5.9); an index is
@@ -494,6 +594,10 @@ impl ExpressionTyping<'_, '_> {
                 return None;
             }
         };
+        // a node is hardware, named at elaboration wherever it is read (Appendix B.2.1, row 4)
+        if matches!(element.innermost(), CheckedType::Node(_)) {
+            self.state.positions.note_chosen_index(index, "the index of an array of nodes");
+        }
         Some(element)
     }
 

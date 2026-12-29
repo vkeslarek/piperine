@@ -1,0 +1,8 @@
+* the quantities ngspice reports for a level-3 MESA MESFET in the linear region, m 2
+VD d 0 DC 0.3
+VG g 0 DC -0.2
+Z1 d g 0 ncard l=1u w=150u m=2
+.model ncard nmf (level=3 rdi=2.7 rsi=2.7 mu=0.2 m=2.2 vto=-2.04 eta=1.5 tc=0.001 sigma0=0.02 vsigma=0.1 vsigmat=1.37 delta=5 beta=0.0085 rd=5 rs=5 ggr=0 lambda=0.04)
+.options reltol=1e-6
+.op
+.end

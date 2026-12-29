@@ -5,7 +5,7 @@
 
 use piperine_ir::InstanceId;
 use piperine_parity::digital_cases::CompileSeries;
-use piperine_plan::{BoundarySource, FusedDomainPlan, FusedNet, MemberReaction, SlotWriter};
+use piperine_plan::{BoundarySource, FusedDomainPlan, FusedNet, FusedSites, MemberReaction, SlotWriter};
 use piperine_transpile::print::fused::{NetPlace, PlaceIndex};
 
 use crate::fused_source::FusedDesign;
@@ -70,8 +70,9 @@ impl PlaceScan<'_> {
                 asked += 2;
             }
         }
-        for k in 0..boundary.outputs.len() {
-            assert_eq!(index.committed_before(k), Some(boundary.outputs[..k].iter().filter(|output| output.writer == SlotWriter::Register).count() as u32));
+        for (k, site) in self.domain.sites.commits.iter().enumerate() {
+            assert_eq!(index.site(site.member, site.reaction, site.member_statement), Some(FusedSites::FAULT + 1 + k as u32), "a statement of the unit of its own");
+            assert_eq!(boundary.outputs[site.output].writer, SlotWriter::Register);
             asked += 1;
         }
         assert_eq!(index.ordinal(InstanceId(u32::MAX)), None, "an instance that is no member");

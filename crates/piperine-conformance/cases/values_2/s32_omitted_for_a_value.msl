@@ -1,0 +1,6 @@
+//! items: 3.2.4
+//! expect: refuse E0141 at 4:38
+
+fn call(f: fn(u8, u8) -> u8) -> u8 { f(1) }
+
+module Top() {}

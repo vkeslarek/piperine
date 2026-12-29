@@ -1,0 +1,7 @@
+* the pinch-off of an n-channel jfet at vgs = -1 V: vds stepped finely across vgs - vt0 = 1 V, where the linear region meets saturation
+V1 g 0 DC -1
+V2 d 0 DC 0
+J1 d g 0 jm
+.model jm njf (vt0=-2 beta=1e-3 lambda=0.02 b=0.8)
+.dc v2 0.8 1.2 0.01
+.end

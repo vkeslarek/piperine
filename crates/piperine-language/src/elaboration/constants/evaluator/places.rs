@@ -2,7 +2,6 @@
 
 use piperine_ir::{TypeConstant};
 use super::{Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::ConstantForm;
 use super::operator_plan::OperatorImplementation;
 use crate::pom::{BinaryOperator, DeclarationId, BodyExpressionId, BodyExpressionKind, PomResolution};
 
@@ -55,7 +54,7 @@ impl ConstEval<'_, '_> {
     /// the call of the operator's `impl` the check chose over the place and `rhs`, or the built-in operator, which wraps as the
     /// place's type does.
     pub(super) fn assigned_value(&mut self, expr: BodyExpressionId, op: Option<BinaryOperator>, target: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let Some(op) = op else { return self.fold(rhs, bindings) };
+        let Some(op) = op else { return self.carried(rhs, bindings) };
         match self.operator_implementation(expr, target) {
             Some(OperatorImplementation::Written) => return self.method(expr, target, &[rhs], bindings),
             Some(OperatorImplementation::Missing) => return Err(ConstFault::internal(expr, "the checker met this bound with an impl the instance does not have")),
@@ -67,9 +66,9 @@ impl ConstEval<'_, '_> {
         self.known_binary(target, op, (target, current), (rhs, value))
     }
 
-    /// Evaluates `rhs` and writes it into `local` at `steps`. The place of `op=` is evaluated once, before `rhs` runs: its old value is
-    /// read from the positions the new one is written at.
+    /// Evaluates `rhs` and writes it into `local` at `steps`.
     pub(super) fn write_place(&mut self, expr: BodyExpressionId, local: DeclarationId, steps: &[PlaceStep], target: BodyExpressionId, op: Option<BinaryOperator>, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
+        // the place of `op=` is evaluated once, before `rhs` runs: its old value is read from the positions the new one is written at
         let before = match op {
             Some(_) => Some(self.positions(steps, bindings)?),
             None => None,
@@ -96,22 +95,7 @@ impl ConstEval<'_, '_> {
 
     /// The value `local`, which the assignment `expr` writes into, holds now.
     fn assigned_root(&self, expr: BodyExpressionId, local: DeclarationId) -> Result<TypeConstant, ConstFault> {
-        self.locals.get(&local).copied().ok_or_else(|| ConstFault::refused(expr, ConstantForm::AssignmentIntoLocalWithNoValue))
-    }
-
-    /// The position each step of a place names, the index expressions folded in order.
-    fn positions(&mut self, steps: &[PlaceStep], bindings: &Bindings) -> Result<Vec<usize>, ConstFault> {
-        let mut positions = Vec::with_capacity(steps.len());
-        for step in steps {
-            positions.push(match step {
-                PlaceStep::Field(at) => *at,
-                PlaceStep::Element(index) => match self.fold(*index, bindings)? {
-                    TypeConstant::Integer(at) if at >= 0 => at as usize,
-                    _ => return Err(ConstFault::refused(*index, ConstantForm::ElementIndexThatIsNotNonNegative)),
-                },
-            });
-        }
-        Ok(positions)
+        self.locals.get(&local).copied().ok_or_else(|| ConstFault::Dynamic { expression: expr, what: "a local whose value the run gives".to_string() })
     }
 
     /// The part of `whole` at `positions`.
@@ -122,6 +106,24 @@ impl ConstEval<'_, '_> {
             value = parts.get(*at).copied().ok_or_else(|| ConstFault::Panic { expression: expr, what: format!("the index {at} is out of range for an array of {} elements (§1.5.25)", parts.len()) })?;
         }
         Ok(value)
+    }
+
+    /// The position each step of a place names, the index expressions folded in order.
+    fn positions(&mut self, steps: &[PlaceStep], bindings: &Bindings) -> Result<Vec<usize>, ConstFault> {
+        let mut positions = Vec::new();
+        for step in steps {
+            positions.push(match step {
+                PlaceStep::Field(at) => *at,
+                PlaceStep::Element(index) => {
+                    let folded = self.fold(*index, bindings)?;
+                    match self.saturated_integer(*index, folded) {
+                        Some(at) if at >= 0 => usize::try_from(at).unwrap_or(usize::MAX),
+                        _ => return Err(ConstFault::panicked(*index, "an element index below zero")),
+                    }
+                }
+            });
+        }
+        Ok(positions)
     }
 
     /// `whole` with the part at `positions` replaced by `value`.

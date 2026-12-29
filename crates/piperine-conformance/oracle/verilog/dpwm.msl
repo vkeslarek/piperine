@@ -1,0 +1,25 @@
+// The harness of the buck's `Dpwm`, a crate whose dependency `buck` is `examples/buck`: the package's own oscillator, the fixed duty word and the two trips
+// of `dpwm.v`.
+use buck::dpwm::{Dpwm, Osc};
+
+module Stimulus(out oc: Bit = false, out sink_oc: Bit = false) {}
+digital for Stimulus {
+    on at(4.3u) { oc <- true; }
+    on at(4.32u) { oc <- false; }
+    on at(7.2u) { sink_oc <- true; }
+    on at(7.22u) { sink_oc <- false; }
+}
+module Twin() {
+    signal clk: Bit;
+    signal run: Bit = true;
+    signal duty: Bit<u12> = 1325;
+    signal oc: Bit;
+    signal sink_oc: Bit;
+    signal hs: Bit;
+    signal ls: Bit;
+    signal sample: Bit;
+    signal cut: Bit;
+    let stimulus = Stimulus(oc, sink_oc);
+    let osc = Osc(clk) { f: 200M };
+    let dpwm = Dpwm(clk, run, duty, oc, sink_oc, hs, ls, sample, cut);
+}

@@ -4,11 +4,11 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use piperine_api::{SessionBuilt, Failure, ApiProject, RunSpec, Session};
+use piperine_api::{Resolution, SessionBuilt, Failure, Project, RunSpec, Session};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
-use crate::commands::{Locate, Select};
+use crate::commands::{Locate, Select, Warnings};
 use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
 
@@ -16,10 +16,14 @@ use crate::render::diagnostic::DiagnosticReport;
 pub struct BuildCommand {
     /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// What `--locked` and `--offline` allow of the resolution.
+    pub resolution: Resolution,
     /// Run names; an empty list selects all runs.
     pub runs: Vec<String>,
     /// Include generated source paths in the output.
     pub verbose: bool,
+    /// Treat every warning as an error.
+    pub deny_warnings: bool,
 }
 
 impl BuildCommand {
@@ -30,14 +34,15 @@ impl BuildCommand {
             // a closed standard error leaves nothing to tell; the command fails either way
             let _ = DiagnosticReport::write(failure, err);
         };
-        let selected = Locate::package(self.project.as_deref()).and_then(|project| Select::runs(&project, &self.runs).map(|specs| (project, specs)));
-        let (project, specs) = match selected {
+        let selected = Locate::package(self.project.as_deref(), self.resolution).and_then(|project| Select::runs(&project, &self.runs).map(|specs| (project, specs)));
+        let (mut project, specs) = match selected {
             Ok(found) => found,
             Err(failure) => {
                 report(&failure, err);
                 return if matches!(failure, Failure::NoRun { .. }) { CliExit::Usage } else { CliExit::Failed };
             }
         };
+        project.set_deny_warnings(self.deny_warnings);
         let settings = match Settings::from_environment() {
             Ok(settings) => settings,
             Err(error) => {
@@ -47,7 +52,7 @@ impl BuildCommand {
         };
         let mut exit = CliExit::Done;
         for spec in &specs {
-            match self.build(&project, spec, &settings) {
+            match self.build(&project, spec, &settings, err) {
                 Ok(lines) => {
                     let mut out = out.borrow_mut();
                     if let Err(error) = out.write_all(lines.as_bytes()).and_then(|()| out.flush()) {
@@ -66,8 +71,9 @@ impl BuildCommand {
 
     /// The lines one run prints: what the session did, and with `--verbose` the generated
     /// source after a compiled or cached line.
-    fn build(&self, project: &ApiProject, spec: &RunSpec, settings: &Settings) -> Result<String, Failure> {
+    fn build(&self, project: &Project, spec: &RunSpec, settings: &Settings, err: &mut dyn Write) -> Result<String, Failure> {
         let session = Session::open(project, spec, settings)?;
+        Warnings::write(session.warnings(), err);
         Ok(match session.built() {
             SessionBuilt::Compiled { source } => self.listed(spec, "compiled", Some(source)),
             SessionBuilt::Cached { source } => self.listed(spec, "cached", Some(source)),

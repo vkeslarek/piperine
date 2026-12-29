@@ -1,0 +1,7 @@
+* the diode variant with its series resistance, in AC
+V1 in 0 DC -1 AC 1
+U1 in out 0 um l=1m n=4
+Rload out 0 1k
+.model um urc rperl=1e5 cperl=1e-9 isperl=1e-9 rsperl=10
+.ac dec 10 1k 10G
+.end

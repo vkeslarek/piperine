@@ -1,0 +1,12 @@
+//! Twin of `diode_iv.cir`: diode_iv: forward and reverse through 1 ohm, swept.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module DiodeIv() {
+    signal vin: Electrical;
+    signal a: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(0.0) };
+    let r1 = Resistor(vin, a) { r: 1.0 };
+    let d1 = Diode(a, gnd) { is: 1e-14 };
+}

@@ -11,8 +11,8 @@ use crate::ids::{ExpressionId, IrTypeId};
 use crate::model::{BodyData, Carrier, CarrierRole, Expression, FunctionData, IrOrigin, ReprForm, TypeData, ModelTypeKind, ValueType};
 use crate::typing::Typing;
 
-/// A type written in the IR, with the item that wrote it and where.
-type WrittenType = (String, IrOrigin, ValueType);
+/// A type written in the IR that is not well formed: the item that wrote it, where, and what is wrong with it.
+type MalformedType = (String, IrOrigin, String);
 
 impl TypeCheck<'_> {
     /// Runs the type passes in their order.
@@ -29,30 +29,28 @@ impl TypeCheck<'_> {
     /// Every type written in the IR is well formed: an integer width in 1..=2^32 - 1 (Q4 of the number widths, which supersedes the earlier 1..=64: a width past 64 is a `U64` field of `ceil(N/64)` elements).
     fn declared_types(&mut self) {
         let ir = self.reader.ir;
-        let mut found: Vec<WrittenType> = Vec::new();
+        let mut found: Vec<MalformedType> = Vec::new();
         for body in &ir.bodies {
             self.body_types(body, &mut found);
         }
         for net in &ir.nets {
-            found.push((format!("net {}", net.path), net.origin.clone(), net.value_type.clone()));
+            self.collect_malformed(&mut found, || format!("net {}", net.path), &net.origin, &net.value_type);
         }
         for function in &ir.functions {
             let item = format!("function {}", function.name);
             for l in &function.locals {
-                found.push((format!("{item} local {}", l.name), function.origin.clone(), l.value_type.clone()));
+                self.collect_malformed(&mut found, || format!("{item} local {}", l.name), &function.origin, &l.value_type);
             }
-            found.push((format!("{item} result"), function.origin.clone(), function.return_type.clone()));
+            self.collect_malformed(&mut found, || format!("{item} result"), &function.origin, &function.return_type);
         }
         for (i, data) in ir.expressions.iter().enumerate() {
-            found.push((format!("expr {i}"), data.origin.clone(), data.value_type.clone()));
+            self.collect_malformed(&mut found, || format!("expr {i}"), &data.origin, &data.value_type);
             if let Expression::Cast { to, .. } = &data.kind {
-                found.push((format!("expr {i}"), data.origin.clone(), to.clone()));
+                self.collect_malformed(&mut found, || format!("expr {i}"), &data.origin, to);
             }
         }
-        for (item, origin, value_type) in found {
-            if let Some(what) = self.malformed(&value_type) {
-                self.findings.report(item, origin, what);
-            }
+        for (item, origin, what) in found {
+            self.findings.report(item, origin, what);
         }
         for (index, data) in ir.types.iter().enumerate() {
             self.type_instance(data);
@@ -60,37 +58,60 @@ impl TypeCheck<'_> {
         }
     }
 
-    /// The types `body` writes (its params, locals, stream fields and carriers) into `found`; a
+    /// Adds `value_type`, written at `origin` by the item `item` names, to `found` when it is not well formed. The item is named only
+    /// then: the name of a body lists its key params, and one text for each of its params would be the square of them.
+    fn collect_malformed(&self, found: &mut Vec<MalformedType>, item: impl FnOnce() -> String, origin: &IrOrigin, value_type: &ValueType) {
+        if let Some(what) = self.malformed(value_type) {
+            found.push((item(), origin.clone(), what));
+        }
+    }
+
+    /// The types `body` writes (its params, locals, stream fields and carriers) that are not well formed, into `found`; a
     /// stream field or a carrier a pin cannot hold, and a carrier's initial value, are checked here.
-    fn body_types(&mut self, body: &BodyData, found: &mut Vec<WrittenType>) {
+    fn body_types(&mut self, body: &BodyData, found: &mut Vec<MalformedType>) {
         let item = format!("body {}", body.name);
         for p in &body.params {
-            found.push((format!("{item} param {}", p.name), p.origin.clone(), p.value_type.clone()));
+            self.collect_malformed(found, || format!("{item} param {}", p.name), &p.origin, &p.value_type);
         }
-        for l in &body.locals {
-            found.push((format!("{item} local {}", l.name), body.origin.clone(), l.value_type.clone()));
+        for l in body.locals.iter().chain(&body.drive_locals) {
+            self.collect_malformed(found, || format!("{item} local {}", l.name), &body.origin, &l.value_type);
         }
         for r in &body.reactions {
             for l in &r.locals {
-                found.push((format!("{item} reaction local {}", l.name), r.origin.clone(), l.value_type.clone()));
+                self.collect_malformed(found, || format!("{item} reaction local {}", l.name), &r.origin, &l.value_type);
             }
         }
         for stream in &body.streams {
             let mut names: BTreeSet<&str> = BTreeSet::new();
             for f in &stream.fields {
                 let at = format!("{item} stream {}", stream.name);
-                if !self.pin_can_hold(&f.value_type) {
+                if !self.record_can_hold(&f.value_type) {
                     self.findings.report(at.clone(), body.origin.clone(), format!("a stream field holds `bool`, `f64` or an integer type, found {} for {}", f.value_type, f.name));
                 }
                 if !names.insert(f.name.as_str()) {
                     self.findings.report(at.clone(), body.origin.clone(), format!("stream {} has two fields named {}", stream.name, f.name));
                 }
-                found.push((at, body.origin.clone(), f.value_type.clone()));
+                self.collect_malformed(found, || at, &body.origin, &f.value_type);
             }
         }
         for c in &body.carriers {
             self.carrier_type(&item, c);
-            found.push((format!("{item} carrier {}", c.name), c.origin.clone(), c.value_type.clone()));
+            self.collect_malformed(found, || format!("{item} carrier {}", c.name), &c.origin, &c.value_type);
+        }
+        self.kept_initial_values(&item, body);
+    }
+
+    /// Each carrier of `body` whose initial value holds whoever drives it is one of its carriers, has one, and has one drive: a
+    /// resolved carrier has a first commit for each of its drives (part II §5.2.12).
+    fn kept_initial_values(&mut self, item: &str, body: &BodyData) {
+        for &index in &body.kept_initial_values {
+            let Some(carrier) = body.carriers.get(index as usize) else {
+                self.findings.report(item.to_string(), body.origin.clone(), format!("the kept initial value of carrier {index}, out of range ({} carriers)", body.carriers.len()));
+                continue;
+            };
+            if carrier.initial_value.is_none() || matches!(carrier.role, CarrierRole::Resolved { .. }) {
+                self.findings.report(format!("{item} carrier {}", carrier.name), carrier.origin.clone(), format!("carrier {} keeps an initial value it does not have, or combines its drives", carrier.name));
+            }
         }
     }
 
@@ -125,15 +146,20 @@ impl TypeCheck<'_> {
     }
 
     /// Whether a pin can hold a value of `value_type`: a scalar, or a tuple, an array, a struct, an enum's
-    /// payload or an `Option` whose parts a pin can hold (§2: every part has a `Repr`).
+    /// payload whose parts a pin can hold (§2: every part has a `Repr`).
     fn pin_can_hold(&self, value_type: &ValueType) -> bool {
+        !self.reader.ir.holds_text(value_type) && self.record_can_hold(value_type)
+    }
+
+    /// Whether a record field can hold a value of `value_type`: what a pin can hold, and a `str` chosen at run time,
+    /// alone or in a part (§22.9.1, ABI §1.7).
+    fn record_can_hold(&self, value_type: &ValueType) -> bool {
         let mut stack = vec![value_type];
         let mut seen = BTreeSet::new();
         while let Some(t) = stack.pop() {
             match t {
                 ValueType::Tuple(items) => stack.extend(items),
                 ValueType::Array(element, _) => stack.push(element),
-                ValueType::Option(inner) => stack.push(inner),
                 ValueType::Struct(id) | ValueType::Enum(id) => {
                     let Some(data) = self.reader.ir.types.get(id.index()) else { return false };
                     if !seen.insert(id.index()) {
@@ -145,7 +171,7 @@ impl TypeCheck<'_> {
                     }
                 }
                 // `()` is a value of width 0 (§2): a pin holds it, in no byte
-                ValueType::Unit => {}
+                ValueType::Unit | ValueType::Text => {}
                 scalar if Typing::scalar(scalar) => {}
                 _ => return false,
             }
@@ -165,7 +191,7 @@ impl TypeCheck<'_> {
     /// A hand-written `Repr`: `encode` takes the type and returns `[bool; width]`, `decode`
     /// takes `[bool; width]` and returns `Option` of the type, and `width` is at least one level.
     fn hand_written_repr(&mut self, index: usize, data: &TypeData) {
-        let ReprForm::HandWritten { width, encode, decode } = data.repr else { return };
+        let ReprForm::HandWritten { width, encode, decode, present } = data.repr else { return };
         let item = format!("type {}", data.name);
         let own = match data.kind {
             ModelTypeKind::Struct { .. } => ValueType::Struct(IrTypeId(index as u32)),
@@ -183,8 +209,17 @@ impl TypeCheck<'_> {
         if !takes(encode, &own) || encode.return_type != levels {
             self.findings.report(item.clone(), data.origin.clone(), format!("the encode of a hand-written Repr takes {own} and returns {levels}, `{}` does not", encode.name));
         }
-        if !takes(decode, &levels) || decode.return_type != ValueType::Option(Box::new(own.clone())) {
-            self.findings.report(item, data.origin.clone(), format!("the decode of a hand-written Repr takes {levels} and returns Option<{own}>, `{}` does not", decode.name));
+        if !takes(decode, &levels) || !self.holds_in_variant(&decode.return_type, present, &own) {
+            self.findings.report(item, data.origin.clone(), format!("the decode of a hand-written Repr takes {levels} and returns an enum whose variant {present} holds {own}, `{}` does not", decode.name));
+        }
+    }
+
+    /// Whether `value_type` is an enum whose variant `variant` holds exactly one field, of type `held`.
+    fn holds_in_variant(&self, value_type: &ValueType, variant: u32, held: &ValueType) -> bool {
+        let ValueType::Enum(id) = value_type else { return false };
+        match self.reader.ir.types.get(id.index()).map(|data| &data.kind) {
+            Some(ModelTypeKind::Enum { variants, .. }) => variants.get(variant as usize).is_some_and(|variant| matches!(variant.fields.as_slice(), [(_, field)] if field == held)),
+            _ => false,
         }
     }
 
@@ -211,7 +246,7 @@ impl TypeCheck<'_> {
                     return Some(format!("type {t} names a struct as an enum"));
                 }
                 ValueType::Tuple(parts) => stack.extend(parts),
-                ValueType::Array(element, _) | ValueType::Option(element) => stack.push(element),
+                ValueType::Array(element, _) => stack.push(element),
                 _ => {}
             }
         }

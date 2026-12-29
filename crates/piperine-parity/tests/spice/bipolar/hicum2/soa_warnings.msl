@@ -1,0 +1,13 @@
+//! Twin of `soa_warnings.cir`: the safe-operating-area warnings of an npn past its three limits and of one inside them.
+mod devices;
+use devices::*;
+use std::spice::bipolar::Hicum2;
+
+module SoaWarnings() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: 0.7 }(b, gnd);
+    let v2 = Source { dc: 2.0 }(c, gnd);
+    let q1 = Hicum2 { vbe_max: 0.5, vbc_max: 1.0, vce_max: 1.5 }(c, b, gnd, gnd);
+    let q2 = Hicum2 { vbe_max: 0.8, vbc_max: 1.4, vce_max: 2.1 }(c, b, gnd, gnd);
+}

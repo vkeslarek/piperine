@@ -1,0 +1,12 @@
+//! Twin of `forward_low.cir`: forward at low injection.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module ForwardLow() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(0.6) };
+    let r1 = Resistor(vin, r#out) { r: 10k };
+    let d1 = Diode(r#out, gnd) { is: 5e-15, n: 1.05 };
+}

@@ -2,6 +2,7 @@
 //! runs of a small bound, compiled and run against its print as one function: the same bits at every analysis, and the
 //! same `E0418` fault where a switch branch receives both quantities in one solve.
 
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_solver::prelude::AnalysisContext;
 use piperine_transpile::Transpiler;
 
@@ -29,13 +30,13 @@ impl StructuredBlock {
                 20 => lines.push("emit(\"newton\", v: x20);".to_string()),
                 25 if both => lines.push("if en { v(b, gnd) +> x25 * 0.5; i(b, gnd) +> x24 * 1.0e-3; }".to_string()),
                 25 => lines.push("if en { v(b, gnd) +> x25 * 0.5; } else { i(b, gnd) +> v(b) * 1.0e-3 + x24 * 1.0e-6; }".to_string()),
-                31 => lines.push("i(a, gnd) +> ddt(x31 * 1.0e-12);".to_string()),
+                31 => lines.push("charge(q) +> x31 * 1.0e-12; i(a, gnd) +> ddt(q);".to_string()),
                 _ => {}
             }
         }
         lines.push(format!("i(a, gnd) +> x{} * 1.0e-4;", Self::LINKS - 1));
         format!(
-            "module Device(a: Electrical, b: Electrical, in en: Bit) {{}}
+            "module Device(a: Electrical, b: Electrical, in en: Bit) {{ signal q: Charge; }}
             analog for Device {{ {} }}
             module Bench() {{
                 signal s: Electrical;
@@ -111,12 +112,12 @@ impl StructuredBlock {
         // and a block whose `if` has arms over the bound, split inside the `if`; a mutable local leaves the arm
         let conditional = ConditionalBlock::text();
         let structured: &[&str] = &["fn terms_block_5<", "_on_ = false;", "E0418"];
-        // and the param-only `let`s `terms` computes in `f64`, in runs of 2 lines
+        // and the steps of the values params alone give, in runs of 2 lines
         let cases = [
             (true, StructuredBlock::text(true, false), structured, StructuredBlock::BOUND),
             (false, StructuredBlock::text(false, false), structured, StructuredBlock::BOUND),
             (true, conditional, &["fn terms_block_3<", "} else {", "{ acc = "][..], StructuredBlock::BOUND),
-            (true, ParamOnlyChain::text(true), &["fn terms_params_1("][..], 2),
+            (true, ParamOnlyChain::text(true), &["fn prepared_block_1<"][..], 2),
         ];
         for (en, text, markers, bound) in cases {
             let design = TwinDesign::new(&text);
@@ -143,4 +144,33 @@ fn a_split_switch_branch_raises_e0418_as_the_unsplit_one() {
     let (split, unsplit) = (StructuredBlock::operating_point(&design, StructuredBlock::BOUND), StructuredBlock::operating_point(&design, usize::MAX));
     assert_eq!(split, unsplit, "split and unsplit end alike");
     assert!(split.contains("E0418"), "{split}");
+}
+
+#[test]
+fn a_field_named_as_a_local_of_another_run_leaves_the_runs_their_values() {
+    // §11: `level` is a field before the block binds the local `level`, and `gain` one after an `if` whose arms bind a `gain`. At 1 V:
+    // start 1 * 2 = 2, raised 3, doubled 6, level 3 and then 3 + 4 = 7, kept 13, and the last 13 * 0.5 = 6.5
+    let design = TwinDesign::new(
+        "struct Bias { level: f64, gain: f64 }
+        fn scaled(bias: Bias) -> f64 { bias.level * bias.gain }
+        module Device(a: Electrical, b: Electrical) {}
+        analog for Device {
+            let start = scaled(Bias { level: v(a), gain: 2.0 });
+            let raised = start + 1.0;
+            let doubled = raised * 2.0;
+            let level = 0.0;
+            if v(a) > 0.5 { level = raised; }
+            if v(a) > 0.25 { let gain = v(a) * 4.0; level += gain; } else { let gain = 1.0; level -= gain; }
+            let kept = level + doubled;
+            v(b, gnd) +> scaled(Bias { level: kept, gain: 0.5 });
+        }
+        module Bench() { signal o: Electrical; signal q: Electrical; let device = Device(o, q); }
+        analog for Bench { v(o, gnd) +> 1.0; }",
+    );
+    for bound in [3, usize::MAX] {
+        let mut running = design.running_at(bound).unwrap_or_else(|rejection| panic!("runs of {bound}: {rejection}"));
+        let node = TwinRun::node(&running, "q");
+        let solved = running.circuit.dc(AnalysisContext::default()).and_then(|mut dc| dc.solve()).unwrap_or_else(|error| panic!("{error}"));
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", "v(q)", Coordinate::OperatingPoint), 6.5, solved.get_node(&node).expect("a value of q"));
+    }
 }

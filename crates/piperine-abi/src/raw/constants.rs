@@ -1,4 +1,4 @@
-//! The named `u32` constants of the specification (ABI §8.2) and the groups of them (`status`, `leaf`, `aspect`, the
+//! The named `u32` constants of the specification (ABI §1.2) and the groups of them (`status`, `leaf`, `aspect`, the
 //! linkage, the tables and the flags), with the named values that stand where an index or an element is expected.
 
 // ─── Constants ──────────────────────────────────────────────────────────────
@@ -38,6 +38,9 @@ pub mod leaf {
     pub const F64: u32 = 11;
     /// UTF-8 text: one byte per element, `count` the capacity, zero-padded; a reader stops at the first zero (ABI §1.6).
     pub const TEXT: u32 = 12;
+    /// A text by its place: an unsigned 32-bit index into the texts the producer kept for the field (ABI §1.7). The solvers and the
+    /// owner deliver it unchanged and read none of it.
+    pub const TEXT_INDEX: u32 = 13;
 }
 
 /// The status a call returns (ABI Annex A, concept 13).
@@ -56,6 +59,8 @@ pub mod status {
 pub const WHOLE_ARRAY: u64 = u64::MAX;
 /// `SESSION_DEFAULT`: the index that stands for the session's own tolerance or bound (ABI §6).
 pub const SESSION_DEFAULT: u32 = u32::MAX - 1;
+/// `NO_LEAST_DELAY`: the `minimum_delay` of a commit site that promises nothing (ABI §7.5).
+pub const NO_LEAST_DELAY: u32 = u32::MAX - 2;
 
 /// `discrete_pin_flag::*` (ABI §4.2).
 pub mod discrete_pin_flag {
@@ -99,6 +104,8 @@ pub mod linkage_kind {
     pub const SETTLE: u32 = 12;
     /// The session parameter whose name is the pin's name.
     pub const SESSION_PARAMETER: u32 = 13;
+    /// The analysis in course is a DC sweep: a DC analysis of more than its one operating point (§11.1.1).
+    pub const ANALYSIS_DC_SWEEP: u32 = 14;
 }
 
 /// `linkage_flag::*` (ABI §5.4).
@@ -119,6 +126,16 @@ pub mod term_operator {
     pub const CONVOLUTION: u32 = 4;
     /// Adds the value the term's function wrote at the last accepted solution, kept by the solver from there on (ABI §6.1.2).
     pub const LAST_ACCEPTED: u32 = 5;
+}
+
+/// `delay_interpolation::*` (ABI §6.1): how a `DELAY` term reads its history between two accepted points.
+pub mod delay_interpolation {
+    /// The line through the two neighbouring points.
+    pub const LINEAR: u32 = 1;
+    /// The quadratic through the two neighbouring points and the point before them.
+    pub const QUADRATIC: u32 = 2;
+    /// The quadratic, or the line where the quadratic value leaves the range of the three points.
+    pub const MIXED: u32 = 3;
 }
 
 /// `small_signal_source_kind::*` (ABI §6.3).
@@ -187,6 +204,8 @@ pub mod aspect {
     pub const TERM_STEADY_GAIN: u32 = 27;
     /// The frequency response of the kernel of a `CONVOLUTION` term: the real part, then the imaginary.
     pub const TERM_RESPONSE: u32 = 28;
+    /// What a term that names no pin, and whose operator keeps a history, gives at the solution read.
+    pub const TERM_OUTPUT: u32 = 29;
 }
 
 /// `function_flag::*` (ABI §7).

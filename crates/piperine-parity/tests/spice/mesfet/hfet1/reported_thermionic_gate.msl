@@ -1,0 +1,12 @@
+//! Twin of `reported_thermionic_gate.cir`: the quantities ngspice reports for an n-channel level-5 HFET with the thermionic gate currents of gatemod 1, m 3.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Hfet1, HfetPolarity};
+
+module ReportedThermionicGate() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 1.5 }(d, gnd);
+    let vg = Source { dc: 0.6 }(g, gnd);
+    let z1 = Hfet1 { polarity: HfetPolarity::Nhfet, l: 1e-06, w: 1e-05, m: Some(3.0), rd: 10.0, rs: 10.0, rg: 5.0, ri: 2.0, rf: 2.0, lambda: 0.17, gatemod: 1 }(d, g, gnd);
+}

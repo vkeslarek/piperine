@@ -1,6 +1,5 @@
 //! The control state of the body being checked: which deferred locals are assigned (§1.7.5),
-//! and, as later tasks add them, the loops and the functions the next `break` or `return`
-//! leaves.
+//! the loops a `break` or `continue` leaves, and the function or closure the next `return` leaves.
 
 use std::collections::BTreeSet;
 
@@ -82,13 +81,31 @@ pub(in crate::types) struct ExitFrame {
     pub(super) inferred: bool,
     /// The type of the first `return value` met while the result is inferred.
     pub(super) returned: Option<CheckedType>,
+    /// The `?`s met while the result is inferred: which `impl` of `Try` each calls is known only once the result is.
+    pub(super) deferred: Vec<PendingTry>,
+}
+
+/// A `?` whose `impl` of `Try` reads the result of a closure still being inferred (H.10): the arguments of the `impl` are
+/// found from the operand and that result once the closure's body has given it.
+#[derive(Debug, Clone)]
+pub(in crate::types) struct PendingTry {
+    /// The `?` expression.
+    pub(super) expression: crate::pom::BodyExpressionId,
+    /// The `impl` of `Try` that takes the operand.
+    pub(super) owner: DeclarationId,
+    /// The type the `impl` is written for.
+    pub(super) self_type: CheckedType,
+    /// The type of the operand.
+    pub(super) operand: CheckedType,
+    /// The `R` of the `impl`'s `Try<T, R>`, which the closure's result meets.
+    pub(super) result: CheckedType,
 }
 
 impl ExitFrame {
     /// A function or closure with the declared `result`; with none, `inferred` says whether the
     /// body is to give it.
     pub(in crate::types) fn new(result: Option<CheckedType>, inferred: bool) -> Self {
-        ExitFrame { result, inferred, returned: None }
+        ExitFrame { result, inferred, returned: None, deferred: Vec::new() }
     }
 }
 

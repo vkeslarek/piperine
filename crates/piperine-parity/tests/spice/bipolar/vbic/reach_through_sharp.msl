@@ -1,0 +1,12 @@
+//! Twin of `reach_through_sharp.cir`: the B-C capacitance beyond the reach-through voltage with no smoothing (ajc not above zero, vrt given), read in AC at a reverse bias of 8 V.
+mod devices;
+use devices::*;
+use std::spice::bipolar::Vbic;
+
+module ReachThroughSharp() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: 0.0 }(b, gnd);
+    let v2 = Source { dc: 8.0, ac: 1.0 }(c, gnd);
+    let q1 = Vbic { is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 5e-15, rcx: Some(10.0), rci: 60.0, rbx: Some(10.0), rbi: 40.0, re: Some(2.0), rs: Some(20.0), rbp: 40.0, vef: 10.0, ver: 4.0, ikf: 0.002, ikr: 0.0002, cje: 1e-13, cjc: 5e-14, tf: 1e-11, tr: 1e-10, ajc: -0.4, vrt: 2.0, cjcp: 1e-13, ajs: -0.3 }(c, b, gnd, gnd);
+}

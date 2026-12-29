@@ -13,9 +13,8 @@ use crate::types::check::Checker;
 use crate::types::value::literal_variables::LiteralVariables;
 use super::GenericsSolver;
 use super::inference::Inference;
-use crate::types::traits::derives::DerivedTrait;
-use super::generics::{GenericBound, GenericSignature, ParameterDefault};
-use crate::types::{ArgumentMatch, AssociatedName, BoundValues, TraitArguments, Capture, MatchVerdict, ConstTerm, GenericValue, ImplHeader, ImplTarget, Length, MethodCandidates, MethodRank, Nominal, Substitution, CheckedType};
+use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault};
+use crate::types::{ArgumentMatch, AssociatedName, BoundOracle, BoundValues, TraitArguments, Capture, MatchVerdict, ConstTerm, GenericValue, ImplHeader, ImplTarget, Length, MatchContext, MethodCandidates, MethodRank, Nominal, Substitution, CheckedType, Types};
 
 /// Whether a type satisfies a bound (§3.8.7).
 pub(in crate::types) struct BoundCheck<'c, 'd> {
@@ -23,122 +22,164 @@ pub(in crate::types) struct BoundCheck<'c, 'd> {
     /// What the parameters a bound's arguments name stand for at the check (the `T` of `U: Conv<T>` in a method of
     /// `impl<T> W<T>`, given by the receiver); empty where they stand for themselves.
     under: Substitution,
+    /// The type of the param whose name is what the check is of: the name has the `Changes<V>` of that type, which the engine gives
+    /// (§3.7.7), and the type has not.
+    param_name: Option<CheckedType>,
+}
+
+/// A comparison of arguments made while the design is checked: a parameter admits what the bounds it is declared with accept.
+struct CheckedMatch<'c, 'd> {
+    /// The checker that judges the bounds.
+    checker: &'c mut Checker<'d>,
+}
+
+impl MatchContext for CheckedMatch<'_, '_> {
+    /// What the check knows so far.
+    fn types(&self) -> &Types<'_> {
+        &self.checker.state.result
+    }
+
+    /// Whether every bound of `parameter` holds for a type; a constant is always admitted.
+    fn admits(&mut self, parameter: DeclarationId, argument: &GenericValue) -> bool {
+        let GenericValue::Type(ty) = argument else { return true };
+        let bounds = self.checker.generics().bounds_of(parameter);
+        bounds.iter().all(|bound| BoundCheck::new(&mut *self.checker).satisfies(ty, bound))
+    }
+}
+
+impl BoundOracle for BoundCheck<'_, '_> {
+    /// Whether `ty` satisfies `bound` (§3.8.7).
+    fn satisfies(&mut self, ty: &CheckedType, bound: &GenericBound) -> bool {
+        BoundCheck::satisfies(self, ty, bound)
+    }
+
+    /// Whether every part of `ty` has the trait `trait_declaration`, each read as the check types it.
+    fn every_part_has(&mut self, ty: &CheckedType, trait_declaration: DeclarationId) -> bool {
+        self.checker.trait_typing().part_without(ty, trait_declaration).is_none()
+    }
 }
 
 impl<'c, 'd> BoundCheck<'c, 'd> {
     /// A check of bounds with the checker's tables.
     pub(in crate::types) fn new(checker: &'c mut Checker<'d>) -> Self {
-        BoundCheck { checker, under: Substitution::new() }
+        BoundCheck { checker, under: Substitution::new(), param_name: None }
     }
 
     /// A check of bounds whose arguments are read under `under`: the arguments of the item the bounds are written on, and of
     /// the `impl` around it.
     pub(in crate::types) fn under(checker: &'c mut Checker<'d>, under: Substitution) -> Self {
-        BoundCheck { checker, under }
+        BoundCheck { checker, under, param_name: None }
     }
 
-    /// Whether `ty` satisfies `bound`: an H.8 trait through the derive table, `Repr` through the
-    /// type's layout, `Nature` for a nature, a project trait where the type names it as a bound, and
-    /// `Fn(A) -> R` for a function type of that signature. A type parameter satisfies what its own
-    /// bounds give.
+    /// A check of what the name of a param of the type `held` satisfies, as a reference and not as the value it reads.
+    fn of_param_name(checker: &'c mut Checker<'d>, held: CheckedType) -> Self {
+        BoundCheck { checker, under: Substitution::new(), param_name: Some(held) }
+    }
+
+    /// The methods `name` that the traits implemented for a reference with a history, `impl<N: Changes<V>> Tr for N`, give the name of a param
+    /// of the type `held` in a call from the crate `calling_crate`: the ranks of the reference, before those of its value (§3.7.8).
+    /// Each comes with its `impl`.
+    pub(in crate::types) fn param_name_entries(checker: &'c mut Checker<'d>, held: &CheckedType, name: &str, calling_crate: CrateId) -> Vec<(DeclarationId, DeclarationId)> {
+        let lookup = std::rc::Rc::clone(&checker.state.lookup);
+        let entries = lookup.rank_entries(MethodRank::Trait, held, AssociatedName::function(name), calling_crate, &mut BoundCheck::of_param_name(&mut *checker, held.clone()));
+        entries.into_iter().filter(|(entry, _)| BoundCheck::new(&mut *checker).is_for_a_history(*entry)).collect()
+    }
+
+    /// Whether the `impl` `entry` is written for a type parameter bounded by `Changes<V>`.
+    fn is_for_a_history(&mut self, entry: DeclarationId) -> bool {
+        let DeclarationKind::Impl(data) = &self.checker.state.design.declaration_data(entry).kind else { return false };
+        let declared = self.checker.expressions().lower_type_quietly(data.self_value_type);
+        declared.is_some_and(|declared| self.checker.carriers().history_of_parameter(&declared).is_some())
+    }
+
+    /// Whether `ty` is the type of the param the check is of the name of, and the trait `declaration` with the arguments `wanted` the
+    /// `Changes<V>` the engine gives that name.
+    fn is_history_of_the_param(&mut self, ty: &CheckedType, declaration: DeclarationId, wanted: &[GenericValue]) -> bool {
+        if self.param_name.as_ref() != Some(ty) || self.checker.carriers().trait_of_method(LanguageItem::ChangesChanged) != Some(declaration) {
+            return false;
+        }
+        self.arguments_fit(Vec::new(), None, &[GenericValue::Type(ty.clone())], wanted)
+    }
+
+    /// Whether `ty` satisfies `bound`: a trait by the `impl`s that give it to the type (`implements_trait`), `Nature` for a nature,
+    /// and `Fn(A) -> R` for a function type of that signature. A type parameter satisfies what its own bounds give.
     pub(in crate::types) fn satisfies(&mut self, ty: &CheckedType, bound: &GenericBound) -> bool {
         // a carrier or a node of a nature parameter is that parameter: what it satisfies is what the parameter's bounds give
         if let Some(parameter) = self.nature_parameter_of(ty) {
             return self.satisfies(&CheckedType::Param(parameter), bound);
         }
         match bound {
-            GenericBound::Library(item) => DerivedTrait::of_item(*item).is_some_and(|which| self.checker.trait_typing().implements(ty, which)),
-            GenericBound::Repr => match ty {
-                CheckedType::Param(param) => self.checker.generics().bounds_of(*param).contains(&GenericBound::Repr),
-                other => self.checker.trait_typing().repr_levels(other).is_some(),
-            },
             GenericBound::Nature => match ty {
                 CheckedType::Param(param) => self.checker.generics().bounds_of(*param).contains(&GenericBound::Nature),
                 other => matches!(other, CheckedType::Node(_) | CheckedType::Carrier { .. }),
             },
-            GenericBound::Resolve { arguments } => {
-                let nature = match ty {
-                    CheckedType::Param(nature) | CheckedType::Node(nature) | CheckedType::Carrier { nature, .. } => *nature,
-                    _ => return false,
-                };
-                let wanted: Option<Vec<CheckedType>> = arguments.iter().map(|argument| self.bound_argument(*argument)).collect();
-                let Some(wanted) = wanted else { return false };
-                if wanted.is_empty() {
-                    return false;
-                }
-                let resolve = self.checker.state.design.language_items().declaration(LanguageItem::Resolve);
-                let asked: Vec<GenericValue> = wanted.iter().cloned().map(GenericValue::Type).collect();
-                if let (CheckedType::Param(parameter), Some(resolve)) = (ty, resolve)
-                    && self.supertrait_met(*parameter, resolve, &asked)
-                {
-                    return true;
-                }
-                let entries = crate::types::analog::nature::ResolveImpls::new(self.checker).of(nature);
-                entries.iter().any(|entry| {
-                    let given: Vec<GenericValue> = [entry.driven.clone(), entry.value.clone()].into_iter().take(asked.len()).map(GenericValue::Type).collect();
-                    self.arguments_fit(Vec::new(), None, &given, &asked)
-                })
-            }
             GenericBound::Trait { declaration, arguments } => self.satisfies_trait(ty, bound, *declaration, arguments),
             GenericBound::Callable { inputs, output } => {
-                let wanted = self.checker.generics().callable_type(inputs, *output);
+                // the bound's own parameters stand for what the item it is written on is given (`under`), so a parameter `F: Fn(T) -> U`
+                // of a caller that forwards its callable meets the `Fn(T) -> U` the callee writes over its own parameters
+                let wanted = self.checker.generics().callable_type(inputs, *output).map(|wanted| self.under.apply(&wanted));
                 match (ty, wanted) {
                     (CheckedType::Param(param), Some(wanted)) => self.checker.generics().bounds_of(*param).iter().any(|own| matches!(own, GenericBound::Callable { inputs, output } if self.checker.generics().callable_type(inputs, *output).as_ref() == Some(&wanted))),
                     (CheckedType::Module(module), Some(_)) => self.checker.generics().first_differing_port(module, inputs, &Substitution::new()).is_none(),
-                    (found, Some(wanted)) => *found == wanted,
+                    // a literal the call fixed stands for its type: `fold(0.0, g)` with `g: fn(f64, f64) -> f64` asks `Fn(Float<_>, f64)`
+                    // of a literal that `g` made an `f64` (§1.4.4)
+                    (found, Some(wanted)) => *found == wanted || self.checker.state.literals.resolved(found) == self.checker.state.literals.resolved(&wanted),
                     (_, None) => false,
                 }
             }
         }
     }
 
-    /// Whether `ty` satisfies the trait bound `bound`, the trait `decl` written with `arguments`: a type parameter by its
-    /// own bounds, the record traits by their shape, the core's operators, else an `impl` written for `ty`.
+    /// Whether `ty` satisfies the trait bound `bound`, the trait `decl` written with `arguments` (`implements_trait`); a type
+    /// parameter has the bound it is written with, read or not.
     fn satisfies_trait(&mut self, ty: &CheckedType, bound: &GenericBound, decl: DeclarationId, arguments: &[GenericArgumentNode]) -> bool {
         if matches!(ty, CheckedType::Param(param) if self.checker.generics().bounds_of(*param).contains(bound)) {
             return true;
         }
         let wanted: Option<Vec<GenericValue>> = arguments.iter().map(|argument| self.bound_value(argument)).collect();
         let Some(wanted) = wanted else { return false };
-        self.implements_trait(ty, decl, wanted)
+        self.is_history_of_the_param(ty, decl, &wanted) || self.implements_trait(ty, decl, wanted)
     }
 
-    /// Whether `ty` has the trait `decl` with the arguments `wanted`, read: a type parameter by its bounds and the traits they
-    /// reach through their supertraits, the record traits by their shape, any type by the `impl`s that give it the trait, a
-    /// blanket one included (`T: EnumWithoutFields` has `As<u8>` by `impl<T: EnumWithoutFields, const M: usize> As<UInt<M>> for T`).
+    /// Whether `ty` has the library trait `item` as a bound that writes the trait alone asks it (`T: PartialEq` is
+    /// `T: PartialEq<T, bool>`, H.8 rule 2). `false` where `std` declares no such trait.
+    pub(in crate::types) fn has(&mut self, ty: &CheckedType, item: LanguageItem) -> bool {
+        self.checker.state.design.language_items().declaration(item).is_some_and(|declaration| self.implements_trait(ty, declaration, Vec::new()))
+    }
+
+    /// Whether `ty` has the trait `decl` with the arguments `wanted`, read: the one place that says how a trait is held. A type
+    /// parameter has it by its bounds and the traits they reach through their supertraits, with the arguments the clauses give;
+    /// the record traits are held by the shape of the type; any other by the `impl`s that give it to the type, a derive, the parts
+    /// of a structural type and a blanket `impl` among them (`T: EnumWithoutFields` has `As<u8>` by `impl<T: EnumWithoutFields,
+    /// const M: usize> As<UInt<M>> for T`). `Repr` is a layout too, which a type that reads no parameter must have (§2).
     pub(in crate::types) fn implements_trait(&mut self, ty: &CheckedType, decl: DeclarationId, wanted: Vec<GenericValue>) -> bool {
-        // a type parameter has the traits its bounds reach through their supertraits, with the arguments the clauses give
         if matches!(ty, CheckedType::Param(param) if self.supertrait_met(*param, decl, &wanted)) {
             return true;
         }
-        // the two record traits are the core's: no `impl` of them is written (§3.2.13)
         match self.checker.state.design.language_items().item(decl) {
-            Some(LanguageItem::RecordValue) => return self.carries_record_value(ty),
-            Some(LanguageItem::RecordFields) => return self.is_record_fields(ty),
-            Some(LanguageItem::EnumWithoutFields) => return self.is_enum_without_fields(ty),
-            Some(LanguageItem::TableRow) => return self.carries_table_row(ty),
-            _ => {}
+            // held by the shape of the type (§3.2.13, §22.6.4 rule 7)
+            Some(LanguageItem::RecordValue) => self.carries_record_value(ty),
+            Some(LanguageItem::RecordFields) => self.is_record_fields(ty),
+            Some(LanguageItem::EnumWithoutFields) => self.is_enum_without_fields(ty),
+            Some(LanguageItem::TableRow) => self.carries_table_row(ty),
+            Some(LanguageItem::Repr) => !self.fitting_impls(ty, decl, wanted).is_empty() && (ty.has_param() || self.checker.trait_typing().repr_levels(ty).is_some()),
+            _ => !self.fitting_impls(ty, decl, wanted).is_empty(),
         }
-        // a type parameter has the trait its own bound names, with the arguments the bound writes (`N: Potential<Voltage>`
-        // meets the `Potential<Q>` of a blanket impl)
-        if let CheckedType::Param(param) = ty
-            && self.own_bound_fits(*param, decl, &wanted)
-        {
-            return true;
-        }
-        !self.fitting_impls(ty, decl, wanted).is_empty()
+    }
+
+    /// Whether `ty` has the trait `decl` by a derive or by its parts, with no `impl` written for it: what the engine runs over the
+    /// parts (H.8 rules 2, 3 and 7).
+    pub(in crate::types) fn is_derived_for(&mut self, ty: &CheckedType, decl: DeclarationId) -> bool {
+        let table = std::rc::Rc::clone(&self.checker.state.traits);
+        table.impls().iter().any(|entry| entry.derived && entry.trait_declaration == Some(decl) && table.applies(entry, ty, self))
     }
 
     /// The self type an `impl` of the trait of `bound` reads `ty` as (`G<f32>` for a `G` whose field is open), when that type
     /// satisfies `bound`: what a refusal names as the type a use would need. `None` for a bound no `impl` of a trait meets.
     pub(in crate::types) fn self_type_meeting(&mut self, ty: &CheckedType, bound: &GenericBound) -> Option<CheckedType> {
-        let declaration = match bound {
-            GenericBound::Trait { declaration, .. } => *declaration,
-            GenericBound::Library(item) => self.checker.state.design.language_items().declaration(*item)?,
-            _ => return None,
-        };
+        let GenericBound::Trait { declaration, .. } = bound else { return None };
         let table = std::rc::Rc::clone(&self.checker.state.traits);
-        let entries: Vec<DeclarationId> = table.impls().iter().filter(|entry| entry.trait_declaration == Some(declaration) && table.targets(entry, ty)).map(|entry| entry.declaration).collect();
+        let entries: Vec<DeclarationId> = table.impls().iter().filter(|entry| entry.trait_declaration == Some(*declaration) && table.targets(entry, ty)).map(|entry| entry.declaration).collect();
         let readings: Vec<CheckedType> = entries.into_iter().filter_map(|entry| self.impl_takes(entry, ty).map(|(own, _)| own)).collect();
         readings.into_iter().find(|own| self.satisfies(own, bound))
     }
@@ -146,37 +187,37 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     /// The `impl`s of the trait `decl` that give `ty` the arguments `wanted` (§3.8.7): those a bound on `ty` is met by.
     fn fitting_impls(&mut self, ty: &CheckedType, decl: DeclarationId, wanted: Vec<GenericValue>) -> Vec<DeclarationId> {
         let table = std::rc::Rc::clone(&self.checker.state.traits);
-        let entries: Vec<DeclarationId> = {
-            let checker = &mut *self.checker;
-            table.implementing(ty, decl, &mut |candidate, bound| BoundCheck::new(&mut *checker).satisfies(candidate, bound)).iter().map(|entry| entry.declaration).collect()
-        };
-        let asked = self.asked(decl, wanted, ty);
-        entries.into_iter().filter(|entry| self.impl_fits(*entry, decl, ty, &asked)).collect()
+        let entries: Vec<DeclarationId> = table.implementing(ty, decl, &mut BoundCheck::new(&mut *self.checker)).iter().map(|entry| entry.declaration).collect();
+        let asked = self.with_defaults(decl, wanted, ty);
+        entries.into_iter().filter(|entry| self.engine_admits(*entry, ty) && self.impl_fits(*entry, decl, ty, &asked)).collect()
+    }
+
+    /// Whether every method the `impl` `entry` leaves to the engine applies to `ty`: `impl<T> Reversible<T> for Iterator<T>` gives
+    /// the trait to the iterators `rev` runs on alone, so a filtered one does not meet `T: Reversible<u8>` (H.7 rule 3), and a range
+    /// without both bounds, or over floats, is no source of elements (H.6 rule 3). `Range<T>` and `Iterator<T>` write neither.
+    fn engine_admits(&self, entry: DeclarationId, ty: &CheckedType) -> bool {
+        let design = self.checker.state.design;
+        let gives_elements = self.checker.state.traits.trait_of_impl(entry).is_some_and(|given| design.language_items().item(given) == Some(LanguageItem::IntoIterator));
+        if gives_elements && matches!(ty, CheckedType::Range { iterable: false, .. }) {
+            return false;
+        }
+        design.declaration_data(entry).children.iter().filter_map(|item| design.language_items().method(*item)).all(|row| ty.admits_row(row))
     }
 
     /// The `impl`s of the trait `bound` names that give it to any of `readings` (`LiteralVariables::lookup_readings`), the bound's
-    /// arguments read alike: the candidates of a choice of a float width at a bound, each once. Empty for any other bound.
+    /// arguments read alike: the candidates of a choice of a float width at a bound, each once. Empty for any other bound, and for a
+    /// type that has the trait by a derive, whose parts choose.
     pub(in crate::types) fn trait_impls(&mut self, readings: &[(CheckedType, Substitution)], bound: &GenericBound) -> Vec<DeclarationId> {
-        // a trait of Appendix H.8 (`T: PartialEq`) chooses by its `impl`s as any trait does, its arguments the defaults
-        let (declaration, wanted) = match bound {
-            GenericBound::Trait { declaration, arguments } => {
-                let wanted: Option<Vec<GenericValue>> = arguments.iter().map(|argument| self.bound_value(argument)).collect();
-                let Some(wanted) = wanted else { return Vec::new() };
-                (*declaration, wanted)
-            }
-            GenericBound::Library(item) => match self.checker.state.design.language_items().declaration(*item) {
-                Some(declaration) => (declaration, Vec::new()),
-                None => return Vec::new(),
-            },
-            _ => return Vec::new(),
-        };
-        let declaration = &declaration;
+        let design = self.checker.state.design;
+        let GenericBound::Trait { declaration, arguments } = bound else { return Vec::new() };
+        let wanted: Option<Vec<GenericValue>> = arguments.iter().map(|argument| self.bound_value(argument)).collect();
+        let Some(wanted) = wanted else { return Vec::new() };
         let mut found: Vec<DeclarationId> = Vec::new();
         for (ty, reading) in readings {
             // the arguments the bound asks hold the same open widths as `ty` (`T: PartialEq` asks `PartialEq<T>`): read alike
             let asked: Vec<GenericValue> = wanted.iter().map(|value| reading.apply_value(value)).collect();
             for entry in self.fitting_impls(ty, *declaration, asked) {
-                if !found.contains(&entry) {
+                if !found.contains(&entry) && matches!(design.declaration_data(entry).kind, DeclarationKind::Impl(_)) {
                     found.push(entry);
                 }
             }
@@ -191,7 +232,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     pub(in crate::types) fn arguments_choice(&mut self, ty: &CheckedType, bound: &GenericBound) -> Option<(CheckedType, Vec<CheckedType>)> {
         let GenericBound::Trait { declaration, arguments } = bound else { return None };
         let written: Vec<GenericValue> = arguments.iter().map(|argument| self.bound_value(argument)).collect::<Option<_>>()?;
-        let asked = Self::argument_types(&self.asked(*declaration, written, ty));
+        let asked = Self::argument_types(&self.with_defaults(*declaration, written, ty));
         self.checker.state.literals.lookups(&asked)?;
         let mut given: Vec<CheckedType> = Vec::new();
         for entry in self.trait_impls(&[(ty.clone(), Substitution::new())], bound) {
@@ -235,13 +276,26 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         let signature = GenericSignature::of(self.checker.state.design, entry);
         let free: Vec<DeclarationId> = signature.parameters().iter().map(|parameter| parameter.declaration).collect();
         let learn = declared.as_ref().map(|declared| (&signature, declared, ty));
-        self.arguments_fit(free, learn, &given, asked)
+        self.arguments_fit(free, learn, &given, asked) && self.impl_bounds_hold(entry, ty)
     }
 
-    /// The arguments a bound asks of the trait `decl` for `ty`, completed by the trait's defaults with `Self` as `ty`: a bound
-    /// left short of its defaults is the bound written in full (`T: Add` is `T: Add<T, T>`).
-    fn asked(&mut self, decl: DeclarationId, wanted: Vec<GenericValue>, ty: &CheckedType) -> Vec<GenericValue> {
-        self.with_defaults(decl, wanted, ty)
+    /// Whether what `ty` gives the parameters of the `impl` `entry` satisfies their bounds (§3.8.7): `impl<T: A> A for Option<T>` gives an
+    /// `Option<U>` nothing where `U` has no `A`. A parameter of a definition has what its own bounds give, so the answer is the one every
+    /// instance has. A blanket `impl`'s bounds are asked where the table chooses it, and a derive has none.
+    pub(in crate::types) fn impl_bounds_hold(&mut self, entry: DeclarationId, ty: &CheckedType) -> bool {
+        let table = std::rc::Rc::clone(&self.checker.state.traits);
+        if table.impls().iter().any(|written| written.declaration == entry && matches!(written.target, ImplTarget::Blanket(_))) {
+            return true;
+        }
+        // a type the header is not told apart by is the comparison's to judge
+        let Some((_, given)) = self.impl_takes(entry, ty) else { return true };
+        given.entries().all(|(parameter, value)| {
+            let GenericValue::Type(argument) = value else { return true };
+            let bounds = self.checker.generics().bounds_of(parameter);
+            // an open literal is what some type it may still be has
+            let readings = self.checker.state.literals.lookup_readings(argument).map_or_else(|| vec![argument.clone()], |readings| readings.into_iter().map(|(reading, _)| reading).collect());
+            readings.iter().any(|reading| bounds.iter().all(|bound| BoundCheck::under(&mut *self.checker, given.clone()).satisfies(reading, bound)))
+        })
     }
 
     /// The header of the `impl` `entry` of the trait `decl`: the type it is written for (`None` for a derive, which has no
@@ -272,8 +326,8 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         let fallback = CheckedType::Param(decl);
         // a derive is the type's own `impl`: the trait's defaults it leaves are read with `Self` the type it is on
         let derived_for = match self.checker.state.design.declaration_data(earlier).kind {
-            DeclarationKind::Struct(_) => CheckedType::structure(earlier),
-            DeclarationKind::Enum(_) => CheckedType::enumeration(earlier),
+            DeclarationKind::Struct(_) => CheckedType::Struct(Nominal { declaration: earlier, arguments: self.own_parameters(earlier) }),
+            DeclarationKind::Enum(_) => CheckedType::Enum(Nominal { declaration: earlier, arguments: self.own_parameters(earlier) }),
             _ => fallback.clone(),
         };
         let (Some((earlier_type, before)), Some((current_type, given))) = (self.impl_header(earlier, decl, &derived_for), self.impl_header(current, decl, &fallback)) else { return false };
@@ -289,9 +343,24 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         given.len() == before.len() && self.arguments_verdict(free, None, &given, &before).may_fit()
     }
 
-    /// Records the header of the trait `impl` `decl` for the elaborator's choice of the `impl` a call through a bound runs.
+    /// The generic parameters of `owner`, each standing for itself.
+    fn own_parameters(&self, owner: DeclarationId) -> Vec<GenericValue> {
+        GenericSignature::of(self.checker.state.design, owner).parameters().iter().map(GenericParameter::as_itself).collect()
+    }
+
+    /// Records the header of the trait `impl` `decl` for the elaborator's choice of the `impl` a call through a bound runs; for a
+    /// trait, the arguments a bare use of it stands for (`PartialEq` is `PartialEq<Self, bool>`), its own `Self` the self type.
     pub(in crate::types) fn record_impl_header(&mut self, decl: DeclarationId) {
         let design = self.checker.state.design;
+        if matches!(design.declaration_data(decl).kind, DeclarationKind::Trait(_)) {
+            let self_type = CheckedType::Param(decl);
+            let trait_arguments = self.with_defaults(decl, Vec::new(), &self_type);
+            // a trait with a parameter that has no default is never used bare
+            if trait_arguments.len() == GenericSignature::of(design, decl).parameters().len() {
+                self.checker.state.result.impl_headers.insert(decl, ImplHeader { self_type, trait_arguments });
+            }
+            return;
+        }
         let DeclarationKind::Impl(data) = &design.declaration_data(decl).kind else { return };
         let Some(PomResolution::Declaration(trait_declaration)) = data.trait_.and_then(|path| design.path_node(path).segments.last().map(|segment| segment.resolution)) else { return };
         // a bundle is a handle, never a value type: an `impl` for one has no header a value is chosen by
@@ -327,7 +396,7 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     pub(in crate::types) fn member_entries(&mut self, receiver: &CheckedType, name: AssociatedName<'_>, calling_crate: CrateId) -> Vec<(DeclarationId, DeclarationId)> {
         let lookup = std::rc::Rc::clone(&self.checker.state.lookup);
         for rank in MethodRank::ORDER {
-            let entries = lookup.rank_entries(rank, receiver, name, calling_crate, &mut |ty, bound| BoundCheck::new(&mut *self.checker).satisfies(ty, bound));
+            let entries = lookup.rank_entries(rank, receiver, name, calling_crate, &mut BoundCheck::new(&mut *self.checker));
             let kept: Vec<(DeclarationId, DeclarationId)> = entries.into_iter().filter(|(entry, _)| self.self_type_admits(*entry, receiver)).collect();
             if !kept.is_empty() {
                 return kept;
@@ -346,6 +415,10 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
         // are told apart by the self type as a generic struct's arguments are
         if ty.is_number_width_type() || matches!(ty, CheckedType::Tuple(_) | CheckedType::Array(..)) {
             return self.self_type_fits(entry, ty);
+        }
+        // no trait of the iterators applies to a range without both bounds (H.6 rule 3)
+        if matches!(ty, CheckedType::Range { iterable: false, .. }) && self.checker.state.traits.trait_of_impl(entry).is_some() {
+            return self.engine_admits(entry, ty);
         }
         let (CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal)) = ty else { return true };
         if nominal.arguments.is_empty() {
@@ -413,52 +486,30 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
     /// [`BoundCheck::arguments_fit`] reads them: a constant that still reads a free parameter no argument gives is pending.
     fn arguments_verdict(&mut self, mut free: Vec<DeclarationId>, learn: Option<(&GenericSignature, &CheckedType, &CheckedType)>, given: &[GenericValue], wanted: &[GenericValue]) -> MatchVerdict {
         free.extend(self.blanket_parameters());
-        let design = self.checker.state.design;
-        let checker = &mut *self.checker;
-        let mut admits = |parameter: DeclarationId, value: &GenericValue| match value {
-            GenericValue::Type(ty) => {
-                let bounds = checker.generics().bounds_of(parameter);
-                bounds.iter().all(|bound| BoundCheck::new(&mut *checker).satisfies(ty, bound))
+        let mut context = CheckedMatch { checker: &mut *self.checker };
+        let mut matching = ArgumentMatch::new(free, &mut context);
+        match learn {
+            Some((signature, declared, ty)) => matching.header(signature, (declared, ty), given, wanted),
+            None => {
+                matching.arguments(given, wanted);
+                matching.verdict()
             }
-            _ => true,
-        };
-        let mut matching = ArgumentMatch::new(design, free, &mut admits);
-        if let Some((signature, declared, ty)) = learn {
-            matching.learn(signature, declared, ty);
-            matching.self_types(declared, ty);
         }
-        matching.arguments(given, wanted);
-        matching.verdict()
-    }
-
-    /// Whether a bound written on the type parameter `param` is the trait `decl` with arguments that fit `wanted`, both
-    /// completed by the trait's defaults.
-    fn own_bound_fits(&mut self, param: DeclarationId, decl: DeclarationId, wanted: &[GenericValue]) -> bool {
-        let this = CheckedType::Param(param);
-        let asked = self.asked(decl, wanted.to_vec(), &this);
-        let bounds = self.checker.generics().bounds_of(param);
-        bounds.iter().any(|bound| {
-            let GenericBound::Trait { declaration, arguments } = bound else { return false };
-            if *declaration != decl {
-                return false;
-            }
-            self.written_values(decl, arguments, &this).is_some_and(|given| self.arguments_fit(Vec::new(), None, &given, &asked))
-        })
     }
 
     /// One argument a bound or an `impl` writes for a trait, read: a constant when it is one (a literal, a block, or a single
     /// name of a const parameter or a `const` item, §3.8.5), else a type ([`BoundCheck::bound_argument`]); either is read
     /// under the arguments the check is made under.
     fn bound_value(&mut self, argument: &GenericArgumentNode) -> Option<GenericValue> {
-        let term = match argument {
-            GenericArgumentNode::Type(ty) if GenericSignature::constant_named_by(self.checker.state.design, *ty).is_some() => self.checker.generics().constant_term_named_by(*ty)?,
-            GenericArgumentNode::Type(ty) => return self.bound_argument(*ty).map(GenericValue::Type),
-            GenericArgumentNode::Const(expression) => {
-                let file = self.checker.file_of_expression(*expression);
-                self.checker.generics().const_term(*expression, file)?
+        let term = match (self.checker.state.design.constant_argument(argument), argument) {
+            (Some(expression), _) => {
+                let file = self.checker.file_of_expression(expression);
+                self.checker.generics().const_term(expression, file)?
             }
+            (None, GenericArgumentNode::Type(ty)) => return self.bound_argument(*ty).map(GenericValue::Type),
+            (None, GenericArgumentNode::Const(_)) => return None,
         };
-        Some(GenericValue::Const(self.under.folded_term(self.checker.state.design, &term)))
+        Some(GenericValue::Const(self.under.folded_term(&self.checker.state.result, &term)))
     }
 
     /// The type a bound or an `impl` writes as a trait argument, read: a struct or an enum with no generic parameter is
@@ -492,8 +543,7 @@ impl BoundCheck<'_, '_> {
     pub(in crate::types) fn impl_exists(&mut self, item: LanguageItem, ty: &CheckedType) -> bool {
         let Some(declaration) = self.checker.state.design.language_items().declaration(item) else { return false };
         let table = std::rc::Rc::clone(&self.checker.state.traits);
-        let checker = &mut *self.checker;
-        !table.implementing(ty, declaration, &mut |candidate, bound| BoundCheck::new(&mut *checker).satisfies(candidate, bound)).is_empty()
+        !table.implementing(ty, declaration, &mut BoundCheck::new(&mut *self.checker)).is_empty()
     }
 
     /// Whether `ty` implements `TableRow` (§22.6.4): the leaves by the impls of `std/io.msl`, and structurally (P1.12) a
@@ -503,13 +553,21 @@ impl BoundCheck<'_, '_> {
         match ty {
             CheckedType::Param(param) => self.parameter_bounded_by(*param, LanguageItem::TableRow),
             CheckedType::Enum(_) if !self.has_table_leaf(ty) => false,
-            CheckedType::Tuple(parts) => !parts.is_empty() && parts.iter().all(|part| self.carries_table_row(part)),
-            CheckedType::Array(element, _) => self.carries_table_row(element),
-            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.generics().instance_layout(*decl, ty) {
-                Some(fields) => fields.iter().all(|field| self.carries_table_row(&field.value_type)),
-                None => false,
-            },
-            other => self.impl_exists(LanguageItem::TableRow, other),
+            other => self.holds_in_every_part(other, Self::carries_table_row).unwrap_or_else(|| self.impl_exists(LanguageItem::TableRow, other)),
+        }
+    }
+
+    /// Whether every part of the composite `ty` (a tuple, an array, a struct) has the trait `carries` asks for: the one rule of
+    /// the structural traits (P1.12). `None` for a type that has no parts, where each trait has its own rule.
+    fn holds_in_every_part(&mut self, ty: &CheckedType, carries: fn(&mut Self, &CheckedType) -> bool) -> Option<bool> {
+        match ty {
+            CheckedType::Tuple(parts) if !parts.is_empty() => Some(parts.iter().all(|part| carries(self, part))),
+            CheckedType::Array(element, _) => Some(carries(self, element)),
+            CheckedType::Struct(Nominal { declaration, .. }) => {
+                let fields = self.checker.generics().instance_layout(*declaration, ty);
+                Some(fields.is_some_and(|fields| fields.iter().all(|field| carries(self, &field.value_type))))
+            }
+            _ => None,
         }
     }
 
@@ -538,20 +596,9 @@ impl BoundCheck<'_, '_> {
             CheckedType::Param(param) => self.parameter_bounded_by(*param, LanguageItem::RecordValue),
             // H.8 rule 7: `()` has every derivable trait
             CheckedType::Unit => true,
-            CheckedType::Tuple(parts) if !parts.is_empty() => parts.iter().all(|part| self.record_part(part)),
-            CheckedType::Array(element, _) => self.record_part(element),
-            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.generics().instance_layout(*decl, ty) {
-                Some(fields) => fields.iter().all(|field| self.record_part(&field.value_type)),
-                None => false,
-            },
-            CheckedType::Enum(_) => self.checker.trait_typing().repr_levels(ty).is_some() || self.checker.expressions().is_plain_composite(ty, true),
-            other => self.impl_exists(LanguageItem::RecordValue, other),
+            CheckedType::Enum(_) => self.checker.trait_typing().has_repr(ty) || self.checker.expressions().is_plain_composite(ty),
+            other => self.holds_in_every_part(other, Self::carries_record_value).unwrap_or_else(|| self.impl_exists(LanguageItem::RecordValue, other)),
         }
-    }
-
-    /// Whether one part of a structural `RecordValue` has it.
-    fn record_part(&mut self, part: &CheckedType) -> bool {
-        self.carries_record_value(part)
     }
 
     /// Whether `ty` implements `EnumWithoutFields` (§1.3.7): an enum none of whose variants has fields, or a type parameter bounded by it.
@@ -575,28 +622,20 @@ impl BoundCheck<'_, '_> {
         }
     }
 
-    /// Whether a trait that bounds the type parameter `param` has `wanted` among its supertraits, however far (`N: Flow<Q>` gives
-    /// `N: Continuous` when `Flow` is declared with the supertrait `Continuous`, §3.7.3).
-    pub(in crate::types) fn supertrait_of_a_bound(&mut self, param: DeclarationId, wanted: DeclarationId) -> bool {
+    /// Whether a bound of the type parameter `param` names the trait `wanted` or one that has it among its supertraits, however far
+    /// (`N: Flow<Q>` gives `N: Continuous` when `Flow` is declared with the supertrait `Continuous`, §3.7.3).
+    pub(in crate::types) fn is_named_by_a_bound(&mut self, param: DeclarationId, wanted: DeclarationId) -> bool {
         let table = std::rc::Rc::clone(&self.checker.state.traits);
-        // a bound that is a trait of the language (`Resolve`) is that trait, with its supertraits like any other's
-        let resolve = self.checker.state.design.language_items().declaration(LanguageItem::Resolve);
-        let mut pending: Vec<DeclarationId> = self.checker.generics().bounds_of(param).into_iter().filter_map(|bound| match bound {
-            GenericBound::Trait { declaration, .. } => Some(declaration),
-            GenericBound::Resolve { .. } => resolve,
-            _ => None,
-        }).collect();
+        let mut pending: Vec<DeclarationId> = self.checker.generics().bounds_of(param).into_iter().filter_map(|bound| if let GenericBound::Trait { declaration, .. } = bound { Some(declaration) } else { None }).collect();
         let mut seen = Vec::new();
         while let Some(declaration) = pending.pop() {
-            if seen.contains(&declaration) {
-                continue;
-            }
-            seen.push(declaration);
-            let supertraits = table.supertraits(declaration);
-            if supertraits.contains(&wanted) {
+            if declaration == wanted {
                 return true;
             }
-            pending.extend(supertraits);
+            if !seen.contains(&declaration) {
+                seen.push(declaration);
+                pending.extend(table.supertraits(declaration));
+            }
         }
         false
     }
@@ -608,20 +647,12 @@ impl BoundCheck<'_, '_> {
     /// written in full. No arguments asked fits any.
     pub(in crate::types) fn supertrait_met(&mut self, param: DeclarationId, wanted: DeclarationId, arguments: &[GenericValue]) -> bool {
         let this = CheckedType::Param(param);
-        let resolve = self.checker.state.design.language_items().declaration(LanguageItem::Resolve);
-        let asked = self.asked(wanted, arguments.to_vec(), &this);
+        let asked = self.with_defaults(wanted, arguments.to_vec(), &this);
         let mut pending: Vec<(DeclarationId, Vec<GenericValue>)> = Vec::new();
         for bound in self.checker.generics().bounds_of(param) {
-            let (declaration, read) = match bound {
-                GenericBound::Trait { declaration, arguments } => (declaration, arguments.iter().map(|argument| self.bound_value(argument)).collect::<Option<Vec<_>>>()),
-                GenericBound::Resolve { arguments } => match resolve {
-                    Some(declaration) => (declaration, arguments.iter().map(|argument| self.bound_argument(*argument).map(GenericValue::Type)).collect()),
-                    None => continue,
-                },
-                _ => continue,
-            };
-            if let Some(read) = read {
-                pending.push((declaration, self.with_defaults(declaration, read, &this)));
+            let GenericBound::Trait { declaration, arguments } = bound else { continue };
+            if let Some(given) = self.written_values(declaration, &arguments, &this) {
+                pending.push((declaration, given));
             }
         }
         let mut seen: Vec<(DeclarationId, Vec<GenericValue>)> = Vec::new();
@@ -648,7 +679,7 @@ impl BoundCheck<'_, '_> {
         if is_self {
             return Some(GenericValue::Type(this.clone()));
         }
-        self.bound_value(written).map(|value| under.folded_value(design, &value))
+        self.bound_value(written).map(|value| under.folded_value(&self.checker.state.result, &value))
     }
 
     /// The arguments of `trait_declaration` written as `given`, completed by the defaults of the parameters left out, types
@@ -719,6 +750,11 @@ impl GenericsSolver<'_, '_> {
         found
     }
 
+    /// Whether the type parameter `param` is bounded by `Probe`, the bound of a reference to a branch (§14.2.2).
+    pub(in crate::types) fn is_probe_bounded(&self, param: DeclarationId) -> bool {
+        self.bounds_of(param).iter().any(|bound| matches!(bound, GenericBound::Trait { declaration, .. } if self.state.design.language_items().item(*declaration) == Some(LanguageItem::Probe)))
+    }
+
     /// The bounds the declaration gives the parameter `param` of an `impl` (`impl<T> Window<T>` with
     /// `struct Window<T: PartialOrd>`): those of the declaration's parameter written at the same place.
     fn inherited_bounds(&self, param: DeclarationId) -> Vec<GenericBound> {
@@ -730,15 +766,6 @@ impl GenericsSolver<'_, '_> {
         let written = args.iter().position(|arg| matches!(arg, crate::pom::GenericArgumentNode::Type(ty) if matches!(self.state.design.type_resolution(*ty), PomResolution::Declaration(decl) if decl == param)));
         let declared = GenericSignature::of(self.state.design, target);
         written.and_then(|at| declared.parameters().get(at)).map_or_else(Vec::new, |parameter| parameter.bounds.clone())
-    }
-
-    /// Whether the bounds of `param` give the H.8 trait `which`, a supertrait of a bound included
-    /// (`Ord` gives `Eq`, `PartialOrd` and `PartialEq`).
-    pub(in crate::types) fn param_implements(&self, param: DeclarationId, which: DerivedTrait) -> bool {
-        self.bounds_of(param).iter().any(|bound| match bound {
-            GenericBound::Library(item) => DerivedTrait::of_item(*item).is_some_and(|given| given.gives(which)),
-            _ => false,
-        })
     }
 
     /// The type of one input of an `Fn` bound: a bundle input (`Fn(Cell)`, `Fn(flip Cell)`) is named by its `struct`, as a port of that
@@ -808,7 +835,7 @@ impl GenericsSolver<'_, '_> {
 
     /// The connections of a placement through a template param bounded by `Fn(P)` (§8.4.5): a node input takes what a port of
     /// that nature takes at a placement, a node of a compatible nature or `gnd` (§8.1.10, `connect`); any other input is an
-    /// argument of its type. `None` after an arity mismatch.
+    /// argument of its type, and a carrier given to one may be the instance's to drive. `None` after an arity mismatch.
     fn connect_through_bound(&mut self, expr: BodyExpressionId, params: &[CheckedType], views: &[BundleView], args: &[BodyArgument]) -> Option<()> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
@@ -822,8 +849,14 @@ impl GenericsSolver<'_, '_> {
                     let Some(found) = self.expressions().infer(arg.value) else { continue };
                     self.modules().connect(arg.value, &format!("the node input {} of the `Fn` bound", position + 1), ty, &found);
                 }
+                // an expression at a carrier input is the anonymous definition of an `in` port (§8.2.9); elaboration refuses it where the
+                // module placed has the port `out`
+                _ if ty.is_carrier_element() && self.modules().carrier_named(arg.value).is_none() => self.modules().connect_reference(arg.value, None, ty),
                 _ if self.modules().is_bundle_type(ty) => self.modules().connect_bundle_input(arg.value, ty, views.get(position).copied().unwrap_or(BundleView::Producer), position),
-                _ => self.expressions().check_argument(arg.value, ty),
+                _ => {
+                    self.expressions().check_argument(arg.value, ty);
+                    self.modules().hand_over_by_instance(arg.value);
+                }
             }
         }
         Some(())
@@ -863,19 +896,8 @@ impl GenericsSolver<'_, '_> {
     /// `T::WIDTH` of a type parameter bound by `Repr`: a `u32`, known when `T` is (§2); without the
     /// bound it is `E0161` naming it.
     pub(in crate::types) fn parameter_width(&mut self, param: DeclarationId, file: FileId, span: Span) -> Option<CheckedType> {
-        self.require_bound(param, &GenericBound::Repr, "WIDTH", file, span)?;
+        self.require_bound(param, LanguageItem::Repr, "WIDTH", file, span)?;
         Some(CheckedType::UnsignedInteger(32))
-    }
-
-    /// `x.encode()` on a value of a type parameter bound by `Repr`: the `[bool; T::WIDTH]` of its
-    /// levels (§2); `E0161` without the bound.
-    pub(super) fn parameter_encode(&mut self, param: DeclarationId, args: &[BodyArgument], file: FileId, span: Span) -> Option<CheckedType> {
-        self.require_bound(param, &GenericBound::Repr, "encode", file, span)?;
-        if !args.is_empty() {
-            self.expressions().arity_mismatch(file, span, 0, args);
-            return None;
-        }
-        Some(CheckedType::Array(Box::new(CheckedType::Bool), Length::Generic(ConstTerm::Width(param))))
     }
 
     /// `T::decode(levels)` on a type parameter bound by `Repr`: an `Option<T>` from `[bool; T::WIDTH]`
@@ -886,10 +908,10 @@ impl GenericsSolver<'_, '_> {
         let [owner, member] = segments.as_slice() else { return None };
         let param = self.parameter_owner(owner.resolution).filter(|_| self.state.design.language_items().names(member.resolution, LanguageItem::ReprDecode))?;
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
-        if self.require_bound(param, &GenericBound::Repr, "decode", file, span).is_none() {
+        if self.require_bound(param, LanguageItem::Repr, "decode", file, span).is_none() {
             return Some(None);
         }
-        let levels = CheckedType::Array(Box::new(CheckedType::Bool), Length::Generic(ConstTerm::Width(param)));
+        let levels = CheckedType::Array(Box::new(CheckedType::Bool), Length::Generic(ConstTerm::Width(Box::new(CheckedType::Param(param)))));
         if args.len() != 1 {
             self.expressions().arity_mismatch(file, span, 1, args);
             return Some(None);
@@ -898,12 +920,10 @@ impl GenericsSolver<'_, '_> {
         Some(CheckedType::optional(self.state.design, CheckedType::Param(param)))
     }
 
-    /// A method call on a value of the type parameter `param`: what its bounds give, else `E0161`
-    /// naming the method, the parameter and the bound that would give it. The arguments are still
-    /// typed, so the one mistake is one diagnostic.
-    pub(in crate::types) fn parameter_method(&mut self, param: DeclarationId, name: &str, method_span: Span, args: &[BodyArgument], file: FileId, call: (BodyExpressionId, BodyExpressionId)) -> Option<CheckedType> {
-        // a method a project trait gives: through a bound of the parameter, or the trait itself for its `Self`
-        let candidates = self.trait_member_candidates(param, AssociatedName::function(name));
+    /// The call `call` (the expression, its receiver) of the method `name` a bound gives the type parameter `param`, one of
+    /// `candidates` (`trait_member_candidates`): `E0164` naming them when they are several. The result of the call, `None` in it after
+    /// a diagnostic; `None` when there is no candidate.
+    pub(in crate::types) fn bound_method_call(&mut self, param: DeclarationId, name: &str, candidates: Vec<(DeclarationId, Option<TraitArguments>)>, args: &[BodyArgument], call: (BodyExpressionId, BodyExpressionId)) -> Option<Option<CheckedType>> {
         let functions: Vec<DeclarationId> = candidates.iter().map(|(function, _)| *function).collect();
         let chosen = match MethodCandidates::of(functions) {
             MethodCandidates::Ambiguous(functions) => {
@@ -921,31 +941,64 @@ impl GenericsSolver<'_, '_> {
             }
             _ => candidates.into_iter().next(),
         };
-        if let Some((function, trait_arguments)) = chosen {
-            // the arguments the bound gives the trait's own parameters (`C: Convert<f64>`, `X: A<3, u8>`), types and constants
-            // by position, replace them in the signature, and the elaborator picks the `impl` whose arguments fit them (GN-04)
-            if let (Some(wanted), Some(trait_decl)) = (trait_arguments.filter(|wanted| !wanted.values.is_empty()), self.state.design.declaration_data(function).parent) {
-                let signature = self.generic_signature(trait_decl);
-                self.state.generics.bound_substitution = Some(Substitution::of(&signature, &wanted.values));
-                self.state.result.bound_arguments.insert(call.0, wanted);
-            }
-            return self.expressions().method_call_of(call.0, call.1, &CheckedType::Param(param), function, args);
+        let (function, trait_arguments) = chosen?;
+        // the arguments the bound gives the trait's own parameters (`C: Convert<f64>`, `X: A<3, u8>`), types and constants
+        // by position, replace them in the signature, and the elaborator picks the `impl` whose arguments fit them (GN-04)
+        if let (Some(wanted), Some(trait_decl)) = (trait_arguments.filter(|wanted| !wanted.values.is_empty()), self.state.design.declaration_data(function).parent) {
+            let signature = self.generic_signature(trait_decl);
+            self.state.generics.bound_substitution = Some(Substitution::of(&signature, &wanted.values));
+            self.state.result.bound_arguments.insert(call.0, wanted);
         }
-        if self.state.design.is_library_name(name, LanguageItem::ReprEncode) && self.bounds_of(param).contains(&GenericBound::Repr) {
-            return self.parameter_encode(param, args, file, method_span);
+        Some(self.expressions().method_call_of(call.0, call.1, &CheckedType::Param(param), function, args))
+    }
+
+    /// A method call on a value of the type parameter `param`: what its bounds give, else `E0161`
+    /// naming the method, the parameter and the bound that would give it. The arguments are still
+    /// typed, so the one mistake is one diagnostic.
+    pub(in crate::types) fn parameter_method(&mut self, param: DeclarationId, name: &str, method_span: Span, args: &[BodyArgument], file: FileId, call: (BodyExpressionId, BodyExpressionId)) -> Option<CheckedType> {
+        // a method a project trait gives: through a bound of the parameter, or the trait itself for its `Self`
+        let candidates = self.trait_member_candidates(param, AssociatedName::function(name));
+        if let Some(called) = self.bound_method_call(param, name, candidates, args, call) {
+            return called;
         }
-        let given: Vec<String> = self.bounds_of(param).iter().map(|bound| self.bound_name(bound)).collect();
         let parameter = CheckedType::Param(param).name(self.state.design);
         let hint = if crate::msl::diagnostic::RemovedNames::is_copy_method(name) {
-            "every value is copied; delete the name".to_string()
+            "; every value is copied; delete the name".to_string()
         } else if let Some(bound) = self.bound_giving(name) {
-            format!("`{name}` comes from `{bound}`: add `{parameter}: {bound}`")
+            format!("; `{name}` comes from `{bound}`: add `{parameter}: {bound}`")
         } else {
-            "no bound of the parameter gives it".to_string()
+            String::new()
         };
-        let bounds = if given.is_empty() { "no bound".to_string() } else { format!("the bounds {}", given.join(" + ")) };
-        let message = format!("no method `{name}` on `{parameter}`: {bounds} of `{parameter}` give none called `{name}` (§3 rule 9); {hint}");
-        self.coded(file, "E0161", method_span, message, "a method no bound gives");
+        self.method_no_bound_gives(param, (name, &hint), (file, method_span), args)
+    }
+
+    /// The call `call` (the expression, its receiver) of the trait's own function `function`, which a path names, on a value of the type
+    /// parameter `param`: through the bound that gives the trait, with the arguments the bound gives it, as by the dot
+    /// (`T: Add` alone is `Add<T, T>`). A parameter with no bound that gives the trait has no such function by either
+    /// spelling (§3 rule 9), whatever `impl` its arguments may meet: `E0161`.
+    pub(in crate::types) fn parameter_trait_path_call(&mut self, param: DeclarationId, function: DeclarationId, args: &[BodyArgument], call: (BodyExpressionId, BodyExpressionId)) -> Option<CheckedType> {
+        let design = self.state.design;
+        let named = |declaration: DeclarationId| design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let name = named(function);
+        let mut candidates = self.trait_member_candidates(param, AssociatedName::function(&name));
+        candidates.retain(|(candidate, _)| *candidate == function);
+        if let Some(called) = self.bound_method_call(param, &name, candidates, args, call) {
+            return called;
+        }
+        let parameter = CheckedType::Param(param).name(design);
+        let hint = design.declaration_data(function).parent.map_or_else(String::new, |declaring| format!("; `{name}` comes from `{0}`: add `{parameter}: {0}`", named(declaring)));
+        let at = (self.expressions().file_of_expression(call.0), design.expression_node(call.0).span);
+        self.method_no_bound_gives(param, (&name, &hint), at, args)
+    }
+
+    /// `E0161` at `at` for the method `name` of a value of the type parameter `param` that no bound gives, `hint` what would give it.
+    /// The arguments are still typed, so the one mistake is one diagnostic. Always `None`.
+    fn method_no_bound_gives(&mut self, param: DeclarationId, (name, hint): (&str, &str), (file, span): (FileId, Span), args: &[BodyArgument]) -> Option<CheckedType> {
+        let given: Vec<String> = self.bounds_of(param).iter().map(|bound| self.bound_name(bound)).collect();
+        let parameter = CheckedType::Param(param).name(self.state.design);
+        let reason = if given.is_empty() { format!("`{parameter}` has no bound that gives it") } else { format!("the bounds {} of `{parameter}` do not give it", given.join(" + ")) };
+        let message = format!("no method `{name}` on `{parameter}`: {reason} (§3 rule 9){hint}");
+        self.coded(file, "E0161", span, message, "a method no bound gives");
         for arg in args {
             self.expressions().infer(arg.value);
         }
@@ -963,24 +1016,12 @@ impl GenericsSolver<'_, '_> {
         // inside a trait, `Self` has the trait with the trait's own parameters (`Self: A<N, T>`): the instance of a default body
         // gives them the arguments of the `impl` it runs for
         let own = matches!(self.state.design.declaration_data(param).kind, DeclarationKind::Trait(_)).then(|| {
-            let parameters = GenericSignature::of(self.state.design, param).parameters().to_vec();
-            let values = parameters.iter().map(|parameter| match parameter.kind {
-                super::generics::ParameterKind::Const(_) => GenericValue::Const(ConstTerm::Param(parameter.declaration)),
-                super::generics::ParameterKind::Type | super::generics::ParameterKind::Nature => GenericValue::Type(CheckedType::Param(parameter.declaration)),
-            }).collect();
+            let values = GenericSignature::of(self.state.design, param).parameters().iter().map(GenericParameter::as_itself).collect();
             (param, Some(TraitArguments { values, through: Substitution::new() }))
         });
         let mut seeds: Vec<(DeclarationId, Option<TraitArguments>)> = own.into_iter().collect();
         for bound in self.bounds_of(param) {
-            // a trait of the language written as a bound (`T: Default`) is that trait, with no argument written
-            let (declaration, arguments) = match bound {
-                GenericBound::Trait { declaration, arguments } => (declaration, arguments),
-                GenericBound::Library(item) => match self.state.design.language_items().declaration(item) {
-                    Some(declaration) => (declaration, Vec::new()),
-                    None => continue,
-                },
-                _ => continue,
-            };
+            let GenericBound::Trait { declaration, arguments } = bound else { continue };
             let values = BoundCheck::new(self).written_values(declaration, &arguments, &this);
             seeds.push((declaration, values.map(|values| TraitArguments { values, through: Substitution::new() })));
         }
@@ -1015,38 +1056,35 @@ impl GenericsSolver<'_, '_> {
         })
     }
 
-    /// `E0161` unless the bounds of `param` include `bound`; `Some(())` when they do.
-    fn require_bound(&mut self, param: DeclarationId, bound: &GenericBound, member: &str, file: FileId, span: Span) -> Option<()> {
-        if self.bounds_of(param).contains(bound) {
+    /// `E0161` unless the bounds of `param` give the library trait `item`; `Some(())` when they do.
+    fn require_bound(&mut self, param: DeclarationId, item: LanguageItem, member: &str, file: FileId, span: Span) -> Option<()> {
+        if BoundCheck::new(self).has(&CheckedType::Param(param), item) {
             return Some(());
         }
         let parameter = CheckedType::Param(param).name(self.state.design);
-        let needed = self.bound_name(bound);
+        let needed = self.library_trait_name(item);
         let message = format!("`{parameter}::{member}` needs the bound `{needed}`, which the bounds of `{parameter}` do not give (§3 rule 9): add `{parameter}: {needed}`");
         self.coded(file, "E0161", span, message, "a member no bound gives");
         None
     }
 
-    /// The bound as it is written, for messages.
+    /// The bound as it is written, for messages: the trait's name and the arguments it is given (`Resolve<Driven>`).
     pub(in crate::types) fn bound_name(&self, bound: &GenericBound) -> String {
         match bound {
-            GenericBound::Trait { declaration: decl, .. } => self.state.design.declaration_data(*decl).name.as_ref().map_or_else(|| "a trait".to_string(), |n| n.text.clone()),
-            GenericBound::Library(item) => self.library_trait_name(*item),
-            GenericBound::Repr => self.library_trait_name(LanguageItem::Repr),
-            GenericBound::Nature => "Nature".to_string(),
-            GenericBound::Resolve { arguments } => {
-                let written: Vec<String> = arguments.iter().map(|argument| self.written_type_name(*argument)).collect();
-                let name = self.library_trait_name(LanguageItem::Resolve);
+            GenericBound::Trait { declaration, arguments } => {
+                let name = self.state.design.declaration_data(*declaration).name.as_ref().map_or_else(|| "a trait".to_string(), |n| n.text.clone());
+                let written: Vec<String> = arguments.iter().map(|argument| self.written_argument_name(argument)).collect();
                 if written.is_empty() { name } else { format!("{name}<{}>", written.join(", ")) }
             }
+            GenericBound::Nature => "Nature".to_string(),
             GenericBound::Callable { .. } => "Fn".to_string(),
         }
     }
 
-    /// The name a type is written with: the last segment of its path, `_` for any other form.
-    fn written_type_name(&self, ty: BodyTypeId) -> String {
-        match &self.state.design.type_node(ty).kind {
-            crate::pom::BodyTypeKind::Path(path) => self.state.design.path_node(*path).segments.last().map_or_else(|| "_".to_string(), |segment| segment.name.text.clone()),
+    /// The name a generic argument is written with: the last segment of its path, `_` for any other form.
+    fn written_argument_name(&self, argument: &GenericArgumentNode) -> String {
+        match argument {
+            GenericArgumentNode::Type(ty) if let BodyTypeKind::Path(path) = &self.state.design.type_node(*ty).kind => self.state.design.path_node(*path).segments.last().map_or_else(|| "_".to_string(), |segment| segment.name.text.clone()),
             _ => "_".to_string(),
         }
     }
@@ -1063,7 +1101,7 @@ impl GenericsSolver<'_, '_> {
     }
 
     /// The name of the library trait `item` as its declaration writes it.
-    fn library_trait_name(&self, item: LanguageItem) -> String {
+    pub(in crate::types) fn library_trait_name(&self, item: LanguageItem) -> String {
         self.state.design.language_items().declaration(item).and_then(|decl| self.state.design.declaration_data(decl).name.as_ref()).map_or_else(|| format!("{item:?}"), |name| name.text.clone())
     }
 }

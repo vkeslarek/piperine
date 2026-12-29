@@ -1,0 +1,8 @@
+* AC of the RG line: the resistive two-port at every frequency
+V1 s 0 DC 0 AC 1
+Rs s a 50
+O1 a 0 b 0 lline
+Rl b 0 1k
+.model lline ltra r=5 g=1e-3 len=10
+.ac dec 5 1k 1Meg
+.end

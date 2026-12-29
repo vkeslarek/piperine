@@ -1,0 +1,8 @@
+* AC of the RLC line, matched source and load
+V1 s 0 DC 0 AC 1
+Rs s a 138.5
+O1 a 0 b 0 lline
+Rl b 0 138.5
+.model lline ltra r=12.45 l=8.972e-9 c=0.468e-12 len=16
+.ac dec 10 1Meg 1G
+.end

@@ -1,0 +1,30 @@
+//! items: 22.5.8/4
+//! expect: run transient stop=60n max_step=5n
+//! checks: 22.5.8/4 not yet, 22.5.8/4 passed, 22.5.8/4 short pulse
+
+nature Line;
+impl Discrete<Driven> for Line {}
+impl Resolve<Driven> for Line {
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {
+        Driven::strongest(drives)
+    }
+}
+
+module Top() {
+    // the drive of a resolved net, delayed: strong high from 10 ns, then a pulse of 3 ns that never reaches the net
+    signal x: Bit<Driven> = Driven::Z;
+    signal net: Line;
+    net = inertial(x, 5n);
+}
+
+digital for Top {
+    on at(10n) { x <- Driven::strong(true); }
+    on at(30n) { x <- Driven::strong(false); }
+    on at(33n) { x <- Driven::strong(true); }
+    on at(14n) { require("22.5.8/4 not yet", net.s == Strength::HighZ); }
+    on at(16n) { require("22.5.8/4 passed", net.s == Strength::Strong && net.v.is_high()); }
+    on net.changed() && now() > 20n {
+        require("22.5.8/4 short pulse", false);
+    }
+    on at(50n) { require("22.5.8/4 short pulse", net.s == Strength::Strong && net.v.is_high()); }
+}

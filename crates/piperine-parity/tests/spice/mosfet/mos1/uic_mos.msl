@@ -1,0 +1,15 @@
+//! Twin of `uic_mos.cir`: the e2e fixture uic_mos with rd = rs = 10 Ohm and the gate behind 1 kOhm: a 100 nF drain capacitor discharged through the channel, icvds = 2 V and icvgs = 5 V held at the terminals in the operating point and released (ngspice: the same node voltages by .ic with uic).
+mod devices;
+use devices::*;
+use std::spice::passive::Capacitor;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module UicMos() {
+    signal g: Electrical;
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let vgate = Source { dc: 5.0 }(vin, gnd);
+    let rg = Resistor { r: 1000.0 }(vin, g);
+    let c1 = Capacitor { c: 1e-07 }(r#out, gnd);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), vto: Some(1.0), kp: Some(2e-05), lambda: 0.02, gamma: Some(0.5), phi: Some(0.65), rd: Some(10.0), rs: Some(10.0), icvds: Some(2.0), icvgs: Some(5.0) }(r#out, g, gnd, gnd);
+}

@@ -3,6 +3,7 @@
 
 mod calls;
 mod casts;
+mod diagnostics;
 mod expected_types;
 mod explicit;
 mod integers;
@@ -10,6 +11,7 @@ mod number_widths;
 mod options;
 mod operators;
 mod records;
+mod streams;
 mod try_operator;
 mod value_semantics;
 mod values;

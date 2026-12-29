@@ -1,0 +1,22 @@
+//! Twin of `defaults.cir`: the computed defaults: vth0, u0, cf and the overlaps left out, the bulk charge of a lean card.
+mod devices;
+use devices::*;
+use std::spice::bsim::Bsim3V1;
+use std::spice::mosfet::MosfetPolarity;
+
+/// The card of the twin.
+alias Card = Bsim3V1 {
+    tox: 1.6e-8,
+    capmod: 1,
+    noimod: 2,
+};
+
+module Defaults() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 0.1 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = Card { l: 1e-6, w: 5e-6, ad: Some(5e-12), as_: Some(5e-12), pd: Some(1.2e-5), ps: Some(1.2e-5) }(d, g, gnd, b);
+}

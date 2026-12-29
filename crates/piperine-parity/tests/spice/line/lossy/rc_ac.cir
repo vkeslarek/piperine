@@ -1,0 +1,8 @@
+* AC of the RC line into 1 kohm
+V1 s 0 DC 0 AC 1
+Rs s a 50
+O1 a 0 b 0 lline
+Rl b 0 1k
+.model lline ltra r=1e5 c=1e-10 len=1e-3
+.ac dec 10 1Meg 100G
+.end

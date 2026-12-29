@@ -19,16 +19,6 @@ impl<'s> View<'s> {
         self.shape.discrete_pins.iter().map(|pin| pin.name.as_str()).collect()
     }
 
-    /// The names of the event pins, in table order.
-    pub fn event_pin_names(&self) -> Vec<&str> {
-        self.shape.event_pins.iter().map(|pin| pin.name.as_str()).collect()
-    }
-
-    /// The index of the continuous pin `name`.
-    pub fn continuous_pin_index(&self, name: &str) -> u32 {
-        self.shape.continuous_pins.iter().position(|pin| pin.name.as_str() == name).unwrap_or_else(|| panic!("no continuous pin `{name}`")) as u32
-    }
-
     /// The index of the discrete pin `name`.
     pub fn discrete_pin_index(&self, name: &str) -> u32 {
         self.shape.discrete_pins.iter().position(|pin| pin.name.as_str() == name).unwrap_or_else(|| panic!("no discrete pin `{name}`")) as u32

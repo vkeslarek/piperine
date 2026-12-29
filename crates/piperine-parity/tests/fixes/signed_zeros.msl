@@ -1,0 +1,62 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// `-0.0` is below `+0.0` for `min` and `max` in every float format, in either order (H.2 rule 3): the `signum` of the two
+// `min`s is -1 and -1, of the two `max`s 1 and 1, so each row is -2 * 10 + 2 = -18. Rows `a<k>` (`f64`, `f32`, `f16`,
+// `f128`) and nets `lv<k>`.
+// f64
+fn sides_f64(n: f64, p: f64) -> f64 {
+    let lesser = n.min(p).signum() as f64 + p.min(n).signum() as f64;
+    let greater = n.max(p).signum() as f64 + p.max(n).signum() as f64;
+    lesser * 10.0 + greater
+}
+fn row1() -> f64 { sides_f64(-0.0, 0.0) }
+// f32
+fn sides_f32(n: f32, p: f32) -> f64 {
+    let lesser = n.min(p).signum() as f64 + p.min(n).signum() as f64;
+    let greater = n.max(p).signum() as f64 + p.max(n).signum() as f64;
+    lesser * 10.0 + greater
+}
+fn row2() -> f64 { sides_f32(-0.0, 0.0) }
+// f16
+fn sides_f16(n: f16, p: f16) -> f64 {
+    let lesser = n.min(p).signum() as f64 + p.min(n).signum() as f64;
+    let greater = n.max(p).signum() as f64 + p.max(n).signum() as f64;
+    lesser * 10.0 + greater
+}
+fn row3() -> f64 { sides_f16(-0.0, 0.0) }
+// f128
+fn sides_f128(n: f128, p: f128) -> f64 {
+    let lesser = n.min(p).signum() as f64 + p.min(n).signum() as f64;
+    let greater = n.max(p).signum() as f64 + p.max(n).signum() as f64;
+    lesser * 10.0 + greater
+}
+fn row4() -> f64 { sides_f128(-0.0, 0.0) }
+module P(p: Electrical) { which: u8 = 1; level: f64 = if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else { row4() }; }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else { row4() }; }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = P { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = P { which: 4 }(a4);
+}
+module BenchB() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = B { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = B { which: 4 }(a4);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; }
+digital for Drive { on clk.rise() { lv <- if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else { row4() }; } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+    signal lv3: Bit<f64>; let d3 = Drive { which: 3 }(clk, lv3);
+    signal lv4: Bit<f64>; let d4 = Drive { which: 4 }(clk, lv4);
+}

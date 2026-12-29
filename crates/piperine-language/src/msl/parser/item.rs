@@ -123,7 +123,7 @@ impl ItemGrammar {
     }
 
     /// `fn name<G>(params) -> T where cond { body }` or `... ;`, with the
-    /// optional `const` and `extern "C"` in front.
+    /// optional `extern "C"` in front (a `const` before `fn` is reported, B.3.6).
     pub(crate) fn fn_declaration<'a, I: In<'a>>(h: &Handles<'a, I>) -> P<'a, I, FnDeclaration> {
         // E0143: a signature has no default value and no variadic parameter.
         let signature_error = |span: Span, what: &str| {
@@ -214,9 +214,13 @@ impl ItemGrammar {
             }
             parameter.with_meta(written)
         });
-        TokenInput::keyword(Keyword::Const)
-            .or_not()
-            .then(TokenInput::keyword(Keyword::Extern).ignore_then(TokenInput::string_literal()).or_not())
+        let removed_const = TokenInput::keyword(Keyword::Const)
+            .map_with(|_, e| e.span())
+            .then_ignore(TokenInput::keyword(Keyword::Fn).rewind())
+            .validate(|at, _, emitter| emitter.emit(ParseDiagnostics::removed("`const fn`", at)))
+            .or_not();
+        removed_const
+            .ignore_then(TokenInput::keyword(Keyword::Extern).ignore_then(TokenInput::string_literal()).or_not())
             .then_ignore(TokenInput::keyword(Keyword::Fn))
             .then(TokenInput::identifier())
             .then(GenericsGrammar::parameters(h).or_not())
@@ -230,8 +234,7 @@ impl ItemGrammar {
             .then(TokenInput::punctuation(Punctuation::Arrow).ignore_then(h.value_type.clone()).or_not())
             .then(ItemGrammar::where_clause(h))
             .then(choice((h.block.clone().map(Some), TokenInput::punctuation(Punctuation::Semi).to(None))))
-            .map(|(((((((is_const, abi), name), generics), params), ret), where_), body)| FnDeclaration {
-                is_const: is_const.is_some(),
+            .map(|((((((abi, name), generics), params), ret), where_), body)| FnDeclaration {
                 abi,
                 name,
                 generics,

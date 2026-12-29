@@ -40,7 +40,7 @@ impl CheckerSources {
         let after = &line[at + "Option".len()..];
         let before = line[..at].chars().next_back();
         let part_of_a_word = before.is_some_and(|c| c.is_alphanumeric() || c == '_');
-        // `Optional` is another word; `OptionSome` and `OptionIsSome` are the enum's items
+        // `Optional` is another word; `OptionSome` and `OptionUnwrap` are the enum's items
         let longer_word = after.chars().next().is_some_and(|c| c.is_lowercase());
         !part_of_a_word && !longer_word && !after.starts_with('<') && !after.starts_with("::")
     }
@@ -86,4 +86,29 @@ fn no_checker_source_names_option() {
     // `src/types` names the enum, its variants or its methods (Rust's own `Option<T>` is not the enum)
     let found = CheckerSources::read().lines_naming_option();
     assert!(found.is_empty(), "the checker names `Option`:\n{}", found.join("\n"));
+}
+
+#[test]
+fn a_comparison_of_an_option_of_a_function_is_refused_by_name() {
+    // H.8 rules 6 and 7: a function pointer has `Debug` only, so `Option<fn>` has neither `PartialEq` nor `PartialOrd`; the
+    // checker says so where the operator is written, and no generated type is asked for what it cannot have
+    for (operator, wanted) in [("==", "`PartialEq`"), ("<", "`PartialOrd`")] {
+        let items = "fn inc(x: u8) -> u8 { x + 1 }";
+        let body = format!("let a = Some(inc); let b = Some(inc); let c = a {operator} b;");
+        let (source, found) = CheckedSource::standard_body_diagnostics(items, &body);
+        let messages = CheckedSource::messages(&found);
+        assert!(messages.len() == 1 && messages[0].0 == "E0180" && messages[0].1.contains(wanted) && messages[0].1.contains("Option<fn(u8) -> u8>"), "{source}: {messages:?}");
+    }
+}
+
+#[test]
+fn chk01_ac6_model_calls_option_expect_report_e0161_unwrap() {
+    // CHK-01 AC 6: `Option::expect` is no method of the library, a call is `E0161`; `unwrap` stays
+    let refused = CheckedSource::source("", "let o: Option<u8> = Some(3); let r = o.expect(\"a reading\");");
+    let found = CheckedSource::standard_expected_diagnostics(&refused);
+    assert_eq!(CheckedSource::codes(&found), ["E0161"], "{:?}", CheckedSource::messages(&found));
+    assert!(found[0].diagnostic.message.contains("no method `expect`"), "{}", found[0].diagnostic.message);
+    let kept = CheckedSource::source("", "let o: Option<u8> = Some(3); let r = o.unwrap();");
+    let outcome = CheckedSource::standard_outcome(&kept);
+    assert!(outcome.is_empty(), "`unwrap` stays: {outcome:?}");
 }

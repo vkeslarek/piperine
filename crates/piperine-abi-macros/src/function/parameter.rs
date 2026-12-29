@@ -51,13 +51,13 @@ pub struct WriteParameter {
 pub struct GradientParameter {
     name: Ident,
     length: Expr,
-    of: GradientEntry,
-    against: Vec<GradientEntry>,
+    of: GradientEnd,
+    against: Vec<GradientEnd>,
 }
 
 /// One end of a partial as a gradient names it: a parameter, and the byte inside its layout (`name[byte_offset]`).
 #[derive(Clone, Debug)]
-struct GradientEntry {
+struct GradientEnd {
     name: Ident,
     offset: Option<Expr>,
 }
@@ -276,8 +276,8 @@ impl GradientParameter {
         let (Some(of), Some(against)) = (arguments.field("of"), arguments.list("against")) else {
             return Err(syn::Error::new(attribute.span(), "a gradient names its write and its reads: #[partials(of = w, against(r, ...))]"));
         };
-        let of = GradientEntry::parse(of)?;
-        let against = against.iter().map(GradientEntry::parse).collect::<syn::Result<Vec<_>>>()?;
+        let of = GradientEnd::parse(of)?;
+        let against = against.iter().map(GradientEnd::parse).collect::<syn::Result<Vec<_>>>()?;
         let gradient = Self { name, length: array.len.clone(), of, against };
         gradient.check_length(attribute.span())?;
         Ok(gradient)
@@ -297,7 +297,7 @@ impl GradientParameter {
 
     /// E3: the write is a `#[write]` parameter of the function and each read a `#[read]` parameter of it.
     pub fn check_names(&self, function: &str, reads: &BTreeSet<String>, writes: &BTreeSet<String>) -> syn::Result<()> {
-        let unknown = |entry: &GradientEntry, list: GradientList| {
+        let unknown = |entry: &GradientEnd, list: GradientList| {
             AuthoringError::UnknownGradientTarget { name: entry.name.unraw().to_string(), function: function.to_string(), list, span: entry.name.span() }.to_parse_error()
         };
         if !writes.contains(&self.of.name.to_string()) {
@@ -329,8 +329,8 @@ impl GradientParameter {
                 match (&self.of.offset, &read.offset) {
                     (None, None) => quote!(#specification.partial(#write, #read_name);),
                     (write_offset, read_offset) => {
-                        let write_offset = GradientEntry::offset_tokens(write_offset);
-                        let read_offset = GradientEntry::offset_tokens(read_offset);
+                        let write_offset = GradientEnd::offset_tokens(write_offset);
+                        let read_offset = GradientEnd::offset_tokens(read_offset);
                         quote!(#specification.partial_at(#write, #write_offset, #read_name, #read_offset);)
                     }
                 }
@@ -356,7 +356,7 @@ impl GradientParameter {
     }
 }
 
-impl GradientEntry {
+impl GradientEnd {
     /// `name` or `name[byte_offset]`.
     fn parse(written: &Expr) -> syn::Result<Self> {
         let (target, offset) = match written {

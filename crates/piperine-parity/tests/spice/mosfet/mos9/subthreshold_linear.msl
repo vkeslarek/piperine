@@ -1,0 +1,14 @@
+//! Twin of `subthreshold_linear.cir`: the weak inversion of nfs = 5e11 at vds = 50 mV, vbs = -1 V: the gate swept below and through von in 10 mV steps.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos9, MosfetPolarity};
+
+module SubthresholdLinear() {
+    signal g: Electrical;
+    signal d: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 0.0 }(g, gnd);
+    let v2 = Source { dc: 0.05 }(d, gnd);
+    let v3 = Source { dc: -1.0 }(b, gnd);
+    let m1 = Mos9 { polarity: MosfetPolarity::Nmos, w: Some(2e-05), l: Some(2e-06), vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 550.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 5e11, ld: 1e-07 }(d, g, gnd, b);
+}

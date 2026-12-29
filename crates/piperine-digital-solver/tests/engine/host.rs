@@ -5,7 +5,15 @@
 use super::engine_binding::EngineBinding;
 use piperine_device_fixtures::digital::{CheckedParameter, Inverter, Setter};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
-use piperine_abi::layout::{HIGH, LOW};
+use piperine_device_fixtures::examples::ShapeParts;
+use piperine_abi::caller::DeviceHandle;
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
+use piperine_abi::layout::{BIT, HIGH, LOW};
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::RawDeviceType;
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::{FunctionIndex, WritePosition};
+use piperine_abi::shape::specification::{DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, Linkage, Read, Write};
 use piperine_digital_solver::advance::DigitalAdvance;
 use piperine_digital_solver::landing::{DigitalLandingCause, TimePointRule};
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode, EngineShadow};
@@ -14,6 +22,8 @@ use piperine_digital_solver::observe::ObserveObservation;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::error::DigitalError;
 use piperine_digital_solver::limits::DigitalLimits;
+
+use std::sync::OnceLock;
 
 #[test]
 fn a_host_write_is_a_commit_at_microstep_zero() {
@@ -96,6 +106,23 @@ fn a_false_check_refuses_the_write_and_changes_nothing() {
 }
 
 #[test]
+fn writes_made_together_are_judged_on_the_values_they_leave() {
+    let placed = vec![("c", CheckedParameter::handle(), vec![]), ("d", CheckedParameter::handle(), vec![])];
+    let d = EngineBinding::started(HostEngine::engine_with(placed, |_| {}));
+    let (first, second) = (EngineBinding::net(&d, "c.r"), EngineBinding::net(&d, "d.r"));
+    let [good, bad] = [2.0, -1.0].map(HostEngine::f64_bytes);
+    let before = d.checkpoint();
+    assert_eq!(d.shadow_together(&[(first, 0, good.as_slice()), (second, 0, good.as_slice())]).unwrap(), EngineShadow::Accept);
+    for writes in [[(first, 0, good.as_slice()), (second, 0, bad.as_slice())], [(second, 0, bad.as_slice()), (first, 0, good.as_slice())]] {
+        assert_eq!(d.shadow_together(&writes).unwrap(), EngineShadow::Refused { check: "d.ok".into() });
+    }
+    // a value a later write replaces is judged by none
+    assert_eq!(d.shadow_together(&[(first, 0, bad.as_slice()), (first, 0, good.as_slice())]).unwrap(), EngineShadow::Accept);
+    assert_eq!(d.shadow_together(&[]).unwrap(), EngineShadow::Accept);
+    assert_eq!(d.checkpoint(), before, "the shadow changed nothing");
+}
+
+#[test]
 fn reshape_on_the_shadow_names_the_instance_and_changes_nothing() {
     // C42
     let d = EngineBinding::started(HostEngine::engine_with(vec![("c", CheckedParameter::handle(), vec![])], |_| {}));
@@ -107,7 +134,7 @@ fn reshape_on_the_shadow_names_the_instance_and_changes_nothing() {
 
 #[test]
 fn a_waited_event_suspends_its_instant_until_the_host_answers() {
-    // ABI Annex D: a host waiter is an IRREVERSIBLE reaction on its event net.
+    // ABI Annex D: a host watch on an event suspends the instant that fires it.
     let mut d = EngineBinding::started(HostEngine::engine_with(
         vec![
             ("set", Setter::handle(), vec![("up", "up"), ("out", "out")]),
@@ -116,7 +143,7 @@ fn a_waited_event_suspends_its_instant_until_the_host_answers() {
         |_| {},
     ));
     let up = EngineBinding::net(&d, "up");
-    d.wait(up);
+    EngineBinding::watch(&mut d, &[up]);
     d.fire(up, DigitalTick(5)).unwrap();
     // The look-ahead stops before the instant, untouched: a landing that is not a time point.
     assert_eq!(d.advance(DigitalTick(10)).unwrap(), DigitalAdvance::Landing { tick: DigitalTick(5), cause: DigitalLandingCause::HostWaiter });
@@ -124,12 +151,12 @@ fn a_waited_event_suspends_its_instant_until_the_host_answers() {
 
     let limit = EngineHorizon::uniform(DigitalTick(10));
     let first = d.run_instant(DigitalTick(5), &[], limit, EngineMode::default()).unwrap();
-    assert_eq!(first.host_events, vec![up], "suspended after the microstep `up` fired in");
+    assert_eq!(EngineBinding::suspended(&first), [0], "suspended after the microstep `up` fired in");
     assert_eq!(d.read(EngineBinding::net(&d, "out")), [0], "the setter's commit waits for the next microstep");
     // The host answers: its write is due at the microstep the instant continues at.
     d.host_commit(EngineBinding::net(&d, "a"), 0, &HIGH, DigitalTick(5)).unwrap();
     let rest = d.run_instant(DigitalTick(5), &[], limit, EngineMode::default()).unwrap();
-    assert!(rest.host_events.is_empty());
+    assert!(rest.host_stop.is_none());
     assert_eq!(d.read(EngineBinding::net(&d, "out")), HIGH);
     assert_eq!(d.read(EngineBinding::net(&d, "a")), HIGH);
     assert_eq!(d.read(EngineBinding::net(&d, "y")), LOW, "the host's write ran its readers");
@@ -157,5 +184,70 @@ impl HostEngine {
     /// The f64 bytes helper `f64_bytes`.
     fn f64_bytes(v: f64) -> [u8; 8] {
         v.to_le_bytes()
+    }
+}
+
+/// A device with two where conditions over one parameter.
+/// pins: r=0 (PARAM F64, default 1.0); small=1, whole=2 (PRIVATE BIT, WHERE_CONDITION)
+/// fn 0 "conditions": reads [r] writes [small = r < 50, whole = r is a whole number]
+struct TwoConditions;
+
+impl TwoConditions {
+    /// The default of `r`.
+    const ONE: [u8; 8] = 1.0f64.to_le_bytes();
+
+    /// The shape of `TwoConditions`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let r = ShapeParts::real_parameter(&mut builder, "r", Some(&Self::ONE));
+        let mut conditions = FunctionSpecification::new("conditions");
+        conditions.read::<f64>(Read::discrete_pin_value(r));
+        for name in ["small", "whole"] {
+            let pin = builder.discrete_pin(DiscretePinSpecification::new(name, &BIT, Linkage::private()).flag(DiscretePinFlag::WhereCondition));
+            conditions.write::<u8>(Write::discrete_pin_value(pin));
+        }
+        builder.function(conditions);
+        builder.freeze().expect("the shape of the two conditions freezes")
+    }
+
+    /// An instance of the device.
+    fn handle() -> DeviceHandle {
+        static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
+        DeviceHandle::create(ShapeParts::module_of::<TwoConditions>(&MODULE, "two_conditions"), &[]).expect("the device creates")
+    }
+}
+
+impl DeviceImplementation for TwoConditions {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, TwoConditions::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((TwoConditions, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let r = ShapeParts::real(frame, 0)?;
+        frame.write(WritePosition::at(0), &u8::from(r < 50.0))?;
+        frame.write(WritePosition::at(1), &u8::from(r.fract() == 0.0))
+    }
+}
+
+#[test]
+fn a_write_is_judged_by_every_where_condition_of_every_instance() {
+    // ABI §9.4: one shared parameter, which `c` wants positive and `e` under 50 and whole. Each condition alone refuses a write the
+    // others let pass, whichever instance is placed first
+    for swapped in [false, true] {
+        let mut placed: Vec<Placed<'_>> = vec![("c", CheckedParameter::handle(), vec![("r", "card")]), ("e", TwoConditions::handle(), vec![("r", "card")])];
+        if swapped {
+            placed.swap(0, 1);
+        }
+        let d = EngineBinding::started(HostEngine::engine_with(placed, |_| {}));
+        let card = EngineBinding::net(&d, "card");
+        for (value, check) in [(-1.0, "c.ok"), (60.0, "e.small"), (2.5, "e.whole")] {
+            assert_eq!(d.shadow(card, 0, &HostEngine::f64_bytes(value)).unwrap(), EngineShadow::Refused { check: check.into() }, "{value}");
+        }
+        assert_eq!(d.shadow(card, 0, &HostEngine::f64_bytes(2.0)).unwrap(), EngineShadow::Accept, "every condition holds");
     }
 }

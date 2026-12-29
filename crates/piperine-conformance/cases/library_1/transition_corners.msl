@@ -1,0 +1,33 @@
+//! items: 22.2.11/9
+//! expect: run transient stop=20n max_step=7n
+//! checks: 22.2.11/9 rise start, 22.2.11/9 rise end, 22.2.11/9 fall start, 22.2.11/9 fall end, 22.2.11/9
+
+module Top() {
+    signal x: Bit<f64> = 0.0;
+    signal o: Electrical;
+    signal seen: [Bit; 4] = [false; 4];
+    let y = transition(x, 1.3n, 2.1n, 1.7n);
+}
+analog for Top { v(o) +> y; }
+digital for Top {
+    on at(3n) { x <- 1.0; }
+    on at(10n) { x <- 0.0; }
+    // the four corners are time points the solver lands on, with a largest step of 7 ns
+    on settle() && (now() - 4.3n).abs() < 2f {
+        seen[0] <- true;
+        require("22.2.11/9 rise start", v(o).abs() < 1m);
+    }
+    on settle() && (now() - 6.4n).abs() < 2f {
+        seen[1] <- true;
+        require("22.2.11/9 rise end", (v(o) - 1.0).abs() < 1m);
+    }
+    on settle() && (now() - 11.3n).abs() < 2f {
+        seen[2] <- true;
+        require("22.2.11/9 fall start", (v(o) - 1.0).abs() < 1m);
+    }
+    on settle() && (now() - 13n).abs() < 2f {
+        seen[3] <- true;
+        require("22.2.11/9 fall end", v(o).abs() < 1m);
+    }
+    on at(19n) { require("22.2.11/9", seen[0] && seen[1] && seen[2] && seen[3]); }
+}

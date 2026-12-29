@@ -1,0 +1,18 @@
+//! Twin of `multiplier_transient.cir`: a common-source stage of multiplier m=3 driven by a pulse into a load capacitance: the Meyer gate charges, the overlaps and the junction charges scaled by m in transient.
+mod devices;
+use devices::*;
+use std::spice::mosfet::Mos2;
+use std::spice::source::{VoltageSource, pulse};
+
+module MultiplierTransient() {
+    signal vdd: Electrical;
+    signal vin: Electrical;
+    signal g: Electrical;
+    signal vout: Electrical;
+    let v1 = Source { dc: 5.0 }(vdd, gnd);
+    let v2 = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.0, v2: 5.0, td: 2e-09, tr: 1e-09, tf: 1e-09, pw: Some(2e-08), per: Some(4e-08) } };
+    let r1 = Resistor { r: 1000.0 }(vin, g);
+    let r2 = Resistor { r: 5000.0 }(vdd, vout);
+    let m1 = Mos2 { w: Some(2e-05), l: Some(2e-06), m: Some(3.0), ad: Some(4e-11), as_: Some(4e-11), pd: 3e-05, ps: 3e-05, vto: Some(0.8), kp: Some(4e-05), gamma: Some(0.5), phi: Some(0.65), tox: 5e-08, nsub: Some(1e16), ucrit: 20000.0, uexp: 0.1, delta: 0.3, xj: 3e-07, ld: 2e-07, cgso: 4e-10, cgdo: 4e-10, cgbo: 2e-10, cj: Some(0.0003), cjsw: Some(5e-10) }(vout, g, gnd, gnd);
+    let c1 = Capacitor { c: 1e-13 }(vout, gnd);
+}

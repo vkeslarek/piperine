@@ -70,7 +70,7 @@ impl PomSource {
             .std_source("numbers.msl", numbers)
             .std_source("sequences.msl", sequences)
             .std_source("core.msl", PomSource::primitives_under_traits())
-            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::core::*;\n")
+            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::numbers::*;\npub use crate::core::*;\n")
             .source("top.msl", src)
             .build()
     }
@@ -78,7 +78,7 @@ impl PomSource {
     /// The same, over a standard library of the library traits, `Option`, the methods of Appendix H and the core primitives
     /// and the carriers (`std/traits.msl`, `std/option.msl`, `std/numbers.msl`, `std/sequences.msl`, `std/core.msl` and
     /// `std/carriers.msl`, re-exported by the prelude): a source that calls `now()`, `temperature()`, `potential(a, b)`,
-    /// `ddx` or another core function of §14, places `ddt`, `cross` or another core module, reads `settle`, names
+    /// `ddx` or another core function of §14, reads `ddt` or another function over a carrier, places `noise` or another core module, reads `settle`, names
     /// `Analysis`, or writes a nature over the quantities of `std` and reads it with `v` or `i`.
     pub fn with_core(src: &str) -> Design {
         PomSource::core_library(Design::builder(), "").source("top.msl", src).build()
@@ -101,7 +101,7 @@ impl PomSource {
             .std_source("sequences.msl", sequences)
             .std_source("core.msl", core)
             .std_source("carriers.msl", carriers)
-            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::core::*;\npub use crate::core::solve::*;\npub use crate::core::analog::*;\npub use crate::core::structure::*;\npub use crate::carriers::*;\n")
+            .std_source("prelude.msl", "pub use crate::traits::*;\npub use crate::option::*;\npub use crate::option::Option::*;\npub use crate::sequences::*;\npub use crate::numbers::*;\npub use crate::core::*;\npub use crate::core::solve::*;\npub use crate::core::analog::*;\npub use crate::core::structure::*;\npub use crate::carriers::*;\n")
     }
 
     /// The code of every diagnostic of the design, in order.

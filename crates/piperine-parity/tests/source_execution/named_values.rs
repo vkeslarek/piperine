@@ -1,11 +1,12 @@
 //! Scope: module-body `let`s an `analog` block reads twice (§8.2, Appendix C.1.1), compiled and run against their
 //! inlined twins: a `let` that cannot fault is computed once and the design runs bit for bit as the twin that writes its
-//! expression at each read; a `let` over params alone, computed once in `f64` by `terms`, runs as the twin too; a `let`
+//! expression at each read; a `let` over params alone, computed once per change of them by a function of its own, runs as the twin too; a `let`
 //! that can fault, read under conditions, faults where and as the twin does.
 
 use std::path::PathBuf;
 
 use piperine_parity::project::{ParityProject, ProjectRejection, Running};
+use piperine_plan::BodyPlan;
 use piperine_transpile::print::BlockChunks;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier, ParamValue, TransientAnalysisOptions};
 
@@ -61,6 +62,7 @@ impl ReadTwice {
         let lets = if bound { format!("let k = {}; let w = k * k + k;", Self::K) } else { String::new() };
         format!(
             "module Device(a: Electrical, out level: Bit<f64>) {{
+    signal q: Charge;
                 g: f64 = 2.0;
                 r: f64 = 1000.0;
                 {lets}
@@ -69,7 +71,8 @@ impl ReadTwice {
             analog for Device {{
                 i(a, gnd) +> v(a) / ({w} * r);
                 if v(a) > 0.5 {{ i(a, gnd) +> v(a) * {k} * 1.0e-5; }} else {{ i(a, gnd) +> v(a) * {w} * 1.0e-6; }}
-                i(a, gnd) +> ddt(v(a) * {k} * 1.0e-12);
+                charge(q) +> v(a) * {k} * 1.0e-12;
+                i(a, gnd) +> ddt(q);
             }}
             module Bench() {{
                 signal s: Electrical;
@@ -178,6 +181,12 @@ impl ParamOnlyChain {
     /// The expressions of the links, each over the params and the link before it (`{}`).
     const LINKS: [&'static str; 4] = ["g.sqrt() + r / 1000.0", "{} * {} + ({}).exp() * 0.25", "({} + 1.0).ln() * {} - g.powf(1.5)", "{} / ({} * 3.0 + 1.0) + {}"];
 
+    /// The design with each read written as its expression over `g + 0.0 * v(a)`, the value of `g` to the bit: it reads the
+    /// potential, so the function Newton evaluates computes it in place, over the dual.
+    fn in_place() -> String {
+        Self::device("", &Self::LINKS.iter().fold(String::new(), |previous, link| format!("({})", link.replace("g.", "(g + 0.0 * v(a)).").replace("{}", &previous))))
+    }
+
     /// The design, with the `let`s (`bound`) or with each read written as its expression.
     pub(super) fn text(bound: bool) -> String {
         let mut lets = Vec::new();
@@ -192,15 +201,22 @@ impl ParamOnlyChain {
                 previous = format!("({value})");
             }
         }
+        Self::device(&lets.join(" "), &previous)
+    }
+
+    /// The design whose device has the module-body `lets` and reads `value` twice.
+    fn device(lets: &str, value: &str) -> String {
         format!(
             "module Device(a: Electrical) {{
+    signal q: Charge;
                 g: f64 = 2.0;
                 r: f64 = 1500.0;
-                {}
+                {lets}
             }}
             analog for Device {{
-                i(a, gnd) +> v(a) / ({previous} * 1000.0);
-                i(a, gnd) +> ddt(v(a) * {previous} * 1.0e-12);
+                i(a, gnd) +> v(a) / ({value} * 1000.0);
+                charge(q) +> v(a) * {value} * 1.0e-12;
+                i(a, gnd) +> ddt(q);
             }}
             module Bench() {{
                 signal s: Electrical;
@@ -210,9 +226,14 @@ impl ParamOnlyChain {
                 let series = Resistor {{ r: 1000.0 }}(s, o);
                 let device = Device(o);
                 let load = Resistor {{ r: 1000.0 }}(q, gnd);
-            }}",
-            lets.join(" ")
+            }}"
         )
+    }
+
+    /// Whether the body `Device` of `running` prepares a value.
+    fn prepares(running: &Running) -> bool {
+        let body = running.ir.bodies().find(|body| body.name() == "Device").expect("the body Device");
+        !BodyPlan::build(body).expect("Device plans").prepared().is_empty()
     }
 }
 
@@ -245,14 +266,19 @@ fn a_faulting_body_let_under_a_condition_faults_as_its_inlined_twin() {
 #[test]
 fn a_param_only_body_let_runs_bit_for_bit_as_its_inlined_twin() {
     // FS-26: a chain of `let`s over params alone, through `sqrt`, `exp`, `ln`, `powf` and a division, is computed once
-    // per load in `f64` by `terms`; the design runs an operating point, a DC sweep, an AC sweep and a transient to the
-    // bit of its twin that computes each read as a dual number in the block
-    let bound = TwinDesign::new(&ParamOnlyChain::text(true));
-    let inlined = TwinDesign::new(&ParamOnlyChain::text(false));
-    let (bound, inlined) = (TwinRun::bits(bound.running()), TwinRun::bits(inlined.running()));
-    assert_eq!(bound.len(), inlined.len(), "the same points");
-    for ((name, bits), (twin_name, twin_bits)) in bound.iter().zip(&inlined) {
-        assert_eq!(name, twin_name, "the same point");
-        assert_eq!(bits, twin_bits, "{name}: {} against the twin's {}", f64::from_bits(*bits), f64::from_bits(*twin_bits));
+    // per change of them in `f64` (`prepared:values`), and so is the expression the twin writes at each read; the design runs an operating point, a DC sweep, an AC sweep and a transient to the
+    // bit of its twin, and of the twin whose function computes the chain in place at each evaluation
+    let bound = TwinDesign::new(&ParamOnlyChain::text(true)).running();
+    assert!(ParamOnlyChain::prepares(&bound), "the chain is prepared");
+    let bound = TwinRun::bits(bound);
+    for (twin, text, prepares) in [("inlined", ParamOnlyChain::text(false), true), ("in place", ParamOnlyChain::in_place(), false)] {
+        let running = TwinDesign::new(&text).running();
+        assert_eq!(ParamOnlyChain::prepares(&running), prepares, "{twin}: whether the chain is prepared");
+        let twin_bits = TwinRun::bits(running);
+        assert_eq!(bound.len(), twin_bits.len(), "{twin}: the same points");
+        for ((name, bits), (twin_name, twin_bits)) in bound.iter().zip(&twin_bits) {
+            assert_eq!(name, twin_name, "{twin}: the same point");
+            assert_eq!(bits, twin_bits, "{twin}, {name}: {} against the twin's {}", f64::from_bits(*bits), f64::from_bits(*twin_bits));
+        }
     }
 }

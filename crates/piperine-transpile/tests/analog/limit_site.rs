@@ -50,7 +50,8 @@ impl Junction {
         }
     }
 
-    /// `limit:vd` reads `[a, k, is, n, temperature, temperature given, LAST, AGE, STATIC]`; the run set its temperature.
+    /// `limit:vd` reads `[a, k, is, n, temperature, temperature given, LAST, AGE, STATIC]`, and the
+    /// prepared pin `Written::eval` computes; the run set its temperature.
     fn reads(&self, va: f64, vk: f64, last: f64, age: u8, is_static: bool) -> Vec<Vec<u8>> {
         vec![
             Reads::real(va),
@@ -167,7 +168,7 @@ impl OptionCapture {
 module Capped(a: Electrical, k: Electrical) { cap: Option<f64>; }
 analog for Capped {
     let bonus = cap.unwrap_or(10.0);
-    let vd = limit(v(a, k), |new, old| new + bonus);
+    let vd = limit(a, |new, old| new + bonus, b: k);
     i(a, k) +> vd * 1.0e-3;
 }
 module Top() { signal x: Electrical; let c = Capped { cap: 2.5 }(x, gnd); }
@@ -180,7 +181,7 @@ fn an_option_param_read_in_the_closure_of_a_limit_is_read_at_both_reals() {
     let d = bodies.instance("Capped");
     let k = LimitFunctions::index(d.shape(), "limit:vd");
     let option = |value: Option<f64>| value.map_or_else(|| vec![0u8; 9], |v| [vec![1u8], v.to_le_bytes().to_vec()].concat());
-    // the reads are a, k, cap, LAST, AGE, STATIC; the derivative of PROPOSED is not touched by `cap`
+    // the reads are a, k, cap, LAST, AGE, STATIC, and the prepared pin `eval` computes; the derivative of PROPOSED is not touched by `cap`
     for (cap, bonus) in [(Some(2.5), 2.5), (None, 10.0)] {
         let reads = vec![Reads::real(0.9), Reads::real(0.3), option(cap), Reads::real(0.1), vec![2], vec![0]];
         let out = Written::eval(&d, k, &reads, None).expect("limit");
@@ -197,9 +198,10 @@ struct OptionWatch;
 impl OptionWatch {
     /// `Watch`: the crossed expression is `v(a) - level`, `level` an `Option<f64>` param read through `unwrap_or`.
     const SOURCE: &'static str = "\
-module Watch(a: Electrical) { level: Option<f64>; }
+module Watch(a: Electrical) { level: Option<f64>; signal over: Tracked; }
+analog for Watch { potential(over) +> v(a) - level.unwrap_or(0.5); }
 digital for Watch {
-    on cross(v(a) - level.unwrap_or(0.5)) { emit(\"trip\", v: v(a)); }
+    on cross(over) { emit(\"trip\", v: v(a)); }
 }
 module Top() { signal x: Electrical; let w = Watch { level: 0.25 }(x); }
 ";

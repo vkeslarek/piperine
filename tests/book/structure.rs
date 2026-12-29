@@ -8,7 +8,7 @@ use crate::support;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use piperine::{RequestOverrides, ApiProject, Session};
+use piperine::{RequestOverrides, Project, Session};
 use piperine_parity::compile_cache::FreshCache;
 use piperine_transpile::Settings;
 use support::faulty::Faulty;
@@ -22,7 +22,7 @@ struct Compilation;
 impl Compilation {
     /// Opens a session of `model` with `cache` as its cache directory.
     fn open(model: &Model, cache: &Path) {
-        let project = ApiProject::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
+        let project = Project::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
         let overrides = RequestOverrides { ..Faulty::operating_point_of("Top") };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         Session::open(&project, &spec, &Settings::new(None, cache.to_path_buf())).unwrap_or_else(|failure| panic!("{failure}"));

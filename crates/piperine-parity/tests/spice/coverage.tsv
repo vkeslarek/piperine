@@ -1,12 +1,63 @@
 matrix	modules	ceiling
+passive/resistor	Resistor,SemiconductorResistor	0
 passive/capacitor	Capacitor,SemiconductorCapacitor	0
 passive/inductor	Inductor,GeometricInductor,MutualInductor	0
 source/independent	VoltageSource,CurrentSource	0
 source/waveform	pulse,sine,exponential,piecewise_linear,frequency_modulated,amplitude_modulated	0
 source/statistics	transient_noise,transient_random	0
-source/behavioral	BehavioralVoltageSource,BehavioralCurrentSource	0
+source/behavioral	BehavioralVoltageSource,BehavioralCurrentSource,SensingBehavioralVoltageSource,SensingBehavioralCurrentSource	0
 controlled/linear	VoltageControlledVoltageSource,VoltageControlledCurrentSource,CurrentControlledCurrentSource,CurrentControlledVoltageSource	0
+switch/switches	VoltageControlledSwitch,CurrentControlledSwitch	0
+line/uniform_rc	UniformRcLine	0
 line/lossless	LosslessTransmissionLine	0
+line/single_lossy	SingleLossyTransmissionLine	0
+line/coupled	CoupledTransmissionLines	0
+line/lossy	LossyTransmissionLine	0
 diode/currents	Diode	0
-bipolar/currents	Bjt	44
+diode/diodes	Diode,GeometricDiode,DiodeSelfHeating,GeometricDiodeSelfHeating	0
+bipolar/currents	Bjt	39
+bipolar/vbic	Vbic,VbicSelfHeating	0
+bipolar/hicum2	Hicum2,Hicum2SelfHeating	0
 mosfet/gate_charging		0
+multiplicity/parallel		0
+soi/smoke_soi3		0
+soi/smoke_bsim3_soi_pd		0
+soi/smoke_bsim3_soi_fd		0
+soi/smoke_bsim3_soi_dd		0
+soi/smoke_bsim4_soi		0
+hisim/smoke_hisim2		0
+hisim/smoke_hisim_hv1		0
+hisim/smoke_hisim_hv2		0
+soi/soi3	Soi3,Soi3Body,Soi3BodySelfHeating	0
+soi/bsim3_soi_pd	Bsim3SoiPd,Bsim3SoiPdBodyContact,Bsim3SoiPdBodyNode,Bsim3SoiPdSelfHeating,Bsim3SoiPdBodyContactSelfHeating,Bsim3SoiPdBodyNodeSelfHeating	0
+soi/bsim3_soi_fd	Bsim3SoiFd,Bsim3SoiFdBodyContact,Bsim3SoiFdBodyNode,Bsim3SoiFdSelfHeating,Bsim3SoiFdBodyContactSelfHeating,Bsim3SoiFdBodyNodeSelfHeating	0
+soi/bsim3_soi_dd	Bsim3SoiDd,Bsim3SoiDdBodyContact,Bsim3SoiDdBodyNode,Bsim3SoiDdSelfHeating,Bsim3SoiDdBodyContactSelfHeating,Bsim3SoiDdBodyNodeSelfHeating	0
+soi/bsim4_soi	Bsim4Soi,Bsim4SoiBodyContact,Bsim4SoiBodyNode,Bsim4SoiSelfHeating,Bsim4SoiBodyContactSelfHeating,Bsim4SoiBodyNodeSelfHeating	0
+hisim/hisim_hv1	HisimHv1,HisimHv1Substrate,HisimHv1SelfHeating,HisimHv1SubstrateSelfHeating	0
+hisim/hisim_hv2	HisimHv2,HisimHv2Substrate,HisimHv2SelfHeating,HisimHv2SubstrateSelfHeating	0
+hisim/hisim2	Hisim2	0
+bsim/smoke		0
+bsim/bsim4	Bsim4	0
+bsim/bsim4_v7	Bsim4V7	0
+bsim/bsim4_v6	Bsim4V6	0
+bsim/bsim4_v5	Bsim4V5	0
+bsim/bsim3	Bsim3	0
+bsim/bsim3_v1	Bsim3V1	0
+bsim/bsim3_v0	Bsim3V0	0
+bsim/bsim3_v32	Bsim3V32	0
+bsim/bsim1	Bsim1	0
+bsim/bsim2	Bsim2	0
+jfet/jfet	Jfet	0
+mesfet/mesfet	Mesfet	0
+mesfet/mesa	Mesa	0
+mosfet/mos1	Mos1	0
+mosfet/mos6	Mos6	0
+jfet/jfet2	Jfet2	0
+mosfet/mos2	Mos2	0
+bipolar/charges	Bjt	103
+mesfet/hfet1	Hfet1	0
+mesfet/hfet2	Hfet2	0
+mosfet/vdmos	Vdmos,VdmosSelfHeating	0
+mosfet/mos3	Mos3	0
+mosfet/mos9	Mos9	0
+bipolar/characteristics	Bjt	53

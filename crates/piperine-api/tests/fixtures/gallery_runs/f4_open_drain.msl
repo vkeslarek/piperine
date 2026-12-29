@@ -1,0 +1,12 @@
+// The bus with the master pulling at 1 ns and the slave at 2 ns.
+module Stimulus(out m: Bit = false, out s: Bit = false) {}
+digital for Stimulus {
+    on at(1n) { m <- true; }
+    on at(2n) { s <- true; }
+}
+module Gallery() {
+    signal m: Bit;
+    signal s: Bit;
+    let stimulus = Stimulus(m, s);
+    let bus = I2cBus(m, s);
+}

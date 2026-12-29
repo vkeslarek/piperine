@@ -146,7 +146,7 @@ fn payload_enums_build_and_match() {
     // a fieldless enum converts to an integer (its discriminant), a payload enum does not
     CheckedSource::assert_clean(&CheckedSource::source("#[derive(Repr)]\nenum M { A, B }\nfn f(m: M) -> u8 { m as u8 }", "let h = f;"));
     // a variant with fields used as a bare name needs its fields
-    CheckedSource::assert_refused(&CheckedSource::source("#[derive(Repr)]\nenum Tx { Idle, Data(u8) }", "let t = Tx::Data;"), "P0001", "has fields");
+    CheckedSource::assert_refused(&CheckedSource::source("#[derive(Repr)]\nenum Tx { Idle, Data(u8) }", "let t = Tx::Data;"), "E0186", "has fields");
     // a field the variant lacks, and a payload that does not contain the enum (§1.3.8)
     assert_eq!(PomSource::codes(&PomSource::with_traits(&CheckedSource::source("#[derive(Repr)]\nenum Tx { Idle, Frame { n: u3 } }", "let t = Tx::Frame { m: 1 };"))), ["E0186"]);
     CheckedSource::assert_refused(&CheckedSource::source("#[derive(Repr)]\nenum L { Nil, Cons(u8, L) }\nfn f(l: L) {}", "let h = f;"), "E0186", "contains itself");
@@ -165,10 +165,10 @@ fn a_discriminant_that_does_not_fit_or_repeats_is_e0111() {
     // an implicit discriminant is the one before plus one: `B = 0` then `C` is 1 again
     let implicit = "#[derive(Repr)]\n#[repr(u8)]\nenum Op { A = 1, B = 0, C }\nfn f(o: Op) {}";
     CheckedSource::assert_refused(&CheckedSource::source(implicit, "let h = f;"), "E0111", "`C` has the discriminant 1");
-    // re-pinned with the reading of §2 rules 2 and 5 (explicit discriminants choose the tag): without `#[repr]` the tag has the
-    // levels its largest discriminant needs, so `B = 2` widens it to two levels and fits; only `#[repr(uN)]` can be too narrow
+    // re-pinned by T257 (EVAL-04 AC 4, CD-48): a discriminant is sparse or negative only under `#[repr(uN)]`, so without it `B = 2`
+    // after `A` (the discriminants are 0 and 2, not 0 and 1) is `E0111`, where it widened the tag to two levels and fitted before
     let tag = "#[derive(Repr)]\nenum Op { A, B = 2 }\nfn f(o: Op) {}";
-    CheckedSource::assert_clean(&CheckedSource::source(tag, "let h = f;"));
+    CheckedSource::assert_refused(&CheckedSource::source(tag, "let h = f;"), "E0111", "`B` is sparse");
     // §1.3.7: a discriminant only where no variant has a field
     let fields = "#[derive(Repr)]\nenum Op { A = 0, B(u8) }\nfn f(o: Op) {}";
     CheckedSource::assert_refused(&CheckedSource::source(fields, "let h = f;"), "E0186", "has a discriminant");
@@ -206,9 +206,10 @@ fn arrays_and_indexing_type_check() {
 
 #[test]
 fn a_non_constant_array_length_is_refused_naming_it() {
-    // §1.2.5: `N` of `[x; N]` is a const expression; the specification names no code for another
-    // (D6), so the plain mismatch names the length.
-    CheckedSource::assert_refused(&CheckedSource::source("", "let n: u8 = 3; let a = [0u8; n];"), "E0180", "`n`");
+    // §1.2.5: `N` of `[x; N]` is a const expression, an array length of row 1 of T1 (Appendix B.2.1)
+    // re-pinned: an integer that does not fold is `E0188` there, as it is for the length of an array type; what is no integer is a
+    // mismatch that names the length
+    CheckedSource::assert_refused(&CheckedSource::source("", "let n: u8 = 3; let a = [0u8; n];"), "E0188", "`n`");
     CheckedSource::assert_refused(&CheckedSource::source("const F: f64 = 2.0;", "let a = [0u8; F];"), "E0180", "`F`");
     // a `const` folds, and so does arithmetic of constants
     CheckedSource::assert_clean(&CheckedSource::source("const N: usize = 2;", "let a = [0u8; N * 2 + 1];"));
@@ -239,7 +240,7 @@ fn derived_traits_give_comparison_and_default() {
     CheckedSource::assert_clean(&CheckedSource::source("", defaults));
     // H.8 rule 7: `bool` has `PartialEq` and `Eq` by the impls of `std`, and no `PartialOrd`
     CheckedSource::assert_clean(&CheckedSource::source("#[derive(PartialEq, Eq)]\nstruct Flag { b: bool }", "let f = Flag { b: true } == Flag { b: false };"));
-    CheckedSource::assert_refused(&CheckedSource::source("#[derive(PartialEq, PartialOrd)]\nstruct Flag { b: bool }", "let f = Flag { b: true };"), "E0180", "a field of type `bool` does not implement `PartialOrd`");
+    CheckedSource::assert_refused(&CheckedSource::source("#[derive(PartialEq, PartialOrd)]\nstruct Flag { b: bool }", "let f = Flag { b: true };"), "E0187", "a field of type `bool` does not implement `PartialOrd`");
 }
 
 #[test]
@@ -247,18 +248,33 @@ fn comparing_without_the_trait_is_refused_naming_it() {
     // CV-12 AC 2, D6: `==` on a type without `PartialEq` and `<` on one without `PartialOrd` are
     // refused naming the trait; a type has a trait only when it derives it (H.8 rule 7: a tuple or
     // an array, when every part has it).
+    // Re-pinned (T559): the refusal is that of every operator, `P` has no `PartialEq` (H.10 rule 1).
     let plain = "struct P { x: f64 }";
-    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = P { x: 1.0 } == P { x: 1.0 };"), "E0180", "a type that derives `PartialEq`");
-    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = P { x: 1.0 } != P { x: 1.0 };"), "E0180", "a type that derives `PartialEq`");
+    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = P { x: 1.0 } == P { x: 1.0 };"), "E0180", "has no `PartialEq`");
+    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = P { x: 1.0 } != P { x: 1.0 };"), "E0180", "has no `PartialEq`");
     let eq_only = "#[derive(PartialEq)]\nstruct P { x: f64 }";
-    CheckedSource::assert_refused(&CheckedSource::source(eq_only, "let a = P { x: 1.0 } < P { x: 1.0 };"), "E0180", "a type that derives `PartialOrd`");
-    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = (1.0, P { x: 1.0 }) == (1.0, P { x: 1.0 });"), "E0180", "a type that derives `PartialEq`");
-    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = [P { x: 1.0 }] == [P { x: 1.0 }];"), "E0180", "a type that derives `PartialEq`");
+    CheckedSource::assert_refused(&CheckedSource::source(eq_only, "let a = P { x: 1.0 } < P { x: 1.0 };"), "E0180", "has no `PartialOrd`");
+    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = (1.0, P { x: 1.0 }) == (1.0, P { x: 1.0 });"), "E0180", "has no `PartialEq`");
+    CheckedSource::assert_refused(&CheckedSource::source(plain, "let a = [P { x: 1.0 }] == [P { x: 1.0 }];"), "E0180", "has no `PartialEq`");
     // H.8 rule 6: a derive needs the trait on every field; a float has no `Eq` (H.8 resolution)
-    CheckedSource::assert_refused(&CheckedSource::source("#[derive(PartialEq, Eq)]\nstruct P { x: f64 }", "let h = P { x: 1.0 };"), "E0180", "`Eq`");
+    CheckedSource::assert_refused(&CheckedSource::source("#[derive(PartialEq, Eq)]\nstruct P { x: f64 }", "let h = P { x: 1.0 };"), "E0187", "`Eq`");
     CheckedSource::assert_refused(&CheckedSource::source("#[derive(PartialEq)]\nstruct Q { x: u8 }\n#[derive(PartialEq)]\nstruct P { q: Q, n: f64 }\n#[derive(Default)]\nstruct D { q: Q }", "let h = D::default();"), "E0187", "`Default`");
     // H.8 rule 3: `Ord` requires `Eq` and `PartialOrd`
-    CheckedSource::assert_refused(&CheckedSource::source("#[derive(Ord)]\nstruct P { x: u8 }", "let h = P { x: 1 };"), "E0180", "`#[derive(Ord)]` on struct `P` needs `#[derive(Eq)]`");
+    CheckedSource::assert_refused(&CheckedSource::source("#[derive(Ord)]\nstruct P { x: u8 }", "let h = P { x: 1 };"), "E0187", "`#[derive(Ord)]` on struct `P` needs `#[derive(Eq)]`");
+}
+
+#[test]
+fn a_derive_and_a_written_impl_that_do_not_hold_have_one_code() {
+    // H.8 rules 2 and 3, §3.7.3: `Eq` and `PartialOrd` require `PartialEq`, `Ord` requires `Eq` and `PartialOrd`; a type that
+    // leaves the required trait out is `E0187`, whether it derives the trait or writes the `impl`.
+    for (name, functions) in [("Eq", ""), ("PartialOrd", "fn lt(self, other: Self) -> bool { false } fn le(self, other: Self) -> bool { false } fn gt(self, other: Self) -> bool { false } fn ge(self, other: Self) -> bool { false }"), ("Ord", "")] {
+        let (_, derived) = CheckedSource::standard_body_diagnostics(&format!("#[derive({name})]\nstruct Cell {{ x: u8 }}"), "let c = Cell { x: 1 };");
+        let derived = CheckedSource::codes(&derived);
+        assert!(!derived.is_empty() && derived.iter().all(|code| *code == "E0187"), "derive {name}: {derived:?}");
+        let (_, written) = CheckedSource::standard_body_diagnostics(&format!("struct Cell {{ x: u8 }}\nimpl {name} for Cell {{ {functions} }}"), "let c = Cell { x: 1 };");
+        let written = CheckedSource::codes(&written);
+        assert!(!written.is_empty() && written.iter().all(|code| *code == "E0187"), "impl {name}: {written:?}");
+    }
 }
 
 #[test]
@@ -268,7 +284,7 @@ fn debug_and_hash_derives_are_accepted() {
     let items = "#[derive(Debug, Hash, PartialEq, Eq)]\nstruct Id { n: u8, up: bool }\n#[derive(Repr, Debug, Hash)]\nenum Edge { Rise, Fall }";
     CheckedSource::assert_clean(&CheckedSource::source(items, "let a = Id { n: 1, up: true }; let e = Edge::Rise;"));
     CheckedSource::assert_clean(&CheckedSource::source("#[derive(Debug)]\nstruct Pt { x: f64 }", "let p = Pt { x: 1.0 };"));
-    CheckedSource::assert_refused(&CheckedSource::source("#[derive(Hash)]\nstruct Pt { x: f64 }", "let p = Pt { x: 1.0 };"), "E0180", "`Hash`");
+    CheckedSource::assert_refused(&CheckedSource::source("#[derive(Hash)]\nstruct Pt { x: f64 }", "let p = Pt { x: 1.0 };"), "E0187", "`Hash`");
     // an unknown derive name is E0161 at the name, and `Clone` and `Copy` are unknown names
     for name in ["Clone", "Copy", "Frobnicate"] {
         let design = PomSource::with_traits(&CheckedSource::source(&format!("#[derive({name})]\nstruct Pt {{ x: f64 }}"), "let p = Pt { x: 1.0 };"));
@@ -280,7 +296,7 @@ fn debug_and_hash_derives_are_accepted() {
 fn an_enum_deriving_default_is_refused() {
     // CV-12 AC 1, D4, H.8 rule 4: "An enum does not derive `Default`", refused naming `Default`.
     let src = CheckedSource::source("#[derive(Repr, Default)]\nenum Mode { Off, On }", "let m = Mode::Off;");
-    CheckedSource::assert_refused(&src, "E0180", "`Default`");
+    CheckedSource::assert_refused(&src, "E0187", "`Default`");
 }
 
 #[test]
@@ -313,16 +329,30 @@ fn the_array_iterator_and_range_rows_type_check() {
     for (name, ty) in expected {
         assert_eq!(CheckedSource::binding_or_parameter_type(&src, name), ty, "{name}");
     }
-    // H.7 rule 3: `rev` is refused after `filter`; `sum` needs `Add` and `Zero` of the element (re-pinned by T192: it was `E0180` "an
+    // H.7 rule 3: `rev` is refused after `filter`, by the missing impl: `E0161`, the code of a method no impl gives (re-pinned from
+    // `E0180` when question 23 amended the rule); `sum` needs `Add` and `Zero` of the element (re-pinned by T192: it was `E0180` "an
     // integer or a float element type", the rule of a row typed by its contract, and is the unsatisfied bound of `impl<T: Add +
     // Zero> Iterator<T>`, `E0187`, like every bound; `total` is annotated `u8` because `A` of `fold` is read from `init` and the type
     // expected, a literal `init` being `i32` where nothing expects another type, H.7)
-    CheckedSource::assert_refused(&CheckedSource::source("", "let r = [1u8, 2].iter().filter(|x| x > 1).rev();"), "E0161", "rev");
+    CheckedSource::assert_refused(&CheckedSource::source("", "let r = [1u8, 2].iter().filter(|x| x > 1).rev();"), "E0161", "no `impl Reversible<u8>`");
     CheckedSource::assert_refused(&CheckedSource::source("", "let s = [true, false].iter().sum();"), "E0187", "`Add`");
     // H.6 rule 3: a float range or a range without a bound is no iterator
-    CheckedSource::assert_refused(&CheckedSource::source("", "let m = (0.0..1.0).count();"), "E0161", "count");
-    // a closure takes the element by value: a wrong parameter use is the plain mismatch
-    CheckedSource::assert_refused(&CheckedSource::source("", "let m = [1u8, 2].iter().map(|x| x && true);"), "E0180", "bool");
+    // a float range has no `Ord`, and with the rule of the ten rows above (a range with no integer bound is no iterator, H.6 rule 3) it
+    // is `E0161` again, as it was before T680: re-pinned back from the `E0187` T680 gave it, which the open-range rule replaces
+    CheckedSource::assert_refused(&CheckedSource::source("", "let m = (0.0..1.0).count();"), "E0161", "`count`");
+    // H.6 rule 3, the ten iterator rows of a range alike: a range with a bound missing has none of them, `E0161`, in a body, in a
+    // `const` and in a `fn`
+    for range in ["(0u8..)", "(..5u8)", "(..=5u8)"] {
+        for call in ["count()", "sum()", "map(|x| x)", "fold(0u8, |a, x| a + x)", "any(|x| x > 1)", "all(|x| x > 1)", "enumerate()", "zip([1u8, 2])", "filter(|x| x > 1)", "rev()"] {
+            let method = call.split('(').next().unwrap_or(call);
+            CheckedSource::assert_refused(&CheckedSource::source("", &format!("let m = {range}.{call};")), "E0161", method);
+            CheckedSource::assert_refused(&CheckedSource::source(&format!("const K: usize = {range}.{call};"), "let k = K;"), "E0161", method);
+            CheckedSource::assert_refused(&CheckedSource::source(&format!("fn f(n: u8) -> usize {{ {range}.{call} }}"), "let k = f(1);"), "E0161", method);
+        }
+    }
+    // a closure takes the element by value: a wrong parameter use is the plain mistake (re-pinned by T559: `u8` has no `LogicalAnd`,
+    // where the message named the `bool` the operator took)
+    CheckedSource::assert_refused(&CheckedSource::source("", "let m = [1u8, 2].iter().map(|x| x && true);"), "E0180", "`u8` has no `LogicalAnd`");
     // `contains` is a method of `impl<T: PartialEq, const N: usize> [T; N]` (H.5): an element without `PartialEq` breaks that
     // bound (§3.8.7), the plain `E0187` of any bound
     CheckedSource::assert_refused(&CheckedSource::source("struct P { x: f64 }", "let a = [P { x: 1.0 }]; let h = a.contains(P { x: 1.0 });"), "E0187", "`PartialEq`");
@@ -347,7 +377,8 @@ fn a_row_with_an_fn_bound_admits_a_closure_a_functions_name_and_a_closure_variab
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "by_variable"), iterator(CheckedType::UnsignedInteger(8)));
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "widened"), iterator(CheckedType::F64));
     assert_eq!(CheckedSource::binding_or_parameter_type(&src, "option_by_name"), CheckedSource::optional_in(&design, CheckedType::UnsignedInteger(8)));
-    CheckedSource::assert_refused(&CheckedSource::source("fn text(x: f64) -> u8 { 1 }", "let a = [1u8, 2]; let m = a.iter().map(text);"), "E0180", "f64");
+    // a function whose own type the bound `Fn(T) -> U` does not hold for is an argument that does not satisfy its bound (§3.8.6, §3.8.7)
+    CheckedSource::assert_refused(&CheckedSource::source("fn text(x: f64) -> u8 { 1 }", "let a = [1u8, 2]; let m = a.iter().map(text);"), "E0187", "f64");
 }
 
 #[test]
@@ -406,12 +437,12 @@ fn deriving_repr_with_a_field_without_repr_is_e0110() {
 
 #[test]
 fn generic_arguments_on_a_plain_type_are_refused() {
-    // A struct or an enum with no generic parameter takes no generic argument: `Pair<4>` is `P0001` naming `Pair`, never
+    // A struct or an enum with no generic parameter takes no generic argument: `Pair<4>` is `E0187` (§3.8.5) naming `Pair`, never
     // read as `Pair` with the `4` silently ignored.
     for written in ["Bit<Pair<4>>", "Bit<Tx<4>>"] {
         let src = format!("#[derive(Repr, PartialEq)]\nstruct Pair {{ a: u8 }}\n#[derive(Repr, PartialEq)]\nenum Tx {{ Idle, Busy }}\nmodule Top() {{ signal s: {written}; }}");
         let found = Types::check(&CheckedSource::standard_design_of(&src), "Top").err().unwrap_or_default();
-        assert!(found.iter().any(|d| d.diagnostic.code == "P0001" && d.diagnostic.message.contains("generic arguments on")), "{written}: {:?}", found.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>());
+        assert!(found.iter().any(|d| d.diagnostic.code == "E0187" && d.diagnostic.message.contains("takes no generic argument")), "{written}: {:?}", found.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>());
     }
 }
 
@@ -485,4 +516,15 @@ fn two_sites_giving_a_field_two_composite_types_is_e0605() {
     let found = Types::check(&CheckedSource::standard_design_of(src), "Top").err().unwrap_or_default();
     assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0605"], "{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
     assert!(found[0].diagnostic.message.contains("`v`"), "{}", found[0].diagnostic.message);
+}
+
+#[test]
+fn a_pattern_that_names_a_float_constant_says_which_name_is_the_constant() {
+    // §1.6.2 (question 78): `inf` is a constant of the prelude, so `let inf = 3.0;` binds nothing. The message was "expected `f64`, found `f64`"
+    for source in [CheckedSource::source("", "let inf = 3.0;"), CheckedSource::source("fn f(x: f64) -> f64 { match x { inf => 1.0, _ => 0.0 } }", "let y = f(1.0);"), CheckedSource::source("const LIMIT: f32 = 2.0;", "let LIMIT = true;")] {
+        // over the whole library, whose prelude has `inf`
+        let found = CheckedSource::standard_outcome(&source);
+        let [(code, message)] = found.as_slice() else { panic!("one diagnostic of {source}: {found:?}") };
+        assert!(code == "E0180" && message.contains("names a constant in scope, so it is that constant and no new name"), "{source}: {code} {message}");
+    }
 }

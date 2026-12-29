@@ -106,23 +106,38 @@ pub fn saturation_factor_band_gap(
 
 /// The critical voltage of a junction, from its emission voltage `emission_voltage` (`n * vt`) and its saturation current:
 /// `vte * ln(vte / (sqrt(2) * is))`, the first iterate of the limiting and the seed of `limit`.
+/// A junction without a saturation current has no knee: the formula is infinite there and no iterate, so it starts at 0.
 /// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
 pub fn critical_voltage(emission_voltage: f64, saturation_current: f64) -> f64 {
-    emission_voltage * (emission_voltage / (2.0_f64.sqrt() * saturation_current)).ln()
+    if saturation_current > 0.0 {
+        emission_voltage * (emission_voltage / (2.0_f64.sqrt() * saturation_current)).ln()
+    } else {
+        0.0
+    }
 }
 
 /// The depletion charge of a junction at `voltage`: `czero * pot * (1 - arg^(1 - m)) / (1 - m)` below `coefficient * pot`,
 /// and its linearization above it, `czero * f1 + czero / f2 * (f3 * (v - fc pot) + m / (2 pot) * (v^2 - (fc pot)^2))`.
 /// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`, `src/spicelib/devices/dio/dioload.c`; see `std/spice/NOTICE`.
 pub fn depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64, coefficient: f64) -> f64 {
+    // `1 - arg^(1 - m)` is taken as `-expm1((1 - m) ln1p(-v / pot))`, here and at every charge of `std::spice`: as a
+    // difference from 1 it loses its digits near `v = 0` and moves in steps of `eps`, which a step of a femtosecond
+    // turns into a current above `abstol`
     let boundary = coefficient * potential;
     if voltage < boundary {
-        let arg = 1.0 - voltage / potential;
-        let sarg = (-grading * arg.ln()).exp();
-        potential * capacitance * (1.0 - arg * sarg) / (1.0 - grading)
+        // at `m = 1` the integral of `arg^(-m)` is the logarithm, where the power form divides by zero
+        if grading == 1.0 {
+            -potential * capacitance * (-voltage / potential).ln_1p()
+        } else {
+            potential * capacitance * -((1.0 - grading) * (-voltage / potential).ln_1p()).exp_m1() / (1.0 - grading)
+        }
     } else {
         let xfc = (1.0 - coefficient).ln();
-        let f1 = potential * (1.0 - ((1.0 - grading) * xfc).exp()) / (1.0 - grading);
+        let f1 = if grading == 1.0 {
+            -potential * xfc
+        } else {
+            potential * (1.0 - ((1.0 - grading) * xfc).exp()) / (1.0 - grading)
+        };
         let f2 = ((1.0 + grading) * xfc).exp();
         let f3 = 1.0 - coefficient * (1.0 + grading);
         capacitance * f1 + (capacitance / f2) * (f3 * (voltage - boundary) + (grading / (potential + potential)) * (voltage * voltage - boundary * boundary))

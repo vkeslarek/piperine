@@ -5,14 +5,13 @@
 //! An identifier pattern that resolves to a unit variant or a constant is a path and binds
 //! nothing (§1 rule 14); one that resolves to nothing binds, at any depth (§1.6.2).
 
-use crate::refusal::forms::PatternForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
 use crate::pom::{BlockNode, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, Name, PatternId, BodyPatternKind, PomResolution, SyntaxUnaryOperator};
 
 use super::PatternTyping;
-use super::cover::{Coverage, Covers};
-use crate::types::CheckedType;
+use super::cover::{Coverage, Covers, IntegerDomain};
+use crate::types::{Callee, CheckedType};
 
 /// One name a pattern binds, with its type.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,8 +55,30 @@ enum PatternNumber {
 
 impl PatternTyping<'_, '_> {
     /// What pattern `pat` covers of a scrutinee of type `scrut`, its bindings typed. `None` after
-    /// a diagnostic.
+    /// a diagnostic, the names it would have bound then poisoned so that a read of one says nothing more.
     pub(in crate::types) fn pattern(&mut self, file: FileId, pat: PatternId, scrut: &CheckedType) -> Option<Matched> {
+        let matched = self.part(file, pat, scrut)?;
+        // a name a pattern binds is a local as a `let`'s is (§1.4.4): a float literal no alternative fixed has its default
+        for bound in &matched.bound {
+            self.state.literals.bound(&bound.value_type);
+        }
+        Some(matched)
+    }
+
+    /// [`PatternTyping::pattern`] of a pattern or a part of one, a float literal its names are bound to still open: the alternatives
+    /// of an or-pattern around it may fix it (§1.6.8).
+    pub(super) fn part(&mut self, file: FileId, pat: PatternId, scrut: &CheckedType) -> Option<Matched> {
+        let matched = self.pattern_of(file, pat, scrut);
+        if matched.is_none() {
+            for binding in self.state.design.pattern_bindings(pat) {
+                self.state.values.poison(binding);
+            }
+        }
+        matched
+    }
+
+    /// [`PatternTyping::part`] without the poisoning.
+    fn pattern_of(&mut self, file: FileId, pat: PatternId, scrut: &CheckedType) -> Option<Matched> {
         let node = self.state.design.pattern_node(pat).clone();
         match &node.kind {
             BodyPatternKind::Wild => Some(Matched::covering(Covers::All)),
@@ -75,7 +96,10 @@ impl PatternTyping<'_, '_> {
             BodyPatternKind::Struct { path, fields, rest } => self.struct_pattern(file, node.owner, node.span, *path, fields, *rest, scrut),
             BodyPatternKind::Array(pats) => self.array_pattern(file, node.span, pats, scrut),
             other => {
-                self.refuse_with(file, node.span, PatternForm::AsPattern, [RefusedForm::pattern_name(other).to_string()]);
+                // `..` stands in an array, a tuple or a struct pattern, and `@` binds a name no item has
+                let what = if matches!(other, BodyPatternKind::Rest) { "`..` outside an array, a tuple or a struct pattern" } else { "`@` after a name an item already has" };
+                let expected = scrut.name(self.state.design);
+                self.coded(file, "E0180", node.span, format!("mismatched types: expected `{expected}`, found {what}"), "not a pattern of this type");
                 None
             }
         }
@@ -86,7 +110,7 @@ impl PatternTyping<'_, '_> {
     /// value it does not match.
     pub(in crate::types) fn irrefutable_pattern(&mut self, file: FileId, pat: PatternId, ty: &CheckedType, what: &str) -> Option<Matched> {
         let matched = self.pattern(file, pat, ty)?;
-        let missing = Coverage::new(self.state.design, &self.state.result.layouts).missing(ty, &matched.covers);
+        let missing = Coverage::new(&self.state.result).missing(ty, &matched.covers);
         if let Some(missing) = missing {
             let span = self.state.design.pattern_node(pat).span;
             let message = format!("{what} takes an irrefutable pattern: this one does not match `{missing}` (§1.6.11)");
@@ -102,10 +126,11 @@ impl PatternTyping<'_, '_> {
     pub(in crate::types) fn let_pattern(&mut self, file: FileId, pat: PatternId, ty: Option<crate::pom::BodyTypeId>, init: Option<BodyExpressionId>, else_: Option<&BlockNode>) {
         let span = self.state.design.pattern_node(pat).span;
         let Some(init) = init else {
-            self.refuse(file, span, PatternForm::LetWithPatternAndNoValue);
+            self.coded(file, "E0183", span, "a `let` of a pattern takes a value: only a name is declared without one (§1.7.5)".to_string(), "no value to match");
             return;
         };
         let annotated = ty.map(|t| self.expressions().lower_type(t));
+        let taken = if annotated.is_none() && else_.is_none() { self.modules().take_tuple_apart(pat, init) } else { Vec::new() };
         let value = match annotated {
             Some(Some(t)) => {
                 self.expressions().check(init, &t);
@@ -116,18 +141,52 @@ impl PatternTyping<'_, '_> {
                 None
             }
             // each name the pattern binds is a place where the values assigned to it meet (§1.2.11)
-            None => self.expressions().infer(init).map(|found| self.expressions().opened(&found)),
+            None => self.expressions().infer_let_value(init).map(|found| self.expressions().opened(&found)),
         };
         let Some(value) = value else { return };
+        if self.names_a_placement(file, pat, init) {
+            return;
+        }
         match else_ {
             None => {
                 self.irrefutable_pattern(file, pat, &value, "a `let` without `else`");
+                for (name, component) in taken {
+                    self.modules().wait_for_template_use(name, component);
+                }
             }
             Some(block) => {
                 self.pattern(file, pat, &value);
                 self.diverging_block(file, block);
             }
         }
+    }
+
+    /// Whether `init`, the value of a `let` of the pattern `pat`, is the placement of a module, which the `let` names: `E0180` at a
+    /// pattern that is no name (§8.2.14), whose names stand for nothing after it.
+    fn names_a_placement(&mut self, file: FileId, pat: PatternId, init: BodyExpressionId) -> bool {
+        let design = self.state.design;
+        let is_name = matches!(design.pattern_node(pat).kind, BodyPatternKind::Identifier { sub: None, resolution: PomResolution::Unresolved, .. });
+        let module = match self.state.result.callees.get(&design.inside_parentheses(init)) {
+            Some(Callee::Module(module)) if !is_name => *module,
+            _ => return false,
+        };
+        let message = self.name_the_instance_first(file, (pat, init), module);
+        self.coded(file, "E0180", design.pattern_node(pat).span, message, "not the name of the instance");
+        design.pattern_bindings(pat).into_iter().for_each(|binding| self.state.values.poison(binding));
+        true
+    }
+
+    /// The message of `let pattern = placement;` in `file`, a placement of `module`: it writes the `let` that names the instance and,
+    /// when the module has a result to take apart, the one that does.
+    fn name_the_instance_first(&self, file: FileId, (pattern, placement): (PatternId, BodyExpressionId), module: crate::pom::DeclarationId) -> String {
+        let design = self.state.design;
+        let written = |span: Span| design.file_data(file).text.get(span.range()).unwrap_or("..").split_whitespace().collect::<Vec<_>>().join(" ");
+        let named = format!("`let taken = {};`", written(design.expression_node(placement).span));
+        let then = match design.declares_result(module) {
+            true => format!(", then take its result apart: `let {} = taken;`", written(design.pattern_node(pattern).span)),
+            false => String::new(),
+        };
+        format!("a `let` of the placement of a module names the instance, so its pattern is a name (§8.2.14): name the instance first, {named}{then}")
     }
 
     /// The `else` block of a `let … else` (§1.7.6): it ends in `return`, `break`, `continue` or a
@@ -148,33 +207,33 @@ impl PatternTyping<'_, '_> {
     /// is `E0184` (§1.6.10).
     fn binder(&mut self, file: FileId, span: Span, name: &Name, binding: crate::pom::DeclarationId, sub: Option<PatternId>, scrut: &CheckedType) -> Option<Matched> {
         let mut matched = match sub {
-            Some(sub) => self.pattern(file, sub, scrut)?,
+            Some(sub) => self.part(file, sub, scrut)?,
             None => Matched::covering(Covers::All),
         };
         if matched.bound.iter().any(|b| b.name == name.text) {
             self.coded(file, "E0184", span, format!("the name `{}` is bound twice in one pattern (§1.6.10)", name.text), "bound twice");
             return None;
         }
-        // a name a pattern binds is a local as a `let`'s is (§1.4.4)
-        let bound = self.state.literals.bound(scrut);
+        let bound = self.state.literals.resolved(scrut);
         self.state.result.locals.insert(binding, bound.clone());
         matched.bound.push(PatternBound { name: name.text.clone(), value_type: bound });
         Some(matched)
     }
 
     /// `p | q`: matches when one alternative does, and every alternative binds the same names with
-    /// the same types (§1.6.8), else `E0184`.
+    /// the same types (§1.6.8), else `E0184`. The types the alternatives give a name are made one, so a literal takes the type of
+    /// the others (`let ((one, _) | (_, one)) = (g, 7.0);` with an `f64` `g`).
     fn or_pattern(&mut self, file: FileId, span: Span, alternatives: &[PatternId], scrut: &CheckedType) -> Option<Matched> {
         let mut covers = Vec::new();
         let mut first: Option<Vec<PatternBound>> = None;
         for alternative in alternatives {
-            let matched = self.pattern(file, *alternative, scrut)?;
+            let matched = self.part(file, *alternative, scrut)?;
             covers.extend(matched.covers);
             let mut names = matched.bound;
             names.sort_by(|a, b| a.name.cmp(&b.name));
             match &first {
                 None => first = Some(names),
-                Some(expected) if *expected != names => {
+                Some(expected) if !self.binds_alike(&names, expected) => {
                     let message = "the alternatives of an or-pattern bind different names or types: each binds the same names with the same types (§1.6.8)".to_string();
                     self.coded(file, "E0184", span, message, "alternatives bind differently");
                     return None;
@@ -185,12 +244,17 @@ impl PatternTyping<'_, '_> {
         Some(Matched { covers, bound: first.unwrap_or_default() })
     }
 
-    /// A literal pattern: a `bool`, an integer or a float matched against its own type.
+    /// Whether `found` and `expected`, what two alternatives bind in the order of the names, are the same names with the same types.
+    fn binds_alike(&mut self, found: &[PatternBound], expected: &[PatternBound]) -> bool {
+        found.len() == expected.len() && found.iter().zip(expected).all(|(found, expected)| found.name == expected.name && self.state.literals.takes(&found.value_type, &expected.value_type))
+    }
+
+    /// A literal pattern: a `bool`, an integer, a float or a `str` matched against its own type.
     fn literal_pattern(&mut self, file: FileId, span: Span, expr: BodyExpressionId, scrut: &CheckedType) -> Option<Matched> {
         match scrut {
             // a float of any width, a float literal's open one included: the pattern's literal meets it (§1.4.4)
             float if float.is_float() => self.expressions().check(expr, scrut),
-            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => self.expressions().check(expr, scrut),
+            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Str => self.expressions().check(expr, scrut),
             // an integer literal's open type: the pattern's literal meets it (§1.4.9)
             open if open.is_open_integer() => self.expressions().check(expr, scrut),
             other => {
@@ -228,21 +292,17 @@ impl PatternTyping<'_, '_> {
     /// What a range pattern covers: the integers it holds, when every written bound is known;
     /// nothing the checker can list otherwise, and for a float.
     fn range_covers(scrut: &CheckedType, low: Option<Option<PatternNumber>>, high: Option<Option<PatternNumber>>, inclusive: bool) -> Covers {
-        let (type_low, type_high) = match scrut {
-            // the checker lists the values of a type up to 126 bits; a wider one is opaque (a wildcard covers it)
-            CheckedType::UnsignedInteger(n) if *n <= 126 => (0, (1i128 << n) - 1),
-            CheckedType::Integer(n) if *n <= 126 => (-(1i128 << (n - 1)), (1i128 << (n - 1)) - 1),
-            _ => return Covers::Opaque,
-        };
+        // the checker lists the values of an integer of any width (`IntegerDomain`); a float is opaque (a wildcard covers it)
+        let Some(domain) = IntegerDomain::of(scrut) else { return Covers::Opaque };
         let first = match low {
-            None => Some(type_low),
-            Some(Some(PatternNumber::Integer(v))) => Some(v),
+            None => domain.first_of(None),
+            Some(Some(PatternNumber::Integer(v))) => domain.first_of(Some(v)),
             Some(_) => None,
         };
         let last = match (high, inclusive) {
-            (None, _) => Some(type_high),
-            (Some(Some(PatternNumber::Integer(v))), true) => Some(v),
-            (Some(Some(PatternNumber::Integer(v))), false) => Some(v - 1),
+            (None, _) => domain.last_of(None),
+            (Some(Some(PatternNumber::Integer(v))), true) => domain.last_of(Some(v)),
+            (Some(Some(PatternNumber::Integer(v))), false) => domain.last_of(v.checked_sub(1)),
             (Some(_), _) => None,
         };
         match (first, last) {
@@ -287,22 +347,50 @@ impl PatternTyping<'_, '_> {
                 DeclarationKind::Const(c) => {
                     self.reach(d);
                     let found = self.expressions().lower_type(c.value_type)?;
+                    if found.is_float() {
+                        return self.float_constant_pattern(file, span, d);
+                    }
                     if found != *scrut {
                         self.mismatch(file, span, scrut, &found);
                         return None;
                     }
                     Some(Matched::covering(Covers::Opaque))
                 }
+                DeclarationKind::Struct(_) => self.unit_struct_pattern(file, span, d, scrut),
                 other => {
-                    self.refuse_with(file, span, PatternForm::AsPattern, [RefusedForm::declaration_name(&other).to_string()]);
+                    let expected = scrut.name(self.state.design);
+                    let what = RefusedForm::declaration_name(&other);
+                    self.coded(file, "E0180", span, format!("mismatched types: expected `{expected}`, found the name of a {what}"), "not a pattern of this type");
                     None
                 }
             },
             _ => {
-                self.refuse(file, span, PatternForm::NameAsPattern);
+                let expected = scrut.name(self.state.design);
+                self.coded(file, "E0180", span, format!("mismatched types: expected `{expected}`, found a built-in name"), "not a pattern of this type");
                 None
             }
         }
+    }
+
+    /// `E0180` for the float constant `constant` as a pattern (§1.6.2): the name is the constant wherever it is in scope, so it binds
+    /// no new name, and a float constant is no pattern. The message says which constant the name is, `inf` of the prelude among them.
+    fn float_constant_pattern(&mut self, file: FileId, span: Span, constant: crate::pom::DeclarationId) -> Option<Matched> {
+        let name = self.state.design.declaration_data(constant).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let message = format!("mismatched types: `{name}` names a constant in scope, so it is that constant and no new name, and a float constant is not a pattern (§1.6.2)");
+        let diagnostic = crate::msl::Diagnostic::new("E0180", message, span, "a float constant, not a new name").with_help("to bind the value, write another name; to compare with the constant, write `==`");
+        self.report(file, diagnostic);
+        None
+    }
+
+    /// The name of the unit struct `declaration` as a pattern (§1.6.6): it matches the one value of that struct.
+    fn unit_struct_pattern(&mut self, file: FileId, span: Span, declaration: crate::pom::DeclarationId, scrut: &CheckedType) -> Option<Matched> {
+        if matches!(scrut, CheckedType::Struct(nominal) if nominal.declaration == declaration) && self.generics().instance_layout(declaration, scrut)?.is_empty() {
+            return Some(Matched::covering(Covers::All));
+        }
+        let written = self.state.design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let expected = scrut.name(self.state.design);
+        self.coded(file, "E0180", span, format!("mismatched types: expected `{expected}`, found the unit struct pattern `{written}`"), "no unit struct of this type");
+        None
     }
 
     /// What a literal pattern covers: a `bool`, or an integer by its value; a float covers nothing

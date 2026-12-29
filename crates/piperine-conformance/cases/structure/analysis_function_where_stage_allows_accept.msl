@@ -1,0 +1,9 @@
+//! items: 8.1.21
+//! expect: accept
+
+module Cell(p: Electrical) { }
+analog for Cell { i(p, gnd) +> v(p) / temperature().unwrap_or(300.0); }
+module Top() {
+    signal n: Electrical;
+    let c = Cell(n);
+}

@@ -5,7 +5,7 @@
 
 use std::fs;
 
-use piperine_api::{ApiProject, RequestOverrides, Session};
+use piperine_api::{Advanced, Project, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_plan::FusionChoice;
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
@@ -28,13 +28,14 @@ impl CommitOrderDesign {
         let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("commit_order.msl");
         fs::write(&file, &self.text).expect("the design is written");
-        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let mut spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         spec.options.fusion = fusion;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"));
-        assert_eq!(session.fusion_report().decision.is_fused(), fused, "{}", session.fusion_report().text());
-        let circuit = session.circuit().expect("a circuit");
+        let report = &session.outcome().fusion;
+        assert_eq!(report.decision.is_fused(), fused, "{}", report.text());
+        let circuit = Advanced::circuit(&mut session).expect("a circuit");
         let mut analysis = circuit.transient(TransientAnalysisOptions::new(12e-9, 1e-9), AnalysisContext::default()).expect("a transient");
         let result = analysis.solve().unwrap_or_else(|error| panic!("{error}"));
         let last = result.get(result.len() - 1).expect("the last point");

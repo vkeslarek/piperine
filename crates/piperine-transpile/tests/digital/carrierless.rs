@@ -1,13 +1,14 @@
 //! A design whose reactions sit in a body with no carrier still runs them when compiled
 //! (msl-cli contract.md D12): the Book's RC low-pass, chapter 1, with its `Monitor`, a
-//! body with one `Electrical` port, a `cross` and an `emit`, and no `signal`. Built by hand from
+//! body with one `Electrical` port, a `cross` and an `emit`, and one explicit `signal`. Built by hand from
 //! the MSL text below, compiled once, and run as a transient; the record of the crossing must
 //! reach the sink. Expected values are the analytic step response of the RC, never the printed
 //! source.
 //!
 //! ```text
-//! module Monitor(a: Electrical) { level: f64 = 0.5; }
-//! digital for Monitor { on cross(v(a) - level) { emit("trip", v: v(a)); } }
+//! module Monitor(a: Electrical) { level: f64 = 0.5; signal over: Tracked; }
+//! analog for Monitor { potential(over) +> v(a) - level; }
+//! digital for Monitor { on cross(over) { emit("trip", v: v(a)); } }
 //!
 //! module Step() {
 //!     signal vin: Electrical;
@@ -61,7 +62,7 @@ impl CarrierlessBodies {
             nodes: vec![BodyNode { name: "a".into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Buck::origin(F, 4, 16) }],
             ..Buck::spec("Monitor", F, 4)
         });
-        let trip = b.stream(body, Stream { name: "trip".into(), fields: vec![StreamField { name: "v".into(), value_type: ValueType::F64 }] }).expect("a body this builder handed out");
+        let trip = b.stream(body, Stream { name: "trip".into(), operator: None, fields: vec![StreamField { name: "v".into(), value_type: ValueType::F64 }] }).expect("a body this builder handed out");
         let mut x = DigitalExpressionBuilder::new(b, F, 5, 32);
         let v = x.probe(Terminal::Node(0), Terminal::Ground);
         let level = x.param(0, ValueType::F64);

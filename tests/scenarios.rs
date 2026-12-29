@@ -1,15 +1,14 @@
 //! Scope: the ngspice twins through the user's entry point. Each twin of
 //! `tests/e2e/twins/` runs the command its `<name>.command` holds, parsed with the binary's own
-//! parser, through `piperine::` (`ApiProject`, `Session`) as the compiled design, and the table
+//! parser, through `piperine::` (`Project`, `Session`) as the compiled design, and the table
 //! it gives is held to what ngspice computes for the twin's `.cir` under the `ToleranceContract`.
 //! `piperine-parity` stays the harness (corpus, ngspice, contract); the `parity_*` targets there keep
 //! their own comparisons. One test per twin, named after it; ngspice runs once per twin.
 
-use std::cell::{Cell as Counter, RefCell};
+use std::cell::Cell as Counter;
 use std::path::Path;
-use std::rc::Rc;
 
-use piperine::{TableCell, Failure, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine::{TableCell, Failure, RequestOverrides, Project, Record, RunSink, Session, Table, Advanced};
 use piperine_cli::{Cli, Invocation};
 use piperine_parity::compile_cache::FreshCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -22,7 +21,7 @@ use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, TransientAnalysi
 /// A sink that keeps nothing: a scenario reads the table.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -64,7 +63,7 @@ impl Scenario {
     /// The run, in a build directory of its own: the table, or the failure.
     fn try_run(&self) -> Result<Ran, Failure> {
         let (mut session, build) = self.open()?;
-        let table = session.run(Rc::new(RefCell::new(Ignore)))?;
+        let table = session.run(&mut Ignore)?;
         Ok(Ran { table, build })
     }
 
@@ -77,7 +76,7 @@ impl Scenario {
     /// outlive the session).
     fn open(&self) -> Result<(Session, FreshCache), Failure> {
         let build = FreshCache::seeded();
-        let project = ApiProject::file(&self.twin.model())?;
+        let project = Project::file(&self.twin.model())?;
         let spec = project.request(None, &self.overrides)?;
         let session = Session::open(&project, &spec, &build.settings())?;
         Ok((session, build))
@@ -226,6 +225,11 @@ enum Comparison {
     /// ngspice cannot be the oracle (its noise of a closed switch is the open switch's): the table's
     /// `onoise` column against `density` under `NOISE`.
     FlatNoise { density: f64 },
+    /// A scattering sweep of two ports: each row of ngspice's `export` (the frequency, the real and
+    /// the imaginary part of S11, S12, S21 and S22, the frequency again before each) against the
+    /// table's `mag(Sij)` and `phase(Sij)` columns (phase in degrees there, radians in ngspice),
+    /// under `AC_MAGNITUDE` and `AC_PHASE`.
+    Scattering { export: &'static str, rows: usize },
     /// A transient no step can settle: the run fails `E0508` at ngspice's 1 us, where ngspice
     /// stops with "Timestep too small".
     StepFloor,
@@ -247,6 +251,38 @@ impl Comparison {
             Comparison::StepFloor => Self::hold_step_floor(scenario, check),
             Comparison::FlatNoise { density } => Self::hold_flat_noise(*density, &scenario.run(), check),
             Comparison::Noise { export, total, input, rows } => Self::hold_noise(export, total, *input, *rows, scenario, check),
+            Comparison::Scattering { export, rows } => Self::hold_scattering(export, *rows, &scenario.run(), check),
+        }
+    }
+
+    /// The frequency grid is ngspice's; each of the four entries agrees in magnitude, and in phase
+    /// where the magnitude clears its floor.
+    fn hold_scattering(export: &str, rows: usize, ran: &Ran, check: &Check) {
+        let Some(golden) = check.golden else { return };
+        let path = golden.export_file(export);
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: cannot read {}: {error}", check.scenario, path.display()));
+        let wanted: Vec<Vec<f64>> = text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .map(|line| line.split_whitespace().map(|cell| cell.parse().unwrap_or_else(|_| panic!("{}: `{cell}` is no number in {line:?}", check.scenario))).collect())
+            .collect();
+        golden.expect_rows(export, &wanted, rows);
+        let grid: Vec<f64> = (0..ran.table.rows.len()).map(|row| ran.real(row, 0)).collect();
+        golden.same_grid(export, &grid);
+        let entries = ["S11", "S12", "S21", "S22"];
+        for (row, line) in wanted.iter().enumerate() {
+            assert_eq!(line.len(), 3 * entries.len(), "{}: the columns of row {row} of {export}", check.scenario);
+            let frequency = line[0];
+            for (index, (entry, cells)) in entries.iter().zip(line.chunks(3)).enumerate() {
+                let value = Complex { real: cells[1], imaginary: cells[2] };
+                let (magnitude, phase) = (1 + 2 * index, 2 + 2 * index);
+                assert_eq!(ran.table.columns[magnitude], format!("mag({entry})"), "{}: the order of the table's columns", check.scenario);
+                check.assert(&ToleranceContract::AC_MAGNITUDE, &format!("|{entry}|"), Coordinate::Frequency(frequency), value.magnitude(), ran.real(row, magnitude));
+                if ToleranceContract::phase_applies(value.magnitude()) {
+                    let actual = ToleranceContract::phase_beside(value.phase(), ran.real(row, phase).to_radians());
+                    check.assert(&ToleranceContract::AC_PHASE, &format!("arg {entry}"), Coordinate::Frequency(frequency), value.phase(), actual);
+                }
+            }
         }
     }
 
@@ -261,10 +297,10 @@ impl Comparison {
     /// with ngspice's under `NOISE`.
     fn hold_noise(export: &str, total: &str, input: Option<(&str, &str)>, rows: usize, scenario: &Scenario, check: &Check) {
         let (mut session, build) = scenario.open().unwrap_or_else(|failure| panic!("{}: the session does not open: {failure}", scenario.name()));
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("{}: the run fails: {failure}", scenario.name()));
+        let table = session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{}: the run fails: {failure}", scenario.name()));
         let ran = Ran { table, build };
         let Some(golden) = check.golden else { return };
-        let report = session.noise_report().expect("a noise run keeps its report");
+        let report = session.outcome().noise.as_ref().expect("a noise run keeps its report");
         let wanted = golden.real(export);
         golden.expect_rows(export, &wanted, rows);
         golden.same_grid(export, &report.frequencies);
@@ -340,13 +376,13 @@ impl Comparison {
     fn hold_floored_transient(export: &str, rows: usize, node: &str, dt_min: f64, scenario: &Scenario, check: &Check) {
         let (mut session, _build) = scenario.open().unwrap_or_else(|failure| panic!("{}: the session does not open: {failure}", scenario.name()));
         let path = format!("{}.{node}", session.top());
-        let id = NodeIdentifier::Anonymous(session.ir().node_at(&path).unwrap_or_else(|| panic!("{}: no node `{path}`", scenario.name())).id().index());
+        let id = NodeIdentifier::Anonymous(Advanced::ir(&session).node_at(&path).unwrap_or_else(|| panic!("{}: no node `{path}`", scenario.name())).id().index());
         let context: AnalysisContext = session.context().clone();
         let stop = scenario.overrides.stop.expect("a transient command names its stop time");
         let mut options = TransientAnalysisOptions::new(stop, scenario.overrides.max_step.expect("a transient command names its step cap"));
         options.max_time_step = options.time_step;
         options.min_time_step = dt_min;
-        let circuit = session.circuit().expect("a session holds its circuit until it runs");
+        let circuit = Advanced::circuit(&mut session).expect("a session holds its circuit until it runs");
         let result = circuit.transient(options, context).and_then(|mut solver| solver.solve()).unwrap_or_else(|error| panic!("{}: the transient does not solve: {error}", scenario.name()));
         let steps: Vec<_> = result.iter().collect();
         let waveform = Waveform::new(steps.iter().map(|step| step.time()).collect(), steps.iter().map(|step| step.get_node(&id).unwrap_or_else(|| panic!("{}: no v({node})", scenario.name()))).collect());
@@ -548,7 +584,7 @@ fn temp_res() {
 
 #[test]
 fn delay_tline() {
-    // AO-02: a lossless line matched at both ends is `0.5 * delay(v(src), 1.05 us)`; the 100 kHz sine reads `now()`
+    // AO-02: a lossless line matched at both ends is `0.5 * delay(src, 1.05 us)`; the 100 kHz sine reads `now()`
     Scenario::of("delay_tline").hold(&Comparison::Transient { export: "delay_tline_tran", rows: 101, node: "out" });
 }
 
@@ -579,6 +615,19 @@ fn tnom_res() {
 }
 
 #[test]
+fn four_diode() {
+    // a junction behind 1 kOhm driven hard by a 1 MHz sine: the waveform on the 20 ns print grid; the harmonics and the
+    // distortion of the same twin are `piperine-parity`'s
+    Scenario::of("four_diode").hold(&Comparison::Transient { export: "four_diode_tran", rows: 151, node: "out" });
+}
+
+#[test]
+fn sp_lpf() {
+    // the S-matrix of an RC low-pass between two ports of 50 ohm, one point per decade from 1 kHz to 1 GHz
+    Scenario::of("sp_lpf").hold(&Comparison::Scattering { export: "sp_lpf_sp", rows: 7 });
+}
+
+#[test]
 fn every_twin_has_a_scenario_test() {
     let source = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/scenarios.rs")).expect("this file is readable");
     let missing: Vec<String> = Corpus::of_repository().twins().iter().map(|twin| twin.name().to_string()).filter(|name| !source.contains(&format!("\nfn {name}() {{"))).collect();
@@ -603,11 +652,11 @@ fn each_scenario_runs_in_a_directory_of_its_own() {
     // two scenarios: each builds only its own design, in a directory of its own
     let first = Scenario::of("divider").run();
     let second = Scenario::of("isrc_r").run();
-    // a compiled run keeps `rust/abi-<hash>` (the shared runtime) and one `rust/<hash>` per design, each with the `.lock` file the
-    // cache holds it by (not a design)
+    // a compiled run keeps `rust/abi-<hash>` and `rust/runtime-<hash>` (the ABI and the runtime, shared by the designs) and one
+    // `rust/<hash>` per design, each with the `.lock` file the cache holds it by and the `alias-<hash>` of its other key (no designs)
     let designs = |ran: &Ran| -> Vec<String> {
         let found = std::fs::read_dir(ran.build_directory().join("rust")).expect("a compiled run builds into its directory");
-        let mut names: Vec<String> = found.map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).filter(|name| !name.starts_with("abi-") && !name.ends_with(".lock")).collect();
+        let mut names: Vec<String> = found.map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).filter(|name| !["abi-", "runtime-", "alias-"].iter().any(|prefix| name.starts_with(prefix)) && !name.ends_with(".lock")).collect();
         names.sort();
         names
     };

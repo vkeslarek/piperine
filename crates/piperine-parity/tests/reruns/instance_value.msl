@@ -1,0 +1,10 @@
+//! D3: a source that raises `E0333` (§8.2.14): the name of an instance of a module without a result read as a value.
+
+module Load(p: Electrical) { g: f64 = 1m; }
+analog for Load { i(p, gnd) +> v(p) * g; }
+
+module Bench() {
+    signal top: Electrical;
+    let load = Load(top);
+    let read = load;
+}

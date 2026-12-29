@@ -1,0 +1,12 @@
+* a p-channel transistor with icvds = -3 V, icvgs = -1 V and icvbs = 1 V held in the operating point of a transient and released: each hold is the node difference the param names, unsigned by the polarity (mos1load.c sets the device frame to type * icV); the gate charges through 100 kOhm, the bulk through 100 kOhm into the junction capacitance (ngspice: ic with uic and the nodes set by .ic)
+V1 vin 0 DC -2.0
+V2 vdd 0 DC -5.0
+R1 vin g 100000.0
+R2 vdd d 10000.0
+R3 b 0 100000.0
+M1 d g 0 b pm1 w=1e-05 l=2e-06 ic=-3.0,-1.0,1.0
+.model pm1 pmos (level=1 vto=-0.7 kp=4e-05 gamma=0.45 phi=0.6 lambda=0.03 tox=2e-08 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cbd=1e-12 cbs=1e-12)
+.ic v(g)=-1.0 v(d)=-3.0 v(b)=1.0
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 2n 2u 0 2n uic
+.end

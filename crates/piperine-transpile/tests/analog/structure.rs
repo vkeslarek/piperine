@@ -109,8 +109,8 @@ fn both_kinds_enabled_return_e0418_naming_the_branch() {
 struct RateBody;
 
 impl RateBody {
-    /// `i(a, gnd) +> 2.0 * rate(D0)` under a condition when asked, on a flow branch, with the site
-    /// `ddt(v(a, gnd))`.
+    /// `i(a, gnd) +> 2.0 * derivative0.value` under a condition when asked, on a flow branch, with the site
+    /// `ddt(a, gnd)`.
     fn rate_in_a_flow(under_a_condition: bool, abstol: bool) -> Ir {
         Switching::ir(BranchKind::Flow, |b| {
             let tolerance = abstol.then(|| {
@@ -125,34 +125,33 @@ impl RateBody {
             } else {
                 vec![contribution]
             };
-            SwitchingWrites { analog, derivatives: vec![site], ..SwitchingWrites::default() }
+            SwitchingWrites { analog, histories: vec![site], ..SwitchingWrites::default() }
         })
     }
 }
 
 #[test]
 fn a_derivative_state_is_written_outside_every_condition() {
-    // `if en.high() { i(a, gnd) +> 2.0 * rate(D0); }` with the site `ddt(v(a, gnd))` (§14 rule 9: the
+    // `if en.high() { i(a, gnd) +> 2.0 * derivative0.value; }` with the site `ddt(a, gnd)` (§14 rule 9: the
     // state is evaluated at every accepted solution whatever control flow surrounds the `ddt`).
-    // `terms` reads `a`, the rate pin `u` and `en` and writes `b0.flow`, `d0.rate` (`u`) and
-    // `d0.state` (`-a`). With `a = 0.5`, `u = 0.125`: `en` high gives flow `2u = 0.25`, `en` low gives
-    // flow 0 (the arm does not run); the rate and state terms are the same in both: `0.125`, `-0.5`.
+    // `terms` reads `a`, the output `u` of the derivative's term and `en`, and writes `b0.flow` and `d0.rate` (`a`, the
+    // value the term differentiates). With `a = 0.5`, `u = 0.125`: `en` high gives flow `2u = 0.25`, `en` low gives
+    // flow 0 (the arm does not run); the derivative's value is the same in both: `0.5`.
     let device = CompiledDevice::of_body(RateBody::rate_in_a_flow(true, false), "Sw");
     let (a, u) = (Bytes::real(0.5), Bytes::real(0.125));
-    assert_eq!(device.run("terms", &[&a, &u, &Bytes::bit(true)]).expect("terms"), [0.25, 0.125, -0.5]);
-    assert_eq!(device.run("terms", &[&a, &u, &Bytes::bit(false)]).expect("terms"), [0.0, 0.125, -0.5]);
+    assert_eq!(device.run("terms", &[&a, &u, &Bytes::bit(true)]).expect("terms"), [0.25, 0.5]);
+    assert_eq!(device.run("terms", &[&a, &u, &Bytes::bit(false)]).expect("terms"), [0.0, 0.5]);
 }
 
 #[test]
-fn a_derivative_read_is_its_rate_pin() {
-    // `i(a, gnd) +> 2.0 * rate(D0)`: the contribution is `2u` with `u` the pin `d0.rate`, so its
-    // partial against the pin is 2; the rate term `u` has partial 1 against it; the state term
-    // `-a` has partial -1 against `a`. The plan declares them as (b0.flow, u), (d0.rate, u),
-    // (d0.state, a), in that order.
+fn a_derivative_read_is_the_output_of_its_term() {
+    // `i(a, gnd) +> 2.0 * derivative0.value`: the contribution is `2u` with `u` the output of the term `d0.rate`, so its
+    // partial against the output is 2; the term's value `a` has partial 1 against `a`. The plan declares them as
+    // (b0.flow, u), (d0.rate, a), in that order.
     let device = CompiledDevice::of_body(RateBody::rate_in_a_flow(false, false), "Sw");
     let (values, partials) = device.run_with_partials("terms", &[&Bytes::real(0.5), &Bytes::real(0.125)]).expect("terms");
-    assert_eq!(values, [0.25, 0.125, -0.5]);
-    assert_eq!(partials, [2.0, 1.0, -1.0]);
+    assert_eq!(values, [0.25, 0.5]);
+    assert_eq!(partials, [2.0, 1.0]);
 }
 
 #[test]
@@ -165,7 +164,7 @@ fn a_derivative_abstol_function_writes_its_pin() {
 
 #[test]
 fn a_disabled_limit_writes_its_last_value() {
-    // `if v(a, gnd) > 0.5 { i(a, gnd) +> limit(v(a, gnd), |new, old| old + (new - old) * 0.5); }`
+    // `if v(a, gnd) > 0.5 { i(a, gnd) +> limit(a, |new, old| old + (new - old) * 0.5, b: gnd); }`
     // with the site's `enabled` the same condition (§14.7.4). `limit:lim` reads `a`, `LAST`, `AGE`
     // and `STATIC` and writes `PROPOSED` and `LIMITED`. With `LAST = 0.75`, `AGE = 1`, not static:
     //   `a = 1.0`, enabled: `PROPOSED = 1.0`, `LIMITED = 0.75 + (1.0 - 0.75) * 0.5 = 0.875`, and the

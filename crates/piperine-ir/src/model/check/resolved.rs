@@ -23,8 +23,8 @@ impl TypeCheck<'_> {
         }
         let mut driven: Option<&ValueType> = None;
         for &carrier in drives {
-            match walk.owner.carriers.get(carrier as usize) {
-                None => self.wrong(walk, origin.clone(), format!("`resolve` reads drive carrier {carrier}, out of range ({} carriers)", walk.owner.carriers.len())),
+            match walk.owner.bounds.carriers.get(carrier as usize) {
+                None => self.wrong(walk, origin.clone(), format!("`resolve` reads drive carrier {carrier}, out of range ({} carriers)", walk.owner.bounds.carriers.len())),
                 Some(held) => match driven {
                     Some(first) if first != held => self.wrong(walk, origin.clone(), format!("`resolve` drives hold two types, {first} and {held}")),
                     Some(_) => {}

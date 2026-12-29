@@ -25,7 +25,7 @@ fn two_writers_of_one_net_are_refused_naming_both() {
     assert!(text.contains("u1.y") && text.contains("u2.y"), "both pins named: {text}");
 
     // function against statement
-    let (f, st) = (BindDesigns::inverter(), BindDesigns::setter(0.0));
+    let (f, st) = (BindDesigns::inverter(), BindDesigns::setter(false));
     let mut specs = BindReading::nets(3);
     specs.push(DigitalNetSpec::event("trig"));
     let r = BindReading::analyze_of(&specs, &[("inv", &f, vec![BindReading::net(0), BindReading::net(2)]), ("ff", &st, vec![BindReading::net(1), BindReading::net(2), BindReading::net(3)])], TickResolution::default());
@@ -96,22 +96,24 @@ fn an_unbound_global_is_refused_unless_optional() {
 
 #[test]
 fn later_is_dropped_when_its_bound_is_under_one_tick() {
-    // C18: a minimum delay of 1 ps
-    let s = BindDesigns::setter(1e-12);
-    let pins = vec![BindReading::net(0), BindReading::net(1), DigitalBinding::Net(DigitalNetId(2))];
+    // C18: a minimum delay of 1 ps, a constant the pin's net starts with
+    let s = BindDesigns::setter(true);
     let mut specs = BindReading::nets(2);
+    specs.push(DigitalNetSpec { initial_value: 1e-12_f64.to_le_bytes().to_vec(), ..DigitalNetSpec::discrete("least", 8, 8) });
     specs.push(DigitalNetSpec::event("trig"));
+    let pins = vec![BindReading::net(0), BindReading::net(1), BindReading::net(2), BindReading::net(3)];
 
     let fs = TickResolution { seconds_per_tick: 1e-15 };
     let a = BindReading::analyze_of(&specs, &[("u", &s, pins.clone())], fs).expect("binds");
     assert!(a.later(0, 0, 0), "1 ps is 1000 ticks of 1 fs: the promise holds");
 
     let ns = TickResolution { seconds_per_tick: 1e-9 };
-    let a = BindReading::analyze_of(&specs, &[("u", &s, pins.clone())], ns).expect("no error when the flag is lost");
+    let a = BindReading::analyze_of(&specs, &[("u", &s, pins)], ns).expect("no error when the flag is lost");
     assert!(!a.later(0, 0, 0), "1 ps is under 1 ns: the flag is dropped");
 
     // a commit site without a minimum delay is never `LATER`
-    let plain = BindDesigns::setter(0.0);
+    let plain = BindDesigns::setter(false);
+    let pins = vec![BindReading::net(0), BindReading::net(1), BindReading::net(3)];
     let a = BindReading::analyze_of(&specs, &[("u", &plain, pins)], fs).expect("binds");
     assert!(!a.later(0, 0, 0));
 }
@@ -168,17 +170,19 @@ impl BindDesigns {
         builder.freeze().expect("the inverter freezes")
     }
 
-    /// discrete pins: d, q (port BIT); event pins: trig (private); reaction 0 on trig reads d, commits q no sooner than
-    /// `minimum_delay` seconds later.
-    fn setter(minimum_delay: f64) -> SharedShape {
+    /// discrete pins: d, q (port BIT), and least (private F64) when `promises`; event pins: trig (private); reaction 0
+    /// on trig reads d, commits q no sooner than the seconds least holds.
+    fn setter(promises: bool) -> SharedShape {
         let mut builder = ShapeBuilder::new();
         let d = builder.discrete_pin(DiscretePinSpecification::new("d", &BIT, Linkage::port(0)));
         let q = builder.discrete_pin(DiscretePinSpecification::new("q", &BIT, Linkage::port(1)));
+        let least = promises.then(|| builder.discrete_pin(DiscretePinSpecification::new("least", &F64, Linkage::private())));
         let trig = builder.event_pin(EventPinSpecification::new("trig", Linkage::private()));
         let mut set = ReactionSpecification::new("set");
         set.triggered_by(trig);
         set.read_bytes(Read::discrete_pin_value(d), 1);
-        set.commit_site(CommitSiteSpecification::discrete_pin(q, 0, 1).minimum_delay(minimum_delay));
+        let site = CommitSiteSpecification::discrete_pin(q, 0, 1);
+        set.commit_site(least.map_or(site, |pin| site.minimum_delay(pin)));
         builder.reaction(set);
         builder.freeze().expect("the setter freezes")
     }

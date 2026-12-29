@@ -53,7 +53,7 @@ impl<const N: u32> UnsignedInteger<N> {
     /// `self` limited to `lo..=hi`; panics when `lo > hi`, as Rust's `clamp` does.
     pub fn clamp(self, lo: UnsignedInteger<N>, hi: UnsignedInteger<N>) -> UnsignedInteger<N> {
         if lo.0 > hi.0 {
-            Panic::raise(format!("`clamp` on UInt<{N}> with a lower bound {} above the upper bound {}", lo.0, hi.0));
+            Panic::raise(format!("`clamp` with a lower bound {} above the upper bound {}", lo.0, hi.0));
         }
         self.max(lo).min(hi)
     }
@@ -233,7 +233,7 @@ impl<const N: u32> Integer<N> {
     /// `self` limited to `lo..=hi`; panics when `lo > hi`, as Rust's `clamp` does.
     pub fn clamp(self, lo: Integer<N>, hi: Integer<N>) -> Integer<N> {
         if lo.0 > hi.0 {
-            Panic::raise(format!("`clamp` on Int<{N}> with a lower bound {} above the upper bound {}", lo.0, hi.0));
+            Panic::raise(format!("`clamp` with a lower bound {} above the upper bound {}", lo.0, hi.0));
         }
         self.max(lo).min(hi)
     }
@@ -387,23 +387,6 @@ impl<const N: u32> Integer<N> {
     /// Whether `self * o` leaves `MIN..=MAX`.
     pub fn mul_overflows(self, o: Integer<N>) -> bool {
         self.0.checked_mul(o.0).is_none_or(|p| !(Self::MIN..=Self::MAX).contains(&p))
-    }
-}
-
-/// `unwrap` and `expect` of an `Option` carried as the pair `(is, value)`.
-pub struct Unwrap;
-
-impl Unwrap {
-    /// `value` when `is` holds; otherwise a panic with Rust's `unwrap` text, or with `message`
-    /// for `expect`. A panic in a device call is a fault of the run.
-    pub fn of<T>(is: bool, value: T, message: Option<&str>) -> T {
-        if is {
-            return value;
-        }
-        match message {
-            Some(message) => Panic::raise(message.to_string()),
-            None => Panic::raise("called `Option::unwrap()` on a `None` value".to_string()),
-        }
     }
 }
 
@@ -1122,32 +1105,6 @@ mod tests {
         // Rust: (-7).rem_euclid(2) is 1 and 7.rem_euclid(-2) is 1
         assert_eq!(Integer::<8>::new(-7).rem_euclid(Integer::new(2)).get(), 1);
         assert_eq!(Integer::<8>::new(7).rem_euclid(Integer::new(-2)).get(), 1);
-    }
-
-    #[test]
-    fn unwrap_panics_with_rusts_text_or_the_message() {
-        use super::Unwrap;
-        // a present value passes through, with or without a message
-        assert_eq!(Unwrap::of(true, 7u8, None), 7);
-        assert_eq!(Unwrap::of(true, 1.5, Some("never shown")), 1.5);
-        // `Option::None.unwrap()` panics with `called `Option::unwrap()` on a `None` value`
-        let rust = PanicText::panic_of(|| {
-            let none: Option<u8> = None;
-            let _ = none.unwrap();
-        })
-        .expect("Rust's unwrap panics");
-        assert_eq!(PanicText::panic_of(|| {
-            let _ = Unwrap::of(false, 0u8, None);
-        }), Some(rust));
-        // `Option::None.expect(msg)` panics with `msg`
-        let rust = PanicText::panic_of(|| {
-            let none: Option<u8> = None;
-            let _ = none.expect("no flag");
-        })
-        .expect("Rust's expect panics");
-        assert_eq!(PanicText::panic_of(|| {
-            let _ = Unwrap::of(false, 0u8, Some("no flag"));
-        }), Some(rust));
     }
 
     #[test]

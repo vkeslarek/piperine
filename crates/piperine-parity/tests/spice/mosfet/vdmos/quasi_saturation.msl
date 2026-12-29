@@ -1,0 +1,12 @@
+//! Twin of `quasi_saturation.cir`: the quasi-saturation of the IXTH80N20L card of ngspice's example vdmos/IXTH80N20L-IXTH48P20P-quasisat.sp (with rq = 0.5): the drain swept to 100 V at a gate of 6 V.
+mod devices;
+use devices::*;
+use std::spice::mosfet::Vdmos;
+
+module QuasiSaturation() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.0 }(d, gnd);
+    let v2 = Source { dc: 6.0 }(g, gnd);
+    let m1 = Vdmos { vto: Some(4.0), kp: Some(15.0), lambda: 3m, mtriode: 0.4, ksubthres: 120m, subshift: 160m, rs: 5m, rd: 10m, rds: Some(200e6), cgdmax: 9000p, cgdmin: 300p, a: 0.25, cgs: 5500p, cjo: 11000p, is: 10e-6, rb: 8m, bv: Some(200.0), ibv: 250e-6, nbv: 4.0, tt: 250e-9, vq: Some(100.0), rq: Some(0.5) }(d, g, gnd);
+}

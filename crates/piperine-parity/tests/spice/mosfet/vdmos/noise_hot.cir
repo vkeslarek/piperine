@@ -1,0 +1,9 @@
+* the noise of the device of noise.cir at 100 C: the thermal noise at the circuit's temperature
+V1 g 0 DC 4.3 AC 1
+V2 vdd 0 DC 10
+R1 vdd d 20 noisy=0
+M1 d g 0 mn
+.model mn vdmos (vto=4 kp=2 lambda=0.01 rd=2 rs=1 kf=1e-24 af=1.3)
+.options temp=100
+.noise v(d) V1 dec 10 10 100k
+.end

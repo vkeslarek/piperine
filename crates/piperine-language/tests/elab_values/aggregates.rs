@@ -101,11 +101,11 @@ fn aggregates_fold_in_const_contexts() {
                  const A: [f64; 3] = [1.0, 2.0, 3.0];\n\
                  const P: Pair = Pair { a: 0.5, n: 4 };\n\
                  const T: (f64, u8) = (1.5, 2);\n\
-                 const fn total(xs: [f64; 3]) -> f64 { let s = 0.0; for k in 0..3 { s += xs[k]; } s }\n\
-                 const fn doubled(xs: [f64; 3]) -> [f64; 3] { let r = xs; for k in 0..3 { r[k] = xs[k] * 2.0; } r }\n\
-                 const fn head(xs: [f64; 3]) -> Option<f64> { xs.first() }\n\
-                 const fn pick(p: Pair) -> u8 { match p { Pair { n: 4, .. } => 40, Pair { n, .. } => n } }\n\
-                 const fn swap(t: (f64, u8)) -> (u8, f64) { let (x, y) = t; (y, x) }";
+                 fn total(xs: [f64; 3]) -> f64 { let s = 0.0; for k in 0..3 { s += xs[k]; } s }\n\
+                 fn doubled(xs: [f64; 3]) -> [f64; 3] { let r = xs; for k in 0..3 { r[k] = xs[k] * 2.0; } r }\n\
+                 fn head(xs: [f64; 3]) -> Option<f64> { xs.first() }\n\
+                 fn pick(p: Pair) -> u8 { match p { Pair { n: 4, .. } => 40, Pair { n, .. } => n } }\n\
+                 fn swap(t: (f64, u8)) -> (u8, f64) { let (x, y) = t; (y, x) }";
     let params = "picked: f64 = A[1] + P.a + T.0; summed: f64 = total(A); both: f64 = doubled(A)[2]; counted: f64 = (P.n + T.1) as f64; \
                   swapped: f64 = swap(T).0 as f64; matched: f64 = pick(P) as f64; iterated: f64 = A.iter().map(|x| x * 2.0).fold(0.0, |acc, x| acc + x); \
                   first: f64 = head(A).unwrap_or(9.0); equal: bool = P == P && A != doubled(A); ranged: bool = (1..4).contains(3); \
@@ -137,7 +137,7 @@ fn an_index_out_of_range_in_a_const_is_e0104() {
     // elaboration error, `E0104`, at the expression; so is a range index whose end is past the array's.
     for (items, at) in [
         ("const A: [f64; 3] = [1.0, 2.0, 3.0];\nconst BAD: f64 = A[5];", "A[5]"),
-        ("const A: [f64; 3] = [1.0, 2.0, 3.0];\nconst fn element(i: usize) -> f64 { A[i] }\nconst BAD: f64 = element(3);", "A[i]"),
+        ("const A: [f64; 3] = [1.0, 2.0, 3.0];\nfn element(i: usize) -> f64 { A[i] }\nconst BAD: f64 = element(3);", "A[i]"),
         ("const A: [f64; 3] = [1.0, 2.0, 3.0];\nconst BAD: f64 = A[1..4][0];", "A[1..4]"),
     ] {
         let src = ElaborationForms::with_params(items, "x: f64 = BAD;");
@@ -156,7 +156,7 @@ fn the_standard_library_polynomial_helpers_fold() {
     // The length stays fixed here because a function generic over `const N` is the `generics` feature's.
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/std/analog.msl")).expect("the stdlib's analog.msl");
     let function = |name: &str| -> String {
-        let start = text.find(&format!("const fn {name}")).unwrap_or_else(|| panic!("no const fn {name} in analog.msl"));
+        let start = text.find(&format!("fn {name}")).unwrap_or_else(|| panic!("no fn {name} in analog.msl"));
         let end = start + text[start..].find("\n}\n").expect("the end of the function") + 3;
         [("<const N: usize>", ""), ("<const D: usize>", ""), ("N + 1", "3"), ("0..N", "0..2"), ("0..=N", "0..=2"), ("0..D", "0..2"), ("; N]", "; 2]"), ("; D]", "; 2]")].iter().fold(text[start..end].to_string(), |body, (from, to)| body.replace(from, to))
     };
@@ -193,7 +193,7 @@ fn a_folded_composite_becomes_an_aggregate_constant() {
     // type, and one `Constant` per part, nested through further aggregates.
     use piperine_ir::{TypeConstant, IrReal};
     let items = "struct Pair { a: f64, n: u8 }\nconst A: [f64; 3] = [1.0, 2.0, 3.0];\nconst P: Pair = Pair { a: 0.5, n: 4 };\n\
-                 const fn doubled(xs: [f64; 3]) -> [f64; 3] { let r = xs; for k in 0..3 { r[k] = xs[k] * 2.0; } r }";
+                 fn doubled(xs: [f64; 3]) -> [f64; 3] { let r = xs; for k in 0..3 { r[k] = xs[k] * 2.0; } r }";
     let ir = SourceElaboration::ir(&ElaborationForms::with_params(items, "table: [f64; 3] = doubled(A); p: Pair = P; t: (f64, bool) = (1.5, true); n: ((f64, f64), [bool; 2]) = ((0.5, 1.5), [true, false]);"), "Top");
     let params: Vec<TypeConstant> = ir.instance_at("Top").expect("the top instance").params().iter().copied().collect();
     let parts = |value: &TypeConstant| match value {
@@ -222,11 +222,14 @@ fn a_composite_const_read_in_value_code_is_written_out() {
 #[test]
 fn a_function_over_an_array_of_options_reads_each_element_as_a_pair() {
     // resolved-nets T28 (Appendix F.4.4: a `resolve` over `[Option<u8>; N]`): an array whose elements are `Option`s is an IR
-    // array of packed options, and `d[k]` is the pair of its two halves, each unpacked from the element read
+    // array of the `Option<u8>` enum, and `d[k]` is one element, its variant tested by the `match` (re-pinned by T250, C148:
+    // the element was the pair of two halves; the name is the one the proofs of resolved-nets cite)
     let items = "fn first_or(d: [Option<u8>; 3], k: usize) -> u8 { match d[k] { Some(b) => b, None => 0 } }";
     let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["{ let f = first_or; 0.0 }"]), "Top");
-    assert!(ir.expressions().any(|e| matches!(e, Expression::OptionPart { .. })), "the element is unpacked into its halves");
-    assert!(ir.expressions().any(|e| matches!(e, Expression::Index { .. })), "the element is read from the array");
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let is_option = |ty: &ValueType| matches!(ty, ValueType::Enum(id) if ir.type_data(*id).path == "std::option::Option<u8>");
+    assert!(ir.expressions().zip(ir.expression_types()).any(|(e, ty)| matches!(e, Expression::Index { .. }) && is_option(ty)), "the element read from the array is the `Option<u8>` enum");
+    assert!(ir.expressions().any(|e| matches!(e, Expression::IsVariant { .. })), "the `match` tests the element's variant");
 }
 
 #[test]
@@ -240,4 +243,134 @@ fn a_struct_a_bound_names_is_read_without_being_typed() {
     let text = ir.to_string();
     let types: Vec<&str> = text.lines().filter(|line| line.starts_with("type ")).collect();
     assert!(!types.iter().any(|line| line.contains("Tag")), "a struct only a bound names is no type of the design: {types:?}");
+}
+
+#[test]
+fn a_generic_struct_in_a_generic_type_has_the_entry_of_its_instance() {
+    // T895 (fault F7; §3.8.2, §3.8.3): an instance a function of const generics alone reaches gives an entry to every instance its
+    // fields hold, at any depth and in the payload of a variant, and an argument that is an expression over the parameters is a
+    // number there: `Outer<2>` holds an `Inner<2>`, `Case<2>` holds an `Outer<2>`, `Wider<2>` an `Inner<3>`
+    let items = "struct Inner<const N: usize> { pub a: [f64; N] }\n\
+                 struct Outer<const N: usize> { pub inner: Inner<N> }\n\
+                 enum Case<const N: usize> { Held(Outer<N>), Empty }\n\
+                 struct Wider<const N: usize> { pub held: Inner<{ N + 1 }> }\n\
+                 fn make<const N: usize>(x: [f64; N]) -> Outer<N> { Outer { inner: Inner { a: x } } }\n\
+                 fn read<const N: usize>(x: [f64; N]) -> f64 { let c = Case::Held(make(x)); match c { Case::Held(o) => o.inner.a[0], Case::Empty => 0.0 } }\n\
+                 fn widen() -> f64 { let w: Wider<2> = Wider { held: Inner { a: [1.0, 2.0, 3.0] } }; w.held.a[2] }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["read([1.0, 2.0])", "widen()"]), "Top");
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let id = |name: &str| piperine_ir::IrTypeId(IrReading::arena_entry(&ir, name).0 as u32);
+    let fields = |name: &str| match &IrReading::arena_entry(&ir, name).1.kind {
+        ModelTypeKind::Struct { fields, .. } => fields.iter().map(|(_, held)| held.clone()).collect::<Vec<_>>(),
+        ModelTypeKind::Enum { variants, .. } => variants.iter().flat_map(|variant| variant.fields.iter().map(|(_, held)| held.clone())).collect(),
+    };
+    for count in [2, 3] {
+        assert_eq!(fields(&format!("Inner<{count}>")), [ValueType::Array(Box::new(ValueType::F64), count)]);
+    }
+    assert_eq!(fields("Outer<2>"), [ValueType::Struct(id("Inner<2>"))]);
+    assert_eq!(fields("Case<2>"), [ValueType::Struct(id("Outer<2>"))]);
+    assert_eq!(fields("Wider<2>"), [ValueType::Struct(id("Inner<3>"))]);
+    for name in ["Inner<2>", "Outer<2>", "Case<2>"] {
+        assert_eq!(ir.types().iter().filter(|data| data.name == name).count(), 1, "one entry for `{name}`");
+    }
+}
+
+/// A generic struct whose field has a length over the struct's own `N`, read in functions over an `N` of theirs.
+struct ReadLength;
+
+impl ReadLength {
+    /// `Tail<3>`, which holds four values, given to `last::<2>`, which reads the field as an array of `length` elements; to `opened::<2>`,
+    /// which binds it in a pattern the same way; and to `passed::<2>`, which hands it to a function that learns its length.
+    fn items(length: &str) -> String {
+        format!(
+            "struct Tail<const N: usize> {{ pub a: [f64; N + 1] }}\n\
+             fn last<const N: usize>(t: Tail<{{ N + 1 }}>) -> f64 {{ let a: [f64; {length}] = t.a; a[N] }}\n\
+             fn opened<const N: usize>(t: Tail<{{ N + 1 }}>) -> f64 {{ match t {{ Tail {{ a }} => {{ let b: [f64; {length}] = a; b[N] }} }} }}\n\
+             fn end_of<const K: usize>(x: [f64; K]) -> f64 {{ x[K - 1] }}\n\
+             fn passed<const N: usize>(t: Tail<{{ N + 1 }}>) -> f64 {{ end_of(t.a) }}\n\
+             fn made<const N: usize>(x: [f64; {length}]) -> f64 {{ let t = Tail::<{{ N + 1 }}> {{ a: x }}; t.a[N] }}"
+        )
+    }
+
+    /// The call of `function` on a `Tail<3>`.
+    fn call(function: &str) -> String {
+        format!("{function}::<2>(Tail::<3> {{ a: [1.0, 2.0, 3.0, 4.0] }})")
+    }
+}
+
+#[test]
+fn a_field_read_in_a_generic_function_has_the_length_its_struct_was_given() {
+    // T895 (§3.8.3, §3.8.9): `Tail<{ N + 1 }>` holds `[f64; N + 1]` over its own `N`, which is 3 where the function's is 2, so the
+    // field has four elements there: `N + 2` of the function, whatever way it is read
+    let (last, opened, passed) = (ReadLength::call("last"), ReadLength::call("opened"), ReadLength::call("passed"));
+    let calls = [last.as_str(), opened.as_str(), passed.as_str(), "made::<2>([1.0, 2.0, 3.0, 4.0])"];
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(&ReadLength::items("N + 2"), &calls), "Top");
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let four = ValueType::Array(Box::new(ValueType::F64), 4);
+    let ModelTypeKind::Struct { fields, .. } = &IrReading::arena_entry(&ir, "Tail<3>").1.kind else { panic!("Tail is a struct") };
+    assert_eq!(fields.iter().map(|(_, held)| held.clone()).collect::<Vec<_>>(), [four.clone()]);
+    let end_of = ir.functions().find(|function| function.name() == "end_of::<4>").expect("the length passed on is the field's, 4");
+    assert_eq!(end_of.params()[0].value_type, four);
+}
+
+#[test]
+fn a_field_read_in_a_generic_function_as_another_length_is_e0180_naming_the_instance() {
+    // T895 (§1.2.3, §3.8.9): the struct's `N + 1` is 4 where the function's `N + 1` is 3; the two are the same text over two
+    // parameters, and the instance is refused, never accepted in silence
+    let (last, opened) = (ReadLength::call("last"), ReadLength::call("opened"));
+    for (function, call, sides) in [
+        ("last::<2>", last.as_str(), "an array of 3 elements is expected, found one of 4"),
+        ("opened::<2>", opened.as_str(), "an array of 3 elements is expected, found one of 4"),
+        ("made::<2>", "made::<2>([1.0, 2.0, 3.0])", "an array of 4 elements is expected, found one of 3"),
+    ] {
+        let found = SourceElaboration::run(&ElaborationForms::reaching(&ReadLength::items("N + 1"), &[call]), "Top").expect_err("the lengths differ");
+        assert!(
+            found.iter().any(|fault| fault.diagnostic.code == "E0180" && fault.diagnostic.message.contains(&format!("`{function}`")) && fault.diagnostic.message.contains(sides)),
+            "{function}: {:?}",
+            found.iter().map(|fault| (&fault.diagnostic.code, &fault.diagnostic.message)).collect::<Vec<_>>()
+        );
+    }
+}
+
+/// A method whose body the engine gives, called by the path of its type or of its trait, is the method call (§3.7.8): in a reaction
+/// each form lowers to the IR of the dot.
+#[test]
+fn an_engine_method_called_by_its_path_lowers_as_the_dot() {
+    let printed = |value: &str| SourceElaboration::ir(&ElaborationForms::reacting("", &format!("let n = 5u8; let o = Some(n); q <- {value};")), "Top").print_structural();
+    for (dot, paths) in [
+        ("[1u8, n].iter().rev().fold(0u8, |a, x| a * 2 + x)", &["Reversible::rev([1u8, n].iter()).fold(0u8, |a, x| a * 2 + x)", "Iterator::fold(Iterator::rev([1u8, n].iter()), 0u8, |a, x| a * 2 + x)"][..]),
+        ("(0u8..n).rev().fold(0u8, |a, x| a * 2 + x)", &["Reversible::rev(0u8..n).fold(0u8, |a, x| a * 2 + x)", "Range::rev(0u8..n).fold(0u8, |a, x| a * 2 + x)"]),
+        ("[1u8, n].iter().map(|x| x * 2).count() as u8", &["Iterator::count(Iterator::map([1u8, n].iter(), |x| x * 2)) as u8"]),
+        ("(0u8..n).contains(2) as u8", &["Range::contains(0u8..n, 2) as u8", "Range::<u8>::contains(0u8..n, 2) as u8"]),
+        ("o.unwrap()", &["Option::unwrap(o)", "Option::<u8>::unwrap(o)"]),
+    ] {
+        let expected = printed(dot);
+        for path in paths {
+            assert_eq!(printed(path), expected, "{path}");
+        }
+    }
+}
+
+/// The same calls in a const context and through a bound, whose `impl` the instance picks; `rev` applies by every spelling to what
+/// runs backwards alone (H.7 rule 3), and a path takes a receiver of the type it writes.
+#[test]
+fn an_engine_method_called_by_its_path_folds_and_is_refused_as_the_dot() {
+    let items = "fn dot<T: Reversible<u8>>(r: T) -> u8 { r.rev().fold(0u8, |a, x| a * 2 + x) }\n\
+                 fn path<T: Reversible<u8>>(r: T) -> u8 { Reversible::rev(r).fold(0u8, |a, x| a * 2 + x) }\n\
+                 fn last() -> u8 { let s = 0u8; for k in Reversible::rev(0u8..3) { s = k; } s }\n";
+    let params = "a: u8 = dot([1u8, 2u8].iter()); b: u8 = path([1u8, 2u8].iter()); c: u8 = dot(0u8..3); d: u8 = path(0u8..3);\n\
+                  e: u8 = Reversible::rev([1u8, 2u8].iter()).fold(0u8, |a, x| a * 2 + x); f: usize = Iterator::count([1u8, 2u8].iter());\n\
+                  g: u8 = Option::unwrap(Some(3u8)); h: bool = Range::contains(0.0..1.0, 0.5); i: u8 = last();";
+    let values = IrReading::param_values(&ElaborationForms::with_params(items, params));
+    assert_eq!(values, ["5", "5", "10", "10", "5", "2", "3", "true", "0"]);
+    for (value, code) in [
+        ("Reversible::rev([1u8, 2u8].iter().filter(|x| x > 1)).fold(0u8, |a, x| a + x)", "E0161"),
+        ("dot([1u8, 2u8].iter().filter(|x| x > 1))", "E0187"),
+        ("Range::contains(3u8, 2) as u8", "E0180"),
+        ("Range::<u8>::contains(0u16..3, 2) as u8", "E0180"),
+        ("Range::map(0u8.., |x| x).fold(0u8, |a, x| a + x)", "E0161"),
+    ] {
+        let found = SourceElaboration::run(&ElaborationForms::with_params(items, &format!("x: u8 = {value};")), "Top").expect_err(value);
+        assert_eq!(SourceElaboration::codes(&found), [code], "{value}: {found:?}");
+    }
 }

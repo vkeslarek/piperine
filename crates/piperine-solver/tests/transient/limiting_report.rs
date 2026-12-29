@@ -30,8 +30,9 @@ fn active_limiter_vetoes_newton_convergence() {
     let mut solver = Solver::new(circuit).build();
     let res = solver.dc().unwrap().solve();
 
-    // The limiter vetoes convergence permanently → the DC plan fails.
-    assert!(res.is_err(), "an always-active limiter must veto convergence");
+    // The limiter vetoes convergence permanently, so the DC plan fails, and the error names it (§16, E0505).
+    let error = res.err().expect("an always-active limiter must veto convergence").to_string();
+    assert!(error.contains("alwolim (limit"), "{error}");
 }
 
 /// A limiter that limits the early iterates and then releases reaches the

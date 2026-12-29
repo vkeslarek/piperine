@@ -1,0 +1,12 @@
+//! Twin of `deck_mesa13.cir`: ngspice's deck tests/mesa/mesa13.cir: the gate leakage of a level 2 device with its drain grounded.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+
+module DeckMesa13() {
+    signal g: Electrical;
+    signal drive: Electrical;
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, rd: 31.0, rs: 31.0, rg: 10.0, l: 1e-06, w: 2e-05 }(gnd, g, gnd);
+    let vgs = Source { dc: 0.0 }(drive, gnd);
+    let vig = Source { dc: 0.0 }(drive, g);
+}

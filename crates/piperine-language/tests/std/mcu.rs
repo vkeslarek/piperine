@@ -1,4 +1,4 @@
-//! `std::mcu` (§22.14): `GenericMcu`'s ports, its `firmware` param, its electrical params with their defaults and `where`
+//! `std::mcu` (§22.15): `GenericMcu`'s ports, its `firmware` param, its electrical params with their defaults and `where`
 //! clauses, read through the POM and the elaboration of a design that places it over a module of `McuIo`.
 
 use piperine_language::pom::{Design, Reflect};

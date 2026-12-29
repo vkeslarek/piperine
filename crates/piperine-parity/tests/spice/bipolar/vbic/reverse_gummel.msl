@@ -1,0 +1,14 @@
+//! Twin of `reverse_gummel.cir`: the reverse Gummel plot at 85 degrees Celsius: the collector as emitter, the base swept with the emitter held at 1 V, so the reverse transport current reads nr and isrr and the base current the B-C coefficients nci, ncn with their temperature laws eaic, eanc and xii, xin.
+mod devices;
+use devices::*;
+use std::spice::bipolar::Vbic;
+
+module ReverseGummel() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal e: Electrical;
+    let v1 = Source { dc: 0.3 }(b, gnd);
+    let vc = Source { dc: 0.0 }(c, gnd);
+    let v2 = Source { dc: 1.0 }(e, gnd);
+    let q1 = Vbic { is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 5e-15, rcx: Some(10.0), rci: 60.0, rbx: Some(10.0), rbi: 40.0, re: Some(2.0), rbp: 40.0, vef: 10.0, ver: 4.0, ikf: 0.002, ikr: 0.0002, nr: 1.02, isrr: 1.5, nci: 1.03, ncn: 1.9, eaic: 1.09, eanc: 1.06, xii: 3.2, xin: 2.8 }(c, b, e, gnd);
+}

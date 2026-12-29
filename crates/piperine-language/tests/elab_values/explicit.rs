@@ -31,7 +31,12 @@ struct AmplifierSource;
 impl AmplifierSource {
     /// One `analog` statement of `Amp` over a known real, and `Top` placing it.
     fn analog_source(statement: &str) -> String {
-        format!("module Amp(p: Electrical) {{ }}\nanalog for Amp {{ {statement} }}\nmodule Top() {{ signal s: Electrical; let a = Amp(s); }}")
+        Self::analog_source_with("", statement)
+    }
+
+    /// The same source with `items` in the body of `Amp`.
+    fn analog_source_with(items: &str, statement: &str) -> String {
+        format!("module Amp(p: Electrical) {{ {items} }}\nanalog for Amp {{ {statement} }}\nmodule Top() {{ signal s: Electrical; let a = Amp(s); }}")
     }
 }
 
@@ -127,8 +132,8 @@ fn unknown_decides_no_structure_because_it_is_no_value() {
 #[test]
 fn a_known_real_goes_through_each_analog_form() {
     // US-06 AC 3: a real through a contribution, a math function, `ddt`, `ac_stim` and `limit` elaborates
-    for statement in ["v(p) +> 1.0;", "v(p) +> 2.0.sqrt();", "i(p) +> ddt(1.0);", "v(p) +> ac_stim(1.0);", "v(p) +> limit(1.0, |n, o| n);"] {
-        SourceElaboration::ir(&AmplifierSource::analog_source(statement), "Top");
+    for statement in ["v(p) +> 1.0;", "v(p) +> 2.0.sqrt();", "potential(known) +> 1.0; i(p) +> ddt(known);", "v(p) +> ac_stim(1.0);", "potential(known) +> 1.0; v(p) +> limit(known, |n, o| n);"] {
+        SourceElaboration::ir(&AmplifierSource::analog_source_with(if statement.contains("known") { "signal known: Tracked;" } else { "" }, statement), "Top");
     }
 }
 

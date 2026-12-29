@@ -46,13 +46,20 @@ pub(in crate::elaboration) enum ParamFault {
 pub(in crate::elaboration) struct PlacementParams {
     /// The params that fold, each to its constant.
     pub(in crate::elaboration) values: BTreeMap<DeclarationId, TypeConstant>,
+    /// The params that fold for the initial values of the module alone, each to its constant: they are among `deferred` too, since any
+    /// other read is in place (`structure/initial_params.rs`).
+    pub(in crate::elaboration) initial: BTreeMap<DeclarationId, TypeConstant>,
     /// The params that do not fold, each to the expression it is read as.
     pub(in crate::elaboration) deferred: BTreeMap<DeclarationId, DeferredParam>,
+    /// Why each of them does not.
+    pub(in crate::elaboration) unfolded: BTreeMap<DeclarationId, ConstFault>,
     /// The `where` of each param whose condition reads a param that does not fold: it cannot be judged here, and a hoisted placement
     /// checks it when the run starts (`StructureLowering::lower_deferred_conditions`).
     pub(in crate::elaboration) deferred_conditions: Vec<DeferredCondition>,
     /// What is wrong with the placement.
     pub(in crate::elaboration) faults: Vec<ParamFault>,
+    /// The params that hold what a host's run param bound, not what the placement gives.
+    pub(in crate::elaboration) from_host: std::collections::BTreeSet<DeclarationId>,
 }
 
 /// Where a placement is written: the param block (or the template) it gives its module, and the constants and generic arguments of
@@ -60,15 +67,32 @@ pub(in crate::elaboration) struct PlacementParams {
 pub(in crate::elaboration) struct PlacementSite<'a> {
     /// The fields of the placement's param block.
     pub(in crate::elaboration) fields: &'a [BodyFieldInitializer],
-    /// The template the placement is written through, which fixes every param.
+    /// The template the placement is written through: it fixes every param the block does not bind again (P5.5).
     pub(in crate::elaboration) template: Option<&'a crate::elaboration::structure::templates::TemplateValue>,
     /// The caller's constants: its params that fold, its loop variables.
     pub(in crate::elaboration) caller: &'a Bindings,
     /// The caller's generic arguments.
     pub(in crate::elaboration) caller_substitution: &'a Substitution,
+    /// The path of the instance placed, where a host's run params reach the fold.
+    pub(in crate::elaboration) host: Option<&'a str>,
 }
 
 impl StructureLowering<'_, '_, '_> {
+    /// What a host's run param at the path `host` binds the param `param` of `module` to, and the value the defaults after it
+    /// read in place of `value`: a key param's recomputes them on the device too; any other is written after they are read.
+    fn host_bound(&mut self, module: DeclarationId, host: Option<&str>, name: &str, param: DeclarationId, value: TypeConstant) -> (Option<TypeConstant>, TypeConstant) {
+        let bound = host.and_then(|path| self.host_constant(path, name, param, value));
+        (bound, bound.filter(|_| self.state.structure.keys.is_key(module, param)).unwrap_or(value))
+    }
+
+    /// The constant of the default `expr` over the params before it, `earlier`, which the lengths in it are written over too.
+    fn default_param_constant(&mut self, expr: BodyExpressionId, earlier: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let outer = self.state.constants.set_frame_params(earlier.clone());
+        let constant = self.param_constant(expr, earlier, None);
+        self.state.constants.set_frame_params(outer);
+        constant
+    }
+
     /// The params a placement of `module` at `site` binds, reporting nothing (see the module documentation).
     pub(in crate::elaboration) fn fold_placement_params(&mut self, module: DeclarationId, site: &PlacementSite) -> PlacementParams {
         let params: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect();
@@ -85,45 +109,61 @@ impl StructureLowering<'_, '_, '_> {
             let data = self.state.design.declaration_data(*param).clone();
             let DeclarationKind::Param(declared) = &data.kind else { continue };
             let fixed = template_values.iter().find(|(bound, _, _)| bound == param).map(|(_, value, _)| *value);
-            let given = site.fields.iter().find(|field| field.resolution == PomResolution::Declaration(*param)).map(|field| field.value).filter(|_| site.template.is_none());
+            let given = site.fields.iter().find(|field| field.resolution == PomResolution::Declaration(*param)).map(|field| field.value);
             let name = data.name.as_ref().map_or("", |n| n.text.as_str()).to_string();
             let value = match given.or(declared.default) {
                 // a template folded the value already
-                _ if let Some(fixed) = fixed => fixed,
+                _ if given.is_none() && let Some(fixed) = fixed => fixed,
                 // a given value reads the caller's constants (its params, its loop variables); a default the params before it
                 Some(expr) => {
-                    let read = if given.is_some() { site.caller.clone() } else { bindings.clone() };
-                    match self.param_constant(expr, &read, given.is_some().then_some(site.caller_substitution)) {
+                    let constant = if given.is_some() { self.param_constant(expr, site.caller, Some(site.caller_substitution)) } else { self.default_param_constant(expr, &bindings) };
+                    match constant {
                         Ok(value) => value,
                         Err(fault) => {
                             let deferred = if given.is_some() { DeferredParam::Given(expr) } else { DeferredParam::Default(expr) };
                             folded.deferred.insert(*param, deferred);
+                            let initial = if given.is_some() { self.param_constant(expr, &site.caller.for_initial_values(), Some(site.caller_substitution)) } else { self.default_param_constant(expr, &bindings.for_initial_values()) };
+                            if let Ok(value) = initial {
+                                folded.initial.insert(*param, value);
+                                self.bind_initial_param(&mut bindings, *param, value);
+                            }
+                            folded.unfolded.insert(*param, fault.clone());
                             folded.faults.push(ParamFault::NotFolded(fault, "a param value of a placed module"));
                             continue;
                         }
                     }
                 }
-                // an `Option` param left out is the absent case (§3.2.10), as for a placement that keeps its body
-                None if let Some(absent) = self.absent_option(declared) => absent,
+                // a param left out is the `omitted()` of its type (§8.1.17), as for a placement that keeps its body
+                None if let Some(omitted) = self.omitted_param(declared) => omitted,
                 None => {
                     folded.faults.push(ParamFault::Required(name));
                     continue;
                 }
             };
-            self.bind_param(&mut bindings, *param, value);
-            folded.values.insert(*param, value);
+            let (bound, read_by_defaults) = self.host_bound(module, site.host, &name, *param, value);
+            self.bind_param(&mut bindings, *param, read_by_defaults);
+            if bound.is_some() {
+                folded.from_host.insert(*param);
+            }
+            folded.values.insert(*param, bound.unwrap_or(value));
         }
-        for param in &params {
+        self.judge_where_conditions(&params, &bindings, &mut folded);
+        folded
+    }
+
+    /// Judges the `where` condition of each param of a placement under its folded values: a false one is a fault, one
+    /// that reads a deferred param is kept to be judged later.
+    fn judge_where_conditions(&mut self, params: &[DeclarationId], bindings: &Bindings, folded: &mut PlacementParams) {
+        for param in params {
             let data = self.state.design.declaration_data(*param).clone();
             let DeclarationKind::Param(declared) = &data.kind else { continue };
             let Some(condition) = declared.where_ else { continue };
-            match self.state.constants.value(condition, &bindings) {
+            match self.state.constants.value(condition, bindings) {
                 Ok(TypeConstant::Bool(false)) => folded.faults.push(ParamFault::WhereFalse(data.name.as_ref().map_or("", |n| n.text.as_str()).to_string())),
                 Err(ConstFault::UnboundParam { .. }) if !folded.deferred.is_empty() => folded.deferred_conditions.push(DeferredCondition { param: *param, condition }),
                 _ => {}
             }
         }
-        folded
     }
 
     /// The params of a hoisted placement of `module` (`hoist.rs`): a param whose value reads a param of the caller that does not fold

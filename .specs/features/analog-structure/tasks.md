@@ -267,7 +267,7 @@ T35 → T36
 
 **Done when**:
 
-- [x] Tests with exactly these names pass in `Run irstruct`: `a_limit_under_a_condition_needs_enabled`, `a_top_level_limit_has_no_enabled`, `an_ac_stim_under_a_condition_passes_check`, `a_bound_step_with_when_reads_its_condition`
+- [x] Tests with exactly these names pass in `Run irstruct`: `a_limit_under_a_condition_needs_enabled`, `a_top_level_limit_may_have_an_enabled`, `an_ac_stim_under_a_condition_passes_check`, `a_bound_step_with_when_reads_its_condition`
 - [x] Gate check passes: Full (`Run irstruct`, `cargo test -p piperine-ir`, `Run twins`, `Run tgolden`)
 - [x] Test count: the 4 tests named above, and no existing test removed or edited
 

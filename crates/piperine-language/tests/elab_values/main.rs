@@ -3,14 +3,23 @@
 
 mod aggregates;
 mod closures;
+mod const_arguments;
+mod constants;
 mod control;
+mod diagnostics;
+mod elaboration_values;
 mod element_assignment;
 mod entry_points;
+mod evaluation;
 mod explicit;
+mod function_pointers;
 mod implicit;
 mod named_values;
 mod number_widths;
 mod operators;
+mod options;
 mod params;
+mod recursion;
 mod refusals;
+mod value_forms;
 mod values;

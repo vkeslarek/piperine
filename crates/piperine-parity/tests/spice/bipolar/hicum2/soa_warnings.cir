@@ -1,0 +1,10 @@
+* the safe-operating-area warnings of an npn past its three limits and of one inside them
+V1 b 0 DC 0.7
+V2 c 0 DC 2
+Q1 c b 0 0 past
+Q2 c b 0 0 within
+.model past npn (level=8 vbe_max=0.5 vbc_max=1.0 vce_max=1.5)
+.model within npn (level=8 vbe_max=0.8 vbc_max=1.4 vce_max=2.1)
+.options warn=1
+.op
+.end

@@ -1,0 +1,10 @@
+//! items: 0.6/2, 0.6/3, 0.3/3
+//! expect: accept
+
+module Child(in a: Bit) {}
+module Top() {
+    signal s: Bit = false;
+    let x = s;
+    let c = Child(s);
+    let d = Child(s);
+}

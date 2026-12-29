@@ -2,6 +2,7 @@
 //! them, in declaration order; built by one pass, whatever the count of questions; a side table that leaves the
 //! authored tree as it was; and complete for the modules the standard library loads on demand.
 
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
 use piperine_language::elaboration::Elaborator;
 use piperine_language::msl::print::SyntaxPrinter;
 use piperine_language::pom::{DeclarationId, DeclarationKind, Design};

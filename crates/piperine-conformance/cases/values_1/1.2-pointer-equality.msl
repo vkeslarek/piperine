@@ -1,0 +1,13 @@
+//! items: 1.2.10
+//! expect: refuse E0180 at 8:5
+
+fn id(x: u8) -> u8 { x }
+fn g(k: u8) -> bool {
+    let a: fn(u8) -> u8 = id;
+    let b: fn(u8) -> u8 = id;
+    a == b
+}
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

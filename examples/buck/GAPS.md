@@ -5,17 +5,14 @@ names the construct wanted, the spec section that needs it, and what the model d
 None of these is hidden: the model says the closest legal thing, and the comments point here
 where it matters.
 
-## G1. A fixed-point number type
+## G1. A fixed-point number type (closed)
 
-- **Wanted:** a Q-format type such as `Fix<i32, 4>` whose arithmetic aligns binary points and
-  whose `>>` back to an integer is a typed conversion, as VHDL's `sfixed` or SystemVerilog
-  fixed-point libraries give.
+- **Wanted:** a Q-format type whose products carry their binary point and whose way back to an integer is written where the
+  precision is lost.
 - **Needed by:** SPEC §6.3 (the Q4 PID: gains, the three terms, the duty word).
-- **Instead:** plain `i32` carriers and constants with the scale in their names (`KP_Q4`), the
-  shift as a named constant (`Q_SHIFT`), and the scaling documented in SPEC §6.3. The language's
-  value types are a closed list (spec Part I §1) and have no fixed-point kind; a `struct` with
-  operator methods would not help, since an `impl` of `Add` is not in the inherited library
-  (Appendix H).
+- **Closed by `spec-closure` (FIX-01):** `std::values` declares `SFix<N, F>` and `UFix<N, F>`, written in MSL. The PID keeps its
+  integral and derivative terms in `SFix<32, 4>`, its gains are `SFix<16, 4>` and its errors `SFix<16, 0>`, and the duty word is
+  the integer of the sum shifted by `Q_SHIFT`. Its values are those of the `i32` form, bit for bit (`buck_control`).
 
 ## G2. A ranged integer type
 

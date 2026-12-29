@@ -1,0 +1,31 @@
+// The twin of `counter_converter.cir`: the counter of section 12.1 and the converter of section D.4, whose texts stand before this one; the low three bits
+// of the count are the high ones of the code, so a count is worth 0.15 V.
+module Resistor(p: Electrical, n: Electrical) { r: f64 = 1.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Capacitor(p: Electrical, n: Electrical) { c: f64 = 1.0; }
+analog for Capacitor { i(p, n) +> c * ddt(p, n); }
+module Oscillator(out clk: Bit = false) {}
+digital for Oscillator { on clk.changed() { clk <- !clk after 5n; } }
+module Bits(in count: Bit<u8>, out code: Bit<u8>, out q0: Bit, out q1: Bit, out q2: Bit) {
+    code = (count & 7) << 5;
+    q0 = (count & 1) != 0;
+    q1 = (count & 2) != 0;
+    q2 = (count & 4) != 0;
+}
+module Twin() {
+    signal clk: Bit;
+    signal count: Bit<u8>;
+    signal full: Bit;
+    signal code: Bit<u8>;
+    signal q0: Bit;
+    signal q1: Bit;
+    signal q2: Bit;
+    signal ramp: Electrical;
+    signal output: Electrical;
+    let oscillator = Oscillator(clk);
+    let counter = Counter(clk, count, full);
+    let bits = Bits(count, code, q0, q1, q2);
+    let converter = DacRamp(code, ramp) { vref: 1.2, tedge: 20p };
+    let series = Resistor(ramp, output) { r: 1k };
+    let load = Capacitor(output, gnd) { c: 2p };
+}

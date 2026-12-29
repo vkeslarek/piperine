@@ -1,0 +1,12 @@
+//! items: 1.1
+//! expect: fail transient stop=20n E0501
+
+module Top() {
+    signal a: Bit = false;
+}
+
+digital for Top {
+    on init() || a.changed() {
+        a <- !a;
+    }
+}

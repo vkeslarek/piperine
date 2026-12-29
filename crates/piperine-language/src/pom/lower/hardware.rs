@@ -66,9 +66,11 @@ impl Lowerer<'_> {
                 default: default.as_ref().map(|e| self.expression(e)),
                 where_: where_.as_ref().map(|e| self.expression(e)),
             }),
-            ast::ModuleItemKind::Signal { value_type: ty, initial_value: init, .. } => {
-                DeclarationKind::Signal(SignalData { value_type: self.value_type(ty), initial_value: init.as_ref().map(|e| self.expression(e)) })
-            }
+            ast::ModuleItemKind::Signal { value_type: ty, initial_value: init, where_, .. } => DeclarationKind::Signal(SignalData {
+                value_type: self.value_type(ty),
+                initial_value: init.as_ref().map(|e| self.expression(e)),
+                where_: where_.as_ref().map(|e| self.expression(e)),
+            }),
             ast::ModuleItemKind::Let { pattern: pat, value } => {
                 let pat = self.pattern(pat, crate::pom::declaration::BindingOrigin::BodyLet);
                 DeclarationKind::Let(LetData { pattern: pat, value: self.expression(value) })

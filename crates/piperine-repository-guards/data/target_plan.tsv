@@ -1,10 +1,12 @@
 # The plan of integration-test targets per crate (CC-12): the targets each crate may hold. Tasks that merge targets lower it; nothing raises it.
 piperine	4
 piperine-abi	2
+piperine-abi-conformance	1
 piperine-abi-macros	1
 piperine-analog-solver	3
 piperine-api	6
 piperine-cli	3
+piperine-conformance	1
 piperine-device-fixtures	1
 piperine-digital-solver	3
 piperine-ir	2

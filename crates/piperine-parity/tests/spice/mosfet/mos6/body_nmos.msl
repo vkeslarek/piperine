@@ -1,0 +1,14 @@
+//! Twin of `body_nmos.cir`: the drain current of the n-channel transistor against vgs at vds 2 V with the bulk at -2 V: the body effect and lambda1.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos6, MosfetPolarity};
+
+module BodyNmos() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 2.0 }(d, gnd);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let v3 = Source { dc: -2.0 }(b, gnd);
+    let m1 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, kc: Some(3.8921e-05), nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, vto: Some(0.69486), gamma: Some(0.60309), phi: Some(1.0), tox: Some(1.98e-8), ld: 1e-7, nsub: Some(4.9999999e16), nss: 0.0, cj: Some(4.091e-4), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 1.0e-2, cgso: 3.93e-10, cgdo: 3.93e-10, l: Some(1e-6), w: Some(5e-6) }(d, g, gnd, b);
+}

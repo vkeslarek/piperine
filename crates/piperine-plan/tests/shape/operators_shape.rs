@@ -9,8 +9,8 @@ use piperine_abi::raw::{
     RawDeviceType, GROUND, RawRead, RawShape, RawWrite, SESSION_DEFAULT, aspect, linkage_flag, linkage_kind, small_signal_source_kind, term_operator,
 };
 use piperine_abi::validate::Validator;
-use piperine_ir::{BodyId, ValueEnvironment, Expression, Ir, NoiseSource, ValueType};
-use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, Modules, PlanNetlist, PlanSource, PlanTarget, PlanTerm};
+use piperine_ir::{BodyId, ValueEnvironment, Expression, Ir, NoiseSource, ValueType, HistoryOperator, HistoryRole};
+use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, Modules, PlanNetlist, PlanSource, PlanTarget, PlanTerm, TraceLog};
 
 use piperine_ir_fixtures::operators;
 
@@ -55,11 +55,11 @@ impl Find {
 struct Bodies;
 
 impl Bodies {
-    /// `i(a, gnd) +> 0.5 * delay(v(a), td, 2e-9)`.
+    /// `i(a, gnd) +> 0.5 * delay_within(a, td, 2e-9)`.
     fn delayed() -> Ir {
         Operators::ir(|b| {
             let site = Operators::delay_site(b, Some(2e-9));
-            OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![site], ..OperatorWrites::default() }
+            OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], histories: vec![site], ..OperatorWrites::default() }
         })
     }
 
@@ -83,46 +83,38 @@ impl Bodies {
 }
 
 #[test]
-fn a_delay_site_has_its_pin_terms_and_maximum() {
+fn a_delay_site_has_one_term_of_no_pin_and_its_maximum() {
     let ir = Bodies::delayed();
     let plan = Find::plan(&ir);
     let shape = plan.shape();
-    // pins: the param `td`, the node `a`, the output `delay0.value` after the derivative pins,
-    // and the `max` pin `delay0.max` after the derivative `abstol` pins
-    assert_eq!(Find::pin_names(shape), (vec!["a", "delay0.value"], vec!["td", "delay0.max"]));
-    let (output, max) = (ShapeEntry::continuous_pin(shape, "delay0.value"), ShapeEntry::discrete_pin(shape, "delay0.max"));
-    let (pin, bound) = (shape.continuous_pins.get(output as usize).expect("output"), shape.discrete_pins.get(max as usize).expect("max"));
-    assert_eq!(pin.linkage.linkage_kind, linkage_kind::PRIVATE, "the output is a private continuous pin");
+    // pins: the param `td` and the node `a`, and the `max` pin `delay0.max` after the derivative `abstol` pins; the delayed
+    // value is the output of its term, which holds no pin (ABI §6.1.3)
+    assert_eq!(Find::pin_names(shape), (vec!["a"], vec!["td", "delay0.max"]));
+    let max = ShapeEntry::discrete_pin(shape, "delay0.max");
+    let bound = shape.discrete_pins.get(max as usize).expect("max");
     assert_eq!(bound.linkage.linkage_kind, linkage_kind::PRIVATE, "the bound is a private discrete pin");
-    // terms: the branch's flow, then DIRECT {u, gnd} and DELAY {u, gnd} naming the `max` pin
-    assert_eq!(Find::term_names(shape), ["b0.flow", "delay0.value", "delay0.history"]);
+    // terms: the branch's flow, then DELAY {gnd, gnd} naming the `max` pin, under the host's name of the delayed value
+    assert_eq!(Find::term_names(shape), ["b0.flow", "delay0.value"]);
     let terms: Vec<_> = shape.terms.iter().map(|t| (t.operator, t.positive, t.negative, t.maximum_delay)).collect();
     let a = ShapeEntry::continuous_pin(shape, "a");
-    assert_eq!(
-        terms,
-        [
-            (term_operator::DIRECT, a, GROUND, SESSION_DEFAULT),
-            (term_operator::DIRECT, output, GROUND, SESSION_DEFAULT),
-            (term_operator::DELAY, output, GROUND, max)
-        ]
-    );
-    // `terms` reads the node the input reads, the output pin (a tangent slot) and the param `td`;
-    // it writes the three terms and then the `TIME` of the history term
+    assert_eq!(terms, [(term_operator::DIRECT, a, GROUND, SESSION_DEFAULT), (term_operator::DELAY, GROUND, GROUND, max)]);
+    // `terms` reads the node the input reads, the output of the term (a tangent slot) and the param `td`;
+    // it writes the two terms and then the `TIME` of the delay
     let function = Find::terms_plan(&plan);
-    assert_eq!(function.reads, [PlanSource::Node(0), PlanSource::Delay(0), PlanSource::Param(0)]);
+    assert_eq!(function.reads, [PlanSource::Node(0), PlanSource::History(HistoryOperator::Delay.site(0)), PlanSource::Param(0)]);
     assert_eq!(function.slots, 2);
-    assert_eq!(function.writes, [PlanTarget::Term(PlanTerm::Flow(0)), PlanTarget::Term(PlanTerm::DelayOutput(0)), PlanTarget::Term(PlanTerm::DelayHistory(0)), PlanTarget::DelayTime(0)]);
-    // partials as (write, slot): the flow reads the output, the output term is the output, the
-    // history term `-x` reads the node `x` reads
-    assert_eq!(function.partials, [(0, 1), (1, 1), (2, 0)]);
+    assert_eq!(function.writes, [PlanTarget::Term(PlanTerm::Flow(0)), PlanTarget::Term(PlanTerm::History(HistoryOperator::Delay.site(0))), PlanTarget::HistoryArgument(HistoryOperator::Delay.site(0), HistoryRole::Time)]);
+    // partials as (write, slot): the flow reads the output, and the delay's value `x` reads the node `x` reads
+    assert_eq!(function.partials, [(0, 1), (1, 0)]);
     let f = shape.functions.iter().find(|f| f.name.as_str() == "terms").expect("terms");
+    assert_eq!(f.reads.iter().nth(1).copied(), Some(RawRead { aspect: aspect::TERM_OUTPUT, index: 1, element: 0 }), "the delayed value, read of its term");
     let writes: Vec<RawWrite> = f.writes.iter().copied().collect();
-    assert_eq!(writes[3], RawWrite { aspect: aspect::TERM_DELAY, index: 2 });
+    assert_eq!(writes[2], RawWrite { aspect: aspect::TERM_DELAY, index: 1 });
     // `delay0.max`: a literal bound reads nothing and writes the pin
     assert_eq!(Find::function_names(shape), ["terms", "delay0.max"]);
-    let bound_function = plan.functions().iter().find(|f| f.mode == PlanMode::DelayMaximum(0)).expect("the max function");
+    let bound_function = plan.functions().iter().find(|f| f.mode.history().is_some_and(|(site, function)| site == HistoryOperator::Delay.site(0) && function.name == "max")).expect("the max function");
     assert!(bound_function.reads.is_empty());
-    assert_eq!(bound_function.writes, [PlanTarget::DelayMaximum(0)]);
+    assert_eq!(bound_function.writes, [PlanTarget::HistoryArgument(HistoryOperator::Delay.site(0), HistoryRole::Maximum)]);
     let g = shape.functions.iter().find(|f| f.name.as_str() == "delay0.max").expect("max");
     assert_eq!(g.writes.iter().copied().collect::<Vec<_>>(), [RawWrite { aspect: aspect::DISCRETE_PIN_VALUE, index: max }]);
     assert_eq!(Validator::check(shape), Ok(()));
@@ -133,10 +125,10 @@ fn a_delay_without_a_maximum_bounds_the_history_by_delay() {
     // D4: the `max` function of a site with no `max` reads `td`'s cone and writes the pin.
     let ir = Operators::ir(|b| {
         let site = Operators::delay_site(b, None);
-        OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![site], ..OperatorWrites::default() }
+        OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], histories: vec![site], ..OperatorWrites::default() }
     });
     let plan = Find::plan(&ir);
-    let bound_function = plan.functions().iter().find(|f| f.mode == PlanMode::DelayMaximum(0)).expect("the max function");
+    let bound_function = plan.functions().iter().find(|f| f.mode.history().is_some_and(|(site, function)| site == HistoryOperator::Delay.site(0) && function.name == "max")).expect("the max function");
     assert_eq!(bound_function.reads, [PlanSource::Param(0)]);
     assert_eq!(Validator::check(plan.shape()), Ok(()));
 }
@@ -172,16 +164,16 @@ fn a_noise_source_is_an_input_with_its_density_function() {
     assert!(PlanSource::NoiseValue(0).is_differentiable() && !PlanSource::NoiseValue(0).is_pin());
     assert_eq!(function.slots, 1);
     assert_eq!(function.partials, [(0, 0)]);
-    let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise(0)).expect("the density function");
+    let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise).expect("the density function");
     // the density function always reads the sweep's frequency, so that a fault names it
     assert_eq!(noise.reads, [PlanSource::Frequency]);
     assert_eq!(noise.writes, [PlanTarget::NoiseDensity(0)]);
-    let f = shape.functions.iter().find(|f| f.name.as_str() == "noise:0").expect("noise:0");
+    let f = shape.functions.iter().find(|f| f.name.as_str() == "noise").expect("noise");
     assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [RawWrite { aspect: aspect::SMALL_SIGNAL_SOURCE_STRENGTH, index: 0 }]);
     assert_eq!(Validator::check(shape), Ok(()));
     // a density that reads `freq()` reads the ambient `FREQ`, in the density function only
     let plan = Find::plan(&Bodies::noisy(true));
-    let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise(0)).expect("the density function");
+    let noise = plan.functions().iter().find(|f| f.mode == PlanMode::Noise).expect("the density function");
     assert_eq!(noise.reads, [PlanSource::Frequency]);
     assert_eq!(Find::terms_plan(&plan).reads, [PlanSource::NoiseValue(0)]);
     assert_eq!(Validator::check(plan.shape()), Ok(()));
@@ -246,4 +238,31 @@ fn a_trace_site_is_a_trace_watch_written_by_terms() {
     let f = shape.functions.iter().find(|f| f.name.as_str() == "terms").expect("terms");
     assert_eq!(f.writes.iter().copied().collect::<Vec<_>>(), [RawWrite { aspect: aspect::TRACE_RECORD, index: 0 }]);
     assert_eq!(Validator::check(shape), Ok(()));
+}
+
+#[test]
+fn the_traces_of_a_body_that_writes_records_in_a_loop_are_one_log() {
+    // ABI §6.6: a call has one buffer per trace, so the records of a loop share it: the column `site` (`U32`, 4096 rows, 16384 bytes),
+    // then the column of `x`, an `F64` per record at 16384, 16384 + 4096 * 8 = 49152 bytes in all
+    let ir = Operators::tracing_in_a_loop();
+    let plan = Find::plan(&ir);
+    let shape = plan.shape();
+    assert_eq!(shape.traces.len(), 1);
+    let watch = shape.traces.get(0).expect("the log");
+    assert_eq!(watch.name.as_str(), "trace:log");
+    let fields: Vec<(&str, u32, u32)> = watch.layout.fields.iter().map(|f| (f.name.as_str(), f.offset, f.count)).collect();
+    assert_eq!(fields, [("site", 0, 4096), ("newton.x", 16384, 4096)]);
+    assert_eq!((watch.layout.size, watch.layout.align), (49152, 8));
+    assert_eq!(Find::terms_plan(&plan).writes, [PlanTarget::Trace(0)]);
+    assert_eq!(Validator::check(shape), Ok(()));
+    // two records of site 0, read back as the trace of one site holds each: presence 1, padding, `x` at 8
+    let log = TraceLog::of(ir.bodies().next().expect("a body")).expect("a log");
+    let mut bytes = vec![0u8; 49152];
+    for (row, x) in [0.5f64, -2.0].into_iter().enumerate() {
+        bytes[4 * row..4 * row + 4].copy_from_slice(&1u32.to_le_bytes());
+        bytes[16384 + 8 * row..16392 + 8 * row].copy_from_slice(&x.to_le_bytes());
+    }
+    let record = |x: f64| [&[1u8, 0, 0, 0, 0, 0, 0, 0][..], &x.to_le_bytes()].concat();
+    assert_eq!(log.records(&bytes), Some(vec![(0, record(0.5)), (0, record(-2.0))]));
+    assert_eq!(log.records(&bytes[1..]), None, "bytes of another size are no log");
 }

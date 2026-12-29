@@ -1,0 +1,66 @@
+* the binned nsub and xt: the transfer characteristic at vbs -1.5 V of the short and narrow device, a card without nch, gamma2, vbx, k1, k2, vth0 (gamma2 from nsub, vbx from xt)
+VD d 0 DC 0.1
+VG g 0 DC 0.0
+VB b 0 DC -1.5
+M1 d g 0 b qa_nmos_binned_derived l=3.5e-07 w=5.0e-07
+.model qa_nmos_binned_derived nmos level=8 version=3.2.4
++ binunit=1 paramchk=1 mobmod=1 capmod=3 noimod=1 tnom=27
++ tox=1.5e-08 toxm=1.5e-08 wint=0.0 lint=0.0 ll=0.0 wl=0.0
++ lln=1.0 wln=1.0 lw=0.0 ww=0.0 lwn=1.0 wwn=1.0
++ lwl=0.0 wwl=0.0 xpart=0.0 xl=-3.0e-08 k3=80.0 k3b=0.0
++ w0=2.5e-06 dvt0=2.2 dvt1=0.53 dvt2=-0.032 nlx=1.74e-07 dvt0w=0.0
++ dvt1w=5300000.0 dvt2w=-0.032 dsub=0.56 xj=1.5e-07 ngate=0.0 cdsc=0.00024
++ cdscb=0.0 cdscd=0.0 cit=0.0 voff=-0.08 nfactor=1.0 eta0=0.08
++ etab=-0.07 vfb=-0.55 u0=670.0 ua=2.25e-09 ub=5.87e-19 uc=-4.65e-11
++ vsat=80000.0 a0=1.0 ags=0.0 a1=0.0 a2=1.0 b0=0.0
++ b1=0.0 keta=-0.047 dwg=0.0 dwb=0.0 pclm=1.3 pdiblc1=0.39
++ pdiblc2=0.0086 pdiblcb=0.0 drout=0.56 pvag=0.0 delta=0.01 pscbe1=424000000.0
++ pscbe2=1.0e-05 rsh=10.0 rdsw=100.0 prwg=0.0 prwb=0.0 wr=1.0
++ alpha0=1.0e-05 alpha1=9.0 beta0=10.0 cgbo=0.0 cgdl=2.0e-10 cgsl=2.0e-10
++ ckappa=0.6 acde=1.0 moin=15.0 noff=0.9 voffcv=0.02 kt1=-0.11
++ kt1l=0.0 kt2=-0.022 ute=-1.48 ua1=4.31e-09 ub1=-7.61e-18 uc1=-5.6e-11
++ prt=0.0 at=33000.0 ijth=0.1 js=0.0001 jsw=0.0 pb=1.0
++ cj=0.0005 mj=0.5 pbsw=1.0 cjsw=5.0e-10 mjsw=0.33 pbswg=1.0
++ cjswg=5.0e-10 mjswg=0.33 tpb=0.005 tcj=0.001 tpbsw=0.005 tcjsw=0.001
++ tpbswg=0.005 tcjswg=0.001 xti=3.0 lnfactor=0.01 wnfactor=0.01 pnfactor=0.001
++ lxj=1.5e-09 wxj=1.5e-09 pxj=1.5e-10 lvsat=800.0 wvsat=800.0 lat=330.0
++ wat=330.0 pat=33.0 la0=0.01 wa2=0.01 pa2=0.001 lnsub=600000000000000.0
++ wnsub=600000000000000.0 pnsub=60000000000000.0 lngate=10000000000000.0 wngate=10000000000000.0 pngate=1000000000000.0 lgamma1=0.0001
++ wgamma1=0.0001 lvbm=-0.03 wvbm=-0.03 pvbm=-0.003 lxt=1.55e-09 wxt=1.55e-09
++ pxt=1.55e-10 lvfb=-0.0055000000000000005 wvfb=-0.0055000000000000005 pvfb=-0.00055 lkt1=-0.0011 wkt1=-0.0011
++ pkt1=-0.00011 lkt1l=1.0e-12 wkt1l=1.0e-12 pkt1l=1.0e-13 lkt2=-0.00021999999999999998 wkt2=-0.00021999999999999998
++ pkt2=-2.2e-05 lk3=0.8 wk3=0.8 pk3=0.08 lw0=2.5000000000000002e-08 ww0=2.5000000000000002e-08
++ pw0=2.5e-09 lnlx=1.74e-09 wnlx=1.74e-09 pnlx=1.74e-10 ldvt0=0.022000000000000002 wdvt0=0.022000000000000002
++ pdvt0=0.0022 ldvt1=0.0053 wdvt1=0.0053 pdvt1=0.0005300000000000001 ldrout=0.005600000000000001 wdrout=0.005600000000000001
++ pdrout=0.0005600000000000001 ldsub=0.005600000000000001 wdsub=0.005600000000000001 pdsub=0.0005600000000000001 lua=2.25e-11 wua=2.25e-11
++ pua=2.25e-12 lua1=4.3100000000000005e-11 wua1=4.3100000000000005e-11 pua1=4.31e-12 lub1=-7.610000000000001e-20 wub1=-7.610000000000001e-20
++ pub1=-7.61e-21 luc1=-5.6e-13 wuc1=-5.6e-13 puc1=-5.6e-14 lu0=6.7 wu0=6.7
++ pu0=0.67 lute=-0.0148 wute=-0.0148 pute=-0.00148 lvoff=-0.0008 wvoff=-0.0008
++ pvoff=-8.0e-05 lprt=0.01 wprt=0.01 pprt=0.001 leta0=0.0008 weta0=0.0008
++ peta0=8.0e-05 letab=-0.0007000000000000001 lpdiblc1=0.0039000000000000003 wpscbe1=4240000.0 ppscbe1=424000.0 lpscbe2=1.0000000000000001e-07
++ wpscbe2=1.0000000000000001e-07 ppscbe2=1.0e-08 lbeta0=0.3 wbeta0=0.3 pbeta0=0.03 lelm=0.05
++ welm=0.05 pelm=0.005 lcgsl=2.0e-12 wcgsl=2.0e-12 pcgsl=2.0e-13 lcgdl=2.0e-12
++ wcgdl=2.0e-12 pcgdl=2.0e-13 lckappa=0.006 wckappa=0.006 pckappa=0.0006 lcf=1.0e-14
++ wcf=1.0e-14 pcf=1.0e-15 lclc=1.0e-09 wclc=1.0e-09 pclc=1.0e-10 lcle=0.006
++ wcle=0.006 pcle=0.0006 lvfbcv=-0.01 wvfbcv=-0.01 pvfbcv=-0.001 lacde=0.01
++ wacde=0.01 pacde=0.001 lmoin=0.15 wmoin=0.15 pmoin=0.015 lnoff=0.009000000000000001
++ wnoff=0.009000000000000001 pnoff=0.0009000000000000001 lvoffcv=0.0002 wvoffcv=0.0002 pvoffcv=2.0e-05 wa0=0.025
++ pa0=0.00875 la2=-0.0175 lalpha0=3.5e-07 walpha0=5e-07 palpha0=1.75e-07 lalpha1=1.26
++ walpha1=1.8 palpha1=0.63 lb0=3.5e-09 wb0=5e-09 pb0=1.75e-09 lb1=-5.6e-08
++ wb1=4e-08 pb1=-1.4e-08 lcdsc=1.68e-05 wcdsc=4.8e-05 pcdsc=8.4e-06 lcdscb=5.6e-05
++ pcdscb=2.8e-05 lcdscd=1.4e-05 wcdscd=2e-05 pcdscd=7e-06 lcit=7e-06 wcit=1e-05
++ pcit=3.5e-06 ldelta=0.000175 wdelta=0.00025 pdelta=8.75e-05 ldvt0w=0.56 wdvt0w=0.8
++ pdvt0w=0.28 ldvt1w=9.275e+04 wdvt1w=1.325e+05 pdvt1w=-4.638e+04 ldvt2=0.00112 wdvt2=0.0016
++ pdvt2=0.00056 ldwb=2.8e-09 wdwb=4e-09 pdwb=1.4e-09 ldwg=2.8e-09 wdwg=4e-09
++ pdwg=1.4e-09 wetab=0.00175 petab=0.0006125 lk3b=0.07 wk3b=0.1 pk3b=0.035
++ lketa=0.00658 wketa=0.0094 pketa=0.00329 lpclm=0.091 wpclm=0.13 ppclm=0.0455
++ wpdiblc1=0.00975 ppdiblc1=0.003413 lpdiblc2=0.001204 wpdiblc2=0.00172 ppdiblc2=0.000602 lpdiblcb=0.028
++ wpdiblcb=0.04 ppdiblcb=0.014 lpscbe1=-1.187e+08 lpvag=0.07 wpvag=0.1 ppvag=0.035
++ lrdsw=28 wrdsw=40 prdsw=14 lub=8.218e-20 wub=1.174e-19 pub=4.109e-20
++ luc=2.604e-11 puc=1.302e-11 pvsat=700 lwr=0.14 wwr=0.2 pwr=0.035
++ la1=0.028 wa1=0.04 pa1=0.014 lags=0.448 wags=0.64 pags=0.224
++ wcdscb=0.00016 ldvt2w=-0.03584 wdvt2w=-0.0512 pdvt2w=0.01792 lprwb=0.28 wprwb=0.4
++ pprwb=0.14 lprwg=0.448 wprwg=0.64 pprwg=0.224 wuc=7.44e-11 gamma1=0.6
++ vbm=-3.5 nsub=5.0e16 xt=1.6e-07 pgamma1=0.00525
+.dc vg 0.0 1.8 0.05
+.end

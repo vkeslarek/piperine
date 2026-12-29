@@ -1,0 +1,7 @@
+* AC in reverse bias: the depletion capacitance
+V1 vin 0 DC -2.0 AC 1
+R1 vin out 1k
+D1 out 0 dm 
+.model dm D is=1e-14 cjo=5p vj=0.7 m=0.4 tt=10n
+.ac dec 10 1k 1G
+.end

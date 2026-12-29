@@ -1,14 +1,13 @@
 //! Why an expression has no constant value: [`ConstFault`] and the [`FaultExit`] it can carry.
 
 use super::super::value::files::FileFault;
-use crate::refusal::{Refusal, RefusedForm};
 use crate::pom::{DeclarationId, BodyExpressionId};
 
 /// Why an expression has no constant value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConstFault {
-    /// A read of a param with no binding: the caller says whether it is a param of the parent
-    /// (`P0001`) or a param no value was given to (`E0321`).
+    /// A read of a param with no binding: the caller says what it is there, a param read in place or a param no value was given
+    /// to.
     UnboundParam {
         /// The parameter read.
         expression: BodyExpressionId,
@@ -21,13 +20,6 @@ pub enum ConstFault {
         expression: BodyExpressionId,
         /// A description of the run-time value.
         what: String,
-    },
-    /// A form of the subset the evaluator does not fold: `P0001` naming `refusal`.
-    Refused {
-        /// The expression the evaluator cannot fold.
-        expression: BodyExpressionId,
-        /// The refused form and its details.
-        refusal: Box<Refusal>,
     },
     /// A `const` item with no value (a declaration in a trait): nothing to fold.
     NoValue {
@@ -53,12 +45,14 @@ pub enum ConstFault {
         what: String,
     },
     /// A `const` read, at `expr`, while its own initializer is being folded: it depends on itself
-    /// (§3.9.2, `E0188`).
+    /// (§3.9.5, `E0188`, the message naming the chain).
     Cyclic {
         /// The cyclic constant read.
         expression: BodyExpressionId,
         /// The constant already being folded.
         constant: DeclarationId,
+        /// The constants from the first demand of `constant` back to it.
+        chain: crate::evaluation::DemandChain,
     },
     /// The file an `include_str!` at `expr` names has no text (§20 errors: `E0612`, `E0613`).
     File {
@@ -67,7 +61,7 @@ pub enum ConstFault {
         /// The file access fault.
         fault: FileFault,
     },
-    /// A fault with a diagnostic code of its own: the text `parse_table` or `parse_hex` reads does not fit the `const`'s type
+    /// A fault with a diagnostic code of its own: the text `parse_table` or `parse_hex` reads does not fit the type it is read at
     /// (`E0614`) or is not in the format (`E0706`, §22.6.4), `message` naming the source and the row; or an item read through
     /// `Self` that no `impl` writes for the instance's arguments (`E0161`, §3.7.8).
     Coded {
@@ -86,6 +80,12 @@ pub enum ConstFault {
         expression: BodyExpressionId,
         /// The diagnostic message naming the binding.
         message: String,
+    },
+    /// A read of an item of an instance, met while the values of such reads are being found (§8.2.8), whose own is not found yet: the
+    /// finder reads it again. Never reaches the lowering of a body.
+    Waiting {
+        /// The read.
+        expression: BodyExpressionId,
     },
     /// An invariant of the evaluator broken at `expression` (a bug in it, not in the model): `P0004` naming `what`.
     Internal {
@@ -116,15 +116,63 @@ pub enum FaultExit {
 }
 
 impl ConstFault {
-    /// The fault of a form the evaluator does not fold: `P0001` naming `form` at `expr`. The refusal is boxed so the fault stays
-    /// small: a fault travels in every `Result` of the recursive evaluator.
-    pub fn refused(expr: BodyExpressionId, form: impl Into<RefusedForm>) -> ConstFault {
-        ConstFault::refused_with(expr, form, [])
+    /// The code of an expression that has no constant value.
+    pub const NO_VALUE: &'static str = "E0104";
+
+    /// The code of an evaluation past a limit of Appendix C.2.
+    pub const PAST_A_LIMIT: &'static str = "E0106";
+
+    /// What an `unwrap` of a `None` says (H.4 rule 2), at elaboration and in the run alike.
+    pub const UNWRAPPED_NONE: &'static str = "called `Option::unwrap()` on a `None` value";
+
+    /// The panic of the `clamp` `expr` whose bounds are crossed (H.1 rule 3), in the words of the run's.
+    pub fn crossed_clamp(expr: BodyExpressionId, low: &str, high: &str) -> ConstFault {
+        ConstFault::Panic { expression: expr, what: format!("`clamp` with a lower bound {low} above the upper bound {high}") }
     }
 
-    /// [`refused`](Self::refused) with `details` for the `{}` of the form's words.
-    pub fn refused_with(expr: BodyExpressionId, form: impl Into<RefusedForm>, details: impl IntoIterator<Item = String>) -> ConstFault {
-        ConstFault::Refused { expression: expr, refusal: Box::new(details.into_iter().fold(Refusal::of(form), Refusal::with_detail)) }
+    /// The panic of the `clamp` `expr` of a float, whose bounds are crossed or one of them NaN (H.2 rule 4), in the words of the
+    /// run's.
+    pub fn crossed_float_clamp(expr: BodyExpressionId, low: &str, high: &str) -> ConstFault {
+        ConstFault::Panic { expression: expr, what: format!("`clamp` with a lower bound {low} above the upper bound {high}, or a NaN bound") }
+    }
+
+    /// The fault of a value of a type its position does not take, reached at `expr` (`what`): the program is wrong, the check let
+    /// it through, and the evaluation says it as the type error it is, `E0180`. A form the evaluator cannot do is never this
+    /// fault: it is [`internal`](Self::internal), for the check accepts what the evaluator has a row for.
+    pub fn mistyped(expr: BodyExpressionId, what: &str) -> ConstFault {
+        let message = format!("{what}: a value of a type its position does not take reaches the evaluation (§1.5)");
+        ConstFault::Coded { expression: expr, code: "E0180", message, label: "a value of the wrong type" }
+    }
+
+    /// The panic of the evaluation at `expr` (§1 rule 11): `E0104` in a required evaluation, naming `what`.
+    pub fn panicked(expr: BodyExpressionId, what: &str) -> ConstFault {
+        ConstFault::Panic { expression: expr, what: what.to_string() }
+    }
+
+    /// The evaluation at `expr` past a bound of Appendix C.2 (`what`): `E0106`.
+    pub fn past_bound(expr: BodyExpressionId, what: &str) -> ConstFault {
+        let message = format!("{what}: the evaluation passes a bound of Appendix C.2");
+        ConstFault::Coded { expression: expr, code: Self::PAST_A_LIMIT, message, label: "past the bound" }
+    }
+
+    /// The code of a placement without end (Appendix C.2).
+    const ENDLESS_PLACEMENT: &'static str = "E0341";
+
+    /// The fault of the read `expr` of an instance deeper than the `depth` instances one may be in (Appendix C.2): `E0341`.
+    pub(in crate::elaboration) fn endless_placement(expr: BodyExpressionId, depth: usize) -> ConstFault {
+        let message = format!("this read is of an instance deeper than {depth} instances (Appendix C.2): a module places itself without end");
+        ConstFault::Coded { expression: expr, code: Self::ENDLESS_PLACEMENT, message, label: "recursive placement" }
+    }
+
+    /// Whether the fault is that of [`endless_placement`](Self::endless_placement).
+    pub(in crate::elaboration) fn is_endless_placement(&self) -> bool {
+        matches!(self, ConstFault::Coded { code: Self::ENDLESS_PLACEMENT, .. })
+    }
+
+    /// A form the check accepted that the evaluator has no row for (`what`): a defect of the evaluator, `P0004`, never a
+    /// refusal of the model.
+    pub fn without_row(expr: BodyExpressionId, what: &str) -> ConstFault {
+        ConstFault::internal(expr, &format!("the evaluator has no row for {what}"))
     }
 
     /// The fault of a broken invariant of the evaluator at `expr`: `P0004` naming `what`.
@@ -135,7 +183,7 @@ impl ConstFault {
     /// The expression the fault sits on; none for a `const` item without a value.
     pub fn expression(&self) -> Option<BodyExpressionId> {
         match self {
-            ConstFault::UnboundParam { expression: expr, .. } | ConstFault::Dynamic { expression: expr, .. } | ConstFault::Refused { expression: expr, .. } | ConstFault::Panic { expression: expr, .. } | ConstFault::Cyclic { expression: expr, .. } | ConstFault::NotConstant { expression: expr, .. } | ConstFault::File { expression: expr, .. } | ConstFault::Coded { expression: expr, .. } | ConstFault::Ungenerated { expression: expr, .. } | ConstFault::Leaves { expression: expr, .. } | ConstFault::Internal { expression: expr, .. } => Some(*expr),
+            ConstFault::UnboundParam { expression: expr, .. } | ConstFault::Dynamic { expression: expr, .. } | ConstFault::Panic { expression: expr, .. } | ConstFault::Cyclic { expression: expr, .. } | ConstFault::NotConstant { expression: expr, .. } | ConstFault::File { expression: expr, .. } | ConstFault::Coded { expression: expr, .. } | ConstFault::Ungenerated { expression: expr, .. } | ConstFault::Waiting { expression: expr } | ConstFault::Leaves { expression: expr, .. } | ConstFault::Internal { expression: expr, .. } => Some(*expr),
             ConstFault::NoValue { .. } => None,
         }
     }

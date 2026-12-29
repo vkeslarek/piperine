@@ -6,8 +6,8 @@
 use core::mem::{align_of, offset_of, size_of};
 
 use super::{Bytes, List, ShapeField, ShapeLayout, Str};
-use super::{aspect, commit_site_flag, discrete_pin_flag, function_flag, leaf, linkage_flag, linkage_kind, reaction_flag, small_signal_source_kind, status, term_operator};
-use super::{GROUND, SESSION_DEFAULT, WHOLE_ARRAY};
+use super::{aspect, commit_site_flag, delay_interpolation, discrete_pin_flag, function_flag, leaf, linkage_flag, linkage_kind, reaction_flag, small_signal_source_kind, status, term_operator};
+use super::{GROUND, NO_LEAST_DELAY, SESSION_DEFAULT, WHOLE_ARRAY};
 use super::{
     RawArrayView, RawCommitQueue, RawCommitSite, RawContinuousPin, RawCreated, RawCrossing, RawDeviceType, RawDiscretePin, RawEventPin, RawFailureMessage,
     RawFunction, RawFunctionFrame, RawInstance, RawLibrary, RawLimit, RawLinkage, RawOperatingPointVariable, RawParameterValue, RawPartial, RawRead,
@@ -193,6 +193,7 @@ impl SpecifiedStructs {
                     ("maximum_delay", offset_of!(RawTerm, maximum_delay)),
                     ("compaction_relative_tolerance", offset_of!(RawTerm, compaction_relative_tolerance)),
                     ("compaction_absolute_tolerance", offset_of!(RawTerm, compaction_absolute_tolerance)),
+                    ("interpolation", offset_of!(RawTerm, interpolation)),
                 ],
             ),
             SpecifiedStruct::of::<RawLimit<'static>>("Limit", vec![("name", offset_of!(RawLimit, name)), ("origin", offset_of!(RawLimit, origin))]),
@@ -344,9 +345,9 @@ impl SpecifiedConstants {
         all
     }
 
-    /// The three named values: `GROUND`, `SESSION_DEFAULT` and `WHOLE_ARRAY`.
+    /// The named values: `GROUND`, `SESSION_DEFAULT`, `NO_LEAST_DELAY` and `WHOLE_ARRAY`.
     pub fn named_values() -> Vec<(&'static str, u64)> {
-        vec![("GROUND", GROUND as u64), ("SESSION_DEFAULT", SESSION_DEFAULT as u64), ("WHOLE_ARRAY", WHOLE_ARRAY)]
+        vec![("GROUND", GROUND as u64), ("SESSION_DEFAULT", SESSION_DEFAULT as u64), ("NO_LEAST_DELAY", NO_LEAST_DELAY as u64), ("WHOLE_ARRAY", WHOLE_ARRAY)]
     }
 
     /// A group from its constants.
@@ -361,7 +362,7 @@ impl SpecifiedConstants {
                 "leaf",
                 vec![
                     ("BOOL", leaf::BOOL), ("U8", leaf::U8), ("U16", leaf::U16), ("U32", leaf::U32), ("U64", leaf::U64), ("I8", leaf::I8),
-                    ("I16", leaf::I16), ("I32", leaf::I32), ("I64", leaf::I64), ("F32", leaf::F32), ("F64", leaf::F64), ("TEXT", leaf::TEXT),
+                    ("I16", leaf::I16), ("I32", leaf::I32), ("I64", leaf::I64), ("F32", leaf::F32), ("F64", leaf::F64), ("TEXT", leaf::TEXT), ("TEXT_INDEX", leaf::TEXT_INDEX),
                 ],
             ),
             Self::group("status", vec![("OK", status::OK), ("FAULT", status::FAULT), ("RESHAPE", status::RESHAPE), ("FINISH", status::FINISH)]),
@@ -397,18 +398,24 @@ impl SpecifiedConstants {
                     ("START", linkage_kind::START),
                     ("SETTLE", linkage_kind::SETTLE),
                     ("SESSION_PARAMETER", linkage_kind::SESSION_PARAMETER),
+                    ("ANALYSIS_DC_SWEEP", linkage_kind::ANALYSIS_DC_SWEEP),
                 ],
             ),
             Self::group("linkage_flag", vec![("OPTIONAL", linkage_flag::OPTIONAL)]),
         ]
     }
 
-    /// The groups of the analog tables: the operators of a term and the kinds of a small-signal source.
+    /// The groups of the analog tables: the operators of a term, the interpolations of a delay and the kinds of a small-signal
+    /// source.
     fn table_groups() -> Vec<SpecifiedGroup> {
         vec![
             Self::group(
                 "term_operator",
                 vec![("DIRECT", term_operator::DIRECT), ("TIME_DERIVATIVE", term_operator::TIME_DERIVATIVE), ("DELAY", term_operator::DELAY), ("CONVOLUTION", term_operator::CONVOLUTION), ("LAST_ACCEPTED", term_operator::LAST_ACCEPTED)],
+            ),
+            Self::group(
+                "delay_interpolation",
+                vec![("LINEAR", delay_interpolation::LINEAR), ("QUADRATIC", delay_interpolation::QUADRATIC), ("MIXED", delay_interpolation::MIXED)],
             ),
             Self::group(
                 "small_signal_source_kind",
@@ -450,6 +457,7 @@ impl SpecifiedConstants {
                 ("TERM_KERNEL_VALUE", aspect::TERM_KERNEL_VALUE),
                 ("TERM_STEADY_GAIN", aspect::TERM_STEADY_GAIN),
                 ("TERM_RESPONSE", aspect::TERM_RESPONSE),
+                ("TERM_OUTPUT", aspect::TERM_OUTPUT),
             ],
         )
     }

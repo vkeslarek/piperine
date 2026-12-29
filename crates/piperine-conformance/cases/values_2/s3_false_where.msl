@@ -1,0 +1,6 @@
+//! items: 3/8
+//! expect: refuse E0127 at 4:35
+
+fn f<const N: u32>() -> u32 where N > 2 { N }
+module Top() { signal a: Bit<u32> = 0; }
+digital for Top { on init() { a <- f::<1>(); } }

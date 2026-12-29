@@ -1,0 +1,6 @@
+//! items: 8.1.15
+//! expect: refuse E0180 at 5:8
+
+module Top() {
+    n: Electrical;
+}

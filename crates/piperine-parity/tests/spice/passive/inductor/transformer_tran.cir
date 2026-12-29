@@ -6,6 +6,6 @@ L2 b 0 4m
 K1 L1 L2 0.9
 RL b 0 1000
 * both sides take steps of at most 5 ns: at the default maximum step ngspice is 0.35 percent off the exact answer (11.71 mV against 11.668 mV at 5.2 us), its own trapezoid error, and the twin is held to the converged one
-.options interp
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
 .tran 0.05u 20u 0 5n
 .end

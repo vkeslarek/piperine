@@ -1,0 +1,22 @@
+//! Twin of `ring_oscillator.cir`: a three-stage CMOS ring oscillator of level-3 transistors started by a 5 ns pulse through 100 kOhm into its first node: the first oscillations.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos3, MosfetPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module RingOscillator() {
+    signal vdd: Electrical;
+    signal kick: Electrical;
+    signal n1: Electrical;
+    signal n2: Electrical;
+    signal n3: Electrical;
+    let vsupply = Source { dc: 3.0 }(vdd, gnd);
+    let vk = VoltageSource(kick, gnd) { waveform: pulse { v1: 0.0, v2: 3.0, td: 1e-09, tr: 1e-09, tf: 1e-09, pw: Some(5e-09), per: Some(0.001) } };
+    let rk = Resistor { r: 1e5 }(kick, n1);
+    let mn1 = Mos3 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), ad: Some(2e-11), as_: Some(2e-11), pd: 1.4e-05, ps: 1.4e-05, vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 550.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07, cgso: 4e-10, cgdo: 3e-10, cgbo: 2e-10, cj: Some(0.0002), cjsw: Some(3e-10) }(n2, n1, gnd, gnd);
+    let mp1 = Mos3 { polarity: MosfetPolarity::Pmos, w: Some(2e-05), l: Some(2e-06), ad: Some(4e-11), as_: Some(4e-11), pd: 2.4e-05, ps: 2.4e-05, vto: Some(-0.7), kp: Some(3e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 250.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07, cgso: 4e-10, cgdo: 3e-10, cgbo: 2e-10, cj: Some(0.0002), cjsw: Some(3e-10) }(n2, n1, vdd, vdd);
+    let mn2 = Mos3 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), ad: Some(2e-11), as_: Some(2e-11), pd: 1.4e-05, ps: 1.4e-05, vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 550.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07, cgso: 4e-10, cgdo: 3e-10, cgbo: 2e-10, cj: Some(0.0002), cjsw: Some(3e-10) }(n3, n2, gnd, gnd);
+    let mp2 = Mos3 { polarity: MosfetPolarity::Pmos, w: Some(2e-05), l: Some(2e-06), ad: Some(4e-11), as_: Some(4e-11), pd: 2.4e-05, ps: 2.4e-05, vto: Some(-0.7), kp: Some(3e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 250.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07, cgso: 4e-10, cgdo: 3e-10, cgbo: 2e-10, cj: Some(0.0002), cjsw: Some(3e-10) }(n3, n2, vdd, vdd);
+    let mn3 = Mos3 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), ad: Some(2e-11), as_: Some(2e-11), pd: 1.4e-05, ps: 1.4e-05, vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 550.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07, cgso: 4e-10, cgdo: 3e-10, cgbo: 2e-10, cj: Some(0.0002), cjsw: Some(3e-10) }(n1, n3, gnd, gnd);
+    let mp3 = Mos3 { polarity: MosfetPolarity::Pmos, w: Some(2e-05), l: Some(2e-06), ad: Some(4e-11), as_: Some(4e-11), pd: 2.4e-05, ps: 2.4e-05, vto: Some(-0.7), kp: Some(3e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 250.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07, cgso: 4e-10, cgdo: 3e-10, cgbo: 2e-10, cj: Some(0.0002), cjsw: Some(3e-10) }(n1, n3, vdd, vdd);
+}

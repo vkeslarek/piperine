@@ -110,12 +110,13 @@ fn option_values_and_their_methods_are_typed() {
     assert_eq!(opt(CheckedType::UnsignedInteger(8)).name(&design), "Option<u8>");
 
     // `None` with nothing to take a type from is `E0181` (§1.4.4: its type is fixed by no position, T175; it was `E0180`), and
-    // `unwrap_or` of another type is a mismatch.
+    // `unwrap_or` of another type is refused at the argument, which no candidate takes: `E0161` (§3.2.18; it was `E0180` until the
+    // decision of 2026-12-24).
     let (src, d) = CheckedSource::body_diagnostics("", "let x = None;");
     assert_eq!(CheckedSource::codes(&d), ["E0181"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "None");
     let (src, d) = CheckedSource::body_diagnostics("", "let o: Option<u8> = Some(1); let x = o.unwrap_or(1.0);");
-    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
+    assert_eq!(CheckedSource::codes(&d), ["E0161"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "1.0");
     // A method `Option` has no row for is named with the type (`E0161`, Appendix H rule 1: the
     // `Option` catalogue is complete since `unwrap` is a row).
@@ -172,7 +173,7 @@ fn a_value_for_an_option_parameter_is_some_of_it() {
         piperine_language::pom::BodyExpressionKind::Call { arguments: args, .. } => args[0].value,
         _ => unreachable!("a call"),
     };
-    let read_as_some: Vec<(String, bool)> = calls.iter().map(|c| (src[design.expression_node(argument(*c)).span.range()].to_string(), types.implicit_some(argument(*c)))).collect();
+    let read_as_some: Vec<(String, bool)> = calls.iter().map(|c| (src[design.expression_node(argument(*c)).span.range()].to_string(), types.lifted(argument(*c)).is_some())).collect();
     let expected: Vec<(String, bool)> = [("x", true), ("o", false), ("None", false), ("Some(1.0)", false), ("5", true)].iter().map(|(t, s)| (t.to_string(), *s)).collect();
     assert_eq!(read_as_some, expected);
     assert_eq!(types.value_type(argument(calls[4])), Some(&CheckedType::UnsignedInteger(8)), "the literal takes the payload's type");
@@ -299,21 +300,23 @@ fn if_let_some_binds_the_payload() {
 fn every_option_and_bool_row_types_with_a_closure_or_value() {
     // CAT-03 (Appendix H.3 and H.4): the rows, each with its signature. A closure takes the
     // payload as its parameter and its body's type is the result's.
-    // the second field of each row says whether the result is the optional of the type
-    let rows: [(&str, CalleeMethod, CheckedType, bool); 12] = [
-        ("o.unwrap()", CalleeMethod::Unwrap, CheckedType::UnsignedInteger(8), false),
-        ("o.expect(\"it is there\")", CalleeMethod::Expect, CheckedType::UnsignedInteger(8), false),
-        ("o.unwrap_or(4)", CalleeMethod::UnwrapOr, CheckedType::UnsignedInteger(8), false),
-        ("o.unwrap_or_else(|| 4)", CalleeMethod::UnwrapOrElse, CheckedType::UnsignedInteger(8), false),
-        ("o.map(|x| x + 1)", CalleeMethod::Map, CheckedType::UnsignedInteger(8), true),
-        ("o.map(|x| 2.5)", CalleeMethod::Map, CheckedType::F64, true),
-        ("o.and_then(|x| if x > 1 { Some(2.5) } else { None })", CalleeMethod::AndThen, CheckedType::F64, true),
-        ("o.or(p)", CalleeMethod::Or, CheckedType::UnsignedInteger(8), true),
-        ("o.is_some()", CalleeMethod::IsSome, CheckedType::Bool, false),
-        ("o.is_none()", CalleeMethod::IsNone, CheckedType::Bool, false),
-        ("c.then(|| 2.5)", CalleeMethod::Then, CheckedType::F64, true),
+    // the second field of each row is the intrinsic row the call is, `None` for a method `std` writes in MSL, whose
+    // call is the method of the project it resolves to (re-pinned by T250, C148: `Option`'s methods are ordinary ones, and only
+    // `unwrap` is `extern "intrinsic"`, `then` and `then_some` of `bool` MSL since finding 29); the fourth says whether the result is the
+    // optional of the type
+    let rows: [(&str, Option<CalleeMethod>, CheckedType, bool); 11] = [
+        ("o.unwrap()", Some(CalleeMethod::Unwrap), CheckedType::UnsignedInteger(8), false),
+        ("o.unwrap_or(4)", None, CheckedType::UnsignedInteger(8), false),
+        ("o.unwrap_or_else(|| 4)", None, CheckedType::UnsignedInteger(8), false),
+        ("o.map(|x| x + 1)", None, CheckedType::UnsignedInteger(8), true),
+        ("o.map(|x| 2.5)", None, CheckedType::F64, true),
+        ("o.and_then(|x| if x > 1 { Some(2.5) } else { None })", None, CheckedType::F64, true),
+        ("o.or(p)", None, CheckedType::UnsignedInteger(8), true),
+        ("o.is_some()", None, CheckedType::Bool, false),
+        ("o.is_none()", None, CheckedType::Bool, false),
+        ("c.then(|| 2.5)", None, CheckedType::F64, true),
         // An unsuffixed integer literal with no position to take a type from is an `i32`.
-        ("c.then_some(7)", CalleeMethod::ThenSome, CheckedType::Integer(32), true),
+        ("c.then_some(7)", None, CheckedType::Integer(32), true),
     ];
     let lets: String = rows.iter().enumerate().map(|(i, (call, ..))| format!("let r{i} = {call}; ")).collect();
     let src = CheckedSource::source("", &format!("let o: Option<u8> = Some(3); let p: Option<u8> = None; let c = 2.0 > 1.0; {lets}"));
@@ -323,7 +326,13 @@ fn every_option_and_bool_row_types_with_a_closure_or_value() {
         let wanted = if *wrapped { CheckedSource::optional_in(&design, ty.clone()) } else { ty.clone() };
         assert_eq!(types.local(NamedDeclaration::declaration(&design, &format!("r{i}"), false)), Some(&wanted), "{call}");
         let at = (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. }) && src[design.expression_node(*e).span.range()] == **call).unwrap_or_else(|| panic!("{call}"));
-        assert_eq!(types.method(at), Some(*method), "{call}");
+        assert_eq!(types.method(at), *method, "{call}");
+        if method.is_none() {
+            // the call is of the method of `impl<T> Option<T>` or `impl bool` named as the call names it
+            let Some(piperine_language::types::Callee::Method(function)) = types.callee(at) else { panic!("{call}: {:?}", types.callee(at)) };
+            let name = design.declaration_data(function).name.as_ref().map(|name| name.text.clone()).unwrap_or_default();
+            assert!(call.split_once('.').is_some_and(|(_, called)| called.starts_with(&format!("{name}("))), "{call} calls `{name}`");
+        }
     }
     // The closure of `map` has the payload as its parameter: `x` is a `u8`, so `x + 2.5` is a
     // mismatch; the body of `and_then` must be an `Option`.
@@ -338,15 +347,13 @@ fn every_option_and_bool_row_types_with_a_closure_or_value() {
 
 #[test]
 fn expect_is_typed_from_its_declared_signature() {
-    // §3 rule 10: `expect(self, msg: str)` is typed as the declaration writes it. A text that is no `str` is the ordinary
-    // `E0180` mismatch on `msg`; a `str` that is not a literal (a `str` param) checks, and the elaborator reads its text
-    // where it knows it.
-    let (src, d) = CheckedSource::body_diagnostics("", "let r = Some(1.0).expect(3);");
-    assert_eq!(CheckedSource::codes(&d), ["E0180"], "{src}");
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "3");
-    assert!(d[0].diagnostic.message.contains("str"), "{}", d[0].diagnostic.message);
-    let src = CheckedSource::source("fn h(o: Option<u8>, s: str) -> u8 { o.expect(s) }", "let r = h(Some(3), \"msg\");");
-    assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&src)), Vec::<String>::new(), "{src}");
+    // CHK-01 AC 6: `Option::expect` left the library, so no `impl` declares it and a call of it is `E0161`, whatever its
+    // message; the name of this test is the one the proofs of earlier features cite.
+    for message in ["3", "\"msg\""] {
+        let (src, d) = CheckedSource::body_diagnostics("", &format!("let r = Some(1.0).expect({message});"));
+        assert_eq!(CheckedSource::codes(&d), ["E0161"], "{src}");
+        assert!(d[0].diagnostic.message.contains("no method `expect`"), "{}", d[0].diagnostic.message);
+    }
 }
 
 #[test]

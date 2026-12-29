@@ -1,0 +1,23 @@
+//! Twin of `bare_noise_pmos.cir`: the output noise of a bare p-channel card (tox only), noimod 2: the p-channel defaults of noia, noib, noic.
+mod devices;
+use devices::*;
+use std::spice::bsim::{Bsim3V32, Bsim3V32Version};
+use std::spice::mosfet::MosfetPolarity;
+
+/// The card of the twin (`.model bare_pmos`).
+alias BarePmos = Bsim3V32 {
+    polarity: MosfetPolarity::Pmos,
+    version: Bsim3V32Version::V324,
+    tox: 1.5e-08,
+    noimod: 2,
+};
+
+module BareNoisePmos() {
+    signal dd: Electrical;
+    signal g: Electrical;
+    signal vout: Electrical;
+    let vdd = Source { dc: -1.8 }(dd, gnd);
+    let vg = Source { dc: -2.5, ac: 1.0 }(g, gnd);
+    let rl = NoisyResistor { r: 5000.0 }(dd, vout);
+    let m1 = BarePmos { l: 3.5e-07, w: 1.0e-05 }(vout, g, gnd, gnd);
+}

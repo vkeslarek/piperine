@@ -60,8 +60,9 @@ pub mod resolution {
     //! compiles), against the AC RC twin.
     use std::path::{Path, PathBuf};
 
-    use piperine_api::{Failure, RequestOverrides, ApiProject, Session};
+    use piperine_api::{Failure, RequestOverrides, Project, Session};
     use piperine_parity::compile_cache::CompileCache;
+    use piperine_parity::sinks::Ignore;
 
     /// The AC RC twin, opened for noise runs.
     pub struct Twin;
@@ -75,7 +76,7 @@ pub mod resolution {
         /// Opens a noise run of the design in `file` (relative to this crate) with `output` and `input`.
         pub fn open_file(file: &str, output: &str, input: Option<&str>) -> Result<Session, Failure> {
             let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
-            let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
+            let project = Project::file(&path).unwrap_or_else(|f| panic!("{f}"));
             let overrides = RequestOverrides {
                 analysis: Some("noise".into()),
                 output: Some(output.into()),
@@ -87,6 +88,23 @@ pub mod resolution {
             };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
             Session::open(&project, &spec, &CompileCache::shared().settings())
+        }
+    }
+
+    #[test]
+    fn the_noise_of_a_current_that_is_a_charge_is_the_current_of_the_branch() {
+        // §15.3: `i(c1)` is the current through the capacitor, whose only term is its charge: its density is that of
+        // the node across it times `2 pi f C`
+        let report = |output: &str| {
+            let mut session = Twin::open(output, Some("v1")).unwrap_or_else(|failure| panic!("{output}: {failure}"));
+            session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{output}: {failure}"));
+            session.outcome().noise.clone().expect("a noise report")
+        };
+        let (voltage, current) = (report("out"), report("i(c1)"));
+        assert_eq!(voltage.frequencies, current.frequencies);
+        for ((frequency, volts), amperes) in voltage.frequencies.iter().zip(&voltage.output).zip(&current.output) {
+            let want = 2.0 * std::f64::consts::PI * frequency * 1.5915494309189535e-9 * volts;
+            assert!((amperes - want).abs() <= 1e-9 * want, "at {frequency} Hz: {amperes} A, want {want} A");
         }
     }
 
@@ -109,14 +127,22 @@ pub mod resolution {
 mod ground_spellings {
     //! `gnd` is the only core name (S21): `GND`, `vss` and `VSS` are ordinary identifiers, refused as an output only
     //! when the design declares nothing under them.
-    use piperine_api::Failure;
+    use piperine_api::noise::NoiseOutput;
+    use piperine_api::{Failure, Session};
+    use piperine_solver::prelude::NodeIdentifier;
 
     use super::resolution::Twin;
 
     #[test]
     fn a_node_named_like_a_ground_alias_is_an_output() {
-        let session = Twin::open_file("tests/fixtures/noise_vss.msl", "vss", None).unwrap_or_else(|f| panic!("{f}"));
-        assert!(session.noise_probe().is_some());
+        let open = |output: &str| Twin::open_file("tests/fixtures/noise_vss.msl", output, None).unwrap_or_else(|f| panic!("{f}"));
+        let measured = |session: &Session| match session.noise_probe().map(|probe| &probe.output) {
+            Some(NoiseOutput::Potential { plus, minus }) => (plus.clone(), minus.clone()),
+            other => panic!("a potential, found {other:?}"),
+        };
+        let (vss, vin) = (measured(&open("vss")), measured(&open("vin")));
+        assert!(vss.0 != NodeIdentifier::Gnd && vss.1 == NodeIdentifier::Gnd, "`vss` is a node against `gnd`: {vss:?}");
+        assert_ne!(vss.0, vin.0, "`vss` is its own node");
     }
 
     #[test]
@@ -136,11 +162,9 @@ mod run {
     //! A noise run through the session, on the resistor and capacitor of the AC RC twin (neither
     //! models a noise source, so every density is 0): the shape of the table, the summary and the
     //! report.
-    use std::cell::RefCell;
     use std::path::{Path, PathBuf};
-    use std::rc::Rc;
 
-    use piperine_api::{TableCell, RequestOverrides, ApiProject, Session, Table};
+    use piperine_api::{TableCell, RequestOverrides, Project, Session, Table};
     use piperine_parity::compile_cache::CompileCache;
     use piperine_parity::sinks::Ignore;
 
@@ -152,7 +176,7 @@ mod run {
         /// decade (`round(1 * 3) + 1 = 4` frequencies), and its table.
         fn run(input: Option<&str>) -> (Session, Table) {
             let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/ac_rc.msl");
-            let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
+            let project = Project::file(&path).unwrap_or_else(|f| panic!("{f}"));
             let overrides = RequestOverrides {
                 analysis: Some("noise".into()),
                 output: Some("out".into()),
@@ -164,7 +188,7 @@ mod run {
             };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
             let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-            let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+            let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
             (session, table)
         }
     }
@@ -181,7 +205,7 @@ mod run {
         for (got, want) in frequencies.iter().zip(want) {
             assert!((got - want).abs() <= 1e-9 * want, "{got} vs {want}");
         }
-        let report = session.noise_report().expect("a report");
+        let report = session.outcome().noise.as_ref().expect("a report");
         assert_eq!(Table::summary(report), [("onoise_total".to_string(), 0.0)]);
     }
 
@@ -191,7 +215,7 @@ mod run {
         // A noiseless circuit refers 0 to the input: 0 / |H|^2 = 0.
         let (session, table) = NoiseRun::run(Some("v1"));
         assert_eq!(table.columns, ["freq", "onoise", "inoise"]);
-        let report = session.noise_report().expect("a report");
+        let report = session.outcome().noise.as_ref().expect("a report");
         let names: Vec<String> = Table::summary(report).into_iter().map(|(name, _)| name).collect();
         assert_eq!(names, ["onoise_total", "inoise_total"]);
     }
@@ -201,7 +225,7 @@ mod run {
         // AO-05 AC 8: the report carries the rows, the totals, the unit and the groups (none: no
         // device of the design has a noise source).
         let (session, _) = NoiseRun::run(Some("v1"));
-        let report = session.noise_report().expect("a report");
+        let report = session.outcome().noise.as_ref().expect("a report");
         assert_eq!(report.frequencies.len(), 4);
         assert_eq!(report.output.len(), 4);
         assert_eq!(report.unit, "V/sqrt(Hz)");
@@ -221,7 +245,7 @@ mod report {
     //! `NoiseReport::of` on a result built by hand, so every density is nonzero and the grouping,
     //! the roots and the totals can each be wrong.
     use piperine_api::noise::NoiseReport;
-    use piperine_solver::prelude::{NoiseAnalysisResult, NoiseContribution, NoiseKind};
+    use piperine_solver::prelude::{NoiseAnalysisResult, NoiseContribution};
 
     /// The contributions of a hand-built noise result.
     struct Contributions;
@@ -229,7 +253,7 @@ mod report {
     impl Contributions {
         /// One contribution of `element`, named `source` (empty: unnamed), with the power density `psd`.
         fn contribution(element: &str, source: &str, psd: &[f64]) -> NoiseContribution {
-            NoiseContribution { element: element.into(), source: source.into(), kind: NoiseKind::Thermal, integrated_squared: 0.0, psd: psd.to_vec() }
+            NoiseContribution { element: element.into(), source: source.into(), integrated_squared: 0.0, psd: psd.to_vec() }
         }
     }
 

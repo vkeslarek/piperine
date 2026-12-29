@@ -1,0 +1,17 @@
+//! Twin of `switching.cir`: a switching transient of an n-channel device: the gate driven from 0 V to 10 V through 10 Ohm and rg, the drain loaded by 10 Ohm from 20 V, the nonlinear gate-drain capacitance carrying the Miller plateau.
+mod devices;
+use devices::*;
+use std::spice::mosfet::Vdmos;
+use std::spice::source::{VoltageSource, pulse};
+
+module Switching() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal vin: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 20.0 }(vdd, gnd);
+    let r1 = Resistor { r: 10.0 }(vdd, d);
+    let v2 = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.0, v2: 10.0, td: 100n, tr: 20n, tf: 20n, pw: Some(500n), per: Some(1u) } };
+    let r2 = Resistor { r: 10.0 }(vin, g);
+    let m1 = Vdmos { vto: Some(4.0), kp: Some(25.0), rg: 1.77, rd: 10m, rs: 5m, rb: 3.75m, cgdmax: 2.1n, cgdmin: 0.05n, a: 0.3, cgs: 1.8n, cjo: 0.55n, is: 2.5p, tt: 20n }(d, g, gnd);
+}

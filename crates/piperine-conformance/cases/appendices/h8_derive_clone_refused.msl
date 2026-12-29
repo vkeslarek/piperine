@@ -1,0 +1,7 @@
+//! items: H.8/1
+//! expect: refuse E0161 at 4:10
+
+#[derive(Clone)]
+struct Cell { level: u8 }
+
+module Top() { }

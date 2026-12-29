@@ -3,6 +3,7 @@
 //! design twice, and for a `const` read by several expressions. The M1 corpus joins later.
 
 
+use piperine_ir::ValueMethod;
 use piperine_language::pom::{DeclarationKind, Design, Reflect};
 use piperine_language::types::{CheckedType, Types};
 use piperine_language_fixtures::pom::PomSource;
@@ -78,13 +79,16 @@ const TWINS: &[(&str, &str)] = &[("divider", "Divider"), ("diode_iv", "DiodeIv")
 struct DeclarationTree;
 
 impl DeclarationTree {
-    /// A declaration and everything under it, with the behavior blocks bound to a module.
+    /// A declaration and everything under it, with the behavior blocks bound to a module. The functions of an `impl` are not
+    /// under it: one is reached on its own, and the `impl` comes along with it (`Checker::reach`), so the `impl` of `Option`'s
+    /// methods that a twin's `unwrap_or` reaches holds the bodies of the methods it does not call.
     fn with_descendants(design: &Design, decl: DeclarationId, out: &mut BTreeSet<DeclarationId>) {
         if !out.insert(decl) {
             return;
         }
         let data = design.declaration_data(decl);
-        for child in &data.children {
+        let in_impl = matches!(data.kind, DeclarationKind::Impl(_));
+        for child in data.children.iter().filter(|child| !(in_impl && matches!(design.declaration_data(**child).kind, DeclarationKind::Fn(_)))) {
             DeclarationTree::with_descendants(design, *child, out);
         }
         if let DeclarationKind::Module(m) = &data.kind {
@@ -111,7 +115,7 @@ fn the_reachable_set_of_a_twin_is_typed() {
         let mut names = BTreeSet::new();
         for i in 0..design.expression_count() {
             if let BodyExpressionKind::Call { callee, class, .. } = &design.expression_node(BodyExpressionId(i as u32)).kind {
-                let by_name = design.call_is_probe(BodyExpressionId(i as u32)) || matches!(class, CallClass::Instance { module: None, .. }) || types.callee(BodyExpressionId(i as u32)).is_some_and(|c| matches!(c, piperine_language::types::Callee::CoreModule(_) | piperine_language::types::Callee::CoreFunction(_)));
+                let by_name = design.call_is_probe(BodyExpressionId(i as u32)) || matches!(class, CallClass::Instance { module: None, .. }) || types.core_item(BodyExpressionId(i as u32)).is_some();
                 if by_name {
                     names.insert(*callee);
                 }
@@ -133,7 +137,7 @@ fn the_reachable_set_of_a_twin_is_typed() {
     let design = TwinSource::design("diode_iv");
     let types = Types::check(&design, "DiodeIv").expect("the diode twin");
     let exp = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| matches!(&design.expression_node(*e).kind, BodyExpressionKind::MethodCall { method, .. } if method.text == "exp")).expect("`.exp()` of the diode");
-    assert_eq!(types.method(exp), Some(piperine_language::types::CalleeMethod::Exp));
+    assert_eq!(types.method(exp), Some(piperine_language::types::CalleeMethod::Numeric(ValueMethod::Exp)));
     assert_eq!(types.value_type(exp), Some(&CheckedType::F64));
 
     // For `DiodeIv` the reachable set is the three devices, the two library items they call, the
@@ -141,9 +145,10 @@ fn the_reachable_set_of_a_twin_is_typed() {
     // argument left out takes its value from (§3.2.2; re-pinned by T170, which made the value of a
     // left-out parameter that function), and the `lift` of `std`'s `impl<T> Lift<T> for T?` that a `T`
     // passed for an `Option` parameter is passed through (§3.2.3; re-pinned by T171, which made that
-    // `Some` a lift).
+    // `Some` a lift), and the `unwrap_or` of `std`'s `impl<T> Option<T>` that `temperature().unwrap_or(..)` calls (re-pinned by
+    // T250, C148: the method runs its MSL body, where it was the lowering's own row of the `Option` pair).
     let names: Vec<&str> = types.reached().iter().filter_map(|d| design.declaration_data(*d).name.as_ref().map(|n| n.text.as_str())).collect();
-    assert_eq!(names, ["DiodeIv", "Vsource", "Resistor", "Diode", "omitted", "vt", "AMBIENT_TEMPERATURE", "pnjlim", "lift", "BOLTZMANN_CONSTANT", "ELEMENTARY_CHARGE"]);
+    assert_eq!(names, ["DiodeIv", "Vsource", "Resistor", "Diode", "omitted", "vt", "unwrap_or", "AMBIENT_TEMPERATURE", "pnjlim", "lift", "BOLTZMANN_CONSTANT", "ELEMENTARY_CHARGE"]);
 }
 
 #[test]
@@ -162,7 +167,6 @@ fn every_diagnostic_has_a_span_and_a_code() {
     let natures = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\nnature T; impl Potential<Temperature> for T { const UNITS: str = \"K\"; const ABSTOL: f64 = 1m; } impl Flow<Power> for T { const UNITS: str = \"W\"; const ABSTOL: f64 = 1n; }\nmodule Resistor(p: E, n: E) { r: f64; }\n";
     let bodies = [
         "module Top() { a: f64 = true; }",
-        "module Top() { a: str; }",
         "module Top() { a: f64 = 1.0 where 1.0; }",
         "module Top() { signal s: E = true; }",
         "module Top(a: E) { let r = Resistor { r: 1.0 }(a); }",
@@ -170,8 +174,8 @@ fn every_diagnostic_has_a_span_and_a_code() {
         "module Top(a: E, t: T) { }\nanalog for Top { let x = v(a, t); }",
         "module Top(a: E) { }\nanalog for Top { let x = 1.0; x +> 1.0; }",
         "module Top(a: E) { }\nanalog for Top { v(a) +> true; }",
-        "fn f(x: f64) -> f64 { ddt(x) }\nmodule Top() { }\nanalog for Top { let y = f(1.0); }",
-        "module Top() { }\nanalog for Top { let m = match \"a\" { _ => 1.0 }; }",
+        "fn f(x: f64) -> f64 { noise(x, None) }\nmodule Top() { }\nanalog for Top { let y = f(1.0); }",
+        "module Top() { }\nanalog for Top { let m = match \"a\" { 1 => 1.0, _ => 2.0 }; }",
     ];
     for body in bodies {
         let src = format!("{natures}{body}");

@@ -81,6 +81,56 @@ fn generic_module_arguments_are_explicit_or_inferred() {
 }
 
 #[test]
+fn a_param_block_gives_a_module_its_generic_arguments() {
+    // §1.4.4: "Generic and const arguments are inferred from everything the use gives: the arguments, the param block, the
+    // expected type"; §22.2.12 rules 2 and 3 for `zi_nd`, one user of it among others
+    let items = "module Taps<const N: usize>(x: f64) -> f64 { c: [f64; N]; x }\n\
+                 module Seeds<T: Repr>(x: f64) -> f64 { first: T; other: Option<T>; x }\n\
+                 module Gaps<const N: usize>(x: f64) -> f64 { c: [Option<f64>; N]; x }\n";
+    for (what, body) in [
+        ("a length from an array", "let y = Taps(1.0) { c: [1.0, 2.0] };"),
+        ("a length from an empty array", "let y = Taps(1.0) { c: [] };"),
+        ("a length from an array whose items wait for their type", "let y = Gaps(1.0) { c: [None, None] };"),
+        ("a type from a value, whatever the order", "let y = Seeds(1.0) { other: None, first: 3u8 };"),
+        ("a template written with no argument", "let t = Seeds { first: 3u8, other: None }; let y = t(1.0);"),
+        ("the filters of std", "let y = zi_nd(2.0, 1u) { num: [0.5, 0.5], den: [] }; let z = laplace_nd(1.0) { num: [1.0], den: [1.0, 1u] };"),
+    ] {
+        assert_eq!(GenericModuleCheck::pairs(&format!("{items}module Top() {{ {body} }}\n")), vec![], "{what}");
+    }
+    // a parameter the block does not name is still open
+    let open = format!("{items}module Top() {{ let y = Seeds(1.0) {{ other: None }}; }}\n");
+    assert!(GenericModuleCheck::pairs(&open).iter().any(|(code, _)| code == "E0181"), "{:?}", GenericModuleCheck::pairs(&open));
+}
+
+#[test]
+fn a_value_input_of_a_generic_module_teaches_as_an_argument_of_a_call() {
+    // §1.4.4, §3.2: a `None` takes the type of its port, a named argument teaches the port it names, a carrier read at a value
+    // input gives the value it holds, and an expression at a `Bit<T>` port gives `T`
+    let items = "module Held<T: Repr>(x: T, ic: Option<f64>, again: Option<T>) -> f64 { 1.0 }\n\
+                 module Seen<T: Repr>(in s: Bit<T>) -> f64 { 1.0 }\n";
+    for (what, body) in [
+        ("a bare `None` at a port of a written type", "let y = Held(1u8, None);"),
+        ("a bare `None` at a port of the open type", "let y = Held(1u8, None, None);"),
+        ("a `None` before the argument that gives the type, by name", "let y = Held(1u8, None, again: None);"),
+        ("a carrier read at a value input", "signal s: Bit<u8> = 1; let y = Held(s, Some(1.0));"),
+        ("an expression at a carrier port", "signal s: Bit<u8> = 1; let y = Seen(s + 1);"),
+        ("the modules of std", "signal a: Electrical; let y = idtmod(1.0, None, 1.0, None); let z = idt(1.0, None); let e = above(a, etol: None);"),
+    ] {
+        assert_eq!(GenericModuleCheck::pairs(&format!("{items}module Top() {{ {body} }}\n")), vec![], "{what}");
+    }
+}
+
+#[test]
+fn a_node_at_the_carrier_port_of_a_generic_module_is_refused_as_the_connection() {
+    // §6.1: a node connected to a port of a discrete nature is `E0250`, with the generic argument written or left to inference
+    let items = "module Seen<T: Repr>(in s: Bit<T>) -> f64 { 1.0 }\n";
+    for call in ["Seen::<u8>(a)", "Seen(a)", "Seen(gnd)", "since(a)"] {
+        let found = GenericModuleCheck::pairs(&format!("{items}module Top() {{ signal a: Electrical; let y = {call}; }}\n"));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0250"], "{call}: {found:?}");
+    }
+}
+
+#[test]
 fn two_natures_for_one_nature_parameter_are_e0180_naming_both() {
     // GN-16 AC 2 (DC4): `Short(a_el, b_th)` gives `S` two natures, so the inference fails as a type mismatch naming both
     let src = "module Short<S: Nature>(a: S, b: S) { }\n\
@@ -107,7 +157,7 @@ fn a_generic_placement_feeds_back_through_its_unknown() {
     // GN-16 AC 2 (§8.3.5): `let y = idt((x - y) / tau)` reads its own result, legal because `idt`'s result reads only its
     // node; a generic placement is pushed on `placing` like any other, so the feedback rule runs (no `E0332`)
     let items = "module Integ<S: Conservative>(x: f64) -> f64 { signal n: S; potential(n) }\n\
-                 analog<S> for Integ<S> { flow(n) +> ddt(potential(n)) - x; }\n";
+                 analog<S> for Integ<S> { flow(n) +> ddt(n) - x; }\n";
     let clean = format!("{items}module Lowpass(o: Electrical) {{ input: f64; let y = Integ::<Electrical>(input - y); }}\n");
     let found = GenericModuleCheck::pairs(&clean);
     assert!(found.iter().all(|(code, _)| code != "E0332"), "{found:?}");
@@ -133,7 +183,7 @@ fn a_behavior_block_binds_its_modules_generic_names() {
     // GN-13 AC 2 (§8): inside `analog<S> for idt<S>` and `digital<T> for Setup<T>` the module's names are in scope with the
     // module's types: `signal y: S` is a node of the nature parameter, `Bit<T>` a carrier of the type parameter
     let analog = "module Integ<S: Conservative>(x: f64) -> f64 { signal y: S; potential(y) }\n\
-                  analog<S> for Integ<S> { flow(y) +> ddt(potential(y)) - x; }\n";
+                  analog<S> for Integ<S> { flow(y) +> ddt(y) - x; }\n";
     assert_eq!(GenericModuleCheck::pairs(analog), vec![], "the nature parameter is read inside the block");
     let digital = "module Latch<T: Repr + Default>(in clk: Bit, in d: Bit<T>) { signal q: Bit<T>; }\n\
                    digital<T> for Latch<T> { on clk.rise() { q <- d; } }\n";
@@ -158,6 +208,18 @@ fn behavior_names_that_differ_are_e0403_naming_both_lists() {
     }
 }
 
+
+#[test]
+fn a_block_header_that_declares_its_names_is_told_it_repeats_them() {
+    // §10 rule 6: `const N: usize` in a header is the module's declaration written again, not a reserved word out of place
+    for header in ["digital<C, const N: usize> for M<C, N> { }", "analog<C: Nature, N> for M<C, N> { }"] {
+        let src = format!("module M<C: Nature, const N: usize>(a: C) {{ }}\n{header}\n");
+        let design = Design::builder().source("top.msl", format!("{}{src}", GenericSources::HEAD)).build();
+        let messages: Vec<_> = design.diagnostics().iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
+        assert_eq!(messages.len(), 1, "{header}: {messages:?}");
+        assert!(messages[0].0 == "E0403" && messages[0].1.contains("a block header repeats the generic names of its module only"), "{header}: {messages:?}");
+    }
+}
 
 #[test]
 fn const_expressions_in_written_types_are_accepted_everywhere() {
@@ -209,6 +271,20 @@ fn a_placement_on_a_nature_without_the_resolve_impl_is_e0187_naming_nature_and_b
     assert!(found.iter().any(|(code, message)| code == "E0187" && message.contains("Plain") && message.contains("Resolve<Driven>")), "{found:?}");
 }
 
+/// `Resolve<X>` is `Resolve<X, X>` (§4 rule 8, §3.8.7): a net that resolves its drives to another type does not meet it, and meets the
+/// bound that writes that type; more than two arguments, or none, are `E0187`.
+#[test]
+fn a_resolve_bound_that_writes_no_value_wants_the_drive_type() {
+    let nets = "nature Any; impl Discrete<bool> for Any {}\n\
+                impl Resolve<Driven, bool> for Any { fn resolve<const N: usize>(drives: [Driven; N]) -> bool { true } }\n";
+    let placed = |bound: &str| GenericModuleCheck::pairs(&format!("{nets}module Drive<W: Nature + {bound}>(w: W) {{ w = Driven::pull(true); }}\nmodule Top() {{ signal n: Any; let d = Drive(n); }}\n"));
+    assert_eq!(placed("Resolve<Driven, bool>"), vec![]);
+    for bound in ["Resolve<Driven>", "Resolve<Driven, bool, bool>", "Resolve"] {
+        let found = placed(bound);
+        assert!(!found.is_empty() && found.iter().all(|(code, _)| code == "E0187"), "{bound}: {found:?}");
+    }
+}
+
 #[test]
 fn a_resolve_bound_takes_one_or_two_arguments_and_a_nature() {
     // §4 rule 8: `Resolve` with no argument or with three is `E0187`
@@ -225,7 +301,7 @@ fn a_resolve_bound_takes_one_or_two_arguments_and_a_nature() {
 }
 
 /// The templates and the device the `Fn` bound over a const generic tests place. The device's second port is `reference`, not
-/// `gnd`: no port takes the name of the reference node (§6 rule 1, `E0457`), and the placements connect `gnd` to it.
+/// `gnd`: no port takes the name of the reference node (§6 rule 1, `E0903`), and the placements connect `gnd` to it.
 const FN_BOUND_ITEMS: &str = "module Bv<const V: usize, F: Fn([Electrical; V]) -> f64>(y: Electrical, reference: Electrical, controls: [Electrical; V]) { }\n\
                               module twice(nets: [Electrical; 2]) -> f64 { 2.0 }\n\
                               module triple(nets: [Electrical; 3]) -> f64 { 3.0 }\n";
@@ -298,11 +374,11 @@ fn name04_ac4_probe_carrier_method_checked_definition_bounds_n() {
     // NAME-04 AC 4 (C56): a probe or a carrier method on an `N` is judged once, in the definition, against the bounds of `N`:
     // what a bound gives is clean, and a use no bound gives is `E0187` where it is written, though `Top` places the module on
     // `Electrical`, which has the capability
-    for (bounds, body) in [("Continuous", "let y = potential(a, None);"), ("Potential<Voltage>", "let y = v(a);"), ("Conservative", "let y = flow(a, None) + a.inflow();"), ("Flow<Current>", "let y = i(a);"), ("Conservative + Potential<Voltage>", "let y = v(a) + a.inflow();")] {
+    for (bounds, body) in [("Continuous", "let y = potential(a);"), ("Potential<Voltage>", "let y = v(a);"), ("Conservative", "let y = flow(a) + a.inflow();"), ("Flow<Current>", "let y = i(a);"), ("Conservative + Potential<Voltage>", "let y = v(a) + a.inflow();")] {
         let src = BoundedNatures::placed(bounds, body);
         assert_eq!(GenericModuleCheck::codes(&src), Vec::<String>::new(), "{bounds}: {body}");
     }
-    for (bounds, body) in [("Nature", "let y = potential(a, None);"), ("Continuous", "let y = flow(a, None);"), ("Continuous", "let y = v(a);"), ("Potential<Voltage>", "let y = i(a);"), ("Potential<Temperature>", "let y = v(a);"), ("Continuous", "let y = a.inflow();"), ("Nature", "let y = a.inflow();")] {
+    for (bounds, body) in [("Nature", "let y = potential(a);"), ("Continuous", "let y = flow(a);"), ("Continuous", "let y = v(a);"), ("Potential<Voltage>", "let y = i(a);"), ("Potential<Temperature>", "let y = v(a);"), ("Continuous", "let y = a.inflow();"), ("Nature", "let y = a.inflow();")] {
         let src = BoundedNatures::module(bounds, body);
         let codes = GenericModuleCheck::codes(&src);
         assert_eq!(codes, ["E0187"], "{bounds}: {body}: {:?}", GenericModuleCheck::pairs(&src));
@@ -323,12 +399,22 @@ fn name04_ac4_probe_carrier_method_checked_definition_bounds_n() {
 fn name15_ac3_generic_module_n_continuous_checked_once_definition() {
     // NAME-15 AC 3 (C410): a module over `N: Continuous` that calls `potential` is checked once, in its definition, and is placed
     // on every continuous nature; `flow` asks `N: Conservative`, so a `VSignal` placed at a `Conservative` parameter is `E0187`
-    let continuous = "module Probe<N: Continuous>(a: N) { }\nanalog<N> for Probe<N> { let y = potential(a, None); }\n";
+    let continuous = "module Probe<N: Continuous>(a: N) { }\nanalog<N> for Probe<N> { let y = potential(a); }\n";
     let placed = format!("{continuous}module Top() {{ signal e: Electrical; signal t: Thermal; signal s: VSignal; let p = Probe(e); let q = Probe(t); let r = Probe(s); }}");
     assert_eq!(GenericSources::codes_of(&GenericSources::reached_found(&placed, "Top")), Vec::<String>::new());
-    let conservative = "module Drain<N: Conservative>(a: N) { }\nanalog<N> for Drain<N> { let y = flow(a, None); }\n";
+    let conservative = "module Drain<N: Conservative>(a: N) { }\nanalog<N> for Drain<N> { let y = flow(a); }\n";
     let wrong = format!("{conservative}module Top() {{ signal e: Electrical; signal s: VSignal; let p = Drain(e); let q = Drain(s); }}");
     let found = GenericSources::reached_found(&wrong, "Top");
     assert_eq!(GenericSources::codes_of(&found), ["E0187"], "{:?}", found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
     assert!(found[0].diagnostic.message.contains("Conservative"), "{:?}", found[0].diagnostic.message);
+}
+
+#[test]
+fn the_param_block_types_a_module_through_its_name_its_template_and_its_alias() {
+    // §8.4.3, §1.4.4: `Cell { seed: 3u16 }` names no argument, so the block gives it, as a template, applied, as a placement, and
+    // written in an alias
+    let items = "module Cell<T: Repr>(a: Electrical) { seed: T; }\nalias Seeded = Cell { seed: 3u16 };\n";
+    for body in ["let t = Cell { seed: 3u16 }; let c = t(n);", "let c = Cell(n) { seed: 3u16 };", "let c = Cell { seed: 3u16 }(n);", "let c = Seeded(n);", "let t = Seeded { }; let c = t(n);"] {
+        assert_eq!(GenericModuleCheck::pairs(&format!("{items}module Top() {{ signal n: Electrical; {body} }}\n")), vec![], "{body}");
+    }
 }

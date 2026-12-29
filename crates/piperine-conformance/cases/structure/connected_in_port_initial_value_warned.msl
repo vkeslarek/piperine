@@ -1,0 +1,9 @@
+//! items: 8.1.7
+//! expect: warn W0301 at 8:17
+
+module Buf(in a: Bit = false, out y: Bit) { y = a; }
+module Top() {
+    signal s: Bit = true;
+    signal y: Bit;
+    let b = Buf(s, y);
+}

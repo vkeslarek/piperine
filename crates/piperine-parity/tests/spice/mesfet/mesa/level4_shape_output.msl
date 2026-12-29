@@ -1,0 +1,12 @@
+//! Twin of `level4_shape_output.cir`: level 4 output curve at vgs = -0.3 V with nmax, gamma, epsi, rdi, rsi, vs, mu and d set.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+
+module Level4ShapeOutput() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.0 }(d, gnd);
+    let v2 = Source { dc: -0.3 }(g, gnd);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level4, nmax: 1.5e16, gamma: 2.5, epsi: 1.1e-10, rdi: 2.0, rsi: 2.0, vs: 180000.0, mu: 0.3, d_active: 1e-07, vto: -1.0, mc: 2.5, m_knee: 2.0, l: 1e-06, w: 2e-05 }(d, g, gnd);
+}

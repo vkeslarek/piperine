@@ -1,0 +1,7 @@
+* a nominal temperature of 50 C
+V1 vin 0 DC 1
+R1 vin out 100
+D1 out 0 dm 
+.model dm D is=1e-14 tnom=50
+.op
+.end

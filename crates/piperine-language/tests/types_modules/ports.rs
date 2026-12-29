@@ -75,19 +75,18 @@ fn a_device_port_list_is_checked_in_its_definition_whatever_its_placement() {
 #[test]
 fn an_element_of_an_array_port_of_a_nature_parameter_is_a_node_when_placed() {
     // §8.1.4, T475 (b) and (c): `ps: [N; 2]` types as an array of nodes of the nature the placement gives `N`, so `ps[1]`
-    // elaborates to the placement's own node (a nested array of nodes checks as flat ones do; its elaboration is the IR's own
-    // naming of nested node arrays, which no generic changes)
+    // elaborates to the placement's own node
     let flat = "module D<N: Continuous>(ps: [N; 2]) { }\nanalog<N> for D<N> { potential(ps[1]) +> 1.0; }\nmodule Top() { signal a: Electrical; signal b: Electrical; let d = D([a, b]); }";
     let ir = SourceElaboration::ir(flat, "Top");
     assert_eq!(SourceElaboration::node_paths(&ir, "Top.d"), ["Top.a", "Top.b"]);
 }
 
 #[test]
-fn a_nested_array_port_of_a_nature_parameter_checks_and_its_literal_is_refused_by_name_at_elaboration() {
+fn a_nested_array_port_of_a_nature_parameter_checks_and_its_literal_connects_each_element() {
     // §8.1.4, T475 (c): `[[N; 2]; 2]` is a carrier port as `[N; 2]` is, and `[[a, b], [b, a]]` an array of arrays of nodes, so the
-    // check is clean; elaborating the written nested literal is refused by name (`P0001`), never an inference error
+    // check is clean, and the literal connects its nodes row by row (§8.1.10; it was `P0001` before spec-closure T343)
     let nested = "module D<N: Continuous>(ps: [[N; 2]; 2]) { }\nmodule Top() { signal a: Electrical; signal b: Electrical; let d = D([[a, b], [b, a]]); }";
     assert_eq!(CheckedSource::standard_findings(nested), []);
-    let refused = SourceElaboration::run(nested, "Top").expect_err("a nested literal of nodes is not elaborated yet");
-    assert_eq!(SourceElaboration::codes(&refused), ["P0001", "P0001"]);
+    let ir = SourceElaboration::ir(nested, "Top");
+    assert_eq!(SourceElaboration::node_paths(&ir, "Top.d"), ["Top.a", "Top.b", "Top.b", "Top.a"]);
 }

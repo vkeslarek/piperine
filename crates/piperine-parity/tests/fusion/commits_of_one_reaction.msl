@@ -1,0 +1,85 @@
+//! Commits of one reaction to overlapping places of one port: they apply in source order, whatever unit runs them
+//! (part IV §12.1.2), and a statement cancels nothing of another (§12.1.4). `Top` reads every net, so each is an output of
+//! its fused unit.
+#[derive(Repr, PartialEq)]
+struct Pair { x: u8, y: [u8; 2] }
+#[derive(Repr, PartialEq)]
+enum Color { Red, Green, Blue }
+struct Bus { out data: Bit<[u8; 2]> = [5, 6], out valid: Bit = false }
+nature Total; impl Discrete<f64> for Total {}
+impl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }
+
+module WholeThenElement(out a: Bit<[u8; 2]> = [5, 6], in n: Bit) {}
+digital for WholeThenElement { on n.rise() { a <- [1, 2]; a[1] <- 9; } }
+
+module ElementThenWhole(out a: Bit<[u8; 2]> = [5, 6], in n: Bit) {}
+digital for ElementThenWhole { on n.rise() { a[1] <- 9; a <- [1, 2]; } }
+
+module Variable(out a: Bit<[u8; 4]> = [5, 6, 7, 8], in n: Bit, in k: Bit<u8>) {}
+digital for Variable { on n.rise() { a <- [1, 2, 3, 4]; a[k] <- 9; a[k - 1] <- 8; a[k] <- 7; } }
+
+/// One statement that commits two elements, between two others.
+module Loop(out a: Bit<[u8; 4]> = [5, 6, 7, 8], in n: Bit) {}
+digital for Loop { on n.rise() { a <- [1, 2, 3, 4]; for i in 1u8..3 { a[i] <- 20 + i; } a[2] <- 30; } }
+
+module Nested(out a: Bit<[[u8; 2]; 2]> = [[5, 6], [7, 8]], in n: Bit) {}
+digital for Nested { on n.rise() { a <- [[1, 2], [3, 4]]; a[1] <- [10, 11]; a[1][0] <- 12; } }
+
+module Fields(out s: Bit<Pair> = Pair { x: 1, y: [2, 3] }, in n: Bit) {}
+digital for Fields { on n.rise() { s <- Pair { x: 4, y: [5, 6] }; s.y <- [7, 8]; s.y[1] <- 9; } }
+
+module TwoReactions(out a: Bit<[u8; 2]> = [5, 6], in n: Bit) {}
+digital for TwoReactions { on n.rise() { a <- [1, 2]; } on n.rise() { a[0] <- 3; } }
+
+/// The port of a child passed through a parent.
+module Outer(out a: Bit<[u8; 2]>, in n: Bit) { let inner = WholeThenElement(a, n); }
+
+module Hue(out e: Bit<Color> = Color::Red, in n: Bit) {}
+digital for Hue { on n.rise() { e <- Color::Green; e <- Color::Blue; } }
+
+module Talker(bus: Bus, in n: Bit) {}
+digital for Talker { on n.rise() { bus.data <- [1, 2]; bus.valid <- true; bus.data[1] <- 9; } }
+
+/// Two statements with two delays: neither cancels the other. A member with a delay is not fused.
+module Delayed(out a: Bit<[u8; 2]> = [5, 6], in n: Bit) {}
+digital for Delayed { on n.rise() { a <- [1, 2] after 2n; a[1] <- 9 after 1n; a[0] <- 7; } }
+
+/// Two drives of a resolved net, the later statement of each its value. A member on a resolved net is not fused.
+module Drive(w: Total = 0.0, in n: Bit) {}
+digital for Drive { on n.rise() { w <- 1.0; w <- 4.0; } }
+
+module Top() {
+    signal n: Bit = false;
+    signal k: Bit<u8> = 2;
+    signal whole: Bit<[u8; 2]>; let m0 = WholeThenElement(whole, n);
+    signal element: Bit<[u8; 2]>; let m1 = ElementThenWhole(element, n);
+    signal variable: Bit<[u8; 4]>; let m2 = Variable(variable, n, k);
+    signal looped: Bit<[u8; 4]>; let m3 = Loop(looped, n);
+    signal nested: Bit<[[u8; 2]; 2]>; let m4 = Nested(nested, n);
+    signal fields: Bit<Pair>; let m5 = Fields(fields, n);
+    signal reactions: Bit<[u8; 2]>; let m6 = TwoReactions(reactions, n);
+    signal outer: Bit<[u8; 2]>; let m7 = Outer(outer, n);
+    signal hue: Bit<Color>; let m8 = Hue(hue, n);
+    signal bus: Bus; let m9 = Talker(bus, n);
+    signal delayed: Bit<[u8; 2]>; let m10 = Delayed(delayed, n);
+    signal shared: [Bit<[u8; 2]>; 2]; let m11 = WholeThenElement(shared[0], n); let m12 = ElementThenWhole(shared[1], n);
+    signal total: Total; let m13 = Drive(total, n); let m14 = Drive(total, n);
+}
+digital for Top {
+    on at(10n) { n <- true; }
+    on at(20n) {
+        require("whole then element", whole == [1, 9]);
+        require("element then whole", element == [1, 2]);
+        require("variable index", variable == [1, 8, 7, 4]);
+        require("one statement, two elements", looped == [1, 21, 30, 4]);
+        require("nested arrays", nested == [[1, 2], [12, 11]]);
+        require("fields", fields == Pair { x: 4, y: [7, 9] });
+        require("two reactions", reactions == [3, 2]);
+        require("two levels", outer == [1, 9]);
+        require("enum", hue == Color::Blue);
+        require("bundle", bus.data == [1, 9] && bus.valid);
+        require("two delays", delayed == [1, 2]);
+        require("two children on one net", shared[0] == [1, 9] && shared[1] == [1, 2]);
+        require("two drives of a resolved net", total == 8.0);
+    }
+}

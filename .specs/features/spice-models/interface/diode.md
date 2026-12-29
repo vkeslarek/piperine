@@ -20,7 +20,7 @@ A junction diode by its area and perimeter (ngspice level 1, element `D`). The a
 | `level` | `level` | not a param | — | The module: level 1 is `Diode`, level 3 `GeometricDiode`; level 2 is refused by ngspice (`diosetup.c`) and has no module. | — | — |
 | `is` | `is`, `js` | `f64 = 1e-14` | A | Saturation current of the bottom junction; floored at ngspice's `epsmin` (1e-28). | default | none |
 | `jsw` | `jsw`, `isw` | `f64 = 0.0` | A | Saturation current of the sidewall, per unit of `pj`. Zero is the same as ngspice's "not given": no sidewall term. | default | none |
-| `tnom` | `tnom`, `tref` | `f64 = 27.0` | °C | Temperature at which the parameters hold (ngspice: the run's nominal temperature, 27 °C when no option sets it, design §3.4 rule 6). | computed | none |
+| `tnom` | `tnom`, `tref` | `Option<f64>` | °C | Temperature at which the parameters hold; left out, 27 °C (ngspice: the run's nominal temperature, 27 °C when no option sets it, design §3.4 rule 6). Its given-ness is read by the derating of `pd_max` (`diosoachk.c`), so it is an `Option` (design §3.4 rule 3). | option | none |
 | `rs` | `rs` | `f64 = 0.0` | Ω | Ohmic resistance of the bottom junction, divided by `area` and `m`. Zero: no internal node. | default | `rs >= 0.0` |
 | `rsw` | `rsw` | `Option<f64>` | Ω | Ohmic resistance of the sidewall; given, the sidewall is a separate diode behind its own internal node, with its own voltage and breakdown that is not applied to it (`dioload.c`). | option (structural) | `rsw.is_none() \|\| rsw.unwrap_or(1.0) >= 0.0` |
 | `trs` | `trs`, `trs1` | `f64 = 0.0` | 1/K | First-order temperature coefficient of `rs` and `rsw`. | default | none |
@@ -67,13 +67,14 @@ A junction diode by its area and perimeter (ngspice level 1, element `D`). The a
 | `isr` | `isr` | `f64 = 0.0` | A | Saturation current of the recombination current per unit of `area`. ngspice's default 1e-14 applies only when `isr` is not given, and then the term is not evaluated, which a value of zero reproduces (`dioload.c`: `DIOrecSatCurGiven`). | default | none |
 | `nr` | `nr` | `f64 = 2.0` | — | Emission coefficient of the recombination current. | default | `nr > 0.0` |
 | `vp` | `vp` | `f64 = 0.0` | V | Soft reverse-recovery parameter; non-zero with a non-zero `tt`, the diode has the node `qp` (T49). | default | none |
-| `fv_max` | `fv_max` | `f64 = 1e99` | V | Safe-operating-area limit of the forward voltage; exceeded, a warning record is written and no result changes (T49). | default | none |
-| `bv_max` | `bv_max` | `f64 = 1e99` | V | Safe-operating-area limit of the reverse voltage (T49). | default | none |
-| `id_max` | `id_max` | `f64 = 1e99` | A | Safe-operating-area limit of the current (T49). | default | none |
-| `te_max` | `te_max` | `f64 = 1e99` | °C | Safe-operating-area limit of the temperature (T49). | default | none |
-| `pd_max` | `pd_max` | `f64 = 1e99` | W | Safe-operating-area limit of the dissipated power (T49). | default | none |
+| `fv_max` | `fv_max` | `Option<f64>` | V | Safe-operating-area limit of the forward voltage; given, a warning record is written when it is exceeded and no result changes (design §4 `DEVsoaCheck`: the reaction is placed only when a limit is given). | option | none |
+| `bv_max` | `bv_max` | `Option<f64>` | V | Safe-operating-area limit of the reverse voltage; as `fv_max`. | option | none |
+| `id_max` | `id_max` | `Option<f64>` | A | Safe-operating-area limit of the current; as `fv_max`. The current is the junction branch's flow, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also holds the `qp` term, which ngspice's does not (deviation DIO-4 of `deviations.md`). | option | none |
+| `te_max` | `te_max` | `Option<f64>` | °C | Safe-operating-area limit of the temperature; checked only with the thermal terminal and `rth0`, `pd_max`, `tnom` given, against the rise `v(tj)` in kelvin, as `diosoachk.c` compares it. | option | none |
+| `pd_max` | `pd_max` | `Option<f64>` | W | Safe-operating-area limit of the dissipated power `|id·vd + id²/gspr|` (the series term 0 without `rs`, where ngspice divides by zero, deviation DIO-1 of `deviations.md`); derated above `tnom` by `(T − tnom)/rth0` when `rth0` and `tnom` are given (with the thermal terminal, and `te_max` given, `T` is the rise `v(tj)`). | option | none |
+| `rth0` | `rth0` | `Option<f64>` | K/W | Thermal resistance; on a diode without the thermal terminal it only derates `pd_max` (`diosoachk.c` line 109: ngspice accepts it on any card). | option | `rth0.is_none() \|\| rth0.unwrap_or(1.0) > 0.0` |
 
-Read back (T49): `vd`, `id`, `gd`, `cd`, `charge`, `capcur`, `p`, and `cond`, as operating-point variables of the same names. `gd` is `ddx(id, vd)` and the capacitances are `ddx` of the charge (design §3.8 rule 1).
+Read back (T49): `vd`, `id`, `gd`, `cd`, `charge`, `capcur`, `p`, and `cond`, as operating-point variables of the same names. `capcur` is the capacitive current `ddt(charge)`, 0 at an operating point; ngspice-47 prints the capacitance there (deviation DIO-3 of `deviations.md`), so no cell compares it. `gd` is `ddx(id, vd)` and the capacitances are `ddx` of the charge (design §3.8 rule 1).
 
 ### The temperature update (T48)
 
@@ -93,13 +94,13 @@ A junction diode by its geometry (ngspice level 3, `.model … d level=3`): the 
 | `lp` | `lp` | `f64 = 0.0` | m | Length of the polysilicon capacitor. | default | none |
 | `wm` | `wm` | `f64 = 0.0` | m | Width of the metal capacitor. | default | none |
 | `wp` | `wp` | `f64 = 0.0` | m | Width of the polysilicon capacitor. | default | none |
-| `xom` | `xom` | `f64 = 1e4` | m | Thickness of the oxide under the metal, the divisor of the oxide permittivity (ngspice's default is "10k Angstrom" and is used as it is written). | default | `xom > 0.0` |
-| `xoi` | `xoi` | `f64 = 1e4` | m | Thickness of the oxide under the polysilicon. | default | `xoi > 0.0` |
+| `xom` | `xom` | `f64 = 1e14` | Å | Thickness of the oxide under the metal, in ångström as ngspice reads it (`diompar.c` scales a given value by 1e-10, "Angstrom -> m"); the capacitance divides the oxide permittivity by `xom · 1e-10`. The default is ngspice's: its setup stores `1e4` in metres unscaled ("10k Angstrom"), 1e14 Å. | default | `xom > 0.0` |
+| `xoi` | `xoi` | `f64 = 1e14` | Å | Thickness of the oxide under the polysilicon, in ångström; as `xom`. | default | `xoi > 0.0` |
 | `xm` | `xm` | `f64 = 0.0` | m | Mask offset of the metal. | default | none |
 | `xp` | `xp` | `f64 = 0.0` | m | Mask offset of the polysilicon. | default | none |
 | `xw` | `xw` | `f64 = 0.0` | m | Mask offset of the junction. | default | none |
 
-and, with the same rows as `Diode`: every other param. The capacitance of the metal is `eps_SiO2 / xom · m · (wm·scale + xm)·(lm·scale + xm)` and that of the polysilicon is the same with `xoi`, `wp`, `lp`, `xp`; `scale` is ngspice's circuit option `scale`, which the library does not model and takes as 1. ngspice multiplies the level-3 area by `m` and then the saturation current again by `m` (`diosetup.c`, `diotemp.c`); the module does the same, because the C is the reference.
+and, with the same rows as `Diode`: every other param. The capacitance of the metal is `eps_SiO2 / (xom · 1e-10) · m · (wm·scale + xm)·(lm·scale + xm)` and that of the polysilicon is the same with `xoi`, `wp`, `lp`, `xp`; `scale` is ngspice's circuit option `scale`, which the library does not model and takes as 1. ngspice multiplies the level-3 area by `m` and then the saturation current again by `m` (`diosetup.c`, `diotemp.c`); the module does the same, because the C is the reference.
 
 ## `DiodeSelfHeating(a, k, tj)`
 
@@ -107,10 +108,10 @@ A `Diode` with a thermal terminal `tj` of the nature `Thermal` (ngspice's third 
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `rth0` | `rth0` | `Option<f64>` | K/W | Thermal resistance; left out, the module has no self-heating term (ngspice: `selfheat` requires `rth0` given), the terminal floats at zero rise. | option | `rth0.is_none() \|\| rth0.unwrap_or(1.0) > 0.0` |
+| `rth0` | `rth0` | `Option<f64>` | K/W | Thermal resistance; left out, the module has no self-heating term (ngspice: `selfheat` requires `rth0` given), the terminal is held at zero rise (`potential(tj, gnd) +> 0.0`, so its node has an equation; deviation DIO-5 of `deviations.md`). | option | `rth0.is_none() \|\| rth0.unwrap_or(1.0) > 0.0` |
 | `cth0` | `cth0` | `f64 = 1e-5` | J/K | Thermal capacitance. | default | `cth0 >= 0.0` |
 
-The junction temperature is `device_kelvin(temp, dtemp) + potential(tj)`; the temperature quantities are then continuous expressions (design §3.7 rule 3) and the thermal terminal receives the dissipated power `vd·cd + vrs²·gspr` (plus the sidewall's) as its flow, with `ddt(cth0 · potential(tj))` and `potential(tj) / rth0` against it.
+The junction temperature is `device_kelvin(temp, dtemp) + potential(tj)`; the temperature quantities are then continuous expressions (design §3.7 rule 3) and the thermal terminal receives the dissipated power `vd·(id + ddt(q)) + vrs²·gspr` (plus the sidewall's, `vdsw·(idsw + ddt(qsw)) + vrssw²·gsw`, `dioload.c` lines 671 and 771) as its flow, with `ddt` of the signal of nature `StoredHeat` that holds `cth0 · potential(tj)` and `potential(tj) / rth0` against it.
 
 ## `GeometricDiodeSelfHeating(a, k, tj)`
 

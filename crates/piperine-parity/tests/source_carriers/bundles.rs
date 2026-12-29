@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{ApiRecordField, Streams};
+use piperine_api::{RecordField, Streams};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 use piperine_parity::project::ParityProject;
@@ -52,8 +52,8 @@ impl Model {
                 r.fields
                     .into_iter()
                     .map(|(field, value)| match value {
-                        ApiRecordField::Integer(value) => (field, value),
-                        ApiRecordField::Bool(value) => (field, i128::from(value)),
+                        RecordField::Integer(value) => (field, value),
+                        RecordField::Bool(value) => (field, i128::from(value)),
                         other => panic!("no integer field `{field}`: {other:?}"),
                     })
                     .collect()
@@ -181,7 +181,7 @@ fn every_view_may_drive_a_resolved_field() {
             .map(|r| r.unwrap_or_else(|f| panic!("{f}")))
             .filter(|r| r.stream == "sda")
             .map(|r| r.fields.into_iter().map(|(field, value)| match value {
-                ApiRecordField::Real(value) => (field, value),
+                RecordField::Real(value) => (field, value),
                 other => panic!("no real field `{field}`: {other:?}"),
             }).collect())
             .collect();

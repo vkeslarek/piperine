@@ -1,19 +1,17 @@
 //! Handles over bodies and files: [`SourceFile`] here, expression and
 //! statement handles as the body tasks add them.
 
-mod to_ast;
-
 use std::path::Path as FsPath;
 
 use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, ExpressionNode, BodyPatternKind, PatternNode, PathNode, PathSegment, BodyStatementKind, StatementNode, BodyTypeKind, TypeNode};
 use super::super::Design;
-use super::super::ids::{BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
+use super::super::ids::{BodyExpressionId, DeclarationId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::super::resolution::PomResolution;
-use super::Declaration;
+use super::{Declaration, ReflectedAttribute};
 use crate::pom::meta::PomDoc;
-use crate::msl::{Span, ast};
+use crate::msl::Span;
 
-/// A source file of a [`Design`]: its name, text and retained syntax tree.
+/// A source file of a [`Design`]: its name and text.
 #[derive(Clone, Copy)]
 pub struct SourceFile<'d> {
     design: &'d Design,
@@ -32,7 +30,7 @@ impl<'d> SourceFile<'d> {
     }
 
     /// The design that owns this file.
-    pub(crate) fn design(self) -> &'d Design {
+    pub fn design(self) -> &'d Design {
         self.design
     }
 
@@ -51,9 +49,9 @@ impl<'d> SourceFile<'d> {
         &self.design.file_data(self.id).text
     }
 
-    /// The syntax tree the parser returned, errors recovered.
-    pub fn ast(self) -> &'d ast::File {
-        &self.design.file_data(self.id).ast
+    /// The `Namespace` declaration of the file.
+    pub fn root(self) -> DeclarationId {
+        self.design.file_root(self.id)
     }
 
     /// The crate the file belongs to.
@@ -369,6 +367,11 @@ impl<'d> ReflectedStatement<'d> {
         &self.node().meta.docs
     }
 
+    /// The attributes written before the statement.
+    pub(crate) fn attributes(self) -> Vec<ReflectedAttribute<'d>> {
+        self.node().meta.attributes.iter().map(|node| ReflectedAttribute::new(self.enclosing(), node)).collect()
+    }
+
     /// The expressions this statement holds with no expression above them, in
     /// source order: a `let`'s initializer (and the expressions of its `else`
     /// block's statements), an expression statement's expression, both sides
@@ -406,10 +409,7 @@ impl<'d> ReflectedBlock<'d> {
     /// The block's value: the expression of a last statement written without
     /// a `;`.
     pub fn value(self) -> Option<ReflectedExpression<'d>> {
-        match self.node.statements.last().map(|s| &self.design.statement_node(*s).kind) {
-            Some(BodyStatementKind::Expression { expression: expr, semi: false }) => Some(ReflectedExpression::new(self.design, *expr)),
-            _ => None,
-        }
+        self.design.block_tail(self.node).map(|value| ReflectedExpression::new(self.design, value))
     }
 
     /// The range of the braces and everything between them.

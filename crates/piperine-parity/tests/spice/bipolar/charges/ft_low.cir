@@ -1,0 +1,7 @@
+* ft against ic, a low collector current, where the depletion capacitances set ft: the base and the collector current from 1 MHz to 10 GHz, with the excess phase ptf and the xcjc split
+V1 b 0 DC 0.70 AC 1
+V2 c 0 DC 3
+Q1 c b 0 0 qf
+.model qf NPN (is=1e-16 bf=100 vaf=50 ikf=0.1 rb=50 re=1 rc=10 cje=1p vje=0.8 mje=0.35 tf=0.3n xtf=2 vtf=4 itf=0.05 ptf=30 cjc=0.5p vjc=0.7 mjc=0.4 xcjc=0.6 tr=10n cjs=0.3p vjs=0.6 mjs=0.3 fc=0.6)
+.ac dec 10 1Meg 10G
+.end

@@ -1,0 +1,6 @@
+* thermal noise of a resistor into an RC pole (noise_rc)
+V1 vin 0 DC 0 AC 1
+R1 vin out 1000
+C1 out 0 1.5915494309189535e-9
+.noise v(out) V1 dec 100 1k 1Meg
+.end

@@ -5,6 +5,7 @@ use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf};
 use piperine_abi::shape::specification::{DiscretePinFlag, DiscretePinSpecification, Linkage};
 use piperine_ir::{Body, Carrier, CarrierRole, TypeConstant, Ir, IrOrigin, ValueType};
 
+use crate::BodyPlan;
 use crate::array::ArrayPin;
 use crate::error::PlanError;
 use crate::pin::PinLayout;
@@ -16,6 +17,7 @@ use crate::resolved::DriveLayout;
 /// The layout of a discrete value of a given IR type, and its bytes.
 pub struct CarrierLayout;
 
+static TEXT_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::TEXT_INDEX)];
 static U16_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::U16)];
 static U32_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::U32)];
 static U64_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::U64)];
@@ -24,6 +26,8 @@ static I16_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::I16)];
 static I32_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::I32)];
 static I64_FIELDS: [ShapeField<'static>; 1] = [CarrierLayout::field(leaf::I64)];
 
+/// `{ v: TEXT_INDEX @0 }`, size 4, align 4: the index of a `str` chosen at run time (ABI §1.7).
+static TEXT: ShapeLayout<'static> = ShapeLayout { size: 4, align: 4, fields: List::from_slice(&TEXT_FIELDS) };
 /// `{ v: U16 @0 }`, size 2, align 2.
 static U16: ShapeLayout<'static> = ShapeLayout { size: 2, align: 2, fields: List::from_slice(&U16_FIELDS) };
 /// `{ v: U32 @0 }`, size 4, align 4.
@@ -62,6 +66,7 @@ impl CarrierLayout {
             ValueType::Bool => Some(&BIT),
             ValueType::F64 => Some(&F64),
             ValueType::F16 => Some(&U16),
+            ValueType::Text => Some(&TEXT),
             ValueType::F32 | ValueType::F128 => NumberLayout::static_layout(ty),
             // an integer wider than 64 bits is a `U64` array: its layout depends on its width
             ValueType::UnsignedInteger(n) | ValueType::Integer(n) if n > 64 => None,
@@ -88,9 +93,13 @@ impl CarrierLayout {
     }
 
     /// [`bytes`](Self::bytes) of a value of `ty` in the design `ir`: an enum constant is its
-    /// discriminant held as the tag.
+    /// tag, the pattern of its discriminant. A type whose `Repr` the author wrote is a constant as its levels word alone, never as a
+    /// variant, whose discriminant is another number.
     pub fn bytes_in(ir: &Ir, ty: &ValueType, value: TypeConstant) -> Option<Vec<u8>> {
-        match ir.discriminant(ty, value) {
+        if ir.hand_written_levels(ty).is_some() && !matches!(value, TypeConstant::Integer(_)) {
+            return None;
+        }
+        match ir.tag_pattern(ty, value) {
             Some(tag) => Self::bytes(&ir.carried(ty), TypeConstant::Integer(tag)),
             None => Self::bytes(&ir.carried(ty), value),
         }
@@ -103,6 +112,7 @@ impl CarrierLayout {
         let field = layout.fields.get(0)?;
         let value: Vec<u8> = match (ty, value) {
             (ValueType::Bool, TypeConstant::Bool(b)) => vec![u8::from(b)],
+            (ValueType::Text, TypeConstant::Integer(index)) => u32::try_from(index).ok()?.to_le_bytes().to_vec(),
             (ValueType::F64, TypeConstant::Real(r)) => r.get().to_le_bytes().to_vec(),
             (ValueType::F32 | ValueType::F16 | ValueType::F128, TypeConstant::FloatBits(bits)) => NumberLayout::float_bytes(ty, bits)?,
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), TypeConstant::Integer(v)) => {
@@ -176,7 +186,7 @@ impl PlanDigital {
                 let CarrierRole::Resolved { driven, .. } = &c.role else { return Ok(None) };
                 let at = Self::at(&c.origin);
                 let drive = driven.as_ref().map(|driven| Self::drive_pin(s, body, c, driven, &at)).transpose()?;
-                let others = body.reads_others(i as u32).then(|| -> Result<u32, PlanError> {
+                let others = BodyPlan::reads_others(body, i as u32).then(|| -> Result<u32, PlanError> {
                     let Some(layout) = PinLayout::in_ir(body.ir(), &c.value_type) else {
                         return Err(PlanError::new(body.name(), format!("carrier {} at {at} holds {}, which no pin holds", c.name, c.value_type)));
                     };

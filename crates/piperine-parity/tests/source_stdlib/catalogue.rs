@@ -455,7 +455,6 @@ fn signed_abs_signum_rem_euclid_follow_rust() {
 /// a divisor a row must not evaluate for the other arm.
 const OPTION_FNS: &str = "\
 fn unw(c: u8) -> u8 { let o = if c > 1 { Some(7u8) } else { None }; o.unwrap() }
-fn exp_msg(c: u8) -> u8 { let o = if c > 1 { Some(7u8) } else { None }; o.expect(\"the reading is gone\") }
 fn else_(c: u8, z: u8) -> u8 { let o = if c > 1 { Some(7u8) } else { None }; o.unwrap_or_else(|| 90 / z) }
 fn mapped(c: u8, z: u8) -> u8 { let o = if c > 1 { Some(7u8) } else { None }; o.map(|x| x / z).unwrap_or(5) }
 fn chained(c: u8) -> u8 { let o = if c > 1 { Some(7u8) } else { None }; o.and_then(|x| if x > 5 { Some(x * 2) } else { None }).unwrap_or(0) }
@@ -470,11 +469,11 @@ fn eagerly(c: u8) -> u8 { (c > 1).then_some(8u8).unwrap_or(0) }
 ";
 
 #[test]
-fn unwrap_and_expect_of_some_give_the_payload() {
-    // CAT-03 AC 1: `unwrap` and `expect` of `Some(v)` give `v`.
-    let rows = vec![Row::new("u8", "unw(2)"), Row::new("u8", "exp_msg(2)")];
+fn unwrap_of_some_gives_the_payload() {
+    // CAT-03 AC 1: `unwrap` of `Some(v)` gives `v`.
+    let rows = vec![Row::new("u8", "unw(2)")];
     let committed = CatalogueModels::first_commits(&CatalogueModels::project("option_unwrap", &CatalogueModels::reaction_design(OPTION_FNS, "", &rows)), rows.len());
-    assert_eq!(committed, vec![CarrierBytes::byte(7), CarrierBytes::byte(7)]);
+    assert_eq!(committed, vec![CarrierBytes::byte(7)]);
 }
 
 #[test]
@@ -483,14 +482,6 @@ fn unwrap_of_none_faults_naming_unwrap() {
     let rows = vec![Row::new("u8", "unw(1)")];
     let fault = CatalogueModels::the_fault(&CatalogueModels::project("option_unwrap_none", &CatalogueModels::reaction_design(OPTION_FNS, "", &rows)));
     assert!(fault.contains("unwrap"), "the fault names `unwrap`: {fault}");
-}
-
-#[test]
-fn expect_of_none_faults_with_its_message() {
-    // CAT-03 AC 3: `expect("msg")` of `None` faults the run with `msg` in the fault.
-    let rows = vec![Row::new("u8", "exp_msg(1)")];
-    let fault = CatalogueModels::the_fault(&CatalogueModels::project("option_expect_none", &CatalogueModels::reaction_design(OPTION_FNS, "", &rows)));
-    assert!(fault.contains("the reading is gone"), "the fault carries the message: {fault}");
 }
 
 #[test]

@@ -1,0 +1,12 @@
+//! Twin of `sine_ac.cir`: a sine with a small-signal magnitude and phase.
+mod devices;
+use devices::*;
+use std::spice::source::{VoltageSource, sine};
+
+module SineAc() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { acmag: Some(2.0), acphase: Some(45.0), waveform: sine { vo: 0.5, va: 1.0, freq: 1k, phase: 30.0 } };
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let r2 = Resistor { r: 1000.0 }(r#out, gnd);
+}

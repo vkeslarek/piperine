@@ -1,0 +1,12 @@
+// A code that steps from 64 to 192 at 1 ns into a loaded converter.
+module Stimulus(out code: Bit<u8> = 64) {}
+digital for Stimulus { on at(1n) { code <- 192; } }
+module Load(p: Electrical, n: Electrical) {}
+analog for Load { i(p, n) +> v(p, n) / 1000.0; }
+module Gallery() {
+    signal code: Bit<u8>;
+    signal sink: Electrical;
+    let stimulus = Stimulus(code);
+    let dac = DacRamp(code, sink);
+    let load = Load(sink, gnd);
+}

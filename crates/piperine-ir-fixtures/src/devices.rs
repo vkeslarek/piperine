@@ -4,9 +4,10 @@
 
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Child, TypeConstant, ValueEnvironment, Expression,
-    ExpressionId, FunctionId, BuildFunctionSpec, InstanceId, InstanceSpec, Ir, IrBuilder, Local, MathFn,
+    ExpressionId, FunctionId, BuildFunctionSpec, InstanceId, InstanceSpec, Ir, IrBuilder, Local, ValueMethod,
     NatureId, NodeRef, NodeRole, NodeSpec, Operator, IrOrigin, BodyParam, IrQuantity, QuantityRole, IrReal,
-    AnalogSite, Statement, Terminal, UnaryOp, ValueType,
+    AnalogSite, Statement, Terminal, UnaryOp, ValueType, IrTypeId, TypeData, TypeVariantData, TypeFieldsForm, ModelTypeKind, Derives,
+    GenericInstance,
 };
 
 /// Expression construction at one source position; types follow the operator.
@@ -27,8 +28,17 @@ impl<'b> ExpressionBuilder<'b> {
         ExpressionBuilder { builder, file, line, column }
     }
 
+    /// A copy of `expression`, which holds no statement, for a second place that reads the same value: an expression has one
+    /// parent.
+    pub fn copy(builder: &mut IrBuilder, expression: ExpressionId) -> ExpressionId {
+        let form = builder.expression_kind(expression).expect("an expression of the builder").clone();
+        let (value_type, origin) = (builder.expression_type(expression).cloned().expect("typed"), builder.expression_origin(expression).cloned().expect("placed"));
+        let operands: Vec<ExpressionId> = form.operands().into_iter().map(|operand| Self::copy(builder, operand)).collect();
+        builder.expression(form.with_operands(&operands).unwrap_or(form), value_type, origin)
+    }
+
     fn origin(&self) -> IrOrigin {
-        IrOrigin { file: self.file.to_string(), line: self.line, column: self.column }
+        IrOrigin { file: self.file.into(), line: self.line, column: self.column }
     }
 
     /// Moves the position the next nodes are attributed to.
@@ -104,9 +114,9 @@ impl<'b> ExpressionBuilder<'b> {
     }
 
     /// A math function applied to `arg`.
-    pub fn math(&mut self, f: MathFn, arg: ExpressionId) -> ExpressionId {
+    pub fn math(&mut self, f: ValueMethod, arg: ExpressionId) -> ExpressionId {
         let o = self.origin();
-        self.builder.expression(Expression::Math { function: f, arguments: vec![arg] }, ValueType::F64, o)
+        self.builder.expression(Expression::Method { method: f, receiver: arg, arguments: Vec::new() }, ValueType::F64, o)
     }
 
     /// A closure over the parameters `params` with body `body`.
@@ -134,7 +144,25 @@ impl<'b> ExpressionBuilder<'b> {
         self.builder.expression(Expression::Environment(environment), ValueType::Bool, o)
     }
 
-    /// A `$limit` call at `site` of `x` through `f`, with an optional seed.
+    /// The variant `variant` of the enum `enumeration`, holding `fields`.
+    pub fn variant(&mut self, enumeration: IrTypeId, variant: u32, fields: Vec<ExpressionId>) -> ExpressionId {
+        let o = self.origin();
+        self.builder.expression(Expression::VariantOf { value_type: enumeration, variant, fields }, ValueType::Enum(enumeration), o)
+    }
+
+    /// An `if` whose arms have the type `ty`.
+    pub fn choice(&mut self, cond: ExpressionId, then: ExpressionId, otherwise: ExpressionId, ty: ValueType) -> ExpressionId {
+        let o = self.origin();
+        self.builder.expression(Expression::If { condition: cond, then, otherwise }, ty, o)
+    }
+
+    /// The read of local `i`, of the type `ty`.
+    pub fn typed_local(&mut self, i: u32, ty: ValueType) -> ExpressionId {
+        let o = self.origin();
+        self.builder.expression(Expression::Local(i), ty, o)
+    }
+
+        /// A `$limit` call at `site` of `x` through `f`, with an optional seed.
     pub fn limit(&mut self, site: u32, x: ExpressionId, f: ExpressionId, seed: Option<ExpressionId>) -> ExpressionId {
         let o = self.origin();
         self.builder.expression(Expression::Limit { site, unlimited: x, limiter: f, seed }, ValueType::F64, o)
@@ -154,7 +182,7 @@ impl Devices {
     const FILE: &'static str = "devices.msl";
 
     fn origin(line: u32, column: u32) -> IrOrigin {
-        IrOrigin { file: Self::FILE.to_string(), line, column }
+        IrOrigin { file: Self::FILE.into(), line, column }
     }
 
     fn param(name: &str, default: Option<f64>, check: Option<ExpressionId>, line: u32) -> BodyParam {
@@ -164,7 +192,8 @@ impl Devices {
             default: default.map(|v| TypeConstant::Real(IrReal::new(v))),
             check,
             check_label: None,
-            structural: false,
+            structure: Default::default(),
+            source: Default::default(),
             origin: Self::origin(line, 5),
         }
     }
@@ -191,7 +220,56 @@ impl Devices {
         b.nature("Electrical", voltage, Some(current))
     }
 
-    /// `std/analog.msl`: `pub fn vt(t: f64) -> f64 { K_B * t / Q }`, constants folded.
+    /// The arena entry of `std::option::Option<f64>`, the instance of `enum Option<T> { None, Some(T) }` of `std/option.msl`,
+    /// with the derives it holds at `f64` (H.8 rule 6: no `Eq`, `Ord` or `Hash`).
+    pub fn option_of_f64(b: &mut IrBuilder) -> IrTypeId {
+        let variants = vec![
+            TypeVariantData { name: "None".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] },
+            TypeVariantData { name: "Some".into(), discriminant: 1, form: TypeFieldsForm::Tuple, fields: vec![("0".into(), ValueType::F64)] },
+        ];
+        b.type_data(TypeData {
+            name: "Option<f64>".into(),
+            path: "std::option::Option<f64>".into(),
+            origin: IrOrigin { file: "option.msl".into(), line: 1, column: 1 },
+            kind: ModelTypeKind::Enum { tag_levels: 1, variants },
+            derives: Derives { clone: true, copy: true, partial_eq: true, partial_ord: true, debug: true, repr: true, ..Derives::default() },
+            instance: Some(GenericInstance { item: "Option".into(), arguments: vec!["f64".into()] }),
+            repr: Default::default(),
+        })
+    }
+
+    /// `std/option.msl`: `fn unwrap_or(self, d: T) -> T { if let Some(v) = self { v } else { d } }` at `T = f64`, the instance the
+    /// elaborator gives a call of it. Locals: `self` 0, `d` 1, `v` 2.
+    pub fn unwrap_or(b: &mut IrBuilder, option: IrTypeId) -> FunctionId {
+        let name = "std::option::Option<T>.unwrap_or::<f64>";
+        if let Some(id) = b.find_function(name) {
+            return id;
+        }
+        let mut e = ExpressionBuilder::new(b, "option.msl", 1, 1);
+        let receiver = e.typed_local(0, ValueType::Enum(option));
+        let o = e.origin();
+        let present = e.builder.expression(Expression::IsVariant { expression: receiver, variant: 1 }, ValueType::Bool, o.clone());
+        let read = e.typed_local(0, ValueType::Enum(option));
+        let payload = e.builder.expression(Expression::VariantField { expression: read, variant: 1, field: 0 }, ValueType::F64, o);
+        let bind = e.builder.statement(Statement::Let { local: 2, initial_value: payload });
+        let value = e.local(2);
+        let then = e.block(vec![bind], Some(value), ValueType::F64);
+        let otherwise = e.local(1);
+        let body = e.if_f64(present, then, otherwise);
+        let local = |name: &str, value_type: ValueType| Local { name: name.into(), value_type, mutable: false };
+        let function = b.function(BuildFunctionSpec {
+            name: name.into(),
+            origin: IrOrigin { file: "option.msl".into(), line: 1, column: 1 },
+            params: vec![local("self", ValueType::Enum(option)), local("d", ValueType::F64)],
+            return_type: ValueType::F64,
+            locals: vec![local("self", ValueType::Enum(option)), local("d", ValueType::F64), local("v", ValueType::F64)],
+            body,
+        });
+        b.mark_instance(function, GenericInstance { item: "std::option::Option<T>.unwrap_or".into(), arguments: vec!["f64".into()] });
+        function
+    }
+
+        /// `std/analog.msl`: `pub fn vt(t: f64) -> f64 { K_B * t / Q }`, constants folded.
     pub fn vt(b: &mut IrBuilder) -> FunctionId {
         if let Some(id) = b.find_function("vt") {
             return id;
@@ -227,7 +305,7 @@ impl Devices {
         let n = e.local(new);
         let o = e.local(old);
         let diff = e.binary(BinaryOp::Sub, n, o);
-        let abs = e.math(MathFn::Abs, diff);
+        let abs = e.math(ValueMethod::Abs, diff);
         let two = e.real(2.0);
         let nv = e.local(nvt);
         let lim = e.binary(BinaryOp::Mul, two, nv);
@@ -258,7 +336,7 @@ impl Devices {
         let a = e.local(4);
         let two2 = e.real(2.0);
         let am2 = e.binary(BinaryOp::Sub, a, two2);
-        let ln = e.math(MathFn::Ln, am2);
+        let ln = e.math(ValueMethod::Ln, am2);
         let inner = e.binary(BinaryOp::Add, two, ln);
         let scaled = e.binary(BinaryOp::Mul, nv, inner);
         let up = e.binary(BinaryOp::Add, o, scaled);
@@ -268,7 +346,7 @@ impl Devices {
         let two2 = e.real(2.0);
         let a = e.local(4);
         let m = e.binary(BinaryOp::Sub, two2, a);
-        let ln = e.math(MathFn::Ln, m);
+        let ln = e.math(ValueMethod::Ln, m);
         let inner = e.binary(BinaryOp::Add, two, ln);
         let scaled = e.binary(BinaryOp::Mul, nv, inner);
         let down = e.binary(BinaryOp::Sub, o, scaled);
@@ -279,7 +357,7 @@ impl Devices {
         let n = e.local(new);
         let nv2 = e.local(nvt);
         let q = e.binary(BinaryOp::Div, n, nv2);
-        let ln = e.math(MathFn::Ln, q);
+        let ln = e.math(ValueMethod::Ln, q);
         let nonpos_branch = e.binary(BinaryOp::Mul, nv, ln);
         let junction = e.if_f64(old_pos, positive_branch, nonpos_branch);
 
@@ -436,13 +514,19 @@ impl Devices {
             Self::positive(b, BinaryOp::GreaterThan, n, 33, 17),
             Self::positive(b, BinaryOp::GreaterEqual, cj0, 34, 18),
         ];
-        // let nvt = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
+        // let nvt = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE)): `temperature()` is the `Option<f64>` the run gives,
+        // `Some` of the temperature when it was given, and `unwrap_or` the call of the method `std` writes (C148)
+        let option = Self::option_of_f64(b);
+        let unwrap_or = Self::unwrap_or(b, option);
         let mut e = ExpressionBuilder::new(b, Self::FILE, 37, 17);
         let p = e.param(n);
         let given = e.environment_flag(ValueEnvironment::TemperatureGiven);
         let temperature = e.environment(ValueEnvironment::Temperature);
+        let some = e.variant(option, 1, vec![temperature]);
+        let none = e.variant(option, 0, vec![]);
+        let read = e.choice(given, some, none, ValueType::Enum(option));
         let ambient = e.real(300.15);
-        let kelvin = e.if_f64(given, temperature, ambient);
+        let kelvin = e.call(unwrap_or, vec![read, ambient]);
         let call = e.call(vt, vec![kelvin]);
         let init = e.binary(BinaryOp::Mul, p, call);
         let let_nvt = b.statement(Statement::Let { local: nvt, initial_value: init });
@@ -451,14 +535,14 @@ impl Devices {
         let l = e.local(nvt);
         let l2 = e.local(nvt);
         let two = e.real(2.0);
-        let root = e.math(MathFn::Sqrt, two);
+        let root = e.math(ValueMethod::Sqrt, two);
         let p = e.param(is);
         let denom = e.binary(BinaryOp::Mul, root, p);
         let ratio = e.binary(BinaryOp::Div, l2, denom);
-        let ln = e.math(MathFn::Ln, ratio);
+        let ln = e.math(ValueMethod::Ln, ratio);
         let init = e.binary(BinaryOp::Mul, l, ln);
         let let_vcrit = b.statement(Statement::Let { local: vcrit, initial_value: init });
-        // let vd = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
+        // let vd = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);
         let mut e = ExpressionBuilder::new(b, Self::FILE, 39, 28);
         let x = e.probe(Terminal::Node(0), Terminal::Node(1));
         let (a_new, a_old, a_nvt, a_vcrit) = (e.local(4), e.local(5), e.local(nvt), e.local(vcrit));
@@ -473,7 +557,7 @@ impl Devices {
         let v = e.local(vd);
         let nv = e.local(nvt);
         let ratio = e.binary(BinaryOp::Div, v, nv);
-        let expression_builder = e.math(MathFn::Exp, ratio);
+        let expression_builder = e.math(ValueMethod::Exp, ratio);
         let one = e.real(1.0);
         let minus = e.binary(BinaryOp::Sub, expression_builder, one);
         let init = e.binary(BinaryOp::Mul, p, minus);
@@ -577,7 +661,7 @@ impl Devices {
         let mut e = ExpressionBuilder::new(b, "all.msl", 5, 1);
         let y = e.local(1);
         let neg = e.unary(UnaryOp::Neg, y);
-        let abs = e.math(MathFn::Abs, neg);
+        let abs = e.math(ValueMethod::Abs, neg);
         let block = e.block(vec![blk_let], Some(abs), ValueType::F64);
         let block_stmt = b.statement(Statement::Expression(block));
         let unit_stmt = b.statement(Statement::Expression(unit));
@@ -587,9 +671,9 @@ impl Devices {
         let a1 = e.real(1.0);
         let a2 = e.real(2.0);
         let pick = e.if_f64(cond, a1, a2);
-        let ln = e.math(MathFn::Ln, pick);
-        let expression_builder = e.math(MathFn::Exp, ln);
-        let sq = e.math(MathFn::Sqrt, expression_builder);
+        let ln = e.math(ValueMethod::Ln, pick);
+        let expression_builder = e.math(ValueMethod::Exp, ln);
+        let sq = e.math(ValueMethod::Sqrt, expression_builder);
         let call_arg = e.local(0);
         let called = e.call(function, vec![call_arg]);
         let temp = e.environment(ValueEnvironment::Temperature);
@@ -620,7 +704,8 @@ impl Devices {
                     default: Some(TypeConstant::Bool(true)),
                     check: None,
                     check_label: None,
-                    structural: true,
+                    structure: piperine_ir::ParamStructure::Whole,
+                    source: Default::default(),
                     origin: Self::everything_origin(),
                 },
             ],

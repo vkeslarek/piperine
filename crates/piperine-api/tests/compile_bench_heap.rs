@@ -17,7 +17,7 @@
 use std::sync::Arc;
 
 use piperine_api::fusion::FusionDecision;
-use piperine_api::{ApiProject, RequestOverrides, RunSpec};
+use piperine_api::{Project, RequestOverrides, RunSpec};
 use piperine_heap_fixtures::HeapCounter;
 use piperine_ir::Ir;
 use piperine_language::elaboration::{Elaborator, StructuralOverrides};
@@ -73,7 +73,7 @@ fn the_elaborated_ir_holds_what_its_clone_holds() {
     let case = CompileSeries::named("flops10000").expect("the case flops10000");
     let request = CaseRequest::of(&case);
     let design = request.project.design(&request.spec).expect("the case loads");
-    let overrides = StructuralOverrides::new(&request.spec.params).with_texts(&request.spec.param_texts);
+    let overrides = StructuralOverrides::none();
     let ir = Elaborator::new(&design).run_with(case.top, &overrides).expect("the case elaborates");
     drop(design);
     let before_clone = HEAP.begin();
@@ -89,7 +89,7 @@ fn the_elaborated_ir_holds_what_its_clone_holds() {
 
 /// A real open does not hold the transpiler's plans while it binds the circuit: its peak is at most 0.9 times the peak
 /// of the staged open's bind, which holds the plans, the build and the circuit together, at `grid100000` (`memory.md`,
-/// M3: 1.01 times while `Session::bind` kept the transpiler).
+/// M3: 1.01 times while `CompiledDesign::compile` kept the transpiler).
 #[test]
 fn the_open_binds_without_the_plans() {
     let _turn = HEAP.alone();
@@ -139,7 +139,7 @@ struct CaseRequest {
     /// The directory the source is written in, removed when the request is dropped.
     _directory: tempfile::TempDir,
     /// The project of the one file.
-    project: ApiProject,
+    project: Project,
     /// A transient of ten cycles of the case's top, its probe printed.
     spec: RunSpec,
 }
@@ -153,7 +153,7 @@ impl CaseRequest {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let file = directory.path().join("bench.msl");
         std::fs::write(&file, &case.source).expect("the case's source is written");
-        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
         let stop = CaseRequest::CYCLES as f64 * 10e-9 + 2.5e-9;
         let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some(case.top.into()), stop: Some(stop), print_step: Some(stop), print: vec![case.probe.into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
@@ -178,13 +178,13 @@ impl OpenByStages {
     }
 
     /// Load, check and elaborate; the design is dropped once the IR exists, as `Session::open` drops it.
-    fn front_end(&mut self, project: &ApiProject, spec: &RunSpec, top: &str) -> Arc<Ir> {
+    fn front_end(&mut self, project: &Project, spec: &RunSpec, top: &str) -> Arc<Ir> {
         let design = project.design(spec).unwrap_or_else(|failure| panic!("load: {failure}"));
         self.close("load");
         Types::check_model(&design).unwrap_or_else(|found| panic!("check: {found:?}"));
         drop(Types::check(&design, top).unwrap_or_else(|found| panic!("check: {found:?}")));
         self.close("check");
-        let overrides = StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts);
+        let overrides = StructuralOverrides::none();
         let ir = Elaborator::new(&design).run_with(top, &overrides).unwrap_or_else(|found| panic!("elaborate: {found:?}"));
         self.close("elaborate");
         drop(design);

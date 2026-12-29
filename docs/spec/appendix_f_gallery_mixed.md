@@ -81,6 +81,7 @@ module SarAdc(vin: Electrical, in clk: Bit, in start: Bit, out code: Bit<u8>, ou
     signal vh: Electrical;
     signal vdac: Electrical;
     signal cmp: Bit;
+    signal qpar: Charge;
     let sh = SampleHold(vin, vh, start); // 12.1
     let dac = Dac8(code, vdac);
     let comp = Comparator(vh, vdac, cmp); // 13
@@ -88,7 +89,8 @@ module SarAdc(vin: Electrical, in clk: Bit, in start: Bit, out code: Bit<u8>, ou
 }
 
 analog for SarAdc {
-    i(dac.core) +> ddt(cpar * v(dac.core));
+    charge(qpar) +> cpar * v(dac.core);
+    i(dac.core) +> ddt(qpar);
 } // the parent's own branch on a public node
 ```
 
@@ -110,7 +112,7 @@ analog for SarAdc {
 | --- | --- |
 | `(0, 0)` commits | `code ← 0x80`, `done ← false`, `bit ← 7`, `busy ← false`, `held ← 0.0`, `cmp ← false` (§16 step 2). |
 | Solve | `v(vh) = 0`. `v(src) = v(dac.core) = v(vdac) = vref / 2`; `cpar` carries no flow. Every node has a resistive path. |
-| Reactions of `(0, 0)` | `v(vh, vdac)` is negative. `dn = above(−v(inp, inn))` fires through its `init()` arm (§22.2). `q <- up` commits false, the value `cmp` already has. |
+| Reactions of `(0, 0)` | `v(vh, vdac)` is negative. `dn`, the `above` of `−v(inp, inn)`, fires through its `init()` arm (§22.2). `q <- up` commits false, the value `cmp` already has. |
 | `clk` or `start` high at 0 | A carrier that starts high has not risen (§13 rule 6): no conversion starts at `(0, 0)`. A conversion starts at the first rise after it. |
 
 **Semantics walkthrough: one conversion.**
@@ -118,13 +120,15 @@ analog for SarAdc {
 | Instant | Trace |
 | --- | --- |
 | `start` rises at `(t_s, 0)` | A time point: the `SampleHold` reaction probes (§12.1.5, §17.2.2). It commits `held <- v(vin)`. |
-| `(t_s, 1)` | `held` applies and the first step after `t_s` reads it: a jump (§15.2). `vh` is the potential of a source with no state, so it steps. `cross` is compared across the jump (§13 rule 5). A crossing found there fires at `(t_s, 2)`, and `cmp` applies at `(t_s, 3)`. |
+| `(t_s, 1)` | `held` applies and the first step after `t_s` reads it: a jump (§15.2). `vh` is the potential of a source with no state, so it steps. `cross` is compared across the jump (§13 rule 5). A crossing found there fires at microstep 0 of that step (§15.2 rule 4), and `cmp` applies at its microstep 1. |
 | First `clk` edge with `start` high | The first reaction fires: `busy`, `bit ← 7`, `code ← 0x80`, `done ← false`. The second does not: it reads the old `busy` (§12.1.1). |
 | Each of the next eight edges | The second reaction reads `cmp` and `code`. It keeps or clears bit `bit`, and sets the next lower bit as the new trial. |
 | One microstep later | `code` applies; `Dac8` reads it: a jump. `cpar · v(core)` is a state and stays (§15.2.1). `v(src)` steps, and the flow through `rout` with it. |
 | Between edges | `v(vdac)` settles with time constant `rout · cpar`, 50 ps. If it passes `v(vh)`, the comparator's `cross` is located (§17.3) and `cmp` follows at the next microstep. |
 | Last edge (`bit == 0`) | `code <- kept; done <- true; busy <- false`. `code` changes only if bit 0 was cleared. |
 | Never together | `busy` separates the two reactions. If both guards held, source order would decide each level (§12.1.2). |
+
+> **Amendment.** (question 34, decided 2026-12-24 by delegation) F.1: the microsteps follow §15.2 rule 4. *(PARA REVISÃO)*
 
 **Semantics walkthrough: time points and analyses.**
 
@@ -249,8 +253,10 @@ module Pll(in fref: Bit, out clk: Bit) {
 | Jumps | Changes of `up` and `dn`, and the two jumps of each VCO wrap (D.3). |
 | Loop frequency | `vc` starts at 0 V: the VCO runs at `f0`, 1 GHz, and `fdiv` at 125 MHz. |
 | `Dc` | Singular, naming `vc` and `mid`: the truth about a charge-pump filter (§16). |
-| `Ac`, `Noise` | Their operating point fails the same way, also at a transient's last instant (§16.4.2). The loop is closed through discrete carriers and event times, so its response needs a periodic analysis (§16.3, G.30). |
+| `Ac`, `Noise` | Their operating point fails the same way. Run at a transient's last instant they solve no point: they are linearized around the transient's final solution and have a response (§16.4 rule 2). The loop is closed through discrete carriers and event times, so the response of the loop needs a periodic analysis (§16.3, G.30). |
 | Gradients | Edge times move with `kvco`, `f0`, `icp` and the filter params through the located VCO crossings (§23.3.2). |
+
+> **Amendment.** (question 56, decided 2026-12-24 by delegation) F.2: `ac` and `noise` at a transient's last instant follow §16.4 rule 2: they are not singular there. *(PARA REVISÃO)*
 
 ## F.3 DRAM array with a swappable cell
 
@@ -311,6 +317,25 @@ analog<ROWS, COLS> for Dram<ROWS, COLS> {
 > that starts low has not fallen at `(0, 0)` (§13 rule 6), so the declared `bit = false` is
 > kept; no guard is needed.
 
+F.3 places `Dram1T1C`, which §8.4 declares (`cs`, `ron`, `rleak`, `sn`) with no behavior. The behavior the
+walkthrough traces is this block:
+
+```rust,fragment
+/// The analog behavior of the cell of §8.4: an access resistor to the storage capacitor, which leaks to ground.
+analog for Dram1T1C {
+    i(c.bl, sn) +> if c.wl {
+        v(c.bl, sn) / ron
+    } else {
+        0.0
+    }; // the access branch: ron when the word line is high, open when low
+    i(sn) +> cs * ddt(sn) + v(sn) / rleak; // the storage capacitor and its leak, to gnd
+}
+```
+
+> **Resolution.** *(new)* With the declaration of §8.4 alone the storage node floats and the operating point fails
+> (`E0503`, a singular Jacobian). The block is the behavior the trace states; the module declaration of §8.4 is
+> unchanged.
+
 **Semantics walkthrough: structure.**
 
 | Aspect | Trace |
@@ -326,7 +351,7 @@ analog<ROWS, COLS> for Dram<ROWS, COLS> {
 
 | Aspect | Trace |
 | --- | --- |
-| Operating point | Word lines low: the access branch has `g = 0` and carries no flow. Each `bl[c]` reaches `vref` through an `RSwitch`, on or off: 0.5 V. Each `sn` is held at 0 V, and its leak agrees (§16). |
+| Operating point | Word lines low: the access branch has `g = 0` (the `else` arm contributes no flow). Each `bl[c]` reaches `vref` through an `RSwitch`, on or off: 0.5 V. Each `sn` reaches `gnd` through `rleak`, held at 0 V by its `= value` and its leak (§16). |
 | `(0, 0)` | `SenseAmp` starts with `q` false until the first `sense` edge. If `sense` starts high, `en.rise()` does not fire (§13 rule 6). |
 | Precharge | `pre` high: `bl` follows `vref` through `ron`. `pre` low: `bl` floats on `cbl`, leaking through `roff`. |
 | Word line rises | `analog` of `COLS` cells reads it: a time point and a jump. The switch is resistive, so `cs · v(sn)` and `cbl · v(bl)` stay (§15.2.1). The flows step. |

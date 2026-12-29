@@ -3,7 +3,6 @@
 
 use std::collections::BTreeSet;
 
-use piperine_abi::raw::aspect;
 use piperine_ir::{Body, CarrierRole, EventSource, Expression, ExpressionId, InstanceHandle, InstanceId, Ir, IrNetId, Statement};
 
 use crate::plan::{BodyPlan, PlanMode, PlanSource};
@@ -16,14 +15,13 @@ pub enum FusionExclusion {
     External,
     /// Its body has a node, a branch, an `analog` block, a `cross` event, or digital code that reads a continuous pin.
     AnalogPart,
+    /// The host reads a named `let` of its body and nothing of it is analog: the value is a function of the body's own device
+    /// (`operating_point`), which a unit does not hold. The values and the time points of the run are those of the fused design.
+    ObservedLet,
     /// A commit or a definition with `after`.
     DelayedCommit,
-    /// A reaction reads the `HORIZON` of its call (no MSL code does; a foreign or hand-written shape may).
-    ReadsHorizon,
     /// A carrier of a resolved nature, its drive or `others()`.
     ResolvedNet,
-    /// No MSL body: a device the IR does not hold, named for the report of a mixed netlist.
-    Foreign,
     /// An `at`, `settle` or `start` event.
     TimerOrSettle,
     /// An array of carriers or a drive of one element.
@@ -52,10 +50,9 @@ impl FusionExclusion {
         match self {
             FusionExclusion::External => "an external device".to_string(),
             FusionExclusion::AnalogPart => "an analog part".to_string(),
+            FusionExclusion::ObservedLet => "a `let` the host reads".to_string(),
             FusionExclusion::DelayedCommit => "a definition with `after`, or a commit with a nonzero `after`".to_string(),
-            FusionExclusion::ReadsHorizon => "reads `HORIZON`".to_string(),
             FusionExclusion::ResolvedNet => "a resolved net".to_string(),
-            FusionExclusion::Foreign => "a foreign device".to_string(),
             FusionExclusion::TimerOrSettle => "an `at`, `settle` or `start` event".to_string(),
             FusionExclusion::ArrayCarrier => "an array of carriers".to_string(),
             FusionExclusion::SessionParameter => "reads a `simparam`".to_string(),
@@ -72,8 +69,8 @@ impl FusionExclusion {
     pub fn of_body(body: Body<'_>, plan: &BodyPlan) -> Option<FusionExclusion> {
         let checks: [(fn(Body<'_>, &BodyPlan) -> bool, FusionExclusion); 8] = [
             (Self::has_analog_part, FusionExclusion::AnalogPart),
+            (Self::has_observed_let, FusionExclusion::ObservedLet),
             (Self::has_delayed_commit, FusionExclusion::DelayedCommit),
-            (Self::reads_horizon, FusionExclusion::ReadsHorizon),
             (Self::has_resolved_net, FusionExclusion::ResolvedNet),
             (Self::has_timer_or_settle, FusionExclusion::TimerOrSettle),
             (Self::has_array_carrier, FusionExclusion::ArrayCarrier),
@@ -83,15 +80,17 @@ impl FusionExclusion {
         checks.into_iter().find(|(holds, _)| holds(body, plan)).map(|(_, exclusion)| exclusion)
     }
 
-    /// A node, a branch, an `analog` block, a `cross` event, an operating-point variable (its writer, `operating_point`,
-    /// is an analog function the solver calls at an accepted solution), or a discrete function or reaction that reads a
-    /// continuous pin.
+    /// A node, a branch, an `analog` block, a `cross` event, or a discrete function or reaction that reads a continuous pin.
     fn has_analog_part(body: Body<'_>, plan: &BodyPlan) -> bool {
-        let observed = plan.functions().iter().any(|function| function.mode == PlanMode::OperatingPoint);
         let crosses = body.events().iter().any(|event| matches!(event.source, EventSource::Cross { .. }));
         let reaction_reads = plan.reactions().iter().flat_map(|reaction| reaction.reads.iter());
         let reads_pin = plan.digital_reads().chain(reaction_reads).any(|read: &PlanSource| read.is_pin());
-        !body.nodes().is_empty() || !body.branches().is_empty() || body.analog().is_some() || crosses || reads_pin || observed
+        !body.nodes().is_empty() || !body.branches().is_empty() || body.analog().is_some() || crosses || reads_pin
+    }
+
+    /// An operating-point variable: what the host reads adds a function to the body, and no analog part.
+    fn has_observed_let(_: Body<'_>, plan: &BodyPlan) -> bool {
+        plan.functions().iter().any(|function| function.mode == PlanMode::OperatingPoint)
     }
 
     /// A definition with `after` (any delay: a delayed definition is a pin, an event and a reaction of its own), or a
@@ -104,11 +103,6 @@ impl FusionExclusion {
             .flat_map(|k| body.reaction_statements(k))
             .any(|id| matches!(ir.statement(id), Statement::Commit { after: Some(after), .. } if nonzero(*after)));
         body.drives().iter().any(|drive| drive.after.is_some()) || delayed_commit
-    }
-
-    /// A reaction of the shape that reads the `HORIZON` of its call.
-    fn reads_horizon(_: Body<'_>, plan: &BodyPlan) -> bool {
-        plan.shape().reactions.iter().any(|reaction| reaction.reads.iter().any(|read| read.aspect == aspect::HORIZON))
     }
 
     /// A carrier of a resolved nature (its drive and `others()` come with it).

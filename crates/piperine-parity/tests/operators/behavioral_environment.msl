@@ -1,0 +1,28 @@
+//! Twin of `behavioral_environment.cir`: what the law of a behavioural source reads of its environment, `temper`, `time`
+//! and `hertz`. The source of `t` has an instance temperature of 80 C, which its `temper` does not read.
+
+use std::spice::source::BehavioralVoltageSource;
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// 1 V with a unit AC stimulus on top.
+module AcLevel(p: Electrical) { volts: f64 = 1.0; }
+analog for AcLevel { v(p, gnd) +> volts + ac_stim(1.0); }
+
+module EnvironmentBench() {
+    signal a: Electrical;
+    signal t: Electrical;
+    signal s: Electrical;
+    signal h: Electrical;
+    let held = AcLevel(a);
+    let temperature_source = BehavioralVoltageSource(t, gnd, [a]) { temp: Some(80.0), value: |_, environment| environment.temper };
+    let time_source = BehavioralVoltageSource(s, gnd, [a]) { value: |_, environment| environment.time };
+    let frequency_source = BehavioralVoltageSource(h, gnd, [a]) { value: |[a], environment| v(a) * (1.0 + environment.hertz * 1e-6) };
+    let r1 = Resistor(t, gnd) { r: 1k };
+    let r2 = Resistor(s, gnd) { r: 1k };
+    let r3 = Resistor(h, gnd) { r: 1k };
+}

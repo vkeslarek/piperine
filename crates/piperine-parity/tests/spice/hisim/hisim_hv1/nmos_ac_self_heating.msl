@@ -1,0 +1,17 @@
+//! Twin of `nmos_ac_self_heating.cir`: nmos, self-heating with cth0 moved: the admittances from the drain at vgs = vds = 10 V (the thermal pole).
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1SelfHeating;
+
+module NmosAcSelfHeating() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    signal t: Thermal;
+    let vd = Source { dc: 10.0, ac: 1.0 }(d, gnd);
+    let vg = Source { dc: 10.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv1SelfHeating { l: 5e-06, w: 5e-05, coovlps: Some(0), coselfheat: 1, tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.01, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0, cth0: 1.1e-07 }(d, g, s, b, t);
+}

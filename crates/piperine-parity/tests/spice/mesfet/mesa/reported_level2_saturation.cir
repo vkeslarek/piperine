@@ -1,0 +1,8 @@
+* the quantities ngspice reports for a level-2 MESA MESFET in saturation, m 3
+VD d 0 DC 3
+VG g 0 DC -0.3
+Z1 d g 0 ncard l=1u w=20u m=3
+.model ncard nmf (level=2 rd=31 rs=31 ri=3 rf=4 rg=5 ggr=0)
+.options reltol=1e-6
+.op
+.end

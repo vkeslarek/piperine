@@ -1,32 +1,30 @@
-//! `place op= value` is `place = place op value` with `place` evaluated once (Part I §1.5.12): its indexes and its old value are
-//! read before the right side runs, in an `analog` block, a function, a reaction and a const expression alike.
+//! `place op= value` is `place = place op value` with `place` evaluated once (Part I §1.5.12): the old value of the place, its
+//! index included, is read before the right side runs, in a run and in a const expression alike; and the assignment reads the
+//! old value, so a function that keeps it has every input it is made of.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, RequestOverrides, Session, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
 /// The operating point of a design written in a file of its own.
-struct OperatingPoint;
+pub struct OperatingPoint;
 
 impl OperatingPoint {
     /// Asserts that the operating point of `source`, top `Top`, has each node of `expected` at its voltage.
-    fn assert_nodes(source: &str, expected: &[(&str, f64)]) {
+    pub fn assert_nodes(source: &str, expected: &[(&str, f64)]) {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("compound_assignment.msl");
         std::fs::write(&file, source).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
         let print = expected.iter().map(|(node, _)| (*node).to_string()).collect();
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{source}: {f}"));
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{source}: {f}"));
         assert_eq!(table.rows.len(), expected.len(), "{table:?}");
         for (row, (node, voltage)) in table.rows.iter().zip(expected) {
             match &row[1] {
-                TableCell::Real(value) => assert!((value - voltage).abs() < 1e-9, "{node} is {voltage}, found {value}"),
+                TableCell::Real(value) => assert!((value - voltage).abs() < 1e-12, "{node} is {voltage}, found {value}"),
                 other => panic!("{node}: {other:?}"),
             }
         }
@@ -71,6 +69,27 @@ module Top() {
     OperatingPoint::assert_nodes(source, &[("p", 2.8), ("q", 2.8), ("r", 28.0), ("s", 610.0), ("t", 2.8), ("u", 610.0), ("z", 2.8)]);
 }
 
+/// An `x` nothing reads, written under `p1 > 1.0` and again in a loop, which can fault: both designs compile, and each
+/// output is `v(a) v(b)` = 0.7 * 0.4 = 0.28.
+#[test]
+fn a_local_written_under_a_condition_and_in_a_loop_takes_the_params_of_the_condition() {
+    let source = "module Src(a: Electrical) { dc: f64 = 0.7; }
+analog for Src { v(a) +> dc; }
+module Compound(a: Electrical, b: Electrical, o: Electrical) { p1: f64 = 2.0; n: i32 = 3; }
+analog for Compound { let x = v(a); if p1 > 1.0 { x *= v(b); } for i in 0..n { x += 1.0; } v(o) +> v(a) * v(b); }
+module Plain(a: Electrical, b: Electrical, o: Electrical) { p1: f64 = 2.0; n: i32 = 3; }
+analog for Plain { let x = v(a); if p1 > 1.0 { x = v(b); } for i in 0..n { x = 1.0; } v(o) +> v(a) * v(b); }
+module Top() {
+    signal a: Electrical; signal b: Electrical; signal c: Electrical; signal p: Electrical;
+    let s = Src(a);
+    let t = Src(b) { dc: 0.4 };
+    let m = Compound(a, b, c);
+    let k = Plain(a, b, p);
+}
+";
+    OperatingPoint::assert_nodes(source, &[("c", 0.28), ("p", 0.28)]);
+}
+
 /// Each index moves `n`, so a second run of it names another element or none:
 /// - `scaled()`: the element `[1][2]` is 6 * 3 = 18 and `n` is 2: 18 + 100 * 2 = 218;
 /// - `set()`, a plain assignment: the element `[1][2]` is 9 and `n` is 2: 209;
@@ -104,4 +123,34 @@ analog for M { v(a) +> s as f64; v(b) +> written(one); v(c) +> WRITTEN; }
 module Top() { signal a: Electrical; signal b: Electrical; signal c: Electrical; let m = M(a, b, c); }
 ";
     OperatingPoint::assert_nodes(source, &[("a", 610.0), ("b", 1502.0), ("c", 1502.0)]);
+}
+
+/// The derivative of an `op=` whose operands write what it reads (§1.5.12, §1.5.18), written in the `analog` block and in a `fn`: at
+/// `v(a)` = 1.3, `z[0]` is `v(a) * 2 v(a)`, with the derivative `4 v(a)` = 5.2, and `y` is `v(a) + 3 v(a)`, with the derivative 4.
+#[test]
+fn the_derivative_of_a_compound_assignment_reads_its_operands_in_order() {
+    let source = "module Src(a: Electrical) { dc: f64 = 1.3; }
+analog for Src { v(a) +> dc; }
+fn f(q: f64) -> f64 { let z = [q, 1.0]; let m = q; z[{ m = 2.0 * q; 0 }] *= m; z[0] }
+fn c(q: f64) -> f64 { let y = q; y += { y *= 3.0; y }; y }
+module M(a: Electrical, p: Electrical, q: Electrical, r: Electrical, s: Electrical, t: Electrical) { k: f64 = 2.0; }
+analog for M {
+    let z = [v(a), 1.0];
+    let m = v(a);
+    if k > 1.0 { z[{ m = 2.0 * v(a); 0 }] *= m; }
+    v(p) +> z[0];
+    v(q) +> ddx(z[0], v(a));
+    v(r) +> ddx(f(v(a)), v(a));
+    let y = v(a);
+    if v(a) > 0.1 { y += { y *= 3.0; y }; }
+    v(s) +> ddx(y, v(a));
+    v(t) +> ddx(c(v(a)), v(a));
+}
+module Top() {
+    signal a: Electrical; signal p: Electrical; signal q: Electrical; signal r: Electrical; signal s: Electrical; signal t: Electrical;
+    let x = Src(a);
+    let n = M(a, p, q, r, s, t);
+}
+";
+    OperatingPoint::assert_nodes(source, &[("p", 3.38), ("q", 5.2), ("r", 5.2), ("s", 4.0), ("t", 4.0)]);
 }

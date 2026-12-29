@@ -1,0 +1,17 @@
+//! H9: generation in a module body (§8.2.23): two loads of 1 and 2 kOhm, placed by a `for`, under a 1 kOhm feed from 1 V.
+
+module Feed(a: Electrical, b: Electrical) { r: f64 = 1k; }
+analog for Feed { i(a, b) +> v(a, b) / r; }
+
+module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+
+module Bench() {
+    signal top: Electrical;
+    signal mid: Electrical;
+    let source = Vdc(top);
+    let feed = Feed(top, mid);
+    for k in 0..2 {
+        let load = Feed { r: 1k * ((k + 1) as f64) }(mid, gnd);
+    }
+}

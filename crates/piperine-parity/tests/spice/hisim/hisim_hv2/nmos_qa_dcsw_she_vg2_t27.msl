@@ -1,0 +1,16 @@
+//! Twin of `nmos_qa_dcsw_she_vg2_t27.cir`: nmos, tests/hisimhv2 dcSw_she: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 2.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; coselfheat = 1, powrat = 0.5.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+
+module NmosQaDcswSheVg2T27() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 2.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { w: 2e-05, coovlps: Some(0), coselfheat: 1, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, powrat: 0.5, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0 }(d, g, s, b);
+}

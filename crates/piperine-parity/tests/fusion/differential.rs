@@ -171,7 +171,7 @@ fn a_fault_or_a_finish_in_a_later_pass_comes_at_its_microstep() {
     let sim = finish.fused.stream("sim");
     assert_eq!(sim.len(), 1, "one `sim` record ends the run");
     assert!(sim[0].holds("finish"));
-    assert!((sim[0].time - 25e-9).abs() < 1e-12, "{}", sim[0].time);
+    assert!((sim[0].time.expect("a time") - 25e-9).abs() < 1e-12, "{}", sim[0].time.expect("a time"));
     let counts = finish.fused.changes("Top.q");
     assert_eq!(counts.last().map(|c| c.1.clone()), Some(vec![3]));
 }
@@ -182,7 +182,7 @@ fn a_fused_record_keeps_its_stream_site_instant_and_order_once() {
         let comparison = Scenario::of(file, 2e-7).identical();
         let records: Vec<&_> = comparison.fused.stream(stream);
         assert_eq!(records.len(), expected, "{file}: one record per rising edge, none twice");
-        let instants: Vec<f64> = records.iter().map(|record| record.time).collect();
+        let instants: Vec<f64> = records.iter().map(|record| record.time.expect("a time")).collect();
         assert!(instants.windows(2).all(|pair| pair[0] < pair[1]), "{file}: in order of time: {instants:?}");
         assert!(records.iter().all(|record| record.instance == instance), "{file}: the instance of the member");
     }
@@ -215,6 +215,25 @@ fn a_commit_to_a_field_of_a_carrier_lands_at_the_field() {
     // `u.b <- u.b + 3` commits the second field of the register: the unit lands it at the field's byte of the slot
     let comparison = Scenario::of("field_commit", 2e-7).identical();
     assert!(comparison.fused.changes("Top.u").len() > 2, "the pair moves at every edge");
+}
+
+#[test]
+fn the_commits_of_one_reaction_apply_in_order_across_the_boundary_of_a_unit() {
+    let scenario = Scenario::of("commits_of_one_reaction", 3e-8);
+    let report = scenario.report();
+    let fused: Vec<&str> = report.domains.iter().flat_map(|domain| &domain.members).map(String::as_str).collect();
+    for member in ["Top.m0", "Top.m1", "Top.m2", "Top.m3", "Top.m4", "Top.m5", "Top.m6", "Top.m7.inner", "Top.m8", "Top.m9"] {
+        assert!(fused.contains(&member), "{member} is fused:\n{}", report.text());
+    }
+    let comparison = scenario.identical();
+    for observed in [&comparison.fused, &comparison.unfused] {
+        assert_eq!(observed.error, None);
+        let checks: Vec<String> = observed.stream("checks").iter().map(|record| format!("{record:?}")).collect();
+        assert_eq!(checks.len(), 13, "every check of the design ran");
+        assert!(checks.iter().all(|check| !check.contains("false")), "{}", checks.join("\n"));
+        // the port of a whole commit followed by one of an element: both hold
+        assert_eq!(observed.changes("Top.whole").last().map(|(_, bytes)| bytes.clone()), Some(vec![1, 9]));
+    }
 }
 
 #[test]

@@ -3,16 +3,19 @@
 //! (`[bool; WIDTH]` to `Option` of the type), so a carrier of it commits the levels `encode` gives and reads
 //! its value back by `decode`.
 //!
-//! An `Option` result is no IR value of elaboration, so the author's `decode` is two IR functions, one for each
-//! half (`T.decode.is`, `T.decode.val`); the IR's `decode` is the function that packs them again.
+//! A constant a pin starts from (a param's value, an initial value, or a part of one) that is of such a type is the levels
+//! `encode` gives too, never the fields of the type: [`ValueLowering::encode_pin_constants`] writes them once every body is lowered.
+//!
+//! The author's `decode` is the IR's `decode`; `present` names the variant of its `Option` result that holds the value.
 
 
 use super::ValueLowering;
-use piperine_ir::{Expression, FunctionId, BuildFunctionSpec, Local, IrTypeId, ValueType};
+use piperine_ir::{AggregateData, AggregateId, FunctionId, IrTypeId, TypeConstant, ValueType};
 
-use crate::elaboration::functions::variants::Half;
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::pom::{DeclarationId, DeclarationKind};
-use crate::elaboration::functions::instances::{ConcreteValue, FunctionInstance};
+use crate::elaboration::functions::instances::ConcreteValue;
 use crate::types::{ImplTarget, Nominal, CheckedType};
 
 /// A hand-written layout whose functions exist, set on its type once they are in the IR.
@@ -25,6 +28,12 @@ pub(in crate::elaboration) struct HandWrittenRepr {
     encode: FunctionId,
     /// `T.decode`, the whole `Option` result.
     decode: FunctionId,
+    /// The variant of the result of `decode` that holds the value: the tag of `Some`.
+    present: u32,
+    /// The declaration of `encode`, which a constant of the type is run through.
+    encode_item: DeclarationId,
+    /// What the parameters of the `impl` take for the type; empty for an `impl` with none.
+    arguments: Vec<ConcreteValue>,
 }
 
 impl ValueLowering<'_, '_, '_> {
@@ -64,15 +73,12 @@ impl ValueLowering<'_, '_, '_> {
     /// The layout the `impl Repr` `owner` gives the type `decl`.
     fn lower_hand_written_repr(&mut self, owner: DeclarationId, decl: DeclarationId) -> Option<HandWrittenRepr> {
         let ty = self.state.values.type_arena.id_of(decl)?;
-        let own = self.value_type(&Self::declared_type(self.state.design.declaration_data(decl).kind.clone(), decl))?;
         let width = self.hand_written_width(owner, &[])?;
         let encode_item = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprEncode)?;
         let decode_item = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprDecode)?;
-        let (encode, _) = self.functions().request(encode_item, Half::Whole)?;
-        let (presence, _) = self.functions().request(decode_item, Half::Presence)?;
-        let (payload, _) = self.functions().request(decode_item, Half::Payload)?;
-        let decode = self.pack_decode(decode_item, &[], &own, width, presence, payload);
-        Some(HandWrittenRepr { value_type: ty, width, encode, decode })
+        let (encode, _) = self.functions().request(encode_item)?;
+        let (decode, _) = self.functions().request(decode_item)?;
+        Some(HandWrittenRepr { value_type: ty, width, encode, decode, present: self.present_variant()?, encode_item, arguments: Vec::new() })
     }
 
     /// The layout the generic `impl Repr` `owner` gives the instance `nominal` of its type, registered as the arena
@@ -84,15 +90,12 @@ impl ValueLowering<'_, '_, '_> {
             _ => CheckedType::Struct(nominal.clone()),
         };
         let arguments = self.hand_written_arguments(owner, &instance)?;
-        let own = self.value_type(&instance)?;
         let width = self.hand_written_width(owner, &arguments)?;
         let encode_item = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprEncode)?;
         let decode_item = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprDecode)?;
-        let (encode, _) = self.functions().request_instance(encode_item, arguments.clone(), Half::Whole)?;
-        let (presence, _) = self.functions().request_instance(decode_item, arguments.clone(), Half::Presence)?;
-        let (payload, _) = self.functions().request_instance(decode_item, arguments.clone(), Half::Payload)?;
-        let decode = self.pack_decode(decode_item, &arguments, &own, width, presence, payload);
-        Some(HandWrittenRepr { value_type: ty, width, encode, decode })
+        let (encode, _) = self.functions().request_instance(encode_item, arguments.clone())?;
+        let (decode, _) = self.functions().request_instance(decode_item, arguments.clone())?;
+        Some(HandWrittenRepr { value_type: ty, width, encode, decode, present: self.present_variant()?, encode_item, arguments })
     }
 
     /// The checker's type of the struct or enum `decl`, not generic.
@@ -101,22 +104,6 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Enum(_) => CheckedType::enumeration(decl),
             _ => CheckedType::structure(decl),
         }
-    }
-
-    /// The IR function `Type.decode` that gives the whole `Option` of the author's `decode`: it calls the
-    /// two halves with its one argument and packs their results.
-    fn pack_decode(&mut self, item: DeclarationId, arguments: &[ConcreteValue], own: &ValueType, width: u32, presence: FunctionId, payload: FunctionId) -> FunctionId {
-        let origin = self.state.locator.declaration(item);
-        let levels = ValueType::Array(Box::new(ValueType::Bool), u64::from(width));
-        let option = ValueType::Option(Box::new(own.clone()));
-        let is_args = vec![self.emit(Expression::Local(0), levels.clone(), origin.clone())];
-        let is = self.emit(Expression::Call { function: presence, arguments: is_args }, ValueType::Bool, origin.clone());
-        let val_args = vec![self.emit(Expression::Local(0), levels.clone(), origin.clone())];
-        let value = self.emit(Expression::Call { function: payload, arguments: val_args }, own.clone(), origin.clone());
-        let body = self.emit(Expression::OptionPack { is, value }, option.clone(), origin.clone());
-        let levels_param = Local { name: "levels".into(), value_type: levels, mutable: false };
-        let name = if arguments.is_empty() { self.impl_qualified_name(item) } else { FunctionInstance { item, arguments: arguments.to_vec() }.name(self) };
-        self.state.functions.variants.add_synthetic(BuildFunctionSpec { name, origin, params: vec![levels_param.clone()], return_type: option, locals: vec![levels_param], body })
     }
 
     /// The `encode` of the hand-written `Repr` of what the carrier `decl` holds, with the arguments its `impl` takes for
@@ -131,7 +118,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The initial value of a carrier of a hand-written layout: the levels word `encode` gives for the folded
     /// `expr`, run for the arguments of its `impl`. `None` after a diagnostic.
     pub(in crate::elaboration) fn encoded_initial_value(&mut self, expr: crate::pom::BodyExpressionId, encode: DeclarationId, arguments: &[ConcreteValue], frame: usize) -> Option<piperine_ir::TypeConstant> {
-        let bindings = self.frame_bindings(frame);
+        let bindings = self.frame_bindings(frame).for_initial_values();
         let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(encode, arguments));
         let word = self.state.constants.encoded_word(expr, encode, &bindings);
         self.state.constants.set_substitution(outer);
@@ -146,18 +133,29 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The levels word a carrier of a hand-written layout starts at when it writes no initial value: the levels `encode` gives
     /// for the `default` value of its type (§3.3.4), run for the arguments of its `impl`. `None` after a diagnostic.
-    pub(in crate::elaboration) fn encoded_default(&mut self, encode: DeclarationId, arguments: &[ConcreteValue], default: piperine_ir::TypeConstant) -> Option<piperine_ir::TypeConstant> {
+    pub(in crate::elaboration) fn encoded_default(&mut self, encode: DeclarationId, arguments: &[ConcreteValue], default: TypeConstant) -> Option<TypeConstant> {
+        self.encoded_constant(encode, arguments, default, "the levels of a `Default` value")
+    }
+
+    /// The levels word `encode`, run for the arguments of its `impl`, gives for the constant `value` of the IR; `what` names the
+    /// constant in a fault. `None` after a diagnostic.
+    fn encoded_constant(&mut self, encode: DeclarationId, arguments: &[ConcreteValue], value: TypeConstant, what: &str) -> Option<TypeConstant> {
         let DeclarationKind::Fn(data) = &self.state.design.declaration_data(encode).kind else { return None };
         let body = data.body.clone()?;
-        let Some(crate::pom::BodyStatementKind::Expression { expression: at, .. }) = body.statements.last().map(|stmt| self.state.design.statement_node(*stmt).kind.clone()) else { return None };
-        let tree = self.imported_tree(default);
+        let Some(crate::pom::BodyStatementKind::Expression { expression: at, .. }) = body.statements.last().map(|stmt| self.state.design.statement_node(*stmt).kind.clone()) else {
+            let written = self.state.design.declaration_data(encode);
+            let (file, span) = (written.file, written.span);
+            self.broken_invariant(file, span, "an `encode` whose body ends in no expression gives no levels for a constant");
+            return None;
+        };
+        let tree = self.imported_tree(value);
         let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(encode, arguments));
         let word = self.state.constants.encoded_tree_word(at, encode, &tree);
         self.state.constants.set_substitution(outer);
         match word {
             Ok(word) => Some(word),
             Err(fault) => {
-                self.const_fault(&fault, "the levels of a `Default` value");
+                self.const_fault(&fault, what);
                 None
             }
         }
@@ -168,8 +166,56 @@ impl ValueLowering<'_, '_, '_> {
         if !self.state.diagnostics.is_empty() {
             return;
         }
-        for layout in layouts {
-            self.state.builder.set_repr(layout.value_type, piperine_ir::ReprForm::HandWritten { width: layout.width, encode: layout.encode, decode: layout.decode });
+        for layout in &layouts {
+            self.state.builder.set_repr(layout.value_type, piperine_ir::ReprForm::HandWritten { width: layout.width, encode: layout.encode, decode: layout.decode, present: layout.present });
         }
+        self.encode_pin_constants(&layouts);
+    }
+
+    /// Writes every constant a pin starts from as the pin holds it: a value of a type of `layouts`, whole or a part of a
+    /// composite, becomes the levels word its `encode` gives (§2 rule 4). The bodies are lowered by now, so whatever reads a
+    /// constant as a value has read it.
+    fn encode_pin_constants(&mut self, layouts: &[HandWrittenRepr]) {
+        if layouts.is_empty() {
+            return;
+        }
+        let named = |value: &TypeConstant| match value {
+            TypeConstant::Aggregate(id) => Some(*id),
+            _ => None,
+        };
+        let held: BTreeSet<AggregateId> = self.state.builder.pin_constants().into_iter().filter_map(|value| named(value)).collect();
+        let mut encoded: BTreeMap<AggregateId, TypeConstant> = BTreeMap::new();
+        for id in held {
+            // the first fault is said once: the constants after it hold what was written
+            let Some(value) = self.pin_constant(layouts, id) else { return };
+            encoded.insert(id, value);
+        }
+        for value in self.state.builder.pin_constants() {
+            if let Some(levels) = named(value).and_then(|id| encoded.get(&id)) {
+                *value = *levels;
+            }
+        }
+    }
+
+    /// The composite constant `id` as a pin holds it: the levels word of a type of `layouts`, else the constant with each of its
+    /// parts so. `None` after a diagnostic.
+    fn pin_constant(&mut self, layouts: &[HandWrittenRepr], id: AggregateId) -> Option<TypeConstant> {
+        let data = self.state.builder.aggregate_at(id).clone();
+        if let ValueType::Struct(value_type) | ValueType::Enum(value_type) = data.value_type
+            && let Some(layout) = layouts.iter().find(|layout| layout.value_type == value_type)
+        {
+            return self.encoded_constant(layout.encode_item, &layout.arguments, TypeConstant::Aggregate(id), "the levels of a constant");
+        }
+        let mut parts = Vec::with_capacity(data.parts.len());
+        for part in &data.parts {
+            parts.push(match part {
+                TypeConstant::Aggregate(part) => self.pin_constant(layouts, *part)?,
+                other => *other,
+            });
+        }
+        if parts == data.parts {
+            return Some(TypeConstant::Aggregate(id));
+        }
+        Some(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { parts, ..data })))
     }
 }

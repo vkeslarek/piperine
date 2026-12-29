@@ -1,0 +1,9 @@
+* the bench of ac_nhfet with the thermionic gate currents of gatemod 1
+VG a 0 DC 0.4 AC 1.0
+RG a g 10000.0
+VD b 0 DC 1.5
+RL b d 1000.0
+Z1 d g 0 hm l=1e-6 w=10e-6
+.model hm nhfet gatemod=1 level=5 vt0=0.13 lambda=0.17 m=2.57 vs=150000.0 mu=0.385 eta=1.32 sigma0=0.04 nmax=6000000000000000.0 mc=2.5 p=0.8 eta1=1.8 d1=2.5e-08 vt1=0.5 epsi=1.1e-10 cds=3e-15 rg=5.0 ri=2.0 rf=2.0
+.ac dec 10 1meg 100g
+.end

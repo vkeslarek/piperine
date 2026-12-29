@@ -1,0 +1,8 @@
+* the bulk junctions reverse biased: the saturation current is and gmin
+V1 d 0 DC 0.0
+V2 g 0 DC 0.0
+V3 b 0 DC 0.0
+M1 d g 0 b nmod1 l=1e-06 w=5e-06
+.model nmod1 NMOS (level=6 cgdo=3.93e-10 cgso=3.93e-10 cj=0.0004091 cjsw=3.078e-10 gamma=0.60309 is=1e-09 kc=3.8921e-05 kv=0.91602 lambda0=0.013333 lambda1=0.0046901 ld=1e-07 mj=0.307 mjsw=0.01 nc=1.1739 nss=0.0 nsub=4.9999999e+16 nv=0.87225 pb=1.0 phi=1.0 tox=1.98e-08 tpg=1 vto=0.69486)
+.dc v3 -5.0 0.0 0.25
+.end

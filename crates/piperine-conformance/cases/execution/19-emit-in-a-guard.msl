@@ -1,0 +1,8 @@
+//! items: 19/10
+//! expect: refuse E0601 at 7:18
+
+fn told(x: u8) -> bool { emit("told", x); true }
+module Top() { signal s: Bit<u8> = 0; }
+digital for Top {
+    on at(1n) && told(s) { s <- 1; }
+}

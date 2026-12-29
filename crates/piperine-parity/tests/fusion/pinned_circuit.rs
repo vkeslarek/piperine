@@ -1,6 +1,8 @@
 //! The circuit of four bench cases pinned as text (every net and every device with the binding of each of its pins),
 //! taken before the bind read the plan's tables (feature `front-end-scaling`, FS-P3 AC 1): a change to how the bind
 //! finds a port, a window or the instance a net meets never changes the circuit it binds.
+//! Re-pinned when the params of an instance became one net: the oscillator's `f` is a field of its `param:block`, and the
+//! delay it gives is a net of its own (`after:7`), read at its pin.
 
 use std::path::{Path, PathBuf};
 

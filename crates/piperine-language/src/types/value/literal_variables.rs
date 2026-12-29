@@ -8,13 +8,16 @@
 //! is taken by an `impl` whose integer type holds every value it is written with; two that take it leave the choice to the
 //! default `i32` when exactly one of them takes that, and are otherwise `E0181`, as two that take a float literal are.
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
+use std::rc::Rc;
 
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, FileId, PomResolution};
 
 use super::ExpressionTyping;
 
+use crate::types::generics::substitution::ClosedLiterals;
 use crate::types::{CheckedType, ConstTerm, GenericValue, Substitution};
 
 /// The default width of a float literal no use fixes (§1.4.2).
@@ -32,22 +35,22 @@ const INTEGER_WIDTHS: [u32; 5] = [8, 16, 32, 64, 128];
 /// The values the integer literals of one variable are written with: an integer type is the variable's only when it holds
 /// them all (A.8 rule 8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct WrittenValues {
+struct LiteralValues {
     /// The largest value written, `0` when none is positive.
     largest: u128,
     /// The magnitude of the most negative value written (`3` for `-3`), `0` when none is negative.
     most_negative: u128,
 }
 
-impl WrittenValues {
+impl LiteralValues {
     /// The value `value` of one literal, the operand of a unary `-` when `negated`.
-    fn of(value: u128, negated: bool) -> WrittenValues {
-        if negated { WrittenValues { largest: 0, most_negative: value } } else { WrittenValues { largest: value, most_negative: 0 } }
+    fn of(value: u128, negated: bool) -> LiteralValues {
+        if negated { LiteralValues { largest: 0, most_negative: value } } else { LiteralValues { largest: value, most_negative: 0 } }
     }
 
     /// The values of two variables met into one.
-    fn with(self, other: WrittenValues) -> WrittenValues {
-        WrittenValues { largest: self.largest.max(other.largest), most_negative: self.most_negative.max(other.most_negative) }
+    fn with(self, other: LiteralValues) -> LiteralValues {
+        LiteralValues { largest: self.largest.max(other.largest), most_negative: self.most_negative.max(other.most_negative) }
     }
 
     /// Whether the integer type of sign `signed` and width `width` holds every value.
@@ -66,11 +69,11 @@ struct IntegerSlot {
     signed: Option<bool>,
     /// Its width, once a use fixes that (the sign is then fixed too).
     width: Option<u32>,
-    /// Its width as a const term of the enclosing generic item (`N` of a caller's `UInt<N>`), once a use ties it to one: the
-    /// literal shares that width, whatever it is in each instance (§1.4.9). A width of its own and such a term exclude each other.
-    caller: Option<ConstTerm>,
+    /// The const parameter of the enclosing generic item its width is (`N` of a caller's `UInt<N>`), once a use ties it to one: the
+    /// literal shares that width, whatever it is in each instance (§1.4.9). A width of its own and such a parameter exclude each other.
+    caller: Option<DeclarationId>,
     /// The values its literals are written with.
-    values: WrittenValues,
+    values: LiteralValues,
 }
 
 impl IntegerSlot {
@@ -110,15 +113,15 @@ impl IntegerSlot {
     }
 
     /// The slot with what nothing fixed given its default (§1.4.2): the sign and width of `i32`. A width tied to a caller's
-    /// const term is no default's: it stays that term.
+    /// const parameter is no default's: it stays that parameter.
     fn defaulted(self) -> IntegerSlot {
         let width = if self.caller.is_some() { None } else { Some(self.width.unwrap_or(DEFAULT_INTEGER_WIDTH)) };
         IntegerSlot { signed: Some(self.signed.unwrap_or(true)), width, ..self }
     }
 
-    /// The slot whose width is also tied to the caller's const term `caller`, when one is given: a width of its own, or another
-    /// term, is a mismatch.
-    fn with_caller(self, caller: Option<ConstTerm>) -> Result<IntegerSlot, LiteralConflict> {
+    /// The slot whose width is also tied to the caller's const parameter `caller`, when one is given: a width of its own, or
+    /// another parameter, is a mismatch.
+    fn with_caller(self, caller: Option<DeclarationId>) -> Result<IntegerSlot, LiteralConflict> {
         match (self.caller, caller) {
             (_, None) => Ok(self),
             (Some(own), Some(other)) if own != other => Err(LiteralConflict::Mismatch),
@@ -133,7 +136,7 @@ impl IntegerSlot {
         match (self.signed, self.width) {
             (Some(true), Some(width)) => CheckedType::Integer(width),
             (Some(false), Some(width)) => CheckedType::UnsignedInteger(width),
-            (Some(signed), None) => CheckedType::GenericInteger { signed, width: self.caller.unwrap_or(ConstTerm::Inferred(width_root)) },
+            (Some(signed), None) => CheckedType::GenericInteger { signed, width: self.caller.map_or(ConstTerm::Inferred(width_root), ConstTerm::Param) },
             (None, _) => CheckedType::OpenInteger(root),
         }
     }
@@ -141,7 +144,7 @@ impl IntegerSlot {
     /// The slot as the integer type `Int<_>` or `UInt<_>` of sign `signed` reads it, whose width is the slot's: its own values
     /// when it has that sign, none otherwise (a type of the other sign that shares the width holds no literal of this one).
     fn read_with_sign(self, signed: bool) -> IntegerSlot {
-        let values = if self.signed == Some(signed) { self.values } else { WrittenValues { largest: 0, most_negative: 0 } };
+        let values = if self.signed == Some(signed) { self.values } else { LiteralValues { largest: 0, most_negative: 0 } };
         IntegerSlot { signed: Some(signed), values, ..self }
     }
 }
@@ -225,11 +228,23 @@ pub(in crate::types) struct LiteralMark {
     literals: usize,
 }
 
+/// What the variables of the declarations being checked were before a `meet` that may be undone (`LiteralVariables::restore`).
+struct HeldVariables {
+    /// Each such variable, by its number, and what it was.
+    slots: Vec<(u32, VariableSlot)>,
+    /// The width ties there were.
+    width_links: HashMap<u32, u32>,
+}
+
 /// The literal variables of one check and the literals they type.
 #[derive(Debug, Default, Clone)]
 pub(in crate::types) struct LiteralVariables {
     /// Each variable by its number.
     slots: Vec<VariableSlot>,
+    /// The variables of the declarations being checked.
+    open: BTreeSet<u32>,
+    /// What each variable of the declarations whose end was reached is.
+    closed: Rc<RefCell<ClosedLiterals>>,
     /// The literals typed by a variable, in the order they were typed.
     literals: Vec<OpenLiteral>,
     /// The variable of each integer literal typed with no type expected, by where it is written: a literal typed again (an
@@ -289,6 +304,7 @@ impl LiteralVariables {
     pub(in crate::types) fn float_literal(&mut self, file: FileId, span: Span, raw: &str) -> CheckedType {
         let variable = self.slots.len() as u32;
         self.slots.push(VariableSlot::Open);
+        self.open.insert(variable);
         self.literals.push(OpenLiteral { file, span, raw: raw.to_string(), variable, negated: None });
         CheckedType::open_float(variable)
     }
@@ -301,7 +317,8 @@ impl LiteralVariables {
             return self.resolved(&CheckedType::OpenInteger(*variable));
         }
         let variable = self.slots.len() as u32;
-        self.slots.push(VariableSlot::Integer(IntegerSlot { signed: None, width: None, caller: None, values: WrittenValues::of(value, negated) }));
+        self.slots.push(VariableSlot::Integer(IntegerSlot { signed: None, width: None, caller: None, values: LiteralValues::of(value, negated) }));
+        self.open.insert(variable);
         self.literals.push(OpenLiteral { file, span, raw: raw.to_string(), variable, negated: Some(negated) });
         self.integer_literals.insert((file, span), variable);
         CheckedType::OpenInteger(variable)
@@ -380,7 +397,7 @@ impl LiteralVariables {
     /// literal's, the variable itself for a float width.
     fn width_term(&self, variable: u32) -> ConstTerm {
         match self.integer_slot(variable) {
-            Some(slot) => slot.caller.unwrap_or(ConstTerm::Inferred(self.width_root(variable))),
+            Some(slot) => slot.caller.map_or_else(|| ConstTerm::Inferred(self.width_root(variable)), ConstTerm::Param),
             None => ConstTerm::Inferred(self.root(variable)),
         }
     }
@@ -437,7 +454,7 @@ impl LiteralVariables {
             CheckedType::GenericInteger { signed, width: ConstTerm::Inferred(_) } => self.fix_integer(variable, *signed, None),
             CheckedType::GenericInteger { signed, width } => {
                 self.fix_integer(variable, *signed, None)?;
-                self.join_caller_width(variable, *width)
+                self.join_caller_width(variable, width)
             }
             CheckedType::OpenInteger(other) => self.join(variable, *other),
             _ => Ok(()),
@@ -470,7 +487,7 @@ impl LiteralVariables {
                 _ if *other_signed != signed => Err(LiteralConflict::Mismatch),
                 ConstTerm::Value(width) => u32::try_from(*width).map_or(Ok(()), |width| self.fix_width(variable, width)),
                 ConstTerm::Inferred(_) => Ok(()),
-                term => self.join_caller_width(variable, *term),
+                term => self.join_caller_width(variable, term),
             },
             other => match other.integer_shape() {
                 Some((_, other_signed)) if other_signed != signed => Err(LiteralConflict::Mismatch),
@@ -509,19 +526,22 @@ impl LiteralVariables {
         self.caller_parameters.contains(&parameter)
     }
 
-    /// `term` when it is a const parameter of the declaration being checked (`N` of its own `UInt<N>`): a width a literal may
-    /// share in every instance (§1.4.9). `None` for any other term, a parameter of an `impl` being weighed among them.
-    fn caller_term(&self, term: ConstTerm) -> Option<ConstTerm> {
-        matches!(term, ConstTerm::Param(parameter) if self.caller_parameters.contains(&parameter)).then_some(term)
+    /// The const parameter of the declaration being checked `term` is (`N` of its own `UInt<N>`): a width a literal may share in
+    /// every instance (§1.4.9). `None` for any other term, a parameter of an `impl` being weighed among them.
+    fn caller_parameter(&self, term: &ConstTerm) -> Option<DeclarationId> {
+        match term {
+            ConstTerm::Param(parameter) if self.is_caller_parameter(*parameter) => Some(*parameter),
+            _ => None,
+        }
     }
 
     /// Ties the width of the integer literal variable `variable`, and of every variable whose width is tied to it, to the const
     /// term `caller` when it is a parameter of the declaration being checked (`N` of a caller's `UInt<N>`): the literal has that
     /// width in every instance, and is judged in it there (§1.4.9). A width already fixed, or another parameter, is a mismatch;
     /// a term of another item is the caller's to compare.
-    fn join_caller_width(&mut self, variable: u32, caller: ConstTerm) -> Result<(), LiteralConflict> {
+    fn join_caller_width(&mut self, variable: u32, caller: &ConstTerm) -> Result<(), LiteralConflict> {
         let Some(slot) = self.integer_slot(variable) else { return Err(LiteralConflict::Mismatch) };
-        let Some(caller) = self.caller_term(caller) else { return Ok(()) };
+        let Some(caller) = self.caller_parameter(caller) else { return Ok(()) };
         let tied = slot.with_caller(Some(caller))?;
         self.store_integer(variable, tied);
         Ok(())
@@ -636,7 +656,7 @@ impl LiteralVariables {
             (GenericValue::Const(ConstTerm::Inferred(variable)), GenericValue::Const(ConstTerm::Value(width))) | (GenericValue::Const(ConstTerm::Value(width)), GenericValue::Const(ConstTerm::Inferred(variable))) if self.integer_slot(*variable).is_some() => u32::try_from(*width).map_or(Ok(()), |width| self.fix_width(*variable, width)),
             (GenericValue::Const(ConstTerm::Inferred(variable)), GenericValue::Const(ConstTerm::Value(width))) | (GenericValue::Const(ConstTerm::Value(width)), GenericValue::Const(ConstTerm::Inferred(variable))) => u32::try_from(*width).map_or(Ok(()), |width| self.settle(*variable, width)),
             // a literal's width given a caller's const term shares it (§1.4.9)
-            (GenericValue::Const(ConstTerm::Inferred(variable)), GenericValue::Const(term @ (ConstTerm::Param(_) | ConstTerm::Expression(_) | ConstTerm::Width(_)))) | (GenericValue::Const(term @ (ConstTerm::Param(_) | ConstTerm::Expression(_) | ConstTerm::Width(_))), GenericValue::Const(ConstTerm::Inferred(variable))) if self.integer_slot(*variable).is_some() => self.join_caller_width(*variable, *term),
+            (GenericValue::Const(ConstTerm::Inferred(variable)), GenericValue::Const(term @ (ConstTerm::Param(_) | ConstTerm::Expression(_) | ConstTerm::Placed(_) | ConstTerm::Width(_)))) | (GenericValue::Const(term @ (ConstTerm::Param(_) | ConstTerm::Expression(_) | ConstTerm::Placed(_) | ConstTerm::Width(_))), GenericValue::Const(ConstTerm::Inferred(variable))) if self.integer_slot(*variable).is_some() => self.join_caller_width(*variable, term),
             _ => Ok(()),
         }
     }
@@ -715,7 +735,7 @@ impl LiteralVariables {
             }
             CheckedType::GenericInteger { signed, width: ConstTerm::Inferred(_) } => slot.may_be(*signed, None, self.values_skipped),
             // a caller's const term: the literal may share it unless a width of its own or another term is fixed (§1.4.9)
-            CheckedType::GenericInteger { signed, width } => self.caller_term(*width).is_none_or(|caller| slot.with_caller(Some(caller)).is_ok()) && slot.may_be(*signed, None, self.values_skipped),
+            CheckedType::GenericInteger { signed, width } => self.caller_parameter(width).is_none_or(|caller| slot.with_caller(Some(caller)).is_ok()) && slot.may_be(*signed, None, self.values_skipped),
             CheckedType::OpenInteger(other) => self.joins_holding(slot, *other),
             _ => true,
         }
@@ -765,9 +785,31 @@ impl LiteralVariables {
 
     /// Whether a value of type `found` is of the type `wanted`, which a rule requires: equal, once each literal's open type in
     /// either meets the type at the same place in the other (§1.4.4). The one test of a type against a required one, so an open
-    /// type is met, never compared.
+    /// type is met, never compared. A refusal fixes nothing: a part that met before another one was refused is open again.
     pub(in crate::types) fn takes(&mut self, found: &CheckedType, wanted: &CheckedType) -> bool {
-        found == wanted || (Self::agrees(self.meet(found, wanted)) && self.with_widths(found) == self.with_widths(wanted))
+        if found == wanted {
+            return true;
+        }
+        let before = self.held_variables();
+        let taken = Self::agrees(self.meet(found, wanted)) && self.with_widths(found) == self.with_widths(wanted);
+        if !taken {
+            self.restore(before);
+        }
+        taken
+    }
+
+    /// What a `meet` may write, as it is now. An open type is of a variable of a declaration being checked, and so is each
+    /// variable tied to it.
+    fn held_variables(&self) -> HeldVariables {
+        HeldVariables { slots: self.open.iter().map(|variable| (*variable, self.slots[*variable as usize])).collect(), width_links: self.width_links.clone() }
+    }
+
+    /// Undoes every `meet` made since `held` was read.
+    fn restore(&mut self, held: HeldVariables) {
+        for (variable, slot) in held.slots {
+            self.slots[variable as usize] = slot;
+        }
+        self.width_links = held.width_links;
     }
 
     /// Gives every variable made since `mark` that no use fixed its default, `f64` or `i32` (§1.4.2): the end of the body, where
@@ -784,6 +826,10 @@ impl LiteralVariables {
                 }
                 _ => {}
             }
+        }
+        for variable in self.open.split_off(&(mark.variables as u32)) {
+            let (width, integer) = self.settled_variable(variable);
+            self.closed.borrow_mut().hold(variable, width, integer);
         }
         let literals = self.literals.split_off(mark.literals.min(self.literals.len()));
         for literal in &literals {
@@ -887,6 +933,12 @@ impl LiteralVariables {
     /// written.
     pub(in crate::types) fn takes_as(&self, ty: &CheckedType, own: &CheckedType) -> bool {
         let read = self.read_for_choice(ty);
+        // with no literal open on either side a meet writes nothing and conflicts with nothing: no copy of the table is needed
+        if read.inferred_widths().is_empty() && own.inferred_widths().is_empty() {
+            return read.fits(own);
+        }
+        #[cfg(test)]
+        TrialCopies::add();
         let mut trial = self.clone();
         let met = trial.meet(&read, own);
         let agreed = met.is_ok() || (self.values_skipped && matches!(met, Err(LiteralConflict::OutOfRange)));
@@ -954,22 +1006,39 @@ impl LiteralVariables {
         substitution
     }
 
+    /// [`LiteralVariables::settled`] as it would be had `open` taken the type `wanted`; nothing is written.
+    pub(in crate::types) fn settled_with(&mut self, open: &CheckedType, wanted: &CheckedType) -> Substitution {
+        let before = self.held_variables();
+        let _met = self.meet(open, wanted);
+        let settled = self.settled();
+        self.restore(before);
+        settled
+    }
+
     /// The substitution that replaces every variable of the check by the type it settled to, or by its default (§1.4.2) when
     /// no declaration's end reached it: what the result keeps once the check is done, no variable left.
     pub(in crate::types) fn settled(&self) -> Substitution {
-        let mut substitution = Substitution::new();
-        for variable in 0..self.slots.len() as u32 {
-            match self.integer_slot(variable) {
-                Some(slot) => {
-                    let defaulted = slot.defaulted();
-                    let width = defaulted.caller.unwrap_or_else(|| ConstTerm::Value(i128::from(defaulted.width.unwrap_or(DEFAULT_INTEGER_WIDTH))));
-                    substitution.bind_width(variable, width);
-                    substitution.bind_integer(variable, defaulted.known_type(variable, variable));
-                }
-                None => substitution.bind_width(variable, ConstTerm::Value(i128::from(self.width(variable).unwrap_or(DEFAULT_WIDTH)))),
+        let mut substitution = Substitution::over_closed(&self.closed);
+        for variable in &self.open {
+            let (width, integer) = self.settled_variable(*variable);
+            substitution.bind_width(*variable, width);
+            if let Some(ty) = integer {
+                substitution.bind_integer(*variable, ty);
             }
         }
         substitution
+    }
+
+    /// The width `variable` settled to, or its default, and, for that of an integer literal, its type.
+    fn settled_variable(&self, variable: u32) -> (ConstTerm, Option<CheckedType>) {
+        match self.integer_slot(variable) {
+            Some(slot) => {
+                let defaulted = slot.defaulted();
+                let width = defaulted.caller.map_or_else(|| ConstTerm::Value(i128::from(defaulted.width.unwrap_or(DEFAULT_INTEGER_WIDTH))), ConstTerm::Param);
+                (width, Some(defaulted.known_type(variable, variable)))
+            }
+            None => (ConstTerm::Value(i128::from(self.width(variable).unwrap_or(DEFAULT_WIDTH))), None),
+        }
     }
 }
 
@@ -1078,5 +1147,81 @@ impl ExpressionTyping<'_, '_> {
                 None => self.check_float_literal(literal.file, literal.span, &literal.raw, &ty),
             }
         }
+    }
+}
+
+/// The copies of the table [`LiteralVariables::takes_as`] made on this thread, which its tests count.
+#[cfg(test)]
+struct TrialCopies;
+
+#[cfg(test)]
+impl TrialCopies {
+    thread_local!(static COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+    /// One more copy is made.
+    fn add() {
+        Self::COUNT.with(|count| count.set(count.get() + 1));
+    }
+
+    /// The copies made so far.
+    fn count() -> usize {
+        Self::COUNT.with(std::cell::Cell::get)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_choice_over_closed_types_copies_no_table() {
+        let TwoLiterals { literals, integer, .. } = TwoLiterals::open();
+        let before = TrialCopies::count();
+        assert!(literals.takes_as(&CheckedType::Bool, &CheckedType::Bool));
+        assert!(!literals.takes_as(&CheckedType::Bool, &CheckedType::Str));
+        assert_eq!(TrialCopies::count(), before, "nothing is open, nothing is copied");
+        assert!(literals.takes_as(&integer, &CheckedType::UnsignedInteger(8)));
+        assert_eq!(TrialCopies::count(), before + 1);
+    }
+
+    /// A table with one float literal and one integer literal typed in it.
+    struct TwoLiterals {
+        /// The table.
+        literals: LiteralVariables,
+        /// The type of the float literal.
+        float: CheckedType,
+        /// The type of the integer literal.
+        integer: CheckedType,
+    }
+
+    impl TwoLiterals {
+        /// The table of `1.5` and `7`, nothing fixed.
+        fn open() -> Self {
+            let mut literals = LiteralVariables::default();
+            let float = literals.float_literal(FileId(0), Span::new(0, 3), "1.5");
+            let integer = literals.integer_literal(FileId(0), Span::new(5, 6), "7", (7, false));
+            TwoLiterals { literals, float, integer }
+        }
+    }
+
+    #[test]
+    fn a_refused_takes_leaves_every_width_open() {
+        let TwoLiterals { mut literals, float, integer } = TwoLiterals::open();
+        let found = CheckedType::Tuple(vec![float.clone(), integer.clone(), CheckedType::Bool]);
+        let wanted = CheckedType::Tuple(vec![CheckedType::F32, CheckedType::UnsignedInteger(8), CheckedType::Str]);
+        assert!(!literals.takes(&found, &wanted), "a `bool` is no `str`");
+        assert_eq!(literals.resolved(&float), float, "the float width is open");
+        assert_eq!(literals.resolved(&integer), integer, "the integer type is open");
+    }
+
+    #[test]
+    fn a_takes_that_agrees_fixes_the_width() {
+        let TwoLiterals { mut literals, float, integer } = TwoLiterals::open();
+        assert!(literals.takes(&float, &CheckedType::F32));
+        assert!(literals.takes(&integer, &CheckedType::UnsignedInteger(8)));
+        assert_eq!(literals.resolved(&float), CheckedType::F32);
+        assert_eq!(literals.resolved(&integer), CheckedType::UnsignedInteger(8));
+        assert!(!literals.takes(&float, &CheckedType::F64), "a use fixed it");
+        assert_eq!(literals.resolved(&float), CheckedType::F32);
     }
 }

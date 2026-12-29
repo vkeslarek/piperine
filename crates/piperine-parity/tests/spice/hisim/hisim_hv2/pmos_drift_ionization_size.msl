@@ -1,0 +1,17 @@
+//! Twin of `pmos_drift_ionization_size.cir`: pmos, the length exponent subld1lp and the gate term xpvdthg of the impact ionization of the drift region (coisub 1): id-vds at vgs = 5 V, drain and bulk currents.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosDriftIonizationSize() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: -5.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, coisub: 1, coovlps: Some(0), subld1: 0.5, subld1l: 1.0, subld1lp: 1.3, subld2: 100000.0, xpdv: 100000.0, xpvdth: 1.0, xpvdthg: 0.3, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrqover: 0.0 }(d, g, s, b);
+}

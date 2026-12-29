@@ -1,0 +1,4 @@
+//! The choice of a reference is made once, where its `let` stands: assigning what decided it moves no later read or commit.
+
+module ReadAfterBench() { signal s: Bit<u8> = 1; signal a: Bit<u8> = 3; signal b: Bit<u8> = 4; }
+digital for ReadAfterBench { on at(1n) { let t = 1; let c: Bit<u8> = if t > 0 { a } else { b }; t = 0; c <- 20; emit("v", c: c); } on at(2n) { emit("v", a: a, b: b); } }

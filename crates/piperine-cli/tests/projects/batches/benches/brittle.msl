@@ -1,0 +1,17 @@
+/// A part that breaks past a strain of 1, and whose solve has no real root for a `gain` above 0.
+module Brittle() {
+    strain: f64 = 0.0;
+    gain: f64 = -1.0;
+    signal n: Electrical;
+}
+
+analog for Brittle {
+    i(n, gnd) +> 1.0 + gain * v(n, gnd) * v(n, gnd);
+}
+
+digital for Brittle {
+    on at(1u) {
+        require("held", true);
+        if strain > 1.0 { fatal("broken"); }
+    }
+}

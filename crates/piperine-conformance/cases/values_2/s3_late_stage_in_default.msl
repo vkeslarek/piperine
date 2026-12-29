@@ -1,0 +1,6 @@
+//! items: 3/0, note 3/1
+//! expect: refuse E0321 at 5:36
+
+fn here() -> f64 { v(gnd) }
+module M(p: Electrical) { r: f64 = here(); }
+module Top() {}

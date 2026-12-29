@@ -1,0 +1,5 @@
+* the noise of a resistor referred to a current source with a multiplier of three
+I1 0 out DC 1m AC 1 m=3
+RL out 0 1000
+.noise v(out) I1 dec 5 10 10k
+.end

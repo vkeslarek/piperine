@@ -1,0 +1,12 @@
+//! Twin of `derived_nmos.cir`: the threshold, transconductance, body coefficient and surface potential of an n-channel transistor derived from tox, nsub, nss, tpg and u0: the transfer curve in saturation.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module DerivedNmos() {
+    signal g: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 0.0 }(g, gnd);
+    let v2 = Source { dc: 4.0 }(d, gnd);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(10e-6), l: Some(2e-6), tox: Some(2e-8), nsub: Some(1e16), nss: 1e10, tpg: 1, u0: 500.0, lambda: 0.01 }(d, g, gnd, gnd);
+}

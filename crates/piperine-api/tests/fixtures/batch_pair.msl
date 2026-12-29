@@ -1,0 +1,15 @@
+//! Two instances of one monitor, each of which writes a `target` of one name: the first misses it unless `low` is raised, and the
+//! second, written after it, meets it.
+
+/// Writes its param as the margin `slack`.
+module Monitor() { slack: f64 = 0.0; }
+digital for Monitor {
+    on at(1u) { target("slack", slack); }
+}
+
+module Pair() {
+    low: f64 = -1.0 where low >= -2.0 && low <= 2.0;
+    high: f64 = 1.0;
+    let first = Monitor() { slack: low };
+    let second = Monitor() { slack: high };
+}

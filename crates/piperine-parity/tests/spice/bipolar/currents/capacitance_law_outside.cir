@@ -1,0 +1,10 @@
+* tlevc outside 0 and 1: ngspice sets no capacitance and no potential, and an operating point, which reads no charge, is the one of the currents
+V1 vcc 0 DC 5.0
+V2 vb 0 DC 1.0
+V3 s 0 DC -2.0
+R1 vcc c 1000.0
+R2 vb b 20000.0
+Q1 c b 0 s qm
+.model qm NPN (is=2e-16 bf=150.0 tlevc=2 cje=1p cjc=1p cjs=2p tf=1n tr=10n)
+.op
+.end

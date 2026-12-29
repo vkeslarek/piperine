@@ -2,10 +2,10 @@
 
 use piperine_abi::layout::F64;
 use piperine_abi::shape::specification::{CrossingSpecification, DiscretePinSpecification, EventPinSpecification, Linkage, ToleranceSource};
-use piperine_ir::{Body, CarrierRole, EventSource, ExpressionId, DependencyTarget as Query};
+use piperine_ir::{Body, CarrierRole, EventSource, ExpressionId};
 
 use crate::pin::PinLayout;
-use crate::digital::PlanDigital;
+use crate::digital::{PlanDigital, TimerCause};
 use crate::plan::{BodyPlan, DelayedPins, PlanShape};
 use crate::resolved::DriveLayout;
 
@@ -74,28 +74,6 @@ impl PlanDigital {
             .collect()
     }
 
-    /// Adds the private `F64` pin `d<k>.abstol` of each derivative site that gives an `abstol`,
-    /// written by a function of the parameter cone and named by the site's `DDT` term.
-    pub(crate) fn derivative_abstol_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<Option<u32>> {
-        body.derivatives()
-            .iter()
-            .enumerate()
-            .map(|(k, site)| {
-                site.abstol.map(|_| s.discrete_pin(DiscretePinSpecification::new(&format!("d{k}.abstol"), &F64, Linkage::private()).origin(&Self::at(&site.origin))))
-            })
-            .collect()
-    }
-
-    /// Adds the private `F64` pin `delay<k>.max` of each delay site, written by a function of the
-    /// parameter cone and named by the site's `DELAY` term.
-    pub(crate) fn delay_maximum_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<u32> {
-        body.delays()
-            .iter()
-            .enumerate()
-            .map(|(k, site)| s.discrete_pin(DiscretePinSpecification::new(&format!("delay{k}.max"), &F64, Linkage::private()).origin(&Self::at(&site.origin))))
-            .collect()
-    }
-
     /// Counts one step-bound watch per `bound_step` site of the `analog` block, after the crossings: the lowering adds
     /// it for the step-bound write of `cap:<site>`, named `step_bound:cap:<site>:0`; returns `(site, watch)`.
     pub(crate) fn step_bound_watches(s: &mut PlanShape, body: Body<'_>) -> Vec<(u32, u32)> {
@@ -106,9 +84,10 @@ impl PlanDigital {
     pub(crate) fn delayed_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<Option<DelayedPins>> {
         body.drives()
             .iter()
-            .map(|d| {
+            .zip(0u32..)
+            .map(|(d, k)| {
                 d.after?;
-                let name = Self::carrier_name(body, d.carrier);
+                let name = Self::drive_name(body, k);
                 let carrier = body.carriers().get(d.carrier as usize)?;
                 let at = Self::at(&d.origin);
                 let value = match &carrier.role {
@@ -117,16 +96,16 @@ impl PlanDigital {
                         let layout = DriveLayout::of(body.ir(), driven.as_ref()?)?;
                         let fields = layout.fields();
                         let abi = layout.layout(&fields);
-                        s.discrete_pin(DiscretePinSpecification::new(&format!("drive:{name}.now"), &abi, Linkage::private()).origin(&at))
+                        s.discrete_pin(DiscretePinSpecification::new(&format!("{name}.now"), &abi, Linkage::private()).origin(&at))
                     }
                     _ => {
                         let layout = PinLayout::in_ir(body.ir(), &carrier.value_type)?;
                         let fields = layout.fields();
                         let abi = layout.layout(&fields);
-                        s.discrete_pin(DiscretePinSpecification::new(&format!("drive:{name}.now"), &abi, Linkage::private()).origin(&at))
+                        s.discrete_pin(DiscretePinSpecification::new(&format!("{name}.now"), &abi, Linkage::private()).origin(&at))
                     }
                 };
-                let event = s.event_pin(EventPinSpecification::new(&format!("drive:{name}.changed"), Linkage::private()).origin(&at));
+                let event = s.event_pin(EventPinSpecification::new(&format!("{name}.changed"), Linkage::private()).origin(&at));
                 Some(DelayedPins { value, event })
             })
             .collect()
@@ -163,18 +142,45 @@ impl PlanDigital {
         })
     }
 
-    /// Adds, per `at` event, one event pin `at:<k>.<carrier>` per carrier its time reads.
-    pub(crate) fn rearm_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<Vec<(u32, u32)>> {
+    /// Whether something re-arms `at` event `k` of `body`: its time reads a carrier or a param.
+    pub(crate) fn is_rearmed(body: Body<'_>, k: u32) -> bool {
+        !TimerCause::of_event(body, k).is_empty()
+    }
+
+    /// Adds the private pin `at:<k>:reached` of each `at` event something re-arms, before every instant until its timer fires;
+    /// `None` for every other event.
+    pub(crate) fn reached_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<Option<u32>> {
+        let never = f64::NEG_INFINITY.to_le_bytes();
         body.events()
             .iter()
             .enumerate()
             .map(|(k, e)| {
-                let EventSource::At(_) = e.source else { return Vec::new() };
-                body.carrier_reads(Query::At(k as u32))
+                Self::is_rearmed(body, k as u32).then(|| {
+                    s.discrete_pin(DiscretePinSpecification::new(&format!("at:{k}:reached"), &F64, Linkage::private()).initial_value(&never).origin(&Self::at(&e.origin)))
+                })
+            })
+            .collect()
+    }
+
+    /// Adds the `GLOBAL` `RESOLUTION` pin when the body has an `at`: a time is told from another by its tick.
+    pub(crate) fn resolution_pin(s: &mut PlanShape, body: Body<'_>) -> Option<u32> {
+        body.events()
+            .iter()
+            .any(|event| matches!(event.source, EventSource::At(_)))
+            .then(|| s.discrete_pin(DiscretePinSpecification::new("at:resolution", &F64, Linkage::resolution()).origin(&Self::at(body.origin()))))
+    }
+
+    /// Adds, per `at` event, one event pin `at:<k>.<name>` per carrier, element and param its time reads.
+    pub(crate) fn rearm_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<Vec<(TimerCause, u32)>> {
+        body.events()
+            .iter()
+            .enumerate()
+            .map(|(k, e)| {
+                TimerCause::of_event(body, k as u32)
                     .into_iter()
-                    .map(|c| {
-                        let name = format!("at:{k}.{}", Self::carrier_name(body, c));
-                        (c, s.event_pin(EventPinSpecification::new(&name, Linkage::private()).origin(&Self::at(&e.origin))))
+                    .map(|cause| {
+                        let name = format!("at:{k}.{}", cause.name(body));
+                        (cause, s.event_pin(EventPinSpecification::new(&name, Linkage::private()).origin(&Self::at(&e.origin))))
                     })
                     .collect()
             })

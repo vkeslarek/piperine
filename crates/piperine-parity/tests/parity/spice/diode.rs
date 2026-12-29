@@ -1,14 +1,15 @@
 //! Scope: the parity of the diodes of `std::spice::diode` and of the shared junction functions of `std::spice::junction`
 //! with ngspice-47 (design §6.2): the functions against the C original on a committed grid, the diode's matrices walked
 //! against the real oracle.
+//! A matrix of many compiles is walked over its covering set (`spice::covering`); `full_matrices` walks it whole.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use piperine_parity::ngspice::Ngspice;
+use piperine_parity::contract::ToleranceContract;
 use piperine_parity::project::ParityProject;
-use piperine_parity::spice::walker::MatrixWalker;
 
-use super::function_grid::FunctionGrid;
+use super::family_matrix::{FamilyMatrix, Pinned};
+use super::function_grid::{FunctionGrid, GridRow};
 
 #[test]
 fn every_junction_function_equals_the_reference_program_on_the_grid() {
@@ -43,20 +44,45 @@ fn the_logarithmic_limit_leaves_a_value_that_has_not_moved_where_it_is() {
     }
 }
 
+/// At a grading of 1 the integral of the capacitance is the logarithm, below the boundary and above it, and the charge
+/// moves continuously to it from the power form.
+#[test]
+fn the_junction_charge_at_an_exponent_of_one_is_the_limit_of_the_power_form() {
+    let (capacitance, potential, coefficient) = (2.2e-12, 0.7_f64, 0.5_f64);
+    let boundary = coefficient * potential;
+    // below `fc * vj` the logarithm; above it the linearization of `diotemp.c` with `m = 1`
+    let limit = |voltage: f64| {
+        if voltage < boundary {
+            -potential * capacitance * (-voltage / potential).ln_1p()
+        } else {
+            let start = -potential * (1.0 - coefficient).ln();
+            let f2 = (1.0 - coefficient) * (1.0 - coefficient);
+            let linear = (1.0 - coefficient * 2.0) * (voltage - boundary) + (voltage * voltage - boundary * boundary) / (potential + potential);
+            capacitance * start + capacitance / f2 * linear
+        }
+    };
+    let voltages = [-2.0, 0.3, 0.6];
+    let mut grid = FunctionGrid::read("diode", "std::spice::junction");
+    grid.rows = voltages
+        .iter()
+        .flat_map(|&voltage| [1.0, 0.999999].map(|grading| GridRow { function: "depletion_charge".to_string(), arguments: vec![voltage, capacitance, potential, grading, coefficient], expected: limit(voltage) }))
+        .collect();
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let values = grid.evaluate(scratch.path());
+    for (pair, voltage) in values.chunks(2).zip(voltages) {
+        let expected = limit(voltage);
+        assert!(ToleranceContract::FUNCTION_GRID.holds(expected, pair[0]), "at {voltage} V: {:e}, the logarithm gives {expected:e}", pair[0]);
+        assert!(((pair[1] - pair[0]) / expected).abs() < 1e-5, "at {voltage} V: m = 0.999999 gives {:e}, m = 1 gives {:e}", pair[1], pair[0]);
+    }
+}
+
 /// The diode's matrices: `tests/spice/diode/<matrix>`.
 pub(super) struct DiodeMatrix;
 
 impl DiodeMatrix {
-    /// The directory of the matrix `name`.
-    fn directory(name: &str) -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/diode").join(name)
-    }
-
     /// Walks the matrix `name` against ngspice-47 and returns the number of cells and of comparisons.
     pub(super) fn walk(name: &str) -> (usize, usize) {
-        let walker = MatrixWalker::new(&Self::directory(name), Ngspice::from_environment()).expect("the matrix is complete");
-        let walked = walker.walk().unwrap_or_else(|failure| panic!("{failure}"));
-        (walked.len(), walked.iter().map(|cell| cell.comparisons).sum())
+        FamilyMatrix::totals(FamilyMatrix::walk("diode", name))
     }
 }
 
@@ -64,6 +90,11 @@ impl DiodeMatrix {
 fn the_diode_currents_match_ngspice_in_every_cell_of_their_matrix() {
     let (cells, comparisons) = DiodeMatrix::walk("currents");
     assert!(cells >= 13 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_diodes_match_ngspice_in_the_covering_set_of_their_matrix() {
+    FamilyMatrix::covered("diode", "diodes", &[], Pinned { cells: 62, features: 71, walked: 14 });
 }
 
 /// The count of nodes of a design that places one `Diode` with the given params between a node and ground.

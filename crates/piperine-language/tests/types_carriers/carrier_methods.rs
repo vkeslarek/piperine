@@ -36,6 +36,7 @@ fn name04_ac3_carrier_method_called_receiver_no_impl_report() {
         ("others on a one-driver carrier", "module Top() { signal s: Bit<u8> = 0; }\ndigital for Top { on s.changed() { let a = s.others(); } }\n", "E0224"),
         ("others on a plain value", "module Top() { signal s: Bit<u8> = 0; }\ndigital for Top { on s.changed() { let x: u8 = 1; let a = x.others(); } }\n", "E0161"),
         ("inflow on a signal", "module Top() { signal o: Electrical; }\nanalog for Top { let a = o.inflow(); }\n", "E0243"),
+        ("inflow on a child's port", "module Child(p: Electrical) {}\nmodule Top() { signal o: Electrical; let c = Child(o); }\nanalog for Top { let a = c.p.inflow(); }\n", "E0243"),
         ("changed on an array of carriers", "module Top() { signal m: [Bit<u8>; 2] = [0; 2]; }\ndigital for Top { on m[0].changed() { let a = m.changed(); } }\n", "E0211"),
     ];
     for (what, source, code) in cases {

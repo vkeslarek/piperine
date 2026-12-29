@@ -1,0 +1,14 @@
+//! Twin of `self_heating.cir`: the self-heating network: the junction heated by the device through rthjc to the case and rthca to the ambient, the drain swept to 4 V, the gate at 5 V.
+mod devices;
+use devices::*;
+use std::spice::mosfet::VdmosSelfHeating;
+
+module SelfHeating() {
+    signal d: Electrical;
+    signal g: Electrical;
+    signal tj: Thermal;
+    signal tc: Thermal;
+    let v1 = Source { dc: 0.0 }(d, gnd);
+    let v2 = Source { dc: 5.0 }(g, gnd);
+    let m1 = VdmosSelfHeating { vto: Some(4.0), kp: Some(5.9), lambda: 0.001, theta: 0.015, ksubthres: 0.27, rd: 0.061, rs: 0.018, rds: Some(1e7), is: 60e-12, n: 1.1, rb: 0.014, mu: -1.27, texp0: Some(1.5), rthjc: Some(0.5), cthj: 1e-3, rthca: 5.0, mtriode: 0.8 }(d, g, gnd, tj, tc);
+}

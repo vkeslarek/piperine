@@ -4,7 +4,7 @@
 //! a one-entry mapping, an `Option` preserves `None`/`Some`, and the absent cell is the distinct
 //! `ABSENT` singleton. No value goes through `f64` except a binary64 one.
 
-use piperine_api::{ApiRecordField, CompositeCell, FloatFormat, TableCell, TypeFieldsForm, WideCell};
+use piperine_api::{RecordField, CompositeCell, FloatFormat, TableCell, TypeFieldsForm, WideCell};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyTuple};
 use pyo3::IntoPyObjectExt;
@@ -21,22 +21,22 @@ impl PythonValue {
             TableCell::Integer(value) => value.into_py_any(py),
             TableCell::Float(value) => PythonValue::float(py, value.format, value.bits),
             TableCell::Wide(value) => PythonValue::wide(py, value),
-            TableCell::Text(value) => value.into_py_any(py),
+            TableCell::Text(value) | TableCell::Logic(value) => value.into_py_any(py),
             TableCell::Composite(value) => PythonValue::composite(py, value),
             TableCell::Absent => PythonValue::facade(py, "ABSENT").map(|value| value.unbind()),
         }
     }
 
     /// One record field.
-    pub(crate) fn of_field(py: Python<'_>, field: &ApiRecordField) -> PyResult<Py<PyAny>> {
+    pub(crate) fn of_field(py: Python<'_>, field: &RecordField) -> PyResult<Py<PyAny>> {
         match field {
-            ApiRecordField::Real(value) => value.into_py_any(py),
-            ApiRecordField::Bool(value) => value.into_py_any(py),
-            ApiRecordField::Integer(value) => value.into_py_any(py),
-            ApiRecordField::Float(value) => PythonValue::float(py, value.format, value.bits),
-            ApiRecordField::Wide(value) => PythonValue::wide(py, value),
-            ApiRecordField::Text(value) | ApiRecordField::Variant(value) => value.into_py_any(py),
-            ApiRecordField::Composite(value) => PythonValue::composite(py, value),
+            RecordField::Real(value) => value.into_py_any(py),
+            RecordField::Bool(value) => value.into_py_any(py),
+            RecordField::Integer(value) => value.into_py_any(py),
+            RecordField::Float(value) => PythonValue::float(py, value.format, value.bits),
+            RecordField::Wide(value) => PythonValue::wide(py, value),
+            RecordField::Text(value) | RecordField::Variant(value) => value.into_py_any(py),
+            RecordField::Composite(value) => PythonValue::composite(py, value),
         }
     }
 
@@ -67,11 +67,20 @@ impl PythonValue {
     fn composite(py: Python<'_>, value: &CompositeCell) -> PyResult<Py<PyAny>> {
         match value {
             CompositeCell::Scalar(cell) => PythonValue::of_cell(py, cell),
+            CompositeCell::Text(text) => text.into_py_any(py),
             CompositeCell::Struct { form, fields, .. } => match form {
                 TypeFieldsForm::Tuple => PythonValue::tuple(py, fields.iter().map(|(_, part)| part)),
                 TypeFieldsForm::Named | TypeFieldsForm::Unit => PythonValue::mapping(py, fields.iter().map(|(name, part)| (name.as_str(), part))),
             },
             CompositeCell::Tuple(parts) | CompositeCell::Array(parts) => PythonValue::tuple(py, parts.iter()),
+            // an `Option` is `None` or the facade's `Some` of its payload
+            CompositeCell::Variant { fields, optional: true, .. } => match fields.as_slice() {
+                [(_, inner)] => {
+                    let value = PythonValue::composite(py, inner)?;
+                    Ok(PythonValue::facade(py, "Some")?.call1((value,))?.unbind())
+                }
+                _ => Ok(py.None()),
+            },
             CompositeCell::Variant { variant, form, fields, .. } => {
                 let payload = match form {
                     TypeFieldsForm::Unit => return variant.into_py_any(py),
@@ -81,11 +90,6 @@ impl PythonValue {
                 let mapping = PyDict::new(py);
                 mapping.set_item(variant, payload)?;
                 Ok(mapping.into_any().unbind())
-            }
-            CompositeCell::Option(None) => Ok(py.None()),
-            CompositeCell::Option(Some(inner)) => {
-                let value = PythonValue::composite(py, inner)?;
-                Ok(PythonValue::facade(py, "Some")?.call1((value,))?.unbind())
             }
         }
     }

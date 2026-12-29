@@ -234,6 +234,7 @@ impl WrittenShape {
             maximum_delay: term.maximum_delay.value(),
             compaction_relative_tolerance: term.compaction_relative_tolerance.value(),
             compaction_absolute_tolerance: term.compaction_absolute_tolerance.value(),
+            interpolation: term.interpolation.value(),
         }
     }
 
@@ -317,7 +318,7 @@ impl WrittenShape {
             offset: site.offset,
             length: site.length,
             flags: if site.replaces_pending { commit_site_flag::REPLACES_PENDING } else { 0 },
-            minimum_delay: site.minimum_delay,
+            minimum_delay: site.minimum_delay.value(),
         }
     }
 

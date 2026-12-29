@@ -1,0 +1,12 @@
+//! Twin of `temperature_band_gap.cir`: the band-gap law, tlev 2, at 75 C.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module TemperatureBandGap() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(1.0) };
+    let r1 = Resistor(vin, r#out) { r: 100.0 };
+    let d1 = Diode(r#out, gnd) { tlev: 2, eg: Some(1.17), gap1: 7.5e-4, gap2: 1000.0 };
+}

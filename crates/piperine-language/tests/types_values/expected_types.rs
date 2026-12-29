@@ -648,6 +648,7 @@ fn a_choice_of_a_float_width_settles_it() {
 
 #[test]
 fn an_operator_whose_receiver_two_impls_take_is_e0181_naming_their_self_types() {
+    // (the `||` message re-pinned by finding 24: a row of the operator table, so it names the right operand as every binary one)
     // §1.4.2, §1.5 (merge point 4g round 2): impls of one operator for `Og<f32>` and `Og<f64>` both take a receiver whose field is
     // an open float literal when nothing else fixes it; the operator is `E0181` naming each impl by the self type it reads the
     // receiver as (before the fix it named both "of `Og<f32>`"), for a binary operator, a scalar right operand, a unary one and
@@ -658,7 +659,7 @@ fn an_operator_whose_receiver_two_impls_take_is_e0181_naming_their_self_types() 
         ("(Og { v: 1.0 } + Og { v: 2.0 }).v", impls("`Add<Og<f32>>`", "`Add<Og<f64>>`", "+")),
         ("(Og { v: 3.0 } * 2.0).v", impls("`Mul<f32>`", "`Mul<f64>`", "*")),
         ("(-Og { v: 1.0 }).v", impls("`Neg`", "`Neg`", "-")),
-        ("(Oh { lit: true, v: 1.0 } || Oh { lit: true, v: 2.0 }).v", "the impls `LogicalOr` for `Oh<f32>` and `LogicalOr` for `Oh<f64>` each take the operands of `||`, whose float widths nothing fixes: the operator is ambiguous (§1.4.2)".to_string()),
+        ("(Oh { lit: true, v: 1.0 } || Oh { lit: true, v: 2.0 }).v", "the impls `LogicalOr<Oh<f32>>` for `Oh<f32>` and `LogicalOr<Oh<f64>>` for `Oh<f64>` each take the operands of `||`, whose float widths nothing fixes: the operator is ambiguous (§1.4.2)".to_string()),
         ("if equal(Og { v: 2.0 }, Og { v: 1.0 }) { 1.0 } else { 0.0 }", "the bounds of `T` take a float literal whose width nothing fixes as each of `Og<f32>`, `Og<f64>`: its type is ambiguous (§1.4.4)".to_string()),
         ("sum2(Og { v: 2.0 }, Og { v: 1.0 }).v", "the bounds of `T` take a float literal whose width nothing fixes as each of `Og<f32>`, `Og<f64>`: its type is ambiguous (§1.4.4)".to_string()),
         // every call form runs one check of its bounds, so each is the bound's `E0181` when every argument leaves the width
@@ -730,4 +731,82 @@ fn an_integer_literal_no_impl_takes_is_refused_at_the_argument() {
             assert_eq!(CheckedSource::snippet(&src, &found[0]), "7", "the refusal is at the argument: {src}");
         }
     }
+}
+
+#[test]
+fn an_argument_no_candidate_of_a_method_by_the_dot_takes_is_e0161() {
+    // §3.2.18 (decision of 2026-12-24): a method by the dot left with no candidate is `E0161`, at the argument that misses, with
+    // two `impl`s, one, a method of `std`, one whose parameter lifts, a branch and a method of a generic `impl`; a function by its path
+    // is `E0180`, and so is a closure, which vetoes no candidate
+    let items = "trait Pick<T> { fn pick(self, x: T) -> u8; }\nstruct S {}\nimpl Pick<u8> for S { fn pick(self, x: u8) -> u8 { x } }\nimpl Pick<u16> for S { fn pick(self, x: u16) -> u8 { 0 } }\n\
+                 struct One {}\nimpl One { fn take(self, x: u8) -> u8 { x }\n fn perhaps(self, x: u8?) -> u8 { 0 }\n fn apply(self, f: fn(u8) -> u8) -> u8 { f(1) } }\n\
+                 struct Held<T> { v: T }\nimpl<T> Held<T> { fn other(self, x: T) -> u8 { 0 } }\nfn take(x: u8) -> u8 { x }\n";
+    for (call, code, at) in [
+        ("S {}.pick(true)", "E0161", "true"),
+        ("1u8.max(true)", "E0161", "true"),
+        ("One {}.take(1.5)", "E0161", "1.5"),
+        ("One {}.perhaps(true)", "E0161", "true"),
+        ("One {}.take(if s.prev() == 0 { true } else { false })", "E0161", "true"),
+        ("Held { v: 1u8 }.other(true)", "E0161", "true"),
+        ("take(true)", "E0180", "true"),
+        ("One {}.apply(|x: u8| true)", "E0180", "true"),
+    ] {
+        let src = format!("{items}module Top() {{ signal s: Bit<u8> = 0; }}\ndigital for Top {{ on init() {{ s <- {call}; }} }}\n");
+        let found = Types::check(&CheckedSource::standard_design_of(&src), "Top").expect_err("the argument is refused");
+        assert_eq!(found[0].diagnostic.code.to_string(), code, "{call}: {:?}", CheckedSource::messages(&found));
+        assert!(CheckedSource::snippet(&src, &found[0]).contains(at), "{call}: refused at `{}`", CheckedSource::snippet(&src, &found[0]));
+    }
+}
+
+#[test]
+fn a_capturing_closure_where_a_function_pointer_is_required_is_e0180() {
+    // §1.2.10, §1.2.11: only a closure that captures nothing has a function pointer type, so one that captures is a type
+    // mismatch in a `const`, an annotated `let` and an argument; one that captures nothing coerces
+    let items = "fn apply(f: fn(f64) -> f64) -> f64 { f(1.0) }";
+    let constant = "const C: fn(f64) -> f64 = { let k = 3.0; |x: f64| x + k };\nfn apply(f: fn(f64) -> f64) -> f64 { f(1.0) }";
+    for (source_items, body) in [
+        (constant, "let r = C(1.0);"),
+        (items, "let k = 3.0; let c: fn(f64) -> f64 = |x: f64| x + k; let r = c(1.0);"),
+        (items, "let k = 3.0; let r = apply(|x: f64| x + k);"),
+    ] {
+        let found = CheckedSource::outcome(&CheckedSource::source(source_items, body));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0180"], "{body}: {found:?}");
+        assert!(found[0].1.contains("fn(f64) -> f64") && found[0].1.contains("a closure that captures"), "{found:?}");
+    }
+    CheckedSource::assert_clean(&CheckedSource::source(items, "let c: fn(f64) -> f64 = |x: f64| x + 1.0; let r = apply(c);"));
+}
+
+#[test]
+fn an_overlap_of_lift_impls_is_one_diagnostic() {
+    // §3.7.6: the two impls overlap at `i8`, which is the `E0187`; the choice of a lift over them adds no `E0181`
+    let items = "struct L(f64);
+impl<const M: usize> Lift<Int<M>> for L { fn lift(x: Int<M>) -> L { L(x as f64) } }
+impl Lift<i8> for L { fn lift(x: i8) -> L { L(x as f64) } }
+fn lf(l: L) -> f64 { l.0 }
+fn w<const N: usize>(x: Int<N>) -> f64 { lf(x) }";
+    for top in [
+        "module Top() { p: f64 = w(7i8); }",
+        "module Top() { }\nanalog for Top { let y = w(7i8); }",
+        "module Top(in c: Bit, out q: Bit<f64> = 0.0) { }\ndigital for Top { on c.rise() { q <- w(7i8); } }",
+    ] {
+        let found = CheckedSource::standard_outcome(&format!("{items}\n{top}"));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0187"], "{top}: {found:?}");
+    }
+}
+
+#[test]
+fn a_param_default_is_lifted_as_a_placement_value_is() {
+    // §3.2.3: a default is a place where a value is lifted
+    let source = "struct VR { v: f64 }\nimpl Lift<f64> for VR { fn lift(x: f64) -> VR { VR { v: x } } }\nmodule Cell(o: Electrical) { r: VR = 2e3; }\nanalog for Cell { v(o) +> r.v; }\nmodule Top() { signal o: Electrical; let c = Cell(o); }\n";
+    CheckedSource::assert_standard_top_clean(source, "Top");
+}
+
+#[test]
+fn a_closure_at_the_end_of_a_block_reads_the_names_of_the_block() {
+    // a block value was typed as its closure alone, so a name of the block had no type: the internal error `P0004`
+    let law = "module Law<F: Fn(f64) -> f64, G: Fn(f64) -> f64>(a: Electrical) { f: F; g: G; }\nanalog<F, G> for Law<F, G> { i(a, gnd) +> f(v(a, gnd)) + g(v(a, gnd)); }";
+    let placed = format!("{law}\nmodule Top() {{ signal x: Electrical; let i = Law {{ f: {{ let k = 2.0; |u| u * k }}, g: {{ let k = 3.0; |u| u * k }} }}(x); }}\n");
+    CheckedSource::assert_standard_top_clean(&placed, "Top");
+    let called = "module Top() { signal o: Electrical; }\nanalog for Top { v(o) +> { let k = 2.0; |u| u * k }(1.0); }\n";
+    CheckedSource::assert_standard_top_clean(called, "Top");
 }

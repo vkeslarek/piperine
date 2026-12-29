@@ -1,0 +1,8 @@
+* the depletion capacitances of the bulk junctions by area and perimeter, the source junction forward biased above fc pb (its linearized charge) and the drain junction reversed, the bulk driven through 10 kOhm
+V1 vin 0 DC 0.35 AC 1.0
+R1 vin b 10000.0
+V2 d 0 DC 2.0
+M1 d 0 0 b nm1 w=1e-05 l=2e-06 ad=1e-10 as=6e-11 pd=4e-05 ps=3e-05
+.model nm1 nmos (level=3 vto=0.7 kp=6e-05 gamma=0.45 phi=0.7 tox=2.5e-08 cj=0.0003 mj=0.4 cjsw=5e-10 mjsw=0.3 fc=0.4 pb=0.7)
+.ac dec 10 1k 1G
+.end

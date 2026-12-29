@@ -1,0 +1,8 @@
+//! items: 1.6.2
+//! expect: refuse E0180 at 7:9
+// §1.6.2: a name of a constant in scope is that constant and no new name, and a float constant is no pattern.
+
+const LEVEL: f64 = 2.0;
+module Top() {
+    let LEVEL = 3.0;
+}

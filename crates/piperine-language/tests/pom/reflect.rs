@@ -3,6 +3,7 @@
 //! the reverse queries.
 
 
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
 use piperine_language::pom::{Declaration, Design, BodyExpressionId, PatternId, ReflectedReference, Reflect, BodyStatementId, BodyTypeId, ReflectedWriter};
 use serde::{Serialize, de::DeserializeOwned};
 use piperine_language_fixtures::spec_corpus::{BlockClass, SpecCorpus};
@@ -382,6 +383,39 @@ module M(o: Bit, bus: Bus) {
     assert_eq!(m.port("bus").unwrap().writers().len(), 1, "a field place is rooted at its carrier");
 }
 
+/// A commit through a reference writes the carriers the reference may name, so each of them has it among its writers
+/// (§3.1.6): through a `let`, an `if` that chooses, a call that returns its argument and the `break`s of a `loop`.
+#[test]
+fn a_commit_through_a_reference_is_a_writer_of_the_carriers_it_may_name() {
+    let src = "\
+fn same(a: Bit) -> Bit { a }
+module M(clk: Bit, c: Bit) {
+    signal x: Bit;
+    signal y: Bit;
+    signal z: Bit;
+    signal w: Bit;
+}
+digital for M {
+    on clk.rise() {
+        let r = x;
+        r <- true;
+        let chosen = if c == true { x } else { y };
+        chosen <- false;
+        let returned = same(z);
+        returned <- true;
+        let looped = loop { if c == true { break w; } break (y); };
+        looped <- true;
+    }
+}
+";
+    let design = ReflectionDesigns::with_prelude(src);
+    let m = design.module("M").unwrap();
+    assert_eq!(m.signal("x").unwrap().writers().len(), 2, "the `let` and the choice");
+    assert_eq!(m.signal("y").unwrap().writers().len(), 2, "the choice and the loop");
+    assert_eq!(m.signal("w").unwrap().writers().len(), 1, "the loop");
+    assert_eq!(m.signal("z").unwrap().writers().len(), 1, "the call");
+}
+
 /// A parent's `c.w = ..` and `c.w <- ..` are writers of `C.w`.
 #[test]
 fn parent_drive_is_a_writer_of_the_child_carrier() {
@@ -497,7 +531,6 @@ fn design_and_storage_types_implement_serde() {
     StorageBound::serde::<Design>();
     StorageBound::serde::<DesignDiagnostic>();
     StorageBound::serde::<SourceFileData>();
-    StorageBound::serde::<SourceFileRepr>();
     StorageBound::serde::<(DeclarationId, BodyExpressionId, BodyStatementId, PatternId, BodyTypeId, PathId, FileId)>();
     StorageBound::serde::<(DeclarationData, DeclarationKind, NamespaceData, NamespaceOrigin, UseData, UseTreeNode, UseTreeKind, ConstData, FnData, FnParamData)>();
     StorageBound::serde::<(StructData, FieldData, EnumData, DeclaredVariantData, TraitData, ImplData, GenericParamData, DeclaredFieldsForm)>();
@@ -520,7 +553,6 @@ fn gallery_design_round_trips_through_json() {
     assert_eq!(back.diagnostics(), design.diagnostics());
     assert_eq!(back.files().len(), design.files().len());
     for (a, b) in back.files().iter().zip(design.files().iter()) {
-        assert_eq!(a.ast(), b.ast(), "{}: the retained tree is rebuilt from the text", a.name());
         assert_eq!(a.text(), b.text());
     }
     // The reverse index survives too.

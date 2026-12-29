@@ -1,0 +1,7 @@
+* a model card's r with a geometry: the geometry wins (restemp.c), the twin leaves r out
+V1 vin 0 DC 1
+R1 vin out rm l=40u w=4u
+R2 out 0 3000
+.model rm R rsh=150 r=2000
+.op
+.end

@@ -6,7 +6,7 @@ This annex is informative. The sentence "the device has no memory" can only be c
 | --- | --- | --- | --- | --- | --- |
 | Solution vector | one real per continuous pin | analog solver | `continuous_pins`; a node's tolerance is the smallest over the instances on it | the solver | yes |
 | Discrete store | per discrete pin: bytes, previous bytes, last change; sparse for arrays | digital solver | `discrete_pins`; the flags `UNTRACKED`, `RECORD_STREAM`, `RELAXED_LOOP_ALLOWED` and `STRUCTURAL` and the initial value are folded over the pins on the net | applied commits, digital functions, the host | yes |
-| Parameter nets | the store entries behind the parameters, one per instance or one shared by a model card | digital solver | a linkage of kind `PARAMETER` | the host only | yes |
+| Parameter block | the parameters of an instance one after another, in one store entry. A parameter the shape gives a net of its own (a flag of a net, an array, a read of its change, a write, a pin the solver reads) is a store entry as before | digital solver | a linkage of kind `PARAMETER` | the host only | yes |
 | Session nets | temperature, analysis kind, resolution, named session parameters, `START`, `SETTLE` | digital solver | a linkage to a session net | the owner and the host | yes |
 | Host initial writes | the host's accepted writes between analyses, replayed at the start of each | owner | — | the host | not part of a step |
 | Shadow store | a copy of the discrete store on which a host write is tried | digital solver | — | the parameter cone | discarded |
@@ -20,7 +20,7 @@ This annex is informative. The sentence "the device has no memory" can only be c
 | Function results | the last read bytes, writes and partials of each analog function. It is the memo, and it is also where the solver reads term values and the strengths of small-signal sources from | analog solver | the analog `functions` | each call | no: recomputed from the restored reads, because a function is pure |
 | Observation buffer | observations of the digital side since the last accepted step | owner | — | the digital solver | truncated |
 | Trace records | the records that evaluations wrote and no acceptance has reached yet | owner | `traces` | every evaluation that writes one | **no: a restore keeps them** |
-| Passing values | the first value each analog-read net lost within the instant | digital solver | — | the microstep loop | within the instant |
+| Passing values | the first value lost within the instant by each net whose change makes a landing (Annex D) | digital solver | — | the microstep loop | within the instant |
 | Protocol statistics | what ended each step | owner | — | the protocol | no |
 | **Instance** | nothing observable | the device | — | the device | no, and it must not need to be |
 

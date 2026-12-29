@@ -10,7 +10,7 @@ use piperine_ir::{InstanceId, Ir};
 use piperine_plan::{BodyPlan, FusedUnitPlan, FusionExclusion, FusionPlan};
 
 use crate::TranspileError;
-use crate::print::ShapePrinter;
+use crate::print::{PrintFacts, ShapePrinter};
 use crate::print::fused::{FusedModule, FusedUnitPrinter, PlaceIndex, WorkLayout};
 
 /// The units of a design: the fusion plan, the shape of each unit and its module, by domain.
@@ -24,6 +24,9 @@ pub struct FusedUnits {
     pub modules: Vec<FusedModule>,
     /// The paths the modules' text names: what the file imports for them.
     pub uses: BTreeSet<&'static str>,
+    /// The members left out because no unit of theirs prints, each with the form: what the cache keeps, so that a
+    /// design it holds groups its units without printing one.
+    pub left: Vec<(InstanceId, String)>,
 }
 
 impl FusedUnits {
@@ -35,7 +38,7 @@ impl FusedUnits {
         loop {
             let plan = FusionPlan::leaving(ir, plans, &left);
             match FusedUnits::printed(ir, plans, plan) {
-                Ok(units) => return units,
+                Ok(units) => return FusedUnits { left: Self::forms(&left), ..units },
                 Err((members, form)) => left.extend(members.into_iter().map(|member| (member, FusionExclusion::UnprintedForm(form.clone())))),
             }
         }
@@ -46,18 +49,29 @@ impl FusedUnits {
         let mut shapes_printer = ShapePrinter::new();
         let mut uses = BTreeSet::new();
         let mut shapes = Vec::with_capacity(plan.domains.len());
+        let mut layouts = Vec::with_capacity(plan.domains.len());
         let mut modules = Vec::with_capacity(plan.domains.len());
         for (index, domain) in plan.domains.iter().enumerate() {
-            let refused = |text: String| (domain.domain.members.clone(), text);
-            let unit = plan.unit(ir, plans, index).map_err(|error| refused(error.to_string()))?;
-            let layout = WorkLayout::of(ir, plans, domain, &unit);
-            let places = PlaceIndex::of(domain);
-            let module = FusedUnitPrinter::new(ir, plans, (index, domain), &unit, (&layout, &places)).module(&mut shapes_printer, &mut uses).map_err(|error: TranspileError| refused(error.to_string()))?;
+            let unit = plan.unit(ir, plans, index).map_err(|error| (domain.domain.members.clone(), error.to_string()))?;
+            layouts.push((WorkLayout::of(ir, plans, domain, &unit), PlaceIndex::of(domain)));
             shapes.push(unit);
-            modules.push(module);
+        }
+        // the facts borrow the units for as long as they live: they end before the units are handed on
+        {
+            let facts = PrintFacts::of(ir);
+            for (index, ((domain, unit), (layout, places))) in plan.domains.iter().zip(&shapes).zip(&layouts).enumerate() {
+                let printer = FusedUnitPrinter::new(facts.clone(), plans, (index, domain), unit, (layout, places));
+                let module = printer.module(&mut shapes_printer, &mut uses).map_err(|error: TranspileError| (domain.domain.members.clone(), error.to_string()))?;
+                modules.push(module);
+            }
         }
         uses.extend(shapes_printer.uses().iter().copied());
-        Ok(FusedUnits { plan, shapes, modules, uses })
+        Ok(FusedUnits { plan, shapes, modules, uses, left: Vec::new() })
+    }
+
+    /// The members of `left` with the form each is left for.
+    fn forms(left: &[(InstanceId, FusionExclusion)]) -> Vec<(InstanceId, String)> {
+        left.iter().filter_map(|(member, why)| match why { FusionExclusion::UnprintedForm(form) => Some((*member, form.clone())), _ => None }).collect()
     }
 
     /// Whether the design has a unit: its runtime gains `runtime/fused.rs`.

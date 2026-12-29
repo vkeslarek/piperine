@@ -1,4 +1,4 @@
-//! The generic MCU (§22.14): `McuIo`, the bundle between a firmware core and its pins, and `GenericMcu`, the pins of a
+//! The generic MCU (§22.15): `McuIo`, the bundle between a firmware core and its pins, and `GenericMcu`, the pins of a
 //! microcontroller with no architecture of its own. A firmware is a library of one device type whose ports are `McuIo`'s
 //! (an `extern "cosim"` module, §8.5.9); `GenericMcu` places it and turns its byte codes into pads, pulls, ADC reads and
 //! DAC sources. No item of `std::mcu` is in the prelude: a design names the path (`use std::mcu::GenericMcu;`), which is

@@ -87,14 +87,13 @@ fn fn_abi_params_return_type_body() {
     use piperine_language::pom::{Reflect, BodyTypeKind};
     let text = "\
 #[derivative(f_dx)] extern \"C\" fn f(x: f64) -> f64;
-const fn g<T: Repr, const N: u32 = 4>(self, a: T, b: f64) -> T where N >= 1 { a }
+fn g<T: Repr, const N: u32 = 4>(self, a: T, b: f64) -> T where N >= 1 { a }
 ";
     let design = PomSource::build(text);
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
 
     let f = design.find("f").and_then(|d| d.as_function()).expect("function f");
     assert_eq!(f.abi(), Some("C"));
-    assert!(!f.is_const());
     let params = f.params();
     assert_eq!(params.len(), 1);
     assert_eq!(params[0].name(), Some("x"));
@@ -106,7 +105,6 @@ const fn g<T: Repr, const N: u32 = 4>(self, a: T, b: f64) -> T where N >= 1 { a 
     assert!(f.generics().is_empty());
 
     let g = design.find("g").and_then(|d| d.as_function()).expect("function g");
-    assert!(g.is_const());
     assert_eq!(g.abi(), None);
     let params = g.params();
     assert_eq!(params.iter().map(|p| p.name()).collect::<Vec<_>>(), [Some("self"), Some("a"), Some("b")]);
@@ -495,18 +493,16 @@ fn params_type_default_where_required() {
     assert_eq!(r.value_type().text(), "f64");
     assert!(r.default().is_none());
     assert_eq!(r.where_clause().map(|e| e.text()), Some("r > 0.0"));
-    assert!(r.is_required());
     let tc1 = m.param("tc1").unwrap();
     assert_eq!(tc1.default().map(|e| e.text()), Some("0.0"));
     assert!(tc1.where_clause().is_none());
-    assert!(!tc1.is_required());
     let o = m.param("o").unwrap();
     assert!(o.default().is_none());
-    assert!(!o.is_required());
-    // `f64?` is `Option<f64>` written short: also not required (NAME-13)
+    assert_eq!(o.value_type().text(), "Option<f64>");
+    // `f64?` is `Option<f64>` written short, kept as written (NAME-13)
     let k = m.param("k").unwrap();
     assert!(k.default().is_none());
-    assert!(!k.is_required());
+    assert_eq!(k.value_type().text(), "f64?");
 }
 
 #[test]

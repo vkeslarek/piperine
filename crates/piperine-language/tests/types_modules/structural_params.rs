@@ -16,6 +16,21 @@ impl StructuralSource {
         let types = CheckedSource::checked(&design, src);
         names.iter().map(|name| types.is_structural_param(CheckedSource::declaration(&design, name, |kind| matches!(kind, DeclarationKind::Param(_))))).collect()
     }
+
+    /// For each param named in `names` of `src`, whether the checker marks it structural and whether the body of `Top` that
+    /// elaboration builds keys it, in that order.
+    fn checker_and_keys(src: &str, names: &[&str]) -> (Vec<bool>, Vec<bool>) {
+        let checker = Self::is_structural(src, names);
+        let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
+        let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
+        let keys = names.iter().map(|name| body.params().iter().any(|param| param.name == *name && param.is_structural())).collect();
+        (checker, keys)
+    }
+
+    /// The codes elaboration of `Top` in `src` says, none when it elaborates.
+    fn elaboration_codes(src: &str) -> Vec<String> {
+        SourceElaboration::run(src, "Top").err().unwrap_or_default().iter().map(|found| found.diagnostic.code.to_string()).collect()
+    }
 }
 
 #[test]
@@ -39,8 +54,229 @@ fn stage05_ac2_selector_branch_has_potential_contribution_depends_params() {
     let structural = |analog: &str| {
         let ir = SourceElaboration::run(&src(analog), "Top").unwrap_or_else(|found| panic!("{found:?}"));
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("a body of M");
-        body.params().iter().filter(|param| param.structural).map(|param| param.name.clone()).collect::<Vec<_>>()
+        body.params().iter().filter(|param| param.is_structural()).map(|param| param.name.clone()).collect::<Vec<_>>()
     };
     assert_eq!(structural("if kind > 0.5 { v(p, n) +> 1.0; } else { i(p, n) +> 1.0; }"), ["kind"]);
     assert!(structural("if free > 0.5 { i(p, n) +> 1.0; } else { i(p, n) +> 2.0; }").is_empty(), "between flow contributions of one branch the selector is no structure");
+}
+
+#[test]
+fn a_param_read_in_a_row_4_condition_a_row_18_site_or_a_discriminant_is_structural() {
+    // STAGE-05 (T643): the checker marks a param read at the other † sites of T1 too: the condition of an `if` and the discriminant
+    // of a `match` that choose a node (row 4), the condition of one that places an instance (row 4), and the trip count of a
+    // loop whose body contributes or places (row 18); a param that decides only a value is no structure
+    let src = "module Leaf(a: Electrical) { }\n\
+               module Top(p: Electrical, n: Electrical) {\n\
+               sel: bool = true; kind: u8 = 1; place: bool = true; trips: usize = 2; idle: f64 = 1.0; value: f64 = 2.0; wide: usize = 2;\n\
+               signal a: Electrical; signal b: Electrical; signal c: Electrical;\n\
+               let chosen = Leaf(if sel { a } else { b });\n\
+               let by_kind = Leaf(match kind { 1 => a, _ => c });\n\
+               let maybe = if place { Leaf(a) } else { Leaf(b) };\n\
+               let scaled = if idle > 0.5 { value } else { 0.0 };\n\
+               }\n\
+               analog for Top { for k in 0..trips { v(p, n) +> 1.0; } }";
+    let found = StructuralSource::is_structural(src, &["sel", "kind", "place", "trips", "idle", "value"]);
+    assert_eq!(found, [true, true, true, true, false, false], "sel, kind, place and trips are read at a row 4 or 18 site; idle and value choose a value only");
+}
+
+#[test]
+fn a_template_block_held_in_a_let_marks_as_at_the_head() {
+    // STAGE-05 (T643, the v5c1 verification): row 8 (the block of a template) carries no †, so a param read in it is not structural,
+    // written at the head of a placement or in a template held in a `let` and placed
+    let leaf = "module M(a: Electrical) { g: f64 = 1.0; }\n";
+    let held = format!("{leaf}module Top(s: Electrical) {{ gain: f64 = 2.0; let t = M {{ g: gain }}; let u = t(s); }}");
+    let at_head = format!("{leaf}module Top(s: Electrical) {{ gain: f64 = 2.0; let u = M {{ g: gain }}(s); }}");
+    let (held_found, head_found) = (StructuralSource::is_structural(&held, &["gain"]), StructuralSource::is_structural(&at_head, &["gain"]));
+    assert_eq!(held_found, head_found, "the same block gives the same answer in a `let` and at the head");
+    assert_eq!(held_found, [false], "a template's block is no † row");
+}
+
+#[test]
+fn the_checker_and_the_key_params_agree_on_what_is_structural() {
+    // STAGE-05 (T643, v6a-check finding 2): the keys of a body are the params the checker marks structural, one reader: a trip
+    // count that contributes (row 18), a node choice (row 4) and the default of a later param (row 7) are keys; a value, and a param
+    // that only its own default reads, are not
+    let src = "module Top(p: Electrical, n: Electrical) {\n\
+               trips: usize = 2; sel: bool = true; base: usize = 1; follows: usize = base + 1; idle: f64 = 0.5; g: f64 = 1.0;\n\
+               signal a: Electrical; signal b: Electrical;\n\
+               let scaled = idle * 2.0;\n\
+               }\n\
+               analog for Top { for k in 0..trips { v(if sel { a } else { b }, n) +> 1.0; } }";
+    let names = ["trips", "sel", "base", "follows", "idle", "g"];
+    let checker = StructuralSource::is_structural(src, &names);
+    let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
+    let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
+    let keys: Vec<bool> = names.iter().map(|name| body.params().iter().any(|param| param.name == *name && param.is_structural())).collect();
+    assert_eq!(checker, keys, "the checker and the keys agree");
+    assert_eq!(checker, [true, true, true, false, false, false]);
+    // a param that only its own default reads is no structure (§8.1.2: the default of a *later* param)
+    assert_eq!(StructuralSource::is_structural("module Top() { g: f64 = 1.0; h: f64 = g * 2.0; }", &["g", "h"]), [true, false]);
+    // v6a-check round 2, R2-3, and round 3: what only the checker reads, each claim on a source of its own so each reaches its
+    // assertion. A condition that chooses between placements of a module (row 4) is structural by the checker; with `KeyParams`
+    // no longer reading it, the key of `pl` falls away and the first assertion fails
+    let placements = "module Leaf(s: Electrical) { }\n\
+               module Top(s: Electrical, o: Electrical) {\n\
+               pl: bool = true; idle: f64 = 0.5;\n\
+               let maybe = if pl { Leaf(s) } else { Leaf(s) };\n\
+               }";
+    assert_eq!(StructuralSource::checker_and_keys(placements, &["pl", "idle"]), ([true, false].to_vec(), [true, false].to_vec()), "the checker and the keys agree on `pl`");
+    // whether the seed of a `limit` is given is a choice of structure (§8.1.2): `mc`, `pm` and `k` decide it; `pv` and `w` only feed the value of
+    // a given seed (the argument of `Some`, a payload a function returns, the function `map` applies), so they are not structural
+    let limit = |seed: &str| format!("limit(s, |new, old| 0.5 * (new + old), {seed})");
+    let seeds = format!(
+        "fn mk(b: bool, w: f64) -> Option<f64> {{ if b {{ Some(w) }} else {{ None }} }}\n\
+         module Top(s: Electrical, o: Electrical) {{\n\
+         pm: Option<f64> = Some(1u); mc: bool = true; pv: f64 = 2.0; k: bool = true; w: f64 = 1n; idle: f64 = 0.5;\n\
+         }}\n\
+         analog for Top {{ v(o) +> {} + {} + {} + {}; }}",
+        limit("if mc { pm } else { None }"), limit("Some(pv * 1n)"), limit("mk(k, w)"), limit("pm.map(|x| x * w)")
+    );
+    let expected = [true, true, false, true, false, false].to_vec();
+    assert_eq!(StructuralSource::checker_and_keys(&seeds, &["pm", "mc", "pv", "k", "w", "idle"]), (expected.clone(), expected), "the checker and the keys agree on the seed");
+}
+
+#[test]
+fn an_optional_input_that_compares_an_option_whole_is_decided_by_the_param_it_compares() {
+    // §8.1.2: a param compared whole (`==`, `!=`, `>` against `None` or `Some(1u)`) is read as a value, so it decides whether the seed is given
+    for seed in ["if pm == None { None } else { Some(1u) }", "if pm == Some(1u) { Some(1u) } else { None }", "if pm > None { Some(1u) } else { None }", "if pm != None { Some(1u) } else { None }"] {
+        for pm in ["None", "Some(1u)"] {
+            let src = format!("module Top(a: Electrical, o: Electrical) {{ pm: Option<f64> = {pm}; }}\nanalog for Top {{ v(o) +> limit(a, |new, old| 0.5 * (new + old), {seed}); }}");
+            assert_eq!(StructuralSource::is_structural(&src, &["pm"]), [true], "{seed}");
+            assert_eq!(StructuralSource::elaboration_codes(&src), Vec::<String>::new(), "{seed}");
+        }
+    }
+}
+
+#[test]
+fn a_param_read_only_around_an_assignment_to_a_node_choosing_let_is_structural() {
+    // T457 S1: which node `if s` names is decided by the value `s` was bound with, by each value assigned to it and by the
+    // conditions around the assignment, every condition of a loop that holds it among them
+    let src = "module Top() {\n\
+               signal n: Electrical; signal a: Electrical; signal b: Electrical;\n\
+               sel: bool = false; around: f64 = 1.0; given: bool = true; in_loop: f64 = 1.0; idle: f64 = 0.5;\n\
+               let scaled = idle * 2.0;\n\
+               }\n\
+               analog for Top {\n\
+               let s = sel;\n\
+               if around > 0.5 { s = given; }\n\
+               let other = 0.0; let q = 0;\n\
+               while q < 2 { if in_loop > 0.5 { other = 1.0; } if q == 1 { s = !s; } q = q + 1; }\n\
+               v(if s { a } else { b }, n) +> 1.0;\n\
+               }";
+    let expected = [true, true, true, true, false].to_vec();
+    assert_eq!(StructuralSource::checker_and_keys(src, &["sel", "around", "given", "in_loop", "idle"]), (expected.clone(), expected));
+}
+
+#[test]
+fn the_checker_marks_what_chooses_a_bundle_and_what_a_function_giving_a_node_takes() {
+    // T457 S1: the choices the elaborator alone used to read (row 4 †)
+    let call = "fn pick(a: Electrical, b: Electrical, first: bool) -> Electrical { if first { a } else { b } }\n\
+                module Top() { signal n: Electrical; signal a: Electrical; signal b: Electrical; sel: bool = false; idle: f64 = 0.5; let scaled = idle * 2.0; }\n\
+                analog for Top { v(pick(a, b, sel), n) +> 1.0; }";
+    let bundle = "struct Pair { hot: Electrical, cold: Electrical }\n\
+                  module Top() { signal n: Electrical; signal a: Pair; signal b: Pair; sel: bool = false; idle: f64 = 0.5; let scaled = idle * 2.0; }\n\
+                  analog for Top { let p = if sel { a } else { b }; v(p.hot, n) +> 1.0; }";
+    for src in [call, bundle] {
+        assert_eq!(StructuralSource::checker_and_keys(src, &["sel", "idle"]), ([true, false].to_vec(), [true, false].to_vec()), "{src}");
+    }
+}
+
+#[test]
+fn a_template_applied_again_folds_the_params_its_let_reads() {
+    // T457 S1: `t { h: other }(s)` reads the template `t` holds, so the params that choose it and those its block binds have a value
+    // where the head is folded (it was an internal error, `P0004`)
+    let src = "module M(a: Electrical) { g: f64 = 1.0; h: f64 = 1.0; }\n\
+               analog for M { i(a) +> h * g * v(a); }\n\
+               module Top() { signal s: Electrical; gain: f64 = 2.0; other: f64 = 2.0; sel: bool = true;\n\
+               let t = if sel { M { g: gain } } else { M { g: 3.0 } }; let u = t { h: other }(s); }";
+    assert_eq!(StructuralSource::elaboration_codes(src), Vec::<String>::new());
+    assert_eq!(StructuralSource::is_structural(src, &["sel", "gain"]), [true, false], "the block of a template is no † row");
+}
+
+#[test]
+fn a_position_that_folds_a_template_makes_what_its_block_reads_structural() {
+    // §8.1.2, §8.1.16: the default of a param of module type, of an array of them or of a number read from a template is folded at
+    // elaboration, so a param the block of the template reads there is one a later default reads; the condition of a generation that
+    // reads an item of a template folds its block too. The block of the head of a placement is row 8 and makes none
+    let source = |items: &str| {
+        format!(
+            "module M(a: Electrical) {{ g: f64 = 1.0; }}\nanalog for M {{ i(a) +> g * v(a); }}\n\
+             module Top() {{ signal s: Electrical; gain: f64 = 2.0; {items} }}"
+        )
+    };
+    for (items, structural) in [
+        ("cell: M = M { g: gain }; let u = cell(s);", true),
+        ("cell: M = M { g: gain };", true),
+        ("cells: [M; 2] = [M { g: 1.0 }, M { g: gain * 2.0 }]; let u = cells[1](s);", true),
+        ("read: f64 = (M { g: gain }).g; let u = M(s) { g: read };", true),
+        ("if (M { g: gain }).g > 1.0 { let u = M(s); }", true),
+        ("let t = M { g: gain }; if t.g > 1.0 { let u = M(s); }", true),
+        ("cell: M = M { }; let u = cell(s) { g: gain };", false),
+        ("let u = (M { g: gain })(s);", false),
+    ] {
+        let text = source(items);
+        assert_eq!(StructuralSource::elaboration_codes(&text), Vec::<String>::new(), "{items}");
+        assert_eq!(StructuralSource::is_structural(&text, &["gain"]), [structural], "{items}");
+    }
+}
+
+#[test]
+fn a_param_read_through_a_template_at_a_const_position_is_structural() {
+    // §8.1.2, §8.4.8: a param read through an instance at a position that admits only `const` is structural in the module of the
+    // instance; the module a template names is each one its param is given. A read at another position makes none
+    let source = |items: &str| {
+        format!(
+            "fn ones<const N: usize>() -> f64 {{ N as f64 }}\n\
+             module Cell(a: Electrical) {{ pub n: usize = 1; }}\n\
+             module Mid<C: Fn(Electrical)>(x: Electrical) {{ cell: C; let c = cell(x); {items} }}\n\
+             module Top() {{ signal x: Electrical; let m = Mid(x) {{ cell: Cell {{ n: 3 }} }}; }}"
+        )
+    };
+    for (items, structural) in [
+        ("signal q: [Electrical; c.n];", true),
+        ("let k = c.n; signal q: [Electrical; k];", true),
+        ("let k = c.n; let j = (k); signal q: [Electrical; { j }];", true),
+        ("signal q: [Electrical; { c.n }];", true),
+        ("signal q: [Electrical; { c.n + 1 }];", true),
+        ("let k = c.n + 1; let j = k; signal q: [Electrical; j];", true),
+        ("let k = c.n; signal q: [Electrical; { k + 1 }];", true),
+        ("let (k, other) = (c.n, 1usize); signal q: [Electrical; k];", true),
+        ("signal q: [Electrical; k]; let k = c.n; signal b: Bit<usize>; b = k;", true),
+        ("let k = 1 + c.n; signal q: [Electrical; { k + 1 }];", true),
+        ("let k = c.n + 1; signal b: Bit<usize>; b = k;", false),
+        ("let k = c.n; let r = [0.0; k];", true),
+        ("signal b: Bit<f64>; b = ones::<{ c.n }>();", true),
+        ("let k = c.n; let j = k; signal b: Bit<f64>; b = ones::<{ j }>();", true),
+        ("let k = c.n + 1; signal b: Bit<f64>; b = ones::<{ k }>();", true),
+        ("signal b: Bit<usize>; b = c.n;", false),
+    ] {
+        let text = source(items);
+        assert_eq!(StructuralSource::elaboration_codes(&text), Vec::<String>::new(), "{items}");
+        assert_eq!(StructuralSource::is_structural(&text, &["n"]), [structural], "{items}");
+    }
+}
+
+#[test]
+fn a_let_that_names_a_read_through_a_template_is_judged_as_the_read_is() {
+    // §12.1.12, §8.4.8, Appendix B.2.1 rows 1 and 2: the `let` names its expression, so a value of the run and a number that counts
+    // nothing are refused through it with the code they have in place
+    let codes = |items: &str| {
+        StructuralSource::elaboration_codes(&format!(
+            "fn ones<const N: usize>() -> f64 {{ N as f64 }}\n\
+             module Cell(a: Electrical) {{ pub level: f64 = 2.0; pub signal s: Bit<usize>; s = 3; }}\n\
+             module Mid<C: Fn(Electrical)>(x: Electrical) {{ cell: C; let c = cell(x); {items} }}\n\
+             module Top() {{ signal x: Electrical; let m = Mid(x) {{ cell: Cell }}; }}"
+        ))
+    };
+    for (position, read, code) in [
+        ("signal q: [Electrical; COUNT];", "c.s", "E0188"),
+        ("signal q: [Electrical; COUNT];", "c.level", "E0188"),
+        ("signal b: Bit<UInt<{ COUNT }>>; b = 0;", "c.s", "E0103"),
+        ("signal b: Bit<f64>; b = ones::<{ COUNT }>();", "c.s", "E0188"),
+    ] {
+        for (lets, count) in [(String::new(), read), (format!("let k = {read}; "), "k"), (format!("let k = {read}; let j = k; "), "j")] {
+            let items = format!("{lets}{}", position.replace("COUNT", count));
+            assert_eq!(codes(&items), [code], "{items}");
+        }
+    }
 }

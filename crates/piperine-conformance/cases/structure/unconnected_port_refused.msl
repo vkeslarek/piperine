@@ -1,0 +1,9 @@
+//! items: 8.1.8
+//! expect: refuse E0312 at 8:13
+
+module Buf(in a: Bit, out y: Bit) { y = a; }
+module Top() {
+    signal a: Bit = false;
+    signal y: Bit = false;
+    let b = Buf(a);
+}

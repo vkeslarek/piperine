@@ -1,0 +1,7 @@
+* a level-3 diode drawn by w, l and xw, forward
+V1 vin 0 DC 1
+R1 vin out 10
+D1 out 0 dm w=10u l=20u
+.model dm D level=3 xw=1u is=1e-4 jsw=1e-10 cjo=1e-4 cjp=1e-10 tt=1n
+.op
+.end

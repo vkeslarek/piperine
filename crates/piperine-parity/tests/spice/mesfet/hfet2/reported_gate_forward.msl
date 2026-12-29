@@ -1,0 +1,12 @@
+//! Twin of `reported_gate_forward.cir`: the quantities ngspice reports for an n-channel level-6 HFET whose gate conducts, m 3.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Hfet2, HfetPolarity};
+
+module ReportedGateForward() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 0.8 }(d, gnd);
+    let vg = Source { dc: 0.8 }(g, gnd);
+    let z1 = Hfet2 { polarity: HfetPolarity::Nhfet, l: 1e-06, w: 1e-05, m: Some(3.0), rd: 10.0, rs: 10.0, js: 10.0, n: 1.5, lambda: 0.17 }(d, g, gnd);
+}

@@ -1,4 +1,4 @@
-//! What the held locals of a frame hold at the point being written (§14.2.3, the one refusal).
+//! What the held locals of a frame hold at the point being written (§14.2.3, the refusal of a call).
 //!
 //! A local written more than once is *held*: its tangent lives in a local from its first binding, and a read of it is bound
 //! before a statement written after it may change it. Where the code runs straight on from its last binding, though, what it

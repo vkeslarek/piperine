@@ -4,6 +4,7 @@
 //! standard library, the buck's own enums read as written.
 
 
+use piperine_ir::ValueMethod;
 use piperine_language::pom::{DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, Reflect};
 use piperine_language::types::{Builtin, CalleeMethod, CheckedType, Types};
 use piperine_language_fixtures::buck::BuckSource;
@@ -144,7 +145,7 @@ fn a_carrier_read_has_its_value_type() {
     let got: Vec<Option<&CheckedType>> = ["next", "via_fn", "flag"].iter().map(|n| types.local(CarrierLookup::declaration(&design, n, "binding"))).collect();
     assert_eq!(got, [Some(&CheckedType::UnsignedInteger(9)), Some(&CheckedType::UnsignedInteger(9)), Some(&CheckedType::Bool)]);
     // The read of the carrier itself.
-    let counts: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.value_type(*e).is_some() && matches!(&design.expression_node(*e).kind, BodyExpressionKind::Path(_)) && src[design.expression_node(*e).span.range()] == *"count").collect();
+    let counts = CheckedSource::expressions_reading(&design, &types, src, "count");
     assert!(counts.len() >= 2 && counts.iter().all(|e| types.value_type(*e) == Some(&CheckedType::UnsignedInteger(9))), "{counts:?}");
 }
 
@@ -179,7 +180,7 @@ fn a_catalogue_method_on_a_carrier_is_typed_on_its_value() {
     let types = CheckedSource::checked(&design, src);
     assert_eq!(types.local(CarrierLookup::declaration(&design, "direct", "binding")), Some(&CheckedType::UnsignedInteger(8)));
     let mins = CarrierLookup::method_calls(&design, &types, "min");
-    assert_eq!(mins.iter().map(|e| types.method(*e)).collect::<Vec<_>>(), [Some(CalleeMethod::Min)]);
+    assert_eq!(mins.iter().map(|e| types.method(*e)).collect::<Vec<_>>(), [Some(CalleeMethod::Numeric(ValueMethod::Min))]);
     // DIG-02 AC 2: a method with no row names the method and the value type (`E0161`, Appendix H
     // rule 1, now that the integer catalogue is complete).
     let src = "module Top(in oc_count: Bit<u4>) { let n = oc_count.reverse_bits(); }";
@@ -263,14 +264,14 @@ fn a_continuous_definition_is_e0336() {
     let src = "module Top(out f: Bit<f64>, in x: Bit<f64>) { f = temperature().unwrap_or(1.0) + x; }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    assert!(CheckedSource::expressions_reading(&design, &types, src, "temperature().unwrap_or(1.0) + x").iter().all(|e| types.continuity(*e) == Some(piperine_language::types::ResultTableContinuity::Discrete)));
-    // `continuity` says which: the probe and what reads it are continuous, a literal is not.
+    assert!(CheckedSource::expressions_reading(&design, &types, src, "temperature().unwrap_or(1.0) + x").iter().all(|e| !types.stage(*e).is_some_and(piperine_language::types::Stage::reads_the_solve)));
+    // a value is continuous when its stage reads the solve: the probe and what reads it are, a literal is not.
     let src = "module Top(p: Electrical) { let k = v(p) * 2.0; let n = 3.0; }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    let cont = |text: &str| CheckedSource::expressions_reading(&design, &types, src, text).iter().map(|e| types.continuity(*e)).collect::<Vec<_>>();
-    assert_eq!(cont("v(p) * 2.0"), [Some(piperine_language::types::ResultTableContinuity::Continuous)]);
-    assert_eq!(cont("3.0"), [Some(piperine_language::types::ResultTableContinuity::Discrete)]);
+    let cont = |text: &str| CheckedSource::expressions_reading(&design, &types, src, text).iter().map(|e| types.stage(*e).is_some_and(piperine_language::types::Stage::reads_the_solve)).collect::<Vec<_>>();
+    assert_eq!(cont("v(p) * 2.0"), [true]);
+    assert_eq!(cont("3.0"), [false]);
 }
 
 #[test]
@@ -577,4 +578,23 @@ fn exc01_ac3_connect_discrete_natures_name_continuous_natures_quantity() {
     assert_eq!(NatureConnection::codes(apart, "p: P", "R"), Vec::<String>::new(), "one declared quantity");
     assert_eq!(NatureConnection::codes("", "p: Electrical", "VSignal"), Vec::<String>::new(), "`std`'s `VSignal` meets `Electrical` by `Voltage`");
     assert_eq!(NatureConnection::codes("", "p: Electrical", "Thermal"), ["E0251"], "another quantity");
+}
+
+#[test]
+fn elab08_ac1_elaboration_value_carried_type_carrier_committed_payload() {
+    // ELAB-08 AC 1: an elaboration value as a carried type, committed, or as the payload of a carried value is `E0112`
+    // (`E0441` for an `Event`)
+    for (source, want) in [
+        ("module Top() { signal s: Bit<str>; }", "E0112"),
+        ("module Top() { signal s: Bit<fn(f64) -> f64>; }", "E0112"),
+        ("module Top() { signal s: Bit<Event>; }", "E0441"),
+        ("module Top() { signal s: Bit<Option<str>>; }", "E0112"),
+        ("module Top() { signal s: Bit<(u8, str)>; }", "E0112"),
+        ("module Top(in c: Bit) { signal s: Bit<u8> = 0; }\ndigital for Top { on c.rise() { s <- \"up\"; } }", "E0112"),
+        ("module Top(in c: Bit) { signal s: Bit<u8> = 0; }\ndigital for Top { on c.rise() { s <- 0..4; } }", "E0112"),
+        ("module Top(in c: Bit) { signal s: Bit<u8> = 0; }\ndigital for Top { on c.rise() { s <- |x: u8| x; } }", "E0112"),
+    ] {
+        let diagnostics = CheckedSource::standard_expected_diagnostics(source);
+        assert_eq!(CheckedSource::codes(&diagnostics), [want], "{source}: {:?}", diagnostics.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+    }
 }

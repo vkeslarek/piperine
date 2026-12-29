@@ -1,0 +1,14 @@
+//! Twin of `soa_warnings_self_heating.cir`: the safe-operating-area warnings of a self-heating device: its power derated at the case temperature, and the case temperature itself.
+mod devices;
+use devices::*;
+use std::spice::mosfet::VdmosSelfHeating;
+
+module SoaWarningsSelfHeating() {
+    signal d: Electrical;
+    signal g: Electrical;
+    signal tj: Thermal;
+    signal tc: Thermal;
+    let vd = Source { dc: 3.0 }(d, gnd);
+    let vg = Source { dc: 5.0 }(g, gnd);
+    let m1 = VdmosSelfHeating { vto: Some(4.0), kp: Some(2.0), rthjc: Some(1.0), rthca: 5.0, cthj: 2e-3, pd_max: Some(2.5), id_max: Some(10.0), te_max: Some(35.0), derating: Some(0.02), tnom: 27.0 }(d, g, gnd, tj, tc);
+}

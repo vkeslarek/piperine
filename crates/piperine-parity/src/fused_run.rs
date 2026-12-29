@@ -123,11 +123,6 @@ pub struct Comparison {
 }
 
 impl Comparison {
-    /// Whether the two runs observed the same, in every part.
-    pub fn is_identical(&self) -> bool {
-        self.fused == self.unfused
-    }
-
     /// The first part the two runs differ in, as text; `None` when they are identical.
     pub fn difference(&self) -> Option<String> {
         self.fused.difference_from(&self.unfused, ("fused", "unfused"))
@@ -215,7 +210,7 @@ impl<'b> FusedRun<'b> {
         let result = solver.tran().and_then(|mut tran| tran.solve());
         drop(solver);
         let observations = kept.borrow().clone();
-        let records = observations.iter().filter_map(|o| self.streams.decode(o)).map(|decoded| decoded.unwrap_or_else(|f| panic!("{f}"))).collect();
+        let records = observations.iter().flat_map(|o| self.streams.records(o)).map(|decoded| decoded.unwrap_or_else(|f| panic!("{f}"))).collect();
         match result {
             Ok(result) => Observed { observations, records, steps: result.iter().map(|s| (s.time() * 1e15).round() as i64).collect(), rejected: result.stats.steps_rejected, error: None },
             Err(error) => Observed { observations, records, steps: Vec::new(), rejected: 0, error: Some(error.to_string()) },

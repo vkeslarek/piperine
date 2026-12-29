@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use super::TypeCheck;
 use super::walk::{CodeWalk, ExpressionVisit, WalkPosition, WalkStep};
 use crate::ids::{ExpressionId, FunctionId};
-use crate::model::{BinaryOp, ValueEnvironment, Expression, IrOrigin, Terminal, UnaryOp, ValueType};
+use crate::model::{BinaryOp, DispatchArm, ValueEnvironment, Expression, HistorySiteId, IrOrigin, ModelTypeKind, PresencePart, Terminal, TypeVariantData, UnaryOp, ValueType};
 use crate::real::IrReal;
 use crate::typing::Typing;
 
@@ -23,7 +23,7 @@ impl<'a> TypeCheck<'a> {
             }
             return;
         }
-        if !walk.done.insert((id, position, walk.scope)) {
+        if !walk.done.insert((id, position, walk.bound.current())) {
             return;
         }
         walk.on_stack.insert(id);
@@ -47,9 +47,9 @@ impl<'a> TypeCheck<'a> {
             Expression::If { condition: cond, then, otherwise } => self.if_form(walk, visit, *cond, [*then, *otherwise]),
             Expression::Block { statements, value } => self.block(walk, visit, statements, *value),
             Expression::Call { function, arguments: args } => self.call(walk, visit, *function, args),
-            Expression::Math { arguments: args, .. } => self.math(walk, visit, args),
-            Expression::Table { abscissa: x, table, .. } | Expression::TableSlope { abscissa: x, table, .. } | Expression::TableDerivative { abscissa: x, table, .. } => self.table_model(walk, visit, *x, table),
+            Expression::Table { abscissa: x, table, .. } => self.table_model(walk, visit, *x, table),
             Expression::Closure { params, body } => self.closure(walk, visit, params, *body),
+            Expression::Dispatch { value, arms } => self.dispatch(walk, visit, *value, arms),
             Expression::Probe { plus, minus } => self.probe(walk, visit, [*plus, *minus]),
             Expression::Flow { branch } => self.flow_read(walk, visit, *branch),
             Expression::Environment(environment) => self.environment_read(walk, visit, *environment),
@@ -60,17 +60,12 @@ impl<'a> TypeCheck<'a> {
             Expression::Integer(value) => self.integer_literal(walk, visit, *value),
             Expression::Cast { expression, to } => self.cast(walk, visit, *expression, to),
             Expression::Method { method, receiver, arguments: args } => self.method_call(walk, visit, *method, *receiver, args),
-            Expression::Same { first: a, second: b } => self.same(walk, visit, *a, *b),
-            Expression::LevelCast { expression, to, .. } => self.level_cast(walk, visit, *expression, to),
+            Expression::LevelCast { expression, to, part, .. } => self.level_cast(walk, visit, *expression, to, *part),
             Expression::ParamPrevious(p) => self.param_previous(walk, visit, *p),
-            Expression::Derivative(k) => self.derivative_read(walk, visit, *k),
-            Expression::Delay(k) => self.delay_read(walk, visit, *k),
-            Expression::Convolution(k) => self.convolution_read(walk, visit, *k),
-            Expression::LastAccepted(k) => self.last_accepted_read(walk, visit, *k),
+            Expression::History(site) => self.history_read(walk, visit, *site),
             Expression::Noise(k) => self.noise_read(walk, visit, *k),
-            Expression::SessionParameter { parameter } => self.session_parameter_read(walk, visit, *parameter),
+            Expression::SessionParameter { parameter, part } => self.session_parameter_read(walk, visit, *parameter, *part),
             Expression::Fired(e) => self.fired(walk, visit, *e),
-            Expression::Unwrap { is, value, .. } => self.unwrap_form(walk, visit, *is, *value),
             Expression::Carrier(i) => self.carrier_read(walk, visit, *i),
             Expression::Others(i) => self.others_read(walk, visit, *i),
             Expression::Resolve { by_count, drives, except } => self.resolve(walk, visit, by_count, drives, *except),
@@ -80,10 +75,12 @@ impl<'a> TypeCheck<'a> {
             Expression::Break(value) => self.break_form(walk, visit, *value),
             Expression::Continue => self.leave_loop(walk, &visit.origin, visit.position, None, false),
             Expression::Return(value) => self.return_form(walk, visit, *value),
+            Expression::Panic { message, shown } => self.panic_form(walk, visit, *message, *shown),
+            Expression::Ddx { value, .. } => self.derivative_left(walk, visit, *value),
             Expression::FunctionRef(function) => self.function_reference(walk, visit, *function),
             Expression::CallValue { callee, arguments: args } => self.call_value(walk, visit, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } => self.aggregate_form(walk, visit),
-            Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) => self.aggregate_form(walk, visit),
+            Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => self.aggregate_form(walk, visit),
         }
     }
 
@@ -94,20 +91,28 @@ impl<'a> TypeCheck<'a> {
         }
     }
 
+    /// `ddx(value, ..)`: a finished IR holds none, the tangent pass of the body put an expression in its place.
+    fn derivative_left(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, value: ExpressionId) {
+        if visit.first {
+            self.wrong(walk, visit.origin.clone(), "a `ddx` the tangent pass did not resolve".to_string());
+        }
+        walk.pending.push(WalkStep::Expression(value, visit.position));
+    }
+
     /// A read of local `i`: a local of the owner, of its type, bound in this scope (reported once).
     fn local_read(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, i: u32) {
         let origin = &visit.origin;
-        match walk.owner.locals.get(i as usize) {
+        match walk.owner.locals.types.get(i as usize) {
             Some(local) => {
                 if visit.first {
                     self.own(walk, origin, visit.recorded_type, &local.clone());
                 }
                 // Checked in every scope the read is visited in; reported once.
-                if !walk.bound.get(i as usize).copied().unwrap_or(false) && walk.unbound.insert(visit.id) {
+                if !walk.bound.holds(i) && walk.unbound.insert(visit.id) {
                     self.wrong(walk, origin.clone(), format!("local {i} read before its `let`"));
                 }
             }
-            None if visit.first => self.wrong(walk, origin.clone(), format!("local {i} out of range ({} locals)", walk.owner.locals.len())),
+            None if visit.first => self.wrong(walk, origin.clone(), format!("local {i} out of range ({} locals)", walk.owner.locals.types.len())),
             None => {}
         }
     }
@@ -121,9 +126,9 @@ impl<'a> TypeCheck<'a> {
         if !walk.owner.in_body {
             self.wrong(walk, origin, "param read outside a body".to_string());
         } else {
-            match walk.owner.params.get(i as usize) {
+            match walk.owner.bounds.params.get(i as usize) {
                 Some(p) => self.own(walk, &origin, visit.recorded_type, &p.clone()),
-                None => self.wrong(walk, origin, format!("param {i} out of range ({} params)", walk.owner.params.len())),
+                None => self.wrong(walk, origin, format!("param {i} out of range ({} params)", walk.owner.bounds.params.len())),
             }
         }
     }
@@ -153,6 +158,10 @@ impl<'a> TypeCheck<'a> {
         }
         let Expression::Binary { operator: op, left: lhs, right: rhs } = *kind else { return };
         if visit.first {
+            let compares = matches!(op, BinaryOp::Eq | BinaryOp::Ne | BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual);
+            if compares && [lhs, rhs].iter().any(|e| matches!(self.reader.type_of(*e), Some(ValueType::Fn(..)))) {
+                self.wrong(walk, visit.origin.clone(), format!("`{}` does not apply to function pointers", op.diagnostic_name()));
+            }
             if Typing::digital_op(op) || [lhs, rhs].iter().any(|e| self.reader.type_of(*e).is_some_and(Typing::digital)) {
                 let want = match (self.reader.type_of(lhs), self.reader.type_of(rhs)) {
                     (Some(l), Some(r)) => Typing::binary(op, l, r),
@@ -172,7 +181,11 @@ impl<'a> TypeCheck<'a> {
     fn analog_binary(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId) {
         let (operands, result) = match op {
             BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div => (Some(ValueType::F64), ValueType::F64),
-            BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual => (Some(ValueType::F64), ValueType::Bool),
+            // two `str`s are ordered by their characters (§1.2.9), two `f64`s by their values
+            BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual => {
+                let text = matches!(self.reader.type_of(lhs), Some(ValueType::Text));
+                (Some(if text { ValueType::Text } else { ValueType::F64 }), ValueType::Bool)
+            }
             BinaryOp::And | BinaryOp::Or => (Some(ValueType::Bool), ValueType::Bool),
             BinaryOp::Eq | BinaryOp::Ne => (None, ValueType::Bool),
             // Taken by the digital operators.
@@ -222,14 +235,13 @@ impl<'a> TypeCheck<'a> {
             walk.pending.push(WalkStep::Expression(v, visit.position));
         }
         // The block's `let`s end with it.
-        let bound = walk.bound.clone();
+        let bound = walk.bound.current();
         walk.pending.push(WalkStep::Restore(bound));
     }
 
     /// A call of a function of the arena: its result type, one argument of each parameter's type.
     fn call(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, function: FunctionId, args: &[ExpressionId]) {
         if let Some(f) = self.reader.ir.functions.get(function.index()) {
-            walk.calls.insert(function);
             if visit.first {
                 self.own(walk, &visit.origin, visit.recorded_type, &f.return_type);
                 if args.len() != f.params.len() {
@@ -238,22 +250,6 @@ impl<'a> TypeCheck<'a> {
                 for (a, p) in args.iter().zip(&f.params) {
                     self.want(walk, *a, &p.value_type, "argument of a call");
                 }
-            }
-        }
-        walk.pending.extend(args.iter().map(|a| WalkStep::Expression(*a, visit.position)));
-    }
-
-    /// A math function: typed by its operand (H.2), a float of any width giving a float of that
-    /// width, `f64` otherwise; it takes one argument.
-    fn math(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, args: &[ExpressionId]) {
-        if visit.first {
-            let operand = args.first().and_then(|a| self.reader.type_of(*a)).filter(|t| t.is_other_float()).cloned().unwrap_or(ValueType::F64);
-            self.own(walk, &visit.origin, visit.recorded_type, &operand);
-            if args.len() != 1 {
-                self.wrong(walk, visit.origin.clone(), format!("a math function takes 1 argument, found {}", args.len()));
-            }
-            for a in args {
-                self.want(walk, *a, &operand, "argument of a math function");
             }
         }
         walk.pending.extend(args.iter().map(|a| WalkStep::Expression(*a, visit.position)));
@@ -275,12 +271,10 @@ impl<'a> TypeCheck<'a> {
     /// A closure: a function type of as many parameters, a body of its result type, its parameters
     /// bound in its body only.
     fn closure(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, params: &[u32], body: ExpressionId) {
-        let outside = walk.bound.clone();
+        let outside = walk.bound.current();
         for p in params {
-            match walk.bound.get_mut(*p as usize) {
-                Some(slot) => *slot = true,
-                None if visit.first => self.wrong(walk, visit.origin.clone(), format!("closure parameter local {p} out of range")),
-                None => {}
+            if !walk.bound.bind(*p) && visit.first {
+                self.wrong(walk, visit.origin.clone(), format!("closure parameter local {p} out of range"));
             }
         }
         if visit.first {
@@ -294,10 +288,59 @@ impl<'a> TypeCheck<'a> {
                 other => self.wrong(walk, visit.origin.clone(), format!("a closure must have a function type, found {other}")),
             }
         }
-        walk.intern_scope();
         walk.pending.push(WalkStep::Expression(body, WalkPosition { closure: Some(visit.id), enclosing_loop: None, ..visit.position }));
         // The parameters end with the closure.
         walk.pending.push(WalkStep::Restore(outside));
+    }
+
+    /// A dispatch (P2.3): the value an enum of the arena, one arm per variant, each arm's locals as many as the variant's fields and
+    /// of their types, bound in the arm only, and each arm's body of the dispatch's type. An arm is the body of its leaf: a `return`
+    /// in it leaves the arm.
+    fn dispatch(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, value: ExpressionId, arms: &[DispatchArm]) {
+        if visit.first {
+            self.dispatch_shape(walk, visit, value, arms);
+        }
+        walk.pending.push(WalkStep::Expression(value, visit.position));
+        let outside = walk.bound.current();
+        let inside = WalkPosition { closure: Some(visit.id), enclosing_loop: None, ..visit.position };
+        for arm in arms {
+            walk.pending.extend(arm.environment.iter().map(|local| WalkStep::Bind(*local)));
+            walk.pending.extend([WalkStep::Expression(arm.body, inside), WalkStep::Restore(outside)]);
+        }
+    }
+
+    /// The shape of a dispatch: its value an enum of as many variants as it has arms, each arm's locals typed as its variant's fields,
+    /// each body of the dispatch's type.
+    fn dispatch_shape(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, value: ExpressionId, arms: &[DispatchArm]) {
+        let variants = match self.reader.type_of(value) {
+            Some(ValueType::Enum(id)) => match self.reader.ir.types.get(id.index()).map(|t| &t.kind) {
+                Some(ModelTypeKind::Enum { variants, .. }) => variants,
+                _ => return self.wrong(walk, visit.origin.clone(), "the value of a dispatch is no enum of the arena".to_string()),
+            },
+            Some(other) => return self.wrong(walk, visit.origin.clone(), format!("the value of a dispatch must be an enum, found {other}")),
+            None => return,
+        };
+        if variants.len() != arms.len() {
+            return self.wrong(walk, visit.origin.clone(), format!("a dispatch has {} arms for {} variants", arms.len(), variants.len()));
+        }
+        for (arm, variant) in arms.iter().zip(variants) {
+            self.dispatch_arm(walk, visit, arm, variant);
+        }
+    }
+
+    /// One arm against its variant: a local per field, of the field's type, and a body of the dispatch's type.
+    fn dispatch_arm(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, arm: &DispatchArm, variant: &TypeVariantData) {
+        if arm.environment.len() != variant.fields.len() {
+            self.wrong(walk, visit.origin.clone(), format!("the arm of `{}` binds {} locals for {} fields", variant.name, arm.environment.len(), variant.fields.len()));
+        }
+        for (local, (_, field)) in arm.environment.iter().zip(&variant.fields) {
+            match walk.owner.locals.types.get(*local as usize) {
+                Some(held) if held != field => self.wrong(walk, visit.origin.clone(), format!("the arm of `{}` binds local {local} of type {held} to a field of type {field}", variant.name)),
+                Some(_) => {}
+                None => self.wrong(walk, visit.origin.clone(), format!("dispatch environment local {local} out of range")),
+            }
+        }
+        self.want(walk, arm.body, visit.recorded_type, "body of a dispatch arm");
     }
 
     /// A probe: an `f64` of a body, between nodes of the body or the ground.
@@ -312,8 +355,8 @@ impl<'a> TypeCheck<'a> {
         }
         for t in terminals {
             match t {
-                Terminal::Node(i) if walk.owner.in_body && i as usize >= walk.owner.nodes => {
-                    self.wrong(walk, origin.clone(), format!("probe terminal node {i} out of range ({} nodes)", walk.owner.nodes));
+                Terminal::Node(i) if walk.owner.in_body && i as usize >= walk.owner.bounds.nodes => {
+                    self.wrong(walk, origin.clone(), format!("probe terminal node {i} out of range ({} nodes)", walk.owner.bounds.nodes));
                 }
                 Terminal::Own(i) => self.wrong(walk, origin.clone(), format!("probe terminal own{i}: an own terminal belongs in a child's node slot only")),
                 Terminal::Node(_) | Terminal::Ground => {}
@@ -330,9 +373,9 @@ impl<'a> TypeCheck<'a> {
         self.own(walk, origin, visit.recorded_type, &ValueType::F64);
         if !walk.owner.in_body {
             self.wrong(walk, origin.clone(), "a flow read outside a body".to_string());
-        } else if branch as usize >= walk.owner.branches.len() {
-            self.wrong(walk, origin.clone(), format!("flow of branch {branch}, out of range ({} branches)", walk.owner.branches.len()));
-        } else if !walk.owner.driven.contains(&branch) {
+        } else if branch as usize >= walk.owner.bounds.branches.len() {
+            self.wrong(walk, origin.clone(), format!("flow of branch {branch}, out of range ({} branches)", walk.owner.bounds.branches.len()));
+        } else if !walk.owner.bounds.driven.contains(&branch) {
             self.wrong(walk, origin.clone(), format!("flow of branch {branch}, which the body does not drive with a potential contribution"));
         }
     }
@@ -389,6 +432,13 @@ impl<'a> TypeCheck<'a> {
             return;
         }
         let value_type = visit.recorded_type;
+        // a constant `str` is the index of its text in the design's table
+        if *value_type == ValueType::Text {
+            if u32::try_from(value).ok().and_then(|index| self.reader.ir.text(index)).is_none() {
+                self.wrong(walk, visit.origin.clone(), format!("text {value} is outside the text table ({} entries)", self.reader.ir.texts.len()));
+            }
+            return;
+        }
         match value_type.integer_range() {
             Some((lo, hi)) if !(lo..=hi).contains(&value) => {
                 self.wrong(walk, visit.origin.clone(), format!("integer literal {value} is outside the range of {value_type}"));
@@ -421,23 +471,10 @@ impl<'a> TypeCheck<'a> {
         walk.pending.extend(args.iter().map(|a| WalkStep::Expression(*a, visit.position)));
     }
 
-    /// `same(a, b)`: the type `Typing` gives it.
-    fn same(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, a: ExpressionId, b: ExpressionId) {
-        if visit.first {
-            let want = match (self.reader.type_of(a), self.reader.type_of(b)) {
-                (Some(a), Some(b)) => Typing::same(a, b),
-                _ => None,
-            };
-            self.typed(walk, &visit.origin, visit.recorded_type, want, "`same`");
-        }
-        walk.pending.push(WalkStep::Expression(a, visit.position));
-        walk.pending.push(WalkStep::Expression(b, visit.position));
-    }
-
     /// A level `cast`: the type `Typing` gives it over the type arena.
-    fn level_cast(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, expression: ExpressionId, to: &ValueType) {
+    fn level_cast(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, expression: ExpressionId, to: &ValueType, part: PresencePart) {
         if visit.first {
-            let want = self.reader.type_of(expression).and_then(|t| Typing::level_cast(t, to, &self.reader.ir.types));
+            let want = self.reader.type_of(expression).and_then(|t| Typing::level_cast(t, to, part, &self.reader.ir.types));
             self.typed(walk, &visit.origin, visit.recorded_type, want, "`cast`");
         }
         walk.pending.push(WalkStep::Expression(expression, visit.position));
@@ -452,63 +489,25 @@ impl<'a> TypeCheck<'a> {
         if !walk.owner.in_body {
             self.wrong(walk, origin, "the previous value of a param outside a body".to_string());
         } else {
-            match walk.owner.params.get(p as usize) {
+            match walk.owner.bounds.params.get(p as usize) {
                 // A param's previous value has its type.
                 Some(param) => self.own(walk, &origin, visit.recorded_type, &param.clone()),
-                None => self.wrong(walk, origin, format!("previous value of param {p}, out of range ({} params)", walk.owner.params.len())),
+                None => self.wrong(walk, origin, format!("previous value of param {p}, out of range ({} params)", walk.owner.bounds.params.len())),
             }
         }
     }
 
-    /// A read of derivative site `k`: an `f64` of a site of the body.
-    fn derivative_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, k: u32) {
+    /// A read of the output of the history site `site`: an `f64` of a site of the body.
+    fn history_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, site: HistorySiteId) {
         if !visit.first {
             return;
         }
         self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
+        let (operator, count) = (site.operator.name(), walk.owner.bounds.histories.get(&site.operator).copied().unwrap_or(0));
         if !walk.owner.in_body {
-            self.wrong(walk, visit.origin.clone(), "a derivative read outside a body".to_string());
-        } else if k as usize >= walk.owner.derivatives {
-            self.wrong(walk, visit.origin.clone(), format!("derivative read of site {k}, out of range ({} sites)", walk.owner.derivatives));
-        }
-    }
-
-    /// A read of delay site `k`: an `f64` of a site of the body.
-    fn delay_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, k: u32) {
-        if !visit.first {
-            return;
-        }
-        self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
-        if !walk.owner.in_body {
-            self.wrong(walk, visit.origin.clone(), "a delay read outside a body".to_string());
-        } else if k as usize >= walk.owner.delays {
-            self.wrong(walk, visit.origin.clone(), format!("delay read of site {k}, out of range ({} sites)", walk.owner.delays));
-        }
-    }
-
-    /// A read of convolution site `k`: an `f64` of a site of the body.
-    fn convolution_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, k: u32) {
-        if !visit.first {
-            return;
-        }
-        self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
-        if !walk.owner.in_body {
-            self.wrong(walk, visit.origin.clone(), "a convolution read outside a body".to_string());
-        } else if k as usize >= walk.owner.convolutions {
-            self.wrong(walk, visit.origin.clone(), format!("convolution read of site {k}, out of range ({} sites)", walk.owner.convolutions));
-        }
-    }
-
-    /// A read of last-accepted site `k`: an `f64` of a site of the body.
-    fn last_accepted_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, k: u32) {
-        if !visit.first {
-            return;
-        }
-        self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
-        if !walk.owner.in_body {
-            self.wrong(walk, visit.origin.clone(), "a last-accepted read outside a body".to_string());
-        } else if k as usize >= walk.owner.last_accepted {
-            self.wrong(walk, visit.origin.clone(), format!("last-accepted read of site {k}, out of range ({} sites)", walk.owner.last_accepted));
+            self.wrong(walk, visit.origin.clone(), format!("a {operator} read outside a body"));
+        } else if site.index as usize >= count {
+            self.wrong(walk, visit.origin.clone(), format!("{operator} read of site {}, out of range ({count} sites)", site.index));
         }
     }
 
@@ -520,21 +519,25 @@ impl<'a> TypeCheck<'a> {
         self.own(walk, &visit.origin, visit.recorded_type, &ValueType::F64);
         if !walk.owner.in_body {
             self.wrong(walk, visit.origin.clone(), "a noise read outside a body".to_string());
-        } else if k as usize >= walk.owner.noise_sources {
-            self.wrong(walk, visit.origin.clone(), format!("noise read of source {k}, out of range ({} sources)", walk.owner.noise_sources));
+        } else if k as usize >= walk.owner.bounds.noise_sources {
+            self.wrong(walk, visit.origin.clone(), format!("noise read of source {k}, out of range ({} sources)", walk.owner.bounds.noise_sources));
         }
     }
 
     /// A read of session parameter `parameter`: an `Option<f64>` of a parameter of the body.
-    fn session_parameter_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, parameter: u32) {
+    fn session_parameter_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, parameter: u32, part: PresencePart) {
         if !visit.first {
             return;
         }
-        self.own(walk, &visit.origin, visit.recorded_type, &ValueType::Option(Box::new(ValueType::F64)));
+        let read = match part {
+            PresencePart::Present => ValueType::Bool,
+            PresencePart::Value => ValueType::F64,
+        };
+        self.own(walk, &visit.origin, visit.recorded_type, &read);
         if !walk.owner.in_body {
             self.wrong(walk, visit.origin.clone(), "a session parameter read outside a body".to_string());
-        } else if parameter as usize >= walk.owner.session_parameters {
-            self.wrong(walk, visit.origin.clone(), format!("session parameter read {parameter}, out of range ({} parameters)", walk.owner.session_parameters));
+        } else if parameter as usize >= walk.owner.bounds.session_parameters {
+            self.wrong(walk, visit.origin.clone(), format!("session parameter read {parameter}, out of range ({} parameters)", walk.owner.bounds.session_parameters));
         }
     }
 
@@ -549,22 +552,11 @@ impl<'a> TypeCheck<'a> {
             self.wrong(walk, origin, "`fired` outside a reaction or the guard of an event".to_string());
         } else if walk.owner.event == Some(e) {
             self.wrong(walk, origin, format!("the guard of event {e} reads its own `fired`"));
-        } else if e as usize >= walk.owner.events {
-            self.wrong(walk, origin, format!("`fired` of event {e}, out of range ({} events)", walk.owner.events));
+        } else if e as usize >= walk.owner.bounds.events {
+            self.wrong(walk, origin, format!("`fired` of event {e}, out of range ({} events)", walk.owner.bounds.events));
         }
     }
 
-    /// An `unwrap`: a `bool` presence flag, and the type of its value.
-    fn unwrap_form(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, is: ExpressionId, value: ExpressionId) {
-        if visit.first {
-            self.want(walk, is, &ValueType::Bool, "the presence flag of an `unwrap`");
-            if let Some(value_ty) = self.reader.type_of(value).cloned() {
-                self.own(walk, &visit.origin, visit.recorded_type, &value_ty);
-            }
-        }
-        walk.pending.push(WalkStep::Expression(is, visit.position));
-        walk.pending.push(WalkStep::Expression(value, visit.position));
-    }
 
     /// A read of carrier `i`: in a body, the value it carries; an array of carriers read whole is the
     /// array of its elements' values.
@@ -577,12 +569,12 @@ impl<'a> TypeCheck<'a> {
             self.wrong(walk, origin, "carrier read outside a body".to_string());
             return;
         }
-        match walk.owner.carriers.get(i as usize) {
-            Some(c) => match walk.owner.counts.get(i as usize).copied().flatten() {
+        match walk.owner.bounds.carriers.get(i as usize) {
+            Some(c) => match walk.owner.bounds.counts.get(i as usize).copied().flatten() {
                 Some(count) => self.own(walk, &origin, visit.recorded_type, &ValueType::Array(Box::new(c.clone()), count)),
                 None => self.own(walk, &origin, visit.recorded_type, &Typing::read_of(c)),
             },
-            None => self.wrong(walk, origin, format!("carrier {i} out of range ({} carriers)", walk.owner.carriers.len())),
+            None => self.wrong(walk, origin, format!("carrier {i} out of range ({} carriers)", walk.owner.bounds.carriers.len())),
         }
     }
 
@@ -592,20 +584,19 @@ impl<'a> TypeCheck<'a> {
             return;
         }
         let origin = visit.origin.clone();
-        match walk.owner.carriers.get(i as usize) {
+        match walk.owner.bounds.carriers.get(i as usize) {
             _ if !walk.owner.in_body => self.wrong(walk, origin, "`others()` outside a body".to_string()),
-            Some(held) if walk.owner.drive_types.get(i as usize).is_some_and(Option::is_some) => self.own(walk, &origin, visit.recorded_type, held),
+            Some(held) if walk.owner.bounds.drive_types.get(i as usize).is_some_and(Option::is_some) => self.own(walk, &origin, visit.recorded_type, held),
             Some(_) => self.wrong(walk, origin, format!("`others()` of carrier {i}, which is not a resolved carrier")),
-            None => self.wrong(walk, origin, format!("`others()` of carrier {i}, out of range ({} carriers)", walk.owner.carriers.len())),
+            None => self.wrong(walk, origin, format!("`others()` of carrier {i}, out of range ({} carriers)", walk.owner.bounds.carriers.len())),
         }
     }
 
-    /// A `resolve` form: its own checks, and the functions it calls.
+    /// A `resolve` form's own checks.
     fn resolve(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, by_count: &[FunctionId], drives: &[u32], except: Option<u32>) {
         if visit.first {
             self.resolve_form(walk, &visit.origin, visit.recorded_type, by_count, drives, except);
         }
-        walk.calls.extend(by_count.iter().copied().filter(|f| f.index() < self.reader.ir.functions.len()));
     }
 
     /// The previous value of carrier `i`: in a body, of a carrier that is no array of carriers.
@@ -618,12 +609,12 @@ impl<'a> TypeCheck<'a> {
             self.wrong(walk, origin, "a previous-value read outside a body".to_string());
             return;
         }
-        match walk.owner.carriers.get(i as usize) {
-            Some(_) if walk.owner.counts.get(i as usize).copied().flatten().is_some() => {
+        match walk.owner.bounds.carriers.get(i as usize) {
+            Some(_) if walk.owner.bounds.counts.get(i as usize).copied().flatten().is_some() => {
                 self.wrong(walk, origin, format!("previous value of carrier {i}, an array of carriers: read one element's"));
             }
             Some(c) => self.own(walk, &origin, visit.recorded_type, &Typing::read_of(c)),
-            None => self.wrong(walk, origin, format!("previous value of carrier {i}, out of range ({} carriers)", walk.owner.carriers.len())),
+            None => self.wrong(walk, origin, format!("previous value of carrier {i}, out of range ({} carriers)", walk.owner.bounds.carriers.len())),
         }
     }
 
@@ -647,7 +638,7 @@ impl<'a> TypeCheck<'a> {
     fn looping(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, kind: &Expression) {
         let (value_type, origin, position) = (visit.recorded_type, &visit.origin, visit.position);
         let inside = WalkPosition { conditional: true, enclosing_loop: Some(visit.id), ..position };
-        let outside = walk.bound.clone();
+        let outside = walk.bound.current();
         match kind {
             Expression::While { condition: cond, .. } => {
                 if visit.first {
@@ -662,7 +653,7 @@ impl<'a> TypeCheck<'a> {
                     if let (Some(l), Some(h)) = (self.reader.type_of(*low), self.reader.type_of(*high)) {
                         if l != h || !l.is_integer() {
                             self.wrong(walk, origin.clone(), format!("the bounds of a `for` range must have one integer type, found {l} and {h}"));
-                        } else if walk.owner.locals.get(*local as usize) != Some(l) {
+                        } else if walk.owner.locals.types.get(*local as usize) != Some(l) {
                             self.wrong(walk, origin.clone(), format!("the variable of a `for` range must be a local of type {l}"));
                         }
                     }
@@ -674,6 +665,13 @@ impl<'a> TypeCheck<'a> {
         walk.pending.extend(kind.statements().iter().map(|&s| WalkStep::Statement(s, inside, false)));
         // The body's `let`s, and a range's variable, end with the loop.
         walk.pending.push(WalkStep::Restore(outside));
+    }
+
+    /// `panic(message)`: the message is a `str`; the form's own type is the one its position asks for.
+    fn panic_form(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, message: ExpressionId, shown: Option<ExpressionId>) {
+        self.want(walk, message, &ValueType::Text, "the message of a `panic`");
+        walk.pending.push(WalkStep::Expression(message, visit.position));
+        walk.pending.extend(shown.map(|shown| WalkStep::Expression(shown, visit.position)));
     }
 
     /// A `break`, with the value it carries.
@@ -710,6 +708,8 @@ impl<'a> TypeCheck<'a> {
         let origin = &visit.origin;
         // a `return` inside a closure is the closure's own exit, of the closure's result type; anywhere else it leaves the function
         let result = match visit.position.closure {
+            // an arm of a dispatch is the body of its leaf: its `return` gives the dispatch's value
+            Some(arm) if matches!(self.reader.ir.expressions.get(arm.index()).map(|e| &e.kind), Some(Expression::Dispatch { .. })) => self.reader.type_of(arm).cloned(),
             Some(closure) => match self.reader.type_of(closure) {
                 Some(ValueType::Fn(_, result)) => Some((**result).clone()),
                 _ => None,
@@ -733,7 +733,6 @@ impl<'a> TypeCheck<'a> {
     /// A reference to a function of the arena: the function type of its parameters and result.
     fn function_reference(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, function: FunctionId) {
         if let Some(f) = self.reader.ir.functions.get(function.index()) {
-            walk.calls.insert(function);
             if visit.first {
                 let want = ValueType::Fn(f.params.iter().map(|p| p.value_type.clone()).collect(), Box::new(f.return_type.clone()));
                 self.own(walk, &visit.origin, visit.recorded_type, &want);
@@ -767,7 +766,7 @@ impl<'a> TypeCheck<'a> {
     /// position, range, and the distinct expressions that claim the site. A result is a named value
     /// read many times, which is one node with many parents: it counts once.
     fn site(&mut self, walk: &mut CodeWalk, user: ExpressionId, origin: &IrOrigin, kind: &str, site: u32, position: WalkPosition) {
-        let count = if kind == "limit" { walk.owner.limits } else { walk.owner.stimulus_sites };
+        let count = if kind == "limit" { walk.owner.bounds.limits } else { walk.owner.bounds.stimulus_sites };
         if !walk.owner.analog && !(kind == "ac_stim" && walk.owner.value_input) {
             self.wrong(walk, origin.clone(), format!("{kind} outside the analog block of a body"));
         } else if position.closure.is_some() {
@@ -779,12 +778,12 @@ impl<'a> TypeCheck<'a> {
         }
         // An `ac_stim` may stand under a condition: its terms in an arm not taken read no
         // stimulus. A `limit` under a condition says when it runs, through `enabled`; one at the
-        // top has none (analog-structure, "Guarded core sites").
+        // top has none (analog-structure, "Guarded core sites"). A site read at the top runs whatever
+        // the conditions its result is read again under, so a read under one is judged at the end of the walk.
         if kind == "limit" && walk.owner.analog && position.closure.is_none() {
-            match (position.conditional, walk.owner.limit_guards[site as usize]) {
-                (true, false) => self.wrong(walk, origin.clone(), format!("limit site {site} under an `if` or a short-circuit operator has no `enabled`")),
-                (false, true) => self.wrong(walk, origin.clone(), format!("limit site {site} has an `enabled` but is read outside every condition")),
-                (true, true) | (false, false) => {}
+            // a site under a condition is written at the top of the block with an `enabled` that says when it is on
+            if position.conditional && !walk.owner.bounds.limit_guards[site as usize] {
+                self.wrong(walk, origin.clone(), format!("limit site {site} under an `if` or a short-circuit operator has no `enabled`"));
             }
         }
         let users = if kind == "limit" { &mut walk.limit_users } else { &mut walk.stimulus_users };

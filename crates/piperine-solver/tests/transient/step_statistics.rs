@@ -4,6 +4,7 @@
 //! behind a digital switch reports one jump step per delivery, and a step forced over the
 //! tolerance reports its rejection by cause.
 
+use piperine_device_fixtures::scheduled::ScheduledRun;
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
@@ -52,10 +53,9 @@ impl Scenario {
         );
         CircuitBuilding::add_resistor(&mut builder, "r1", 1.0e3, &source, &output);
         CircuitBuilding::add_capacitor(&mut builder, "c1", 1.0e-7, &output, &ground);
-        let mut circuit = builder.build().expect("build");
-        let mut solver = circuit.transient(TransientAnalysisOptions::new(2.0e-4, 1.0e-6), AnalysisContext::default()).expect("tran");
-        solver.schedule_write(2.0e-6, "code", ParamValue::Bool(true));
-        solver.solve().expect("solve")
+        let circuit = builder.build().expect("build");
+        let writes = vec![(2.0e-6, ScheduledRun::write("code", ParamValue::Bool(true)))];
+        ScheduledRun::run(circuit, TransientAnalysisOptions::new(2.0e-4, 1.0e-6), writes).0.expect("solve")
     }
 
     /// A sine-driven RC low-pass with a first step far over the tolerance: Newton always converges.
@@ -190,6 +190,19 @@ fn a_step_at_max_step_is_counted() {
     let result = circuit.transient(options, AnalysisContext::default()).expect("tran").solve().expect("solve");
     assert!(result.stats.steps_at_max_step > 0, "a circuit with no dynamics grows to max_step");
     assert_eq!(result.stats.steps_at_max_step as u64, result.statistics().ended(StepEnd::MaxStep));
+}
+
+#[test]
+fn a_largest_step_of_zero_ticks_is_refused_by_name() {
+    let mut builder = CircuitBuilder::new("steady");
+    let ground = builder.ground();
+    let top = builder.node("top");
+    CircuitBuilding::add_voltage_source(&mut builder, "v1", 1.0, &top, &ground);
+    CircuitBuilding::add_resistor(&mut builder, "r1", 1.0e3, &top, &ground);
+    let mut circuit = builder.build().expect("build");
+    let options = TransientAnalysisOptions::new(1.0e-12, 1.0e-15).with_max_time_step(4.0e-16);
+    let message = circuit.transient(options, AnalysisContext::default()).expect("tran").solve().expect_err("zero ticks").to_string();
+    assert!(message.contains("largest step") && message.contains("zero ticks"), "{message}");
 }
 
 #[test]

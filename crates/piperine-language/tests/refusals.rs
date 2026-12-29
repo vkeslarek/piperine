@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use piperine_language::msl::Span;
-use piperine_language::refusal::forms::{AnalogForm, ConstantForm, DigitalForm, EventFunctionForm, ItemForm, PatternForm, StructureForm, ValueForm};
+use piperine_language::refusal::forms::ValueForm;
 use piperine_language::refusal::{Refusal, RefusalOwner, RefusalRow, RefusedForm};
 
 /// The sources of this crate, read as text.
@@ -42,8 +42,8 @@ fn p0001_is_worded_in_one_place() {
 
 #[test]
 fn p0001_does_not_name_a_milestone() {
-    let diagnostic = Refusal::of(ValueForm::Assignment).diagnostic(Span::default());
-    assert_eq!(diagnostic.message, "assignment is not supported yet");
+    let diagnostic = Refusal::of(ValueForm::ExternFunction).diagnostic(Span::default());
+    assert_eq!(diagnostic.message, "`extern` function is not supported yet");
     assert_eq!(diagnostic.primary.1, "not supported yet");
     let milestone = ["M1", " subset"].concat();
     let naming: Vec<PathBuf> = Sources::all().into_iter().filter(|path| std::fs::read_to_string(path).is_ok_and(|text| text.contains(&milestone))).collect();
@@ -65,13 +65,6 @@ impl RefusalTable {
     fn entries() -> Vec<(RefusedForm, &'static RefusalRow)> {
         let mut entries = Vec::new();
         entries.extend(ValueForm::ALL.iter().map(|form| (RefusedForm::Value(*form), form.row())));
-        entries.extend(PatternForm::ALL.iter().map(|form| (RefusedForm::Pattern(*form), form.row())));
-        entries.extend(AnalogForm::ALL.iter().map(|form| (RefusedForm::Analog(*form), form.row())));
-        entries.extend(DigitalForm::ALL.iter().map(|form| (RefusedForm::Digital(*form), form.row())));
-        entries.extend(StructureForm::ALL.iter().map(|form| (RefusedForm::Structure(*form), form.row())));
-        entries.extend(ConstantForm::ALL.iter().map(|form| (RefusedForm::Constant(*form), form.row())));
-        entries.extend(ItemForm::ALL.iter().map(|form| (RefusedForm::Item(*form), form.row())));
-        entries.extend(EventFunctionForm::ALL.iter().map(|form| (RefusedForm::EventFunction(*form), form.row())));
         entries
     }
 
@@ -296,9 +289,37 @@ impl RefusalLedger {
     /// arguments (a function bound by a pattern that is no name, an argument with neither a value nor a function) and the two
     /// `Option` forms of the values. Less the tolerance that is not a constant or a param, which lane 5e emptied when the
     /// checker came to judge every tolerance and `max` by its stage, through a value input at the caller's argument (rows 15,
-    /// 17 and 19).
-    fn family_sums() -> [(&'static str, usize); 8] {
-        [("Value", 205), ("Constant", 96), ("Analog", 53), ("Structure", 41), ("Digital", 28), ("Pattern", 24), ("Item", 23), ("EventFunction", 11)]
+    /// 17 and 19). Less the whole `Constant` family, which the evaluator emptied: each form is evaluated, or is the `E0180`, `E0104` or
+    /// `E0106` of §1.5. Plus the one the v6a-check round 6 added (whether an `Option` is given, read through a form the
+    /// presence probe does not follow yet), a value form, which the probe following the flow of a local emptied.
+    /// Less the two catch-alls of a value and of a name with no value type, folded into the type that has no value in the IR.
+    /// Less the `str` bound by a module-body `let` and `parse_table` or `parse_hex` outside a `const`, which
+    /// are legal. Plus the `str` value asked as an IR constant (§1.2.9), a value form since the `Constant` family went. Less the
+    /// rows the phase 6 lanes emptied (`Option` as an enum, function values, params of elaboration-value types, references,
+    /// structure chosen by a value, guarded arms), counted on the joined tree.
+    /// Plus the one the join added for a device site after an exit whose condition reads an assigned `let`.
+    /// The four a parent's read of a child's `analog` `let` was refused by went when the child came to give the value as a potential, and
+    /// the `Structure` family with the last of them.
+    /// with a result, or inside an `analog` block, is an instance (§8.3). Less two more: the feedback of a `let` whose value
+    /// holds the placement, which is legal (§8.3.5), and an expression at an `out` port, which the checker refuses first (`E0314`).
+    /// Less 49: the array with gaps, the reaches by name and the forms of structure.
+    /// Less eight value forms: the seven whose check with no answer is now `P0004` and the one
+    /// emptied where a call of a declaration that is no function has the code of its rule. Less the whole `Digital` family, the port
+    /// of a bundle signal's initial value and the read of a whole array of carriers: each form of phase 8 runs or has the code of its rule.
+    /// Less the rows that went when a site input became a local of the block and a differentiated call a statement of it.
+    /// Less the whole `Pattern` family. Less nineteen more: the whole `EventFunction` family, the nine forms of a body run at
+    /// elaboration, and a `let` in the guard of a head split per disjunct. Less the width that is no integer literal, which is a const
+    /// expression like any other. Less the two of L114 and L115, and the one of L110.
+    /// Less the whole `Item` family (an item the grammar does not place is a parse error, `E0383`, `E0121`, `E0303` or `E0404`), the
+    /// seven forms of a statement the checker types or the parser refuses, and the seventeen operators, which are trait calls.
+    /// Less what phase 6 emptied at its end: the forms of the syntax the checker types, the values, places, names, types
+    /// and events the check refuses with the code of their rule, and the forms that run. Less the last of the `Analog`
+    /// family, the record that reads a flow a statement with a later record adds to: the records leave their statements (`record_order.rs`).
+    /// Plus the two `GAPS.md` L121 and L122 own: a call of a site in a closure called through its value, and a commit that chooses among
+    /// too many elements. Two more, a call of a site in a loop of no known count and a `let` that holds one read in such a loop, went
+    /// when an `ac_stim` there became `E0416` and a `bound_step` came to run (§11 rule 12, question 58).
+    fn family_sums() -> [(&'static str, usize); 1] {
+        [("Value", 6)]
     }
 }
 
@@ -315,7 +336,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 481, "the table of spec-closure has 510 rows, less the two T474 deleted with the nature body, the one 3b deleted, the one T152 emptied, the three T161 emptied, the two T170 emptied (a value input and a `ddx` argument left out), the one T172 emptied (a named argument of a constructor) and the one T173 emptied (a trait function with no `self`), and the one the 4f merge emptied (the default of a type the evaluator could not build), plus the one the 4e merge gave T279 (an `Event` passed as `self`), less the one T192 deleted (a call of a primitive's name, which is `E0180` as the call of any value that is no function) and the two T192 emptied (`logic` of a pattern that is no literal where no `Logic<N>` is expected and a parser whose array type is not written, both the `E0181` of any generic call whose parameter nothing gives), less the one T195 deleted (a carrier of a one-variant enum, which is a carrier like any other), plus the one round 2 of 4g added (`?` of a model's own `Try` inside a closure), less that one, which T540 deleted (a closure has its own exit), less the nine of the `Generics` family T200 emptied, less the four outside it nothing raised, which round 5 of the elaboration lane of 4h deleted, less the one lane 5e emptied (a tolerance that is not a constant or a param, judged by its stage)");
+    assert_eq!(ledger.rows.len(), 6, "the table of spec-closure had 510 rows; `RefusalLedger::family_sums` says which went");
 }
 
 #[test]
@@ -327,49 +348,126 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 481, "the eight sums add up to 481 = 205 + 96 + 53 + 41 + 28 + 24 + 23 + 11 (510 less the three rows of T192, the two rows of T474, the one of 3b, the one of T152, the three of T161, the two of T170, the one of T172, the one of T173, the one of T195 and the one of the 4f merge, plus the one of T279 the 4e merge added and the one of round 2 of 4g, less the one of T540, less the nine of the `Generics` family T200 emptied, less the four outside it round 5 of the elaboration lane of 4h deleted, less the one lane 5e emptied)");
+    assert_eq!(total, 6, "the one sum is 6; the table had 510 rows");
 }
 
-/// The eighteen rows (twenty-one before `MethodOnThisReceiver`, `PrimitiveWithNoSignatureRow` and `ThatIsNotConstantOrParam` were emptied) no sub-family of the design's refusal map names (design item D-1), each with the outcome and the task that
-/// empties it: the table "The twenty-one refusal rows no sub-family names" of `tasks.md`, in the order of the ledger.
+/// The rows no sub-family of the design's refusal map names (design item D-1): twenty-one in the table "The twenty-one refusal rows
+/// no sub-family names" of `tasks.md`, of which five left with earlier phases and these sixteen after them.
 struct UnnamedRows;
 
 impl UnnamedRows {
-    /// Family, variant, outcome, task and the phase of that task, the order of the ledger.
-    const EXPECTED: [(&'static str, &'static str, &'static str, &'static str, &'static str); 18] = [
-        ("Value", "ComparisonOfValuesThatAreNeitherFloatBoolNorInteger", "E0180", "T302", "6"),
-        ("Value", "IndexOfValueThatIsNotArray", "E0180", "T302", "6"),
-        ("Value", "IsEmptyOfRangeWithMissingBound", "implemented", "T302", "6"),
-        ("Value", "LengthOrBoundThatIsNotInteger", "E0180", "T302", "6"),
-        ("Value", "MethodOutsideCatalogue", "E0161", "T302", "6"),
-        ("Value", "NameOfWhichHasFieldsUsedAs", "E0161", "T302", "6"),
-        ("Value", "NameWithNoValueHere", "E0161", "T302", "6"),
-        ("Value", "NodeOfChildReadAsValue", "E0180", "T302", "6"),
-        ("Value", "PatternOtherThanNameOrTupleOf", "implemented", "T302", "6"),
-        ("Value", "PatternWithFieldsThatNamesNoVariant", "E0161", "T302", "6"),
-        ("Value", "ResolvedCarrierWhoseDriveTypeHasNo", "E0187", "T302", "6"),
-        ("Value", "ThatReadsParam", "implemented (T1)", "T302", "6"),
-        ("Value", "TuplePatternOverValueThatIsNot", "E0180", "T302", "6"),
-        ("Value", "ValueThatIsNotArray", "E0180", "T302", "6"),
-        ("Value", "WhereThatIsNotBool", "E0318", "T302", "6"),
-        ("Analog", "GeneratedNodeOutsideGenerationThatDeclaresIt", "implemented (F7.1)", "T303", "6"),
-        ("Analog", "IndexOfValueThatIsNoArray", "E0180", "T303", "6"),
-        ("Digital", "TargetThatIsNotCarrierOfThis", "E0222", "T343", "8"),
+    /// The variants the two tasks emptied.
+    const EMPTIED: [&'static str; 16] = [
+        "ComparisonOfValuesThatAreNeitherFloatBoolNorInteger",
+        "IndexOfValueThatIsNotArray",
+        "IsEmptyOfRangeWithMissingBound",
+        "LengthOrBoundThatIsNotInteger",
+        "MethodOutsideCatalogue",
+        "NameOfWhichHasFieldsUsedAs",
+        "NameWithNoValueHere",
+        "NodeOfChildReadAsValue",
+        "PatternWithFieldsThatNamesNoVariant",
+        "ResolvedCarrierWhoseDriveTypeHasNo",
+        "ThatReadsParam",
+        "TuplePatternOverValueThatIsNot",
+        "ValueThatIsNotArray",
+        "WhereThatIsNotBool",
+        "GeneratedNodeOutsideGenerationThatDeclaresIt",
+        "IndexOfValueThatIsNoArray",
     ];
 
-    /// The ledger's own outcome cell of a row: the outcome, then the task in parentheses.
-    fn outcome_cell(outcome: &str, task: &str) -> String {
-        format!("{outcome} ({task})")
+    /// Whether the breakdown `plan` writes the row `variant`: its name in backticks, or its start with the `…` of a cut name.
+    fn written_in(plan: &str, variant: &str) -> bool {
+        plan.split('`').any(|word| word == variant || word.strip_suffix('…').is_some_and(|start| !start.is_empty() && variant.starts_with(start)))
     }
 }
 
 #[test]
 fn ref10_ac4_task_breakdown_enumerate_outcome_rows_no_sub() {
+    // the breakdown enumerates each of them with its outcome, and none is a row of the table any more
+    let plan = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.specs/features/spec-closure/tasks.md")).expect("the plan is readable");
     let ledger = RefusalLedger::read();
-    let unnamed: Vec<(&str, &str, String, &str)> =
-        ledger.rows.iter().filter(|row| row.sub_family == RefusalLedger::UNNAMED).map(|row| (row.family.as_str(), row.variant.as_str(), row.outcome.clone(), row.phase.as_str())).collect();
-    let expected: Vec<(&str, &str, String, &str)> = UnnamedRows::EXPECTED.iter().map(|(family, variant, outcome, task, phase)| (*family, *variant, UnnamedRows::outcome_cell(outcome, task), *phase)).collect();
-    assert_eq!(unnamed, expected, "the eighteen rows no sub-family pattern names, each with its outcome, its task and the phase of that task");
+    for variant in UnnamedRows::EMPTIED {
+        assert!(UnnamedRows::written_in(&plan, variant), "the breakdown does not enumerate `{variant}`");
+        assert!(!ledger.rows.iter().any(|row| row.variant == variant), "`{variant}` is emptied and still a row");
+    }
+    let unnamed: Vec<&str> = ledger.rows.iter().filter(|row| row.sub_family == RefusalLedger::UNNAMED).map(|row| row.variant.as_str()).collect();
+    assert_eq!(unnamed, Vec::<&str>::new(), "a row no sub-family names is still in the table");
+}
+
+/// The end state of the table: what stays is what a later feature owns, or a row of `GAPS.md`.
+struct EndState;
+
+impl EndState {
+    /// The four forms of an `extern` item with no body, in the order of the table.
+    const EXTERN: [&'static str; 4] = ["Value::CallOfFunctionWithNoBodyExtern", "Value::CallOfGenericExternFunction", "Value::ExternFunction", "Value::ExternModule"];
+
+    /// The keys of the rows whose owner `owned` accepts, in the order of the table.
+    fn owned_by(owned: impl Fn(RefusalOwner) -> bool) -> Vec<String> {
+        RefusalTable::entries().iter().filter(|(_, row)| owned(row.owner)).map(|(form, _)| RefusalLedger::key_of(form)).collect()
+    }
+}
+
+#[test]
+fn ref04_ac2_keep_exactly_four_rows_family_externfunction_externmodule() {
+    // REF-04 AC 2: the four rows, each owned by `foreign-models`, with the row of GAPS that names the feature's work
+    assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Feature("foreign-models")), EndState::EXTERN);
+    let ledger = RefusalLedger::read();
+    for row in ledger.rows.iter().filter(|row| EndState::EXTERN.contains(&format!("{}::{}", row.family, row.variant).as_str())) {
+        assert_eq!((row.outcome.as_str(), row.phase.as_str()), ("re-owned (foreign-models)", "outside"), "{}", row.variant);
+    }
+    let gaps = RefusalTable::gaps();
+    for id in ["L12", "L33"] {
+        assert!(gaps.lines().any(|line| line.starts_with(&format!("| {id} |")) && line.contains("extern")), "GAPS.md has no row {id} for the `extern` items");
+    }
+}
+
+#[test]
+fn ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner() {
+    // REF-10 AC 1: no row is `Unswept`, and the count reads 0; no task of the plan owns a row
+    assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Unswept), Vec::<String>::new());
+    let recorded = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/unswept_count.txt")).expect("the count is recorded");
+    assert_eq!(recorded.trim(), "0");
+    assert_eq!(EndState::owned_by(|owner| matches!(owner, RefusalOwner::Task(_))), Vec::<String>::new());
+}
+
+#[test]
+fn ref10_ac2_pin_guard_count_owner_rows_stay_six() {
+    // REF-10 AC 2: the rows of every owner are six: the four of `extern`, of `foreign-models`, then two of `user`, each with
+    // its row of GAPS
+    let user = ["Value::SiteCallInFunctionValue", "Value::CommitAmongManyElements"];
+    assert_eq!(EndState::owned_by(|_| true), [EndState::EXTERN.as_slice(), &user].concat());
+    assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Feature("foreign-models")), EndState::EXTERN);
+    assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Gap("L122")), [user[0]]);
+    assert_eq!(EndState::owned_by(|owner| owner == RefusalOwner::Gap("L121")), [user[1]]);
+    let gaps = RefusalTable::gaps();
+    for id in ["L121", "L122"] {
+        assert!(gaps.lines().any(|line| line.starts_with(&format!("| {id} |")) && line.contains("owner `user`")), "GAPS.md has no row {id} of the user");
+    }
+}
+
+#[test]
+fn ref10_ac3_phase_empties_row_table_same_commits_delete() {
+    // REF-10 AC 3: a form of the table is raised by some source beside it, so an emptied one left with its last site
+    let table = Path::new("refusal/forms.rs");
+    let code: Vec<String> = Sources::all().iter().filter(|path| !path.ends_with(table)).map(|path| std::fs::read_to_string(path).expect("a source is readable")).collect();
+    for (form, _) in RefusalTable::entries() {
+        let key = RefusalLedger::key_of(&form);
+        let (family, variant) = key.split_once("::").expect("a key is Family::Variant");
+        let raised = format!("{family}Form::{variant}");
+        assert!(code.iter().any(|text| text.contains(&raised)), "no source raises `{raised}`: the row leaves with its last site");
+    }
+}
+
+#[test]
+fn diag02_ac1_define_the_codes_0_3_p0001_means() {
+    // DIAG-02 AC 1: §0.3 defines the `P` codes, `P0001` a valid form not implemented and `P0004` a failed invariant, and
+    // the refusal the front end words is the first
+    let index = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/index.md")).expect("the index of the spec is readable");
+    let row = |code: &str| index.lines().find(|line| line.trim_start().starts_with(&format!("| `{code}` |"))).unwrap_or_else(|| panic!("§0.3 has no row for {code}")).to_string();
+    assert!(row("P0001").contains("valid by this specification and not implemented"), "{}", row("P0001"));
+    assert!(row("P0004").contains("invariant of the implementation failed"), "{}", row("P0004"));
+    assert_eq!(Refusal::of(ValueForm::ExternFunction).diagnostic(Span::default()).code, "P0001");
 }
 
 /// An `extern "osdi"` module is refused by name, `P0001` naming `extern "osdi" module`, while an

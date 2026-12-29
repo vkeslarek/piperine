@@ -1,0 +1,15 @@
+//! items: 1.4.7
+//! expect: accept
+
+module Top() {
+    signal x: Electrical;
+    signal p: Electrical;
+    signal o: Electrical;
+}
+
+analog for Top {
+    v(x) +> 3.0;
+    v(p) +> 5.0;
+    let y = if v(x) > 4.0 { x } else { p };
+    v(o) +> v(y);
+}

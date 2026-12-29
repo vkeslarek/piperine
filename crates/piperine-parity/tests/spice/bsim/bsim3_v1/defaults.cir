@@ -1,0 +1,8 @@
+* the computed defaults: vth0, u0, cf and the overlaps left out, the bulk charge of a lean card
+VD d 0 DC 0.1
+VG g 0 DC 0.0
+VB b 0 DC 0.0
+M1 d g 0 b card l=1e-6 w=5e-6 ad=5e-12 as=5e-12 pd=1.2e-5 ps=1.2e-5
+.model card nmos level=8 version=3.1 tox=1.6e-8 capmod=1 noimod=2
+.dc vg 0 2.5 0.05
+.end

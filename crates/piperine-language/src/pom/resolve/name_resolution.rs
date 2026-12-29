@@ -24,12 +24,10 @@ impl<'design> NameResolution<'design> {
     /// Run every resolution stage over the freshly lowered design.
     pub(in super::super) fn run(&mut self) {
         let design = &mut *self.design;
-        design.fill_parents();
         let out = {
             let mut ctx = ResolveContext::new(design);
             let mut out = Output::default();
             out.diagnostics.extend(ctx.scopes.diagnostics(design));
-            out.diagnostics.extend(super::reserved::ReservedName::diagnostics(design));
             ctx.resolve_imports(&mut out);
             ctx.links = BehaviorBinding::new(&ctx).bind(&mut out);
             ctx.impls = ctx.collect_impls();
@@ -79,6 +77,8 @@ impl<'design> NameResolution<'design> {
             design.push_diagnostic(file, diagnostic);
         }
         LeafResolution::new(design).run();
+        // once, after the last step that adds expressions: the leaves and the constants written as a lone name bring some
+        design.fill_parents();
         // A fresh context over the resolved design: stage 7 asks it which traits are in scope.
         let members = {
             let ctx = ResolveContext::new(design);
@@ -94,7 +94,6 @@ impl<'design> NameResolution<'design> {
             design.push_diagnostic(file, diagnostic);
         }
         design.sort_diagnostics();
-        design.index = super::super::index::IndexBuilder::new(design).build();
         design.forget_implementations();
     }
 }

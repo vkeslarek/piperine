@@ -1,11 +1,10 @@
 //! What the type table says of an expression, a binding or a written type, and of the instance being lowered: the one read of it (`ConstEval::typed`) and the IR types and widths that follow.
 
-use std::collections::BTreeMap;
 use piperine_ir::{ValueType};
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::value::expressions::ValueTypes;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
-use crate::types::{CheckedType, ConstTerm, GenericSignature, GenericValue, Length, Nominal, Substitution};
+use crate::types::{CheckedType, ConstTerm, FoldValues, GenericSignature, GenericValue, Substitution};
 use super::Elaboration;
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -13,6 +12,11 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// replaced by their arguments: the one read of the type table of an expression (`ConstEval::typed`).
     pub(in crate::elaboration) fn typed(&self, expr: BodyExpressionId) -> Option<CheckedType> {
         self.state.constants.typed(expr).map(|ty| self.with_hand_written_widths(&ty))
+    }
+
+    /// The type of what `expr` folds to, through its lift (`ConstEval::folded_type`), read as [`Self::typed`] reads its own.
+    pub(in crate::elaboration) fn folded_type(&self, expr: BodyExpressionId) -> Option<CheckedType> {
+        self.state.constants.folded_type(expr).map(|ty| self.with_hand_written_widths(&ty))
     }
 
     /// The type of the binding `binding` under the substitution.
@@ -27,41 +31,69 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// The IR type of a type of the subset; `None` when no value has it in the IR.
     pub(in crate::elaboration) fn value_type(&self, ty: &CheckedType) -> Option<ValueType> {
-        ValueTypes { arena: &self.state.values.type_arena, design: self.state.design }.of(ty)
+        ValueTypes { arena: &self.state.values.type_arena, numbered: &self.state.values.numbered_types, types: self.state.types }.of(ty)
     }
 
-    /// The IR type of a value of `ty` held as one value: [`Self::value_type`], and for an `Option` the packed pair
-    /// (`ValueType::Option`), as a carrier, a param or an observable holds it.
-    pub(in crate::elaboration) fn stored_value_type(&self, ty: &CheckedType) -> Option<ValueType> {
-        let types = ValueTypes { arena: &self.state.values.type_arena, design: self.state.design };
-        types.of(ty).or_else(|| types.packed_option(ty))
+    /// Whether a value of the function type `ty` is held as the number of the function it is (`numbered_functions.rs`).
+    pub(in crate::elaboration) fn numbers_functions_of(&self, ty: &CheckedType) -> bool {
+        self.state.values.numbered_types.holds(self.state.types, ty)
     }
 
-    /// `ty` with each `[_; T::WIDTH]` that is still generic (the consts evaluator folds the built-in layouts) folded
-    /// to the `WIDTH` of the hand-written `impl Repr` of the type `T` is given.
+    /// Whether `expr` gives a function value held as the number of the function it is.
+    pub(in crate::elaboration) fn is_numbered(&self, expr: BodyExpressionId) -> bool {
+        !self.state.values.numbered_types.is_empty() && self.typed(expr).is_some_and(|ty| self.numbers_functions_of(&ty))
+    }
+
+    /// Whether `function`, its generic arguments those of the substitution in force, takes or gives a function value held as a number:
+    /// only the body that calls it knows the functions.
+    pub(in crate::elaboration) fn passes_numbered_functions(&self, function: DeclarationId) -> bool {
+        let numbered = &self.state.values.numbered_types;
+        if numbered.is_empty() {
+            return false;
+        }
+        let data = self.state.design.declaration_data(function);
+        let DeclarationKind::Fn(signature) = &data.kind else { return false };
+        let taken = data.children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).filter_map(|parameter| self.typed_local(parameter));
+        let given = signature.return_type.and_then(|written| self.typed_written(written));
+        taken.chain(given).any(|ty| numbered.mentions(self.state.types, &ty))
+    }
+
+    /// The IR type of what value code computes, binds or returns of type `ty`: [`Self::value_type`], and for a `str` the
+    /// index of its text in the design's table (`ValueType::Text`). A `str` param has no IR value: it is bound to its text
+    /// where the function is inlined.
+    pub(in crate::elaboration) fn computed_value_type(&self, ty: &CheckedType) -> Option<ValueType> {
+        if matches!(ty, CheckedType::Str) { Some(ValueType::Text) } else { self.value_type(ty) }
+    }
+
+    /// `ty` with each `T::WIDTH` that is still generic (the consts evaluator folds the built-in layouts), the length of an array
+    /// or an argument of a generic type, folded to the `WIDTH` of the hand-written `impl Repr` of the type `T` is given.
     pub(in crate::elaboration) fn with_hand_written_widths(&self, ty: &CheckedType) -> CheckedType {
-        match ty {
-            CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))) => {
-                let element = Box::new(self.with_hand_written_widths(element));
-                let width = match self.state.constants.substitution().get(*parameter) {
-                    Some(GenericValue::Type(given)) => self.level_count(given),
-                    _ => None,
-                };
-                match width {
-                    Some(levels) => CheckedType::Array(element, Length::Fixed(u64::from(levels))),
-                    None => CheckedType::Array(element, Length::Generic(ConstTerm::Width(*parameter))),
-                }
+        self.with_widths_of(self.state.constants.substitution(), ty)
+    }
+
+    /// `ty` with each `T::WIDTH` it holds replaced by the level count of the type `substitution` gives `T`.
+    pub(in crate::elaboration) fn with_widths_of(&self, substitution: &Substitution, ty: &CheckedType) -> CheckedType {
+        ty.reading_terms(&|term| self.width_read_by(substitution, term))
+    }
+
+    /// The integer the const term `term` is where it is, or reads, the level count of a type `substitution` gives.
+    fn width_read_by(&self, substitution: &Substitution, term: &ConstTerm) -> Option<i128> {
+        match term {
+            ConstTerm::Value(number) => Some(*number),
+            ConstTerm::Width(ty) => {
+                let given = substitution.instantiate(&self.state.types, ty);
+                if given.has_param() { None } else { self.level_count(&given).map(i128::from) }
             }
-            CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.with_hand_written_widths(element)), length.clone()),
-            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.with_hand_written_widths(item)).collect()),
-            CheckedType::Enum(nominal) => CheckedType::Enum(Nominal {
-                declaration: nominal.declaration,
-                arguments: nominal.arguments.iter().map(|argument| match argument {
-                    GenericValue::Type(held) => GenericValue::Type(self.with_hand_written_widths(held)),
-                    other => other.clone(),
-                }).collect(),
-            }),
-            other => other.clone(),
+            ConstTerm::Given(given) => {
+                let given_type = |ty: &CheckedType| {
+                    let ty = substitution.apply(ty);
+                    let levels = self.level_count(&ty);
+                    (ty, levels)
+                };
+                let values = given.values(&|argument| self.width_read_by(substitution, argument), &given_type);
+                self.state.types.fold_with(given.expression(), values).and_then(|count| i128::try_from(count).ok())
+            }
+            _ => None,
         }
     }
 
@@ -97,16 +129,14 @@ impl<'d, 't> Elaboration<'d, 't> {
         let width = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprWidth)?;
         let DeclarationKind::Const(data) = &self.state.design.declaration_data(width).kind else { return None };
         let signature = GenericSignature::of(self.state.design, owner);
-        let values: BTreeMap<DeclarationId, u128> = signature
-            .parameters()
-            .iter()
-            .zip(arguments)
-            .filter_map(|(parameter, argument)| match argument {
-                ConcreteValue::Type(ty) => self.level_count(ty).map(|levels| (parameter.declaration, u128::from(levels))),
-                ConcreteValue::Const(count) => u128::try_from(*count).ok().map(|count| (parameter.declaration, count)),
-                _ => None,
-            })
-            .collect();
+        let mut values = FoldValues::default();
+        for (parameter, argument) in signature.parameters().iter().zip(arguments) {
+            match argument {
+                ConcreteValue::Type(ty) => values.bind_type(parameter.declaration, ty.clone(), self.level_count(ty)),
+                ConcreteValue::Const(count) => u128::try_from(*count).into_iter().for_each(|count| values.bind_number(parameter.declaration, count)),
+                _ => {}
+            }
+        }
         u32::try_from(self.state.types.fold_with(data.value?, values)?).ok()
     }
 
@@ -127,13 +157,6 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
     }
 
-    /// Whether `function` runs for recorded arguments: it has generic parameters of its own, or it is a method of a generic `impl`.
-    pub(in crate::elaboration) fn runs_for_arguments(&self, function: DeclarationId) -> bool {
-        let design = self.state.design;
-        let in_generic_impl = design.declaration_data(function).parent.is_some_and(|owner| matches!(design.declaration_data(owner).kind, DeclarationKind::Impl(_)) && design.declaration_data(owner).generics_span.is_some());
-        design.declaration_data(function).generics_span.is_some() || in_generic_impl
-    }
-
     /// What the generic parameters of `function` are replaced by in the body of the instance with `arguments`: a
     /// type for a type parameter and a value for a const one; a closure or a function has no type to give yet.
     pub(in crate::elaboration) fn instance_substitution(&self, function: DeclarationId, arguments: &[ConcreteValue]) -> Substitution {
@@ -144,7 +167,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         let mut arguments = arguments;
         // a function a trait declares runs for one type, which is `Self`, its first argument, and for the arguments the chosen
         // `impl` gives the trait's own parameters, the ones after it (§3.7.8)
-        if let (true, Some((ConcreteValue::Type(ty), rest))) = (self.is_trait_function(function), arguments.split_first())
+        if let (true, Some((ConcreteValue::Type(ty), rest))) = (self.state.design.is_trait_function(function), arguments.split_first())
             && let Some(owner) = self.state.design.declaration_data(function).parent
         {
             substitution.bind(owner, GenericValue::Type(ty.clone()));

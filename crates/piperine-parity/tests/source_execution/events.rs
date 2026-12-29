@@ -7,9 +7,9 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{ApiRecordField, Record, Streams};
+use piperine_api::{RecordField, Record, Streams};
 use piperine_parity::project::ParityProject;
-use piperine_solver::prelude::{NodeIdentifier, Solver};
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, Solver};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink};
 
 use piperine_parity::mixed_design;
@@ -66,7 +66,7 @@ impl Run {
     fn changes(&self, path: &str) -> Vec<(i64, Vec<u8>)> {
         self.observations
             .iter()
-            .filter(|o| o.path == path && !self.streams.paths().contains(&path))
+            .filter(|o| o.path == path && !self.streams.paths().iter().any(|stream| stream == path))
             .filter_map(|o| match &o.kind {
                 ObservationKind::Change { bytes } => Some((Run::tick(o), bytes.clone())),
                 _ => None,
@@ -102,7 +102,7 @@ impl Run {
     /// The real field `name` of a record.
     fn real(record: &Record, name: &str) -> f64 {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, ApiRecordField::Real(value))) => *value,
+            Some((_, RecordField::Real(value))) => *value,
             other => panic!("no real field `{name}`: {other:?}"),
         }
     }
@@ -110,7 +110,7 @@ impl Run {
     /// The bool field `name` of a record.
     fn flag(record: &Record, name: &str) -> bool {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, ApiRecordField::Bool(value))) => *value,
+            Some((_, RecordField::Bool(value))) => *value,
             other => panic!("no bool field `{name}`: {other:?}"),
         }
     }
@@ -159,6 +159,47 @@ impl Scenario {
         drop(solver);
         let observations = tape.borrow().clone();
         Run { observations, steps: Vec::new(), streams: self.streams.clone() }
+    }
+}
+
+/// A bench of `commits.msl` whose carrier drives `o`, and 1 nF at `b` through 1 kOhm from it.
+struct Driven {
+    /// The time points, each its instant in seconds, `o` and `b`.
+    points: Vec<[f64; 3]>,
+}
+
+impl Driven {
+    /// `top` run for 5 us.
+    fn run(top: &str) -> Driven {
+        let built = Scenario::of("commits.msl", top).built;
+        let node = |name: &str| NodeIdentifier::Anonymous(built.ir.node_at(&format!("{top}.{name}")).expect("a node of the bench").id().index());
+        let (_, result) = built.run_with(5e-6, 5e-8);
+        let points = result.iter().map(|point| [point.time(), point.get_node(&node("o")).expect("v(o)"), point.get_node(&node("b")).expect("v(b)")]);
+        Driven { points: points.collect() }
+    }
+
+    /// The largest value of `o` less the smallest.
+    fn span(&self) -> f64 {
+        let values = || self.points.iter().map(|[_, o, _]| *o);
+        values().fold(f64::MIN, f64::max) - values().fold(f64::MAX, f64::min)
+    }
+
+    /// How many steps from time point 10 on are at most a fifth of the one before, the last step apart: each reads a jump.
+    fn short_steps(&self) -> usize {
+        let steps: Vec<f64> = self.points.windows(2).skip(10).map(|step| step[1][0] - step[0][0]).collect();
+        steps[..steps.len() - 1].windows(2).filter(|steps| steps[1] <= 0.2 * steps[0]).count()
+    }
+
+    /// How far `b` goes from its closed form: over the step to a time point `o` holds the value it has there (§15 S3), so
+    /// `b` goes from its value toward `o` by `1 - e^(-h / 1 us)`.
+    fn worst_error(&self) -> f64 {
+        let mut exact = self.points[0][2];
+        let steps = self.points.windows(2).map(|step| {
+            let [[before, _, _], [at, o, b]] = [step[0], step[1]];
+            exact = o + (exact - o) * (-(at - before) / 1e-6).exp();
+            (exact - b).abs()
+        });
+        steps.fold(0.0, f64::max)
     }
 }
 
@@ -286,6 +327,88 @@ fn a_settle_commit_is_read_at_the_next_time_point() {
         vec![(0, Run::known_real(1000.0)), (first, Run::known_real(2000.0))],
         "the initial value at the operating point, then the commit at the first time point"
     );
+}
+
+#[test]
+fn a_resistance_committed_at_every_time_point_runs_like_the_one_without_the_lag() {
+    // §9 examples B and C, §15 S3: the commits follow a voltage that moves, so each is as small as the step before made it
+    // and the steps that read them restart nothing. The bound of 1.25 is on the count alone; the grids are not the same,
+    // because the first commit of the run follows none and is read as a jump
+    let steps = |top: &str| Scenario::of("commits.msl", top).transient(5e-6, 1e-6).time_points();
+    let (plain, lagged) = (steps("ControlledBench"), steps("LaggedBench"));
+    assert!(4 * lagged.len() <= 5 * plain.len(), "{} steps with the lag, {} without it", lagged.len(), plain.len());
+}
+
+#[test]
+fn a_settle_commit_that_sets_a_value_apart_restarts_the_step() {
+    // §15 S3, §15.2 rule 6: b = 2 (1 - e^(-t/1us)) passes 1 V at ln 2 us = 0.693 us. The settle phase of the first time point past it
+    // commits 3 kOhm after 1 kOhm at every point before: a jump, read by a step of at most a tenth of the last one
+    let run = Scenario::of("commits.msl", "TripBench").transient(5e-6, 1e-6);
+    let steps = run.time_points();
+    let changes = run.changes("TripBench.r");
+    assert_eq!(changes.iter().map(|(_, bytes)| bytes.clone()).collect::<Vec<_>>(), [Run::known_real(1000.0), Run::known_real(3000.0)]);
+    let read = steps.iter().position(|at| (at - changes[1].0).abs() <= 1).expect("the commit lands at a time point");
+    assert!(steps[read - 1] > 693 * NS && steps[read - 2] <= 694 * NS, "made at the first time point past 1 V: {:?}", &steps[read - 2..=read]);
+    let (last, reading) = (steps[read - 1] - steps[read - 2], steps[read] - steps[read - 1]);
+    assert!(10 * reading <= last + 10, "the step that reads the jump, {reading} ticks, is at most a tenth of the last, {last}");
+}
+
+#[test]
+fn a_carrier_of_any_type_that_changes_at_every_time_point_is_followed() {
+    // §15 S3, §15.2 rule 6: an integer that counts, steps of 1 and 100 in turn, and three flags that toggle one after the other, so that
+    // no two time points in a row change the same one. The run ends (a cut at every point would leave it at 1 fs), and the capacitor
+    // follows the closed form as near as the truncation test of one step lets it: `trtol * reltol` of what the carrier spans (§17.2)
+    let tolerances = AnalysisContext::default().tolerances;
+    for top in ["CountingBench", "LeapingBench", "InTurnBench"] {
+        let run = Driven::run(top);
+        let (worst, bound) = (run.worst_error(), tolerances.trtol * tolerances.reltol * run.span());
+        assert!(worst <= bound, "{top}: {worst:e} V from the closed form, over {bound:e} V");
+    }
+}
+
+#[test]
+fn an_f16_that_falls_through_zero_continues_its_motion() {
+    // §15 S3: it changes by 1 mV as at every time point, while its bit pattern changes by the sign bit
+    assert_eq!(Driven::run("HalfBench").short_steps(), 0);
+}
+
+#[test]
+fn an_f128_that_falls_through_zero_continues_its_motion() {
+    // §15 S3: it changes by 1 mV as at every time point, while its bit pattern changes by the sign bit
+    assert_eq!(Driven::run("QuadBench").short_steps(), 0);
+}
+
+#[test]
+fn a_bool_that_toggles_continues_its_motion() {
+    // §15 S3: each change is 1
+    assert_eq!(Driven::run("BoolBench").short_steps(), 0);
+}
+
+#[test]
+fn an_enum_continues_its_motion_whatever_the_variant() {
+    // §15 S3: each change is 1, that to the variant twelve levels away too
+    assert_eq!(Driven::run("EnumBench").short_steps(), 0);
+}
+
+#[test]
+fn a_logic_of_one_level_that_toggles_continues_its_motion() {
+    // §15 S3: it is a struct of two planes, and each change is 1
+    assert_eq!(Driven::run("LogicBench").short_steps(), 0);
+}
+
+#[test]
+fn a_logic_of_four_levels_jumps_by_its_planes() {
+    // §15 S3: it is a struct of two planes: a change of 14 after one of 1 is a jump, and that of 14 back is none
+    assert_eq!(Driven::run("LogicFourBench").short_steps(), 1);
+}
+
+#[test]
+fn a_flag_that_flips_once_restarts_the_step() {
+    // §15 S3: the flag has no change before it, so it is a jump, read by a step of at most a tenth of the last one
+    let run = Driven::run("FlippingBench");
+    let read = run.points.iter().position(|[_, o, _]| *o == 1.0).expect("the flag is read");
+    let step = |at: usize| run.points[at][0] - run.points[at - 1][0];
+    assert!(step(read) <= 0.1 * step(read - 1) + 1e-15, "{:e} s after {:e} s", step(read), step(read - 1));
 }
 
 #[test]
@@ -497,4 +620,31 @@ fn an_event_function_chooses_between_events_by_a_value_read_at_the_instant() {
     assert_eq!(run.instants(SideAnalysisKind::Transient, "pick"), [20 * NS, 30 * NS], "an `if` over a flag");
     assert_eq!(run.instants(SideAnalysisKind::Transient, "chosen"), [20 * NS, 30 * NS], "a `match` over a flag");
     assert_eq!(run.instants(SideAnalysisKind::Transient, "counted"), [20 * NS, 30 * NS], "an `if` over a `let` reassigned by a `for`");
+}
+
+#[test]
+fn an_operator_assigned_to_a_part_beside_an_event_applies_to_what_the_part_held() {
+    // §1.5.12: `p.level += 1.0` over 1.0 is 2.0, above 1.5, so the event is the rise, at 10 ns and 30 ns; `*= 3.0` over that is 6.0
+    let run = Scenario::of("event_functions.msl", "PartsBench").transient(50e-9, 10e-9);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "raised"), [10 * NS, 30 * NS], "one operator");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "scaled"), [10 * NS, 30 * NS], "two, one over the other");
+}
+
+#[test]
+fn an_inner_choice_of_an_event_function_is_read_only_under_the_outer_one() {
+    // §13 rule 8 with §1.8.3: `n` is 0 and `o` is `None` at the edges of 10 ns and 20 ns, where `10 / n` and the payload would fail, and 3
+    // and `Some(true)` at 30 ns, where 10 / 3 = 3. `divided` is every change while `n` is 0, then a rise (3 > 2); `opened` a
+    // fall, then a rise; `matched` a fall, then every change (3 is not 2); `later`, whose outer choice reads the instant, as `divided`
+    let run = Scenario::of("event_functions.msl", "NestedBench").transient(50e-9, 10e-9);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "divided"), [10 * NS, 20 * NS, 30 * NS], "an `if` in an `if`");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "opened"), [20 * NS, 30 * NS], "a guard past a `let .. else`");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "matched"), [20 * NS, 30 * NS], "a `match` in a `match`");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "later"), [10 * NS, 20 * NS, 30 * NS], "under a choice made in the body");
+}
+
+#[test]
+fn an_event_function_runs_a_loop_over_a_range_wider_than_64_bits() {
+    // §1.8.9 with §13 rule 7: the second pass returns `c.rise()`, 10 ns and 30 ns; a loop that ran no pass would give the fall, 20 ns
+    let run = Scenario::of("event_functions.msl", "SteppedBench").transient(50e-9, 10e-9);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "stepped"), [10 * NS, 30 * NS]);
 }

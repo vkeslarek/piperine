@@ -1,0 +1,16 @@
+//! items: 22.1.8/4
+//! expect: refuse E0251 at 15:19
+// §22.1.8 rule 4: `since` does not take a resolved carrier. §6.1: a carrier port connected to a carrier of a different
+// or incompatible nature is `E0251`.
+nature Sda; impl Discrete<Driven> for Sda {}
+impl Resolve<Driven> for Sda {
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {
+        Driven::strongest(drives)
+    }
+}
+
+module Top() {
+    signal w: Sda;
+    // no driver: the value is `resolve` of none
+    let t = since(w);
+}

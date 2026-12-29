@@ -23,11 +23,11 @@ use piperine_parity::compile_cache::CompileCache;
 struct Bodies;
 
 impl Bodies {
-    /// `i(a, gnd) +> 0.5 * delay(v(a), td, <maximum>)` as the body `Op`.
+    /// `i(a, gnd) +> 0.5 * delay_within(a, td, <maximum>)` as the body `Op`.
     fn delayed(maximum: Option<f64>) -> Ir {
         Operators::ir(|b| {
             let site = Operators::delay_site(b, maximum);
-            OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![site], ..OperatorWrites::default() }
+            OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], histories: vec![site], ..OperatorWrites::default() }
         })
     }
 
@@ -74,15 +74,15 @@ impl Bodies {
 
 #[test]
 fn the_delay_terms_clamp_delay_to_max() {
-    // §14.6.4: `td` above `max` reads as `max`. `terms` reads `a`, the output pin `u` and the
-    // param `td`, and writes the flow `0.5·u`, the term `u`, the history term `-x = -a`, and the
+    // §14.6.4: `td` above `max` reads as `max`. `terms` reads `a`, the output `u` of the delay's term and the
+    // param `td`, and writes the flow `0.5·u`, the delayed value `x = a` of the term, which names no pin (ABI §6.1.3), and the
     // `TIME` of that term, `min(td, max)`; with `max = 2e-9`:
     //   td = 1e-9 -> TIME 1e-9, td = 5e-9 -> TIME 2e-9 (held to `max`), td = 0 -> TIME 0.
     let device = CompiledDevice::of_body(Bodies::delayed(Some(2e-9)), "Op");
     let (a, u) = (FedBytes::real(0.5), FedBytes::real(0.25));
     for (td, time) in [(1e-9, 1e-9), (5e-9, 2e-9), (0.0, 0.0)] {
         let written = device.run("terms", &[&a, &u, &FedBytes::real(td)]).expect("terms");
-        assert_eq!(written, [0.125, 0.25, -0.5, time], "td = {td}");
+        assert_eq!(written, [0.125, 0.5, time], "td = {td}");
     }
 }
 
@@ -111,27 +111,45 @@ fn the_delay_function_faults_453() {
 
 #[test]
 fn the_noise_function_writes_its_density_and_faults_454() {
-    // §14.8: the function `noise:0` writes the `PSD` of the input; a density that is negative or
+    // §14.8: the function `noise` writes the `PSD` of the input; a density that is negative or
     // not finite is the fault 454 naming the source (D9 of the density's own contract).
     let device = CompiledDevice::of_body(Bodies::noisy(Expression::Param(0)), "Op");
     // the function reads the param and the sweep's frequency, which a fault names
     let at = FedBytes::real(2e3);
-    assert_eq!(device.run("noise:0", &[&FedBytes::real(4e-21), &at]).expect("a density"), [4e-21]);
-    assert_eq!(device.run("noise:0", &[&FedBytes::real(0.0), &at]).expect("zero is a density"), [0.0]);
+    assert_eq!(device.run("noise", &[&FedBytes::real(4e-21), &at]).expect("a density"), [4e-21]);
+    assert_eq!(device.run("noise", &[&FedBytes::real(0.0), &at]).expect("zero is a density"), [0.0]);
     for bad in [-1e-21, f64::NAN, f64::INFINITY] {
-        let fault = device.run("noise:0", &[&FedBytes::real(bad), &at]).expect_err("a bad density");
+        let fault = device.run("noise", &[&FedBytes::real(bad), &at]).expect_err("a bad density");
         assert_eq!(fault.code, 454, "{bad}: {fault}");
         assert!(fault.message.contains("E0454") && fault.message.contains("`thermal`") && fault.message.contains("at 2000 Hz"), "{bad}: {fault}");
     }
     // a density that reads `freq()` names the frequency it was read at
     let flicker = CompiledDevice::of_body(Bodies::noisy(Expression::Environment(ValueEnvironment::Frequency)), "Op");
-    assert_eq!(flicker.run("noise:0", &[&FedBytes::real(1e3)]).expect("psd = freq"), [1e3]);
-    let fault = flicker.run("noise:0", &[&FedBytes::real(-5.0)]).expect_err("a negative frequency");
+    assert_eq!(flicker.run("noise", &[&FedBytes::real(1e3)]).expect("psd = freq"), [1e3]);
+    let fault = flicker.run("noise", &[&FedBytes::real(-5.0)]).expect_err("a negative frequency");
     assert!(fault.message.contains("at -5 Hz"), "{fault}");
     // `terms` reads the input's value: 0 in a solve, here whatever the call gives (a partial too)
     let (written, jac) = device.run_cells("terms", &[&FedBytes::real(0.75)]).expect("terms");
     assert_eq!(f64::from_le_bytes(written[0][..8].try_into().expect("an f64")), 0.75);
     assert_eq!(jac, [1.0]);
+}
+
+#[test]
+fn a_density_reads_a_limited_local_as_its_input() {
+    // §14.7.4 and §18: at a solution a `limit` is its input. The density `vd * vd` of `let vd = limit(v(a), |new, old| old)`
+    // is evaluated in a sweep, so `noise` reads the potential of `a` and the frequency, and no `limit` site:
+    // `v(a) = 0.5` gives `0.25`. The square is computed from the `let`, which the function holds.
+    let device = CompiledDevice::of_body(Operators::noise_of_a_limited_value(), "Op");
+    assert_eq!(device.run("noise", &[&FedBytes::real(0.5), &FedBytes::real(1e3)]).expect("a density"), [0.25]);
+}
+
+#[test]
+fn a_state_reads_what_the_block_computed() {
+    // §14 rule 9: with `x0 = v(a)` and `x1 = x0 * x0 + x0`, the state of `ddt(x1 * td)` at `v(a) = 0.5`, `td = 2` is
+    // `(0.25 + 0.5) * 2 = 1.5`; `terms` writes the flow `D0` and `1.5`, the value of the derivative's term.
+    let device = CompiledDevice::of_body(Operators::states_over_a_chain(2, 1), "Op");
+    let written = device.run("terms", &[&FedBytes::real(0.5), &FedBytes::real(0.25), &FedBytes::real(2.0)]).expect("terms");
+    assert_eq!(written, [0.25, 1.5]);
 }
 
 #[test]

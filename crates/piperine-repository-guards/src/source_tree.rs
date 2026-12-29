@@ -1,5 +1,6 @@
-//! The repository's Rust sources, read once, parsed once and marked product or test code.
+//! The repository's Rust sources, read once, each parsed when first read, and marked product or test code.
 
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -12,7 +13,7 @@ pub struct RustSource {
     is_test: bool,
     line_count: usize,
     text: String,
-    syntax: Result<syn::File, String>,
+    syntax: OnceCell<Result<syn::File, String>>,
 }
 
 impl RustSource {
@@ -44,7 +45,7 @@ impl RustSource {
 
     /// The parsed syntax, or the parse error as text.
     pub fn syntax(&self) -> Result<&syn::File, &str> {
-        self.syntax.as_ref().map_err(String::as_str)
+        self.syntax.get_or_init(|| syn::parse_file(&self.text).map_err(|error| error.to_string())).as_ref().map_err(String::as_str)
     }
 }
 
@@ -107,7 +108,7 @@ impl SourceTree {
                 crate_name: Self::crate_name_of(&path),
                 is_test: path.components().any(|c| c.as_os_str() == "tests") || Self::is_fixtures_crate(&Self::crate_name_of(&path)),
                 line_count: text.lines().count(),
-                syntax: syn::parse_file(&text).map_err(|error| error.to_string()),
+                syntax: OnceCell::new(),
                 text,
                 path,
             })
@@ -138,6 +139,10 @@ impl SourceTree {
         let edges: Vec<Vec<(usize, bool)>> = files
             .iter()
             .map(|file| {
+                // a file with no `mod` in it declares none: it is parsed only when a check reads it
+                if !file.text.contains("mod ") {
+                    return Vec::new();
+                }
                 let Ok(syntax) = file.syntax() else { return Vec::new() };
                 ModuleDeclaration::of_file(syntax)
                     .iter()

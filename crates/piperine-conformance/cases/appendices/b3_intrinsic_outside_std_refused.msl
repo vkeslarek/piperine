@@ -1,0 +1,5 @@
+//! items: B.3.3/10
+//! expect: refuse E0125 at 4:23
+
+extern "intrinsic" fn f(x: f64) -> f64;
+module Top() { }

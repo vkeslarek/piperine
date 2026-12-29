@@ -1,0 +1,8 @@
+* the gate charges and the charge currents ngspice reports for a level-1 MESFET while its gate rises through the threshold, with capacitances of farads over seconds so that they stand far above the floor of the contract
+VD d 0 DC 2.0
+VG g 0 PULSE(-2.0 0.3 0.02 3 1 10 20)
+Z1 d g 0 ncard area=2 m=3
+.model ncard nmf (vt0=-1.3 alpha=3 beta=1.4e-3 b=0.5 cgs=2 cgd=1 pb=0.8 lambda=0.05 is=1e-14)
+.options interp reltol=1e-6
+.tran 0.02 3 1 0.0002
+.end

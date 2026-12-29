@@ -5,6 +5,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 use piperine_ir::{Broken, IrOrigin};
+use piperine_plan::PlanError;
 
 /// A failure to print, compile, cache, load, or configure a transpiled design.
 #[derive(Debug, Clone, PartialEq)]
@@ -18,6 +19,13 @@ pub enum TranspileError {
         /// The IR item containing the form.
         path: String,
         /// The source location of the item.
+        origin: IrOrigin,
+    },
+    /// A sound body a build with gradients cannot differentiate (LRM §23.3, `P0010`).
+    WithoutGradient {
+        /// The body, and what keeps it from being differentiated.
+        refused: PlanError,
+        /// The source location of the body.
         origin: IrOrigin,
     },
     /// No compiler where `PIPERINE_RUSTC` or `PATH` says, and none can be provisioned.
@@ -76,6 +84,15 @@ pub enum TranspileError {
         /// The retained generated source.
         source: PathBuf,
     },
+    /// The system ended the compiler by a signal before it answered: nothing says the source is wrong.
+    CompilerKilled {
+        /// The signal that ended it.
+        signal: i32,
+        /// The retained generated source.
+        source: PathBuf,
+        /// The size of that source.
+        bytes: u64,
+    },
     /// A cache directory or its contents could not be used.
     Cache {
         /// The affected cache directory.
@@ -83,6 +100,8 @@ pub enum TranspileError {
         /// The underlying cache failure.
         cause: String,
     },
+    /// The design could not be walked to key the cache: a transpiler defect.
+    Digest(String),
     /// A compiled library could not be loaded.
     Load {
         /// The library being loaded.
@@ -122,6 +141,17 @@ pub enum TranspileError {
     },
 }
 
+impl TranspileError {
+    /// Writes what a `CompilerKilled` says.
+    fn write_killed(f: &mut fmt::Formatter<'_>, signal: i32, source: &std::path::Path, bytes: u64) -> fmt::Result {
+        write!(
+            f,
+            "rustc was ended by signal {signal} while it built the generated source {} ({bytes} bytes); the usual cause is that the memory ran out, of the machine or of the limit on this process",
+            source.display()
+        )
+    }
+}
+
 impl fmt::Display for TranspileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let at = |o: &IrOrigin| format!("{}:{}:{}", o.file, o.line, o.column);
@@ -136,6 +166,7 @@ impl fmt::Display for TranspileError {
             TranspileError::Unsupported { form, path, origin } => {
                 write!(f, "`{form}` has no Rust lowering yet: {path} @ {}", at(origin))
             }
+            TranspileError::WithoutGradient { refused, origin } => write!(f, "{refused} @ {}", at(origin)),
             TranspileError::NoCompiler { looked_for } => write!(
                 f,
                 "Piperine needs `rustc` and none was found (looked for {looked_for}); install a Rust toolchain or \
@@ -166,7 +197,9 @@ impl fmt::Display for TranspileError {
             TranspileError::CompileFailed { stderr, source } => {
                 write!(f, "rustc refused the generated source {} (a transpiler defect):\n{stderr}", source.display())
             }
+            TranspileError::CompilerKilled { signal, source, bytes } => TranspileError::write_killed(f, *signal, source, *bytes),
             TranspileError::Cache { directory: dir, cause } => write!(f, "the cache directory {} cannot be used: {cause}", dir.display()),
+            TranspileError::Digest(cause) => write!(f, "the design cannot be keyed (a transpiler defect): {cause}"),
             TranspileError::Load { file, cause } => write!(f, "the library {} cannot be loaded: {cause}", file.display()),
             TranspileError::ShapeMismatch { body, entry } => {
                 write!(f, "the compiled `{body}` declares {entry} unlike its plan (a transpiler defect)")

@@ -19,7 +19,7 @@
 //! (`E0321`, or `P0001` for a param of the parent).
 //!
 //! The forms of phase A (mutation, loops, exits, patterns, closures, recursion) are `control.rs`:
-//! a `const`, a `const fn`, a param default and a `where` evaluate them with their run-time value.
+//! a `const`, a `fn` called in one, a param default and a `where` evaluate them with their run-time value.
 //! The aggregates of phase B (tuples, arrays, structs, enum variants with fields, `Option`s, ranges
 //! and iterators, with their patterns, comparisons, field and element assignment and the rows of
 //! Appendix H) are `composite.rs`; the public `folded`, `value` and `constant` give a scalar only, a
@@ -29,8 +29,16 @@
 mod bindings;
 mod evaluator;
 mod faults;
+mod instance_items;
+mod shared_table;
 
 pub use bindings::Bindings;
-pub use evaluator::{CompositeKind, ConstEval, ConstTree};
-pub(in crate::elaboration) use evaluator::operator_plan::{EqualityPlan, OperatorImplementation};
+pub(in crate::elaboration) use bindings::{HeldConstant, HeldVariant, PlacedLength, PlacedLengths};
+pub(in crate::elaboration) use evaluator::{GivenLength, GivenParams};
+pub use evaluator::{CompositeKind, ConstEval, ConstTree, GivenInput, ProbedTag};
+pub(in crate::elaboration) use evaluator::ArmValue;
+pub(in crate::elaboration) use evaluator::sequences::CountedRange;
+pub(in crate::elaboration) use evaluator::dispatch::AssociatedItem;
+pub(in crate::elaboration) use evaluator::operator_plan::{CalledOperator, EqualityPlan, OperatorImplementation};
 pub use faults::{ConstFault, FaultExit};
+pub(in crate::elaboration) use instance_items::{InstanceItem, InstanceItems, InstanceValue};

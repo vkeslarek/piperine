@@ -21,6 +21,7 @@ use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
 use crate::print::frame::FrameAccess;
 use crate::TranspileError;
+use crate::print::analog::read_tangent::{ReadTangent, TangentCall};
 use crate::print::site::Guard;
 use crate::print::{AnalogPrinter, Text, ExpressionPrinter};
 
@@ -45,6 +46,10 @@ impl<'a> AnalogPrinter<'a> {
         }
         for (p, (w, slot)) in f.partials.iter().enumerate() {
             lines.push(format!("// partial {p}: d {} / d {}, 0 for a limit that did not run", self.write_name(f.writes[*w]), names[*slot]));
+            lines.push(FrameAccess::partial(p, "0.0"));
+        }
+        for (p, partial) in (f.partials.len()..).zip(&f.read_partials) {
+            lines.push(format!("// partial {p}: d {} / d {}, 0 for a limit that did not run", self.write_name(f.writes[partial.write]), names[partial.read]));
             lines.push(FrameAccess::partial(p, "0.0"));
         }
         lines.push("return Ok(());".to_string());
@@ -78,9 +83,9 @@ impl<'a> AnalogPrinter<'a> {
         let Some(site) = self.limit_site(site_index) else {
             return Err(self.unsupported(&format!("limit site {site_index}, found in no statement")));
         };
-        if !matches!(self.ir.expression(site.function), Expression::Closure { .. }) {
+        if !matches!(self.ir.expression(site.function), Expression::Closure { .. } | Expression::FunctionRef(_)) {
             return Err(TranspileError::Unsupported {
-                form: "a `limit` function that is not a closure".into(),
+                form: "a `limit` function that is neither a closure nor a named function".into(),
                 path: format!("body {} e{}", self.body.name(), site.function.index()),
                 origin: self.ir.expression_origin(site.function).clone(),
             });
@@ -105,13 +110,10 @@ impl<'a> AnalogPrinter<'a> {
         let params = self.block_params(&reads)?;
         let site_origin = self.body.limits().get(site_index as usize).map_or_else(|| self.body.origin(), |s| &s.origin);
         let returns = if site.seed.is_some() { "(R, impl Fn(R, R) -> R, R)" } else { "(R, impl Fn(R, R) -> R)" };
-        t.comment(&format!("{}.analog, `limit` site `{name}`: its input, its function and its seed", self.body.name()), site_origin);
+        t.comment(&format!("{}.analog, `limit` site `{name}`: its input, its function and its seed", Text::body_label(self.body.name())), site_origin);
         t.line(&format!("fn {name}_limit_block<R: RuntimeReal>({}) -> {returns} {{", params));
-        let mut lines = Vec::new();
-        for id in &slice.statements {
-            lines.push(self.values.statement(*id)?);
-        }
-        let mut tuple = vec![self.values.expression(site.input)?, self.values.closure(site.function)?];
+        let mut lines = self.slice_lines(mode, &slice)?;
+        let mut tuple = vec![self.values.expression(site.input)?, self.values.limiter(site.function)?];
         if let Some(seed) = site.seed {
             tuple.push(self.values.expression(seed)?);
         }
@@ -134,19 +136,12 @@ impl<'a> AnalogPrinter<'a> {
 
         // <site>_limit
         let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
-        t.line(&format!(
-            "// function {k} `limit:{name}`: reads {}; writes {} @ {}",
-            names.join(", "),
-            writes.join(", "),
-            self.function_origin(k)
-        ));
-        t.line(&format!("fn {name}_limit(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         let mut body = Vec::new();
         // every read either block uses, in the plan's order
         let mut bound: Vec<(usize, PlanSource)> = reads.iter().chain(&enabled_reads).copied().collect();
         bound.sort_by_key(|(i, _)| *i);
         bound.dedup_by_key(|(i, _)| *i);
-        body.extend(self.bind_reads(&bound)?);
+        body.extend(self.bind_reads(f, &bound)?);
         let (last, age, is_static) = (&names[last], &names[age], &names[is_static]);
         body.push(format!("let {last} = {};", FrameAccess::real("cx_", at(PlanSource::LimitLast(site_index)).unwrap_or_default())));
         body.push(format!("let {age} = {};", FrameAccess::byte("cx_", at(PlanSource::LimitAge(site_index)).unwrap_or_default())));
@@ -158,20 +153,7 @@ impl<'a> AnalogPrinter<'a> {
             body.extend(self.disabled_limit(f, last, &names)?.into_iter().map(|line| format!("    {line}")));
             body.push("}".to_string());
         }
-        let dual: Vec<String> = reads
-            .iter()
-            .map(|(i, s)| {
-                if *i < f.slots {
-                    format!("RealDual::<{}>::seeded({}, {i})", f.slots, names[*i])
-                } else if let Some(lifted) = self.lifted(*s, &names[*i], f.slots) {
-                    lifted
-                } else if self.is_plain(*s) {
-                    names[*i].clone()
-                } else {
-                    format!("RealDual::<{}>::constant({})", f.slots, names[*i])
-                }
-            })
-            .collect();
+        let dual: Vec<String> = reads.iter().map(|(i, s)| self.block_argument(*i, *s, &names[*i], f.slots).text).collect();
         let plain: Vec<String> = reads.iter().map(|(i, _)| names[*i].clone()).collect();
         body.push("// PROPOSED: the input x and its partials, at the iterate".to_string());
         let ignored = if site.seed.is_some() { ", _, _" } else { ", _" };
@@ -211,16 +193,11 @@ impl<'a> AnalogPrinter<'a> {
             body.push(format!("// partial {p}: d {} / d {}", writes[*w], names[*slot]));
             body.push(FrameAccess::partial(p, &format!("proposed_.derivatives[{slot}]")));
         }
+        let call = TangentCall { block: format!("{name}_limit_block"), trailing: Vec::new(), fallible: false, binding: format!("(tangent_{ignored})"), indexed: false };
+        body.extend(ReadTangent::new(self, f, &reads).lines(&call)?);
         body.push("Ok(())".to_string());
-        t.indented(|t| {
-            for l in &body {
-                t.line(l);
-            }
-        });
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        self.frame_function(&mut t, k, f, &format!("limit:{name}"), &format!("{name}_limit"), &body);
+        Ok(t.item())
     }
 }
 
@@ -255,7 +232,7 @@ mod tests {
     struct HoldBody;
 
     impl HoldBody {
-        /// `Hold(p, n)`: `i(p, n) +> limit(v(p, n), |new, old| old)`, with no seed (the limit
+        /// `Hold(p, n)`: `i(p, n) +> limit(p, |new, old| old, b: n)`, with no seed (the limit
         /// fixture `hold.msl`).
         fn hold() -> (Ir, BodyId) {
             let mut b = IrBuilder::new();
@@ -296,37 +273,33 @@ mod tests {
         let d = Devices::diode(&mut b);
         let top = Devices::alone(&mut b, d, "D", 1, vec![1e-14, 1.0, 0.0]);
         let ir = b.finish(top);
-        // devices.msl:37-39: `let vd = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);`
+        // re-pinned by T250 (C148): `temperature()` is the `Option<f64>` enum and `unwrap_or` the call of its `std` method
+        // devices.msl:37-39: `let vd = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);`
         // The site reads its dependency set (a, k: slots 0 and 1; is, n, temperature_ through
-        // nvt and vcrit), then LAST, AGE and STATIC (ABI §6.2). `PROPOSED` is v(a, k) with its
+        // nvt and vcrit, and the pin they are prepared in), then LAST, AGE and STATIC (ABI §6.2). The closure keeps the
+        // `let`s it captures, each the read of its prepared value. `PROPOSED` is v(a, k) with its
         // partials; `LIMITED` is pnjlim(x, old) over plain f64, old by the rules of §18.
         let diode = "\
 // Diode.analog, `limit` site `vd`: its input, its function and its seed @ devices.msl:39:17
-fn vd_limit_block<R: RuntimeReal>(a: R, k: R, is: R, n: R, temperature_: R, temperature_given_: bool) -> (R, impl Fn(R, R) -> R, R) {
-    let nvt = n * vt(if temperature_given_ {
-        temperature_
-    } else {
-        R::constant(300.15)
-    });
-    let vcrit = nvt * (nvt / (R::constant(2.0).sqrt() * is)).ln();
-    (a - k, move |new, old| pnjlim(new, old, nvt, vcrit), vcrit)
+fn vd_limit_block<R: RuntimeReal>(a: R, k: R, prepared_: &runtime::PreparedPin<16>) -> (R, impl Fn(R, R) -> R, R) {
+    let nvt = R::constant(prepared_.at::<f64>(8));
+    let vcrit = R::constant(prepared_.at::<f64>(0));
+    (a - k, move |new, old| pnjlim(new, old, nvt, vcrit), R::constant(prepared_.at::<f64>(0)))
 }
 
-// function 0 `limit:vd`: reads a, k, is, n, temperature_, temperature_given_, vd_last_, vd_age_, is_static_; writes vd.PROPOSED, vd.LIMITED @ devices.msl:39:17
+// function 0 `limit:vd`: reads a, k, is, n, temperature_, temperature_given_, prepared_, vd_last_, vd_age_, is_static_; writes vd.PROPOSED, vd.LIMITED @ devices.msl:39:17
 fn vd_limit(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     let a = cx_.read::<f64>(ReadPosition::at(0))?;
     let k = cx_.read::<f64>(ReadPosition::at(1))?;
-    let is = cx_.read::<f64>(ReadPosition::at(2))?;
-    let n = cx_.read::<f64>(ReadPosition::at(3))?;
-    let temperature_ = cx_.read::<f64>(ReadPosition::at(4))?;
-    let temperature_given_ = cx_.read::<u8>(ReadPosition::at(5))? != 0;
-    let vd_last_ = cx_.read::<f64>(ReadPosition::at(6))?;
-    let vd_age_ = cx_.read::<u8>(ReadPosition::at(7))?;
-    let is_static_ = cx_.read::<u8>(ReadPosition::at(8))? != 0;
+    let prepared_pin_ = runtime::PreparedPin::<16>::of(cx_.held_read(ReadPosition::at(6))?);
+    let prepared_ = &prepared_pin_;
+    let vd_last_ = cx_.read::<f64>(ReadPosition::at(7))?;
+    let vd_age_ = cx_.read::<u8>(ReadPosition::at(8))?;
+    let is_static_ = cx_.read::<u8>(ReadPosition::at(9))? != 0;
     // PROPOSED: the input x and its partials, at the iterate
-    let (proposed_, _, _) = Self::vd_limit_block(RealDual::<2>::seeded(a, 0), RealDual::<2>::seeded(k, 1), RealDual::<2>::constant(is), RealDual::<2>::constant(n), RealDual::<2>::constant(temperature_), temperature_given_);
+    let (proposed_, _, _) = Self::vd_limit_block(RealDual::<2>::seeded(a, 0), RealDual::<2>::seeded(k, 1), prepared_);
     // the function and the seed, over plain f64
-    let (_, f_, seed_) = Self::vd_limit_block(a, k, is, n, temperature_, temperature_given_);
+    let (_, f_, seed_) = Self::vd_limit_block(a, k, prepared_);
     // rule `the seed start`: nothing held (AGE 0), or in an equilibrium solve a value held from the last accepted solution (STATIC, AGE 1)
     let from_seed_ = vd_age_ == 0 || (is_static_ && vd_age_ == 1);
     // rule `old`: LAST, or where the seed starts the seed

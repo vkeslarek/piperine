@@ -1,0 +1,59 @@
+// The patterns of a closure parameter and of a `let` (§1.5.14, §1.6.11), a `match` whose last arm has a guard (§1.8.6) and
+// `is_empty` of a range that lacks a bound (H.6 rule 2). Rows `a<k>` and nets `lv<k>`.
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+fn apply(f: fn((f64, f64)) -> f64, given: (f64, f64)) -> f64 { f(given) }
+// 3 * 4 + 5 = 17, 2 * 10 + 100 = 120 and 7 - 3 = 4
+fn row1() -> f64 {
+    let pair = |(a, b): (f64, f64), [c, _]: [f64; 2]| a * b + c;
+    let named = |whole @ (x, _): (f64, f64)| whole.1 * 10.0 + x;
+    pair((3.0, 4.0), [5.0, 6.0]) + named((100.0, 2.0)) + apply(|(a, b): (f64, f64)| a - b, (7.0, 3.0))
+}
+enum Side { Left(f64), Right(f64) }
+// 10 + 30 + 1 + 2 + 400 + 5 000 + 60 000
+fn row2() -> f64 {
+    let whole @ (first, ..) = (10.0, 20.0, 30.0);
+    let (x, (y, _)) = (1.0, (2.0, 3.0));
+    let _ = whole;
+    let (Side::Left(v) | Side::Right(v)) = Side::Right(400.0);
+    let (a, .., b) = (5.0, 7.0, 6.0);
+    first + whole.2 + x + y + v + a * 1000.0 + b * 10000.0
+}
+fn arm(n: u8) -> f64 { match n { 3 if n > 5 => 7.0, 3 => 8.0, _ => 2.0, _ if n == 1 => 9.0 } }
+// 8 + 2 * 10: the arm after `_` is never taken
+fn row3() -> f64 { arm(3) + arm(1) * 10.0 }
+// 1 + 2 + 20
+fn row4() -> f64 {
+    let from = 2u8..;
+    (if from.is_empty() { 0.0 } else { 1.0 }) + (if (..5i32).is_empty() { 0.0 } else { 2.0 }) + (if (3..3).is_empty() { 20.0 } else { 0.0 })
+}
+fn pick(which: u8) -> f64 { if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else { row4() } }
+module P(p: Electrical) { which: u8 = 1; level: f64 = pick(which); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> pick(which); }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = P { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = P { which: 4 }(a4);
+}
+module BenchB() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = B { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = B { which: 4 }(a4);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; }
+digital for Drive { on clk.rise() { lv <- pick(which); } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+    signal lv3: Bit<f64>; let d3 = Drive { which: 3 }(clk, lv3);
+    signal lv4: Bit<f64>; let d4 = Drive { which: 4 }(clk, lv4);
+}

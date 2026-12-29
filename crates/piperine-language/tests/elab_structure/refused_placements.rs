@@ -3,6 +3,7 @@
 //! One negative source per row of the table in `elab/unlowered.rs`.
 
 
+use piperine_ir::HistoryOperator;
 use piperine_language::elaboration::Elaborator;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
@@ -32,9 +33,9 @@ fn a_site_or_contribution_under_if_is_p0001() {
     // `||` (T21). Kept under its name; each form lowers, a guarded `limit` carrying its `enabled`
     // (AS-06 AC 1), and a `limit` or `ac_stim` that is not guarded carries none.
     for (form, body, enabled) in [
-        ("limit under if", "let x = if v(p) > 0.0 { limit(v(p), |a, b| a) } else { 0.0 };", true),
-        ("limit right of &&", "let c = v(p) > 0.0 && limit(v(p), |a, b| a) > 0.0;", true),
-        ("limit right of ||", "let c = v(p) > 0.0 || limit(v(p), |a, b| a) > 0.0;", true),
+        ("limit under if", "let x = if v(p) > 0.0 { limit(p, |a, b| a) } else { 0.0 };", true),
+        ("limit right of &&", "let c = v(p) > 0.0 && limit(p, |a, b| a) > 0.0;", true),
+        ("limit right of ||", "let c = v(p) > 0.0 || limit(p, |a, b| a) > 0.0;", true),
         ("ac_stim under if", "let x = if v(p) > 0.0 { ac_stim(1.0) } else { 0.0 };", false),
         ("ac_stim right of &&", "let c = v(p) > 0.0 && ac_stim(1.0) > 0.0;", false),
         ("ac_stim right of ||", "let c = v(p) > 0.0 || ac_stim(1.0) > 0.0;", false),
@@ -49,18 +50,18 @@ fn a_site_or_contribution_under_if_is_p0001() {
 
 #[test]
 fn ddt_off_the_top_of_a_flow_contribution_is_p0001() {
-    // analog-structure T20 lifted both refusals this test asserted (a `ddt` that is not a whole
-    // addend, a `ddt` with a tolerance): each is a derivative site now (AS-07), one per call, its
-    // rate read as `Expr::Derivative`. Kept under its name; it asserts the lowering.
+    // analog-structure T20 lifted the refusal this test asserted (a `ddt` that is not a whole
+    // addend): it is a derivative site now (AS-07), one per branch read, its rate read as
+    // `Expr::Derivative`. Kept under its name; it asserts the lowering.
     for (form, body) in [
-        ("ddt in a product", "i(p, n) +> 2.0 * ddt(v(p, n));"),
-        ("ddt in a product of a potential contribution", "v(p, n) +> 2.0 * ddt(v(p));"),
-        ("ddt bound to a name", "let q = ddt(v(p)); i(p, n) +> q;"),
-        ("ddt with a tolerance", "i(p, n) +> ddt(v(p), 1e-6);"),
+        ("ddt in a product", "i(p, n) +> 2.0 * ddt(p, n);"),
+        ("ddt in a product of a potential contribution", "v(p, n) +> 2.0 * ddt(p);"),
+        ("ddt bound to a name", "let q = ddt(p); i(p, n) +> q;"),
+        ("ddt read twice", "i(p, n) +> 2.0 * ddt(p) + v(p, n) * ddt(p);"),
     ] {
         let ir = SourceElaboration::ir(DdtSource::of(body), "Top");
         let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
-        assert_eq!(body.derivatives().len(), 1, "{form}: one site");
+        assert_eq!(body.history_sites().of(HistoryOperator::Derivative).len(), 1, "{form}: one site");
     }
 }
 
@@ -111,19 +112,19 @@ fn a_for_loop_in_a_digital_block_lowers() {
 
 #[test]
 fn a_diagnostic_means_no_ir() {
-    // Two refusals in one design: still `Err`, every diagnostic a `P0001`, never a partial `Ir`.
-    // two generic functions named as values (still refused by name; a bundle runs since resolved-nets-bundles)
+    // Two errors in one design: still `Err`, every diagnostic reported, never a partial `Ir`: two generic functions held by a
+    // `let` and never called (`E0181`, §1.4.4).
     let src = "fn g<T>(x: T) -> T { x }\nfn k<T>(x: T) -> T { x }\nmodule Top() { }\nanalog for Top { let h = g; let j = k; }";
     let err = SourceElaboration::run(src, "Top").expect_err("refused");
     assert!(err.len() >= 2, "{:?}", SourceElaboration::codes(&err));
-    assert!(SourceElaboration::codes(&err).iter().all(|c| c == "P0001"));
+    assert!(SourceElaboration::codes(&err).iter().all(|c| c == "E0181"), "{:?}", SourceElaboration::codes(&err));
 }
 
 #[test]
 fn a_site_on_the_left_of_a_short_circuit_still_lowers() {
     // The left operand always runs, so a site there is unconditional (ELAB-06, AC 1).
     for op in ["&&", "||"] {
-        let src = format!("module M(p: Electrical, n: Electrical) {{ }}\nanalog for M {{ let c = limit(v(p), |a, b| a) > 0.0 {op} v(p) > 0.0; let d = ac_stim(1.0) > 0.0 {op} v(p) > 0.0; }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}");
+        let src = format!("module M(p: Electrical, n: Electrical) {{ }}\nanalog for M {{ let c = limit(p, |a, b| a) > 0.0 {op} v(p) > 0.0; let d = ac_stim(1.0) > 0.0 {op} v(p) > 0.0; }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}");
         let ir = SourceElaboration::ir(&src, "Top");
         let text = ir.to_string();
         assert!(text.contains("limit L0") && text.contains("stim"), "{op}: {text}");
@@ -181,24 +182,11 @@ fn a_match_arm_guard_lowers() {
 }
 
 #[test]
-fn an_option_arm_with_a_block_body_is_refused_once() {
-    // CV round 2 (a): an arm of a `match` over an `Option` that yields an `Option` and whose body is a block of more
-    // than its value is lowered in two halves, `is` and `val`; the refusal is one finding, reported once.
+fn an_option_arm_with_a_block_body_lowers() {
+    // CV round 2 (a), as T250 (C148) settles it: an arm of a `match` over an `Option` that yields an `Option` and whose body is
+    // a block of more than its value was refused (lowered in two halves, `is` and `val`); `Option` is the arena enum, so the arm
+    // is a block like any other and the design elaborates to a well-formed IR.
     let src = "fn f(o: Option<u8>) -> Option<u8> { match o { Some(v) => { let w = v + 1; Some(w) } None => None } }\nmodule Top() { signal clk: Bit = false; signal y: Bit<u8> = 0; }\ndigital for Top { on clk.rise() { y <- match f(Some(1u8)) { Some(v) => v, None => 0 }; } }";
-    let found = SourceElaboration::run(src, "Top").expect_err("the arm is refused");
-    let refusals: Vec<&str> = found.iter().map(|d| d.diagnostic.message.as_str()).filter(|m| m.contains("this form of an `Option` value")).collect();
-    assert_eq!(refusals.len(), 1, "{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
-}
-
-#[test]
-fn a_plain_module_placed_inside_an_analog_block_is_p0001_by_name() {
-    // §8.3.4 and §10 rule 9 allow it as an anonymous instance; the instance tree holds the placements of a module body only, so
-    // the placement, as a statement or bound by a `let`, is refused by name (GAPS.md L95, owner spec-closure T310)
-    let statement = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
-        pub module Placer(p: Electrical) { }\nanalog for Placer { Resistor { r: 1k }(p, gnd); }\nmodule Top() { signal a: Electrical; let x = Placer(a); }\n";
-    let bound = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
-        pub module Placer(p: Electrical) { }\nanalog for Placer { let r1 = Resistor { r: 1k }(p, gnd); }\nmodule Top() { signal a: Electrical; let x = Placer(a); }\n";
-    for source in [statement, bound] {
-        Row { form: "a plain module placed inside an analog block", source, names: "a placement inside a behavior block of a module with neither a result nor a value input", at: "Resistor { r: 1k }(p, gnd)" }.check();
-    }
+    let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
+    assert_eq!(ir.check(), vec![], "{ir}");
 }

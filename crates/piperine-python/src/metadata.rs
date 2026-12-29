@@ -3,7 +3,8 @@
 //! record stream keep their declaration order. The facade `piperine.metadata` is the Python
 //! spelling; this module only moves the host's values across the boundary.
 
-use piperine_api::{AliasInfo, Metadata, ParamInfo, PortInfo, StreamInfo};
+use piperine_api::{AliasInfo, ItemInfo, Metadata, ParamInfo, ParamStructure, PortInfo, SiteInfo, StreamInfo};
+
 use pyo3::prelude::*;
 
 use crate::value::PythonValue;
@@ -48,9 +49,64 @@ impl NativeMetadata {
         self.metadata.aliases.iter().map(|info| Py::new(py, NativeAliasInfo { info: info.clone() })).collect()
     }
 
+    /// The `pub` items of every instance.
+    #[getter]
+    fn items(&self, py: Python<'_>) -> PyResult<Vec<Py<NativeItemInfo>>> {
+        self.metadata.items.iter().map(|info| Py::new(py, NativeItemInfo { info: info.clone() })).collect()
+    }
+
+    /// Every `emit` site of every instance.
+    #[getter]
+    fn sites(&self, py: Python<'_>) -> PyResult<Vec<Py<NativeSiteInfo>>> {
+        self.metadata.sites.iter().map(|info| Py::new(py, NativeSiteInfo { info: info.clone() })).collect()
+    }
+
+    /// The path, the type and the doc comments of every operating-point variable a `print` reads, in instance and body order.
+    #[getter]
+    fn operating_point_variables(&self) -> Vec<(String, String, Vec<String>)> {
+        self.metadata.operating_point_variables.iter().map(|info| (info.path.clone(), info.value_type.clone(), info.docs.clone())).collect()
+    }
+
+    /// The path, the module and the doc comments of every instance.
+    #[getter]
+    fn instances(&self) -> Vec<(String, String, Vec<String>)> {
+        self.metadata.instances.iter().map(|info| (info.path.clone(), info.module.clone(), info.docs.clone())).collect()
+    }
+
+    /// The path, the nature and the doc comments of every analog node.
+    #[getter]
+    fn nodes(&self) -> Vec<(String, String, Vec<String>)> {
+        self.metadata.nodes.iter().map(|info| (info.path.clone(), info.nature.clone(), info.docs.clone())).collect()
+    }
+
+    /// The path, the type and the doc comments of every discrete carrier.
+    #[getter]
+    fn carriers(&self) -> Vec<(String, String, Vec<String>)> {
+        self.metadata.carriers.iter().map(|info| (info.path.clone(), info.value_type.clone(), info.docs.clone())).collect()
+    }
+
+    /// The instance, the two node paths and the kind of every branch.
+    #[getter]
+    fn branches(&self) -> Vec<(String, String, String, &'static str)> {
+        self.metadata.branches.iter().map(|info| (info.instance.clone(), info.plus.clone(), info.minus.clone(), info.kind)).collect()
+    }
+
+    /// The path of the carrier and the doc comments of every definition.
+    #[getter]
+    fn drives(&self) -> Vec<(String, Vec<String>)> {
+        self.metadata.drives.iter().map(|info| (info.path.clone(), info.docs.clone())).collect()
+    }
+
+    /// The kind, name, file, line and doc comments of every documented declaration.
+    #[getter]
+    fn documentation(&self) -> Vec<(&'static str, String, String, u32, Vec<String>)> {
+        self.metadata.documentation.iter().map(|info| (info.kind, info.name.clone(), info.file.clone(), info.line, info.docs.clone())).collect()
+    }
+
     /// A readable summary of the declared surface.
     fn __repr__(&self) -> String {
-        format!("Metadata(params={}, ports={}, streams={}, aliases={})", self.metadata.params.len(), self.metadata.ports.len(), self.metadata.streams.len(), self.metadata.aliases.len())
+        let held = &self.metadata;
+        format!("Metadata(params={}, ports={}, streams={}, aliases={}, items={}, sites={})", held.params.len(), held.ports.len(), held.streams.len(), held.aliases.len(), held.items.len(), held.sites.len())
     }
 }
 
@@ -100,10 +156,20 @@ impl NativeParamInfo {
         self.info.check.as_deref()
     }
 
-    /// Whether a write of the param re-creates its instance.
+    /// What of the param's value selects its body: `free`, `variant` (which variant it holds) or `whole`.
     #[getter]
-    fn structural(&self) -> bool {
-        self.info.structural
+    fn structure(&self) -> &'static str {
+        match self.info.structure {
+            ParamStructure::Free => "free",
+            ParamStructure::Variant => "variant",
+            ParamStructure::Whole => "whole",
+        }
+    }
+
+    /// Whether a host may `set` the param.
+    #[getter]
+    fn settable(&self) -> bool {
+        self.info.settable
     }
 
     /// Where the value came from: `default`, `alias <path>`, `placement` or `host`.
@@ -112,9 +178,27 @@ impl NativeParamInfo {
         self.info.origin.to_string()
     }
 
+    /// `yes`, or why the param has no gradient.
+    #[getter]
+    fn gradient(&self) -> String {
+        self.info.gradient.to_string()
+    }
+
+    /// The default the module writes, as spelled; `None` for a param that writes none.
+    #[getter]
+    fn default(&self) -> Option<&str> {
+        self.info.default.as_deref()
+    }
+
+    /// The doc comments of the param, as written.
+    #[getter]
+    fn docs(&self) -> Vec<String> {
+        self.info.docs.clone()
+    }
+
     /// A readable summary of the param.
     fn __repr__(&self) -> String {
-        format!("ParamInfo(path={:?}, value_type={:?}, structural={})", self.info.path, self.info.value_type, self.info.structural)
+        format!("ParamInfo(path={:?}, value_type={:?}, structure={})", self.info.path, self.info.value_type, self.structure())
     }
 }
 
@@ -150,6 +234,12 @@ impl NativePortInfo {
     #[getter]
     fn value_type(&self) -> &str {
         &self.info.value_type
+    }
+
+    /// The doc comments of the port, as written.
+    #[getter]
+    fn docs(&self) -> Vec<String> {
+        self.info.docs.clone()
     }
 
     /// A readable summary of the port.
@@ -232,8 +322,94 @@ impl NativeAliasInfo {
         self.info.instances.clone()
     }
 
+    /// The doc comments of the alias, as written.
+    #[getter]
+    fn docs(&self) -> Vec<String> {
+        self.info.docs.clone()
+    }
+
     /// A readable summary of the alias.
     fn __repr__(&self) -> String {
         format!("AliasInfo(path={:?}, target={:?}, instances={})", self.info.path, self.info.target, self.info.instances.len())
+    }
+}
+
+/// The native mirror of one `pub` item.
+#[pyclass(module = "piperine._piperine", name = "_ItemInfo")]
+pub(crate) struct NativeItemInfo {
+    /// The Rust item information this object owns.
+    info: ItemInfo,
+}
+
+impl NativeItemInfo {
+    /// Registers the item class on the extension module.
+    pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+        module.add_class::<NativeItemInfo>()
+    }
+}
+
+#[pymethods]
+impl NativeItemInfo {
+    /// The full path of the item.
+    #[getter]
+    fn path(&self) -> &str {
+        &self.info.path
+    }
+
+    /// `node`, `carrier`, `let` or `instance`.
+    #[getter]
+    fn kind(&self) -> &'static str {
+        self.info.kind
+    }
+
+    /// The nature of a node, the type of a carrier or a `let`, the module of an instance; `None` for a `let` that places one.
+    #[getter]
+    fn value_type(&self) -> Option<&str> {
+        self.info.value_type.as_deref()
+    }
+
+    /// The doc comments of the item, as written.
+    #[getter]
+    fn docs(&self) -> Vec<String> {
+        self.info.docs.clone()
+    }
+
+    /// A readable summary of the item.
+    fn __repr__(&self) -> String {
+        format!("ItemInfo(path={:?}, kind={:?}, value_type={:?})", self.info.path, self.info.kind, self.info.value_type)
+    }
+}
+
+/// The native mirror of one `emit` site.
+#[pyclass(module = "piperine._piperine", name = "_SiteInfo")]
+pub(crate) struct NativeSiteInfo {
+    /// The Rust site information this object owns.
+    info: SiteInfo,
+}
+
+impl NativeSiteInfo {
+    /// Registers the site class on the extension module.
+    pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+        module.add_class::<NativeSiteInfo>()
+    }
+}
+
+#[pymethods]
+impl NativeSiteInfo {
+    /// The full pin path of the stream the site writes.
+    #[getter]
+    fn stream(&self) -> &str {
+        &self.info.stream
+    }
+
+    /// The fields the site gives and their types, in source order.
+    #[getter]
+    fn fields(&self) -> Vec<(String, String)> {
+        self.info.fields.clone()
+    }
+
+    /// A readable summary of the site.
+    fn __repr__(&self) -> String {
+        format!("SiteInfo(stream={:?}, fields={})", self.info.stream, self.info.fields.len())
     }
 }

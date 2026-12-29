@@ -1,0 +1,19 @@
+//! An RC low-pass under a 1 V small signal: the family of its response over `r1.r` and `c1.c` has a closed form.
+/// Ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 = 1e3 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+/// Ideal capacitor.
+pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 = 1e-9 where c > 0.0; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+/// A voltage from `p` to `n`: `dc` at rest and `ac` in a small-signal run.
+pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.0; ac: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc + ac_stim(ac); }
+
+module Rc() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Vsource(vin, gnd);
+    let r1 = Resistor(vin, r#out);
+    let c1 = Capacitor(r#out, gnd);
+}

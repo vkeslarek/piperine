@@ -2,17 +2,14 @@
 //! a row of Appendix H, to `limit` or to a parameter of function type. A closure's parameters take
 //! their types from annotations, from the type its position expects, or from the first call in the
 //! same body (D17); one never called with a parameter left open is `E0181`. The checker keeps each
-//! closure's captures and function class beside its type; where a call of one may stand is the judge of its position's
+//! closure's captures beside its type; where a call of one may stand is the judge of its position's
 //! (`types/stage/judge.rs`), and a closure that captures something is no function pointer.
 
 use std::collections::BTreeSet;
 
-use crate::refusal::forms::ValueForm;
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::ExpressionTyping;
-use super::class::FunctionClass;
-use crate::types::stage::{PlacementClass, StageContract};
 use crate::types::{Capture, CheckedType};
 
 /// What the checker knows of one closure beyond its type.
@@ -21,8 +18,6 @@ pub(super) struct ClosureInfo {
     /// The locals, params and ports of the enclosing body that the closure reads: it captures them
     /// by value where it is written (§1.5.14).
     pub(super) captures: BTreeSet<DeclarationId>,
-    /// The function class of its body.
-    pub(super) class: FunctionClass,
 }
 
 impl ExpressionTyping<'_, '_> {
@@ -40,6 +35,27 @@ impl ExpressionTyping<'_, '_> {
             }
             _ => None,
         }
+    }
+
+    /// Types the closure `expr` stands for, its parameters of the types `declared`, where it stands: after the statements of the
+    /// blocks around it, whose names it reads, and `expr` takes its type. What [`Self::closure_typed`] gives of the closure;
+    /// `None`, with nothing done, for an `expr` that stands for none.
+    pub(in crate::types) fn closure_typed_in_place(&mut self, expr: BodyExpressionId, declared: &[CheckedType], result: Option<&CheckedType>) -> Option<CheckedType> {
+        let typed = match self.state.design.expression_node(expr).kind.clone() {
+            BodyExpressionKind::Closure { .. } => return self.closure_typed(expr, declared, result),
+            BodyExpressionKind::Parenthesized(inner) => self.closure_typed_in_place(inner, declared, result),
+            BodyExpressionKind::Block(block) => {
+                let (last, before) = block.statements.split_last()?;
+                self.statements(before, None);
+                let crate::pom::BodyStatementKind::Expression { expression: inner, semi: false } = self.state.design.statement_node(*last).kind else { return None };
+                self.closure_typed_in_place(inner, declared, result)
+            }
+            _ => None,
+        };
+        if let Some(closure) = self.closure_expression(expr) {
+            self.state.result.expressions[expr.index()] = self.state.result.expressions[closure.index()].clone();
+        }
+        typed
     }
 
     /// Whether the closure `expr` stands for has a parameter whose type is not all written: none written, or one that holds a
@@ -83,8 +99,19 @@ impl ExpressionTyping<'_, '_> {
         self.state.values.closure_locals.insert(binding, closure);
     }
 
-    /// `E0181` for each closure bound by `let` whose parameters were never given a type by a call.
+    /// `E0181` for each closure bound by `let` whose parameters were never given a type by a call, and for each generic
+    /// function held by one that no call instantiated.
     pub(in crate::types) fn report_uncalled_closures(&mut self) {
+        for init in std::mem::take(&mut self.state.values.pending_functions).into_values().flatten() {
+            // the function is named, so its body is checked and an error of its own is not hidden by this one
+            if let Some(function) = self.generic_function_named(init) {
+                self.reach(function);
+            }
+            let file = self.file_of_expression(init);
+            let span = self.state.design.expression_node(init).span;
+            let message = "a generic function is held by a `let` and never called: nothing gives its arguments (§1.4.4)".to_string();
+            self.coded(file, "E0181", span, message, "generic arguments unknown");
+        }
         for closure in std::mem::take(&mut self.state.values.pending_closures).into_values() {
             let file = self.file_of_expression(closure);
             let span = self.state.design.expression_node(closure).span;
@@ -95,6 +122,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The closure bound to the local `binding`, once its first call has typed it.
     pub(super) fn settle_pending(&mut self, binding: DeclarationId, args: &[BodyArgument]) {
+        self.settle_pending_function(binding, args);
         let Some(closure) = self.state.values.pending_closures.remove(&binding) else { return };
         let declared: Option<Vec<CheckedType>> = args.iter().map(|a| self.infer(a.value)).collect();
         let Some(declared) = declared else {
@@ -111,7 +139,30 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// Records the captures and the class of the closure `expr`, typed just now.
+    /// The generic function bound to the local `binding`, instantiated at the arguments of its first call.
+    fn settle_pending_function(&mut self, binding: DeclarationId, args: &[BodyArgument]) {
+        let Some(inits) = self.state.values.pending_functions.remove(&binding) else { return };
+        let declared: Option<Vec<CheckedType>> = args.iter().map(|a| self.infer(a.value).map(|found| self.opened(&found))).collect();
+        let Some(declared) = declared else {
+            self.state.values.poisoned.insert(binding);
+            return;
+        };
+        // one instance per name the local was given, each at the arguments of this call
+        for init in inits {
+            let Some(function) = self.generic_function_named(init) else { continue };
+            match self.generic_function_for(init, function, &declared, None) {
+                Some(found) => {
+                    self.state.result.expressions[init.index()] = Some(found.clone());
+                    self.state.result.locals.insert(binding, found);
+                }
+                None => {
+                    self.state.values.poisoned.insert(binding);
+                }
+            }
+        }
+    }
+
+    /// Records the captures of the closure `expr`, typed just now.
     pub(super) fn record_closure(&mut self, expr: BodyExpressionId) {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Closure { body, .. } = &node.kind else { return };
@@ -128,67 +179,8 @@ impl ExpressionTyping<'_, '_> {
                 captures.insert(decl);
             }
         }
-        let class = self.class_of_expressions(&inside, &mut BTreeSet::new());
         self.state.result.closure_captures.insert(expr, captures.clone());
-        self.state.values.closures.insert(expr, ClosureInfo { captures, class });
-    }
-
-    /// The class of a body made of `exprs` (preorder): `emit` and `emit`, the environment functions, and the
-    /// classes of the functions and the closures it calls. `visited` ends a recursion: the class
-    /// of a recursive function is the union over the functions reachable from it, which is the
-    /// fixed point of its body's classes (§3, rule 12).
-    fn class_of_expressions(&mut self, exprs: &[BodyExpressionId], visited: &mut BTreeSet<DeclarationId>) -> FunctionClass {
-        let mut class = FunctionClass::default();
-        for e in exprs {
-            match &self.state.design.expression_node(*e).kind {
-                // a probe reads the solve: through a handle a function may write one (§3 rule 7, GN-12)
-                BodyExpressionKind::Call { .. } if self.state.design.call_is_probe(*e) => class.solve_reading = true,
-                BodyExpressionKind::Call { callee, .. } => match self.callee_resolution(*callee) {
-                    // a core function reads the solve when its `#[stage]` says so (§3 table, §14.4); `analysis` and
-                    // `temperature()` are constant during an analysis, so a function that reads only them is pure
-                    Some(PomResolution::Declaration(decl)) if self.state.design.is_core_primitive(decl) => {
-                        class.solve_reading |= StageContract::of(self.state.design, decl).placement() == PlacementClass::Solve;
-                    }
-                    // a call of `emit`, `finish` or `check` writes a record (§19 rule 10)
-                    Some(PomResolution::Declaration(decl)) if self.state.design.language_items().item(decl).is_some_and(LanguageItem::writes_record) => class.emitting = true,
-                    Some(PomResolution::Declaration(decl)) => match self.state.design.declaration_data(decl).kind {
-                        DeclarationKind::Fn(_) => class = class.union(self.function_class(decl, visited)),
-                        DeclarationKind::Binding(_) | DeclarationKind::FnParam(_) => {
-                            if let Some(info) = self.state.values.closure_locals.get(&decl).and_then(|c| self.state.values.closures.get(c)) {
-                                class = class.union(info.class);
-                            }
-                        }
-                        _ => {}
-                    },
-                    _ => {}
-                },
-                _ => {}
-            }
-        }
-        class
-    }
-
-    /// The class of the function `decl`, read off its source so that one not checked yet answers
-    /// too; the union of its body's class and that of every function it reaches.
-    pub(in crate::types) fn function_class(&mut self, decl: DeclarationId, visited: &mut BTreeSet<DeclarationId>) -> FunctionClass {
-        if let Some(known) = self.state.values.classes.get(&decl) {
-            return *known;
-        }
-        if !visited.insert(decl) {
-            return FunctionClass::default();
-        }
-        let DeclarationKind::Fn(f) = &self.state.design.declaration_data(decl).kind else { return FunctionClass::default() };
-        let Some(body) = f.body.clone() else { return FunctionClass::default() };
-        let mut inside = Vec::new();
-        for e in crate::pom::BodyWalk::new(self.state.design).block_expressions(&body) {
-            crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(e, &mut inside);
-        }
-        let class = self.class_of_expressions(&inside, visited);
-        // memoized only for the function asked about first: inside a cycle the others are partial
-        if visited.len() == 1 {
-            self.state.values.classes.insert(decl, class);
-        }
-        class
+        self.state.values.closures.insert(expr, ClosureInfo { captures });
     }
 
     /// A call of the local `decl` whose type is `fn(..) -> R`, a closure or a function pointer:
@@ -200,27 +192,37 @@ impl ExpressionTyping<'_, '_> {
         // a body `let` written after the call is typed first, so a closure it holds is settled by this call as in text order
         self.modules().binding_type(decl);
         self.settle_pending(decl, args);
+        // a call reads the local: one declared without a value is assigned on every path to the call, else `E0183` (§1.7.5)
+        if self.read_before_assignment(file, span, decl) {
+            for arg in args {
+                self.infer(arg.value);
+            }
+            return None;
+        }
         // a value of a type parameter bound by `Fn(A) -> R` is called through the bound (§3.8.6)
         let local = match self.modules().binding_type(decl) {
             Some(CheckedType::Param(param)) => self.generics().callable_of(param).or(Some(CheckedType::Param(param))),
             other => other,
         };
+        // a template places its module, whatever bound the name (§8.4.1, §8.4.4)
+        if let Some(CheckedType::Module(module)) = &local
+            && !self.modules().binds_an_instance(decl)
+        {
+            return self.modules().placement(expr, module.declaration);
+        }
         let Some(CheckedType::Fn(params, result, capture)) = local else {
             match local {
                 // the name of an instance without a result is only the head of `inst.name` (§8.2.14)
-                Some(CheckedType::Module(module)) if self.modules().binds_an_instance(decl) => {
+                Some(CheckedType::Module(module)) => {
                     self.modules().instance_as_value(file, span, decl, module.declaration);
                 }
-                // a template's type is placed through (§8.4.4): a `let` of one the classifier did not name has its own
-                // diagnostic where its value is written
-                Some(CheckedType::Module(_)) => {}
                 // the callee's position requires a function (or a template, which places): any other type is a mismatch (§1.5)
                 Some(found) => {
                     let name = self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
                     let message = format!("`{name}` is called, but its type `{}` is no function and no template (§1.5)", found.name(self.state.design));
                     self.coded(file, "E0180", span, message, "a call of a value that is not a function");
                 }
-                None if !self.state.values.poisoned.contains(&decl) => self.refuse(file, span, ValueForm::CallOfValueWhoseTypeIsUnknown),
+                None if !self.state.values.poisoned.contains(&decl) => self.broken_invariant(file, span, "the checker gave no type to a value that is called"),
                 None => {}
             }
             for arg in args {

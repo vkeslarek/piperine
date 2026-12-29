@@ -1,0 +1,52 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// Forms a const expression takes as the run does (§1.5): `sum` over every float format, a function value a `fn` returns
+// from a loop, a `match` or a `break`, and `T::WIDTH` in a closure another `fn` calls. Rows `a<k>` and nets `lv<k>`.
+// 0.75 + 35 + 300 = 335.75
+fn row1() -> f64 {
+    let single = [0.5f32, 0.25].iter().sum() as f64;
+    let half: [f16; 2] = [1.5, 2.0];
+    let quad: [f128; 2] = [1.0, 2.0];
+    single + half.iter().sum() as f64 * 10.0 + quad.iter().sum() as f64 * 100.0
+}
+fn double(x: f64) -> f64 { x * 2.0 }
+fn halve(x: f64) -> f64 { x * 0.5 }
+fn from_for(n: i32) -> fn(f64) -> f64 { for i in 0..n { if i == 2 { return double; } } halve }
+fn from_match(n: i32) -> fn(f64) -> f64 { match n { 5 => { return double; } _ => {} } halve }
+fn from_break() -> fn(f64) -> f64 { loop { break double; } }
+// 6 + 60 + 600 = 666
+fn row2() -> f64 { let a = from_for(5); let b = from_match(5); let c = from_break(); a(3.0) + b(3.0) * 10.0 + c(3.0) * 100.0 }
+fn at_one(f: fn(f64) -> f64) -> f64 { f(1.0) }
+fn levels<T: Repr>() -> f64 { at_one(|x: f64| x * T::WIDTH as f64) }
+fn row3() -> f64 { levels::<u16>() }
+// called where the `fn` returns it
+fn row4() -> f64 { from_for(5)(3.0) + from_match(5)(3.0) * 10.0 + from_break()(3.0) * 100.0 }
+module P(p: Electrical) { which: u8 = 1; level: f64 = if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else { row4() }; }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else { row4() }; }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = P { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = P { which: 4 }(a4);
+}
+module BenchB() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = B { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = B { which: 4 }(a4);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; }
+digital for Drive { on clk.rise() { lv <- if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else { row4() }; } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+    signal lv3: Bit<f64>; let d3 = Drive { which: 3 }(clk, lv3);
+    signal lv4: Bit<f64>; let d4 = Drive { which: 4 }(clk, lv4);
+}

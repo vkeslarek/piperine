@@ -1,0 +1,9 @@
+// The modulator with its input on the reference and a 10 ns clock.
+module Oscillator(out clk: Bit = false) {}
+digital for Oscillator { on clk.changed() { clk <- !clk after 5n; } }
+module Gallery() {
+    signal clk: Bit;
+    signal q: Bit;
+    let oscillator = Oscillator(clk);
+    let modulator = DeltaSigma1(gnd, clk, q);
+}

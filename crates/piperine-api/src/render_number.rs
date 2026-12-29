@@ -18,7 +18,7 @@ impl RenderNumber {
             // exact: the shortest decimal that reads back in the type (floats), the exact decimal (integers)
             TableCell::Float(v) => v.text(),
             TableCell::Wide(v) => v.text(),
-            TableCell::Text(v) => v.clone(),
+            TableCell::Text(v) | TableCell::Logic(v) => v.clone(),
             TableCell::Composite(value) => value.literal(&RenderNumber::text),
             TableCell::Absent => String::new(),
         }

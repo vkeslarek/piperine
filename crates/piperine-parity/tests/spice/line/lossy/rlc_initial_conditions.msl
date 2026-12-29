@@ -1,0 +1,16 @@
+//! Twin of `rlc_initial_conditions.cir`, which no cell compares (deviation LTRA-2): an RLC line started from initial
+//! conditions, 0.2 V and 2 mA at end 1, 0.3 V and -1 mA at end 2. `a_seeded_rlc_line_starts_from_its_solved_baseline`
+//! holds its first instant to the closed form of the seeded port equations with `convolve`'s baseline, the solved start.
+mod devices;
+use devices::*;
+use std::spice::line::LossyTransmissionLine;
+
+module RlcInitialConditions() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 1.0 }(s, gnd);
+    let rs = Resistor { r: 50.0 }(s, a);
+    let o1 = LossyTransmissionLine { r: 5.0, l: 2.5e-7, c: 1e-10, len: 1.0, v1: Some(0.2), i1: Some(0.002), v2: Some(0.3), i2: Some(-0.001) }(a, gnd, b, gnd);
+    let rl = Resistor { r: 50.0 }(b, gnd);
+}

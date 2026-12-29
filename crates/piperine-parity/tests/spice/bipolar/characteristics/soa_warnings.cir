@@ -1,0 +1,14 @@
+* the safe-operating-area warnings of an npn of multiplier 2 and a pnp each past all six limits, and of an npn inside them
+VC1 c1 0 DC 5
+VB1 b1 0 DC 0.75
+VC2 c2 0 DC -5
+VB2 b2 0 DC -0.75
+Q1 c1 b1 0 0 lim_npn m=2
+Q2 c2 b2 0 0 lim_pnp
+Q3 c1 b1 0 0 wide
+.model lim_npn npn (is=1e-15 bf=100 vbe_max=0.7 vbc_max=4 vce_max=4.5 ic_max=1m ib_max=10u pd_max=5m)
+.model lim_pnp pnp (is=1e-15 bf=50 vbe_max=0.6 vbc_max=3 vce_max=3.5 ic_max=2m ib_max=20u pd_max=7m)
+.model wide npn (is=1e-15 bf=100 vbe_max=1 vbc_max=6 vce_max=6 ic_max=1 ib_max=1 pd_max=1)
+.options warn=1
+.op
+.end

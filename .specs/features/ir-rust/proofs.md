@@ -88,7 +88,7 @@
 | C77 | `run planshape / test an_event_is_an_event_pin_and_its_function ... ok` | pass |
 | C78 | `run planshape / test a_reaction_lists_its_events_reads_and_statements ... ok` | pass |
 | C78 | `run planshape / test an_if_lists_its_then_statement_before_its_else ... ok` | pass |
-| C79 | `run planshape / test only_a_literal_positive_delay_is_later ... ok` | pass |
+| C79 | `run planshape / test a_literal_positive_delay_and_a_delay_of_params_are_promised ... ok` | pass |
 | C80 | `run planshape / test a_delayed_drive_is_a_pin_an_event_and_a_reaction ... ok` | pass |
 | C81 | `run planshape / test a_cross_event_is_a_watch_with_partials ... ok` | pass |
 | C82 | `run planshape / test an_analog_read_of_a_carrier_is_a_read_of_terms ... ok` | pass |

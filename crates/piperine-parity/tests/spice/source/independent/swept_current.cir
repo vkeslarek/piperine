@@ -1,0 +1,5 @@
+* a DC sweep of a current source with a multiplier of two into a resistor, through 0 and both signs
+I1 0 out DC 1m m=2
+R1 out 0 1000
+.dc I1 -2m 2m 0.25m
+.end

@@ -1,23 +1,21 @@
 //! Structs and tuples as IR values (§1.2.4, §1.3.1 to §1.3.4, §1.3.11, §1.6.5): a struct expression, a tuple-struct call, a unit struct, a
 //! tuple expression, a field or tuple-index read, an assignment through field projections, and the
 //! tests of tuple, tuple-struct and struct patterns. An enum variant with fields is built and
-//! matched the same way (`VariantOf`, `IsVariant`, `VariantField`), and an `Option` held as
-//! one value (a field) is the pair of value code packed (`OptionPack`) and unpacked (`OptionPart`).
+//! matched the same way (`VariantOf`, `IsVariant`, `VariantField`), `Option` among them.
 //! A struct or tuple is one IR value (`StructOf`, `Tuple`) whose fields are the parts in declaration
 //! order, so assigning, passing or returning it copies it (§1.4.6). The fields of a struct
 //! expression are evaluated in the order they are written (§1.3.11): when that is not declaration
 //! order and a field is more than a read, each field is bound to a local first, in written order.
 
 use super::ValueLowering;
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, LevelPart, Local, IrOrigin, Place, Projection, Statement, IrTypeId, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Projection, Statement, IrTypeId, ValueType};
 
 use super::compound::EnumLayout;
 use crate::elaboration::digital::elements::ElementLookup;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::patterns::{PatternTest, PatternSubject};
-use crate::refusal::forms::ValueForm;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyFieldInitializer, FieldPatternNode, PatternId, BodyPatternKind, PomResolution};
-use crate::types::{Nominal, CheckedType};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FieldPatternNode, PatternId, BodyPatternKind, PomResolution};
+use crate::types::{Length, Nominal, CheckedType};
 
 /// What a struct expression or a call builds: a struct of the arena, or one variant of an enum.
 #[derive(Clone, Copy)]
@@ -51,6 +49,11 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
+    /// Whether `call` is a call of the constructor of a struct or a variant with positional fields.
+    pub(in crate::elaboration) fn is_constructor_call(&self, call: BodyExpressionId) -> bool {
+        matches!(self.state.design.expression_node(call).kind, BodyExpressionKind::Call { callee, .. } if self.constructed_declaration(callee).is_some())
+    }
+
     /// What building the struct or variant `owner` as a value of `ty` makes, and the types of its
     /// fields.
     fn built_by(&self, owner: DeclarationId, ty: &ValueType) -> Option<(AggregateBuilt, Vec<ValueType>)> {
@@ -72,7 +75,7 @@ impl ValueLowering<'_, '_, '_> {
             _ => match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(variant)) if matches!(self.state.design.declaration_data(variant).kind, DeclarationKind::Variant(_)) => variant,
                 _ => {
-                    self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::StructExpressionThatNamesNeitherStructNor);
+                    self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(expr).span, "a struct expression that names neither a struct nor a variant reached lowering");
                     return None;
                 }
             },
@@ -125,7 +128,7 @@ impl ValueLowering<'_, '_, '_> {
         let mut parts: Vec<Option<LoweredExpr>> = vec![None; count];
         let mut ok = true;
         for (index, value) in written {
-            match self.lower_part(scope, *value, wanted.get(*index)) {
+            match self.lower_expression(scope, *value) {
                 Some(lowered) => parts[*index] = Some(lowered),
                 None => ok = false,
             }
@@ -154,7 +157,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The type of each part of the struct or tuple type `ty`, in order.
-    fn part_types(&self, ty: &ValueType) -> Vec<ValueType> {
+    pub(in crate::elaboration) fn part_types(&self, ty: &ValueType) -> Vec<ValueType> {
         match ty {
             ValueType::Tuple(parts) => parts.clone(),
             ValueType::Struct(id) => self.state.values.type_arena.field_types(*id).to_vec(),
@@ -162,56 +165,16 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// `value` lowered as a value of the type `wanted` held as one value (a carrier, a param, a
-    /// record field): an `Option` is the pair of value code packed (D8), anything else is the
-    /// expression itself.
-    pub(in crate::elaboration) fn lower_stored(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId, wanted: &ValueType) -> Option<LoweredExpr> {
-        if let ValueType::Option(_) = wanted {
-            // a block of statements: they run, then its tail is packed
-            if let Some(packed) = self.lower_stored_block(scope, value, wanted) {
-                return packed;
-            }
-            let pair = self.lower_option(scope, value)?;
-            let origin = self.expression_origin(value);
-            return Some(self.emit(Expression::OptionPack { is: pair.is, value: pair.value }, wanted.clone(), origin));
-        }
-        self.lower_expression(scope, value)
-    }
-
-    /// `value`, a block of statements before its tail, lowered as the `Option` `wanted` packed: the statements, then the tail packed.
-    /// `None` for any other expression; `Some(None)` after a diagnostic.
-    fn lower_stored_block(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId, wanted: &ValueType) -> Option<Option<LoweredExpr>> {
-        let BodyExpressionKind::Block(block) = &self.state.design.expression_node(value).kind else { return None };
-        let (last, statements) = block.statements.split_last()?;
-        let BodyStatementKind::Expression { expression: tail, semi: false } = self.state.design.statement_node(*last).kind else { return None };
-        if statements.is_empty() {
-            return None;
-        }
-        let origin = self.expression_origin(value);
-        let Some((mut lowered, after)) = self.lower_statements(scope, statements) else { return Some(None) };
-        if let Some(after) = after {
-            lowered.push(self.statement(Statement::Expression(after)));
-        }
-        let Some(packed) = self.lower_stored(scope, tail, wanted) else { return Some(None) };
-        let block = self.emit(Expression::Block { statements: lowered.clone(), value: Some(packed) }, wanted.clone(), origin);
-        self.note_block(block, &lowered, Some(packed));
-        Some(Some(block))
-    }
-
-    /// One part lowered.
-    fn lower_part(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId, wanted: Option<&ValueType>) -> Option<LoweredExpr> {
-        // An `Option` held as one value is the pair of value code packed (D8).
-        if let Some(option @ ValueType::Option(_)) = wanted {
-            return self.lower_stored(scope, value, option);
-        }
-        self.lower_expression(scope, value)
-    }
-
     /// `recv.name`, the field of a struct or the component of a tuple, as a value of type `ty`.
     pub(super) fn lower_field_value(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let index = self.field_index(&self.typed(recv)?, name)?;
         let base = self.lower_expression(scope, recv)?;
         Some(self.emit(Expression::Field { expression: base, index }, ty, origin))
+    }
+
+    /// Whether `name` is a field of the struct or tuple value `recv` is.
+    pub(in crate::elaboration) fn is_part_of_value(&self, recv: BodyExpressionId, name: &str) -> bool {
+        self.typed(recv).is_some_and(|ty| self.field_index(&ty, name).is_some())
     }
 
     /// The position of the field `name` of the struct or tuple type `ty`: a name for a named field, the
@@ -233,13 +196,13 @@ impl ValueLowering<'_, '_, '_> {
     /// The place an assignment's target names: a local and the fields and elements below it. `None`
     /// after a diagnostic.
     pub(super) fn place_of(&mut self, scope: &mut ElaboratorScope, target: BodyExpressionId) -> Option<Place> {
-        let peeled = self.peel_parentheses(target);
+        let peeled = self.state.design.inside_parentheses(target);
         let node = self.state.design.expression_node(peeled).clone();
         match &node.kind {
             BodyExpressionKind::Field { expression: expr, name, .. } => {
                 let index = self.field_index(&self.typed(*expr)?, &name.text);
                 let Some(index) = index else {
-                    self.refuse(scope.values.file, node.span, ValueForm::AssignmentToFieldOfTypeThatHas);
+                    self.broken_invariant(scope.values.file, node.span, "an assignment to a field of a type that has none reached lowering");
                     return None;
                 };
                 let mut place = self.place_of(scope, *expr)?;
@@ -248,7 +211,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             BodyExpressionKind::Index { expression: expr, index } => {
                 if matches!(self.state.design.expression_node(*index).kind, BodyExpressionKind::Range { .. }) {
-                    self.refuse(scope.values.file, node.span, ValueForm::AssignmentToRangeIndex);
+                    self.broken_invariant(scope.values.file, node.span, "an assignment to a range index reached lowering");
                     return None;
                 }
                 let mut place = self.place_of(scope, *expr)?;
@@ -279,7 +242,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_array(&mut self, scope: &mut ElaboratorScope, items: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let mut parts = Vec::with_capacity(items.len());
         for item in items {
-            parts.push(self.lower_element(scope, *item, &ty)?);
+            parts.push(self.lower_expression(scope, *item)?);
         }
         let element = match parts.first() {
             Some(first) => self.type_of(*first),
@@ -292,19 +255,16 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `[x; N]`: `N` copies of `x`, which is evaluated once; `N` is a constant.
-    pub(super) fn lower_array_repeat(&mut self, scope: &mut ElaboratorScope, (element, length): (BodyExpressionId, BodyExpressionId), ty: &ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_array_repeat(&mut self, scope: &mut ElaboratorScope, (element, length): (BodyExpressionId, BodyExpressionId), origin: IrOrigin) -> Option<LoweredExpr> {
         let count = self.const_count(scope, length)?;
-        let value = self.lower_element(scope, element, ty)?;
+        if let Some(message) = Length::past_limit(u128::from(count)) {
+            let span = self.state.design.expression_node(length).span;
+            self.report(scope.values.file, crate::msl::Diagnostic::new("E0104", message, span, "too many elements"));
+            return None;
+        }
+        let value = self.lower_expression(scope, element)?;
         let element_type = self.type_of(value);
         Some(self.emit(Expression::ArrayRepeat { element: value, count }, ValueType::Array(Box::new(element_type), count), origin))
-    }
-
-    /// The element `item` of an array of type `array`: held as one value, so an `Option` element is packed (`lower_stored`).
-    fn lower_element(&mut self, scope: &mut ElaboratorScope, item: BodyExpressionId, array: &ValueType) -> Option<LoweredExpr> {
-        match array {
-            ValueType::Array(element, _) => self.lower_stored(scope, item, element),
-            _ => self.lower_expression(scope, item),
-        }
     }
 
     /// The value of the constant `expr` as a count. `None` after a diagnostic.
@@ -312,7 +272,7 @@ impl ValueLowering<'_, '_, '_> {
         match self.state.constants.integer(expr).and_then(|count| u64::try_from(count).ok()) {
             Some(count) => Some(count),
             None => {
-                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::LengthOrBoundThatIsNotInteger);
+                self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(expr).span, "a length or a bound that is not an integer constant reached lowering");
                 None
             }
         }
@@ -322,15 +282,26 @@ impl ValueLowering<'_, '_, '_> {
     /// elements in range.
     pub(super) fn lower_index(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, base: BodyExpressionId, index: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
+        // an element of an array of carriers written in place is the carrier written there (`written_arrays.rs`)
+        let element = self.digital().written_element(scope, expr);
+        if element != self.named_place(scope, expr) {
+            return self.digital().read_written_element(scope, element, &origin);
+        }
         // one element of an array of carriers is read through the element, never through the array (`elements.rs`)
         match self.digital().element_lookup(scope, expr) {
             ElementLookup::Found(element) => return Some(self.digital().carrier_element_read(scope, element, origin)),
+            // a sub-array `g[r]` of a nested array is the array of its elements' values
+            ElementLookup::Part(run) => return Some(self.digital().run_read(scope, &run, &origin)),
             ElementLookup::Failed => return None,
             ElementLookup::No => {}
         }
+        // one element of a `let` written in generation is the value of its iteration, never read through the array
+        if let Some(element) = self.structure().generated_let_element(scope, expr, &origin) {
+            return element;
+        }
         let whole = self.lower_expression(scope, base)?;
         let ValueType::Array(element, length) = self.type_of(whole) else {
-            self.refuse(scope.values.file, span, ValueForm::IndexOfValueThatIsNotArray);
+            self.broken_invariant(scope.values.file, span, "an index of a value that is not an array reached lowering");
             return None;
         };
         if let BodyExpressionKind::Range { low: lo, high: hi, inclusive } = self.state.design.expression_node(index).kind.clone() {
@@ -342,14 +313,15 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `base[lo..hi]` as `[base[lo], .., base[hi - 1]]`: bounds are constants, a missing one is the
     /// array's own end, and a range outside the array is a panic at elaboration (§1 rule 11).
-    fn lower_range_index(&mut self, scope: &ElaboratorScope, span: crate::msl::Span, whole: LoweredExpr, element: ValueType, length: u64, range: (Option<BodyExpressionId>, Option<BodyExpressionId>, bool), origin: IrOrigin) -> Option<LoweredExpr> {
+    /// The array is computed once, in a local; where a scope holds none, each element is taken from it where it is written.
+    fn lower_range_index(&mut self, scope: &mut ElaboratorScope, span: crate::msl::Span, whole: LoweredExpr, element: ValueType, length: u64, range: (Option<BodyExpressionId>, Option<BodyExpressionId>, bool), origin: IrOrigin) -> Option<LoweredExpr> {
         let (lo, hi, inclusive) = range;
         let low = match lo {
-            Some(lo) => self.const_count(scope, lo)?,
+            Some(lo) => self.range_bound(scope, lo)?,
             None => 0,
         };
         let high = match hi {
-            Some(hi) => self.const_count(scope, hi)? + u64::from(inclusive),
+            Some(hi) => self.range_bound(scope, hi)?.saturating_add(u64::from(inclusive)),
             None => length,
         };
         if low > high || high > length {
@@ -358,13 +330,43 @@ impl ValueLowering<'_, '_, '_> {
             self.report(file, crate::msl::Diagnostic::new("E0104", message, span, "range index out of bounds"));
             return None;
         }
+        let mut statements = Vec::new();
+        // the elements of carriers are read one by one, so what reads the range reads no other element
+        let taken_apart = scope.digital.no_locals || self.reads_only_carriers(whole);
+        let whole = if taken_apart || high - low < 2 { whole } else { self.read_once(scope, &mut statements, "ranged", whole, &origin) };
         let parts: Vec<LoweredExpr> = (low..high)
             .map(|k| {
+                if taken_apart {
+                    return self.digital().array_part(whole, k, &origin);
+                }
                 let at = self.emit(Expression::Integer(i128::from(k)), ValueType::UnsignedInteger(64), origin.clone());
+                let whole = self.own_copy(whole);
                 self.emit(Expression::Index { expression: whole, index: at }, element.clone(), origin.clone())
             })
             .collect();
-        Some(self.emit(Expression::Array(parts), ValueType::Array(Box::new(element), high - low), origin))
+        let range = self.emit(Expression::Array(parts), ValueType::Array(Box::new(element), high - low), origin.clone());
+        Some(self.after(statements, range, &origin))
+    }
+
+    /// Whether `value` is a carrier, or the array of carriers an array of them is read as (one whose elements are resolved).
+    fn reads_only_carriers(&self, value: LoweredExpr) -> bool {
+        match self.state.builder.expression_kind(value) {
+            Some(Expression::Carrier(_)) => true,
+            Some(Expression::Array(items)) => items.iter().all(|item| matches!(self.state.builder.expression_kind(*item), Some(Expression::Carrier(_)))),
+            _ => false,
+        }
+    }
+
+    /// The value of the bound `bound` of a range index. `None` after `E0104`: the check left it to this instance, where it is below 0 or
+    /// panics.
+    fn range_bound(&mut self, scope: &ElaboratorScope, bound: BodyExpressionId) -> Option<u64> {
+        let folded = self.state.constants.integer(bound).and_then(|at| u64::try_from(at).ok());
+        if folded.is_none() {
+            let span = self.state.design.expression_node(bound).span;
+            let message = "a bound of a range index does not fold: it is negative, divides by zero or panics for these arguments (§1.5.25)".to_string();
+            self.report(scope.values.file, crate::msl::Diagnostic::new("E0104", message, span, "not an index"));
+        }
+        folded
     }
 
     /// The tests of a tuple, tuple-struct or struct pattern over `subject` of the aggregate type
@@ -387,7 +389,7 @@ impl ValueLowering<'_, '_, '_> {
                 bindings.push((binding, field));
             }
             if let Some(inner) = inner {
-                let field_subject = self.field_subject(field, &part_ty, &origin);
+                let field_subject = PatternSubject::Value(field);
                 let found = self.test_pattern(scope, &field_subject, inner)?;
                 bindings.extend(found.bindings);
                 if let Some(inner_test) = found.test {
@@ -399,15 +401,6 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         Some(PatternTest { test, bindings })
-    }
-
-    /// The subject of a pattern over the field `field` of type `ty` of an aggregate: an `Option` field (held packed) is the pair of
-    /// its flag and its payload, any other field the value itself.
-    fn field_subject(&mut self, field: LoweredExpr, ty: &ValueType, origin: &IrOrigin) -> PatternSubject {
-        let ValueType::Option(payload) = ty else { return PatternSubject::Value(field) };
-        let is = self.emit(Expression::OptionPart { option: field, part: LevelPart::Is }, ValueType::Bool, origin.clone());
-        let val = self.emit(Expression::OptionPart { option: field, part: LevelPart::Value }, (**payload).clone(), origin.clone());
-        PatternSubject::Shared { is, value: val }
     }
 
     /// `Variant(p, ..)` and `Variant { f: p, .. }` over an enum value: the value is that variant and each
@@ -423,7 +416,7 @@ impl ValueLowering<'_, '_, '_> {
         let variant = match self.state.design.path_node(path).segments.last().map(|s| s.resolution) {
             Some(PomResolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Variant(_)) => d,
             _ => {
-                self.refuse(scope.values.file, node.span, ValueForm::PatternWithFieldsThatNamesNoVariant);
+                self.broken_invariant(scope.values.file, node.span, "a pattern with fields that names no variant reached lowering");
                 return None;
             }
         };
@@ -435,7 +428,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyPatternKind::Struct { fields, .. } => self.named_fields(fields)?,
             _ => return None,
         };
-        let mut test = self.emit(Expression::IsVariant { expression: whole, variant: position }, ValueType::Bool, origin.clone());
+        let mut test = self.variant_test(scope, whole, position, origin.clone());
         let mut bindings = Vec::new();
         for (index, inner, binding) in fields {
             let again = self.read_subject(scope, subject, origin.clone())?;
@@ -454,13 +447,27 @@ impl ValueLowering<'_, '_, '_> {
         Some(PatternTest { test: Some(test), bindings })
     }
 
+    /// Whether `whole` is the variant `variant`. Where no local is bound (the guard of an event) the scrutinee is read again at each
+    /// test: of a variant written in place whose fields cannot fault the answer is known, and nothing it holds is read for it.
+    fn variant_test(&mut self, scope: &ElaboratorScope, whole: LoweredExpr, variant: u32, origin: IrOrigin) -> LoweredExpr {
+        let written = match self.state.builder.expression_kind(whole) {
+            Some(Expression::VariantOf { variant: written, .. }) if scope.digital.no_locals => Some(*written),
+            _ => None,
+        };
+        let test = match written {
+            Some(written) if !self.digital().can_fault(whole) => Expression::Bool(written == variant),
+            _ => Expression::IsVariant { expression: whole, variant },
+        };
+        self.emit(test, ValueType::Bool, origin)
+    }
+
     /// `[a, b]`, `[first, .., last]` and `[head, rest @ ..]` over an array (§1.6.7): each sub-pattern
     /// over the element it names, `..` standing for the elements between and `rest @ ..` binding them
     /// as an array.
     pub(super) fn test_array_pattern(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, pats: &[PatternId], base: &ValueType, origin: IrOrigin) -> Option<PatternTest> {
         let ValueType::Array(element, length) = base else { return None };
         let arity = usize::try_from(*length).ok()?;
-        let rest_at = pats.iter().position(|p| self.is_rest(*p));
+        let rest_at = pats.iter().position(|p| self.state.design.is_rest_pattern(*p));
         let after = rest_at.map_or(0, |at| pats.len() - at - 1);
         let mut test: Option<LoweredExpr> = None;
         let mut bindings = Vec::new();
@@ -499,24 +506,14 @@ impl ValueLowering<'_, '_, '_> {
         self.emit(Expression::Index { expression: whole, index: at }, element.clone(), origin.clone())
     }
 
-    /// Whether `pat` is `..` or `name @ ..`.
-    fn is_rest(&self, pat: PatternId) -> bool {
-        match &self.state.design.pattern_node(pat).kind {
-            BodyPatternKind::Rest => true,
-            BodyPatternKind::Identifier { sub: Some(sub), .. } => matches!(self.state.design.pattern_node(*sub).kind, BodyPatternKind::Rest),
-            _ => false,
-        }
-    }
-
     /// `let pat = init;` of a tuple, tuple-struct or struct pattern: the value is bound once, each
     /// name takes its field (§1.7). `false` after a diagnostic.
     pub(super) fn lower_destructuring_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<piperine_ir::StatementId>, pat: PatternId, init: BodyExpressionId) -> bool {
-        let Some((subject, prelude)) = self.subject_of(scope, init, false) else { return false };
+        let Some((subject, prelude)) = self.subject_of(scope, init) else { return false };
         let Some(matched) = self.test_pattern(scope, &subject, pat) else { return false };
         let Some(names) = self.bind_names(scope, &matched.bindings) else { return false };
         out.extend(prelude);
-        let span = self.state.design.pattern_node(pat).span;
-        let lets = self.binding_lets(scope, &names, span);
+        let lets = self.binding_lets(&names);
         out.extend(lets);
         true
     }

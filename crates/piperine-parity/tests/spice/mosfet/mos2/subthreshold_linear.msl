@@ -1,0 +1,12 @@
+//! Twin of `subthreshold_linear.cir`: the subthreshold slope of an n-channel transistor with fast surface states (nfs), the gate swept through the turn-on voltage at a drain of 50 mV, below the saturation voltage.
+mod devices;
+use devices::*;
+use std::spice::mosfet::Mos2;
+
+module SubthresholdLinear() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.05 }(d, gnd);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let m1 = Mos2 { w: Some(20e-6), l: Some(4e-6), vto: Some(0.8), kp: Some(4e-5), gamma: Some(0.5), phi: Some(0.65), tox: 5e-8, nsub: Some(1e16), nfs: 1e11, ld: 0.2e-6 }(d, g, gnd, gnd);
+}

@@ -2,8 +2,8 @@
 //!
 //! The reaction answers what the firmware waits for, lets it run to its next yield, and commits what it wrote:
 //!
-//! 1. A `Wait::Digital` or `Wait::Time` is answered at the wake of its instant, with the `level` snapshot of that
-//!    microstep. A `Wait::Analog` sends a request (`adc_request[k]`, the next sequence number) at its instant and is
+//! 1. A `FirmwareWait::Digital` or `FirmwareWait::Time` is answered at the wake of its instant, with the `level` snapshot of that
+//!    microstep. A `FirmwareWait::Analog` sends a request (`adc_request[k]`, the next sequence number) at its instant and is
 //!    answered at the `adc_ready` whose `adc_reply[k]` echoes it, with `adc_code[k]`.
 //! 2. Each `Effect` is committed on its site, due `(at − now) × resolution` later; a PWM effect starts a
 //!    `PwmGenerator`, whose edges are committed on `drive` up to the next wake.
@@ -17,7 +17,7 @@ use piperine_abi::lens::ReactionFrameLens;
 use piperine_abi::raw::aspect;
 use piperine_abi::shape::index::{CommitSiteIndex, ReadPosition};
 
-use crate::link::{ADC_CHANNELS, AdcReading, ConverterBits, DetachedThreads, Effect, FirmwareLink, LinkFault, PIN_COUNT, Resume, Wait};
+use crate::link::{ADC_CHANNELS, AdcReading, ConverterBits, DetachedThreads, Effect, FirmwareLink, LinkFault, PIN_COUNT, Resume, FirmwareWait};
 use crate::pwm::PwmGenerator;
 use crate::serial::SERIAL_RECORD_BYTES;
 use crate::shape::{RunReads, RunSites};
@@ -227,7 +227,7 @@ pub struct CoreRun {
     /// The tick the transient started at: firmware time 0.
     origin: i64,
     /// What the firmware waits for; `None` before its first resume.
-    wait: Option<Wait>,
+    wait: Option<FirmwareWait>,
     /// The ADC requests.
     adc: AdcRequests,
     /// The PWM wave of each pad.
@@ -257,7 +257,7 @@ impl CoreRun {
             }
             self.wait = Some(answer.wait);
         }
-        if let Some(Wait::Analog { channel, at }) = self.wait
+        if let Some(FirmwareWait::Analog { channel, at }) = self.wait
             && at == now
             && self.adc.in_flight.is_none()
         {
@@ -279,7 +279,7 @@ impl CoreRun {
     /// late.
     fn check_wake(&self, inputs: &RunInputs, now: Tick) -> Result<(), Fault> {
         match self.wait {
-            Some(Wait::Digital { at } | Wait::Time { at }) if inputs.wake && at < now => {
+            Some(FirmwareWait::Digital { at } | FirmwareWait::Time { at }) if inputs.wake && at < now => {
                 Err(McuFault::protocol(format!("the wake of firmware tick {} fired at firmware tick {}", at.0, now.0)))
             }
             _ => Ok(()),
@@ -291,8 +291,8 @@ impl CoreRun {
     fn answer(&mut self, inputs: &RunInputs, now: Tick) -> Option<Resume> {
         let adc = match self.wait {
             None => None,
-            Some(Wait::Digital { at } | Wait::Time { at }) if inputs.wake && at == now => None,
-            Some(Wait::Analog { channel, .. })
+            Some(FirmwareWait::Digital { at } | FirmwareWait::Time { at }) if inputs.wake && at == now => None,
+            Some(FirmwareWait::Analog { channel, .. })
                 if inputs.adc_ready && self.adc.in_flight == Some(channel) && inputs.replies[channel] == self.adc.sequence[channel] =>
             {
                 self.adc.in_flight = None;
@@ -335,8 +335,8 @@ impl CoreRun {
     /// answers), and at most `now + lookahead` while a PWM wave runs.
     fn next_wake(&self, now: Tick) -> Option<Tick> {
         let waited = match self.wait {
-            Some(Wait::Digital { at } | Wait::Time { at }) => Some(at),
-            Some(Wait::Analog { at, .. }) if self.adc.in_flight.is_none() => Some(at),
+            Some(FirmwareWait::Digital { at } | FirmwareWait::Time { at }) => Some(at),
+            Some(FirmwareWait::Analog { at, .. }) if self.adc.in_flight.is_none() => Some(at),
             _ => None,
         };
         if self.pwm.iter().flatten().all(PwmGenerator::is_over) {

@@ -11,14 +11,18 @@
 
 pub mod ac;
 pub(crate) mod adapters;
-pub mod adjoint;
 pub mod context;
 pub mod dc;
+pub mod dc_sensitivity;
+pub(crate) mod given_start;
+pub mod gradient;
 pub mod noise;
 pub mod pss;
 pub mod pz;
-pub mod finite_difference_sensitivity;
-pub mod sensitivity;
+pub(crate) mod held_nodes;
+pub mod last_instant;
+mod pencil;
+mod small_signal;
 pub mod solver;
 pub mod sp;
 #[cfg(test)]

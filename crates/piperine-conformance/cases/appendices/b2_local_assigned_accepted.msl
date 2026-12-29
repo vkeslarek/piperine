@@ -1,0 +1,7 @@
+//! items: B.2.3/1
+//! expect: accept
+
+fn twice(x: u8) -> u8 { let y = x; y = y + x; y }
+module Top() {
+    let z = twice(1u8);
+}

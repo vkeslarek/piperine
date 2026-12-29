@@ -570,7 +570,7 @@ T84 → T85 → T86 → T87
 
 **Done when**:
 
-- [x] `a_function_is_analog_digital_or_neither_by_what_it_writes` covers each writable aspect and the trace-only function
+- [x] `a_function_is_analog_or_digital_by_what_it_writes` covers each writable aspect and the trace-only function
 - [x] Gate check passes: Quick (`cargo test -p piperine-abi`)
 
 **Tests**: unit
@@ -2148,11 +2148,11 @@ Proof: run abicontract | test validate::every_cell_outside_the_access_table_of_t
 **C7** - A shape that breaks two rules is refused with the one that comes first in V1 to V9. (ABI-03, AC 7)
 Proof: run abicontract | test validate::the_first_rule_broken_is_the_one_reported ... ok
 
-**C8** - A function is analog when it writes an analog table or `STEP_BOUND`, digital when it writes a pin, neither when it writes nothing. (ABI-04, AC 8)
-Proof: run abilib | test function_kind::tests::a_function_is_analog_digital_or_neither_by_what_it_writes ... ok
+**C8** - A function is analog when it writes an analog table or `STEP_BOUND`, digital when it writes a pin, analog too when it writes nothing (amended by `spec-closure` T754). (ABI-04, AC 8)
+Proof: run abilib | test function_kind::tests::a_function_is_analog_or_digital_by_what_it_writes ... ok
 
-**C9** - A function whose only writes are traces is never called. (ABI-04, AC 9)
-Proof: run assembly | test assembly_watch::a_function_that_writes_only_traces_is_never_called ... ok
+**C9** - A function whose only writes are traces is called for itself, once for what it reads (it was never called; amended by `spec-closure` T754). (ABI-04, AC 9)
+Proof: run assembly | test assembly_watch::a_function_that_writes_only_traces_is_called_once_for_what_it_reads ... ok
 
 **C10** - Neither solver holds a predicate of its own over a function's writes. (ABI-04, AC 10)
 Proof: run boundaries | test the_function_kind_is_decided_in_the_abi_crate ... ok

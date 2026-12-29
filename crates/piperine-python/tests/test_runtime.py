@@ -2,8 +2,7 @@
 
 A native build or run waits with the GIL released, so a second Python thread executes. The Rust
 session owns its worker; a second call on the same session while one is in flight is refused with
-``HostError``, and a closed session is refused. No user Python callback enters the solver, and no
-cancellation is promised: that remains with ``host-iii``.
+``HostError``, from another thread or from a sink, and a closed session is refused.
 """
 
 from __future__ import annotations
@@ -24,8 +23,8 @@ pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc; }
 pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
-pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 module Top() {
     signal a: Electrical;
     signal b: Electrical;
@@ -124,9 +123,3 @@ def test_a_closed_session_is_refused(tmp_path: Path) -> None:
     with pytest.raises(piperine.HostError) as raised:
         session.metadata()
     assert raised.value.code is None
-
-
-def test_no_user_callback_or_cancellation_is_exposed() -> None:
-    for name in ("callback", "on_record", "record_sink", "cancel", "interrupt", "run_until"):
-        assert not hasattr(piperine.Session, name), f"Session.{name} would be a user callback or a cancellation promise"
-        assert not hasattr(piperine._piperine._Session, name), f"_Session.{name} would be a user callback or a cancellation promise"

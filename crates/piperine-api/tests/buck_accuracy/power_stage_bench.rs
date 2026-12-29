@@ -9,13 +9,11 @@
 //! time is the one printed (run it with `--release` for numbers a person can quote).
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::Path;
 use std::process::Command;
-use std::rc::Rc;
 use std::time::Instant;
 
-use piperine_api::{NodeSource, RequestOverrides, ApiProject, Session};
+use piperine_api::{NodeSource, RequestOverrides, Project, Session};
 use piperine_transpile::Settings;
 use piperine_parity::sinks::Ignore;
 
@@ -70,7 +68,7 @@ impl PowerStage {
     /// The accepted steps and the wall time of one run of Piperine on the design.
     fn piperine_run() -> Measured {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/power_stage");
-        let project = ApiProject::file(&dir.join("power_stage.msl")).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&dir.join("power_stage.msl")).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             top: Some("PowerStage".into()),
             analysis: Some("transient".into()),
@@ -87,9 +85,9 @@ impl PowerStage {
         session.source("ctl", NodeSource::dc(0.0).with_corners(high)).expect("a source on ctl");
         session.source("ctlb", NodeSource::dc(1.0).with_corners(low)).expect("a source on ctlb");
         let started = Instant::now();
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         let seconds = started.elapsed().as_secs_f64();
-        Measured { steps: session.statistics().expect("a transient leaves its statistics").steps().accepted(), seconds }
+        Measured { steps: session.outcome().statistics.as_ref().expect("a transient leaves its statistics").steps().accepted(), seconds }
     }
 
     /// The data rows (one per accepted timepoint, no interpolation) and the analysis time of one run

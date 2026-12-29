@@ -1,0 +1,7 @@
+* the drain current in the linear region and in saturation: the output curve of a p-channel transistor at vgs = -2 V
+V1 g 0 DC -2.0
+V2 d 0 DC 0
+M1 d g 0 0 pm w=10u l=2u
+.model pm pmos (level=1 vto=-0.7 kp=2e-5 gamma=0.45 phi=0.6 lambda=0.03)
+.dc v2 0 -5 -0.05
+.end

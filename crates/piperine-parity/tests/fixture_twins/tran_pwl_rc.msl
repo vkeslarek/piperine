@@ -1,0 +1,20 @@
+//! Twin of `tests/e2e/twins/tran_pwl_rc.cir`: a piecewise-linear source into an RC of 1 kOhm and 1.59 nF, the capacitor starting at the source's
+//! value at time 0, which is 0 V.
+use std::spice::passive::Capacitor;
+use std::spice::passive::Resistor;
+use std::spice::source::{VoltageSource, piecewise_linear};
+
+module TranPwlRc() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) {
+        waveform: piecewise_linear::<4> { points: [
+            (0.0, 0.0),
+            (2e-6, 1.0),
+            (5e-6, 1.0),
+            (6e-6, 0.25),
+        ] },
+    };
+    let r1 = Resistor(vin, r#out) { r: 1000.0 };
+    let c1 = Capacitor(r#out, gnd) { c: 1.5915494309189535e-9 };
+}

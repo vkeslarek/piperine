@@ -1,0 +1,21 @@
+//! items: 22.2.10/4
+//! expect: run transient stop=6n max_step=0.01n
+//! checks: 22.2.10/4 up, 22.2.10/4 down, 22.2.10/4 still down
+
+module Top() {
+    signal a: Electrical;
+    signal o: Electrical;
+    // at most 1 V per ns both ways
+    let y = slew(v(a), Some(1G), Some(1G));
+}
+analog for Top {
+    // up 5 V from 1 ns to 2 ns, down again from 2 ns to 3 ns
+    v(a) +> if now() < 1n { 0.0 } else if now() < 2n { (now() - 1n) * 5G } else if now() < 3n { 5.0 - (now() - 2n) * 5G } else { 0.0 };
+    v(o) +> y;
+}
+digital for Top {
+    // the output meets the input at 8/3 ns, at 5/3 V: the input falls faster than the bound, so the mode is `Down`
+    on at(2n) { require("22.2.10/4 up", (v(o) - 1.0).abs() < 20m); }
+    on at(3n) { require("22.2.10/4 down", (v(o) - 4.0 / 3.0).abs() < 20m); }
+    on at(3.5n) { require("22.2.10/4 still down", (v(o) - 5.0 / 6.0).abs() < 20m); }
+}

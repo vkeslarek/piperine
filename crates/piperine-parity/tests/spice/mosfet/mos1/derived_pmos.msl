@@ -1,0 +1,12 @@
+//! Twin of `derived_pmos.cir`: the threshold, transconductance, body coefficient and surface potential of a p-channel transistor derived from tox, nsub, nss, a gate of the substrate's type (tpg=-1) and u0: the transfer curve in saturation.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module DerivedPmos() {
+    signal g: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 0.0 }(g, gnd);
+    let v2 = Source { dc: -4.0 }(d, gnd);
+    let m1 = Mos1 { polarity: MosfetPolarity::Pmos, w: Some(10e-6), l: Some(2e-6), tox: Some(3e-8), nsub: Some(2e15), nss: 5e10, tpg: -1, u0: 200.0, lambda: 0.02 }(d, g, gnd, gnd);
+}

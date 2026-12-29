@@ -114,8 +114,7 @@ pub const inf: f64 = 1.0 / 0.0;
 > light and the Celsius offset are the exact SI values of 2019; the electric and magnetic constants are the CODATA 2018 values.
 
 > `Q`, `K_B`, `EPS0` and `E` are not names of the prelude: one constant has one name. A model that writes one gets the
-> unresolved-name error, and its help names `ELEMENTARY_CHARGE`, `BOLTZMANN_CONSTANT`, `ELECTRIC_CONSTANT` or
-> `EULER_NUMBER`. No name of this table is a name of `std::spice::constants` (§22.13 rule 5), so a model that forgot its
+> unresolved-name error. No name of this table is a name of `std::spice::constants` (§22.13 rule 5), so a model that forgot its
 > `use` gets an error, never ngspice's digits by accident.
 
 **Dynamic semantics**
@@ -127,8 +126,8 @@ pub const inf: f64 = 1.0 / 0.0;
 - **§1 rule 11.** A value-level failure is a **panic**: an out-of-range index, an integer
   division by zero, `unwrap` on `None`, an explicit `panic` path of a standard method. An explicit panic is the call of `panic`, an `extern "intrinsic"`
   function of `std::core` (`fn panic<T>(msg: str) -> T`, Part VII §22.8.1): the one declaration of the panic of this rule, which
-  a `std` method (`unwrap` of H.4) or a model calls. Its result type is any `T`, taken from the expected type (P5.2), because
-  it never returns. During
+  a `std` method (`unwrap` of H.4) or a model calls. Its result type is any `T`, because
+  it never returns: the one `::<..>` writes, else the type expected (P5.2), else `!` (Part VII §22.8 rule 7). During
   elaboration it is an elaboration error. During a run it fails the analysis, naming the
   instance and the instant. One loop that runs more than 2^24 iterations in one evaluation, and a
   call nested more than 1 024 deep, are panics of this kind (Appendix C.2.1 lists both bounds).
@@ -157,6 +156,7 @@ pub const inf: f64 = 1.0 / 0.0;
 | `E0103` | an integer width that is not a const expression `>= 1`, an integer width past 2^32 - 1 ([C.2](appendix_c_implementation.md#c2-reference-implementation)), or a float width outside {16, 32, 64, 128} | elaboration |
 | `E0104` | a panic while evaluating a const expression, a param default, a `where` or generation | elaboration |
 | `E0105` | a panic during a run | run |
+| `E0106` | a required evaluation passes the step limit of Appendix C.2, one function passes its specialisation limit, or a type has more parts than its limit *(PARA REVISÃO)* (P3.8) | elaboration |
 
 > **Resolution.** `E0102` is retired. It reported a `&` outside the positions where earlier
 > revisions allowed a borrow. No position allows one now: a `&` that is not the bitwise
@@ -196,6 +196,8 @@ The scalar types are `bool`, the integer types and the float types.
 - **§1.1.9** The associated constants of the integer types are `MIN`, `MAX` and `BITS`; those of the float types are `EPSILON`,
   `MIN_POSITIVE`, `MAX`, `MIN`, `INFINITY`, `NEG_INFINITY` and `NAN`. Each is declared in the `impl` of the type in `std`.
 
+> **Amendment.** (question 36, decided 2026-12-24 by delegation) §1.1.8: within one session, elaboration and a run give the same bits, the sign and payload of a NaN included, for the same operation (P3.10). *(PARA REVISÃO)*
+
 > **Resolution.** `u8::MAX` and `f64::EPSILON` resolve: `u8` is a name the prelude answers for `UInt<8>` (a family of
 > names `uN`, `iN`, `fN`, `usize` and `isize`, exception 7; P1.3), and `MAX` is an associated constant of that type's
 > `impl` ([§3.9](#39-constants)). A path `T::NAME` where `T` has no such constant is `E0161`. Rule 1.1.8 leaves one
@@ -229,7 +231,8 @@ type           ::= path
   `2 * N` are not, and neither are `N` and `N + 0`). The rule compares two lengths of the
   definition being checked. A length of a callee that has not been given its arguments names the
   callee's own params, so it has no tokens to compare with the caller's: it is compared by value
-  at the instantiation (`std::zi_nd` places such a pair).
+  at the instantiation (`std::zi_nd` places such a pair). A length that depends on itself, or on
+  the type it is part of, is `E0188` and the message names the chain.
 - **§1.2.4** An array expression is a list `[a, b, c]`, whose elements have one type, or a
   repetition `[x; N]`, which evaluates `x` once and holds `N` copies of it. In `[x; N]`,
   `N` is a const expression ([§1.2.3](#12-composite-types)).
@@ -250,15 +253,17 @@ type           ::= path
   `None` are prelude names, shadowed like any other (§3.4.8). `?` ([§1.5.15](#15-expressions)), an optional parameter left out
   (§3.2.2) and the `Lift` of an argument (§3.2.3) are the functions of the `std` traits `Try`, `Omittable` and `Lift` that `Option`
   implements, written in MSL; no rule of the language names `Option`. A model's own `Option` is another enum.
-- **§1.2.9** `str` is the type of a string: a sequence of Unicode scalar values. It is a
-  value type without `Repr`. Every string is the text of a literal
-  ([§1](#1-value-types) rule 8), so its length is fixed at elaboration and is not part of the
-  type. Two strings are compared with `==` and `!=`, which compare their scalar values in
-  order. There is no lifetime in the language.
-- **§1.2.10** A function-pointer type `fn(T1, T2) -> U` is the type of a value that names a
-  function. The name of a `fn` item used as a value has this type, and so does a closure that
-  captures nothing. The parameter types are written without names. A call through such a
-  value is positional ([§3.2.16](#32-parameters-and-calls)).
+- **§1.2.9** `str` is the type of a string: a sequence of Unicode scalar values. It is an intrinsic struct of `std::core` (§3
+  rule 10), a value type with no `Repr`, and so an **elaboration value** ([§1](#1-value-types), P2.1): its leaves are the
+  string literals of the source, its content stage is `const`, and what travels at run time is the selector, never the
+  characters (P2.9). Its length is fixed at elaboration and is not part of the type. Two strings are compared with `==` and
+  `!=`, which compare their scalar values in order, and ordered with `<` and `>`, lexicographically by code point (§1.5.23).
+  There is no lifetime in the language. A `str` is evaluated at elaboration as any value is (P3.2): a `const`, a `let`, the
+  result of a call of a function that returns one, an `if` or a `match` that chooses one, and the text `include_str` reads
+  (§20) each have the text the evaluation reaches, and a function that reads the characters of a `str` (§22.1.4, §22.6.4)
+  reads that text wherever its call stands.
+- **§1.2.10** A function pointer is a run-time value: a selector with no environment. A function item and a closure that
+  captures nothing coerce to it; a closure that captures does not (`E0180`). It has no `==` (`E0180`).
 - **§1.2.11** A closure expression has a type of its own, which no source text can name. A
   closure is passed to a parameter whose type is a generic bound by `Fn(T1, T2) -> U`
   ([§3.8](#38-generics-and-bounds)), or, when it captures nothing, to a function-pointer
@@ -339,7 +344,7 @@ struct_expr    ::= path generic_args? '{' ( IDENT ( ':' expr )? ',' )* '}'
 - **§1.3.7** A variant may carry a discriminant, `Add = 0b00`, when no variant of the enum has a field. The discriminant is
   a const expression of an integer type, a position of T1 row 1: a value later than `const` there is `E0188`. A variant without one
   has the discriminant of the variant before it plus one, and the first has 0. Two variants **MUST NOT** have the same discriminant
-  (`E0111`, [§2](#2-repr)). An enum without fields implements `As<uN>` and `As<iN>` by its declaration, and `Op::Sub as u8` is that
+  (`E0111`, [§2](#2-repr)). Without `#[repr(uN)]` the discriminants are 0 to `V - 1` for `V` variants, in any order: a sparse or a negative one is `E0111`. Under `#[repr(uN)]`, `N` from 1 to 128 (above 128 is `E0904`), a discriminant may be sparse or negative: a negative one is the pattern of its low `N` levels, and must be at least `-2^(N-1)`. An enum without fields implements `As<uN>` and `As<iN>` by its declaration, and `Op::Sub as u8` is that
   discriminant ([§1.4.5](#14-typing-inference-and-conversion)).
 - **§1.3.8** A type **MUST NOT** contain itself, directly or through other structs, enums,
   tuples and arrays: a value has a fixed size and there is no indirection.
@@ -463,14 +468,12 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
   (`+>`), each at the time its rule gives ([§5.2](part_ii_carriers.md#52-drives),
   [§12.1](part_iv_behavior.md#121-reactions), [§11](part_iv_behavior.md#11-analog)). Reading
   a carrier yields a value: a copy of what the carrier holds at that read
-  ([§5.1](part_ii_carriers.md#51-declaring-and-reading)). A `let` bound to a node names that
-  node. An `if`, a `match` or a block whose result is a node is chosen at elaboration when its
-  condition, scrutinee and guards read only params, constants, generation indexes and `let`s of
-  those, in any arm: it names the node it folds to wherever a node goes (a probe, a contribution
-  target, a connection), and the params it reads are structural
-  ([§8.1.2](part_iii_structure.md#81-ports-and-params)). One whose choice reads a probe, a port, a
-  signal, a primitive of the run or a variable whose value depends on the run would choose hardware
-  at run time and is `E0133` (generics phase D, 2026-11-24).
+  ([§5.1](part_ii_carriers.md#51-declaring-and-reading)).
+  A `let` bound to a node names that node. A **reference** (a carrier, a node, a port, a bundle, an element or field of one,
+  a param name) is an elaboration value (P2.1) and not a copy: it is read at the positions of P2.8, called and projected by
+  P2.3, and what a position of structure asks of it is a single leaf (P2.4; T1 row 4, `E0133`). An `if`, a `match` or a block
+  whose result is a node is therefore legal wherever its leaf is: chosen at elaboration when the selector is `const`, a
+  run-time selector otherwise, and `E0133` where structure is made from more than one leaf.
   **Approved**: 2026-11-24 - user: "Nó escolhido na elaboração é permitido senão perdemos a liberdade de mudar o hardware na elaboração o que deveria ser fácil. Restante ok"
 - **§1.4.8** A type is checked against a required type by equality. Two types are equal when
   they are the same scalar type, the same struct, enum, nature or module with equal generic
@@ -508,6 +511,13 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
   `impl Shl<i64> for G`, `g << 3` is `E0181`, while `1u8 << 9`, whose `Shl<UInt<M>>` and
   `Shl<Int<M>>` both take the `9`, takes `Shl<Int<M>>`, the one that takes `i32`.
 
+> **Amendment.** §1.4.7: naming a node the run chooses makes no structure. In
+> `let y = if v(x) > 4.0 { x } else { p };` the name `y` is read as the choice itself is: `v(y)` is `v(x)` or
+> `v(p)`, by the condition at each solve, and no hardware is made for it. `E0133` is for a use that asks one
+> leaf: `y` as the target of a contribution or in a connection. A bundle is still chosen at elaboration (§7
+> rule 9). Decided under the user's delegation, 2026-12-24;
+> pending user review.
+
 > **Resolution.** The enum row of the table makes `Op::Sub as u8` the discriminant.
 > The float-to-integer row is total: no conversion panics.
 
@@ -524,9 +534,10 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0180` | an expression whose type is not the type its position requires, or operands whose types an operator does not accept ([§1.5](#15-expressions)); an argument that does not unify with its parameter and has no `Lift` impl (§3.2.3); a result type with no `Try` impl for `?` (§1.5.15) | elaboration |
+| `E0180` | an expression whose type is not the type its position requires, or operands whose types an operator does not accept ([§1.5](#15-expressions)); an argument that does not unify with its parameter and has no `Lift` impl (§3.2.3) (a method by the dot with no candidate is `E0161`, a call by a trait's path or through a bound `E0187`, §3.2.18); a result type with no `Try` impl for `?` (§1.5.15) | elaboration |
 | `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), `_` in the signature of an item (§1.2.12), or `None` or `[]` fixed only by a later use (§1.4.4), or a float literal a `let` or a pattern settled at `f64` that a later use requires as another float type (§1.4.2); two impls of `Lift` that accept one argument (§3.2.3); two or more `impl`s that take an open float literal at a method, a bound or a trait path (§1.4.2), or an open integer literal that none of them alone takes as `i32` (§1.4.9); two impls of one operator trait with different `Rhs` that both take the operands (§1.5); a trait's constant read through the trait, `Tr::NAME`, which names no type for `Self` (§3.7.1); a trait's associated function called through the trait, `Tr::f(..)`, where the position expects no type to be `Self` (§3.7.9) | elaboration |
 | `E0182` | an `as` with no `As` impl for the pair, that is no row of §1.4.5 | elaboration |
+| `W0101` | warning: `x as T` with `x` of type `T`; the result is `x` (§1.4.5, the last row of its table) | elaboration |
 | `E0183` | a variable read before it was assigned ([§1.7.5](#17-statements-and-blocks)); an assignment to something that is not a place ([§1.5.12](#15-expressions)) | elaboration |
 
 **Examples**
@@ -618,11 +629,10 @@ floats have no `Eq`, `Ord`, `Hash`; `bool` has no `PartialOrd`; `bool`, the inte
   of [§3.7.8](#37-traits), on the type of `e`; a name none of its candidates has does not resolve (`E0161`), and so does a
   method none of whose candidates the call check leaves.
 - **§1.5.11** A range expression is `a..b` (from `a`, below `b`), `a..=b` (from `a` through
-  `b`), `a..`, `..b`, `..=b` or `..`. Both bounds have one integer or float type `T`. A range is a
-  value of the type `Range<T>`, declared in the standard library
-  ([§22.10](part_vii_stdlib.md#2210-arrays-ranges-and-iterators)); a model writes the type nowhere (H.9). Its methods are those of
-  [Appendix H](appendix_h_library.md), H.6, and `a..b` and `a..=b` over an integer type are
-  iterators (H.7).
+  `b`), `a..`, `..b`, `..=b` or `..`. Both bounds have one integer or float type `T`. A range is a value of the type `Range<T>`, an `extern "intrinsic"` struct of `std` with no `Repr`, so it is an
+  elaboration value (P2.1) wherever it stands, a `let` included. Over an integer type with both bounds it implements
+  `IntoIterator<T>`, and its inherent `impl` in `std` declares the methods of `Iterator<T>` (H.6), each
+  `extern "intrinsic"`: `(0..n).map(f)` is found by the ordinary lookup (§3.7.8), with no rule of its own.
 - **§1.5.12** An assignment `place = value` has the type `()`. A **place** is a local, a field
   of a place, or an element of a place, **an element of a local array included** (`buf[k] = x;` with `buf` a local array is an
   assignment of one element: it does not change the other elements and is legal in a `fn`). A **local** is a name bound by a `let`, or by the
@@ -640,7 +650,9 @@ floats have no `Eq`, `Ord`, `Hash`; `bool` has no `PartialOrd`; `bool`, the inte
   return type, when written, is followed by a block. A closure may read the locals, the
   parameters and the `self` of the body that contains it: each is captured by value where the
   closure is written, so the closure holds a copy and a later assignment of the local does
-  not reach it. A closure **MUST NOT** call itself.
+  not reach it. A closure **MUST NOT** call itself. A captured reference (§3 rule 7) stays the reference it is, and the
+  closure does not carry a node out of the call that was given it: returning that closure is `E0133` (*PARA REVISÃO,
+  pending user review*).
 - **§1.5.15** `e?` is `match Try::branch(e) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`, the
   function of the trait `Try<T, R>`, where `R` is the result type of the enclosing function or closure taken from the expected type of
   the position (P5.2). `Option` implements `Try` in MSL (`impl<T, U> Try<T, Option<U>> for Option<T>`), so `e?` takes an `Option<T>`
@@ -648,9 +660,14 @@ floats have no `Eq`, `Ord`, `Hash`; `bool` has no `PartialOrd`; `bool`, the inte
   naming the missing impl; `?` outside a function and a closure is `E0185`, as `return` there. A model may implement `Try` for its
   own types.
 - **§1.5.16** `return`, `break` and `continue` are expressions that never produce a value:
-  each fits any required type. So does a `loop` with no `break`.
+  each fits any required type. So does a `loop` with no `break`, and an expression one of whose
+  operands never produces a value: the operands before that one are evaluated, and nothing after it.
 - **§1.5.17** In the head of `if`, `while`, `match`, `for` and `on`, a struct expression is
   written in parentheses ([Appendix B.3.3](appendix_b_grammar.md) item 3).
+
+> **Amendment.** (question 7, decided 2026-12-24 by delegation) §1.5.12: `place op= value` evaluates, in this order, the indices of `place`, the old value of `place` and `value`, and then writes `old op value` to `place`, for the operators of level 15; each index is evaluated once. *(PARA REVISÃO)*
+
+> **Amendment.** (question 49, decided 2026-12-24 by delegation) §1.5.11: only a range over an integer type with both bounds implements `IntoIterator<T>` (H.6). A range with a bound left out has the same type, `Range<T>`, and is passed as any range is; where the missing bound is needed it is `E0180`, at that use. *(PARA REVISÃO)*
 
 **Dynamic semantics**
 
@@ -758,6 +775,8 @@ pat_bound      ::= '-'? ( INT_LITERAL | FLOAT_LITERAL ) | STRING | 'true' | 'fal
 - **§1.6.12** The type of every pattern is fixed by the value it is matched against; a
   pattern of another type is `E0180`.
 
+> **Amendment.** (question 78, decided 2026-12-24 by delegation) §1.6.2: the pattern of a `let` in the body of a module is read as any pattern is: a name of a constant in scope, `inf` among them, is that constant and no new name, and a float constant as a pattern is refused (`E0180`). *(PARA REVISÃO)*
+
 **Dynamic semantics**
 
 - **§1.6.13** Matching reads the value and has no other effect. Sub-patterns are tried left to
@@ -812,14 +831,16 @@ stmt           ::= ';'
   which may have another type, and hides the earlier one.
 - **§1.7.4** `let pat: T = expr;` requires `expr` to have the type `T`.
 - **§1.7.5** `let x;` and `let x: T;` declare a variable without a value. It **MUST** be
-  assigned on every path before it is read (`E0183`).
+  assigned on every path before it is read (`E0183`). Only a name is declared so: a `let` of
+  another pattern takes its value (`E0183`).
 - **§1.7.6** `let pat = expr else { … };` takes a refutable pattern. When the pattern does not
   match, the `else` block runs; that block **MUST NOT** complete: it ends in `return`,
   `break`, `continue` or a `loop` without `break`.
 - **§1.7.7** Every local may be assigned again, with a value of its type
   ([§1.5.12](#15-expressions)). An assignment keeps the variable; a later `let` of the same
   name declares a new one (§1.7.3).
-- **§1.7.8** `expr;` evaluates the expression and drops its value. An `if`, a `match`, a loop
+- **§1.7.8** `expr;` evaluates the expression and drops its value; in an `analog` block a value dropped by a statement that does
+  nothing else is `E0404` (§10 rule 8). An `if`, a `match`, a loop
   or a block written as a statement needs no `;`; its type is then `()`, unless it is the
   final expression of its block.
 - **§1.7.9** A block may hold items: `fn`, `const`, `struct`, `enum`, `trait`, `impl` and
@@ -885,7 +906,8 @@ for_expr       ::= 'for' pat1 'in' expr block                                  /
   ascend from `a`), an array (its elements, by value), or an iterator of
   [Appendix H](appendix_h_library.md), H.7 (`xs.iter()`, `(0..N).rev()`, …).
 - **§1.8.10** `break` leaves the innermost enclosing loop and `continue` starts its next
-  iteration. `break value` is allowed in a `loop` only. There are no loop labels.
+  iteration. `break value` is allowed in a `loop` only. There are no loop labels. The condition of a
+  `while` and the `e` of a `for` stand outside their loop: an exit there is of the loop around it.
 - **§1.8.11** `return` and `return value` leave the innermost enclosing function or closure
   with that value; the value has the result type, and `return` alone gives `()`. The value of
   the body block is the result when no `return` runs.
@@ -942,7 +964,7 @@ fn sum_to(n: u32) -> u32 {
 else ([§3.3](#33-uncertainty-and-absence)). It is declared in the standard library
 ([§22.7](part_vii_stdlib.md#227-traits)):
 
-```rust
+```rust,complete
 pub trait Repr {
     const WIDTH: u32;                                   // levels occupied
     fn encode(self) -> [bool; Self::WIDTH];
@@ -959,6 +981,8 @@ pub trait Repr {
 - **§2 rule 3.** `#[derive(Repr)]` requires every field of the type to implement `Repr`.
 - **§2 rule 4.** A hand-written `encode` and `decode` are ordinary functions. For every value
   `x`, `decode(encode(x))` **MUST** be `Some(x)`.
+  The levels are the ones `encode` gives the whole value: a field of such a value has no levels of its own, so a commit or a
+  definition whose place names one is `E0112`. *(PARA REVISÃO, pending user review)*
 
 | Type | `WIDTH` | Layout |
 | --- | --- | --- |
@@ -971,10 +995,12 @@ pub trait Repr {
 | derived struct | sum of the fields | fields concatenated, first field lowest |
 | derived enum | tag width + widest payload | the tag lowest, then the payload of the variant |
 
+> **Amendment.** (question 10, decided 2026-12-24 by delegation) §2: an array and a tuple implement `Repr` when every part does: `encode` gives the levels of this table and `decode` reads them, `None` when a part's `decode` gives `None`. *(PARA REVISÃO)*
+
 - **§2 rule 5.** The tag of a derived enum without `#[repr(uN)]` has the levels its largest
   discriminant needs, `ceil(log2(D + 1))` for the largest `D`: `ceil(log2(V))` levels for `V`
   variants when no discriminant is written, and zero levels for one variant. Discriminants count
-  from 0 in declaration order unless written. With `#[repr(uN)]` the tag has `N` levels.
+  from 0 in declaration order unless written. With `#[repr(uN)]` the tag has `N` levels, `N` from 1 to 128, and the discriminants may be sparse or negative (§1.3.7).
 - **§2 rule 6.** A variant's payload is its fields concatenated, first field lowest. A payload
   narrower than the widest is padded with false levels by `encode`; `decode` ignores the
   padding. The payload of `None` is all false.
@@ -999,8 +1025,8 @@ pub trait Repr {
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0110` | `#[derive(Repr)]` on a type with a field that does not implement `Repr` | elaboration |
-| `E0111` | `#[repr(uN)]` with a discriminant that does not fit `N` levels, or two equal discriminants | elaboration |
-| `E0112` | a type without `Repr` where a carried type is required | elaboration |
+| `E0111` | `#[repr(uN)]` with a discriminant that does not fit `N` levels; two equal discriminants (modulo `2^N` under `#[repr(uN)]`); a sparse or a negative discriminant without `#[repr(uN)]` | elaboration |
+| `E0112` | a type without `Repr` where a carried type is required; a commit or a definition of one field of a value whose `Repr` is written by hand | elaboration |
 
 **Examples**
 
@@ -1041,12 +1067,12 @@ that position.
 | reads `temperature()`, `simparam(..)`, `analysis(..)`, `multiplicity()` | `analysis` | `analysis` positions and later |
 | reads a discrete carrier, `prev()`, `others()` | `discrete` | `discrete` positions and later |
 | reads `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`, `last_accepted(..)` | `solve` | `solve` positions and later |
-| probes (`v(a)`, `i(a, b)`), `inflow()`, calls `ddt`, `delay`, `limit`, `noise`, `convolve` | `continuous` | `continuous` positions and later |
+| probes (`v(a)`, `i(a, b)`), `inflow()`, calls `ddt`, `delay`, `delay_within`, `limit`, `cross`, `noise`, `convolve` | `continuous` | `continuous` positions and later |
 | returns `Event` ([§13](part_iv_behavior.md#13-events)) | the content stage of its event ([§13](part_iv_behavior.md#13-events)) | where an event stands; as `bool` in a guard or a reaction body |
 | calls `emit` | adds the effect *emits*, which the call carries | a reaction body and `analog` (`E0601` elsewhere) |
 
 - **§3 rule 0.** The "Callable where T1 admits" of the table is T1. A call whose stage exceeds its position has the code of that
-  position, whether it is written there or reached through a function, a `let` or a value input, and the message names the chain: a
+  position, whether it is written there or reached through a function, a `let` or an operand, and the message names the chain: a
   solve-reading function in a definition is `E0336`; in a param default, a bound param value or an array length it is
   `E0321`/`E0323` or `E0188`. `E0122` is retired.
 - **§3 rule 1.** Inside `analog`, calls are differentiated through
@@ -1058,16 +1084,25 @@ that position.
   captures by value. Its stage is that of its body.
 - **§3 rule 4.** Something with state is a module with a result
   ([§8.3](part_iii_structure.md#83-instances-inside-expressions)), never a function. A
-  function cannot call one: `fn f(x: f64) -> f64 { ddt(x) }` is an error. Write
-  `module f(x: f64) -> f64 { ddt(x) }`.
+  function cannot call one: `fn f(x: f64) -> f64 { noise(x) }` is an error. Write
+  `module f(x: f64) -> f64 { noise(x) }`. The past of a carrier is no state of a function: the carrier keeps it, so a function
+  reads it over a carrier it is given ([§14](part_iv_behavior.md#14-core-primitives) rule 3a), as in
+  `fn rate<N: Continuous>(a: N) -> f64 { ddt(a) }`.
 - **§3 rule 5.** A function may call `emit`: output never feeds back into the simulation.
 - **§3 rule 6.** A function body contains no `signal`, no definition, no `<-`, no `+>` and no `on`; a closure inside a function
-  follows the same rule. `ddx`, `ac_stim` and `bound_step` are written in the `analog` block only
-  ([§14.2](part_iv_behavior.md#142-ddx)): the stage `linearized` is admitted only there, and in a function body such a
-  form is `E0450`. A body form excluded by this rule is `E0121`, never `E0404`. The placement matrix is T1
+  follows the same rule. `ddx`, `ac_stim` and `bound_step` stand in a function body, which
+  admits what its call site admits ([§14.2](part_iv_behavior.md#142-ddx); SM-23, user-approved 2026-12-22): called from a
+  reaction such a function is `E0450` at the call. A body form excluded by this rule is `E0121`, never `E0404`. The placement matrix is T1
   ([Appendix B.2.1](appendix_b_grammar.md#b21-positions)).
-- **§3 rule 7.** A parameter of a nature or bundle type is a handle
-  ([§3.1](#31-impl)). A function reads a carrier only through a handle.
+- **§3 rule 7.** A parameter of a nature or bundle type is a **reference** (P2.1), bound at elaboration to the carrier or
+  bundle it names; a closure parameter likewise, and so is one of an array of them, each element of which is the reference its
+  type names (§5.1.3). A function or a closure reads a carrier it is given only through such a parameter; it reads its value (P2.8), probes it, passes it,
+  projects it and calls carrier methods on it (P1.5), and it **MUST NOT** hand it back as a value of an `Repr` type: a
+  reference is never carried or committed (`E0112`, P2.9). The word *handle* stands for a reference in this sense in older
+  texts. **A read through a parameter is not content** (P2.6). A probe or a carrier read whose handle is a parameter of the
+  closure has the stage of that parameter, so it is `const` in the content stage of the closure and takes the stage of the
+  argument at each call: `|a: Electrical, b: Electrical| k * v(a, b)` has content stage `param`, and its call in `analog` with
+  two nodes is `continuous`; `|x: f64| x * v(a)`, which captures the node `a`, has content stage `continuous`.
 - **§3 rule 8.** `where expr` on a function is a boolean const expression over its const
   generics and associated consts. It is checked when the function is instantiated. Trait
   bounds are written in `generics`.
@@ -1094,8 +1129,9 @@ that position.
 - **§3 rule 11.** `#[derivative(f, …)]` names one function for each `f64` parameter, in order.
   Each has the signature of the `extern` function and returns the partial derivative with
   respect to that parameter.
-- **§3 rule 12.** Recursion is allowed. In a function called from `analog`, the recursion
-  depth **MUST** be decided by params and constants, so that elaboration can unroll it.
+- **§3 rule 12.** Recursion is allowed. A recursion in a function that makes no structure is a residual recursive function and is legal wherever
+  its call is. A recursion whose body makes structure (places, contributes, declares) and whose depth is not `const` is
+  `E0126`.
 
 > **Resolution.** The stage is inferred, never declared: the design gives the table and no
 > syntax for it. An `extern "C" fn` is pure by rule 10.
@@ -1115,7 +1151,7 @@ that position.
 **Dynamic semantics**
 
 - **§3 rule 13.** A call evaluates its arguments left to right, then the body.
-  A value input of a module is not an argument in this sense: it is a `let`
+  An operand of a module is not an argument in this sense: it is the placer's expression, read where the instance reads it
   ([§8.3.1](part_iii_structure.md#83-instances-inside-expressions)).
 - **§3 rule 14.** A function has the same meaning in every analysis. What differs between
   analyses is what the probes and the environment it reads return
@@ -1135,14 +1171,17 @@ that position.
 | `E0123` | an `extern` function without `#[derivative]` is called inside `analog` | elaboration |
 | `E0124` | `#[derivative]` names a function with the wrong signature, or the wrong number of functions | elaboration |
 | `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, an ABI string other than `"intrinsic"` on a struct or a trait, the ABI `"intrinsic"` on a function, a module, a struct or a trait outside the crate `std`, `#[stage]` outside the crate `std` (on an intrinsic item, a parameter of one or a trait), an `extern "intrinsic"` struct with fields, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |
-| `E0126` | a recursion reached from `analog` that elaboration cannot unroll | elaboration |
+| `E0126` | a recursion whose body makes structure (places, contributes, declares) and whose depth is not `const` (§3 rule 12) | elaboration |
 | `E0127` | a `where` on a function that is false for an instantiation | elaboration |
 
 **Examples**
 
-```rust
+```rust,complete
 pub fn diode_current(vd: f64, is: f64, nvt: f64) -> f64 { is * ((vd / nvt).exp() - 1.0) }
 pub fn handshake(req: Bit, ack: Bit) -> Event { req.rise() && ack }
+```
+
+```rust
 #[derivative(erfcx_dx)] extern "C" fn erfcx(x: f64) -> f64;
 ```
 
@@ -1163,16 +1202,13 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 | `impl` on | `self` is | Typical use |
 | --- | --- | --- |
 | value type | the value | methods, trait implementations |
-| a nature | one carrier, read through a handle | events: `rise`, `fall`; capabilities: `Resolve` |
-| a bundle ([§7](part_ii_carriers.md#7-bundles)) | the bundle | events and queries over several carriers |
+| a nature | one carrier, a reference (P2.1) | events: `rise`, `fall`; capabilities: `Resolve` |
+| a bundle ([§7](part_ii_carriers.md#7-bundles)) | the bundle, a reference | events and queries over several carriers |
 | a module type ([§8.4](part_iii_structure.md#84-templates-and-swappable-modules)) | the template | trait implementations that make a module swappable; values and templates computed from its params |
 
-A **handle** is a read-only reference to one carrier or bundle, bound at elaboration. It is
-the `self` of an `impl` on a nature or bundle, and any function parameter of such a type. It
-names hardware by its identity ([§1.4.7](#14-typing-inference-and-conversion)); it is the
-only reference a function holds, and it is not a value.
+A **reference** is described by [§3 rule 7](#3-functions): a parameter of a nature or bundle type, and the `self` of an `impl` on one, is bound at elaboration to the carrier or bundle it names (P2.1).
 
-- **§3.1.1** On a nature or a bundle, `self` is a handle that reads, never a copy.
+- **§3.1.1** On a nature or a bundle, `self` is a reference that reads (P2.8), never a copy.
 - **§3.1.2** Generic names follow `impl`; bounds come from the declaration
   (`impl<T> Stream<T>`).
 - **§3.1.3** A function named `changed`, `prev`, `others` or `inflow` is legal in any `impl`, of a value type too. On a nature
@@ -1183,15 +1219,23 @@ only reference a function holds, and it is not a value.
   site admits (T1 row 24): a function that probes is no error in itself, and `E0450` or the code of the caller's position is
   raised at the call, never in the function. What a module's blocks share is a named expression of its body
   ([§8.2](part_iii_structure.md#82-the-body)).
-- **§3.1.5** A handle may be read, probed, passed to another function, and have carrier
-  methods called on it. It **MUST NOT** be returned, stored in a value, or written through.
-- **§3.1.6** Reading a handle of a discrete carrier yields the carrier's value
-  ([§5.1.1](part_ii_carriers.md#51-declaring-and-reading)). Through a handle, `others()` is
-  taken from the module that made the call. *(Amendment, generics fix round 2, 2026-11-23,
-  approved by the user 2026-11-23.)* Because the read is a value, a discrete handle used where a value is
-  expected (`let c = a;`, a tail `a`, `a && true`, `if t { a } else { !a }`) stores or returns that
-  value and is no `E0133`; `E0133` is for a handle kept as a handle, which only a node (the read of a
-  continuous handle is the node itself) or a write through the handle can be.
+- **§3.1.5** A reference may be read, probed, passed to another function, projected and have carrier methods called on it
+  (P2.8). It **MUST NOT** be carried, committed or stored where a `Repr` value is required (`E0112`); a reference that makes
+  structure needs one leaf (P2.4, `E0133`).
+- **§3.1.6** A reference to a discrete carrier or to a param, or an array of them element by element, **reads** its value
+  wherever the expected type (P5.2) is not its own reference type. It stays a reference where the position names one: a
+  `let`, a parameter or a result annotated with a nature or bundle type; a parameter bounded by a trait implemented for a
+  nature and not for its value (`Nature`, `Discrete<V>`, `Conservative`, `Changes<V>`, `Shared<V>`, `Conserved`, and a trait
+  of a user nature that only natures implement); a connection; the receiver of a carrier method or of a function whose `self`
+  is the nature; the target of a commit. An operand of an operator reads. With no expected type it reads: `let c = a;` is a
+  `u8`, `(a, b)`, `[a, b]` and `Some(a)` are values and `T` of `fn id<T>(x: T)` called as `id(a)` is `u8`. A node has no
+  value and is unaffected. An `Event` reads as the `bool` "it fired at this instant" in a reaction body or a guard, taking
+  the second rank of §3.7.8; anywhere else that read is `E0441`. Through a reference, `others()` is taken from the module
+  that made the call. The amendment of 2026-11-23 to this rule goes. An index the run computes names an element of an array of
+  references as it names one of an array of carriers, an inner array whole included (`w[n]` of `[[x, y], m]`): it is
+  evaluated once, where the reference is bound or the commit written, and a commit to that array is one of each of its
+  elements ([§5.1.8](part_ii_carriers.md#51-declaring-and-reading)).
+  (PARA REVISÃO, 2026-12-23: the rule for one element, said of the inner array.)
 - **§3.1.7** A method call on a carrier expression is looked up by the one rule of [§3.7.8](#37-traits): a carrier is a
   receiver like any, rank 1 decides, so an inherent function of a nature hides a carrier method of its name.
 - **§3.1.8** An `impl` on a nature with a defaulted type argument and no argument list is the
@@ -1212,6 +1256,8 @@ only reference a function holds, and it is not a value.
   caller assigns it: `s = s.step(x);`. There is no other receiver form and no shorthand for
   that assignment.
 
+> **Amendment.** (question 25, decided 2026-12-24 by delegation) §3.1.5: an array of references held in a local is one reference for each element. An index into an array of nodes is `const` (`E0188`), one into an array of references to discrete carriers follows §3.1.6, and an array chosen by a value of the run is `E0133`. A tuple or a struct holds no reference, and none is carried or committed (`E0112`). *(PARA REVISÃO)*
+
 > **Resolution.** Rules 5–9 define the handle and the lookup order, which the design uses
 > (`clk.rise()`, `ipk.max(x)`, `w.s`) without stating.
 
@@ -1227,7 +1273,7 @@ only reference a function holds, and it is not a value.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0133` | a handle returned, stored in a value, or written through; an `if`, `match` or block whose result is a node chosen by what the run computes (§1.4.7) | elaboration |
+| `E0133` | structure chosen by a value later than `const`: an `if`, `match` or block whose result is a node and that makes structure from more than one leaf (§1.4.7, P2.4); a function that returns a closure capturing a node it was given (§1.5.14) | elaboration |
 
 **Examples**
 
@@ -1262,7 +1308,7 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
 - **§3.2.3** When an argument does not unify with its parameter's type `P` and exactly one impl `P: Lift<U>` accepts it,
   it is passed as `Lift::lift(x)`: `idt(x, 0.5)` passes `Some(0.5)`. `std` declares `trait Lift<U> { fn lift(x: U) -> Self; }`;
   `impl<T> Lift<T> for Option<T>` is its one `std` impl. `Lift` is **the only implicit conversion in the language**. It is consulted
-  only at an argument of a call, a connection of a placement and a value of a param block; only after unification fails; in one
+  only at an argument of a call, a connection of a placement, a value of a param block and a param's default; only after unification fails; in one
   step, never in a chain; never for a receiver, an operand of an operator or of `?`, a `let`, a result or a field; and never when
   the parameter's type is a bare type parameter. Two impls accepting one argument are `E0181`; none, with the types differing,
   `E0180`. `Lift` does not enter method lookup, so it cannot make an `E0164`. `Default` and `From` are not reused for these roles.
@@ -1274,8 +1320,10 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
   arguments of the rule: a value of the block that does not unify and has a `Lift` is lifted, as a call's. A module param may have a
   default, `r: f64 = 1k`.
 - **§3.2.7** A parameter that is optional and followed by a required one is passed positionally.
-- **§3.2.8** An optional parameter of a callee whose type is a reference (`H?`, `H` a reference type) has no expression:
-  it is bound by a reference or left out, and `None` or `Some(n)` written for it is `E0180` (exception 1; P2.12).
+- **§3.2.8** An optional parameter whose type is a reference (`H?`, `H` a reference type) follows §3.2.10 like every
+  optional parameter: a reference is lifted, `None` is the parameter left out, `Some(n)` is `n`. Whether it is given is known
+  at elaboration (§3.1.5); one only the run chooses is `E0133`. `Some(r)` is written for every optional reference, a node or a
+  discrete carrier; `Some(1)` for one gives no reference and is `E0180`.
 - **§3.2.9** A named argument **MUST** name an optional parameter that no earlier argument of
   the call has bound. Named arguments may come in any order.
 - **§3.2.10** An argument that unifies with `Option<T>` is passed as it is: `idt(x, Some(0.5))` is legal and `None` for a `T?`
@@ -1321,6 +1369,14 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
   for a method by the dot (§1.5.10), `E0180` for an operator (H.10 rule 1). The check is the same in a param value, an analog
   body and a reaction; there is no second choice and no second substitution.
 
+> **Amendment.** §3.2.18: a method by the dot with an argument no candidate takes is `E0161`, at that argument:
+> `1u8.max(true)` is refused at the `true`, with one `impl` or with several. What §3.2.18 lets wait (a closure,
+> `None`) vetoes no candidate, and an open integer literal no `impl` takes is refused by §1.4.9: both stay
+> `E0180`. A call by a trait's path (`Tr::f(x)`) or through a bound (`T::f(x)`) is `E0187` at that argument by
+> the same rule; one by the path of a type (`f64::f(x)`) or of a function is `E0180`, the code of an argument
+> that does not unify with its parameter. Decided under the user's delegation, 2026-12-24;
+> pending user review.
+
 > **Resolution.** §3.2.14 in detail: a record type is no runtime value, so the instance a call
 > makes is inlined where the call stands, its fields bound once, in the order written, as an
 > inlined function's arguments are (§19 rule 10). A field written twice once a forwarded named
@@ -1351,9 +1407,9 @@ A field name written twice in one call is `E0604`, and a field whose type does n
 **Examples**
 
 ```rust,fragment
-cross(e)                    // rising, simulator tolerances
-cross(e, 1p)                // with ttol
-cross(e, etol: 1u)          // skips ttol
+cross(over)                 // rising, simulator tolerances
+cross(over, ttol: 1p)       // with ttol: a second positional argument is the second node of a branch
+cross(p, n, etol: 1u)       // the branch from p to n, ttol skipped
 idt(x)                      // an integrator, no initial condition, no reset
 idt(x, 1.0, reset: rst)
 ```
@@ -1383,16 +1439,20 @@ the error of the rule that applies (`E0161`, `E0180`, `E0187`).
   the two forms of absence never mix inside one value.
 - **§3.3.4 A carrier, a drive and a param start with a value.** The value is the initial value
   written, or `Default::default()` of the type
-  ([Appendix H.8](appendix_h_library.md#h8-traits)). A type that does not
-  implement `Default` requires the initial value, and its absence is `E0187` naming the
-  carrier and the trait. The value is given once, by the carrier's driver
-  ([§5.2.3](part_ii_carriers.md#52-drives)): `E0187` is for a driver that gives none, never for a
-  carrier an undelayed definition drives (its first evaluation, §8.2.29, is its first value) nor
-  for a signal whose `out` port in a child holds the initial value. An array of carriers is `K`
-  carriers and the rule holds per element: an element no undelayed definition and no `out` port
-  names has neither value nor initial value, and `E0187` names it (`b[1..4]`). A length that is a generic argument or a param is known per instance, so the elements are judged there, and `E0187` names the instance (`b[1..4]` in `M::<4>`); so are elements named through a generation index. `Option<T>`, `Logic<N>`, `()`, and a tuple, an array or a struct whose
-  parts all implement `Default`, implement it; **`bool`, `UInt<N>`, `Int<N>`, `Float<N>` and
-  `str` do not implement `Default`.** In this the language differs from Rust on purpose: a
+  ([Appendix H.8](appendix_h_library.md#h8-traits)). The ownership table of
+  [§8.2.10](part_iii_structure.md#82-the-body) states who drives what and what `= expr` means per
+  declaration; this rule states the default. A type that does not implement `Default` requires
+  the initial value, and its absence is `E0187` naming the carrier and the trait, except for what
+  the table excepts: a carrier an undelayed definition drives (its first evaluation, §8.2.29, is
+  its first value), a signal whose `out` port in a child holds the initial value, and a param
+  whose type implements `Omittable`, which is `Omittable::omitted()` (`None` for `T?`). An array
+  of carriers is `K` carriers and the rule holds per element: an element no undelayed definition
+  and no `out` port names has neither value nor initial value, and `E0187` names it (`b[1..4]`).
+  A length that is a generic argument or a param is known per instance, so the elements are
+  judged there, and `E0187` names the instance (`b[1..4]` in `M::<4>`); so are elements named
+  through a generation index. `Option<T>`, `Logic<N>`, `()`, and a tuple, an array or a struct
+  whose parts all implement `Default`, implement it; **`bool`, `UInt<N>`, `Int<N>`, `Float<N>`
+  and `str` do not implement `Default`.** In this the language differs from Rust on purpose: a
   register with no reset value has no meaning that a number can express, so the source says
   which one it has.
 - **§3.3.5 Control takes a `bool`.** The condition of an `if` or a `while`, a guard, and an
@@ -1410,6 +1470,10 @@ the error of the rule that applies (`E0161`, `E0180`, `E0187`).
   generation, a const generic, an array length, a `where` condition) is a `bool` or an
   integer, so it is determined by its type. A `const` of type `Logic` takes part in one only
   through `is_high()`, `same` or a `match`.
+
+> **Amendment.** (question 22, decided 2026-12-24 by delegation) §3.3.6: a position with a code of its own keeps it: a `Logic` on the right of `+>` is `E0417`. *(PARA REVISÃO)*
+
+> **Amendment.** (question 77, decided 2026-12-24 by delegation) §3.3.4: a `Default::default()` that has to stand as an initial value and panics when it is evaluated is an error at elaboration (`E0104`), never a zero. *(PARA REVISÃO)*
 
 > **Resolution.** An earlier revision gave every level of every value a hidden record of
 > whether it was established, and merged the effects of a branch that such a value decided.
@@ -1483,7 +1547,7 @@ path_seg       ::= ( IDENT | 'self' | 'Self' | 'super' | 'crate' ) ( '::'? gener
   ([§8](part_iii_structure.md#8-modules)).
 - **§3.4.2** The **prelude** is the set of names imported implicitly into every file: the
   `pub` items of `std::prelude`, which re-exports the standard library
-  ([§22](part_vii_stdlib.md#22-standard-library)) ([§3.5](#35-crates) rule 9). The only core name is `gnd`, a contextual keyword (P1.6); `Nature`, `str`,
+  ([§22](part_vii_stdlib.md#22-standard-library)) ([§3.5](#35-crates) rule 9). `gnd` is a keyword (A.1), no core name; `Nature`, `str`,
   `bool`, `u8` and the core primitives ([§14](part_iv_behavior.md#14-core-primitives)) are declarations of `std` that the
   prelude names, like every other prelude name.
 - **§3.4.3** A hardware module and all its behavior blocks **MUST** be in one file. Each is an
@@ -1503,7 +1567,7 @@ path_seg       ::= ( IDENT | 'self' | 'Self' | 'super' | 'crate' ) ( '::'? gener
 - **§3.4.8** An item or an explicit `use` shadows a glob import of the same name without a
   diagnostic. Two explicit `use` items, or an explicit `use` and an item, of one name in one
   table collide. A prelude name is shadowed like any imported item: `Nature`, `str`, `bool` and `u8` included, the names of
-  the families `uN`, `iN`, `fN`, `usize` and `isize` too (exception 7). `gnd` is no prelude name and is not shadowed (`E0457`).
+  the families `uN`, `iN`, `fN`, `usize` and `isize` too (exception 7). `gnd` is no prelude name: it is a keyword (A.1) and is not shadowed.
 - **§3.4.9** Two glob imports that provide one name for different declarations are an error
   only where the name is used. Two that provide the same declaration are not. Two `fn` items of
   one name are `E0143`, not `E0162`.
@@ -1643,14 +1707,24 @@ A **package** is a directory with a manifest. It holds one crate.
   the `extern "intrinsic"` items of [§22](part_vii_stdlib.md#22-standard-library)). A file not read is no part of the design:
   its items are not declared and its errors are not reported. Reading it would change no meaning,
   since every path that reaches an item of a namespace writes the namespace's name.
+  A namespace of `std` marked `#[on_demand]` (`std::complex`, §22.14) is re-exported by the prelude, so its items are
+  reached with no path: its file is also read when a file writes the name of one of its `pub` items, and the prelude's
+  re-export of it writes no name that reads it. (PARA REVISÃO, 6i fix round 1, 2026-12-23: every design read `complex.msl`,
+  about a fifth more memory and time to read a design.)
+  A `pub use` of a file of `std` that is not the root and whose path begins at a namespace the same file declares (with no
+  `*` and no `self` leaf) writes no name that reads a file: the file of that namespace is also read when a file writes
+  one of the names the `use` brings in, or when a `use` imports the re-exporting namespace whole (writes its name other
+  than as the prefix of the items it names: `use a::b::*;`, `use a::b as c;`, `use a::{b};`). The library keeps every
+  implementation in such a file on a type the file declares, so a file not read gives no meaning to anything a design
+  can write. *(PARA REVISÃO, pending user review)*
 - **§3.6.3** The manifest holds the tables and keys of the table below and no other (`E0171`).
   The `[run]` table is allowed: its content belongs to the host and is not defined by the
   language, and the `[run]` table of a dependency's manifest is not read.
 - **§3.6.4** A package name and a dependency name are identifiers (A.1) that are no keyword of
   the language and not `std`. The package name is the crate's name. A single root file that is no package names its crate
   by its file stem, each character that is no letter, digit or `_` replaced by `_` and a `_`
-  before a leading digit; a stem that is then a keyword or `std` is `E0171`, and the crate is
-  named with a `_` appended.
+  before a leading digit; a stem that is then a keyword or `std` names the crate `<stem>_`
+  (`module.msl` is the crate `module_`), with no error.
 - **§3.6.5** A version is `MAJOR.MINOR.PATCH`, three decimal integers.
 - **§3.6.6** A **dependency** is an entry of `[dependencies]`; its key is the dependency name.
   It has exactly one source: `path` or `git`.
@@ -1716,7 +1790,7 @@ Requirement table (a requirement admits the versions that keep its leftmost non-
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0170` | a package directory without `Piperine.toml`, or a manifest that is not UTF-8 or not valid TOML | package |
-| `E0171` | a manifest entry rules 3 to 9 do not allow: an unknown table or key, a missing `name` or `version`, a value of the wrong type, a name that breaks rule 4, a version or requirement of another form, a dependency without exactly one source, a `branch`, `tag` or `rev` beside another or beside `path`, a `rev` that is not 7 to 40 hexadecimal digits, a root file stem that rule 4 forbids | package |
+| `E0171` | a manifest entry rules 3 to 9 do not allow: an unknown table or key, a missing `name` or `version`, a value of the wrong type, a name that breaks rule 4, a version or requirement of another form, a dependency without exactly one source, a `branch`, `tag` or `rev` beside another or beside `path`, a `rev` that is not 7 to 40 hexadecimal digits | package |
 | `E0172` | a dependency that cannot be located: a `path` with no manifest, a repository that cannot be fetched, a reference the repository does not hold | package |
 | `E0173` | a located package that is not the one asked for: another name, or a version that does not satisfy `version` | package |
 | `E0174` | a cycle among the dependencies | package |
@@ -1786,10 +1860,11 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
   refused.
 - **§3.7.7** `impl Tr for T` is written in the crate that declares `Tr` or in the crate that declares `T`. `impl T { … }`,
   without a trait, is written in the crate that declares `T`, a nature included; arrays and tuples count as `std`'s. An **intrinsic
-  trait** takes `impl`s in `std` alone; a written `impl` elsewhere is `E0187`. Its impls are written in `std` wherever MSL can write
+  trait**, one `std` declares `extern "intrinsic"`, takes `impl`s in `std` alone; a written `impl` elsewhere is `E0187`. Its impls are written in `std` wherever MSL can write
   them (P1.4); the engine gives an impl only where no MSL text can (exception 6): `Fn`, `RecordFields`, `Probe`, `Nature` for a
   `nature` declaration, `Changes<V>` for a param name and a field or element of a carrier,
-  `As<uN>` for an enum without fields, and `RecordValue` for a struct or an enum with no `#[derive]`.
+  `EnumWithoutFields` for an enum without fields, `RecordValue` for a struct or an enum with no `#[derive]`, and `TableRow` for
+  a tuple, an array and a struct whose every part has it.
 - **§3.7.8** **Method lookup, stated once** (P1.9). For `x.f(..)` with `x` of type `T`, the candidates are taken rank by
   rank and the first rank with a candidate decides: (1) the functions of the inherent `impl`s of `T`; (2) the functions of the
   traits implemented for `T`, the trait being in scope or not, by an `impl` the crate of the call can see (one written in that
@@ -1805,7 +1880,8 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
   calling crate can see, so `self.changed()` inside `std` has `std`'s candidates alone.
 - **§3.7.9** A function whose first parameter is `self` is a method. One without `self` is an
   associated function and is called by a path, `Logic::wired(d)`. `self` is written first and
-  only in an `impl` or a trait. A trait's associated function is called through a type, `S::f(..)`, `W::f(..)` or
+  only in an `impl` or a trait. An inherent method of any type, a primitive included, is also called by the path of its type, the
+  receiver as the first argument: `f64::sqrt(2.0)` is `2.0.sqrt()`, and `P::norm(p)` is `p.norm()`. A trait's associated function is called through a type, `S::f(..)`, `W::f(..)` or
   `Self::f(..)`, by the lookup, the dispatch and the instance a trait's constant is read by (§3.7.1): the candidates the
   one call check leaves (§3.2.18), two of them `E0164`, and in each instance the function of the one `impl` chosen or the trait's
   default for it. `Tr::f(..)`, called through the trait itself, takes `Self` from the type its position expects, as
@@ -1838,7 +1914,7 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0164` | two candidates of one rank in the lookup of a method on a value (§3.7.8), or of a constant read or an associated function called through a type or a type parameter (§3.7.1, §3.7.9): two `impl`s of one trait for a named type, two bounds (or two supertrait clauses) that give one trait other arguments | elaboration |
-| `E0187` | an `impl Tr for T` that leaves out an item without a default, defines an item the trait does not have, or gives an item another signature; a type that does not implement a supertrait; two `impl`s that overlap (§3.7.6); an `impl` in a crate that §3.7.7 does not allow; `self` outside an `impl` or a trait, or not first; a generic argument that does not satisfy its bound, or a wrong number of generic arguments ([§3.8](#38-generics-and-bounds)); a generic parameter list in which a parameter without a default follows one with a default, or a const parameter is neither an integer nor `bool` (§3.8.3, §3.8.4); a `pub` on an item of an `impl Tr for T`; a carrier, a drive or a param with no initial value whose type does not implement `Default` (§3.3.4), `#[derive(Default)]` on a type with a field that does not, and `T::default()` on a type that does not (Appendix H.8 rule 4) | elaboration |
+| `E0187` | an argument no candidate takes in a call by a trait's path or through a bound (§3.2.18); an `impl Tr for T` that leaves out an item without a default, defines an item the trait does not have, or gives an item another signature; a type that does not implement a supertrait; two `impl`s that overlap (§3.7.6); an `impl` in a crate that §3.7.7 does not allow; `self` outside an `impl` or a trait, or not first; a generic argument that does not satisfy its bound, or a wrong number of generic arguments ([§3.8](#38-generics-and-bounds)); a generic parameter list in which a parameter without a default follows one with a default, or a const parameter is neither an integer nor `bool` (§3.8.3, §3.8.4); a `pub` on an item of an `impl Tr for T`; a carrier, a drive or a param with no initial value whose type does not implement `Default` (§3.3.4), `#[derive(Default)]` on a type with a field that does not, and `T::default()` on a type that does not (Appendix H.8 rule 4); an operand of a module of a type that is no value type (§8.1.4) | elaboration |
 
 **Examples**
 
@@ -1905,7 +1981,7 @@ generic_arg    ::= type | literal | '-' literal | block
   ([§8.4.5](part_iii_structure.md#84-templates-and-swappable-modules)).
 - **§3.8.7** An argument **MUST** satisfy every bound of its parameter. An argument that is
   left out takes the parameter's default; in an expression, one with no default is inferred
-  from the arguments and the required type of the call
+  from the arguments, the values of the param block of a placement and the required type of the call
   ([§1.4.4](#14-typing-inference-and-conversion)). The bounds choose an `impl` only after the receiver and every argument
   have met their parameters, by the one call check of §3.2.18.
 - **§3.8.8** Bounds are written in the parameter list. `where` holds a boolean const
@@ -1922,6 +1998,12 @@ generic_arg    ::= type | literal | '-' literal | block
   argument at every place it is written; a constant expression over such a parameter (`W<{ N + 1 }>` against `W<K>`) fits
   once the parameter has its argument, and until then is undecided: §3.7.6 counts an undecided pair as an overlap, and no
   choice is made by one.
+
+> **Amendment.** (question 62, decided 2026-12-24 by delegation) §3.8.5: a constant where a type parameter stands, and a type where a const parameter stands, are `E0187`; a const argument that reads a value of the run is `E0188` (Appendix B.2.1, row 1). *(PARA REVISÃO)*
+
+> **Amendment.** (question 80, decided 2026-12-24 by delegation) §3.8.5: a single name as a const argument is the constant it resolves to, a `const`, a const parameter or a param, so `P<n>` is `P<{ n }>` and `Bit<UInt<n>>` is `Bit<UInt<{ n }>>`. A param read there is structural (§8.1.2, Appendix B.2.1, rows 1 and 2). *(PARA REVISÃO)*
+
+> **Amendment.** (question 9, decided 2026-12-24 by delegation) §3.8.7: the values of the param block of a placement are arguments for the inference: `zi_nd(x, p) { num: [0.5, 0.5], den: [] }` infers `N` and `D` from the two arrays. *(PARA REVISÃO)*
 
 **Errors**
 
@@ -1961,36 +2043,37 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
 - **§3.9.1** `const NAME: T = expr;` names a value fixed at elaboration. The type is written
   and the value is a const expression of that type. Only a constant of a trait may leave the
   value out ([§3.7.1](#37-traits)).
-- **§3.9.2** A **const expression** is an expression that elaboration can evaluate. It is
-  built from literals, constants, const parameters, params where the position
-  allows them ([§8.1](part_iii_structure.md#81-ports-and-params)), the operators and
-  conversions of [§1.5](#15-expressions), tuple, array and struct expressions, field accesses
-  and indexes, blocks, `if`, `match` and loops, closures, the methods of
-  [Appendix H](appendix_h_library.md), and calls of `const fn` functions.
-- **§3.9.3** A const expression **MUST NOT** read a carrier, a probe or the environment
-  ([§8.1.21](part_iii_structure.md#81-ports-and-params)), place an instance, call a function
-  that is not `const fn`, or call `emit`. `include_str` is a const expression and is
-  allowed wherever an expression is
-  ([§20](part_vi_io.md#20-input-data)).
-- **§3.9.4** A `const fn` is a function that may be called in a const expression. Its body
-  holds only what rule 2 allows. It may also be called outside a const context, with the same
-  result.
+- **§3.9.2** A **const expression** is an expression evaluated at elaboration. **Const evaluation is the whole value
+  language** (P3.5): every form and every method of Appendix H legal in a reaction is legal in a `const`, a param default, a
+  `where`, an array length, a const generic argument, a discriminant and a width. The expression reads literals, constants,
+  const generics and the params the position allows ([§8.1](part_iii_structure.md#81-ports-and-params)). The index of a
+  generation `for` is known at elaboration, as a param is: a const expression written inside the loop may read it, and it is its
+  value in that iteration, `for i in 1..3 { let m = M::<{ i }>(p[i]); }` *(PARA REVISÃO)*.
+- **§3.9.3** A const expression **MUST NOT** read a carrier, a probe or the environment, place an instance or call `emit`;
+  what it may not read is the code of its position in T1, row 1 (`E0188`). `include_str` is a const expression, allowed where
+  T1 row 6 says. Any function whose call the evaluator finishes is callable: no function needs a declaration to be.
+- **§3.9.4** `const fn` leaves the language: any function may be called in a const expression, and every function is callable
+  outside a const context with the same result. The modifier `const` before `fn` leaves the grammar of `fn_decl`.
 - **§3.9.5** A constant may refer to constants declared after it. A constant **MUST NOT**
-  depend on itself.
+  depend on itself, directly or through a function it calls (`const A: usize = B + 1; const B: usize = A + 1;`
+  is `E0188`, the message naming the chain).
 - **§3.9.6** A use of a constant is a copy of its value. A constant has no storage and is not
   a place ([§1.5.12](#15-expressions)).
+
+> **Amendment.** (question 45, decided 2026-12-24 by delegation) §3.7.9: an inherent method of any type is called by the path of its type, `f64::sqrt(2.0)` as `P::norm(p)`. *(PARA REVISÃO)*
 
 **Dynamic semantics**
 
 - **§3.9.7** A const expression is evaluated at elaboration, by the rules that evaluate it at
   a run: the same wrapping, the same rounding, the same panics. A panic is `E0104`
-  ([§1](#1-value-types) rule 11).
+  ([§1](#1-value-types) rule 11). Elaboration and a run give one result, bit for bit (P3.10): `f64` goes through the same routines
+  in both, and only `f16` and `f128` are correctly rounded by the engine.
 
 **Errors**
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0188` | the initializer of a `const`, an array length, a bound of a range index ([§1.5.9](#15-expressions)) or a const argument that is not a const expression (§3.9.2, §3.9.3); an element index of an array of carriers or nodes that must fold at elaboration and does not (a definition, an event head, a connection, a node in `analog`); a `const fn` whose body holds a form rule 3 forbids; a `const` without a value outside a trait; a constant that depends on itself | elaboration |
+| `E0188` | the initializer of a `const`, an array length, a bound of a range index ([§1.5.9](#15-expressions)), a const argument, a discriminant, the `where` of a `fn` or an argument of a parameter declared `const` that is not a const expression (§3.9.2, §3.9.3); an element index of an array of carriers or nodes that must fold at elaboration and does not (a definition, an event head, a connection, a node in `analog`); a `const` without a value outside a trait; an argument of a parameter declared `#[stage(S)]` that is later than `S` (Appendix B.2.1, row 5), the message naming the parameter; a constant or a length that depends on itself, the message naming the chain (§1.2.3, §3.9.5) | elaboration |
 | [§1](#1-value-types) | a panic while a const expression is evaluated (`E0104`) | elaboration |
 | `E0189` | a trait named where a type stands (§3.7.10) | elaboration |
 
@@ -1999,6 +2082,6 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
 ```rust,complete
 const N_TAPS: usize = 4;
 const GAIN: f64 = 2.0 * PI;
-const fn square(x: f64) -> f64 { x * x }
+fn square(x: f64) -> f64 { x * x }
 const AREA: f64 = square(GAIN);
 ```

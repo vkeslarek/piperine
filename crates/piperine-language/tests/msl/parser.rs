@@ -221,7 +221,7 @@ impl GrammarWalk {
         let src = "signal x: Bit<u8> = 0;";
         let it = ParsedSource::module_item(src);
         assert_eq!(SyntaxReading::text(src, &it.span), src);
-        let ModuleItemKind::Signal { name, value_type: ty, initial_value: init } = &it.kind else { panic!("{:?}", it.kind) };
+        let ModuleItemKind::Signal { name, value_type: ty, initial_value: init, .. } = &it.kind else { panic!("{:?}", it.kind) };
         assert_eq!(name.name, "x");
         SyntaxReading::assert_path_type(ty, &["Bit"]);
         assert!(init.is_some());
@@ -828,9 +828,9 @@ fn contribution_commit_at_any_depth() {
     assert_eq!(SyntaxReading::count_statements(&b), (2, 0));
     // Under `match` arms with a block body.
     let b = ParsedSource::block(
-        "{ match ph { Phase::Liquid => { pwr(t) +> ddt(m * cl * temp(t)); } \
+        "{ match ph { Phase::Liquid => { pwr(t) +> ddt(heat); } \
            Phase::Boiling => { temp(t) +> tb; } \
-           Phase::Vapor => { pwr(t) +> ddt(m * cv * temp(t)); } } }",
+           Phase::Vapor => { pwr(t) +> ddt(heat); } } }",
     );
     assert_eq!(SyntaxReading::count_statements(&b), (3, 0));
     // Under `for`, and nested several levels deep, commits as well.
@@ -890,16 +890,14 @@ fn inherited_rust_forms_parse_items() {
     let ItemKind::Fn(f) = ParsedSource::only_item("fn windup(u: f64, lo: f64, hi: f64) -> f64 { u.clamp(lo, hi) - u }").kind else { panic!() };
     assert_eq!(f.name.name, "windup");
     assert_eq!(f.params.len(), 3);
-    assert!(f.return_type.is_some() && f.body.is_some() && !f.is_const && f.abi.is_none());
+    assert!(f.return_type.is_some() && f.body.is_some() && f.abi.is_none());
     let item = ParsedSource::only_item("pub fn handshake(req: Bit, ack: Bit) -> Event { req.rise() && ack }");
     assert!(item.public);
-    // A declaration without a body, `extern "C"`, `const fn`, generics, `where`, `self`.
+    // A declaration without a body, `extern "C"`, generics, `where`, `self`.
     let ItemKind::Fn(f) = ParsedSource::only_item("pub fn pnjlim(new: f64, old: f64) -> f64;").kind else { panic!() };
     assert!(f.body.is_none());
     let ItemKind::Fn(f) = ParsedSource::only_item("extern \"C\" fn erfcx(x: f64) -> f64;").kind else { panic!() };
     assert!(matches!(&f.abi, Some(Literal { kind: LiteralKind::Str { text: s, .. }, .. }) if s == "C"));
-    let ItemKind::Fn(f) = ParsedSource::only_item("const fn parse(s: str) -> u32 { 0 }").kind else { panic!() };
-    assert!(f.is_const);
     let ItemKind::Fn(f) = ParsedSource::only_item("fn f<const N: u32>(x: f64) -> f64 where N >= 1 { x }").kind else { panic!() };
     assert!(f.generics.is_some());
     let Some(SyntaxExpression { kind: SyntaxExpressionKind::Binary { op: BinaryOperator::GreaterEqual, .. }, .. }) = &f.where_ else { panic!("{:?}", f.where_) };
@@ -1332,21 +1330,20 @@ fn a_stage_attribute_parses_on_a_parameter() {
 
 #[test]
 fn name05_ac3_struct_field_enum_variant_named_gnd_accept() {
-    // NAME-05 AC 3, A.1 rule 6: `gnd` is a contextual keyword, one token class away from a plain identifier: a struct
-    // field and an enum variant named `gnd` parse, are read after `.` and `::`, and `gnd` where a value name is read is
-    // the one-segment path the resolution turns into the reference node.
-    let file = ParsedSource::file("struct Pins { gnd: f64 }\nenum Rail { gnd, vdd }\nfn f(p: Pins) -> f64 { let r = Rail::gnd; p.gnd }");
+    // NAME-05 AC 3, A.1 rule 5: `gnd` is an added keyword: a struct field and an enum variant of that name are written
+    // `r#gnd`, and a bare `gnd` where a value is read is the one-segment path the resolution turns into the reference node.
+    let file = ParsedSource::file("struct Pins { r#gnd: f64 }\nenum Rail { r#gnd, vdd }\nfn f(p: Pins) -> f64 { let r = Rail::r#gnd; p.r#gnd }");
     assert_eq!(file.items.len(), 3);
     let ItemKind::Struct(pins) = &file.items[0].kind else { panic!("{:?}", file.items[0].kind) };
     let Fields::Named(fields) = &pins.fields else { panic!("{:?}", pins.fields) };
-    assert_eq!(fields[0].name.as_ref().map(|name| name.name.as_str()), Some("gnd"));
+    assert_eq!(fields[0].name.as_ref().map(|name| (name.name.as_str(), name.raw)), Some(("gnd", true)));
     let ItemKind::Enum(rail) = &file.items[1].kind else { panic!("{:?}", file.items[1].kind) };
-    assert_eq!(rail.variants[0].name.name, "gnd");
+    assert_eq!((rail.variants[0].name.name.as_str(), rail.variants[0].name.raw), ("gnd", true));
     let read = ParsedSource::expression("v(gnd, a)");
     let SyntaxExpressionKind::Call { arguments, .. } = &read.kind else { panic!("{:?}", read.kind) };
     assert!(arguments.iter().any(|argument| SyntaxReading::is_path(&argument.value, "gnd")), "{arguments:?}");
     let (tokens, _) = piperine_language::msl::lexer::Lexer::tokenize("gnd");
-    assert!(matches!(tokens[0].0, piperine_language::msl::lexer::Token::Identifier(ref name) if name == "gnd"), "{tokens:?}");
+    assert!(matches!(tokens[0].0, piperine_language::msl::lexer::Token::Keyword(piperine_language::msl::lexer::Keyword::Gnd)), "{tokens:?}");
 }
 
 #[test]
@@ -1382,7 +1379,7 @@ analog for M { let w: f64? = None; }
 }
 
 /// C412: `nature N;` is accepted, with or without generics, as a carrier type; a nature written with a body is refused at
-/// the parse, the help naming the `impl` that replaces each field.
+/// the parse.
 #[test]
 fn name16_ac1_nature_n_written_accept_body_refused_parse() {
     for src in ["nature Voltage;", "pub nature Bit<T: Repr>;", "nature State;"] {
@@ -1396,27 +1393,50 @@ fn name16_ac1_nature_n_written_accept_body_refused_parse() {
         let again = SourceParser::parse(&printed);
         assert!(again.file == parsed.file, "the printed text parses to the same tree");
     }
+    // a body is the parse error of any item that ends where `;` or generics were expected
     let refused = [
-        ("nature N { value: bool }", vec!["`impl Discrete<bool> for N {}`"]),
-        (
-            "nature Electrical { potential: Voltage { access: v, units: \"V\" }, flow: Current { access: i }, }",
-            vec!["`impl Potential<Voltage> for Electrical {}`", "`impl Flow<Current> for Electrical {}`"],
-        ),
-        ("nature Bit<T: Repr> { /// level\n value: T }", vec!["`impl<T: Repr> Discrete<T> for Bit<T> {}`"]),
-        // a body of any other keys, or an empty one, is the same refusal, its help naming no field
-        ("nature N { foo: X }", vec!["`nature N;` and the impls of its capabilities"]),
-        ("nature N { potential: V, foo: X }", vec!["`nature N;` and the impls of its capabilities"]),
-        ("nature N {}", vec!["`nature N;` and the impls of its capabilities"]),
+        "nature N { value: bool }",
+        "nature Electrical { potential: Voltage { access: v, units: \"V\" }, flow: Current { access: i }, }",
+        "nature Bit<T: Repr> { /// level\n value: T }",
+        "nature N { foo: X }",
+        "nature N {}",
     ];
-    for (src, impls) in refused {
+    for src in refused {
         let parsed = SourceParser::parse(src);
         let [diagnostic] = parsed.diagnostics.as_slice() else { panic!("`{src}`: one diagnostic, got {:?}", parsed.diagnostics) };
         assert_eq!(diagnostic.code, "E0900", "{src}");
-        assert_eq!(diagnostic.message, "a nature has no body: its capabilities are impls (§4)", "{src}");
-        let help = diagnostic.help.as_deref().unwrap_or_default();
-        for written in impls {
-            assert!(help.contains(written), "`{src}`: the help names {written}: {help}");
-        }
-        assert_eq!(SyntaxReading::text(src, &Location(diagnostic.span())), &src[src.find('{').unwrap_or_default()..], "the body is what is refused");
     }
+}
+
+#[test]
+fn diag01_ac2_doc_comment_attribute_written_analog_digital_accept() {
+    // DIAG-01 AC 2 (A.4 rule 1): a doc comment or an attribute on a behavior block parses with no diagnostic
+    for block in ["analog for M { }", "digital for M { }"] {
+        for head in ["/// The block.", "#[doc = \"The block.\"]"] {
+            let src = format!("module M() {{ }}\n{head}\n{block}\n");
+            let result = SourceParser::parse(&src);
+            assert!(result.diagnostics.is_empty(), "{src}: {:?}", result.diagnostics);
+            assert_eq!(result.file.items.len(), 2, "{src}");
+        }
+    }
+}
+
+#[test]
+fn a_signal_takes_a_where() {
+    let src = "signal code: Bit<u8> = 0 where code <= 168;";
+    let it = ParsedSource::module_item(src);
+    assert_eq!(SyntaxReading::text(src, &it.span), src);
+    let ModuleItemKind::Signal { name, initial_value: init, where_, .. } = &it.kind else { panic!("{:?}", it.kind) };
+    assert_eq!(name.name, "code");
+    assert!(init.is_some());
+    let condition = where_.as_ref().expect("the `where` is read");
+    assert_eq!(SyntaxReading::text(src, &condition.span), "code <= 168");
+    // no initial value: the `where` stands after the type
+    let it = ParsedSource::module_item("signal n: Bit<u8> where n != 3;");
+    let ModuleItemKind::Signal { initial_value: init, where_, .. } = &it.kind else { panic!("{:?}", it.kind) };
+    assert!(init.is_none() && where_.is_some());
+    // the printer writes it back
+    let parsed = SourceParser::parse("module M() { signal code: Bit<u8> = 0 where code <= 168; }");
+    let printed = SyntaxPrinter::print(&parsed.file);
+    assert!(printed.contains("signal code: Bit<u8> = 0 where code <= 168;"), "{printed}");
 }

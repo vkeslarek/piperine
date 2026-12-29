@@ -1,0 +1,8 @@
+//! items: 18/8
+//! expect: fail op E0505
+// `f(x, x)` is `x + 0.1`, so the site never holds the potential itself: it stays active and no equilibrium is found.
+
+module Top() { signal a: Electrical; }
+analog for Top {
+    i(a) +> 1m * limit(a, |new, old| new + 0.1) - 1m;
+}

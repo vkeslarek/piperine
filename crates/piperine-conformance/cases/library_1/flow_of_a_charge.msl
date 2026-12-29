@@ -1,0 +1,7 @@
+//! items: 22.2.18/1
+//! expect: refuse E0187 at 6:13
+// §22.2.18 rule 1: a charge node has no flow.
+module Top() {
+    signal q: Charge;
+    let f = flow(q);
+}

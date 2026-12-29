@@ -2,6 +2,6 @@
 V1 vin 0 DC -20.0
 R1 vin out 1000
 D1 out 0 dm
-.model dm D is=1e-14 bv=7 ibv=1e-3 isr=1e-13 ikr=1e-3
+.model dm D is=1e-14 bv=7 ibv=1e-4 isr=1e-13 ikr=1e-3
 .op
 .end

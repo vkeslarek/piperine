@@ -1,0 +1,8 @@
+* AC of the LC line, matched: the transfer is exp(-j w td)
+V1 s 0 DC 0 AC 1
+Rs s a 50
+O1 a 0 b 0 lline
+Rl b 0 50
+.model lline ltra l=2.5e-7 c=1e-10 len=1
+.ac dec 10 1Meg 1G
+.end

@@ -1,0 +1,33 @@
+//! Twin of `four_lines.cir`: ngspice's cpl3_4_line deck: four coupled lines, a pulse into line 1 through 1 kohm, the other ends to ground through 1 kohm and 1 Mohm.
+mod devices;
+use devices::*;
+use std::spice::line::CoupledTransmissionLines;
+use std::spice::source::{VoltageSource, piecewise_linear};
+
+module FourLines() {
+    signal n1: Electrical;
+    signal n2: Electrical;
+    signal n3: Electrical;
+    signal n4: Electrical;
+    signal n5: Electrical;
+    signal n6: Electrical;
+    signal n7: Electrical;
+    signal n8: Electrical;
+    signal n9: Electrical;
+    let ra = Resistor { r: 1k }(n1, n2);
+    let rb = Resistor { r: 1k }(gnd, n3);
+    let rc = Resistor { r: 1k }(gnd, n4);
+    let rd = Resistor { r: 1k }(gnd, n5);
+    let re = Resistor { r: 1M }(n6, gnd);
+    let rf = Resistor { r: 1M }(n7, gnd);
+    let rg = Resistor { r: 1M }(n8, gnd);
+    let rh = Resistor { r: 1M }(n9, gnd);
+    let p1 = CoupledTransmissionLines::<4> {
+        r: [[0.3, 0.0, 0.0, 0.0], [0.0, 0.3, 0.0, 0.0], [0.0, 0.0, 0.3, 0.0], [0.0, 0.0, 0.0, 0.3]],
+        l: [[9e-9, 5.4e-9, 0.0, 0.0], [5.4e-9, 9e-9, 5.4e-9, 0.0], [0.0, 5.4e-9, 9e-9, 5.4e-9], [0.0, 0.0, 5.4e-9, 9e-9]],
+        g: [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]],
+        c: [[3.5e-13, -3e-14, 0.0, 0.0], [-3e-14, 3.5e-13, -3e-14, 0.0], [0.0, -3e-14, 3.5e-13, -3e-14], [0.0, 0.0, -3e-14, 3.5e-13]],
+        length: 6.3,
+    }([n2, n3, n4, n5], [n6, n7, n8, n9]);
+    let vs1 = VoltageSource(n1, gnd) { waveform: piecewise_linear::<4> { points: [(15.9n, 0.0), (16.1n, 5.0), (31.9n, 5.0), (32.1n, 0.0)] } };
+}

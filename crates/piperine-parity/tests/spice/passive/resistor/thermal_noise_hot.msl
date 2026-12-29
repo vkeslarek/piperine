@@ -1,0 +1,11 @@
+//! Twin of `thermal_noise_hot.cir`: thermal noise at an instance temperature of 120 C.
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::VoltageSource;
+
+module ThermalNoiseHot() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(0.0), acmag: Some(1.0) };
+    let r1 = Resistor(vin, r#out) { r: 1000.0, temp: Some(120.0) };
+    let c1 = Capacitor(r#out, gnd) { c: 1.5915494309189535e-9 };
+}

@@ -1,0 +1,8 @@
+//! items: 8.1.10
+//! expect: accept
+
+module Bank(n: [Electrical; 2]) { }
+module Top() {
+    signal a: [Electrical; 2];
+    let b = Bank(a);
+}

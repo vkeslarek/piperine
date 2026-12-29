@@ -4,13 +4,32 @@
 
 
 
+use piperine_language_fixtures::checked::CheckedSource;
+use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::elaboration_forms::{ElaborationForms, IrReading};
 use piperine_language_fixtures::generic_sources::GenericSources;
 use piperine_language_fixtures::pom::PomSource;
 /// The natures every source places in the open.
 const HEAD: &str = GenericSources::HEAD;
 
 use piperine_language::pom::{DeclarationId, DeclarationKind, Design, Reflect};
-use piperine_language::types::{ImplTable, CheckedType, MethodLookup, MethodRank};
+use piperine_language::types::{BoundOracle, GenericBound, ImplTable, CheckedType, MethodLookup, MethodRank};
+
+/// Answers every question of the table about a type alike.
+struct EveryType {
+    /// The answer.
+    admitted: bool,
+}
+
+impl BoundOracle for EveryType {
+    fn satisfies(&mut self, _: &CheckedType, _: &GenericBound) -> bool {
+        self.admitted
+    }
+
+    fn every_part_has(&mut self, _: &CheckedType, _: DeclarationId) -> bool {
+        self.admitted
+    }
+}
 
 /// The declarations of a source, looked up by their owner and name.
 struct Items<'d> {
@@ -68,8 +87,8 @@ fn the_impl_table_answers_inherent_visible_and_implementation() {
     let lookup = MethodLookup::new(&design, std::rc::Rc::new(ImplTable::new(&design)));
     let root = design.root_crate().id();
     let sq = items.structure("Sq");
-    let admits = &mut |_: &CheckedType, _: &piperine_language::types::GenericBound| true;
-    let refuses = &mut |_: &CheckedType, _: &piperine_language::types::GenericBound| false;
+    let admits = &mut EveryType { admitted: true };
+    let refuses = &mut EveryType { admitted: false };
 
     // rank 1 (inherent): the functions of `impl Sq`, an associated function included; a constant is no method (§3.7.8
     // rank 1 holds functions, re-pinned with the lookup by rank from the table's `inherent`, which also answered `KIND`), and a trait
@@ -116,9 +135,10 @@ fn methods_associated_functions_and_constants_type_check() {
     let body = "let s = Sq::make(2.0); let a = s.area(); let t = s.scaled(2.0); let n = Sq::SIDES; let p = s.perimeter(); let d = s.double();";
     let found = GenericSources::analog_types(items, body, &["s", "a", "t", "n", "p", "d"]).unwrap_or_else(|errors| panic!("{errors:?}"));
     assert_eq!(found, ["s = struct `Sq`", "a = f64", "t = struct `Sq`", "n = u32", "p = f64", "d = f64"]);
-    // an argument of another type, and a call of an associated function as a method, are refused
+    // an argument of another type (`E0161`, no candidate takes it, §3.2.18; it was `E0180` until the decision of
+    // 2026-12-24), and a call of an associated function as a method, are refused
     let wrong = GenericSources::analog_types(items, "let s = Sq::make(2.0); let t = s.scaled(true);", &["t"]).expect_err("a bool for an f64");
-    assert_eq!(wrong[0].0, "E0180", "{wrong:?}");
+    assert_eq!(wrong[0].0, "E0161", "{wrong:?}");
     let no_self = GenericSources::analog_types(items, "let s = Sq::make(2.0); let t = s.make(1.0);", &["t"]).expect_err("`make` has no `self`");
     assert!(no_self[0].0 == "E0161" && no_self[0].1.contains("associated function with no `self`"), "{no_self:?}");
 }
@@ -160,10 +180,9 @@ fn a_non_function_item_in_an_impl_on_a_nature_is_e0132() {
 #[test]
 fn impl_trait_for_a_bundle_is_e0134() {
     // §3.1.9: `E0134` is retired (the name of this test is what the proof ledger cites): `impl Trait for` a bundle is an `impl`
-    // like any, so the `impl` is no `E0134`; the bundle used as a type is still refused by name (`P0001`)
+    // like any
     let found = GenericSources::standard_found("trait Tr { fn f(self) -> f64; }\nstruct Bn { out a: Bit }\nimpl Tr for Bn { fn f(self) -> f64 { 1.0 } }\n");
-    assert_eq!(GenericSources::codes_of(&found), ["P0001"], "{found:?}");
-    assert!(found[0].diagnostic.message.contains("a bundle is not supported yet"), "{found:?}");
+    assert_eq!(GenericSources::codes_of(&found), Vec::<String>::new(), "{found:?}");
 }
 
 #[test]
@@ -188,7 +207,7 @@ fn extra_items_signatures_supertraits_crate_and_pub_are_e0187() {
     let extra = GenericSources::e0187_messages(&format!("{shape}impl Shape for Sq {{ fn area(self) -> f64 {{ 1.0 }} fn extra(self) -> f64 {{ 1.0 }} }}\n"));
     assert!(extra.len() == 1 && extra[0].contains("`impl Shape for Sq` defines `extra`, which the trait does not have"), "{extra:?}");
     let signature = GenericSources::e0187_messages(&format!("{shape}impl Shape for Sq {{ fn area(self) -> bool {{ true }} }}\n"));
-    assert!(signature.len() == 1 && signature[0].contains("`area` has the type `fn(struct `Sq`) -> bool`, the trait gives it `fn(struct `Sq`) -> f64`"), "{signature:?}");
+    assert!(signature.len() == 1 && signature[0].contains("`area` has the type `fn(struct Sq) -> bool`, the trait gives it `fn(struct Sq) -> f64`"), "{signature:?}");
     // §3.7.3: a supertrait the type does not implement
     let supertrait = GenericSources::e0187_messages(&format!("{shape}trait Solid: Shape {{ fn volume(self) -> f64; }}\nimpl Solid for Sq {{ fn volume(self) -> f64 {{ 1.0 }} }}\n"));
     assert!(supertrait.len() == 1 && supertrait[0].contains("does not implement the supertrait `Shape`"), "{supertrait:?}");
@@ -219,6 +238,39 @@ fn an_impl_is_written_in_the_crate_of_the_trait_or_of_the_type() {
         let found = piperine_language::types::Types::check_model(&design).err().unwrap_or_default();
         assert_eq!(found.len(), expected, "{src}: {found:?}");
         assert!(found.iter().all(|d| d.diagnostic.message.contains("declares neither the trait nor the type")), "{found:?}");
+    }
+}
+
+#[test]
+fn an_impl_of_repr_or_resolve_is_held_to_the_crate_rule() {
+    // §3.7.7: `Repr` and `Resolve` are traits like any other, so an `impl` in a crate that declares neither the trait nor the
+    // type is `E0187`
+    use piperine_language::pom::CrateGraph;
+    let mut graph = CrateGraph::new();
+    let app = graph.add_crate("app", "app/lib.msl").unwrap();
+    let util = graph.add_crate("util", "util/lib.msl").unwrap();
+    graph.add_dependency(app, "util", util).unwrap();
+    let lib = "pub enum E { A, B }\npub nature Pad;\nimpl Discrete<bool> for Pad {}\n";
+    let repr = "use util::E;\nimpl Repr for E { const WIDTH: u32 = 1; fn encode(self) -> [bool; 1] { [match self { E::A => false, E::B => true }] } fn decode(b: [bool; 1]) -> Option<E> { if b[0] { Some(E::B) } else { Some(E::A) } } }\n";
+    let resolve = "use util::Pad;\nimpl Resolve<bool> for Pad { fn resolve<const N: usize>(d: [bool; N]) -> bool { false } }\n";
+    for src in [repr, resolve] {
+        let design = Design::builder().source("app/lib.msl", src).source("util/lib.msl", lib).crates(graph.clone()).build();
+        assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
+        let found = piperine_language::types::Types::check_model(&design).err().unwrap_or_default();
+        assert_eq!(found.iter().map(|d| d.diagnostic.code.as_ref()).collect::<Vec<_>>(), ["E0187"], "{src}: {found:?}");
+        assert!(found[0].diagnostic.message.contains("declares neither the trait nor the type"), "{found:?}");
+    }
+}
+
+#[test]
+fn an_item_of_an_impl_of_repr_or_resolve_is_not_pub() {
+    // §3.7.11: an item of a trait impl has the visibility of the trait, `Repr` and `Resolve` as any other
+    let repr = "#[derive(PartialEq)] enum Pick { A, B }\nimpl Repr for Pick { const WIDTH: u32 = 1; pub fn encode(self) -> [bool; 1] { [self == Pick::B] } fn decode(b: [bool; 1]) -> Option<Pick> { if b[0] { Some(Pick::B) } else { Some(Pick::A) } } }\n";
+    let resolve = "nature Pad; impl Discrete<bool> for Pad {}\nimpl Resolve<bool> for Pad { pub fn resolve<const N: usize>(d: [bool; N]) -> bool { false } }\n";
+    for (src, name) in [(repr, "encode"), (resolve, "resolve")] {
+        let found = GenericSources::e0187_messages(src);
+        assert_eq!(found.len(), 1, "{src}: {found:?}");
+        assert!(found[0].contains(&format!("the item `{name}` is written `pub`")), "{}", found[0]);
     }
 }
 
@@ -256,7 +308,7 @@ fn a_bound_with_trait_arguments_is_met_by_the_impl_naming_them() {
     let met = GenericSources::analog_types(items, "let s = S { a: 1.0 }; let r = takes_u8(s);", &["r"]);
     assert_eq!(met, Ok(vec!["r = u8".to_string()]));
     let unmet = GenericSources::analog_types(items, "let s = S { a: 1.0 }; let r = takes_bool(s);", &["r"]).expect_err("an impl for u8 is not one for bool");
-    assert!(unmet[0].0 == "E0187" && unmet[0].1.contains("does not satisfy the bound `Conv`"), "{unmet:?}");
+    assert!(unmet[0].0 == "E0187" && unmet[0].1.contains("does not satisfy the bound `Conv<bool>`"), "{unmet:?}");
 }
 
 #[test]
@@ -271,7 +323,7 @@ fn a_blanket_impl_applies_to_every_type_its_bound_admits() {
     let design = PomSource::with_core(&format!("{HEAD}{items}"));
     let table = piperine_language::types::ImplTable::new(&design);
     let known = Items { design: &design }.trait_("Known");
-    let all = &mut |_: &CheckedType, _: &piperine_language::types::GenericBound| true;
+    let all = &mut EveryType { admitted: true };
     assert!(table.implements(&CheckedType::F64, known, all));
 }
 
@@ -329,6 +381,40 @@ const GENERIC_PAIR: &str = "#[derive(PartialEq)] struct Pair<T> { a: T, b: T }\n
         fn encode(self) -> [bool; 2 * T::WIDTH] { let first = self.a.encode(); let second = self.b.encode(); [false; 2 * T::WIDTH] }\n\
         fn decode(levels: [bool; 2 * T::WIDTH]) -> Option<Pair<T>> { None }\n\
     }\n";
+
+/// The trait `Repr` as Part I §2 prints it, under a name of the model's own, with a type that implements it.
+const LAYOUT: &str = "pub trait Layout {\n\
+        const WIDTH: u32;\n\
+        fn encode(self) -> [bool; Self::WIDTH];\n\
+        fn decode(levels: [bool; Self::WIDTH]) -> Option<Self>;\n\
+    }\n\
+    struct Three { a: bool }\n\
+    impl Layout for Three { const WIDTH: u32 = 3; fn encode(self) -> [bool; 3] { [self.a; 3] } fn decode(levels: [bool; 3]) -> Option<Three> { Some(Three { a: levels[0] }) } }\n\
+    fn levels<T: Layout>(x: T) -> [bool; T::WIDTH] { x.encode() }\n\
+    fn turned<T: Layout>(x: T) -> Option<T> { T::decode(levels(x)) }\n\
+    module Top() { }\n";
+
+#[test]
+fn a_model_writes_the_trait_repr_under_its_own_name() {
+    // §1.2.5, §3.7.1: the constant of any trait is a length, as `WIDTH` of `Repr` is
+    let used = "fn three() -> [bool; 3] { levels(Three { a: true }) }\nanalog for Top { let a = three(); let b = turned(Three { a: true }); }\n";
+    assert_eq!(CheckedSource::standard_outcome(&format!("{LAYOUT}{used}")), Vec::new());
+    // the length is the one the `impl` of the type gives, known where the type is
+    let found = CheckedSource::standard_outcome(&format!("{LAYOUT}analog for Top {{ let a: [bool; 4] = levels(Three {{ a: true }}); }}\n"));
+    assert!(matches!(found.as_slice(), [(code, message)] if code == "E0180" && message.contains("[bool; 4]") && message.contains("[bool; 3]")), "{found:?}");
+}
+
+#[test]
+fn a_length_over_a_constant_of_an_open_type_names_the_type() {
+    // §1.2.3: `2 * T::WIDTH` and `2 * U::WIDTH` are two lengths of one definition
+    let two = "fn mixed<T: Layout, U: Layout>(x: T, y: U) -> [bool; 2 * T::WIDTH] { [true; 2 * U::WIDTH] }\nanalog for Top { let a = mixed(Three { a: true }, Three { a: true }); }\n";
+    let found = CheckedSource::standard_outcome(&format!("{LAYOUT}{two}"));
+    assert!(matches!(found.as_slice(), [(code, message)] if code == "E0180" && message.contains("2 * T::WIDTH")), "{found:?}");
+    // a constant that is no integer counts nothing
+    let gain = "trait Gain { const GAIN: f64; }\nstruct One { a: bool }\nimpl Gain for One { const GAIN: f64 = 2.0; }\nfn gained<T: Gain>(x: T) -> [f64; T::GAIN] { [1.0; 2] }\nmodule Top() { }\nanalog for Top { let a = gained(One { a: true }); }\n";
+    let found = CheckedSource::standard_outcome(gain);
+    assert!(found.iter().any(|(code, message)| code == "E0188" && message.contains("T::GAIN")), "{found:?}");
+}
 
 #[test]
 fn a_hand_written_repr_on_a_generic_type_is_typed_per_argument() {
@@ -545,8 +631,8 @@ fn vis02_ac1_inherent_impl_written_outside_crate_declares_type() {
 
 #[test]
 fn vis02_ac2_crate_implements_trait_another_crate_own_module() {
-    // VIS-02 AC 2, §3.7.7: a crate implements a trait of another crate for its own module, nature or struct; an alias is no
-    // type (§8.6.11, §8.6.14), so an `impl` written for one is `E0382` and nothing else
+    // VIS-02 AC 2, §3.7.7: a crate implements a trait of another crate for its own module, nature or struct; an `impl`
+    // written for an alias of its own module is one for that module (§8.6.11, CALL-05 AC 2)
     use piperine_language::pom::CrateGraph;
     let mut graph = CrateGraph::new();
     let app = graph.add_crate("app", "app/lib.msl").unwrap();
@@ -567,7 +653,7 @@ fn vis02_ac2_crate_implements_trait_another_crate_own_module() {
     let src = "use util::Tr;\nmodule M() { }\nalias A = M;\nimpl Tr for A { fn f(self) -> f64 { 1.0 } }\n";
     let design = Design::builder().source("app/lib.msl", src).source("util/lib.msl", lib).crates(graph.clone()).build();
     let codes: Vec<String> = piperine_language::types::Types::check_model(&design).err().unwrap_or_default().into_iter().map(|diagnostic| diagnostic.diagnostic.code.to_string()).collect();
-    assert_eq!(codes, ["E0382"], "{src}");
+    assert!(codes.is_empty(), "{src}: {codes:?}");
 }
 
 #[test]
@@ -659,6 +745,16 @@ fn name08_ac2_give_derivable_trait_repr_width_0_so() {
 }
 
 #[test]
+fn name08_ac2_option_of_empty_array_is_no_table_row() {
+    // §22.6.4: a row part with no leaf has no column, so `Option<[f64; 0]>` is no `TableRow` (its `None` could never be
+    // written), and an array of it, in a tuple, breaks the bound too
+    let source = |call: &str| format!("fn need<T: TableRow>(x: T) -> bool {{ true }}\nfn caller() -> bool {{ let empty: Option<[f64; 0]> = None; {call} }}\n");
+    for call in ["need(empty)", "need((1.5, empty))", "need([empty, empty])"] {
+        assert_eq!(GenericSources::codes_of(&GenericSources::standard_found(&source(call))), ["E0187"], "`{call}`");
+    }
+}
+
+#[test]
 fn name08_ac4_recordvalue_written_derive_report_e0904() {
     // P1.12, A.1, §3.2.13: no derive gives `RecordValue`, a type has it when every part of it does; the name in a `#[derive]`
     // is `E0904` at the name, once for each time it is written, and a derive of the traits of H.8 beside it is not one
@@ -674,7 +770,8 @@ fn name08_ac4_recordvalue_written_derive_report_e0904() {
 /// body. (`encode` in a param value is the elaborator's, refused by name until it lands.)
 #[test]
 fn a_repr_enum_tag_holds_its_largest_discriminant() {
-    let items = "#[derive(Repr, PartialEq)] enum E { A = 3, B = 7 }\n\
+    // re-pinned by T257: the sparse discriminants 3 and 7 need `#[repr(u3)]` (§1.3.7), which gives the 3-level tag the largest discriminant gave
+    let items = "#[derive(Repr, PartialEq)] #[repr(u3)] enum E { A = 3, B = 7 }\n\
                  fn levels(x: E) -> [bool; 3] { x.encode() }\n\
                  fn set(l: [bool; 3]) -> f64 { (if l[0] { 1.0 } else { 0.0 }) + (if l[1] { 10.0 } else { 0.0 }) + (if l[2] { 100.0 } else { 0.0 }) }\n";
     let top = "module Top() { w: f64 = E::WIDTH as f64; signal s: Bit<E> = E::B; signal o: Electrical; }\nanalog for Top { i(o) +> set(levels(E::B)) + set(E::A.encode()); }\n";
@@ -684,4 +781,71 @@ fn a_repr_enum_tag_holds_its_largest_discriminant() {
     let (_, data) = piperine_language_fixtures::elaboration_forms::IrReading::arena_entry(&ir, "E");
     let piperine_ir::ModelTypeKind::Enum { tag_levels, variants } = &data.kind else { panic!("`E` is an enum: {:?}", data.kind) };
     assert_eq!((*tag_levels, variants.iter().map(|variant| variant.discriminant).collect::<Vec<_>>()), (3, vec![3, 7]));
+}
+
+#[test]
+fn a_range_without_both_bounds_is_no_source_of_elements() {
+    // H.6 rule 3: ranges over floats and ranges without a lower or an upper bound are not iterators, so none meets `IntoIterator` or
+    // `Reversible` (H.7), and none has their methods
+    let items = "fn count<T, I: IntoIterator<T>>(i: I) -> usize { i.into_iter().count() }\nfn back<T, I: Reversible<T>>(i: I) -> usize { i.rev().count() }";
+    for (value, code) in [
+        ("[1u8, 2].iter().zip(0u8..).count()", "E0187"),
+        ("[1u8, 2].iter().zip(..3u8).count()", "E0187"),
+        ("(0u8..3).zip(0u8..).count()", "E0187"),
+        ("count(0u8..)", "E0187"),
+        ("count(0.0..1.0)", "E0187"),
+        ("back(0u8..)", "E0187"),
+        ("(0u8..).into_iter().count()", "E0161"),
+        ("Range::into_iter(0u8..).count()", "E0161"),
+        ("IntoIterator::into_iter(0u8..).count()", "E0187"),
+    ] {
+        let found = SourceElaboration::run(&ElaborationForms::with_params(items, &format!("x: usize = {value};")), "Top").expect_err(value);
+        assert_eq!(SourceElaboration::codes(&found), [code], "{value}: {found:?}");
+    }
+    let values = IrReading::param_values(&ElaborationForms::with_params(items, "a: usize = [1u8, 2].iter().zip(0u8..3).count(); b: usize = count(0u8..=3); c: usize = back(0u8..3); d: usize = Range::into_iter(0u8..3).count(); e: usize = count([1u8]);"));
+    assert_eq!(values, ["2", "4", "3", "3", "1"]);
+}
+
+/// Every derivable trait of H.8 is one entry of the table for a struct that lists it, held at a bound by the derive; a struct that does
+/// not list it, and one whose field lacks it, are `E0187` at the call.
+#[test]
+fn a_derive_meets_the_bound_of_each_trait_it_lists() {
+    let head = "#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Default, Debug, Hash)] struct All { a: () }\nstruct Bare { a: () }\n#[derive(Debug)] struct G<T> { t: T }\n";
+    for bound in ["Repr", "PartialEq", "Eq", "PartialOrd", "Ord", "Default", "Debug", "Hash"] {
+        let call = |value: &str| GenericSources::standard_codes(&format!("{head}fn needs<T: {bound}>(t: T) -> bool {{ true }}\nfn call() -> bool {{ needs({value}) }}\n"));
+        assert_eq!(call("All { a: () }"), Vec::<String>::new(), "{bound}");
+        assert_eq!(call("(All { a: () }, [All { a: () }; 2])"), Vec::<String>::new(), "{bound} of a tuple and an array, by their parts");
+        assert_eq!(call("Bare { a: () }"), ["E0187"], "{bound}");
+        assert_eq!(call("(Bare { a: () }, true)"), ["E0187"], "{bound} of a tuple with a part that lacks it");
+    }
+    let debug = |value: &str| GenericSources::standard_codes(&format!("{head}fn needs<T: Debug>(t: T) -> bool {{ true }}\nfn call() -> bool {{ needs({value}) }}\n"));
+    assert_eq!(debug("G { t: 1u8 }"), Vec::<String>::new());
+    assert_eq!(debug("G { t: Bare { a: () } }"), ["E0187"], "a derive of a generic type holds for the arguments that have the trait (H.8 rule 6)");
+}
+
+/// A bound that names the supertrait gives it: `impl<T: A> B for T` where `trait B: A`.
+#[test]
+fn a_bound_gives_the_supertrait_it_names() {
+    let traits = "trait A { fn a(self) -> bool { true } }\ntrait B: A { fn b(self) -> bool { self.a() } }\n";
+    assert_eq!(GenericSources::standard_codes(&format!("{traits}impl<T: A> B for T {{}}\n")), Vec::<String>::new());
+    assert_eq!(GenericSources::standard_codes(&format!("{traits}impl<T: Repr> B for T {{}}\n")), ["E0187"]);
+}
+
+#[test]
+fn a_derive_is_judged_for_each_type_and_not_once_for_a_declaration() {
+    // H.8 rule 6: `G<G<Bare>>` has `Debug` when its field `G<Bare>` has it, which `Bare` denies
+    let head = "struct Bare { a: u8 }\n#[derive(Debug)]\nstruct G<T> { t: T }\nfn needs<T: Debug>(x: T) -> u8 { 1 }\n";
+    for value in ["G { t: Bare { a: 0 } }", "G { t: G { t: Bare { a: 0 } } }", "G { t: [G { t: (G { t: Bare { a: 0 } }, 1u8) }] }"] {
+        assert_eq!(GenericSources::standard_codes(&format!("{head}fn top() -> u8 {{ needs({value}) }}")), ["E0187"], "{value}");
+    }
+    assert_eq!(GenericSources::standard_codes(&format!("{head}fn top() -> u8 {{ needs(G {{ t: G {{ t: 1u8 }} }}) }}")), Vec::<String>::new());
+}
+
+#[test]
+fn a_derive_over_a_type_that_contains_itself_ends() {
+    // §1.3.8: the type is refused where it is written, and judging its derive ends
+    for field in ["Option<L<T>>", "[L<T>; 2]", "Option<L<(T, T)>>"] {
+        let source = format!("#[derive(Debug)]\nstruct L<T> {{ v: T, next: {field} }}\nfn needs<T: Debug>(x: T) -> u8 {{ 1 }}\nfn top(x: L<u8>) -> u8 {{ needs(x) }}");
+        assert!(GenericSources::standard_codes(&source).iter().any(|code| code == "E0186"), "{field}");
+    }
 }

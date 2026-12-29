@@ -1,0 +1,13 @@
+//! Twin of `reported_charges.cir`: the gate charges and the charge currents ngspice reports for a Parker-Skellern JFET (level 2) while its gate rises through the threshold, with capacitances of farads over seconds so that they stand far above the floor of the contract.
+mod devices;
+use devices::*;
+use std::spice::jfet::{Jfet2, JfetPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module ReportedCharges() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 1.5 }(d, gnd);
+    let vg = VoltageSource(g, gnd) { waveform: pulse { v1: -3.0, v2: 0.5, td: 0.02, tr: 3.0, tf: 1.0, pw: Some(10.0), per: Some(20.0) } };
+    let j1 = Jfet2 { polarity: JfetPolarity::Njf, area: 2.5, m: Some(3.0), vt0: -2.5, beta: 0.003, p: 2.2, q: 2.1, delta: 0.5, lfgam: 0.02, lfg1: 0.003, lfg2: 0.0002, hfgam: Some(0.03), hfeta: 0.02, hfe1: 0.002, vst: 0.05, mvst: 0.02, xi: 20.0, z: 0.7, ibd: 1e-09, vbd: 2.0, cgs: 2.0, cgd: 1.0, lambda: 0.01, is: 1e-14 }(d, g, gnd);
+}

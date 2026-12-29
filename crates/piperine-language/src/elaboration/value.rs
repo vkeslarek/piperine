@@ -2,40 +2,46 @@
 
 mod aggregate;
 mod argument_order;
+mod callable_params;
 mod closures;
 pub(super) mod compound;
 mod control;
-mod derived;
 mod derived_equality;
-pub(super) mod environment;
 mod exits;
 pub(super) mod expressions;
 pub(super) mod files;
+mod filtered_sequences;
 pub(super) mod link;
 mod imported;
 mod intrinsics;
 mod iterators;
+pub(super) mod leaf_values;
 mod levels;
 mod logical_impls;
 mod methods;
+mod node_exits;
+pub(super) mod numbered_functions;
+pub(super) mod numbered_types;
 pub(super) mod optional_inputs;
+pub(super) mod operand_exits;
 pub(super) mod bound_lets;
 pub(super) mod patterns;
 mod repr;
-mod assignments;
-mod replays;
+mod residual_lowering;
+mod sequence_values;
 mod returns;
 mod try_impls;
 pub(super) mod state;
 pub(super) mod table_model;
 pub(super) mod tables;
 mod types;
+mod optional_nodes;
 
 use std::ops::{Deref, DerefMut};
 
 use super::elaborator::Elaboration;
 
-/// Lowers value code (§1.5, §3): the owner of the methods of `elab/value/`. It borrows the whole run: lowering is mutually recursive and reaches the other concerns.
+/// Lowers value code (§1.5, §3): the owner of the methods of `elaboration/value/`. It borrows the whole run: lowering is mutually recursive and reaches the other concerns.
 pub(in crate::elaboration) struct ValueLowering<'e, 'd, 't> {
     /// The run this view lowers through.
     elaboration: &'e mut Elaboration<'d, 't>,

@@ -50,7 +50,7 @@ impl AcComparison {
     }
 }
 
-/// The capacitor of the `ac_rc` twin written `2.0 * ddt(0.5 * c * v)` (`tests/structure/`), swept on
+/// The capacitor of the `ac_rc` twin written `2.0 * ddt(q)`, `q` the charge `0.5 * c * v`, (`tests/structure/`), swept on
 /// the compiled design against ngspice's reference of the unchanged circuit.
 #[test]
 fn ac_rc_with_a_scaled_derivative() {
@@ -84,7 +84,7 @@ fn ac_rc_with_a_scaled_derivative() {
     }
 }
 
-/// The small-signal run of the `delay_tline` twin: `0.5 * delay(v(src), 1.05 us)` is a gain of one half
+/// The small-signal run of the `delay_tline` twin: `0.5 * delay(src, 1.05 us)` is a gain of one half
 /// and a phase of `-w * 1.05 us`, what ngspice's lossless line matched at both
 /// ends gives, over the 41 points of `ac dec 10 1k 10Meg`.
 struct LineSweep;

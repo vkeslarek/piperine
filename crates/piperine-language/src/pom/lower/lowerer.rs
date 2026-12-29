@@ -117,10 +117,10 @@ impl Lowerer<'_> {
         ast: &ast::File,
         provider: &dyn SourceProvider,
         path: PathBuf,
-        standard_library: Option<&mut StandardLibraryReach>,
+        reach: &mut StandardLibraryReach,
     ) {
         let chain = vec![provider.canonical(&path)];
-        let mut lw = Lowerer { design, file, owner: ns, provider, path, is_root: true, inline: Vec::new(), chain, standard_library };
+        let mut lw = Lowerer { design, file, owner: ns, provider, path, is_root: true, inline: Vec::new(), chain, reach };
         // The `//!` comments at the top of a file are the file namespace's docs.
         lw.design.declaration_mut(ns).meta.docs = ast.inner_docs.iter().map(|d| Self::doc(d, true, file)).collect();
         for item in &ast.items {

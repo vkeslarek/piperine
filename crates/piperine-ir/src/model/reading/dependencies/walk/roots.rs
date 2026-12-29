@@ -1,9 +1,11 @@
 //! The roots of a body's walk: its param checks, drives, events, sites and reactions, and the
 //! analog block. Each root is walked in a scope of its own, the analog block in one scope.
 
+use std::collections::BTreeMap;
+
 use super::{WalkScope, Task, DependencyWalk};
 use crate::ids::{ExpressionId, StatementId};
-use crate::model::{BodyData, EventSource, Ir, Statement};
+use crate::model::{BodyData, EventSource, HistoryRole, HistorySiteId, Ir, Statement};
 
 use super::super::{BodyDependencies, Sources};
 
@@ -14,12 +16,19 @@ struct DriveSources {
 }
 
 /// The sources of the events of a body: what each guard, `cross`, `at` and tolerance reads.
-struct EventSources {
+struct EventRoots {
     guards: Vec<Sources>,
     time_tolerances: Vec<Sources>,
     error_tolerances: Vec<Sources>,
     crosses: Vec<Sources>,
     times: Vec<Sources>,
+}
+
+/// The sources of the inputs of a body's sites, each read where the `analog` block ends: a read of a local is what the
+/// block bound it to, with what the statements that wrote it only ran with it kept apart (`SourceSets::ran`).
+struct SiteInputSources {
+    histories: BTreeMap<(HistorySiteId, HistoryRole), Sources>,
+    noise_densities: Vec<Sources>,
 }
 
 impl<'a> DependencyWalk<'a> {
@@ -30,33 +39,20 @@ impl<'a> DependencyWalk<'a> {
         let checks = walk.param_checks(data, &owner);
         let drives = walk.drive_sources(data, &owner);
         let events = walk.event_sources(data, &owner);
-        let derivative_states: Vec<Sources> = data.derivatives.iter().map(|d| walk.root_sources(data, &owner, Some(d.state))).collect();
-        let derivative_abstols: Vec<Sources> = data.derivatives.iter().map(|d| walk.root_sources(data, &owner, d.abstol)).collect();
-        // a delay's expressions read the site's own locals
-        let delay_inputs: Vec<Sources> = data.delays.iter().map(|d| walk.closure_sources(&owner, d.input, d.locals.len())).collect();
-        let delay_times: Vec<Sources> = data.delays.iter().map(|d| walk.closure_sources(&owner, d.time, d.locals.len())).collect();
-        let delay_maxima: Vec<Sources> = data.delays.iter().map(|d| d.maximum.map_or_else(Sources::default, |m| walk.closure_sources(&owner, m, d.locals.len()))).collect();
-        let convolutions: Vec<[Sources; 6]> = data
-            .convolutions
-            .iter()
-            .map(|c| {
-                let [relative, absolute] = [c.relative_tolerance, c.absolute_tolerance].map(|root| walk.root_sources(data, &owner, root));
-                // the input, the steady gain and the closures read the site's own locals
-                let [input, second_integral, steady, response] = [c.input, c.second_integral, c.steady, c.response].map(|root| walk.closure_sources(&owner, root, c.locals.len()));
-                [input, second_integral, steady, response, relative, absolute]
-            })
-            .collect();
-        let last_accepted_inputs: Vec<Sources> = data.last_accepted.iter().map(|site| walk.root_sources(data, &owner, Some(site.input))).collect();
-        let noise_densities: Vec<Sources> = data.noise_sources.iter().map(|n| walk.root_sources(data, &owner, Some(n.density))).collect();
         let reactions = walk.reaction_sources(data, &owner);
-        walk.limit_conditions(data, &owner);
-        walk.analog_block(data, owner.clone());
-        let observables = walk.observable_sources(data, &owner).into_iter().map(Sources::flattened).collect();
+        walk.analog_block(data, &owner);
+        walk.limit_conditions(data);
+        let inputs = walk.site_inputs(data, &owner);
+        let observables = walk.observable_sources(data);
         let [flow_partials, charge_partials, limit_partials] = walk.flatten_runs();
+        let noise_densities = inputs.noise_densities.into_iter().map(|density| walk.at_solution(density)).collect();
+        let observables = observables.into_iter().map(|value| walk.at_solution(value)).collect();
+        let history_partials = inputs.histories.iter().filter(|((_, role), _)| *role == HistoryRole::Input).map(|((site, _), input)| (*site, input.flowing())).collect();
         BodyDependencies {
             flow_partials,
             charge_partials,
             limit_partials,
+            history_partials,
             flow: walk.flow,
             charge: walk.charge,
             affine: walk.affine,
@@ -72,15 +68,10 @@ impl<'a> DependencyWalk<'a> {
             caps: walk.caps,
             ttols: events.time_tolerances,
             etols: events.error_tolerances,
-            derivative_states,
-            derivative_abstols,
-            delay_inputs,
-            delay_times,
-            delay_maxima,
-            convolutions,
-            last_accepted_inputs,
+            histories: inputs.histories.into_iter().map(|(key, sources)| (key, sources.flattened())).collect(),
             noise_densities,
             traces: walk.traces,
+            faults: walk.faults.flattened(),
             observables,
         }
     }
@@ -109,6 +100,7 @@ impl<'a> DependencyWalk<'a> {
             charge: vec![Sources::default(); branches],
             affine: vec![true; branches],
             limits: vec![Sources::default(); data.limits.len()],
+            limit_inputs: vec![Sources::default(); data.limits.len()],
             stimuli: vec![Sources::default(); data.stimuli.len()],
             reads: None,
             evaluated: None,
@@ -116,6 +108,7 @@ impl<'a> DependencyWalk<'a> {
             written: super::StatementWrites::default(),
             caps: Vec::new(),
             traces: vec![Sources::default(); data.traces.len()],
+            faults: Sources::default(),
             held: std::collections::HashMap::new(),
             enclosing: Vec::new(),
             frames: Vec::new(),
@@ -137,11 +130,60 @@ impl<'a> DependencyWalk<'a> {
         }
     }
 
-    /// What the closure `root` reads, its locals a table of `locals` of its own (a convolution site's).
+    /// What the value `root` of a drive or an event reads, its locals a table of `locals` of its own. The code runs whole, so it
+    /// reads what a step its value does not use reads too: a `let` no one reads, an assignment to a name nothing returns.
     fn closure_sources(&mut self, owner: &str, root: ExpressionId, locals: usize) -> Sources {
         self.scopes = vec![WalkScope::new(owner.to_string(), true, locals)];
+        self.reads = Some(Sources::default());
+        self.run(Task::Expression(root));
+        let mut sources = self.pop().sources;
+        sources.join(&self.reads.take().unwrap_or_default());
+        sources
+    }
+
+    /// What `root` reads where the `analog` block ended (`analog_block` leaves its scope open): a read of a local of the
+    /// block is what the block last bound it to.
+    fn block_end_sources(&mut self, root: ExpressionId) -> Sources {
         self.run(Task::Expression(root));
         self.pop().sources
+    }
+
+    /// What the input `root` of a site reads: over the site's own table of `locals` when it has one, else where the
+    /// `analog` block ended.
+    fn site_sources(&mut self, owner: &str, root: ExpressionId, locals: usize) -> Sources {
+        if locals == 0 {
+            return self.block_end_sources(root);
+        }
+        let block = std::mem::replace(&mut self.scopes, vec![WalkScope::new(owner.to_string(), true, locals)]);
+        self.run(Task::Expression(root));
+        self.scopes = block;
+        self.pop().sources
+    }
+
+    /// What the arguments of every history site and the density of every noise source read.
+    fn site_inputs(&mut self, data: &BodyData, owner: &str) -> SiteInputSources {
+        let mut histories = BTreeMap::new();
+        for (id, site) in data.history_sites.iter() {
+            for (role, _) in site.operator.roles() {
+                let sources = site.argument(*role).map_or_else(Sources::default, |root| self.site_sources(owner, root, site.locals.len()));
+                histories.insert((id, *role), sources);
+            }
+        }
+        SiteInputSources { histories, noise_densities: data.noise_sources.iter().map(|source| self.block_end_sources(source.density)).collect() }
+    }
+
+    /// `sources` as a function evaluated at a solution reads them: it reads a `limit` as its input (§14.7.4), so each
+    /// `limit` site gives way to what flows into its input, itself read at the solution.
+    fn at_solution(&self, sources: Sources) -> Sources {
+        let mut settled = sources.flattened();
+        let mut open: Vec<u32> = std::mem::take(&mut settled.limits).into_iter().collect();
+        let mut read: std::collections::BTreeSet<u32> = open.iter().copied().collect();
+        while let Some(site) = open.pop() {
+            let mut input = self.limit_inputs[site as usize].clone().flattened();
+            open.extend(std::mem::take(&mut input.limits).into_iter().filter(|inner| read.insert(*inner)));
+            settled.join(&input);
+        }
+        settled
     }
 
     /// What each param's `where` check reads.
@@ -152,39 +194,42 @@ impl<'a> DependencyWalk<'a> {
     /// What each drive's value and `after` delay read.
     fn drive_sources(&mut self, data: &BodyData, owner: &str) -> DriveSources {
         let mut drives = DriveSources { values: Vec::with_capacity(data.drives.len()), afters: Vec::with_capacity(data.drives.len()) };
+        let locals = data.locals_of_drives().len();
         for drive in &data.drives {
-            drives.values.push(self.root_sources(data, owner, Some(drive.value)));
-            drives.afters.push(self.root_sources(data, owner, drive.after));
+            drives.values.push(self.closure_sources(owner, drive.value, locals));
+            drives.afters.push(drive.after.map_or_else(Sources::default, |after| self.closure_sources(owner, after, locals)));
         }
         drives
     }
 
     /// What each event's `cross`, tolerances, `at` and guard read.
-    fn event_sources(&mut self, data: &BodyData, owner: &str) -> EventSources {
+    fn event_sources(&mut self, data: &BodyData, owner: &str) -> EventRoots {
         let count = data.events.len();
-        let mut events = EventSources { guards: Vec::with_capacity(count), time_tolerances: Vec::with_capacity(count), error_tolerances: Vec::with_capacity(count), crosses: Vec::with_capacity(count), times: Vec::with_capacity(count) };
+        let locals = data.locals_of_drives().len();
+        let mut read = |root: Option<ExpressionId>| root.map_or_else(Sources::default, |root| self.closure_sources(owner, root, locals));
+        let mut events = EventRoots { guards: Vec::with_capacity(count), time_tolerances: Vec::with_capacity(count), error_tolerances: Vec::with_capacity(count), crosses: Vec::with_capacity(count), times: Vec::with_capacity(count) };
         for event in &data.events {
             let cross = match event.source {
                 EventSource::Cross { expression: e, .. } => Some(e),
                 EventSource::Changed(_) | EventSource::At(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => None,
             };
-            events.crosses.push(self.root_sources(data, owner, cross));
+            events.crosses.push(read(cross));
             let ttol = match event.source {
                 EventSource::Cross { ttol, .. } => ttol,
                 EventSource::Changed(_) | EventSource::At(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => None,
             };
-            events.time_tolerances.push(self.root_sources(data, owner, ttol));
+            events.time_tolerances.push(read(ttol));
             let etol = match event.source {
                 EventSource::Cross { etol, .. } => etol,
                 EventSource::Changed(_) | EventSource::At(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => None,
             };
-            events.error_tolerances.push(self.root_sources(data, owner, etol));
+            events.error_tolerances.push(read(etol));
             let at = match event.source {
                 EventSource::At(e) => Some(e),
                 EventSource::Changed(_) | EventSource::Cross { .. } | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => None,
             };
-            events.times.push(self.root_sources(data, owner, at));
-            events.guards.push(self.root_sources(data, owner, event.guard));
+            events.times.push(read(at));
+            events.guards.push(read(event.guard));
         }
         events
     }
@@ -204,40 +249,42 @@ impl<'a> DependencyWalk<'a> {
     }
 
     /// What enables a `limit` under a condition is read by its site, as its input is.
-    fn limit_conditions(&mut self, data: &BodyData, owner: &str) {
+    fn limit_conditions(&mut self, data: &BodyData) {
         for (i, site) in data.limits.iter().enumerate() {
             let Some(enabled) = site.enabled else { continue };
-            let sources = self.root_sources(data, owner, Some(enabled));
+            let sources = self.block_end_sources(enabled);
             self.limits[i].join(&sources);
         }
     }
 
-    /// What each observable `let` reads: its expression walked where the `analog` block ended, so a read of a local of
-    /// the block is what the block last bound it to; in a fresh scope when the body has no block.
-    fn observable_sources(&mut self, data: &BodyData, owner: &str) -> Vec<Sources> {
-        if data.analog.is_none() {
-            self.scopes = vec![WalkScope::new(owner.to_string(), true, data.locals.len())];
+    /// What each observable `let` reads, where the statements run for them after the `analog` block end. No sum and no fault of the
+    /// block is theirs.
+    fn observable_sources(&mut self, data: &BodyData) -> Vec<Sources> {
+        for &statement in &data.observation {
+            self.evaluated = Some(Sources::default());
+            self.run(Task::Statement(statement));
+            let evaluated = self.evaluated.take().unwrap_or_default();
+            self.reach_writes(statement, evaluated);
         }
-        data.observables
-            .iter()
-            .map(|observable| {
-                self.run(Task::Expression(observable.expression));
-                self.pop().sources
-            })
-            .collect()
+        data.observables.iter().map(|observable| self.block_end_sources(observable.expression)).collect()
     }
 
     /// The statements of the `analog` block, walked in one scope. The device code runs a statement whole when it needs
     /// anything the statement writes (a loop, an `if` or a block that assigns a local read later is kept as one), so the
     /// function that computes anything the statement writes reads what the statement reads anywhere (`reach_writes`).
-    fn analog_block(&mut self, data: &BodyData, owner: String) {
+    /// The scope stays open for what is read where the block ends: a site's input, a `limit`'s condition, an observable;
+    /// a body with no block opens an empty one.
+    fn analog_block(&mut self, data: &BodyData, owner: &str) {
+        self.scopes = vec![WalkScope::new(owner.to_string(), true, data.locals.len())];
         if let Some(analog) = &data.analog {
-            self.scopes = vec![WalkScope::new(owner, true, data.locals.len())];
             for &statement in analog {
                 self.evaluated = Some(Sources::default());
                 self.written = super::StatementWrites::default();
                 self.run(Task::Statement(statement));
                 let evaluated = self.evaluated.take().unwrap_or_default();
+                if self.ir.statement_can_fault(statement) {
+                    self.faults.join(&evaluated);
+                }
                 self.reach_writes(statement, evaluated);
             }
         }
@@ -248,12 +295,11 @@ impl<'a> DependencyWalk<'a> {
     /// flows into each of them is what the walk joined there, path by path and arm by arm; the statement's other reads are
     /// read by the function that computes them, never a partial.
     fn reach_writes(&mut self, statement: StatementId, evaluated: Sources) {
-        let written: Vec<u32> = match &self.ir.statements[statement.index()] {
-            Statement::Let { local, .. } => vec![*local],
-            Statement::Assign { place, .. } => vec![place.local],
-            Statement::Expression(expression) => self.ir.written_locals(*expression),
-            _ => Vec::new(),
-        };
+        let statement = &self.ir.statements[statement.index()];
+        let mut written = self.ir.locals_written_by(statement);
+        if let Statement::Let { local, .. } = statement {
+            written.push(*local);
+        }
         for local in written {
             let Some(Some(mut value)) = self.scope().locals.get(local as usize).cloned() else { continue };
             value.sources.run_with(&evaluated);

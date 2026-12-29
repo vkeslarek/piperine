@@ -1,0 +1,19 @@
+//! A `for` over every shape of irrefutable pattern (§1.6.11): a tuple, a struct, a tuple struct, an array and a `@` binding,
+//! over an array literal and over a range.
+
+struct Point { a: f64, b: f64 }
+struct Wrapped(f64);
+
+fn walk(x: f64) -> f64 {
+    let s = 0.0;
+    for (a, b) in [(x, 2.0), (3.0, 4.0)] { s += a * b; }
+    for Point { a, b } in [Point { a: x, b: 2.0 }, Point { a: 3.0, b: 4.0 }] { s += a * b; }
+    for Wrapped(a) in [Wrapped(1.0), Wrapped(2.0)] { s += a; }
+    for [a, b] in [[1.0, 2.0], [3.0, 4.0]] { s += a * 10.0 + b; }
+    for q @ (a, b) in [(1.0, 2.0)] { s += q.1 + a + b; }
+    for i @ _ in 0..3 { s += i as f64; }
+    s
+}
+
+module Bench() { signal x: Electrical; signal o: Electrical; }
+analog for Bench { v(x) +> 0.5; v(o) +> walk(v(x)); }

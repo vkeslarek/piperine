@@ -1,0 +1,7 @@
+* the derived threshold of an n-channel transistor with an aluminium gate (tpg=0), its surface potential given: the transfer curve in saturation
+V1 g 0 DC 0
+V2 d 0 DC 4.0
+M1 d g 0 0 nm w=10u l=2u
+.model nm nmos (level=1 tox=4e-8 nsub=5e15 tpg=0 phi=0.65 lambda=0.01)
+.dc v1 -0.5 4 0.05
+.end

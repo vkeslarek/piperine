@@ -1,0 +1,8 @@
+* the bulk junctions reverse biased, the leakage of a large saturation current density
+V1 d 0 DC 1.0
+V2 g 0 DC 0.0
+V3 b 0 DC 0.0
+M1 d g 0 b mn w=2e-05 l=4e-06 ad=4e-11 as=8e-11
+.model mn NMOS (level=2 vto=0.8 kp=4e-05 gamma=0.5 phi=0.65 tox=5e-08 nsub=1e16 ucrit=20000.0 uexp=0.1 delta=0.3 xj=3e-07 ld=2e-07 js=10.0)
+.dc v3 0.0 -5.0 -0.25
+.end

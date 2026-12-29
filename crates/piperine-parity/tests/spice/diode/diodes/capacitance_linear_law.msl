@@ -1,0 +1,12 @@
+//! Twin of `capacitance_linear_law.cir`: the linear law of the capacitances and potentials, tlevc 1, at 80 C.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module CapacitanceLinearLaw() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(-1.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let d1 = Diode(r#out, gnd) { pj: 2.0, cjo: 2n, cjp: 1n, tlevc: 1, cta: 1m, ctp: 2m, tpb: 1m, tphp: 2m };
+}

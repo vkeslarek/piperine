@@ -1,0 +1,8 @@
+* the quantities ngspice reports for a level-4 MESA MESFET whose gate conducts, m 2
+VD d 0 DC 1.2
+VG g 0 DC 0.75
+Z1 d g 0 ncard l=1u w=20u m=2
+.model ncard nmf (level=4 rd=20 rs=20 ggr=0)
+.options reltol=1e-6
+.op
+.end

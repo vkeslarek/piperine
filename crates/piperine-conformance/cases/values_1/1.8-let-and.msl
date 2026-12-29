@@ -1,0 +1,8 @@
+//! items: 1.8.2
+//! expect: refuse E0180 at 4:48
+
+fn f(a: u8?, c: bool) -> u8 { if let Some(x) = a && c { x } else { 0 } }
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

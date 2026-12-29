@@ -35,35 +35,31 @@ punctuation token (A.5, A.10).
 
 | Class | Words | Reserved |
 | --- | --- | --- |
-| added keywords | `module` `nature` `signal` `on` `out` `flip` `after` | everywhere |
+| added keywords | `module` `nature` `signal` `on` `out` `flip` `after` `gnd` | everywhere |
 | value keywords with a second use | `in` (port direction, beside `for … in`), `extern` (`extern` modules, beside `extern "C" fn`) | everywhere |
 | contextual keywords | `analog`, `digital` | only before `for` or `<` at item position |
 | contextual keywords | `alias` | only before an identifier, at the start of an item, a module body item or a statement ([§8.6](part_iii_structure.md#86-aliases)) |
-| contextual keywords | `gnd` | wherever a value name is read: it is the literal of the reference node of every continuous nature ([§6](part_ii_carriers.md#6-continuous-carriers) rule 1). It is the one contextual keyword that no item and no binding of a value may take (rule 6 below) |
 | value keywords | `as` `break` `const` `continue` `crate` `else` `enum` `extern` `false` `fn` `for` `if` `impl` `in` `let` `loop` `match` `mod` `pub` `return` `self` `Self` `struct` `super` `trait` `true` `use` `where` `while` | everywhere |
 | reserved words | `abstract` `async` `await` `become` `box` `do` `dyn` `final` `gen` `macro` `move` `mut` `override` `priv` `ref` `static` `try` `type` `typeof` `unsafe` `unsized` `virtual` `yield` | everywhere; no production accepts one |
 
-The **added keywords** are the seven words of the first row: the keywords of the mixed-signal
-constructs. The value keywords are the keywords of the value language ([Part I](part_i_values.md)).
+The **added keywords** are the eight words of the first row: the keywords of the mixed-signal
+constructs, `gnd` among them, the literal of the reference node ([§6](part_ii_carriers.md#6-continuous-carriers) rule 1). The value keywords are the keywords of the value language ([Part I](part_i_values.md)).
 
 5. An added keyword **MUST NOT** be used as an identifier, but `r#name` is an identifier for each
-   of the seven added keywords and for no other word: `r#module`, `r#nature`, `r#signal`, `r#on`,
-   `r#out`, `r#flip` and `r#after`. Any other `r#word` (`r#type`, `r#in`, `r#foo`) is `E0900`,
-   and its message lists the seven. The identifier's name is the word without `r#`, and
+   of the eight added keywords and for no other word: `r#module`, `r#nature`, `r#signal`, `r#on`,
+   `r#out`, `r#flip`, `r#after` and `r#gnd`. Any other `r#word` (`r#type`, `r#in`, `r#foo`) is `E0900`,
+   and its message lists the eight. The identifier's name is the word without `r#`, and
    metadata lists the name without `r#` ([G.15](appendix_g_scope.md)). The printer writes the
    raw form back.
 6. A contextual keyword is an ordinary identifier outside its context.
    `alias` is an identifier wherever no identifier follows it: `alias: f64;`, `let alias = 1;`,
    `use a::b as alias;` and `fn alias()` keep the name. Where an identifier follows it, it
    opens an alias item; in a module body, a block or a function that item is `E0383`
-   ([§8.6.1](part_iii_structure.md#86-aliases)). `gnd` has no context in which it is an ordinary identifier as a value
-   name: an item of any kind (a `mod` included), a port, a signal, a `let`, a param, a function or closure parameter, a loop
-   variable and a pattern binding named `gnd` are `E0457`. A field and an enum variant named `gnd` stay legal: they are read
-   after `.` or `::`, never as a value name.
+   ([§8.6.1](part_iii_structure.md#86-aliases)).
 8. Every name a model can write is a keyword (this section) or a declaration of some crate; there is no third kind.
    `Nature`, `str`, `bool`, `Event`, `uN`, `iN`, `fN`, `inf`, `settle`, the environment functions and the core primitives of
    [§14](part_iv_behavior.md#14-core-primitives) are declarations of `std::core` (§3 rule 10), so they are shadowed like any
-   prelude name ([§3.4.8](part_i_values.md#34-files-and-imports)). `gnd` is not a core name: it is the contextual keyword of the
+   prelude name ([§3.4.8](part_i_values.md#34-files-and-imports)). `gnd` is not a core name: it is a keyword of the
    table above. No other word of this rule is a keyword.
 
 > **Resolution.** The reserved words name constructs the language does not have (`unsafe`,
@@ -83,7 +79,7 @@ constructs. The value keywords are the keywords of the value language ([Part I](
 > **Resolution.** `out` is reserved, so `signal out: Electrical;` is a parse error. A carrier
 > that would be called `out` takes another name (`vout`, `y`) or the raw form,
 > `signal r#out: Electrical;`, which declares a signal named `out`. The same holds for `on`,
-> `after`, `flip`, `signal`, `module` and `nature`. `r#in` and `r#extern` stay errors: they are
+> `after`, `flip`, `signal`, `module`, `nature` and `gnd`. `r#in` and `r#extern` stay errors: they are
 > value keywords, and no value keyword has a raw form.
 
 ```rust,complete
@@ -103,20 +99,24 @@ module Gate() {
 
 **Attributes.** An attribute is `#[path]`, `#[path(arguments)]` or `#[path = expr]`
 ([B.3.7](appendix_b_grammar.md#b37-the-value-grammar), `attr`). It is written before the node it
-applies to (A.4 rule 1). There is no inner form `#![…]`. The recognized attributes are:
+applies to (A.4 rule 1). There is no inner form `#![…]`. The recognized attributes are the closed
+table below. The **form** of each row is checked, not only the name: an attribute written in a form its
+row does not give is `E0904`, as is a listed attribute on the wrong kind of item.
 
-| Attribute | On | Defined in |
-| --- | --- | --- |
-| `#[derive(…)]` with `Repr` and the traits of [Appendix H](appendix_h_library.md) (H.8) | `struct`, `enum` | [§2](part_i_values.md#2-repr) |
-| `#[repr(uN)]` | `enum` | [§2](part_i_values.md#2-repr) |
-| `#[derivative(f, …)]` | `extern "C" fn` | [§3](part_i_values.md#3-functions) rules 2 and 11 |
-| `#[link(…)]` | `extern` module | [§8.5](part_iii_structure.md#85-run-settings-and-extern-modules) |
-| `#[doc = "…"]` | where a doc comment attaches (A.4 rule 1): not a parameter or `self` | A.4: the form a doc comment stands for |
-| `#[stage(S)]` with `S` one of `const`, `param`, `analysis`, `discrete`, `solve`, `continuous`, `linearized` | `extern "intrinsic"` function, method or module, a parameter of one, or a trait (outside `std` the item is `E0125`; on any other item the attribute is `E0904`) | [§3](part_i_values.md#3-functions) rule 10: the earliest stage of the result of an item (§22.8 rule 1), the limit of a parameter, and on a trait the stage of a read of a carrier whose nature implements it (§22.8 rule 6) |
+| Attribute | Form | On | Defined in |
+| --- | --- | --- | --- |
+| `#[derive(…)]` | a parenthesized list of paths: `Repr` and the traits of [Appendix H](appendix_h_library.md) that H.8 lists as derivable; `RecordValue` is never written (`E0904`), a struct or an enum is one without it | `struct`, `enum` | [§2](part_i_values.md#2-repr) |
+| `#[repr(uN)]` | one unsigned integer type in parentheses | `enum` | [§2](part_i_values.md#2-repr) |
+| `#[derivative(f, …)]` | a parenthesized list of paths | `extern "C" fn` | [§3](part_i_values.md#3-functions) rules 2 and 11 |
+| `#[link(…)]` | a string, then `key = "value"` pairs | `extern` module | [§8.5](part_iii_structure.md#85-run-settings-and-extern-modules) |
+| `#[doc = "…"]` | `=` and a string: `#[doc("x")]` and `#[doc]` are `E0904` | where a doc comment attaches (A.4 rule 1): not a parameter or `self` | A.4: the form a doc comment stands for |
+| `#[on_demand]` | nothing after the name: `#[on_demand(…)]` and `#[on_demand = …]` are `E0904` | a `mod` item of `std` (on any other item the attribute is `E0904`) | [§3.6.2](part_i_values.md#36-packages): the namespace is read when a file writes its name or the name of one of its items |
+| `#[stage(S)]` | one of `const`, `param`, `analysis`, `discrete`, `solve`, `continuous`, `linearized` in parentheses | `extern "intrinsic"` function, method or module, a parameter of one, or a trait (outside `std` the item is `E0125`; on any other item the attribute is `E0904`) | [§3](part_i_values.md#3-functions) rule 10: the earliest stage of the result of an item (§22.8 rule 1), the limit of a parameter, and on a trait the stage of a read of a carrier whose nature implements it (§22.8 rule 6) |
 
-> **Resolution.** An attribute that is not in this table is an error, `#[cfg]` and `#[allow]`
+> **Resolution.** An attribute that is not in this table is `E0904`, `#[cfg]` and `#[allow]`
 > included: a design has one elaboration and the language has no lints. Attributes are not an
-> extension point ([G.61](appendix_g_scope.md)).
+> extension point ([G.61](appendix_g_scope.md)). `#[derive = "Repr"]` and `#[repr = "u8"]` are
+> `E0904` for the same reason: the form is the one of the row.
 
 ## A.2 SI-suffixed reals
 
@@ -202,7 +202,8 @@ longer has: what a type may hold is what its declaration says
 1. A doc comment, like an attribute, attaches to the node that follows it: every node the grammar writes with `attrs`
    ([B.3](appendix_b_grammar.md#b3-the-grammar)) takes one (every item, a port, a param, a signal, a `let`, a struct,
    tuple or variant field, an enum variant, a statement, a reaction, a definition, a generation `for` or `if`, a
-   contribution, a commit, a match arm), and `#[doc = ".."]` stands exactly
+   contribution, a commit, a match arm, an `analog for` block and a `digital for` block, whose doc is kept in the
+   metadata of that block, beside the module it is `for`), and `#[doc = ".."]` stands exactly
    there and nowhere else (A.1). A function parameter, a generic parameter, a struct-literal field and `self` take no doc comment
    and no `#[doc]` ([B.3.6](appendix_b_grammar.md#b36-forms-that-are-not-part-of-the-language)); the one attribute a parameter takes is
    `#[stage(S)]` on a parameter of an `extern "intrinsic"` item, and a port of an `extern "intrinsic"` module takes it likewise (A.1). A doc comment
@@ -235,11 +236,11 @@ longer has: what a type may hold is what its declaration says
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0900` | a syntax error no other row names: an unexpected token (the message names the token found and the constructs expected), an unterminated block comment or string literal, an unexpected character, an unknown literal suffix, an unmatched closing delimiter, or source that is not valid UTF-8 | parse |
+| `E0900` | a syntax error no other row names: an unexpected token (the message names the token found and the constructs expected), an unterminated block comment or string literal, an unexpected character, an unknown literal suffix, an unmatched closing delimiter, or source that is not valid UTF-8; and the literal and value forms that no production derives: an upper-case base prefix (`0X`, `0O`, `0B`), a prefixed literal with no digit (`0x_`, `0b_`, `0o__`), a `\u{…}` with no digit first or with more than six digits, `(,)`, `1..=`, a struct expression with `..` (`S { a, .., }`), a trailing comma in the names of `analog<T, U,>`, `flip flip`, a trailing expression in an `analog` block, a tuple index with a leading zero, an underscore or a suffix (A.8 rule 17), and a place that is a tuple index (`q.0 = 1;`) | parse |
 | `E0901` | a macro invocation (`emit!` and `include_str!` included: write the function), or a macro definition | parse |
 | `E0902` | a malformed SI literal: a suffix with an exponent, with a type suffix, or on a non-decimal literal (`0b1a`) | parse |
 | `E0903` | a keyword used as an identifier, or a keyword or reserved word where no production accepts it | parse |
-| `E0904` | an attribute that A.1 does not list, or a listed attribute on the wrong kind of item | elaboration |
+| `E0904` | an attribute that A.1 does not list, a listed attribute written in a form its row does not give, or a listed attribute on the wrong kind of item | elaboration |
 | `E0905` | a token of a dropped class: a character or byte literal, a byte string, a lifetime | parse |
 | `E0907` | `+>` or `<-` inside an expression, where no statement form accepts it. A well-formed `contribution` or `commit` in a block of the wrong kind is `E0404` | parse |
 | `E0909` | a float literal whose nearest `f64` is infinite, or an integer literal that exceeds its suffix type or, without a suffix, 128 bits (parse); an integer literal that exceeds the type its position gives it (elaboration) | parse; elaboration |
@@ -276,7 +277,7 @@ Standard Annex 31).
 4. Identifiers are case-sensitive. Two identifiers are the same name when they are the same
    sequence of code points: no normalization is applied.
 5. An identifier has no length limit.
-6. The raw form is that of A.1 rule 5 and exists for the seven added keywords only.
+6. The raw form is that of A.1 rule 5 and exists for the eight added keywords only.
 
 > **Resolution.** Rule 4 fixes what the design leaves open for non-ASCII names. A model that
 > wants two spellings of one name to agree writes them the same way.
@@ -314,7 +315,9 @@ STRING        ::= '"' ( STRING_CHAR | ESCAPE | LINE_CONTINUATION )* '"'
                 | 'r' HASHES '"' RAW_CHAR* '"' HASHES          // the same number of '#', 0 to 255
 ESCAPE        ::= '\n' | '\r' | '\t' | '\\' | '\0' | '\'' | '\"'
                 | '\x' OCT_DIGIT HEX_DIGIT
-                | '\u{' HEX_DIGIT ( HEX_DIGIT | '_' )* '}'
+                | '\u{' UNICODE_DIGITS '}'
+UNICODE_DIGITS ::= HEX_DIGIT ( '_'* HEX_DIGIT ){0,5} '_'*     // one to six digits, the first position a digit
+TUPLE_INDEX   ::= '0' | NONZERO_DIGIT DEC_DIGIT*               // rule 17: no '_', no suffix
 ```
 
 `DIGIT` is `0` to `9`. `HEX_DIGIT` is a `DIGIT` or a letter `a` to `f` in either case.
@@ -327,9 +330,12 @@ number of `#`. `LINE_CONTINUATION` is a `\` directly followed by a line end.
 *Integer literals*
 
 1. An integer literal is written in decimal, or with the prefix `0x` (hexadecimal), `0o`
-   (octal) or `0b` (binary). The prefix is lower case. A hexadecimal digit is in either case.
+   (octal) or `0b` (binary). The prefix is lower case: `0X`, `0O` and `0B` are not prefixes, so
+   after a leading `0` the letter is a suffix that no rule gives and each is an unknown literal
+   suffix (`E0900`, rule 9). A hexadecimal digit is in either case.
 2. An underscore between or after digits is ignored: `1_000_000` is `1000000`. A literal starts
-   with a digit, and a prefixed literal has at least one digit after the prefix.
+   with a digit, and a prefixed literal has at least one digit after the prefix, a real digit
+   and not an underscore: `0x_`, `0b_` and `0o__` are `E0900`.
 3. A suffix `uN` or `iN`, `N` from 1 to 128, gives the literal the type `UInt<N>` or `Int<N>`.
    `usize` and `isize` give `UInt<64>` and `Int<64>`. Without a suffix the type is inferred
    ([§1.4.2](part_i_values.md#14-typing-inference-and-conversion)).
@@ -360,8 +366,9 @@ number of `#`. `LINE_CONTINUATION` is a `\` directly followed by a line end.
 11. In a string between plain quotes, an escape stands for one character: `\n` line feed, `\r`
     carriage return, `\t` tab, `\\` backslash, `\0` the null character, `\'` and `\"` the
     quotes, `\xHH` the character with code `HH` (two hexadecimal digits, at most `7F`), and
-    `\u{H…}` the Unicode scalar value with that hexadecimal code (one to six digits). Any other
-    escape is `E0900`.
+    `\u{H…}` the Unicode scalar value with that hexadecimal code (one to six digits, the first
+    position a digit, so `"\u{00000041}"` and `"\u{_41}"` are `E0900`). Any other escape is
+    `E0900`.
 12. A `\` directly before a line end is a line continuation: the line end and the whitespace
     that follows it, further line ends included, are not part of the value.
 13. A line end written inside a string is part of the value, as it is written.
@@ -372,6 +379,13 @@ number of `#`. `LINE_CONTINUATION` is a `\` directly followed by a line end.
 *Boolean literals*
 
 16. `true` and `false` are the two values of `bool`. They are keywords.
+
+*Tuple indexes*
+
+17. After the `.` of a field access, a tuple index is a sequence of decimal digits with no `_`, no
+    suffix and no leading zero (`TUPLE_INDEX`): `0`, or a digit from `1` to `9` followed by any
+    digits. `t.01`, `t.0x1`, `t.1u8` and `t.1_0` are `E0900`. `t.0.1` is two tuple indexes (A.10,
+    B.3.7 reading rule 7).
 
 > **Resolution.** Rules 1 to 16 state the literal forms in full. The suffixes follow the
 > integer types of [§1](part_i_values.md#1-value-types) rule 5, so `7u3` is a `UInt<3>`.

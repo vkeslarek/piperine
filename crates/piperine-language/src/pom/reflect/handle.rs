@@ -77,7 +77,7 @@ impl<'d> Declaration<'d> {
                 body_items(&mut roots);
             }
             DeclarationKind::Const(c) => roots.extend(c.value),
-            DeclarationKind::Signal(s) => roots.extend(s.initial_value),
+            DeclarationKind::Signal(s) => roots.extend(s.initial_value.into_iter().chain(s.where_)),
             DeclarationKind::Let(l) => roots.push(l.value),
             DeclarationKind::Definition(d) => {
                 roots.extend([d.place, d.value]);
@@ -111,6 +111,24 @@ impl<'d> Declaration<'d> {
         }
     }
 
+    /// Whether [`Reflect::qualified_name`] prints this declaration as `path`, the name printed only for one that can answer: a
+    /// printed name ends with the segment of the declaration itself, after a `::` or a `.`; an `impl` and a behavior block write
+    /// their header; a declaration with no segment of its own prints the name of the one around it, which is declared before
+    /// it and so answers first.
+    pub(super) fn is_printed_as(self, path: &str) -> bool {
+        let can_end = match self.kind() {
+            DeclarationKind::Impl(_) => path.contains("impl "),
+            DeclarationKind::Behavior(_) => path.contains(" for "),
+            DeclarationKind::Generation(_) => false,
+            _ => self.name().is_some_and(|name| path.strip_suffix(name).is_some_and(|before| before.is_empty() || before.ends_with("::") || before.ends_with('.'))),
+        };
+        #[cfg(test)]
+        if can_end {
+            NamesPrinted::add();
+        }
+        can_end && self.qualified_name() == path
+    }
+
     /// The declarations of a module-body or digital-block item list, in source
     /// order, with the items of every generation in place of the generation.
     pub(super) fn deep_items(self, out: &mut Vec<Declaration<'d>>) {
@@ -131,7 +149,7 @@ impl<'d> Declaration<'d> {
     /// Every definition and commit whose place is rooted at this declaration, in source order.
     pub(super) fn writers_of(self) -> Vec<ReflectedWriter<'d>> {
         self.design
-            .index
+            .index()
             .writers(self.id)
             .iter()
             .filter_map(|w| match *w {
@@ -257,7 +275,7 @@ pub trait Reflect<'d>: Copy {
     fn references(self) -> Vec<ReflectedReference<'d>> {
         let d = self.declaration();
         d.design()
-            .index
+            .index()
             .references(d.id())
             .iter()
             .map(|r| match *r {
@@ -313,5 +331,24 @@ pub trait Reflect<'d>: Copy {
             }
         }
         out
+    }
+}
+
+/// The names the lookups of this thread printed to compare them, which the tests of the lookups count.
+#[cfg(test)]
+pub(super) struct NamesPrinted;
+
+#[cfg(test)]
+impl NamesPrinted {
+    thread_local!(static COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+    /// One more name is printed.
+    fn add() {
+        Self::COUNT.with(|count| count.set(count.get() + 1));
+    }
+
+    /// The names printed so far.
+    pub(super) fn count() -> usize {
+        Self::COUNT.with(std::cell::Cell::get)
     }
 }

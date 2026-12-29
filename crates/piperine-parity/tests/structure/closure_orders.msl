@@ -1,0 +1,31 @@
+//! Derivatives of the second and the third order through a function that calls a closure it holds (Part IV §14.2). `a` is at 0.7 V.
+
+/// `x^3 / 2`: the closure holds `x`, and its argument is a constant.
+fn held(x: f64) -> f64 { let c = |z: f64| z * x; x * x * c(0.5) }
+
+/// `x^3`: the argument of the closure moves too.
+fn moving(x: f64) -> f64 { let c = |z: f64| z * z * x; c(x) }
+
+/// `x^3`: the closure is handed to `Option::map`.
+fn mapped(x: f64) -> f64 { let w = Some(x); w.map(|q| q * q * x).unwrap_or(0.0) }
+
+module Source(a: Electrical) {}
+analog for Source { v(a, gnd) +> 0.7; }
+
+module Orders(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical) {}
+analog for Orders {
+    v(o1, gnd) +> ddx(ddx(held(v(a, gnd)), v(a, gnd)), v(a, gnd));
+    v(o2, gnd) +> ddx(ddx(ddx(held(v(a, gnd)), v(a, gnd)), v(a, gnd)), v(a, gnd));
+    v(o3, gnd) +> ddx(ddx(moving(v(a, gnd)), v(a, gnd)), v(a, gnd));
+    v(o4, gnd) +> ddx(ddx(mapped(v(a, gnd)), v(a, gnd)), v(a, gnd));
+}
+
+module Top() {
+    signal a: Electrical;
+    signal held: Electrical;
+    signal third: Electrical;
+    signal moving: Electrical;
+    signal mapped: Electrical;
+    let s = Source(a);
+    let m = Orders(a, held, third, moving, mapped);
+}

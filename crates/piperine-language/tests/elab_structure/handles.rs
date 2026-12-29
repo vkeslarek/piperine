@@ -29,11 +29,14 @@ fn a_handle_call_lowers_to_its_written_out_body() {
 
 #[test]
 fn a_recursion_through_a_handle_function_is_e0126() {
-    // GN-11 / D6: a handle function is inlined at its call, so a recursion through one cannot be expanded: `E0126` naming
-    // the function, never an IR recursion
+    // GN-11 / D6: a handle function is inlined at its call, so a recursion through one is expanded and its depth is `const` (§3
+    // rule 12): `again(a, 3)` is the read of `a`, and a depth the run decides is `E0126` naming the function, never an IR recursion
     let items = "fn again(x: Electrical, n: u8) -> f64 { if n == 0 { v(x) } else { again(x, n - 1) } }";
-    let src = format!("{items}\nmodule Top() {{ signal o: Electrical; signal a: Electrical; }}\nanalog for Top {{ v(o) +> again(a, 3); }}\n");
-    let found = SourceElaboration::run(&src, "Top").err().expect("refused");
+    let source = |depth: &str| format!("{items}\nmodule Top() {{ signal o: Electrical; signal a: Electrical; }}\nanalog for Top {{ v(o) +> again(a, {depth}); }}\n");
+    let expanded = SourceElaboration::ir(&source("3"), "Top");
+    assert_eq!(expanded.functions().count(), 0, "{expanded}");
+    assert!(expanded.to_string().contains("probe(a, gnd)"), "{expanded}");
+    let found = SourceElaboration::run(&source("if v(a) > 0.0 { 1 } else { 2 }"), "Top").err().expect("refused");
     assert!(found.iter().any(|d| d.diagnostic.code == "E0126" && d.diagnostic.message.contains("`again`")), "{:?}", found.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>());
 }
 
@@ -87,9 +90,10 @@ fn parentheses_around_a_node_argument_lower_to_the_node() {
 
 #[test]
 fn a_node_chosen_at_run_time_is_e0133_not_an_elaboration_refusal() {
-    // §1.4.7: `let y = if v(x) > 0.5 { x } else { p };` is refused by the checker with `E0133` at the `if`, never with the
-    // elaborator's `P0001` for a node argument that is not a name
-    let src = "module Top() { signal x: Electrical; signal p: Electrical; }\nanalog for Top { let y = if v(x) > 0.5 { x } else { p }; i(p, gnd) +> v(y); }";
+    // §1.4.7: `let y = if v(x) > 0.5 { x } else { p };` whose name is one end of a contribution is refused by the checker with `E0133` at
+    // the `if`, never with the elaborator's `P0001` for a node argument that is not a name (re-pinned from the read `v(y)`, which is
+    // accepted by the decision of 2026-12-24)
+    let src = "module Top() { signal x: Electrical; signal p: Electrical; }\nanalog for Top { let y = if v(x) > 0.5 { x } else { p }; i(y, gnd) +> v(p); }";
     let diagnostics = SourceElaboration::run(src, "Top").expect_err("a node chosen at run time");
     assert_eq!(SourceElaboration::codes(&diagnostics), ["E0133"], "{:?}", diagnostics.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
     assert_eq!(&src[diagnostics[0].diagnostic.span().range()], "if v(x) > 0.5 { x } else { p }");
@@ -97,8 +101,9 @@ fn a_node_chosen_at_run_time_is_e0133_not_an_elaboration_refusal() {
 
 #[test]
 fn a_node_chosen_at_a_probe_or_a_target_is_e0133_alone() {
-    // §1.4.7: `v(if ..)` read, `v(if ..) +> ..` and `i(if ..) +> ..` are refused with `E0133` at the `if`, and no `P0001` follows
-    for statement in ["i(p, gnd) +> v(if v(p) > 0.0 { x } else { p });", "v(if v(p) > 0.0 { x } else { p }) +> 1.0;", "i(if v(p) > 0.0 { x } else { p }) +> 1.0;"] {
+    // §1.4.7: `v(if ..) +> ..` and `i(if ..) +> ..` make structure from two leaves and are refused with `E0133` at the `if`,
+    // and no `P0001` follows
+    for statement in ["v(if v(p) > 0.0 { x } else { p }) +> 1.0;", "i(if v(p) > 0.0 { x } else { p }) +> 1.0;"] {
         let src = format!("module Top() {{ signal x: Electrical; signal p: Electrical; }}\nanalog for Top {{ {statement} }}");
         let diagnostics = SourceElaboration::run(&src, "Top").expect_err("a node chosen at run time");
         assert_eq!(SourceElaboration::codes(&diagnostics), ["E0133"], "{statement}: {:?}", diagnostics.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
@@ -136,11 +141,18 @@ fn a_node_chosen_at_elaboration_connects_through_a_template() {
 }
 
 #[test]
-fn a_node_chosen_through_a_function_that_reads_the_run_is_e0133() {
-    // §1.4.7: `if late() { x } else { p }` with `late()` reading `now()` does not fold at elaboration: the elaborator refuses it
-    // with `E0133` at the `if`, the code the checker gives a choice that reads the run where it is written
-    let src = "fn late() -> bool { now() > 1.0 }\nmodule Top() { signal x: Electrical; signal p: Electrical; }\nanalog for Top { i(p, gnd) +> v(if late() { x } else { p }); }";
-    let diagnostics = SourceElaboration::run(src, "Top").expect_err("the choice is the run's");
+fn a_node_chosen_through_a_function_that_reads_the_run_is_probed_by_arm() {
+    // §1.4.7: `if late() { x } else { p }` and `match late() { .. }`, with `late()` reading `now()`, do not fold at elaboration;
+    // at a probe each lowers to the choice over the probes of its arms. As a contribution target the choice makes structure:
+    // `E0133` at the `if`
+    let items = "fn late() -> bool { now() > 1.0 }\nmodule Top() { signal x: Electrical; signal p: Electrical; signal o: Electrical; }\n";
+    for choice in ["if late() { x } else { p }", "match late() { true => x, false => p }"] {
+        let src = format!("{items}analog for Top {{ i(x, gnd) +> v(x); i(p, gnd) +> v(p); i(o, gnd) +> v({choice}); }}");
+        let text = SourceElaboration::ir(&src, "Top").print_structural();
+        assert!(text.contains("probe(x, gnd)") && text.contains("probe(p, gnd)") && text.contains("b2.flow +>"), "{choice}: {text}");
+    }
+    let src = format!("{items}analog for Top {{ v(if late() {{ x }} else {{ p }}) +> 1.0; }}");
+    let diagnostics = SourceElaboration::run(&src, "Top").expect_err("the choice is the run's");
     assert_eq!(SourceElaboration::codes(&diagnostics), ["E0133"], "{:?}", diagnostics.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
     assert_eq!(&src[diagnostics[0].diagnostic.span().range()], "if late() { x } else { p }");
 }
@@ -163,6 +175,32 @@ fn a_node_chosen_through_lets_and_arm_statements_folds_to_the_node() {
 }
 
 #[test]
+fn a_node_a_function_chooses_folds_to_the_node_it_gives() {
+    // T881 (C123, §1.4.7): the body of the function is folded for the arguments of each call, an early `return`, a `let` and a call of
+    // the same function among them; with `sel` false each form names `node`. Chosen by the run it is the probe of whichever node the
+    // function gives, and `E0133` where it makes structure
+    let items = "fn pick(s: bool, a: Electrical, b: Electrical) -> Electrical { if s { return a; } let t = s; let c = b; if t { a } else { c } }\n\
+                 fn byindex(n: u8, a: Electrical, b: Electrical) -> Electrical { let m = n + 1; match m { 1 => a, k if k > 4 => a, _ => b } }\n\
+                 module Top() { signal x: Electrical; signal p: Electrical; signal q: Electrical; sel: bool = false; }\nanalog for Top { i(x, gnd) +> v(x); i(p, gnd) +> v(p); ";
+    for (read, node) in [
+        ("v(pick(sel, x, p))", "p"),
+        ("v(pick(!sel, x, p))", "x"),
+        ("v(pick(sel, x, pick(!sel, x, p)))", "x"),
+        ("v(byindex(0, x, p))", "x"),
+        ("v(byindex(1, x, p))", "p"),
+        ("{ let y = pick(sel, x, p); v(y) }", "p"),
+    ] {
+        let printed = SourceElaboration::ir(&format!("{items}i(q, gnd) +> {read}; }}"), "Top").print_structural();
+        let contributed = printed.split_once("b2.flow +>").unwrap_or_else(|| panic!("no contribution to `q`: {printed}")).1.lines().next().unwrap_or_default();
+        assert!(contributed.contains(&format!("probe({node}, gnd)")), "{read}: {printed}");
+    }
+    let dispatched = SourceElaboration::ir(&format!("{items}i(q, gnd) +> v(pick(v(q) > 0.5, x, p)); }}"), "Top").print_structural();
+    assert_eq!(dispatched.matches("probe(q, gnd)").count(), 1, "the condition is read once: {dispatched}");
+    let diagnostics = SourceElaboration::run(&format!("{items}v(pick(v(q) > 0.5, x, p)) +> 1.0; }}"), "Top").expect_err("the choice is the run's");
+    assert_eq!(SourceElaboration::codes(&diagnostics), ["E0133"], "{:?}", diagnostics.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
+}
+
+#[test]
 fn a_let_assigned_only_values_of_elaboration_folds_to_the_node_it_holds_there() {
     // §1.4.7 (coordinator ruling, finding 26): the statements before the choice run at elaboration, so with `sel` false and `k` 1
     // each `s` below holds the value written last where `if s` reads it, and the choice names `x` for true and `p` for false
@@ -181,7 +219,7 @@ fn a_let_assigned_only_values_of_elaboration_folds_to_the_node_it_holds_there() 
         assert!(printed.contains(&format!("b2.flow +> direct probe({node}, gnd)")), "{analog}: {printed}");
     }
     // assigned from a probe: the checker's `E0133` naming the read, and nothing from the elaborator
-    let src = "module Top() { signal x: Electrical; signal p: Electrical; sel: bool = false; }\nanalog for Top { let s = sel; s = v(x) > 0.5; let y = if s { x } else { p }; i(p, gnd) +> v(y); }";
+    let src = "module Top() { signal x: Electrical; signal p: Electrical; sel: bool = false; }\nanalog for Top { let s = sel; s = v(x) > 0.5; let y = if s { x } else { p }; i(y, gnd) +> v(p); }";
     let diagnostics = SourceElaboration::run(src, "Top").expect_err("a node chosen at run time");
     assert_eq!(SourceElaboration::codes(&diagnostics), ["E0133"], "{:?}", diagnostics.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
     assert!(diagnostics[0].diagnostic.message.contains("the variable `s`, whose value depends on the run: it reads a probe"), "{}", diagnostics[0].diagnostic.message);
@@ -322,4 +360,163 @@ fn a_body_written_in_reverse_order_elaborates_as_written_forward() {
         };
         assert_eq!(describe(&reverse), describe(&forward), "{path}");
     }
+}
+
+#[test]
+fn elab02_ac1_a_node_chosen_at_run_time_is_probed_and_differentiated_by_arm() {
+    // ELAB-02 AC 1, §1.4.7: a probe makes no structure, so of a node chosen at run time it is the choice of the probes of the
+    // arms, and `ddx` against it the choice of the derivatives against them: `ddx(2 v(a), ..)` is 2 where `a` is taken and 0
+    // where `b` is
+    let src = "module Top() { signal a: Electrical; signal b: Electrical; signal o: Electrical; }\n\
+               analog for Top { i(a, gnd) +> v(a); i(b, gnd) +> v(b); i(o, gnd) +> v(if v(o) > 0.5 { a } else { b }) + ddx(2.0 * v(a), v(if v(o) > 0.5 { a } else { b })); }";
+    let text = SourceElaboration::ir(src, "Top").print_structural();
+    let chosen = &text[text.find("b2.flow +>").unwrap_or_else(|| panic!("the contribution to `o`:\n{text}"))..];
+    assert!(chosen.contains("probe(a, gnd)") && chosen.contains("probe(b, gnd)"), "{text}");
+    assert_eq!(chosen.matches("if ").count(), 2, "one choice for the probe and one for the derivative:\n{text}");
+}
+
+#[test]
+fn a_probe_of_the_name_of_a_node_chosen_at_run_time_is_the_probe_of_the_choice() {
+    // §1.4.7 (decision of 2026-12-24): naming the choice changes nothing of what the probe reads, so the design is the one whose probe
+    // holds the choice, for a `let` of the block, a second name, a `let` of the body and a function that gives the name
+    let ir = |items: &str, body: &str, block: &str| {
+        let src = format!("{items}module Top() {{ signal x: Electrical; signal p: Electrical; signal o: Electrical; {body} }}\nanalog for Top {{ i(x, gnd) +> v(x); i(p, gnd) +> v(p); {block} }}");
+        SourceElaboration::ir(&src, "Top").print_structural()
+    };
+    const CHOICE: &str = "if v(x) > 0.5 { x } else { p }";
+    let written = ir("", "", &format!("i(o, gnd) +> v({CHOICE});"));
+    assert!(written.contains("probe(x, gnd)") && written.contains("probe(p, gnd)"), "{written}");
+    for (items, body, block) in [
+        ("", String::new(), format!("let y = {CHOICE}; i(o, gnd) +> v(y);")),
+        ("", String::new(), format!("let y = {CHOICE}; let z = y; i(o, gnd) +> v(z);")),
+        ("", format!("let y = {CHOICE};"), "i(o, gnd) +> v(y);".to_string()),
+        ("fn chosen(x: Electrical, p: Electrical) -> Electrical { let y = if v(x) > 0.5 { x } else { p }; y }\n", String::new(), "i(o, gnd) +> v(chosen(x, p));".to_string()),
+    ] {
+        assert_eq!(ir(items, &body, &block), written, "{items}{body} {block}");
+    }
+    // the condition reads the local as the `let` left it: assigned again before the read, the choice is refused, never read anew
+    let moved = "module Top() { signal x: Electrical; signal p: Electrical; }\nanalog for Top { let s = v(x) > 0.5; let y = if s { x } else { p }; s = true; i(p, gnd) +> v(y); }";
+    let refused = SourceElaboration::run(moved, "Top").expect_err("a choice whose condition moved");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0133"]);
+}
+
+#[test]
+fn a_param_read_through_a_body_let_by_a_probed_choice_stays_settable() {
+    // ELAB-02 AC 6: the param still only chooses which node the probe reads when a `let` of the module body holds the condition
+    let src = "module Top() { signal x: Electrical; signal p: Electrical; q: f64 = 1.0; let high = q > 0.0; }\nanalog for Top { i(p, gnd) +> v(if high { x } else { p }); }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
+    assert!(top.params().iter().any(|param| param.name == "q" && !param.is_structural()), "{}", ir.print_structural());
+}
+
+#[test]
+fn a_let_of_a_run_chosen_node_in_a_function_names_it_with_or_without_its_type() {
+    // §1.4.7: a `let` bound to a node names that node, so in the function that gives it `let z = y;` is `let z: Electrical = y;`, and
+    // a node the run chose for `y` is probed through `z` by arm
+    let ir = |binding: &str| {
+        let src = format!(
+            "fn passed(y: Electrical) -> Electrical {{ {binding} z }}\n\
+             module Top() {{ signal a: Electrical; signal b: Electrical; signal o: Electrical; }}\n\
+             analog for Top {{ v(a) +> 3.0; v(b) +> 5.0; v(o) +> v(passed(if v(a) > 4.0 {{ a }} else {{ b }})); }}"
+        );
+        SourceElaboration::ir(&src, "Top").print_structural()
+    };
+    let inferred = ir("let z = y;");
+    assert!(inferred.contains("probe(b, gnd)"), "{inferred}");
+    assert_eq!(inferred, ir("let z: Electrical = y;"));
+}
+
+#[test]
+fn a_reference_given_by_a_recursion_names_no_carrier() {
+    // T279 (§1.4.7, §3.1.5): a `loop` names the carriers its `break`s give, so a commit through it is one of each; a recursion and a
+    // value a library function computes write none, `E0133` where the commit stands
+    let items = "fn turn(n: u8, x: Bit<u8>, y: Bit<u8>) -> Bit<u8> { if n == 0 { x } else { turn(n - 1, y, x) } }\n";
+    let refused = |statements: &str| {
+        let source = format!("{items}module Top() {{ signal n: Bit<u8> = 3; signal a: Bit<u8> = 0; signal b: Bit<u8> = 0; }}\ndigital for Top {{ on n.changed() {{ {statements} }} }}\n");
+        SourceElaboration::run(&source, "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default()
+    };
+    let codes = |bound: &str| refused(&format!("let r: Bit<u8> = {bound}; r <- 1;"));
+    assert_eq!(codes("loop { if n > 2 { break a; } else { break b; } }"), Vec::<String>::new());
+    assert_eq!(codes("turn(n, a, b)"), ["E0133"]);
+    // §3.1.6: an array written in place names its carriers in the text, an element at a constant and one the run picks alike; an
+    // element a recursion gives names none
+    let through = |array: &str, place: &str| refused(&format!("let r: [Bit<u8>; 2] = {array}; {place} <- 1;"));
+    assert_eq!(through("[a, b]", "r[1]"), Vec::<String>::new());
+    assert_eq!(through("[a, b]", "r[n as usize]"), Vec::<String>::new());
+    assert_eq!(through("[turn(n, a, b), b]", "r[0]"), ["E0133"]);
+    assert_eq!(through("[turn(n, a, b), b]", "r[n as usize]"), ["E0133"]);
+}
+
+#[test]
+fn an_element_of_an_array_of_nodes_written_in_place_is_the_node_written_there() {
+    // §3.1.6: `n` stands for `[a, b]`, so `n[0]` is `a` and `n[1]` is `b`; a node takes no index the run computes (`E0188`)
+    let ir = |statements: &str| SourceElaboration::ir(&format!("module Top() {{ signal a: Electrical; signal b: Electrical; }}\nanalog for Top {{ {statements} }}"), "Top").print_structural();
+    assert_eq!(ir("let n: [Electrical; 2] = [a, b]; i(a, gnd) +> v(n[0], n[1]);"), ir("i(a, gnd) +> v(a, b);"));
+    let refused = SourceElaboration::run("module Top() { signal a: Electrical; signal b: Electrical; }\nanalog for Top { let n: [Electrical; 2] = [a, b]; let k: usize = if v(a) > 1.0 { 1 } else { 0 }; i(a, gnd) +> v(n[k], b); }", "Top").err().unwrap_or_default();
+    assert_eq!(SourceElaboration::codes(&refused), ["E0188"]);
+}
+
+/// The designs whose nodes are named by a `let` of the body or chosen by the parameter of a function.
+struct NamedNodes;
+
+impl NamedNodes {
+    /// `Top` with a node `a`, an array `nodes` of four and a structural param `n`, holding `items` in its body and `analog` as its block.
+    fn source(items: &str, analog: &str) -> String {
+        format!("module Leaf(x: Electrical) {{ g: f64 = 1.0; }}\nanalog for Leaf {{ i(x) +> g * v(x); }}\nmodule Top() {{ n: usize = 1; signal a: Electrical; signal nodes: [Electrical; 4]; signal sig: Bit<usize> = 0; {items} }}\nanalog for Top {{ {analog} }}")
+    }
+
+    /// The codes of the refusal of [`Self::source`].
+    fn refused(items: &str, analog: &str) -> Vec<String> {
+        let found = SourceElaboration::run(&Self::source(items, analog), "Top").expect_err("a node the run chooses, or none");
+        SourceElaboration::codes(&found)
+    }
+}
+
+#[test]
+fn a_let_of_the_body_names_the_node_it_is_given() {
+    // §8.2.12, §3.1.6: a node has no value, so a `let` of the body names it: every use reads what the name stands for, as one that writes
+    // the node. Each was an internal error
+    let written = |items: &str, analog: &str| SourceElaboration::ir(&NamedNodes::source(items, analog), "Top").to_string();
+    for (items, analog, probe) in [
+        ("let x = a;", "i(x) +> v(x);", "probe(a, gnd)"),
+        ("let x = nodes[2];", "i(x) +> v(x);", "probe(\"nodes[2]\", gnd)"),
+        ("let xs = [a, nodes[3]];", "i(xs[1]) +> v(xs[0]) + v(xs[n]);", "probe(\"nodes[3]\", gnd)"),
+        ("let xs = nodes; let ys = xs;", "i(ys[3]) +> v(ys[n]);", "probe(\"nodes[1]\", gnd)"),
+    ] {
+        let text = written(items, analog);
+        assert!(text.contains(probe), "{items} {analog}: {text}");
+    }
+    // a placement takes the node as one written there does: the same children
+    for (named, plain) in [
+        ("let x = a; let k = Leaf(x);", "let x = a; let k = Leaf(a);"),
+        ("let xs = nodes; let k = Leaf(xs[n]);", "let xs = nodes; let k = Leaf(nodes[n]);"),
+        ("let xs = [nodes[2], nodes[0]]; for j in 0..2 { let k = Leaf(xs[j]); }", "let xs = [nodes[2], nodes[0]]; for j in 0..2 { let k = Leaf([nodes[2], nodes[0]][j]); }"),
+    ] {
+        assert_eq!(written(named, ""), written(plain, ""), "{named}");
+    }
+}
+
+#[test]
+fn an_index_of_named_nodes_the_run_gives_or_past_the_end_has_its_code() {
+    // Appendix B.2.1 row 4: `E0188` for an index later than `const`; §1.5: `E0104` for one past the end
+    assert_eq!(NamedNodes::refused("let xs = [a, nodes[0]]; let k = Leaf(xs[sig]);", ""), ["E0188"]);
+    assert_eq!(NamedNodes::refused("let xs = nodes;", "i(xs[sig]) +> 1.0;"), ["E0188"]);
+    assert_eq!(NamedNodes::refused("let xs = [a, nodes[0]];", "i(xs[5]) +> 1.0;"), ["E0104"]);
+}
+
+#[test]
+fn the_index_of_a_node_is_the_argument_the_function_is_given() {
+    // §3.1.4, §3.1.5: a function that takes a node is written out where it is called, so an index it reads is the argument there: a
+    // constant and a param fold, a param is structural (row 4 †), through a `let` and a second function too. Each was `E0188`
+    let items = "fn pick(xs: [Electrical; 4], k: usize) -> f64 { let j = k + 1; v(xs[j]) }\nfn twice(xs: [Electrical; 4], m: usize) -> f64 { pick(xs, m) + pick(xs, 0) }\n";
+    for (body, analog) in [("", "i(a) +> pick(nodes, 1);"), ("", "i(a) +> pick(nodes, n);"), ("", "i(a) +> twice(nodes, n);"), ("let y = pick(nodes, n);", "i(a) +> y;")] {
+        let ir = SourceElaboration::ir(&format!("{items}{}", NamedNodes::source(body, analog)), "Top");
+        assert!(ir.to_string().contains("probe(\"nodes[2]\", gnd)"), "{body} {analog}: {ir}");
+        let top = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
+        let read = analog.contains(", n)") || body.contains(", n)");
+        assert_eq!(top.params().iter().any(|param| param.name == "n" && param.is_structural()), read, "{body} {analog}");
+    }
+    // an argument the run gives still names no node
+    let found = SourceElaboration::run(&format!("{items}{}", NamedNodes::source("", "i(a) +> pick(nodes, sig);")), "Top").expect_err("a node the run chooses");
+    assert_eq!(SourceElaboration::codes(&found), ["E0188"]);
 }

@@ -1,0 +1,12 @@
+* the substrate swept forward against the collector at 125 degrees Celsius, base and collector at 0 V: the parasitic B-C currents (ibcip, ncip, ibcnp, ncnp) through rs, with no parasitic transport (isp left out), and their temperature laws eais, eans, xii, xin, xrs
+VS s 0 DC 0.3
+VC c 0 DC 0
+VB b 0 DC 0
+Q1 c b 0 s n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 ibci=2e-17 ibcn=5e-15 rcx=10 rci=60 rbx=10
++ rbi=40 re=2 rbp=40 vef=10 ver=4 ikf=0.002 ikr=0.0002 rs=200 ibcip=1e-16 ncip=1.03 ibcnp=1e-14
++ ncnp=1.9 eais=1.11 eans=1.07 xii=3.2 xin=1 xrs=0.8)
+.options temp=125
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.dc vs 0.3 0.9 0.02
+.end

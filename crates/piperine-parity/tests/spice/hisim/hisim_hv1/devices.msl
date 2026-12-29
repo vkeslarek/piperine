@@ -1,0 +1,23 @@
+//! The twins' own sources and resistors: the library's `Resistor` and a DC `VoltageSource` whose `dc` a sweep sets are not placed
+//! here until their phase closes (spec-closure SC1). The noise cells take the resistor with its thermal noise, as ngspice's
+//! resistor has it.
+/// An ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// A resistor with its thermal noise: a white current of density `4 k T / r` beside its conductance.
+pub module NoisyResistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for NoisyResistor {
+    i(p, n) +> v(p, n) / r + white_noise(4.0 * BOLTZMANN_CONSTANT * temperature().unwrap_or(AMBIENT_TEMPERATURE) / r, "thermal");
+}
+
+/// An independent voltage source: a DC value scaled by source stepping, plus a small-signal stimulus.
+pub module Source(p: Electrical, n: Electrical) {
+    dc: f64 = 0.0;
+    ac: f64 = 0.0;
+}
+analog for Source { v(p, n) +> dc * source_scale() + ac_stim(ac); }

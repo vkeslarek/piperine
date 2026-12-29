@@ -1,0 +1,14 @@
+//! Twin of `rc_dc.cir`: an RC line: the DC sweep is the series resistance r len.
+mod devices;
+use devices::*;
+use std::spice::line::LossyTransmissionLine;
+
+module RcDc() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 1.0 }(s, gnd);
+    let rs = Resistor { r: 100.0 }(s, a);
+    let o1 = LossyTransmissionLine { r: 1e5, c: 1e-10, len: 1e-3 }(a, gnd, b, gnd);
+    let rl = Resistor { r: 1k }(b, gnd);
+}

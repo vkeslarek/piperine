@@ -1,0 +1,8 @@
+* the gate and the diode charges and their currents ngspice reports for a power transistor while its gate rises and its drain falls, 1e9 in parallel over seconds so that they stand far above the floor of the contract
+VD d 0 PULSE(8.0 2.0 0.02 3 1 10 20)
+VG g 0 PULSE(-5.0 5.0 0.02 3 1 10 20)
+M1 d g 0 vcard m=1e9
+.model vcard vdmos (vto=4 kp=1e-8 mtriode=0.4 ksubthres=0.12 subshift=0.16 theta=0.01 cgdmax=9000p cgdmin=300p a=0.25 cgs=5500p cjo=11000p vj=0.6 fc=0.3 bv=200 n=1.1 tt=250n lambda=3m is=1e-20)
+.options interp reltol=1e-6
+.tran 0.02 3 1 0.0005
+.end

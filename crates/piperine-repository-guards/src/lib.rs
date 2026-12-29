@@ -17,6 +17,7 @@
 //! - `abi_citations`: the citations of the device ABI specification, the retired document that nothing may cite, and the
 //!   map from its sections to the specification's;
 //! - `renamed_names`: a source file cut into code, comments and literals, and the retired names a comment still spells;
+//! - `refusal_forms`: the forms of the front end's refusal table that no source raises;
 //! - `seam_rules`: the retired names of the owner-to-sub-solver seam and the integers its traits no longer take;
 //! - `member_paths`: the members each workspace type declares, and the `Type::member` paths of comments that name none;
 //! - `spice_notice`: the notice of the SPICE model library, its header and its sentence;
@@ -38,6 +39,7 @@ mod module_declaration;
 mod naming_rules;
 mod ownership_rules;
 mod proof_ledger;
+mod refusal_forms;
 mod renamed_names;
 mod rename_map;
 mod repoint;
@@ -65,6 +67,7 @@ pub use repoint::{RepointMap, RepointRow, Repointer, RetiredRow, TestReference};
 pub use test_targets::{PackageTests, TestTarget, TestTargets};
 pub use allowance::{Allowance, Findings, AllowanceVerdict};
 pub use ownership_rules::OwnershipRules;
+pub use refusal_forms::RefusalForms;
 pub use seam_rules::SeamRules;
 pub use structure_rules::StructureRules;
 pub use documentation_rules::DocumentationRules;

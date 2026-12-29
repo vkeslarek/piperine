@@ -3,7 +3,9 @@
 //! its partials against its continuous pins and against the params the sensitivity tests differentiate.
 //! A voltage source is the potential-contribution form of ABI §4.1 and §6.1 (a private branch pin `f`).
 
-use std::sync::OnceLock;
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
 use piperine_abi::layout::F64;
@@ -506,6 +508,70 @@ impl DeviceImplementation for RampSource {
         frame.write(WritePosition::at(0), &f)?;
         frame.write(WritePosition::at(1), &(vp - vn - 1.0e3 * t))?;
         frame.partials(&[1.0, 1.0, -1.0])
+    }
+}
+
+/// A device that draws no current and raises the flag it was armed with once the solve reaches the armed time: a
+/// test's way to set a cancel flag at a chosen point of a run that takes no observer.
+/// pins: p=0, n=1 (PORT); terms: T0 FLOW{p, n} "i"
+/// fn 0: reads [p, n, TIME] writes [T0 = 0] partials (0<-p) (0<-n)
+pub struct TripWire;
+static TRIP_MODULE: OnceLock<RawDeviceType> = OnceLock::new();
+
+thread_local! {
+    /// The flag the trip wires of this thread raise, and the time from which they do.
+    static ARMED: RefCell<Option<(Arc<AtomicBool>, f64)>> = const { RefCell::new(None) };
+}
+
+impl TripWire {
+    /// Arms the trip wires of this thread: `flag` is set by the first solve at or after `time` seconds.
+    pub fn arm(flag: Arc<AtomicBool>, time: f64) {
+        ARMED.with(|armed| *armed.borrow_mut() = Some((flag, time)));
+    }
+
+    /// The shape of `TripWire`, built once and shared by every instance.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let ports = Terminals::add(&mut builder);
+        let current = builder.term(ShapeParts::flow_between("i", ports.positive, ports.negative));
+        let mut code = FunctionSpecification::new("trip").origin(ORIGIN);
+        let p = code.read::<f64>(Read::continuous_pin_value(ports.positive));
+        let n = code.read::<f64>(Read::continuous_pin_value(ports.negative));
+        code.read::<f64>(Read::time());
+        let write = code.write::<f64>(Write::term_value(current));
+        code.partial(write, p);
+        code.partial(write, n);
+        builder.function(code);
+        builder.freeze().expect("the trip wire freezes")
+    }
+
+    /// The module of `TripWire`, built once from its shape.
+    pub fn module() -> &'static RawDeviceType {
+        ShapeParts::module_of::<TripWire>(&TRIP_MODULE, "TripWire")
+    }
+}
+
+impl DeviceImplementation for TripWire {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, TripWire::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((TripWire, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let time = ShapeParts::real(frame, 2)?;
+        ARMED.with(|armed| {
+            if let Some((flag, from)) = armed.borrow().as_ref()
+                && time >= *from
+            {
+                flag.store(true, Ordering::Relaxed);
+            }
+        });
+        frame.write(WritePosition::at(0), &0.0_f64)?;
+        frame.partials(&[0.0, 0.0])
     }
 }
 

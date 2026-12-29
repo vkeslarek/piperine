@@ -4,12 +4,19 @@
 //! only the constant that expression folds to. A host `set` of a parent's param must recompute
 //! what derives from it, so the plan lists every such binding, a parent before its children (a
 //! chain derives top-down), with the parent's params each one reads.
+//!
+//! The generated function is not the binding's own: the bindings of one parent body whose expressions have one shape
+//! and whose params have one type share it, so that the source grows with what the design says, not with the
+//! instances it places.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 
-use piperine_ir::{ChildValue, Expression, ExpressionId, Ir, ValueType};
+use piperine_ir::{BodyId, ChildValue, Expression, ExpressionId, InstanceId, Ir, ValueType};
 
 use crate::child_index::ChildIndex;
+use crate::expression_shape::ExpressionShapes;
+use crate::gradient::RoundedCast;
 
 thread_local! {
     /// How many derive plans this thread has computed: what `DerivePlan::computed_on_this_thread` reads.
@@ -19,8 +26,10 @@ thread_local! {
 /// One derived param: `child`'s `param` is `expr` over the params of `parent`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeriveBinding {
-    /// The index of the generated function that computes it: the binding's place in the plan.
+    /// The index of the generated function that computes it, which the bindings that compute the same share.
     pub function_index: u32,
+    /// The body of the instance whose params the expression reads.
+    pub parent_body: BodyId,
     /// The path of the instance whose params the expression reads.
     pub parent: String,
     /// The path of the instance whose param it gives.
@@ -37,10 +46,106 @@ pub struct DeriveBinding {
     pub expression: ExpressionId,
 }
 
+impl DeriveBinding {
+    /// Whether the param it gives follows `param` of its parent through a cast to `f16`, `f32` or `f128`: a difference of the function that
+    /// computes it reads the rounding, 0 for a small move.
+    pub fn rounds(&self, ir: &Ir, param: &str) -> bool {
+        let Some(parent) = ir.instance_at(&self.parent).map(|instance| instance.body()) else { return false };
+        let index = parent.params().iter().position(|held| held.name == param);
+        index.is_some_and(|index| RoundedCast::of_a_given_param(parent, self.expression, index))
+    }
+}
+
+/// One param a placement gives as an expression over the params of its placer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Derivation {
+    /// The instance whose params the expression reads.
+    pub(crate) parent: InstanceId,
+    /// The instance whose param it gives.
+    pub(crate) child: InstanceId,
+    /// The index of that param in the child's body.
+    pub(crate) param: u32,
+    /// The expression, over the parent body's params.
+    pub(crate) expression: ExpressionId,
+}
+
+impl Derivation {
+    /// The derivations of `ir`, in the order of [`DerivePlan::of`]: a param before those derived from it.
+    pub(crate) fn of(ir: &Ir) -> Vec<Derivation> {
+        let children = ChildIndex::of(ir);
+        let mut derivations = Vec::new();
+        for child in ir.instances() {
+            let Some(parent) = child.parent() else { continue };
+            let Some(placed) = children.position(parent.body().id(), child.name()) else { continue };
+            for (param, value) in parent.body().child_params(placed) {
+                let ChildValue::Expression(expression) = value else { continue };
+                if child.body().params().len() > *param as usize {
+                    derivations.push(Derivation { parent: parent.id(), child: child.id(), param: *param, expression: *expression });
+                }
+            }
+        }
+        derivations
+    }
+
+    /// The binding of the derivation, computed by the function `function_index`, by the names a host uses.
+    fn binding(&self, ir: &Ir, function_index: u32) -> DeriveBinding {
+        let (parent, child) = (ir.instance(self.parent), ir.instance(self.child));
+        let param = &child.body().params()[self.param as usize];
+        let read = DeriveParamReads::of(ir, self.expression);
+        DeriveBinding {
+            function_index,
+            parent_body: parent.body().id(),
+            parent: parent.path().to_string(),
+            child: child.path().to_string(),
+            param: param.name.clone(),
+            param_index: self.param,
+            value_type: param.value_type.clone(),
+            reads: (0u32..).zip(parent.body().params()).filter(|(index, _)| read.contains(index)).map(|(_, param)| param.name.clone()).collect(),
+            expression: self.expression,
+        }
+    }
+}
+
 /// Every derived param of a design, in instance order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DerivePlan {
     bindings: Vec<DeriveBinding>,
+    /// The position in `bindings` of the first binding of each function, by function index.
+    functions: Vec<usize>,
+}
+
+/// The functions of a plan as its bindings are numbered.
+struct FunctionNumbering<'a> {
+    /// The design.
+    ir: &'a Ir,
+    /// The shapes of the expressions met.
+    shapes: ExpressionShapes<'a>,
+    /// The function of each expression of a parent body given to a param of a child body: what spares writing the
+    /// shape of a placement again for each instance of its body.
+    by_placement: HashMap<(BodyId, ExpressionId, BodyId, u32), u32>,
+    /// The function of each parent body, shape and type of param.
+    by_shape: HashMap<(BodyId, u32, String), u32>,
+    /// The position of the first binding of each function.
+    functions: Vec<usize>,
+}
+
+impl FunctionNumbering<'_> {
+    /// The function of `binding`, which stands at `position` of the plan and gives a param of `child`: that of an
+    /// earlier binding that computes the same, else the next one.
+    fn number(&mut self, position: usize, binding: &DeriveBinding, child: BodyId) -> u32 {
+        let placement = (binding.parent_body, binding.expression, child, binding.param_index);
+        if let Some(function) = self.by_placement.get(&placement) {
+            return *function;
+        }
+        let shape = self.shapes.expression(binding.expression, self.ir.body(binding.parent_body).locals());
+        let next = self.functions.len() as u32;
+        let function = *self.by_shape.entry((binding.parent_body, shape, format!("{:?}", binding.value_type))).or_insert(next);
+        if function == next {
+            self.functions.push(position);
+        }
+        self.by_placement.insert(placement, function);
+        function
+    }
 }
 
 impl DerivePlan {
@@ -49,30 +154,17 @@ impl DerivePlan {
     /// order they were set. A child is found among its parent's children by name, through one `ChildIndex`.
     pub fn of(ir: &Ir) -> DerivePlan {
         COMPUTED.with(|computed| computed.set(computed.get() + 1));
-        let children = ChildIndex::of(ir);
-        let mut bindings = Vec::new();
-        for child in ir.instances() {
-            let Some(parent) = child.parent() else { continue };
-            let parent_body = parent.body();
-            let Some(placed) = children.position(parent_body.id(), child.name()) else { continue };
-            for (index, value) in parent_body.child_params(placed) {
-                let ChildValue::Expression(expr) = value else { continue };
-                let Some(param) = child.body().params().get(*index as usize) else { continue };
-                let read = DeriveParamReads::of(ir, *expr);
-                let reads = parent_body.params().iter().enumerate().filter(|(i, _)| read.contains(&(*i as u32))).map(|(_, p)| p.name.clone()).collect();
-                bindings.push(DeriveBinding {
-                    function_index: bindings.len() as u32,
-                    parent: parent.path().to_string(),
-                    child: child.path().to_string(),
-                    param: param.name.clone(),
-                    param_index: *index,
-                    value_type: param.value_type.clone(),
-                    reads,
-                    expression: *expr,
-                });
-            }
-        }
-        DerivePlan { bindings }
+        let mut numbering = FunctionNumbering { ir, shapes: ExpressionShapes::of(ir), by_placement: HashMap::new(), by_shape: HashMap::new(), functions: Vec::new() };
+        let bindings = Derivation::of(ir)
+            .iter()
+            .enumerate()
+            .map(|(position, derivation)| {
+                let mut binding = derivation.binding(ir, 0);
+                binding.function_index = numbering.number(position, &binding, ir.instance(derivation.child).body().id());
+                binding
+            })
+            .collect();
+        DerivePlan { bindings, functions: numbering.functions }
     }
 
     /// How many derive plans `DerivePlan::of` has computed on the calling thread since it started: an open computes
@@ -81,9 +173,14 @@ impl DerivePlan {
         COMPUTED.with(Cell::get)
     }
 
-    /// The bindings, `k` the index of each.
+    /// The bindings, a param before those derived from it.
     pub fn bindings(&self) -> &[DeriveBinding] {
         &self.bindings
+    }
+
+    /// One binding for each generated function, the first that it computes, `k` the index of each.
+    pub fn functions(&self) -> impl Iterator<Item = &DeriveBinding> {
+        self.functions.iter().map(|position| &self.bindings[*position])
     }
 
     /// Whether the design derives nothing.
@@ -91,9 +188,9 @@ impl DerivePlan {
         self.bindings.is_empty()
     }
 
-    /// The bindings (by `k`) that read `param` of `instance`, in plan order.
-    pub fn readers(&self, instance: &str, param: &str) -> Vec<u32> {
-        self.bindings.iter().filter(|b| b.parent == instance && b.reads.iter().any(|r| r == param)).map(|b| b.function_index).collect()
+    /// The bindings (by their place in [`DerivePlan::bindings`]) that read `param` of `instance`, in plan order.
+    pub fn readers(&self, instance: &str, param: &str) -> Vec<usize> {
+        self.bindings.iter().enumerate().filter(|(_, b)| b.parent == instance && b.reads.iter().any(|r| r == param)).map(|(position, _)| position).collect()
     }
 
     /// The binding that gives `param` of `instance`, if the design derives it.
@@ -104,7 +201,7 @@ impl DerivePlan {
 
 /// The params an expression reads: one walk over every form of `Expr`, shared by the derive plan
 /// (which bindings a `set` must recompute) and by the host's refusals (which params others derive
-/// from). A form that is added to `Expr` fails to compile here until the walk says what it reads.
+/// from). It walks what `Expression::operands` and `Expression::statements` give, which name every form.
 pub struct DeriveParamReads;
 
 impl DeriveParamReads {
@@ -125,32 +222,19 @@ impl DeriveParamReads {
     fn walk(ir: &Ir, expr: ExpressionId, out: &mut Vec<u32>) {
         match ir.expression(expr) {
             Expression::Param(index) => out.push(*index),
-            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => {}
-            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::LevelCast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } | Expression::TableDerivative { abscissa: expr, .. } => DeriveParamReads::walk(ir, *expr, out),
-            Expression::Closure { body, .. } => DeriveParamReads::walk(ir, *body, out),
-            Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => DeriveParamReads::walk(ir, *index, out),
-            Expression::Binary { left: first, right: second, .. } | Expression::Unwrap { is: first, value: second, .. } | Expression::Same { first, second } => DeriveParamReads::walk_all(ir, &[*first, *second], out),
-            Expression::If { condition: cond, then, otherwise } => DeriveParamReads::walk_all(ir, &[*cond, *then, *otherwise], out),
-            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => DeriveParamReads::walk_all(ir, args, out),
-            Expression::Method { receiver, arguments: args, .. } => {
-                DeriveParamReads::walk(ir, *receiver, out);
-                DeriveParamReads::walk_all(ir, args, out);
-            }
-            Expression::Block { statements: stmts, value } => {
-                for stmt in stmts {
-                    DeriveParamReads::walk_all(ir, &ir.statement(*stmt).operands(), out);
+            // the statements of a block run before its value
+            Expression::Block { statements, value } => {
+                for statement in statements {
+                    DeriveParamReads::walk_all(ir, &ir.statement(*statement).operands(), out);
                 }
                 if let Some(value) = value {
                     DeriveParamReads::walk(ir, *value, out);
                 }
             }
-            Expression::Limit { unlimited: x, limiter: f, seed, .. } => DeriveParamReads::walk_all(ir, &[*x, *f].into_iter().chain(*seed).collect::<Vec<_>>(), out),
-            Expression::SessionParameter { .. } => {}
-            Expression::Stimulus { magnitude: mag, phase, .. } => DeriveParamReads::walk_all(ir, &[*mag].into_iter().chain(*phase).collect::<Vec<_>>(), out),
-            control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_)) => {
-                DeriveParamReads::walk_all(ir, &control.operands(), out);
-                for stmt in control.statements() {
-                    DeriveParamReads::walk_all(ir, &ir.statement(*stmt).operands(), out);
+            form => {
+                DeriveParamReads::walk_all(ir, &form.operands(), out);
+                for statement in form.statements() {
+                    DeriveParamReads::walk_all(ir, &ir.statement(*statement).operands(), out);
                 }
             }
         }
@@ -179,7 +263,7 @@ mod tests {
         }
 
         fn param(name: &str) -> BodyParam {
-            BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.0))), check: None, check_label: None, structural: false, origin: DerivedBodies::origin() }
+            BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.0))), check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: DerivedBodies::origin() }
         }
 
         fn spec(name: &str, params: Vec<BodyParam>, children: Vec<Child>) -> BodySpec {
@@ -220,6 +304,32 @@ mod tests {
             b.finish(t_i)
         }
 
+        /// `Top { t } { m: Mid { rr: t * 3.0 }, n: Mid { rr: t * 3.0 }, o: Mid { rr: t * 4.0 } }`, each placement's
+        /// expression written apart, and `Mid { rr } { l: Leaf { r: rr * 2.0 } }`.
+        fn repeated() -> Ir {
+            let mut b = IrBuilder::new();
+            let leaf = b.body(DerivedBodies::spec("Leaf", vec![DerivedBodies::param("r")], Vec::new()));
+            let mid = b.body(DerivedBodies::spec("Mid", vec![DerivedBodies::param("rr")], vec![DerivedBodies::placed("l", leaf)]));
+            let placed = ["m", "n", "o"].map(|name| DerivedBodies::placed(name, mid)).to_vec();
+            let top = b.body(DerivedBodies::spec("Top", vec![DerivedBodies::param("t")], placed));
+            let scaled = |b: &mut IrBuilder, body, child, factor: f64| {
+                let factor = b.expression(Expression::Real(IrReal::new(factor)), ValueType::F64, DerivedBodies::origin());
+                let read = b.expression(Expression::Param(0), ValueType::F64, DerivedBodies::origin());
+                let product = b.expression(Expression::Binary { operator: piperine_ir::BinaryOp::Mul, left: read, right: factor }, ValueType::F64, DerivedBodies::origin());
+                b.child_param(body, child, 0, ChildValue::Expression(product)).expect("a body this builder handed out");
+            };
+            scaled(&mut b, mid, 0, 2.0);
+            scaled(&mut b, top, 0, 3.0);
+            scaled(&mut b, top, 1, 3.0);
+            scaled(&mut b, top, 2, 4.0);
+            let t = b.instance(DerivedBodies::instance("Top", "Top", top, None, vec![DerivedBodies::real(1.0)]));
+            for name in ["m", "n", "o"] {
+                let m = b.instance(DerivedBodies::instance(&format!("Top.{name}"), name, mid, Some(t), vec![DerivedBodies::real(3.0)]));
+                b.instance(DerivedBodies::instance(&format!("Top.{name}.l"), "l", leaf, Some(m), vec![DerivedBodies::real(6.0)]));
+            }
+            b.finish(t)
+        }
+
         /// A body with one param `a` (index 0): the expressions the walk must see through.
         fn read_by(build: impl FnOnce(&mut IrBuilder, ExpressionId) -> Expression) -> Vec<u32> {
             let mut b = IrBuilder::new();
@@ -255,6 +365,17 @@ mod tests {
         assert_eq!(order, [("Top.m", "rr"), ("Top.m.l", "r")]);
         assert_eq!(plan.bindings().iter().map(|b| b.function_index).collect::<Vec<_>>(), [0, 1]);
         assert_eq!(plan.readers("Top.m", "rr"), [1]);
+    }
+
+    #[test]
+    fn bindings_that_compute_the_same_share_a_function() {
+        // `m.rr` and `n.rr` are `t * 3.0` written twice, `o.rr` is `t * 4.0`, and the three leaves derive from one
+        // body's placement: six bindings, three functions
+        let plan = DerivePlan::of(&DerivedBodies::repeated());
+        let numbered: Vec<(&str, u32)> = plan.bindings().iter().map(|b| (b.child.as_str(), b.function_index)).collect();
+        assert_eq!(numbered, [("Top.m", 0), ("Top.m.l", 1), ("Top.n", 0), ("Top.n.l", 1), ("Top.o", 2), ("Top.o.l", 1)]);
+        assert_eq!(plan.functions().map(|b| b.child.as_str()).collect::<Vec<_>>(), ["Top.m", "Top.m.l", "Top.o"]);
+        assert_eq!(plan.readers("Top", "t"), [0, 2, 4]);
     }
 
     #[test]

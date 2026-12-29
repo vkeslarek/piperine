@@ -1,0 +1,11 @@
+//! Twin of `small_signal.cir`: the ac resistance in an AC sweep.
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::VoltageSource;
+
+module SmallSignal() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(1.0), acmag: Some(1.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k, ac: Some(4k) };
+    let c1 = Capacitor(r#out, gnd) { c: 1n };
+}

@@ -1,6 +1,9 @@
+nature Charge
+  potential Coulomb charge "C" abstol 1e-14
 nature Electrical
   potential Voltage v "V" abstol 1e-6
   flow Current i "A" abstol 1e-12
+type t0 = enum "Option<f64>" [tag 1] { None = 0, Some(f64) = 1 }  path "std::option::Option<f64>"  derive Clone, Copy, PartialEq, PartialOrd, Debug, Repr  instance of Option
 body AcRc
   node vin: Electrical signal
   node out: Electrical signal
@@ -12,8 +15,11 @@ body Capacitor
   node p: Electrical port
   node n: Electrical port
   branch b0 (p, n) flow
+  observable "q" Signal Charge = q
+  local q: f64
   analog
-    b0.flow +> ddt (c * probe(p, n))
+    let q = (c * probe(p, n))
+    b0.flow +> ddt q
 body Resistor
   param r: f64 where (r > 0.0)
   node p: Electrical port

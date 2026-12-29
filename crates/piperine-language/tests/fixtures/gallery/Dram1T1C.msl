@@ -4,3 +4,13 @@ module Dram1T1C(c: Cell) {
     rleak: f64 = 1T;
     pub signal sn: Electrical = 0.0;     // storage node
 }
+
+/// The analog behavior of the cell of §8.4: an access resistor to the storage capacitor, which leaks to ground.
+analog for Dram1T1C {
+    i(c.bl, sn) +> if c.wl {
+        v(c.bl, sn) / ron
+    } else {
+        0.0
+    }; // the access branch: ron when the word line is high, open when low
+    i(sn) +> cs * ddt(sn) + v(sn) / rleak; // the storage capacitor and its leak, to gnd
+}

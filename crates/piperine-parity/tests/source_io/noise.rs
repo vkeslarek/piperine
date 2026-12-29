@@ -5,11 +5,9 @@
 //! of the circuit, written beside its assertion.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, Project, Record, RunSink, Session, Table};
 use piperine_solver::protocol::ObservationKind;
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
@@ -19,7 +17,7 @@ use piperine_parity::mixed_design::BuiltDesign;
 /// A sink that keeps nothing: these tests read the report.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -41,21 +39,21 @@ impl Hiss {
 
     /// The noise run of `top` measuring `output`: its session and table, or the failure.
     fn run(top: &str, output: &str) -> Result<(Session, Table), Failure> {
-        let project = ApiProject::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("noise".into()), output: Some(output.into()), from: Some(1e3), to: Some(1e6), per_decade: Some(1), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Self::settings())?;
-        let table = session.run(Rc::new(RefCell::new(Ignore)))?;
+        let table = session.run(&mut Ignore)?;
         Ok((session, table))
     }
 
     /// The table of the run `overrides` of `top`, printing `signal`.
     fn table(top: &str, signal: &str, overrides: RequestOverrides) -> Table {
-        let project = ApiProject::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some(top.into()), print: vec![signal.into()], ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Self::settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The AC run of `top` printing `signal` at 1 kHz: its table.
@@ -66,7 +64,7 @@ impl Hiss {
     /// The output density at each frequency of the noise run of `top` measuring `output`.
     fn density(top: &str, output: &str) -> Vec<f64> {
         let (session, _) = Self::run(top, output).unwrap_or_else(|f| panic!("{top}: {f}"));
-        session.noise_report().expect("a report").output.clone()
+        session.outcome().noise.as_ref().expect("a report").output.clone()
     }
 
     /// Asserts each density equals its closed form to `relative`.
@@ -105,7 +103,7 @@ fn two_sources_sharing_a_name_stay_independent() {
     // AO-03 AC 8: two sources named `hiss` add as powers, not as amplitudes (`sqrt(1e-18 + 3e-18)`,
     // not `sqrt(1e-18) + sqrt(3e-18)`), and the report holds them as the one group `hiss`.
     let (session, _) = Hiss::run("SameNameBench", "o").unwrap_or_else(|f| panic!("{f}"));
-    let report = session.noise_report().expect("a report");
+    let report = session.outcome().noise.as_ref().expect("a report");
     Hiss::assert_densities("same name", &report.output, |_| 1e3 * (4e-18_f64).sqrt(), 1e-9);
     let names: Vec<&str> = report.groups.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["hiss"], "one group by name");
@@ -130,8 +128,8 @@ fn a_density_reading_frequency_is_evaluated_at_each_sweep_frequency() {
 
 #[test]
 fn noise_through_ddt_and_delay_takes_their_response() {
-    // AO-03 AC 5: `i +> ddt(1n * n)` gives the response `j w c`: the density is `r w c sqrt(1e-12)`;
-    // `delay(n, 1 us)` the response `exp(-j w td)`, whose magnitude is 1: `r sqrt(1e-12)`.
+    // AO-03 AC 5: `i +> ddt(q)` with `charge(q) +> 1n * n` gives the response `j w c`: the density is `r w c sqrt(1e-12)`;
+    // `delay` of a signal that holds `n`, by 1 us, the response `exp(-j w td)`, whose magnitude is 1: `r sqrt(1e-12)`.
     let two_pi = std::f64::consts::TAU;
     Hiss::assert_densities("ddt", &Hiss::density("ThroughDdtBench", "o"), |f| 1e3 * two_pi * f * 1e-9 * 1e-6, 1e-9);
     Hiss::assert_densities("delay", &Hiss::density("ThroughDelayBench", "o"), |_| 1e3 * 1e-6, 1e-9);

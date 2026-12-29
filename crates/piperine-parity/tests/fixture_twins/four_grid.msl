@@ -1,0 +1,13 @@
+//! Twin of `four_grid.cir`: a 1 kHz sine of 1 V through 1 kOhm into a diode to ground, whose harmonics ngspice's `fourier`
+//! gives.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::{VoltageSource, sine};
+
+module FourGrid() {
+    signal input: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(input, gnd) { waveform: sine { vo: 0.0, va: 1.0, freq: 1e3 } };
+    let r1 = Resistor(input, r#out) { r: 1000.0 };
+    let d1 = Diode(r#out, gnd) { is: 1e-14 };
+}

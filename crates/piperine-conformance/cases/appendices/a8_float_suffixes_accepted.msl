@@ -1,0 +1,7 @@
+//! items: A.8/7, A.8/9, A.8/15
+//! expect: accept
+
+const X: f32 = 1.0f32;
+const Y: f64 = 1e3;
+const S: str = "a";
+module Top() { }

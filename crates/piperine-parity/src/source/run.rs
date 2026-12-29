@@ -86,6 +86,6 @@ impl SourceRun {
         let built = BuiltDesign::of(&self.project(file), top);
         let streams = Streams::of(built.ir.clone());
         let seen = built.run(4e-9, 0.5e-9);
-        seen.all().iter().filter_map(|o| streams.decode(o)).map(|r| r.unwrap_or_else(|f| panic!("{f}"))).collect()
+        seen.all().iter().flat_map(|o| streams.records(o)).map(|r| r.unwrap_or_else(|f| panic!("{f}"))).collect()
     }
 }

@@ -1,0 +1,10 @@
+//! Twin of `current_source_noise.cir`: the input-referred noise is that of one ampere given to each of the three copies.
+mod devices;
+use devices::*;
+use std::spice::source::CurrentSource;
+
+module CurrentSourceNoise() {
+    signal r#out: Electrical;
+    let i1 = CurrentSource { dc: Some(1m), acmag: Some(1.0), m: Some(3.0) }(gnd, r#out);
+    let rl = NoisyResistor { r: 1000.0 }(r#out, gnd);
+}

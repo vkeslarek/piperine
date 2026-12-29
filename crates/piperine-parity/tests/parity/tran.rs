@@ -7,6 +7,16 @@
 //! step) and `tran_corner` (a 5 ns tanh corner with a 1 ns floor) complete in ngspice and agree with
 //! it; `tran_floor` is a node no step can settle, where ngspice stops with "Timestep too small" and
 //! piperine fails `E0508`. They read the clock with `now()`.
+//!
+//! Cause of the thin margin of `tran_rc`: the steps ngspice chooses, read between them. Its worst point, 0.2 us, uses 0.51 of the bound, and against
+//! `1 - exp(-t / RC)` ngspice's export uses 0.57 and Piperine 0.12 at its worst. One input changed at a time, with the share of the bound:
+//! - step control: ngspice's largest step at 10 ns, 0.12 between the twins and 0.04 for ngspice against the closed form; at 1 ns, 0.0004 for ngspice.
+//!   Piperine's step cap at 1 ns instead of 10 ns takes its own share from 0.12 to 0.001, and between the twins leaves 0.57, ngspice's alone;
+//! - print interpolation: without `.options interp` the export holds ngspice's own steps, and those use 0.19 at most; the rest up to 0.57 is the line
+//!   ngspice draws between two of them onto the print grid. A tighter `reltol` or `trtol` on its side does not help (1.09 and 1.45 between the twins);
+//! - `gmin`: the circuit has no junction for it to shunt.
+//!
+//! (ngspice 47, the twin run by the command line, 2026-12-24.)
 
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -164,7 +174,7 @@ fn tran_clipper() {
     TranRun::compare(&mut bench, "vout", &reference, CLIPPER_ROWS, |times| TranRun::options_to(times, 2e-3));
 }
 
-/// The capacitor of the `tran_rc` twin written `2.0 * ddt(0.5 * c * v)` (`tests/structure/`), run on
+/// The capacitor of the `tran_rc` twin written `2.0 * ddt(q)`, `q` the charge `0.5 * c * v`, (`tests/structure/`), run on
 /// the compiled design against ngspice's reference of the unchanged circuit.
 #[test]
 fn tran_rc_with_a_scaled_derivative() {
@@ -215,7 +225,7 @@ fn uic_rc_runs_and_prints_the_skip_line_without_ngspice() {
 const TLINE_ROWS: usize = 101;
 
 /// A lossless line matched at both ends (`tests/e2e/twins/delay_tline.cir`) against its twin
-/// `0.5 * delay(v(src), 1.05 us)`: `v(out)` of a 100 kHz sine over ten
+/// `0.5 * delay(src, 1.05 us)`: `v(out)` of a 100 kHz sine over ten
 /// periods under `TRAN_VOLTAGE`. The source reads `now()`.
 #[test]
 fn delay_tline() {

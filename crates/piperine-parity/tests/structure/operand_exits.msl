@@ -1,0 +1,75 @@
+//! Exits inside an operand (§1.5.16, §1.5.18): the operands before the exit run first, in order, and what reads them runs only where
+//! the exit did not. Each module starts `w` at `v(x)`; a name that ends in `U` has its loop unrolled, for the contribution in it, a
+//! current into 1 ohm, so `o` is the sum of the currents of the passes that ran.
+
+module Src(p: Electrical, n: Electrical) { e: f64 = 0.5; }
+analog for Src { v(p, n) +> e; }
+
+fn twice(x: f64) -> f64 { 2.0 * x }
+
+// a `break` in an operand of an assignment
+module SumBreak(o: Electrical, d: Electrical, x: Electrical) {}
+analog for SumBreak { let w = v(x); for k in 0..4 { w = w + (if w > 2.0 { break } else { 0.9 }); } v(o) +> w; v(d) +> ddx(w, v(x)); }
+module SumBreakU(o: Electrical, x: Electrical) {}
+analog for SumBreakU { i(o, gnd) +> v(o, gnd); let w = v(x); for k in 0..4 { w = w + (if w > 2.0 { break } else { 0.9 }); i(gnd, o) +> w; } }
+
+// the operand before the exit runs, and counts, in the pass that leaves
+module Order(o: Electrical, x: Electrical) {}
+analog for Order { let w = v(x); let s = 0.0; for k in 0..3 { w = { s = s + 1.0; w } + (if w > 1.0 { break } else { 1.0 }); } v(o) +> w + 10.0 * s; }
+module OrderU(o: Electrical, x: Electrical) {}
+analog for OrderU { i(o, gnd) +> v(o, gnd); let w = v(x); let s = 0.0; for k in 0..3 { w = { s = s + 1.0; w } + (if w > 1.0 { break } else { 1.0 }); i(gnd, o) +> w; } i(gnd, o) +> 10.0 * s; }
+
+// a `continue` in an argument
+module ArgumentU(o: Electrical, x: Electrical) {}
+analog for ArgumentU { i(o, gnd) +> v(o, gnd); let w = v(x); for k in 0..4 { w = w + twice(if w > 1.0 { continue } else { 0.5 }); i(gnd, o) +> w; } }
+
+// a `break` in a `let`, in the arm of a `match`
+module MatchU(o: Electrical, x: Electrical) {}
+analog for MatchU { i(o, gnd) +> v(o, gnd); let w = v(x); for k in 0..4 { let z = 1.0 + (match w > 2.0 { true => break, false => w }); w = z; i(gnd, o) +> w; } }
+
+// a `break` in the `else` of a `let`
+module LetElseU(o: Electrical, x: Electrical) {}
+analog for LetElseU { i(o, gnd) +> v(o, gnd); let w = v(x); for k in 0..4 { let held: f64? = if w > 2.0 { None } else { Some(w) }; let Some(q) = held else { break; }; w = q + 1.0; i(gnd, o) +> w; } }
+
+// a `break` in the value of a contribution
+module CurrentU(o: Electrical, x: Electrical) {}
+analog for CurrentU { i(o, gnd) +> v(o, gnd); for k in 0..4 { i(gnd, o) +> 1.0 * (if v(x) * (k as f64) > 0.8 { break } else { v(x) }); } }
+
+// a `return` in an operand, in a loop and where nothing follows it
+fn settled(x: f64) -> f64 { let r = x; for k in 0..5 { r = r + (if r > 2.0 { return r * 10.0 } else { 1.0 }); } r }
+fn straight(x: f64) -> f64 { 1.0 + twice(return x * 3.0) }
+module Returned(o: Electrical, d: Electrical, x: Electrical) {}
+analog for Returned { v(o) +> settled(v(x)) + straight(v(x)); v(d) +> ddx(settled(v(x)), v(x)); }
+
+// a `break` with a value in an operand of the `let` of a `loop`
+module LoopValue(o: Electrical, x: Electrical) {}
+analog for LoopValue { let y = v(x); let c = 0.0; let total = 0.0; let w = loop { c = c + 1.0; let r = c + (if c > 2.0 { break c * y } else { 0.5 }); total = total + r; }; v(o) +> w + total; }
+
+// a `break` in the condition of a `while` leaves the loop around it (§1.8.10)
+module WhileCondition(o: Electrical, x: Electrical) {}
+analog for WhileCondition { let w = v(x); let n = 0.0; for i in 0..3 { n = n + 1.0; while (if w > 3.0 { break } else { true }) { w = w + 1.0; } n = n + 10.0; } v(o) +> w + n; }
+
+module WhileConditionU(o: Electrical, x: Electrical) {}
+analog for WhileConditionU { i(o, gnd) +> v(o, gnd); let w = v(x); let n = 0.0; for k in 0..3 { n = n + 1.0; while (if w > 3.0 { break } else { true }) { w = w + 1.0; } n = n + 10.0; i(gnd, o) +> n; } i(gnd, o) +> w + n; }
+
+/// Every module at `v(x)` = 0.5.
+module OperandExitsBench() {
+    signal x: Electrical;
+    signal sum: Electrical; signal slope: Electrical; signal sum_u: Electrical; signal order: Electrical; signal order_u: Electrical;
+    signal argument_u: Electrical; signal match_u: Electrical; signal let_else_u: Electrical; signal current_u: Electrical;
+    signal returned: Electrical; signal returned_slope: Electrical; signal loop_value: Electrical;
+    signal condition: Electrical; signal condition_u: Electrical;
+    let s = Src(x, gnd);
+    let m0 = SumBreak(sum, slope, x);
+    let m1 = SumBreakU(sum_u, x);
+    let m2 = Order(order, x);
+    let m3 = OrderU(order_u, x);
+    let m4 = ArgumentU(argument_u, x);
+    let m5 = MatchU(match_u, x);
+    let m6 = LetElseU(let_else_u, x);
+    let m7 = CurrentU(current_u, x);
+    let m8 = Returned(returned, returned_slope, x);
+    let m9 = LoopValue(loop_value, x);
+    let m10 = WhileCondition(condition, x);
+    let m11 = WhileConditionU(condition_u, x);
+}

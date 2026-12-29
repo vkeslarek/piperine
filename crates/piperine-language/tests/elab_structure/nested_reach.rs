@@ -16,6 +16,14 @@ impl ReachingTop {
     fn top(placement: &str, reads: &str) -> String {
         format!("module Top() {{ signal a: Electrical; signal o: Electrical; {placement} }}\nanalog for Top {{ potential(a) +> 1.0; {reads} }}\n")
     }
+
+    /// Holds that `Top` reads the node at `reach` as the node of the design at that path, and that `ir` is well formed.
+    fn binds(ir: &Ir, reach: &str) {
+        assert_eq!(ir.check(), vec![], "{ir}");
+        let reader = ir.instance_at("Top").expect("the top");
+        let at = reader.body().nodes().iter().position(|node| node.name == reach).unwrap_or_else(|| panic!("`Top` reaches `{reach}`: {ir}"));
+        assert_eq!(reader.node(at).expect("a bound node").path(), format!("Top.{reach}"));
+    }
 }
 
 #[test]
@@ -120,17 +128,17 @@ fn a_cycle_of_node_connections_three_and_four_levels_deep_binds_each_port() {
 
 #[test]
 fn a_missing_or_private_item_is_e0343_three_and_four_levels_below_the_reader() {
-    // §8.2.8: an item the cell lacks or keeps private is `E0343` at any depth, from the checker where the path names modules and
-    // at elaboration where a template does, never a silent reach
+    // §8.2.8: an item the cell lacks is `E0161` (re-pinned from `E0343` by GEN-02 AC 2) and one it keeps private `E0343` at any
+    // depth, from the checker where the path names modules and at elaboration where a template does, never a silent reach
     for (placement, reach, form) in READS {
-        for item in ["missing", "hidden"] {
+        for (item, wanted) in [("missing", "E0161"), ("hidden", "E0343")] {
             let src = format!("{MODELS}{}", ReachingTop::top(placement, &format!("potential(o) +> {reach}.{item};")));
             let design = SourceElaboration::design(&src);
             let mut codes: Vec<String> = design.diagnostics().iter().map(|d| d.diagnostic.code.to_string()).collect();
             if codes.is_empty() {
                 codes = SourceElaboration::codes(&SourceElaboration::run(&src, "Top").expect_err("out of reach"));
             }
-            assert!(codes.iter().all(|code| code == "E0343") && !codes.is_empty(), "{form}: {item}: {codes:?}");
+            assert!(codes.iter().all(|code| code == wanted) && !codes.is_empty(), "{form}: {item}: {codes:?}");
         }
     }
 }
@@ -150,27 +158,31 @@ fn a_drive_of_a_resolved_carrier_of_a_cell_three_levels_down_is_held_beside_the_
 
 #[test]
 fn a_reach_refused_for_its_cause_reports_that_cause_once() {
-    // GAPS L94, L95: a read through a module that declares a node in generation, and through a hoisted module that holds a placement,
-    // is one `P0001` naming the cause, with no second diagnostic after it
-    for (src, cause) in [
-        (
-            format!("{MODELS}module GenNode(a: Electrical) {{ for j in 0..2 {{ pub signal s: Electrical; }} pub let mid = Level2(a); }}\n{}", ReachingTop::top("let p = GenNode(a);", "potential(o) +> v(p.mid.c0.sn);")),
-            "a node declared in generation of a module a parent reads through",
-        ),
-        (
-            format!("{MODELS}module GenNode(a: Electrical) {{ for j in 0..2 {{ pub signal s: Electrical; }} pub let c0 = Cell(a); }}\n{}", ReachingTop::top("let p = GenNode(a);", "potential(o) +> v(p.c0.sn);")),
-            "a node declared in generation of a module a parent reads through",
-        ),
-        (
-            format!("{MODELS}module HW(x: f64) -> f64 {{ signal n: Electrical; pub let w = Level2(n); x }}\n{}", ReachingTop::top("let h = HW(1.0);", "potential(o) +> v(h.w.c0.sn);")),
-            "a hoisted module that holds a placement of a module that is not hoisted",
-        ),
-    ] {
-        let found = SourceElaboration::run(&src, "Top").expect_err("the read is refused");
-        let messages: Vec<String> = found.iter().map(|d| format!("{} {}", d.diagnostic.code, d.diagnostic.message)).collect();
-        assert_eq!(messages.len(), 1, "{messages:?}");
-        assert!(messages[0].starts_with("P0001") && messages[0].contains(cause), "{messages:?}");
+    // §8.2.8 (closes GAPS L94): a module that declares nodes in generation is read through as any other: the reached node is found by
+    // its name in the child's body, wherever the generated nodes put it. What a read is refused for is said once: an element the
+    // generation never made is one `E0342` (§8.2.23)
+    let models = format!(
+        "{MODELS}module GenMid(a: Electrical) {{ for j in 0..2 {{ pub signal s: Electrical; }} pub let mid = Level2(a); }}\n\
+         module GenCell(a: Electrical) {{ for j in 0..2 {{ pub signal s: Electrical; }} pub let c0 = Cell(a); }}\n"
+    );
+    for (placement, reach) in [("let p = GenMid(a);", "p.mid.c0.sn"), ("let p = GenCell(a);", "p.c0.sn"), ("let p = GenCell(a);", "p.s[1]")] {
+        let ir = SourceElaboration::ir(&format!("{models}{}", ReachingTop::top(placement, &format!("potential(o) +> v({reach});"))), "Top");
+        ReachingTop::binds(&ir, reach);
     }
+    let found = SourceElaboration::run(&format!("{models}{}", ReachingTop::top("let p = GenCell(a);", "potential(o) +> v(p.s[2]);")), "Top").expect_err("no third element");
+    assert_eq!(SourceElaboration::codes(&found), ["E0342"], "{found:?}");
+}
+
+#[test]
+fn a_read_through_an_instance_of_a_module_with_a_result_reaches_the_child_it_places() {
+    // §8.3, §8.2.8: `HW` has a result, so its code joins the body of `Top`, and the module it places is an instance under it: `Top`
+    // reads the node `sn` of its cell as it reads one of its own children's
+    let source = format!("{MODELS}module HW(x: f64) -> f64 {{ signal n: Electrical; pub let w = Level2(n); x }}\n{}", ReachingTop::top("let h = HW(1.0);", "potential(o) +> v(h.w.c0.sn);"));
+    let ir = SourceElaboration::run(&source, "Top").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
+    assert_eq!(ir.check(), vec![], "{ir}");
+    assert!(ir.instance_at("Top.h.w.c0").is_some(), "the cell is an instance under `h`: {ir}");
+    let top = ir.instance_at("Top").expect("the top");
+    assert!(top.body().nodes().iter().any(|node| node.name == "h.w.c0.sn"), "`Top` reaches the node: {ir}");
 }
 
 #[test]
@@ -230,25 +242,110 @@ fn every_read_whose_hops_the_text_names_is_elaborated_in_one_pass() {
 
 #[test]
 fn a_refusal_of_another_cause_hides_no_refusal_of_a_read() {
-    // verification finding 9: a read refused for its own cause (`v(r.h.n)`, a node of a hoisted module read through a child) says so
-    // though the run refused something else before it, a sibling read through a module that declares a node in generation (GAPS L94)
-    // or a hoisted module that holds a placement (L95): only a read through the refused module itself is silent after its cause
-    let models = format!(
-        "{MODELS}module GenNode(a: Electrical) {{ for j in 0..2 {{ pub signal s: Electrical; }} pub let mid = Level2(a); }}\n\
-         module HW(x: f64) -> f64 {{ signal n: Electrical; pub let w = Level2(n); x }}\n\
-         module HN(x: f64) -> f64 {{ pub signal n: Electrical; x }}\nmodule MidH(a: Electrical) {{ pub let h = HN(1.0); }}\nmodule TopH(a: Electrical) {{ pub let m = MidH(a); }}\n"
-    );
-    let own = "a name of a child that is not one of its nodes, as a node";
-    for (placement, reads, earlier) in [
-        ("let g = GenNode(a); let r = MidH(a);", "v(g.mid.c0.sn) + v(r.h.n)", "a node declared in generation of a module a parent reads through"),
-        ("let g = GenNode(a); let r = TopH(a);", "v(g.mid.c0.sn) + v(r.m.h.n)", "a node declared in generation of a module a parent reads through"),
-        ("let h = HW(1.0); let r = MidH(a);", "v(h.w.c0.sn) + v(r.h.n)", "a hoisted module that holds a placement of a module that is not hoisted"),
+    // verification finding 9: two reads refused for two causes say both, and neither hides the other: an element that a module's
+    // generation never made (`E0342`), and an item that the module a template gives lacks (`E0161`), three and four levels down
+    let models = format!("{MODELS}module GenCell(a: Electrical) {{ for j in 0..2 {{ pub signal s: Electrical; }} pub let c0 = Cell(a); }}\n");
+    for (placement, reads) in [
+        ("let g = GenCell(a); let r = GBlock::<_>(a) { cell: Cell { } };", "v(g.s[2]) + v(r.bank.c0.none)"),
+        ("let g = GenCell(a); let r = GWing::<_>(a) { cell: Cell { } };", "v(g.s[2]) + v(r.block.bank.c0.none)"),
     ] {
         let found = SourceElaboration::run(&format!("{models}{}", ReachingTop::top(placement, &format!("potential(o) +> {reads};"))), "Top").expect_err("both reads are refused");
-        let messages: Vec<String> = found.iter().map(|d| format!("{} {}", d.diagnostic.code, d.diagnostic.message)).collect();
-        assert_eq!(messages.len(), 2, "{reads}: {messages:?}");
-        assert!(messages[0].starts_with("P0001") && messages[0].contains(earlier), "{reads}: the earlier cause first: {messages:?}");
-        assert!(messages[1].starts_with("P0001") && messages[1].contains(own), "{reads}: the read's own refusal: {messages:?}");
+        assert_eq!(SourceElaboration::codes(&found), ["E0342", "E0161"], "{reads}: {found:?}");
+    }
+}
+
+/// Modules with a result placed by a child of the top: one with a node of its own, one that places a child, one with a port the child
+/// holds at ground.
+const OPERATORS: &str = "module HN(x: f64) -> f64 { pub signal n: Electrical; x }\n\
+module HW(x: f64) -> f64 { signal n: Electrical; pub let w = Level2(n); x }\n\
+module HP(p: Electrical) -> f64 { v(p) }\n\
+module MidH(a: Electrical) { pub let h = HN(2.5); }\nmodule TopH(a: Electrical) { pub let m = MidH(a); }\n\
+module MidW(a: Electrical) { pub let h = HW(1.0); }\nmodule MidP(a: Electrical) { pub let h = HP(gnd); }\n\
+module MidG(a: Electrical) { for j in 0..2 { pub let h = HN(2.5); pub let c = Cell(a); } }\n";
+
+#[test]
+fn gen02_ac1_path_b_i_c_goes_through_named() {
+    // GEN-02 AC 1 (C299, closes GAPS L96), §8.2.8: a path goes through named and generated instances, operators among them, to any
+    // `pub` item; the reader's slot is the item itself
+    let models = format!("{MODELS}{OPERATORS}");
+    for (placement, reach) in [
+        ("let r = MidH(a);", "r.h.n"),
+        ("let r = TopH(a);", "r.m.h.n"),
+        ("let r = MidW(a);", "r.h.w.c0.sn"),
+        ("let r = MidG(a);", "r.h[1].n"),
+        ("let r = MidG(a);", "r.c[1].sn"),
+        // another placement is connected to the node, whatever the order of the two
+        ("let c = Cell(r.h.n); let r = MidH(a);", "r.h.n"),
+    ] {
+        let ir = SourceElaboration::ir(&format!("{models}{}", ReachingTop::top(placement, &format!("potential(o) +> v({reach});"))), "Top");
+        ReachingTop::binds(&ir, reach);
+    }
+    // the port of an operator is the node its placement connects: here ground, which the reader's slot is merged with
+    let ir = SourceElaboration::ir(&format!("{models}{}", ReachingTop::top("let r = MidP(a);", "potential(o) +> v(r.h.p);")), "Top");
+    assert_eq!(ir.check(), vec![], "{ir}");
+    // the result of the operator is read by its name
+    let printed = SourceElaboration::ir(&format!("{models}{}", ReachingTop::top("let r = MidH(a);", "potential(o) +> r.h;")), "Top").print_structural();
+    assert!(printed.contains("direct 2.5"), "{printed}");
+}
+
+/// An operator whose result is a struct: `b` is a field of it and a `pub` item too, `scaled` an item alone.
+struct NamedResult;
+
+impl NamedResult {
+    /// The IR of a `Top` that contributes `g.name`, `g` being the operator.
+    fn read(name: &str) -> String {
+        let source = format!("#[derive(Repr)] struct Pair {{ a: f64, b: f64 }}\nmodule G(x: f64) -> Pair {{ k: f64 = 3.0; pub let b = k * 7.5; pub let scaled = k * 2.25; Pair {{ a: x, b: k + 100.25 }} }}\n{}", ReachingTop::top("let g = G(1.0);", &format!("potential(o) +> g.{name};")));
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert_eq!(ir.check(), vec![], "{ir}");
+        ir.print_structural()
+    }
+}
+
+#[test]
+fn a_member_of_the_result_hides_the_pub_item_of_its_name() {
+    // §8.2.8 (question 31): the name reads the result, 3.0 + 100.25, and not the item, 3.0 * 7.5
+    let printed = NamedResult::read("b");
+    assert!(printed.contains("100.25") && !printed.contains("7.5"), "{printed}");
+}
+
+#[test]
+fn a_member_of_the_result_is_read_whatever_the_module_declares() {
+    // §8.2.14: the member reads the result, 104.25, with no item of its name (`a`), an item that is not `pub` (`b`), an item of
+    // another type (`c`), and of a type a generic parameter stands for or of a tuple
+    let top = |module: &str, placed: &str, read: &str| format!("#[derive(Repr)] struct Three {{ a: f64, b: f64, c: f64 }}\n{module}\n{}", ReachingTop::top(&format!("let g = {placed};"), &format!("potential(o) +> g.{read};")));
+    let items = "let b = 7.5; pub let c = 7u8;";
+    for (module, placed, read) in [
+        (format!("module G(x: f64) -> Three {{ {items} Three {{ a: 104.25, b: x, c: x }} }}"), "G(1.0)", "a"),
+        (format!("module G(x: f64) -> Three {{ {items} Three {{ a: x, b: 104.25, c: x }} }}"), "G(1.0)", "b"),
+        (format!("module G(x: f64) -> Three {{ {items} Three {{ a: x, b: x, c: 104.25 }} }}"), "G(1.0)", "c"),
+        (format!("module G<T: Repr>(x: T) -> T {{ {items} x }}"), "G(Three { a: 104.25, b: 1.0, c: 1.0 })", "a"),
+        (format!("module G<T: Repr>(x: T) -> T {{ {items} x }}"), "G(Three { a: 1.0, b: 104.25, c: 1.0 })", "b"),
+        (format!("module G<T: Repr>(x: T) -> T {{ {items} x }}"), "G(Three { a: 1.0, b: 1.0, c: 104.25 })", "c"),
+        ("module G(x: f64) -> (f64, f64) { (x, 104.25) }".to_string(), "G(1.0)", "1"),
+    ] {
+        let source = top(&module, placed, read);
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert_eq!(ir.check(), vec![], "{source}\n{ir}");
+        assert!(ir.print_structural().contains("104.25"), "{source}\n{ir}");
+    }
+}
+
+#[test]
+fn a_name_the_result_does_not_have_is_the_pub_item() {
+    // §8.2.8 (question 31): `Pair` has no `scaled`, so it is the item of the module, 3.0 * 2.25
+    let printed = NamedResult::read("scaled");
+    assert!(printed.contains("2.25") && !printed.contains("7.5"), "{printed}");
+}
+
+#[test]
+fn gen02_ac2_path_names_item_not_pub_report_e0343() {
+    // GEN-02 AC 2 (C300), §8.2.8: an item that is not `pub` is E0343, a name of no item E0161, by name and through an operator (a probe
+    // of a node that is not `pub` is §6 rule 7's E0244)
+    let models = format!("{MODELS}{OPERATORS}module HQ(x: f64) -> f64 {{ signal hidden: Electrical; x }}\nmodule MidQ(a: Electrical) {{ signal own: Electrical; pub let h = HQ(1.0); let c = Cell(a); }}\n");
+    for (read, code) in [("r.own", "E0343"), ("r.h.hidden", "E0343"), ("r.c.sn", "E0343"), ("r.none", "E0161"), ("r.h.none", "E0161")] {
+        // the names the text says are resolved before anything is elaborated
+        let design = SourceElaboration::design(&format!("{models}{}", ReachingTop::top(&format!("let r = MidQ(a); let c = Cell({read});"), "")));
+        assert_eq!(SourceElaboration::codes(design.diagnostics()), [code], "{read}");
     }
 }
 
@@ -356,14 +453,14 @@ fn a_placement_in_generation_reads_a_param_of_its_module_and_the_loop_variable()
 #[test]
 fn a_param_in_generation_over_a_param_and_the_loop_variable_reads_through_three_levels() {
     // §8.2.8, §8.2.23: `R.k` and `R.twice` of a cell whose `k` the placement gives over a param of its module and the loop
-    // variable (`k: m3 + (j as f64)`): the loop variable is a constant of the iteration, so the params the value reads are the
-    // module's own (`m3`, then `m4`, then the reader's `m = 1.5`), each fixed by its placement, and the reader reads each
-    // iteration's `k` (`cells[1]`: 0.75 + 1, `cells[0]`: 0.75)
+    // variable (`k: m3 + (j as f64)`): the loop variable is a constant of the iteration, and `m3` is `m4 * 0.5` with `m4` the reader's
+    // own `m`. No position here needs a constant, so none of them is structural (§8.1.2): the reader reads each iteration's `k` over
+    // `m` in place, and a host write of `m` reaches it
     let models = format!(
         "{MODELS}module GRows(a: Electrical) {{ m3: f64 = 1.0; for j in 0..2 {{ pub let cells = Cell(a) {{ k: m3 + (j as f64) }}; }} }}\n\
          module GTower(a: Electrical) {{ m4: f64 = 1.0; pub let rows = GRows(a) {{ m3: m4 * 0.5 }}; }}\n"
     );
-    for (read, lowered) in [("p.rows.cells[1].k", "direct 1.75"), ("p.rows.cells[1].twice", "direct (1.75 * 2.0)"), ("p.rows.cells[0].k", "direct 0.75"), ("p.rows.cells[0].twice", "direct (0.75 * 2.0)")] {
+    for (read, lowered) in [("p.rows.cells[1].k", "direct ((m * 0.5) + (1i32 as f64))"), ("p.rows.cells[1].twice", "direct (((m * 0.5) + (1i32 as f64)) * 2.0)"), ("p.rows.cells[0].k", "direct ((m * 0.5) + (0i32 as f64))"), ("p.rows.cells[0].twice", "direct (((m * 0.5) + (0i32 as f64)) * 2.0)")] {
         let src = format!("{models}module Top() {{ m: f64 = 1.5; signal a: Electrical; signal o: Electrical; let p = GTower(a) {{ m4: m }}; }}\nanalog for Top {{ potential(a) +> 1.0; potential(o) +> {read}; }}\n");
         let printed = SourceElaboration::ir(&src, "Top").print_structural();
         let line = printed.lines().find(|line| line.contains("b1.potential +> direct")).unwrap_or_else(|| panic!("{read}: the read of `o`: {printed}"));
@@ -381,8 +478,9 @@ const OWN_GENERATED: &str = "module Cell(a: Electrical) { pub k: f64 = 1.0; pub 
 #[test]
 fn a_body_reads_the_param_of_its_own_generated_child_over_a_param_and_the_loop_variable() {
     // §8.2.8, §8.2.23 (verification finding 13): `c[1].k` with `k: m + (j as f64)` is the iteration's value, the loop variable bound
-    // where the child's key value folds as it is for a child of a child (C35): `c[1].k` = 0.25 + 1, `c[0].k` = 0.25
-    for (read, lowered) in [("c[1].k", "direct 1.25"), ("c[0].k", "direct 0.25")] {
+    // as it is for a child of a child (C35). `m` is a param of the reader that no position needing a constant reads, so it is not
+    // structural (§8.1.2): `k` is read over it in place
+    for (read, lowered) in [("c[1].k", "direct (m + (1i32 as f64))"), ("c[0].k", "direct (m + (0i32 as f64))")] {
         let printed = SourceElaboration::ir(&OWN_GENERATED.replace("READ", read), "Top").print_structural();
         assert!(printed.lines().any(|line| line.trim() == format!("b0.potential +> {lowered}")), "`{read}` lowers `{lowered}`: {printed}");
     }
@@ -390,10 +488,10 @@ fn a_body_reads_the_param_of_its_own_generated_child_over_a_param_and_the_loop_v
 
 #[test]
 fn a_condition_over_the_param_of_an_own_generated_child_reads_the_iterations_value() {
-    // §8.2.23 (verification finding 13): the same read under an `if` folds the condition over the iteration's `k`, never `E0321`
+    // §8.2.23 (verification finding 13): the same read under an `if` reads the iteration's `k` over `m` in place, never `E0321`
     for (read, lowered) in [
-        ("if c[1].k > 1.0 { v(c[1].sn) } else { 0.0 }", "direct if (1.25 > 1.0) { probe(\"c[1].sn\", gnd) } else { 0.0 }"),
-        ("if c[0].k > 1.0 { v(c[0].sn) } else { 0.0 }", "direct if (0.25 > 1.0) { probe(\"c[0].sn\", gnd) } else { 0.0 }"),
+        ("if c[1].k > 1.0 { v(c[1].sn) } else { 0.0 }", "direct if ((m + (1i32 as f64)) > 1.0) { probe(\"c[1].sn\", gnd) } else { 0.0 }"),
+        ("if c[0].k > 1.0 { v(c[0].sn) } else { 0.0 }", "direct if ((m + (0i32 as f64)) > 1.0) { probe(\"c[0].sn\", gnd) } else { 0.0 }"),
     ] {
         let printed = SourceElaboration::ir(&OWN_GENERATED.replace("READ", read), "Top").print_structural();
         assert!(printed.lines().any(|line| line.trim() == format!("b0.potential +> {lowered}")), "`{read}` lowers `{lowered}`: {printed}");

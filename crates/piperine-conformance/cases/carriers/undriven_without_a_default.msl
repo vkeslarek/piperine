@@ -1,0 +1,9 @@
+//! items: 5.2.8
+//! expect: refuse E0187 at 8:5
+
+#[derive(Repr)]
+enum Mode { Idle, Busy }
+
+module Top() {
+    signal x: Bit<Mode>;
+}

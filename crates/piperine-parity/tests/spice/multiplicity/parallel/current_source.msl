@@ -1,0 +1,10 @@
+//! Twin of `current_source.cir`: a DC current source of 1 mA with a multiplier of three.
+mod devices;
+use devices::*;
+use std::spice::source::CurrentSource;
+
+module CurrentSourceThree() {
+    signal r#out: Electrical;
+    let i1 = CurrentSource { dc: Some(1m), m: Some(3.0) }(gnd, r#out);
+    let rl = Resistor { r: 1000.0 }(r#out, gnd);
+}

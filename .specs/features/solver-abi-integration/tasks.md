@@ -283,7 +283,7 @@ T22 → T23 → T24 → T25
 
 - [x] A param is addressed by instance path and pin name; partials against the param's pin are seeded only here
 - [x] A derivative chains through the partials of a discrete function between the param and the term (a test device with a derived conductance)
-- [x] Test `sensitivity_uses_declared_partials_and_falls_back_to_a_finite_difference` passes: equal results from both routes within 1e-6 relative on the divider
+- [x] Test `sensitivity_uses_declared_partials` passes: equal results from both routes within 1e-6 relative on the divider
 - [x] Test `a_structural_param_sensitivity_fails_loud` passes
 - [x] The `Element` branch and its tests are unchanged
 - [x] Gate: full
@@ -750,7 +750,7 @@ Proof: run solver | test a_scheduled_host_write_lands_and_restarts_small ... ok
 Proof: run solver | test globals_hold_the_session_values ... ok
 
 **C20** - Sensitivities use declared partials against the param's pin and fall back to a finite difference (SAI-10, Protocol AC 20)
-Proof: run solver | test sensitivity_uses_declared_partials_and_falls_back_to_a_finite_difference ... ok
+Proof: run solver | test sensitivity_uses_declared_partials ... ok
 
 **C21** - The drivers take stamps, the veto and the continuation values from the assembly (SAI-11, Protocol AC 21): the DC, transient, AC and noise drivers read the analytic values on devices, an active `LIMIT` vetoes convergence, and the gmin step and the source scale reach a device through `GMIN` and `SOURCE_SCALE`
 Proof: run drivers | test divider_reads_the_analytic_ratio_on_devices ... ok

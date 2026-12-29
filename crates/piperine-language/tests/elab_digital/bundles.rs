@@ -321,3 +321,133 @@ fn an_in_field_default_is_the_initial_value_of_the_consumers_leaf() {
     let ir = SourceElaboration::ir(&format!("{pipe}module Top(tx: Pipe) {{ }}"), "Top");
     assert_eq!(init(&ir, "Top", "tx.d"), None, "the producer's `d` is an input");
 }
+
+#[test]
+fn a_field_default_names_what_its_namespace_holds() {
+    // §7 rule 10, Appendix B.2.1 row 10: the initial value of a bundle field is an expression of the namespace of the bundle, so a
+    // constant, a function and an operand of either stand there, for every signal of the bundle (it was an internal error, `P0004`)
+    let source = "const START: u8 = 9;\nfn twice(x: u8) -> u8 { x * 2 }\nstruct Pipe { out q: Bit<u8> = START, in d: Bit<u8> = twice(START) + 1 }\nmodule Top() { signal s: Pipe; signal t: Pipe; }";
+    let ir = SourceElaboration::ir(source, "Top");
+    let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
+    let started: Vec<_> = top.carriers().iter().map(|carrier| (carrier.name.as_str(), carrier.initial_value)).collect();
+    let integer = |value| Some(piperine_ir::TypeConstant::Integer(value));
+    assert_eq!(started, [("s.q", integer(9)), ("s.d", integer(19)), ("t.q", integer(9)), ("t.d", integer(19))]);
+}
+
+#[test]
+fn a_bundle_is_bound_returned_and_chosen_as_a_reference() {
+    // T883 (§7 rule 9, P2.8): a name bound to a bundle, a choice elaboration makes and a call that returns one all stand for the
+    // bundle, so a field read of any of them elaborates to the read of the carrier itself
+    let items = "struct Stream { out valid: Bit, out data: Bit<u8> }\nstruct Link { up: Stream }\nconst FIRST: bool = true;\n\
+                 fn pick(first: bool, a: Stream, b: Stream) -> Stream { if first { return a; } let other = b; other }\n\
+                 fn inner(l: Link) -> Stream { l.up }\n";
+    let elaborated = |body: &str| SourceElaboration::ir(&format!("{items}module Top(in s: Stream, in t: Stream, in l: Link, out q: Bit<u8>) {{ {body} }}"), "Top").print_structural();
+    let direct = elaborated("q = t.data;");
+    for named in ["let c = t; q = c.data;", "let c = if FIRST { t } else { s }; q = c.data;", "q = pick(FIRST, t, s).data;", "q = pick(!FIRST, s, t).data;", "let c = s; let d = pick(false, c, t); q = d.data;"] {
+        assert_eq!(elaborated(named), direct, "{named}");
+    }
+    assert_eq!(elaborated("q = inner(l).data;"), elaborated("q = l.up.data;"));
+}
+
+#[test]
+fn a_bundle_bound_by_a_name_connects_as_the_bundle() {
+    // T883 (§7 rules 9 and 14): a connection takes the bundle a name, a choice made at elaboration or a call stands for
+    let items = "struct Stream { out valid: Bit }\nconst FIRST: bool = true;\nfn same(s: Stream) -> Stream { s }\n\
+                 module Source(tx: Stream) { tx.valid = true; }\n";
+    let elaborated = |bound: &str, given: &str| SourceElaboration::ir(&format!("{items}module Top() {{ signal a: Stream; {bound} let u = Source({given}); }}"), "Top").print_structural();
+    let direct = elaborated("", "a");
+    for (bound, given) in [("let c = a;", "c"), ("", "same(a)")] {
+        assert_eq!(elaborated(bound, given), direct, "{bound} {given}");
+    }
+}
+
+#[test]
+fn the_initial_value_of_a_field_reads_the_parameters_of_its_bundle() {
+    // §7 rule 10 with §3.8.5: the arguments the type of the bundle is written with, whichever form gives them
+    let ir = |items: &str, body: &str| SourceElaboration::ir(&format!("{items}\nmodule Top() {{ n: usize = 2; signal used: [Bit<bool>; n] = [true; n]; {body} }}"), "Top").print_structural();
+    let plain = ir("struct P { in a: [Bit<u8>; 2] = [1; 2] }", "signal p: P;");
+    let open = "struct P<const N: usize> { in a: [Bit<u8>; N] = [1; N] }";
+    for given in ["2", "TWO", "n", "{ n }", "{ n * 1 }"] {
+        assert_eq!(ir(&format!("const TWO: usize = 2;\n{open}"), &format!("signal p: P<{given}>;")), plain, "{given}");
+    }
+    let omitted = "struct P<const N: usize = 2> { in a: [Bit<u8>; N] = [1; N] }";
+    assert_eq!(ir(omitted, "signal p: P;"), plain, "a default");
+    // a value, not only a length, and a `bool`
+    let value = ir("struct P { in a: Bit<usize> = 3, in b: Bit = true }", "signal p: P;");
+    assert_eq!(ir("struct P<const N: usize, const B: bool> { in a: Bit<usize> = N + 1, in b: Bit = B }", "signal p: P<n, true>;"), value);
+    // a nested bundle, given an expression over the parameter of the one around it
+    let nested = ir("struct I { in a: [Bit<u8>; 3] = [1; 3] }\nstruct P { i: I }", "signal p: P;");
+    let inner = "struct I<const N: usize> { in a: [Bit<u8>; N] = [1; N] }\nstruct P<const N: usize> { i: I<{ N + 1 }> }";
+    assert_eq!(ir(inner, "signal p: P<2>;"), nested);
+    assert_eq!(ir(inner, "signal p: P<n>;"), nested);
+}
+
+#[test]
+fn an_out_field_of_a_bundle_port_of_a_generic_module_starts_at_the_value_of_its_instance() {
+    let open = "struct P<const N: usize> { out a: [Bit<u8>; N] = [1; N] }\nmodule M<const K: usize>(p: P<K>) { }\nmodule Top() { signal p: P<2>; let m = M(p); }";
+    SourceElaboration::ir(open, "Top");
+    // each instance reads its own
+    let two = open.replace("let m = M(p);", "signal q: P<3>; let m = M(p); let k = M(q);");
+    SourceElaboration::ir(&two, "Top");
+}
+
+#[test]
+fn the_initial_value_of_a_field_reads_a_type_parameter_of_its_bundle() {
+    // §7 rule 10 with §3.8.9: `T::default()` is of the type the field writes, whatever `T` is given
+    let ir = |items: &str, body: &str| SourceElaboration::ir(&format!("{items}\nmodule Top() {{ {body} }}"), "Top").print_structural();
+    let open = "struct P<T: Repr + Default> { in a: Bit<T> = T::default() }";
+    // the call of a trait's function reaches the types of its `impl`s, so the two number the types apart
+    let carriers = |printed: String| {
+        let entry = printed.lines().find(|line| line.contains(" = enum \"Option<u8>\"")).and_then(|line| line.split(' ').nth(1)).expect("the entry of `Option<u8>`").to_string();
+        printed.lines().filter(|line| !line.starts_with("type ")).map(|line| line.replace(&format!(": {entry}"), ": Option<u8>")).collect::<Vec<_>>()
+    };
+    let given = ir(open, "signal p: P<Option<u8>>;");
+    assert!(!given.contains("instance of P"), "a bundle is no value:\n{given}");
+    assert_eq!(carriers(given), carriers(ir("struct P { in a: Bit<Option<u8>> = None }", "signal p: P;")));
+    // two uses of one `struct`, each at its own type, and a nested bundle given a type over the parameter of the one around it
+    ir(open, "signal p: P<Option<u8>>; signal q: P<Option<bool>>;");
+    ir(&format!("{open}\nstruct Around<U: Repr> {{ i: P<Option<U>> }}"), "signal p: Around<u8>; signal q: Around<bool>;");
+    // a function a trait of the project gives
+    let start = "#[derive(Repr)] struct Pair { a: u8, b: bool }\ntrait Start { fn start() -> Self; }\nimpl Start for Pair { fn start() -> Pair { Pair { a: 7, b: true } } }\n";
+    let started = ir(&format!("{start}struct P<T: Repr + Start> {{ in a: Bit<T> = T::start() }}"), "signal p: P<Pair>;");
+    assert_eq!(started, ir(&format!("{start}struct P {{ in a: Bit<Pair> = Pair::start() }}"), "signal p: P;"));
+    // a value of another type than the field writes is refused whatever `T` is
+    let found = SourceElaboration::run("struct P<T: Repr + Default> { in a: Bit<u8> = T::default() }\nmodule Top() { signal p: P<Option<u8>>; }", "Top").expect_err("a `T` is no `u8`");
+    assert_eq!(SourceElaboration::codes(&found), ["E0210"], "{found:?}");
+}
+
+#[test]
+fn a_name_is_the_constant_it_names_in_every_generic_argument() {
+    // §3.8.5, §8.1.2: a param written as a lone name is the argument `{ n }` is, and fixes structure as that does
+    let items = "const YES: bool = true;\nconst LESS: i32 = -1;\n#[derive(Repr)] struct S<const N: usize> { a: [bool; N] }\n#[derive(Repr)] struct Flag<const B: bool> { a: bool }\n\
+                 #[derive(Repr)] struct Level<const L: i32> { a: bool }\nstruct P<const N: usize> { in a: [Bit<u8>; N] = [1; N] }\n";
+    let ir = |body: &str| SourceElaboration::ir(&format!("{items}module Top() {{ n: usize = 2; signal used: [Bit<bool>; n] = [true; n]; {body} }}"), "Top").print_structural();
+    for (named, block) in [
+        ("signal p: Bit<UInt<n>> = 1;", "signal p: Bit<UInt<{ n }>> = 1;"),
+        ("signal p: [Bit<Int<n>>; 2] = [1; 2];", "signal p: [Bit<Int<{ n }>>; 2] = [1; 2];"),
+        ("signal p: Bit<S<n>> = S { a: [true; n] };", "signal p: Bit<S<{ n }>> = S { a: [true; n] };"),
+        ("signal p: P<n>; let h = p;", "signal p: P<{ n }>; let h = p;"),
+        ("signal p: Bit<Flag<YES>> = Flag { a: true };", "signal p: Bit<Flag<{ YES }>> = Flag { a: true };"),
+        ("signal p: Bit<Level<LESS>> = Level { a: true };", "signal p: Bit<Level<{ LESS }>> = Level { a: true };"),
+    ] {
+        assert_eq!(ir(named), ir(block), "{named}");
+    }
+    let plain = ir("signal p: Bit<UInt<2>> = 1;");
+    for width in ["n", "{ n }", "{ n * 1 }"] {
+        assert_eq!(ir(&format!("signal p: Bit<UInt<{width}>> = 1;")), plain, "{width}");
+    }
+    // each placement has the width of its own param, and a value past it is refused there
+    let placed = |given: usize| format!("module Kid(in x: Bit) {{ n: usize = 2; signal p: Bit<UInt<n>> = 5; }}\nmodule Top() {{ signal x: Bit = false; let kid = Kid {{ n: {given} }}(x); }}");
+    SourceElaboration::ir(&placed(3), "Top");
+    assert!(SourceElaboration::run(&placed(2), "Top").is_err(), "5 does not fit a `u2`");
+}
+
+#[test]
+fn a_carrier_holds_an_instance_only_the_arguments_of_its_module_name() {
+    // `S<N>` under `M<2>` is `S<2>`, an entry of the types of the IR that no written type names
+    let items = "#[derive(Repr)] struct S<const N: usize> { a: [bool; N] }\n";
+    let placed = |signal: &str| format!("{items}module M<const N: usize>(in x: Bit) {{ {signal} }}\nmodule Top() {{ signal x: Bit = false; let m = M::<2>(x); }}");
+    for signal in ["signal p: Bit<S<N>> = S { a: [true; N] };", "signal p: Bit<S<{ N + 1 }>> = S { a: [true; N + 1] };", "signal p: Bit<UInt<{ N + 1 }>> = 0;", "signal p: [Bit<S<N>>; 2] = [S { a: [true; N] }; 2];"] {
+        SourceElaboration::ir(&placed(signal), "Top");
+    }
+}

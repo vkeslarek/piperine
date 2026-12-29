@@ -1,0 +1,4 @@
+diode noise_sidewall
+Without ns, dioload.c 387 evaluates the sidewall current at vd (the bottom junction's voltage) and dioload.c 828-832 and
+dioacld.c 52-58 stamp its slope on vdsw (its own). noise.py computes the output noise by hand with either stamp:
+`own` gives ngspice's ac gain (1.979392e-2), `bottom` gives ngspice's own dc slope (2.022540e-2) and Piperine's noise.

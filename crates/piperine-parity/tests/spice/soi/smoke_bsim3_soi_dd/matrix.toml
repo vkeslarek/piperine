@@ -1,0 +1,120 @@
+# The smoke matrix of the dynamically depleted BSIM3SOI transistor (task T131): each polarity in each terminal variant,
+# the operating point against ngspice-47 with the model cards of `tests/bsim3soidd`.
+# The gate is at 1.2 V with the body floating or behind rbody, 1.0 V on the tied body (its contact at 0.2 V, so the
+# compared body voltage is above the floor) and 1.4 V with self-heating (negated for pmos): at one gate bias the floating,
+# tied and self-heating nmos gave ngspice-47's same supply current within the contract, so each list has a bias of its own.
+# ngspice's terminal current of a self-heated p-channel device is wrong (ledger B3SOIDD-4) and through the 1 kOhm it would move
+# the drain too, so the p-channel self-heating deck holds the drain at the supply and compares the values the instance
+# reports, taken at the temperature it reaches; the terminal current has its reason cell in `bsim3_soi_dd`.
+
+[[cell]]
+condition = "a floating-body nmos (four nodes, bodymod 0) in saturation: the node voltages"
+analysis = "op"
+case = "floating_nmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a floating-body nmos (four nodes, bodymod 0) in saturation: the supply current"
+analysis = "op"
+case = "floating_nmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a nmos with its body tied through the fifth node (rbody and rbsh zero, bodymod 2): the node voltages"
+analysis = "op"
+case = "body_contact_nmos"
+quantities = ["v(d)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a nmos with its body tied through the fifth node (rbody and rbsh zero, bodymod 2): the supply current"
+analysis = "op"
+case = "body_contact_nmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a nmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model, the contact fed from 0.3 V through 1 kOhm (from 0 V ngspice-47 finds no operating point: gmin and source stepping fail): the node voltages"
+analysis = "op"
+case = "body_node_nmos"
+quantities = ["v(d)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a nmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model, the contact fed from 0.3 V through 1 kOhm (from 0 V ngspice-47 finds no operating point: gmin and source stepping fail): the supply current"
+analysis = "op"
+case = "body_node_nmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a floating-body nmos with self-heating (shmod 1, rth0 0.006): the node voltages"
+analysis = "op"
+case = "self_heating_nmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a floating-body nmos with self-heating (shmod 1, rth0 0.006): the supply current"
+analysis = "op"
+case = "self_heating_nmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a floating-body pmos (four nodes, bodymod 0) in saturation: the node voltages"
+analysis = "op"
+case = "floating_pmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a floating-body pmos (four nodes, bodymod 0) in saturation: the supply current"
+analysis = "op"
+case = "floating_pmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a pmos with its body tied through the fifth node (rbody and rbsh zero, bodymod 2): the node voltages"
+analysis = "op"
+case = "body_contact_pmos"
+quantities = ["v(d)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a pmos with its body tied through the fifth node (rbody and rbsh zero, bodymod 2): the supply current"
+analysis = "op"
+case = "body_contact_pmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a pmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model, the contact fed from -0.3 V through 1 kOhm (from 0 V ngspice-47 finds no operating point: gmin and source stepping fail): the node voltages"
+analysis = "op"
+case = "body_node_pmos"
+quantities = ["v(d)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a pmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model, the contact fed from -0.3 V through 1 kOhm (from 0 V ngspice-47 finds no operating point: gmin and source stepping fail): the supply current"
+analysis = "op"
+case = "body_node_pmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a floating-body pmos with self-heating (shmod 1, rth0 0.006), the drain on a source: the reported vth and vdsat"
+analysis = "op"
+case = "self_heating_pmos"
+quantities = ["@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a floating-body pmos with self-heating (shmod 1, rth0 0.006), the drain on a source: the reported ids (the current that heats the device), gm and gds"
+analysis = "op"
+case = "self_heating_pmos"
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]"]
+contract = "DC_CURRENT"

@@ -1,0 +1,14 @@
+//! Twin of `dc_current.cir`: the lossy line of step_matched at its operating point, 1 V through 50 ohms into it and a 50 ohm load: a DC current through the series resistance R length of the line.
+mod devices;
+use devices::*;
+use std::spice::line::SingleLossyTransmissionLine;
+
+module DcCurrent() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 1.0 }(s, gnd);
+    let rs = Resistor { r: 50.0 }(s, a);
+    let y1 = SingleLossyTransmissionLine { r: 12.45, l: 8.972e-9, g: 0.0, c: 0.468e-12, length: 16.0 }(a, b);
+    let rl = Resistor { r: 50.0 }(b, gnd);
+}

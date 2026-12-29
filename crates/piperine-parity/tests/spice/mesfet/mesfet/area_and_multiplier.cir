@@ -1,0 +1,8 @@
+* an area of 1.5 and a multiplier of 2: the currents, the resistances and the junction scaled by both
+V1 g 0 DC -0.5
+V2 vdd 0 DC 3
+R2 vdd d 1000
+Z1 d g 0 mesmod area=1.5 m=2
+.model mesmod NMF (level=1 vt0=-1.3 alpha=3 beta=1.4e-3 lambda=0.03 rd=10 rs=10)
+.op
+.end

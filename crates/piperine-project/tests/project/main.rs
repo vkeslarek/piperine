@@ -3,7 +3,10 @@
 mod git;
 mod lock;
 mod manifest;
+mod manifest_edit;
 mod paths;
+mod policies;
 mod project;
 mod resolved_graph;
 mod support;
+mod tree;

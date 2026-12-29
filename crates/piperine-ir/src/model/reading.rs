@@ -1,15 +1,31 @@
 //! Reading: `Copy` handles that pair a borrow of the [`Ir`] with an id.
 
 pub(crate) mod carrier_uses;
+pub(crate) mod parameter_reads;
 pub(crate) mod dependencies;
+pub(crate) mod fault_reach;
+pub(crate) mod net_windows;
+pub(crate) mod memo;
+pub(crate) mod path_index;
+mod reached_functions;
+mod variant_reads;
+mod source_branches;
+mod terminal_current;
+
+pub use crate::build::fault_free::FaultFree;
+
+use crate::differentiate::BodyPartials;
+use std::collections::HashSet;
 
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
-use crate::model::{ParamOrigin, UnlistedObservable, 
-    CarrierWindow, EmptyArray, NodeArray,
-    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Local, Merge, Reach,
-    IrNatureData, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
+use crate::model::{ParamOrigin, TypeVariantData, UnlistedObservable, 
+    CarrierWindow, ElementNames, EmptyArray, NodeArray,
+    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, TypeConstant, HistorySites, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
+    IrNatureData, TypeNames, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
+use crate::model::reading::carrier_uses::CarrierUses;
+use crate::model::reading::path_index::PathIndex;
 use crate::contributions::{IrContribution, Contributions};
 use crate::statements::Statements;
 
@@ -35,6 +51,44 @@ impl Ir {
         &self.wides[id.index()]
     }
 
+    /// The texts a value of type `str` indexes, the empty text first (`ValueType::Text`).
+    pub fn texts(&self) -> &[String] {
+        &self.texts
+    }
+
+    /// The text a value of type `str` holding `index` stands for; `None` for an index past the table. Index 0 is the
+    /// empty text in a design that wrote none.
+    pub fn text(&self, index: u32) -> Option<&str> {
+        self.texts.get(index as usize).map(String::as_str).or((index == 0).then_some(""))
+    }
+
+    /// Whether the enum `id` has no `Repr`, neither derived nor written by hand: it is never on a net, and in a record
+    /// its variants' fields do not overlap (ABI §1.7).
+    pub fn lays_variants_apart(&self, id: IrTypeId) -> bool {
+        let data = self.type_data(id);
+        matches!(data.kind, ModelTypeKind::Enum { .. }) && !data.derives.repr && data.repr.is_derived()
+    }
+
+    /// Whether a value of `value_type` holds a `str` chosen at run time, directly or through a part.
+    pub fn holds_text(&self, value_type: &ValueType) -> bool {
+        let mut pending = vec![value_type];
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some(at) = pending.pop() {
+            match at {
+                ValueType::Text => return true,
+                ValueType::Tuple(parts) => pending.extend(parts),
+                ValueType::Array(element, _) => pending.push(element),
+                ValueType::Struct(id) | ValueType::Enum(id) if seen.insert(id.index()) => match self.types.get(id.index()).map(|data| &data.kind) {
+                    Some(ModelTypeKind::Struct { fields, .. }) => pending.extend(fields.iter().map(|(_, field)| field)),
+                    Some(ModelTypeKind::Enum { variants, .. }) => pending.extend(variants.iter().flat_map(|variant| variant.fields.iter().map(|(_, field)| field))),
+                    None => {}
+                },
+                _ => {}
+            }
+        }
+        false
+    }
+
     /// The constants of integer types wider than 64 bits, in id order.
     pub fn wides(&self) -> &[WideData] {
         &self.wides
@@ -45,8 +99,18 @@ impl Ir {
         &self.aggregates
     }
 
+    /// The levels of the `Repr` the author of the struct or enum `value_type` wrote by hand (§2 rule 2); `None` for every other
+    /// type, a derived layout included.
+    pub fn hand_written_levels(&self, value_type: &ValueType) -> Option<u32> {
+        let (ValueType::Struct(id) | ValueType::Enum(id)) = value_type else { return None };
+        match self.types.get(id.index())?.repr {
+            ReprForm::HandWritten { width, .. } => Some(width),
+            ReprForm::Derived => None,
+        }
+    }
+
     /// The value type a pin carries: an enum with a handwritten representation of at most 64 bits
-    /// uses that width; otherwise a fieldless enum with a positive tag width uses its tag.
+    /// uses that width; otherwise a fieldless enum with a tag of 1 to 64 levels uses its tag.
     /// All remaining types remain unchanged.
     pub fn carried(&self, value_type: &ValueType) -> ValueType {
         match value_type {
@@ -56,43 +120,34 @@ impl Ir {
                 ReprForm::Derived => value_type.clone(),
             },
             ValueType::Enum(id) => match &self.types[id.index()].kind {
-                ModelTypeKind::Enum { tag_levels, variants } if *tag_levels > 0 && variants.iter().all(|v| v.fields.is_empty()) => ValueType::UnsignedInteger(*tag_levels),
+                ModelTypeKind::Enum { tag_levels, variants } if (1..=64).contains(tag_levels) && variants.iter().all(|v| v.fields.is_empty()) => ValueType::UnsignedInteger(*tag_levels),
                 _ => value_type.clone(),
             },
             other => other.clone(),
         }
     }
 
-    /// `value_type` as the source writes it: `f64`, `u8`, `Gains` for a struct (its bare name), `[f64; 3]`,
-    /// `(u8, bool)`, `Option<u8>`. A type the source cannot write is spelt as `Display` spells it.
+    /// `value_type` as the source writes it (`TypeNames::written`).
     pub fn written(&self, value_type: &ValueType) -> String {
-        match value_type {
-            ValueType::Tuple(parts) => {
-                let parts: Vec<String> = parts.iter().map(|part| self.written(part)).collect();
-                if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) }
-            }
-            ValueType::Array(element, length) => format!("[{}; {length}]", self.written(element)),
-            ValueType::Option(inner) => format!("Option<{}>", self.written(inner)),
-            ValueType::Struct(id) | ValueType::Enum(id) => self.types[id.index()].name.clone(),
-            other => other.to_string(),
-        }
+        TypeNames::of(&self.types).written(value_type)
     }
 
     /// Whether a value of `value_type` is a whole of parts a param or a pin holds as bytes: a tuple, an array, a struct, an `Option`
-    /// or an enum some variant of which has fields. A unit enum is its tag and is not one.
+    /// or an enum some variant of which has fields. A unit enum is its tag and is not one, unless its tag has more than 64
+    /// levels: no scalar leaf holds it, so it is held as bytes too.
     pub fn is_composite_value(&self, value_type: &ValueType) -> bool {
         match value_type {
-            ValueType::Enum(id) => matches!(&self.types[id.index()].kind, ModelTypeKind::Enum { variants, .. } if variants.iter().any(|variant| !variant.fields.is_empty())),
+            ValueType::Enum(id) => matches!(&self.types[id.index()].kind, ModelTypeKind::Enum { tag_levels, variants } if *tag_levels > 64 || variants.iter().any(|variant| !variant.fields.is_empty())),
             other => other.is_composite(),
         }
     }
 
-    /// The discriminant a constant of the enum type `value_type` holds: the tag a pin carries for it.
-    pub fn discriminant(&self, value_type: &ValueType, value: TypeConstant) -> Option<i128> {
+    /// The tag a pin carries for a constant of the enum type `value_type`: the pattern of its discriminant (§1.3.7).
+    pub fn tag_pattern(&self, value_type: &ValueType, value: TypeConstant) -> Option<i128> {
         let (ValueType::Enum(id), TypeConstant::Aggregate(aggregate)) = (value_type, value) else { return None };
         let variant = self.aggregates.get(aggregate.index())?.variant?;
         match &self.types.get(id.index())?.kind {
-            ModelTypeKind::Enum { variants, .. } => variants.get(variant as usize).map(|v| v.discriminant),
+            ModelTypeKind::Enum { tag_levels, variants } => variants.get(variant as usize).map(|v| TypeVariantData::pattern_of(v.discriminant, *tag_levels) as i128),
             ModelTypeKind::Struct { .. } => None,
         }
     }
@@ -180,26 +235,29 @@ impl Ir {
 
     /// The instance with this path, or nothing.
     pub fn instance_at(&self, path: &str) -> Option<InstanceHandle<'_>> {
-        self.instances().find(|i| i.path() == path)
+        let at = *self.paths.of(|| PathIndex::of(self)).instances.get(path)?;
+        Some(InstanceHandle { ir: self, id: InstanceId(at) })
     }
 
     /// Decodes one record the solver delivered: `pin` is its path (`<instance path>.<stream>`,
     /// ABI §4.2) and `reaction`/`statement` the site the record carries. Gives the instance
-    /// that made it and the stream and text fields of its `emit`; `None` when no instance has
+    /// whose body made it (the placer of an operator, `Stream::operator`) and the stream and text fields of its `emit`; `None` when no instance has
     /// that path, the statement is no emit, or the emit writes another stream. The one decoder a
     /// host needs: it reads nothing but the record, so it holds whatever order the records of
     /// one microstep arrive in.
     pub fn record_at(&self, pin: &str, reaction: u32, statement: u32) -> Option<(InstanceHandle<'_>, RecordSite<'_>)> {
-        let (path, stream) = pin.rsplit_once('.')?;
-        let instance = self.instance_at(path)?;
-        let site = instance.body().record_site(reaction, statement)?;
-        (site.stream == stream).then_some((instance, site))
+        pin.rmatch_indices('.').find_map(|(dot, _)| {
+            let instance = self.instance_at(&pin[..dot])?;
+            let site = instance.body().record_site(reaction, statement)?;
+            (site.stream == &pin[dot + 1..]).then_some((instance, site))
+        })
     }
 
     /// The node with this path, or nothing. The path of a node a merge removed (a fixed
     /// zero-potential branch joined it to another) is the surviving node it stands for now.
     pub fn node_at(&self, path: &str) -> Option<Node<'_>> {
-        self.nodes().find(|n| n.path() == path).or_else(|| match self.alias_at(path)? {
+        let named = self.paths.of(|| PathIndex::of(self)).nodes.get(path).map(|at| Node { ir: self, id: NodeId(*at) });
+        named.or_else(|| match self.alias_at(path)? {
             NodeRef::Node(id) => Some(Node { ir: self, id }),
             NodeRef::Ground => None,
         })
@@ -213,7 +271,7 @@ impl Ir {
 
     /// What the merged-away node `path` stands for now.
     fn alias_at(&self, path: &str) -> Option<NodeRef> {
-        self.aliases.iter().find(|a| a.path == path).map(|a| a.node)
+        self.paths.of(|| PathIndex::of(self)).aliases.get(path).map(|at| self.aliases[*at].node)
     }
 
     /// A handle to the discrete net identified in this design.
@@ -228,7 +286,8 @@ impl Ir {
 
     /// The net with this path, or nothing.
     pub fn net_at(&self, path: &str) -> Option<NetHandle<'_>> {
-        self.nets().find(|n| n.path() == path)
+        let at = *self.paths.of(|| PathIndex::of(self)).nets.get(path)?;
+        Some(NetHandle { ir: self, id: IrNetId(at) })
     }
 
     /// A handle to the nature identified in this design.
@@ -308,6 +367,14 @@ impl<'a> Body<'a> {
         &self.data().branches
     }
 
+    /// The branches the `analog` blocks of the body's own module write, each with its index. A branch of an operator placed in the
+    /// body is that instance's (§8.3), and one that measures an `inflow()` is no branch of the source (§6 rule 5).
+    pub fn own_branches(&self) -> Vec<(usize, &'a Branch)> {
+        let placed = self.hoisted().iter().flat_map(|operator| operator.branches.iter().chain(&operator.inflows));
+        let others: HashSet<u32> = placed.copied().chain(self.inflows().iter().map(|inflow| inflow.branch)).collect();
+        self.branches().iter().enumerate().filter(|(index, _)| !others.contains(&(*index as u32))).collect()
+    }
+
     /// The body's analog limit sites, in index order.
     pub fn limits(&self) -> &'a [AnalogSite] {
         &self.data().limits
@@ -328,13 +395,19 @@ impl<'a> Body<'a> {
         self.data().analog.as_deref()
     }
 
+    /// The statements run after the `analog` block, at an accepted solution only, for the observables of the body; empty when
+    /// none needs one.
+    pub fn observation(&self) -> &'a [StatementId] {
+        &self.data().observation
+    }
+
     /// Every contribution of the `analog` block, nested ones included, each with the conditions
     /// that enclose it, in source order. Empty for a body with no `analog` block.
     pub fn contributions(&self) -> Vec<IrContribution<'a>> {
         Contributions::new(self.ir).of(self.analog().unwrap_or_default())
     }
 
-    /// The modules placed in an expression whose nodes or `analog` statements joined this body.
+    /// The instances of modules with a result this body places, whose items joined it (`operators.rs`), in the order it placed them.
     pub fn hoisted(&self) -> &'a [Hoisted] {
         &self.data().hoisted
     }
@@ -349,29 +422,24 @@ impl<'a> Body<'a> {
         &self.data().reaches
     }
 
+    /// The params of children whose value a read of this body took at elaboration.
+    pub fn frozen_params(&self) -> &'a [FrozenParam] {
+        &self.data().frozen_params
+    }
+
+    /// The names of the params an initial value of this body reads and that are not structural.
+    pub fn initial_params(&self) -> &'a [String] {
+        &self.data().initial_params
+    }
+
     /// The `p.inflow()` ammeters, one per port.
     pub fn inflows(&self) -> &'a [Inflow] {
         &self.data().inflows
     }
 
-    /// The derivative sites, by index (`Expression::Derivative`).
-    pub fn derivatives(&self) -> &'a [Derivative] {
-        &self.data().derivatives
-    }
-
-    /// The delay sites, by index (`Expression::Delay`).
-    pub fn delays(&self) -> &'a [DelaySite] {
-        &self.data().delays
-    }
-
-    /// The last-accepted sites, by index (`Expression::LastAccepted`).
-    pub fn last_accepted(&self) -> &'a [LastAcceptedSite] {
-        &self.data().last_accepted
-    }
-
-    /// The convolution sites, by index (`Expression::Convolution`).
-    pub fn convolutions(&self) -> &'a [ConvolutionSite] {
-        &self.data().convolutions
+    /// The history sites: each `ddt` that is no whole addend, `delay`, `convolve` and `last_accepted` (`Expression::History`).
+    pub fn history_sites(&self) -> &'a HistorySites {
+        &self.data().history_sites
     }
 
     /// The noise sources, by index (`Expression::Noise`).
@@ -397,6 +465,11 @@ impl<'a> Body<'a> {
     /// The `ddx` calls the elaborator differentiated, by index.
     pub fn partial_derivatives(&self) -> &'a [PartialDerivative] {
         &self.data().partial_derivatives
+    }
+
+    /// The partials written of the `analog` block, `None` where none are kept.
+    pub fn partials(&self) -> Option<&'a BodyPartials> {
+        self.data().partials.as_ref()
     }
 
     /// The `ddt`s that are whole addends of a contribution, by index.
@@ -431,6 +504,12 @@ impl<'a> Body<'a> {
         &self.data().traces
     }
 
+    /// Whether one evaluation may write the record of a trace site more than once: a trace stands in a loop of the
+    /// `analog` block.
+    pub fn repeats_traces(&self) -> bool {
+        !self.data().traces.is_empty() && Statements::repeat_a_trace(self.ir, self.data().analog.as_deref().unwrap_or(&[]))
+    }
+
     /// The authored placements, in source order.
     pub fn children(&self) -> &'a [Child] {
         &self.data().children
@@ -454,19 +533,19 @@ impl<'a> Body<'a> {
     /// that places this body): the carrier is then met on a net, as a port is. Answered from the design's table of
     /// carrier uses, built in one pass over the bodies on the first question.
     pub fn is_reached(&self, c: u32) -> bool {
-        self.ir.carrier_uses.of(&self.ir.bodies).is_reached(self.id.index(), c)
+        self.ir.carrier_uses.of(|| CarrierUses::of(&self.ir.bodies)).is_reached(self.id.index(), c)
     }
 
     /// Whether a child of this body binds one of its carrier ports to carrier `c`: what a scan of every child's
     /// `child_carriers` finds, answered from the design's table of carrier uses.
     pub fn is_bound_by_child(&self, c: u32) -> bool {
-        self.ir.carrier_uses.of(&self.ir.bodies).is_bound_by_child(self.id.index(), c)
+        self.ir.carrier_uses.of(|| CarrierUses::of(&self.ir.bodies)).is_bound_by_child(self.id.index(), c)
     }
 
     /// Whether an undelayed definition of one element of the array carrier `c` writes it (a drive of `c` with an
     /// element and no `after`), answered from the design's table of carrier uses.
     pub fn is_element_driven(&self, c: u32) -> bool {
-        self.ir.carrier_uses.of(&self.ir.bodies).is_element_driven(self.id.index(), c)
+        self.ir.carrier_uses.of(|| CarrierUses::of(&self.ir.bodies)).is_element_driven(self.id.index(), c)
     }
 
     /// The discrete carriers, ports first, then signals.
@@ -477,6 +556,17 @@ impl<'a> Body<'a> {
     /// The arrays declared with no element: no carrier and no node stand for them.
     pub fn empty_arrays(&self) -> &'a [EmptyArray] {
         &self.data().empty_arrays
+    }
+
+    /// How the elements of the array of carriers `name` are named, when its element `k` is not `name[k]`.
+    pub fn element_names(&self, name: &str) -> Option<&'a ElementNames> {
+        self.data().element_names.iter().find(|names| names.name == name)
+    }
+
+    /// Whether the initial value of carrier `c` holds whoever drives it: it is the one a bundle's field writes (part II §7
+    /// rule 10), so it comes before the one an `out` port that holds the drive gives (§5.2.6).
+    pub fn keeps_initial_value(&self, c: u32) -> bool {
+        self.data().kept_initial_values.contains(&c)
     }
 
     /// The arrays of nodes: each names consecutive entries of the body's nodes.
@@ -493,6 +583,12 @@ impl<'a> Body<'a> {
     /// The definitions of carriers, in source order.
     pub fn drives(&self) -> &'a [Drive] {
         &self.data().drives
+    }
+
+    /// The table of locals the value and the delay of a drive, and the argument, the tolerances and the guard of an event,
+    /// index: their own, or the body's when none of them binds a local.
+    pub fn drive_locals(&self) -> &'a [Local] {
+        self.data().locals_of_drives()
     }
 
     /// The events the reactions wait on, by index.
@@ -517,6 +613,21 @@ impl<'a> Body<'a> {
             Some(r) => Statements::of(self.ir, &r.statements),
             None => Vec::new(),
         }
+    }
+
+    /// Every `emit` of the body, with the stream it writes (its index in `streams`) and its fields in source order: those of the
+    /// reactions, then those of the `analog` block.
+    pub fn emit_sites(&self) -> Vec<(u32, &'a [EmitField])> {
+        let reactions = self.data().reactions.iter().flat_map(|reaction| Statements::of(self.ir, &reaction.statements));
+        let analog = self.data().analog.iter().flat_map(|statements| Statements::of(self.ir, statements));
+        reactions
+            .chain(analog)
+            .filter_map(|id| match &self.ir.statements[id.index()] {
+                Statement::Emit { stream, fields } => Some((*stream, fields.as_slice())),
+                Statement::Trace { site, fields } => self.data().traces.get(*site as usize).map(|trace| (trace.stream, fields.as_slice())),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Where a record delivered by the solver came from: the stream and the text fields of the
@@ -631,6 +742,11 @@ impl<'a> FunctionHandle<'a> {
     /// The expression that forms the function body.
     pub fn body(&self) -> ExpressionId {
         self.data().body
+    }
+
+    /// The function this one is the tangent function of, `None` for any other.
+    pub fn tangent_of(&self) -> Option<FunctionId> {
+        self.data().tangent_of
     }
 
     /// The generic item this function instantiates, `None` for a function as written.
@@ -819,6 +935,11 @@ impl<'a> NetHandle<'a> {
     /// The net's identifier in the design.
     pub fn id(&self) -> IrNetId {
         self.id
+    }
+
+    /// The place, among the carriers of the body that declares this net, of the one the net is of.
+    pub fn carrier_position(&self) -> Option<usize> {
+        self.ir.paths.of(|| PathIndex::of(self.ir)).carriers.get(&(self.id.index() as u32)).copied()
     }
 
     /// The hierarchical path of this net.

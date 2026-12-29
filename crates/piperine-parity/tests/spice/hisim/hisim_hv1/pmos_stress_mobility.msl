@@ -1,0 +1,17 @@
+//! Twin of `pmos_stress_mobility.cir`: pmos, the STI stress of the mobility (muesti1, muesti2, muesti3 with their l, w, p coefficients, saref, sbref, sa, sb, sd, nf = 2), no drain resistance (corsrd 0): id-vgs from 0 V to 10 V at vds = 0.1 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosStressMobility() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: -0.1 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv1 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, sa: 1e-06, sb: 2e-06, sd: 1e-06, nf: 2.0, corsrd: 0, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), saref: 2e-05, sbref: 4e-05, xqy2: 2.0, rs: Some(0.0), rd: 0.0, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(9000.0), muesr1: 600000000000000.0, bb: Some(1.0), fn1: 0.0, muesti1: 0.0005, muesti2: 0.3, muesti3: 1.2, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0, lmuesti1: 0.00025, wmuesti1: 0.0025, pmuesti1: 0.0125, lmuesti2: 1.5, wmuesti2: 15.0, pmuesti2: 75.0, lmuesti3: 2.0, wmuesti3: 20.0, pmuesti3: 100.0 }(d, g, s, b);
+}

@@ -80,16 +80,32 @@ impl OwnershipRules {
         Self::allows_of(scan, CodeOrigin::Product)
     }
 
-    /// No `#[allow]` or `#[expect]` in test code either: a fixture that needs one is shaped wrong.
+    /// No `#[allow]` or `#[expect]` in test code either: a fixture that needs one is shaped wrong. A file of a
+    /// `tests/golden/` directory is pinned printer output, not code anyone writes, so its attributes are the printer's.
     pub fn allow_in_test_code(scan: &ItemScan) -> Findings {
-        Self::allows_of(scan, CodeOrigin::Test)
+        let mut findings = Findings::new();
+        let lints = scan.of_kind(ScannedKind::LintAttribute).filter(|item| item.origin == CodeOrigin::Test && !Self::is_pinned_output(item));
+        for item in lints.filter(|item| Self::is_suppression(item)) {
+            findings.add(&item.crate_name, Self::file_key(item));
+        }
+        findings
+    }
+
+    /// Whether the item's file is a pinned golden: a file under a `tests/golden/` directory.
+    fn is_pinned_output(item: &ScannedItem) -> bool {
+        item.file.parent().is_some_and(|directory| directory.ends_with("tests/golden"))
+    }
+
+    /// Whether the lint attribute suppresses a lint.
+    fn is_suppression(item: &ScannedItem) -> bool {
+        item.name.starts_with("allow(") || item.name.starts_with("expect(")
     }
 
     /// The `#[allow]` and `#[expect]` attributes of code of the given origin.
     fn allows_of(scan: &ItemScan, origin: CodeOrigin) -> Findings {
         let mut findings = Findings::new();
         let lints = scan.of_kind(ScannedKind::LintAttribute).filter(|item| item.origin == origin);
-        for item in lints.filter(|item| item.name.starts_with("allow(") || item.name.starts_with("expect(")) {
+        for item in lints.filter(|item| Self::is_suppression(item)) {
             findings.add(&item.crate_name, Self::file_key(item));
         }
         findings

@@ -1,0 +1,12 @@
+//! Twin of `ac_unit_grading_forward.cir`: AC with a grading coefficient of 1, above fc vj.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module AcUnitGradingForward() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(0.45), acmag: Some(1.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let d1 = Diode(r#out, gnd) { cjo: 5p, vj: 0.7, mj: 1.0 };
+}

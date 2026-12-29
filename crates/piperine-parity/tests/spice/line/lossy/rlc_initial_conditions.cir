@@ -1,0 +1,9 @@
+* an RLC line started from initial conditions with uic: 0.2 V and 2 mA at end 1, 0.3 V and -1 mA at end 2 (not compared: deviation LTRA-2, the reason cell of matrix.toml; the library is held to its closed form by a_seeded_rlc_line_starts_from_its_solved_baseline)
+V1 s 0 DC 1
+Rs s a 50
+O1 a 0 b 0 lline v1=0.2 i1=0.002 v2=0.3 i2=-0.001
+Rl b 0 50
+.model lline ltra r=5 l=2.5e-7 c=1e-10 len=1
+.options interp
+.tran 0.01n 4.8n 0 0.01n uic
+.end

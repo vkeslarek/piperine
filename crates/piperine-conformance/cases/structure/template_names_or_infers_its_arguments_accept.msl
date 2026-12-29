@@ -1,0 +1,11 @@
+//! items: 8.4.3
+//! expect: accept
+
+module Cell<T: Repr>(a: Electrical) { seed: T; }
+module Top() {
+    signal n: Electrical;
+    let named = Cell::<u8> { seed: 1 };
+    let inferred = Cell { seed: 3u16 };
+    let c = named(n);
+    let d = inferred(n);
+}

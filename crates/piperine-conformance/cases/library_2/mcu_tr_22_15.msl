@@ -1,0 +1,12 @@
+//! items: 22.15/2
+//! expect: refuse E0317 at 11:78
+
+use std::mcu::{GenericMcu, McuIo};
+module Firmware(io: McuIo) {}
+module Top() {
+    signal gpio: [Electrical; 16];
+    signal adc: [Electrical; 4];
+    signal dac: [Electrical; 2];
+    signal vdd: Electrical;
+    let mcu = GenericMcu(gpio, adc, dac, vdd, gnd) { firmware: Firmware, tr: 0.0 };
+}

@@ -1,0 +1,9 @@
+//! items: 2/3
+//! expect: refuse E0110 at 5:19
+
+#[derive(Repr)]
+struct S { a: u8, b: str }
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

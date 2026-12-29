@@ -3,11 +3,9 @@
 //! against its `where` and moving the origin to the host, and a `dc` sweep and a `sens` of an alias-bound param equal to
 //! those of the same design written out in full.
 
-use piperine_api::{AliasInfo, ApiProject, Failure, Metadata, ParamSource, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{AliasInfo, Project, Failure, Metadata, ParamSource, RequestOverrides, Session, Table, TableCell, At, HostValue};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 /// The devices every design of this module places.
 const DEVICES: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; tc: f64 = 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n";
@@ -33,7 +31,7 @@ impl AliasSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
@@ -43,7 +41,7 @@ impl AliasSession {
     }
 
     fn run(text: &str, overrides: RequestOverrides) -> Table {
-        AliasSession::open(text, overrides).run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        AliasSession::open(text, overrides).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The origin of `path` in `metadata`.
@@ -110,10 +108,10 @@ fn the_alias_list_names_every_instance_in_generation_loops_too() {
 fn a_set_of_an_alias_bound_param_is_checked_and_moves_its_origin_to_the_host() {
     // SPM-51 AC 3: `set` addresses the param by the instance's path, its `where` holds (E0802), an accepted one is `host`
     let mut session = AliasSession::open(&AliasSession::design(ALIASES, THROUGH_ALIASES), AliasSession::op());
-    let Err(Failure::Host { code, message }) = session.set_at("r1.r", -1.0, 0.0) else { panic!("a negative resistance is refused") };
+    let Err(Failure::Host { code, message }) = session.set("r1.r", HostValue::Real(-1.0), At::Start) else { panic!("a negative resistance is refused") };
     assert_eq!(code, "E0802", "{message}");
     assert_eq!(AliasSession::origin(&session.metadata(), "Top.r1.r"), "alias Kilo", "a refused set changes nothing");
-    session.set_at("r1.r", 2000.0, 0.0).unwrap_or_else(|f| panic!("{f}"));
+    session.set("r1.r", HostValue::Real(2000.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
     let metadata = session.metadata();
     assert_eq!(AliasSession::origin(&metadata, "Top.r1.r"), "host");
     assert_eq!(AliasSession::origin(&metadata, "Top.r1.tc"), "alias Base", "the other params of the instance keep theirs");

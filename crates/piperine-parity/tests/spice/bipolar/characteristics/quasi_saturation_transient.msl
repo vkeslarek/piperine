@@ -1,0 +1,17 @@
+//! Twin of `quasi_saturation_transient.cir`: the quasi-saturation of an npn driven deeper by a base step, conducting throughout so the epitaxial layer stays forward (vrci > 0): rco, vo, gamma and the epitaxial charges qco, the external one held by Qbcx.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module QuasiSaturationTransient() {
+    signal vin: Electrical;
+    signal b: Electrical;
+    signal vcc: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: 1.0, v2: 3.0, td: 10n, tr: 2n, tf: 2n, pw: Some(1u) } };
+    let r1 = Resistor { r: 2k }(vin, b);
+    let v2 = Source { dc: 5.0 }(vcc, gnd);
+    let r2 = Resistor { r: 500.0 }(vcc, r#out);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, rco: Some(20.0), vo: 5.0, gamma: 1e-10, qco: 1e-11, cje: 1p, cjc: 1p, tf: 0.3n, tr: 10n }(r#out, b, gnd, gnd);
+}

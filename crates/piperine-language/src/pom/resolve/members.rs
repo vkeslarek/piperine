@@ -36,6 +36,8 @@ enum MemberReceiver {
     StructArray(DeclarationId),
     /// An array of instances of this module: its items are the module's only after an index.
     InstanceArray(DeclarationId),
+    /// The `analog` component of an instance of this module: its `analog` `let`s are the members (§8.2.8).
+    AnalogLets(DeclarationId),
     /// Nothing declared tells.
     Unknown,
 }
@@ -71,13 +73,15 @@ impl<'a> MemberResolution<'a> {
                 out.resolution.push((expr, res));
             }
             if let BodyExpressionKind::Field { expression: recv, name, .. } = &design.expression_node(expr).kind {
-                let (res, error) = reader.field(*recv, &name.text, design.expression_node(expr).owner);
+                let (res, error) = reader.field(expr, *recv, &name.text, design.expression_node(expr).owner);
                 out.resolution.push((expr, res));
                 if let Some((module, missing)) = error {
                     let owner = design.expression_node(expr).owner;
                     let module_name = design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str());
-                    let (code, message, label) = if missing {
-                        ("E0343", format!("no item `{}` in module `{module_name}`", name.text), "no such item")
+                    let (code, message, label) = if missing && matches!(reader.receiver(*recv), MemberReceiver::AnalogLets(_)) {
+                        ("E0343", format!("no `analog` `let` `{}` at the top level of an `analog` block of module `{module_name}`", name.text), "no such item")
+                    } else if missing {
+                        ("E0161", format!("no item `{}` in module `{module_name}`", name.text), "no such item")
                     } else if probe_operands.contains(&expr) {
                         // §6 rule 7: a probe or a contribution on a node the module cannot reach.
                         ("E0244", format!("the node `{}` of module `{module_name}` is not `pub`: the module cannot reach it (§6 rule 7)", name.text), "node out of reach")
@@ -111,29 +115,30 @@ impl<'a> MemberResolution<'a> {
             let BodyExpressionKind::Call { callee, arguments: args, .. } = &self.design.expression_node(BodyExpressionId(i as u32)).kind else { continue };
             let BodyExpressionKind::Path(path) = &self.design.expression_node(*callee).kind else { continue };
             if self.design.path_node(*path).segments.last().is_some_and(|segment| self.design.names_probe(segment.resolution)) {
-                operands.extend(args.iter().map(|arg| self.unparenthesized(arg.value)));
+                operands.extend(args.iter().map(|arg| self.design.inside_parentheses(arg.value)));
             }
         }
         operands
     }
 
-    /// `expr` with its parentheses peeled.
-    fn unparenthesized(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
-        while let BodyExpressionKind::Parenthesized(inner) = &self.design.expression_node(expr).kind {
-            expr = *inner;
-        }
-        expr
-    }
-
     /// The member `name` of the receiver expression: what it names, and the
     /// module whose item it is when the item is not `pub` or does not exist
-    /// (`true`): both are `E0343` (§8.4.8).
-    fn field(&self, recv: BodyExpressionId, name: &str, owner: DeclarationId) -> (PomResolution, Option<(DeclarationId, bool)>) {
+    /// (`true`): `E0343` for the first, `E0161` for the second (§8.2.8). `inst.analog`, written as the base of a further field and naming no item of its
+    /// module, is the path component of the module's `analog` `let`s and no value of its own (§8.2.8).
+    fn field(&self, expr: BodyExpressionId, recv: BodyExpressionId, name: &str, owner: DeclarationId) -> (PomResolution, Option<(DeclarationId, bool)>) {
         let deferred = (PomResolution::Deferred(DeferReason::ReceiverTypeUnknown), None);
         match self.receiver(recv) {
+            // a member the result has is that member, before any item of the module (§8.2.14)
+            MemberReceiver::Instance(module) if let Some(field) = self.field_of_result(module, name) => (PomResolution::Declaration(field), None),
             MemberReceiver::Instance(module) => match self.member_of(module, name) {
                 Some(item) if self.visible(item) || self.written_in_impl_of(owner, module) => (PomResolution::Declaration(item), None),
+                _ if self.result_may_have(module, name) => deferred,
                 Some(item) => (PomResolution::Declaration(item), Some((module, false))),
+                None if name == Design::ANALOG_COMPONENT && self.design.is_field_base(expr) => deferred,
+                None => (PomResolution::Unresolved, Some((module, true))),
+            },
+            MemberReceiver::AnalogLets(module) => match self.design.analog_let_named(module, name) {
+                Some(binding) => (PomResolution::Declaration(binding), None),
                 None => (PomResolution::Unresolved, Some((module, true))),
             },
             MemberReceiver::Struct(s) => match self.child_field(s, name) {
@@ -179,7 +184,7 @@ impl<'a> MemberResolution<'a> {
             MemberReceiver::Carrier(nature) => carrier_method(nature),
             MemberReceiver::CarrierArray(..) | MemberReceiver::StructArray(_) | MemberReceiver::InstanceArray(_) | MemberReceiver::Unknown => return PomResolution::Deferred(DeferReason::ReceiverTypeUnknown),
             MemberReceiver::Struct(s) => in_impls(s),
-            MemberReceiver::Instance(_) => None,
+            MemberReceiver::Instance(_) | MemberReceiver::AnalogLets(_) => None,
         };
         found.unwrap_or(PomResolution::Unresolved)
     }
@@ -227,7 +232,12 @@ impl<'a> MemberResolution<'a> {
                 _ => MemberReceiver::Unknown,
             },
             BodyExpressionKind::Field { expression: inner, name, .. } => match self.receiver(*inner) {
-                MemberReceiver::Instance(m) => self.member_of(m, &name.text).map_or(MemberReceiver::Unknown, |d| self.of_declaration(d)),
+                MemberReceiver::Instance(m) => match self.field_of_result(m, &name.text).or_else(|| self.member_of(m, &name.text)) {
+                    Some(item) => self.of_declaration(item),
+                    None if name.text == Design::ANALOG_COMPONENT => MemberReceiver::AnalogLets(m),
+                    None => MemberReceiver::Unknown,
+                },
+                MemberReceiver::AnalogLets(m) => self.design.analog_let_named(m, &name.text).map_or(MemberReceiver::Unknown, |d| self.of_declaration(d)),
                 MemberReceiver::Struct(s) => self.child_field(s, &name.text).map_or(MemberReceiver::Unknown, |d| self.of_declaration(d)),
                 MemberReceiver::Carrier(_) | MemberReceiver::CarrierArray(..) | MemberReceiver::StructArray(_) | MemberReceiver::InstanceArray(_) | MemberReceiver::Unknown => MemberReceiver::Unknown,
             },
@@ -278,7 +288,7 @@ impl<'a> MemberResolution<'a> {
                 MemberReceiver::CarrierArray(nature, depth) => MemberReceiver::CarrierArray(nature, depth + 1),
                 MemberReceiver::Struct(s) | MemberReceiver::StructArray(s) => MemberReceiver::StructArray(s),
                 MemberReceiver::Instance(m) | MemberReceiver::InstanceArray(m) => MemberReceiver::InstanceArray(m),
-                MemberReceiver::Unknown => MemberReceiver::Unknown,
+                MemberReceiver::AnalogLets(_) | MemberReceiver::Unknown => MemberReceiver::Unknown,
             },
             _ => match self.design.type_resolution(ty) {
                 PomResolution::Declaration(t) => match &self.design.declaration_data(t).kind {
@@ -300,9 +310,9 @@ impl<'a> MemberResolution<'a> {
             let data = design.declaration_data(*c);
             match &data.kind {
                 DeclarationKind::Port(_) | DeclarationKind::Param(_) | DeclarationKind::Signal(_) if data.name.as_ref().is_some_and(|n| n.text == name) => return Some(*c),
-                DeclarationKind::Let(_) => {
-                    if let Some(b) = data.children.iter().find(|b| design.declaration_data(**b).name.as_ref().is_some_and(|n| n.text == name)) {
-                        return Some(*b);
+                DeclarationKind::Let(l) => {
+                    if let Some((_, binding)) = design.names_defined_by(l.pattern).into_iter().find(|(bound, _)| bound == name) {
+                        return Some(binding);
                     }
                 }
                 DeclarationKind::Generation(_) => {
@@ -314,6 +324,34 @@ impl<'a> MemberResolution<'a> {
             }
         }
         None
+    }
+
+    /// The field `name` of the struct the result of `module` is (§8.2.14).
+    fn field_of_result(&self, module: DeclarationId, name: &str) -> Option<DeclarationId> {
+        match self.of_type(self.result_type(module)?) {
+            MemberReceiver::Struct(result) => self.child_field(result, name),
+            _ => None,
+        }
+    }
+
+    /// Whether only the checker can say that the result of `module` has the member `name`: a position of a tuple, or a member of a
+    /// type that is a generic parameter.
+    fn result_may_have(&self, module: DeclarationId, name: &str) -> bool {
+        self.result_type(module).is_some_and(|result| {
+            let named_through = match self.design.type_resolution(result) {
+                PomResolution::Declaration(written) => matches!(self.design.declaration_data(written).kind, DeclarationKind::GenericParam(_)),
+                _ => false,
+            };
+            named_through || name.parse::<usize>().is_ok()
+        })
+    }
+
+    /// The type `module` declares for its result.
+    fn result_type(&self, module: DeclarationId) -> Option<BodyTypeId> {
+        match &self.design.declaration_data(module).kind {
+            DeclarationKind::Module(data) => data.return_type,
+            _ => None,
+        }
     }
 
     /// Is an item of a module readable by its parent (§8.2.8)? A port is the
@@ -340,6 +378,23 @@ impl<'a> MemberResolution<'a> {
         self.design.declaration_data(imp).children.iter().copied().find(|c| {
             let d = self.design.declaration_data(*c);
             matches!(d.kind, DeclarationKind::Fn(_)) && d.name.as_ref().is_some_and(|n| n.text == name)
+        })
+    }
+}
+
+impl Design {
+    /// The `pub` item `name` of the module `module`, one written under a generation `for` or `if` included; a port is public.
+    pub(crate) fn public_member(&self, module: DeclarationId, name: &str) -> Option<DeclarationId> {
+        self.declaration_data(module).children.iter().find_map(|child| {
+            let data = self.declaration_data(*child);
+            let named = data.name.as_ref().is_some_and(|written| written.text == name);
+            match &data.kind {
+                DeclarationKind::Port(_) => named.then_some(*child),
+                DeclarationKind::Param(_) | DeclarationKind::Signal(_) => (named && data.public).then_some(*child),
+                DeclarationKind::Let(item) if data.public => self.names_defined_by(item.pattern).into_iter().find(|(bound, _)| bound == name).map(|(_, binding)| binding),
+                DeclarationKind::Generation(_) => self.public_member(*child, name),
+                _ => None,
+            }
         })
     }
 }

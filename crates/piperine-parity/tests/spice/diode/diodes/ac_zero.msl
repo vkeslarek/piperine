@@ -1,0 +1,12 @@
+//! Twin of `ac_zero.cir`: AC at zero bias.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module AcZero() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(0.0), acmag: Some(1.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let d1 = Diode(r#out, gnd) { cjo: 5p, vj: 0.7, mj: 0.4, tt: 10n };
+}

@@ -1,17 +1,20 @@
-//! `ParamText`: a param value a host gives as text, read by the param's type (design D24). `--param Top.db.n=6` and `Session::set_text` carry the text; the type of the param decides
+//! `ParamText`: a param value a host gives as text, read by the param's type (design D24). `--param Top.db.n=6` and `Session::set` carry the text; the type of the param decides
 //! what it means: an integer literal of the type and range (decimal, `0x`, `0b`, `_` between
 //! digits), the bare name of a variant of a unit enum, `None` or a value of `T` for an `Option<T>`, the
 //! four-state pattern of §22.1.4 (`10xz`) for a `Logic<N>`.
 //! Anything else is `E0802` naming the param and the value, and for an enum listing its variants.
 
-use piperine_ir::{Ir, ValueType};
+use std::borrow::Cow;
+
+use piperine_language::msl::lexer::NumberLiteral;
+use piperine_ir::{Ir, ModelTypeKind, TypeVariantData, ValueType};
 use piperine_language::elaboration::LiteralText;
 use piperine_language::types::LogicPattern;
 
-use crate::composite::CellShape;
+use crate::composite::{CellShape, OptionType};
 use crate::failure::Failure;
-use crate::leaf_input::LeafInput;
-use crate::number_cell::{FloatCell, FloatFormat, NumberCell, WideCell};
+use crate::host_value::HostValue;
+use crate::number_cell::NumberCell;
 use crate::session::ParamPath;
 
 /// One value a text gives: a real, or an integer held exactly (never through an `f64`).
@@ -32,6 +35,17 @@ impl ParamTextScalar {
             ParamTextScalar::Integer(_) => None,
         }
     }
+
+    /// The `width` bytes a pin or a net of the one-valued type `ty` holds for it, little-endian; `None` when `ty` is no type of
+    /// one value.
+    pub(crate) fn packed(&self, ty: &ValueType, width: usize) -> Option<Vec<u8>> {
+        match (*self, ty) {
+            (ParamTextScalar::Real(value), ValueType::F64) => Some(value.to_le_bytes().to_vec()),
+            (ParamTextScalar::Real(value), ValueType::Bool) => Some(vec![u8::from(value != 0.0)]),
+            (ParamTextScalar::Integer(value), _) => value.to_le_bytes().get(..width).map(<[u8]>::to_vec),
+            _ => None,
+        }
+    }
 }
 
 /// What a text reads as for the param it is given to.
@@ -44,12 +58,12 @@ pub enum ParamText {
         /// The pin's bytes, the value read from the text in its own format.
         bytes: Vec<u8>,
     },
-    /// An `Option` param: `None` (`some` false), or `Some` of the payload.
-    Option {
-        /// Whether the param holds a value.
-        some: bool,
-        /// The payload, zero for `None`.
-        value: ParamTextScalar,
+    /// A param written by leaves: an `Option`, `None` or `Some` of the payload, nested `Option`s included, each tag down to
+    /// the payload, by the names of `piperine_plan::CompositeLayout` (`tag`, `Some.0.tag`, `Some.0.Some.0`); or a unit enum
+    /// of more than 64 bits, its `tag`.
+    Leaves {
+        /// The leaves and what each takes.
+        leaves: Vec<(String, HostValue)>,
     },
     /// A `Logic<N>` param: the exact bytes of its pin, the planes `binary` and `value` its pattern lays out (ABI §4.2), at any
     /// `N`.
@@ -78,25 +92,29 @@ impl ParamText {
             .instance_at(&path.instance)
             .and_then(|instance| instance.body().params().iter().find(|param| param.name == path.param).map(|param| param.value_type.clone()))
             .ok_or_else(|| Failure::Host { code: "E0801", message: format!("`{}` names no param of the design", path.label()) })?;
-        let reading = ParamTextReading { ir, label: path.label(), text: text.trim() };
-        match &ty {
+        ParamText::read_as(ir, path.label(), &ty, text)
+    }
+
+    /// `text` as a value of the type `ty`; `label` names in a refusal what the value is given to.
+    pub(crate) fn read_as(ir: &Ir, label: String, ty: &ValueType, text: &str) -> Result<ParamText, Failure> {
+        let reading = ParamTextReading { ir, label, text: text.trim() };
+        match ty {
             number if NumberCell::is_number_width(number) => reading.exact(number).map(|bytes| ParamText::Exact { bytes }),
-            ValueType::Option(payload) => reading.option(payload),
+            ValueType::Text => Err(crate::params::Params::fixed_text(&reading.label)),
+            option if OptionType::variants(ir, option).is_some() => reading.option(option, "").map(|leaves| ParamText::Leaves { leaves }),
+            other if ir.hand_written_levels(other).is_some() => Err(reading.refused(CellShape::HAND_WRITTEN.to_string())),
             other if CellShape::of(ir, other).and_then(|shape| shape.logic_planes()).is_some() => reading.pattern(other),
+            other if ir.is_composite_value(other) && reading.unit_tag_levels(other).is_some() => reading.wide_variant(other).map(|leaves| ParamText::Leaves { leaves }),
             other if ir.is_composite_value(other) => Err(reading.refused("a composite param, an enum with fields included, is set by its leaves, `<param>.<leaf>`".to_string())),
             other => reading.scalar(other).map(ParamText::Whole),
         }
     }
 
-    /// The leaves of an `Option` param's pin this text writes, `some` then `value`, each exactly (an integer payload as its
-    /// digits, never through an `f64`); `None` for a text that is no `Option`.
-    pub fn leaves(&self) -> Option<[(&'static str, LeafInput); 2]> {
-        let ParamText::Option { some, value } = self else { return None };
-        let payload = match value {
-            ParamTextScalar::Real(real) => LeafInput::Number(*real),
-            ParamTextScalar::Integer(integer) => LeafInput::Text(integer.to_string()),
-        };
-        Some([("some", LeafInput::Number(f64::from(u8::from(*some)))), ("value", payload)])
+    /// What this text writes to the leaves of a param's pin, each tag then the payload, each exactly (an integer as its
+    /// digits, never through an `f64`); `None` for a text that is not written by leaves.
+    pub fn leaf_inputs(&self) -> Option<&[(String, HostValue)]> {
+        let ParamText::Leaves { leaves } = self else { return None };
+        Some(leaves)
     }
 }
 
@@ -110,22 +128,9 @@ impl ParamTextReading<'_> {
         Ok(ParamText::Pattern { bytes: pattern.bytes(plane) })
     }
 
-    /// The pin bytes of the text as a value of the number-width type `ty`, read in its own format (A.8 rule 8; an integer by
-    /// its digits, `0x`, `0o` or `0b`), never through an `f64`.
+    /// The pin bytes of the text as a value of the number-width type `ty` ([`NumberCell::bytes_of_text`]).
     fn exact(&self, ty: &ValueType) -> Result<Vec<u8>, Failure> {
-        if let Some(format) = FloatFormat::of(ty) {
-            let cell = FloatCell::parse(format, self.text).ok_or_else(|| self.refused(format!("it is not a number of type {ty}")))?;
-            if LiteralText::is_out_of_range(format.binary(), cell.bits, self.text) {
-                return Err(self.refused(format!("it is outside the range of {ty}")));
-            }
-            return Ok(cell.to_bytes());
-        }
-        let (signed, width) = match ty {
-            ValueType::UnsignedInteger(width) => (false, *width),
-            ValueType::Integer(width) => (true, *width),
-            other => return Err(self.refused(format!("a value of type {other} cannot be given as text"))),
-        };
-        WideCell::parse(signed, width, self.text).map(|cell| cell.to_bytes()).ok_or_else(|| self.refused(format!("it is not an integer literal of {ty} in its range")))
+        NumberCell::bytes_of_text(ty, self.text).map_err(|why| self.refused(why))
     }
 
     /// The refusal of this text, `E0802` naming the param and the value.
@@ -136,22 +141,29 @@ impl ParamTextReading<'_> {
     /// The text as a value of the one-valued type `ty`.
     fn scalar(&self, ty: &ValueType) -> Result<ParamTextScalar, Failure> {
         match ty {
-            ValueType::F64 => self.text.parse::<f64>().map(ParamTextScalar::Real).map_err(|_| self.refused("it is not a number".to_string())),
+            ValueType::F64 => self.plain("f64").parse::<f64>().map(ParamTextScalar::Real).map_err(|_| self.refused("it is not a number".to_string())),
             ValueType::Bool => match self.text {
                 "true" => Ok(ParamTextScalar::Real(1.0)),
                 "false" => Ok(ParamTextScalar::Real(0.0)),
                 _ => Err(self.refused("a `bool` is `true` or `false`".to_string())),
             },
             integer if integer.is_integer() => self.integer(integer).map(ParamTextScalar::Integer),
+            // the payload of an `Option`
+            other if self.ir.hand_written_levels(other).is_some() => Err(self.refused(CellShape::HAND_WRITTEN.to_string())),
             ValueType::Enum(_) => self.variant(ty).map(ParamTextScalar::Integer),
             other => Err(self.refused(format!("a value of type {other} cannot be given as text"))),
         }
     }
 
+    /// The text as plain digits where it is a number literal of the type named `ty`, else as it is.
+    fn plain(&self, ty: &str) -> Cow<'_, str> {
+        NumberLiteral::plain_host_text(self.text, ty).map_or(Cow::Borrowed(self.text), Cow::Owned)
+    }
+
     /// An integer literal of `ty`: decimal, `0x` or `0b`, `_` between digits, a `-` for a signed type.
     fn integer(&self, ty: &ValueType) -> Result<i128, Failure> {
         let (low, high) = ty.integer_range().ok_or_else(|| self.refused(format!("{ty} is no integer type")))?;
-        let value = LiteralText::integer(self.text).ok_or_else(|| self.refused(format!("it is not an integer literal of {ty}, from {low} to {high}")))?;
+        let value = LiteralText::integer(&self.plain(&ty.to_string())).ok_or_else(|| self.refused(format!("it is not an integer literal of {ty}, from {low} to {high}")))?;
         if !(low..=high).contains(&value) {
             return Err(self.refused(format!("it is outside the range of {ty}, from {low} to {high}")));
         }
@@ -173,17 +185,54 @@ impl ParamTextReading<'_> {
         }
     }
 
-    /// `None`, or a value of the payload type, bare or as `Some(value)`.
-    fn option(&self, payload: &ValueType) -> Result<ParamText, Failure> {
+    /// The bits of the tag of the enum `ty` when no variant of it has fields; `None` for any other type.
+    fn unit_tag_levels(&self, ty: &ValueType) -> Option<u32> {
+        let ValueType::Enum(id) = ty else { return None };
+        match &self.ir.types().get(id.index())?.kind {
+            ModelTypeKind::Enum { tag_levels, variants } if variants.iter().all(|variant| variant.fields.is_empty()) => Some(*tag_levels),
+            _ => None,
+        }
+    }
+
+    /// The one leaf a variant of the unit enum `ty`, too wide for one value, writes: its `tag`, the pattern of its
+    /// discriminant (§1.3.7).
+    fn wide_variant(&self, ty: &ValueType) -> Result<Vec<(String, HostValue)>, Failure> {
+        let discriminant = self.variant(ty)?;
+        let levels = self.unit_tag_levels(ty).ok_or_else(|| self.refused("it is no enum".to_string()))?;
+        let pattern = TypeVariantData::pattern_of(discriminant, levels) as u128;
+        Ok(vec![("tag".to_string(), HostValue::Text(pattern.to_string()))])
+    }
+
+    /// The leaves of the `Option` `ty`, whose leaf names start with `prefix`, for the text `None`, or a value of the payload
+    /// type bare or as `Some(value)` (§3.2.3), read again for a payload that is an `Option` itself.
+    fn option(&self, ty: &ValueType, prefix: &str) -> Result<Vec<(String, HostValue)>, Failure> {
+        let Some(variants) = OptionType::variants(self.ir, ty) else { return Err(self.refused(format!("{ty} is no `Option`"))) };
+        let tag = format!("{prefix}tag");
         if self.text == "None" {
-            return Ok(ParamText::Option { some: false, value: ParamTextScalar::Real(0.0) });
+            return Ok(vec![(tag, HostValue::Real(variants.none as f64))]);
         }
         let inner = self.text.strip_prefix("Some(").and_then(|rest| rest.strip_suffix(')')).unwrap_or(self.text);
         let reading = ParamTextReading { ir: self.ir, label: self.label.clone(), text: inner.trim() };
-        if self.ir.is_composite_value(payload) {
-            return Err(self.refused("the payload is a composite: set `some` and the leaves of `value`".to_string()));
+        let leaf = format!("{prefix}{}", variants.payload_leaf);
+        let mut leaves = vec![(tag, HostValue::Real(variants.some as f64))];
+        if OptionType::variants(self.ir, &variants.payload).is_some() {
+            leaves.extend(reading.option(&variants.payload, &format!("{leaf}."))?);
+            return Ok(leaves);
         }
-        reading.scalar(payload).map(|value| ParamText::Option { some: true, value })
+        if self.ir.hand_written_levels(&variants.payload).is_none() && self.ir.is_composite_value(&variants.payload) {
+            return Err(self.refused(format!("the payload is a composite: set `{prefix}tag` and the leaves of `{leaf}`")));
+        }
+        if NumberCell::is_number_width(&variants.payload) {
+            reading.exact(&variants.payload)?;
+            leaves.push((leaf, HostValue::Text(reading.text.to_string())));
+            return Ok(leaves);
+        }
+        let payload = match reading.scalar(&variants.payload)? {
+            ParamTextScalar::Real(real) => HostValue::Real(real),
+            ParamTextScalar::Integer(integer) => HostValue::Text(integer.to_string()),
+        };
+        leaves.push((leaf, payload));
+        Ok(leaves)
     }
 }
 
@@ -200,7 +249,7 @@ mod tests {
         fn design(ty: ValueType) -> Ir {
             let mut builder = IrBuilder::new();
             let origin = IrOrigin { file: "t.msl".into(), line: 1, column: 1 };
-            let param = BodyParam { name: "p".into(), value_type: ty, default: Some(TypeConstant::Real(IrReal::new(0.0))), check: None, check_label: None, structural: false, origin: origin.clone() };
+            let param = BodyParam { name: "p".into(), value_type: ty, default: Some(TypeConstant::Real(IrReal::new(0.0))), check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: origin.clone() };
             let body = builder.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
             let top = builder.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Integer(0)], origin });
             builder.finish(top)

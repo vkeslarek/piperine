@@ -6,7 +6,8 @@
 //! parse-phase row of the spec's error tables and the guard that keeps the
 //! fixtures complete; the last checks the miette graphical rendering.
 
-use piperine_language::msl::Span;
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
+use piperine_language::msl::{Diagnostic, Severity, Span};
 use piperine_language::msl::parser::{ExpressionGrammar, MAX_DEPTH, SourceParser};
 
 #[test]
@@ -159,6 +160,8 @@ impl Fixture {
             Fixture::fixture("E0383", "module M() { ", "alias A = N;", " }"),
             Fixture::fixture("E0903", "module M() { let ", "mut", " x = 1; }"),
             // Part IV
+            // a block header that bounds a name it repeats (§10 rule 6)
+            Fixture::fixture("E0403", "analog<", "N: Continuous", "> for M<N> { }"),
             Fixture::fixture("E0404", "analog for M { ", "q <- 1;", " }"),
             Fixture::fixture("E0404", "digital for M { on e { ", "i(p, n) +> 1.0;", " } }"),
             Fixture::fixture("E0434", "digital for M { ", "q <- 1;", " }"),
@@ -456,6 +459,49 @@ fn module_forms_report_e0302_and_e0303() {
     // E0303: a module in a block or a function.
     let found = ParsedFaults::codes("fn f() { module M() {} }");
     assert!(found.contains(&("E0303", Span::new(9, 22))), "{found:?}");
+}
+
+#[test]
+fn ref09_ac1_item_stands_where_grammar_does_not_place() {
+    // REF-09 AC 1: an item where the grammar does not place it is a parse error, `E0383` for an alias and `E0303` for a module;
+    // `E0121` is the code of a carrier or a reaction in a `fn` body, `E0404` in another block.
+    let cases = [
+        // an alias and a module in a module body, a block and a function
+        ("module M() { alias R = Resistor; }", "E0383"),
+        ("analog for M { alias R = Resistor; }", "E0383"),
+        ("fn f() { alias R = Resistor; }", "E0383"),
+        ("module M() { module N() { } }", "E0303"),
+        ("analog for M { module N() { } }", "E0303"),
+        ("fn f() { module N() { } }", "E0303"),
+        // a carrier and a reaction outside their blocks
+        ("fn f() { signal s: Bit; }", "E0121"),
+        ("fn f() { on e { } }", "E0121"),
+        ("analog for M { on e { } }", "E0404"),
+        // what only a file holds, in a block and a module body
+        ("fn f() { nature N; }", "E0900"),
+        ("module M() { nature N; }", "E0900"),
+        ("fn f() { analog for M { } }", "E0900"),
+        ("module M() { digital for N { } }", "E0900"),
+        // the parts of an item among the items of a file
+        ("signal s: Bit;", "E0900"),
+        ("let x = 1;", "E0900"),
+        ("on e { }", "E0900"),
+        ("param r: f64;", "E0900"),
+        // an `impl` and a `trait` hold functions and constants alone
+        ("impl S { struct T { } }", "E0900"),
+        ("trait Tr { enum E { A } }", "E0900"),
+    ];
+    for (source, code) in cases {
+        let found = ParsedFaults::faults(source);
+        assert!(found.first().is_some_and(|fault| fault.0 == code), "{source}: {code}, got {found:?}");
+    }
+    // the value items stand in a block of every kind
+    for block in ["fn f() { ITEM }", "analog for M { ITEM }", "digital for M { on e { ITEM } }"] {
+        for item in ["const N: u8 = 1;", "fn g() -> u8 { 1 }", "struct S { a: u8 }", "enum E { A, B }", "trait Tr { fn t(self) -> u8; }", "impl S { fn h(self) -> u8 { 1 } }", "use a::b;"] {
+            let source = block.replacen("ITEM", item, 1);
+            assert!(ParsedFaults::faults(&source).is_empty(), "{source}: {:?}", ParsedFaults::faults(&source));
+        }
+    }
 }
 
 #[test]
@@ -829,6 +875,34 @@ fn one_fault_is_one_diagnostic() {
 }
 
 #[test]
+fn fields_in_the_head_of_a_body_are_one_e0900_at_the_colon() {
+    // §1.5.17: a struct expression or a param block in a head is written in parentheses; the parser reads on at the brace of the
+    // body, so the `else` and the rest of the condition are no second fault
+    // (`@` marks the `:` of the field)
+    for marked in [
+        "fn f(a: A) -> u8 { if a == A { x@ 1 } { 1 } else { 0 } }",
+        "analog for Line { if Gain(v(a)) { k@ 2.0 } > 0.0 { i(a, gnd) +> v(a); } }",
+        "fn f(a: A) -> u8 { if a == A { x@ B { y: 1 } } { 1 } else { 0 } }",
+        "fn f(a: A) { while a == A { x@ 1 } { g(); } }",
+        "fn f(a: A) { for k in A { x@ 1 } { g(k); } }",
+        "fn f(a: A) -> u8 { match A { x@ 1 } { _ => 1 } }",
+        "module M() { if n == A { x@ 1 } { signal s: Bit; } else { signal t: Bit; } }",
+        "module M() { for k in A { x@ 1 } { signal s: Bit; } }",
+        "digital for M { if n == A { x@ 1 } { on e { } } }",
+        "digital for M { on changed(A { x: 1 }) { q <- 1; } on rise(c) == A { x@ 1 } { q <- 1; } }",
+    ] {
+        let colon = marked.find('@').expect("the mark");
+        let form = marked.replace('@', ":");
+        assert_eq!(ParsedFaults::codes(&form), [("E0900", Span::new(colon, colon + 1))], "{form}");
+    }
+    // in parentheses it is a value, and a fault inside the body is still that fault alone
+    assert!(ParsedFaults::codes("fn f(a: A) -> u8 { if (a == A { x: 1 }) { 1 } else { 0 } }").is_empty());
+    assert_eq!(ParsedFaults::codes("fn f(a: bool) { if a { x: 1 } }").len(), 1);
+    // a param in a generation is a body that begins the same way: the checker refuses it (`E0322`, §8.1.20), not the parser
+    assert!(ParsedFaults::codes("module M() { if n == 2 { x: f64 = 1.0; } else { y: f64 = 1.0; } }").is_empty());
+}
+
+#[test]
 fn comparisons_do_not_chain() {
     // Rust 2024 makes `==`, `!=`, `<`, `<=`, `>`, `>=` one non-associative
     // level: a chain is an error, a parenthesized one is not.
@@ -885,8 +959,9 @@ fn dangling_doc_comment_has_its_own_message() {
 
 #[test]
 fn commit_target_must_be_a_place() {
-    // POL-14 AC 1: seven non-places (a tuple index is none: B.3.2 `place` has `.IDENT` only) give one E0900 over the left side; four places are clean.
-    for lhs in ["-q", "a + b", "f(q)", "q.x()", "q as u8", "q.0", "a.b.1"] {
+    // POL-14 AC 1: five non-places give one E0900 over the left side; the places are clean. A tuple index is a step of a place as a
+    // field name is (B.3.2 `place`, amended at the end of spec-closure: a field of a carrier's value is a place, §12.1.7).
+    for lhs in ["-q", "a + b", "f(q)", "q.x()", "q as u8"] {
         let src = format!("digital for M {{ on e {{ {lhs} <- 1; }} }}");
         let found = ParsedFaults::faults(&src);
         assert_eq!(found.len(), 1, "{lhs}: {found:?}");
@@ -906,7 +981,7 @@ fn commit_target_must_be_a_place() {
             r.body.statements
         );
     }
-    for lhs in ["q", "q[0]", "st.n", "a.b[2].c"] {
+    for lhs in ["q", "q[0]", "st.n", "a.b[2].c", "q.0", "a.b.1", "n.0.1", "q.1[0]"] {
         let src = format!("digital for M {{ on e {{ {lhs} <- 1; }} }}");
         assert!(ParsedFaults::faults(&src).is_empty(), "{lhs}: {:?}", ParsedFaults::faults(&src));
     }
@@ -922,8 +997,8 @@ fn parenthesized_place_is_rejected_in_both_forms() {
         assert!(found[0].2.starts_with("expected a place"), "{}", found[0].2);
     }
     assert!(ParsedFaults::faults("module M() { q.f[1] = 1; }").is_empty());
-    // The definition rejects a tuple index too, so both forms agree.
-    assert_eq!(ParsedFaults::faults("module M() { q.0 = 1; }").len(), 1);
+    // The definition takes a tuple index too, so both forms agree.
+    assert!(ParsedFaults::faults("module M() { q.0 = 1; }").is_empty());
 }
 
 #[test]
@@ -941,7 +1016,7 @@ fn signal_outside_a_module_body_is_e0404() {
 #[test]
 fn behavior_statements_in_a_module_body_are_e0404() {
     // POL-14 AC 4: one diagnostic each, over the statement, with a help.
-    for stmt in ["q <- 1;", "i(a) +> 1.0;", "on e { }", "bound_step(1.0);", "q.0 <- 1;"] {
+    for stmt in ["q <- 1;", "i(a) +> 1.0;", "on e { }", "bound_step(1.0);"] {
         let src = format!("module M() {{ {stmt} }}");
         assert_eq!(ParsedFaults::only(&src), ("E0404".into(), stmt.into(), true), "{src}");
     }
@@ -1058,8 +1133,19 @@ const REMOVED: &[Removed] = &[
     Removed::removed("raw-pointer types", "fn f(p: *mut u8) { }", "E0900", "raw-pointer types are not part of the language", "a value or an array"),
     Removed::removed("`union` items", "union U { a: u8 }", "E0900", "`union` items are not part of the language", "`struct`"),
     Removed::removed("`extern` blocks", "extern \"C\" { fn f(); }", "E0900", "`extern` blocks are not part of the language", "`extern \"C\" fn`"),
+    Removed::removed("`const fn`", "const fn f() { }", "E0900", "`const fn` is not part of the language", "write `fn`"),
+    Removed::removed("`const fn`", "pub const fn f(x: u8) -> u8 { x }", "E0900", "`const fn` is not part of the language", "write `fn`"),
     Removed::removed("`extern crate` items", "extern crate util;", "E0900", "`extern crate` is not part of the language", "[dependencies]"),
 ];
+
+#[test]
+fn eval04_ac2_keyword_const_written_before_fn_report_parse() {
+    // EVAL-04 AC 2 (B.3.6): `const` before `fn` is `E0900` at the keyword, once, and the function still parses; a `const` item is not it.
+    assert_eq!(ParsedFaults::codes("const fn f() { }"), [("E0900", Span::new(0, 5))]);
+    assert_eq!(ParsedFaults::codes("pub const fn f() { }"), [("E0900", Span::new(4, 9))]);
+    assert_eq!(ParsedFaults::codes("impl S { const fn h(self) { } }"), [("E0900", Span::new(9, 14))]);
+    assert!(ParsedFaults::faults("const A: u32 = 1; fn f() { }").is_empty());
+}
 
 #[test]
 fn removed_rust_forms_report_targeted_messages() {
@@ -1107,7 +1193,7 @@ fn every_error_code_row_has_a_fixture() {
         .filter_map(|l| l.trim_matches('|').split('|').next())
         .map(str::trim)
         .collect();
-    assert_eq!(cells.len(), 21, "{cells:?}");
+    assert_eq!(cells.len(), 22, "{cells:?}");
     for cell in &cells {
         assert!(REMOVED.iter().any(|r| cell.starts_with(r.row)), "B.3.6 row `{cell}` has no fixture");
     }
@@ -1418,4 +1504,135 @@ fn extern_crate_is_a_removed_form() {
     // `extern "C" fn` and an `extern` block keep their own behaviour.
     assert!(ParsedFaults::faults("extern \"C\" fn f();").is_empty());
     assert_eq!(ParsedFaults::faults("extern \"C\" { fn f(); }").len(), 1);
+}
+
+#[test]
+fn diag03_ac1_give_diagnostic_severity_warning_have_a_warning_code() {
+    let warning = Diagnostic::warning("W0101", "`x` already has the type `u8`", Span::new(0, 1), "a cast to the same type");
+    assert_eq!(warning.severity, Severity::Warning);
+    assert!(warning.is_warning());
+    let digits = warning.code.strip_prefix('W').expect("a warning code starts with `W`");
+    assert!(digits.len() == 4 && digits.chars().all(|c| c.is_ascii_digit()), "{}", warning.code);
+    assert_eq!(miette::Diagnostic::severity(&warning), Some(miette::Severity::Warning));
+
+    let denied = warning.clone().denied();
+    assert_eq!(denied.severity, Severity::Error);
+    assert_eq!((&denied.code, &denied.message), (&warning.code, &warning.message));
+
+    let error = Diagnostic::new("E0180", "mismatched types", Span::new(0, 1), "here");
+    assert_eq!(error.severity, Severity::Error);
+    assert_eq!(miette::Diagnostic::severity(&error), None);
+}
+
+#[test]
+fn diag01_ac1_source_holds_uppercase_radix_prefix_0x_prefixed() {
+    // DIAG-01 AC 1: each form no production derives is one `E0900`
+    for src in [
+        "module M() { p: u8 = 0X1F; }",
+        "module M() { p: u8 = 0x_; }",
+        "module M() { p: str = \"\\u{_41}\"; }",
+        "module M() { let y = (,); }",
+        "module M() { let y = 1..=; }",
+        "module M() { let y = ..=; }",
+        "fn f(x: u8) -> u8 { match x { 1..= => 1, _ => 0 } }",
+        "fn f(s: S) -> u8 { let S { a, .., } = s; a }",
+        "module M(p: flip flip Stream) { }",
+        "analog for M { bound_step(1.0) }",
+        "analog<T, U,> for M<T, U> { }",
+        "module M() { let y = t.01; }",
+        "module M() { let y = t.0x1; }",
+        "module M() { let y = t.1u8; }",
+        "module M() { let y = t.1_0; }",
+        "module M() { let y = t.0.01; }",
+    ] {
+        let found = ParsedFaults::faults(src);
+        assert_eq!(found.len(), 1, "{src}: {found:?}");
+        assert_eq!(found[0].0, "E0900", "{src}: {found:?}");
+    }
+    for src in ["module M() { let y = (); }", "module M() { let y = t.0.1; }", "fn f(s: S) -> u8 { let S { a, .. } = s; a }", "analog for M { if x { bound_step(1.0); } }", "module M(p: flip Stream) { }"] {
+        assert!(ParsedFaults::faults(src).is_empty(), "{src}: {:?}", ParsedFaults::faults(src));
+    }
+}
+
+#[test]
+fn diag01_ac4_q_0_1_written_among_items_module() {
+    // B.3.3 item 4: a tuple index is a step of a place, so a definition or a commit of one stands where any place does: among
+    // the items of a module body the commit is refused for where it stands, not for its left side
+    assert!(ParsedFaults::faults("module M() { q.0 = 1; }").is_empty());
+    let found = ParsedFaults::faults("module M() { q.0 <- 1; }");
+    let named = ParsedFaults::faults("module M() { q.f <- 1; }");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!((&found[0].0, &found[0].2), (&named[0].0, &named[0].2), "a tuple index reads as a field name does");
+    assert!(!found[0].2.starts_with("expected a place"), "{}", found[0].2);
+}
+
+#[test]
+fn diag01_ac3_attribute_has_form_row_4_does_not() {
+    // DIAG-01 AC 3 (A.1, the form column): an input the row of the attribute does not state is one `E0904` naming it
+    for (item, attribute) in [
+        ("#[doc(\"x\")]\nfn f() {}", "doc"),
+        ("#[doc]\nfn f() {}", "doc"),
+        ("#[derive = \"Repr\"]\nstruct S { a: u8 }", "derive"),
+        ("#[repr = \"u8\"]\nenum E { A, B }", "repr"),
+    ] {
+        let found = piperine_language_fixtures::checked::CheckedSource::standard_findings(&format!("{item}\nmodule Top() {{ }}\n"));
+        assert_eq!(found.len(), 1, "{item}: {found:?}");
+        assert_eq!(found[0].0, "E0904", "{item}: {found:?}");
+        assert!(found[0].1.contains(&format!("`#[{attribute}]` is written")), "{item}: {found:?}");
+    }
+    let clean = "#[doc = \"x\"]\nfn f() {}\n#[derive(PartialEq)]\nstruct S { a: u8 }\n#[repr(u8)]\nenum E { A, B }\nmodule Top() { }\n";
+    assert_eq!(piperine_language_fixtures::checked::CheckedSource::standard_findings(clean), []);
+}
+
+#[test]
+fn diag04_ac1_primary_span_diagnostic_std_file_print_text() {
+    // DIAG-04 AC 1 (CD-91): a reset that reads a probe makes `idt` select its contribution by it (`E0414`). The primary
+    // span is in `analog.msl`, whose line the report prints, and a second label prints the user's call
+    let source = "module Top(a: Electrical, o: Electrical) {}\nanalog for Top { v(o) +> idt(v(a), 0.0, reset: v(a) > 1.0); }";
+    let design = piperine_language::pom::Design::builder().source("top.msl", source).build();
+    let found = piperine_language::elaboration::Elaborator::new(&design).run("Top").expect_err("E0414");
+    let fault = found.iter().find(|d| d.diagnostic.code == "E0414").unwrap_or_else(|| panic!("{found:?}"));
+    let file = &design.files()[fault.file.index()];
+    assert!(file.name().ends_with("analog.msl"), "{}", file.name());
+    let report = fault.diagnostic.render(file.name(), file.text());
+    assert!(report.contains("potential(y) +> ic.unwrap_or(0.0);"), "{report}");
+    assert!(report.contains("v(o) +> idt(v(a), 0.0, reset: v(a) > 1.0);"), "{report}");
+}
+
+/// Two files of a model, the second holding the function a call of the first reaches, and the `E0704` elaboration says
+/// in it.
+struct FaultInAnotherFile;
+
+impl FaultInAnotherFile {
+    /// A table whose abscissas fall, read by `table_model` (`E0704`, §22.2.15 rule 3).
+    const BAD_TABLE: &'static str = "table_model(x, [(1.0, 0.0), (0.0, 1.0)], \"1\")";
+
+    /// Asserts that elaborating `top` over `helpers` gives one `E0704`, in `helpers.msl`, whose report prints the line of
+    /// the table and the line `call` of the user's file.
+    fn assert_labelled(helpers: &str, top: &str, call: &str) {
+        let design = piperine_language::pom::Design::builder().source("top.msl", top).source("helpers.msl", helpers).build();
+        let found = piperine_language::elaboration::Elaborator::new(&design).run("Top").expect_err("E0704");
+        assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0704"], "{found:?}");
+        let file = &design.files()[found[0].file.index()];
+        assert!(file.name().ends_with("helpers.msl"), "{}", file.name());
+        let report = found[0].diagnostic.render(file.name(), file.text());
+        assert!(report.contains(FaultInAnotherFile::BAD_TABLE) && report.contains(call), "{report}");
+    }
+}
+
+#[test]
+fn diag04_ac1_an_option_function_of_another_file_labels_the_call() {
+    // DIAG-04 AC 1: a function that takes a `str` is inlined where it is called; one that returns an `Option` too, so a
+    // fault of its body prints its own file and the call
+    let helpers = format!("pub fn bad(x: f64, tag: str) -> Option<f64> {{ Some({}) }}\n", FaultInAnotherFile::BAD_TABLE);
+    let top = "mod helpers;\nuse helpers::bad;\nmodule Top(a: Electrical) {}\nanalog for Top { i(a) +> bad(v(a), \"t\").unwrap_or(0.0); }";
+    FaultInAnotherFile::assert_labelled(&helpers, top, "i(a) +> bad(v(a), \"t\").unwrap_or(0.0);");
+}
+
+#[test]
+fn diag04_ac1_a_function_expanded_for_ddx_labels_the_call() {
+    // DIAG-04 AC 1: `ddx` expands the function it differentiates, and a fault of its body prints its own file and the call
+    let helpers = format!("pub fn bad(x: f64) -> f64 {{ {} }}\n", FaultInAnotherFile::BAD_TABLE);
+    let top = "mod helpers;\nuse helpers::bad;\nmodule Top(a: Electrical) {}\nanalog for Top { i(a) +> ddx(bad(v(a)), v(a)); }";
+    FaultInAnotherFile::assert_labelled(&helpers, top, "i(a) +> ddx(bad(v(a)), v(a));");
 }

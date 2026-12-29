@@ -38,7 +38,7 @@ impl AnalogReading {
                 Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
                 Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Method { receiver, arguments: args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
-                Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => stack.extend(args.iter().copied()),
+                Expression::Call { arguments: args, .. } => stack.extend(args.iter().copied()),
                 _ => {}
             }
         }
@@ -59,11 +59,11 @@ impl PowerStageSource {
 
 #[test]
 fn a_flow_probe_of_a_potential_branch_lowers() {
-    // DIG-13 AC 1, C117: `Inductor`'s `v(p, n) +> ddt(l * i(p, n)) + dcr * i(p, n);` reads the flow
+    // DIG-13 AC 1, C117: `Inductor`'s `flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi) + dcr * i(p, n);` reads the flow
     // of its own potential branch `(p, n)` twice.
     let ir = SourceElaboration::ir(&PowerStageSource::power(&["Inductor"], "module Top() { signal a: Electrical; signal b: Electrical; let l = Inductor(a, b) { l: 1u }; }"), "Top");
     let inductor = AnalogReading::body(&ir, "Inductor");
-    assert_eq!(AnalogReading::analog_lines(&ir, "Inductor"), ["b0.potential +> ddt (l * flow(b0)), direct (dcr * flow(b0))"]);
+    assert_eq!(AnalogReading::analog_lines(&ir, "Inductor"), ["let phi = (l * flow(b0))", "b0.potential +> ddt phi, direct (dcr * flow(b0))"]);
     let flows: Vec<ExpressionId> = inductor.analog().unwrap_or_default().iter().flat_map(|s| ir.statement(*s).operands()).flat_map(|e| AnalogReading::reach(&ir, e)).filter(|e| matches!(ir.expression(*e), Expression::Flow { .. })).collect();
     assert_eq!(flows.len(), 2);
     assert!(flows.iter().all(|e| ir.expression(*e) == &Expression::Flow { branch: 0 } && ir.expression_type(*e) == &piperine_ir::ValueType::F64));
@@ -82,13 +82,16 @@ fn a_potential_contribution_keeps_its_ddt() {
     let ir = SourceElaboration::ir(&PowerStageSource::power(&["Inductor"], "module Top() { signal a: Electrical; let l = Inductor(a, gnd) { l: 1u, dcr: 2m }; }"), "Top");
     let inductor = AnalogReading::body(&ir, "Inductor");
     let stmts = inductor.analog().expect("an analog block");
-    let Statement::Contribute { branch, quantity, addends } = ir.statement(stmts[0]) else { panic!("a contribution") };
+    // the flux is bound once ahead of the contribution (T777)
+    let [flux, contribution] = stmts else { panic!("the flux and a contribution: {stmts:?}") };
+    assert!(matches!(ir.statement(*flux), Statement::Let { .. }));
+    let Statement::Contribute { branch, quantity, addends } = ir.statement(*contribution) else { panic!("a contribution") };
     assert_eq!((*branch, *quantity), (0, QuantityRole::Potential));
     let ops: Vec<(Operator, bool)> = addends.iter().map(|Addend { operator, negated, .. }| (*operator, *negated)).collect();
     assert_eq!(ops, [(Operator::Ddt, false), (Operator::Direct, false)]);
-    // The case `v(p, n) +> ddt(v(p))` that `elab_unlowered` refused under M1 is a potential
+    // The case `v(p, n) +> ddt(p)` that `elab_unlowered` refused under M1 is a potential
     // contribution with one `Ddt` addend.
-    let src = "module M(p: Electrical, n: Electrical) { }\nanalog for M { v(p, n) +> ddt(v(p)); }\nmodule Top() { signal s: Electrical; let m = M { }(s, gnd); }";
+    let src = "module M(p: Electrical, n: Electrical) { }\nanalog for M { v(p, n) +> ddt(p); }\nmodule Top() { signal s: Electrical; let m = M { }(s, gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
     assert_eq!(AnalogReading::analog_lines(&ir, "M"), ["b0.potential +> ddt probe(p, gnd)"]);
 }
@@ -110,13 +113,17 @@ fn analog_reads_a_hoisted_result() {
     // DIG-13 AC 6 (elaboration half), C126: `PowerSwitch`'s `analog` block reads `gate`, the
     // hoisted result of `transition` (the carriers `gate.*`, `now()` and
     // `is_static()`), and contributes `gch * v(d, s) - body_diode(v(s, d), vf, rd)` with
-    // `ddt(coss * v(d, s))` (power.msl).
+    // the `ddt` of its charge `coss * v(d, s)` (power.msl).
     let ir = SourceElaboration::ir(&PowerStageSource::power(&["PowerSwitch"], "module Top() { signal d: Electrical; signal s: Electrical; signal g: Bit = false; let p = PowerSwitch(d, s, g); }"), "Top");
     let ps = AnalogReading::body(&ir, "PowerSwitch");
     let lines = AnalogReading::analog_lines(&ir, "PowerSwitch");
-    assert_eq!(lines.len(), 2);
-    assert!(lines[0].starts_with("let gch = ((if static() { gate.x } else {"), "{}", lines[0]);
-    assert_eq!(lines[1], "b0.flow +> direct ((gch * probe(d, s)) - body_diode(probe(s, d), vf, rd)), ddt (coss * probe(d, s))");
+    // the charge, whose value cannot fault, is bound at the top and the result of the instance where it is first read (T777); the block
+    // reads the locals
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert_eq!(lines[0], "let q = (coss * probe(d, s))");
+    assert!(lines[1].starts_with("let y = if static() { gate.x } else {"), "{}", lines[1]);
+    assert!(lines[2].starts_with("let gch = ((y"), "{}", lines[2]);
+    assert_eq!(lines[3], "b0.flow +> direct ((gch * probe(d, s)) - body_diode(probe(s, d), vf, rd)), ddt q");
     let reads: Vec<Expression> = ps.analog().unwrap_or_default().iter().flat_map(|s| ir.statement(*s).operands()).flat_map(|e| AnalogReading::reach(&ir, e)).map(|e| ir.expression(e).clone()).collect();
     assert!(reads.contains(&Expression::Environment(ValueEnvironment::Time)) && reads.contains(&Expression::Environment(ValueEnvironment::Static)));
     // A carrier is read in `analog` like any value (§3.3.6): the reads of the block are plain `Carrier` reads.
@@ -125,9 +132,10 @@ fn analog_reads_a_hoisted_result() {
     // `Load` reads two hoisted results in one contribution.
     let ir = SourceElaboration::ir(&PowerStageSource::power(&["Load"], "module Top() { signal p: Electrical; signal a: Bit = false; signal b: Bit = false; let l = Load(p, a, b); }"), "Top");
     let lines = AnalogReading::analog_lines(&ir, "Load");
-    assert_eq!(lines.len(), 1);
-    assert!(lines[0].starts_with("b0.flow +> direct ((probe(p, gnd) * ((1.0 / r_base) + (if static() { k_step.x }"), "{}", lines[0]);
-    assert!(lines[0].contains("k_inject.x") && lines[0].ends_with("* i_inject))"), "{}", lines[0]);
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(lines[0].starts_with("let y = if static() { k_step.x }"), "{lines:?}");
+    assert!(lines[1].starts_with("let y = if static() { k_inject.x }"), "{lines:?}");
+    assert!(lines[2].starts_with("b0.flow +> direct ((probe(p, gnd) * ((1.0 / r_base) + (y") && lines[2].ends_with("* i_inject))"), "{lines:?}");
     // A carrier read, `now()` and `is_static()` written in `analog` itself.
     let src = "module M(p: Electrical, in g: Bit) { }\nanalog for M { i(p) +> if g && !is_static() { now() } else { 0.0 }; }\nmodule Top() { signal a: Electrical; signal g: Bit = false; let m = M(a, g); }";
     let ir = SourceElaboration::ir(src, "Top");

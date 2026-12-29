@@ -3,17 +3,32 @@
 //! diagnostics, the types it was given, the nodes it emits, the queries of the design) is `impl Elaboration` in the
 //! files below `elaborator/`.
 
+mod design_index;
 mod diagnose;
+mod documented_items;
 mod emitted;
 mod imports;
+mod intrinsic_reach;
+mod iterations;
 mod naming;
 mod line_table;
 mod origin;
+mod public_items;
 mod queries;
 mod scope;
 mod state;
 mod typing;
+mod contributed_signals;
+mod explicit_elements;
+mod explicit_nodes;
+pub(in crate::elaboration) mod explicit_readers;
+pub(in crate::elaboration) mod loop_passes;
+mod optional_nodes;
+pub(in crate::elaboration) mod site_inputs;
+mod published_lets;
 
+pub(super) use intrinsic_reach::IntrinsicReach;
+pub use documented_items::{DocumentedItem, WrittenCarrierType};
 pub(super) use scope::ElaboratorScope;
 pub(super) use state::ElaborationState;
 
@@ -23,13 +38,13 @@ use crate::elaboration::functions::FunctionLowering;
 use crate::elaboration::structure::StructureLowering;
 use crate::elaboration::value::ValueLowering;
 
-use piperine_ir::{BodyId, Ir, IrBuilder};
+use piperine_ir::{BodyId, CompileStack, InstanceId, Ir, IrBuilder};
 
 use super::constants::{Bindings};
 use super::digital::loops::DriveLoops;
 use super::analog::signal_flow::SignalFlowCheck;
+use super::structure::reach::demands::NestedDemands;
 use super::structure::structural::{BodyKey, BodyVariants, StructuralOverrides};
-use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic};
 use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic};
 use crate::types::{Types};
@@ -49,7 +64,7 @@ impl<'d> Elaborator<'d> {
     /// Elaborate `top`, a module of the root crate.
     ///
     /// The front-end and type-check diagnostics come back unchanged; an unknown top is one
-    /// diagnostic naming it, and so is a top with a value input (`E0811`). A discrete port of the
+    /// diagnostic naming it, and so is a top with a result (`E0811`). A discrete port of the
     /// top is a net the host drives (§5.2.3), and a node port is driven by the host source the IR
     /// gains for it (§8.1.14, `host_sources.rs`).
     pub fn run(self, top: &str) -> Result<Ir, Vec<DesignDiagnostic>> {
@@ -64,23 +79,39 @@ impl<'d> Elaborator<'d> {
 
     /// [`run_with`](Self::run_with), and what the run cost ([`RunStatistics`]).
     pub fn run_with_statistics(self, top: &str, overrides: &StructuralOverrides) -> (Result<Ir, Vec<DesignDiagnostic>>, RunStatistics) {
+        CompileStack::run(|| self.run_on_its_stack(top, overrides))
+    }
+
+    /// [`run_with`](Self::run_with) of the top `types` was checked for, which is not checked again: `types` is the table
+    /// [`Types::check`] gave for this elaborator's design.
+    pub fn run_checked(self, types: &Types<'d>, overrides: &StructuralOverrides) -> Result<Ir, Vec<DesignDiagnostic>> {
+        CompileStack::run(|| self.run_typed(types, overrides, &mut RunStatistics::default()))
+    }
+
+    /// [`run_with_statistics`](Self::run_with_statistics), on the stack of a compile.
+    fn run_on_its_stack(self, top: &str, overrides: &StructuralOverrides) -> (Result<Ir, Vec<DesignDiagnostic>>, RunStatistics) {
         let mut statistics = RunStatistics::default();
         let types = match Types::check(self.design, top) {
             Ok(types) => types,
             Err(diagnostics) => return (Err(diagnostics), statistics),
         };
+        (self.run_typed(&types, overrides, &mut statistics), statistics)
+    }
+
+    /// The runs of the elaboration of the top of `types`, counted in `statistics`.
+    fn run_typed(self, types: &Types<'d>, overrides: &StructuralOverrides, statistics: &mut RunStatistics) -> Result<Ir, Vec<DesignDiagnostic>> {
         let top_decl = types.reached()[0];
         // the reads the text names through children of children are the demands of the first run (`reach/seed.rs`); a run that meets
         // one its tables lack (a hop through a type-parameter template) says so, and is made again with it
         // (`reach/demands.rs`)
-        let mut demands = Elaboration::new(self.design, &types, overrides.clone(), Vec::new()).structure().static_demands();
+        let mut demands = NestedDemands::known(Elaboration::new(self.design, types, overrides.clone(), NestedDemands::default()).structure().static_demands());
         loop {
-            let (result, wanted) = Elaboration::new(self.design, &types, overrides.clone(), demands.clone()).run(top_decl);
+            let (result, found) = Elaboration::new(self.design, types, overrides.clone(), demands).run(top_decl, statistics);
             statistics.passes += 1;
-            if wanted.is_empty() {
-                return (result, statistics);
+            if !found.has_wanted() {
+                return result;
             }
-            demands.extend(wanted);
+            demands = found.learned();
         }
     }
 }
@@ -89,8 +120,36 @@ impl<'d> Elaborator<'d> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RunStatistics {
     /// How many times the design was elaborated: one, plus one for each run that met a read through a child of a child its tables
-    /// lacked (a hop through a type-parameter template, `reach/demands.rs`); zero when the type check refused the design.
+    /// lacked (a hop through a type-parameter template, `reach/demands.rs`) or a `let` a reader cannot compute
+    /// (`reach/published_lets.rs`), or an explicit node of an operator that a reader of a child's value reaches; zero when the type check refused the design.
     pub passes: usize,
+    /// How many statements the inputs of the sites of the `analog` blocks added, written again ahead of the arm or the inlined call
+    /// their site stands in (§14 rule 9): at most one for each statement of the source.
+    pub shadow_statements: usize,
+    /// How many statements the passes that differentiate added: at most one for each statement and variable of a `ddx` (§14.2.3).
+    pub tangent_statements: usize,
+    /// How many def-use tables of `analog` blocks the runs built for reads of `inst.analog.name`: one for each block read, in
+    /// each run (`reach/block_dependencies.rs`).
+    pub dependency_tables: usize,
+    /// How many statements the slices of those blocks kept, all together: the work of their backward work lists.
+    pub slice_steps: usize,
+    /// How many expressions the searches for explicit nodes read (Part II §6 rule 19): for each candidate, those its value reaches, each once.
+    pub explicit_steps: usize,
+    /// How many times a param was said to be a key of its module, and how many keys moved to make room for one: in line with the params
+    /// the modules declare, however many of them read one another.
+    pub key_steps: usize,
+    /// How many visits the searches for loops of undelayed drives (part III §8.2.3) made, of drives and of the parts of carriers they
+    /// read: each is entered once and left once.
+    pub loop_steps: usize,
+    /// How many expressions the searches for what the selectors of a branch read visited (Part IV §11 rule 3): a function walked
+    /// with arguments that read the same is walked once.
+    pub probe_steps: usize,
+    /// How many conditions that choose an arm were evaluated to find which params a module reads: once for each condition and
+    /// what it reads.
+    pub choices_evaluated: usize,
+    /// How many times what such a condition may read was read entry by entry, to find the value computed over the same: once
+    /// for each set of bindings asked about, however many conditions are asked over it and instances came before.
+    pub choice_contexts_read: usize,
 }
 
 /// One run: its state and the order of its passes. A concern's lowering is a view of it (`values`, `functions`, `analog`,
@@ -128,7 +187,7 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// A run over `design`, typed as `types`, with the params the host bound (`overrides`) and the reads through a child
     /// of a child the runs before it found (`demands`).
-    fn new(design: &'d Design, types: &'t Types<'d>, overrides: StructuralOverrides, demands: Vec<super::structure::reach::demands::NestedDemand>) -> Self {
+    fn new(design: &'d Design, types: &'t Types<'d>, overrides: StructuralOverrides, demands: NestedDemands) -> Self {
         Elaboration { state: ElaborationState::new(design, types, overrides, demands) }
     }
 
@@ -141,22 +200,31 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
     }
 
-    /// The run, and the demands it found that its tables did not hold (`reach/demands.rs`): when there are any, the
-    /// result is not the run's and the caller runs again with them.
-    fn run(mut self, top: DeclarationId) -> (Result<Ir, Vec<DesignDiagnostic>>, Vec<super::structure::reach::demands::NestedDemand>) {
+    /// The run, and its demands with those it found that its tables did not hold (`reach/demands.rs`): when there are any, the
+    /// result is not the run's and the caller runs again with them. What the run cost is added to `statistics`.
+    fn run(mut self, top: DeclarationId, statistics: &mut RunStatistics) -> (Result<Ir, Vec<DesignDiagnostic>>, NestedDemands) {
         let result = self.elaborate(top);
-        (result, self.state.structure.nested_demands.into_wanted())
+        statistics.dependency_tables += self.state.structure.blocks.tables_built();
+        statistics.slice_steps += self.state.structure.blocks.slice_steps();
+        statistics.explicit_steps += self.state.structure.explicit_steps;
+        statistics.key_steps += self.state.structure.keys.steps();
+        statistics.shadow_statements += self.state.statistics.shadow_statements;
+        statistics.loop_steps += self.state.statistics.loop_steps;
+        statistics.probe_steps += self.state.statistics.probe_steps;
+        statistics.choices_evaluated += self.state.constants.choices_evaluated();
+        statistics.choice_contexts_read += self.state.constants.choice_contexts_read();
+        statistics.tangent_statements += self.state.statistics.tangent_statements;
+        (result, std::mem::take(&mut self.state.structure.nested_demands))
     }
 
     /// The passes of one run.
     fn elaborate(&mut self, top: DeclarationId) -> Result<Ir, Vec<DesignDiagnostic>> {
-        if self.analog().refuse_value_inputs(top) {
+        if self.analog().refuse_top_with_result(top) {
             return Err(std::mem::take(&mut self.state.diagnostics));
         }
         self.state.structure.top = Some(top);
-        // A module with a result gets no body: it is hoisted into each body that places it. A module with a value input gets a
-        // body only for a placement that keeps an instance of its own (`hoist.rs`), on request. Its natures are still the IR's
-        // before any body.
+        // A module with a result gets no body: its code is lowered in each body that places it (`hoist.rs`). Its natures are still
+        // the IR's before any body.
         let reached: Vec<DeclarationId> = self.state.types.reached().iter().copied().filter(|d| matches!(&self.state.design.declaration_data(*d).kind, DeclarationKind::Module(_))).collect();
         let modules: Vec<DeclarationId> = reached.iter().copied().filter(|d| !matches!(&self.state.design.declaration_data(*d).kind, DeclarationKind::Module(m) if m.return_type.is_some())).collect();
         // a generic module has no body of its own: each instance a placement makes is one (`generic_bodies.rs`)
@@ -164,14 +232,14 @@ impl<'d, 't> Elaboration<'d, 't> {
         let modules: Vec<DeclarationId> = modules.into_iter().filter(|m| !self.structure().is_generic_module(*m)).collect();
         self.values().read_included_files();
         self.values().resolve_links(&reached);
+        self.values().find_numbered_function_types();
         self.values().build_type_arena();
         self.structure().plan_params(&modules);
         self.structure().classify_module_param_keys(&with_generic);
-        self.structure().classify_folded_param_keys(&with_generic);
-        self.structure().classify_key_params(&modules);
+        self.structure().classify_key_params(&modules, &with_generic);
         // An unkeyed module keeps the id of its place in first-reach order; a keyed module's
         // variants take the ids after them, on request.
-        let unkeyed: Vec<DeclarationId> = modules.iter().copied().filter(|m| self.state.structure.keys.of(*m).is_empty() && !self.is_hoisted(*m)).collect();
+        let unkeyed: Vec<DeclarationId> = modules.iter().copied().filter(|m| self.state.structure.keys.of(*m).is_empty()).collect();
         self.state.structure.body_ids = unkeyed.iter().enumerate().map(|(k, m)| (*m, BodyId(k as u32))).collect();
         self.state.structure.body_variants = BodyVariants::starting_at(unkeyed.len() as u32);
         self.analog().lower_natures(&reached);
@@ -189,14 +257,23 @@ impl<'d, 't> Elaboration<'d, 't> {
         let reprs = self.values().lower_hand_written_reprs();
         self.functions().add_functions();
         self.values().set_hand_written_reprs(reprs);
+        // the arguments of an instance nest as deep as the chain of instances does
+        crate::stack::Stack::wide(|| self.hold_what_was_deferred());
         // the last net: an elaboration that placed no top and said nothing is refused by name, never an empty `Err`
         if top_instance.is_none() && self.state.diagnostics.is_empty() {
             let (file, span) = (self.state.design.declaration_data(top).file, self.state.design.declaration_data(top).span);
-            self.refuse_silent_failure(file, span, ValueForm::TopModuleItsElaborationFailedWithoutDiagnostic);
+            self.broken_invariant(file, span, "the elaboration of the top module placed no instance and reported nothing");
         }
+        self.finish(top, top_instance)
+    }
+
+    /// The checked IR of the design whose top module placed `top_instance`, or what was reported while it was built.
+    fn finish(&mut self, top: DeclarationId, top_instance: Option<InstanceId>) -> Result<Ir, Vec<DesignDiagnostic>> {
         match top_instance {
             Some(instance) if self.state.diagnostics.is_empty() => {
                 self.sync_wides();
+                // a derive of a generic struct or enum holds at an instance where its parts have the trait (H.8 rule 6)
+                self.state.builder.settle_instance_derives();
                 let ir = std::mem::replace(&mut self.state.builder, IrBuilder::new()).finish(instance);
                 self.state.diagnostics.extend(Self::signal_flow_diagnostics(self.state.design, top, &ir));
                 self.state.diagnostics.extend(Self::loop_diagnostics(self.state.design, top, &ir));
@@ -206,6 +283,22 @@ impl<'d, 't> Elaboration<'d, 't> {
                 Self::well_formed(self.state.design, top, ir)
             }
             _ => Err(std::mem::take(&mut self.state.diagnostics)),
+        }
+    }
+
+    /// Holds what no body held in a run nothing refused so far: the obligations of the generic functions that ran only while a
+    /// constant was evaluated, then every comparison of two lengths or widths that could not be made, which never passes in silence.
+    /// A run refused already said why one has no value.
+    fn hold_what_was_deferred(&mut self) {
+        let mut held = 0;
+        while self.state.diagnostics.is_empty() && let Some(instance) = self.state.types.evaluated_instance(held) {
+            self.functions().discharge_evaluated(instance);
+            held += 1;
+        }
+        if self.state.diagnostics.is_empty() {
+            for DesignDiagnostic { file, diagnostic } in std::mem::take(&mut self.state.open_comparisons) {
+                self.report(file, diagnostic);
+            }
         }
     }
 
@@ -284,10 +377,10 @@ mod tests {
         let design = Design::builder().source("top.msl", "module Top() { }").build();
         let types = Types::check(&design, "Top").expect("a clean model");
         let top = types.reached()[0];
-        let mut elaboration = Elaboration::new(&design, &types, StructuralOverrides::default(), Vec::new());
+        let mut elaboration = Elaboration::new(&design, &types, StructuralOverrides::default(), NestedDemands::default());
         elaboration.state.structure.frames = vec![CarrierFrame::root(top)];
         let pair = elaboration.state.builder.aggregate(piperine_ir::AggregateData { value_type: ValueType::Array(Box::new(ValueType::F64), 2), variant: None, parts: vec![piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(1.0)); 2] });
-        let origin = piperine_ir::IrOrigin { file: "top.msl".to_string(), line: 1, column: 1 };
+        let origin = piperine_ir::IrOrigin { file: "top.msl".into(), line: 1, column: 1 };
         elaboration.values().constant_expression(piperine_ir::TypeConstant::Aggregate(pair), ValueType::Bool, origin);
         let codes: Vec<&str> = elaboration.state.diagnostics.iter().map(|d| d.diagnostic.code.as_ref()).collect();
         assert_eq!(codes, ["P0004"], "{:?}", elaboration.state.diagnostics);

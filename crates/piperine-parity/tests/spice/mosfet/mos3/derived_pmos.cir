@@ -1,0 +1,7 @@
+* the threshold, transconductance, body coefficient and surface potential of a p-channel transistor derived from tox, nsub, nss, a gate of the substrate's type (tpg=-1) and u0: the transfer curve in saturation
+V1 g 0 DC 0.0
+V2 d 0 DC -3.0
+M1 d g 0 0 pm1 w=2e-05 l=2e-06
+.model pm1 pmos (level=3 tox=3e-08 nsub=2e15 nss=5e10 tpg=-1 u0=200.0 theta=0.1 eta=0.05 kappa=0.4 vmax=1.5e5 xj=2e-07 ld=1e-07)
+.dc v1 0.0 -4.0 -0.05
+.end

@@ -1,0 +1,7 @@
+* the subthreshold slope of an n-channel transistor with fast surface states (nfs), the gate swept through the turn-on voltage at a saturated drain of 2 V
+V1 d 0 DC 2.0
+V2 g 0 DC 0.0
+M1 d g 0 0 mn w=20u l=4u
+.model mn NMOS (level=2 vto=0.8 kp=4e-5 gamma=0.5 phi=0.65 tox=5e-8 nsub=1e16 nfs=1e11 ld=0.2u)
+.dc v2 0.0 1.5 0.05
+.end

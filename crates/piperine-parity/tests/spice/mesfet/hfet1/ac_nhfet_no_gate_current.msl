@@ -1,0 +1,16 @@
+//! Twin of `ac_nhfet_no_gate_current.cir`: the small-signal response of an nhfet in saturation with no gate conduction (js1s, js1d and ggr zero), driven through 10 kOhm with a 1 kOhm load: ac_nhfet without the gate currents, whose conductance in ngspice is not their slope (ledger HFET-1).
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Hfet1, HfetPolarity};
+
+module AcNhfetNoGateCurrent() {
+    signal a: Electrical;
+    signal g: Electrical;
+    signal b: Electrical;
+    signal d: Electrical;
+    let vg = Source { dc: 0.4, ac: 1.0 }(a, gnd);
+    let rg = Resistor { r: 10000.0 }(a, g);
+    let vd = Source { dc: 1.5 }(b, gnd);
+    let rl = Resistor { r: 1000.0 }(b, d);
+    let z1 = Hfet1 { l: 1e-6, w: 10e-6, vt0: Some(0.13), lambda: 0.17, m_knee: 2.57, vs: Some(150000.0), mu: Some(0.385), eta: Some(1.32), sigma0: 0.04, nmax: 6000000000000000.0, js1s: 0.0, js1d: 0.0, ggr: 0.0, mc: 2.5, p: 0.8, eta1: 1.8, d1: 2.5e-08, vt1: Some(0.5), epsi: 1.1e-10, cds: 3e-15, rg: 5.0, ri: 2.0, rf: 2.0 }(d, g, gnd);
+}

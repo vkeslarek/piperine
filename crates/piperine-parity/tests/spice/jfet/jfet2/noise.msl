@@ -1,0 +1,14 @@
+//! Twin of `noise.cir`: the noise of an n-channel transistor in saturation: the channel noise of 2/3 gm, the flicker noise with kf and af, the thermal noise of rd and rs.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet2;
+
+module Noise() {
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: -1.0, ac: 1.0 }(g, gnd);
+    let v2 = Source { dc: 10.0 }(vdd, gnd);
+    let r1 = Resistor { r: 2000.0 }(vdd, d);
+    let j1 = Jfet2 { beta: 0.00041, vt0: -3.5, lambda: 0.002, rd: 200.0, rs: 50.0, kf: 1e-17, af: 1.2, cgs: 2e-12, cgd: 1e-12 }(d, g, gnd);
+}

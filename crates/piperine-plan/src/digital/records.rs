@@ -4,10 +4,11 @@ use piperine_abi::raw::{ShapeField, ShapeLayout, List, Str, leaf};
 use piperine_abi::shape::specification::{DiscretePinFlag, DiscretePinSpecification, Linkage, TraceSpecification};
 use piperine_ir::{Body, Ir, Stream, ValueType};
 
+use crate::composite::CompositeLeaf;
 use crate::error::PlanError;
 use crate::pin::PinLayout;
 use crate::plan::PlanShape;
-use crate::digital::{CarrierLayout, PlanDigital};
+use crate::digital::{CarrierLayout, PlanDigital, TraceLog};
 
 /// The layout of a stream's `RECORD` pin: each value field laid out as a pin of its type
 /// (`PinLayout`: a carrier's scalar layout, or a composite's), in the stream's order, at the
@@ -21,15 +22,7 @@ pub struct RecordLayout {
     /// Per value field of the stream: its offset and the layout it is laid out as.
     pub fields: Vec<(u32, PinLayout)>,
     /// Every leaf of the layout as an ABI field.
-    leaves: Vec<RecordLeaf>,
-}
-
-/// One ABI field of a record layout: a scalar leaf of a value field, named by the field.
-#[derive(Clone, Debug)]
-struct RecordLeaf {
-    name: String,
-    leaf: u32,
-    offset: u32,
+    pub(super) leaves: Vec<CompositeLeaf>,
 }
 
 impl RecordLayout {
@@ -63,20 +56,21 @@ impl RecordLayout {
 
     /// The ABI fields of the value field `name` laid out as `layout` at `offset`: the leaf of a
     /// scalar is named by the field, a composite's leaves by the field and their own path.
-    fn leaves_of(name: &str, offset: u32, layout: &PinLayout) -> Option<Vec<RecordLeaf>> {
+    fn leaves_of(name: &str, offset: u32, layout: &PinLayout) -> Option<Vec<CompositeLeaf>> {
         match layout {
             PinLayout::Scalar(scalar) => {
                 let v = scalar.fields.get(0)?;
-                Some(vec![RecordLeaf { name: name.to_string(), leaf: v.leaf, offset }])
+                Some(vec![CompositeLeaf { name: name.to_string(), leaf: v.leaf, offset, count: v.count }])
             }
             PinLayout::Composite(composite) => Some(
                 composite
                     .leaves()
                     .iter()
-                    .map(|l| RecordLeaf {
+                    .map(|l| CompositeLeaf {
                         name: if l.name.is_empty() { name.to_string() } else if l.name.starts_with('[') { format!("{name}{}", l.name) } else { format!("{name}.{}", l.name) },
                         leaf: l.leaf,
                         offset: offset + l.offset,
+                        count: l.count,
                     })
                     .collect(),
             ),
@@ -96,15 +90,12 @@ impl RecordLayout {
 
     /// The ABI fields of the layout: each value field's leaves, named after the stream's fields.
     pub(crate) fn abi_fields(&self) -> Vec<ShapeField<'_>> {
-        self.leaves
-            .iter()
-            .map(|l| ShapeField { name: Str::from_str(&l.name), leaf: l.leaf, offset: l.offset, count: 1 })
-            .collect()
+        self.leaves.iter().map(CompositeLeaf::field).collect()
     }
 }
 
 impl PlanDigital {
-    /// Adds one `PRIVATE` `RECORD` pin per stream of `body`, named by the stream; returns their
+    /// Adds one `PRIVATE` `RECORD` pin per stream of `body`, named by `Stream::pin`; returns their
     /// indices. The body passes `check()`, so every field holds `bool`, `f64` or an integer.
     pub(crate) fn record_pins(s: &mut PlanShape, body: Body<'_>) -> Result<Vec<u32>, PlanError> {
         let at = Self::at(body.origin());
@@ -116,7 +107,8 @@ impl PlanDigital {
                 };
                 let fields = record.abi_fields();
                 let layout = ShapeLayout { size: record.size, align: record.align, fields: List::from_slice(&fields) };
-                let pin = DiscretePinSpecification::new(&stream.name, &layout, Linkage::private()).origin(&at);
+                let name = stream.pin();
+                let pin = DiscretePinSpecification::new(&name, &layout, Linkage::private()).origin(&at);
                 Ok(s.discrete_pin(pin.flag(DiscretePinFlag::RecordStream)))
             })
             .collect()
@@ -125,8 +117,12 @@ impl PlanDigital {
     /// Adds one `TRACE` watch per trace site of the `analog` block, `trace:<k>`, after the `CAP`
     /// watches: its layout is a `BOOL` presence byte (0 for "not written in this evaluation", ABI
     /// §6.6) followed by the record layout of the site's stream, whose fields the site leaves out
-    /// stay zero. Returns each site's watch.
+    /// stay zero. A body whose loops write records has one watch in their place, the log of the evaluation
+    /// ([`TraceLog`]). Returns each watch.
     pub(crate) fn trace_watches(s: &mut PlanShape, body: Body<'_>) -> Result<Vec<u32>, PlanError> {
+        if body.repeats_traces() {
+            return Self::trace_log(s, body);
+        }
         body.traces()
             .iter()
             .enumerate()
@@ -145,5 +141,16 @@ impl PlanDigital {
                 Ok(s.trace(TraceSpecification::new(&format!("trace:{k}"), &layout).origin(&at)))
             })
             .collect()
+    }
+
+    /// Adds the one `TRACE` watch of a body whose loops write records, at the origin of its first site.
+    fn trace_log(s: &mut PlanShape, body: Body<'_>) -> Result<Vec<u32>, PlanError> {
+        let (Some(log), Some(first)) = (TraceLog::of(body), body.traces().first()) else {
+            return Err(PlanError::new(body.name(), "a trace site names a stream out of range, or one with a field no pin holds".to_string()));
+        };
+        let fields = log.abi_fields();
+        let layout = ShapeLayout { size: log.size, align: log.align, fields: List::from_slice(&fields) };
+        let at = Self::at(&first.origin);
+        Ok(vec![s.trace(TraceSpecification::new(TraceLog::NAME, &layout).origin(&at))])
     }
 }

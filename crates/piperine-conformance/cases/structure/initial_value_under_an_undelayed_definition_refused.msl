@@ -1,0 +1,8 @@
+//! items: 8.2.21
+//! expect: refuse E0338 at 7:5
+
+module Top() {
+    signal a: Bit = false;
+    signal q: Bit = true;
+    q = a;
+}

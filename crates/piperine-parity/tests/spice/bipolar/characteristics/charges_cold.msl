@@ -1,0 +1,14 @@
+//! Twin of `charges_cold.cir`: the charges at -25 C by the SPICE law tlevc 0, tnom 50 C: every capacitance and transit-time temperature coefficient, ft from the base and the collector current.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module ChargesCold() {
+    signal vin: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: 2.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 10k }(vin, b);
+    let v2 = Source { dc: 3.0 }(c, gnd);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, vaf: Some(50.0), rb: 50.0, re: Some(1.0), rc: Some(10.0), cje: 1p, vje: 0.8, mje: 0.35, tmje1: 1e-3, tmje2: 1e-6, cjc: 0.5p, vjc: 0.7, mjc: 0.4, tmjc1: 1e-3, tmjc2: 1e-6, cjs: 0.3p, vjs: 0.6, mjs: 0.3, tmjs1: 1e-3, tmjs2: 1e-6, tf: 0.3n, ttf1: 2e-3, ttf2: 1e-5, xtf: 2.0, vtf: Some(4.0), itf: 0.05, titf1: 1e-3, titf2: 1e-6, tr: 10n, ttr1: 3e-3, ttr2: 1e-5, tnom: 50.0 }(c, b, gnd, gnd);
+}

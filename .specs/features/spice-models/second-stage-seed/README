@@ -1,0 +1,13 @@
+A transient step accepted after one Newton iteration: three repairs compared for the user. PARA O USUARIO: none is applied.
+
+The cell: bipolar/vbic storage_time, v(out) at 1.214125e-7 s. ngspice 0.5995017, ours 0.5988941, 1.012 of the bound.
+The cause: the second stage of TR-BDF2 starts from its first stage with no extrapolation. Its update is of the order of the
+step, passes the update test at once, and leaves each charge an error of the order of the step squared; the run adds them up
+to the first order. The charges and their rates are taken at the accepted point already, so nothing stale is left to evaluate.
+
+SCOLD in results.txt (probe_all_candidates.patch reads it): 3 the solve before ebf287bfd, 0 the branch, 4 always a second
+iteration (a, ngspice's rule, niiter.c 287), 8 the seed of the second stage extrapolated (b, second_stage_seed.patch), 16 the
+residual at the new point under the solver's own residual test (c), 32 the same under abstol alone (c, the strictest bound).
+"refused" counts the solves the check at the new point sent on. References: rc its closed form; the others the same circuit
+at a small step with rule 4 and reltol 1e-6; the buck itself at a largest step of 1 ns.
+run.py runs the table from designs/ with CLI set to a build that has the probe patch; it was made in the lane's scratch.

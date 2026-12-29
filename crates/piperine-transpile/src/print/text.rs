@@ -30,6 +30,7 @@ const SPELLINGS: &[(&str, &str)] = &[
     ("~", "_v"),
     (".", "_d"),
     ("$", "_s"),
+    ("#[", "_s"),
     ("=", "_q"),
     (",", "_c"),
     ("-", "_m"),
@@ -59,14 +60,20 @@ const UNRAWABLE: &[&str] = &["crate", "self", "Self", "super"];
 
 /// The names generated code refers to besides MSL names, in the scopes MSL names print in: the
 /// crates, the runtime module and the export, every name the printer imports, the type
-/// parameter `R`, and the prelude's names a generated line spells. An MSL name among them
-/// prints with a trailing `_`, so it never shadows one of them.
+/// parameter `R`, the prelude's names a generated line spells, Rust's primitive types (the
+/// language's closed set, which an MSL type may be named after) and the fused unit's own items.
+/// An MSL name among them prints with a trailing `_`, so it never shadows one of them. Any
+/// other type parameter the printer makes is a generated name, and a prelude trait is written
+/// by its full path.
 const RESERVED: &[&str] = &[
     // crates, the runtime module, the exports and the thunks
     "std", "core", "alloc", "piperine_abi", "runtime", "piperine_abi_1", "piperine_derive_3", "Thunk",
     // the prelude and the primitive types generated code spells
     "Ok", "Err", "Some", "None", "Result", "Option", "Fn", "Box", "Vec", "String", "f64", "u8", "u32", "bool",
     "str", "R",
+    "char", "f32", "i8", "i16", "i32", "i64", "i128", "isize", "u16", "u64", "u128", "usize",
+    // the struct and the const parameter of a fused unit
+    "FusedUnit", "TRACKED",
     // rt
     "RuntimeReal", "RealDual",
     // piperine_abi::device
@@ -80,7 +87,7 @@ const RESERVED: &[&str] = &[
     // piperine_abi::shape::builder, index and specification
     "ShapeBuilder", "SharedShape", "FunctionIndex", "ReactionIndex", "ContinuousPinIndex", "DiscretePinIndex", "EventPinIndex", "TermIndex", "LimitIndex", "SmallSignalSourceIndex",
     "CrossingIndex", "OperatingPointVariableIndex", "TraceIndex", "ReadPosition", "WritePosition", "ContinuousPinSpecification",
-    "DiscretePinSpecification", "DiscretePinFlag", "EventPinSpecification", "Linkage", "TermSpecification", "TermOperator", "TermEnd",
+    "DiscretePinSpecification", "DiscretePinFlag", "EventPinSpecification", "Linkage", "TermSpecification", "TermOperator", "TermEnd", "DelayInterpolation",
     "ToleranceSource", "LimitSpecification", "SmallSignalSourceSpecification", "SmallSignalSourceKind", "CrossingSpecification",
     "OperatingPointVariableSpecification", "TraceSpecification", "FunctionSpecification", "ReactionSpecification", "CommitSiteSpecification",
     "Read", "Write",
@@ -127,16 +134,32 @@ impl Text {
         self.line(&format!("// {path} @ {}:{}:{}", origin.file, origin.line, origin.column));
     }
 
+    /// The name a comment gives the body `name`: its module's, without the values that tell this body from the others of the module. The
+    /// comment above the body's module has them all, once; they grow with the params, so an item that repeated them would make the
+    /// printed text grow with their square.
+    pub fn body_label(name: &str) -> &str {
+        name.split_once('~').map_or(name, |(module, _)| module)
+    }
+
+    /// The text as one item of a module: without its last line break.
+    pub(crate) fn item(self) -> String {
+        let mut text = self.finish();
+        text.pop();
+        text
+    }
+
     /// The text written so far.
     pub fn finish(self) -> String {
         self.out
     }
 
     /// `v` as a Rust `f64` expression: the shortest decimal that parses back to the same bits,
-    /// always with a `.` or an exponent so it is a float literal; an infinity or a NaN by its
-    /// `f64` constant's name.
+    /// always with a `.` or an exponent so it is a float literal; an infinity or the NaN of
+    /// `f64::NAN` by its constant's name, and any other NaN by its bits, its sign and payload kept.
     pub fn real(v: f64) -> String {
-        if v.is_nan() {
+        if v.is_nan() && v.to_bits() != f64::NAN.to_bits() {
+            format!("f64::from_bits(0x{:016x}_u64)", v.to_bits())
+        } else if v.is_nan() {
             "f64::NAN".to_string()
         } else if v == f64::INFINITY {
             "f64::INFINITY".to_string()
@@ -170,11 +193,11 @@ impl Text {
         format!("{word}_")
     }
 
-    /// A name the front end made, spelled with Rust's characters. Three characters mark such a
+    /// A name the front end made, spelled with Rust's characters. These characters mark such a
     /// name and none is in an MSL name or in Rust's: `~` a function variant (`rev3~1`), `.` a
-    /// hoisted item under its frame (`gate.x`, `require.pass`), `$` a numbered placement or local
-    /// (`above$0`, `match$0`). They print as `_v`, `_d` and `_s`: `rev3_v1`, `gate_dx`,
-    /// `above_s0_dinit_s0_dup`, snake-case names (contract.md D9). The name of a body variant
+    /// hoisted item under its frame (`gate.x`, `require.pass`), `$` a numbered local
+    /// (`match$0`). They print as `_v`, `_d` and `_s`: `rev3_v1`, `gate_dx`, `match_s0`; the `#[` of an unnamed placement
+    /// (`above#[0].init#[0].up`) prints as `_s` too, `above_s0_j_dinit_s0_j_dup`: snake-case names (contract.md D9). The name of a body variant
     /// (`Sw~short=1,gain=-0.5`) adds `=`, `,` and `-`, printed `_q`, `_c` and `_m`. The name of a
     /// The name of a resolver body (`Total<f64>$resolve~2+others0`) adds `+`, printed `_p`.
     /// The name of an element of an array of nodes (`bl[2]`, `g[1][0]`) adds `[` and `]`, printed `_i` and `_j`
@@ -186,12 +209,38 @@ impl Text {
     /// `Pair_g_nSquare_e`. `word::<(u8, bool)>` is `word_g_tu8_cbool_z_e`. `swap::<f64>` is `swap_gf64_e`, `Pair<Pair<f64>, u8>` is `Pair_gPair_gf64_e_cu8_e`
     /// and `Pair<Pair<f64, u8>>` is `Pair_gPair_gf64_cu8_e_e`, so nested argument lists spell apart. Two names of one owner that
     /// spell alike are refused where the owner is printed, never shadowed. A front-end name is also
-    /// lowercased: an unnamed placement is `<module>$<k>`, with the module's own capital (`Lag$0.y`,
-    /// analog-structure design 5), which prints `lag_s0_dy`, never `Lag_s0_dy` (a non-snake-case
-    /// variable, a rustc warning).
+    /// lowercased: an unnamed placement is `<module>#[<k>]`, with the module's own capital (`Lag#[0].y`,
+    /// analog-structure design 5), which prints `lag_s0_j_dy_k0`, never `Lag_s0_j_dy` (a non-snake-case
+    /// variable, a rustc warning). MSL tells names apart by letter case, so a lowercased name ends in `_k` and the place of
+    /// each capital it had, in hex: `Lag#[0].y` is `lag_s0_j_dy_k0` and `lag#[0].y` is `lag_s0_j_dy`.
     fn spelled(name: &str) -> String {
-        let spelled = Self::spelled_cased(name);
-        if name.contains(['~', '.', '$']) || name.contains("::<") { spelled.to_ascii_lowercase() } else { spelled }
+        let cased = Self::spelled_cased(name);
+        if !(name.contains(['~', '.', '$', '#']) || name.contains("::<")) {
+            return cased;
+        }
+        let capitals: Vec<String> = cased.char_indices().filter(|(_, letter)| letter.is_ascii_uppercase()).map(|(place, _)| format!("{place:x}")).collect();
+        if capitals.is_empty() {
+            return cased;
+        }
+        let mut spelled = cased.to_ascii_lowercase();
+        // no `__` inside a Rust name (`spelled_cased`)
+        if spelled.ends_with('_') {
+            spelled.pop();
+            spelled.push_str("_u5f");
+        }
+        format!("{spelled}_k{}", capitals.join("_"))
+    }
+
+    /// `name` written inside the string literal of a `format!` of the generated code, where it reads as it is: quotes and
+    /// backslashes are escaped and braces are doubled.
+    pub fn in_format(name: &str) -> String {
+        name.chars()
+            .map(|letter| match letter {
+                '{' => "{{".to_string(),
+                '}' => "}}".to_string(),
+                other => other.escape_debug().to_string(),
+            })
+            .collect()
     }
 
     /// The Rust name of an instance of a generic type, `Pair<f64>`: spelled as a generic instance and in upper camel
@@ -228,6 +277,12 @@ impl Text {
             }
             match SPELLINGS.iter().find(|(mark, _)| rest.starts_with(mark)) {
                 Some((mark, spelling)) => {
+                    // a `_` of the name before a mark spelled from `_` is spelled by its code point: a Rust name holds no `__`
+                    // (rustc's snake case), so `else_` then `$0` reads `else_u5f_s0`
+                    if spelling.starts_with('_') && spelled.ends_with('_') {
+                        spelled.pop();
+                        spelled.push_str("_u5f");
+                    }
                     spelled.push_str(spelling);
                     rest = &rest[mark.len()..];
                     walked += mark.chars().count() as u64;
@@ -261,7 +316,22 @@ mod tests {
         // `spelled` lowercases a front-end name (a snake-case item); a type name keeps its capitals, so a
         // body variant `StartedBench~v0=0.6` is `StartedBench_vv0_q0_d6`, not a lowercase type.
         assert_eq!(Text::spelled_cased("StartedBench~v0=0.6"), "StartedBench_vv0_q0_d6");
-        assert_eq!(Text::identifier("StartedBench~v0=0.6"), "startedbench_vv0_q0_d6");
+        assert_eq!(Text::identifier("StartedBench~v0=0.6"), "startedbench_vv0_q0_d6_k0_7");
+    }
+
+    #[test]
+    fn names_that_differ_only_in_letter_case_spell_apart() {
+        // MSL names are case-sensitive and a Rust item is snake case: a lowercased name says where its capitals were
+        assert_eq!(Text::identifier("a.gain"), "a_dgain");
+        assert_eq!(Text::identifier("a.Gain"), "a_dgain_k3");
+        assert_eq!(Text::identifier("a.GaIn"), "a_dgain_k3_5");
+        assert_eq!(Text::identifier("Lag#[0].y"), "lag_s0_j_dy_k0");
+        assert_eq!(Text::generated("Lag#[0].y_changed"), "lag_s0_j_dy_changed_k0_");
+        assert_ne!(Text::identifier("pick::<Mode>"), Text::identifier("pick::<mode>"));
+        // a name that ends in `_` still holds no `__`
+        assert_eq!(Text::identifier("a.Gain_"), "a_dgain_u5f_k3");
+        // a name the author wrote prints as written, whatever its case
+        assert_eq!((Text::identifier("Gain"), Text::identifier("gain")), ("Gain".to_string(), "gain".to_string()));
     }
 
     #[test]
@@ -277,6 +347,14 @@ mod tests {
         assert_eq!(Text::spelled_cased("G<fn(f64) -> f64>"), "G_gfn_tf64_z_rf64_e");
         assert_eq!(Text::instance_type("W<fn(f64, bool) -> (f64, u8)>"), "WGfnTf64CboolZRTf64Cu8ZE");
         assert_eq!(Text::spelled_cased("a b"), "a_u20b");
+    }
+
+    #[test]
+    fn a_name_that_ends_in_an_underscore_before_a_mark_spells_no_double_underscore() {
+        // the instance of `unwrap_or_else` at the closure of an `else_` (T250): rustc's snake case refuses `__` in a name
+        let spelled = Text::spelled_cased("unwrap_or_else::<u8, closure$else_$0>");
+        assert_eq!(spelled, "unwrap_or_else_gu8_cclosure_selse_u5f_s0_e");
+        assert!(!spelled.contains("__"), "{spelled}");
     }
 
     #[test]
@@ -327,7 +405,9 @@ mod tests {
         assert_eq!(Text::real(f64::INFINITY), "f64::INFINITY");
         assert_eq!(Text::real(f64::NEG_INFINITY), "f64::NEG_INFINITY");
         assert_eq!(Text::real(f64::NAN), "f64::NAN");
-        assert_eq!(Text::real(f64::from_bits(0x7ff8_0000_0000_0001)), "f64::NAN");
+        // re-pinned (§3.9.6, finding 11a of the conformance queue): a NaN keeps its sign and payload, which `f64::NAN` drops
+        assert_eq!(Text::real(f64::from_bits(0x7ff8_0000_0000_0001)), "f64::from_bits(0x7ff8000000000001_u64)");
+        assert_eq!(Text::real(f64::from_bits(0xfff8_0000_0000_0000)), "f64::from_bits(0xfff8000000000000_u64)");
 
         // the subnormals: the smallest, the largest, and a spread between them
         let smallest_normal = f64::MIN_POSITIVE.to_bits();
@@ -402,6 +482,9 @@ mod tests {
             ("runtime", "runtime_"),
             ("RawDeviceType", "RawDeviceType_"),
             ("RawLibrary", "RawLibrary_"),
+            ("usize", "usize_"),
+            ("u64", "u64_"),
+            ("FusedUnit", "FusedUnit_"),
             ("_new", "_new"),
         ] {
             assert_eq!(Text::identifier(msl), rust, "{msl}");

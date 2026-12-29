@@ -1,7 +1,7 @@
 //! A fused domain as one device shape (design.md §8.2): the shape freezes under the ABI's validator, holds the
 //! function `evaluate` of the definitions, the event function `events` (a function that reads a change writes only
 //! firings, ABI §7.3) and one reaction `react` on `trigger`, commits `registers` through statement 0, `fault` through
-//! 1, then each committed output, then each `emit` through a `RECORD` port bound to its member's stream; a domain with
+//! 1, then each member statement that commits an output, then each `emit` through a `RECORD` port bound to its member's stream; a domain with
 //! no member reaction has no reaction.
 
 use piperine_abi::raw::{RawShape, aspect, discrete_pin_flag, linkage_kind};

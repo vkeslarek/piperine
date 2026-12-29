@@ -1,0 +1,15 @@
+//! A falling edge through 3 kOhm into a lossy RLC line with a small capacitor at each end, whose long tails the whole history of the
+//! line gives: held against its exact answer by `the_lossy_line_keeps_the_history_its_tail_reads`.
+mod devices;
+use devices::*;
+use std::spice::line::{LineStepControl, LossyTransmissionLine};
+use std::spice::passive::Capacitor;
+use std::spice::source::{VoltageSource, pulse};
+
+module LossyFall() { signal a: Electrical; signal b: Electrical; signal g: Electrical;
+    let cn2 = Capacitor { c: 0.025398e-12 }(a, gnd);
+    let cn3 = Capacitor { c: 0.007398e-12 }(b, gnd);
+    let rs = Resistor { r: 3000.0 }(g, a);
+    let o1 = LossyTransmissionLine { rel: 1.0, r: 12.45, g: 0.0, l: 8.972e-9, c: 0.468e-12, len: 16.0, step_control: LineStepControl::StepLimit, compactrel: Some(1e-3), compactabs: Some(1.0e-14) }(a, gnd, b, gnd);
+    let vs = VoltageSource(g, gnd) { waveform: pulse { v1: 5.0, v2: 0.0, td: 0.9n, tr: 0.2n, tf: 0.2n, pw: Some(15.8n), per: Some(32n) } };
+}

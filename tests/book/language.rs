@@ -8,7 +8,7 @@
 
 use crate::support;
 
-use piperine::{ApiRecordField, FloatCell, FloatFormat, RequestOverrides, WideCell};
+use piperine::{RecordField, FloatCell, FloatFormat, RequestOverrides, WideCell};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -192,30 +192,16 @@ fn the_remainder_of_two_floats_runs() {
 }
 
 #[test]
-fn a_form_not_run_yet_is_stopped_before_the_run_with_p0001_naming_it() {
-    // language~5a0caae4 "A model that uses it is stopped before the run with the code P0001 and a message that names the form, so
-    // nothing is ever computed by a rule other than the ones above": the form of the status box, on the smallest model (when it
-    // runs, this test fails and the box loses it)
-    for (items, statements, named) in [("", "const K: f64 = 4.0; emit(\"r\", y: K);", "item inside a block is not supported yet")] {
-        let faulty = ValueFile::refused("language~5a0caae4", items, statements);
-        assert!(faulty.given.iter().any(|reported| reported.code == "P0001" && reported.message == named), "{statements}: {:?}", faulty.given.iter().map(|reported| (&reported.code, &reported.message)).collect::<Vec<_>>());
-    }
-    // an assignment to a parameter is the error E0183 (§1.5.12, §3.1.10), no longer a form that waits
-    let parameter = ValueFile::refused("language~5a0caae4", "fn bump(x: u32) -> u32 { x = 6; x }", "emit(\"r\", x: bump(1));");
-    assert!(parameter.given.iter().any(|reported| reported.code == "E0183"), "{:?}", parameter.given.iter().map(|reported| (&reported.code, &reported.message)).collect::<Vec<_>>());
-}
-
-#[test]
 fn floats_of_every_width_and_wide_integers_run() {
     // language~b0e5f677 "Running today: bool, integers of any width, f16, f32, f64 and f128, ...": the two models the status
     // box used to refuse run now, each emitting the value it was given
     let single = ValueFile::written("", "let x: f32 = 1.5; emit(\"r\", x: x);");
-    assert_eq!(Fields::of(&single, "x"), &ApiRecordField::Float(FloatCell { format: FloatFormat::Single, bits: u128::from(1.5f32.to_bits()) }), "`f32` 1.5 is the bits of Rust's 1.5f32");
+    assert_eq!(Fields::of(&single, "x"), &RecordField::Float(FloatCell { format: FloatFormat::Single, bits: u128::from(1.5f32.to_bits()) }), "`f32` 1.5 is the bits of Rust's 1.5f32");
     let wide = ValueFile::written("", "let x: u128 = 1; emit(\"r\", x: x);");
-    assert_eq!(Fields::of(&wide, "x"), &ApiRecordField::Wide(WideCell { signed: false, width: 128, limbs: vec![1, 0] }), "a `u128` is wider than 64 bits: one exact value of two limbs, which reads as 1");
-    assert_eq!(match Fields::of(&wide, "x") { ApiRecordField::Wide(cell) => cell.text(), other => panic!("{other:?}") }, "1");
+    assert_eq!(Fields::of(&wide, "x"), &RecordField::Wide(WideCell { signed: false, width: 128, limbs: vec![1, 0] }), "a `u128` is wider than 64 bits: one exact value of two limbs, which reads as 1");
+    assert_eq!(match Fields::of(&wide, "x") { RecordField::Wide(cell) => cell.text(), other => panic!("{other:?}") }, "1");
     let wider = ValueFile::written("", "let x: UInt<200> = 1; let y = x << 199u8; emit(\"r\", y: y);");
-    assert_eq!(Fields::of(&wider, "y"), &ApiRecordField::Wide(WideCell { signed: false, width: 200, limbs: vec![0, 0, 0, 1 << 7] }), "2^199 over four limbs, one exact value");
+    assert_eq!(Fields::of(&wider, "y"), &RecordField::Wide(WideCell { signed: false, width: 200, limbs: vec![0, 0, 0, 1 << 7] }), "2^199 over four limbs, one exact value");
 }
 
 #[test]

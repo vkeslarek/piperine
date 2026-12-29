@@ -1,0 +1,10 @@
+//! items: 8.3.5
+//! expect: accept
+
+module Integ(x: f64, ic: f64) -> f64 {
+    signal s: Bit<f64> = 0.0;
+    s
+}
+module Top() {
+    let y = Integ(-y / 1m, 1.0);
+}

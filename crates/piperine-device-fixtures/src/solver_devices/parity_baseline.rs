@@ -14,6 +14,7 @@ use piperine_abi::shape::specification::{
 };
 
 use crate::examples::ShapeParts;
+use crate::mixed_design::ReactionCounts;
 
 const ORIGIN: &str = "parity_baseline.rs";
 const ONE_VOLT: [u8; 8] = 1.0_f64.to_le_bytes();
@@ -110,6 +111,7 @@ impl DeviceImplementation for ThresholdComparator {
     }
 
     fn react(&self, _: ReactionIndex, frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        ReactionCounts::bump("comparator");
         let level = if frame.read::<f64>(ReadPosition::at(0))? >= frame.read::<f64>(ReadPosition::at(1))? { HIGH } else { LOW };
         frame.commit_site(CommitSiteIndex::at(0)).commit(&level, 0.0)?;
         Ok(ReactionOutcome::Continue)

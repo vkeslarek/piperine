@@ -1,0 +1,16 @@
+//! Twin of `self_heating_runaway_iterate.cir`: the bench of `quasi_saturation_ac` heated by 70 K, whose first iterates run past every temperature.
+mod devices;
+use devices::*;
+use std::spice::mosfet::VdmosSelfHeating;
+
+module SelfHeatingRunawayIterate() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal tj: Thermal;
+    signal tc: Thermal;
+    let v1 = Source { dc: 20.0, ac: 1.0 }(vdd, gnd);
+    let r1 = Resistor { r: 2.0 }(vdd, d);
+    let v2 = Source { dc: 8.0 }(g, gnd);
+    let m1 = VdmosSelfHeating { vto: Some(4.0), kp: Some(2.0), rd: 0.1, rq: Some(4.0), vq: Some(5.0), cgs: 1n, cgdmax: 1n, cgdmin: 50p, cjo: 0.5n, mu: -1.27, texp0: Some(1.5), rthjc: Some(0.5), cthj: 1e-3, rthca: 1.0 }(d, g, gnd, tj, tc);
+}

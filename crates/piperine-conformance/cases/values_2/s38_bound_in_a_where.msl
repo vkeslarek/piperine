@@ -1,0 +1,5 @@
+//! items: 3.8.8
+//! expect: refuse E0900 at 4:20
+
+fn f<T>(x: T) -> T where T: Repr { x }
+module Top() {}

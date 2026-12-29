@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use piperine_api::{ApiProject, RequestOverrides, Session};
+use piperine_api::{Project, RequestOverrides, Session};
 use piperine_transpile::Settings;
 
 use crate::HEAP;
@@ -67,7 +67,7 @@ impl LoopedParam {
     fn peak(&self, directory: &Path, cache: &Path) -> usize {
         let file = directory.join(format!("looped{}.msl", self.trips));
         std::fs::write(&file, self.source()).expect("write the model");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let settings = Settings::new(None, cache.to_path_buf());

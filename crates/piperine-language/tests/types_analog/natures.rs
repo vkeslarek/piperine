@@ -173,8 +173,6 @@ fn an_impl_resolve_of_another_shape_is_e0203() {
     let wrong = [
         // `StandardValue` is not the nature's value
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64, bool> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { false } }\nmodule Top() { }",
-        // a continuous nature
-        "impl Resolve<f64> for Electrical { fn resolve<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }",
         // the parameter is not `[X; N]`
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: f64) -> f64 { d } }\nmodule Top() { }",
         // the result is not `StandardValue`
@@ -183,16 +181,22 @@ fn an_impl_resolve_of_another_shape_is_e0203() {
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve(d: [f64; 2]) -> f64 { 0.0 } }\nmodule Top() { }",
         // no `resolve`
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn other<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }",
-        // an impure class: solve-reading, emitting, and through a called function (the class names are asserted by `an_impure_resolve_is_e0203_naming_its_class`)
+        // an impure body: it reads the solve, it emits, and through a called function (the stage and the effect are asserted by `an_impure_resolve_is_e0203_naming_its_class`)
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { now() } }\nmodule Top() { }",
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { emit(\"log\", total: 1.0); 0.0 } }\nmodule Top() { }",
         "fn stamp() -> f64 { now() }\nnature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { stamp() } }\nmodule Top() { }",
+        // a continuous nature
+        "nature Warm; impl Potential<Voltage> for Warm { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; }\nimpl Flow<Current> for Warm { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\nimpl Resolve<f64> for Warm { fn resolve<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }",
     ];
     for text in wrong {
         let source = Source::new(text);
         let diagnostics = Types::check_model(&source.design).expect_err(text);
         assert_eq!(diagnostics.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>().first().map(String::as_str), Some("E0203"), "{text}");
     }
+    // a nature of `std`: the crate rule (§3.7.7) refuses the impl, and nothing of its shape is judged
+    let foreign = Source::new("impl Resolve<f64> for Electrical { fn resolve<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }");
+    let diagnostics = Types::check_model(&foreign.design).expect_err("an impl of a std trait for a std nature");
+    assert_eq!(diagnostics.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0187"]);
     let source = Source::new("nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64, bool> for Total { fn resolve<const N: usize>(d: [f64; N]) -> bool { false } }\nmodule Top() { }");
     let diagnostics = Types::check_model(&source.design).expect_err("E0203");
     assert!(diagnostics[0].diagnostic.message.contains("Total"), "{}", diagnostics[0].diagnostic.message);
@@ -200,32 +204,32 @@ fn an_impl_resolve_of_another_shape_is_e0203() {
 
 #[test]
 fn an_impure_resolve_is_e0203_naming_its_class() {
-    // §4 rule 8: `resolve` is of class pure. A solve-reading body, an emitting one, and one that
-    // reaches either through a called function are `E0203` naming the nature and the class.
+    // §4 rule 8: `resolve` is pure. A body that reads the solve, one that emits, and one that reaches either through a called
+    // function are `E0203` naming the nature and the stage (`solve`) or the effect (`emits`) the stage judge found.
     let heads = "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { ";
     let impure = [
-        ("solve-reading", format!("{heads}d.iter().fold(0.0, |a, x| a + x) + now() }} }}\nmodule Top() {{ }}")),
-        ("emitting", format!("{heads}emit(\"log\", total: 1.0); 0.0 }} }}\nmodule Top() {{ }}")),
-        ("solve-reading", format!("fn stamp() -> f64 {{ now() }}\n{heads}stamp() }} }}\nmodule Top() {{ }}")),
-        ("emitting", format!("fn trace() -> f64 {{ emit(\"log\", total: 1.0); 0.0 }}\n{heads}trace() }} }}\nmodule Top() {{ }}")),
-        ("solve-reading", format!("fn stamp() -> f64 {{ now() }}\nfn indirect() -> f64 {{ stamp() }}\n{heads}indirect() }} }}\nmodule Top() {{ }}")),
+        ("stage `solve`", format!("{heads}d.iter().fold(0.0, |a, x| a + x) + now() }} }}\nmodule Top() {{ }}")),
+        ("emits", format!("{heads}emit(\"log\", total: 1.0); 0.0 }} }}\nmodule Top() {{ }}")),
+        ("stage `solve`", format!("fn stamp() -> f64 {{ now() }}\n{heads}stamp() }} }}\nmodule Top() {{ }}")),
+        ("emits", format!("fn trace() -> f64 {{ emit(\"log\", total: 1.0); 0.0 }}\n{heads}trace() }} }}\nmodule Top() {{ }}")),
+        ("stage `solve`", format!("fn stamp() -> f64 {{ now() }}\nfn indirect() -> f64 {{ stamp() }}\n{heads}indirect() }} }}\nmodule Top() {{ }}")),
     ];
-    for (class, text) in impure {
+    for (reason, text) in impure {
         let source = Source::new(&text);
         let diagnostics = Types::check_model(&source.design).expect_err(&text);
         let first = &diagnostics[0].diagnostic;
         assert_eq!(first.code.to_string(), "E0203", "{text}");
-        assert!(first.message.contains("Total") && first.message.contains(class), "{}", first.message);
+        assert!(first.message.contains("Total") && first.message.contains(reason), "{}", first.message);
     }
 }
 
 #[test]
 fn a_resolve_field_is_not_a_nature_field() {
     // the `resolve:` field is gone with every nature field: a nature has no body (§4), and any body is the one refusal `E0900`
-    // whatever its words; the nature it follows is still declared, with no impl of a capability, so it is `E0201` as any
-    // nature without one is (§4 rule 1).
+    // whatever its words. Re-pinned (simplification wave, finding 55): no parser reads a nature body for itself, so the
+    // declaration it follows is skipped with it and no `E0201` of a nature without a capability comes after.
     let codes = Source::design_codes("nature Total { value: f64, resolve: sum }\nmodule Top() { }");
-    assert_eq!(codes, ["E0201", "E0900"], "a `resolve:` field must not parse");
+    assert_eq!(codes, ["E0900"], "a `resolve:` field must not parse");
 }
 
 #[test]
@@ -268,6 +272,27 @@ fn a_module_local_loop_of_resolved_drives_is_accepted() {
 }
 
 #[test]
+fn a_signal_of_a_value_type_is_e0187_naming_the_discrete_form() {
+    // §5.1.4: a signal is a carrier of a nature, whether or not the module reads it; a value type, alone, as the element of
+    // an array, as a struct of values or as a type parameter bound by `Repr`, is none
+    for (text, element) in [
+        ("module Top() { signal x: f64 = 1.0; }", "f64"),
+        ("module Top() { signal x: bool; }", "bool"),
+        ("module Top() { signal x: [u8; 2]; }", "u8"),
+        ("module Top() { for k in 0..2 { signal x: f64; } }", "f64"),
+        ("struct Point { a: f64, b: f64 }\nmodule Top() { signal x: Point; }", "Point"),
+        ("module Holder<T: Repr>(in clk: Bit) { signal x: T; }\nmodule Top() { signal clk: Bit = false; let h = Holder::<u8>(clk); }", "T"),
+    ] {
+        let diagnostics = Source::new(text).diagnostics();
+        assert_eq!(diagnostics.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0187"], "{text}");
+        let message = &diagnostics[0].diagnostic.message;
+        assert!(message.contains("`Nature`") && message.contains(&format!("`Bit<{element}>`")), "{message}");
+    }
+    // a struct of nets is a bundle, and an array of discrete carriers an array of carriers
+    Source::new("struct Pins { a: Electrical, b: Electrical }\nmodule Top() { signal p: Pins; signal held: [Bit<f64>; 2] = [0.0; 2]; }").checked();
+}
+
+#[test]
 fn a_second_drive_of_a_one_driver_carrier_names_the_nature_and_resolve() {
     // §5.2.1: a second drive of a nature with no `impl Resolve` is `E0220`, and says what would make it legal.
     let text = "module Source(out q: Bit = false) { }\nmodule Top() { signal s: Bit; let a = Source(s); let b = Source(s); }";
@@ -283,7 +308,7 @@ const TWO_IMPLS: &str = "nature Counted; impl Discrete<u8> for Counted {}\nimpl 
 #[test]
 fn a_drive_picks_the_impl_of_its_type() {
     // §5.2.15: the type of a definition or a commit picks the `impl Resolve<X, StandardValue>` whose `X` it is.
-    let text = format!("{TWO_IMPLS}module Top(c: Counted = false, in clk: Bit) {{ signal b: bool; }}\ndigital for Top {{ on clk.rise() {{ let flag: bool = true; c <- flag; }} }}");
+    let text = format!("{TWO_IMPLS}module Top(c: Counted = false, in clk: Bit) {{ signal b: Bit = false; }}\ndigital for Top {{ on clk.rise() {{ let flag: bool = true; c <- flag; }} }}");
     let source = Source::new(&text);
     let types = source.checked();
     let picks = (0..source.design.expression_count()).filter(|index| types.drive_impl(piperine_language::pom::BodyExpressionId(*index as u32)).is_some()).count();

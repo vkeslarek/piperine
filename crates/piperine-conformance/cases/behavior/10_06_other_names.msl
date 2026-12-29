@@ -1,0 +1,7 @@
+//! items: 10/6
+//! expect: refuse E0403 at 5:1
+
+module Scaled<const K: usize>(o: Electrical) {}
+analog<J> for Scaled<J> {
+    v(o) +> 1.0;
+}

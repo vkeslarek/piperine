@@ -1,0 +1,8 @@
+* the e2e fixture noise_mos_linear: the channel noise in the linear region, the transconductance beta vds
+VSUPPLY vdd 0 DC 5.0
+V1 g 0 DC 3.0 AC 1.0
+RD vdd d 6200.0
+M1 d g 0 0 nm1 w=0.0001 l=1e-06
+.model nm1 nmos (level=1 vto=1.0 kp=2e-05 lambda=0.0 kf=0.0)
+.noise v(d) v1 dec 10 1k 100k
+.end

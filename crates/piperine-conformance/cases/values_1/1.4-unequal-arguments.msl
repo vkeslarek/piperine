@@ -1,0 +1,10 @@
+//! items: 1.4.8
+//! expect: refuse E0180 at 6:25
+
+struct W<const N: usize> { x: [u8; N] }
+fn f(a: W<2>) -> u8 { a.x[0] }
+fn g(b: W<3>) -> u8 { f(b) }
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

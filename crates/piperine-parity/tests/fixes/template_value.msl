@@ -1,0 +1,8 @@
+// A template read as a value takes a const expression as its generic argument (§8.4.3): `R::<{N + 1}>` held in a `let` of
+// `T::<2>` is `R::<3>`, so 1 mA into its 1 ohm over 3 is a third of a millivolt.
+module Source(p: Electrical) {}
+analog for Source { i(gnd, p) +> 1.0e-3; }
+module R<const N: usize>(p: Electrical) { r: f64 = 1.0; }
+analog<N> for R<N> { i(p, gnd) +> v(p) * (N as f64) / r; }
+module T<const N: usize>(p: Electrical) { let m = R::<{N + 1}>; let x = m(p); }
+module Bench() { signal a: Electrical; let s = Source(a); let t = T::<2>(a); }

@@ -1,0 +1,7 @@
+* level 4 output curve at vgs = -0.3 V with nmax, gamma, epsi, rdi, rsi, vs, mu and d set
+V1 d 0 DC 0.0
+V2 g 0 DC -0.3
+Z1 d g 0 mm l=1u w=20u
+.model mm nmf level=4 nmax=1.5e16 gamma=2.5 epsi=1.1e-10 rdi=2 rsi=2 vs=1.8e5 mu=0.3 d=1e-7 vto=-1.0 mc=2.5 m=2.0
+.dc v1 0.1 2.0 0.05
+.end

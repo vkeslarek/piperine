@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="640" viewBox="0 0 800 640" font-family="sans-serif" font-size="11">
+<rect class="panel" x="70.00" y="20.00" width="710.00" height="265.00" fill="none" stroke="#888888"/>
+<line class="tick x" x1="70.00" y1="285.00" x2="70.00" y2="291.00" stroke="#444444"/>
+<text class="tick-label x" x="70.00" y="303.00" text-anchor="middle">1000</text>
+<line class="tick x" x1="306.67" y1="285.00" x2="306.67" y2="291.00" stroke="#444444"/>
+<text class="tick-label x" x="306.67" y="303.00" text-anchor="middle">10000</text>
+<line class="tick x" x1="543.33" y1="285.00" x2="543.33" y2="291.00" stroke="#444444"/>
+<text class="tick-label x" x="543.33" y="303.00" text-anchor="middle">1e5</text>
+<line class="tick x" x1="780.00" y1="285.00" x2="780.00" y2="291.00" stroke="#444444"/>
+<text class="tick-label x" x="780.00" y="303.00" text-anchor="middle">1e6</text>
+<line class="tick y" x1="64.00" y1="285.00" x2="70.00" y2="285.00" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="289.00" text-anchor="end">-30</text>
+<line class="tick y" x1="64.00" y1="240.83" x2="70.00" y2="240.83" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="244.83" text-anchor="end">-25</text>
+<line class="tick y" x1="64.00" y1="196.67" x2="70.00" y2="196.67" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="200.67" text-anchor="end">-20</text>
+<line class="tick y" x1="64.00" y1="152.50" x2="70.00" y2="152.50" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="156.50" text-anchor="end">-15</text>
+<line class="tick y" x1="64.00" y1="108.33" x2="70.00" y2="108.33" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="112.33" text-anchor="end">-10</text>
+<line class="tick y" x1="64.00" y1="64.17" x2="70.00" y2="64.17" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="68.17" text-anchor="end">-5</text>
+<line class="tick y" x1="64.00" y1="20.00" x2="70.00" y2="20.00" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="24.00" text-anchor="end">0</text>
+<text class="axis-title x" x="425.00" y="323.00" text-anchor="middle">freq</text>
+<text class="axis-title y" x="16.00" y="152.50" text-anchor="middle" transform="rotate(-90 16.00 152.50)">magnitude (dB)</text>
+<path class="series" data-signal="Rc.out (Rc.r1.r = 1000)" d="M70.00 20.00 L306.67 20.15 L543.33 32.76 L780.00 161.97" fill="none" stroke="#1f77b4" stroke-width="1.5"/>
+<path class="series" data-signal="Rc.out (Rc.r1.r = 2000)" d="M70.00 20.01 L306.67 20.60 L543.33 56.35 L780.00 214.44" fill="none" stroke="#d62728" stroke-width="1.5"/>
+<path class="series" data-signal="Rc.out (Rc.r1.r = 4000)" d="M70.00 20.02 L306.67 22.35 L543.33 96.35 L780.00 267.44" fill="none" stroke="#2ca02c" stroke-width="1.5"/>
+<rect class="panel" x="70.00" y="325.00" width="710.00" height="265.00" fill="none" stroke="#888888"/>
+<line class="tick x" x1="70.00" y1="590.00" x2="70.00" y2="596.00" stroke="#444444"/>
+<text class="tick-label x" x="70.00" y="608.00" text-anchor="middle">1000</text>
+<line class="tick x" x1="306.67" y1="590.00" x2="306.67" y2="596.00" stroke="#444444"/>
+<text class="tick-label x" x="306.67" y="608.00" text-anchor="middle">10000</text>
+<line class="tick x" x1="543.33" y1="590.00" x2="543.33" y2="596.00" stroke="#444444"/>
+<text class="tick-label x" x="543.33" y="608.00" text-anchor="middle">1e5</text>
+<line class="tick x" x1="780.00" y1="590.00" x2="780.00" y2="596.00" stroke="#444444"/>
+<text class="tick-label x" x="780.00" y="608.00" text-anchor="middle">1e6</text>
+<line class="tick y" x1="64.00" y1="590.00" x2="70.00" y2="590.00" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="594.00" text-anchor="end">-90</text>
+<line class="tick y" x1="64.00" y1="560.56" x2="70.00" y2="560.56" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="564.56" text-anchor="end">-80</text>
+<line class="tick y" x1="64.00" y1="531.11" x2="70.00" y2="531.11" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="535.11" text-anchor="end">-70</text>
+<line class="tick y" x1="64.00" y1="501.67" x2="70.00" y2="501.67" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="505.67" text-anchor="end">-60</text>
+<line class="tick y" x1="64.00" y1="472.22" x2="70.00" y2="472.22" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="476.22" text-anchor="end">-50</text>
+<line class="tick y" x1="64.00" y1="442.78" x2="70.00" y2="442.78" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="446.78" text-anchor="end">-40</text>
+<line class="tick y" x1="64.00" y1="413.33" x2="70.00" y2="413.33" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="417.33" text-anchor="end">-30</text>
+<line class="tick y" x1="64.00" y1="383.89" x2="70.00" y2="383.89" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="387.89" text-anchor="end">-20</text>
+<line class="tick y" x1="64.00" y1="354.44" x2="70.00" y2="354.44" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="358.44" text-anchor="end">-10</text>
+<line class="tick y" x1="64.00" y1="325.00" x2="70.00" y2="325.00" stroke="#444444"/>
+<text class="tick-label y" x="61.00" y="329.00" text-anchor="end">0</text>
+<text class="axis-title x" x="425.00" y="628.00" text-anchor="middle">freq</text>
+<text class="axis-title y" x="16.00" y="457.50" text-anchor="middle" transform="rotate(-90 16.00 457.50)">phase (degrees)</text>
+<path class="series" data-signal="Rc.out (Rc.r1.r = 1000)" d="M70.00 326.06 L306.67 335.59 L543.33 419.64 L780.00 563.37" fill="none" stroke="#1f77b4" stroke-width="1.5"/>
+<path class="series" data-signal="Rc.out (Rc.r1.r = 2000)" d="M70.00 327.12 L306.67 346.09 L543.33 476.60 L780.00 576.60" fill="none" stroke="#d62728" stroke-width="1.5"/>
+<path class="series" data-signal="Rc.out (Rc.r1.r = 4000)" d="M70.00 329.24 L306.67 366.54 L543.33 526.11 L780.00 583.29" fill="none" stroke="#2ca02c" stroke-width="1.5"/>
+<line class="legend" x1="620.00" y1="30.00" x2="638.00" y2="30.00" stroke="#1f77b4" stroke-width="2"/>
+<text class="legend-label" x="644.00" y="34.00">Rc.out (Rc.r1.r = 1000)</text>
+<line class="legend" x1="620.00" y1="46.00" x2="638.00" y2="46.00" stroke="#d62728" stroke-width="2"/>
+<text class="legend-label" x="644.00" y="50.00">Rc.out (Rc.r1.r = 2000)</text>
+<line class="legend" x1="620.00" y1="62.00" x2="638.00" y2="62.00" stroke="#2ca02c" stroke-width="2"/>
+<text class="legend-label" x="644.00" y="66.00">Rc.out (Rc.r1.r = 4000)</text>
+</svg>

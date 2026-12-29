@@ -1,0 +1,8 @@
+//! items: E0605
+//! expect: refuse E0605 at 7:47
+
+module A() { signal c: Bit = false; }
+digital for A { on c.changed() { emit("s", v: 1u8); } }
+module B() { signal c: Bit = false; }
+digital for B { on c.changed() { emit("s", v: true); } }
+module Top() { let a = A(); let b = B(); }

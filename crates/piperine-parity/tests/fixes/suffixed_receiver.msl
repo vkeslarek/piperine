@@ -1,0 +1,16 @@
+//! A float literal with a written width that is the receiver of a method (`4.0f32.sqrt()`, `2.25f64.sqrt()`) runs in a param value, an analog
+//! body and a reaction: 2 and 1.5.
+
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Osc(out clk: Bit = false) { f: f64 = 500M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive { on clk.rise() { lv <- (4.0f32.sqrt() as f64) * 100.0 + 2.25f64.sqrt(); } }
+module BenchD() { signal clk: Bit; signal lv: Bit<f64>; let o = Osc(clk); let d = Drive(clk, lv); }
+module P(p: Electrical) { level: f64 = (4.0f32.sqrt() as f64) * 100.0 + 2.25f64.sqrt(); }
+analog for P { v(p, gnd) +> level; }
+module BenchP() { signal a: Electrical; let s = P(a); let r = Resistor { r: 1k }(a, gnd); }
+module B(p: Electrical) {}
+analog for B { v(p, gnd) +> (4.0f32.sqrt() as f64) * 100.0 + 2.25f64.sqrt(); }
+module BenchB() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }

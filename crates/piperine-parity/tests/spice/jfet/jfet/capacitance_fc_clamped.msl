@@ -1,0 +1,16 @@
+//! Twin of `capacitance_fc_clamped.cir`: fc = 0.98 above the clamp: jfettemp.c takes 0.95, and the gate-source junction forward biased at 0.58 V, between 0.95 pb and 0.98 pb, is on the linearized charge; driven through 1 kOhm.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet;
+
+module CapacitanceFcClamped() {
+    signal vin: Electrical;
+    signal supply: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 0.58, ac: 1.0 }(vin, gnd);
+    let v2 = Source { dc: 10.0 }(supply, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, g);
+    let r2 = Resistor { r: 2000.0 }(supply, d);
+    let j1 = Jfet { vt0: -2.0, beta: 2e-4, lambda: 0.02, b: 0.9, cgs: 10e-12, cgd: 5e-12, pb: 0.6, is: 1e-16, fc: 0.98 }(d, g, gnd);
+}

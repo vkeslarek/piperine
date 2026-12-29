@@ -1,0 +1,13 @@
+* a model measured at tnom = 50 degrees Celsius, run at 27
+V1 vcc 0 DC 5
+V2 vb 0 DC 0.8
+R1 vcc c 1000
+R2 vb b 10000
+Q1 c b 0 0 n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 ibci=2e-17 ibcn=5e-15 rcx=10 rci=60 rbx=10
++ rbi=40 re=2 rs=20 rbp=40 vef=10 ver=4 ikf=0.002 ikr=0.0002 cje=1e-13 cjc=2e-14 tf=1e-11 tr=1e-10
++ xre=1 xrbi=1.2 xrci=1.5 xrs=0.8 xvo=0.3 ea=1.1 eaie=1.08 eaic=1.09 eais=1.11 eane=1.05 eanc=1.06
++ eans=1.07 xis=3.5 xii=3.2 xin=2.8 tnf=0.0001 tavc=0.001 xikf=-0.5 xrcx=0.9 xrbx=0.7 xrbp=0.6
++ isrr=2 xisr=1.5 dear=0.05 eap=1.1 dtemp=3 avc1=1 avc2=10 tnom=50)
+.op
+.end

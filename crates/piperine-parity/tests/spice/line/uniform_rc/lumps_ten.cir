@@ -1,0 +1,7 @@
+* ten lumps (urc_lump10), in AC
+V1 in 0 DC 0 AC 1
+U1 in out 0 um l=1m n=10
+Rload out 0 1k
+.model um urc rperl=1e6 cperl=1e-5
+.ac dec 10 100 1Meg
+.end

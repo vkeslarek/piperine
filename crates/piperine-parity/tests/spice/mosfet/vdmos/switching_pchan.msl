@@ -1,0 +1,17 @@
+//! Twin of `switching_pchan.cir`: a switching transient of a p-channel device: the gate driven from 0 V to -10 V through 10 Ohm, the drain loaded by 10 Ohm from -20 V.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Vdmos, VdmosPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module SwitchingPchan() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal vin: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: -20.0 }(vdd, gnd);
+    let r1 = Resistor { r: 10.0 }(vdd, d);
+    let v2 = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.0, v2: -10.0, td: 100n, tr: 20n, tf: 20n, pw: Some(500n), per: Some(1u) } };
+    let r2 = Resistor { r: 10.0 }(vin, g);
+    let m1 = Vdmos { polarity: VdmosPolarity::Vdmosp, vto: Some(-4.0), kp: Some(10.0), rg: 2.0, rd: 20m, rs: 10m, cgdmax: 1.5n, cgdmin: 0.1n, a: 0.3, cgs: 1.2n, cjo: 0.8n, is: 5p }(d, g, gnd);
+}

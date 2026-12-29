@@ -1,0 +1,9 @@
+//! items: note A.1/2
+//! expect: accept
+
+nature Bit;
+impl Discrete<bool> for Bit {}
+module Gate() {
+    signal r#out: Bit = false;
+    let y = r#out;
+}

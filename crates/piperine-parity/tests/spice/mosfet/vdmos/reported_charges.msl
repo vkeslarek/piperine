@@ -1,0 +1,13 @@
+//! Twin of `reported_charges.cir`: the gate and the diode charges and their currents ngspice reports for a power transistor while its gate rises and its drain falls, 1e9 in parallel over seconds so that they stand far above the floor of the contract.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Vdmos, VdmosPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module ReportedCharges() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { waveform: pulse { v1: 8.0, v2: 2.0, td: 0.02, tr: 3.0, tf: 1.0, pw: Some(10.0), per: Some(20.0) } };
+    let vg = VoltageSource(g, gnd) { waveform: pulse { v1: -5.0, v2: 5.0, td: 0.02, tr: 3.0, tf: 1.0, pw: Some(10.0), per: Some(20.0) } };
+    let m1 = Vdmos { polarity: VdmosPolarity::Vdmosn, m: Some(1000000000.0), vto: Some(4.0), kp: Some(1e-08), mtriode: 0.4, ksubthres: 0.12, subshift: 0.16, theta: 0.01, cgdmax: 9e-09, cgdmin: 3e-10, a: 0.25, cgs: 5.5e-09, cjo: 1.1e-08, vj: 0.6, fc: 0.3, bv: Some(200.0), n: 1.1, tt: 2.5e-07, lambda: 0.003, is: 1e-20 }(d, g, gnd);
+}

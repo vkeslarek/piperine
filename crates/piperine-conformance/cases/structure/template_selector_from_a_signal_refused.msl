@@ -1,0 +1,11 @@
+//! items: 8.4.6
+//! expect: refuse E0362 at 10:13
+
+module A(p: Electrical) { }
+module B(p: Electrical) { }
+module Top() {
+    signal c: Bit = false;
+    signal n: Electrical;
+    let t = if c { A { } } else { A { } };
+    let x = t(n);
+}

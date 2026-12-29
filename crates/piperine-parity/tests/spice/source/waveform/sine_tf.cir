@@ -1,0 +1,6 @@
+* the transfer from a sine source to out
+V1 vin 0 SIN(0.5 1 1k 0 0 30)
+R1 vin out 1000
+R2 out 0 1000
+.tf v(out) v1
+.end

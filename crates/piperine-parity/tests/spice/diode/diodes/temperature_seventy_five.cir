@@ -1,0 +1,8 @@
+* temp_diode at 75 C
+V1 vin 0 DC 1
+R1 vin out 100
+D1 out 0 dm 
+.model dm D is=1e-14 n=1 rs=0
+.options temp=75
+.op
+.end

@@ -1,0 +1,14 @@
+//! Twin of `rc_ac.cir`: AC of the RC line into 1 kohm.
+mod devices;
+use devices::*;
+use std::spice::line::LossyTransmissionLine;
+
+module RcAc() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(s, gnd);
+    let rs = Resistor { r: 50.0 }(s, a);
+    let o1 = LossyTransmissionLine { r: 1e5, c: 1e-10, len: 1e-3 }(a, gnd, b, gnd);
+    let rl = Resistor { r: 1k }(b, gnd);
+}

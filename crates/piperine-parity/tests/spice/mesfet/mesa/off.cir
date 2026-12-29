@@ -1,0 +1,8 @@
+* a level 2 device marked off, whose gate voltages start at 0 V: the operating point is the one it has without off
+V1 g 0 DC -0.5
+V2 vdd 0 DC 3
+R2 vdd d 1000
+Z1 d g 0 mm l=1u w=20u off
+.model mm nmf level=2 rd=10 rs=10
+.op
+.end

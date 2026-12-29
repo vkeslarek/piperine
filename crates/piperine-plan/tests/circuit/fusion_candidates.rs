@@ -10,8 +10,7 @@ use crate::fusion_source::{CLOCK, FusionSource, TOGGLE};
 struct ExclusionDesigns;
 
 impl ExclusionDesigns {
-    /// `(design, instance, exclusion)` for each exclusion of step 1 a source can hold. `ReadsHorizon` has no MSL
-    /// form (spec R7: no MSL code reads `HORIZON`) and `Foreign` names a device the IR does not hold.
+    /// `(design, instance, exclusion)` for each exclusion of step 1 a source can hold.
     fn all() -> Vec<(String, &'static str, FusionExclusion)> {
         vec![
             (Self::analog_part(), "Top.probe", FusionExclusion::AnalogPart),
@@ -94,9 +93,7 @@ fn every_exclusion_leaves_its_instance_out_with_its_reason() {
     let texts: Vec<String> = [
         FusionExclusion::AnalogPart,
         FusionExclusion::DelayedCommit,
-        FusionExclusion::ReadsHorizon,
         FusionExclusion::ResolvedNet,
-        FusionExclusion::Foreign,
         FusionExclusion::TimerOrSettle,
         FusionExclusion::ArrayCarrier,
         FusionExclusion::SessionParameter,
@@ -104,14 +101,13 @@ fn every_exclusion_leaves_its_instance_out_with_its_reason() {
         FusionExclusion::FalseLoop("Top.y".to_string()),
         FusionExclusion::JoinsTwoDomains,
         FusionExclusion::UnprintedForm("a loop".to_string()),
+        FusionExclusion::ObservedLet,
     ]
     .iter()
     .map(FusionExclusion::text)
     .collect();
-    assert_eq!(texts[2], "reads `HORIZON`");
-    assert_eq!(texts[4], "a foreign device");
-    assert_eq!(texts[8], "`Top.q` is also written outside its domain");
-    assert_eq!(texts[9], "fusing it closes a loop through `Top.y`");
+    assert_eq!(texts[6], "`Top.q` is also written outside its domain");
+    assert_eq!(texts[7], "fusing it closes a loop through `Top.y`");
     let mut distinct = texts.clone();
     distinct.sort();
     distinct.dedup();
@@ -206,4 +202,18 @@ fn an_array_net_is_excluded_as_the_scan_excludes_it() {
         assert_eq!(candidates.standing(design.instance(path)), &InstanceStanding::Left(FusionExclusion::ArrayCarrier), "{path} is on an element of `xs`");
     }
     assert_eq!(candidates.standing(design.instance("Top.plain")), &InstanceStanding::Candidate);
+}
+
+#[test]
+fn a_let_the_host_reads_is_no_analog_part() {
+    // the body has a function more, which a unit does not hold: it is left out by that name, and as no analog part
+    let source = format!(
+        "{CLOCK}module Twice(in clk: Bit, out q: Bit<u8> = 0) {{\n    let double = q * 2;\n}}\ndigital for Twice {{\n    on clk.rise() {{\n        q <- q + 1;\n    }}\n}}\n\
+         module Top() {{\n    signal clk: Bit;\n    signal q: Bit<u8>;\n    let osc = Osc(clk);\n    let twice = Twice(clk, q);\n}}\n"
+    );
+    let unread = FusionSource::of(&source, "Top");
+    let instance = unread.instance("Top.twice");
+    assert_eq!(unread.candidates().standing(instance), &InstanceStanding::Candidate);
+    let read = FusionSource::planned(unread.ir.with_observed(&[(unread.ir.instance(instance).body().id(), 0)]));
+    assert_eq!(read.candidates().standing(instance), &InstanceStanding::Left(FusionExclusion::ObservedLet));
 }

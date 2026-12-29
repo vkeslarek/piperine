@@ -7,8 +7,7 @@ use ndarray::Array1;
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::view::ShapeView;
-use piperine_analog_solver::convergence::NoDamping;
-use piperine_analog_solver::device::{AnalogBinding, AnalogInstance, SolveEnvironment, Assembly, DdtStage};
+use piperine_analog_solver::device::{AnalogBinding, AnalogInstance, Assembly, DdtStage, LimitState, SolveEnvironment};
 use piperine_analog_solver::error::Result;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::faer::FaerSparseLinearSystem;
@@ -57,8 +56,8 @@ impl NonLinearSystem<AnalogReference, f64> for Tran<'_> {
             self.assembly.end_iteration();
         }
     }
-    fn any_limiting_report(&self) -> bool {
-        !self.assembly.limiting_active().is_empty()
+    fn limiting_report(&self) -> Vec<LimitState> {
+        self.assembly.limiting_active()
     }
 }
 
@@ -76,8 +75,8 @@ impl NonLinearSystem<AnalogReference, f64> for Dc<'_> {
         }
     }
     /// An active limit vetoes convergence.
-    fn any_limiting_report(&self) -> bool {
-        !self.assembly.limiting_active().is_empty()
+    fn limiting_report(&self) -> Vec<LimitState> {
+        self.assembly.limiting_active()
     }
 }
 
@@ -137,7 +136,7 @@ pub struct AssemblySolves;
 impl AssemblySolves {
     /// The transient ambient at time `t`.
     pub fn at_time(t: f64) -> SolveEnvironment {
-        SolveEnvironment { time: t, frequency: 0.0, is_static: false, gmin: 1e-12, source_scale: 1.0 }
+        SolveEnvironment { time: t, frequency: 0.0, is_static: false, equilibrium: false, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// The iterate a system assembles at: the buffer's latest row, else zeros.
@@ -147,7 +146,7 @@ impl AssemblySolves {
 
     /// The equilibrium ambient at rest.
     pub fn at_rest() -> SolveEnvironment {
-        SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, gmin: 1e-12, source_scale: 1.0 }
+        SolveEnvironment { time: 0.0, frequency: 0.0, is_static: true, equilibrium: true, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// The unknown count of a netlist.
@@ -178,7 +177,7 @@ impl AssemblySolves {
             .filter_map(|r| r.index().map(|i| InitialValue { reference: r.clone(), value: start[i] }))
             .collect();
         solver.push_initial_conditions(ivs);
-        solver.solve_with_strategy(&mut sys, &NoDamping, tol, &Policy::default()).expect("the Newton solve converges")
+        solver.solve_to_tolerances(&mut sys, &tol.of_unknowns(net), &Policy::default()).expect("the Newton solve converges")
     }
 
     /// Solves one transient stage with the engine's own Newton loop, then
@@ -186,7 +185,7 @@ impl AssemblySolves {
     pub fn solve_stage(solver: &mut Solver, assembly: &mut Assembly, net: &AnalogNetlist, ambient: SolveEnvironment, stage: DdtStage) -> Array1<f64> {
         let mut sys = Tran { assembly, net, ambient, stage };
         let x = solver
-            .solve_with_strategy(&mut sys, &NoDamping, &Tolerances::default(), &Policy::default())
+            .solve_to_tolerances(&mut sys, &Tolerances::default().of_unknowns(net), &Policy::default())
             .expect("the stage converges");
         sys.assembly.push_stage(x.as_slice().expect("contiguous"), ambient).expect("push the stage");
         x
@@ -230,7 +229,7 @@ impl AssemblySolves {
 
     /// The ambient of a small-signal sweep point at `freq` hertz.
     pub fn at_frequency(freq: f64) -> SolveEnvironment {
-        SolveEnvironment { time: 0.0, frequency: freq, is_static: false, gmin: 1e-12, source_scale: 1.0 }
+        SolveEnvironment { time: 0.0, frequency: freq, is_static: false, equilibrium: false, gmin: 1e-12, source_scale: 1.0 }
     }
 
     /// Solves a complex system with this crate's sparse LU.

@@ -1,0 +1,12 @@
+//! Twin of `reported_gate_forward.cir`: the quantities ngspice reports for an n-channel Parker-Skellern JFET (level 2) whose gate-source junction conducts, area 2.5 and m 3.
+mod devices;
+use devices::*;
+use std::spice::jfet::{Jfet2, JfetPolarity};
+
+module ReportedGateForward() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 1.5 }(d, gnd);
+    let vg = Source { dc: 0.65 }(g, gnd);
+    let j1 = Jfet2 { polarity: JfetPolarity::Njf, area: 2.5, m: Some(3.0), vt0: -2.5, beta: 0.003, p: 2.2, q: 2.1, delta: 0.5, lfgam: 0.02, lfg1: 0.003, lfg2: 0.0002, hfgam: Some(0.03), hfeta: 0.02, hfe1: 0.002, vst: 0.05, mvst: 0.02, xi: 20.0, z: 0.7, ibd: 1e-09, vbd: 2.0, cgs: 2e-12, cgd: 1e-12, rd: 2.0, rs: 1.0, lambda: 0.01, is: 1e-14 }(d, g, gnd);
+}

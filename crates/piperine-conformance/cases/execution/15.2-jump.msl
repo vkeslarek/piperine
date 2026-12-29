@@ -1,0 +1,138 @@
+//! items: 15.2/1, 15.2/2, 15.2/3, 15.2/4, 15.2/5, 15.2/7, 15.2/8
+//! expect: run transient stop=60n max_step=1n
+//! checks: 15.2/1 state kept, 15.2/1 the rest is free, 15.2/2, 15.2/3, 15.2/4 not before, 15.2/4 at its step, 15.2/4 retaken, 15.2/5, 15.2/7 static, 15.2/7 now, 15.2/8
+// Each module makes one change of a carrier that `analog` reads and judges what the step that reads it carries.
+
+/// A capacitor that starts charged (§16).
+module Capacitor(p: Electrical, n: Electrical) { c: f64; ic: f64 = 0.0; signal q: Charge; }
+analog for Capacitor {
+    charge(q) +> c * v(p, n);
+    if analysis(Analysis::Transient) && is_static() { v(p, n) +> ic; } else { i(p, n) +> ddt(q); }
+}
+
+/// A 1 nF capacitor behind 1 kΩ: the source steps by 1 V at 10 ns. The charge is carried, so 10 ps later the capacitor holds 10 µV, and the source,
+/// which is no state, has moved whole.
+module StateKept(in power: Bit) {
+    signal supply: Electrical;
+    signal top: Electrical;
+    signal high: Bit = false;
+    let store = Capacitor(top, gnd) { c: 1n };
+}
+analog for StateKept {
+    v(supply) +> if high { 1.0 } else { 0.0 };
+    i(supply, top) +> v(supply, top) / 1k;
+}
+digital for StateKept {
+    on at(10n) { high <- true; }
+    on at(10.01n) {
+        require("15.2/1 state kept", v(top).abs() < 2e-5);
+        require("15.2/1 the rest is free", (v(supply) - 1.0).abs() < 1e-9);
+    }
+}
+
+/// 1 pF at 1 V shorted to 3 pF at 0 V: the short forces both states and their sum is kept, 0.25 V on both (Appendix F.5). Opened again at 30 ns, both
+/// nodes have no path to `gnd` but their capacitors and still have a value (rule 8).
+module Shared(in power: Bit) {
+    signal left: Electrical;
+    signal right: Electrical;
+    signal closed: Bit = false;
+    let one = Capacitor(left, gnd) { c: 1p, ic: 1.0 };
+    let three = Capacitor(right, gnd) { c: 3p, ic: 0.0 };
+}
+analog for Shared {
+    if closed { v(left, right) +> 0.0; } else { i(left, right) +> 0.0; }
+}
+digital for Shared {
+    on at(20n) { closed <- true; }
+    on at(20.5n) { require("15.2/2", (v(left) - 0.25).abs() < 1e-6 && (v(right) - 0.25).abs() < 1e-6); }
+    on at(30n) { closed <- false; }
+    on at(50n) { require("15.2/8", (v(left) - 0.25).abs() < 1e-6 && (v(right) - 0.25).abs() < 1e-6); }
+}
+
+/// The capacitance doubles at 20 ns with nothing connected: the charge stays, so 1 V becomes 0.5 V.
+module Doubled(in power: Bit) {
+    signal plate: Electrical;
+    signal c: Bit<f64> = 1e-12;
+    signal q: Charge;
+}
+analog for Doubled {
+    charge(q) +> c * v(plate);
+    if is_static() { v(plate) +> 1.0; } else { i(plate) +> ddt(q); }
+}
+digital for Doubled {
+    on at(20n) {
+        require("15.2/3", (v(plate) - 1.0).abs() < 1e-6);
+        c <- 2e-12;
+    }
+    on at(20.5n) { require("15.2/3", (v(plate) - 0.5).abs() < 1e-6); }
+}
+
+/// `level` steps through the threshold at 25 ns. The crossing is the change's, so it fires after 25 ns, at the step that reads it, and the reaction's own
+/// change is in the solution of that same time point.
+module Crossed(in power: Bit) {
+    signal level: Electrical;
+    signal answer: Electrical;
+    signal over: Tracked;
+    signal high: Bit = false;
+    signal fired: Bit = false;
+    signal at_time: Bit<f64> = 0.0;
+}
+analog for Crossed {
+    v(level) +> if high { 1.0 } else { 0.0 };
+    v(answer) +> if fired { 1.0 } else { 0.0 };
+    potential(over) +> v(level) - 0.5;
+}
+digital for Crossed {
+    on at(25n) { high <- true; }
+    on high.rise() || at(25n) { require("15.2/4 not before", !fired && v(level) == 0.0); }
+    on cross(over) { fired <- true; at_time <- now(); }
+    on settle() && fired { require("15.2/4 retaken", (v(answer) - 1.0).abs() < 1e-9); }
+    on at(27n) { require("15.2/4 at its step", fired && at_time > 25n && at_time <= 26n + 1f); }
+}
+
+/// The line keeps its history across the change at 35 ns: 5 ns later it still gives what the ramp was.
+module Line(in power: Bit) {
+    signal ramp: Electrical;
+    signal result: Electrical;
+    signal high: Bit = false;
+}
+analog for Line {
+    v(ramp) +> 1e7 * now() + if high { 1.0 } else { 0.0 };
+    v(result) +> delay(ramp, 5n);
+}
+digital for Line {
+    on at(35n) { high <- true; }
+    on at(38n) { require("15.2/5", (v(result) - 0.33).abs() < 1e-6); }
+    on at(48n) { require("15.2/5", (v(result) - 1.43).abs() < 1e-6); }
+}
+
+/// The step that reads the change at 40 ns is a transient step: `is_static()` is false and `now()` is the time it arrives at.
+module Flags(in power: Bit) {
+    signal static_seen: Electrical;
+    signal clock: Electrical;
+    signal high: Bit = false;
+    signal read: Bit = false;
+}
+analog for Flags {
+    v(static_seen) +> if high && is_static() { 1.0 } else { 0.0 };
+    v(clock) +> if high { 1e7 * now() } else { 0.0 };
+}
+digital for Flags {
+    on at(40n) { high <- true; }
+    // the first time point after 40 ns is the one of the step that read the change
+    on settle() && now() > 40n && !read {
+        require("15.2/7 static", v(static_seen) == 0.0);
+        require("15.2/7 now", v(clock) > 0.0 && (v(clock) - 1e7 * now()).abs() < 1e-9);
+        read <- true;
+    }
+}
+
+module Top() {
+    signal power: Bit = true;
+    let state_kept = StateKept(power);
+    let shared = Shared(power);
+    let doubled = Doubled(power);
+    let crossed = Crossed(power);
+    let line = Line(power);
+    let flags = Flags(power);
+}

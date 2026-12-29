@@ -1,0 +1,12 @@
+//! Twin of `diode_rs.cir`: diode_rs: a diode with 100 ohm of series resistance.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module DiodeRs() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(5.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let d1 = Diode(r#out, gnd) { rs: 100.0 };
+}

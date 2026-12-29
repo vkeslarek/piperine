@@ -1,0 +1,26 @@
+//! The calls of `positions_reaction.msl` called from `analog` and from a body `let`: each node is 1 V where the value is
+//! the one the call gives and 2 V where it is not.
+
+fn tail(x: Logic<8>) -> bool { matches_bits(x, "0000001x") }
+fn arm(x: Logic<8>) -> bool { if x.is_x() { matches_bits(x, "0000001x") } else { false } }
+fn block(x: Logic<8>) -> bool { { matches_bits(x, "0000001x") } }
+fn matched(x: Logic<8>) -> bool { match x.is_x() { true => false, false => matches_bits(x, "0000001x") } }
+fn bound(x: Logic<8>) -> bool { let y = matches_bits(x, "0000001x"); y }
+fn made() -> Logic<8> { logic("0000001x") }
+
+module NodesBench() {
+    signal n0: Electrical; signal n1: Electrical; signal n2: Electrical; signal n3: Electrical; signal n4: Electrical; signal n5: Electrical;
+    signal n6: Electrical; signal n7: Electrical;
+    let held = tail(Logic::from(3u8));
+    let pattern = made();
+}
+analog for NodesBench {
+    v(n0) +> if tail(Logic::from(3u8)) { 1.0 } else { 2.0 };
+    v(n1) +> if !arm(Logic::from(3u8)) { 1.0 } else { 2.0 };
+    v(n2) +> if block(Logic::from(3u8)) { 1.0 } else { 2.0 };
+    v(n3) +> if matched(Logic::from(3u8)) && bound(Logic::from(3u8)) { 1.0 } else { 2.0 };
+    v(n4) +> if made().at(1) == LogicState::H && made().at(0) == LogicState::X { 1.0 } else { 2.0 };
+    v(n5) +> if held { 1.0 } else { 2.0 };
+    v(n6) +> if pattern.at(1) == LogicState::H { 1.0 } else { 2.0 };
+    v(n7) +> if pattern.at(7) == LogicState::L { 1.0 } else { 2.0 };
+}

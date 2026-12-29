@@ -1,0 +1,21 @@
+//! Twin of `inverter_one_line.cir`: the circuit of ngspice's txl1_1_line deck, a MOS inverter driving the lossy line into a capacitor, driven by a pulse of 2.2 V to 2.35 V with 8 ns edges, which the whole picoseconds of ngspice's line resolve.
+mod devices;
+use devices::*;
+use std::spice::line::SingleLossyTransmissionLine;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+use std::spice::passive::Capacitor;
+use std::spice::source::{VoltageSource, pulse};
+
+module InverterOneLine() {
+    signal a: Electrical;
+    signal b: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    let m5 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(1.8e-05), l: Some(9e-07), vto: Some(0.8), kp: Some(4.8e-05), gamma: Some(0.3), phi: Some(0.55), lambda: 0.0, cgso: 0.0, cgdo: 0.0, cj: Some(0.0), cjsw: Some(0.0), tox: Some(1.8e-05), ld: 0.0 }(gnd, g, a, gnd);
+    let m6 = Mos1 { polarity: MosfetPolarity::Pmos, w: Some(3.6e-05), l: Some(1e-06), vto: Some(-0.8), kp: Some(2.1e-05), gamma: Some(0.45), phi: Some(0.61), lambda: 0.0, cgso: 0.0, cgdo: 0.0, cj: Some(0.0), cjsw: Some(0.0), tox: Some(1.8e-05), ld: 0.0 }(vdd, g, a, vdd);
+    let cn2 = Capacitor { c: 0.025398e-12 }(a, gnd);
+    let cn3 = Capacitor { c: 0.007398e-12 }(b, gnd);
+    let y1 = SingleLossyTransmissionLine { r: 12.45, l: 8.972e-9, g: 0.0, c: 0.468e-12, length: 16.0 }(a, b);
+    let vsupply = Source { dc: 5.0 }(vdd, gnd);
+    let vs = VoltageSource(g, gnd) { waveform: pulse { v1: 2.2, v2: 2.35, td: 1n, tr: 8n, tf: 8n, pw: Some(8n), per: Some(60n) } };
+}

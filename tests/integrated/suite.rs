@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use piperine::{RequestOverrides, ApiProject, Session};
+use piperine::{RequestOverrides, Project, Session};
 use piperine_parity::scenario::{CompletedRun, ScenarioBatch, ScenarioRun, Stimulus};
 use piperine_transpile::Settings;
 
@@ -30,8 +30,8 @@ impl IntegratedPackage {
     }
 
     /// The package opened.
-    pub fn project() -> ApiProject {
-        ApiProject::at(&IntegratedPackage::directory()).unwrap_or_else(|failure| panic!("{failure}"))
+    pub fn project() -> Project {
+        Project::at(&IntegratedPackage::directory()).unwrap_or_else(|failure| panic!("{failure}"))
     }
 
     /// A session of the run `run`, built into `cache`.

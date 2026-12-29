@@ -1,0 +1,17 @@
+//! Twin of `process_terms.cir`: the remaining process terms at 100 C: cdscb, cdscd, cit, ags, poly depletion (ngate), k3b, dvt0w, prwg, prwb, prt, kt1l, b0, b1, dwg, dwb, the offsets of length and width and their exponents, the CV offsets, tox and the bin limits.
+mod devices;
+use devices::*;
+use std::spice::bsim::Bsim3;
+
+/// The card `ncard` of `process_terms.cir`.
+alias Card = Bsim3 { paramchk: 1, nch: Some(1.7e17), tox: 1.4e-08, toxm: Some(1.5e-08), wint: 5e-08, lint: 1e-08, ll: 1e-15, wl: 1e-15, lln: 1.1, wln: 1.1, lw: 1e-15, ww: 1e-15, lwn: 1.1, wwn: 1.1, lwl: 1e-22, wwl: 1e-22, xl: -3e-08, vth0: Some(0.7), k1: Some(0.5), k2: Some(0.0), k3b: 1.0, dvt0w: 0.1, dsub: Some(0.56), ngate: 5e19, cdscb: 1e-05, cdscd: 1e-05, cit: 1e-05, vfb: Some(-0.55), u0: Some(670.0), uc: Some(-4.65e-11), ags: 1.0, b0: 1e-08, b1: 5e-07, dwg: -1e-09, dwb: 1e-09, rsh: 10.0, rdsw: 100.0, prwg: 0.05, prwb: -0.2, cgbo: Some(0.0), cgdl: 2e-10, cgsl: 2e-10, noff: 0.9, voffcv: 0.02, kt1l: 1e-08, kt2: -0.022, ute: -1.48, uc1: Some(-5.6e-11), prt: 100.0, pbswg: Some(1.0), cjswg: Some(5e-10), mjswg: Some(0.33), tpb: 0.005, tcj: 0.001, tpbsw: 0.005, tcjsw: 0.001, tpbswg: 0.005, tcjswg: 0.001, cf: Some(1e-10), cgso: Some(1e-10), cgdo: Some(1e-10), llc: Some(1e-15), lwc: Some(1e-15), lwlc: Some(1e-22), wlc: Some(1e-15), wwc: Some(1e-15), wwlc: Some(1e-22), dlc: Some(2e-08), dwc: Some(3e-08), lintnoi: 1e-09, xw: 1e-08, lmin: 1e-08, lmax: 0.001, wmin: 1e-08, wmax: 0.001 };
+
+module ProcessTerms() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.0 }(g, gnd);
+    let v2 = Source { dc: 1.8 }(d, gnd);
+    let v3 = Source { dc: -0.5 }(b, gnd);
+    let m1 = Card { w: 6e-07, l: 2.5e-07 }(d, g, gnd, b);
+}

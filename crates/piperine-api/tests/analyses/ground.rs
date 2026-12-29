@@ -1,16 +1,13 @@
 //! `gnd`, the reference node (§6 rule 1), in a run: a probe with `gnd` first reads the negated potential, and a node with
 //! no path to `gnd` fails the operating point with `E0503` (§17.1).
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
 /// The modules the sources below place.
 const DEVICES: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
-                       pub module Capacitor(p: Electrical, n: Electrical) { c: f64 = 1n; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\n\
+                       pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 = 1n; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n\
                        pub module Resistor(p: Electrical, n: Electrical) { r: f64 = 1k; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n";
 
 /// A source run as an operating point of `Top`.
@@ -28,10 +25,10 @@ impl GroundRun {
             print: print.iter().map(|name| name.to_string()).collect(),
             ..RequestOverrides::default()
         };
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 }
 
@@ -42,6 +39,21 @@ fn name05_ac5_analog_design_has_node_no_path_gnd() {
     match GroundRun::operating_point(top, &[]) {
         Err(failure) => assert!(format!("{failure}").contains("E0503"), "{failure}"),
         Ok(table) => panic!("a node with no path to `gnd` solved: {table:?}"),
+    }
+}
+
+#[test]
+fn every_node_with_no_path_to_gnd_is_named() {
+    // `a` and `b` each meet `gnd` through a capacitor of their own, which is open in an operating point; `c` has a resistor
+    let top = "module Top() { signal a: Electrical; signal b: Electrical; signal c: Electrical;\n\
+               let ca = Capacitor(a, gnd); let cb = Capacitor(b, gnd); let v1 = Vsource(c, gnd); let rc = Resistor(c, gnd); }\n";
+    match GroundRun::operating_point(top, &[]) {
+        Err(failure) => {
+            let text = format!("{failure}");
+            assert!(text.contains("E0503") && text.contains("Top.ca.p (node Top.a)") && text.contains("Top.cb.p (node Top.b)"), "{text}");
+            assert!(!text.contains("Top.rc") && !text.contains("Top.v1"), "`c` has a path: {text}");
+        }
+        Ok(table) => panic!("two nodes with no path to `gnd` solved: {table:?}"),
     }
 }
 

@@ -1,0 +1,15 @@
+//! Twin of `noise_self_heating.cir`: the noise of a self-heated npn: the card of self_heating_ac (cth = 1e-6 J/K), its collector loaded by 1 kOhm, from 1 MHz to 100 MHz, far above the thermal corner.
+mod devices;
+use devices::*;
+use std::spice::bipolar::VbicSelfHeating;
+
+module NoiseSelfHeating() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal dt: Thermal;
+    signal vcc: Electrical;
+    let v1 = Source { dc: 0.8, ac: 1.0 }(b, gnd);
+    let v2 = Source { dc: 3.0 }(vcc, gnd);
+    let r2 = Resistor { r: 1000.0 }(vcc, c);
+    let q1 = VbicSelfHeating { is: 1e-16, ibei: 1e-18, iben: 5e-15, rcx: Some(10.0), rci: 60.0, rbx: Some(10.0), rbi: 40.0, re: Some(2.0), rbp: 40.0, vef: 10.0, ver: 4.0, ikf: 0.002, cje: 1e-13, cjc: 2e-14, tf: 1e-11, rth: 300.0, cth: 1e-06 }(c, b, gnd, gnd, dt);
+}

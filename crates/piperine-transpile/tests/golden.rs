@@ -1,7 +1,7 @@
 //! The design as one Rust source (the edge cases 1, 2 and 4; checks C2, C3, C6, C10, C100, C101, C103): the five M1 bodies, each the
 //! design alone, print as the pinned files of `tests/golden/`, their decoded table files as `<name>.tables.txt` (`PIPERINE_UPDATE_GOLDEN=1` rewrites them); a second transpilation gives the
-//! same bytes; every module, function, shape entry and function arm sits under a comment with its
-//! IR path and `file:line:col`; each IR function is a generic `fn` and each running body a `mod`
+//! same bytes; every module, function and function arm sits under a comment with its
+//! IR path and `file:line:col`, and every shape entry of the table file carries its `file:line:col`; each IR function is a generic `fn` and each running body a `mod`
 //! with a `DeviceImplementation` impl; a keyword name is raw in Rust and unchanged as an ABI name; a design
 //! with nothing to run has no module, builds a library of 0 modules and gives a circuit with no
 //! device, and a body with no `analog` block no `terms` function; and two sizes of a series, `chain` printed with fusion
@@ -75,7 +75,8 @@ impl GoldenDesigns {
                 default: Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(1.0))),
                 check: None,
                 check_label: None,
-                structural: false,
+                structure: Default::default(),
+                source: Default::default(),
                 origin: at(2, 5),
             }],
             nodes: vec![port("fn", 12), port("in", 28)],
@@ -138,27 +139,41 @@ impl PrintedLine {
             && col.is_some_and(|c| c.parse::<u32>().is_ok())
     }
 
+    /// Whether `line` is `/// MSL <path>, …, written at <file>:<line>:<col>.`, the doc line that locates a source type: the
+    /// type and the impls of the traits it derives (its `Carried` bytes and levels, its `Default`) are that one item.
+    fn locates_type(line: &str) -> bool {
+        let Some(body) = line.trim_start().strip_prefix("/// MSL `") else { return false };
+        let Some((_, origin)) = body.rsplit_once(" written at ") else { return false };
+        PrintedLine::locates(&format!("// {} @ {}", body, origin.trim_end_matches('.')))
+    }
+
+    /// The name of the source type a top-level `pub enum` or `pub struct` line declares, without its generic arguments.
+    fn type_name(line: &str) -> Option<&str> {
+        let rest = line.strip_prefix("pub enum ").or_else(|| line.strip_prefix("pub struct "))?;
+        rest.split(['<', ' ', '(', ';', '{']).next().filter(|name| !name.is_empty())
+    }
+
+    /// The source type a top-level `impl … for <type>` line implements a trait for, among `types`.
+    fn implemented_type<'t>(line: &str, types: &'t BTreeSet<String>) -> Option<&'t String> {
+        let (_, target) = line.strip_prefix("impl")?.rsplit_once(" for ")?;
+        let name = target.split(['<', ' ', '{']).next()?;
+        types.get(name)
+    }
+
     /// The kind of item a line opens, if it opens one the golden spec names.
+    fn is_shape_entry(line: &str) -> bool {
+        ["  continuous pin ", "  event pin ", "  term ", "  limit ", "  small-signal source ", "  crossing ", "  operating-point variable ", "  trace ", "  function ", "  reaction "]
+            .iter()
+            .any(|table| line.starts_with(table))
+    }
+
+    /// The kind of item `line` of a printed source opens.
     fn item(line: &str) -> Option<&'static str> {
         let t = line.trim_start();
         if t.starts_with("pub mod ") || t.starts_with("mod ") {
             Some("mod")
         } else if t.starts_with("fn ") || t.starts_with("pub fn ") || t.starts_with("pub extern \"C\" fn ") {
             Some("fn")
-        } else if [
-            "s.continuous_pin(",
-            "s.discrete_pin(",
-            "s.event_pin(",
-            "s.term(",
-            "s.limit(",
-            "s.small_signal_source(",
-            "s.crossing(",
-            "s.operating_point_variable(",
-            "s.trace(",
-            "s.function(",
-            "s.reaction(",
-        ].iter().any(|c| t.starts_with(c)) {
-            Some("shape entry")
         } else if t.split_once(" => Self::").is_some_and(|(k, _)| k.parse::<u32>().is_ok()) {
             Some("function arm")
         } else {
@@ -269,8 +284,25 @@ fn every_item_sits_under_its_path_and_origin() {
         let text = PrintedSource::source(ir);
         let lines: Vec<&str> = text.lines().collect();
         let mut seen = std::collections::BTreeMap::new();
+        // the source types a `/// MSL` doc line locates (T250: the `Option<f64>` the diode reaches), and whether the line
+        // is inside one of their trait impls, whose methods are members of that located item
+        let mut types = BTreeSet::new();
+        let mut in_type_impl = false;
         for (i, line) in lines.iter().enumerate() {
+            if let Some(type_name) = PrintedLine::type_name(line) {
+                let doc = lines[..i].iter().rev().find(|l| !l.starts_with("#["));
+                assert!(doc.is_some_and(|l| PrintedLine::locates_type(l)), "{name}: the type on line {} has no `/// MSL path, written at file:line:col` above it: {line}", i + 1);
+                types.insert(type_name.to_string());
+            }
+            if PrintedLine::implemented_type(line, &types).is_some() {
+                in_type_impl = true;
+            } else if *line == "}" {
+                in_type_impl = false;
+            }
             let Some(kind) = PrintedLine::item(line) else { continue };
+            if in_type_impl && kind == "fn" {
+                continue;
+            }
             *seen.entry(kind).or_insert(0) += 1;
             // an attribute sits between an item and its comment
             let mut above = i.checked_sub(1).map(|j| lines[j]);
@@ -280,8 +312,21 @@ fn every_item_sits_under_its_path_and_origin() {
             assert!(above.is_some_and(PrintedLine::locates), "{name}: the {kind} on line {} has no `// path @ file:line:col` above it: {line}", i + 1);
         }
         // every kind occurs in each design
-        for kind in ["mod", "fn", "shape entry", "function arm"] {
+        for kind in ["mod", "fn", "function arm"] {
             assert!(seen.get(kind).copied().unwrap_or(0) > 0, "{name}: no {kind} found");
+        }
+    }
+}
+
+#[test]
+fn every_shape_entry_of_the_table_has_its_origin() {
+    for (name, ir) in GoldenDesigns::core() {
+        let listing = PrintedSource::tables(ir);
+        let entries: Vec<&str> = listing.lines().filter(|line| PrintedLine::is_shape_entry(line)).collect();
+        assert!(!entries.is_empty(), "{name}: no shape entry");
+        for entry in entries {
+            let origin = entry.split_once("origin: \"").and_then(|(_, rest)| rest.split_once('"')).map_or("", |(origin, _)| origin);
+            assert!(PrintedLine::locates(&format!("// entry @ {origin}")), "{name}: no `file:line:col` in {entry}");
         }
     }
 }
@@ -290,11 +335,12 @@ fn every_item_sits_under_its_path_and_origin() {
 fn each_function_is_a_generic_fn_and_each_body_a_device_mod() {
     let (_, diode) = GoldenDesigns::core().into_iter().find(|(n, _)| *n == "diode").expect("the diode");
     let text = PrintedSource::source(diode.clone());
-    // the two IR functions the diode reaches (std/analog.msl's vt and pnjlim), generic over Real
+    // the three IR functions the diode reaches (std/analog.msl's vt and pnjlim, and std/option.msl's `unwrap_or` at `f64`,
+    // T250), generic over Real, each under the Rust spelling of its name
     let fns: Vec<&str> = text.lines().filter(|l| l.starts_with("fn ")).collect();
     assert_eq!(fns.len(), diode.functions().count(), "{fns:?}");
     for f in diode.functions() {
-        let prefix = format!("fn {}<R: RuntimeReal>(", f.name());
+        let prefix = format!("fn {}<R: RuntimeReal>(", Text::identifier(f.name()));
         assert!(fns.iter().any(|l| l.starts_with(&prefix)), "no `{prefix}…` in {fns:?}");
     }
     // one module per running body, each with its type and its DeviceImplementation impl
@@ -317,14 +363,18 @@ fn a_keyword_identifier_is_raw_and_the_abi_name_is_not() {
     let text = PrintedSource::source(GoldenDesigns::keywords());
     // in Rust: raw identifiers (RS-02 AC 2)
     assert!(text.contains("pub mod r#loop {"), "{text}");
-    assert!(text.contains("fn terms_block<R: RuntimeReal>(r#fn: R, r#in: R, r#type: R) -> [R; 1] {"), "{text}");
+    // its one term is affine, so the block printed is that of its constant and slopes
+    assert!(text.contains("fn terms_affine_block<R: RuntimeReal>(r#fn: R, r#in: R, r#type: R) -> "), "{text}");
     assert!(text.contains("let b0_flow_ = (r#fn - r#in) / r#type;"), "{text}");
     // in the ABI: the MSL names as written (edge case 4)
     // the param `type` is a discrete pin, a row of the table file, with the layout `F64` (8 bytes, one leaf 11, `f64`)
     let tables = PrintedSource::tables(GoldenDesigns::keywords());
     assert!(tables.contains("pin 0 `type` @ loop.msl:2:5 unit `` layout 8/8 [v leaf 11 at 0 x1] linkage Parameter flags 0"), "{tables}");
-    assert!(text.contains("ContinuousPinSpecification::new(\"fn\", Linkage::port(0))"), "{text}");
-    assert!(text.contains("ContinuousPinSpecification::new(\"in\", Linkage::port(1))"), "{text}");
+    for (at, name) in ["fn", "in"].into_iter().enumerate() {
+        let row = format!("continuous pin {at}: ContinuousPinSpecification {{ name: {name:?}, origin: \"loop.msl:1:");
+        assert!(tables.contains(&row), "{tables}");
+        assert!(tables.contains(&format!("linkage: Linkage {{ kind: Port, port_position: {at},")), "{tables}");
+    }
     assert!(text.contains("Thunk::<r#loop::Loop>::implemented(\"loop\"),"), "{text}");
 }
 
@@ -357,7 +407,8 @@ fn a_design_with_nothing_to_run_has_no_module() {
     let ir = b.finish(top);
     let text = PrintedSource::source(ir.clone());
     let mods: Vec<&str> = text.lines().filter(|l| l.trim_start().starts_with("pub mod ")).collect();
-    assert_eq!(mods, ["pub mod runtime;"], "{text}");
+    assert_eq!(mods, Vec::<&str>::new(), "{text}");
+    assert!(text.contains("\nextern crate piperine_runtime as runtime;\n"), "{text}");
     assert!(!text.contains("impl Device"), "{text}");
     assert!(text.contains("static MODULES: OnceLock<[RawDeviceType; 0]> = OnceLock::new();"), "{text}");
     assert!(text.contains("let modules = MODULES.get_or_init(|| []);"), "{text}");
@@ -386,7 +437,8 @@ fn a_body_without_analog_prints_no_terms_function() {
     assert!(!held.contains(" => Self::"), "{held}");
     assert!(held.contains("impl DeviceImplementation for RcHeld {"), "{held}");
     assert!(held.contains("fn evaluate(&self, function: FunctionIndex, _cx: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {"), "{held}");
-    assert!(held.contains("// pin 1 `out` @ "), "{held}");
+    let tables = PrintedSource::tables(HandCircuits::rc_held());
+    assert!(tables.contains("continuous pin 1: ContinuousPinSpecification { name: \"out\""), "{tables}");
     // the bodies that have one keep their terms function
     assert_eq!(text.matches("fn terms(cx_: &mut FunctionFrameLens<'_>)").count(), 3, "Vsource, Resistor, Capacitor");
 }

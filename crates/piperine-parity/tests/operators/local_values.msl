@@ -53,7 +53,7 @@ analog for F16 { v(o, gnd) +> ddx(clip(v(a, gnd)), v(a, gnd)); }
 module Bench16() { signal a: Electrical; signal o: Electrical; let m = F16(a, o); }
 analog for Bench16 { v(a, gnd) +> 0.7; }
 module F17(a: Electrical, o: Electrical) {}
-analog for F17 { v(o, gnd) +> ddx(last_accepted(v(a, gnd)).unwrap_or(2.0) * v(a, gnd), v(a, gnd)); }
+analog for F17 { v(o, gnd) +> ddx(last_accepted(a, gnd).unwrap_or(2.0) * v(a, gnd), v(a, gnd)); }
 module Bench17() { signal a: Electrical; signal o: Electrical; let m = F17(a, o); }
 analog for Bench17 { v(a, gnd) +> 0.7; }
 module F18(a: Electrical, o: Electrical) {}
@@ -61,15 +61,15 @@ analog for F18 { let m = v(a, gnd); let d = ddx(m * m, v(a, gnd)); m = m * 10.0;
 module Bench18() { signal a: Electrical; signal o: Electrical; let m = F18(a, o); }
 analog for Bench18 { v(a, gnd) +> 0.7; }
 module F19(a: Electrical, o: Electrical) {}
-analog for F19 { v(o, gnd) +> i(a, gnd) + ddx(i(a, gnd) * v(a, gnd), v(a, gnd)); i(a, gnd) +> ddt(v(a, gnd)) + 3.0; }
+analog for F19 { v(o, gnd) +> i(a, gnd) + ddx(i(a, gnd) * v(a, gnd), v(a, gnd)); i(a, gnd) +> ddt(a, gnd) + 3.0; }
 module Bench19() { signal a: Electrical; signal o: Electrical; let m = F19(a, o); }
 analog for Bench19 { v(a, gnd) +> 0.7; }
 module F20(a: Electrical, o: Electrical) {}
 analog for F20 { let s = 0.0; for j in 0..3 { s = s + i(a, gnd); i(a, gnd) +> 1.0; } v(o, gnd) +> s; }
 module Bench20() { signal a: Electrical; signal o: Electrical; let m = F20(a, o); }
 analog for Bench20 { v(a, gnd) +> 0.7; }
-module F24(a: Electrical, o: Electrical) {}
-analog for F24 { v(o, gnd) +> ddt(i(a, gnd)) + delay(i(a, gnd), 1n); i(a, gnd) +> 1.0; }
+module F24(a: Electrical, o: Electrical) { signal held: Tracked; }
+analog for F24 { potential(held) +> i(a, gnd); v(o, gnd) +> ddt(held) + delay(held, 1n); i(a, gnd) +> 1.0; }
 module Bench24() { signal a: Electrical; signal o: Electrical; let m = F24(a, o); }
 analog for Bench24 { v(a, gnd) +> 0.7; }
 module F25(a: Electrical, o: Electrical) {}

@@ -1,0 +1,14 @@
+//! Twin of `noise_mos2_linear.cir`: the channel noise of a level-2 transistor in the linear region (tests/e2e/twins/noise_mos2_linear.cir).
+mod devices;
+use devices::*;
+use std::spice::mosfet::Mos2;
+
+module NoiseMos2Linear() {
+    signal supply: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    let vdd = Source { dc: 5.0 }(supply, gnd);
+    let vg = Source { dc: 3.0, ac: 1.0 }(g, gnd);
+    let rd = NoisyResistor { r: 6200.0 }(supply, d);
+    let m1 = Mos2 { l: Some(1e-06), w: Some(0.0001), vto: Some(1.0), kp: Some(2e-05), lambda: 0.0, kf: 0.0 }(d, g, gnd, gnd);
+}

@@ -1,0 +1,12 @@
+//! items: note 22.6.4/2
+//! expect: run op
+//! checks: note 22.6.4/2 a leading plus and a trailing point are numbers
+
+module Top() {}
+
+digital for Top {
+    on settle() {
+        let row: [(f64, f64); 1] = parse_table("+1.0 1.\n");
+        require("note 22.6.4/2 a leading plus and a trailing point are numbers", row[0].0 == 1.0 && row[0].1 == 1.0);
+    }
+}

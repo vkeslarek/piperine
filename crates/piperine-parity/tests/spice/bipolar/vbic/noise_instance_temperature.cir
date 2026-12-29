@@ -1,0 +1,9 @@
+* the thermal noise of rc, rb, re, rbp, rci and rbi of an instance at temp = 85 degrees Celsius with dtemp = 5: the device and its thermal noise at 90 degrees (vbictemp.c 39-41 store temp + dtemp in VBICtemp, which vbicnoise.c 97-101 read), the base resistance large enough that the noise temperature moves the density beyond the contract
+V1 vin 0 DC 0.75 AC 1
+R1 vin b 1000 noisy=0
+V2 vcc 0 DC 3
+R2 vcc c 1000 noisy=0
+Q1 c b 0 0 n1 temp=85 dtemp=5
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 rcx=20 rbx=2000 re=20 rbp=40 cje=1e-13)
+.noise v(c) v1 dec 3 1k 1Meg
+.end

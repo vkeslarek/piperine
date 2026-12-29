@@ -1,0 +1,10 @@
+//! items: 3.7.8
+//! expect: refuse E0164 at 10:36
+
+trait A { fn id(self) -> u8; }
+trait B { fn id(self) -> u8; }
+struct S {}
+impl A for S { fn id(self) -> u8 { 1 } }
+impl B for S { fn id(self) -> u8 { 2 } }
+module Top() { signal o: Bit<u8> = 0; }
+digital for Top { on init() { o <- S {}.id(); } }

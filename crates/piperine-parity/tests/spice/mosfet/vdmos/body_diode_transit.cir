@@ -1,0 +1,9 @@
+* the reverse recovery of the body diode by its transit-time charge alone (tt, no vp): forward at -2 V through 10 Ohm, switched to 10 V at 500 ns
+V1 vin 0 PULSE(-2 10 500n 10n 10n 1u 2u)
+R1 vin d 10
+V2 g 0 DC 0
+M1 d g 0 mn
+.model mn vdmos (vto=4 kp=25 is=2.5p n=1.1 rb=0.01 cjo=0.5n tt=100n)
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 1n 1.5u 0 50p
+.end

@@ -1,0 +1,47 @@
+//! items: 22.5.8/3, 22.5.8/5, 22.5.8/6, 22.5.9/1, 22.5.9/2
+//! expect: run transient stop=40n max_step=1n
+//! checks: 22.5.8/3 drive, 22.5.8/3 release, 22.5.8/5 definition, 22.5.8/6 initial, 22.5.9/1 before ton, 22.5.9/1 after ton, 22.5.9/1 before toff, 22.5.9/1 after toff, 22.5.9/2 short
+
+nature Line;
+impl Discrete<Driven> for Line {}
+impl Resolve<Driven> for Line {
+    fn resolve<const N: usize>(drives: [Driven; N]) -> Driven {
+        Driven::strongest(drives)
+    }
+}
+
+module Top() {
+    signal oe: Bit = false;
+    signal x: Bit<Logic> = Logic::H;
+    signal y: Line;
+    let pad = TribufDelayed(y, true, oe);
+    // the result of `inertial`, read in a definition
+    let late = inertial(x, 5n);
+    let inverted = !late;
+}
+
+digital for Top {
+    on at(1n) {
+        // at (0, ·) the result follows the input, with no `tpd` to wait out
+        require("22.5.8/6 initial", late.is_high());
+        require("22.5.8/5 definition", inverted.is_low());
+    }
+    on at(10n) { oe <- true; }
+    // `ton` is 100 ps while `oe` is high
+    on at(10.05n) { require("22.5.9/1 before ton", y.s == Strength::HighZ); }
+    on at(10.15n) {
+        require("22.5.9/1 after ton", y.s == Strength::Strong && y.v.is_high());
+        require("22.5.8/3 drive", y.s == Strength::Strong);
+    }
+    on at(20n) { oe <- false; }
+    // `toff` is 300 ps once `oe` is low: slower to release than to drive
+    on at(20.2n) {
+        require("22.5.9/1 before toff", y.s == Strength::Strong);
+        require("22.5.8/3 release", y.s == Strength::Strong);
+    }
+    on at(20.35n) { require("22.5.9/1 after toff", y.s == Strength::HighZ); }
+    // a 50 ps pulse of `oe` is shorter than `ton`: it never reaches the net
+    on at(30n) { oe <- true; }
+    on at(30.05n) { oe <- false; }
+    on at(30.12n) { require("22.5.9/2 short", y.s == Strength::HighZ); }
+}

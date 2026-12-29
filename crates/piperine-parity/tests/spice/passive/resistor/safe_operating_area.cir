@@ -1,0 +1,6 @@
+* a bv_max the run stays below
+V1 vin 0 DC 1
+R1 vin out 1000
+R2 out 0 3000 bv_max=5
+.op
+.end

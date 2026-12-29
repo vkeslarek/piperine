@@ -5,26 +5,16 @@
 
 use std::path::PathBuf;
 
-use piperine_api::{Failure, RequestOverrides};
+use piperine_api::{CancelToken, Failure, HostValue, Project, RequestAnalysis, RequestOverrides, RunSpec};
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyDict, PyInt};
+use pyo3::types::{PyBool, PyDict, PyInt, PyString};
 
+use crate::design::NativeCancelToken;
 use crate::failure::FailureMap;
-
-/// One value of the numeric `params` map: a real the Rust request holds, or an integer no `f64`
-/// holds exactly, which the Rust param-text path reads in its exact decimal form.
-enum ParamReading {
-    /// A real, as the Rust numeric request holds it.
-    Number(f64),
-    /// An exact integer, as the text the Rust param-text path reads.
-    Text(String),
-}
 
 /// What reading a request keeps besides the overrides themselves.
 #[derive(Default)]
 struct KeywordState {
-    /// The exact integers of `params`, as parameter texts.
-    exact: Vec<(String, String)>,
     /// Whether `resolution` was given.
     resolution: bool,
     /// Whether its alias `time_resolution` was given.
@@ -32,17 +22,22 @@ struct KeywordState {
 }
 
 /// The keys a Python request may give, in the order the Rust host lists them.
-const KEYS: [&str; 35] = [
+const KEYS: [&str; 48] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
-    "params", "param_texts", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
-    "time_resolution", "maxrounds", "maxmicro", "max_steps", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
-    "table_file", "record_file",
+    "params", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
+    "time_resolution", "maxrounds", "maxmicro", "max_steps", "threads", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
+    "ports", "z0", "fourier", "harmonics", "table_file", "record_file", "sweeps", "mc", "vary", "jobs", "cancel", "gradients", "exclude_gradients",
 ];
+
+/// The keys `analyze_here` takes: the analysis and what `dc`, `ac` and `noise` read.
+const ANALYSIS_KEYS: [&str; 9] = ["analysis", "sweep", "from", "to", "step", "per_decade", "points", "output", "input"];
 
 /// The request a Python keyword mapping describes.
 pub(crate) struct KeywordOverrides {
     /// The overrides the keywords name.
     pub(crate) overrides: RequestOverrides,
+    /// The token `cancel` names: a host option, which no run key and no flag gives.
+    pub(crate) cancel: Option<CancelToken>,
 }
 
 impl KeywordOverrides {
@@ -51,15 +46,57 @@ impl KeywordOverrides {
     pub(crate) fn read(py: Python<'_>, keywords: &Bound<'_, PyDict>) -> PyResult<KeywordOverrides> {
         let mut request = RequestOverrides::default();
         let mut state = KeywordState::default();
+        let mut cancel = None;
         for (key, value) in keywords.iter() {
             let key: String = key.extract().map_err(|_| KeywordOverrides::unknown(py, "<key>"))?;
+            if key == "cancel" {
+                cancel = Some(KeywordOverrides::token(py, &value)?);
+                continue;
+            }
             KeywordOverrides::assign(py, &mut request, &mut state, &key, &value)?;
         }
-        if !state.exact.is_empty() {
-            state.exact.append(&mut request.param_texts);
-            request.param_texts = state.exact;
+        Ok(KeywordOverrides { overrides: request, cancel })
+    }
+
+    /// The request of the run `run` of `project` these keywords make; a refusal is the facade's `RequestError`.
+    pub(crate) fn requested(self, py: Python<'_>, project: &Project, run: Option<&str>) -> PyResult<RunSpec> {
+        let mut spec = project.request(run, &self.overrides).map_err(|failure| FailureMap::keyword(py, &failure))?;
+        spec.options.cancel = self.cancel;
+        Ok(spec)
+    }
+
+    /// The analysis `analyze_here` runs, of these keywords alone: its name and the keys that analysis reads. Any other key is
+    /// `P0010` naming it, since the run it joins keeps its own.
+    pub(crate) fn analysis(self, py: Python<'_>) -> PyResult<RequestAnalysis> {
+        let spec = RunSpec::from_flags("analyze_here", &self.overrides).map_err(|failure| FailureMap::keyword(py, &failure))?;
+        Ok(spec.analysis)
+    }
+
+    /// Refuses a key of `keywords` that no analysis at the last instant reads.
+    pub(crate) fn analysis_keys(py: Python<'_>, keywords: &Bound<'_, PyDict>) -> PyResult<()> {
+        for key in keywords.keys() {
+            let key: String = key.extract().map_err(|_| KeywordOverrides::unknown(py, "<key>"))?;
+            if !ANALYSIS_KEYS.contains(&key.as_str()) {
+                let message = format!("`analyze_here` takes the keys of its analysis ({}), not `{key}`", ANALYSIS_KEYS[1..].join(", "));
+                return Err(FailureMap::keyword(py, &Failure::Host { code: "P0010", message }));
+            }
         }
-        Ok(KeywordOverrides { overrides: request })
+        Ok(())
+    }
+
+    /// `spec` with these keywords over it; it keeps its own token when they name none.
+    pub(crate) fn merged(self, py: Python<'_>, spec: &RunSpec) -> PyResult<RunSpec> {
+        let mut merged = spec.merged(&self.overrides).map_err(|failure| FailureMap::keyword(py, &failure))?;
+        merged.options.cancel = self.cancel.or_else(|| spec.options.cancel.clone());
+        Ok(merged)
+    }
+
+    /// The token of a `piperine.CancelToken`.
+    fn token(py: Python<'_>, value: &Bound<'_, PyAny>) -> PyResult<CancelToken> {
+        let native = value.getattr("_native").map_err(|_| KeywordOverrides::wrong(py, "cancel", "a piperine.CancelToken"))?;
+        let held = native.downcast::<NativeCancelToken>().map_err(|_| KeywordOverrides::wrong(py, "cancel", "a piperine.CancelToken"))?;
+        let token = held.borrow().token.clone();
+        Ok(token)
     }
 
     /// Stores the keyword `key` into `request` (or `state`), refusing an unknown key or a wrong shape.
@@ -72,20 +109,24 @@ impl KeywordOverrides {
             "print" => request.print = KeywordOverrides::strings(py, key, value)?,
             "streams" => request.streams = KeywordOverrides::strings(py, key, value)?,
             "wrt" => request.with_respect_to = KeywordOverrides::strings(py, key, value)?,
+            "gradients" => request.gradients = KeywordOverrides::strings(py, key, value)?,
+            "exclude_gradients" => request.exclude_gradients = KeywordOverrides::strings(py, key, value)?,
             "input" => request.input = Some(KeywordOverrides::string(py, key, value)?),
             "output" => request.output = Some(KeywordOverrides::string(py, key, value)?),
-            "params" => {
-                let (numbers, texts) = KeywordOverrides::params(py, key, value)?;
-                request.params = numbers;
-                state.exact.extend(texts);
-            }
-            "param_texts" => request.param_texts = KeywordOverrides::texts(py, key, value)?,
+            "ports" => request.ports = Some(KeywordOverrides::strings(py, key, value)?),
+            "z0" => request.z0 = Some(KeywordOverrides::one_or_more(py, key, value)?),
+            "params" => request.params = KeywordOverrides::params(py, key, value)?,
             "nodeset" => request.nodeset = KeywordOverrides::numbers(py, key, value)?,
             "simparam" => request.simparam = KeywordOverrides::numbers(py, key, value)?,
             "table_file" => request.table_file = Some(KeywordOverrides::path(py, key, value)?),
             "record_file" => request.record_file = Some(KeywordOverrides::path(py, key, value)?),
-            "csv" | "records" | "plot" | "all_checks" => return Err(KeywordOverrides::command_line_only(py, key)),
+            "csv" | "records" | "plot" | "raw" | "raw_format" | "all_checks" => return Err(KeywordOverrides::command_line_only(py, key)),
             "resolution" | "time_resolution" => KeywordOverrides::resolution(py, request, state, key, value)?,
+            // the batch flags; `optimize` has no flag, so it is a key of a run table and the arguments of `Project.optimize`
+            "sweeps" => request.sweeps = KeywordOverrides::strings(py, key, value)?,
+            "mc" => request.mc = Some(KeywordOverrides::string(py, key, value)?),
+            "vary" => request.vary = KeywordOverrides::strings(py, key, value)?,
+            "jobs" => request.jobs = Some(KeywordOverrides::integer(py, key, value)? as usize),
             other => KeywordOverrides::quantity(py, request, other, value)?,
         }
         Ok(())
@@ -107,11 +148,16 @@ impl KeywordOverrides {
             "vntol" => request.vntol = Some(KeywordOverrides::number(py, key, value)?),
             "trtol" => request.trtol = Some(KeywordOverrides::number(py, key, value)?),
             "temp" => request.temp = Some(KeywordOverrides::number(py, key, value)?),
+            "ttol" => request.ttol = Some(KeywordOverrides::number(py, key, value)?),
+            "dt_min" => request.dt_min = Some(KeywordOverrides::number(py, key, value)?),
             "maxrounds" => request.maxrounds = Some(KeywordOverrides::integer(py, key, value)?),
             "maxmicro" => request.maxmicro = Some(KeywordOverrides::integer(py, key, value)?),
             "max_steps" => request.max_steps = Some(KeywordOverrides::integer(py, key, value)?),
+            "threads" => request.threads = Some(KeywordOverrides::integer(py, key, value)?),
             "period" => request.period = Some(KeywordOverrides::number(py, key, value)?),
             "tstab" => request.tstab = Some(KeywordOverrides::number(py, key, value)?),
+            "fourier" => request.fourier = Some(KeywordOverrides::number(py, key, value)?),
+            "harmonics" => request.harmonics = Some(KeywordOverrides::integer(py, key, value)?),
             other => return Err(KeywordOverrides::unknown(py, other)),
         }
         Ok(())
@@ -163,7 +209,29 @@ impl KeywordOverrides {
 
     /// One real value.
     fn number(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<f64> {
-        value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a number"))
+        let number = value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a number"))?;
+        KeywordOverrides::refuse_rounded(value)?;
+        Ok(number)
+    }
+
+    /// Raises the `E0802` of an integer no `f64` is, where it is read as one.
+    pub(crate) fn refuse_rounded(value: &Bound<'_, PyAny>) -> PyResult<()> {
+        if !value.hasattr("__index__")? {
+            return Ok(());
+        }
+        let digits = value.call_method0("__index__")?.str()?.to_string();
+        match HostValue::number(&digits) {
+            Some(Err(refusal)) => Err(FailureMap::keyword(value.py(), &refusal)),
+            _ => Ok(()),
+        }
+    }
+
+    /// One real value, or a sequence of them.
+    fn one_or_more(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
+        if let Ok(one) = value.extract::<f64>() {
+            return Ok(vec![one]);
+        }
+        value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a number or a list of numbers"))
     }
 
     /// One whole-number value.
@@ -190,72 +258,48 @@ impl KeywordOverrides {
         value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a mapping or a sequence of name and number pairs"))
     }
 
-    /// Ordered name and value entries, from a mapping or a sequence of pairs. An integer no
-    /// `f64` holds exactly is returned as its exact decimal text, for the Rust param-text path;
-    /// every other value stays a real of the Rust numeric request.
-    fn params(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<(Vec<(String, f64)>, Vec<(String, String)>)> {
-        let mut numbers = Vec::new();
-        let mut texts = Vec::new();
+    /// Ordered name and value entries, from a mapping or a sequence of pairs.
+    fn params(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<Vec<(String, HostValue)>> {
+        let mut params = Vec::new();
         if let Ok(mapping) = value.downcast::<PyDict>() {
             for (name, number) in mapping.iter() {
                 let name: String = name.extract().map_err(|_| KeywordOverrides::wrong(py, key, "names as strings"))?;
-                KeywordOverrides::push_param(py, key, name, &number, &mut numbers, &mut texts)?;
+                params.push((name, KeywordOverrides::param_reading(py, key, &number)?));
             }
-            return Ok((numbers, texts));
+            return Ok(params);
         }
         let entries: Vec<(String, Py<PyAny>)> = value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a mapping or a sequence of name and number pairs"))?;
         for (name, number) in entries {
-            KeywordOverrides::push_param(py, key, name, number.bind(py), &mut numbers, &mut texts)?;
+            params.push((name, KeywordOverrides::param_reading(py, key, number.bind(py))?));
         }
-        Ok((numbers, texts))
+        Ok(params)
     }
 
-    /// Adds one `params` entry to the numeric values or the exact texts.
-    fn push_param(
-        py: Python<'_>,
-        key: &str,
-        name: String,
-        value: &Bound<'_, PyAny>,
-        numbers: &mut Vec<(String, f64)>,
-        texts: &mut Vec<(String, String)>,
-    ) -> PyResult<()> {
-        match KeywordOverrides::param_reading(py, key, value)? {
-            ParamReading::Number(number) => numbers.push((name, number)),
-            ParamReading::Text(text) => texts.push((name, text)),
-        }
-        Ok(())
-    }
-
-    /// One `params` value: a `bool` as its text, a real, or an integer whose `f64` rounding is not the integer itself.
-    fn param_reading(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<ParamReading> {
+    /// One `params` value: a text as it is, `None` and a `bool` as theirs, a real, or an integer whose `f64` rounding is not the integer itself
+    /// as its digits.
+    fn param_reading(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<HostValue> {
         if let Ok(flag) = value.downcast::<PyBool>() {
-            // a `bool` is no number: it is the text `true` or `false`, which the Rust param-text path reads by the param's type (as `--param name=true` does)
-            return Ok(ParamReading::Text(if flag.is_true() { "true" } else { "false" }.to_string()));
+            // a `bool` is no number: it is the text `true` or `false`, which the param's type reads (as `--param name=true` does)
+            return Ok(HostValue::Text(if flag.is_true() { "true" } else { "false" }.to_string()));
         }
-        if value.is_instance_of::<PyInt>() && !value.is_instance_of::<PyBool>() {
+        if let Ok(text) = value.downcast::<PyString>() {
+            // a text is read by the param's own type, as `--param name=text` is
+            return Ok(HostValue::Text(text.to_string_lossy().into_owned()));
+        }
+        if value.is_none() {
+            // the `none` of an `Option` param, the text its type reads
+            return Ok(HostValue::Text("None".to_string()));
+        }
+        if value.is_instance_of::<PyInt>() {
             if let Ok(integer) = value.extract::<i128>() {
                 let number = integer as f64;
                 if number as i128 == integer {
-                    return Ok(ParamReading::Number(number));
+                    return Ok(HostValue::Real(number));
                 }
             }
             let text = value.str().map_err(|_| KeywordOverrides::wrong(py, key, "a whole number"))?.to_string_lossy().into_owned();
-            return Ok(ParamReading::Text(text));
+            return Ok(HostValue::Text(text));
         }
-        Ok(ParamReading::Number(value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "values as numbers"))?))
-    }
-
-    /// Ordered name and text entries, from a mapping or a sequence of pairs.
-    fn texts(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<Vec<(String, String)>> {
-        if let Ok(mapping) = value.downcast::<PyDict>() {
-            let mut entries = Vec::with_capacity(mapping.len());
-            for (name, text) in mapping.iter() {
-                let name: String = name.extract().map_err(|_| KeywordOverrides::wrong(py, key, "names as strings"))?;
-                let text: String = text.extract().map_err(|_| KeywordOverrides::wrong(py, key, "values as strings"))?;
-                entries.push((name, text));
-            }
-            return Ok(entries);
-        }
-        value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a mapping or a sequence of name and text pairs"))
+        Ok(HostValue::Real(value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "values as numbers"))?))
     }
 }

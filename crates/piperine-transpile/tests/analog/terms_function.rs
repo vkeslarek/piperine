@@ -15,8 +15,7 @@ use piperine_abi::caller::{CallError, DeviceHandle};
 use piperine_abi::raw::{RawWrite, aspect, discrete_pin_flag, linkage_kind};
 use piperine_device_fixtures::shapes::View;
 use piperine_ir::{
-    Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, Expression, InstanceSpec, IrBuilder, Local, LastAcceptedSite, NodeRef, NodeRole,
-    Operator, IrOrigin, BodyParam, QuantityRole, IrReal, Statement, Terminal, ValueType,
+    Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, Expression, InstanceSpec, IrBuilder, Local, NodeRef, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, IrReal, Statement, Terminal, ValueType, HistoryOperator, HistorySite,
 };
 use piperine_ir_fixtures::circuits::HandCircuits;
 
@@ -82,7 +81,7 @@ impl TermsLaboratory {
         names.iter().position(|n| n == "terms").expect("a terms function") as u32
     }
 
-    /// `Signs(p, n)`: `i(p, n) +> 3·v(p, n) − 1.0` then `i(p, n) +> −ddt(5·v(p, n))`, written as
+    /// `Signs(p, n)`: `i(p, n) +> 3·v(p, n) − 1.0` then `charge(q) +> 5·v(p, n); i(p, n) +> −ddt(q)`, written as
     /// the addends `[3·v, −(1.0)]` and `[−ddt(5·v)]`.
     fn signs() -> CompiledBodies {
         let mut b = IrBuilder::new();
@@ -126,7 +125,7 @@ impl TermsLaboratory {
         CompiledBodies::of(b.finish(top))
     }
 
-    /// `Remember(a, n)`: `i(a, gnd) +> 0.5 * last_accepted(v(a, gnd))`, one last-accepted site.
+    /// `Remember(a, n)`: `i(a, gnd) +> 0.5 * last_accepted(a, gnd)`, one last-accepted site.
     fn last_accepted_body() -> CompiledBodies {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
@@ -134,7 +133,7 @@ impl TermsLaboratory {
         let mut e = ExpressionBuilder::new(&mut b, "remember.msl", 2, 5);
         let probe = e.probe(Terminal::Node(0), Terminal::Ground);
         let half = e.real(0.5);
-        let remembered = b.expression(Expression::LastAccepted(0), ValueType::F64, at.clone());
+        let remembered = b.expression(Expression::History(HistoryOperator::LastAccepted.site(0)), ValueType::F64, at.clone());
         let halved = ExpressionBuilder::new(&mut b, "remember.msl", 2, 5).binary(BinaryOp::Mul, half, remembered);
         let contribution = b.statement(Statement::Contribute {
             branch: 0,
@@ -153,7 +152,7 @@ impl TermsLaboratory {
             analog: Some(vec![contribution]),
             children: vec![],
         });
-        b.last_accepted(body, LastAcceptedSite { name: "last_accepted0".into(), input: probe, origin: at }).expect("a body this builder handed out");
+        b.history(body, HistorySite::new(HistoryOperator::LastAccepted, "last_accepted0", probe, at)).expect("a body this builder handed out");
         let top = Devices::alone(&mut b, body, "R", 1, vec![]);
         CompiledBodies::of(b.finish(top))
     }
@@ -170,7 +169,7 @@ impl TermsLaboratory {
         let c = e.real(0.3);
         let linear = e.binary(BinaryOp::Add, scaled, c);
         let vp = e.probe(Terminal::Node(0), Terminal::Ground);
-        let curved = e.math(piperine_ir::MathFn::Exp, vp);
+        let curved = e.math(piperine_ir::ValueMethod::Exp, vp);
         let direct = |value| Addend { operator: Operator::Direct, negated: false, value };
         let first = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![direct(linear)] });
         let second = b.statement(Statement::Contribute { branch: 1, quantity: QuantityRole::Flow, addends: vec![direct(curved)] });
@@ -215,7 +214,7 @@ impl TermsLaboratory {
         let contribute = b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![direct] });
         let at = IrOrigin { file: "flag.msl".into(), line: 1, column: 1 };
         let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at.clone() };
-        let param = |name: &str, ty, default| BodyParam { name: name.into(), value_type: ty, default: Some(default), check: None, check_label: None, structural: false, origin: at.clone() };
+        let param = |name: &str, ty, default| BodyParam { name: name.into(), value_type: ty, default: Some(default), check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: at.clone() };
         let local = |name: &str| Local { name: name.into(), value_type: ValueType::F64, mutable: false };
         let body = b.body(BodySpec {
             name: "Flag".into(),
@@ -243,7 +242,8 @@ impl TermsLaboratory {
         CompiledBodies::of(ir)
     }
 
-    /// The diode's `terms` reads: `[vd, is, n, cj0, temperature, temperature given, GMIN]`; the run set its temperature.
+    /// The diode's `terms` reads: `[vd, is, n, cj0, temperature, temperature given, GMIN]`, and the prepared pin
+    /// `Written::eval` computes; the run set its temperature.
     fn diode_reads(vd: f64, is: f64, n: f64, cj0: f64, t: f64, gmin: f64) -> Vec<In> {
         [In::F64(vd), In::F64(is), In::F64(n), In::F64(cj0), In::F64(t), In::Byte(1), In::F64(gmin)].into()
     }
@@ -549,13 +549,13 @@ impl Check {
 
 #[test]
 fn last_accepted_prints_its_term() {
-    // ABI §6.1, §6.1.2: the terms of a last-accepted site write the output pin's own value `u`, and `-x`, `x` being the
-    // site's input `v(a, gnd)`; the flow `0.5 * u` reads the pin. With a = 0.5 and u = 0.25 the writes are the flow
-    // 0.125, the term u = 0.25 and the history term -0.5.
+    // ABI §6.1, §6.1.2, §6.1.3: the term of a last-accepted site names no pin and writes `x`, the site's input
+    // `v(a, gnd)`; the flow `0.5 * u` reads its output `u`. With a = 0.5 and u = 0.25 the writes are the flow
+    // 0.125 and the term x = 0.5.
     let m = TermsLaboratory::last_accepted_body();
     let h = m.instance("Remember");
     let view = View { shape: m.compiled_module("Remember").default_shape() };
     assert_eq!(view.function_names(), ["terms"]);
     let out = Terms::eval(&h, 0, &[In::F64(0.5), In::F64(0.25)], None).expect("terms");
-    assert_eq!(out.values, [0.125, 0.25, -0.5]);
+    assert_eq!(out.values, [0.125, 0.5]);
 }

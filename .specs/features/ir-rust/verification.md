@@ -277,7 +277,7 @@ Survived: plan statement walk visiting `else` before `then` (F-B3). Equivalent: 
 | C76 | `digital_shape.rs` `a_drive_is_a_discrete_function` | yes |
 | C77 | `digital_shape.rs` `an_event_is_an_event_pin_and_its_function` | yes - T34's rewrite of T32's five write assertions to `CHANGED` follows abi.md §4.1 ("one byte: nonzero fires it") and `validate`; a correction, not a weakening. §11.4's `PREVIOUS` read is legitimately absent (IR `rise` = changed && high) |
 | C78 | `digital_shape.rs` `a_reaction_lists_its_events_reads_and_statements` | no - a plan walk with `else` before `then` stays green (F-B3) |
-| C79 | `digital_shape.rs` `only_a_literal_positive_delay_is_later` | yes |
+| C79 | `digital_shape.rs` `a_literal_positive_delay_and_a_delay_of_params_are_promised` | yes |
 | C80 | `digital_shape.rs` `a_delayed_drive_is_a_pin_an_event_and_a_reaction` | yes (shape); behavior was checked by the Verifier's own example below |
 | C81 | `digital_shape.rs` `a_cross_event_is_a_watch_with_partials` | yes (shape); the compiled watch's behavior is C93 |
 | C82 | `digital_shape.rs` `an_analog_read_of_a_carrier_is_a_read_of_terms` | yes |

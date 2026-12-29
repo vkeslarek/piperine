@@ -6,6 +6,7 @@
 //! param's `where` over the params it reads, as a generic block run over `f64` returning `bool`,
 //! written as the known `BIT` `HIGH` or `LOW`.
 
+
 use piperine_ir::{EventSource, Expression, ExpressionId, IrOrigin, Statement};
 use piperine_plan::{FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
@@ -33,13 +34,10 @@ impl<'a> AnalogPrinter<'a> {
         let slice = self.slice_of(guard.mode, &[guard.condition], guard.statement);
         let reads: Vec<(usize, PlanSource)> =
             guard.function.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
-        t.comment(&format!("{}.analog, the condition of `{name}`", self.body.name()), origin);
+        t.comment(&format!("{}.analog, the condition of `{name}`", Text::body_label(self.body.name())), origin);
         t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> bool {{", self.block_params(&reads)?));
-        let mut lines = Vec::new();
-        for id in &slice.statements {
-            lines.push(self.values.statement(*id)?);
-        }
-        lines.push(self.values.expression(guard.condition)?);
+        let mut lines = self.slice_lines(guard.mode, &slice)?;
+        lines.push(self.values_in(guard.mode).expression(guard.condition)?);
         t.indented(|t| {
             for line in &lines {
                 t.line(line);
@@ -65,11 +63,11 @@ impl<'a> AnalogPrinter<'a> {
         None
     }
 
-    /// The `let` that binds each read of a site function from `cx_`, as `decode` does: a real, a
+    /// The `let` that binds each read of function `f` its blocks use from `cx_`, as `decode` does: a real, a
     /// `bool`, an integer, or a carrier's pin decoded into its value (ABI §7.2:
-    /// an analog function may read discrete pins).
-    pub(crate) fn bind_reads(&self, reads: &[(usize, PlanSource)]) -> Result<Vec<String>, TranspileError> {
-        reads.iter().map(|(i, s)| self.decode("cx_", *i, *s)).collect()
+    /// an analog function may read discrete pins). A function binds no other read of its shape.
+    pub(crate) fn bind_reads(&self, f: &FunctionPlan, reads: &[(usize, PlanSource)]) -> Result<Vec<String>, TranspileError> {
+        reads.iter().map(|(i, source)| self.decode("cx_", &f.reads, *i, *source)).collect()
     }
 
     /// The parameters of a block over the reads it uses, typed as `block_type` types them: `R` for a
@@ -106,12 +104,9 @@ impl<'a> AnalogPrinter<'a> {
 
         let mut t = Text::new();
         let returns = if phase.is_some() { "(R, R)" } else { "R" };
-        t.comment(&format!("{}.analog, `ac_stim` site `{name}`: its magnitude and phase", self.body.name()), origin);
+        t.comment(&format!("{}.analog, `ac_stim` site `{name}`: its magnitude and phase", Text::body_label(self.body.name())), origin);
         t.line(&format!("fn {name}_stim_block<R: RuntimeReal>({}) -> {returns} {{", self.block_params(&reads)?));
-        let mut lines = Vec::new();
-        for id in &slice.statements {
-            lines.push(self.values.statement(*id)?);
-        }
+        let mut lines = self.slice_lines(PlanMode::Stimulus(site_index), &slice)?;
         lines.push(match phase {
             Some(p) => format!("({}, {})", self.values.expression(mag)?, self.values.expression(p)?),
             None => self.values.expression(mag)?,
@@ -124,16 +119,7 @@ impl<'a> AnalogPrinter<'a> {
         t.line("}");
         t.line("");
 
-        let names: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
-        t.line(&format!(
-            "// function {k} `stim:{site_index}`: reads {}; writes {} @ {}",
-            names.join(", "),
-            writes.join(", "),
-            self.function_origin(k)
-        ));
-        t.line(&format!("fn {name}_stim(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
-        let mut body = self.bind_reads(&reads)?;
+        let mut body = self.bind_reads(f, &reads)?;
         let call = format!("Self::{name}_stim_block::<f64>({})", self.block_arguments(&reads));
         let (re, im) = if phase.is_some() {
             body.push(format!("let (mag_, phase_) = {call};"));
@@ -150,15 +136,8 @@ impl<'a> AnalogPrinter<'a> {
             other => return Err(self.unsupported(&format!("the writes {other:?} of stimulus {name}"))),
         }
         body.push("Ok(())".to_string());
-        t.indented(|t| {
-            for l in &body {
-                t.line(l);
-            }
-        });
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        self.frame_function(&mut t, k, f, &format!("stim:{site_index}"), &format!("{name}_stim"), &body);
+        Ok(t.item())
     }
 
     /// `ttol<e>_block` and `ttol<e>` (or `etol`), for function `k` of the plan, which runs
@@ -182,22 +161,14 @@ impl<'a> AnalogPrinter<'a> {
         };
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
-        t.comment(&format!("{}.cross {e}: its {name}", self.body.name()), &event.origin);
+        t.comment(&format!("{}.cross {e}: its {name}", Text::body_label(self.body.name())), &event.origin);
         t.line(&format!("fn {name}{e}_block<R: RuntimeReal>({}) -> R {{", self.block_params(&reads)?));
-        let value = self.values.expression(value)?;
+        // the locals it binds are the drives' (`Body::drive_locals`)
+        let value = self.site_values(self.body.drive_locals()).expression(value)?;
         t.indented(|t| t.line(&value));
         t.line("}");
         t.line("");
-        let names: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
-        t.line(&format!(
-            "// function {k} `{name}:{e}`: reads {}; writes {} @ {}",
-            names.join(", "),
-            writes.join(", "),
-            self.function_origin(k)
-        ));
-        t.line(&format!("fn {name}{e}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
-        let mut body = self.bind_reads(&reads)?;
+        let mut body = self.bind_reads(f, &reads)?;
         body.push(format!("let value_ = Self::{name}{e}_block::<f64>({});", self.block_arguments(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
             match w {
@@ -206,15 +177,8 @@ impl<'a> AnalogPrinter<'a> {
             }
         }
         body.push("Ok(())".to_string());
-        t.indented(|t| {
-            for l in &body {
-                t.line(l);
-            }
-        });
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        self.frame_function(&mut t, k, f, &format!("{name}:{e}"), &format!("{name}{e}"), &body);
+        Ok(t.item())
     }
 
     /// The top-level statement of `bound_step` site `k` of the `analog` block, and its value.
@@ -245,12 +209,9 @@ impl<'a> AnalogPrinter<'a> {
             f.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
 
         let mut t = Text::new();
-        t.comment(&format!("{}.analog, `bound_step` site {site}: its value", self.body.name()), origin);
+        t.comment(&format!("{}.analog, `bound_step` site {site}: its value", Text::body_label(self.body.name())), origin);
         t.line(&format!("fn cap{site}_block<R: RuntimeReal>({}) -> R {{", self.block_params(&reads)?));
-        let mut lines = Vec::new();
-        for id in &slice.statements {
-            lines.push(self.values.statement(*id)?);
-        }
+        let mut lines = self.slice_lines(PlanMode::Cap(site), &slice)?;
         lines.push(self.values.expression(value)?);
         t.indented(|t| {
             for l in &lines {
@@ -265,20 +226,11 @@ impl<'a> AnalogPrinter<'a> {
             Some(guard) => self.guard_block(&mut t, &format!("cap{site}_when"), origin, guard)?,
             None => Vec::new(),
         };
-        let names: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
-        t.line(&format!(
-            "// function {k} `cap:{site}`: reads {}; writes {} @ {}",
-            names.join(", "),
-            writes.join(", "),
-            self.function_origin(k)
-        ));
-        t.line(&format!("fn cap{site}(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
         // every read either block uses, in the plan's order
         let mut bound: Vec<(usize, PlanSource)> = reads.iter().chain(&when_reads).copied().collect();
         bound.sort_by_key(|(i, _)| *i);
         bound.dedup_by_key(|(i, _)| *i);
-        let mut body = self.bind_reads(&bound)?;
+        let mut body = self.bind_reads(f, &bound)?;
         let call = format!("Self::cap{site}_block::<f64>({})", self.block_arguments(&reads));
         if guard.is_some() {
             body.push("// §14.10.2: a `bound_step` not executed at this solution caps nothing: +∞ (ABI §7.1, the `STEP_BOUND` aspect)".to_string());
@@ -301,15 +253,8 @@ impl<'a> AnalogPrinter<'a> {
             }
         }
         body.push("Ok(())".to_string());
-        t.indented(|t| {
-            for l in &body {
-                t.line(l);
-            }
-        });
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        self.frame_function(&mut t, k, f, &format!("cap:{site}"), &format!("cap{site}"), &body);
+        Ok(t.item())
     }
 
     /// The line that faults `E0509` when an executed `bound_step` at `origin` asks for a step that
@@ -338,40 +283,23 @@ impl<'a> AnalogPrinter<'a> {
         let name = &param.name;
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
-        t.comment(&format!("{}.{name}: its `where`", self.body.name()), &param.origin);
+        t.comment(&format!("{}.{name}: its `where`", Text::body_label(self.body.name())), &param.origin);
         t.line(&format!("fn {name}_check_block<R: RuntimeReal>({}) -> bool {{", self.block_params(&reads)?));
-        let condition = self.values.expression(condition)?;
+        let condition = self.values_in(f.mode).expression(condition)?;
         t.indented(|t| t.line(&condition));
         t.line("}");
         t.line("");
-        let names: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
-        let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
-        t.line(&format!(
-            "// function {k} `{}`: reads {}; writes {} @ {}",
-            param.check_name(),
-            names.join(", "),
-            writes.join(", "),
-            self.function_origin(k)
-        ));
-        t.line(&format!("fn {name}_check(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {{"));
-        let mut body = self.bind_reads(&reads)?;
+        let mut body = self.bind_reads(f, &reads)?;
         body.push(format!("let ok_ = Self::{name}_check_block::<f64>({});", self.block_arguments(&reads)));
         for (j, w) in f.writes.iter().enumerate() {
             match w {
-                PlanTarget::Check(_) => body.push(FrameAccess::write(j, "if ok_ { HIGH } else { LOW }")),
+                PlanTarget::Check(_) => body.push(FrameAccess::write_operation(j, "if ok_ { HIGH } else { LOW }")),
                 other => return Err(self.unsupported(&format!("the write {other:?} of the check of {name}"))),
             }
         }
         body.push("Ok(())".to_string());
-        t.indented(|t| {
-            for l in &body {
-                t.line(l);
-            }
-        });
-        t.line("}");
-        let mut text = t.finish();
-        text.pop();
-        Ok(text)
+        self.frame_function(&mut t, k, f, &param.check_name(), &format!("{name}_check"), &body);
+        Ok(t.item())
     }
 }
 
@@ -427,7 +355,8 @@ mod tests {
                 default: Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(v))),
                 check: None,
                 check_label: None,
-                structural: false,
+                structure: Default::default(),
+                source: Default::default(),
                 origin: at(line),
             };
             let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: at(1) };

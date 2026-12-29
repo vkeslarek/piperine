@@ -1,0 +1,9 @@
+* a line with shunt conductance: R=100, L=3e-7, G=1e-4, C=1e-10, 0.5 m, a 50 ohm load, a raised cosine of 5 MHz from 0 V into it
+V1 s 0 SIN(0.5 0.5 5Meg 0 0 -90)
+Rs s a 50
+Y1 a 0 b 0 ymod
+Rl b 0 50
+.model ymod txl R=100 L=3e-7 G=1e-4 C=1e-10 length=0.5
+.options interp
+.tran 0.1n 120n 0 10p
+.end

@@ -161,7 +161,7 @@ impl SetDutyCycle for PwmPin {
 #[cfg(test)]
 mod tests {
     use crate::analog::{AnalogChannelError, AnalogOutput};
-    use crate::link::{Effect, LinkFault, Wait, Yield};
+    use crate::link::{Effect, LinkFault, FirmwareWait, Yield};
     use crate::mcu::Mcu;
     use crate::scripted::ScriptedSolver;
     use crate::tick::Tick;
@@ -184,7 +184,7 @@ mod tests {
         // 20 and released at 30; then passes of the loop from 40 to 103, past the horizon 100.
         let first = solver.resume(0).expect("the firmware yields");
         let effects = vec![Effect::Dac { channel: 0, code: 255, at: Tick(10) }, Effect::Drive { pin: 0, mode: 2, at: Tick(30) }];
-        assert_eq!(first, Yield { effects, wait: Wait::Time { at: Tick(103) } });
+        assert_eq!(first, Yield { effects, wait: FirmwareWait::Time { at: Tick(103) } });
         let out_of_range = |code| Err(AnalogChannelError::OutOfRange { code, max_code: 255 });
         assert_eq!(*results.lock().expect("one writer"), vec![[out_of_range(256), Ok(()), out_of_range(u16::MAX)]]);
     }

@@ -1,0 +1,13 @@
+//! Twin of `self_heating_breakdown.cir`: self-heating in breakdown: the breakdown voltage matched again at the junction temperature.
+use std::spice::diode::DiodeSelfHeating;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module SelfHeatingBreakdown() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    signal tj: Thermal;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(-14.0) };
+    let r1 = Resistor(vin, r#out) { r: 100.0 };
+    let d1 = DiodeSelfHeating(r#out, gnd, tj) { bv: Some(10.0), ibv: 1m, tcv: 1m, rth0: Some(300.0) };
+}

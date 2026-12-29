@@ -3,10 +3,7 @@
 //! design declares `want` beside `x`, a signal with the expected value written out, and the two are read alike.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, RequestOverrides, Session, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -25,6 +22,7 @@ module Far(out d: Bit<Mode>) { let middle = Middle(d); }
 module RowFar(out r: [Bit<Mode>; 2]) { let far = Far(r[1]); }
 module Chosen<const N: usize>(out d: Bit<Mode> = if N == 2 { Mode::Auto } else { Mode::Off }) { }
 module Shaped(out d: Bit<Mode> = Mode::Auto, x: f64) -> f64 { x }
+module Unwritten(out d: Bit<Mode>, x: f64) -> f64 { x }
 ";
 
 /// A design whose operating point holds what its carriers start at.
@@ -37,10 +35,10 @@ impl PortStart {
         let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("port_starts.msl");
         std::fs::write(&file, &text).expect("the design is written");
-        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{text}\n{failure}"));
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{text}\n{failure}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec![net.to_string(), "want".to_string()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{text}\n{failure}"));
-        let table = Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore)))).unwrap_or_else(|failure| panic!("{text}\n{failure}"));
+        let table = Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| session.run(&mut Ignore)).unwrap_or_else(|failure| panic!("{text}\n{failure}"));
         let values: Vec<&TableCell> = table.rows.iter().map(|row| &row[1]).collect();
         assert_eq!(values.len(), 2, "{text}\n{:?}", table.rows);
         assert_eq!(values[0], values[1], "`{net}` against the value written\n{text}");
@@ -85,8 +83,8 @@ fn an_array_no_port_holds_starts_at_its_value() {
 
 #[test]
 fn a_row_starts_at_its_value() {
-    // the port gives the row its own two values; the host reads a nested array as one row of elements
-    PortStart::assert(PARTS, "signal x: [[Bit<Mode>; 2]; 2]; signal want: [Bit<Mode>; 4] = [Mode::On, Mode::On, Mode::Auto, Mode::Off]; let pair = Pair(x[1]);", "x");
+    // the port gives the row its own two values
+    PortStart::assert(PARTS, "signal x: [[Bit<Mode>; 2]; 2]; signal want: [[Bit<Mode>; 2]; 2] = [[Mode::On, Mode::On], [Mode::Auto, Mode::Off]]; let pair = Pair(x[1]);", "x");
 }
 
 #[test]
@@ -127,8 +125,8 @@ fn an_element_several_modules_down_starts_at_its_value() {
 
 #[test]
 fn a_row_several_modules_down_starts_at_its_value() {
-    // `RowFar` has the row and hands its second element on; the host reads a nested array as one row of elements
-    PortStart::assert(PARTS, "signal x: [[Bit<Mode>; 2]; 2]; signal want: [Bit<Mode>; 4] = [Mode::On, Mode::On, Mode::On, Mode::Auto]; let row = RowFar(x[1]);", "x");
+    // `RowFar` has the row and hands its second element on
+    PortStart::assert(PARTS, "signal x: [[Bit<Mode>; 2]; 2]; signal want: [[Bit<Mode>; 2]; 2] = [[Mode::On, Mode::On], [Mode::On, Mode::Auto]]; let row = RowFar(x[1]);", "x");
 }
 
 #[test]
@@ -147,6 +145,12 @@ fn instances_made_in_generation_starts_at_its_value() {
 fn a_placement_with_a_result_starts_at_its_value() {
     // the module is placed in the body of `Top`, and its port is `x` itself
     PortStart::assert(PARTS, "signal x: Bit<Mode>; signal want: Bit<Mode> = Mode::Auto; let y = Shaped(x, 1.0);", "x");
+}
+
+#[test]
+fn an_element_of_a_placement_with_a_result_starts_at_its_value() {
+    // one port writes a value and the other none
+    PortStart::assert(PARTS, "signal x: [Bit<Mode>; 2]; signal want: [Bit<Mode>; 2] = [Mode::On, Mode::Auto]; let y = Shaped(x[1], 1.0); let z = Unwritten(x[0], 1.0);", "x");
 }
 
 #[test]
@@ -209,4 +213,28 @@ impl Default for Counted { fn default() -> Self { let n = 6; Counted { n } } }
         PortStart::assert(items, &format!("signal x: Bit<{value_type}>; signal want: Bit<{value_type}> = {value};"), "x");
         PortStart::assert(items, &format!("signal x: [Bit<{value_type}>; 2]; signal want: [Bit<{value_type}>; 2] = [{value}; 2];"), "x");
     }
+}
+
+#[test]
+fn a_carrier_of_a_type_parameter_starts_at_the_default_of_the_type_given() {
+    // §3.3.4: nothing drives `y` of `Hold`, so it keeps the `Default` of the type `T` the module is given, which
+    // no carrier of `Top` needs: a written `impl` of an enum, of a struct and of the library's `Logic`
+    let items = "#[derive(Repr, PartialEq)] struct Point { low: u8, high: bool }
+impl Default for Point { fn default() -> Self { Point { low: 9, high: false } } }
+module Hold<T: Repr + Default>(in x: Bit<T>) -> T { signal y: Bit<T>; y }
+";
+    let cases = [("Mode", "Mode::Auto", "Mode::On"), ("Point", "Point { low: 4, high: true }", "Point { low: 9, high: false }"), ("Logic", "Logic::H", "Logic::X")];
+    for (value_type, initial, default) in cases {
+        let source = format!("{PARTS}{items}");
+        PortStart::assert(&source, &format!("signal x: Bit<{value_type}> = {initial}; signal want: Bit<{value_type}> = {default}; let late = Hold(x);"), "late");
+    }
+}
+
+#[test]
+fn a_type_parameter_handed_down_starts_at_the_default_of_the_type_given() {
+    // `Outer` hands its `T` on to `Hold`, which alone has a carrier of it with no initial value: the type is given at `Top` only
+    let items = "module Hold<T: Repr + Default>(in x: Bit<T>) -> T { signal y: Bit<T>; y }
+module Outer<T: Repr + Default>(in x: Bit<T>) -> T { let inner = Hold(x); inner }
+";
+    PortStart::assert(&format!("{PARTS}{items}"), "signal x: Bit<Mode> = Mode::Auto; signal want: Bit<Mode> = Mode::On; let late = Outer(x);", "late");
 }

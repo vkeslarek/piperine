@@ -36,8 +36,8 @@ pub struct DdtState {
     pub charge: [f64; 3],
     /// The companion current (the state's derivative) at `t_n` and `t_{n+1}`.
     pub current: [f64; 2],
-    /// The instance's own `abstol` (§14, §17.2 Resolution), when it gave one: it replaces the
-    /// run's flow `abstol` for this state.
+    /// The state's own tolerance (§14.5.2, §17.2.1), the `ABSTOL` of the nature of its carrier, when its term gives one: the
+    /// absolute floor of its error, in the place of `reltol` times the run's `chgtol`.
     pub abstol: Option<f64>,
 }
 
@@ -150,12 +150,14 @@ impl TrBdf2 {
 
     /// The tolerance one state's error is measured against, as ngspice's `CKTterr` takes it: the
     /// larger of `h·(abstol + reltol·max(|i_n|, |i_{n+1}|))` and
-    /// `reltol·max(|q_n|, |q_{n+1}|, chgtol)`. The state's own `abstol` replaces the run's.
+    /// `max(reltol·max(|q_n|, |q_{n+1}|), floor)`. The floor is `reltol·chgtol` for a state with no tolerance of its own, and
+    /// the tolerance itself, the `ABSTOL` of the nature of its carrier, for a state that has one (§17.2.1): Newton settles that
+    /// potential to its `ABSTOL` and no closer, so an error under it is not one the step made.
     fn state_bound(state: &DdtState, tol: &Tolerances, h: f64) -> f64 {
-        let abstol = state.abstol.unwrap_or(tol.abstol);
-        let by_current = h * (abstol + tol.reltol * state.current[0].abs().max(state.current[1].abs()));
-        let by_charge = tol.reltol * state.charge[0].abs().max(state.charge[2].abs()).max(tol.chgtol);
-        by_current.max(by_charge)
+        let by_current = h * (tol.abstol + tol.reltol * state.current[0].abs().max(state.current[1].abs()));
+        let by_charge = tol.reltol * state.charge[0].abs().max(state.charge[2].abs());
+        let floor = state.abstol.unwrap_or(tol.reltol * tol.chgtol);
+        by_current.max(by_charge).max(floor)
     }
 
     /// The largest `error(state) / state_bound(state)` over the states, `0.0` for none.
@@ -292,9 +294,9 @@ mod tests {
     struct ChargeTolerance;
 
     impl ChargeTolerance {
-        /// Tolerances with `chgtol` as given and every other value as the run's default.
+        /// Tolerances with `chgtol` as given, a flow `abstol` of 0 and every other value as the run's default.
         fn with_chgtol(chgtol: f64) -> Tolerances {
-            Tolerances { chgtol, ..Tolerances::default() }
+            Tolerances { chgtol, abstol: 0.0, ..Tolerances::default() }
         }
     }
 
@@ -303,7 +305,7 @@ mod tests {
         // q = [0, 1e-16, 3e-16] C, no current, abstol 0: Milne's difference is
         // 3e-16 − (1e-16 + 0.7071…·1e-16) = 1.2929e-16 C. With chgtol 1e-14 the bound is
         // reltol·chgtol = 1e-17 C → 12.929; with chgtol 1e-16 it is reltol·3e-16 = 3e-19 C → 430.97.
-        let state = DdtState { charge: [0.0, 1e-16, 3e-16], current: [0.0, 0.0], abstol: Some(0.0) };
+        let state = DdtState { charge: [0.0, 1e-16, 3e-16], current: [0.0, 0.0], abstol: None };
         let slope_scale = (1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA;
         let error = 3e-16 - (1e-16 + slope_scale * 1e-16);
         let under = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9);
@@ -311,6 +313,37 @@ mod tests {
         assert!((under - error / 1e-17).abs() < 1e-6 * under, "chgtol above the charge: {under}");
         assert!((above - error / 3e-19).abs() < 1e-6 * above, "chgtol below the charge: {above}");
         assert!(above > 10.0 * under);
+    }
+
+    #[test]
+    fn a_state_with_its_own_tolerance_is_tested_to_it() {
+        // v = [0, 1e-6, 4e-6] V, no current, flow abstol 0: Milne's difference is 4e-6 − (1e-6 + 0.70710678…·1e-6) =
+        // 2.29289322e-6 V. The bound is the larger of reltol·4e-6 = 4e-9 V and the state's 1e-6 V, so the ratio is 2.29289322,
+        // whatever the run's chgtol; the floor reltol·1e-6 gave 573.2.
+        let state = DdtState { charge: [0.0, 1e-6, 4e-6], current: [0.0, 0.0], abstol: Some(1e-6) };
+        let ratio = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9);
+        assert!((ratio - 2.292_893_218_8).abs() < 1e-9, "ratio {ratio}");
+        assert_eq!(TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1.0), 1e-9), ratio, "chgtol is not read");
+    }
+
+    #[test]
+    fn a_state_far_above_its_own_tolerance_is_tested_against_its_size() {
+        // v = [1, 1, 1.01] V: Milne's difference is 0.01 V and the bound reltol·1.01 = 1.01e-3 V, over the 1e-6 V of the
+        // state: 9.9009901, as without a tolerance of its own.
+        let state = DdtState { charge: [1.0, 1.0, 1.01], current: [0.0, 0.0], abstol: Some(1e-6) };
+        let tolerances = ChargeTolerance::with_chgtol(1e-14);
+        let ratio = TrBdf2::state_lte(&[state], &tolerances, 1e-9);
+        assert!((ratio - 9.900_990_099).abs() < 1e-8, "ratio {ratio}");
+        assert_eq!(TrBdf2::state_lte(&[DdtState { abstol: None, ..state }], &tolerances, 1e-9), ratio);
+    }
+
+    #[test]
+    fn the_jump_estimate_reads_the_state_s_own_tolerance() {
+        // v = [0, 0, 1e-6] V: backward Euler's estimate is h·(1e-6/h)/(1 − γ) = 1e-6/0.41421356 = 2.41421356e-6 V, against the
+        // state's 1e-6 V.
+        let state = DdtState { charge: [0.0, 0.0, 1e-6], current: [0.0, 0.0], abstol: Some(1e-6) };
+        let ratio = TrBdf2::jump_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9);
+        assert!((ratio - 2.414_213_562_4).abs() < 1e-9, "ratio {ratio}");
     }
 
     #[test]
@@ -337,9 +370,9 @@ mod tests {
         // reltol·max(|q_n|, |q_{n+1}|, chgtol) = reltol·h² (abstol 0, no current), so the ratio is
         // 1/reltol.
         let h = 1e-3;
-        let tol = Tolerances::default();
+        let tol = Tolerances { abstol: 0.0, ..Tolerances::default() };
         let q = |fraction: f64| (fraction * h).powi(2);
-        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [0.0, 0.0], abstol: Some(0.0) };
+        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [0.0, 0.0], abstol: None };
         let ratio = TrBdf2::jump_lte(&[state], &tol, h);
         let expected = 1.0 / tol.reltol;
         assert!((ratio - expected).abs() < 0.01 * expected, "ratio {ratio}, expected {expected}");

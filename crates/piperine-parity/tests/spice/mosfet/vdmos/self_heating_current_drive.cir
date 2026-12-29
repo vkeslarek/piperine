@@ -1,0 +1,7 @@
+* a strong device heated by a current source: an iterate runs to a temperature at which the diode charge is no number
+V1 g 0 DC 10
+I1 0 d DC 8
+M1 d g 0 tj tc mn thermal
+.model mn vdmos (vto=3.5 kp=25 rd=30m rs=5m rthjc=1 rthca=20)
+.op
+.end

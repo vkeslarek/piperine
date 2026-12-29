@@ -1,0 +1,16 @@
+//! Twin of `nmos_drift_model_charge.cir`: nmos, the charge of the drift model (rdrcx, rdrqover, rdrdjunc, rdrdl1), its mobility rdrmue = 200 with rdrmuel, its velocity exponent rdrbb with rdrbbtmp and rdrvmax 3e6 (cordrift 1) at 150 C, W = 5 um, L = 2 um: id-vds at vgs = 10 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+
+module NmosDriftModelCharge() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 10.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { coovlps: Some(0), nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrmue: 200.0, rdrvmax: 3000000.0, rdrdjunc: 5e-07, rdrcx: 0.3, rdrdl1: 3e-07, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 3.0, rdrqover: 200000.0, rdrbb: 1.2, rdrbbtmp: 0.002 }(d, g, s, b);
+}

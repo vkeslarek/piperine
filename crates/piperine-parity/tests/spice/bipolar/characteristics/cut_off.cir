@@ -1,0 +1,7 @@
+* cut-off: the base swept from -2 V to 0.3 V under a collector at 5 V, the leakage and the reverse cubic currents
+V1 b 0 DC 0
+V2 c 0 DC 5
+Q1 c b 0 0 qm
+.model qm NPN (is=1e-15 bf=100 ise=1e-13 ne=1.5 isc=1e-13 nc=2)
+.dc v1 -2 0.3 0.1
+.end

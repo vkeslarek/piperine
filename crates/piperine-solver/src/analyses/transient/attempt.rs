@@ -1,16 +1,20 @@
 //! The analog side of a transient of devices, as the owner protocol calls it: the operating point, re-entry, each attempt, its acceptance and the delivery of the discrete side's boundary.
 
-use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot, JumpPosition, Rising};
+use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot, JumpPosition, Rising, VariableValue};
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::dc::DcSolver;
+use crate::analyses::gradient::{PointState, SolvedStage, SolvedStep};
+use crate::analyses::held_nodes::HeldNodes;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::initial_value::InitialValue;
-use crate::protocol::ProposalBound;
+use crate::protocol::{DeliveredChange, InstantMotion, Motion, ProposalBound, SlotMotion, StepBudget, TangentSolve, VariableReading};
 use crate::prelude::TransientStep;
 use std::collections::HashMap;
 
-use super::{Keep, TransientAnalysisOptions, TransientSolver, UicClamp};
+use super::{Keep, StopTick, TransientAnalysisOptions, TransientSolver};
+use piperine_digital_solver::tick::TickResolution;
+use super::host_crossing::HostCrossings;
 use super::step_control::{StepControlRejection, StepKind, StepPrediction, TimeLoop};
 
 /// What the protocol's analog side of a circuit of devices carries between
@@ -46,8 +50,16 @@ pub(crate) struct DeviceRun {
     pub(super) net_names: std::sync::Arc<[String]>,
     /// Whether each digital net is a record stream's, by net id.
     pub(super) net_records: std::sync::Arc<[bool]>,
-    /// The circuit has a `CROSS` watch: every step ends on its tick and a crossing is located.
+    /// The param nets among the run's nets.
+    pub(super) net_params: std::sync::Arc<piperine_digital_solver::param_block::ParamBlocks>,
+    /// A crossing is located, of a `CROSS` watch of the circuit or one the host waits for: every step ends on its tick.
     pub(super) locates: bool,
+    /// The circuit has a `CROSS` watch.
+    pub(super) design_locates: bool,
+    /// The crossings the host waits for.
+    pub(super) host_crossings: HostCrossings,
+    /// The crossings nothing hears in the step being taken: they are not located.
+    pub(super) closed: Vec<crate::protocol::EventNetId>,
     /// The attempts of the current step that went past a crossing.
     pub(super) located: Option<Located>,
     /// The last landing whose solution did not cross: the step from it, once it missed again,
@@ -64,6 +76,12 @@ pub(crate) struct DeviceRun {
 }
 
 impl DeviceRun {
+    /// The crossings the attempts from now on do not locate.
+    pub(crate) fn close_crossings(&mut self, closed: &[crate::protocol::EventNetId]) {
+        self.closed.clear();
+        self.closed.extend_from_slice(closed);
+    }
+
     /// The run of a transient with `options` before its first step: the clock at the start, the
     /// session's tick length `spt`, the digital nets' names, and whether a `CROSS` watch is located.
     pub(super) fn new(options: &TransientAnalysisOptions, sample_point: f64, net_names: std::sync::Arc<[String]>, locates: bool) -> DeviceRun {
@@ -83,7 +101,11 @@ impl DeviceRun {
             cap: f64::INFINITY,
             net_names,
             net_records: std::sync::Arc::from([]),
+            net_params: std::sync::Arc::default(),
             locates,
+            design_locates: locates,
+            host_crossings: HostCrossings::default(),
+            closed: Vec::new(),
             located: None,
             missed: None,
             retaken: None,
@@ -99,13 +121,13 @@ pub(super) struct AcceptUndo {
     pub(super) time_loop: TimeLoop,
     pub(super) prev_time_step: f64,
     pub(super) last_read_jump: bool,
-    pub(super) uic_hold: bool,
     pub(super) steps: usize,
     pub(super) cap: f64,
     pub(super) retaken: Option<f64>,
     pub(super) delivered: Vec<String>,
     pub(super) last_time_step: f64,
-    pub(super) stepper: piperine_analog_solver::convergence::StepperMemory,
+    pub(super) stepper: Option<f64>,
+    pub(super) host_crossings: HostCrossings,
 }
 
 /// The attempts of one step that went past a crossing (§17.3): the accepted time the step
@@ -169,8 +191,15 @@ pub(super) struct PendingStep {
     pub(super) over_error_at_floor: bool,
 }
 
-/// A checkpoint of the analog side: the Newton history and the assembly's.
-pub(crate) type DeviceMark = (CircularArrayBuffer2<f64>, AssemblySnapshot);
+/// A checkpoint of the analog side.
+pub(crate) struct DeviceMark {
+    /// The Newton history.
+    newton: CircularArrayBuffer2<f64>,
+    /// The assembly's histories.
+    assembly: AssemblySnapshot,
+    /// The derivatives the run carries.
+    tangents: Option<PointState>,
+}
 
 impl TransientSolver<'_> {
     /// The solution as the Newton solver holds it (empty with no unknown), as `snapshot` reads it.
@@ -178,55 +207,72 @@ impl TransientSolver<'_> {
         self.solver.current_guess().and_then(|guess| guess.to_slice()).unwrap_or(&[])
     }
 
-    /// The bytes of operating-point variable `name` of instance `instance` at the last accepted solution (ABI §6.5).
-    pub(crate) fn device_variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
-        self.system.circuit.abi.analog.var(instance, name)
+    /// What operating-point variable `name` of instance `instance` gave at the last accepted solution (ABI §6.5).
+    pub(crate) fn device_variable(&self, instance: &str, name: &str) -> Option<VariableReading<'_>> {
+        self.system.circuit.abi.analog.variable(instance, name).map(VariableValue::reading)
     }
 
-    /// Whether the circuit has an analog unknown (a circuit of devices may have none).
+    /// The flow of term `term` of instance `instance` at the last accepted solution; `None` for a term the circuit does
+    /// not have, and before the terms are evaluated there.
+    pub(crate) fn device_flow(&self, instance: &str, term: &str) -> Option<f64> {
+        self.terms_evaluated.then(|| self.system.circuit.abi.analog.accepted_flow(instance, term, false)).flatten()
+    }
+
+    /// Whether the run evaluates the analog functions (a circuit of devices may have no unknown, and nothing of theirs to read).
     pub(crate) fn device_has_unknowns(&self) -> bool {
-        self.system.circuit.netlist().max_index().is_some()
+        self.system.circuit.evaluates_analog(self.system.context.reads_variables)
     }
 
-    /// One equilibrium round of the transient's operating point: the DC plan
-    /// with the hold clamps, started from each pin's `init` (the first round)
+    /// Whether the analog functions are evaluated for the variables the host reads alone.
+    pub(crate) fn device_only_observes(&self) -> bool {
+        !self.system.circuit.evaluates_analog(false)
+    }
+
+    /// Whether a variable the host may read moves with the time.
+    pub(crate) fn device_variables_read_time(&self) -> bool {
+        self.system.circuit.abi.analog.variables_read_time()
+    }
+
+    /// Evaluates the variables the host reads again at the last operating-point solution, on the discrete values as they stand.
+    pub(crate) fn device_refresh_variables(&mut self, run: &DeviceRun) -> crate::circuit::result::Result<()> {
+        let Some(x) = &run.op else { return Ok(()) };
+        let amb = self.operating_point_ambient();
+        self.device_bound().analog.refresh_variables(x.as_slice().unwrap_or_default(), amb)
+    }
+
+    /// What the functions read of the operating point a transient starts from.
+    pub(super) fn operating_point_ambient(&self) -> SolveEnvironment {
+        SolveEnvironment { time: self.options.start_time, is_static: true, equilibrium: true, ..self.system.ambient() }
+    }
+
+    /// One equilibrium round of the transient's operating point: the DC solve
+    /// with the circuit's nodes held, started from each pin's `init` (the first round)
     /// or from the last round's solution; then the assembly accepts it.
     pub(crate) fn device_op_round(
         &mut self,
         run: &mut DeviceRun,
     ) -> crate::circuit::result::Result<(ndarray::Array1<f64>, SolveEnvironment)> {
-        let uic_clamps: Vec<UicClamp> = self
-            .initial_seeds()
-            .into_iter()
-            .filter_map(|(plus, minus, ic)| plus.map(|plus| UicClamp { plus, minus, initial_condition: ic }))
-            .collect();
         let guess: Vec<InitialValue<AnalogReference, f64>> = match &run.op {
-            None => uic_clamps
-                .iter()
-                .filter(|c| c.minus.is_none())
-                .map(|c| InitialValue { reference: c.plus.clone(), value: c.initial_condition })
-                .collect(),
+            None => self.held_values(),
             Some(x) => self.system.circuit.netlist().initial_values(&self.values_of(x)),
         };
         let x = {
             // The session's context: its gmin, the one the transient's reactions read, and its
             // tolerances.
-            let context = self.system.context.clone();
-            // The operating point iterates with the transient's own plan (its Newton strategy and
-            // homotopies); the plan comes back whatever the solve returned.
-            let plan = std::mem::take(&mut self.plan);
-            let mut dc = DcSolver::new(self.system.circuit, context)?.with_plan(plan);
-            dc.system.uic_clamps = uic_clamps.clone();
+            let mut context = self.system.context.clone();
+            context.cancel = self.cancel_flag();
+            let held = HeldNodes::new(self.system.circuit.abi.initial_holds());
+            let mut dc = DcSolver::holding(self.system.circuit, context, held)?;
             dc.system.time = self.options.start_time;
             dc.apply_initial_conditions(guess);
             let solved = dc.equilibrium(true);
-            self.plan = dc.into_plan();
+            if let (Some(gradients), Ok(solution)) = (&mut self.gradients, &solved) {
+                gradients.solved_equilibrium(dc.solved_equilibrium(solution));
+            }
             solved?
         };
-        self.system.uic_clamps = uic_clamps;
         run.op = Some(x.clone());
-        let amb = SolveEnvironment { time: self.options.start_time, is_static: true, ..self.system.ambient() };
-        Ok((x, amb))
+        Ok((x, self.operating_point_ambient()))
     }
 
     /// The solution vector `x` by variable, as a DC result holds it.
@@ -243,34 +289,87 @@ impl TransientSolver<'_> {
     /// After the operating point: its solution seeds the history rows as
     /// `compute_initial_conditions` does, and the start is recorded.
     pub(crate) fn device_begin(&mut self, run: &mut DeviceRun) -> crate::circuit::result::Result<()> {
-        self.system.uic_hold = false;
         if let Some(x) = run.op.take() {
             let iv_dc = self.system.circuit.netlist().initial_values(&self.values_of(&x));
-            let device_ic = self.device_initial_conditions(&iv_dc);
+            let held = self.held_values();
             self.push_initial(iv_dc.clone())?;
             self.push_initial(iv_dc)?;
-            if !device_ic.is_empty() {
-                self.push_initial(device_ic.clone())?;
-                self.push_initial(device_ic)?;
+            if !held.is_empty() {
+                self.push_initial(held.clone())?;
+                self.push_initial(held)?;
             }
             if !self.initial_conditions.is_empty() {
                 self.push_initial(self.initial_conditions.clone())?;
                 self.push_initial(self.initial_conditions.clone())?;
             }
+            self.begin_gradients()?;
         }
-        self.device_record_start(run);
+        self.terms_evaluated = true;
+        self.device_record_start(run)?;
         Ok(())
     }
 
-    /// The start is recorded.
-    pub(super) fn device_record_start(&mut self, run: &mut DeviceRun) {
+    /// The derivatives of the start: those of the operating point, and 0 of an unknown whose start the host gave.
+    fn begin_gradients(&mut self) -> crate::circuit::result::Result<()> {
+        let Some(gradients) = &mut self.gradients else { return Ok(()) };
+        let given: Vec<usize> = self.initial_conditions.iter().filter_map(|initial| initial.reference.index()).collect();
+        let solution = self.solver.current_guess().map(|guess| guess.to_vec()).unwrap_or_default();
+        let ambient = SolveEnvironment { time: self.options.start_time, is_static: true, equilibrium: true, ..self.system.ambient() };
+        gradients.begin(&solution, ambient, &given, &mut self.system.circuit.abi.analog)
+    }
+
+    /// Differentiates the solve accepted last (`AnalogSide::differentiate`).
+    pub(crate) fn device_differentiate(&mut self, solve: TangentSolve, due: Option<&[Motion]>) -> crate::circuit::result::Result<InstantMotion> {
+        match &mut self.gradients {
+            Some(gradients) => gradients.differentiate(solve, due, &mut self.system.circuit.abi.analog),
+            None => Ok(InstantMotion::default()),
+        }
+    }
+
+    /// Takes how the discrete values move from now on (`AnalogSide::take_motions`).
+    pub(crate) fn device_take_motions(&mut self, changed: &[DeliveredChange], motions: &[Vec<SlotMotion>]) -> crate::circuit::result::Result<()> {
+        self.gradients.as_mut().map_or(Ok(()), |gradients| gradients.take_slots(changed, motions))
+    }
+
+    /// The assembly before a solve, for the derivatives of the solve; `None` in a run asked for none.
+    fn before_solve(&self) -> Option<AssemblySnapshot> {
+        self.gradients.is_some().then(|| self.system.circuit.abi.analog.snapshot())
+    }
+
+    /// Keeps the solve just made for its derivatives: its stages at `times`, in order, the last being the newest row of the
+    /// Newton history.
+    fn keep_solve(&mut self, before: Option<AssemblySnapshot>, times: &[(TrBdf2Phase, f64)]) {
+        let (Some(gradients), Some(mut before)) = (&mut self.gradients, before) else { return };
+        before.take_input_jumps(&self.system.circuit.abi.analog);
+        let rows = self.solver.state();
+        let stage = |(position, (phase, time)): (usize, &(TrBdf2Phase, f64))| {
+            let solution = rows.view(times.len() - 1 - position).map(|row| row.to_vec()).unwrap_or_default();
+            SolvedStage { phase: *phase, time: *time, solution }
+        };
+        let system = &self.system;
+        gradients.solved_step(SolvedStep {
+            before,
+            time_step: system.time_step,
+            prev_time_step: system.prev_time_step,
+            jump: system.jump,
+            ambient: system.ambient(),
+            stages: times.iter().enumerate().map(stage).collect(),
+        });
+    }
+
+    /// The start is recorded, and the crossings the host waits for are counted from it.
+    pub(super) fn device_record_start(&mut self, run: &mut DeviceRun) -> crate::circuit::result::Result<()> {
+        let waited = self.crossing_values_here(run, &run.host_crossings)?;
+        run.host_crossings.follow(&waited);
         let start_time = self.options.start_time;
         if self.options.keep == Keep::Every && start_time >= self.options.record_from {
             run.steps.push(self.snapshot(start_time));
             // the start follows the operating point (or the captured step a shot re-enters from), already accepted
             self.keep_variables(&mut run.steps, start_time);
+            self.keep_terms(&mut run.steps, start_time);
         }
         self.solver.reset_iteration_counter();
+        Ok(())
     }
 
     /// Re-entry from a captured step instead of an operating point (the PSS
@@ -284,7 +383,6 @@ impl TransientSolver<'_> {
         step: &TransientStep,
         state: &crate::circuit::result::ReentryState,
     ) -> crate::circuit::result::Result<Vec<f64>> {
-        self.system.uic_hold = false;
         self.device_bound().analog.restore(&state.assembly);
         // The captured step's own solution: the Newton history, the time loop and the step
         // controller continue from where the continuous run stood. A shooting analysis
@@ -302,10 +400,11 @@ impl TransientSolver<'_> {
             run.last_time_step = analog.last_time_step();
             run.time_loop.time_step = analog.time_step();
             run.time_loop.last_step_accepted = analog.last_step_accepted();
-            run.time_loop.sets_just_applied = analog.restart_pending();
+            run.time_loop.next_step = analog.next_step();
             self.system.prev_time_step = analog.prev_time_step();
             self.system.last_read_jump = analog.last_read_jump();
-            self.plan.stepper_mut().resume(analog.stepper());
+            self.stepper.resume(analog.stepper());
+            self.evaluate_recorded_terms()?;
         } else {
             let ivs: Vec<InitialValue<AnalogReference, f64>> = self
                 .system
@@ -319,11 +418,25 @@ impl TransientSolver<'_> {
                 .collect();
             self.push_initial(ivs.clone())?;
             self.push_initial(ivs)?;
+            self.terms_evaluated = true;
         }
         run.cap = state.cap;
-        self.device_record_start(run);
+        self.device_record_start(run)?;
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         Ok(self.device_bound().analog.samples(&x))
+    }
+
+    /// Evaluates the terms at the captured solution a run re-enters from, when the run records any: no solve does it
+    /// before the start is recorded. A run that records none evaluates nothing here.
+    fn evaluate_recorded_terms(&mut self) -> crate::circuit::result::Result<()> {
+        if self.options.record_terms.is_empty() {
+            return Ok(());
+        }
+        let x = self.device_solution().to_vec();
+        let ambient = SolveEnvironment { time: self.options.start_time, ..self.system.ambient() };
+        self.device_bound().analog.evaluate(&x, ambient)?;
+        self.terms_evaluated = true;
+        Ok(())
     }
 
     /// The re-entry state of this run's first recorded step, at the start.
@@ -356,7 +469,7 @@ impl TransientSolver<'_> {
         nets: Vec<Vec<u8>>,
     ) -> std::sync::Arc<crate::circuit::result::ReentryState> {
         let assembly = self.device_bound().analog.snapshot();
-        let nets = std::sync::Arc::new(crate::circuit::result::DigitalNets::new(run.net_names.clone(), nets).with_records(run.net_records.clone()));
+        let nets = std::sync::Arc::new(crate::circuit::result::DigitalNets::new(run.net_names.clone(), nets).with_records(run.net_records.clone()).with_params(run.net_params.clone()));
         let analog = self.analog_resume(run);
         std::sync::Arc::new(crate::circuit::result::ReentryState { digital, nets, assembly, cap: run.cap, analog })
     }
@@ -369,9 +482,9 @@ impl TransientSolver<'_> {
             self.system.prev_time_step,
             run.last_time_step,
             run.time_loop.last_step_accepted,
-            run.time_loop.sets_just_applied,
+            run.time_loop.next_step,
             self.system.last_read_jump,
-            self.plan.stepper().memory(),
+            self.stepper.memory(),
         )
     }
 
@@ -391,9 +504,9 @@ impl TransientSolver<'_> {
             return Err(e);
         }
         run.attempts += 1;
-        self.refuse_exhausted_budget(run)?;
         let t_next = Self::target_time(run, to, landing);
         let prediction = self.predict(run, t_next)?;
+        let before = self.before_solve();
         let st = &mut run.time_loop;
         let outcome = self.execute_time_step(st.origin, st.current_time, prediction.time_step_actual, st.last_step_accepted);
         if let Ok(Some(snapshot)) = outcome {
@@ -404,6 +517,8 @@ impl TransientSolver<'_> {
             // is accepted and counted; a Newton failure there ends the run (below).
             let over_error_at_floor = !assessment.accept && self.is_at_floor(run, prediction.time_step_actual);
             if assessment.accept || over_error_at_floor {
+                let (origin, start, length) = (run.time_loop.origin, run.time_loop.current_time, prediction.time_step_actual);
+                self.keep_solve(before, &[(TrBdf2Phase::Trapezoidal, origin + (start + TrBdf2::GAMMA * length)), (TrBdf2Phase::Bdf2, origin + (start + length))]);
                 run.pending = Some(PendingStep { prediction, snapshot, milne: assessment.milne, over_error_at_floor });
                 // §17.3 rule 8: a step that reads a jump does not locate its crossings.
                 if run.locates && !kind.reads_jump()
@@ -443,9 +558,9 @@ impl TransientSolver<'_> {
             time_next: t_next,
             time_step_actual: t_next - st.current_time,
             time_step_proposed: st.time_step,
-            kind: if run.retaking { StepKind::Retake } else { StepKind::of(st.sets_just_applied) },
+            kind: if run.retaking { StepKind::Retake } else { st.next_step },
         };
-        self.system.jump = if st.sets_just_applied {
+        self.system.jump = if st.next_step.reads_jump() {
             JumpPosition::Reads
         } else if self.system.last_read_jump {
             JumpPosition::After
@@ -455,47 +570,35 @@ impl TransientSolver<'_> {
         Ok(prediction)
     }
 
-    /// The failure of a run whose attempts passed `max_steps`: the timestep has collapsed, and the report says where.
-    fn refuse_exhausted_budget(&self, run: &DeviceRun) -> crate::circuit::result::Result<()> {
-        if run.attempts > self.options.max_steps {
-            let st = &run.time_loop;
-            let progress = (st.origin + st.current_time - self.options.start_time)
-                / (self.options.stop_time - self.options.start_time).max(f64::MIN_POSITIVE);
-            return Err(piperine_analog_solver::error::AnalogError::simple(
-                piperine_analog_solver::error::SolverDomain::Transient,
-                format!(
-                    "exceeded the {} step budget at t = {:.6e} s of {:.6e} s \
-                     ({:.2}% of the run) with dt = {:.3e} s \
-                     (accepted {}, rejected {}, step floor hits {}, \
-                     smallest dt seen {:.3e} s). \
-                     The timestep has collapsed: the circuit is either stiff \
-                     at a switching edge or has a discontinuity the stepper \
-                     cannot land on. Raise `max_steps` to let it run longer, \
-                     or soften the discontinuity (a source that jumps, a hard step \
-                     across a capacitor, a switch with no transition time).",
-                    self.options.max_steps,
-                    st.origin + st.current_time,
-                    self.options.stop_time,
-                    progress * 100.0,
-                    st.time_step,
-                    st.steps_accepted,
-                    st.steps_rejected(),
-                    st.min_time_step_floor_hits,
-                    if st.min_time_step_seen.is_finite() { st.min_time_step_seen } else { 0.0 },
-                ),
-            ));
+    /// The numbers of the run once its attempts have used `max_steps` up; none before, or while a failure waits to be reported.
+    pub(crate) fn device_exhausted_budget(&self, run: &DeviceRun) -> Option<StepBudget> {
+        if run.failed.is_some() || run.attempts < self.options.max_steps {
+            return None;
         }
-        Ok(())
+        let st = &run.time_loop;
+        Some(StepBudget {
+            attempts: self.options.max_steps,
+            time: st.origin + st.current_time,
+            start: self.options.start_time,
+            stop: self.options.stop_time,
+            time_step: st.time_step,
+            smallest_time_step: if st.min_time_step_seen.is_finite() { st.min_time_step_seen } else { 0.0 },
+            accepted: st.steps_accepted,
+            rejected: st.steps_rejected(),
+            floor_hits: st.min_time_step_floor_hits,
+            floor_accepts: st.floor_accepts,
+        })
     }
 
-    /// The time of the step toward `to`: `to` itself on a landing; the stop when `to` is within a tick of it; else the
+    /// The time of the step toward `to`: the stop when `to` is the stop's tick, a landing there included (§15: an
+    /// instant due on that tick reads the solution at the stop itself); `to` itself on any other landing; else the
     /// controller's own proposal when it lies within a tick of `to`.
     fn target_time(run: &DeviceRun, to: f64, landing: bool) -> f64 {
-        let stop = run.time_loop.stop;
-        if landing {
+        let last = StopTick::new(run.time_loop.stop_instant, TickResolution { seconds_per_tick: run.sample_point });
+        if last.reaches(to, last.seconds()) {
+            run.time_loop.stop
+        } else if landing {
             to
-        } else if (stop - to).abs() < run.sample_point {
-            stop
         } else if run.locates {
             // A design with a `CROSS` watch steps on the tick grid: a located crossing lands
             // on a tick (§15 T4). No parity oracle has one, so the deviation below stays theirs.
@@ -517,13 +620,13 @@ impl TransientSolver<'_> {
             time_loop: run.time_loop.clone(),
             prev_time_step: self.system.prev_time_step,
             last_read_jump: self.system.last_read_jump,
-            uic_hold: self.system.uic_hold,
             steps: run.steps.len(),
             cap: run.cap,
             retaken: run.retaken,
             delivered: run.delivered.clone(),
             last_time_step: run.last_time_step,
-            stepper: self.plan.stepper().memory(),
+            stepper: self.stepper.memory(),
+            host_crossings: run.host_crossings.clone(),
         });
         let StepPrediction { time_next: t_next, time_step_actual: dt_actual, time_step_proposed: dt_proposed, kind, .. } = prediction;
         let st = &mut run.time_loop;
@@ -532,20 +635,23 @@ impl TransientSolver<'_> {
         st.steps_at_max_step += usize::from(dt_actual + run.sample_point >= self.options.max_time_step);
         st.floor_accepts += usize::from(over_error_at_floor);
         st.last_step_accepted = true;
-        self.system.uic_hold = false;
         st.min_time_step_seen = st.min_time_step_seen.min(dt_actual);
         st.max_time_step_seen = st.max_time_step_seen.max(dt_actual);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         let amb = SolveEnvironment { time: run.time_loop.origin + t_next, ..self.system.ambient() };
-        let (accepted, cap) = self.device_bound().accepted(&x, amb)?;
+        let (mut accepted, cap) = self.device_bound().accepted(&x, amb)?;
+        let waited = self.crossing_values(&run.host_crossings, &x, amb)?;
+        accepted.host_crossings = run.host_crossings.accept(&waited);
         run.cap = cap;
         let st = &mut run.time_loop;
+        self.terms_evaluated = true;
         self.record_step(&mut run.steps, st.origin + t_next, snapshot);
         self.keep_variables(&mut run.steps, run.time_loop.origin + t_next);
+        self.keep_terms(&mut run.steps, run.time_loop.origin + t_next);
         let st = &mut run.time_loop;
         st.current_time = t_next;
         self.system.prev_time_step = dt_actual;
-        self.system.last_read_jump = st.sets_just_applied;
+        self.system.last_read_jump = st.next_step.reads_jump();
         // A design that locates crossings ends a step on the tick below the controller's
         // proposal: the controller grows from its proposal, or a step of a few ticks would
         // round down to the same tick forever.
@@ -560,7 +666,7 @@ impl TransientSolver<'_> {
         if let Some(before) = run.retaken.take() {
             st.time_step = st.time_step.max(before);
         }
-        st.sets_just_applied = false;
+        st.next_step = StepKind::Ordinary;
         run.delivered.clear();
         run.last_time_step = dt_actual;
         Ok(accepted)
@@ -575,13 +681,13 @@ impl TransientSolver<'_> {
         run.time_loop = undo.time_loop;
         self.system.prev_time_step = undo.prev_time_step;
         self.system.last_read_jump = undo.last_read_jump;
-        self.system.uic_hold = undo.uic_hold;
         run.steps.truncate(undo.steps);
         run.cap = undo.cap;
         run.retaken = undo.retaken;
         run.delivered = undo.delivered;
         run.last_time_step = undo.last_time_step;
-        self.plan.stepper_mut().resume(&undo.stepper);
+        run.host_crossings = undo.host_crossings;
+        self.stepper.resume(undo.stepper);
     }
 
     /// The zero-width solve of docs/spec §15.2 rule 4 at the last accepted time `t`, on the discrete
@@ -602,11 +708,11 @@ impl TransientSolver<'_> {
         self.system.prev_time_step = 0.0;
         self.system.jump = JumpPosition::Reads;
         self.system.time = time;
-        let (policy, tolerances) = (self.policy.clone(), self.system.context.tolerances.clone());
-        let solved = self.solver.solve_with_strategy(&mut self.system, self.plan.newton(), &tolerances, &policy);
-        if solved.is_err() || self.system.take_callback_error().is_err() {
+        let before = self.before_solve();
+        if self.solve_stage().is_err() {
             return Ok(None);
         }
+        self.keep_solve(before, &[(TrBdf2Phase::Trapezoidal, time)]);
         if run.steps.last().is_some_and(|step| step.time() == time) {
             run.steps.pop();
         }
@@ -614,10 +720,14 @@ impl TransientSolver<'_> {
         self.record_step(&mut run.steps, time, snapshot);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
         let amb = SolveEnvironment { time, ..self.system.ambient() };
-        let (accepted, cap) = self.device_bound().accepted(&x, amb)?;
+        let (mut accepted, cap) = self.device_bound().accepted(&x, amb)?;
+        let waited = self.crossing_values(&run.host_crossings, &x, amb)?;
+        accepted.host_crossings = run.host_crossings.accept(&waited);
         self.keep_variables(&mut run.steps, time);
+        self.terms_evaluated = true;
+        self.keep_terms(&mut run.steps, time);
         run.cap = cap;
-        run.time_loop.sets_just_applied = true;
+        run.time_loop.next_step = StepKind::ReadsJump;
         Ok(Some(accepted))
     }
 
@@ -641,7 +751,7 @@ impl TransientSolver<'_> {
         }
         run.delivered = match restart {
             Restart::None => Vec::new(),
-            Restart::Integrator | Restart::IntegratorSmall => boundary
+            Restart::Integrator | Restart::IntegratorSettled | Restart::IntegratorSmall => boundary
                 .iter()
                 .filter_map(|b| bound.names.slot_nets.get(b.slot.position()))
                 .filter_map(|net| run.net_names.get(net.0 as usize).cloned())
@@ -651,27 +761,55 @@ impl TransientSolver<'_> {
             Restart::None => {}
             Restart::Integrator => {
                 self.system.prev_time_step = 0.0;
-                run.time_loop.sets_just_applied = true;
+                run.time_loop.next_step = StepKind::ReadsJump;
+            }
+            Restart::IntegratorSettled => {
+                self.system.prev_time_step = 0.0;
+                // a jump delivered at the same time already asks for the cut
+                if self.system.last_read_jump && run.time_loop.next_step != StepKind::ReadsJump {
+                    run.time_loop.next_step = StepKind::ReadsJumpInTurn;
+                } else {
+                    run.time_loop.next_step = StepKind::ReadsJump;
+                }
             }
             Restart::IntegratorSmall => {
                 self.system.prev_time_step = 0.0;
                 run.time_loop.time_step = (Self::HOST_RESTART_FRACTION * run.last_time_step).max(self.options.min_time_step);
-                run.time_loop.sets_just_applied = true;
+                run.time_loop.next_step = StepKind::ReadsJump;
             }
         }
     }
 
-    /// A checkpoint of the analog side: the Newton history and the assembly's.
-    pub(crate) fn device_mark(&self) -> DeviceMark {
-        let bound = &self.system.circuit.abi;
-        (self.solver.state_snapshot(), bound.analog.snapshot())
+    /// A checkpoint of the analog side: the Newton history, the assembly's and the derivatives of a run that carries some.
+    /// It is written over the last one released, when there is one.
+    pub(crate) fn device_mark(&mut self) -> DeviceMark {
+        let analog = &self.system.circuit.abi.analog;
+        let tangents = self.gradients.as_ref().map(|gradients| gradients.state().clone());
+        match self.released_mark.take() {
+            Some(mut mark) => {
+                let DeviceMark { newton, assembly, tangents: kept_tangents } = &mut mark;
+                newton.clone_from(self.solver.state());
+                analog.snapshot_into(assembly);
+                *kept_tangents = tangents;
+                mark
+            }
+            None => DeviceMark { newton: self.solver.state_snapshot(), assembly: analog.snapshot(), tangents },
+        }
+    }
+
+    /// Keeps the buffers of `mark`, which nothing restores any more, for the next one.
+    pub(crate) fn device_release(&mut self, mark: DeviceMark) {
+        self.released_mark = Some(mark);
     }
 
     /// Puts the analog side back at the checkpoint `mark`.
     pub(crate) fn device_restore(&mut self, mark: &DeviceMark) {
-        self.solver.restore_state(mark.0.clone());
+        self.solver.restore_state_from(&mark.newton);
+        if let (Some(gradients), Some(state)) = (&mut self.gradients, &mark.tangents) {
+            gradients.restore(state);
+        }
         let bound = &mut self.system.circuit.abi;
-        bound.analog.restore(&mark.1);
+        bound.analog.restore(&mark.assembly);
     }
 
     /// The bound circuit the analog side stamps.
@@ -712,6 +850,11 @@ impl DeviceRun {
             .with_unknowns(run.unknowns.clone())
     }
 
+    /// The stop of the run, on its own clock.
+    pub(crate) fn stop(&self) -> f64 {
+        self.time_loop.stop
+    }
+
     /// What cut the proposal the last `device_propose` returned.
     pub(crate) fn proposal_bound(&self) -> ProposalBound {
         self.bound
@@ -725,6 +868,11 @@ impl DeviceRun {
     /// The time of the last accepted step (the start before any), as the step records it.
     pub(crate) fn accepted_time(&self) -> f64 {
         self.time_loop.origin + self.time_loop.current_time
+    }
+
+    /// Whether the host waits on a crossing of a signal that has no unknown.
+    pub(crate) fn waits_on_a_term(&self) -> bool {
+        self.host_crossings.reads_a_term()
     }
 
     /// The tick a crossing estimated at `estimate` is landed on (§17.3 rule 3, §15): the
@@ -750,6 +898,7 @@ impl DeviceRun {
         self.time_loop.current_time -= moved;
         self.time_loop.origin = origin.time;
         self.time_loop.stop = origin.stop;
+        self.time_loop.stop_instant = origin.stop;
         self.proposed -= moved;
         self.attempted -= moved;
         let moved_ticks = (moved / self.sample_point).round();

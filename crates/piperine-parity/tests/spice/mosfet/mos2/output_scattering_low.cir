@@ -1,0 +1,7 @@
+* the output curve of an n-channel transistor at a gate of 2 V through the saturation voltage of the velocity-limited quartic (vmax, neff)
+V1 d 0 DC 0.0
+V2 g 0 DC 2.0
+M1 d g 0 0 mn w=20u l=4u
+.model mn NMOS (level=2 vto=0.8 kp=4e-5 gamma=0.5 phi=0.65 tox=5e-8 nsub=1e16 ucrit=2e4 uexp=0.1 delta=0.3 xj=3e-7 ld=0.2u vmax=5e4 neff=2.0)
+.dc v1 0.0 5.0 0.1
+.end

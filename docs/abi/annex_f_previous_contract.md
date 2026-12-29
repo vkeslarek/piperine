@@ -43,7 +43,7 @@ This annex is informative and is kept until the first release. It maps the contr
 | `React { size, input, host, host_data, note }` | `ReactionFrame { size, reads, commit_queue, commit_queue_context, message }` |
 | `Host { size, commit, commit_element }` | `CommitQueue { size, commit }` |
 | `ArrayView { context, count, size, read }` | `ArrayView { context, element_count, element_size, read }` |
-| `Pod`, `pod_ref`, `pod_mut`, `pod_bytes` | `PlainData`, `plain_data_reference`, `plain_data_mutable`, `plain_data_bytes` |
+| `Pod`, `pod_ref`, `pod_mut`, `pod_bytes` | `PlainOldData`, with `from_bytes`, `from_bytes_mut` and `as_bytes` |
 
 ## F.2 Constants
 
@@ -77,7 +77,7 @@ This annex is informative and is kept until the first release. It maps the contr
 | `cell::AMBIENT` + `ambient::TIME`, `FREQ`, `STATIC`, `GMIN`, `SOURCE_SCALE`, `TICK`, `HORIZON` | `aspect::TIME`, `FREQUENCY`, `EQUILIBRIUM`, `MINIMUM_CONDUCTANCE`, `SOURCE_SCALE`, `TICK`, `HORIZON` |
 | `fn_flag::OWNS_CORRECTION` | `function_flag::OWNS_LIMIT_CORRECTION` |
 | `reaction_flag::IRREVERSIBLE` | unchanged |
-| `statement_flag::LATER` with `min_after` | a `minimum_delay` above zero |
+| `statement_flag::LATER` with `min_after` | a `minimum_delay` naming a pin |
 | `statement_flag::REPLACE` | `commit_site_flag::REPLACES_PENDING` |
 | `GROUND` | unchanged |
 | `DEFAULT` | `SESSION_DEFAULT` |

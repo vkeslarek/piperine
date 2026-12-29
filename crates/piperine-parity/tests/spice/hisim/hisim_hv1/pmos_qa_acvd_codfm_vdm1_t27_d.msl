@@ -1,0 +1,17 @@
+//! Twin of `pmos_qa_acvd_codfm_vdm1_t27_d.cir`: pmos, tests/hisimhv1 acVd_codfm: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -1.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, nsubcdfm = 1e+17; codfm = 1.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosQaAcvdCodfmVdm1T27D() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: -1.0, ac: 1.0 }(d, gnd);
+    let vg = Source { dc: -10.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv1 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, nsubcdfm: Some(1e+17), coovlps: Some(0), codfm: 1, tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.0, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(9000.0), muesr1: 600000000000000.0, bb: Some(1.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0 }(d, g, s, b);
+}

@@ -1,0 +1,8 @@
+* the thermal noise of rs at 100 C
+V1 vin 0 DC 2.0 AC 1
+R1 vin out 1k noisy=0
+D1 out 0 dm 
+.model dm D is=1e-14 rs=50
+.options temp=100
+.noise v(out) V1 dec 10 10 100k
+.end

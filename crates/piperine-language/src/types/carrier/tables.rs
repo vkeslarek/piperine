@@ -20,6 +20,17 @@ impl CarrierTables {
         self.book.handed_carriers.hand(decl, element);
     }
 
+    /// Record that the connection of the carrier `decl` to an `out` port was refused: its refusal is the one fault, so the
+    /// carrier is not also judged as one nothing drives.
+    pub(in crate::types) fn refuse_hand_over(&mut self, decl: DeclarationId) {
+        self.book.refused_hand_overs.insert(decl);
+    }
+
+    /// Whether a connection of the carrier `decl` to an `out` port was refused.
+    pub(in crate::types) fn is_hand_over_refused(&self, decl: DeclarationId) -> bool {
+        self.book.refused_hand_overs.contains(&decl)
+    }
+
     /// Whether the carrier `decl` is already handed over at `span`.
     pub(in crate::types) fn is_handed_over_at(&self, decl: DeclarationId, span: Span) -> bool {
         self.book.handed.iter().any(|(held, _, at, _)| *held == decl && *at == span)
@@ -41,6 +52,12 @@ impl CarrierTables {
     /// Whether the module drives an element of the carrier `decl` that overlaps `element`.
     pub(in crate::types) fn drives_element(&self, decl: DeclarationId, element: Element) -> bool {
         self.book.element_drives.reaches(decl, Some(element), None)
+    }
+
+    /// Whether the module drives an element of the array of carriers `decl` by a commit or by a definition with a delay.
+    pub(in crate::types) fn drives_an_element_later(&self, decl: DeclarationId) -> bool {
+        // every definition of an element is recorded with the drives, and an undelayed one with the values from (0, 0) on too
+        self.book.element_drives.of(decl).len() > self.book.defined_elements.of(decl).len()
     }
 
     /// Whether a definition without a delay drives the carrier `decl`.

@@ -115,6 +115,7 @@ impl EveryDevice {
             ListedDevice::of_implemented::<analog::ModeFaulty>(modules.faulty, Check::Generic),
             ListedDevice::of_implemented::<analog::PlainDiode>(modules.plain_diode, Check::Generic),
             ListedDevice::of_implemented::<analog::RecordingConductance>(modules.probe, Check::Generic),
+            ListedDevice::of_implemented::<analog::RecordingNoiseResponse>(analog::RecordingNoiseResponse::module(), Check::Generic),
             ListedDevice::of_implemented::<analog::SampleHold>(modules.sample_hold, Check::Generic),
             ListedDevice::of_implemented::<analog::Split>(modules.split, Check::Generic),
             ListedDevice::of_implemented::<analog::ThresholdTracer>(modules.tracer, Check::Generic),
@@ -146,6 +147,7 @@ impl EveryDevice {
             ListedDevice::of_implemented::<circuit::RampSource>(circuit::RampSource::module(), Check::Generic),
             ListedDevice::of_implemented::<circuit::Resistor>(circuit::Resistor::module(), Check::Generic),
             ListedDevice::of_implemented::<circuit::SineSource>(circuit::SineSource::module(), Check::Generic),
+            ListedDevice::of_implemented::<circuit::TripWire>(circuit::TripWire::module(), Check::Generic),
             ListedDevice::of_implemented::<circuit::VoltageSource>(circuit::VoltageSource::module(), Check::Generic),
         ]
     }
@@ -262,6 +264,7 @@ impl EveryDevice {
         vec![
             ListedDevice::of_implemented::<solver_devices::bind::BoundValuesProbe>(solver_devices::bind::BoundValuesProbe::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::bind::CreateCounter>(solver_devices::bind::CreateCounter::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::bind::NetPins>(solver_devices::bind::NetPins::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::bind::PortKernel>(solver_devices::bind::PortKernel::module(), Check::Generic),
         ]
     }
@@ -276,6 +279,7 @@ impl EveryDevice {
     /// The devices of `solver_devices::crossing_rules`.
     fn solver_devices_crossing_rules() -> Vec<ListedDevice> {
         vec![
+            ListedDevice::of_implemented::<solver_devices::crossing_rules::LogWatch>(solver_devices::crossing_rules::LogWatch::module(), Check::Holding(&[(0, 0, 1.0e3)])),
             ListedDevice::of_implemented::<solver_devices::crossing_rules::Riser>(solver_devices::crossing_rules::Riser::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::crossing_rules::ToleranceWatch>(solver_devices::crossing_rules::ToleranceWatch::module(), Check::Generic),
         ]
@@ -315,6 +319,7 @@ impl EveryDevice {
     fn solver_devices_host_set() -> Vec<ListedDevice> {
         vec![
             ListedDevice::of_implemented::<solver_devices::host_set::CheckedResistor>(solver_devices::host_set::CheckedResistor::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::host_set::GatedInverter>(solver_devices::host_set::GatedInverter::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::host_set::Collapsible>(solver_devices::host_set::Collapsible::module(), Check::Holding(&[(0, 0, 1.0e3)])),
         ]
     }
@@ -342,7 +347,8 @@ impl EveryDevice {
     fn solver_devices_limiting_report() -> Vec<ListedDevice> {
         vec![
             ListedDevice::of_implemented::<solver_devices::limiting_report::AlwaysLimited>(solver_devices::limiting_report::AlwaysLimited::module(), Check::Fixtures(&[(0, Fixture::AlwaysLimited)])),
-            ListedDevice::of_implemented::<solver_devices::limiting_report::LimitedDiode>(solver_devices::limiting_report::LimitedDiode::module(), Check::Generic),
+            // read 4 is the age of the limit: at 0 the site holds its seed and is active at both generic points
+            ListedDevice::of_implemented::<solver_devices::limiting_report::LimitedDiode>(solver_devices::limiting_report::LimitedDiode::module(), Check::Holding(&[(0, 4, 1.0)])),
         ]
     }
 
@@ -371,19 +377,17 @@ impl EveryDevice {
         ]
     }
 
-    /// The devices of `solver_devices::probe_selection`.
-    fn solver_devices_probe_selection() -> Vec<ListedDevice> {
-        vec![
-            ListedDevice::of_implemented::<solver_devices::probe_selection::StateAndVariableProbe>(solver_devices::probe_selection::StateAndVariableProbe::module(), Check::Generic),
-        ]
-    }
-
     /// The devices of `solver_devices::protocol_crossings`.
     fn solver_devices_protocol_crossings() -> Vec<ListedDevice> {
         vec![
             ListedDevice::of_implemented::<solver_devices::protocol_crossings::Saturating>(solver_devices::protocol_crossings::Saturating::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::protocol_crossings::ToleranceComparator>(solver_devices::protocol_crossings::ToleranceComparator::module(), Check::Generic),
         ]
+    }
+
+    /// The devices of `solver_devices::protocol_host`.
+    fn solver_devices_protocol_host() -> Vec<ListedDevice> {
+        vec![ListedDevice::of_implemented::<solver_devices::protocol_host::KnownFlagDevice>(solver_devices::protocol_host::KnownFlagDevice::module(), Check::Generic)]
     }
 
     /// The devices of `solver_devices::protocol_real`.
@@ -412,6 +416,17 @@ impl EveryDevice {
         vec![
             ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::AnalyticConductance>(solver_devices::sensitivity_fallback::AnalyticConductance::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::FallbackConductance>(solver_devices::sensitivity_fallback::FallbackConductance::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::ForwardedConductance>(solver_devices::sensitivity_fallback::ForwardedConductance::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::SilentGain>(solver_devices::sensitivity_fallback::SilentGain::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::SilentLimit>(solver_devices::sensitivity_fallback::SilentLimit::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::sensitivity_fallback::ScaledLimit>(solver_devices::sensitivity_fallback::ScaledLimit::module(), Check::Generic),
+        ]
+    }
+
+    /// The devices of `solver_devices::session_values`.
+    fn solver_devices_session_values() -> Vec<ListedDevice> {
+        vec![
+            ListedDevice::of_implemented::<solver_devices::session_values::GivenBySession>(solver_devices::session_values::GivenBySession::module(), Check::Generic),
         ]
     }
 
@@ -434,6 +449,16 @@ impl EveryDevice {
     fn solver_devices_temperature() -> Vec<ListedDevice> {
         vec![
             ListedDevice::of_implemented::<solver_devices::temperature::Thermal>(solver_devices::temperature::Thermal::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::temperature::PreparedConductance>(solver_devices::temperature::PreparedConductance::module(), Check::Generic),
+        ]
+    }
+
+    /// The devices of `solver_devices::term_rates`.
+    fn solver_devices_term_rates() -> Vec<ListedDevice> {
+        vec![
+            ListedDevice::of_implemented::<solver_devices::term_rates::RateWatch>(solver_devices::term_rates::RateWatch::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::term_rates::OutputRateWatch>(solver_devices::term_rates::OutputRateWatch::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::term_rates::SelfReadingRate>(solver_devices::term_rates::SelfReadingRate::module(), Check::Generic),
         ]
     }
 
@@ -443,6 +468,14 @@ impl EveryDevice {
             ListedDevice::of_implemented::<solver_devices::truncation::CubicCapacitor>(solver_devices::truncation::CubicCapacitor::module(), Check::Generic),
             ListedDevice::of_implemented::<solver_devices::truncation::FaultOnce>(solver_devices::truncation::FaultOnce::module(), Check::Holding(&[(0, 2, 0.0)])),
             ListedDevice::of_implemented::<solver_devices::truncation::StepSource>(solver_devices::truncation::StepSource::module(), Check::Holding(&[(0, 5, 0.0)])),
+        ]
+    }
+
+    /// The devices of `solver_devices::undeclared_slope`.
+    fn solver_devices_undeclared_slope() -> Vec<ListedDevice> {
+        vec![
+            ListedDevice::of_implemented::<solver_devices::undeclared_slope::PreviousLevel>(solver_devices::undeclared_slope::PreviousLevel::module(), Check::Generic),
+            ListedDevice::of_implemented::<solver_devices::undeclared_slope::UndeclaredSlope>(solver_devices::undeclared_slope::UndeclaredSlope::module(), Check::Exempt("declares no partial on purpose: its tests ask a difference what its slope is")),
         ]
     }
 
@@ -476,16 +509,19 @@ impl EveryDevice {
         every.extend(EveryDevice::solver_devices_live_params());
         every.extend(EveryDevice::solver_devices_noise_report());
         every.extend(EveryDevice::solver_devices_parity_baseline());
-        every.extend(EveryDevice::solver_devices_probe_selection());
         every.extend(EveryDevice::solver_devices_protocol_crossings());
+        every.extend(EveryDevice::solver_devices_protocol_host());
         every.extend(EveryDevice::solver_devices_protocol_real());
         every.extend(EveryDevice::solver_devices_protocol_transient());
         every.extend(EveryDevice::solver_devices_pz_device_fault());
         every.extend(EveryDevice::solver_devices_sensitivity_fallback());
+        every.extend(EveryDevice::solver_devices_session_values());
         every.extend(EveryDevice::solver_devices_settled_value());
         every.extend(EveryDevice::solver_devices_solver_entry());
         every.extend(EveryDevice::solver_devices_temperature());
+        every.extend(EveryDevice::solver_devices_term_rates());
         every.extend(EveryDevice::solver_devices_truncation());
+        every.extend(EveryDevice::solver_devices_undeclared_slope());
         every
     }
 }

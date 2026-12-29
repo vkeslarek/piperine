@@ -15,7 +15,7 @@ impl ExpressionTyping<'_, '_> {
     pub(in crate::types) fn omission(&mut self, ty: &CheckedType) -> Option<Instantiation> {
         let trait_item = self.state.design.language_items().declaration(LanguageItem::OmittableOmitted)?;
         let table = std::rc::Rc::clone(&self.state.traits);
-        let function = table.implementation(trait_item, ty, &mut |candidate, bound| BoundCheck::new(self).satisfies(candidate, bound))?;
+        let function = table.implementation(trait_item, ty, &mut BoundCheck::new(self))?;
         let substitution = self.impl_substitution_for(function, ty);
         Some(Instantiation { item: function, arguments: self.impl_arguments_of(function, &substitution) })
     }

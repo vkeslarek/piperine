@@ -1,0 +1,16 @@
+//! Twin of `soa_limits.cir`: the safe-operating-area limits all exceeded with tnom and rth0 given: ngspice only warns, so the answer is the one without limits.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module SoaLimits() {
+    signal vcc: Electrical;
+    signal vb: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: 5.0 }(vcc, gnd);
+    let v2 = Source { dc: 2.0 }(vb, gnd);
+    let r1 = Resistor { r: 10k }(vb, b);
+    let r2 = Resistor { r: 1k }(vcc, c);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, tnom: 25.0, vbe_max: 0.5, vbc_max: 0.1, vce_max: 1.0, pd_max: Some(1e-4), ic_max: 1e-4, ib_max: 1e-6, te_max: 300.0, rth0: Some(100.0) }(c, b, gnd, gnd);
+}

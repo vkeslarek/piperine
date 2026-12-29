@@ -1,0 +1,17 @@
+//! Twin of `dispersion_transient.cir`: the trapped gate voltages (taug) and the averaged power (taud) relaxing after a gate pulse, with the drain feedback and thermal parameters of dispersion_ac: the gate driven through 1 kOhm, the drain loaded by 1 kOhm.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet2;
+use std::spice::source::{VoltageSource, pulse};
+
+module DispersionTransient() {
+    signal a: Electrical;
+    signal g: Electrical;
+    signal b: Electrical;
+    signal d: Electrical;
+    let vg = VoltageSource(a, gnd) { waveform: pulse { v1: -3.0, v2: -1.0, td: 10n, tr: 5n, tf: 5n, pw: Some(300n), per: Some(1u) } };
+    let rg = Resistor { r: 1000.0 }(a, g);
+    let vd = Source { dc: 15.0 }(b, gnd);
+    let rl = Resistor { r: 1000.0 }(b, d);
+    let j1 = Jfet2 { beta: 0.00041, vt0: -3.5, lambda: 0.002, rd: 200.0, rs: 50.0, p: 2.5, q: 2.2, delta: 1.0, lfgam: 0.02, lfg1: 0.003, lfg2: 0.0002, hfeta: 0.05, hfe1: 0.002, hfe2: 0.003, hfgam: Some(0.03), hfg1: 0.002, hfg2: 0.0005, taug: 5e-08, taud: 2e-07, cgs: 2e-12, cgd: 1e-12 }(d, g, gnd);
+}

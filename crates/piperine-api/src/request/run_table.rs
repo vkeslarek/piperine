@@ -6,8 +6,9 @@ use piperine_language::msl::{Diagnostic, Span};
 use toml::Spanned;
 use toml::de::{DeString, DeTable, DeValue};
 
-use super::{RequestGiven, Keys, RUN_KEYS, RunSpec, RequestSource};
+use super::{Keys, RUN_KEYS, RunSpec, RequestSource};
 use crate::failure::Failure;
+use crate::host_value::HostValue;
 
 pub(super) type Key<'i> = Spanned<DeString<'i>>;
 pub(super) type Value<'i> = Spanned<DeValue<'i>>;
@@ -62,53 +63,70 @@ impl RequestSource {
             self.fault(Some(whole), message, &format!("expected {wants}"))
         };
         let v = value.get_ref();
-        let text = || v.as_str().map(|s| RequestGiven { value: s.to_string(), at }).ok_or_else(|| wrong("a string"));
-        let path = || v.as_str().map(|s| RequestGiven { value: PathBuf::from(s), at }).ok_or_else(|| wrong("a string"));
-        let flag = || v.as_bool().map(|b| RequestGiven { value: b, at }).ok_or_else(|| wrong("a boolean"));
-        let real = || Keys::number(v).map(|n| RequestGiven { value: n, at }).ok_or_else(|| wrong("a number"));
-        let count = || Keys::i64_of(v).and_then(|n| u32::try_from(n).ok()).map(|n| RequestGiven { value: n, at }).ok_or_else(|| wrong("a whole number"));
+        let text = || v.as_str().map(str::to_string).ok_or_else(|| wrong("a string"));
+        let path = || v.as_str().map(PathBuf::from).ok_or_else(|| wrong("a string"));
+        let flag = || v.as_bool().ok_or_else(|| wrong("a boolean"));
+        let real = || {
+            Keys::refuse_rounded(v)?;
+            Keys::number(v).ok_or_else(|| wrong("a number"))
+        };
+        let count = || Keys::i64_of(v).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| wrong("a whole number"));
         let strings = || {
             let array = v.as_array().ok_or_else(|| wrong("an array of strings"))?;
             array.iter().map(|e| e.get_ref().as_str().map(str::to_string)).collect::<Option<Vec<_>>>().ok_or_else(|| wrong("an array of strings"))
         };
+        let values = &mut keys.values;
         match name {
-            "bench" => keys.bench = Some(path()?),
-            "top" => keys.top = Some(text()?),
-            "analysis" => keys.analysis = Some(text()?),
-            "stop" => keys.stop = Some(real()?),
-            "max_step" => keys.max_step = Some(real()?),
-            "print_step" => keys.print_step = Some(real()?),
-            "sweep" => keys.sweep = Some(text()?),
-            "from" => keys.from = Some(real()?),
-            "to" => keys.to = Some(real()?),
-            "step" => keys.step = Some(real()?),
-            "per_decade" => keys.per_decade = Some(count()?),
-            "points" => keys.points = Some(count()?),
-            "print" => keys.print = strings()?,
-            "streams" => keys.streams = strings()?,
-            "params" => keys.params.extend(self.numbers(v, "a table of param paths and numbers", &wrong)?),
-            "csv" => keys.csv = Some(path()?),
-            "records" => keys.records = Some(path()?),
-            "plot" => keys.plot = Some(path()?),
-            "all_checks" => keys.all_checks = Some(flag()?),
-            "reltol" => keys.reltol = Some(real()?),
-            "abstol" => keys.abstol = Some(real()?),
-            "vntol" => keys.vntol = Some(real()?),
-            "trtol" => keys.trtol = Some(real()?),
-            "temp" => keys.temp = Some(real()?),
-            "resolution" => keys.resolution = Some(real()?),
-            "maxrounds" => keys.maxrounds = Some(count()?),
-            "maxmicro" => keys.maxmicro = Some(count()?),
-            "max_steps" => keys.max_steps = Some(count()?),
-            "input" => keys.input = Some(text()?),
-            "output" => keys.output = Some(text()?),
-            "wrt" => keys.with_respect_to = Some(RequestGiven { value: strings()?, at }),
-            "period" => keys.period = Some(real()?),
-            "tstab" => keys.tstab = Some(real()?),
-            "nodeset" => keys.nodeset.extend(self.numbers(v, "a table of node paths and numbers", &wrong)?),
-            "simparam" => keys.simparam.extend(self.simparam_table(v, &wrong)?),
+            "bench" => values.bench = Some(path()?),
+            "top" => values.top = Some(text()?),
+            "analysis" => values.analysis = Some(text()?),
+            "stop" => values.stop = Some(real()?),
+            "max_step" => values.max_step = Some(real()?),
+            "print_step" => values.print_step = Some(real()?),
+            "sweep" => values.sweep = Some(text()?),
+            "from" => values.from = Some(real()?),
+            "to" => values.to = Some(real()?),
+            "step" => values.step = Some(real()?),
+            "per_decade" => values.per_decade = Some(count()?),
+            "points" => values.points = Some(count()?),
+            "print" => values.print = strings()?,
+            "streams" => values.streams = strings()?,
+            "params" => values.params.extend(self.numbers(v, "a table of param paths and numbers", &wrong)?.into_iter().map(|(path, number)| (path, HostValue::Real(number)))),
+            "csv" => values.csv = Some(path()?),
+            "records" => values.records = Some(path()?),
+            "plot" => values.plot = Some(path()?),
+            "raw" => values.raw = Some(path()?),
+            "raw_format" => values.raw_format = Some(text()?),
+            "all_checks" => values.all_checks = Some(flag()?),
+            "reltol" => values.reltol = Some(real()?),
+            "abstol" => values.abstol = Some(real()?),
+            "vntol" => values.vntol = Some(real()?),
+            "trtol" => values.trtol = Some(real()?),
+            "temp" => values.temp = Some(real()?),
+            "resolution" => values.resolution = Some(real()?),
+            "maxrounds" => values.maxrounds = Some(count()?),
+            "maxmicro" => values.maxmicro = Some(count()?),
+            "max_steps" => values.max_steps = Some(count()?),
+            "threads" => values.threads = Some(count()?),
+            "ttol" => values.ttol = Some(real()?),
+            "dt_min" => values.dt_min = Some(real()?),
+            "input" => values.input = Some(text()?),
+            "output" => values.output = Some(text()?),
+            "wrt" => values.with_respect_to = strings()?,
+            "period" => values.period = Some(real()?),
+            "tstab" => values.tstab = Some(real()?),
+            "ports" => values.ports = Some(strings()?),
+            "z0" => values.z0 = Some(Keys::numbers_of(v).ok_or_else(|| wrong("a number or an array of numbers"))?),
+            "gradients" => values.gradients = strings()?,
+            "exclude_gradients" => values.exclude_gradients = strings()?,
+            "fourier" => values.fourier = Some(real()?),
+            "harmonics" => values.harmonics = Some(count()?),
+            "nodeset" => values.nodeset.extend(self.numbers(v, "a table of node paths and numbers", &wrong)?),
+            "simparam" => values.simparam.extend(self.simparam_table(v, &wrong)?),
+            "sweeps" | "mc" | "vary" | "optimize" | "jobs" => keys.batch.read(self, key, value)?,
             _ => return Err(self.unknown_key(key)),
         }
+        keys.given.extend(RUN_KEYS.iter().find(|known| **known == name).map(|known| (*known, at)));
         Ok(())
     }
 
@@ -121,6 +139,7 @@ impl RequestSource {
     /// The `path = number` entries of the table `v`; a fault named by `wants` when it is no such table.
     fn numbers(&self, v: &DeValue<'_>, wants: &str, wrong: &dyn Fn(&str) -> Failure) -> Result<Vec<(String, f64)>, Failure> {
         let table = v.as_table().ok_or_else(|| wrong(wants))?;
+        table.iter().try_for_each(|(_, number)| Keys::refuse_rounded(number.get_ref()))?;
         Keys::entries(table).into_iter().map(|(path, n)| Keys::number(n.get_ref()).map(|n| (path.get_ref().to_string(), n)).ok_or_else(|| wrong(wants))).collect()
     }
 
@@ -163,6 +182,20 @@ impl Keys {
             return f.as_str().replace('_', "").parse::<f64>().ok();
         }
         Keys::i64_of(v).map(|n| n as f64)
+    }
+
+    /// `E0802` for a TOML integer no `f64` is, in a key that is read as one.
+    fn refuse_rounded(v: &DeValue<'_>) -> Result<(), Failure> {
+        let rounded = Keys::i64_of(v).and_then(|whole| HostValue::number(&whole.to_string()));
+        rounded.transpose().map(drop)
+    }
+
+    /// One number, or an array of them.
+    fn numbers_of(v: &DeValue<'_>) -> Option<Vec<f64>> {
+        match v.as_array() {
+            Some(array) => array.iter().map(|entry| Keys::number(entry.get_ref())).collect(),
+            None => Keys::number(v).map(|number| vec![number]),
+        }
     }
 
     /// A TOML integer, in any of its radixes.

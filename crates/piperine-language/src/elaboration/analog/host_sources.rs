@@ -5,7 +5,7 @@
 //! and one instance of it per node port of the top, at the path `<top>.<port>.source`, its node
 //! bound to the port's node. Nothing here touches the object model (the POM navigability rule,
 //! MD-25): the source is IR the author never wrote, built from IR expressions, with no MSL
-//! source behind it (design D8). A value input of the top has no such source and is `E0811`.
+//! source behind it (design D8). A module with a result is an operator and no top: `E0811`.
 
 use super::AnalogLowering;
 use std::collections::BTreeMap;
@@ -108,7 +108,8 @@ impl HostSourceExpressions<'_> {
         let time = self.emit(Expression::Environment(ValueEnvironment::Time));
         let (t0, t1) = (self.param(HostSourceParam::Time0), self.param(HostSourceParam::Time1));
         let elapsed = self.binary(BinaryOp::Sub, time, t0);
-        let length = self.binary(BinaryOp::Sub, t1, t0);
+        let start = self.param(HostSourceParam::Time0);
+        let length = self.binary(BinaryOp::Sub, t1, start);
         let ratio = self.binary(BinaryOp::Div, elapsed, length);
         let (low, high) = (self.emit(Expression::Real(IrReal::new(0.0))), self.emit(Expression::Real(IrReal::new(1.0))));
         self.emit(Expression::Method { method: ValueMethod::Clamp, receiver: ratio, arguments: vec![low, high] })
@@ -118,7 +119,8 @@ impl HostSourceExpressions<'_> {
     fn potential(&mut self) -> ExpressionId {
         let (v0, v1) = (self.param(HostSourceParam::Potential0), self.param(HostSourceParam::Potential1));
         let fraction = self.fraction();
-        let rise = self.binary(BinaryOp::Sub, v1, v0);
+        let start = self.param(HostSourceParam::Potential0);
+        let rise = self.binary(BinaryOp::Sub, v1, start);
         let travelled = self.binary(BinaryOp::Mul, rise, fraction);
         let segment = self.binary(BinaryOp::Add, v0, travelled);
         let (magnitude, phase) = (self.param(HostSourceParam::Magnitude), self.param(HostSourceParam::Phase));
@@ -162,7 +164,7 @@ impl<'a> HostSources<'a> {
         let statement = self.ir.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Potential, addends: vec![Addend { operator: Operator::Direct, negated: false, value }] });
         let params = HostSourceParam::ALL
             .iter()
-            .map(|p| BodyParam { name: p.name().to_string(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(p.default_value()))), check: None, check_label: None, structural: false, origin: port.origin.clone() })
+            .map(|p| BodyParam { name: p.name().to_string(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(p.default_value()))), check: None, check_label: None, structure: Default::default(), source: piperine_ir::ParamProvenance::Declared, origin: port.origin.clone() })
             .collect();
         let body = self.ir.body(BodySpec {
             name,
@@ -182,13 +184,16 @@ impl<'a> HostSources<'a> {
 }
 
 impl AnalogLowering<'_, '_, '_> {
-    /// `E0811` for each value input of `top`, and `true` when there is one (§8.1.14, §23.1 rule
-    /// 1): the host drives a top's node ports and discrete `in` ports, and a value input has no
-    /// source to hold it.
-    pub(in crate::elaboration) fn refuse_value_inputs(&mut self, top: DeclarationId) -> bool {
+    /// `E0811` when `top` is a module with a result (§8.1.14, §23.1 rule 1), and `true` then: at each value input, which has no
+    /// source to hold it, or at the name of the module when its operands are all carriers.
+    pub(in crate::elaboration) fn refuse_top_with_result(&mut self, top: DeclarationId) -> bool {
         let data = self.state.design.declaration_data(top);
+        if !matches!(&data.kind, DeclarationKind::Module(module) if module.return_type.is_some()) {
+            return false;
+        }
+        let (file, span) = (data.file, data.name.as_ref().map_or(data.span, |n| n.span));
         let module = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let inputs: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && self.is_value_input(*c)).collect();
+        let inputs: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && self.is_operand(*c)).collect();
         for input in &inputs {
             let port = self.state.design.declaration_data(*input);
             let name = port.name.as_ref().map_or_else(String::new, |n| n.text.clone());
@@ -196,6 +201,10 @@ impl AnalogLowering<'_, '_, '_> {
             let message = format!("top module `{module}` has the value input `{name}`, which the host cannot drive");
             self.report(file, Diagnostic::new("E0811", message, span, "the host drives a top's node ports and discrete `in` ports (§23.1 rule 1)"));
         }
-        !inputs.is_empty()
+        if inputs.is_empty() {
+            let message = format!("top module `{module}` has a result: it is an operator, which stands in an expression of another module");
+            self.report(file, Diagnostic::new("E0811", message, span, "a top module has no result (§23.1 rule 1)"));
+        }
+        true
     }
 }

@@ -5,6 +5,8 @@
 //! POM keeps the generic item as written.
 
 use std::path::{Path, PathBuf};
+use piperine_language::elaboration::Elaborator;
+use piperine_language::pom::{CrateGraph, Design, DesignBuilder, StandardLibrary};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::refusals::ElaborationRefusals;
 use piperine_language_fixtures::elaboration_forms::IrReading;
@@ -96,6 +98,62 @@ fn instantiation_errors_name_the_item_and_its_arguments() {
     assert!(constant.iter().any(|(code, message)| code == "E0104" && message.contains("`shrunk::<0>`")), "{constant:?}");
 }
 
+#[test]
+fn an_instance_whose_array_is_past_the_limit_is_e0104() {
+    // Appendix C.2.1: the limit of 2^32 elements holds for a length the arguments or the params of the instance give, of a repeat
+    // literal, a field of a generic struct and a carrier array
+    let items = "struct Buffer<const N: usize> { words: [f64; N] }\nfn made<const N: usize>() -> f64 { let a = [0.0; N]; a[0] }\nfn first(b: Buffer<4294967297>) -> f64 { 1.0 }";
+    let past = |found: &[(String, String)]| found.iter().any(|(code, message)| code == "E0104" && message.contains("an array of 4294967297 elements"));
+    let field = GenericCall::found(items, "v(o) +> 1.0;");
+    assert!(past(&field), "{field:?}");
+    let literal = GenericCall::found(&items.replace("Buffer<4294967297>", "Buffer<2>"), "v(o) +> made::<4294967297>();");
+    assert!(past(&literal), "{literal:?}");
+    // a length a param of the module gives, of a carrier array
+    let carriers = SourceElaboration::run("module Top() { n: u64 = 4294967297; signal s: [Bit; n] = [false; n]; }", "Top").expect_err("an array past the limit");
+    assert!(carriers.iter().any(|d| d.diagnostic.code == "E0104" && d.diagnostic.message.contains("an array of 4294967297 elements")), "{:?}", SourceElaboration::codes(&carriers));
+}
+
+#[test]
+fn a_generic_instance_past_the_limit_is_one_e0104_wherever_it_is_written() {
+    // Appendix C.2.1: the limit holds for every array type, so for the field of an instance the top reaches (the parameter of a function it
+    // calls) as for one it does not: a parameter, a result, a `let`, an optional or an argument of another instance. Each distinct
+    // instance is judged once, at the field, whose span is reported once
+    let items = "struct Buffer<const N: usize> { words: [f64; N] }\nstruct Pair<const N: usize> { left: Buffer<N> }\nenum Held<const N: usize> { Empty, Full([f64; N]) }\nstruct Bus<const N: usize> { out d: [Bit; N] }\n";
+    let past = [("E0104".to_string(), "an array of 4294967297 elements".to_string())];
+    let found = |written: &str, statement: &str| -> Vec<(String, String)> {
+        GenericCall::found(&format!("{items}{written}"), statement).into_iter().map(|(code, message)| (code, message.chars().take(past[0].1.len()).collect())).collect()
+    };
+    assert_eq!(found("fn first(b: Buffer<4294967297>?) -> f64 { 1.0 }", "v(o) +> first(None);"), past);
+    for written in [
+        "fn first(b: Buffer<4294967297>, c: Buffer<4294967297>) -> f64 { 1.0 }",
+        "fn first(b: Buffer<4294967297>) -> f64 { b.words[0] }",
+        "fn first(b: f64) -> f64 { let c: Buffer<4294967297>? = None; b }",
+        "fn first(b: Pair<4294967297>) -> f64 { 1.0 }",
+        "fn first(b: Buffer<4294967297>?) -> f64 { 1.0 }",
+        "fn first(b: Held<4294967297>) -> f64 { 1.0 }",
+        "fn first(b: Bus<4294967297>) -> bool { true }",
+    ] {
+        assert_eq!(found(written, "v(o) +> 1.0;"), past, "{written}");
+    }
+    // the limit itself is within, and a generic item writes no number of elements
+    assert_eq!(found("fn first(b: Buffer<4294967296>) -> f64 { 1.0 }\nfn any<const N: usize>(b: Buffer<N>) -> f64 { 1.0 }", "v(o) +> 1.0;"), Vec::<(String, String)>::new());
+}
+
+#[test]
+fn an_array_of_more_nodes_than_32_bits_number_is_e0104() {
+    // Appendix C.2.1: an array holds 2^32 elements, and a body numbers its nodes in 32 bits, so 2^32 nodes have one too many; the
+    // count is the product of the lengths, and an array of carriers of the same length is one carrier
+    for (declared, reported) in [("[Electrical; n]", "an array of 4294967296 nodes after 0 others"), ("[[Electrical; 65536]; 65536]", "an array of 4294967296 nodes after 0 others")] {
+        let found = SourceElaboration::run(&format!("module Top() {{ n: u64 = 4294967296; signal s: {declared}; }}"), "Top").expect_err("more nodes than the body numbers");
+        assert_eq!(SourceElaboration::codes(&found), ["E0104"], "{declared}");
+        assert!(found[0].diagnostic.message.contains(reported), "{}", found[0].diagnostic.message);
+    }
+    SourceElaboration::ir("module Top() { signal s: [[Bit; 65536]; 65536] = [[false; 65536]; 65536]; }", "Top");
+    // a carrier array whose own count is past 64 bits
+    let found = SourceElaboration::run("module Top() { signal s: [[Bit; 4294967296]; 4294967296] = [[false; 4294967296]; 4294967296]; }", "Top").expect_err("more elements than 64 bits count");
+    assert_eq!(SourceElaboration::codes(&found), ["E0104"]);
+}
+
 /// The IR functions of a design: their names and the instances they record.
 struct IrFunctions;
 
@@ -133,6 +191,17 @@ fn one_ir_function_per_distinct_instantiation_named_by_its_arguments() {
 }
 
 #[test]
+fn a_const_argument_over_const_parameters_wraps_at_its_type() {
+    // EVAL-01 (§1 rule 6, §3.8.5): an argument over const parameters is the value the evaluator gives it, each operator at its type: 255
+    // and 1 of `u8` are 0, not 256
+    let items = "fn counted<const K: usize>(x: f64) -> f64 { x }\nfn over<const N: usize>(x: f64) -> f64 { counted::<{ ((N as u8) + 1u8) as usize }>(x) }";
+    let ir = IrFunctions::of(items, "let x = over::<255>(1.0); v(o) +> x;");
+    let mut names = IrFunctions::names(&ir);
+    names.sort();
+    assert_eq!(names, ["counted::<0>", "over::<255>"]);
+}
+
+#[test]
 fn equal_arguments_make_one_instance() {
     // §3.8.10: two calls with equal arguments are one instance, whatever the values they pass
     let items = "fn pick<T>(a: T, b: T) -> T { a }";
@@ -141,12 +210,78 @@ fn equal_arguments_make_one_instance() {
 }
 
 #[test]
-fn an_endless_instantiation_chain_is_e0341() {
-    // D7: `deep::<(f64,)>`, `deep::<((f64,),)>`, ... never ends: past 1 024 open instantiations it is
-    // E0341 naming the function
+fn an_endless_instantiation_chain_is_e0106() {
+    // D7, re-pinned by EVAL-07 (Appendix C.2): `deep::<(f64,)>`, `deep::<((f64,),)>`, ... never ends: the 1 025th specialisation of
+    // one function is the specialisation limit, `E0106` naming the function. It was `E0341` while a chain of open instantiations
+    // was the bound; `E0341` is the instance depth of modules alone.
     let items = "fn deep<T>(x: T) -> f64 { deep((x,)) }";
     let found = GenericCall::found(items, "v(o) +> deep(1.0);");
-    assert!(found.iter().any(|(code, message)| code == "E0341" && message.contains("`deep`")), "{found:?}");
+    assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains("`deep`")), "{found:?}");
+}
+
+#[test]
+fn an_instantiation_chain_whose_type_doubles_is_e0106() {
+    // Appendix C.2: `grow::<(f64, f64)>`, `grow::<((f64, f64), (f64, f64))>`, ... has 2^k values at its k-th level, so memory ends
+    // long before 1 024 specialisations: the limit on the parts of a type ends it, naming the function. The chain goes
+    // through a function, a method and two functions in turn
+    let chains = [
+        ("grow", "fn grow<T>(x: T, n: u32) -> u32 { if n == 0 { 0 } else { grow((x, x), n - 1) } }", "grow(1.0, 3)"),
+        ("grow", "trait Grow { fn grow(self, n: u32) -> u32; }\nimpl<T> Grow for T { fn grow(self, n: u32) -> u32 { if n == 0 { 0 } else { (self, self).grow(n - 1) } } }", "1.0.grow(3)"),
+        ("turn", "fn turn_one<T>(x: T, n: u32) -> u32 { if n == 0 { 0 } else { turn_two((x, x), n - 1) } }\nfn turn_two<T>(x: T, n: u32) -> u32 { if n == 0 { 0 } else { turn_one([(x, x); 2], n - 1) } }", "turn_one(1.0, 3)"),
+    ];
+    for (name, items, call) in chains {
+        let found = GenericCall::found(items, &format!("let k = {call}; v(o) +> k as f64;"));
+        assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains(name) && message.contains("65536 parts")), "{name}: {found:?}");
+        assert!(found.iter().all(|(code, _)| code == "E0106"), "{name}: {found:?}");
+    }
+}
+
+/// Types that double at each step.
+struct DoublingSource;
+
+impl DoublingSource {
+    /// `let`s that bind `a0` to a pair of `first` and each next name, up to `a{last}`, to a pair of the one before: with a `first` of one part,
+    /// `a{k}` has 2^(k + 2) - 1.
+    fn pairs(first: &str, last: usize) -> String {
+        std::iter::once(format!("let a0 = ({first}, {first}); ")).chain((1..=last).map(|step| format!("let a{step} = (a{0}, a{0}); ", step - 1))).collect()
+    }
+
+    /// Structs `S0` to `S{last}`: `S0` holds two `f64` and each next one two of the one before.
+    fn structs(last: usize) -> String {
+        std::iter::once("struct S0 { a: f64, b: f64 }\n".to_string()).chain((1..=last).map(|step| format!("struct S{step} {{ a: S{0}, b: S{0} }}\n", step - 1))).collect()
+    }
+}
+
+#[test]
+fn a_type_has_at_most_65536_parts() {
+    // Appendix C.2: `a14` has 65 535 parts, so a tuple of it alone has 65 536 and one more field is past the limit. Pairs of pairs with no
+    // end in sight are the one `E0106` of the first type past it
+    let names = DoublingSource::pairs("1.0", 14);
+    let found = |last: &str| GenericCall::found("", &format!("{names}let whole = {last}; v(o) +> 1.0;"));
+    assert_eq!(found("(a14,)"), Vec::<(String, String)>::new());
+    let past = vec![("E0106".to_string(), "this type has more than 65536 parts (Appendix C.2)".to_string())];
+    assert_eq!(found("(a14, 1.0)"), past);
+    assert_eq!(GenericCall::found("", &format!("{}v(o) +> 1.0;", DoublingSource::pairs("1.0", 60))), past);
+}
+
+#[test]
+fn the_fields_of_a_structure_are_parts_of_it() {
+    // Appendix C.2: a struct of 2 000 fields is a type of 2 001 parts; structs that each hold two of the one before have 2^k values. The
+    // top reads each function, for the run of a top reports what the top reaches
+    let fields: String = (0..2000).map(|index| format!("f{index}: f64, ")).collect();
+    assert_eq!(GenericCall::found(&format!("struct Wide {{ {fields} }}\nfn first(w: Wide) -> f64 {{ w.f0 + w.f1999 }}"), "let read = first; v(o) +> 1.0;"), Vec::<(String, String)>::new());
+    let found = GenericCall::found(&format!("{}fn last(s: S60) -> f64 {{ 1.0 }}", DoublingSource::structs(60)), "let read = last; v(o) +> 1.0;");
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0106"], "{found:?}");
+}
+
+#[test]
+fn a_type_the_code_of_an_instance_makes_is_held_to_the_limit() {
+    // Appendix C.2: the argument has 2 047 parts and, for a `T` of one part, the largest type of `widen` 2 047 too: each is within the
+    // limit and the type the instance makes of them is not
+    let items = format!("fn widen<T>(x: T) -> f64 {{ {}1.0 }}", DoublingSource::pairs("x", 9));
+    assert_eq!(GenericCall::found(&items, "v(o) +> widen(1.0);"), Vec::<(String, String)>::new());
+    let found = GenericCall::found(&items, &format!("{}v(o) +> widen(a9);", DoublingSource::pairs("1.0", 9)));
+    assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains("`widen`")), "{found:?}");
 }
 
 /// The declarations of a design named `name`, with whether each writes a `<..>` list.
@@ -302,7 +437,7 @@ fn each_instance_of_a_generic_hand_written_repr_has_its_own_codec() {
     let ir = SourceElaboration::ir(HandWrittenPair::SOURCE, "Top");
     let mut found: Vec<(String, u32)> = Vec::new();
     for ty in ir.types() {
-        if let piperine_ir::ReprForm::HandWritten { width, encode, decode } = &ty.repr {
+        if let piperine_ir::ReprForm::HandWritten { width, encode, decode, .. } = &ty.repr {
             let instance = ty.instance.as_ref().expect("a hand-written instance is an instance").arguments.join(", ");
             assert!(ir.function(*encode).name().contains("encode") && ir.function(*encode).name().contains(&instance), "{}", ir.function(*encode).name());
             assert!(ir.function(*decode).name().contains("decode") && ir.function(*decode).name().contains(&instance), "{}", ir.function(*decode).name());
@@ -314,13 +449,33 @@ fn each_instance_of_a_generic_hand_written_repr_has_its_own_codec() {
 }
 
 #[test]
+fn a_hand_written_repr_lowers_under_a_top_that_has_ports() {
+    // §2 rule 2: the `encode` of a hand-written `Repr` that compares with a variant of its own type is lowered after the
+    // top is placed; a top with a port placed by the host elaborates as any other (the elaborator once indexed past its
+    // own tables here, `emitted.rs`)
+    let src = "\
+        #[derive(PartialEq)]\n\
+        enum Gray { A, B }\n\
+        impl Repr for Gray {\n\
+            const WIDTH: u32 = 2;\n\
+            fn encode(self) -> [bool; 2] { [self == Gray::B || self == Gray::A, self == Gray::B] }\n\
+            fn decode(levels: [bool; 2]) -> Option<Gray> { Some(if levels[0] { Gray::B } else { Gray::A }) }\n\
+        }\n\
+        fn rank(g: Gray) -> f64 { match g { Gray::A => 1.0, Gray::B => 2.0 } }\n\
+        module Leaf(p: Electrical) { g: Gray = Gray::B; }\n\
+        analog for Leaf { v(p, gnd) +> rank(g); }\n";
+    let ir = SourceElaboration::ir(src, "Leaf");
+    assert!(ir.check().is_empty(), "{:?}", ir.check());
+}
+
+#[test]
 fn a_const_fn_and_a_generic_repeat_fold_in_a_const_context() {
     // GN-14 AC 2 (§3.8, §1.8): a `const fn` called as a param value folds with arrays and loops, and an array repeat whose
     // length reads a const generic folds in a generic `const fn` called with explicit arguments
     let src = "\
-        const fn poly_q(coefficients: [f64; 3]) -> f64 { let sum = 0.0; for k in 0..3 { sum += coefficients[k] * (k as f64 + 1.0); } sum }\n\
-        const fn zeros<const N: usize>() -> [f64; N + 1] { [0.0; N + 1] }\n\
-        const fn tail_sum<const N: usize>(xs: [f64; N]) -> f64 { let wide = [1.0; N + 1]; let sum = 0.0; for k in 0..N + 1 { sum += wide[k]; } sum + xs[N - 1] }\n\
+        fn poly_q(coefficients: [f64; 3]) -> f64 { let sum = 0.0; for k in 0..3 { sum += coefficients[k] * (k as f64 + 1.0); } sum }\n\
+        fn zeros<const N: usize>() -> [f64; N + 1] { [0.0; N + 1] }\n\
+        fn tail_sum<const N: usize>(xs: [f64; N]) -> f64 { let wide = [1.0; N + 1]; let sum = 0.0; for k in 0..N + 1 { sum += wide[k]; } sum + xs[N - 1] }\n\
         module Top() {\n\
             q: f64 = poly_q([1.0, 2.0, 3.0]);\n\
             z: f64 = zeros::<3>()[3] + 7.0;\n\
@@ -419,9 +574,10 @@ fn a_method_with_written_arguments_with_a_type_argument_is_the_argument_the_meth
 
 #[test]
 fn a_method_with_written_arguments_that_conflicts_with_the_argument_or_the_count_is_refused_as_a_function_is() {
-    // `pick::<bool>(1.5)`: the written `T = bool` meets an `f64`, the same E0180 a function's turbofish gives
+    // `pick::<bool>(1.5)`: the written `T = bool` meets an `f64`, so no candidate takes the argument: `E0161`, the code of a method by
+    // the dot (§3.2.18; it was the `E0180` of a function's turbofish until the decision of 2026-12-24)
     let conflict = MethodWrittenArguments::found("fn clash() -> f64 { let g = Gauge { gain: 2.0 }; if g.pick::<bool>(1.5) { 1.0 } else { 0.0 } }", "v(o) +> clash();");
-    assert!(conflict.iter().any(|(code, _)| code == "E0180"), "{conflict:?}");
+    assert!(conflict.iter().any(|(code, _)| code == "E0161"), "{conflict:?}");
     // two arguments for one parameter: E0187, as for a function
     let count = MethodWrittenArguments::found("fn many() -> f64 { let g = Gauge { gain: 2.0 }; g.pick::<f64, f64>(1.5) }", "v(o) +> many();");
     assert!(count.iter().any(|(code, message)| code == "E0187" && message.contains("takes at most 1 generic arguments, found 2")), "{count:?}");
@@ -450,4 +606,73 @@ fn decode_through_the_name_of_a_derived_type_lowers_as_a_parameter_does() {
                   digital for Top { on clk.rise() { let t = Trio { a: 1u8, b: true, c: 2u8 }; match Trio::decode(t.encode()) { Some(_) => { d <- true; } None => { d <- false; } } } }\n";
     let text = SourceElaboration::ir(source, "Top").to_string();
     assert!(text.contains("level_cast"), "the decode is a level cast:\n{text}");
+}
+
+/// The names of the free functions of designs whose files hold functions of one name.
+struct SharedNames;
+
+impl SharedNames {
+    /// The whole standard library, its root file ending with `items`.
+    fn library(items: &str) -> DesignBuilder {
+        StandardLibrary::paths().fold(Design::builder(), |builder, path| {
+            let text = StandardLibrary::file(path).unwrap_or_default();
+            let text = if path == "std/lib.msl" { format!("{text}\n{items}\n") } else { text.to_string() };
+            builder.std_source(path, text)
+        })
+    }
+
+    /// The sorted names of the functions of the elaborated `Top` of `design`, which must be clean and pass `Ir::check`.
+    fn of(design: &Design) -> Vec<String> {
+        assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+        let ir = Elaborator::new(design).run("Top").unwrap_or_else(|found| panic!("{found:?}"));
+        assert_eq!(ir.check(), vec![], "{ir}");
+        let mut names = IrFunctions::names(&ir);
+        names.sort();
+        names
+    }
+
+    /// The source of a `Top` whose `analog` block contributes `value`, after `items`.
+    fn top(items: &str, value: &str) -> String {
+        format!("{items}\nmodule Top() {{ signal o: Electrical; }}\nanalog for Top {{ v(o) +> {value}; }}\n")
+    }
+}
+
+#[test]
+fn functions_of_one_name_are_named_by_their_paths() {
+    // T893 (fault F10): two private functions of one name in two files of the library are two functions of the IR, named by their
+    // paths; the name of one does not change with what else the design reads, so a design that reads one file names it the same
+    let diode = "pub mod diode { fn density(x: f64) -> f64 { x * 2.0 } pub fn one(x: f64) -> f64 { density(x) } }";
+    let jfet = "pub mod jfet { fn density(x: f64) -> f64 { x * 3.0 } pub fn two(x: f64) -> f64 { density(x) } }";
+    let both = SharedNames::top("use std::parts::diode::one;\nuse std::parts::jfet::two;", "one(1.0) + two(1.0)");
+    let expected = ["std::parts::diode::density", "std::parts::diode::one", "std::parts::jfet::density", "std::parts::jfet::two"];
+    for order in [[diode, jfet], [jfet, diode]] {
+        let design = SharedNames::library(&format!("pub mod parts {{ {} }}", order.join(" "))).source("top.msl", both.as_str()).build();
+        assert_eq!(SharedNames::of(&design), expected, "the order of the files names nothing");
+    }
+    let alone = SharedNames::library(&format!("pub mod parts {{ {diode} }}")).source("top.msl", SharedNames::top("use std::parts::diode::one;", "one(1.0)")).build();
+    assert_eq!(SharedNames::of(&alone), expected[..2], "the names of a design that reads one of the two");
+
+    // the functions of two `mod`s of a project, and the instances of a generic function they and their closures are given to
+    let apply = "fn apply<G: Fn(f64) -> f64>(g: G, x: f64) -> f64 { g(x) }";
+    let a = "mod a { pub fn f(x: f64) -> f64 { x } pub fn held(x: f64) -> f64 { super::apply(|y: f64| y + 1.0, x) } }";
+    let b = "mod b { pub fn f(x: f64) -> f64 { x * 2.0 } pub fn held(x: f64) -> f64 { super::apply(|y: f64| y + 2.0, x) } }";
+    for items in [[apply, a, b], [b, a, apply]] {
+        let source = SharedNames::top(&items.join("\n"), "apply(a::f, 1.0) + apply(b::f, 1.0) + a::held(1.0) + b::held(1.0)");
+        let names = SharedNames::of(&SourceElaboration::design(&source));
+        for name in ["a::f", "b::f", "a::held", "b::held", "apply::<a::f>", "apply::<b::f>", "apply::<closure$a::held$0>", "apply::<closure$b::held$0>"] {
+            assert_eq!(names.iter().filter(|found| *found == name).count(), 1, "`{name}`: {names:?}");
+        }
+    }
+}
+
+#[test]
+fn functions_of_one_path_in_two_crates_are_named_by_their_crates() {
+    // T893: `fir::gain` of the root crate and of a dependency are two functions, each named by its crate
+    let mut graph = CrateGraph::new();
+    let bench = graph.add_crate("bench", "bench.msl").expect("the bench crate");
+    let filters = graph.add_crate("filters", "filters.msl").expect("the filters crate");
+    graph.add_dependency(bench, "filters", filters).expect("the bench depends on filters");
+    let source = SharedNames::top("mod fir { pub fn gain(x: f64) -> f64 { x } }", "fir::gain(1.0) + filters::fir::gain(1.0)");
+    let design = Design::builder().source("bench.msl", source).source("filters.msl", "pub mod fir { pub fn gain(x: f64) -> f64 { x * 2.0 } }\n").crates(graph).build();
+    assert_eq!(SharedNames::of(&design), ["crate$bench::fir::gain", "crate$filters::fir::gain"]);
 }

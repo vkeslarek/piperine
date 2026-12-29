@@ -3,7 +3,8 @@
 //! `Top` whose `analog` block holds the expressions under test.
 
 
-use piperine_language::pom::{Design, BodyExpressionId, BodyExpressionKind, LanguageItem, Reflect};
+use piperine_language::pom::{Design, BodyExpressionId, BodyExpressionKind, Reflect};
+use piperine_ir::ValueMethod;
 use piperine_language::types::{Callee, CalleeMethod, CheckedType, Types};
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::checked::CheckedSource;
@@ -206,7 +207,7 @@ fn a_deferred_method_is_resolved() {
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("clean");
     let call = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).expect("a method call");
-    assert_eq!(types.method(call), Some(CalleeMethod::Exp));
+    assert_eq!(types.method(call), Some(CalleeMethod::Numeric(ValueMethod::Exp)));
     assert_eq!(types.value_type(call), Some(&CheckedType::F64));
 
     // A method outside Appendix H.2 is `E0161` by name (CAT-01 AC 6).
@@ -241,11 +242,11 @@ fn the_std_pnjlim_checks_clean() {
 
 #[test]
 fn an_unsupported_form_does_not_hide_an_independent_error() {
-    // A generic function used as a value is refused (its calls are typed, generics T20) and its body is checked as well.
+    // A generic function held by a `let` and never called is `E0181` (§1.4.4), and its body is checked as well.
     let (src, d) = CheckedSource::body_diagnostics("fn g<T>(x: f64) -> f64 { x + true }", "let x = g;");
-    assert_eq!(CheckedSource::codes(&d), ["P0001", "E0180"]);
-    assert!(d[0].diagnostic.message.contains("generic function"));
-    assert_eq!(CheckedSource::snippet(&src, &d[1]), "true");
+    assert_eq!(CheckedSource::codes(&d), ["E0180", "E0181"]);
+    assert!(d[1].diagnostic.message.contains("generic function"));
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "true");
 
     // A body that ends in a statement lacks its result whatever else it got wrong.
     let (src, d) = CheckedSource::body_diagnostics("fn f(a: f64) -> f64 { let y = a + true; }", "let z = f(1.0);");
@@ -266,8 +267,9 @@ fn comparing_an_enum_without_partial_ord_is_e0180() {
     for op in ["<", "<=", ">", ">="] {
         let (src, d) = CheckedSource::body_diagnostics("#[derive(Repr, PartialEq)]\nenum Md { Lo, Hi }", &format!("let x = Md::Lo {op} Md::Hi;"));
         assert_eq!(CheckedSource::codes(&d), ["E0180"], "{op}");
-        assert_eq!(CheckedSource::snippet(&src, &d[0]), "Md::Lo", "{op}");
-        assert!(d[0].diagnostic.message.contains("a type that derives `PartialOrd`"), "{}", d[0].diagnostic.message);
+        // re-pinned (T559, H.10 rule 1): the refusal is the operator's, at the operation, and names the missing trait
+        assert_eq!(CheckedSource::snippet(&src, &d[0]), format!("Md::Lo {op} Md::Hi"), "{op}");
+        assert!(d[0].diagnostic.message.contains("`Md` has no `PartialOrd`"), "{}", d[0].diagnostic.message);
     }
     // FIX-07 AC 1: deriving `PartialOrd` types the comparison as `bool`.
     let got = CheckedSource::local_types("#[derive(Repr, PartialEq, PartialOrd)]\nenum Md { Lo, Hi }", "let a = Md::Lo < Md::Hi; let b = Md::Hi >= Md::Lo;", &["a", "b"]);
@@ -296,8 +298,8 @@ fn a_named_optional_argument_types() {
     let src = CheckedSource::source(OPTIONALS, "let r = f(1.0, 2.0);");
     let design = CheckedSource::design_of(&src);
     let types = Types::check(&design, "Top").expect("a plain value for an Option");
-    assert!(types.implicit_some(CheckedSource::expression_of(&design, &src, "2.0")), "a plain value for an `Option<T>` is read as `Some`");
-    assert!(!types.implicit_some(CheckedSource::expression_of(&design, &src, "1.0")), "the required argument is no `Some`");
+    assert!(types.lifted(CheckedSource::expression_of(&design, &src, "2.0")).is_some(), "a plain value for an `Option<T>` is read as `Some`");
+    assert!(!types.lifted(CheckedSource::expression_of(&design, &src, "1.0")).is_some(), "the required argument is no `Some`");
 }
 
 #[test]
@@ -351,8 +353,8 @@ fn an_option_before_a_required_parameter_is_positional_only() {
 fn every_value_method_row_types_with_its_signature() {
     // CAT-01 AC 1 (Appendix H.2): 32 rows; `powi` takes an `i32`; `is_nan`, `is_finite` and
     // `is_infinite` give `bool`; every other row gives `f64`.
-    use CalleeMethod::*;
-    let rows: [(&str, CalleeMethod, CheckedType); 32] = [
+    use ValueMethod::*;
+    let rows: [(&str, ValueMethod, CheckedType); 32] = [
         ("x.abs()", Abs, CheckedType::F64),
         ("x.sqrt()", Sqrt, CheckedType::F64),
         ("x.powf(y)", Powf, CheckedType::F64),
@@ -393,11 +395,12 @@ fn every_value_method_row_types_with_its_signature() {
     for (i, (call, method, ty)) in rows.iter().enumerate() {
         assert_eq!(types.local(CheckedSource::binding(&design, &format!("r{i}"))), Some(ty), "{call}");
         let at = (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. }) && src[design.expression_node(*e).span.range()] == **call).unwrap_or_else(|| panic!("{call}"));
-        assert_eq!(types.method(at), Some(*method), "{call}");
+        assert_eq!(types.method(at), Some(CalleeMethod::Numeric(*method)), "{call}");
     }
-    // `powi` takes an `i32`: an `f64` exponent is a mismatch.
+    // `powi` takes an `i32`: no candidate takes an `f64` exponent, `E0161` at the argument (§3.2.18; it was `E0180` until the
+    // decision of 2026-12-24)
     let (src, d) = CheckedSource::body_diagnostics("", "let x = 0.5; let r = x.powi(2.0);");
-    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
+    assert_eq!(CheckedSource::codes(&d), ["E0161"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "2.0");
 }
 
@@ -486,15 +489,12 @@ fn include_str_outside_a_const_is_e0610() {
     let analog = CheckedSource::source("", &format!("let a = {call};"));
     let module_let = format!("module Top() {{\n    let a = {call};\n}}");
     let fn_body = CheckedSource::source(&format!("fn read() -> f64 {{ let a = {call}; 1.0 }}"), "let x = read();");
-    // `include_str` is a `std` function: the source is checked over the standard library. A `fn` body and an `analog` block
-    // check, and a `let` that binds the text in a module body is the refusal of a string bound by a `let` (`P0001`), no
-    // longer `E0610`
-    for (position, src) in [("an `analog` let", &analog), ("a `fn` body", &fn_body)] {
+    // `include_str` is a `std` function: the source is checked over the standard library. A `fn` body, an `analog` block and a
+    // module body check. Re-pinned (T607): a `let` that binds the text in a module body was the refusal of a string bound by a
+    // `let` (`P0001`); it binds the text as any value, which the elaborator reads (`bound_dispatch::a_literal_include_str_reads_the_file_anywhere`)
+    for (position, src) in [("an `analog` let", &analog), ("a `fn` body", &fn_body), ("a module-body let", &module_let)] {
         assert!(CheckedSource::standard_outcome(src).is_empty(), "{position}: {src}");
     }
-    let d = CheckedSource::standard_expected_diagnostics(&module_let);
-    assert_eq!(CheckedSource::codes(&d), ["P0001"], "{module_let}");
-    assert!(d[0].diagnostic.message.contains("a string literal bound by a `let`"), "{}", d[0].diagnostic.message);
     // the default of a param is a position too: its text is a `str`, so the only fault is the type of the param
     let param_default = format!("module Top() {{ a: f64 = {call}; }}");
     let d = CheckedSource::standard_expected_diagnostics(&param_default);
@@ -581,7 +581,8 @@ fn a_named_solve_reading_fn_in_a_const_is_e0122() {
 /// A row of Appendix H with a call that exercises it, the type its position expects of the call, and what each name of its
 /// declared signature stands for in that call.
 struct ContractSample {
-    item: LanguageItem,
+    /// The path of the row's declaration from the root of `std`.
+    path: &'static str,
     call: &'static str,
     expected: &'static str,
     binds: [(&'static str, &'static str); 2],
@@ -617,23 +618,23 @@ fn name09_ac2_type_appendix_h_method_declared_signature_no() {
     // `Fn`. The written result, with the call's types for the names of the signature, is what the checker gives, and no row has
     // another rule: a literal `init` is an inference variable, settled by the uses of `A` (§1.4.9), as for every generic call.
     let samples = [
-        ContractSample { item: LanguageItem::IteratorFold, call: "[1u8, 2].iter().fold(0, |acc, x| acc + x)", expected: ": u8", binds: [("A", "u8"), ("T", "u8")] },
-        ContractSample { item: LanguageItem::IteratorFold, call: "[1u8, 2].iter().fold(0.5, |acc, x| acc + (x as f64))", expected: "", binds: [("A", "f64"), ("T", "u8")] },
-        ContractSample { item: LanguageItem::IteratorSum, call: "[1u8, 2].iter().sum()", expected: "", binds: [("T", "u8"), ("U", "u8")] },
-        ContractSample { item: LanguageItem::IteratorSum, call: "[1.5, 2.5].iter().sum()", expected: "", binds: [("T", "f64"), ("U", "f64")] },
-        ContractSample { item: LanguageItem::IteratorZip, call: "[1u8, 2].iter().zip([1.5, 2.5].iter())", expected: "", binds: [("T", "u8"), ("U", "f64")] },
-        ContractSample { item: LanguageItem::IteratorZip, call: "[1u8, 2].iter().zip([1.5, 2.5])", expected: "", binds: [("T", "u8"), ("U", "f64")] },
-        ContractSample { item: LanguageItem::IteratorZip, call: "[1u8, 2].iter().zip(0u16..4)", expected: "", binds: [("T", "u8"), ("U", "u16")] },
-        ContractSample { item: LanguageItem::OptionAndThen, call: "Some(1u8).and_then(|x| Some(x + 1))", expected: "", binds: [("T", "u8"), ("U", "u8")] },
+        ContractSample { path: "sequences::Iterator::fold", call: "[1u8, 2].iter().fold(0, |acc, x| acc + x)", expected: ": u8", binds: [("A", "u8"), ("T", "u8")] },
+        ContractSample { path: "sequences::Iterator::fold", call: "[1u8, 2].iter().fold(0.5, |acc, x| acc + (x as f64))", expected: "", binds: [("A", "f64"), ("T", "u8")] },
+        ContractSample { path: "sequences::Iterator::sum", call: "[1u8, 2].iter().sum()", expected: "", binds: [("T", "u8"), ("U", "u8")] },
+        ContractSample { path: "sequences::Iterator::sum", call: "[1.5, 2.5].iter().sum()", expected: "", binds: [("T", "f64"), ("U", "f64")] },
+        ContractSample { path: "sequences::Iterator::zip", call: "[1u8, 2].iter().zip([1.5, 2.5].iter())", expected: "", binds: [("T", "u8"), ("U", "f64")] },
+        ContractSample { path: "sequences::Iterator::zip", call: "[1u8, 2].iter().zip([1.5, 2.5])", expected: "", binds: [("T", "u8"), ("U", "f64")] },
+        ContractSample { path: "sequences::Iterator::zip", call: "[1u8, 2].iter().zip(0u16..4)", expected: "", binds: [("T", "u8"), ("U", "u16")] },
+        ContractSample { path: "option::Option::and_then", call: "Some(1u8).and_then(|x| Some(x + 1))", expected: "", binds: [("T", "u8"), ("U", "u8")] },
     ];
     for sample in &samples {
         let src = CheckedSource::source("", &format!("let r{} = {};", sample.expected, sample.call));
         let design = CheckedSource::design_of(&src);
-        let declaration = design.language_items().declaration(sample.item).expect("the row is declared in std");
+        let declaration = design.std_crate().find(sample.path).expect("the row is declared in std").id();
         let function = design.declarations().into_iter().find(|decl| decl.id() == declaration).and_then(|decl| decl.as_function()).expect("a function");
         let written = function.return_type().expect("a declared result").text();
         let found = CheckedSource::local_type(&src, "r");
-        assert_eq!(found.name(&design), sample.declared_result(written), "{:?}: `{}` declares `{written}`", sample.item, sample.call);
+        assert_eq!(found.name(&design), sample.declared_result(written), "{}: `{}` declares `{written}`", sample.path, sample.call);
     }
     // a `sum` over elements with no `Add` and `Zero` is the unsatisfied bound of its `impl`
     CheckedSource::assert_refused(&CheckedSource::source("", "let r = [true, false].iter().sum();"), "E0187", "Add");
@@ -650,7 +651,7 @@ fn name09_ac3_parse_table_parse_hex_table_model_logic() {
     // NAME-09 AC 3, §22.1.4, §22.2.15, §22.6.4: the five functions that read the characters of a `str` are typed from their
     // declarations, their const generics found from the type the position expects (or, for `table_model`, from the table), and
     // the text they read is known at stage `const`: a literal, a `const`, `include_str`, a local or a parameter bound to one.
-    let items = "const ROM: [u8; 3] = parse_hex(\"0a 0b 0c\");\nconst ROWS: [(f64, f64); 2] = parse_table(\"1 2\\n3 4\\n\");\nconst WORD: str = \"1x0z\";\nconst TABLE: [(f64, f64); 2] = [(0.0, 0.0), (1.0, 2.0)];\nfn later(x: f64) -> str { \"10\" }\n";
+    let items = "const ROM: [u8; 3] = parse_hex(\"0a 0b 0c\");\nconst ROWS: [(f64, f64); 2] = parse_table(\"1 2\\n3 4\\n\");\nconst WORD: str = \"1x0z\";\nconst TABLE: [(f64, f64); 2] = [(0.0, 0.0), (1.0, 2.0)];\n";
     let names = ["a", "b", "c", "d", "e", "f"];
     let types = CheckedSource::standard_local_types(items, "let a: Logic<4> = logic(WORD); let b = logic(\"10xz\"); let c = matches_bits(a, WORD); let d = table_model(0.5, TABLE, \"1L\"); let e = ROM; let f = ROWS;", &names);
     let design = CheckedSource::standard_design_of(&CheckedSource::source(items, ""));
@@ -667,10 +668,123 @@ fn name09_ac3_parse_table_parse_hex_table_model_logic() {
     // a width the position gives is the one the pattern is held to; no position and no literal leaves `N` open
     refused("let a: Logic<2> = logic(\"10xz\");", "E0702", "4 characters");
     refused("let a = parse_hex(\"0a\");", "E0181", "type parameter `T` of `parse_hex`");
-    // a text later than stage `const` is `E0188` naming the function and the text, wherever the call stands
-    refused("let a: [u8; 1] = parse_hex(later(1.0));", "E0188", "stage `const`");
-    refused("let a: [(f64, f64); 1] = parse_table(later(1.0));", "E0188", "`parse_table`");
-    refused("let a: Logic<2> = logic(later(1.0));", "E0188", "`logic`");
-    refused("let a: Logic<2> = logic(\"10\"); let b = matches_bits(a, later(1.0));", "E0188", "`matches_bits`");
-    refused("let d = table_model(0.5, TABLE, later(1.0));", "E0188", "`table_model`");
+    // a text later than stage `const` is `E0188` wherever the call stands: its parameter is `#[stage(const)]` in `std`, a position
+    // of row 5 of T1 (T620; re-pinned when the rows of the staged parameters became one, the words naming the parameter), whose message names the row and what the text reads. Re-pinned from the check keyed by function
+    // (T620): `later` read no later value before (`"10"`, a const expression) and was refused for being a call; it now reads
+    // `now()`, so the text is `continuous`, and the message names the chain, not the function
+    let later = "fn later(x: f64) -> str { if now() > x { \"10\" } else { \"01\" } }\n";
+    let refused = |body: &str| {
+        let found = CheckedSource::standard_findings(&CheckedSource::source(&format!("{items}{later}"), body));
+        assert_eq!(found.len(), 1, "expected one diagnostic, got {found:?}\n{body}");
+        assert_eq!(found[0].0, "E0188", "{found:?}\n{body}");
+        for words in ["the argument of the parameter `", "` admits at most `const`", "it reads `now` through `later`", "row 5"] {
+            assert!(found[0].1.contains(words), "`{}` does not name `{words}`\n{body}", found[0].1);
+        }
+    };
+    refused("let a: [u8; 1] = parse_hex(later(1.0));");
+    refused("let a: [(f64, f64); 1] = parse_table(later(1.0));");
+    refused("let a: Logic<2> = logic(later(1.0));");
+    refused("let a: Logic<2> = logic(\"10\"); let b = matches_bits(a, later(1.0));");
+    refused("let d = table_model(0.5, TABLE, later(1.0));");
+    // a text of stage `const` is admitted, whatever its form: a call of a function that reads no later value
+    let constant = "fn word() -> str { \"1x0z\" }\n";
+    assert_eq!(CheckedSource::standard_findings(&CheckedSource::source(&format!("{items}{constant}"), "let a: Logic<4> = logic(word());")), Vec::<(String, String)>::new());
+}
+
+#[test]
+fn eval04_ac4_enum_has_explicit_discriminants_accept_sparse_negative() {
+    // EVAL-04 AC 4 (§1.3.7, §2 rule 5): a sparse or a negative discriminant is accepted under `#[repr(uN)]`, with `N` up to 128,
+    // and `E0904` above 128; without it the discriminants are 0 to V - 1 and a sparse or a negative one is `E0111`.
+    let enum_with = |repr: &str, variants: &str| format!("#[derive(Repr)]\n{repr}enum Op {{ {variants} }}\nfn f(o: Op) -> u8 {{ 0 }}");
+    for (repr, variants) in [
+        ("#[repr(u8)]\n", "A = 0, B = 0x80"),
+        ("#[repr(u8)]\n", "A = -1, B = 0"),
+        ("#[repr(u8)]\n", "A = -128, B = 255"),
+        ("#[repr(u4)]\n", "A = 3, B = 9, C"),
+        ("#[repr(u64)]\n", "A = 1 << 40, B"),
+        ("#[repr(u100)]\n", "A = 1 << 90, B = 0"),
+        ("#[repr(u128)]\n", "A = 0, B = 5, C = -3"),
+        ("", "A = 1, B = 0"),
+        ("", "A, B, C = 2"),
+        // the edges of `u128` and of the wide tags (T257 fix round): 2^128 - 1 is a discriminant, and the one above 2^127 - 1 is 2^127
+        ("#[repr(u128)]\n", "A = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B = 0"),
+        ("#[repr(u128)]\n", "A = 0x7FFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B"),
+        ("#[repr(u128)]\n", "A = 1i128 << 127, B = 0"),
+        ("#[repr(u128)]\n", "A = 0x7FFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B = 0x8000_0000_0000_0000_0000_0000_0000_0000"),
+        ("#[repr(u70)]\n", "A = 0x1_0000_0000_0000_0000 + 1, B = 0"),
+        ("#[repr(u127)]\n", "A = -(1i128 << 126), B = 0"),
+    ] {
+        CheckedSource::assert_clean(&CheckedSource::source(&enum_with(repr, variants), "let h = f;"));
+    }
+    for (repr, variants, code, said) in [
+        ("", "A, B = 2", "E0111", "`B` is sparse"),
+        ("", "A = -1, B", "E0111", "`A` is negative"),
+        ("", "A = 5", "E0111", "`A` is sparse"),
+        ("#[repr(u8)]\n", "A = -129", "E0111", "does not fit"),
+        ("#[repr(u8)]\n", "A = -1, B = 255", "E0111", "`B` has the discriminant 255"),
+        ("#[repr(u2)]\n", "A = 0, B = 4", "E0111", "does not fit"),
+        ("#[repr(u128)]\n", "A = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B", "E0111", "`2^128`"),
+        ("#[repr(u127)]\n", "A = -(1i128 << 126) - 1", "E0111", "does not fit"),
+        ("#[repr(u128)]\n", "A = (0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFFu128 as UInt<130>) + 1", "E0111", "outside"),
+        ("#[repr(u129)]\n", "A = 0", "E0904", "from 1 to 128"),
+        ("#[repr(u255)]\n", "A = 0", "E0904", "from 1 to 128"),
+        ("#[repr(u256)]\n", "A = 0", "E0904", "from 1 to 128"),
+        ("#[repr(u257)]\n", "A = 0", "E0904", "from 1 to 128"),
+        ("#[repr(u0)]\n", "A = 0", "E0904", "from 1 to 128"),
+    ] {
+        CheckedSource::assert_refused(&CheckedSource::source(&enum_with(repr, variants), "let h = f;"), code, said);
+    }
+}
+
+#[test]
+fn a_discriminant_of_a_wide_tag_is_the_value_a_cast_reads() {
+    // EVAL-04 AC 4, T257 fix round: a tag of 128 levels keeps `2^128 - 1` and `0`, so `as u8` reads 255 and 0 where the checker
+    // evaluates the cast (a length), never 0 and 1 (the discriminants were `i128`, and `2^128 - 1` was dropped)
+    let enumeration = "#[derive(Repr)]\n#[repr(u128)]\nenum Op { A = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B = 0 }\n";
+    let clean = CheckedSource::source(enumeration, "let a: [f64; Op::A as u8 as usize] = [0.0; 255]; let b: [f64; Op::B as u8 as usize] = [];");
+    CheckedSource::assert_clean(&clean);
+    CheckedSource::assert_refused(&CheckedSource::source(enumeration, "let a: [f64; Op::A as u8 as usize] = [0.0; 0];"), "E0180", "mismatched");
+}
+
+#[test]
+fn elab07_ac4_written_expression_type_range_full_t_expected_type() {
+    // ELAB-07 AC 4 (§1.5.11): `..` is the range with neither bound; its element type is the type of the value `contains` seeks
+    let asked = "module Top(in clk: Bit, in a: Bit<u8>, out d: Bit = false) { }\ndigital for Top { on clk.rise() { d <- (..).contains(a); } }\n";
+    assert_eq!(CheckedSource::standard_findings(asked), []);
+    // with no type given by anything it has none (§1.4.1)
+    let alone = "module Top(in clk: Bit, out d: Bit = false) { }\ndigital for Top { on clk.rise() { let r = ..; d <- true; } }\n";
+    let found = CheckedSource::standard_findings(alone);
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0181"], "{found:?}");
+}
+
+#[test]
+fn an_array_length_wraps_at_its_operand_type() {
+    // §1 rule 6, §1.5.18 to §1.5.21: integer operators wrap, so `255u8 + 1u8` is 0 and so is the length
+    let (_, found) = CheckedSource::body_diagnostics("", "let a: [f64; 255u8 + 1u8] = [0.0; 256];");
+    assert_eq!(CheckedSource::codes(&found), ["E0180"]);
+}
+
+#[test]
+fn an_array_holds_at_most_two_to_the_thirty_second_elements() {
+    // Appendix C.2.1: 2^32 elements are the limit of every array type and repeat literal, `E0104` past it. The lengths are only
+    // checked here: no value of these arrays is made
+    CheckedSource::assert_clean(&CheckedSource::source("fn first(a: [f64; 4294967296]) -> f64 { a[0] }\nfn made() -> f64 { let a = [0.0; 4294967296]; a[0] }", ""));
+    for (length, count) in [("4294967297", "4294967297"), ("0usize - 1usize", "18446744073709551615")] {
+        for (item, body) in [(format!("fn first(a: [f64; {length}]) -> f64 {{ 1.0 }}"), "let f = first;"), (format!("fn made() -> f64 {{ let a = [0.0; {length}]; 1.0 }}"), "let f = made;")] {
+            CheckedSource::assert_refused(&CheckedSource::source(&item, body), "E0104", &format!("an array of {count} elements"));
+        }
+    }
+}
+
+/// A model writes `Range<T>` and `Iterator<T>` on a `let`, a parameter, a result and a struct field (H.9).
+#[test]
+fn elab06_ac2_range_t_iterator_t_written_type_model() {
+    let items = "fn total(r: Range<u32>) -> u32 { r.sum() }\nfn count_of(i: Iterator<u32>) -> usize { i.count() }\n\
+                 fn span() -> Range<u8> { 0u8..4u8 }\nstruct Span { r: Range<u8> }";
+    let body = "let r: Range<u8> = 0u8..4u8; let i: Iterator<u32> = (0u32..4u32).map(|x| x + 1); let a = total(0u32..4u32); \
+                let b = count_of((0u32..4u32).map(|x| x)); let c = span(); let d = Span { r: 0u8..4u8 }.r;";
+    let found = CheckedSource::standard_local_types(items, body, &["r", "i", "a", "b", "c", "d"]);
+    let bytes = CheckedType::Range { element: Box::new(CheckedType::UnsignedInteger(8)), iterable: true };
+    let words = CheckedType::Iterator { element: Box::new(CheckedType::UnsignedInteger(32)), reversible: false };
+    assert_eq!(found, [bytes.clone(), words, CheckedType::UnsignedInteger(32), CheckedType::UnsignedInteger(64), bytes.clone(), bytes]);
 }

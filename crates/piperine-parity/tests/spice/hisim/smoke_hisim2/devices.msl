@@ -1,0 +1,23 @@
+//! The twins' own sources and resistors: the library's `Resistor` and `VoltageSource` are not placed here until their phase closes.
+//! `NoisyResistor` is the scaffold's (`tests/spice/scaffold/analyses/devices.msl`), the load of the noise cell.
+use std::spice::constants::{BOLTZMANN, REFERENCE_TEMPERATURE};
+/// An ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// An independent voltage source: a DC value scaled by source stepping, plus a small-signal stimulus.
+pub module Source(p: Electrical, n: Electrical) {
+    dc: f64 = 0.0;
+    ac: f64 = 0.0;
+}
+analog for Source { v(p, n) +> dc * source_scale() + ac_stim(ac); }
+
+/// A resistor with its thermal noise: a white current of density `4 k T / r` beside its conductance.
+pub module NoisyResistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for NoisyResistor {
+    i(p, n) +> v(p, n) / r + white_noise(4.0 * BOLTZMANN * temperature().unwrap_or(REFERENCE_TEMPERATURE) / r, "thermal");
+}

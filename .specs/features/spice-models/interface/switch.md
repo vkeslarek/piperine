@@ -4,7 +4,7 @@ The two ideal switches. Written by T40 from design §3, `interface-review.md`, `
 
 ## `VoltageControlledSwitch(p, n, cp, cn)`
 
-ngspice: element `S`, model `sw`. A resistance between `p` and `n` of `ron` when the switch is closed and `roff` when it is open, closed above the threshold `vt` of `v(cp, cn)` and open below it, with the hysteresis `vh` around the threshold: closing at `vt + vh` and opening at `vt − vh`; between them it keeps its state. The state is a `Bit` changed by reactions on located crossings.
+ngspice: element `S`, model `sw`. A resistance between `p` and `n` of `ron` when the switch is closed and `roff` when it is open, closed above the threshold `vt` of `v(cp, cn)` and open below it, with the hysteresis `vh` around the threshold: closing at `vt + vh` and opening at `vt − vh`; between them it keeps its state. The state is a `Bit` changed by reactions on located crossings. At the operating point a control inside the band of a `vh <= 0`, its edges `vt ± |vh|` included, closes the switch (ngspice's `swload.c` reads a zeroed state there); so the default model (`vt = 0`, `vh = 0`) with a control of exactly 0 is closed.
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ ngspice: element `S`, model `sw`. A resistance between `p` and `n` of `ron` when
 
 ## `CurrentControlledSwitch(p, n, sp, sn)`
 
-ngspice: element `W`, model `csw`. As the voltage-controlled switch, controlled by `i(sp, sn)`, the flow of the device's own sensing branch (a short of 0 V): closed above `it + ih`, open below `it − ih`.
+ngspice: element `W`, model `csw`. As the voltage-controlled switch, controlled by `i(sp, sn)`, the flow of the device's own sensing branch (a short of 0 V): closed above `it + ih`, open below `it − ih`; at the operating point a control inside the band of an `ih <= 0`, edges included, closes it, as for the voltage-controlled switch.
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |

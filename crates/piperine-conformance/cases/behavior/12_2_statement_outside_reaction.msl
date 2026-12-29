@@ -1,0 +1,9 @@
+//! items: 12/2
+//! expect: refuse E0434 at 8:5
+
+module Top() {
+    signal q: Bit = false;
+}
+digital for Top {
+    let x = 1;
+}

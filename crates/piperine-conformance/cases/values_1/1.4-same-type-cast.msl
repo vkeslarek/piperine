@@ -1,0 +1,11 @@
+//! items: 1.4.5
+//! expect: warn W0101 at 5:13
+
+fn f(a: u8) -> u8 {
+    let b = a as u8;
+    b
+}
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

@@ -1,0 +1,6 @@
+* 10 V behind 1 ohm into an exponential law with nothing that limits its steps: in ngspice-47 the plain Newton and both gmin steppings fail and the source stepping completes
+V1 vin 0 DC 10
+R1 vin out 1
+B1 out 0 I=1e-14*(exp(v(out)/0.02585)-1)
+.op
+.end

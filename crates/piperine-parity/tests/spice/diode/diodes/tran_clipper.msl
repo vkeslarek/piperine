@@ -1,0 +1,13 @@
+//! Twin of `tran_clipper.cir`: tran_clipper: two antiparallel diodes clip a sine.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::{VoltageSource, sine};
+
+module TranClipper() {
+    signal vin: Electrical;
+    signal vout: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: sine { vo: 0.0, va: 2.0, freq: 1k } };
+    let r1 = Resistor(vin, vout) { r: 1000.0 };
+    let d1 = Diode(vout, gnd) { is: 1e-14 };
+    let d2 = Diode(gnd, vout) { is: 1e-14 };
+}

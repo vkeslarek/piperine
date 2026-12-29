@@ -1,0 +1,24 @@
+// The latch of `Option<u8>` and the set-reset latch, driven at known times.
+module Stimulus(out en: Bit = false, out d: Bit<Option<u8>> = Some(1), out s: Bit = false, out r: Bit = false) {}
+digital for Stimulus {
+    on at(1n) { s <- true; }
+    on at(2n) { s <- false; en <- true; }
+    on at(3n) { d <- Some(2); r <- true; }
+    on at(4n) { en <- false; r <- false; }
+    on at(5n) { d <- Some(3); }
+}
+module Show(in x: Bit<Option<u8>>, out y: Bit<u8>) { y = x.unwrap_or(255); }
+module Gallery() {
+    signal en: Bit;
+    signal d: Bit<Option<u8>>;
+    signal held: Bit<Option<u8>>;
+    signal s: Bit;
+    signal r: Bit;
+    signal q: Bit;
+    signal qn: Bit;
+    signal shown: Bit<u8>;
+    let stimulus = Stimulus(en, d, s, r);
+    let latch = DLatch::<Option<u8>>(en, d, held);
+    let show = Show(held, shown);
+    let gates = SrLatch(s, r, q, qn);
+}

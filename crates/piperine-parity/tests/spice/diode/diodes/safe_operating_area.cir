@@ -1,0 +1,7 @@
+* the safe-operating-area limits exceeded write records and change no result
+V1 vin 0 DC 5
+R1 vin out 10
+D1 out 0 dm 
+.model dm D is=1e-14 rs=1 fv_max=0.5 bv_max=3 id_max=1m pd_max=1m
+.op
+.end

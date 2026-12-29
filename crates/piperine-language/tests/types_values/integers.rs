@@ -5,6 +5,7 @@
 //! of `docs/spec/part_i_values.md`, cited at each assertion.
 
 
+use piperine_ir::ValueMethod;
 use piperine_language::pom::{DeclarationId, Design, BodyExpressionId, BodyExpressionKind, LiteralKind, Reflect};
 use piperine_language::types::{CheckedType, Types};
 use piperine_language_fixtures::buck::BuckSource;
@@ -238,7 +239,8 @@ fn a_shift_takes_any_integer_amount() {
     assert_eq!(CheckedSource::codes(&d), ["E0180"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "true");
     let (_, d) = CheckedSource::body_diagnostics("", "let x = 1.0; let a = x << 2;");
-    assert_eq!(CheckedSource::codes(&d), ["P0001"]);
+    // re-pinned (DIAG-02 AC 2): an operand the operator does not accept is `E0180`, never `P0001`
+    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
     assert!(d[0].diagnostic.message.contains("`<<`"), "{}", d[0].diagnostic.message);
 }
 
@@ -295,17 +297,18 @@ fn min_max_clamp_and_floor_are_typed() {
     assert_eq!(got, [CheckedType::UnsignedInteger(8), CheckedType::Integer(16), CheckedType::UnsignedInteger(12), CheckedType::F64, CheckedType::F64, CheckedType::F64]);
     let at = |text: &str| types.literal(IntegerLiteral::find(&design, &src, text)).cloned();
     assert_eq!([at("168"), at("256"), at("255"), at("31")], [Some(CheckedType::UnsignedInteger(8)), Some(CheckedType::Integer(16)), Some(CheckedType::Integer(16)), Some(CheckedType::UnsignedInteger(12))]);
-    let calls: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).collect();
+    let calls: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| CheckedSource::in_top(&design, *e) && matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).collect();
     let rows: Vec<_> = calls.iter().map(|e| types.method(*e)).collect();
     use piperine_language::types::CalleeMethod;
-    assert_eq!(rows, [Some(CalleeMethod::Min), Some(CalleeMethod::Clamp), Some(CalleeMethod::Max), Some(CalleeMethod::Floor), Some(CalleeMethod::Min), Some(CalleeMethod::Clamp)]);
+    assert_eq!(rows, [Some(CalleeMethod::Numeric(ValueMethod::Min)), Some(CalleeMethod::Numeric(ValueMethod::Clamp)), Some(CalleeMethod::Numeric(ValueMethod::Max)), Some(CalleeMethod::Numeric(ValueMethod::Floor)), Some(CalleeMethod::Numeric(ValueMethod::Min)), Some(CalleeMethod::Numeric(ValueMethod::Clamp))]);
 
-    // `floor` is a row of `f64` only; an argument of another type is a mismatch.
+    // `floor` is a row of `f64` only; an argument of another type is one no candidate takes, `E0161` at the argument (§3.2.18;
+    // it was `E0180` until the decision of 2026-12-24)
     let (src, d) = CheckedSource::body_diagnostics("", "let d: u8 = 2; let a = d.floor();");
     assert_eq!(CheckedSource::codes(&d), ["E0161"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "floor");
     let (src, d) = CheckedSource::body_diagnostics("", "let d: u8 = 2; let b: u9 = 3; let a = d.min(b);");
-    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
+    assert_eq!(CheckedSource::codes(&d), ["E0161"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "b");
 }
 
@@ -332,7 +335,7 @@ fn every_accepted_call_has_a_callee() {
     let models = [
         CheckedSource::source(&format!("{}\n{}\n{}", BuckSource::spec(), BuckSource::function("dpwm.msl", "rev3"), BuckSource::function("dpwm.msl", "dithered_width")), "let a = dithered_width(1325, 3); let b = (1.5).floor().min(2.0);"),
         "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
-         module R(p: E, n: E) { r: f64 = 1k; }\nanalog for R { i(p, n) +> v(p, n) / r + ddt(1p * v(p, n)); }\n\
+         module R(p: E, n: E) { r: f64 = 1k; }\nanalog for R { i(p, n) +> v(p, n) / r + 1p * ddt(p, n); }\n\
          module Top(a: E) { let r = R { r: 2k }(a, gnd); }"
             .to_string(),
         CheckedSource::source("fn sq(x: f64) -> f64 { x * x }\nconst K: u8 = 3;", "let a = sq(2.0).exp(); let b = K.clamp(1, 2); let c = temperature();"),
@@ -360,19 +363,19 @@ fn every_integer_method_row_types_with_its_signature() {
     // the third field of a row says whether its result is the optional of `Self`
     let (same, option) = (false, true);
     let rows: [Row; 13] = [
-        ("abs()", IntegerAbs, same),
-        ("min(y)", Min, same),
-        ("max(y)", Max, same),
-        ("clamp(y, y)", Clamp, same),
-        ("pow(3)", Pow, same),
-        ("rem_euclid(y)", RemEuclid, same),
-        ("signum()", Signum, same),
+        ("abs()", Numeric(ValueMethod::Abs), same),
+        ("min(y)", Numeric(ValueMethod::Min), same),
+        ("max(y)", Numeric(ValueMethod::Max), same),
+        ("clamp(y, y)", Numeric(ValueMethod::Clamp), same),
+        ("pow(3)", Numeric(ValueMethod::Pow), same),
+        ("rem_euclid(y)", Numeric(ValueMethod::RemEuclid), same),
+        ("signum()", Numeric(ValueMethod::Signum), same),
         ("checked_add(y)", CheckedAdd, option),
         ("checked_sub(y)", CheckedSub, option),
         ("checked_mul(y)", CheckedMul, option),
-        ("saturating_add(y)", SaturatingAdd, same),
-        ("saturating_sub(y)", SaturatingSub, same),
-        ("saturating_mul(y)", SaturatingMul, same),
+        ("saturating_add(y)", Numeric(ValueMethod::SaturatingAdd), same),
+        ("saturating_sub(y)", Numeric(ValueMethod::SaturatingSub), same),
+        ("saturating_mul(y)", Numeric(ValueMethod::SaturatingMul), same),
     ];
     // `abs` and `signum` exist on the signed type; every row on `i8`, 12 of them on `u8`.
     for (decl, ty) in [("i8", CheckedType::Integer(8)), ("u8", CheckedType::UnsignedInteger(8))] {
@@ -389,9 +392,10 @@ fn every_integer_method_row_types_with_its_signature() {
             assert_eq!(types.method(at), Some(*method), "{decl}.{call}");
         }
     }
-    // `pow` takes a `u32`: an `i32` exponent is a mismatch.
+    // `pow` takes a `u32`: no candidate takes an `i32` exponent, `E0161` at the argument (§3.2.18; it was `E0180` until the
+    // decision of 2026-12-24)
     let (src, d) = CheckedSource::body_diagnostics("", "let x: u8 = 2; let e: i32 = 3; let r = x.pow(e);");
-    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
+    assert_eq!(CheckedSource::codes(&d), ["E0161"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "e");
 }
 
@@ -446,4 +450,18 @@ fn a_read_that_requires_no_type_keeps_the_literal_open() {
     let source = CheckedSource::source("", "let t = 0; let a = t; let n: u32 = 4; t += n;");
     CheckedSource::assert_clean(&source);
     assert_eq!(CheckedSource::local_type(&source, "a").name(&CheckedSource::design_of(&source)), "u32", "{source}");
+}
+
+#[test]
+fn an_integer_literal_stays_open_through_two_lets() {
+    // §1.4.4, CALL-02 AC 3 (T700): an unsuffixed literal stays open through every `let` with no type until a later use fixes it;
+    // the `u64` of the `const`, of the param default and the `u8` of the reaction fix it at the end
+    let block = "{ let a = 2; let b = a * 3; b + 1 }";
+    let in_const = format!("const K: usize = {block};\nmodule Top() {{ p: usize = K; }}");
+    CheckedSource::assert_clean_module(&in_const, "a const");
+    let in_default = format!("module Top() {{ p: usize = {block}; }}");
+    CheckedSource::assert_clean_module(&in_default, "a param default");
+    let in_reaction = format!("module Top(in clk: Bit, out q: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ q <- {block}; }} }}");
+    CheckedSource::assert_clean_module(&in_reaction, "a reaction");
+    CheckedSource::assert_clean_module("module Top() { p: usize = { let a = 2; a + 1 }; }", "one let");
 }

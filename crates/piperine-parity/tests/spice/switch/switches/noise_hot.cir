@@ -1,0 +1,9 @@
+* the thermal noise of an open switch at a run temperature of 100 C
+Vin in 0 DC 1 AC 1
+Vc c 0 DC 0
+R1 in a 1k noisy=0
+S1 a 0 c 0 smod
+.model smod sw vt=1 ron=1 roff=10k
+.options temp=100
+.noise v(a) Vin dec 10 1k 10k
+.end

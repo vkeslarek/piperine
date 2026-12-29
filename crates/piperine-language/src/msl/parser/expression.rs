@@ -244,16 +244,22 @@ impl ExpressionGrammar {
     fn range<'a, I: In<'a>>(operand: P<'a, I, SyntaxExpression>) -> P<'a, I, SyntaxExpression> {
         let prefix_range = Self::range_operator()
             .then(operand.clone().or_not())
-            .map_with(|(inclusive, hi), e| {
+            .validate(|(inclusive, hi), e, emitter| {
+                if inclusive && hi.is_none() {
+                    emitter.emit(Rich::custom(e.span(), ParseDiagnostics::unbounded_inclusive_range()));
+                }
                 Self::node(SyntaxExpressionKind::Range { low: None, high: hi.map(Box::new), inclusive }, e.span())
             })
             .boxed();
         let infix_range = operand
             .clone()
             .then(Self::range_operator().then(operand.or_not()).or_not())
-            .map_with(|(lo, tail), e| match tail {
+            .validate(|(lo, tail), e, emitter| match tail {
                 None => lo,
                 Some((inclusive, hi)) => {
+                    if inclusive && hi.is_none() {
+                        emitter.emit(Rich::custom(e.span(), ParseDiagnostics::unbounded_inclusive_range()));
+                    }
                     Self::node(SyntaxExpressionKind::Range { low: Some(Box::new(lo)), high: hi.map(Box::new), inclusive }, e.span())
                 }
             })
@@ -388,27 +394,44 @@ impl ExpressionGrammar {
 
     /// `.name`, `.name(args)`, `.0` or `.0.1`.
     fn method_or_field<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Postfix, Extra<'a>> + Clone + use<'a, I> {
-        let tuple_index = select! { Token::Integer(s) => s }
-            .map_with(|name, e| Identifier { name, raw: false, span: Location(e.span()) });
         TokenInput::punctuation(Punctuation::Dot).ignore_then(TokenInput::first_of(vec![
             TokenInput::identifier()
                 .then(TypeGrammar::generic_arguments(handles, true).or_not())
                 .then(Self::arguments(handles))
                 .map(|((name, g), a)| Postfix::Method(name, g, a))
                 .boxed(),
-            TokenInput::identifier().or(tuple_index).map(Postfix::Field).boxed(),
+            Self::field_name().map(Postfix::Field).boxed(),
             Self::nested_tuple_index().map(|(a, b)| Postfix::Field2(a, b)).boxed(),
         ]))
     }
 
+    /// The name a dot selects: an identifier or a tuple index.
+    pub(super) fn field_name<'a, I: In<'a>>() -> impl Parser<'a, I, Identifier, Extra<'a>> + Clone {
+        let tuple_index = select! { Token::Integer(s) => s }.validate(|name: String, e, emitter| {
+            if !Self::is_tuple_index(&name) {
+                emitter.emit(Rich::custom(e.span(), Self::no_tuple_index(&name)));
+            }
+            Identifier { name, raw: false, span: Location(e.span()) }
+        });
+        TokenInput::identifier().or(tuple_index)
+    }
+
+    /// Whether `text` is the spelling of a tuple index: decimal digits with no `_`, no suffix and no leading zero (A.8
+    /// rule 17).
+    fn is_tuple_index(text: &str) -> bool {
+        text.bytes().all(|c| c.is_ascii_digit()) && (text.len() == 1 || !text.starts_with('0'))
+    }
+
+    /// The `E0900` of `text` written where a tuple index is.
+    fn no_tuple_index(text: &str) -> Custom {
+        Custom { code: "E0900", message: format!("`{text}` is not a tuple index"), help: Some("a tuple index is `0`, `1`, ..: decimal digits with no `_`, suffix or leading zero".into()) }
+    }
+
     /// `0.1` after a dot: two tuple indexes lexed as one float.
-    fn nested_tuple_index<'a, I: In<'a>>() -> impl Parser<'a, I, (Identifier, Identifier), Extra<'a>> + Clone {
+    pub(super) fn nested_tuple_index<'a, I: In<'a>>() -> impl Parser<'a, I, (Identifier, Identifier), Extra<'a>> + Clone {
         select! { Token::Float { raw, .. } => raw }.try_map(|raw: String, span: Span| {
             match raw.split_once('.') {
-                Some((a, b))
-                    if !a.is_empty()
-                        && !b.is_empty()
-                        && a.bytes().chain(b.bytes()).all(|c| c.is_ascii_digit()) =>
+                Some((a, b)) if !a.is_empty() && !b.is_empty() && Self::is_tuple_index(a) && Self::is_tuple_index(b) =>
                 {
                     let mid = span.start + a.len();
                     Ok((
@@ -416,10 +439,7 @@ impl ExpressionGrammar {
                         Identifier { name: b.to_string(), raw: false, span: Location(Span::new(mid + 1, span.end)) },
                     ))
                 }
-                _ => Err(Rich::custom(
-                    span,
-                    Custom { code: "E0900", message: format!("`{raw}` is not a tuple index"), help: None },
-                )),
+                _ => Err(Rich::custom(span, Self::no_tuple_index(&raw))),
             }
         })
     }
@@ -446,6 +466,7 @@ impl ExpressionGrammar {
             error_atom.boxed(),
             Self::macro_call(handles).boxed(),
             Self::qualified_path(handles).boxed(),
+            Self::reference_node().boxed(),
             Self::path_expression(handles, allow_struct),
         ])
         .labelled("expression")
@@ -461,7 +482,10 @@ impl ExpressionGrammar {
             .collect::<Vec<_>>()
             .then(TokenInput::punctuation(Punctuation::Comma).or_not())
             .delimited_by(TokenInput::punctuation(Punctuation::LeftParenthesis), TokenInput::punctuation(Punctuation::RightParenthesis))
-            .map_with(|(mut items, trailing), e| {
+            .validate(|(mut items, trailing), e, emitter| {
+                if items.is_empty() && trailing.is_some() {
+                    emitter.emit(Rich::custom(e.span(), Custom { code: "E0900", message: "`(,)` is no tuple".into(), help: Some("the empty tuple is `()`".into()) }));
+                }
                 if items.len() == 1 && trailing.is_none() {
                     Self::node(SyntaxExpressionKind::Parenthesized(Box::new(items.remove(0))), e.span())
                 } else {
@@ -530,6 +554,17 @@ impl ExpressionGrammar {
             .allow_trailing()
             .collect::<Vec<_>>()
             .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace))
+    }
+
+    /// `gnd`, the reference node: a keyword read as a value, the path of one segment the resolver knows it by. It is no
+    /// name, so no path goes on from it and no declaration takes it.
+    fn reference_node<'a, I: In<'a>>() -> impl Parser<'a, I, SyntaxExpression, Extra<'a>> + Clone {
+        TokenInput::keyword(Keyword::Gnd).map_with(|_, e| {
+            let span = Location(e.span());
+            let identifier = Identifier { name: Keyword::Gnd.as_str().to_string(), raw: false, span };
+            let path = SyntaxPath { segments: vec![SyntaxPathSegment { identifier, arguments: None }], span };
+            Self::node(SyntaxExpressionKind::Path(path), e.span())
+        })
     }
 
     /// A path, or a struct literal `Path { .. }` where `allow_struct` admits one.
@@ -645,11 +680,61 @@ impl ExpressionGrammar {
             TokenInput::keyword(Keyword::Let)
                 .ignore_then(handles.pattern.clone())
                 .then_ignore(TokenInput::punctuation(Punctuation::Eq))
-                .then(handles.expression_namespace.clone())
+                .then(Self::head_value(handles))
                 .map_with(|(pat, e), sp| Self::node(SyntaxExpressionKind::Let { pattern: pat, expression: Box::new(e) }, sp.span()))
                 .boxed(),
-            handles.expression_namespace.clone().boxed(),
+            Self::head_value(handles),
         ])
+    }
+
+    /// The value in the head of a form with a body, with no struct literal at the top. A brace after it opens the body, so
+    /// fields written there (`if a == A { x: 1 } { .. }`) are one `E0900`: the parser reads on at the brace of the body.
+    pub(crate) fn head_value<'a, I: In<'a>>(handles: &Handles<'a, I>) -> P<'a, I, SyntaxExpression> {
+        let refused = Self::fields_before_a_body()
+            .then_ignore(Recovery::skip_group())
+            .then_ignore(Recovery::skip_head_rest())
+            .validate(|colon: Span, _, emitter| emitter.emit(ParseDiagnostics::fields_in_a_head(colon)));
+        handles.expression_namespace.clone().then_ignore(refused.or_not()).boxed()
+    }
+
+    /// Looks ahead, without consuming, for the fields `{ name: ..` of a literal and a `{` after their group in the same statement; the
+    /// span of the `:`. A group with a `;` of its own is a body, a param of a generation in it (`{ x: f64 = 1.0; }`, §8.1.20), and so is
+    /// one an `else` follows. It reads tokens only, so a failure is positioned at the brace.
+    fn fields_before_a_body<'a, I: In<'a>>() -> impl Parser<'a, I, Span, Extra<'a>> + Clone {
+        custom(|inp| {
+            let marker = inp.save();
+            let start = inp.cursor();
+            let opened = inp.next().is_some_and(|token| TokenInput::is_left_brace(&token));
+            let first = inp.span_since(&start);
+            let named = opened && inp.next().is_some_and(|token| matches!(token, Token::Identifier(_) | Token::RawIdentifier(_)));
+            let before = inp.cursor();
+            let fields = named && inp.next().is_some_and(|token| matches!(token, Token::Punctuation(Punctuation::Colon)));
+            let colon = inp.span_since(&before);
+            // the group of the fields is open
+            let mut depth = 1usize;
+            let mut body = false;
+            // the token read is the first after a group that closed
+            let mut follows = false;
+            while fields && !body {
+                let Some(token) = inp.next() else { break };
+                if TokenInput::is_opener(&token) {
+                    body = depth == 0 && TokenInput::is_left_brace(&token);
+                    depth += 1;
+                } else if TokenInput::is_closer(&token) {
+                    let Some(outer) = depth.checked_sub(1) else { break };
+                    depth = outer;
+                    follows = depth == 0;
+                    continue;
+                } else if depth <= 1 && matches!(token, Token::Punctuation(Punctuation::Semi)) {
+                    break;
+                } else if follows && matches!(token, Token::Keyword(Keyword::Else)) {
+                    break;
+                }
+                follows = false;
+            }
+            inp.rewind(marker);
+            if body { Ok(colon) } else { Err(ParseDiagnostics::nothing_expected::<I>(first)) }
+        })
     }
 
     /// `if cond { .. }`, with an `else` block or an `else if` chain.
@@ -675,7 +760,7 @@ impl ExpressionGrammar {
             .collect::<Vec<_>>()
             .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace));
         TokenInput::keyword(Keyword::Match)
-            .ignore_then(handles.expression_namespace.clone())
+            .ignore_then(Self::head_value(handles))
             .then(arms)
             .map_with(|(scrutinee, arms), e| {
                 Self::node(SyntaxExpressionKind::Match { scrutinee: Box::new(scrutinee), arms }, e.span())
@@ -718,7 +803,7 @@ impl ExpressionGrammar {
         TokenInput::keyword(Keyword::For)
             .ignore_then(PatternGrammar::binding(handles))
             .then_ignore(TokenInput::keyword(Keyword::In))
-            .then(handles.expression_namespace.clone())
+            .then(Self::head_value(handles))
             .then(handles.block.clone())
             .map_with(|((pat, iter), body), e| {
                 Self::node(SyntaxExpressionKind::For { pattern: pat, iter: Box::new(iter), body }, e.span())
@@ -854,7 +939,7 @@ impl ExpressionGrammar {
         ])
     }
 
-    /// `signal name: T [= init];`: a module and `digital` form, parsed here so a context check can
+    /// `signal name: T [= init] [where cond];`: a module and `digital` form, parsed here so a context check can
     /// name it where it is not allowed.
     fn signal_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxStatement, Extra<'a>> + Clone + use<'a, I> {
         TokenInput::keyword(Keyword::Signal)
@@ -862,15 +947,16 @@ impl ExpressionGrammar {
             .then_ignore(TokenInput::punctuation(Punctuation::Colon))
             .then(TypeGrammar::signal_type(handles))
             .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(handles.expression.clone()).or_not())
+            .then(TokenInput::keyword(Keyword::Where).ignore_then(handles.expression.clone()).or_not())
             .then_ignore(TokenInput::punctuation(Punctuation::Semi))
-            .map_with(|((name, ty), init), e| Self::statement_node(SyntaxStatementKind::Signal { name, value_type: ty, initial_value: init }, e.span()))
+            .map_with(|(((name, ty), init), where_), e| Self::statement_node(SyntaxStatementKind::Signal { name, value_type: ty, initial_value: init, where_ }, e.span()))
     }
 
     /// `on event { .. }`: a module and `digital` form, parsed here so a context check can name it
     /// where it is not allowed.
     fn reaction_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxStatement, Extra<'a>> + Clone + use<'a, I> {
         TokenInput::keyword(Keyword::On)
-            .ignore_then(handles.expression_namespace.clone())
+            .ignore_then(Self::head_value(handles))
             .then(handles.block.clone())
             .map_with(|(event, body), e| Self::statement_node(SyntaxStatementKind::Reaction(SyntaxReaction { event, body }), e.span()))
     }

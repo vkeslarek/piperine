@@ -47,7 +47,9 @@ impl StagedSource {
             .filter(|declaration| matches!(design.declaration_data(*declaration).kind, piperine_language::pom::DeclarationKind::Fn(_) | piperine_language::pom::DeclarationKind::Module(_)))
             .collect();
         assert!(!found.is_empty(), "std declares no `{name}`");
-        found[0]
+        // a method of the same name (`LogicArray::at`) is not the item a bare name reads
+        let is_method = |declaration: &piperine_language::pom::DeclarationId| design.declaration_data(*declaration).parent.is_some_and(|owner| matches!(design.declaration_data(owner).kind, piperine_language::pom::DeclarationKind::Impl(_)));
+        found.iter().copied().find(|declaration| !is_method(declaration)).unwrap_or(found[0])
     }
 
     /// `text` with `attribute` in front of the line that holds `line`, unless the line before it already writes a stage.
@@ -105,8 +107,8 @@ fn stage01_ac1_give_expression_stage_list_const_param_analysis() {
         let c = 1.0 + K;\n\
         let q = scaled(p) + c;\n\
         let t = warm(1.0);\n\
-        let s = last_accepted(v(a, gnd)).unwrap_or(0.0);\n\
-        let d = ddt(q, None);\n\
+        let s = last_accepted(a, gnd).unwrap_or(0.0);\n\
+        let d = ddt(a, gnd);\n\
         let l = ac_stim(1.0, None) * q;\n\
         v(a, gnd) +> c + t + s + d + l;\n\
         }\n";
@@ -118,8 +120,8 @@ fn stage01_ac1_give_expression_stage_list_const_param_analysis() {
     assert_eq!(stage("scaled(p)"), Some(Stage::Param), "a function of `const` body takes the stage of its argument");
     assert_eq!(stage("scaled(p) + c"), Some(Stage::Param), "the latest of `param` and `const`");
     assert_eq!(stage("warm(1.0)"), Some(Stage::Analysis), "a function whose body reads `temperature()`");
-    assert_eq!(stage("last_accepted(v(a, gnd)).unwrap_or(0.0)"), Some(Stage::Solve));
-    assert_eq!(stage("ddt(q, None)"), Some(Stage::Continuous), "the declared stage, whatever its argument");
+    assert_eq!(stage("last_accepted(a, gnd).unwrap_or(0.0)"), Some(Stage::Solve));
+    assert_eq!(stage("ddt(a, gnd)"), Some(Stage::Continuous), "the declared stage");
     assert_eq!(stage("ac_stim(1.0, None) * q"), Some(Stage::Linearized), "the latest of `linearized` and `param`");
     // the sum of all of them has the latest stage of its parts
     assert_eq!(stage("c + t + s + d + l"), Some(Stage::Linearized));
@@ -141,7 +143,7 @@ fn stage01_ac1_give_expression_stage_list_const_param_analysis() {
     assert_eq!(stage("g()"), Some(Stage::Solve), "a function value bound by a `let` and called");
     // a call of an item that declares its result stage has the later of that stage and of each input with no `#[stage]`
     // limit, the receiver of a method included (B2 of the 5a verification: the index read the solve and was dropped); an
-    // input with a limit is judged against it and not folded: `last_accepted(v(..))` stays `solve` (above)
+    // input with a limit is judged against it and not folded: `last_accepted(..)` stays `solve` (above)
     let src = "module Top(in lines: [Bit; 4]) { }\ndigital for Top { on settle() { let k = (now() > 1.0) as u8; let c = lines[k].changed(); let d = lines[0].changed(); } }\n";
     let design = StagedSource::design(&marks, src);
     let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", CheckedSource::messages(&found)));
@@ -194,15 +196,15 @@ impl IntrinsicStages {
         ("gmin()", Stage::Solve),
         ("source_scale()", Stage::Solve),
         ("is_static()", Stage::Solve),
-        ("last_accepted(v(a, b)).unwrap_or(0.0)", Stage::Solve),
+        ("last_accepted(a, b).unwrap_or(0.0)", Stage::Solve),
         ("v(a, b)", Stage::Continuous),
         ("i(a, b)", Stage::Continuous),
         ("a.inflow()", Stage::Continuous),
-        ("ddt(p, None)", Stage::Continuous),
-        ("delay(p, 1m, None)", Stage::Continuous),
-        ("limit(p, |new, old| new, None)", Stage::Continuous),
+        ("ddt(a, b)", Stage::Continuous),
+        ("delay(a, 1m, None, b: b)", Stage::Continuous),
+        ("limit(a, |new, old| new, None, b: b)", Stage::Continuous),
         ("noise(1e-18, None)", Stage::Continuous),
-        ("convolve(p, |lag| lag, 1.0, |f| (f, f), None, None)", Stage::Continuous),
+        ("convolve(a, |lag| lag, 1.0, |f| (f, f), None, None, b: b)", Stage::Continuous),
         ("ddx(p, v(a, b))", Stage::Linearized),
         ("ac_stim(1.0, None)", Stage::Linearized),
         ("s.others()", Stage::Discrete),
@@ -215,9 +217,9 @@ impl IntrinsicStages {
             "{}module Top(a: E, b: E, s: Total) {{ p: f64 = 1.0; }}\n\
              analog for Top {{ let t = temperature(); let k = simparam(\"k\"); let d = analysis(Analysis::Dc); let m = multiplicity(); \
              let n = now(); let f = freq(); let g = gmin(); let c = source_scale(); let q = is_static(); \
-             let l = last_accepted(v(a, b)).unwrap_or(0.0); let r = v(a, b); let u = i(a, b); let w = a.inflow(); \
-             let x = ddt(p, None); let y = delay(p, 1m, None); let z = limit(p, |new, old| new, None); let o = noise(1e-18, None); \
-             let h = convolve(p, |lag| lag, 1.0, |f| (f, f), None, None); let e = ddx(p, v(a, b)); let j = ac_stim(1.0, None); bound_step(1n); }}\n\
+             let l = last_accepted(a, b).unwrap_or(0.0); let r = v(a, b); let u = i(a, b); let w = a.inflow(); \
+             let x = ddt(a, b); let y = delay(a, 1m, None, b: b); let z = limit(a, |new, old| new, None, b: b); let o = noise(1e-18, None); \
+             let h = convolve(a, |lag| lag, 1.0, |f| (f, f), None, None, b: b); let e = ddx(p, v(a, b)); let j = ac_stim(1.0, None); bound_step(1n); }}\n\
              digital for Top {{ on settle() {{ let x = s.prev(); let c = s.changed(); let o = s.others(); let a = s; }} }}",
             Self::HEAD
         )
@@ -256,19 +258,23 @@ fn stage04_ac1_read_stage_intrinsic_s_result_latest_stage() {
     let cross = StagedSource::std_item(&design, "cross");
     let limits: Vec<Option<Stage>> = design.declaration_data(cross).children.iter().map(|child| contract("cross").limit(*child)).collect();
     assert!(limits.contains(&Some(Stage::Param)), "`ttol` and `etol` are limited to `param`: {limits:?}");
-    assert_eq!(contract("cross").result(), None, "a limit on a parameter does not stage the result");
+    assert_eq!(contract("cross").result(), Some(Stage::Continuous), "`cross` reads the solve (§13 rule 22)");
+    let at = StagedSource::std_item(&design, "at");
+    let limits: Vec<Option<Stage>> = design.declaration_data(at).children.iter().map(|child| contract("at").limit(*child)).collect();
+    assert_eq!(limits, [Some(Stage::Discrete)], "the time of an `at` is discrete");
+    assert_eq!(contract("at").result(), None, "a limit on a parameter does not stage the result");
 }
 
 #[test]
 fn stage04_ac2_stage_left_out_intrinsic_item_result_have() {
-    // `cross` writes no stage on the item: its result has the latest stage of its arguments
+    // `at` writes no stage on the item: its result has the latest stage of its arguments
     let src = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; }\n\
-        module Top(a: E) { p: f64 = 1.0; let e = cross(p, None, None); let f = cross(1.0, None, None); }\n";
+        module Top(a: E) { p: f64 = 1.0; let e = at(p); let f = at(1.0); }\n";
     let marks: [(&str, &str); 0] = [];
     let design = StagedSource::design(&marks, src);
     let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", CheckedSource::messages(&found)));
-    assert_eq!(StagedSource::stage_of(&design, &types, src, "cross(p, None, None)"), Some(Stage::Param));
-    assert_eq!(StagedSource::stage_of(&design, &types, src, "cross(1.0, None, None)"), Some(Stage::Const));
+    assert_eq!(StagedSource::stage_of(&design, &types, src, "at(p)"), Some(Stage::Param));
+    assert_eq!(StagedSource::stage_of(&design, &types, src, "at(1.0)"), Some(Stage::Const));
 }
 
 #[test]
@@ -285,8 +291,9 @@ fn stage04_ac3_not_derive_any_rule_namespace_std_core() {
     // the same declaration at `solve` reads the solve, in the same namespace
     let design = StagedSource::design(&[], src);
     assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "now")).placement(), PlacementClass::Solve);
-    // a module of the `structure` namespace places by its stage: `ddt` is a `Structure` module, `last_accepted` too
-    assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "ddt")).placement(), PlacementClass::Structure);
+    // a module whose result reads the solve is a `Structure` one, whatever its namespace; `ddt` is a function, so it reads as a probe does
+    assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "noise")).placement(), PlacementClass::Structure);
+    assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "ddt")).placement(), PlacementClass::Solve);
     assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "bound_step")).placement(), PlacementClass::Analog);
 }
 
@@ -364,7 +371,7 @@ impl CodeWords {
 
 #[test]
 fn the_position_table_is_the_spec_table() {
-    // STAGE-03: the 24 rows of B.2.1 are `POSITIONS`, in order, each cell as written: the position (with its dagger), what it
+    // STAGE-03: the rows of B.2.1 are `POSITIONS`, in order, each cell as written: the position (with its dagger), what it
     // admits, whether it emits, whether it places (and the code of a refusal), and the codes of the last cell.
     let appendix = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/spec/appendix_b_grammar.md")).expect("the appendix of the grammar");
     let rows = SpecTables::table_rows(&SpecTables::section(&appendix, "### B.2.1"));
@@ -372,15 +379,16 @@ fn the_position_table_is_the_spec_table() {
     for (spec, row) in rows.iter().zip(POSITIONS.iter()) {
         assert_eq!(spec.len(), 6, "row {} has six cells", row.number);
         assert_eq!(spec[0], row.number.to_string(), "the rows are in order");
+        assert!(![17, 19].contains(&row.number), "rows 17 and 19 are retired: row 5 holds them");
         assert_eq!(spec[1], row.position_cell(), "row {}: position", row.number);
         assert_eq!(spec[2], row.admits_cell(), "row {}: admits", row.number);
         assert_eq!(spec[3], row.emits_cell(), "row {}: emits", row.number);
         assert_eq!(spec[4], row.places_cell(), "row {}: places", row.number);
         assert_eq!(CodeWords::of(&spec[5]), row.codes, "row {}: the codes of the last cell", row.number);
     }
-    // the code B.2.1 restored at row 17, and the two it leaves out until their tasks define them
-    assert!(POSITIONS[16].codes.contains(&"E0444"), "row 17 names E0444");
-    assert!(!POSITIONS.iter().any(|row| row.codes.contains(&"E0231") || row.codes.contains(&"E0607")), "E0231 (T330) and E0607 (T360) are not in the table yet");
+    // the codes of rows 11 and 5
+    assert_eq!(POSITIONS[9].codes, ["E0318", "E0231"], "row 11 names E0318 and E0231");
+    assert_eq!(POSITIONS[4].codes, ["E0188", "E0607", "E0510"], "row 5 names one code for a late argument, and one for each other fault of an item");
 }
 
 #[test]
@@ -439,4 +447,145 @@ fn elab05_ac1_give_elaboration_value_latest_stage_selector_values() {
         })
         .collect();
     assert_eq!(content_chain, ["heat", "temperature"], "the leaf through the function its body calls");
+}
+
+#[test]
+fn a_method_called_through_a_bound_carries_the_effect_of_its_impl() {
+    // STAGE-02 (T601): a call through a bound has the effect of the `impl` the instance resolves it to. The same generic
+    // function is `E0601` in a module body for an `impl` that emits, clean for one that does not, and clean in a reaction.
+    let items = "trait Noter { fn note(self) -> f64; }\n\
+        struct N { k: f64 }\nimpl Noter for N { fn note(self) -> f64 { emit(\"trace\", v: 1.0); 1.0 } }\n\
+        struct M { k: f64 }\nimpl Noter for M { fn note(self) -> f64 { 1.0 } }\n\
+        fn t<T: Noter>(x: T) -> f64 { x.note() }\n";
+    let src = format!("{items}module Top() {{ let y = t(N {{ k: 1.0 }}); }}");
+    let found = CheckedSource::standard_expected_diagnostics(&src);
+    assert_eq!(CheckedSource::codes(&found), ["E0601"], "{src}");
+    assert_eq!(CheckedSource::snippet(&src, &found[0]), "t(N { k: 1.0 })");
+    assert!(found[0].diagnostic.message.contains("`t` calling `note`"), "{}", found[0].diagnostic.message);
+    CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ let y = t(M {{ k: 1.0 }}); }}"), "Top");
+    CheckedSource::assert_standard_top_clean(&format!("{items}module Top(in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ t(N {{ k: 1.0 }}); }} }}"), "Top");
+}
+
+#[test]
+fn the_result_of_a_call_through_a_bound_holds_its_function_value() {
+    // STAGE-02 (T601, the stage twin): the function value a method through a bound returns is the `impl`'s, so a call of it
+    // reads what that function reads.
+    let items = "fn early() -> f64 { 1.0 }\nfn later() -> f64 { now() }\n\
+        trait Mk { fn mk(self) -> fn() -> f64; }\n\
+        struct L { k: f64 }\nimpl Mk for L { fn mk(self) -> fn() -> f64 { later } }\n\
+        struct E { k: f64 }\nimpl Mk for E { fn mk(self) -> fn() -> f64 { early } }\n\
+        fn t<T: Mk>(x: T) -> f64 { x.mk()() }\n";
+    let src = format!("{items}const K: f64 = t(L {{ k: 1.0 }});\nmodule Top() {{ let q = K; }}");
+    let found = CheckedSource::standard_expected_diagnostics(&src);
+    assert_eq!(CheckedSource::codes(&found), ["E0188"], "{src}");
+    let message = &found[0].diagnostic.message;
+    assert!(message.contains("`t` then `mk` then `later`"), "{message}");
+    CheckedSource::assert_standard_top_clean(&format!("{items}const K: f64 = t(E {{ k: 1.0 }});\nmodule Top() {{ let q = K; }}"), "Top");
+}
+
+/// Locals that reassign each other in a ring, every one in a component with every other.
+struct ReassignedLocals;
+
+impl ReassignedLocals {
+    /// `count` locals `a0..`, each `x * (i + 1)` with `x` a node's potential, then each reassigned from its two neighbours
+    /// under the `if` that `branches` writes around the statement `a{i} = a{i} + a{next};` and its `else`.
+    fn source(count: usize, branches: impl Fn(usize, String, String) -> String) -> String {
+        let mut body = "let x = v(p);\n".to_string();
+        (0..count).for_each(|at| body.push_str(&format!("let a{at} = x * {}.0;\n", at + 1)));
+        for at in 0..count {
+            let grows = format!("a{at} = a{at} + a{};", (at + 1) % count);
+            let scales = format!("a{at} = a{at} * a{};", (at + 2) % count);
+            body.push_str(&branches(at, grows, scales));
+        }
+        format!("module Top(p: Electrical) {{ k: i32 = 1; }}\nanalog for Top {{\n{body}i(p) +> a0 * 1e-6;\n}}\n")
+    }
+
+    /// The work of checking the ring of `count` locals, once its contribution reads the node's stage.
+    fn decisions(count: usize, branches: impl Fn(usize, String, String) -> String) -> u64 {
+        let src = Self::source(count, branches);
+        let design = CheckedSource::standard_design_of(&src);
+        let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", CheckedSource::messages(&found)));
+        for text in ["a0 * 1e-6", "x * 1.0"] {
+            assert_eq!(StagedSource::stage_of(&design, &types, &src, text), Some(Stage::Continuous), "`{text}` of {count} locals");
+        }
+        types.stage_decisions()
+    }
+}
+
+#[test]
+fn stage_of_locals_that_assign_each_other_again_is_linear_work() {
+    // T758: the stage of a ring of reassigned locals is one least fixed point, reached in work linear in the source. A walk
+    // that decides a part again on every path through the ring is exponential: four times the locals would be far past
+    // five times the decisions.
+    // The 5 is derived, not measured: each local adds the same source, and each part of it is decided once and again only
+    // as often as a value it reads rises, at most the height of the order of stages. So the work of `n` locals is `c * n + d`
+    // with `d >= 0` for the fixed part of the source, and decisions(40) / decisions(10) is at most 4; 5 is the margin.
+    let flat = |at: usize, grows: String, scales: String| format!("if x > {at}.0 {{ {grows} }} else {{ {scales} }}\n");
+    let nested = |at: usize, grows: String, scales: String| format!("if x > {at}.0 {{ match k {{ 0 => {{ {grows} }} _ => {{ if x < 1.0 {{ {scales} }} }} }} }}\n");
+    let (few, many) = (ReassignedLocals::decisions(10, flat), ReassignedLocals::decisions(40, flat));
+    assert!(many <= 5 * few, "10 locals take {few} decisions, 40 take {many}");
+    let (few, many) = (ReassignedLocals::decisions(10, nested), ReassignedLocals::decisions(40, nested));
+    assert!(many <= 5 * few, "10 nested locals take {few} decisions, 40 take {many}");
+}
+
+#[test]
+fn stage_of_a_cycle_rises_when_it_is_decided_again() {
+    // T758: in a ring one read is decided while the value it reads is still open, as `const`; it rises to `param` when the
+    // ring closes, and the chain of each read ends at the param, never turning on itself
+    let src = "module Top() { p: f64 = 1.0; }\nanalog for Top { let a = 0.0; let b = 0.0; a = b + 0.0; b = a * 2.0; b = p + 1.0; }\n";
+    let design = CheckedSource::standard_design_of(src);
+    let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", CheckedSource::messages(&found)));
+    for (text, chain) in [("b + 0.0", &["b", "p at `p`"][..]), ("a * 2.0", &["a", "b", "p at `p`"][..])] {
+        let found = CheckedSource::expressions_reading(&design, &types, src, text);
+        assert_eq!(found.len(), 1, "one expression `{text}`");
+        assert_eq!(types.stage(found[0]), Some(Stage::Param), "{text}");
+        assert_eq!(StagedSource::chain_names(&design, &types, src, found[0]), chain, "{text}");
+    }
+}
+
+#[test]
+fn stage_of_an_optional_value_passed_down_a_chain_of_lets_is_read_once() {
+    // T758: the `interp` of a `delay` is read through `a0` to `a40`, each naming the one before in both branches: read once per
+    // name the check ends, read once per path it takes 2^40 reads (re-pinned by finding 9: the optional `max` it was is gone)
+    let chain: String = (1..=40).map(|at| format!("let a{at} = if c {{ a{} }} else {{ a{} }}; ", at - 1, at - 1)).collect();
+    let src = format!("module Top(p: Electrical) {{ c: bool = true; }}\nanalog for Top {{ let a0: DelayInterpolation? = None; {chain}i(p) +> delay(p, 1n, a40); }}\n");
+    CheckedSource::assert_standard_top_clean(&src, "Top");
+}
+
+#[test]
+fn a_panic_takes_the_type_written_or_expected() {
+    // §1 rule 11: `T` of `panic<T>` is what `::<..>` writes, else what the position expects; a `let` with neither has
+    // nothing to take it from
+    let module = |body: &str| format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ {body} i(p) +> v(p); }}");
+    CheckedSource::assert_standard_top_clean(&module("let a = panic::<f64>(\"m\"); let b: f64 = panic(\"m\"); let c = 1.0 + panic(\"m\"); if v(p) > 0.0 { panic(\"m\"); }"), "Top");
+    for (body, code) in [("let x = panic(\"m\");", "E0181"), ("let x: i32 = panic::<f64>(\"m\");", "E0180")] {
+        let found = CheckedSource::standard_outcome(&module(body));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), [code], "{body}: {found:?}");
+    }
+}
+
+#[test]
+fn a_generic_function_passed_as_a_value_carries_its_instance_and_a_blanket_impl_its_bounds() {
+    // STAGE-02: `t` named as a value is its instance at `N`, so calling it emits; a blanket `impl` whose bound the
+    // receiver does not meet is no candidate of a call through a bound
+    let items = "trait Loud {}\ntrait Noter { fn note(self) -> f64; }\nimpl<T: Loud> Noter for T { fn note(self) -> f64 { emit(\"trace\", v: 1.0); 1.0 } }\n\
+                 struct N {}\nimpl Noter for N { fn note(self) -> f64 { 2.0 } }\nstruct L {}\nimpl Loud for L {}\n\
+                 fn t<T: Noter>(x: T) -> f64 { x.note() }\nfn apply(f: fn(L) -> f64) -> f64 { f(L {}) }\n";
+    CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ let y = t(N {{}}); }}"), "Top");
+    for body in ["let y = t(L {});", "let y = apply(t);"] {
+        let found = CheckedSource::standard_outcome(&format!("{items}module Top() {{ {body} }}"));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0601"], "{body}: {found:?}");
+    }
+}
+
+#[test]
+fn a_blanket_impl_under_a_std_trait_bound_is_a_candidate_only_for_a_type_that_meets_it() {
+    // STAGE-02: `N` derives no `PartialEq`, so the blanket `impl` is none of its candidates and the program is legal;
+    // `P` derives it, and the call through the bound runs the blanket's `emit`
+    let items = "trait Noter { fn note(self) -> f64; }\nimpl<T: PartialEq> Noter for T { fn note(self) -> f64 { emit(\"trace\", v: 1.0); 1.0 } }\n\
+                 struct N {}\nimpl Noter for N { fn note(self) -> f64 { 2.0 } }\n#[derive(Repr, PartialEq)]\nstruct P {}\n\
+                 fn t<T: Noter>(x: T) -> f64 { x.note() }\n";
+    CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ let y = t(N {{}}); }}"), "Top");
+    let found = CheckedSource::standard_outcome(&format!("{items}module Top() {{ let y = t(P {{}}); }}"));
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0601"], "{found:?}");
 }

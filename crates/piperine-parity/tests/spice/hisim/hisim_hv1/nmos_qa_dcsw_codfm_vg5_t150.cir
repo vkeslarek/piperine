@@ -1,0 +1,12 @@
+* nmos, tests/hisimhv1 dcSw_codfm: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, 150 C; W = 50 um, L = 2 um, nsubcdfm = 1e+17; codfm = 1, no card (every other parameter at its default)
+VD d 0 DC 0.0
+VG g 0 DC 5.0
+VS s 0 DC 0.0
+VB b 0 DC 0.0
+M1 d g s b hm l=2e-06 w=5e-05 nsubcdfm=1e+17
+.model hm nmos level=73 version=1.24
++ codfm=1
+.options temp=150.0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.dc vd 1.0 20.000000001 1.0
+.end

@@ -3,9 +3,6 @@
 //! sits at a code centre (`k / 256` volts), so a solver error under half an LSB (1.95 mV) cannot move
 //! a code; the hold node is judged against [`PiecewiseRc`] (track with tau = 10 ns, then hold).
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine::RequestOverrides;
 use piperine_parity::scenario::run::RunRecords;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -142,7 +139,7 @@ impl FineStrobe {
         let cache = tempfile::tempdir().expect("a build directory");
         let overrides = RequestOverrides { stop: Some(1.5e-6), print_step: Some(FineStrobe::GRID), print: vec!["SampleHold.done".to_string()], ..RequestOverrides::default() };
         let mut session = IntegratedPackage::open_with(SampleHoldScenario::RUN, &overrides, cache.path());
-        let table = session.run(Rc::new(RefCell::new(RunRecords::default()))).unwrap_or_else(|failure| panic!("{failure}"));
+        let table = session.run(&mut RunRecords::default()).unwrap_or_else(|failure| panic!("{failure}"));
         PrintedColumn::integers(&table, "done").into_iter().filter(|(_, value)| *value == 1).map(|(time, _)| time).collect()
     }
 }

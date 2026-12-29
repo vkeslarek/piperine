@@ -1,0 +1,12 @@
+//! items: 1.4.9
+//! expect: refuse E0181 at 8:20
+
+struct II { w: bool }
+impl Lift<u8> for II { fn lift(x: u8) -> Self { II { w: false } } }
+impl Lift<i64> for II { fn lift(x: i64) -> Self { II { w: true } } }
+fn f(x: II) -> bool { x.w }
+fn g() -> bool { f(3) }
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

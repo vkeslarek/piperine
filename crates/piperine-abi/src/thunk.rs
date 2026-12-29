@@ -1,4 +1,4 @@
-//! The generic `extern "C"` entries over the authoring surface (ABI §9, §15): `RawDeviceType::implemented_by::<D>`
+//! The generic `extern "C"` entries over the authoring surface (ABI §8): `RawDeviceType::implemented_by::<D>`
 //! over a `DeviceImplementation` and `RawDeviceType::made_by` over a `&'static` `DeviceFactory` (the factory then
 //! being the device type's data) fill a device type with entries that lend the frame to the lens as a window, call
 //! the device inside `catch_unwind`, and turn its result into a status and a failure message. No function unwinds
@@ -12,18 +12,19 @@
 use std::ffi::c_void;
 use std::marker::PhantomData;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
 
 use crate::device::{DeviceFactory, DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use crate::lens::{CommitTargets, FunctionFrameLens, ReactionFrameLens};
 use crate::raw::{
     List, RawCommitQueue, RawCreated, RawDeviceType, RawFailureMessage, RawFunctionFrame, RawInstance, RawParameterValue, RawReactionFrame,
-    RawShape, Str, linkage_kind, status,
+    RawShape, Str, status,
 };
 use crate::shape::builder::SharedShape;
 use crate::shape::frame_lengths::FrameLengths;
 use crate::shape::index::{DiscretePinIndex, FunctionIndex, ReactionIndex};
 use crate::shape::view::ShapeView;
-use crate::validate::Validator;
+use crate::validate::{ParameterValueCheck, Validator};
 
 /// The buffers of one call's frame as the raw frame holds them (ABI §8.1.3): the pointer list of the reads and of the
 /// writes, and the length the shape gives each position. A lens cuts one buffer per access, so nothing is collected.
@@ -87,8 +88,26 @@ impl<'a> FrameWindow<'a> {
 struct ThunkInstance<T> {
     device: T,
     shape: SharedShape,
+    checked: Arc<CheckedShape>,
+}
+
+/// What the thunks take of a shape once it is validated: the buffer lengths of its frames and the targets of the commit
+/// sites of each of its reactions.
+#[derive(Debug)]
+pub(crate) struct CheckedShape {
     lengths: FrameLengths,
     targets: Vec<CommitTargets>,
+}
+
+impl CheckedShape {
+    /// `raw` validated, and what the thunks take of it; the refusal as `create` words it.
+    fn of(raw: &RawShape<'_>) -> Result<CheckedShape, String> {
+        Validator::check(raw).map_err(|error| format!("the created shape is invalid: {error}"))?;
+        let view = ShapeView::of(raw).map_err(|error| format!("the created shape is unreadable: {error}"))?;
+        let lengths = FrameLengths::of(&view);
+        let targets = raw.reactions.iter().map(|reaction| CommitTargets::of(raw, reaction)).collect();
+        Ok(CheckedShape { lengths, targets })
+    }
 }
 
 /// Entry `create` of `RawDeviceType::implemented_by::<D>`: makes an instance of `D` from the given values.
@@ -203,9 +222,9 @@ impl<T> Thunk<T> {
     /// The message of a panic payload.
     fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
         if let Some(text) = payload.downcast_ref::<&str>() {
-            format!("panic: {text}")
+            format!("{}{text}", Fault::PANIC_MARKER)
         } else if let Some(text) = payload.downcast_ref::<String>() {
-            format!("panic: {text}")
+            format!("{}{text}", Fault::PANIC_MARKER)
         } else {
             "panic with a non-text payload".to_string()
         }
@@ -223,7 +242,7 @@ impl<T> Thunk<T> {
     }
 
     /// The values `create` received, each checked against the parameters of the default shape: a value names a
-    /// `PARAMETER` discrete pin and has the byte length of its layout (ABI §8.2).
+    /// `PARAMETER` discrete pin and has a length ABI §2.5 allows (ABI §8.2).
     fn parameter_values<'v>(default_shape: &RawShape<'_>, values: List<'v, RawParameterValue<'v>>) -> Result<ParameterValues<'v>, Fault> {
         if !values.is_readable() {
             return Err(Fault::new(0, format!(
@@ -234,34 +253,18 @@ impl<T> Thunk<T> {
         }
         let mut given = Vec::with_capacity(values.len());
         for value in values.iter() {
-            let pin = default_shape.discrete_pins.get(value.discrete_pin as usize).filter(|pin| pin.linkage.linkage_kind == linkage_kind::PARAMETER);
-            let Some(pin) = pin else {
-                return Err(Fault::new(0, format!("value for discrete pin {}, which is not a PARAMETER discrete pin of the default shape", value.discrete_pin)));
-            };
             let bytes = value.bytes.as_slice();
-            if bytes.len() != pin.layout.size as usize {
-                return Err(Fault::new(0, format!(
-                    "value for discrete pin {} ({}) has {} bytes, its layout {}",
-                    value.discrete_pin,
-                    pin.name.as_str(),
-                    bytes.len(),
-                    pin.layout.size
-                )));
-            }
+            ParameterValueCheck { discrete_pin: value.discrete_pin, length: bytes.len() }.against(default_shape).map_err(|refused| Fault::new(0, refused))?;
             given.push((DiscretePinIndex::at(value.discrete_pin), bytes));
         }
         Ok(ParameterValues::new(given))
     }
 
     /// The instance of `device`, created with `shape`: the shape validated, and the lengths and commit targets of its
-    /// frames taken from it.
+    /// frames taken from it, once for every instance of one shape.
     fn instance_of(device: T, shape: SharedShape) -> Result<ThunkInstance<T>, Fault> {
-        Validator::check(shape.raw()).map_err(|error| Fault::new(0, format!("the created shape is invalid: {error}")))?;
-        let view = ShapeView::of(shape.raw()).map_err(|error| Fault::new(0, format!("the created shape is unreadable: {error}")))?;
-        let lengths = FrameLengths::of(&view);
-        let raw = shape.raw();
-        let targets = raw.reactions.iter().map(|reaction| CommitTargets::of(raw, reaction)).collect();
-        Ok(ThunkInstance { device, shape, lengths, targets })
+        let checked = shape.checked(CheckedShape::of).map_err(|refused| Fault::new(0, refused))?;
+        Ok(ThunkInstance { device, shape, checked })
     }
 
     /// The body of every `create`: checks each value against the default shape, calls `make`, validates the shape it
@@ -322,6 +325,11 @@ impl<T> Thunk<T> {
         frame: *const RawFunctionFrame,
         run: impl FnOnce(&T, FunctionIndex, &mut FunctionFrameLens<'_>) -> Result<(), Fault>,
     ) -> u32 {
+        // SAFETY: ABI §8.1.2: `frame` is one function frame, whose first field is its size.
+        if (unsafe { (*frame).size } as usize) < size_of::<RawFunctionFrame>() {
+            // A frame this short may not reach `message`: the status alone says so (ABI §10).
+            return status::FAULT;
+        }
         // SAFETY: ABI §8.1.2: `frame` is one function frame.
         let message = unsafe { (*frame).message };
         Self::guarded(message, || {
@@ -331,7 +339,7 @@ impl<T> Thunk<T> {
             // SAFETY: as above, `frame` is one valid function frame.
             let frame = unsafe { &*frame };
             let function = FunctionIndex::at(index);
-            let lengths = &instance.lengths;
+            let lengths = &instance.checked.lengths;
             let (Some(reads), Some(writes), Some(partials)) =
                 (lengths.read_lengths_of(function), lengths.write_lengths_of(function), lengths.partials_of(function))
             else {
@@ -364,6 +372,11 @@ impl<T> Thunk<T> {
         frame: *const RawReactionFrame,
         run: impl FnOnce(&T, ReactionIndex, &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault>,
     ) -> u32 {
+        // SAFETY: ABI §8.1.2: `frame` is one reaction frame, whose first field is its size.
+        if (unsafe { (*frame).size } as usize) < size_of::<RawReactionFrame>() {
+            // As for a short function frame: the status alone says so (ABI §10).
+            return status::FAULT;
+        }
         // SAFETY: ABI §8.1.2: `frame` is one reaction frame.
         let message = unsafe { (*frame).message };
         Self::guarded(message, || {
@@ -374,8 +387,8 @@ impl<T> Thunk<T> {
             let reaction = ReactionIndex::at(index);
             let (Some(entry), Some(reads), Some(targets)) = (
                 instance.shape.raw().reactions.get(index as usize),
-                instance.lengths.reaction_read_lengths_of(reaction),
-                instance.targets.get(index as usize),
+                instance.checked.lengths.reaction_read_lengths_of(reaction),
+                instance.checked.targets.get(index as usize),
             ) else {
                 return Err(Fault::new(0, format!("reaction {index} does not exist")));
             };

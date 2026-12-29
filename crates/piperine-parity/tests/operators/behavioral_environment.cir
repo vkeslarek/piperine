@@ -1,0 +1,19 @@
+* what the law of a B source reads: temper is the circuit temperature (not the instance's temp=80), time the time of the
+* solve, hertz the sweep frequency (0 in the operating point)
+V1 a 0 DC 1 AC 1
+B1 t 0 V=temper temp=80
+R1 t 0 1k
+B2 s 0 V=time
+R2 s 0 1k
+B3 h 0 V=v(a)*(1+hertz*1e-6)
+R3 h 0 1k
+.options temp=40
+.control
+op
+print v(t) v(h)
+ac dec 1 100k 1meg
+wrdata behavioral_environment_ac vm(h)
+tran 100n 1u 0 10n
+wrdata behavioral_environment_tran v(s)
+.endc
+.end

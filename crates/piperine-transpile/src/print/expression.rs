@@ -24,22 +24,28 @@
 pub mod aggregate;
 pub mod carrier_array;
 pub mod control;
+pub mod prepared;
 pub mod resolve;
 pub mod widths;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
-use piperine_ir::{ValueAnalysisKind,
-    BinaryOp, Body, ValueEnvironment, Expression, ExpressionId, FunctionId, Ir, Local, MathFn, ValueMethod, IrOrigin, BodyParam, StatementId, TypeData,
-    Terminal, UnaryOp, ValueType,
+use piperine_ir::{Addend, HistorySiteId, Operator, ValueAnalysisKind,
+    BinaryOp, Body, ValueEnvironment, Expression, ExpressionId, FunctionId, Ir, Local, ValueMethod, IrOrigin, StatementId, TypeData,
+    PresencePart, Terminal, UnaryOp, ValueType,
 };
 
+use piperine_plan::PreparedValues;
+
+use crate::print::digital::commit_checks::FaultText;
 use crate::TranspileError;
 use crate::print::analog::carriers::CarrierLift;
-use crate::print::expression::carrier_array::{CarrierFacts, ElementRead};
+use crate::print::analog::unread_parts::{LocalParts, UnreadParts};
+use crate::print::expression::carrier_array::ElementRead;
 use crate::print::expression::widths::NumberTypes;
-use crate::print::{ContributionSums, RecordPrinter, StatementPrinter, Text, TypeItems};
+use crate::print::{ContributionSums, RealLift, RecordPrinter, StatementPrinter, Text, BodyNames, PrintFacts};
 
 /// Binding strength of a printed expression: an operand weaker than its place is parenthesized.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -71,14 +77,24 @@ impl ExpressionPiece {
     /// block's tail, Rust would read it as a statement and the operator as a leading one (`match m { .. } + 1e-9`), so it is
     /// parenthesized wherever it is an operand.
     pub(crate) fn new(text: String, precedence: Precedence) -> ExpressionPiece {
-        let statement_like = ["{", "match ", "if ", "loop ", "while ", "for ", "unsafe "].iter().any(|head| text.starts_with(head));
-        let precedence = if statement_like { Precedence::Low } else { precedence };
+        let precedence = if ExpressionPiece::is_statement_like(&text) { Precedence::Low } else { precedence };
         ExpressionPiece { text, precedence }
     }
 
     /// The text, parenthesized when it binds weaker than `at_least`.
     pub(crate) fn at(self, at_least: Precedence) -> String {
         if self.precedence < at_least { format!("({})", self.text) } else { self.text }
+    }
+
+    /// The text as what a `match` reads. No statement begins there, so a text that begins as one stands bare (`match match ..`,
+    /// `match { .. }`): rustc warns of parentheses around it.
+    pub(crate) fn scrutinee(self) -> String {
+        if ExpressionPiece::is_statement_like(&self.text) { self.text } else { self.at(Precedence::Atom) }
+    }
+
+    /// Whether `text` begins as a Rust statement does: a block, a `match`, an `if` or a loop.
+    fn is_statement_like(text: &str) -> bool {
+        ["{", "match ", "if ", "loop ", "while ", "for ", "unsafe "].iter().any(|head| text.starts_with(head))
     }
 }
 
@@ -88,6 +104,10 @@ impl ExpressionPiece {
 #[derive(Debug)]
 pub struct ExpressionPrinter<'a> {
     pub(crate) ir: &'a Ir,
+    /// What the printers of the design share.
+    pub(crate) facts: Rc<PrintFacts<'a>>,
+    /// The body whose code is printed; `None` for a function or a type item.
+    pub(crate) body: Option<Body<'a>>,
     /// The owner's IR path, prefixed to an expression's id in an error: `fn pnjlim`.
     pub(crate) path: String,
     /// The printed name of each local of the owner, by index.
@@ -100,16 +120,17 @@ pub struct ExpressionPrinter<'a> {
     function: Option<FunctionId>,
     /// How many loops' bodies are being printed: a `break` or `continue` is Rust's, outside a loop it is refused.
     loops: Cell<u32>,
+    /// The count of `loops` where the condition of a `while` is being printed: an exit there leaves the loop around the `while`, which
+    /// Rust lets it name only by its label.
+    condition: Cell<Option<u32>>,
     /// How many closures' bodies are being printed: a `return` there is Rust's, which leaves the closure (its own exit).
     closures: Cell<u32>,
-    /// The printed name of each param of the owner's body, by index; empty for a function.
-    params: Vec<String>,
-    /// What the printer knows of each carrier of the owner's body, by index (arrays of carriers); empty for a function.
-    pub(crate) facts: Vec<CarrierFacts>,
+    /// The names of the owner's body, shared by the printers of all its code; empty for a function.
+    pub(crate) names: Rc<BodyNames>,
     /// The owner's origin: where an error with no expression of its own points.
     pub(crate) origin: IrOrigin,
     /// How the analog read forms print; `None` outside an `analog` block.
-    analog: Option<ExpressionReads>,
+    analog: Option<Rc<ExpressionReads>>,
     /// A real is a plain `f64` (the digital printers) rather than `R` (an `analog` block, an IR
     /// function).
     pub(crate) plain: bool,
@@ -120,6 +141,18 @@ pub struct ExpressionPrinter<'a> {
     statements: StatementPrinter,
     /// The printer of the owner's record writes: its traces, `emit`s and commits.
     records: RecordPrinter,
+    /// The values the code reads from the pin `prepared:values` and the statements it leaves out (`expression/prepared.rs`);
+    /// `None` for code that computes what it needs.
+    prepared: Option<&'a PreparedValues>,
+    /// The carriers whose variable is already a real of the code, by index: those a build with gradients differentiates against.
+    differentiated: BTreeSet<u32>,
+    /// What the function of the block being printed leaves out, and what it has been found to read (`analog/unread_parts.rs`);
+    /// empty for any other code.
+    unread_parts: RefCell<UnreadParts>,
+    /// Whether the block being printed takes no charge, so a `ddt` addend of a contribution is no part of it.
+    charges_left_out: Cell<bool>,
+    /// The written block of the body, in the printer of it: what a contribution adds beside its value.
+    pub(crate) written: Option<Rc<crate::print::analog::written::WrittenBlock<'a>>>,
 }
 
 /// The variables an `analog` block's read forms print as: a probe as the difference of its
@@ -137,14 +170,8 @@ pub struct ExpressionReads {
     pub carriers: Vec<String>,
     /// By body branch: the variable of a potential branch's flow pin (`i(a, b)`, msl-digital A5).
     pub flows: Vec<String>,
-    /// By derivative site: the variable of its rate pin (`rate(D<k>)`).
-    pub derivatives: Vec<String>,
-    /// By delay site: the variable of its output pin (`delay<k>.value`).
-    pub delays: Vec<String>,
-    /// By convolution site: the variable of its output pin (`convolution<k>.value`).
-    pub convolutions: Vec<String>,
-    /// By last-accepted site: the variable of its output pin (`last_accepted<k>.value`).
-    pub last_accepted: Vec<String>,
+    /// By history site: the variable of its output pin (`delay<k>.value`).
+    pub histories: BTreeMap<HistorySiteId, String>,
     /// By noise source: the variable of its input's `VALUE` (`noise<k>.value`). A body
     /// printed with none reads 0 where a source is read: a reaction or a guard (§14.8.5).
     pub noises: Vec<String>,
@@ -160,139 +187,201 @@ pub struct ExpressionReads {
     /// By body carrier: the variable holding whether the drive net its pin reads is present (the `driving` byte, read
     /// by a `resolve` of the carriers it gathers).
     pub driving: Vec<String>,
-}
-
-/// Which part of the interpolant of a `table_model` a printed piece reads.
-#[derive(Clone, Copy)]
-enum TablePart {
-    /// The value, with the slope as its tangent.
-    Value,
-    /// The slope, with the second derivative as its tangent.
-    Slope,
-    /// The derivative of the given order (2 or more), with the next order as its tangent.
-    Derivative(u32),
+    /// Whether the code is evaluated at a solution alone (`PlanMode::is_at_solution`): a `limit` prints as its input.
+    pub at_solution: bool,
 }
 
 impl<'a> ExpressionPrinter<'a> {
     /// The printer of `function`'s code.
-    pub fn of_function(ir: &'a Ir, function: FunctionId) -> ExpressionPrinter<'a> {
+    pub fn of_function(facts: Rc<PrintFacts<'a>>, function: FunctionId) -> ExpressionPrinter<'a> {
+        let ir = facts.ir();
         let f = ir.function(function);
         let (path, origin) = (format!("fn {}", f.name()), f.origin().clone());
         ExpressionPrinter {
             ir,
+            facts,
+            body: None,
             path,
             locals: Self::names(f.locals(), &BTreeSet::new()),
             returns: Some(f.return_type().clone()),
             function: Some(function),
             loops: Cell::new(0),
+            condition: Cell::new(None),
             closures: Cell::new(0),
-            params: Vec::new(),
-            facts: Vec::new(),
+            names: Rc::default(),
             origin,
             analog: None,
             plain: false,
             used: RefCell::new(BTreeSet::new()),
             statements: StatementPrinter::of_locals(f.locals()),
             records: RecordPrinter::of_function(),
+            prepared: None,
+            differentiated: BTreeSet::new(),
+            unread_parts: RefCell::default(),
+            charges_left_out: Cell::new(false),
+            written: None,
         }
     }
 
     /// The printer of a type item's field types: a real is `R`, the item's own generic parameter, or
     /// a plain `f64` for the impls written for the item at `f64` (`plain`).
-    pub fn of_type(ir: &'a Ir, data: &TypeData, plain: bool) -> ExpressionPrinter<'a> {
+    pub fn of_type(facts: Rc<PrintFacts<'a>>, data: &TypeData, plain: bool) -> ExpressionPrinter<'a> {
         ExpressionPrinter {
-            ir,
+            ir: facts.ir(),
+            facts,
+            body: None,
             path: format!("type {}", data.path),
             locals: Vec::new(),
             returns: None,
             function: None,
             loops: Cell::new(0),
+            condition: Cell::new(None),
             closures: Cell::new(0),
-            params: Vec::new(),
-            facts: Vec::new(),
+            names: Rc::default(),
             origin: data.origin.clone(),
             analog: None,
             plain,
             used: RefCell::new(BTreeSet::new()),
             statements: StatementPrinter::of_locals(&[]),
             records: RecordPrinter::of_function(),
+            prepared: None,
+            differentiated: BTreeSet::new(),
+            unread_parts: RefCell::default(),
+            charges_left_out: Cell::new(false),
+            written: None,
         }
     }
 
     /// The printer of the code of the body named `body`, with its locals and params: its
     /// `analog` block, where a real is `R` and there is no `?`.
     pub fn of_body(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
-        let params: Vec<String> = body.params().iter().map(|p: &BodyParam| Text::identifier(&p.name)).collect();
-        let (path, origin) = (format!("body {}", body.name()), body.origin().clone());
-        let reserved = Self::reserved(&body, &params);
+        Self::over(PrintFacts::of(ir), body, Rc::new(BodyNames::of(body)), body.locals())
+    }
+
+    /// As [`of_body`](Self::of_body), over `names`, those of `body`, and the table of locals `locals`.
+    pub(crate) fn over(facts: Rc<PrintFacts<'a>>, body: Body<'a>, names: Rc<BodyNames>, locals: &[Local]) -> ExpressionPrinter<'a> {
         ExpressionPrinter {
-            ir,
-            path,
-            locals: Self::names(body.locals(), &reserved),
+            ir: facts.ir(),
+            facts,
+            body: Some(body),
+            path: format!("body {}", body.name()),
+            locals: Self::names(locals, &names.reserved),
             returns: None,
             function: None,
             loops: Cell::new(0),
+            condition: Cell::new(None),
             closures: Cell::new(0),
-            params,
-            facts: CarrierFacts::of_body(body),
-            origin,
+            names,
+            origin: body.origin().clone(),
             analog: None,
             plain: false,
             used: RefCell::new(BTreeSet::new()),
-            statements: StatementPrinter::of_locals(body.locals()),
+            statements: StatementPrinter::of_locals(locals),
             records: RecordPrinter::of_body(body),
+            prepared: None,
+            differentiated: BTreeSet::new(),
+            unread_parts: RefCell::default(),
+            charges_left_out: Cell::new(false),
+            written: None,
         }
     }
 
-    /// The printer of the code of a drive or an event of `body`: its locals are the body's, a
-    /// real is a plain `f64`.
-    pub fn of_digital(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
-        ExpressionPrinter { plain: true, ..Self::of_body(ir, body) }
+    /// The printer of the code of a drive or an event of `body`, whose names are `names`: its locals are the drives'
+    /// (`Body::drive_locals`), a real is a plain `f64`.
+    pub(crate) fn of_drive(facts: Rc<PrintFacts<'a>>, body: Body<'a>, names: Rc<BodyNames>) -> ExpressionPrinter<'a> {
+        ExpressionPrinter { plain: true, ..Self::over(facts, body, names, body.drive_locals()) }
     }
 
     /// The printer of an expression a placement gives a child's param (`ChildValue::Expression`): over
     /// the params of `body`, plain reals.
-    pub fn of_placement(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
-        Self::of_digital(ir, body)
+    pub fn of_placement(facts: Rc<PrintFacts<'a>>, body: Body<'a>) -> ExpressionPrinter<'a> {
+        ExpressionPrinter { plain: true, ..Self::over(facts, body, Rc::new(BodyNames::of(body)), body.locals()) }
     }
 
-    /// The printer of reaction `k` of `body`: its own locals, plain reals, and commits.
-    pub fn of_reaction(ir: &'a Ir, body: Body<'a>, k: usize) -> ExpressionPrinter<'a> {
-        let base = Self::of_digital(ir, body);
-        let Some(reaction) = body.reactions().get(k) else { return base };
-        let params: Vec<String> = body.params().iter().map(|p: &BodyParam| Text::identifier(&p.name)).collect();
-        let reserved = Self::reserved(&body, &params);
-        ExpressionPrinter {
-            path: format!("body {} reaction {k}", body.name()),
-            locals: Self::names(&reaction.locals, &reserved),
-            origin: reaction.origin.clone(),
-            statements: StatementPrinter::of_locals(&reaction.locals),
-            records: base.records.committing(),
-            ..base
-        }
-    }
-
-    /// The names a local of `body` must not print as: its params, nodes and carriers.
-    fn reserved(body: &Body<'_>, params: &[String]) -> BTreeSet<String> {
-        params
-            .iter()
-            .cloned()
-            .chain(body.nodes().iter().map(|n| Text::identifier(&n.name)))
-            .chain(body.carriers().iter().map(|c| Text::identifier(&c.name)))
-            .collect()
-    }
-
-    /// This printer over `locals`, a table of locals of `body`'s own besides the body's (a convolution site's): a
-    /// `Local` read indexes it.
-    pub fn with_locals(self, body: Body<'a>, locals: &[piperine_ir::Local]) -> ExpressionPrinter<'a> {
-        let params: Vec<String> = body.params().iter().map(|p: &BodyParam| Text::identifier(&p.name)).collect();
-        let reserved = Self::reserved(&body, &params);
-        ExpressionPrinter { locals: Self::names(locals, &reserved), statements: StatementPrinter::of_locals(locals), ..self }
+    /// The printer of reaction `k` of `body`, whose names are `names`: its own locals, plain reals, and commits.
+    pub(crate) fn of_reaction(facts: Rc<PrintFacts<'a>>, body: Body<'a>, k: usize, names: Rc<BodyNames>) -> ExpressionPrinter<'a> {
+        let Some(reaction) = body.reactions().get(k) else { return ExpressionPrinter { plain: true, ..Self::over(facts, body, names, body.locals()) } };
+        let base = Self::over(facts, body, names, &reaction.locals);
+        ExpressionPrinter { path: format!("body {} reaction {k}", body.name()), origin: reaction.origin.clone(), plain: true, records: base.records.committing(), ..base }
     }
 
     /// This printer with the analog read forms printing as `reads` names them.
-    pub fn with_reads(self, reads: ExpressionReads) -> ExpressionPrinter<'a> {
-        ExpressionPrinter { analog: Some(reads), ..self }
+    pub fn with_reads(self, reads: impl Into<Rc<ExpressionReads>>) -> ExpressionPrinter<'a> {
+        ExpressionPrinter { analog: Some(reads.into()), ..self }
+    }
+
+    /// This printer with the carriers `differentiated` printing as reals of the code, which no reading lifts to a constant.
+    pub(crate) fn with_differentiated(self, differentiated: BTreeSet<u32>) -> ExpressionPrinter<'a> {
+        ExpressionPrinter { differentiated, ..self }
+    }
+
+    /// Prints, from here on, without what `unread_parts` leaves out; what the code reads is found in it anew.
+    pub(crate) fn narrow(&self, unread_parts: UnreadParts) {
+        *self.unread_parts.borrow_mut() = unread_parts;
+    }
+
+    /// Whether the block printed from here on leaves the charges out: one that gives no charge write.
+    pub(crate) fn leave_out_charges(&self, left_out: bool) {
+        self.charges_left_out.set(left_out);
+    }
+
+    /// Whether the block being printed takes `addend` of a contribution: all but a `ddt` one where it gives no charge.
+    pub(crate) fn takes(&self, addend: &Addend) -> bool {
+        !(self.charges_left_out.get() && addend.operator == Operator::Ddt)
+    }
+
+    /// What the code was found to read since [`ExpressionPrinter::narrow`].
+    pub(crate) fn demand(&self) -> LocalParts {
+        self.unread_parts.borrow().demand.clone()
+    }
+
+    /// Notes a read of the whole of `local`, and gives the `let`s left out until now that it brings back.
+    pub(crate) fn demand_whole(&self, local: u32) -> Vec<StatementId> {
+        let mut unread_parts = self.unread_parts.borrow_mut();
+        unread_parts.demand.of_whole(local);
+        unread_parts.restore(local)
+    }
+
+    /// Notes a read of the part `part` of `local`, as [`ExpressionPrinter::demand_whole`] notes one of the whole.
+    pub(crate) fn demand_part(&self, local: u32, part: u32) -> Vec<StatementId> {
+        let mut unread_parts = self.unread_parts.borrow_mut();
+        unread_parts.demand.of_part(local, part);
+        unread_parts.restore(local)
+    }
+
+    /// Whether the `let` `statement` is left out, its local read nowhere.
+    pub(crate) fn drops(&self, statement: StatementId) -> bool {
+        self.unread_parts.borrow().drops(statement)
+    }
+
+    /// The parts left out of the value `expression`, when some are.
+    pub(crate) fn left_out_of(&self, expression: ExpressionId) -> Option<BTreeSet<u32>> {
+        self.unread_parts.borrow().left_out_of(expression).cloned()
+    }
+
+    /// The parts left out of `local`, when some are.
+    pub(crate) fn left_out_of_local(&self, local: u32) -> Option<BTreeSet<u32>> {
+        self.unread_parts.borrow().left_out_of_local(local).cloned()
+    }
+
+    /// The call of a tangent function whose tangent is not read: the value of the function it is the tangent of, on the
+    /// arguments that are its own, beside `()`.
+    fn original_call(&self, function: FunctionId, arguments: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
+        let Some(original) = self.ir.function(function).tangent_of() else {
+            return Err(TranspileError::Unsupported { form: "a narrowed call of no tangent function".into(), path: self.path.clone(), origin: self.origin.clone() });
+        };
+        let printed = arguments.iter().take(self.ir.function(original).params().len()).map(|argument| self.expression(*argument)).collect::<Result<Vec<_>, TranspileError>>()?;
+        Ok(ExpressionPiece::new(format!("({}, ())", self.call_text(original, printed)), Precedence::Atom))
+    }
+
+    /// Whether the variable of carrier `carrier` is a real of the code.
+    pub(crate) fn is_differentiated(&self, carrier: u32) -> bool {
+        self.differentiated.contains(&carrier)
+    }
+
+    /// This printer with each contribution adding the tangents `written` holds of its value to those of its sum.
+    pub(crate) fn with_written(self, written: Rc<crate::print::analog::written::WrittenBlock<'a>>) -> ExpressionPrinter<'a> {
+        ExpressionPrinter { written: Some(written), ..self }
     }
 
     /// This printer with a contribution printing as an addition to the accumulators `sums` names.
@@ -301,14 +390,29 @@ impl<'a> ExpressionPrinter<'a> {
         ExpressionPrinter { statements, ..self }
     }
 
+    /// This printer without the contributions and the traces of the code: a function other than `terms` writes none.
+    pub(crate) fn without_terms(self) -> ExpressionPrinter<'a> {
+        let statements = self.statements.without_terms();
+        ExpressionPrinter { statements, ..self }
+    }
+
     /// The printer of the owner's record writes: what the code printed so far commits and whether it finishes.
     pub fn records(&self) -> &RecordPrinter {
         &self.records
     }
 
-    /// Statement `s` of the owner, printed by its `StatementPrinter`.
+    /// Statement `s` of the owner, printed by its `StatementPrinter`; one the code leaves out as the raise of its fault, or as
+    /// nothing.
     pub fn statement(&self, s: StatementId) -> Result<String, TranspileError> {
+        if let Some(left) = self.omitted_statement(s) {
+            return Ok(left);
+        }
         self.statements.statement(self, s)
+    }
+
+    /// Whether the `let` of `local` says already that nothing may read it.
+    pub(crate) fn allows_unread(&self, local: u32) -> bool {
+        self.statements.allows_unread(local)
     }
 
     /// Whether the code printed so far reads the variable `name` (a param, node, carrier or
@@ -327,13 +431,18 @@ impl<'a> ExpressionPrinter<'a> {
     pub fn pin_type(&self, ty: &ValueType) -> Result<String, TranspileError> {
         match ty {
             ValueType::F64 => Ok("f64".to_string()),
-            // an `Option<f64>` or a tuple of reals read from a pin holds the plain `f64` as well
-            ValueType::Option(inner) => Ok(format!("Option<{}>", self.pin_type(inner)?)),
+            // a tuple of reals read from a pin holds the plain `f64` as well
             ValueType::Tuple(parts) => {
                 let parts = parts.iter().map(|part| self.pin_type(part)).collect::<Result<Vec<_>, TranspileError>>()?;
                 Ok(if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) })
             }
             ValueType::Array(element, length) => Ok(format!("[{}; {length}]", self.pin_type(element)?)),
+            // a struct or an enum that holds a real is decoded at `f64` too: its `Carried` impl is at `f64` (`print/types.rs`)
+            ValueType::Struct(id) | ValueType::Enum(id) => {
+                let items = self.facts.types();
+                Ok(if items.holds_real(ty) { format!("{}<f64>", items.name(*id)) } else { items.name(*id).to_string() })
+            }
+            other if other.is_other_float() => Ok(NumberTypes::spelled(other)),
             other => self.rust_type(other, &self.path),
         }
     }
@@ -352,6 +461,7 @@ impl<'a> ExpressionPrinter<'a> {
         match ty {
             ValueType::UnsignedInteger(n) => format!("runtime::UnsignedInteger::<{n}>::new(0)"),
             ValueType::Integer(n) => format!("runtime::Integer::<{n}>::new(0)"),
+            ValueType::Text => "runtime::UnsignedInteger::<32>::new(0)".to_string(),
             _ => "0".to_string(),
         }
     }
@@ -365,14 +475,13 @@ impl<'a> ExpressionPrinter<'a> {
     /// The read `variable` of a carrier or its previous value, as the code's own real when the
     /// carrier holds one: the pin decodes at `f64`.
     pub(super) fn carrier_value(&self, e: ExpressionId, variable: String) -> ExpressionPiece {
-        if let Some(lifted) = Some(self.ir.expression_type(e)).filter(|_| !self.plain).and_then(|ty| CarrierLift::new(self.ir).expression(ty, &variable)) {
+        if let Some(lifted) = Some(self.ir.expression_type(e)).filter(|_| !self.plain).and_then(|ty| CarrierLift::new(&self.facts).expression(ty, &variable)) {
             // a composite that holds reals (an array carrier of `f64`): each real is lifted to `R`
             ExpressionPiece::new(lifted, Precedence::Atom)
         } else if *self.ir.expression_type(e) == ValueType::F64 && !self.plain {
             ExpressionPiece::new(format!("R::constant({variable})"), Precedence::Atom)
-        } else if matches!(self.ir.expression_type(e), ValueType::Option(inner) if **inner == ValueType::F64) && !self.plain {
-            // an `Option<f64>` carrier (`idtmod`'s `base`): its pin decodes at `f64`, the payload is lifted
-            ExpressionPiece::new(format!("{variable}.map(R::constant)"), Precedence::Atom)
+        } else if self.carries_a_width(self.ir.expression_type(e)) {
+            ExpressionPiece::new(Self::held(self.ir.expression_type(e), &variable), Precedence::Atom)
         } else {
             ExpressionPiece::new(variable, Precedence::Atom)
         }
@@ -409,27 +518,33 @@ impl<'a> ExpressionPrinter<'a> {
     /// `function` as one Rust `fn` under its comment: its params, then one trailing param per
     /// environment read it makes. It is generic over `RuntimeReal` when a real appears in it.
     pub fn function(ir: &'a Ir, function: FunctionId) -> Result<String, TranspileError> {
+        Self::function_in(&PrintFacts::of(ir), function)
+    }
+
+    /// As [`function`](Self::function), with the facts of the design shared.
+    pub fn function_in(facts: &Rc<PrintFacts<'a>>, function: FunctionId) -> Result<String, TranspileError> {
+        let ir = facts.ir();
         let f = ir.function(function);
-        let printer = Self::of_function(ir, function);
+        let printer = Self::of_function(facts.clone(), function);
         let mut params = Vec::new();
         for (i, local) in f.params().iter().enumerate() {
             let ty = printer.rust_type(&local.value_type, &format!("{} param {}", printer.path, local.name))?;
             params.push(format!("{}: {ty}", Self::unused_prefix(ir, f.body(), i as u32, &printer.locals[i])));
         }
-        let envs = Self::environment_reads(ir, function);
-        for env in &envs {
+        let envs = facts.environment_reads(function);
+        for env in envs {
             let ty = if matches!(env, ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven) { "bool" } else { "R" };
             params.push(format!("{}: {ty}", Self::environment_name(*env)));
         }
         // a function on a call cycle carries its depth (Q5 (b)); one that is not keeps its text
-        if Self::is_recursive(ir, function) {
+        if facts.is_recursive(function) {
             params.push("depth_: runtime::ControlDepth".to_string());
         }
         let ret = printer.rust_type(f.return_type(), &format!("{} return", printer.path))?;
-        let generic = if Self::is_generic(ir, function) { "<R: RuntimeReal>" } else { "" };
+        let generic = if facts.is_generic(function) { "<R: RuntimeReal>" } else { "" };
         let mut t = Text::new();
         t.comment(&printer.path, f.origin());
-        t.line(&format!("fn {}{generic}({}) -> {ret} {{", Text::identifier(f.name()), params.join(", ")));
+        t.line(&format!("fn {}{generic}({}) -> {ret} {{", facts.function_name(function), params.join(", ")));
         let body = printer.function_body(f.body())?;
         t.indented(|t| t.line(&body));
         t.line("}");
@@ -441,48 +556,22 @@ impl<'a> ExpressionPrinter<'a> {
     pub(super) fn call_text(&self, function: FunctionId, mut printed: Vec<String>) -> String {
         let function = &function;
         let params = self.ir.function(*function).params();
-        printed.extend(Self::environment_reads(self.ir, *function).into_iter().map(|env| self.read(Self::environment_name(env))));
+        printed.extend(self.facts.environment_reads(*function).iter().map(|env| self.read(Self::environment_name(*env))));
         printed.extend(self.depth_argument(*function));
         // a generic function called with no argument that fixes its `RuntimeReal` type names it
-        let items = TypeItems::new(self.ir);
+        let items = self.facts.types();
         // `R` is fixed by what the call passes or returns; a function that holds a real only in
         // a local (a struct field) leaves it open, so the call names it
         let ret = self.ir.function(*function).return_type();
-        let aggregate_result = matches!(ret, ValueType::Struct(_) | ValueType::Enum(_) | ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Option(_)) && items.holds_real(ret);
+        let aggregate_result = matches!(ret, ValueType::Struct(_) | ValueType::Enum(_) | ValueType::Tuple(_) | ValueType::Array(..)) && items.holds_real(ret);
         // in reaction code (`plain`) a result alone does not fix it: a value that goes on through a
         // generic call leaves it open
         // a scalar result alone, with arguments that hold no real (a method of an enum that returns an `f64`),
         // leaves `R` open where the call is an argument of a generic function, so the call names it
-        let result_alone = !params.is_empty() && !params.iter().any(|p| items.holds_real(&p.value_type));
-        let fixed = params.iter().any(|p| items.holds_real(&p.value_type)) || (items.holds_real(ret) && !aggregate_result && !result_alone && !(self.plain && Self::computes_real_value(self.ir, *function))) || !Self::environment_reads(self.ir, *function).is_empty();
-        let real = if (printed.is_empty() || !fixed) && Self::is_generic(self.ir, *function) { format!("::<{}>", if self.plain { "f64" } else { "R" }) } else { String::new() };
-        format!("{}{real}({})", Text::identifier(self.ir.function(*function).name()), printed.join(", "))
-    }
-
-    /// Whether `function` is generic over `RuntimeReal`: a real (or a type holding one) is among its params, its return, its
-    /// locals, or it reads an environment real (every read but `analysis(..)`, a `bool`).
-    pub fn is_generic(ir: &Ir, function: FunctionId) -> bool {
-        let f = ir.function(function);
-        let items = TypeItems::new(ir);
-        let real = |ty: &ValueType| items.holds_real(ty);
-        f.params().iter().chain(f.locals()).any(|l| real(&l.value_type))
-            || real(f.return_type())
-            || Self::environment_reads(ir, function).iter().any(|e| !matches!(e, ValueEnvironment::Static | ValueEnvironment::Analysis(_) | ValueEnvironment::TemperatureGiven))
-            || Self::computes_real_value(ir, function)
-    }
-
-    /// Whether some expression of the body of `function` (a callee's aside) has a type that holds a
-    /// real: an aggregate built and compared where no local or result holds it prints `R`.
-    fn computes_real_value(ir: &Ir, function: FunctionId) -> bool {
-        let items = TypeItems::new(ir);
-        let mut exprs = vec![ir.function(function).body()];
-        while let Some(e) = exprs.pop() {
-            if matches!(ir.expression_type(e), ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_) | ValueType::Option(_)) && items.holds_real(ir.expression_type(e)) {
-                return true;
-            }
-            Self::children(ir, ir.expression(e), &mut exprs);
-        }
-        false
+        let result_alone = !params.is_empty() && !params.iter().any(|p| items.fixes_real(&p.value_type));
+        let fixed = params.iter().any(|p| items.fixes_real(&p.value_type)) || (items.fixes_real(ret) && !aggregate_result && !result_alone && !(self.plain && self.facts.computes_real_value(*function))) || !self.facts.environment_reads(*function).is_empty();
+        let real = if (printed.is_empty() || !fixed) && self.facts.is_generic(*function) { format!("::<{}>", if self.plain { "f64" } else { "R" }) } else { String::new() };
+        format!("{}{real}({})", self.facts.function_name(*function), printed.join(", "))
     }
 
     /// The body of a function: its statements, then its value.
@@ -529,35 +618,6 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(self.piece(e)?.at(Precedence::Mul))
     }
 
-    /// The environment reads of `function`, its own and those of every function it calls, in
-    /// `ValueEnvironment` order.
-    pub fn environment_reads(ir: &Ir, function: FunctionId) -> Vec<ValueEnvironment> {
-        let mut found = BTreeSet::new();
-        let mut seen = BTreeSet::new();
-        let mut functions = vec![function];
-        while let Some(f) = functions.pop() {
-            if !seen.insert(f.index()) {
-                continue;
-            }
-            let mut exprs = vec![ir.function(f).body()];
-            while let Some(e) = exprs.pop() {
-                match ir.expression(e) {
-                    Expression::Environment(env) => {
-                        found.insert(*env);
-                    }
-                    Expression::Call { function, arguments: args } => {
-                        functions.push(*function);
-                        exprs.extend(args);
-                    }
-                    Expression::FunctionRef(function) => functions.push(*function),
-                    Expression::Resolve { by_count, .. } => functions.extend(by_count.iter().copied()),
-                    other => Self::children(ir, other, &mut exprs),
-                }
-            }
-        }
-        found.into_iter().collect()
-    }
-
     /// The generated variable an environment read is: `temperature_`, `gmin_`, `source_scale_`,
     /// `time_`, `is_static_`.
     pub fn environment_name(env: ValueEnvironment) -> &'static str {
@@ -573,12 +633,13 @@ impl<'a> ExpressionPrinter<'a> {
             ValueEnvironment::Analysis(ValueAnalysisKind::Transient) => "is_transient_",
             ValueEnvironment::Analysis(ValueAnalysisKind::Ac) => "is_ac_",
             ValueEnvironment::Analysis(ValueAnalysisKind::Noise) => "is_noise_",
+            ValueEnvironment::Analysis(ValueAnalysisKind::DcSweep) => "is_dc_sweep_",
         }
     }
 
     /// `name`, or `_` when `body` never reads local `local`: a parameter the code ignores. Not
     /// `_name`, which an MSL name could spell.
-    fn unused_prefix(ir: &Ir, body: ExpressionId, local: u32, name: &str) -> String {
+    pub(super) fn unused_prefix(ir: &Ir, body: ExpressionId, local: u32, name: &str) -> String {
         let mut exprs = vec![body];
         while let Some(e) = exprs.pop() {
             match ir.expression(e) {
@@ -592,53 +653,17 @@ impl<'a> ExpressionPrinter<'a> {
     /// The expressions `expr` holds, statements included.
     pub(crate) fn children(ir: &Ir, expr: &Expression, out: &mut Vec<ExpressionId>) {
         match expr {
-            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } | Expression::TableDerivative { abscissa: expr, .. } => out.push(*expr),
-            Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => out.push(*index),
-            Expression::Unwrap { is, value, .. } => out.extend([*is, *value]),
-            Expression::Same { first: a, second: b } => out.extend([*a, *b]),
-            Expression::LevelCast { expression: expr, .. } => out.push(*expr),
-            Expression::Method { receiver, arguments: args, .. } => out.extend([*receiver].into_iter().chain(args.iter().copied())),
-            Expression::Binary { left: lhs, right: rhs, .. } => out.extend([*lhs, *rhs]),
-            aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_)) => out.extend(aggregate.operands()),
-            Expression::If { condition: cond, then, otherwise } => out.extend([*cond, *then, *otherwise]),
-            Expression::Block { statements: stmts, value } => {
-                for s in stmts {
-                    out.extend(ir.statement(*s).operands());
+            // the statements of a block run before its value
+            Expression::Block { statements, value } => {
+                for statement in statements {
+                    out.extend(ir.statement(*statement).operands());
                 }
                 out.extend(value);
             }
-            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => out.extend(args),
-            Expression::Closure { body, .. } => out.push(*body),
-            Expression::Limit { unlimited: x, limiter: f, seed, .. } => out.extend([*x, *f].into_iter().chain(*seed)),
-            Expression::Stimulus { magnitude: mag, phase, .. } => out.extend([*mag].into_iter().chain(*phase)),
-            Expression::Real(_)
-            | Expression::Bool(_)
-            | Expression::Unit
-            | Expression::Local(_)
-            | Expression::Param(_)
-            | Expression::Probe { .. }
-            | Expression::Environment(_)
-            | Expression::Integer(_)
-            | Expression::FloatBits(_)
-            | Expression::Wide(_)
-            | Expression::Carrier(_)
-            | Expression::Others(_)
-            | Expression::Resolve { .. }
-            | Expression::Flow { .. }
-            | Expression::Derivative(_)
-            | Expression::Delay(_)
-            | Expression::Convolution(_)
-            | Expression::LastAccepted(_)
-            | Expression::Noise(_)
-            | Expression::SessionParameter { .. }
-            | Expression::ParamPrevious(_)
-            | Expression::Fired(_)
-            | Expression::Previous(_)
-            | Expression::FunctionRef(_) => {}
-            control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. }) => {
-                out.extend(control.operands());
-                for s in control.statements() {
-                    out.extend(ir.statement(*s).operands());
+            form => {
+                out.extend(form.operands());
+                for statement in form.statements() {
+                    out.extend(ir.statement(*statement).operands());
                 }
             }
         }
@@ -670,18 +695,22 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
-    /// The Rust type of a value type: `R` (`f64` in plain code), `bool`, `()`, `runtime::UnsignedInteger<N>`,
+    /// The Rust type of a value type: `R` (`f64` in plain code), `R::In<f32>` (`f32`), `bool`, `()`, `runtime::UnsignedInteger<N>`,
     /// `runtime::Integer<N>`. A type
     /// Rust lacks is `Error::Unsupported` naming it: an integer wider than 64 bits (or of no
     /// width), a function type. (The IR has no `Float<16>` or `Float<128>`: the only real is
     /// `f64`, so there is nothing of those to refuse.)
     pub(super) fn rust_type(&self, ty: &ValueType, path: &str) -> Result<String, TranspileError> {
         match ty {
-            ValueType::F32 | ValueType::F16 | ValueType::F128 => Ok(NumberTypes::spelled(ty)),
+            ValueType::F32 | ValueType::F16 | ValueType::F128 if self.plain => Ok(NumberTypes::spelled(ty)),
+            // in the code of a real a float of another width carries its tangent (§14.2.3)
+            ValueType::F32 | ValueType::F16 | ValueType::F128 => Ok(format!("R::In<{}>", NumberTypes::spelled(ty))),
             ValueType::UnsignedInteger(n) | ValueType::Integer(n) if *n > 64 => Ok(NumberTypes::spelled(ty)),
             ValueType::F64 => Ok(if self.plain { "f64" } else { "R" }.to_string()),
             ValueType::Bool => Ok("bool".to_string()),
             ValueType::Unit => Ok("()".to_string()),
+            // a `str` chosen at run time is the index of its text in the design's table
+            ValueType::Text => Ok("runtime::UnsignedInteger<32>".to_string()),
             ValueType::UnsignedInteger(n) | ValueType::Integer(n) if *n == 0 => Err(TranspileError::Unsupported {
                 form: format!("the type {}, whose width is outside 1..=4294967295", Self::type_name(ty)),
                 path: path.to_string(),
@@ -696,10 +725,9 @@ impl<'a> ExpressionPrinter<'a> {
                 Ok(if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) })
             }
             ValueType::Array(element, length) => Ok(format!("[{}; {length}]", self.rust_type(element, path)?)),
-            ValueType::Option(inner) => Ok(format!("Option<{}>", self.rust_type(inner, path)?)),
             // One item per arena entry (`print/types.rs`); a type that holds a real is generic over it.
             ValueType::Struct(id) | ValueType::Enum(id) => {
-                let items = TypeItems::new(self.ir);
+                let items = self.facts.types();
                 let generic = match (items.holds_real(ty), self.plain) {
                     (false, _) => String::new(),
                     (true, true) => "<f64>".to_string(),
@@ -717,6 +745,7 @@ impl<'a> ExpressionPrinter<'a> {
             ValueType::UnsignedInteger(n) | ValueType::Integer(n) if (1..=64).contains(n) => {
                 Ok(format!("runtime::{}::<{n}>", if matches!(ty, ValueType::UnsignedInteger(_)) { "UnsignedInteger" } else { "Integer" }))
             }
+            ValueType::Text => Ok("runtime::UnsignedInteger::<32>".to_string()),
             other => Err(self.unsupported(e, &format!("the type {}, whose width is outside 1..=64", Self::type_name(other)))),
         }
     }
@@ -734,33 +763,38 @@ impl<'a> ExpressionPrinter<'a> {
     /// the control; the value and the slope are read at the value of `x`, and the tangent of `x` goes through the slope
     /// (`Real::compose`), so the derivative of a contribution is that of the interpolant (§22.2.15 rule 5); plain code reads the
     /// value alone.
-    fn table_piece(&self, x: ExpressionId, table: &[(piperine_ir::IrReal, piperine_ir::IrReal)], control: &piperine_ir::TableControl, part: TablePart) -> Result<ExpressionPiece, TranspileError> {
+    fn table_piece(&self, e: ExpressionId, x: ExpressionId, table: &[(piperine_ir::IrReal, piperine_ir::IrReal)], control: &piperine_ir::TableControl, order: u32) -> Result<ExpressionPiece, TranspileError> {
         let samples: Vec<String> = table.iter().map(|(a, v)| format!("({}, {})", Text::real(a.get()), Text::real(v.get()))).collect();
         // `x` initializes a `let`: no operator binds it, so it takes no parentheses
         let at = self.piece(x)?.at(Precedence::Low);
         // plain code (a reaction, a function of plain reals) reads the interpolant at `x` itself, with no tangent to carry
-        let result = match part {
-            TablePart::Value if self.plain => "model_.value(x_)".to_string(),
-            TablePart::Slope if self.plain => "model_.slope(x_)".to_string(),
-            TablePart::Derivative(order) if self.plain => format!("model_.derivative(x_, {order})"),
-            TablePart::Value => "x_.compose(model_.value(x_.value()), model_.slope(x_.value()))".to_string(),
-            TablePart::Slope => "x_.compose(model_.slope(x_.value()), model_.derivative(x_.value(), 2))".to_string(),
-            TablePart::Derivative(order) => format!("x_.compose(model_.derivative(x_.value(), {order}), model_.derivative(x_.value(), {}))", order + 1),
+        let result = match order {
+            0 if self.plain => "model_.value(x_)".to_string(),
+            1 if self.plain => "model_.slope(x_)".to_string(),
+            order if self.plain => format!("model_.derivative(x_, {order})"),
+            0 => "x_.compose(model_.value(x_.value()), model_.slope(x_.value()))".to_string(),
+            1 => "x_.compose(model_.slope(x_.value()), model_.derivative(x_.value(), 2))".to_string(),
+            order => format!("x_.compose(model_.derivative(x_.value(), {order}), model_.derivative(x_.value(), {}))", order + 1),
         };
+        let origin = self.ir.expression_origin(e);
+        let call = format!("{}:{}:{}", origin.file, origin.line, origin.column);
         Ok(ExpressionPiece::new(
-            format!("{{ static TABLE_: std::sync::OnceLock<runtime::TableModel> = std::sync::OnceLock::new(); let model_ = TABLE_.get_or_init(|| runtime::TableModel::new(&[{}], \"{}\")); let x_ = {at}; {result} }}", samples.join(", "), control.text()),
+            format!("{{ static TABLE_: std::sync::OnceLock<runtime::TableModel> = std::sync::OnceLock::new(); let model_ = TABLE_.get_or_init(|| runtime::TableModel::new(&[{}], \"{}\", {call:?})); let x_ = {at}; {result} }}", samples.join(", "), control.text()),
             Precedence::Atom,
         ))
     }
 
     /// `e` as a printed piece: one arm per form of `Expr`.
     pub(super) fn piece(&self, e: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
+        if let Some(read) = self.prepared_piece(e)? {
+            return Ok(read);
+        }
         let atom = |text: String| Ok(ExpressionPiece::new(text, Precedence::Atom));
         match self.ir.expression(e) {
             Expression::Real(r) if self.plain => {
-                let text = Text::real(r.get());
-                let prec = if text.starts_with('-') { Precedence::Unary } else { Precedence::Atom };
-                Ok(ExpressionPiece::new(text, prec))
+                // the sign of a finite literal is written; one that is not finite is a name
+                let is_negative = r.get().is_finite() && r.get().is_sign_negative();
+                Ok(ExpressionPiece::new(Text::real(r.get()), if is_negative { Precedence::Unary } else { Precedence::Atom }))
             }
             Expression::Real(r) => atom(format!("R::constant({})", Text::real(r.get()))),
             Expression::Bool(b) => atom(b.to_string()),
@@ -772,7 +806,7 @@ impl<'a> ExpressionPrinter<'a> {
                 Some(name) => atom(self.local_value(name, self.ir.expression_type(e))),
                 None => Err(self.unsupported(e, "a local out of range")),
             },
-            Expression::Param(i) => match self.params.get(*i as usize) {
+            Expression::Param(i) => match self.names.params.get(*i as usize) {
                 Some(name) => atom(self.read(name)),
                 None => Err(self.unsupported(e, "a param read outside a body")),
             },
@@ -780,12 +814,7 @@ impl<'a> ExpressionPrinter<'a> {
             // the event pin's `CHANGED` byte of this microstep, bound as a `bool` (ABI §7.1)
             Expression::Fired(k) => atom(self.read(&Text::generated(&format!("event{k}_fired")))),
             // the forms of §22.1: the levels of the operands, compared (`same`) or moved to another type (`cast`)
-            Expression::Same { first: a, second: b } => Ok(ExpressionPiece::new(format!("{} == {}", self.levels(*a)?, self.levels(*b)?), Precedence::Compare)),
-            Expression::LevelCast { expression: expr, to, .. } => self.level_cast(*expr, to),
-            Expression::Unwrap { is, value, message } => {
-                let message = message.as_ref().map_or_else(|| "None".to_string(), |m| format!("Some({m:?})"));
-                atom(format!("runtime::Unwrap::of({}, {}, {message})", self.expression(*is)?, self.expression(*value)?))
-            }
+            Expression::LevelCast { expression: expr, to, part, .. } => self.level_cast(*expr, to, *part),
             Expression::CarrierElement { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Value),
             Expression::ElementPrevious { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Previous),
             Expression::ElementChanged { carrier, index } => self.element_piece(e, *carrier, *index, ElementRead::Changed),
@@ -794,8 +823,9 @@ impl<'a> ExpressionPrinter<'a> {
                 None => Err(self.unsupported(e, "others() of a resolved carrier")),
             },
             Expression::Resolve { by_count, drives, except } => self.resolve_piece(e, by_count, drives, *except),
-            Expression::Carrier(c) if self.facts.get(*c as usize).is_some_and(|f| f.count.is_some()) => self.whole_piece(e, *c),
+            Expression::Carrier(c) if self.names.facts.get(*c as usize).is_some_and(|f| f.count.is_some()) => self.whole_piece(e, *c),
             Expression::Carrier(c) => match self.analog.as_ref().and_then(|r| r.carriers.get(*c as usize)) {
+                Some(name) if self.differentiated.contains(c) => atom(self.read(name)),
                 Some(name) => Ok(self.carrier_value(e, self.read(name))),
                 None => Err(self.unsupported(e, "a carrier read")),
             },
@@ -806,58 +836,41 @@ impl<'a> ExpressionPrinter<'a> {
             }
             Expression::Binary { operator: op, left: lhs, right: rhs } if self.is_aggregate_operand(*lhs) => self.aggregate_comparison(e, *op, *lhs, *rhs),
             Expression::Binary { operator: op, left: lhs, right: rhs } => self.binary(e, *op, *lhs, *rhs),
+            Expression::If { .. } if self.leaves_out_as_terms(e) => Ok(ExpressionPiece::new("()".to_string(), Precedence::Atom)),
             Expression::If { condition: cond, then, otherwise } => self.if_else(e, *cond, *then, *otherwise),
+            // a block whose every statement is left out is its value: braces around it alone would be a warning
+            Expression::Block { statements: stmts, value: Some(value) } if self.leaves_out_all(stmts) => self.piece(*value),
             Expression::Block { statements: stmts, value } => {
                 let lines = self.block_lines(stmts, *value)?;
                 let text = if lines.is_empty() { "{}".to_string() } else { format!("{{\n{}\n}}", Self::indent(&lines)) };
                 Ok(ExpressionPiece::new(text, Precedence::Low))
             }
+            Expression::Call { function, arguments: args } if self.left_out_of(e).is_some() => self.original_call(*function, args),
             Expression::Call { function, arguments: args } => {
                 let printed = args.iter().map(|a| self.expression(*a)).collect::<Result<Vec<_>, TranspileError>>()?;
                 Ok(ExpressionPiece::new(self.call_text(*function, printed), Precedence::Atom))
             }
-            Expression::Math { function: f, arguments: args } => {
-                let [arg] = args.as_slice() else {
-                    return Err(self.unsupported(e, "a math function with other than one argument"));
-                };
-                let name = match f {
-                    MathFn::Exp => "exp",
-                    MathFn::Ln => "ln",
-                    MathFn::Sqrt => "sqrt",
-                    MathFn::Abs => "abs",
-                };
-                atom(format!("{}.{name}()", self.piece(*arg)?.at(Precedence::Atom)))
-            }
-            Expression::Table { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Value),
-            Expression::TableSlope { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Slope),
-            Expression::TableDerivative { abscissa: x, order, table, control } => self.table_piece(*x, table, control, TablePart::Derivative(*order)),
+            Expression::Table { abscissa: x, order, table, control } => self.table_piece(e, *x, table, control, *order),
             // a closure is a function value, the `Rc<dyn Fn>` every function value is, printed as that type
             Expression::Closure { .. } => self.typed_function_value(e, self.closure_value(e)?),
+            Expression::Dispatch { value, arms } => self.dispatch(e, *value, arms),
             Expression::Probe { plus, minus } => self.probe_piece(*plus, *minus).ok_or_else(|| self.unsupported(e, "probe")),
-            Expression::Derivative(k) => match self.analog.as_ref().and_then(|r| r.derivatives.get(*k as usize)) {
+            Expression::History(site) => match self.analog.as_ref().and_then(|r| r.histories.get(site)) {
                 Some(name) => atom(self.read(name)),
-                None => Err(self.unsupported(e, "the rate of a derivative site")),
+                None => Err(self.unsupported(e, "the output of a history site")),
             },
-            Expression::Delay(k) => match self.analog.as_ref().and_then(|r| r.delays.get(*k as usize)) {
-                Some(name) => atom(self.read(name)),
-                None => Err(self.unsupported(e, "the output of a delay site")),
-            },
-            Expression::LastAccepted(k) => match self.analog.as_ref().and_then(|r| r.last_accepted.get(*k as usize)) {
-                Some(name) => atom(self.read(name)),
-                None => Err(self.unsupported(e, "the output of a last-accepted site")),
-            },
-            Expression::Convolution(k) => match self.analog.as_ref().and_then(|r| r.convolutions.get(*k as usize)) {
-                Some(name) => atom(self.read(name)),
-                None => Err(self.unsupported(e, "the output of a convolution site")),
-            },
-            // `simparam(name)`: the pin's value, `Some` when the host gave the parameter, else `None`; in a
-            // generic block its payload is an `R`
-            Expression::SessionParameter { parameter } => {
+            // `simparam(name)`: the pin holds `Some` of the value when the host gave the parameter, else `None`; whether it
+            // is there, or the value (0 when it is not), an `R` in a generic block
+            Expression::SessionParameter { parameter, part } => {
                 let Some(name) = self.analog.as_ref().and_then(|r| r.session_parameters.get(*parameter as usize)) else {
                     return Err(self.unsupported(e, "a session parameter"));
                 };
                 let pin = self.read(name);
-                atom(if self.plain { pin } else { format!("{pin}.map(R::constant)") })
+                atom(match (part, self.plain) {
+                    (PresencePart::Present, _) => format!("{pin}.is_some()"),
+                    (PresencePart::Value, true) => format!("{pin}.unwrap_or(0.0)"),
+                    (PresencePart::Value, false) => format!("R::constant({pin}.unwrap_or(0.0))"),
+                })
             }
             // §14.8.5: a reaction or a guard reads 0 (its printer names no noise input), as does
             // every accepted solution of `analog`
@@ -878,6 +891,7 @@ impl<'a> ExpressionPrinter<'a> {
                 Some(name) => Ok(self.carrier_value(e, self.read(name))),
                 None => Err(self.unsupported(e, "the previous value of a carrier")),
             },
+            Expression::Limit { unlimited, .. } if self.analog.as_ref().is_some_and(|reads| reads.at_solution) => self.piece(*unlimited),
             Expression::Limit { site, .. } => match self.analog.as_ref().and_then(|r| r.limits.get(*site as usize)) {
                 Some(name) => atom(name.clone()),
                 None => Err(self.unsupported(e, "limit")),
@@ -892,9 +906,11 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Break(value) => self.leave_loop(e, *value),
             Expression::Continue => self.continue_loop(e),
             Expression::Return(value) => self.return_from_function(e, *value),
+            Expression::Panic { message, shown } => self.panic_with(e, *message, *shown),
+            Expression::Ddx { .. } => Err(self.unsupported(e, "a `ddx` the tangent pass did not resolve")),
             Expression::FunctionRef(function) => self.typed_function_value(e, self.function_value(*function)?),
             Expression::CallValue { callee, arguments: args } => self.call_value(e, *callee, args),
-            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) => self.aggregate(e),
+            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => self.aggregate(e),
         }
     }
 
@@ -903,6 +919,15 @@ impl<'a> ExpressionPrinter<'a> {
     /// parameters; as a value it is in an `Rc` with its parameters typed (`typed_closure`).
     pub fn closure(&self, e: ExpressionId) -> Result<String, TranspileError> {
         self.closure_text(e, false)
+    }
+
+    /// The function `e` of a `limit` (§14.7.1): a closure as it is written, a named function as the closure that calls it.
+    pub(super) fn limiter(&self, e: ExpressionId) -> Result<String, TranspileError> {
+        let Expression::FunctionRef(function) = self.ir.expression(e) else {
+            return self.closure(e);
+        };
+        let call = self.call_text(*function, vec!["proposed".to_string(), "previous".to_string()]);
+        Ok(format!("move |proposed, previous| {call}"))
     }
 
     /// The closure `e` with each parameter written with its Rust type, the checked type of its local:
@@ -936,18 +961,29 @@ impl<'a> ExpressionPrinter<'a> {
     /// code's own type (`R`) is read at its value.
     fn levels(&self, e: ExpressionId) -> Result<String, TranspileError> {
         // a call argument needs no parentheses; the `.value()` of a real binds to an atom
-        let real = *self.ir.expression_type(e) == ValueType::F64 && !self.plain;
+        let ty = self.ir.expression_type(e);
+        let real = *ty == ValueType::F64 && !self.plain;
         let operand = self.piece(e)?.at(if real { Precedence::Atom } else { Precedence::Low });
-        let operand = if real { format!("{operand}.value()") } else { operand };
+        let operand = match real {
+            true => format!("{operand}.value()"),
+            false if self.plain => operand,
+            false => RealLift::new(self.ir, self.facts.types()).value(ty, &operand),
+        };
         Ok(format!("runtime::Carried::to_levels({operand})"))
     }
 
-    /// `cast::<A, B>(x)` (§22.1.3): the levels of `x` under `to`, an `Option<B>`: `None` for a tag that
-    /// names no variant of an enum `to` (or of one in a struct or a payload of it).
-    fn level_cast(&self, expr: ExpressionId, to: &ValueType) -> Result<ExpressionPiece, TranspileError> {
+    /// One read of `cast::<A, B>(x)` (§22.1.3), the levels of `x` under `to`: whether they name a value (a tag that names
+    /// no variant of an enum `to`, or of one in a struct or a payload of it, does not), or that value.
+    fn level_cast(&self, expr: ExpressionId, to: &ValueType, part: PresencePart) -> Result<ExpressionPiece, TranspileError> {
         let target = self.pin_type(to)?;
         let cast = format!("<{target} as runtime::Carried>::try_from_levels(&{})", self.levels(expr)?);
-        let text = if *to == ValueType::F64 && !self.plain { format!("{cast}.map(R::constant)") } else { cast };
+        let text = match part {
+            PresencePart::Present => format!("{cast}.is_some()"),
+            // levels that name no value read as the zero of the type
+            PresencePart::Value if *to == ValueType::F64 && !self.plain => format!("R::constant({cast}.unwrap_or_else(runtime::Carried::zeroed))"),
+            PresencePart::Value if self.plain => format!("{cast}.unwrap_or_else(runtime::Carried::zeroed)"),
+            PresencePart::Value => RealLift::new(self.ir, self.facts.types()).expression(to, &format!("{cast}.unwrap_or_else(runtime::Carried::zeroed)"), "R", 0),
+        };
         Ok(ExpressionPiece::new(text, Precedence::Atom))
     }
 
@@ -960,7 +996,10 @@ impl<'a> ExpressionPrinter<'a> {
         let from = self.ir.expression_type(expr);
         let (source, target) = (from, to);
         let generic_real = *source == ValueType::F64 && !self.plain;
-        let operand = self.piece(expr)?.at(Precedence::Atom);
+        let piece = self.piece(expr)?;
+        // the operand as the one argument of a call needs no parentheses of its own (`from_f64(-zero)`), which Rust warns of
+        let argument = piece.text.clone();
+        let operand = piece.at(Precedence::Atom);
         let converted = match (source, target) {
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), ValueType::UnsignedInteger(_)) => {
                 self.integer_path(source, e)?;
@@ -971,13 +1010,14 @@ impl<'a> ExpressionPrinter<'a> {
                 format!("{operand}.to_integer::<{}>()", self.integer_width(target, e)?)
             }
             (ValueType::F64, ValueType::UnsignedInteger(_) | ValueType::Integer(_)) => {
-                let x = if generic_real { format!("{operand}.value()") } else { operand };
+                let x = if generic_real { format!("{operand}.value()") } else { argument };
                 format!("{}::from_f64({x})", self.integer_path(target, e)?)
             }
             (ValueType::Bool, ValueType::UnsignedInteger(_) | ValueType::Integer(_)) => {
-                format!("{}::from_bool({operand})", self.integer_path(target, e)?)
+                format!("{}::from_bool({argument})", self.integer_path(target, e)?)
             }
             // an enum without fields converts to its discriminant, which Rust gives as the enum cast to an integer
+            // of any width, of which the target keeps the low bits (§1.4.5)
             (ValueType::Enum(_), ValueType::UnsignedInteger(_)) => format!("{}::new(({operand} as i64) as u64)", self.integer_path(target, e)?),
             (ValueType::Enum(_), ValueType::Integer(_)) => format!("{}::new({operand} as i64)", self.integer_path(target, e)?),
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), ValueType::F64) => {
@@ -999,21 +1039,45 @@ impl<'a> ExpressionPrinter<'a> {
         })
     }
 
-    /// The function of `NativeFloats` that is `div_euclid` for the Rust float `receiver` is: Rust's own `div_euclid` of
-    /// `f32` and `f64` rounds the quotient before it cuts it, so the exact operation of H.2 rule 14 is called instead.
-    /// `None` for a value that is not a plain Rust float (an `R` of analog code has the method in `RuntimeReal`).
-    fn native_float_division(&self, receiver: ExpressionId) -> Option<&'static str> {
-        match self.ir.expression_type(receiver) {
-            ValueType::F32 => Some("div_euclid_f32"),
-            ValueType::F64 if self.plain => Some("div_euclid_f64"),
+    /// The function of `NativeFloats` that is `method` over `receiver`, where Rust's own method is not what H.2 states (`min` and
+    /// `max` of signed zeros, `div_euclid`): an `f32`, or an `f64` of plain code; in an `R` context an `f64` takes the method of
+    /// `RuntimeReal`, which states the same `min` and `max`.
+    fn native_float_function(&self, method: ValueMethod, receiver: ExpressionId) -> Option<&'static str> {
+        let single = match self.ir.expression_type(receiver) {
+            ValueType::F32 => true,
+            ValueType::F64 if self.plain => false,
+            _ => return None,
+        };
+        match method {
+            ValueMethod::DivEuclid => Some(if single { "div_euclid_f32" } else { "div_euclid_f64" }),
+            ValueMethod::Min => Some(if single { "minimum_f32" } else { "minimum_f64" }),
+            ValueMethod::Max => Some(if single { "maximum_f32" } else { "maximum_f64" }),
             _ => None,
         }
     }
 
-    /// `receiver.method(args)`, each row by its MSL name (`Method::name`).
+    /// Whether `receiver` is a plain Rust float (`f32`, or `f64` outside analog code).
+    fn is_native_float(&self, receiver: ExpressionId) -> bool {
+        match self.ir.expression_type(receiver) {
+            ValueType::F32 => true,
+            ValueType::F64 => self.plain,
+            _ => false,
+        }
+    }
+
+    /// `receiver.method(args)`, each row by its MSL name (`ValueMethod::name`).
     fn method(&self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
-        if let (ValueMethod::DivEuclid, Some(function), [divisor]) = (method, self.native_float_division(receiver), args) {
-            let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*divisor)?);
+        if self.carries_a_width(self.ir.expression_type(receiver)) {
+            return self.width_method(method, receiver, args);
+        }
+        if let (Some(function), [other]) = (self.native_float_function(method, receiver), args) {
+            let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*other)?);
+            return Ok(ExpressionPiece::new(call, Precedence::Atom));
+        }
+        if let (ValueMethod::Clamp, [lo, hi]) = (method, args)
+            && self.is_native_float(receiver)
+        {
+            let call = format!("runtime::real::PlainClamp::clamped({}, {}, {})", self.first_argument_text(receiver)?, self.expression(*lo)?, self.expression(*hi)?);
             return Ok(ExpressionPiece::new(call, Precedence::Atom));
         }
         let name = method.name();
@@ -1032,16 +1096,61 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(ExpressionPiece::new(format!("{}.{name}({})", self.receiver_text(receiver)?, printed.join(", ")), Precedence::Atom))
     }
 
-    /// The receiver of a method as an atom. A real literal in plain code is written with its width, `0.5f64`: rustc cannot pick the
-    /// float type of a method called on a bare literal (`E0689`), and the width is the one the check settled.
+    /// The receiver of a method as an atom. A real literal in plain code, negated or not, is
+    /// written with its width, `0.5f64`: rustc cannot pick the float type of a method called on a bare literal (`E0689`), and
+    /// the width is the one the check settled, whether the source wrote it as a suffix or not. Any other plain real that may be
+    /// made of literals alone, arithmetic of them or a local that holds them, is cast to it, `(x as f64)`. The literals of
+    /// the other float widths are printed with their type.
     fn receiver_text(&self, receiver: ExpressionId) -> Result<String, TranspileError> {
         let piece = self.piece(receiver)?;
-        if self.plain && matches!(self.ir.expression(receiver), Expression::Real(r) if r.get().is_finite()) {
-            let text = format!("{}f64", piece.at(Precedence::Low));
-            let precedence = if text.starts_with('-') { Precedence::Unary } else { Precedence::Atom };
-            return Ok(ExpressionPiece::new(text, precedence).at(Precedence::Atom));
+        let literal = match self.ir.expression(receiver) {
+            Expression::Unary { operator: UnaryOp::Neg, expression } => self.ir.expression(*expression),
+            written => written,
+        };
+        if self.plain && matches!(literal, Expression::Real(r) if r.get().is_finite()) {
+            let precedence = piece.precedence;
+            return Ok(ExpressionPiece::new(format!("{}f64", piece.text), precedence).at(Precedence::Atom));
+        }
+        if self.is_plain_real_of_open_type(receiver) {
+            return Ok(format!("({} as f64)", piece.at(Precedence::Atom)));
         }
         Ok(piece.at(Precedence::Atom))
+    }
+
+    /// Whether `e` is a real of plain code whose float type rustc may have nothing to take it from.
+    fn is_plain_real_of_open_type(&self, e: ExpressionId) -> bool {
+        self.plain && *self.ir.expression_type(e) == ValueType::F64 && self.may_be_made_of_literals(e)
+    }
+
+    /// Whether every part that could give `e` a type may be a bare literal: a literal, a local (its `let` writes no type),
+    /// an operator or a choice over such values, or a part of an aggregate that holds one. A param, a carrier, a probe and
+    /// the result of a call have their types.
+    fn may_be_made_of_literals(&self, e: ExpressionId) -> bool {
+        match self.ir.expression(e) {
+            Expression::Real(r) => r.get().is_finite(),
+            Expression::Local(_) => true,
+            Expression::Unary { expression, .. } | Expression::Field { expression, .. } | Expression::Index { expression, .. } => self.may_be_made_of_literals(*expression),
+            Expression::Binary { left, right, .. } => self.may_be_made_of_literals(*left) && self.may_be_made_of_literals(*right),
+            Expression::If { then, otherwise, .. } => self.may_be_made_of_literals(*then) && self.may_be_made_of_literals(*otherwise),
+            Expression::Block { value: Some(value), .. } => self.may_be_made_of_literals(*value),
+            Expression::Cast { expression, to } => self.ir.expression_type(*expression) == to && self.may_be_made_of_literals(*expression),
+            Expression::Tuple(items) | Expression::Array(items) => items.iter().any(|item| self.may_be_made_of_literals(*item)),
+            Expression::ArrayRepeat { element, .. } => self.may_be_made_of_literals(*element),
+            _ => false,
+        }
+    }
+
+    /// The receiver of a method printed as the first argument of a call by path: bare, a finite real literal in
+    /// plain code still with its width.
+    fn first_argument_text(&self, receiver: ExpressionId) -> Result<String, TranspileError> {
+        let text = self.expression(receiver)?;
+        if self.plain && matches!(self.ir.expression(receiver), Expression::Real(r) if r.get().is_finite()) {
+            return Ok(format!("{text}f64"));
+        }
+        if self.is_plain_real_of_open_type(receiver) {
+            return Ok(format!("{} as f64", self.piece(receiver)?.at(Precedence::Atom)));
+        }
+        Ok(text)
     }
 
     /// The Rust operator `op` prints as and how strongly it binds; `real` is a real in an `R`
@@ -1072,10 +1181,44 @@ impl<'a> ExpressionPrinter<'a> {
         })
     }
 
+    /// `panic(message)`: the fault of the run naming the text `message` holds, spelled in place when it is one text,
+    /// else read from the design's text table by the value `message` computes. Its type is written when it has one: an
+    /// operand or a method receiver gives Rust nothing to take the type of what never returns from.
+    fn panic_with(&self, e: ExpressionId, message: ExpressionId, shown: Option<ExpressionId>) -> Result<ExpressionPiece, TranspileError> {
+        let written = match self.ir.expression(message) {
+            Expression::Integer(index) => u32::try_from(*index).ok().and_then(|index| self.ir.text(index)),
+            _ => None,
+        };
+        let text = match written {
+            Some(written) => format!("{written:?}.to_string()"),
+            None => format!("{}.to_string()", self.held_text(message)?),
+        };
+        let text = match shown {
+            Some(shown) => FaultText { printer: self }.followed_by(text, shown)?,
+            None => text,
+        };
+        let ty = self.ir.expression_type(e);
+        if *ty == ValueType::Unit {
+            return Ok(ExpressionPiece::new(format!("runtime::Panic::raise({text})"), Precedence::Atom));
+        }
+        let ty = self.rust_type(ty, &self.path)?;
+        Ok(ExpressionPiece::new(format!("runtime::Panic::raise_as::<{ty}>({text})"), Precedence::Atom))
+    }
+
+    /// The text the `str` value `expr` holds, read from the design's table.
+    fn held_text(&self, expr: ExpressionId) -> Result<String, TranspileError> {
+        let texts: Vec<String> = (0..self.ir.texts().len().max(1)).filter_map(|index| u32::try_from(index).ok()).filter_map(|index| self.ir.text(index)).map(|text| format!("{text:?}")).collect();
+        Ok(format!("[{}][{}.get() as usize]", texts.join(", "), self.piece(expr)?.at(Precedence::Atom)))
+    }
+
     /// `lhs op rhs`, each operand parenthesized as the operator's strength asks.
     fn binary(&self, e: ExpressionId, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
         let real = *self.ir.expression_type(lhs) == ValueType::F64 && !self.plain;
         let (symbol, prec) = self.operator(e, op, real)?;
+        // the order of two `str` is the order of their texts, not of their places in the table (§1.2.9)
+        if *self.ir.expression_type(lhs) == ValueType::Text && matches!(op, BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual) {
+            return Ok(ExpressionPiece::new(format!("{} {symbol} {}", self.held_text(lhs)?, self.held_text(rhs)?), prec));
+        }
         let (l, r) = match prec {
             Precedence::Compare => (self.compared(lhs)?, self.compared(rhs)?),
             // a bit operator and a shift keep every operand parenthesized: Rust's precedence for
@@ -1137,6 +1280,8 @@ impl<'a> ExpressionPrinter<'a> {
         let condition = self.if_condition(cond)?;
         let mut text = format!("if {condition} {}", Self::braced(&self.arm(then)?));
         match self.ir.expression(otherwise) {
+            _ if self.reads_prepared(otherwise) => text.push_str(&format!(" else {}", Self::braced(&self.expression(otherwise)?))),
+            _ if self.leaves_out_as_terms(otherwise) => {}
             Expression::Unit if *ty == ValueType::Unit => {}
             // an arm that does nothing (a `match` arm with no contribution) prints no `else`
             Expression::Block { statements: stmts, value: None } if stmts.is_empty() && *ty == ValueType::Unit => {}
@@ -1158,6 +1303,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// as it is.
     pub(super) fn arm(&self, e: ExpressionId) -> Result<String, TranspileError> {
         match self.ir.expression(e) {
+            _ if self.reads_prepared(e) => self.expression(e),
             Expression::Block { statements: stmts, value } => self.block_lines(stmts, *value),
             _ => self.expression(e),
         }
@@ -1166,7 +1312,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// A block's statements, one per line, then its value.
     pub(super) fn block_lines(&self, stmts: &[StatementId], value: Option<ExpressionId>) -> Result<String, TranspileError> {
         let mut lines = Vec::with_capacity(stmts.len() + 1);
-        for s in stmts {
+        for s in stmts.iter().filter(|s| !self.leaves_out(**s)) {
             lines.push(self.statement(*s)?);
         }
         if let Some(v) = value {
@@ -1336,7 +1482,8 @@ fn pnjlim<R: RuntimeReal>(new: R, old: R, nvt: R, vcrit: R) -> R {
     fn each_new_row_prints_as_its_method() {
         // CAT-01 to CAT-03 (Appendix H): each row of `f64` and of the integers prints as the
         // method of its MSL name on the receiver; `powi` takes its `i32` exponent as a Rust `i32`;
-        // `unwrap` and `expect` are `runtime::Unwrap::of` of the flag and the payload.
+        // `unwrap` and `expect` read the payload of `Some` of the arena enum `Option` is, a panic with their message on
+        // any other variant.
         let f = ValueType::F64;
         let (u8_, i8_, i32_, u32_) = (ValueAliases::unsigned(8), ValueAliases::signed(8), ValueAliases::signed(32), ValueAliases::unsigned(32));
         // (row, receiver, other operands, result type, text)
@@ -1366,7 +1513,7 @@ fn pnjlim<R: RuntimeReal>(new: R, old: R, nvt: R, vcrit: R) -> R {
             (ValueMethod::Hypot, f.clone(), vec![f.clone()], f.clone(), "x.hypot(y)"),
             (ValueMethod::RemEuclid, f.clone(), vec![f.clone()], f.clone(), "x.rem_euclid(y)"),
             (ValueMethod::Powi, f.clone(), vec![i32_.clone()], f.clone(), "x.powi(y.get() as i32)"),
-            (ValueMethod::IntegerAbs, i8_.clone(), vec![], i8_.clone(), "x.abs()"),
+            (ValueMethod::Abs, i8_.clone(), vec![], i8_.clone(), "x.abs()"),
             (ValueMethod::Signum, i8_.clone(), vec![], i8_.clone(), "x.signum()"),
             (ValueMethod::Pow, u8_.clone(), vec![u32_.clone()], u8_.clone(), "x.pow(y)"),
             (ValueMethod::RemEuclid, u8_.clone(), vec![u8_.clone()], u8_.clone(), "x.rem_euclid(y)"),
@@ -1393,25 +1540,30 @@ fn pnjlim<R: RuntimeReal>(new: R, old: R, nvt: R, vcrit: R) -> R {
             let exponent = x.integer(3, ValueAliases::signed(32));
             x.method(ValueMethod::Powi, receiver, vec![exponent], ValueType::F64)
         });
-        // `unwrap` and `expect` of the pair: `runtime::Unwrap::of(is, value, message)`.
-        FunctionDefinition::defined(&mut b, "unwrapped", &[("is", ValueType::Bool), ("v", u8_.clone())], u8_.clone(), |x| {
-            let (is, v) = (x.local(0, ValueType::Bool), x.local(1, ValueAliases::unsigned(8)));
-            let o = x.origin();
-            x.builder.expression(Expression::Unwrap { is, value: v, message: None }, ValueAliases::unsigned(8), o)
-        });
-        FunctionDefinition::defined(&mut b, "expected", &[("is", ValueType::Bool), ("v", u8_.clone())], u8_.clone(), |x| {
-            let (is, v) = (x.local(0, ValueType::Bool), x.local(1, ValueAliases::unsigned(8)));
-            let o = x.origin();
-            x.builder.expression(Expression::Unwrap { is, value: v, message: Some("need the \"reading\"".to_string()) }, ValueAliases::unsigned(8), o)
-        });
+        // `unwrap` and `expect` of `Option<u8>`, the enum `std` declares (H.4, C148): the payload of its variant `Some`
+        let variants = vec![
+            piperine_ir::TypeVariantData { name: "None".into(), discriminant: 0, form: piperine_ir::TypeFieldsForm::Unit, fields: vec![] },
+            piperine_ir::TypeVariantData { name: "Some".into(), discriminant: 1, form: piperine_ir::TypeFieldsForm::Tuple, fields: vec![("0".into(), u8_.clone())] },
+        ];
+        let kind = piperine_ir::ModelTypeKind::Enum { tag_levels: 1, variants };
+        let derives = piperine_ir::Derives { clone: true, copy: true, ..piperine_ir::Derives::default() };
+        let origin = Buck::origin("rows.msl", 1, 1);
+        let option = ValueType::Enum(b.type_data(piperine_ir::TypeData { name: "OptionU8".into(), path: "m::OptionU8".into(), origin, kind, derives, instance: None, repr: piperine_ir::ReprForm::Derived }));
+        for (name, message) in [("unwrapped", "called `Option::unwrap()` on a `None` value"), ("expected", "need the \"reading\"")] {
+            FunctionDefinition::defined(&mut b, name, &[("o", option.clone())], u8_.clone(), |x| {
+                let o = x.local(0, option.clone());
+                let at = x.origin();
+                x.builder.expression(Expression::Unwrap { expression: o, variant: 1, field: 0, message: message.to_string() }, ValueAliases::unsigned(8), at)
+            });
+        }
         let ir = Alone::finish(b);
         for (k, (method, _, _, _, want)) in rows.iter().enumerate() {
             let (name, text) = (format!("row{k}"), FunctionPrint::function(&ir, &format!("row{k}")));
             assert!(text.lines().any(|l| l.trim() == *want), "{method:?}: `{want}` is the body of {name}:\n{text}");
         }
         assert!(FunctionPrint::function(&ir, "powi_literal").lines().any(|l| l.trim() == "x.powi(3_i32)"), "{}", FunctionPrint::function(&ir, "powi_literal"));
-        assert!(FunctionPrint::function(&ir, "unwrapped").contains("runtime::Unwrap::of(is, v, None)"), "{}", FunctionPrint::function(&ir, "unwrapped"));
-        assert!(FunctionPrint::function(&ir, "expected").contains("runtime::Unwrap::of(is, v, Some(\"need the \\\"reading\\\"\"))"), "{}", FunctionPrint::function(&ir, "expected"));
+        assert!(FunctionPrint::function(&ir, "unwrapped").contains("=> field_, _ => runtime::Panic::raise(\"called `Option::unwrap()` on a `None` value\".to_string()) }"), "{}", FunctionPrint::function(&ir, "unwrapped"));
+        assert!(FunctionPrint::function(&ir, "expected").contains("=> field_, _ => runtime::Panic::raise(\"need the \\\"reading\\\"\".to_string()) }"), "{}", FunctionPrint::function(&ir, "expected"));
     }
 
     #[test]

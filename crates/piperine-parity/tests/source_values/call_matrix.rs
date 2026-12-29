@@ -33,8 +33,10 @@
 //! alone (1); `7u8` runs the `u8` impl (2). Over `u8` and `u16`, `7` fits both and neither is `i32`: `E0181`; `300` fits `u16`
 //! alone (1). A literal whose values no impl's type holds is skipped, weighed by its type alone: `-3` over `u8` and `u16` is
 //! taken by both and neither takes `i32`, so it is `E0181` by every form. A suffixed `7i64` no impl takes is refused at the
-//! argument, `E0180`, by the dot (written or default), the path, the operator and the lift, one mistake one diagnostic, and
-//! through a bound by `E0187` (`T: Tk<i64>` is not met). The `integer_weighing` cells are the six rows of round 6 (64, 7, 2.5
+//! argument, one mistake one diagnostic, by the code of the call's form (§3.2.18: "a method by the dot with an argument no
+//! candidate takes is `E0161`, at that argument"): `E0161` by the dot (written or default); `E0187` by the trait's path `Tk::t`
+//! ("a call by a trait's path (`Tr::f(x)`) or through a bound (`T::f(x)`) is `E0187` at that argument by the same rule") and
+//! through a bound (`T: Tk<i64>` is not met); `E0180` by the operator and the lift. The `integer_weighing` cells are the six rows of round 6 (64, 7, 2.5
 //! and 672, each compared to its value).
 //!
 //! The `integer_generic` cells weigh the literal against an `impl` that writes a const parameter (`impl<const M: usize>

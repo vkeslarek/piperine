@@ -7,6 +7,31 @@ import json, os, re, sys
 
 inv = json.load(open(sys.argv[1]))
 out = sys.argv[2]
+
+# Parameters ngspice's table marks output-only (`OP`) that its setter sets all the same: the tolerances of the slope test of
+# `nosteplimit` (`ltrampar.c` 25-32) and the `off` of the MESFETs (`mesparam.c` 40-41, `mesaparam.c` 44, `hfetparam.c` 43,
+# `hfet2param.c` 33-34; the instance parser does not check that flag). They are settable, so read as `in`.
+SETTABLE_OUTPUTS = {("ltra", "model"): {"rel", "abs"}, ("mes", "instance"): {"off"}, ("mesa", "instance"): {"off"},
+                    ("hfet1", "instance"): {"off"}, ("hfet2", "instance"): {"off"}}
+for (device, table), names in SETTABLE_OUTPUTS.items():
+    for row in inv[device][table]:
+        if row["name"] in names:
+            row["dir"] = "in"
+
+# Parameters whose table entry is marked redundant (`IOPUR`) though no other entry sets the same field: the multiplier of
+# the MESFET (`MES_M`, `mesparam.c` 28-30).
+OWN_PARAMETERS = {("mes", "instance"): {"m"}}
+# A default ngspice's setup writes in joules (`mesasetup.c` 126, `hfetsetup.c`) whose card value is in electronvolts.
+for device in ("mesa", "hfet1"):
+    for row in inv[device]["model"]:
+        if row["name"] == "phib":
+            assert row["default"].replace(" ", "") == "0.5*CHARGE"
+            row["electronvolts"] = "0.5"
+for (device, table), names in OWN_PARAMETERS.items():
+    for row in inv[device][table]:
+        if row["name"] in names:
+            row["redundant"] = False
+
 os.makedirs(out, exist_ok=True)
 
 KEYWORDS = set("as break const continue crate else enum extern false fn for if impl in let loop match mod pub return self Self struct super trait true use where while module nature signal on out flip after abstract async await become box do dyn final gen macro move mut override priv ref static try type typeof unsafe unsized virtual yield".split())
@@ -109,14 +134,16 @@ SLOT_TEXT = [
 TYPE_FLAG = {"npn", "pnp", "nmos", "pmos", "njf", "pjf", "nmf", "pmf", "nhfet", "phfet", "d", "r", "c", "l", "sw", "csw", "ltra", "txl", "cpl", "urc", "vdmosn", "vdmosp", "vdmos", "nsoi", "psoi", "numd", "nbjt", "numos", "ndev"}
 
 # the closed rename table of design.md section 3.2: (device, table, ngspice name) -> MSL name
-RENAMES = {("dio", "model", "m"): "mj", ("vdmos", "model", "m"): "mj", ("mesa", "model", "m"): "m_knee",
+RENAMES = {("dio", "model", "m"): "mj", ("vdmos", "model", "m"): "mj", ("mesa", "model", "m"): "m_knee", ("mesa", "model", "d"): "d_active",
            ("hfet1", "model", "m"): "m_knee", ("hfet2", "model", "m"): "m_knee", ("mos6", "model", "ps"): "ps_sat",
+           ("vbic", "model", "dtemp"): "dtemp_model",
            ("jfet", "instance", "ic-vds"): "icvds", ("jfet", "instance", "ic-vgs"): "icvgs",
            ("jfet2", "instance", "ic-vds"): "icvds", ("jfet2", "instance", "ic-vgs"): "icvgs"}
 
 # One quantity that ngspice names twice, once in the instance table and once in the model table, is one param (design.md section
 # 3.2 rule 3, and the names of interface-review.md sections 3.1 and 3.2): both rows map to the MSL name given here.
 SYNONYMS = {("res", "instance", "resistance"): "r", ("res", "instance", "tc"): "tc1", ("res", "model", "defw"): "w",
+            ("ind", "instance", "inductance"): "l", ("ind", "model", "ind"): "l",
             ("cap", "instance", "capacitance"): "c", ("cap", "model", "cap"): "c", ("cap", "model", "defw"): "w", ("cap", "model", "defl"): "l"}
 
 def msl_name(name, dev="", key=""):
@@ -133,6 +160,8 @@ def esc(text):
     return text.replace("|", "\\|").replace("\n", " ")
 
 def default_cell(row):
+    if "electronvolts" in row:
+        return f"`{row['electronvolts']}` (eV)"
     d = row.get("default", "")
     if not d:
         return "—"
@@ -144,6 +173,8 @@ def kind_cell(row):
     """How the extractor classifies the parameter's given-ness."""
     if row["type"] == "flag":
         return "flag"
+    if "electronvolts" in row:
+        return "default"
     d = row.get("default", "").replace(" ", "")
     reads = row.get("given_reads", 0)
     if d and LIT.match(d) and reads <= 1:
@@ -279,21 +310,43 @@ for slug, title, devs in FAMILIES:
 # either a param of its MSL module (the MSL name) or one of the closed list of design section 3.9 (the exclusion id, which
 # is the `Id` of a row of that table); `sens_*`, the type keywords and the aliases ngspice accepts are no settable parameter
 # of the count and have no row.
-LTRA_FLAGS = {"nocontrol", "steplimit", "nosteplimit", "lininterp", "quadinterp", "mixedinterp", "truncnr", "truncdontcut"}
+# The two exclusive groups of option flags of `ltra` (design 3.3: one enum param each, named by the rename table of 3.2);
+# `nocontrol`, `truncnr` and `truncdontcut` are independent flags and keep their names as `bool` params.
+LTRA_FLAGS = {"steplimit", "nosteplimit", "lininterp", "quadinterp", "mixedinterp"}
 WAVEFORM = {"pulse", "sin", "exp", "pwl", "sffm", "am", "trnoise", "trrandom", "r", "td"}
 PORT_ANALYSIS = {"portnum", "z0", "pwr", "freq", "phase"}
 SOURCES = {"vsrc", "isrc"}
+# The devices whose `ic` vector is the param `ic` (ruling 2026-12-22): ngspice's table has no scalar `icv…` for them, so
+# the vector's own name is the param, `ic: [Option<f64>; 3]` (one value per entry; ngspice takes one to three), and the row is no exclusion.
+IC_VECTOR_PARAMS = {"bsim3v32", "bsim3v1", "bsim3v0", "hicum2", "bsim3soi_pd", "bsim3soi_fd", "bsim3soi_dd", "bsimsoi",
+                    "hisim2", "hisimhv1", "hisimhv2"}
+# The `version` that is a param (ruling 2026-12-22): its releases share one table, so it is an enum param (design 3.1 rule
+# 2) and not the row `level-version`; the type column gives the enum the module declares.
+VERSION_PARAMS = {("bsim3v32", "version"): "Bsim3V32Version"}
 MOSFET_SELECTORS = {"bsim1", "bsim2", "bsim3", "bsim3v0", "bsim3v1", "bsim3v32", "bsim4", "bsim4v5", "bsim4v6", "bsim4v7", "bsim3soi_fd", "bsim3soi_dd", "bsim3soi_pd", "bsimsoi", "hisim2", "hisimhv1", "hisimhv2", "dio", "hicum2"}
+
+# the instance rows ngspice's table writes settable but its param function refuses (design section 3.9, `read-only`)
+HICUM2_READ_ONLY = {"tk", "dtsh", "it"}
+
+# the model rows of MOSFET levels 3 and 9 that their tables list and their setters have no case for, so a card that sets one
+# fails (design section 3.9, `refused-by-ngspice`)
+REFUSED_BY_NGSPICE = {"xd", "alpha", "input_delta"}
 
 def exclusion(dev, key, row):
     """The Id of the row of design section 3.9 that keeps the ngspice parameter out of the MSL module, or ''."""
     n, t = row["name"], row["type"]
-    if n in ("level", "version") and dev in MOSFET_SELECTORS:
+    if n in ("level", "version") and dev in MOSFET_SELECTORS and (dev, n) not in VERSION_PARAMS:
+        return "level-version"
+    if dev == "vbic" and n in ("vers", "vref"):
         return "level-version"
     if (dev == "hicum2" and n == "type") or (dev == "vdmos" and n == "vdmos"):
         return "type-keyword"
-    if n == "ic" and "vector" in t:
+    if n == "ic" and "vector" in t and dev not in IC_VECTOR_PARAMS:
         return "ic-vector"
+    if dev == "hicum2" and n in HICUM2_READ_ONLY:
+        return "read-only"
+    if dev in ("mos3", "mos9") and key == "model" and n in REFUSED_BY_NGSPICE:
+        return "refused-by-ngspice"
     if dev in SOURCES:
         if n in WAVEFORM:
             return "waveform"
@@ -311,8 +364,12 @@ def exclusion(dev, key, row):
         return "node-vector"
     if dev == "asrc" and n in ("i", "v"):
         return "expression"
-    if n == "thermal" and dev in ("dio", "vdmos"):
+    if (n == "thermal" and dev in ("dio", "vdmos")) or (n == "tnodeout" and dev in ("bsim3soi_pd", "bsimsoi")):
         return "thermal-flag"
+    if n == "cosubnode" and dev in ("hisimhv1", "hisimhv2"):
+        return "node-switch"
+    if n == "ddmod" and dev == "bsim3soi_pd":
+        return "table-only"
     if dev in ("sw", "csw") and n in ("on", "off"):
         return "switch-state"
     if dev == "ltra" and n in LTRA_FLAGS:
@@ -329,7 +386,7 @@ for slug, title, devs in FAMILIES:
         for table, rows in tables:
             for r in split_rows(rows)[0]:
                 why = exclusion(dev, table, r)
-                TSV.append("\t".join([dev, table, r["name"], "" if why else msl_name(r["name"], dev, table), r["type"], why]))
+                TSV.append("\t".join([dev, table, r["name"], "" if why else msl_name(r["name"], dev, table), VERSION_PARAMS.get((dev, r["name"]), r["type"]), why]))
 open(os.path.join(out, "parameters.tsv"), "w").write("\n".join(TSV) + "\n")
 
 # summary table for spec.md

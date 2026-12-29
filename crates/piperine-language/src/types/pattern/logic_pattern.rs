@@ -1,7 +1,10 @@
 //! The pattern of `logic` and `matches_bits` (§22.1.4): one character per level, highest level first, each of `0`, `1`,
-//! `x` and `z`. The checker validates a literal pattern, the elaborator reads the planes of the value it names and the
-//! masks a match compares. The host reads the same pattern of a text it is given ([`LogicPattern::parse_with_width`]) and
+//! `x` and `z`. One function judges it (`LogicPattern::judged`): the checker asks it of a literal pattern, the evaluator and the
+//! lowering of a body of a pattern whose text or whose `N` only the elaboration knows. The elaborator reads the planes of the
+//! value it names and the masks a match compares. The host reads the same pattern of a text it is given ([`LogicPattern::parse_with_width`]) and
 //! lays it out as the bytes of a pin ([`LogicPattern::bytes`]).
+
+use crate::types::{CheckedType, ConstTerm, GenericValue};
 
 /// What one character of a pattern names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +34,15 @@ pub enum PatternFault {
     Length(usize),
 }
 
+/// What `E0702` says of a text that is no pattern of its `Logic<N>` (§22.1.4 rule 2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PatternRefusal {
+    /// The message.
+    pub(crate) message: String,
+    /// The label at the pattern.
+    pub(crate) label: &'static str,
+}
+
 /// What `matches_bits` compares: `binary & binary_mask == binary_wanted && value & value_mask == value_wanted`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PatternMasks {
@@ -58,6 +70,31 @@ impl LogicPattern {
             })
             .collect::<Result<Vec<_>, char>>()?;
         Ok(LogicPattern { levels })
+    }
+
+    /// The pattern `text` of a call of `logic` or `matches_bits` over a `Logic<N>` of `width` levels, `None` where `N` is not known
+    /// yet, or why it is `E0702` (§22.1.4 rule 2).
+    pub(crate) fn judged(text: &str, width: Option<u64>) -> Result<LogicPattern, PatternRefusal> {
+        let pattern = LogicPattern::parse(text).map_err(|character| PatternRefusal {
+            message: format!("the pattern `{text}` holds `{character}`, which is none of `0`, `1`, `x` and `z` (§22.1.4 rule 2)"),
+            label: "not a level of a pattern",
+        })?;
+        match width {
+            Some(width) if width != pattern.width() as u64 => Err(PatternRefusal {
+                message: format!("the pattern `{text}` has {} characters, and a `Logic<{width}>` has {width} levels (§22.1.4 rule 2)", pattern.width()),
+                label: "one character per level",
+            }),
+            _ => Ok(pattern),
+        }
+    }
+
+    /// The levels `N` of a type `Logic<N>`, `None` where `N` is not known yet. The caller knows `ty` is the `Logic` of `std`.
+    pub(crate) fn levels_of(ty: &CheckedType) -> Option<u64> {
+        let CheckedType::Struct(nominal) = ty else { return None };
+        match nominal.arguments.first() {
+            Some(GenericValue::Const(ConstTerm::Value(width))) => u64::try_from(*width).ok(),
+            _ => None,
+        }
     }
 
     /// The text of a host, trimmed, as a pattern of exactly `width` levels: the character that is no level, then the length that is

@@ -1,0 +1,12 @@
+//! Twin of `tunnelling.cir`: reverse tunnelling of the bottom and the sidewall.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module Tunnelling() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(-2.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let d1 = Diode(r#out, gnd) { pj: 2.0, jsw: 1e-15, jtun: 1e-10, jtunsw: 1e-11, ntun: 20.0, xtitun: 2.0, keg: 0.9 };
+}

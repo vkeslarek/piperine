@@ -1,0 +1,7 @@
+* the threshold of an n-channel transistor derived from tox, nsub, nss, u0 and a gate type tpg=2, outside the values ngspice documents: mos1temp.c computes fermig = type * tpg * egfet1 / 2 for any non-zero tpg; the transfer curve in saturation
+V1 g 0 DC 0
+V2 d 0 DC 4.0
+M1 d g 0 0 nm w=10u l=2u
+.model nm nmos (level=1 tox=2e-8 nsub=1e16 nss=1e10 tpg=2 u0=500 lambda=0.01)
+.dc v1 -3 3 0.05
+.end

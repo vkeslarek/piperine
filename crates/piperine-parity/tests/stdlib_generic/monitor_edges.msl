@@ -1,0 +1,24 @@
+//! `Setup`, `Hold` and `MinPulse` (§22.5.5 to §22.5.7) at their limits: `d` changes in the very microstep of a rising edge,
+//! and again before `w` has passed since time 0. The expected checks are written by hand in
+//! `source_stdlib/standard_library_generic.rs`.
+
+// `clk` is high from 20 to 30 ns and from 40 to 50 ns. `d` commits `false` at (0, 0) and changes at 1, 20, 38 and 40 ns; the
+// changes at 20 and at 40 are committed by the block that raises `clk`. `viol` is read 5 ns after each rising edge.
+module EdgeBench() {
+    signal clk: Bit = false;
+    signal d: Bit = false;
+    signal viol: Bit;
+    let setup = Setup(clk, d, viol) { ts: 5n };
+    let hold = Hold(clk, d) { th: 5n };
+    let guard = MinPulse(d) { w: 1.5n };
+}
+digital for EdgeBench {
+    on at(1n) { d <- true; }
+    on at(20n) { clk <- true; d <- false; }
+    on at(25n) { emit("viol", value: viol); }
+    on at(30n) { clk <- false; }
+    on at(38n) { d <- true; }
+    on at(40n) { clk <- true; d <- false; }
+    on at(45n) { emit("viol", value: viol); }
+    on at(50n) { clk <- false; }
+}

@@ -1,0 +1,9 @@
+* an nhfet of multiplier 2, started off, biased through resistors
+V1 vdd 0 DC 1.5
+R1 vdd d 1000.0
+V2 gg 0 DC 0.4
+R2 gg g 1000.0
+Z1 d g 0 hm l=1e-6 w=10e-6 m=2.0 off
+.model hm nhfet level=5 vt0=0.13 lambda=0.17 m=2.57 vs=150000.0 mu=0.385 eta=1.32 sigma0=0.04 nmax=6000000000000000.0 rd=10.0 rs=10.0
+.op
+.end

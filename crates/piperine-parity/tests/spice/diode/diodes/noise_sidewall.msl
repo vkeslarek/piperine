@@ -1,0 +1,12 @@
+//! Twin of `noise_sidewall.cir`: the six noise sources of a diode with a separate sidewall.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module NoiseSidewall() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(2.0), acmag: Some(1.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k, noisy: false };
+    let d1 = Diode(r#out, gnd) { pj: 2.0, rs: 5.0, jsw: 1e-14, rsw: Some(3.0), kf: 1e-14, af: 0.8 };
+}

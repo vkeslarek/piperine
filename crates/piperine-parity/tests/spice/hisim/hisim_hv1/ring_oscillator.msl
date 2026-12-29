@@ -1,0 +1,25 @@
+//! Twin of `ring_oscillator.cir`: a ring oscillator of three inverters at 10 V, started by a current pulse into the first node, 1e-12 F at each node.
+mod devices;
+use devices::*;
+use std::spice::passive::Capacitor;
+use std::spice::mosfet::MosfetPolarity;
+use std::spice::hisim::HisimHv1;
+use std::spice::source::{CurrentSource, pulse};
+
+module RingOscillator() {
+    signal n1: Electrical;
+    signal n2: Electrical;
+    signal n3: Electrical;
+    signal supply: Electrical;
+    let vdd = Source { dc: 10.0 }(supply, gnd);
+    let i1 = CurrentSource(gnd, n1) { waveform: pulse { v1: 0.0, v2: 0.001, td: 0.0, tr: 1e-09, tf: 1e-09, pw: Some(2e-08), per: Some(1.0) } };
+    let mn1 = HisimHv1 { w: 2e-05, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.01, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0 }(n2, n1, gnd, gnd);
+    let mp1 = HisimHv1 { polarity: MosfetPolarity::Pmos, w: 4e-05, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.0, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(9000.0), muesr1: 600000000000000.0, bb: Some(1.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0 }(n2, n1, supply, supply);
+    let mn2 = HisimHv1 { w: 2e-05, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.01, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0 }(n3, n2, gnd, gnd);
+    let mp2 = HisimHv1 { polarity: MosfetPolarity::Pmos, w: 4e-05, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.0, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(9000.0), muesr1: 600000000000000.0, bb: Some(1.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0 }(n3, n2, supply, supply);
+    let mn3 = HisimHv1 { w: 2e-05, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.01, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0 }(n1, n3, gnd, gnd);
+    let mp3 = HisimHv1 { polarity: MosfetPolarity::Pmos, w: 4e-05, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.0, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(9000.0), muesr1: 600000000000000.0, bb: Some(1.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0 }(n1, n3, supply, supply);
+    let cn1 = Capacitor { c: 1e-12 }(n1, gnd);
+    let cn2 = Capacitor { c: 1e-12 }(n2, gnd);
+    let cn3 = Capacitor { c: 1e-12 }(n3, gnd);
+}

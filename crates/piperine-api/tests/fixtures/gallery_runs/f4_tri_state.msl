@@ -1,0 +1,17 @@
+// The two buffers of the bus enabled alone, neither, and together.
+module Stimulus(out d0: Bit = true, out oe0: Bit = false, out d1: Bit = false, out oe1: Bit = false) {}
+digital for Stimulus {
+    on at(1n) { oe0 <- true; }
+    on at(2n) { oe0 <- false; }
+    on at(3n) { oe1 <- true; }
+    on at(4n) { oe0 <- true; }
+    on at(5n) { d1 <- true; }
+}
+module Gallery() {
+    signal d0: Bit;
+    signal oe0: Bit;
+    signal d1: Bit;
+    signal oe1: Bit;
+    let stimulus = Stimulus(d0, oe0, d1, oe1);
+    let bus = Bus(d0, oe0, d1, oe1);
+}

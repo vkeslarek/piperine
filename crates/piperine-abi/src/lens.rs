@@ -82,6 +82,25 @@ impl<'a> FrameBuffers<'a> {
     }
 }
 
+/// One read of a call's frame, held apart from the lens so that the lens still writes while it is read. Its bytes are
+/// lent, as the lens lends them, for the call of `read` alone.
+#[derive(Debug, Clone, Copy)]
+pub struct FrameRead<'a> {
+    bytes: &'a [u8],
+}
+
+impl<'a> FrameRead<'a> {
+    /// The read over `bytes`.
+    pub fn of(bytes: &'a [u8]) -> FrameRead<'a> {
+        FrameRead { bytes }
+    }
+
+    /// What `read` makes of the bytes of the read.
+    pub fn with_bytes<R>(&self, read: impl FnOnce(&[u8]) -> R) -> R {
+        read(self.bytes)
+    }
+}
+
 /// The lens of a function: its reads, its writes, its partials.
 #[derive(Debug)]
 pub struct FunctionFrameLens<'a> {
@@ -128,6 +147,12 @@ impl<'a> FunctionFrameLens<'a> {
     /// lent for the call of `read` alone.
     pub fn with_bytes<R>(&self, position: ReadPosition, read: impl FnOnce(&[u8]) -> R) -> Result<R, Fault> {
         self.buffers.with_bytes(position, read)
+    }
+
+    /// The read at `position`, held for as long as the call's frame: a value decoded as it is read, a part at a time, is
+    /// not copied first.
+    pub fn held_read(&self, position: ReadPosition) -> Result<FrameRead<'a>, Fault> {
+        self.buffers.bytes(position).map(FrameRead::of)
     }
 
     /// Lends the bytes of the write at `position` to `write`, to encode a value whose layout no Rust type has (a
@@ -278,6 +303,12 @@ impl<'a> ReactionFrameLens<'a> {
     /// bytes are lent for the call of `read` alone.
     pub fn with_bytes<R>(&self, position: ReadPosition, read: impl FnOnce(&[u8]) -> R) -> Result<R, Fault> {
         self.buffers.with_bytes(position, read)
+    }
+
+    /// The read at `position`, held for as long as the call's frame: a value decoded as it is read, a part at a time, is
+    /// not copied first.
+    pub fn held_read(&self, position: ReadPosition) -> Result<FrameRead<'a>, Fault> {
+        self.buffers.bytes(position).map(FrameRead::of)
     }
 
     /// The commit site `site` of the reaction, to commit through.

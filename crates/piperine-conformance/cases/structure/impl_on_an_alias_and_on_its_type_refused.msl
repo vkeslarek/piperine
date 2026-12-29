@@ -1,0 +1,10 @@
+//! items: 8.6.11
+//! expect: refuse E0187 at 9:1
+
+module Fifo<T: Repr>(a: Electrical) { }
+alias F8 = Fifo::<u8>;
+trait Named { fn label(self) -> u8; }
+impl Named for F8 { fn label(self) -> u8 { 1 } }
+
+impl Named for Fifo<u8> { fn label(self) -> u8 { 2 } }
+module Top() { }

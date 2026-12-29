@@ -43,12 +43,13 @@ impl IdCheck<'_> {
         }
     }
 
-    /// The observables table of `body`: each name is listed once, and each expression is in the arena.
+    /// The observables table of `body`: each host name is listed once (a shadowed `analog` `let` under `analog.<name>`, §21
+    /// rule 5), and each expression is in the arena.
     fn observable_references(&mut self, item: &str, body: &BodyData) {
         let mut names = BTreeSet::new();
         for observable in &body.observables {
-            if !names.insert(observable.name.as_str()) {
-                self.findings.report(item.to_string(), observable.origin.clone(), format!("observable `{}` is listed twice", observable.name));
+            if !names.insert(observable.host_name()) {
+                self.findings.report(item.to_string(), observable.origin.clone(), format!("observable `{}` is listed twice", observable.host_name()));
             }
             self.expression_id(item, &observable.origin, observable.expression);
         }
@@ -78,7 +79,7 @@ impl IdCheck<'_> {
             let item = format!("function {}", function.name);
             self.expression_id(&item, &function.origin, function.body);
             if let Some(instance) = &function.instance
-                && !instance.names(&function.name)
+                && function.name != instance.name()
             {
                 self.findings.report(item, function.origin.clone(), format!("a generic instance of `{}` is named `{}`, not `{}`", instance.item, instance.name(), function.name));
             }
@@ -120,7 +121,7 @@ impl IdCheck<'_> {
                 }
             }
         }
-        for &statement in body.analog.iter().flatten() {
+        for &statement in body.analog.iter().flatten().chain(&body.observation) {
             self.statement_id(&item, &origin, statement);
         }
         self.observable_references(&item, body);
@@ -137,24 +138,10 @@ impl IdCheck<'_> {
         }
     }
 
-    /// The expressions of a body's derivative, delay, noise and `limit` sites.
+    /// The expressions of a body's history, noise and `limit` sites.
     fn site_references(&mut self, item: &str, body: &BodyData) {
-        for site in &body.derivatives {
-            for id in [site.state].into_iter().chain(site.abstol) {
-                self.expression_id(item, &site.origin, id);
-            }
-        }
-        for site in &body.delays {
-            for id in [site.input, site.time].into_iter().chain(site.maximum) {
-                self.expression_id(item, &site.origin, id);
-            }
-        }
-        for site in &body.last_accepted {
-            self.expression_id(item, &site.origin, site.input);
-        }
-        for site in &body.convolutions {
-            let roots = [site.input, site.second_integral, site.steady, site.response].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance);
-            for id in roots {
+        for (_, site) in body.history_sites.iter() {
+            for (_, id) in site.arguments() {
                 self.expression_id(item, &site.origin, id);
             }
         }
@@ -365,7 +352,7 @@ impl IdCheck<'_> {
                 continue;
             };
             let Some(callee) = ir.bodies.get(child.body.index()) else { continue };
-            let ports: Vec<_> = callee.carriers.iter().filter(|c| matches!(c.role, CarrierRole::In | CarrierRole::Out | CarrierRole::Reached | CarrierRole::Resolved { port: true, .. })).collect();
+            let ports: Vec<_> = callee.carriers.iter().filter(|c| matches!(c.role, CarrierRole::In | CarrierRole::Out | CarrierRole::Resolved { port: true, .. })).collect();
             if bound.len() != ports.len() {
                 self.findings.report(item.clone(), child.origin.clone(), format!("child {} binds {} carriers, body {} has {} carrier ports", child.name, bound.len(), callee.name, ports.len()));
             }
@@ -387,56 +374,19 @@ impl IdCheck<'_> {
     /// The ids an expression of the arena names: its operands, the statements of its blocks, and
     /// the functions it calls or names.
     fn expression_children(&mut self, item: &str, origin: &IrOrigin, kind: &Expression) {
-        let mut expressions: Vec<ExpressionId> = Vec::new();
         match kind {
-            Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) => {}
-            Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) => {}
             Expression::Resolve { by_count, .. } => {
                 for function in by_count {
                     self.function_id(item, origin, *function);
                 }
             }
-            Expression::Unwrap { is, value, .. } => expressions.extend([*is, *value]),
-            Expression::Same { first: a, second: b } => expressions.extend([*a, *b]),
-            Expression::LevelCast { expression, .. } => expressions.push(*expression),
-            Expression::Cast { expression, .. } => expressions.push(*expression),
-            Expression::Method { receiver, arguments: args, .. } => {
-                expressions.push(*receiver);
-                expressions.extend(args);
-            }
-            Expression::Unary { expression, .. } => expressions.push(*expression),
-            Expression::Binary { left: lhs, right: rhs, .. } => expressions.extend([*lhs, *rhs]),
-            Expression::If { condition: cond, then, otherwise } => expressions.extend([*cond, *then, *otherwise]),
-            Expression::Block { statements, value } => {
-                for &s in statements {
-                    self.statement_id(item, origin, s);
-                }
-                expressions.extend(value);
-            }
-            Expression::Call { function, arguments: args } => {
-                self.function_id(item, origin, *function);
-                expressions.extend(args);
-            }
-            Expression::Math { arguments: args, .. } => expressions.extend(args),
-            Expression::Closure { body, .. } => expressions.push(*body),
-            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
-                for &s in kind.statements() {
-                    self.statement_id(item, origin, s);
-                }
-                expressions.extend(kind.operands());
-            }
-            Expression::FunctionRef(function) => self.function_id(item, origin, *function),
-            Expression::Limit { unlimited: x, limiter: f, seed, .. } => {
-                expressions.extend([*x, *f]);
-                expressions.extend(seed);
-            }
-            Expression::Stimulus { magnitude: mag, phase, .. } => {
-                expressions.push(*mag);
-                expressions.extend(phase);
-            }
-            Expression::SessionParameter { .. } => {}
+            Expression::Call { function, .. } | Expression::FunctionRef(function) => self.function_id(item, origin, *function),
+            _ => {}
         }
-        for e in expressions {
+        for &s in kind.statements() {
+            self.statement_id(item, origin, s);
+        }
+        for e in kind.operands() {
             self.expression_id(item, origin, e);
         }
     }
@@ -539,7 +489,9 @@ impl IdCheck<'_> {
             }
             for (i, node) in body.nodes.iter().enumerate() {
                 let listed = body.reaches.iter().any(|r| matches!(r.item, ReachedItem::Node { node, .. } if node as usize == i));
-                if node.role == NodeRole::Reached && !listed {
+                // the port of an operator a child connects to ground is ground: the slot is merged with it and names no node of the child
+                let grounded = || body.merges.iter().any(|merge| [(merge.plus, merge.minus), (merge.minus, merge.plus)].contains(&(Terminal::Ground, Terminal::Node(i as u32))));
+                if node.role == NodeRole::Reached && !listed && !grounded() {
                     self.findings.report(item.clone(), node.origin.clone(), format!("reached node {} names no child node in `reaches`", node.name));
                 }
             }

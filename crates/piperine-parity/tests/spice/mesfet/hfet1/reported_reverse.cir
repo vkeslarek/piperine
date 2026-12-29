@@ -1,0 +1,8 @@
+* the quantities ngspice reports for a p-channel level-5 HFET in the inverse mode, m 3
+VD d 0 DC 0.4
+VG g 0 DC -0.9
+Z1 d g 0 pcard l=1e-6 w=10e-6 m=3
+.model pcard phfet (level=5 rd=10 rs=10 rg=5 ri=2 rf=2 lambda=0.17 ggr=0)
+.options reltol=1e-6
+.op
+.end

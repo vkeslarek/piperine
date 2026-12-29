@@ -1,0 +1,16 @@
+//! Twin of `nmos_depletion_no_card.cir`: nmos, the depletion-mode device with no card but codep 1 (the depletion defaults of hsm2set.c 522-530: vfbc, nsubc, lp, nsubp, muesr1, corecip, copprv): id-vgs at vds = 1.0 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::Hisim2;
+
+module NmosDepletionNoCard() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 1.0 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = Hisim2 { l: 1e-07, w: 1e-05, codep: 1 }(d, g, s, b);
+}

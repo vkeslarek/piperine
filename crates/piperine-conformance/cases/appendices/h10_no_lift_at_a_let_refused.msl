@@ -1,0 +1,8 @@
+//! items: H.10/2#2
+//! expect: refuse E0180 at 7:28
+
+fn inner(x: u8?) -> u8 { x.unwrap_or(0u8) }
+
+module Top() {
+    k: u8 = { let v: u8? = 1u8; inner(v) };
+}

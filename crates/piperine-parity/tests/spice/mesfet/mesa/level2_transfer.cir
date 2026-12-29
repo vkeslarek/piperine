@@ -1,0 +1,8 @@
+* level 2 transfer curve at vds = 2 V with rd, rs and rg: the drain and the gate current (ngspice tests/mesa/mesa13.cir, mesa15.cir)
+V1 d 0 DC 2.0
+V2 g 0 DC 0.0
+Z1 d g 0 mm l=1u w=20u
+.model mm nmf level=2 rd=31 rs=31 rg=100
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.dc v2 -1.5 0.3 0.05
+.end

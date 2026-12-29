@@ -1,0 +1,9 @@
+* fc = 0.98 above the clamp: jfet2temp.c takes 0.95, so the forward capacitance potential of the Statz charge is 0.95 vbi; the gate forward biased at 0.58 V through 1 kOhm
+V1 vin 0 DC 0.58 AC 1
+V2 supply 0 DC 10
+R1 vin g 1000
+R2 supply d 2000
+J1 d g 0 mj
+.model mj njf level=2 beta=0.00041 vt0=-3.5 lambda=0.002 cgs=10p cgd=5p vbi=0.6 is=1e-16 fc=0.98
+.ac dec 10 1Meg 1G
+.end

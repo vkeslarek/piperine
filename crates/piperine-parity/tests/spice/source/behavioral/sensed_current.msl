@@ -1,0 +1,15 @@
+//! Twin of `sensed_current.cir`: an expression over a sensed current.
+use std::spice::passive::Resistor;
+use std::spice::source::{SensingBehavioralVoltageSource, VoltageSource};
+
+module SensedCurrent() {
+    signal vin: Electrical;
+    signal s: Electrical;
+    signal t: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(1.0), acmag: Some(1.0) };
+    let r1 = Resistor(vin, s) { r: 1k };
+    let r2 = Resistor(t, gnd) { r: 1k };
+    let b1 = SensingBehavioralVoltageSource(r#out, gnd, [], [s], [t]) { value: |[], [sp], [sn], _| 2000.0 * i(sp, sn) };
+    let r3 = Resistor(r#out, gnd) { r: 1k };
+}

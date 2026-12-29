@@ -295,7 +295,7 @@ impl SyntaxPrinter<'_> {
                 out
             }
             SyntaxStatementKind::Empty => ";".to_string(),
-            SyntaxStatementKind::Signal { name, value_type: t, initial_value: init } => self.signal(name, t, init),
+            SyntaxStatementKind::Signal { name, value_type: t, initial_value: init, where_ } => self.signal(name, t, init, where_),
             SyntaxStatementKind::Reaction(r) => self.reaction(r),
         }
     }

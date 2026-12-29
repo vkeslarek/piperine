@@ -22,7 +22,7 @@ fn feedback_through_an_unknown_of_a_module_is_accepted() {
         let src = format!("{TWICE}{INTEG}module Top() {{ {body} }}");
         let design = CheckedSource::standard_design_of(&src);
         let types = Types::check(&design, "Top").unwrap_or_else(|d| panic!("{body}: {:?}", d.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>()));
-        let reads: Vec<BodyExpressionId> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| types.value_type(*e).is_some() && src[design.expression_node(*e).span.range()] == *"y").collect();
+        let reads: Vec<BodyExpressionId> = CheckedSource::expressions_reading(&design, &types, &src, "y");
         assert!(!reads.is_empty() && reads.iter().all(|e| types.value_type(*e) == Some(&CheckedType::F64)), "{body}: `y` reads as the declared result type f64");
     }
 }
@@ -34,9 +34,9 @@ fn a_cycle_with_a_direct_dependence_at_every_result_is_e0353() {
     // module's result always depends directly).
     for (body, cycle) in [
         ("let y = twice(y);", "y -> twice -> y"),
-        ("let y = ddt(y);", "y -> a core module -> y"),
+        ("let y = noise(y, None);", "y -> a core primitive -> y"),
         ("let y = twice(1.0 + twice(y));", "y -> twice -> twice -> y"),
-        ("let y = ddt(twice(y));", "y -> a core module -> twice -> y"),
+        ("let y = noise(twice(y), None);", "y -> a core primitive -> twice -> y"),
     ] {
         let src = format!("{TWICE}module Top() {{ {body} }}");
         let found = CheckedSource::standard_expected_diagnostics(&src);

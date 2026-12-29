@@ -1,0 +1,6 @@
+//! items: B.3.7/10#2
+//! expect: refuse E0900 at 5:26
+
+fn g(x: u8) { }
+fn f(x: u8) -> u8 { g(x) g(x); x }
+module Top() { }

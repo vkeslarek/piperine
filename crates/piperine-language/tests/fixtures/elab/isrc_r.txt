@@ -1,6 +1,7 @@
 nature Electrical
   potential Voltage v "V" abstol 1e-6
   flow Current i "A" abstol 1e-12
+type t0 = enum "Option<f64>" [tag 1] { None = 0, Some(f64) = 1 }  path "std::option::Option<f64>"  derive Clone, Copy, PartialEq, PartialOrd, Debug, Repr  instance of Option
 body Isource
   param dc: f64 = 0.0
   param ac: f64 = 0.0

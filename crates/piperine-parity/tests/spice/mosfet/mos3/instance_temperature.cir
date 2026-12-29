@@ -1,0 +1,10 @@
+* the instance temperature: one transistor at temp = 60 C, one at dtemp = 30 K, each read through its own drain source
+V1 g 0 DC 2.0
+V2 d1 0 DC 3.0
+V3 d2 0 DC 3.0
+M1 d1 g 0 0 nm1 w=1e-05 l=2e-06 ad=1e-10 as=1e-10 temp=60.0
+.model nm1 nmos (level=3 vto=0.7 kp=6e-05 gamma=0.45 phi=0.7 nsub=1e16 tox=2.5e-08 u0=550.0 theta=0.1 eta=0.05 kappa=0.4 delta=0.3 vmax=1.5e5 xj=2e-07 nfs=1e11 ld=1e-07 is=1e-12 js=0.0001)
+M2 d2 g 0 0 nm2 w=1e-05 l=2e-06 ad=1e-10 as=1e-10 dtemp=30.0
+.model nm2 nmos (level=3 vto=0.7 kp=6e-05 gamma=0.45 phi=0.7 nsub=1e16 tox=2.5e-08 u0=550.0 theta=0.1 eta=0.05 kappa=0.4 delta=0.3 vmax=1.5e5 xj=2e-07 nfs=1e11 ld=1e-07 is=1e-12 js=0.0001)
+.op
+.end

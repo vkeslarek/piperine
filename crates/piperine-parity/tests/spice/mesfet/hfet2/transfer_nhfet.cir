@@ -1,0 +1,7 @@
+* the transfer curve of an nhfet of level 6 from below pinch-off to gate conduction: the channel, the gate diodes and their recombination current
+V1 g 0 DC 0.0
+V2 d 0 DC 1.0
+Z1 d g 0 hm l=1e-6 w=10e-6
+.model hm nhfet level=6 vt0=0.13 lambda=0.17 rdi=0 rsi=0 m=2.57 vs=1.5e5 mu=0.385 eta=1.32 sigma0=0.04 vsigma=0.1 vsigmat=0.3 nmax=6e15 js=10 n=1.5 ggr=40
+.dc v1 -0.3 0.8 0.05
+.end

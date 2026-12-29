@@ -1,0 +1,12 @@
+//! items: 1/7
+//! expect: refuse E0909 at 10:21
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}
+
+digital for Top {
+    on init() {
+        let a: u8 = 256;
+    }
+}

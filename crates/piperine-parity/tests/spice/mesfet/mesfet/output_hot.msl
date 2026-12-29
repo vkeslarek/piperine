@@ -1,0 +1,12 @@
+//! Twin of `output_hot.cir`: the output curve of an nmf at 100 C, equal to the one at 27 C: ngspice's MESFET has no temperature law and its thermal voltage is the one at 27 C.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesfet, MesfetPolarity};
+
+module OutputHot() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vds = Source { dc: 0.0 }(d, gnd);
+    let vgs = Source { dc: -0.5 }(g, gnd);
+    let z1 = Mesfet { polarity: MesfetPolarity::Nmf, vt0: -1.3, alpha: 3.0, beta: 1.4e-3, lambda: 0.05, b: 0.5, rd: 10.0, rs: 10.0 }(d, g, gnd);
+}

@@ -1,0 +1,7 @@
+bsim3_v1 charges_capmod_zero_linear, binning_charges_capmod_zero; bsim3_v32 transfer_threshold_only
+Two faults in ngspice's hand derivatives of the capmod 0 charges:
+ cbdb   b3v1ld.c, linear region of the 40/60 partition: cbdb = -(cgdb + cddb + T11); b3v32ld.c has T10 there ("bug fix").
+ chain  b3v1ld.c and b3v32ld.c: dVdsat_dVg holds dVgs_eff_dVg already and is multiplied by it again (matters with ngate);
+        bsim4v6/b4v6ld.c corrects the same lines ("4.6.2").
+build.sh, in an empty directory, builds ngspice-cbdb and ngspice-chain from copies; patch.py makes the changes.
+result.txt: the failing frequency of each cell, ngspice as released, with cbdb, with both, and Piperine's figure.

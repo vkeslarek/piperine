@@ -1,0 +1,14 @@
+//! Twin of `substrate_vertical_ac.cir`: the substrate capacitance of a vertical npn in AC: cjs, vjs, mjs on the collector, the substrate reverse biased.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module SubstrateVerticalAc() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal s: Electrical;
+    let v1 = Source { dc: 0.7 }(b, gnd);
+    let v2 = Source { dc: 3.0, ac: 1.0 }(c, gnd);
+    let v3 = Source { dc: -2.0 }(s, gnd);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, cje: 1p, cjc: 0.5p, cjs: 2p, vjs: 0.6, mjs: 0.4 }(c, b, gnd, s);
+}

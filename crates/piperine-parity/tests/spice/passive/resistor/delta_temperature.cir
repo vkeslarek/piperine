@@ -1,0 +1,7 @@
+* dtemp of 15 K over a run at 40 C
+V1 vin 0 DC 10
+R1 vin out 1k
+R2 out 0 3k tc1=0.002 dtemp=15
+.options temp=40
+.op
+.end

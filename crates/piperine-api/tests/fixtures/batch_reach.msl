@@ -1,0 +1,11 @@
+//! A margin with no value past `x = 0.5`: `room` is the square root of a negative number there.
+
+module Reach() {
+    x: f64 = 0.4 where x >= 0.0 && x <= 1.0;
+}
+digital for Reach {
+    on at(1u) {
+        target("reach", x);
+        target("room", (0.5 - x).sqrt());
+    }
+}

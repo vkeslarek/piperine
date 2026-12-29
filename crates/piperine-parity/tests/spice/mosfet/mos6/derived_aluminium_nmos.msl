@@ -1,0 +1,12 @@
+//! Twin of `derived_aluminium_nmos.cir`: an aluminium gate (tpg 0): vto, kc and gamma derived, phi given, u0 left out at 600.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos6, MosfetPolarity};
+
+module DerivedAluminiumNmos() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 2.0 }(d, gnd);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let m1 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 0, nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, phi: Some(0.7), tox: Some(2e-08), ld: 1e-07, nsub: Some(1e+16), nss: 0.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, l: Some(1e-06), w: Some(5e-06) }(d, g, gnd, gnd);
+}

@@ -1,0 +1,7 @@
+* five lumps given, in AC
+V1 in 0 DC 0 AC 1
+U1 in out 0 um l=1m n=5
+Rload out 0 1k
+.model um urc rperl=1e5 cperl=1e-9
+.ac dec 10 1k 10G
+.end

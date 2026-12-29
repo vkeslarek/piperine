@@ -1,0 +1,25 @@
+//! The coupled pair of `cpl_mixed_ac` with its far ends open: the termination where a fit held in a matched circuit alone
+//! went wrong (fix round 4b, finding 59; deviation CPL-5). `the_coupled_loss_with_open_far_ends_equals_the_exact_line` holds
+//! the four end voltages to the exact line from 100 Hz to 3 GHz (`cpl_open_ends.tsv`, from `golden.py asymmetric open` of
+//! `.specs/features/spice-models/tools/cpl/`) and the operating point to 1 V on the driven line and 0 on the other.
+mod devices;
+use devices::*;
+use std::spice::line::CoupledTransmissionLines;
+
+module CplOpenEnds() {
+    signal s: Electrical;
+    signal a1: Electrical;
+    signal a2: Electrical;
+    signal b1: Electrical;
+    signal b2: Electrical;
+    let v1 = Source { dc: 1.0, ac: 1.0 }(s, gnd);
+    let rs = Resistor { r: 50.0 }(s, a1);
+    let r2 = Resistor { r: 50.0 }(a2, gnd);
+    let p1 = CoupledTransmissionLines::<2> {
+        r: [[5.0, 1.0], [1.0, 8.0]],
+        l: [[3e-7, 6e-8], [6e-8, 2.5e-7]],
+        g: [[0.0, 0.0], [0.0, 0.0]],
+        c: [[1e-10, -1e-11], [-1e-11, 1.2e-10]],
+        length: 0.3,
+    }([a1, a2], [b1, b2]);
+}

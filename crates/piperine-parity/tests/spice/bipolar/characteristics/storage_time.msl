@@ -1,0 +1,17 @@
+//! Twin of `storage_time.cir`: the storage time of a saturated npn switched off by a negative base pulse: the reverse transit time tr against br.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module StorageTime() {
+    signal vin: Electrical;
+    signal b: Electrical;
+    signal vcc: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: -2.0, v2: 3.0, td: 10n, tr: 1n, tf: 1n, pw: Some(150n) } };
+    let r1 = Resistor { r: 1k }(vin, b);
+    let v2 = Source { dc: 5.0 }(vcc, gnd);
+    let r2 = Resistor { r: 1k }(vcc, r#out);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, br: 1.0, tf: 0.2n, tr: 50n, cje: 1p, cjc: 1p }(r#out, b, gnd, gnd);
+}

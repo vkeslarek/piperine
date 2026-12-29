@@ -4,10 +4,11 @@
 //! array type of its element, one level per generation `for` around it, outermost first (§8.2.23). A reader inside the
 //! `for` sees the current element: the tables hold the whole array, a read peels the levels its own position is inside.
 
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, BodyTypeId, PomResolution};
 
 use crate::types::check::TypeCheckContext;
 use super::ModuleTyping;
+use crate::evaluation::ConstPosition;
 use crate::types::{ConstTerm, Length, CheckedType};
 
 impl ModuleTyping<'_, '_> {
@@ -17,52 +18,61 @@ impl ModuleTyping<'_, '_> {
         let mut found = Vec::new();
         for item in items.iter().copied() {
             match &self.state.design.declaration_data(item).kind {
-                DeclarationKind::Generation(_) => found.extend(self.generated_items(&self.state.design.declaration_data(item).children)),
+                DeclarationKind::Generation(_) => found.extend(self.generated_items(&self.state.design.module_items(&self.state.design.declaration_data(item).children))),
                 _ => found.push(item),
             }
         }
         found
     }
 
-    /// The generation `for`s around the declaration `decl`, outermost first.
-    pub(super) fn generation_loops(&self, decl: DeclarationId) -> Vec<DeclarationId> {
-        let mut loops = Vec::new();
-        let mut at = self.state.design.declaration_data(decl).parent;
-        while let Some(current) = at {
-            let data = self.state.design.declaration_data(current);
-            if matches!(data.kind, DeclarationKind::Generation(GenerationData::For { .. })) {
-                loops.push(current);
-            }
-            if matches!(data.kind, DeclarationKind::Module(_)) {
-                break;
-            }
-            at = data.parent;
-        }
-        loops.reverse();
-        loops
-    }
-
-    /// The number of iterations of the generation `for` `generation`: a length when both bounds fold, else the range itself,
-    /// which the elaborator counts over the instance's params.
+    /// The number of iterations of the generation `for` `generation`: a length when both bounds fold or it runs over an array, else what it
+    /// runs over, which the elaborator counts over the instance's params.
     fn loop_length(&mut self, generation: DeclarationId) -> Length {
         let DeclarationKind::Generation(GenerationData::For { iter, .. }) = &self.state.design.declaration_data(generation).kind else { return Length::Fixed(0) };
         if let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = &self.state.design.expression_node(*iter).kind
-            && let (Some(low), Some(high)) = (self.expressions().fold_integer(*lo, 16), self.expressions().fold_integer(*hi, 16))
+            && let (Some(low), Some(high)) = (self.expressions().fold_integer(*lo, ConstPosition::RangeIndexBound), self.expressions().fold_integer(*hi, ConstPosition::RangeIndexBound))
         {
             return Length::Fixed(u64::try_from(high.saturating_sub(low) + u128::from(*inclusive)).unwrap_or(u64::MAX));
+        }
+        // over an array, one iteration per element
+        if let Some(CheckedType::Array(_, length)) = self.state.result.expressions[iter.index()].clone() {
+            return length;
         }
         Length::Generic(ConstTerm::Expression(*iter))
     }
 
     /// `element` as the array a generation `for` around `decl` makes of it, nested once for each (§8.2.23).
     pub(in crate::types) fn generated_type(&mut self, decl: DeclarationId, element: CheckedType) -> CheckedType {
-        self.generation_loops(decl).into_iter().rev().fold(element, |inner, generation| CheckedType::Array(Box::new(inner), self.loop_length(generation)))
+        self.generated_below(decl, 0, element)
+    }
+
+    /// [`Self::generated_type`] to a name inside the `inside` outermost of the `for`s around `decl`: the array of the others.
+    pub(in crate::types) fn generated_below(&mut self, decl: DeclarationId, inside: usize, element: CheckedType) -> CheckedType {
+        self.state.design.generation_loops(decl).into_iter().skip(inside).rev().fold(element, |inner, generation| CheckedType::Array(Box::new(inner), self.loop_length(generation)))
+    }
+
+    /// Refuses the type `ty` of the signal `decl`, written at `written`, when it reads the index of a generation `for` around the signal: what a
+    /// loop declares is an array, whose elements have one type (§8.2.23, `E0188`).
+    pub(super) fn refuse_type_over_an_index(&mut self, decl: DeclarationId, written: BodyTypeId, ty: &CheckedType) {
+        let design = self.state.design;
+        let loops = design.generation_loops(decl);
+        if loops.is_empty() {
+            return;
+        }
+        let is_of_the_signal = |index: &DeclarationId| {
+            let index = design.declaration_data(*index);
+            loops.iter().map(|generation| design.declaration_data(*generation)).any(|around| around.file == index.file && around.span.start <= index.span.start && index.span.end <= around.span.end)
+        };
+        let Some(index) = ty.const_terms().iter().flat_map(|term| term.generation_indexes(design)).find(is_of_the_signal) else { return };
+        let name_of = |named: DeclarationId| design.declaration_data(named).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let message = format!("the type of `{}` reads `{}`, which each iteration gives another value: what a generation `for` declares is an array, whose elements have one type (§8.2.23)", name_of(decl), name_of(index));
+        self.coded(design.declaration_data(decl).file, "E0188", design.type_node(written).span, message, "not one type for every iteration");
     }
 
     /// The generation `for`s of `decl` the reader `expr` is not inside: the levels of its array the reader sees whole.
-    fn outside_loops(&self, decl: DeclarationId, expr: BodyExpressionId) -> Vec<DeclarationId> {
+    pub(super) fn outside_loops(&self, decl: DeclarationId, expr: BodyExpressionId) -> Vec<DeclarationId> {
         let inside = self.generation_loops_at(self.state.design.expression_node(expr).owner);
-        self.generation_loops(decl).into_iter().filter(|generation| !inside.contains(generation)).collect()
+        self.state.design.generation_loops(decl).into_iter().filter(|generation| !inside.contains(generation)).collect()
     }
 
     /// The generation `for`s a declaration `owner`, or a position inside it, is inside.
@@ -85,10 +95,20 @@ impl ModuleTyping<'_, '_> {
         self.outside_loops(decl, expr).into_iter().rev().fold(read, |inner, generation| CheckedType::Array(Box::new(inner), self.loop_length(generation)))
     }
 
+    /// Whether `decl` is a name the pattern of a generation `for` binds.
+    fn is_generation_variable(&self, decl: DeclarationId) -> bool {
+        let data = self.state.design.declaration_data(decl);
+        matches!(data.kind, DeclarationKind::Binding(_)) && data.parent.is_some_and(|parent| matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Generation(_)))
+    }
+
     /// The type a reader `expr` gets from the generated local `decl` (a `let`, an instance), whose table entry is the
     /// whole array: the levels of the generation `for`s the reader is inside are peeled.
+    /// A variable of the generation's own pattern holds the element of its iteration, no array of them.
     pub(in crate::types) fn generated_local(&self, expr: BodyExpressionId, decl: DeclarationId, whole: CheckedType) -> CheckedType {
-        let around = self.generation_loops(decl);
+        if self.is_generation_variable(decl) {
+            return whole;
+        }
+        let around = self.state.design.generation_loops(decl);
         let inside = self.generation_loops_at(self.state.design.expression_node(expr).owner);
         let mut ty = whole;
         for generation in around {
@@ -106,11 +126,12 @@ impl ModuleTyping<'_, '_> {
     /// The generation `decl` of a module body in `phase`: its header in the declarations, then its items as the module's own.
     pub(in crate::types) fn generation(&mut self, decl: DeclarationId, declarations: bool, mut item: impl FnMut(&mut Self, DeclarationId)) {
         let data = self.state.design.declaration_data(decl).clone();
-        let DeclarationKind::Generation(generation) = &data.kind else { return };
+        let DeclarationKind::Generation(_) = &data.kind else { return };
         if declarations {
-            self.generation_header(decl, generation);
+            self.generation_header(decl);
         }
-        for child in data.children.iter().copied() {
+        // a bundle signal is followed by the fields it stands for, as in the body itself
+        for child in self.state.design.module_items(&data.children) {
             match self.state.design.declaration_data(child).kind {
                 DeclarationKind::Param(_) => {
                     if declarations {
@@ -126,9 +147,14 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The range of a generation `for`, or the condition of a generation `if`, as a const expression, and the pattern of the
-    /// `for` bound to the element of the range.
-    fn generation_header(&mut self, decl: DeclarationId, generation: &GenerationData) {
-        let file = self.state.design.declaration_data(decl).file;
+    /// `for` bound to the element of the range: once, whether the body reaches the generation or a read of a `let` inside it does first.
+    fn generation_header(&mut self, decl: DeclarationId) {
+        let design = self.state.design;
+        let DeclarationKind::Generation(generation) = &design.declaration_data(decl).kind else { return };
+        if !self.state.modules.headers_typed.insert(decl) {
+            return;
+        }
+        let file = design.declaration_data(decl).file;
         match generation {
             GenerationData::For { pattern: pat, iter, .. } => {
                 self.state.positions.note(*iter, 3, "the range of a generation `for`");
@@ -146,6 +172,21 @@ impl ModuleTyping<'_, '_> {
                     self.within(TypeCheckContext::Const, |this| this.expressions().check(*cond, &CheckedType::Bool));
                 }
             }
+        }
+    }
+
+    /// Types the header of each generation around the item `item`, outermost first: the names its patterns bind have their types where `item`
+    /// is typed before the body reaches it.
+    pub(super) fn type_headers_around(&mut self, item: DeclarationId) {
+        let design = self.state.design;
+        let mut around = Vec::new();
+        let mut at = design.declaration_data(item).parent;
+        while let Some(owner) = at.filter(|owner| matches!(design.declaration_data(*owner).kind, DeclarationKind::Generation(_))) {
+            around.push(owner);
+            at = design.declaration_data(owner).parent;
+        }
+        for generation in around.into_iter().rev() {
+            self.generation_header(generation);
         }
     }
 
@@ -173,6 +214,8 @@ impl ModuleTyping<'_, '_> {
                 _ => None,
             },
             BodyExpressionKind::Call { .. } if self.state.design.call_is_probe(expr) => Some("a probe".to_string()),
+            // the values a template's block binds choose no template: each is judged as a bound value (row 8, `E0321`)
+            BodyExpressionKind::Struct { .. } if self.state.result.template_expression(expr).is_some() => None,
             kind => crate::pom::BodyWalk::new(self.state.design).expression_children(kind).into_iter().find_map(|child| self.runtime_read(child)),
         }
     }

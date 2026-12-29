@@ -6,7 +6,9 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use piperine_language::pom::{Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
+use piperine_language::pom::{Design, Impl, BodyExpressionKind, LanguageItem, NatureKind, ReflectedReference, Reflect, PomResolution};
+use piperine_language::types::Stage;
+use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::spec_tables::SpecTables;
@@ -200,6 +202,17 @@ impl StdSpecIndex {
         let table = &table[..table.find("\n>").expect("a note follows the engine table")];
         SpecTables::table_rows(table)
     }
+}
+
+#[test]
+fn no_std_function_is_written_const() {
+    // EVAL-04 (§3.9.4): `const fn` leaves the language, so no `fn` of the library is written `const`, and the whole library parses clean.
+    for path in StdDesign::msl_files(&StdDesign::std_directory()) {
+        let text = std::fs::read_to_string(&path).expect("a std file is UTF-8");
+        let written: Vec<&str> = text.lines().filter(|line| line.contains("const fn ") || line.contains("const extern ")).collect();
+        assert!(written.is_empty(), "{}: {written:?}", path.display());
+    }
+    assert!(StdDesign::codes(&StdDesign::embedded()).is_empty(), "the library builds clean");
 }
 
 #[test]
@@ -431,6 +444,34 @@ fn root_params_carry_a_where() {
 }
 
 #[test]
+fn hist02_ac6_declare_charge_flux_tracked_operators_keep_operands() {
+    // HIST-02 AC 6, §22.2.18: the three natures have a potential and no flow, so each is a signal-flow nature
+    let design = StdDesign::embedded();
+    for (nature, quantity) in [("Charge", "Coulomb"), ("Flux", "Weber"), ("Tracked", "Value")] {
+        let declaration = design.std_crate().find(&format!("analog::{nature}")).unwrap_or_else(|| panic!("std declares {nature}"));
+        assert_eq!(design.nature_kind(declaration.id()), NatureKind::SignalFlow, "{nature}");
+        assert!(design.std_crate().find(&format!("analog::{quantity}")).is_some(), "std declares {quantity}");
+    }
+    for probe in ["charge", "flux"] {
+        let function = design.std_crate().find(&format!("analog::{probe}")).and_then(|d| d.as_function()).unwrap_or_else(|| panic!("std declares {probe}"));
+        assert!(!function.is_intrinsic(), "{probe} has a body over `potential`");
+    }
+    // the operators that read the past of their operand keep it on a signal of `Tracked`, contributed once in one `analog` block
+    for (operator, held) in [
+        ("limexp", &["held"][..]),
+        ("absdelta", &["rising", "falling"]),
+        ("idtmod", &["over", "under"]),
+        ("slew", &["xin", "climb", "fall_away", "gap", "gap_back"]),
+        ("zi_nd", &["xin"]),
+    ] {
+        let module = design.std_crate().find(&format!("analog::{operator}")).and_then(|d| d.as_module()).unwrap_or_else(|| panic!("std declares {operator}"));
+        let tracked: Vec<String> = module.signals().iter().filter(|signal| signal.value_type().text() == "Tracked").map(|signal| signal.name().unwrap_or_default().to_string()).collect();
+        assert_eq!(tracked, held, "{operator}");
+        assert_eq!(module.analog_blocks().len(), 1, "{operator} contributes them in one block");
+    }
+}
+
+#[test]
 fn laplace_nd_has_state_signals_and_an_analog_block() {
     let design = StdDesign::embedded();
     let module = design.std_crate().find("analog::laplace_nd").and_then(|d| d.as_module()).expect("std declares laplace_nd");
@@ -648,11 +689,11 @@ fn monitors_resolve_into_std_monitor() {
 
 // ---- the library as a whole (STD-07 to STD-09, STD-17): layout, Index, intrinsics ----
 
-/// The sixteen namespaces of the library, the prelude last.
-const NAMESPACES: [&str; 16] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "records", "traits", "core", "sequences", "option", "numbers", "prelude"];
+/// The seventeen namespaces of the library, the prelude last.
+const NAMESPACES: [&str; 17] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "records", "traits", "core", "sequences", "option", "numbers", "complex", "prelude"];
 
 /// The namespaces the root declares and the prelude does not re-export: the SPICE model library (§22.13) and the
-/// generic MCU (§22.14).
+/// generic MCU (§22.15).
 const OUTSIDE_THE_PRELUDE: [&str; 2] = ["spice", "mcu"];
 
 /// The namespaces declared inside one of [`NAMESPACES`]: the classes of the core functions and modules (§22.8).
@@ -689,7 +730,7 @@ impl IndexName {
             return "core::structure";
         }
         let k: usize = entry.strip_prefix("§22.").and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()).and_then(|n| n.parse().ok()).unwrap_or_else(|| panic!("entry `{entry}` names a §22 section"));
-        ["values", "analog", "nets", "convert", "monitor", "io", "traits", "core", "records", "sequences", "option", "numbers"][k - 1]
+        ["values", "analog", "nets", "convert", "monitor", "io", "traits", "core", "records", "sequences", "option", "numbers", "spice", "complex"][k - 1]
     }
 }
 
@@ -727,7 +768,7 @@ fn each_namespace_holds_its_section() {
     let set = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<BTreeSet<String>>();
     assert_eq!(names("constants"), set(&["PI", "EULER_NUMBER", "ELEMENTARY_CHARGE", "BOLTZMANN_CONSTANT", "PLANCK_CONSTANT", "SPEED_OF_LIGHT", "ELECTRIC_CONSTANT", "MAGNETIC_CONSTANT", "CELSIUS_TO_KELVIN", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"]), "constants: §1 rule 3");
     assert_eq!(names("carriers"), set(&["Bit", "Electrical", "Thermal", "VSignal", "Voltage", "Current", "Temperature", "Power", "v", "i", "temp", "pwr", "Short"]), "carriers: §4 and §11");
-    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog", "core::structure", "records", "sequences", "option", "numbers"] {
+    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog", "core::structure", "records", "sequences", "option", "numbers", "complex"] {
         let mut wanted: BTreeSet<String> = StdSpecIndex::index_names().into_iter().filter(|n| !n.member && n.namespace == ns).map(|n| n.name).collect();
         for (space, name) in INDEX_AHEAD_OF_STD.iter().filter(|(space, _)| *space == ns) {
             assert!(wanted.remove(*name), "{space}::{name} is not an Index row any more: drop it from INDEX_AHEAD_OF_STD");
@@ -753,7 +794,7 @@ fn prelude_reexports_every_namespace() {
     }
     let expected: BTreeSet<String> = NAMESPACES.iter().filter(|n| **n != "prelude").chain(NESTED_NAMESPACES.iter()).chain(REEXPORTED_VARIANTS.iter()).map(|n| n.to_string()).collect();
     assert_eq!(globbed, expected);
-    assert_eq!(prelude.items().len(), 19, "one re-export per namespace, and the variants of `Option`");
+    assert_eq!(prelude.items().len(), 20, "one re-export per namespace, and the variants of `Option`");
 }
 
 #[test]
@@ -816,7 +857,7 @@ fn intrinsics_are_exactly_the_engine_table() {
     let intrinsic = |d: &piperine_language::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 51);
+    assert_eq!(intrinsics.len(), 54);
 }
 
 #[test]
@@ -1144,15 +1185,75 @@ fn a_blocked_item_is_refused_naming_its_form() {
     assert!(!text.to_lowercase().contains("generic"), "never `generic`: {text}");
 }
 
+/// The functions over a carrier as `std::core` declares them.
+struct CarrierFunction;
+
+impl CarrierFunction {
+    /// The function `name` of `core.msl`: its result, its stage, and each parameter with its type.
+    fn declared(design: &Design, name: &str) -> (String, Option<Stage>, Vec<(String, String)>) {
+        let found = StdDesign::declared_in_file(design, "core", name);
+        assert_eq!(found.len(), 1, "one declaration of `{name}` in core.msl");
+        let function = found[0].as_function().unwrap_or_else(|| panic!("`{name}` is a function"));
+        assert!(function.is_intrinsic() && function.body().is_none(), "`{name}` is an `extern \"intrinsic\"` function");
+        let bounds: Vec<String> = function.generics().first().map_or_else(Vec::new, |carrier| carrier.bounds().iter().map(|bound| bound.text().to_string()).collect());
+        assert_eq!(bounds, ["Continuous"], "the first parameter of `{name}` is a carrier");
+        let result = function.return_type().map_or_else(String::new, |result| result.text().to_string());
+        let parameters = function.params().into_iter().map(|parameter| (parameter.name().unwrap_or_default().to_string(), parameter.value_type().map_or_else(String::new, |ty| ty.text().to_string()))).collect();
+        (result, Stage::declared_by(design, found[0].id()), parameters)
+    }
+
+    /// `parameters` as owned pairs.
+    fn pairs(parameters: &[(&str, &str)]) -> Vec<(String, String)> {
+        parameters.iter().map(|(name, ty)| (name.to_string(), ty.to_string())).collect()
+    }
+}
+
 #[test]
-fn last_accepted_is_declared_in_std_core_with_its_stage() {
+fn hist01_ac1_declare_ddt_delay_last_accepted_convolve_functions_over_carrier() {
+    // HIST-01 AC 1 (§14 rule 3a, §22.8.1): the five are intrinsic functions bounded by `N: Continuous`, the first parameter the
+    // carrier and `b` the second node; `ddt` takes no tolerance
     let design = StdDesign::embedded();
-    let found = StdDesign::declared_in_file(&design, "core", "last_accepted");
-    assert_eq!(found.len(), 1, "one declaration in core.msl");
-    let module = found[0].as_module().expect("`last_accepted` is a module");
-    assert!(module.is_intrinsic(), "an `extern \"intrinsic\"` module");
-    assert_eq!(module.ports().len(), 1, "one input, `x`");
-    assert_eq!(piperine_language::types::Stage::declared_by(&design, found[0].id()), Some(piperine_language::types::Stage::Solve));
+    assert_eq!(CarrierFunction::declared(&design, "ddt"), ("f64".to_string(), Some(Stage::Continuous), CarrierFunction::pairs(&[("a", "N"), ("b", "Option<N>")])));
+    let delay = CarrierFunction::pairs(&[("a", "N"), ("td", "f64"), ("order", "Option<DelayInterpolation>"), ("b", "Option<N>")]);
+    assert_eq!(CarrierFunction::declared(&design, "delay"), ("f64".to_string(), Some(Stage::Continuous), delay));
+    let within = CarrierFunction::pairs(&[("a", "N"), ("td", "f64"), ("max", "f64"), ("order", "Option<DelayInterpolation>"), ("b", "Option<N>")]);
+    assert_eq!(CarrierFunction::declared(&design, "delay_within"), ("f64".to_string(), Some(Stage::Continuous), within));
+    let convolve = CarrierFunction::pairs(&[("a", "N"), ("second_integral", "K"), ("steady", "f64"), ("response", "R"), ("reltol", "Option<f64>"), ("abstol", "Option<f64>"), ("b", "Option<N>")]);
+    assert_eq!(CarrierFunction::declared(&design, "convolve"), ("f64".to_string(), Some(Stage::Continuous), convolve));
+    // the language items name functions, so a call of one places nothing
+    for item in [LanguageItem::Ddt, LanguageItem::Delay, LanguageItem::Convolve, LanguageItem::LastAccepted] {
+        assert!(item.is_core_function() && !item.is_core_module() && item.reads_a_carrier_history(), "{item:?}");
+    }
+}
+
+#[test]
+fn hist01_ac6_declare_cross_limit_functions_and_above_absdelta_last_crossing_modules() {
+    // HIST-01 AC 6 (§13 rule 22, §14.7, §22.2.5 to §22.2.7): `cross` and `limit` are intrinsic functions over a carrier, `b` the second
+    // node of the branch; the three operators built on them are modules whose first parameter is one carrier
+    let design = StdDesign::embedded();
+    let cross = CarrierFunction::pairs(&[("a", "N"), ("b", "Option<N>"), ("ttol", "Option<f64>"), ("etol", "Option<f64>")]);
+    assert_eq!(CarrierFunction::declared(&design, "cross"), ("Event".to_string(), Some(Stage::Continuous), cross));
+    let limit = CarrierFunction::pairs(&[("a", "N"), ("f", "F"), ("seed", "Option<f64>"), ("b", "Option<N>")]);
+    assert_eq!(CarrierFunction::declared(&design, "limit"), ("f64".to_string(), Some(Stage::Continuous), limit));
+    for item in [LanguageItem::Cross, LanguageItem::Limit] {
+        assert!(item.is_core_function() && !item.is_core_module() && item.reads_a_carrier() && !item.reads_a_carrier_history(), "{item:?}");
+    }
+    let core: Vec<LanguageItem> = LanguageItem::all().filter(|item| item.is_core_module()).collect();
+    assert_eq!(core, [LanguageItem::At, LanguageItem::Noise], "the two core modules left");
+    for (operator, result) in [("above", "Event"), ("absdelta", "Event"), ("last_crossing", "f64")] {
+        let module = design.std_crate().find(&format!("analog::{operator}")).and_then(|found| found.as_module()).unwrap_or_else(|| panic!("std declares the module {operator}"));
+        let first = module.ports().into_iter().next().unwrap_or_else(|| panic!("{operator} has a first port"));
+        assert_eq!((first.name(), first.value_type().text()), (Some("a"), "N"), "{operator}");
+        assert_eq!(module.result_type().map(|ty| ty.text()), Some(result), "{operator}");
+    }
+}
+
+#[test]
+fn sm18_ac1_declare_std_core_function_last_accepted_over_carrier() {
+    // SM-18 AC 1 (§14.15): `#[stage(solve)] fn last_accepted<N: Continuous>(a: N, b: Option<N>) -> Option<f64>`
+    let design = StdDesign::embedded();
+    let declared = ("Option<f64>".to_string(), Some(Stage::Solve), CarrierFunction::pairs(&[("a", "N"), ("b", "Option<N>")]));
+    assert_eq!(CarrierFunction::declared(&design, "last_accepted"), declared);
 }
 
 /// What `std` declares of a named item, read through the POM of the embedded library.
@@ -1310,10 +1411,16 @@ fn name13_ac1_declare_option_t_std_enum_derive_appendix() {
 struct OperatorImpls;
 
 impl OperatorImpls {
-    /// The self types of the impls of the trait `std::<path>`, as written.
+    /// The self types of the impls of the trait `std::<path>`, as written; those of a device model's own types (`std::spice`) are
+    /// left out, as its file alone names them.
     fn self_types(design: &Design, path: &str) -> BTreeSet<String> {
         let declared = design.std_crate().find(path).unwrap_or_else(|| panic!("std declares `{path}`"));
-        declared.as_trait().unwrap_or_else(|| panic!("`{path}` is a trait")).impls().iter().map(|implementation| implementation.self_value_type().text().to_string()).collect()
+        declared.as_trait().unwrap_or_else(|| panic!("`{path}` is a trait")).impls().iter().filter(|implementation| !Self::of_a_device_model(**implementation)).map(|implementation| implementation.self_value_type().text().to_string()).collect()
+    }
+
+    /// Whether `implementation` stands in a file of `std::spice`.
+    fn of_a_device_model(implementation: Impl<'_>) -> bool {
+        implementation.file().path().is_some_and(|path| path.components().any(|part| part.as_os_str() == "spice"))
     }
 }
 
@@ -1321,10 +1428,13 @@ impl OperatorImpls {
 fn every_number_type_implements_its_operators() {
     let design = StdDesign::embedded();
     let wanted = |types: &[&str]| types.iter().map(|name| name.to_string()).collect::<BTreeSet<String>>();
-    for operator in ["Add", "Sub", "Mul", "Div", "Rem"] {
-        assert_eq!(OperatorImpls::self_types(&design, &format!("traits::{operator}")), wanted(&["UInt<N>", "Int<N>", "Float<N>"]), "`{operator}` is implemented for each number family");
+    // `SFix` and `UFix` add, subtract and multiply, and declare no `Div` (§22.1.9 rule 3)
+    for operator in ["Add", "Sub", "Mul"] {
+        assert_eq!(OperatorImpls::self_types(&design, &format!("traits::{operator}")), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Complex", "SFix<N, F>", "UFix<N, F>"]), "`{operator}` is implemented for each number family, `Complex` (§22.14) and the fixed-point types");
     }
-    assert_eq!(OperatorImpls::self_types(&design, "traits::Neg"), wanted(&["Int<N>", "Float<N>"]), "`Neg` has no unsigned impl");
+    assert_eq!(OperatorImpls::self_types(&design, "traits::Div"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Complex"]), "`Div` is implemented for each number family and for `Complex` (§22.14)");
+    assert_eq!(OperatorImpls::self_types(&design, "traits::Rem"), wanted(&["UInt<N>", "Int<N>", "Float<N>"]), "`Rem` is implemented for each number family");
+    assert_eq!(OperatorImpls::self_types(&design, "traits::Neg"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Complex", "SFix<N, F>"]), "`Neg` is implemented for each number family (§1.5.20) and the signed types");
     assert_eq!(OperatorImpls::self_types(&design, "traits::PartialEq"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Logic<N>", "bool", "str"]), "the numbers, `bool` and `str` in `std::numbers`, and `Logic<N>` in `std::logic`");
     assert_eq!(OperatorImpls::self_types(&design, "traits::PartialOrd"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "str"]), "`bool` has no ordering");
 }
@@ -1335,9 +1445,33 @@ fn reversible_is_declared_with_its_impls() {
     let (generics, items) = TraitShape { path: "sequences::Reversible", generics: &[], items: &[] }.declared(&design);
     assert_eq!((generics, items), (vec!["T".to_string()], vec!["rev".to_string()]));
     let wanted = |types: &[&str]| types.iter().map(|name| name.to_string()).collect::<BTreeSet<String>>();
-    assert_eq!(OperatorImpls::self_types(&design, "sequences::Reversible"), wanted(&["Iterator<T>"]), "the reversible iterators are one type, whose reversibility the core tracks");
+    assert_eq!(OperatorImpls::self_types(&design, "sequences::Reversible"), wanted(&["Iterator<T>", "Range<T>"]), "the reversible iterators are one type, whose reversibility the core tracks, and the ranges over an integer");
     assert_eq!(OperatorImpls::self_types(&design, "traits::IntoIterator"), wanted(&["[T; N]", "Range<T>", "Iterator<T>"]));
     assert_eq!(OperatorImpls::self_types(&design, "traits::Zero"), wanted(&["UInt<N>", "Int<N>", "Float<N>"]));
+}
+
+#[test]
+fn every_iterator_method_of_a_range_is_declared_in_std() {
+    // NAME-09 (§1.5.11, H.6): the inherent impls of `Range<T>` declare each method of `Iterator<T>` (H.7), so a method of a range is
+    // found by the one lookup of any method, with no rule of its own.
+    let design = StdDesign::embedded();
+    // the methods an impl for the type declares, the inherent ones and those of a trait the type implements (`rev` of `Reversible`)
+    let methods_of = |self_type: &str| -> BTreeSet<String> {
+        design
+            .std_crate()
+            .declarations()
+            .into_iter()
+            .filter_map(|declaration| declaration.as_impl().filter(|implementation| implementation.self_value_type().text() == self_type))
+            .flat_map(|implementation| implementation.items())
+            .filter(|item| item.as_function().is_some())
+            .filter_map(|item| item.name().map(String::from))
+            .collect()
+    };
+    let iterator = methods_of("Iterator<T>");
+    assert!(iterator.len() >= 10, "the iterator methods: {iterator:?}");
+    let range = methods_of("Range<T>");
+    let missing: Vec<&String> = iterator.iter().filter(|name| !range.contains(*name)).collect();
+    assert!(missing.is_empty(), "Iterator methods a range does not declare: {missing:?}");
 }
 
 #[test]
@@ -1620,7 +1754,7 @@ fn the_behavioral_sources_take_a_law_over_their_controls() {
         let generics: Vec<&str> = module.generics().iter().map(|generic| generic.text()).collect();
         assert_eq!(generics, ["const V: usize", "F: Fn([Electrical; V], BehavioralEnvironment) -> f64"], "{name}'s law is a function of its controls");
         let value = module.param("value").unwrap_or_else(|| panic!("{name} has the param `value`"));
-        assert_eq!((value.value_type().text(), value.is_required()), ("F", true), "{name}'s law is required");
+        assert_eq!((value.value_type().text(), value.default().is_none()), ("F", true), "{name}'s law is required");
         let params: Vec<&str> = module.params().iter().filter_map(|param| param.name()).collect();
         assert_eq!(params, ["value", "temp", "dtemp", "tc1", "tc2", "reciproctc", "m", "reciprocm"], "{name} keeps its params");
     }
@@ -1640,4 +1774,241 @@ fn the_behavioral_sources_take_a_law_over_their_controls() {
         let body = ir.instance_at(path).map(|instance| instance.body().name().to_string()).unwrap_or_else(|| panic!("no instance {path}"));
         assert!(body.contains(law), "{path} is the source over its law: {body}");
     }
+}
+
+#[test]
+fn sm19_ac1_declare_behavioral_sources_controls_param_value_f() {
+    // SM-19 AC 1: the two behavioural sources take `controls: [Electrical; V]` and `value: F` over them; the two sensing
+    // sources take `controls`, `sense_p` and `sense_n` too, and their law takes the three lists and the environment
+    let design = StdDesign::embedded();
+    let plain = ("const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64", &["p", "n", "controls"][..]);
+    let sensing = ("const V: usize, const I: usize, F: Fn([Electrical; V], [Electrical; I], [Electrical; I], BehavioralEnvironment) -> f64", &["p", "n", "controls", "sense_p", "sense_n"][..]);
+    for (name, (generics, ports)) in [("BehavioralVoltageSource", plain), ("BehavioralCurrentSource", plain), ("SensingBehavioralVoltageSource", sensing), ("SensingBehavioralCurrentSource", sensing)] {
+        let module = design.std_crate().find(&format!("spice::source::behavioral::{name}")).and_then(|d| d.as_module()).unwrap_or_else(|| panic!("std declares {name}"));
+        let found: Vec<&str> = module.ports().iter().filter_map(|port| port.name()).collect();
+        assert_eq!(found, ports, "{name}");
+        let declared: Vec<&str> = module.generics().iter().map(|generic| generic.text()).collect();
+        assert_eq!(declared.join(", "), generics, "{name}");
+        let value = module.param("value").unwrap_or_else(|| panic!("{name} has the param `value`"));
+        assert_eq!((value.value_type().text(), value.default().is_none()), ("F", true), "{name}'s law is required");
+    }
+}
+
+#[test]
+fn sm25_ac1_delay_declares_its_order() {
+    // SM-25 AC 1: `std::core` declares `DelayInterpolation { Linear, Quadratic, Mixed }`, the prelude makes it visible by its
+    // single name, and `delay` takes it as its third parameter, `#[stage(const)] order: Option<DelayInterpolation>`
+    let design = StdDesign::embedded();
+    let enumeration = design.std_crate().find("core::DelayInterpolation").and_then(|found| found.as_enum()).expect("std::core declares DelayInterpolation");
+    let variants: Vec<String> = enumeration.variants().into_iter().filter_map(|variant| variant.name().map(str::to_string)).collect();
+    assert_eq!(variants, ["Linear", "Quadratic", "Mixed"]);
+    assert!(StdDesign::pub_names(&design, "core").contains("DelayInterpolation"));
+    let delay = design.std_crate().find("core::solve::delay").and_then(|found| found.as_function()).expect("std::core::solve declares delay");
+    let names: Vec<String> = delay.params().into_iter().filter_map(|parameter| parameter.name().map(str::to_string)).collect();
+    assert_eq!(names, ["a", "td", "order", "b"]);
+    let order = delay.params().into_iter().find(|parameter| parameter.name() == Some("order")).expect("the parameter order");
+    assert_eq!(order.value_type().expect("a declared type").text(), "Option<DelayInterpolation>");
+    assert_eq!(order.attribute("stage").map(|stage| stage.text()), Some("#[stage(const)]"));
+    // the prelude names the enum by its single name, and a call that gives the order checks clean
+    let model = "module Top(a: Electrical, b: Electrical) { }\nanalog for Top { v(b) +> delay(a, 1n, Some(DelayInterpolation::Quadratic)); }\n";
+    assert_eq!(CheckedSource::standard_findings(model), Vec::<(String, String)>::new());
+}
+
+#[test]
+fn sm27_ac1_complex_is_declared_with_its_operators_and_methods() {
+    // SM-27 AC 1: `std::complex` declares `Complex { re: f64, im: f64 }` and the four matrix functions, the prelude makes them
+    // visible by their single names, `Complex` implements `Add`, `Sub`, `Mul`, `Div` and `Neg`, and a model that
+    // calls every method and function checks clean
+    let design = StdDesign::embedded();
+    let wanted: BTreeSet<String> = ["Complex", "matrix_exponential", "matrix_inverse", "matrix_product", "matrix_square_root"].iter().map(|name| name.to_string()).collect();
+    assert_eq!(StdDesign::pub_names(&design, "complex"), wanted);
+    let complex = design.std_crate().find("complex::Complex").and_then(|found| found.as_struct()).expect("std::complex declares Complex");
+    let fields: Vec<(String, String)> = complex.fields().into_iter().map(|field| (field.name().unwrap_or_default().to_string(), field.value_type().text().to_string())).collect();
+    assert_eq!(fields, [("re".to_string(), "f64".to_string()), ("im".to_string(), "f64".to_string())]);
+    for operator in ["Add", "Sub", "Mul", "Div", "Neg"] {
+        assert!(OperatorImpls::self_types(&design, &format!("traits::{operator}")).contains("Complex"), "`Complex` implements `{operator}`");
+    }
+    let model = "fn methods(z: Complex) -> f64 {
+    let w = Complex::from_polar(2.0, 0.5) + Complex::new(1.0, -1.0) - z * z / z;
+    let v = -w.conj().scale(2.0).exp().ln().sqrt();
+    v.abs() + v.arg()
+}
+fn matrices(m: [[Complex; 2]; 2]) -> f64 {
+    let p = matrix_exponential(matrix_product(m, m));
+    match matrix_inverse(p) {
+        Some(inverse) => match matrix_square_root(inverse) {
+            Some(root) => root[0][0].re,
+            None => 0.0,
+        },
+        None => 0.0,
+    }
+}
+module Top(a: Electrical) { }
+analog for Top { i(a) +> methods(Complex::new(v(a), 1.0)) + matrices([[Complex::new(v(a), 0.0); 2]; 2]); }
+";
+    assert_eq!(CheckedSource::standard_findings(model), Vec::<(String, String)>::new());
+}
+
+#[test]
+fn sm27_complex_is_read_only_by_a_design_that_names_it() {
+    // §3.6.2: `std::complex` is `#[on_demand]`: the re-export of the prelude reads no file, and a design that writes the
+    // name of the namespace or of one of its items reads `complex.msl`; `#[on_demand]` outside `std` is `E0904`
+    let reads = |body: &str| {
+        let design = Design::builder().source("top.msl", body).build();
+        assert_eq!(StdDesign::codes(&design), Vec::<String>::new(), "{body}: {:?}", design.diagnostics());
+        design.std_crate().files().iter().any(|file| file.path().is_some_and(|path| path.ends_with("complex.msl")))
+    };
+    assert!(!reads("module Top(a: Electrical) { }\nanalog for Top { i(a) +> 1m * v(a).sqrt(); }\n"));
+    for named in [
+        "fn f(z: Complex) -> f64 { z.re }\n",
+        "fn f() -> bool { matrix_inverse([[1.0]]).is_some() }\n",
+        "use std::complex::*;\n",
+    ] {
+        let design = Design::builder().source("top.msl", named).build();
+        assert!(design.std_crate().files().iter().any(|file| file.path().is_some_and(|path| path.ends_with("complex.msl"))), "{named}");
+    }
+    let misplaced = CheckedSource::standard_findings("#[on_demand]\nmod own { }\nmodule Top(a: Electrical) { }\n");
+    assert_eq!(misplaced.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0904"], "{misplaced:?}");
+}
+
+/// The devices of `std::spice` that take a multiplicity `m`, and the row of §22.13 rule 11 each has.
+struct MultiplicityAdoption;
+
+impl MultiplicityAdoption {
+    /// The modules of `std::spice` with a param `m`.
+    const WITH_MULTIPLIER: [&str; 81] = [
+        "BehavioralCurrentSource",
+        "BehavioralVoltageSource",
+        "Bjt",
+        "Bsim1",
+        "Bsim2",
+        "Bsim3",
+        "Bsim3SoiDd",
+        "Bsim3SoiDdBodyContact",
+        "Bsim3SoiDdBodyContactSelfHeating",
+        "Bsim3SoiDdBodyNode",
+        "Bsim3SoiDdBodyNodeSelfHeating",
+        "Bsim3SoiDdSelfHeating",
+        "Bsim3SoiFd",
+        "Bsim3SoiFdBodyContact",
+        "Bsim3SoiFdBodyContactSelfHeating",
+        "Bsim3SoiFdBodyNode",
+        "Bsim3SoiFdBodyNodeSelfHeating",
+        "Bsim3SoiFdSelfHeating",
+        "Bsim3SoiPd",
+        "Bsim3SoiPdBodyContact",
+        "Bsim3SoiPdBodyContactSelfHeating",
+        "Bsim3SoiPdBodyNode",
+        "Bsim3SoiPdBodyNodeSelfHeating",
+        "Bsim3SoiPdSelfHeating",
+        "Bsim3V0",
+        "Bsim3V1",
+        "Bsim3V32",
+        "Bsim4",
+        "Bsim4Soi",
+        "Bsim4SoiBodyContact",
+        "Bsim4SoiBodyContactSelfHeating",
+        "Bsim4SoiBodyNode",
+        "Bsim4SoiBodyNodeSelfHeating",
+        "Bsim4SoiSelfHeating",
+        "Bsim4V5",
+        "Bsim4V6",
+        "Bsim4V7",
+        "Capacitor",
+        "CurrentControlledCurrentSource",
+        "CurrentSource",
+        "Diode",
+        "DiodeSelfHeating",
+        "GeometricDiode",
+        "GeometricDiodeSelfHeating",
+        "GeometricInductor",
+        "Hfet1",
+        "Hfet2",
+        "Hicum2",
+        "Hicum2SelfHeating",
+        "Hisim2",
+        "HisimHv1",
+        "HisimHv1SelfHeating",
+        "HisimHv1Substrate",
+        "HisimHv1SubstrateSelfHeating",
+        "HisimHv2",
+        "HisimHv2SelfHeating",
+        "HisimHv2Substrate",
+        "HisimHv2SubstrateSelfHeating",
+        "Inductor",
+        "Jfet",
+        "Jfet2",
+        "Mesa",
+        "Mesfet",
+        "Mos1",
+        "Mos2",
+        "Mos3",
+        "Mos6",
+        "Mos9",
+        "Resistor",
+        "SemiconductorCapacitor",
+        "SemiconductorResistor",
+        "SensingBehavioralCurrentSource",
+        "SensingBehavioralVoltageSource",
+        "Soi3",
+        "Soi3Body",
+        "Soi3BodySelfHeating",
+        "Vbic",
+        "VbicSelfHeating",
+        "Vdmos",
+        "VdmosSelfHeating",
+        "VoltageControlledCurrentSource",
+    ];
+
+    /// The `.msl` sources under `directory`, their texts joined.
+    fn sources(directory: &std::path::Path) -> String {
+        let mut paths: Vec<PathBuf> = std::fs::read_dir(directory).expect("a directory of the library").map(|entry| entry.expect("an entry").path()).collect();
+        paths.sort();
+        paths.iter().map(|path| if path.is_dir() { Self::sources(path) } else if path.extension().is_some_and(|extension| extension == "msl") { std::fs::read_to_string(path).expect("a source") } else { String::new() }).collect()
+    }
+
+    /// The rows of the adoption table of §22.13 rule 11 as `(devices cell, adopts cell, reason cell)`.
+    fn rows() -> Vec<(String, String, String)> {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/part_vii_stdlib.md");
+        let page = std::fs::read_to_string(path).expect("part VII");
+        let from = page.find("| Device | Adopts `InstanceMultiplicity` | Why |").expect("the adoption table");
+        page[from..]
+            .lines()
+            .skip(2)
+            .map(str::trim)
+            .take_while(|line| line.starts_with('|'))
+            .filter_map(|line| {
+                let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+                match cells[..] {
+                    [devices, adopts, why] => Some((devices.to_string(), adopts.to_string(), why.to_string())),
+                    _ => None,
+                }
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn sm22_ac2_device_without_instancemultiplicity_has_row_reason() {
+    let sources = MultiplicityAdoption::sources(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("std/spice"));
+    let rows = MultiplicityAdoption::rows();
+    for device in MultiplicityAdoption::WITH_MULTIPLIER {
+        let adopts = sources.contains(&format!("InstanceMultiplicity for {device} ")) || sources.contains(&format!("InstanceMultiplicity for {device}<"));
+        let row = rows.iter().find(|(devices, _, _)| devices.contains(&format!("`{device}`"))).unwrap_or_else(|| panic!("`{device}` has no row of §22.13 rule 11"));
+        assert_eq!(row.1 == "yes", adopts, "`{device}`: the table and the sources differ");
+        assert!(!row.2.is_empty(), "`{device}` has no reason");
+    }
+}
+
+#[test]
+fn no_msl_source_calls_expect() {
+    // CHK-01 AC 6: `Option::expect` left the library, so no `.msl` source of the workspace, of its tests or of its examples
+    // calls it
+    let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let calls: Vec<PathBuf> = ["crates", "tests", "examples"]
+        .into_iter()
+        .flat_map(|directory| StdDesign::msl_files(&repository.join(directory)))
+        .filter(|path| std::fs::read_to_string(path).expect("an msl source is UTF-8").contains(".expect("))
+        .collect();
+    assert_eq!(calls, Vec::<PathBuf>::new(), "`.msl` sources that call `Option::expect`");
 }

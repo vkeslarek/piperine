@@ -7,13 +7,12 @@
 //! constructor of a tuple, a struct or an array), each constructor keeps the rows that cover it,
 //! and the columns it opens (its fields) are judged with the rest.
 
-use std::collections::BTreeMap;
-
+use crate::stack::Stack;
 use crate::pom::{DeclarationId, DeclarationKind, Design};
 
 use crate::types::value::aggregate::FieldType;
 use crate::types::generics::generics::GenericSignature;
-use crate::types::{CheckedType, Length, Nominal, Substitution};
+use crate::types::{CheckedType, Length, Nominal, Substitution, Types};
 
 /// What one alternative of a pattern covers of its scrutinee.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -35,19 +34,80 @@ pub(in crate::types) enum Covers {
     Opaque,
 }
 
+/// The values of an integer type as the coverage lists them (§1.6.4, §1.6.5): its range within the `i128` the coverage cuts, a
+/// type of any width included. A type whose range lies within `-2^126 ..= 2^126 - 1` is listed exactly; a wider one is listed over
+/// that span, and a bound a pattern writes beyond it completes the coverage only when it is the very end of the type, so the
+/// wide values past the span are never taken for covered.
+pub(in crate::types) struct IntegerDomain {
+    /// The first value the coverage cuts from.
+    pub(in crate::types) low: i128,
+    /// The last value the coverage cuts to.
+    pub(in crate::types) high: i128,
+    /// The least value of the type, when an `i128` holds it.
+    least: Option<i128>,
+    /// The greatest value of the type, when an `i128` holds it.
+    greatest: Option<i128>,
+}
+
+impl IntegerDomain {
+    /// The span of the listed values: `2^126` either side.
+    const SPAN: i128 = 1 << 126;
+
+    /// The domain of an integer type, `None` for any other type.
+    pub(in crate::types) fn of(ty: &CheckedType) -> Option<IntegerDomain> {
+        let (least, greatest) = match ty {
+            CheckedType::UnsignedInteger(n) => (Some(0), 1u128.checked_shl(*n).and_then(|count| i128::try_from(count - 1).ok())),
+            CheckedType::Integer(n) => {
+                let magnitude = 1u128.checked_shl(n - 1);
+                (magnitude.and_then(|half| 0i128.checked_sub_unsigned(half)), magnitude.and_then(|half| i128::try_from(half - 1).ok()))
+            }
+            _ => return None,
+        };
+        let signed = matches!(ty, CheckedType::Integer(_));
+        let low = if signed { least.map_or(-Self::SPAN, |value| value.max(-Self::SPAN)) } else { 0 };
+        let high = greatest.map_or(Self::SPAN - 1, |value| value.min(Self::SPAN - 1));
+        Some(IntegerDomain { low, high, least, greatest })
+    }
+
+    /// The first value a range pattern covers, from the `written` low bound (`None` for none): `None` when it is beyond the span
+    /// and is not the least value of the type, which the coverage cannot list.
+    pub(in crate::types) fn first_of(&self, written: Option<i128>) -> Option<i128> {
+        match written {
+            None => Some(self.low),
+            Some(value) if value >= self.low => Some(value),
+            Some(value) if Some(value) == self.least => Some(self.low),
+            Some(_) if self.least == Some(self.low) => Some(self.low),
+            Some(_) => None,
+        }
+    }
+
+    /// The last value a range pattern covers, from the `written` high bound (`None` for none): `None` when it is beyond the span
+    /// and is not the greatest value of the type, which the coverage cannot list.
+    pub(in crate::types) fn last_of(&self, written: Option<i128>) -> Option<i128> {
+        match written {
+            None => Some(self.high),
+            Some(value) if value <= self.high => Some(value),
+            Some(value) if Some(value) == self.greatest => Some(self.high),
+            Some(_) if self.greatest == Some(self.high) => Some(self.high),
+            Some(_) => None,
+        }
+    }
+}
+
 /// One row of the matrix: what one alternative covers in each column.
 type Row = Vec<Covers>;
 
 /// The judgement of coverage over one design.
-pub(in crate::types) struct Coverage<'d> {
+pub(in crate::types) struct Coverage<'t, 'd> {
     design: &'d Design,
-    layouts: &'d BTreeMap<DeclarationId, Vec<FieldType>>,
+    /// What the check knows: the typed fields of each struct and variant, and the values of their const arguments.
+    types: &'t Types<'d>,
 }
 
-impl<'d> Coverage<'d> {
-    /// The coverage over `design`, with the typed fields of each struct and variant in `layouts`.
-    pub(in crate::types) fn new(design: &'d Design, layouts: &'d BTreeMap<DeclarationId, Vec<FieldType>>) -> Self {
-        Coverage { design, layouts }
+impl<'t, 'd> Coverage<'t, 'd> {
+    /// The coverage over the design `types` checks.
+    pub(in crate::types) fn new(types: &'t Types<'d>) -> Self {
+        Coverage { design: types.design, types }
     }
 
     /// The first value of `scrut` that `covered` leaves out, written as the pattern that would
@@ -58,8 +118,17 @@ impl<'d> Coverage<'d> {
     }
 
     /// The first combination of values of the column types `tys` that no row covers, one pattern
-    /// per column; `None` when the rows cover them all.
+    /// per column; `None` when the rows cover them all, which a row of wildcards does alone. Each column is one step deeper, and a
+    /// struct of a device's parameters has hundreds.
     fn missing_rows(&self, tys: &[CheckedType], rows: &[Row]) -> Option<Vec<String>> {
+        if rows.iter().any(|row| row.iter().all(|cell| matches!(cell, Covers::All))) {
+            return None;
+        }
+        Stack::deep(|| self.missing_in_columns(tys, rows))
+    }
+
+    /// [`Coverage::missing_rows`], one column at a time.
+    fn missing_in_columns(&self, tys: &[CheckedType], rows: &[Row]) -> Option<Vec<String>> {
         let Some((first, rest)) = tys.split_first() else {
             return rows.is_empty().then(Vec::new);
         };
@@ -84,8 +153,10 @@ impl<'d> Coverage<'d> {
                 let items = vec![(**element).clone(); *length as usize];
                 self.missing_product(&items, rest, rows, |parts| format!("[{}]", parts.join(", ")))
             }
-            CheckedType::UnsignedInteger(n) if *n <= 126 => self.missing_integers(0, (1i128 << n) - 1, rest, rows),
-            CheckedType::Integer(n) if *n <= 126 => self.missing_integers(-(1i128 << (n - 1)), (1i128 << (n - 1)) - 1, rest, rows),
+            CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => {
+                let domain = IntegerDomain::of(first).expect("an integer type has a domain");
+                self.missing_integers(domain.low, domain.high, rest, rows)
+            }
             _ => {
                 let sub = Self::specialize(rows, |c| match c {
                     Covers::All => vec![vec![]],
@@ -147,12 +218,12 @@ impl<'d> Coverage<'d> {
     /// The typed fields of the struct or variant `owner` as the instance `nominal` has them: the declared field types with
     /// the arguments of `nominal` in the place of the type parameters.
     fn instance_fields(&self, owner: DeclarationId, nominal: &Nominal) -> Vec<FieldType> {
-        let declared = self.layouts.get(&owner).cloned().unwrap_or_default();
+        let declared = self.types.layouts.get(&owner).cloned().unwrap_or_default();
         if nominal.arguments.is_empty() {
             return declared;
         }
         let substitution = Substitution::of(&GenericSignature::of(self.design, nominal.declaration), &nominal.arguments);
-        declared.into_iter().map(|field| FieldType { value_type: substitution.apply(&field.value_type), ..field }).collect()
+        declared.into_iter().map(|field| FieldType { value_type: substitution.instantiate(self.types, &field.value_type), ..field }).collect()
     }
 
     /// An enum: each variant is a constructor opening its fields as columns.

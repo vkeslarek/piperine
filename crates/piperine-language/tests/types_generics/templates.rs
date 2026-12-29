@@ -1,11 +1,12 @@
 //! Scope: templates as values (`docs/spec` §8.4): a template
 //! `Name { params }` is a value of its module's type wherever a value goes (`E0319` for a missing
 //! required param, `E0362` outside a const context, `E0112` as a carried type), a placement
-//! through a template or a function result types as its module (`E0361` for a param block), and
+//! through a template or a function result types as its module (a param block binds the template again, P5.5), and
 //! `C: Fn(P)` holds for a module whose ports match.
 
 use piperine_language::pom::{Design, DesignDiagnostic, BodyExpressionId};
 use piperine_language::types::{Callee, ConstTerm, GenericValue, CheckedType, Types};
+use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// The natures and the two modules every source of this file shares.
 const PRELUDE: &str = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
@@ -35,6 +36,18 @@ impl TemplateSource {
             Ok(_) => Vec::new(),
             Err(found) => Self::codes_of(&found),
         }
+    }
+
+    /// The codes `Top` is refused with by elaboration, none when it elaborates.
+    fn elaboration_codes(text: &str) -> Vec<String> {
+        SourceElaboration::run(text, "Top").err().map(|found| Self::codes_of(&found)).unwrap_or_default()
+    }
+
+    /// Asserts that `Top` elaborates once the item `cs` of `Cell` is `pub`, and that it is refused for that alone while it is not.
+    fn elaborates_with_a_pub_item(&self) {
+        assert_eq!(Self::elaboration_codes(&self.text), ["E0343"], "{}", self.text);
+        let open = self.text.replacen("module Cell(a: E) { cs:", "module Cell(a: E) { pub cs:", 1);
+        assert_eq!(Self::elaboration_codes(&open), [""; 0], "{open}");
     }
 
     /// The codes of `found`, in order.
@@ -81,9 +94,9 @@ fn a_template_leaving_a_required_param_is_e0319() {
 
 #[test]
 fn a_template_that_is_not_const_is_e0362() {
-    // §8.4.6 (GN-21 AC 3): a template-valued expression is a const expression
+    // §8.4.6 (GN-21 AC 3), §8.1.19: a value of a template's block is a position of row 8, and a probe is later than `param`
     let source = TemplateSource::new("module Top(x: E) { let t = Cell { cs: v(x) }; }");
-    assert_eq!(source.codes(), ["E0362"], "{}", source.message());
+    assert_eq!(source.codes(), ["E0321"], "{}", source.message());
 }
 
 #[test]
@@ -126,10 +139,10 @@ fn a_placement_through_a_template_or_a_function_types_as_its_module() {
 
 #[test]
 fn a_param_block_on_a_template_placement_is_e0361() {
-    // §8.4.4 (GN-22 AC 2): the params belong to the template, so `C1(x) { cs: 2.0 }` and `pick(true)(x) { cs: 2.0 }` are `E0361`
+    // §8.4.4 (CALL-05 AC 1, P5.5): the code `E0361` of the name is retired, a template applied again binds again: `C1(x) { cs: 2.0 }` is `C1 { cs: 2.0 }(x)`, and so is `pick(true)(x) { cs: 2.0 }`
     let head = "const C1: Cell = Cell { cs: 30.0 };\nfn pick(big: bool) -> Cell { Cell { cs: 2.0 } }\n";
     let source = TemplateSource::new(&format!("{head}module Top(x: E) {{ let a = C1(x) {{ cs: 2.0 }}; let c = pick(true)(x) {{ cs: 2.0 }}; }}"));
-    assert_eq!(source.codes(), ["E0361", "E0361"], "{}", source.message());
+    assert!(source.codes().is_empty(), "{}", source.message());
 }
 
 /// Two modules with the ports of `Fn(E, E)`, one that differs, and a bank bound by `C: Fn(E, E)`.
@@ -306,7 +319,7 @@ fn an_unread_let_of_a_template_item_is_e0181() {
 #[test]
 fn a_template_param_value_may_read_the_placing_modules_params() {
     // §8.4.6 (finding 36): a template value handed to a param of module type is a const expression over params, so it may read
-    // the placing module's params; one that reads a port is `E0362`
+    // the placing module's params; one that reads a port is `E0321`, a value of the template's block (§8.1.19)
     let head = "module Plain(a: E) { cell: Cell; let c0 = cell(a); }\nfn sized(l: f64) -> Cell { Cell { cs: l } }\n\
                 fn pick(big: bool) -> Cell { if big { Cell { cs: 2.0 } } else { Cell { cs: 1.0 } } }\n";
     for (form, codes) in [
@@ -314,7 +327,7 @@ fn a_template_param_value_may_read_the_placing_modules_params() {
         ("let b = Plain(x) { cell: sized(l) };", &[]),
         ("let b = Plain(x) { cell: pick(sel) };", &[]),
         ("let b = Plain(x) { cell: if sel { Cell { cs: l } } else { Cell } };", &[]),
-        ("let b = Plain(x) { cell: Cell { cs: v(x) } };", &["E0362"]),
+        ("let b = Plain(x) { cell: Cell { cs: v(x) } };", &["E0321"]),
     ] {
         let source = TemplateSource::new(&format!("{head}module Top(x: E) {{ l: f64 = 2.0; sel: bool = true; {form} }}"));
         assert_eq!(source.codes(), codes, "{form}: {}", source.message());
@@ -436,4 +449,89 @@ fn a_param_declared_as_an_array_of_templates_checks_its_default_and_its_placemen
     assert!(repeated.codes().is_empty(), "{:?}: {}", repeated.codes(), repeated.message());
     let repeated_wrong = TemplateSource::new("module Top() { pair: [Cell; 2] = [Sizing { size: 1.0 }; 2]; }\n");
     assert_eq!(repeated_wrong.codes(), ["E0180"], "a repeat of another module");
+}
+
+#[test]
+fn a_module_let_of_a_template_item_waits_for_its_first_use() {
+    // §8.4.8: a `let` of a module body with no type bound to `c0.cs` takes the type its first use wants, before or after it in the
+    // body and through another `let`; one that nothing reads is `E0181` at the read, once.
+    // The use is an argument of `wants`: a `let` of a module body takes no annotation of its own (Appendix B)
+    let bank = |items: &str| {
+        TemplateSource::new(&format!(
+            "fn wants(x: f64) -> f64 {{ x }}\nmodule Bank<C: Fn(E)>(a: E) {{ cell: C; let c0 = cell(a); signal p: E; {items} }}\n\
+             module Top(x: E) {{ let bank = Bank::<_>(x) {{ cell: Cell {{ cs: 2.0 }} }}; }}"
+        ))
+    };
+    for (items, codes) in [
+        ("let t = c0.cs;", &["E0181"][..]),
+        ("let t = c0.cs; let u = t;", &["E0181"]),
+        ("let t = wants(c0.cs);", &[]),
+        ("let t = c0.cs; let u = wants(t * 2.0);", &[]),
+        ("let u = wants(t * 2.0); let t = c0.cs;", &[]),
+        ("let t = c0.cs; let u = t; let w = wants(u);", &[]),
+    ] {
+        let source = bank(items);
+        assert_eq!(source.codes(), codes, "{items}: {}", source.message());
+        if codes.is_empty() {
+            source.elaborates_with_a_pub_item();
+        }
+    }
+}
+
+#[test]
+fn the_stage_of_a_template_item_is_the_latest_of_the_modules_its_param_is_given() {
+    // §8.4.8, Appendix B.2.1 row 12: `s = c.k` reads the item of the module the template names, so a `pub` param or a `let` over one
+    // stands in a definition as it does through a concrete `cell: Cell`; the item of one module among those given that reads the solve
+    // makes the read `E0336`
+    let holder = |placed: &str| {
+        TemplateSource::new(&format!(
+            "module Fixed(a: E) {{ pub k: f64 = 1.0; }}\nmodule Twice(a: E) {{ j: f64 = 1.0; pub let k = j * 2.0; }}\n\
+             module Probed(a: E) {{ pub let k = v(a); }}\n\
+             module Holder<C: Fn(E)>(a: E) {{ cell: C; let c = cell(a); signal s: Bit<f64>; s = c.k; }}\n\
+             module Outer<D: Fn(E)>(a: E) {{ inner: D; let h = Holder(a) {{ cell: inner }}; }}\n\
+             module Top(x: E) {{ {placed} }}"
+        ))
+    };
+    for (placed, codes) in [
+        ("let h = Holder(x) { cell: Fixed { } };", &[][..]),
+        ("let h = Holder(x) { cell: Twice { } };", &[]),
+        ("let h = Holder(x) { cell: Fixed { } }; let g = Holder(x) { cell: Twice { } };", &[]),
+        ("let h = Outer(x) { inner: Fixed { } };", &[]),
+        ("let h = Holder(x) { cell: Probed { } };", &["E0336"]),
+        ("let h = Holder(x) { cell: Fixed { } }; let g = Outer(x) { inner: Probed { } };", &["E0336"]),
+    ] {
+        let source = holder(placed);
+        assert_eq!(source.codes(), codes, "{placed}: {}", source.message());
+    }
+}
+
+#[test]
+fn a_tuple_pattern_gives_each_name_the_type_its_use_wants_of_a_template_item() {
+    // §8.4.8, §1.2.4: `let (p, q) = (c0.cs, 1.0);` binds `p` to the read as `let p = c0.cs;` does, in a body and in a block; a read that
+    // nothing gives a type, and one in a tuple held whole, is `E0181`. In a body the use is an argument of `wants`: its `let` takes no annotation (Appendix B)
+    let bank = |items: &str, block: &str| {
+        TemplateSource::new(&format!(
+            "fn wants(x: f64) -> f64 {{ x }}\nmodule Bank<C: Fn(E)>(a: E) {{ cell: C; let c0 = cell(a); signal p: E; {items} }}\nanalog<C> for Bank<C> {{ {block} }}\n\
+             module Top(x: E) {{ let bank = Bank::<_>(x) {{ cell: Cell {{ cs: 2.0 }} }}; }}"
+        ))
+    };
+    for (items, block, codes) in [
+        ("let (s, t) = (c0.cs, 1.0); let u = wants(s * t);", "", &[][..]),
+        ("let u = wants(s); let (s, t) = (c0.cs, 1.0);", "", &[]),
+        ("let ((s, t), r) = ((c0.cs, 1.0), 2.0); let u = wants(s * t * r);", "", &[]),
+        ("let ((s, t), r) = ((c0.cs, 1.0), 2.0); let u = wants(t * r);", "", &["E0181"]),
+        ("", "let (s, t) = (c0.cs, 1.0); let u: f64 = s * t;", &[]),
+        ("let (s, t) = (c0.cs, 1.0);", "", &["E0181"]),
+        ("let (s, t) = (c0.cs, 1.0); let u = wants(t);", "", &["E0181"]),
+        ("let s = (c0.cs, 1.0);", "", &["E0181"]),
+        ("let (_, t) = (c0.cs, 1.0);", "", &["E0181"]),
+        // in generation each name is an array outside the loop (§8.2.23)
+        ("for k in 0..2 { let (s, t) = (c0.cs, 1.0); let u = wants(s * t); } let w = wants(s[0] + t[1]);", "", &[]),
+    ] {
+        let source = bank(items, block);
+        assert_eq!(source.codes(), codes, "{items} {block}: {}", source.message());
+        if codes.is_empty() {
+            source.elaborates_with_a_pub_item();
+        }
+    }
 }

@@ -1,0 +1,9 @@
+* the overlap and Meyer capacitances of an n-channel level-9 transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, the gate between vto - phi and von: the depletion branch of the three capacitances
+V1 vin 0 DC 0.3 AC 1.0
+R1 vin g 1e5
+V2 vdd 0 DC 2.0
+R2 vdd d 10000.0
+M1 d g 0 0 nm1 w=1e-05 l=2e-06
+.model nm1 nmos (level=9 vto=0.7 kp=6e-05 gamma=0.45 phi=0.7 nsub=1e16 tox=2.5e-08 u0=550.0 theta=0.1 eta=0.05 kappa=0.4 delta=0.3 vmax=1.5e5 xj=2e-07 nfs=1e11 ld=1e-07 cgso=4e-10 cgdo=3e-10 cgbo=2e-10)
+.ac dec 10 1k 1G
+.end

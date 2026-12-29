@@ -1,0 +1,12 @@
+//! Twin of `nmos_id_vds.cir`: the e2e fixture nmos_id_vds: the output curve at vgs = 3 V with rd = rs = 100 Ohm.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module NmosIdVds() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 3.0 }(g, gnd);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), vto: Some(1.0), kp: Some(2e-05), lambda: 0.02, rd: Some(100.0), rs: Some(100.0) }(d, g, gnd, gnd);
+}

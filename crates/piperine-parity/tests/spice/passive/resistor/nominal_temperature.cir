@@ -1,0 +1,7 @@
+* tc1 against a model tnom of 50 C at 27 C (tnom_res)
+V1 vin 0 DC 10
+R1 vin out 1k
+R2 out 0 3k rt
+.model rt R tnom=50 tc1=0.002
+.op
+.end

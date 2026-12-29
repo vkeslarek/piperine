@@ -1,0 +1,16 @@
+//! Twin of `junction_ac_given.cir`: the junction capacitances given as cbd and cbs in AC, with their sidewalls.
+mod devices;
+use devices::*;
+use std::spice::mosfet::Mos2;
+
+module JunctionAcGiven() {
+    signal d: Electrical;
+    signal g: Electrical;
+    signal vb: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 2.0 }(d, gnd);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let v3 = Source { dc: -1.0, ac: 1.0 }(vb, gnd);
+    let r3 = Resistor { r: 10000.0 }(vb, b);
+    let m1 = Mos2 { w: Some(2e-05), l: Some(4e-06), pd: 3e-05, ps: 5e-05, vto: Some(0.8), kp: Some(4e-05), gamma: Some(0.5), phi: Some(0.65), tox: 5e-08, nsub: Some(1e16), ucrit: 20000.0, uexp: 0.1, delta: 0.3, xj: 3e-07, ld: 2e-07, cbd: Some(2e-14), cbs: Some(3e-14), cjsw: Some(5e-10), mj: 0.45, mjsw: 0.3, pb: 0.75 }(d, g, gnd, b);
+}

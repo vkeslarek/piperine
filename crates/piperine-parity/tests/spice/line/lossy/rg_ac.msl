@@ -1,0 +1,14 @@
+//! Twin of `rg_ac.cir`: AC of the RG line: the resistive two-port at every frequency.
+mod devices;
+use devices::*;
+use std::spice::line::LossyTransmissionLine;
+
+module RgAc() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(s, gnd);
+    let rs = Resistor { r: 50.0 }(s, a);
+    let o1 = LossyTransmissionLine { r: 5.0, g: 1e-3, len: 10.0 }(a, gnd, b, gnd);
+    let rl = Resistor { r: 1k }(b, gnd);
+}

@@ -1,0 +1,12 @@
+//! Twin of `ft_pnp.cir`: ft against ic of a pnp at a middle collector current: the base and the collector current from 1 MHz to 10 GHz.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module FtPnp() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: -0.76, ac: 1.0 }(b, gnd);
+    let v2 = Source { dc: -3.0 }(c, gnd);
+    let q1 = Bjt { polarity: BjtPolarity::Pnp, is: 1e-16, bf: 60.0, vaf: Some(40.0), ikf: Some(0.05), rb: 80.0, re: Some(2.0), rc: Some(15.0), cje: 1.5p, vje: 0.75, mje: 0.4, tf: 0.6n, xtf: 1.5, vtf: Some(3.0), itf: 0.03, ptf: 20.0, cjc: 0.8p, vjc: 0.65, mjc: 0.45, xcjc: 0.5, tr: 20n, cjs: 0.5p }(c, b, gnd, gnd);
+}

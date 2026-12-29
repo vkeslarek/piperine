@@ -1,11 +1,22 @@
 //! What the engine knows of a net: its identity and its description, taken
 //! from the pins bound to it. The owner assigns the ids.
 
+use crate::shared_bytes::SharedBytes;
 use crate::array::{ArrayInitialValue, ElementRuns};
 
 /// A net of the design, numbered by the owner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DigitalNetId(pub u32);
+
+impl DigitalNetId {
+    /// The first id that names a param inside a param net and not a net.
+    pub const PARAMS: u32 = 1 << 31;
+
+    /// Whether this id names a param inside a param net.
+    pub fn is_param_field(self) -> bool {
+        self.0 >= Self::PARAMS
+    }
+}
 
 /// A discrete net holds bytes; an event net holds nothing and fires.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +46,9 @@ pub struct DigitalNetSpec {
     pub relax: bool,
     /// The analog side reads this net (R4's boundary).
     pub analog_reads: bool,
+    /// An operating-point variable of the host reads this net. Without `analog_reads` nothing of the solve does: a change of it is no
+    /// time point and no jump.
+    pub observed: bool,
     /// A `CROSS` watch writes this event net: what it reaches has the `crossing` horizon (ABI §7.1, Annex D).
     pub crossing: bool,
     /// A host write during a run is refused (P5).
@@ -42,6 +56,9 @@ pub struct DigitalNetSpec {
     /// A param's pin: what it holds when an analysis starts is its value, not a change, so `CHANGED`
     /// is false and `PREVIOUS` is the value until the first `set` during the run (§5.3.1).
     pub param: bool,
+    /// A commit site's least delay is read from this net (ABI §7.5): bind sets it, and a value the net starts with is
+    /// held from the start, not committed.
+    pub bounds_delay: bool,
     /// The first commit at (0, 0); empty for none. An array net holds one element's bytes (every element starts
     /// there) or every element's bytes.
     pub initial_value: Vec<u8>,
@@ -54,6 +71,10 @@ pub struct DigitalNetSpec {
     /// copy's slots. The engine hands the analog side those bytes only (`Store::analog_value`); an array net no analog function reads
     /// has none, and its elements are never copied (sparse storage, §5.1.8).
     pub analog_windows: Vec<(u64, u64)>,
+    /// The param net of an instance (`param_block`): the params of the instance one after another, with the bytes it
+    /// starts with, which nets that start alike share; `initial_value` is then empty. It keeps no previous bytes, for no
+    /// function or reaction reads the change of a param that is in it.
+    pub block: Option<SharedBytes>,
 }
 
 impl DigitalNetSpec {
@@ -68,14 +89,27 @@ impl DigitalNetSpec {
             record: false,
             relax: false,
             analog_reads: false,
+            observed: false,
             crossing: false,
             structural: false,
             param: false,
+            bounds_delay: false,
             initial_value: Vec::new(),
             element_runs: ElementRuns::default(),
             count: 0,
             analog_windows: Vec::new(),
+            block: None,
         }
+    }
+
+    /// The bytes the net starts with: a param net's, or `initial_value`.
+    pub fn initial(&self) -> &[u8] {
+        self.block.as_deref().unwrap_or(&self.initial_value)
+    }
+
+    /// Whether a variable of the host is all that reads this net on the analog side.
+    pub fn is_only_observed(&self) -> bool {
+        self.observed && !self.analog_reads
     }
 
     /// An array net of `count` elements of `size` bytes each, aligned to `align`.

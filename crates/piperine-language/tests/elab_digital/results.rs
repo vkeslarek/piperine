@@ -8,6 +8,7 @@
 
 
 use piperine_ir::{Body, CarrierRole, ValueEnvironment, EventSource, Expression, ExpressionId, Ir, Statement, ValueType};
+use piperine_language_fixtures::arena_paths::ArenaPaths;
 use piperine_language_fixtures::buck::BuckSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
@@ -38,7 +39,7 @@ impl ResultReading {
                 Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
                 Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Method { receiver, arguments: args, .. } => stack.extend(std::iter::once(*receiver).chain(args.iter().copied())),
-                Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => stack.extend(args.iter().copied()),
+                Expression::Call { arguments: args, .. } => stack.extend(args.iter().copied()),
                 Expression::Block { statements: stmts, value } => {
                     for s in stmts {
                         stack.extend(ir.statement(*s).operands());
@@ -102,12 +103,12 @@ fn a_placement_is_hoisted_under_its_name() {
     assert!(ps.carriers().iter().filter(|c| c.name.starts_with("gate.")).all(|c| c.role == CarrierRole::Signal && c.value_type == ValueType::F64));
     let init = |n: &str| ps.carriers()[ResultReading::index_of(&ps, n) as usize].initial_value;
     assert_eq!((init("gate.t0"), init("gate.dt"), init("gate.y0")), (Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(0.0))), Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(0.0))), Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(0.0)))), "`t0`, `dt` and `y0` start at 0.0 as `transition` writes");
-    // A placement with no `let` of its own is `<module>$<k>`, `k` counting its placements in
-    // source order; one inside a hoisted module nests under it: `A2D`'s two `above` heads and the
+    // A placement with no `let` of its own is `<module>#[<k>]`, `k` its position as written among the
+    // anonymous ones of that name; one inside a hoisted module nests under it: `A2D`'s two `above` heads and the
     // `init` each places.
     let ir = SourceElaboration::ir(A2D, "Top");
     let a2d = ResultReading::body(&ir, "A2D");
-    assert_eq!(ResultReading::carrier_names(&a2d), ["d", "above$0.init$0.up", "above$1.init$0.up"]);
+    assert_eq!(ResultReading::carrier_names(&a2d), ["d", "above#[0].init#[0].up", "above#[1].init#[0].up"]);
     // A module that places itself through results is `E0341`, at the placement.
     let src = "module r(x: f64) -> f64 { let z = q(x); x }\nmodule q(x: f64) -> f64 { let w = r(x); x }\nmodule M(a: Electrical) { let y = r(1.0); }\nanalog for M { i(a) +> y; }\nmodule Top() { signal n: Electrical; let m = M(n); }";
     let err = SourceElaboration::run(src, "Top").expect_err("r places q places r");
@@ -140,33 +141,31 @@ fn value_inputs_are_substituted_at_each_read() {
     assert!(!commits_of_dt.is_empty(), "the edge reaction commits `dt`");
     let params_read: Vec<u32> = commits_of_dt.iter().flat_map(|v| ResultReading::reach(&ir, *v)).filter_map(|e| if let Expression::Param(p) = ir.expression(e) { Some(*p) } else { None }).collect();
     assert_eq!(params_read, [tsw, tsw], "`tr` and `tf` are the caller's `tsw`");
-    // A value input read in the callee's reaction: `above`'s `e > 0.0` in `A2D` is the caller's
-    // `v(a) - vth - hyst / 2.0`, its params `A2D`'s own; the head split per disjunct is one
-    // reaction under `fired(..)` (FIX-13).
+    // An operand that is a node, read in the callee's reaction: the test `above` makes of the start, `potential(a) > 0.0`, is of the
+    // node the caller gives, `rising` and `falling` of `A2D` (§13 rule 12: a threshold is a signal first), which the block defines over
+    // `A2D`'s own params; the head split per disjunct is one reaction under `fired(..)` (FIX-13). Re-pinned: no reader outside the
+    // solve names `rising` or `falling`, so neither is an unknown; the block binds what each is contributed, which every solve
+    // evaluates (§10 rule 10), and the reaction tests that value. The thresholds, the signs and the edges are those of before.
     let ir = SourceElaboration::ir(A2D, "Top");
     let text = ir.print_structural();
-    assert!(text.contains("(fired(E1) && (((probe(a, gnd) - vth) - (hyst / 2.0)) > 0.0))) { d <- true }"), "{text}");
-    assert!(text.contains("(fired(E3) && (((vth - (hyst / 2.0)) - probe(a, gnd)) > 0.0))) { d <- false }"), "{text}");
+    assert!(text.contains("let rising = ((probe(a, gnd) - vth) - (hyst / 2.0))") && text.contains("(fired(E1) && (((probe(a, gnd) - vth) - (hyst / 2.0)) > 0.0))) { d <- true }"), "{text}");
+    assert!(text.contains("let falling = ((vth - (hyst / 2.0)) - probe(a, gnd))") && text.contains("(fired(E3) && (((vth - (hyst / 2.0)) - probe(a, gnd)) > 0.0))) { d <- false }"), "{text}");
 }
 
 #[test]
 fn an_omitted_option_input_reads_as_none() {
-    // DIG-10 AC 3, C92: `transition(x)` leaves `td`, `tr`, `tf` out: `td.unwrap_or(0.0)` is the
-    // literal `0.0`, the delay of `xd = x after td.unwrap_or(0.0)`.
+    // DIG-10 AC 3, C92, re-pinned by T250 (C148): `transition(x)` leaves `td`, `tr`, `tf` out, so `td` is `None` and the delay of
+    // `xd = x after td.unwrap_or(0.0)` is the call of the `std` method on that `None`, the `omitted()` of `Option`'s `Omittable`
+    // impl (§3.2.2): value code is lowered as written (`Evaluator::residual`), and the `Option` pair that folded its known flag
+    // is gone.
     let src = "module Top(in g: Bit) { let y = transition(if g { 1.0 } else { 0.0 }); }";
-    let ir = SourceElaboration::ir(src, "Top");
-    let top = ResultReading::body(&ir, "Top");
-    let xd = ResultReading::index_of(&top, "y.xd");
-    let drive = top.drives().iter().find(|d| d.carrier == xd).expect("the drive of `y.xd`");
-    let after = drive.after.expect("`after td.unwrap_or(0.0)`");
-    assert_eq!(ir.expression(after), &Expression::Real(piperine_ir::IrReal::new(0.0)));
-    // Given, an `f64` for `Option<f64>` is `Some` of it (§3.2.3): the delay is the value given.
+    let printed = ArenaPaths::named(&SourceElaboration::ir(src, "Top").print_structural());
+    let unwrap_or = "\"std::option::Option<T>.unwrap_or::<f64>\"";
+    assert!(printed.contains(&format!("drive y.xd = y.x after {unwrap_or}(\"std::option::Option<T>.std::traits::Omittable.omitted::<f64>\"(), 0.0)")), "{printed}");
+    // Given, an `f64` for `Option<f64>` is `Some` of it, the `lift` of its `Lift` impl (§3.2.3): the method reads the value given.
     let src = "module Top(in g: Bit) { let y = transition(if g { 1.0 } else { 0.0 }, 2n); }";
-    let ir = SourceElaboration::ir(src, "Top");
-    let top = ResultReading::body(&ir, "Top");
-    let xd = ResultReading::index_of(&top, "y.xd");
-    let after = top.drives().iter().find(|d| d.carrier == xd).and_then(|d| d.after).expect("the delay");
-    assert_eq!(ir.expression(after), &Expression::Real(piperine_ir::IrReal::new(2e-9)));
+    let printed = ArenaPaths::named(&SourceElaboration::ir(src, "Top").print_structural());
+    assert!(printed.contains(&format!("drive y.xd = y.x after {unwrap_or}(\"std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>\"(2e-9), 0.0)")), "{printed}");
 }
 
 #[test]
@@ -230,13 +229,18 @@ fn the_standard_library_digital_to_analog_gives_transition_the_level_of_its_inpu
     assert_eq!(reached.iter().filter(|e| ir.expression(**e) == &Expression::Carrier(d)).count(), 1, "`d` is read once");
     let text = ir.print_structural();
     assert!(text.contains("drive ramp.x = if d { 1.0 } else { 0.0 }"), "{text}");
-    // A binding inside `Some` would need a local: `P0001` by name.
+    // A binding inside `Some` is a local of the drives' table, as any pattern's binding in a definition is: T250 (C148) deleted
+    // the refusal `a binding inside \`Some\` in a definition` with the `Option` pair.
     let src = "module M(in d: Bit, a: Electrical) { let r = transition(match Some(d) { Some(b) => if b { 1.0 } else { 0.0 }, None => 0.5 }, 0.0, 1n, 1n); }\n\
                analog for M { i(a) +> v(a) * r; }\n\
                module Top() { signal d: Bit = false; signal a: Electrical; let m = M(d, a); }";
-    let diagnostics = SourceElaboration::run(src, "Top").expect_err("a binding in a drive is refused");
-    assert_eq!(SourceElaboration::codes(&diagnostics), ["P0001"]);
-    assert!(diagnostics[0].diagnostic.message.contains("a binding inside `Some` in a definition"), "{:?}", diagnostics[0].diagnostic.message);
+    let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|diagnostics| panic!("a binding in a drive lowers: {:?}", SourceElaboration::codes(&diagnostics)));
+    assert_eq!(ir.check(), vec![]);
+    let m = ResultReading::body(&ir, "M");
+    let x = ResultReading::index_of(&m, "r.x");
+    assert!(m.drives().iter().any(|v| v.carrier == x), "the drive of `r.x`");
+    let bound = m.drive_locals().iter().map(|local| local.name.as_str()).collect::<Vec<_>>();
+    assert_eq!(bound, ["match$0", "b"], "the subject is held once and `b` is a local of the drives, as in a body:\n{}", ir.print_structural());
 }
 
 #[test]
@@ -345,15 +349,18 @@ fn a_function_that_emits_is_inlined() {
 }
 
 #[test]
-fn a_text_field_that_is_not_a_literal_is_p0001() {
-    // DIG-11 AC 3, C103: `log(sev, msg)` with `msg` a function parameter that is no literal at
-    // the call: the text cannot stay on the site.
+fn a_text_chosen_at_run_time_passed_to_an_inlined_function_is_a_field() {
+    // ELAB-06, ELAB-08 AC 2 (§22.9.1 rule 3): `log(sev, msg)` with a text chosen at run time: `msg` is held by a local and is
+    // a value field of the stream, the index of its text. Re-pinned from the `P0001` of this program: a text chosen at run
+    // time is a legal argument
     let src = "fn note(ok: bool) { log(Severity::Info, if ok { \"up\" } else { \"down\" }); }\nmodule Top(in clk: Bit, in c: Bit) { }\ndigital for Top { on clk.rise() { note(c); } }";
-    let err = SourceElaboration::run(src, "Top").expect_err("a text that is no text");
-    assert_eq!(SourceElaboration::codes(&err), ["P0001"]);
-    assert!(err[0].diagnostic.message.contains("not a text after inlining"), "{}", err[0].diagnostic.message);
-    let span = err[0].diagnostic.span();
-    assert_eq!(&src[span.start..span.end], "if ok { \"up\" } else { \"down\" }");
+    let ir = SourceElaboration::ir(src, "Top");
+    let top = ResultReading::body(&ir, "Top");
+    let fields = &top.streams()[0].fields;
+    assert_eq!(fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["severity", "msg"]);
+    assert_eq!(fields[1].value_type, piperine_ir::ValueType::Text);
+    assert!(top.record_site(0, 0).is_some_and(|site| site.texts.is_empty()), "no text is fixed on the site");
+    assert!(ir.texts().iter().any(|text| text == "up") && ir.texts().iter().any(|text| text == "down"), "both leaves are in the table: {:?}", ir.texts());
 }
 
 #[test]
@@ -384,35 +391,40 @@ fn a_composite_param_of_a_hoisted_placement_is_bound_to_its_constant() {
 
 #[test]
 fn an_option_result_of_a_hoisted_module_is_read_as_the_pair_of_its_halves() {
-    // §3.2.10 with §8.3.12 (GAPS L89): a module whose result is an `Option<u8>` read in a reaction (`.is_some()`, `.unwrap_or`)
-    // lowers to the two halves of its result expression, read in the callee's frame
+    // §3.2.10 with §8.3.12 (GAPS L89), re-pinned by T250 (C148, renamed from `..._read_as_the_pair_of_its_halves`): a module whose
+    // result is an `Option<u8>` read in a reaction (`.is_some()`, `.unwrap_or`) reads its result expression, the carrier of the
+    // callee's frame, as the one enum value the `std` methods take
     let src = "module Hold(in x: Bit<Option<u8>>) -> Option<u8> { x }\nmodule Top() {\n  signal x: Bit<Option<u8>> = None;\n  signal some: Bit = false;\n  signal n: Bit<u8> = 0;\n  let h = Hold(x);\n}\ndigital for Top { on at(1n) { some <- h.is_some(); n <- h.unwrap_or(7); } }\n";
     let ir = SourceElaboration::ir(&src, "Top");
     let top = ResultReading::body(&ir, "Top");
     let printed = ir.print_structural();
-    assert!(!ResultReading::reaction_expressions(&ir, &top, 0).is_empty() && printed.contains("some <- h.x.is") && printed.contains("n <- if h.x.is"), "the reaction reads the two halves of the result:\n{printed}");
+    let read = ["some <- \"std::option::Option<T>.is_some::<u8>\"(h.x)", "n <- \"std::option::Option<T>.unwrap_or::<u8>\"(h.x, 7u8)"];
+    assert!(!ResultReading::reaction_expressions(&ir, &top, 0).is_empty() && read.iter().all(|line| printed.contains(line)), "the reaction reads the result:\n{printed}");
 }
 
 #[test]
 fn an_option_param_of_a_hoisted_placement_is_bound_to_its_constant() {
-    // §3.2.10, §8.3.12: an `Option` param, an array of them, one inside a tuple or a struct, by default and given, binds to its pair
-    // `(is, value)`: `Some(2.0)` is `option(true, 2.0)` and `None` is `option(false, 0.0)`; no refusal, no abort
+    // §3.2.10, §8.3.12: an `Option` param, an array of them, one inside a tuple or a struct, by default and given, binds to its
+    // constant; no refusal, no abort. Re-pinned by T250 (C148): the constant is the `Option<f64>` enum's variant, `Some(2.0)` or
+    // `None`, where the pair `option(true, 2.0)` / `option(false, 0.0)` was
+    let some = |value: &str| format!("(\"Option<f64>\"::Some({value}) : type \"std::option::Option<f64>\")");
+    let none = "(\"Option<f64>\"::None() : type \"std::option::Option<f64>\")".to_string();
     let cases = [
-        ("c: Option<f64> = Some(2.0);", "c.unwrap_or(5.0)", "", "option(true, 2.0)"),
-        ("c: Option<f64> = Some(2.0);", "c.unwrap_or(5.0)", " { c: Some(3.0) }", "option(true, 3.0)"),
-        ("c: Option<f64> = Some(2.0);", "c.unwrap_or(5.0)", " { c: None }", "option(false, 0.0)"),
-        ("c: [Option<f64>; 2] = [Some(1.0), None];", "c[0].unwrap_or(5.0)", "", "[(option(true, 1.0) : Option<f64>), (option(false, 0.0) : Option<f64>)]"),
-        ("c: [Option<f64>; 2] = [Some(1.0), None];", "c[0].unwrap_or(5.0)", " { c: [None, Some(2.0)] }", "[(option(false, 0.0) : Option<f64>), (option(true, 2.0) : Option<f64>)]"),
-        ("c: (f64, Option<f64>) = (1.0, Some(2.0));", "c.1.unwrap_or(5.0)", "", "(1.0, (option(true, 2.0) : Option<f64>))"),
+        ("c: Option<f64> = Some(2.0);", "c.unwrap_or(5.0)", "", some("2.0")),
+        ("c: Option<f64> = Some(2.0);", "c.unwrap_or(5.0)", " { c: Some(3.0) }", some("3.0")),
+        ("c: Option<f64> = Some(2.0);", "c.unwrap_or(5.0)", " { c: None }", none.clone()),
+        ("c: [Option<f64>; 2] = [Some(1.0), None];", "c[0].unwrap_or(5.0)", "", format!("[{}, {none}]", some("1.0"))),
+        ("c: [Option<f64>; 2] = [Some(1.0), None];", "c[0].unwrap_or(5.0)", " { c: [None, Some(2.0)] }", format!("[{none}, {}]", some("2.0"))),
+        ("c: (f64, Option<f64>) = (1.0, Some(2.0));", "c.1.unwrap_or(5.0)", "", format!("(1.0, {})", some("2.0"))),
     ];
     for (declaration, read, given, wanted) in cases {
-        let printed = SourceElaboration::ir(&ResultSources::option_param_module(declaration, read, given), "Top").print_structural();
-        assert!(printed.contains(wanted), "{declaration} {given}: the read goes through {wanted}:\n{printed}");
+        let printed = ArenaPaths::named(&SourceElaboration::ir(&ResultSources::option_param_module(declaration, read, given), "Top").print_structural());
+        assert!(printed.contains(&wanted), "{declaration} {given}: the read goes through {wanted}:\n{printed}");
     }
     let record = "struct P { a: Option<f64>, b: f64 }\nmodule Inner(x: f64) -> f64 { p: P = P { a: Some(1.0), b: 2.0 }; x * p.a.unwrap_or(3.0) + p.b }\nmodule Top() { signal y: Bit<f64>; let b = Inner(1.0); y = b; }";
-    assert!(SourceElaboration::ir(record, "Top").print_structural().contains("option(true, 1.0)"));
+    assert!(ArenaPaths::named(&SourceElaboration::ir(record, "Top").print_structural()).contains(&some("1.0")));
     let whole = "fn sum(a: [Option<f64>; 2]) -> f64 { a[0].unwrap_or(1.0) + a[1].unwrap_or(2.0) }\nmodule Inner(x: f64) -> f64 { c: [Option<f64>; 2] = [Some(1.0), None]; x * sum(c) }\nmodule Top() { signal y: Bit<f64>; let b = Inner(1.0); y = b; }";
-    assert!(SourceElaboration::ir(whole, "Top").print_structural().contains("sum(([(option(true, 1.0)"), "the array is passed whole to the fn");
+    assert!(ArenaPaths::named(&SourceElaboration::ir(whole, "Top").print_structural()).contains(&format!("sum(([{}", some("1.0"))), "the array is passed whole to the fn");
 }
 
 #[test]
@@ -450,4 +462,16 @@ fn a_callable_bound_param_of_a_hoisted_module_places_its_template() {
     let refused = SourceElaboration::run(&mismatch, "Top").expect_err("a forwarded bound of two inputs");
     assert_eq!(SourceElaboration::codes(&refused), ["E0187"]);
     assert!(refused[0].diagnostic.message.contains("`D` does not satisfy the bound `Fn` of `C`"), "{}", refused[0].diagnostic.message);
+}
+
+#[test]
+fn eval05_ac6_result_limit_read_reaction_give_x_unlimited() {
+    // §14.7.5: a reaction reads the value limited, never a limited one, so it holds no limiting site
+    let source = "module Top(in clk: Bit, a: Electrical) { signal seen: Bit = false; let held = limit(a, |n, o| o); }\n\
+        analog for Top { i(a) +> held * 1.0e-3; }\n\
+        digital for Top { on clk.rise() { seen <- held > 0.5; } }\n";
+    let ir = SourceElaboration::ir(source, "Top");
+    let printed = ir.print_structural();
+    let reaction = printed.split("reaction").nth(1).unwrap_or_else(|| panic!("no reaction:\n{printed}"));
+    assert!(!reaction.contains("limit"), "{printed}");
 }

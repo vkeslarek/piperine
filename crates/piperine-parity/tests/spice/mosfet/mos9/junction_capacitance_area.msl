@@ -1,0 +1,14 @@
+//! Twin of `junction_capacitance_area.cir`: the depletion capacitances of the bulk junctions by area and perimeter, the source junction forward biased above fc pb (its linearized charge) and the drain junction reversed, the bulk driven through 10 kOhm.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos9, MosfetPolarity};
+
+module JunctionCapacitanceArea() {
+    signal vin: Electrical;
+    signal b: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 0.35, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 10000.0 }(vin, b);
+    let v2 = Source { dc: 2.0 }(d, gnd);
+    let m1 = Mos9 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), ad: Some(1e-10), as_: Some(6e-11), pd: 4e-05, ps: 3e-05, vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), tox: 2.5e-08, cj: Some(0.0003), mj: 0.4, cjsw: Some(5e-10), mjsw: 0.3, fc: 0.4, pb: 0.7 }(d, gnd, gnd, b);
+}

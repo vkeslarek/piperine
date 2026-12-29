@@ -13,7 +13,7 @@ impl LabelledBody {
         let origin = IrOrigin { file: "label.msl".into(), line: 1, column: 1 };
         let mut builder = IrBuilder::new();
         let check = builder.expression(Expression::Bool(true), ValueType::Bool, origin.clone());
-        let param = BodyParam { name: "g".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.0))), check: Some(check), check_label: label.map(str::to_string), structural: false, origin: origin.clone() };
+        let param = BodyParam { name: "g".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.0))), check: Some(check), check_label: label.map(str::to_string), structure: Default::default(), source: Default::default(), origin: origin.clone() };
         let body = builder.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = builder.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Real(IrReal::new(1.0))], origin });
         builder.finish(top)
@@ -31,7 +31,7 @@ impl LabelledBody {
 fn the_check_of_a_param_goes_by_its_own_name_or_by_the_label_it_judges() {
     let own = LabelledBody::names(&LabelledBody::ir(None));
     assert!(own.0.contains(&"check:g".to_string()) && own.1.contains(&"check:g".to_string()), "{own:?}");
-    let labelled = LabelledBody::names(&LabelledBody::ir(Some("laplace_nd$0.den")));
-    assert!(labelled.0.contains(&"check:laplace_nd$0.den".to_string()) && labelled.1.contains(&"check:laplace_nd$0.den".to_string()), "{labelled:?}");
+    let labelled = LabelledBody::names(&LabelledBody::ir(Some("laplace_nd#[0].den")));
+    assert!(labelled.0.contains(&"check:laplace_nd#[0].den".to_string()) && labelled.1.contains(&"check:laplace_nd#[0].den".to_string()), "{labelled:?}");
     assert!(!labelled.0.contains(&"check:g".to_string()), "{labelled:?}");
 }

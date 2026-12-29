@@ -1,0 +1,8 @@
+* nlev=-1, outside the values ngspice documents: the channel noise of the transconductance form (mos1noi.c tests nlev < 3) and the flicker density left at its unit gain (mos1noi.c, no case of the switch), kf and af unread
+VSUPPLY vdd 0 DC 5.0
+V1 g 0 DC 2.0 AC 1.0
+RD vdd d 6200.0
+M1 d g 0 0 nm1 w=5e-05 l=1e-06
+.model nm1 nmos (level=1 vto=0.7 kp=4e-05 gamma=0.45 phi=0.6 lambda=0.03 tox=2e-08 kf=1e-25 af=1.2 nlev=-1 rd=50.0 rs=20.0)
+.noise v(d) v1 dec 10 10 100k
+.end

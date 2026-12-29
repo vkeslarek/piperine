@@ -1,0 +1,12 @@
+//! Twin of `swept_voltage.cir`: the library's voltage source is the source the sweep moves.
+mod devices;
+use devices::*;
+use std::spice::source::VoltageSource;
+
+module SweptVoltage() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(2.0) };
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let r2 = Resistor { r: 3000.0 }(r#out, gnd);
+}

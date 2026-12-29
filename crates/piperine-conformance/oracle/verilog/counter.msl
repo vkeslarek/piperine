@@ -1,0 +1,12 @@
+// The harness of `Counter` (section 12.1), placed after the specification's own text: the clock of `counter.v`, a change every 5 ns from low.
+module Stimulus(out clk: Bit = false) {}
+digital for Stimulus {
+    on clk.changed() { clk <- !clk after 5n; }
+}
+module Twin() {
+    signal clk: Bit;
+    signal count: Bit<u8>;
+    signal full: Bit;
+    let stimulus = Stimulus(clk);
+    let counter = Counter(clk, count, full);
+}

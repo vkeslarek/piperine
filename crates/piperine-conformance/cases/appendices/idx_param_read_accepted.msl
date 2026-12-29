@@ -1,0 +1,11 @@
+//! items: 0.6/4
+//! expect: accept
+
+module Leaf(out q: Bit<u8>) {
+    k: u8 = 3;
+    q = k;
+}
+module Top() {
+    signal s: Bit<u8>;
+    let l = Leaf(s) { k: 4 };
+}

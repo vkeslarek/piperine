@@ -9,7 +9,7 @@
 //!
 //! Together they write every field `Ir`'s equality compares, so two unequal IRs print different
 //! texts. A real prints as Rust's shortest round-trip form, a NaN by its bits; a
-//! name prints verbatim when it is made of letters, digits, `_`, `.` and `$`, quoted and escaped
+//! name prints verbatim when it is made of letters, digits, `_`, `.` and `$`, or goes through an anonymous instance (`idt#[0].y`), quoted and escaped
 //! otherwise, so no name can pass for another line.
 //!
 //! The printer never panics on a broken IR and always terminates: an id out of range prints as
@@ -31,7 +31,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Display};
 
 use crate::ids::{AggregateId, WideId, ExpressionId, FunctionId, StatementId, IrTypeId};
-use crate::model::{BodyData, BodyNode, Carrier, TypeConstant, TypeFieldsForm, Ir, Local, IrOrigin, BodyParam, IrQuantity, Stream, ReprForm, TypeData, ModelTypeKind, SessionParameter, ValueType};
+use crate::model::{BodyData, BodyNode, Carrier, TypeConstant, TypeFieldsForm, InstancePathComponent, Ir, Local, IrOrigin, BodyParam, IrQuantity, Stream, ReprForm, TypeData, ModelTypeKind, SessionParameter, ValueType};
 use crate::real::IrReal;
 
 impl Display for Ir {
@@ -73,6 +73,7 @@ impl Display for ValueType {
             ValueType::F32 => f.write_str("f32"),
             ValueType::F16 => f.write_str("f16"),
             ValueType::F128 => f.write_str("f128"),
+            ValueType::Text => f.write_str("str"),
             ValueType::Bool => f.write_str("bool"),
             ValueType::Unit => f.write_str("()"),
             ValueType::Fn(params, return_type) => {
@@ -88,7 +89,6 @@ impl Display for ValueType {
             }
             ValueType::Array(element, length) => write!(f, "[{element}; {length}]"),
             ValueType::Struct(id) | ValueType::Enum(id) => write!(f, "t{}", id.0),
-            ValueType::Option(inner) => write!(f, "Option<{inner}>"),
         }
     }
 }
@@ -198,9 +198,11 @@ impl<'a> IrPrinter<'a> {
         if v.is_nan() { format!("NaN(0x{:016x})", r.bits()) } else { format!("{v:?}") }
     }
 
-    /// A name verbatim when it is made of letters, digits, `_`, `.` and `$`; quoted otherwise.
+    /// A name verbatim when it is made of letters, digits, `_`, `.` and `$`, with `#`, `[` and `]` in the path of an anonymous
+    /// instance; quoted otherwise.
     fn name(s: &str) -> String {
-        let plain = !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$'));
+        let anonymous = InstancePathComponent::is_anonymous_in(s);
+        let plain = !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$') || anonymous && matches!(c, '#' | '[' | ']'));
         if plain { s.to_string() } else { format!("{s:?}") }
     }
 
@@ -232,6 +234,10 @@ impl<'a> IrPrinter<'a> {
         self.items(natures);
         let types = ir.types.iter().enumerate().map(|(i, data)| self.chunk(|p| p.type_item(i, data))).collect();
         self.items(types);
+        // the table is written in order: a value of type `str` names its entry by position
+        for (i, text) in ir.texts.iter().enumerate() {
+            self.line(0, &format!("text {i} = {text:?}"));
+        }
         let aggregates = ir.aggregates.iter().enumerate().map(|(i, data)| self.chunk(|p| p.line(0, &format!("aggregate agg{i}: {} = {}", data.value_type, p.constant(&TypeConstant::Aggregate(AggregateId(i as u32)), 0))))).collect();
         self.items(aggregates);
         let bodies = ir.bodies.iter().map(|body| self.chunk(|p| p.body(body))).collect();
@@ -296,16 +302,16 @@ impl<'a> IrPrinter<'a> {
         let instance = data.instance.as_ref().map(|instance| format!("  instance of {}", instance.item)).unwrap_or_default();
         let repr = match data.repr {
             ReprForm::Derived => String::new(),
-            ReprForm::HandWritten { width, encode, decode } => {
+            ReprForm::HandWritten { width, encode, decode, present } => {
                 let name = |id: FunctionId| self.ir.functions.get(id.index()).map_or_else(|| format!("<bad function {}>", id.0), |f| IrPrinter::name(&f.name));
-                format!("  repr hand-written {width} levels, encode {}, decode {}", name(encode), name(decode))
+                format!("  repr hand-written {width} levels, encode {}, decode {} present v{present}", name(encode), name(decode))
             }
         };
         self.line(0, &format!("type t{index} = {shape}  path {}{derive}{instance}{repr}{at}", IrPrinter::name(&data.path)));
     }
 
     /// A constant as source: a scalar as `Display` writes it, a composite value spelled out through
-    /// its type (`Pair(1.0, true)`, `Tx::Data(3)`, `[1, 2]`, `Some(1.0)`); `depth` ends a cycle.
+    /// its type (`Pair(1.0, true)`, `Tx::Data(3)`, `[1, 2]`); `depth` ends a cycle.
     fn constant(&self, value: &TypeConstant, depth: usize) -> String {
         if let TypeConstant::Wide(id) = value {
             return self.wide_text(*id);
@@ -323,8 +329,7 @@ impl<'a> IrPrinter<'a> {
             ValueType::Array(..) => format!("[{list}]"),
             ValueType::Struct(value_type) => format!("{}({list})", self.type_name(*value_type)),
             ValueType::Enum(value_type) => format!("{}({list})", self.variant_name(*value_type, data.variant.unwrap_or(u32::MAX))),
-            ValueType::Option(_) if parts.is_empty() => "None".to_string(),
-            _ => format!("Some({list})"),
+            _ => format!("<bad aggregate type {}>", data.value_type),
         }
     }
 

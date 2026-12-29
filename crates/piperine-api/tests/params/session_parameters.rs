@@ -1,12 +1,9 @@
 //! Scope: the session parameters of a run: a design that reads
-//! `simparam(name, default)` gets the six options and the run's `simparam` entries as `GLOBAL
+//! `simparam(name)` gets the options and the run's `simparam` entries as `GLOBAL
 //! NAMED` pins; a name the run lacks reads `None` (user decision 2026-11-23, no `E0456`). Each fixture is MSL written by the test and run; expected
 //! values come from the option's own definition.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, Project, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -24,7 +21,7 @@ impl Reading {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, Self::source(read)).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["o".into()], ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings())
@@ -33,7 +30,7 @@ impl Reading {
     /// `v(o)` of the operating point of the bench reading `read`.
     fn output(read: &str, overrides: RequestOverrides) -> f64 {
         let mut session = Self::open(read, overrides).unwrap_or_else(|f| panic!("{f}"));
-        let table: Table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        let table: Table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         let row = table.rows.iter().find(|r| r[0] == TableCell::Text("Top.o".into())).unwrap_or_else(|| panic!("no row `Top.o` in {table:?}"));
         match &row[1] {
             TableCell::Real(v) => *v,
@@ -56,6 +53,9 @@ fn the_session_hands_its_options_and_entries_to_the_circuit() {
     assert_eq!(Reading::output("simparam(\"reltol\").unwrap_or(0.0)", RequestOverrides { reltol: Some(1e-4), ..RequestOverrides::default() }), 1e-4);
     assert_eq!(Reading::output("simparam(\"temp\").unwrap_or(0.0)", RequestOverrides { temp: Some(75.0), ..RequestOverrides::default() }), 75.0);
     assert_eq!(Reading::output("simparam(\"temp\").unwrap_or(0.0)", RequestOverrides::default()), 27.0);
+    // §14.4.6: the seconds of a tick, which `every` reads
+    assert_eq!(Reading::output("simparam(\"resolution\").unwrap_or(0.0)", RequestOverrides { resolution: Some(1e-12), ..RequestOverrides::default() }), 1e-12);
+    assert_eq!(Reading::output("simparam(\"resolution\").unwrap_or(0.0)", RequestOverrides::default()), 1e-15);
     // `tnom` is no session value (user decision 2026-11-23): it reads `None`
     assert_eq!(Reading::output("simparam(\"tnom\").unwrap_or(-1.0)", RequestOverrides::default()), -1.0);
 }

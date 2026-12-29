@@ -1,0 +1,15 @@
+//! Twin of `current_hysteresis.cir`: a control current swept up and down through the band, switching an RC load.
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::{CurrentSource, VoltageSource, piecewise_linear};
+use std::spice::switch::CurrentControlledSwitch;
+
+module CurrentHysteresis() {
+    signal a: Electrical;
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let i1 = CurrentSource(gnd, a) { waveform: piecewise_linear::<3> { points: [(0.0, 0.0), (5u, 2m), (10u, 0.0)] } };
+    let v2 = VoltageSource(vin, gnd) { dc: Some(5.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let c1 = Capacitor(r#out, gnd) { c: 1n };
+    let w1 = CurrentControlledSwitch(r#out, gnd, a, gnd) { it: 1m, ih: 0.3m, ron: 10.0, roff: Some(100k) };
+}

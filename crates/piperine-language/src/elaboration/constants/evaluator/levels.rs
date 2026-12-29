@@ -2,14 +2,16 @@
 //! levels, and read one back, by the layouts of §2's table, so `encode`, `decode`, `cast` and `same` fold as they run. A type
 //! with a hand-written `impl Repr` is laid out by its own `encode` and `decode`, called in its instance.
 
+use std::cmp::Ordering;
+
 use piperine_ir::{IrReal, TypeConstant};
+use piperine_numbers::dynamic::DynamicInteger;
 
 use super::composite::CompositeKind;
 use super::control::ControlArgument;
 use super::{ConstEval, ConstFault};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, LanguageItem};
-use crate::refusal::forms::ConstantForm;
-use crate::types::{CheckedType, GenericSignature, Length, Nominal, Substitution};
+use crate::types::{CheckedType, Length, Nominal, Substitution};
 
 /// Where a value is being laid out or read: the expression a fault names.
 #[derive(Clone, Copy)]
@@ -61,37 +63,24 @@ impl ConstEval<'_, '_> {
         let (_, parts) = self.parts_of(expr, array, "the levels of a `decode`")?;
         let levels = parts.iter().map(|part| match part {
             TypeConstant::Bool(level) => Ok(*level),
-            _ => Err(ConstFault::refused(expr, ConstantForm::EncodeThatGivesLevelThatIsNot)),
+            _ => Err(ConstFault::mistyped(expr, "an `encode` that gives a level that is not a `bool`")),
         }).collect::<Result<Vec<bool>, _>>()?;
         let value = self.take_levels(LevelSite(expr), ty, &levels)?;
-        Ok(self.make(CompositeKind::Option, value.into_iter().collect()))
+        Ok(self.optional(value))
     }
 
-    /// The number of levels of `ty` (§2 table); `None` for a type with no layout of its own here.
-    fn level_count(&mut self, site: LevelSite, ty: &CheckedType) -> Result<u32, ConstFault> {
-        let no_layout = || ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar);
-        if let Some(entry) = self.impls.hand_written_repr(ty).map(|entry| entry.declaration) {
-            let levels = self.hand_written_encode_type(entry, ty).ok_or_else(no_layout)?;
-            return Ok(levels);
+    /// The fault of an `encode` or `decode` over `ty`, which has no row of levels: a `str` or a function in the value is the
+    /// program's fault, any other type one the check or this evaluator failed to lay out.
+    fn without_layout(site: LevelSite, ty: &CheckedType) -> ConstFault {
+        match ty {
+            CheckedType::Str | CheckedType::Fn(..) => ConstFault::mistyped(site.0, "an `encode` of a type with no layout"),
+            _ => ConstFault::internal(site.0, "an `encode` of a type with no layout"),
         }
-        Ok(match ty {
-            CheckedType::Unit => 0,
-            CheckedType::Bool => 1,
-            CheckedType::UnsignedInteger(bits) | CheckedType::Integer(bits) => u32::from(*bits),
-            CheckedType::F16 => 16,
-            CheckedType::F32 => 32,
-            CheckedType::F64 => 64,
-            CheckedType::F128 => 128,
-            CheckedType::Array(element, Length::Fixed(count)) => self.level_count(site, element)? * u32::try_from(*count).map_err(|_| no_layout())?,
-            CheckedType::Tuple(items) => items.iter().map(|item| self.level_count(site, item)).sum::<Result<u32, _>>()?,
-            CheckedType::Enum(_) if let Some(payload) = ty.optional_payload(self.design) => 1 + self.level_count(site, &payload.clone())?,
-            CheckedType::Struct(nominal) => self.field_types(nominal, nominal.declaration).iter().map(|field| self.level_count(site, field)).sum::<Result<u32, _>>()?,
-            CheckedType::Enum(nominal) => {
-                let tag = self.types.enum_tag(nominal.declaration).map(|tag| tag.tag_levels).ok_or_else(no_layout)?;
-                tag + self.widest_payload(site, nominal)?
-            }
-            _ => return Err(no_layout()),
-        })
+    }
+
+    /// The number of levels of `ty` (§2 table), as the check's table counts them.
+    fn level_count(&self, site: LevelSite, ty: &CheckedType) -> Result<u32, ConstFault> {
+        self.types.repr_levels(&self.resolved(ty)).ok_or_else(|| Self::without_layout(site, ty))
     }
 
     /// The levels of the widest payload of the variants of the enum `nominal` (§2 rule 6).
@@ -108,39 +97,31 @@ impl ConstEval<'_, '_> {
     /// The types of the fields of `owner` (the struct `nominal` names, or one of its variants), its arguments in the place of its
     /// parameters.
     fn field_types(&self, nominal: &Nominal, owner: DeclarationId) -> Vec<CheckedType> {
-        let substitution = Substitution::of(&GenericSignature::of(self.design, nominal.declaration), &nominal.arguments);
-        self.types.fields(owner).unwrap_or(&[]).iter().map(|field| self.resolved(&substitution.apply(&field.value_type))).collect()
-    }
-
-    /// The level count of the hand-written `impl Repr` `entry` for `ty`: the length of the array its `encode` returns.
-    fn hand_written_encode_type(&mut self, entry: DeclarationId, ty: &CheckedType) -> Option<u32> {
-        let encode = self.impls.library_item(entry, LanguageItem::ReprEncode)?;
-        let DeclarationKind::Fn(f) = &self.design.declaration_data(encode).kind else { return None };
-        let written = f.return_type?;
-        let outer = self.set_substitution(self.instance_of(entry, ty));
-        let levels = match self.typed_written(written) {
-            Some(CheckedType::Array(_, Length::Fixed(count))) => u32::try_from(count).ok(),
-            _ => None,
-        };
-        self.set_substitution(outer);
-        levels
+        self.types.instance_fields(owner, nominal).iter().map(|field| self.resolved(&field.value_type)).collect()
     }
 
     /// What the hand-written `impl` `entry` binds its parameters to for `ty`.
     fn instance_of(&self, entry: DeclarationId, ty: &CheckedType) -> Substitution {
-        self.self_type_bindings(entry, ty)
+        self.types.self_type_bindings(entry, ty)
     }
 
     /// Appends the levels of `value`, of type `ty`, to `out`, level 0 first (§2 table).
     fn put_levels(&mut self, site: LevelSite, ty: &CheckedType, value: TypeConstant, out: &mut Vec<bool>) -> Result<(), ConstFault> {
-        let no_layout = || ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar);
+        let no_layout = || ConstFault::internal(site.0, "an `encode` of a type with no layout");
         if let Some(entry) = self.impls.hand_written_repr(ty).map(|entry| entry.declaration) {
             return self.put_hand_written(site, entry, ty, value, out);
         }
         match (ty, value) {
             (CheckedType::Unit, _) => {}
             (CheckedType::Bool, TypeConstant::Bool(level)) => out.push(level),
-            (CheckedType::UnsignedInteger(bits) | CheckedType::Integer(bits), TypeConstant::Integer(word)) => out.extend((0..u32::from(*bits)).map(|k| k < 128 && (word >> k) & 1 == 1)),
+            (CheckedType::UnsignedInteger(bits) | CheckedType::Integer(bits), value) => {
+                let width = u32::from(*bits);
+                let integer = self.integer_of(ty, value).ok_or_else(no_layout)?;
+                let limbs = integer.canonical_limbs();
+                let negative = ty.integer_shape().is_some_and(|(_, signed)| integer.compare(&DynamicInteger::from_i128(width, signed, 0)) == Ordering::Less);
+                let fill = if negative { u64::MAX } else { 0 };
+                out.extend((0..width).map(|k| (limbs.get(k as usize / 64).copied().unwrap_or(fill) >> (k % 64)) & 1 == 1));
+            }
             (CheckedType::F64, TypeConstant::Real(real)) => Self::put_word(u128::from(real.get().to_bits()), 64, out),
             (CheckedType::F16 | CheckedType::F32 | CheckedType::F128, TypeConstant::FloatBits(bits)) => Self::put_word(bits, self.level_count(site, ty)?, out),
             (CheckedType::Array(element, _), value) => {
@@ -161,19 +142,8 @@ impl ConstEval<'_, '_> {
                     self.put_levels(site, field, part, out)?;
                 }
             }
-            (CheckedType::Enum(nominal), value) if let Some(payload) = ty.optional_payload(self.design) => {
-                let payload = payload.clone();
-                let (_, parts) = self.parts_of(site.0, value, "an `Option` to lay out")?;
-                out.push(!parts.is_empty());
-                let start = out.len();
-                if let Some(held) = parts.into_iter().next() {
-                    self.put_levels(site, &payload, held, out)?;
-                }
-                let width = self.level_count(site, &CheckedType::Enum(nominal.clone()))? - 1;
-                out.resize(start + width as usize, false);
-            }
             (CheckedType::Enum(nominal), value) => self.put_variant(site, nominal, value, out)?,
-            _ => return Err(no_layout()),
+            (ty, _) => return Err(Self::without_layout(site, ty)),
         }
         Ok(())
     }
@@ -186,7 +156,7 @@ impl ConstEval<'_, '_> {
     /// Appends the levels of `value`, a variant of the enum `nominal`: its tag, then its payload padded to the widest (§2 rules
     /// 5 and 6).
     fn put_variant(&mut self, site: LevelSite, nominal: &Nominal, value: TypeConstant, out: &mut Vec<bool>) -> Result<(), ConstFault> {
-        let no_layout = || ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar);
+        let no_layout = || ConstFault::internal(site.0, "an `encode` of a type with no layout");
         let (position, parts) = match value {
             TypeConstant::Integer(position) => (usize::try_from(position).map_err(|_| no_layout())?, Vec::new()),
             other => match self.parts_of(site.0, other, "a variant to lay out")? {
@@ -209,13 +179,13 @@ impl ConstEval<'_, '_> {
 
     /// Appends the levels the hand-written `encode` of the `impl` `entry` gives for `value` of type `ty`, run in its instance.
     fn put_hand_written(&mut self, site: LevelSite, entry: DeclarationId, ty: &CheckedType, value: TypeConstant, out: &mut Vec<bool>) -> Result<(), ConstFault> {
-        let encode = self.impls.library_item(entry, LanguageItem::ReprEncode).ok_or(ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar))?;
+        let encode = self.impls.library_item(entry, LanguageItem::ReprEncode).ok_or(ConstFault::internal(site.0, "an `encode` of a type with no layout"))?;
         let outer = self.set_substitution(self.instance_of(entry, ty));
         let levels = self.apply_function(site.0, encode, vec![ControlArgument { value: value }]);
         self.set_substitution(outer);
         let (_, parts) = self.parts_of(site.0, levels?, "the levels of an `encode`")?;
         for part in parts {
-            let TypeConstant::Bool(level) = part else { return Err(ConstFault::refused(site.0, ConstantForm::EncodeThatGivesLevelThatIsNot)) };
+            let TypeConstant::Bool(level) = part else { return Err(ConstFault::mistyped(site.0, "an `encode` that gives a level that is not a `bool`")) };
             out.push(level);
         }
         Ok(())
@@ -223,7 +193,7 @@ impl ConstEval<'_, '_> {
 
     /// The value of type `ty` the levels `levels` give, `None` for a tag that names no variant (§2 rule 9).
     fn take_levels(&mut self, site: LevelSite, ty: &CheckedType, levels: &[bool]) -> Result<Option<TypeConstant>, ConstFault> {
-        let no_layout = || ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar);
+        let no_layout = || ConstFault::internal(site.0, "an `encode` of a type with no layout");
         if let Some(entry) = self.impls.hand_written_repr(ty).map(|entry| entry.declaration) {
             return self.take_hand_written(site, entry, ty, levels);
         }
@@ -231,11 +201,14 @@ impl ConstEval<'_, '_> {
         Ok(Some(match ty {
             CheckedType::Unit => self.make(CompositeKind::Tuple, Vec::new()),
             CheckedType::Bool => TypeConstant::Bool(levels.first().copied().unwrap_or(false)),
-            CheckedType::UnsignedInteger(bits) => TypeConstant::Integer(word(u32::from(*bits)) as i128),
-            CheckedType::Integer(bits) => {
-                let raw = word(u32::from(*bits)) as i128;
-                let bits = u32::from(*bits);
-                TypeConstant::Integer(if bits < 128 && levels.get(bits as usize - 1).copied().unwrap_or(false) { raw - (1_i128 << bits) } else { raw })
+            CheckedType::UnsignedInteger(bits) | CheckedType::Integer(bits) => {
+                let width = u32::from(*bits);
+                let mut limbs = vec![0_u64; width.div_ceil(64) as usize];
+                for (k, level) in levels.iter().take(width as usize).enumerate() {
+                    limbs[k / 64] |= u64::from(*level) << (k % 64);
+                }
+                let signed = matches!(ty, CheckedType::Integer(_));
+                self.integer_constant(&DynamicInteger::from_pattern(width, signed, &limbs))
             }
             CheckedType::F64 => TypeConstant::Real(IrReal::new(f64::from_bits(word(64) as u64))),
             CheckedType::F16 | CheckedType::F32 | CheckedType::F128 => TypeConstant::FloatBits(word(self.level_count(site, ty)?)),
@@ -248,15 +221,8 @@ impl ConstEval<'_, '_> {
                 let fields = self.field_types(nominal, nominal.declaration);
                 return Ok(self.take_parts(site, &fields, levels)?.map(|parts| self.make(CompositeKind::Struct, parts)));
             }
-            CheckedType::Enum(_) if let Some(payload) = ty.optional_payload(self.design) => {
-                if !levels.first().copied().unwrap_or(false) {
-                    return Ok(Some(self.make(CompositeKind::Option, Vec::new())));
-                }
-                let held = self.take_levels(site, &payload.clone(), levels.get(1..).unwrap_or(&[]))?;
-                return Ok(held.map(|held| self.make(CompositeKind::Option, vec![held])));
-            }
             CheckedType::Enum(nominal) => return self.take_variant(site, nominal, levels),
-            _ => return Err(no_layout()),
+            _ => return Err(Self::without_layout(site, ty)),
         }))
     }
 
@@ -277,12 +243,15 @@ impl ConstEval<'_, '_> {
     /// The variant of the enum `nominal` the levels give: the variant whose discriminant the tag is, its payload read after the
     /// tag; `None` for a tag that names no variant (§2 rule 9).
     fn take_variant(&mut self, site: LevelSite, nominal: &Nominal, levels: &[bool]) -> Result<Option<TypeConstant>, ConstFault> {
-        let tag = self.types.enum_tag(nominal.declaration).cloned().ok_or(ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar))?;
-        let read = (0..tag.tag_levels.min(127)).filter(|k| levels.get(*k as usize).copied().unwrap_or(false)).fold(0_i128, |word, k| word | (1 << k));
-        let Some(position) = tag.discriminants.iter().position(|discriminant| *discriminant == read) else { return Ok(None) };
+        let tag = self.types.enum_tag(nominal.declaration).cloned().ok_or(ConstFault::internal(site.0, "an `encode` of a type with no layout"))?;
+        let read = (0..tag.tag_levels.min(u128::BITS)).filter(|k| levels.get(*k as usize).copied().unwrap_or(false)).fold(0_u128, |word, k| word | (1 << k));
+        // a discriminant is the pattern of the tag's levels: a negative one is read modulo `2^N` (§1.3.7)
+        let Some(position) = tag.discriminants.iter().position(|discriminant| piperine_ir::TypeVariantData::pattern_of(*discriminant, tag.tag_levels) == read) else { return Ok(None) };
         let variant = self.variants_of(nominal.declaration)[position];
         let fields = self.field_types(nominal, variant);
-        if fields.is_empty() {
+        // the form the evaluator holds a value of the enum in (`aggregates.rs`): its position where no variant has a field, and
+        // else the variant with its parts, a variant without fields among them
+        if !self.enum_has_fields(variant) {
             return Ok(Some(TypeConstant::Integer(position as i128)));
         }
         let payload = levels.get(tag.tag_levels as usize..).unwrap_or(&[]);
@@ -291,7 +260,7 @@ impl ConstEval<'_, '_> {
 
     /// The value the hand-written `decode` of the `impl` `entry` gives for `levels`, run in its instance for `ty`.
     fn take_hand_written(&mut self, site: LevelSite, entry: DeclarationId, ty: &CheckedType, levels: &[bool]) -> Result<Option<TypeConstant>, ConstFault> {
-        let decode = self.impls.library_item(entry, LanguageItem::ReprDecode).ok_or(ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar))?;
+        let decode = self.impls.library_item(entry, LanguageItem::ReprDecode).ok_or(ConstFault::internal(site.0, "an `encode` of a type with no layout"))?;
         let array = self.make(CompositeKind::Array, levels.iter().copied().map(TypeConstant::Bool).collect());
         let outer = self.set_substitution(self.instance_of(entry, ty));
         let decoded = self.apply_function(site.0, decode, vec![ControlArgument { value: array }]);

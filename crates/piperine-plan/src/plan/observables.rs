@@ -1,18 +1,24 @@
 //! The operating-point variables of a body (§21 rule 5, ABI §6.5): one row per observable `let`
 //! (`Body::observables`) a host asked for (`Observable::observed`, set by `Ir::with_observed`) of a type with `Repr`, named by the `let` and laid out as a pin of its type holds it
-//! (`PinLayout`). One function of their own, `operating_point`, writes them all, in a body with an `analog` block or
+//! (`PinLayout`). A function of their own, `operating_point`, writes them, in a body with an `analog` block or
 //! without one: the solver evaluates it at an accepted solution only (ABI Annex D), so a Newton iteration pays nothing
 //! for them and `terms` reads and writes what it did before. The solver keeps the bytes of the accepted solution for
-//! the host. An observable whose value reads an array carrier is not carried: an analog function reads no array pin
-//! (ABI §7.3, condition 3), and the host refuses its path by name (`GAPS.md` H20). A `let` no host reads is not carried:
+//! the host. A `let` that can panic apart from the others is written by a function of its own (`observation_groups`), so its
+//! panic loses no other value (§21 rule 6). An analog function reads no array pin (ABI §7.3, condition 3): an element of an array of carriers the value
+//! reads is its mirror, which `Ir::with_observed` makes with the mark. A `let` no host reads is not carried:
 //! a design pays for a variable only when a host reads it, so its functions, its fusion and its code are those of the
 //! design with no named `let`.
+//!
+//! An explicit node the host reads (Part II §6 rule 19) is one of them, and has a readout too: a term with no end (`GROUND` on both
+//! sides) of the same value, written with its partials by a function of its own, `signals`. It adds to no row, so no solve calls the
+//! function; a small-signal analysis asked for the node reads its phasor, or its noise, from the partials and the solution.
 
-use piperine_abi::shape::specification::OperatingPointVariableSpecification;
-use piperine_ir::{Body, DependencyTarget as Query, ValueType};
+use piperine_abi::shape::specification::{OperatingPointVariableSpecification, TermEnd, TermOperator, TermSpecification};
+use piperine_ir::{Body, DependencyTarget as Query, ObservableFaults};
 
-use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, PlanSource, PlanTarget, PlanTerm, ReadSet};
+use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, PlanTarget, PlanTerm, ReadSet};
 use crate::pin::PinLayout;
+use crate::prepared::PreparedValues;
 
 impl BodyPlan {
     /// Whether observable `k` of `body` is an operating-point variable of its shape: a host asked for it and it can be one.
@@ -20,23 +26,10 @@ impl BodyPlan {
         body.observables().get(k).is_some_and(|observable| observable.observed) && Self::can_carry_observable(body, k)
     }
 
-    /// Whether observable `k` of `body` can be an operating-point variable: its value has a pin layout and reads no array
-    /// carrier.
+    /// Whether observable `k` of `body` can be an operating-point variable: its value has a pin layout.
     pub fn can_carry_observable(body: Body<'_>, k: usize) -> bool {
         let Some(observable) = body.observables().get(k) else { return false };
-        PinLayout::in_ir(body.ir(), body.ir().expression_type(observable.expression)).is_some() && !Self::observable_reads_an_array(body, k)
-    }
-
-    /// Whether the value of observable `k` of `body` reads a carrier that holds an array (an array of carriers, `count`, or one
-    /// carrier of an array type), which no analog function reads.
-    pub fn observable_reads_an_array(body: Body<'_>, k: usize) -> bool {
-        let set = ReadSet::target(body, Query::Observable(k as u32));
-        set.0.iter().any(|source| match source {
-            PlanSource::Carrier(c) | PlanSource::CarrierPrevious(c) | PlanSource::CarrierChanged(c) | PlanSource::Others(c) | PlanSource::Whole(c) | PlanSource::Element(c, _, _) => {
-                body.carriers().get(*c as usize).is_some_and(|carrier| carrier.count.is_some() || matches!(carrier.value_type, ValueType::Array(..)))
-            }
-            _ => false,
-        })
+        PinLayout::in_ir(body.ir(), body.ir().expression_type(observable.expression)).is_some()
     }
 
     /// The observables of `body` its shape carries, by index.
@@ -52,24 +45,82 @@ impl BodyPlan {
             let fields = layout.fields();
             let abi = layout.layout(&fields);
             let at = Self::origin_text(&observable.origin);
-            s.operating_point_variable(k, OperatingPointVariableSpecification::new(&observable.name, &abi).origin(&at));
+            s.operating_point_variable(k, OperatingPointVariableSpecification::new(&observable.host_name(), &abi).origin(&at));
         }
     }
 
-    /// The function `operating_point`, when the body carries an observable: it reads what each value reads and writes
-    /// every operating-point variable, with no partial (nothing differentiates an operating-point variable).
-    pub(crate) fn operating_point_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
-        let carried = Self::carried_observables(body);
-        if carried.is_empty() {
+    /// The carried observables of `body`, in the groups one function writes: those with the same faults of their own
+    /// (`ObservableFaults::of`) panic together or not at all, so they share one. A body whose `let`s cannot panic has one group.
+    fn observation_groups(body: Body<'_>) -> Vec<Vec<u32>> {
+        let mut groups: Vec<(ObservableFaults, Vec<u32>)> = Vec::new();
+        for k in Self::carried_observables(body) {
+            let faults = ObservableFaults::of(body, k as usize);
+            match groups.iter_mut().find(|(shared, _)| *shared == faults) {
+                Some((_, group)) => group.push(k),
+                None => groups.push((faults, vec![k])),
+            }
+        }
+        groups.into_iter().map(|(_, group)| group).collect()
+    }
+
+    /// The name of the function that writes group `group` of the operating-point variables.
+    pub fn operating_point_name(group: usize) -> String {
+        if group == 0 { "operating_point".to_string() } else { format!("operating_point{group}") }
+    }
+
+    /// The functions `operating_point`, one per group of carried observables: each reads what its values read and writes
+    /// their operating-point variables, with no partial (nothing differentiates an operating-point variable).
+    pub(crate) fn operating_point_functions(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
+        for (at, group) in Self::observation_groups(body).into_iter().enumerate() {
+            let mut all = ReadSet::default();
+            for k in &group {
+                all.union(&ReadSet::target(body, Query::Observable(*k)));
+            }
+            let writes = group.iter().map(|k| (PlanTarget::OperatingPointVariable(*k), None)).collect();
+            let plan = Self::function(PlanMode::OperatingPoint, &prepared.read_by(PlanMode::OperatingPoint, all), writes);
+            Self::declare(s, pins, terms, body, &Self::operating_point_name(at), &Self::origin_text(body.origin()), &plan);
+            functions.push(plan);
+        }
+    }
+
+    /// The name of the readout of the explicit node the host reads as `host_name` (`Observable::host_name`): no other term ends in
+    /// `.signal`.
+    pub fn signal_term(host_name: &str) -> String {
+        format!("{host_name}.signal")
+    }
+
+    /// One readout per explicit node the shape carries: a term that adds to no row.
+    pub(crate) fn signal_terms(s: &mut PlanShape, body: Body<'_>, terms: &mut Vec<PlanTerm>) {
+        for k in Self::carried_observables(body) {
+            let observable = &body.observables()[k as usize];
+            if observable.signal_nature().is_none() {
+                continue;
+            }
+            let (name, at) = (Self::signal_term(&observable.host_name()), Self::origin_text(&observable.origin));
+            s.term(TermSpecification::new(&name, TermOperator::Direct, TermEnd::Ground, TermEnd::Ground).origin(&at));
+            terms.push(PlanTerm::Signal(k));
+        }
+    }
+
+    /// The function `signals`, when the body has a readout: it writes them all, each with its partials.
+    pub(crate) fn signals_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
+        let read: Vec<(PlanTerm, ReadSet)> = terms
+            .iter()
+            .filter_map(|term| match term {
+                PlanTerm::Signal(k) => Some((*term, ReadSet::partials(body, Query::Observable(*k)))),
+                _ => None,
+            })
+            .collect();
+        if read.is_empty() {
             return;
         }
         let mut all = ReadSet::default();
-        for k in &carried {
-            all.union(&ReadSet::target(body, Query::Observable(*k)));
+        for (term, _) in &read {
+            all.union(&Self::term_set(body, *term, ReadSet::target));
         }
-        let writes = carried.iter().map(|k| (PlanTarget::OperatingPointVariable(*k), None)).collect();
-        let plan = Self::function(PlanMode::OperatingPoint, &all, writes);
-        Self::declare(s, pins, terms, body, "operating_point", &Self::origin_text(body.origin()), &plan);
+        let writes = read.iter().map(|(term, flowing)| (PlanTarget::Term(*term), Some(flowing))).collect();
+        let plan = Self::function(PlanMode::Signals, &prepared.read_by(PlanMode::Signals, all), writes);
+        Self::declare(s, pins, terms, body, "signals", &Self::origin_text(body.origin()), &plan);
         functions.push(plan);
     }
 }

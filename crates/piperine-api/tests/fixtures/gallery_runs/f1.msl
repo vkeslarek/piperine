@@ -1,0 +1,19 @@
+// The converter with 0.7 V at its input, a 10 ns clock and one start pulse.
+module Stimulus(out clk: Bit = false, out start: Bit = false) {}
+digital for Stimulus {
+    on clk.changed() { clk <- !clk after 5n; }
+    on at(2n) { start <- true; }
+    on at(7n) { start <- false; }
+}
+module Level(p: Electrical) {}
+analog for Level { v(p) +> 0.7; }
+module Gallery() {
+    signal clk: Bit;
+    signal start: Bit;
+    signal vin: Electrical;
+    signal code: Bit<u8>;
+    signal done: Bit;
+    let stimulus = Stimulus(clk, start);
+    let level = Level(vin);
+    let adc = SarAdc(vin, clk, start, code, done);
+}

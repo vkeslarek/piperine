@@ -1,0 +1,6 @@
+* the current and the power read back against @r2[i] and @r2[p]
+V1 vin 0 DC 1
+R1 vin out 1000
+R2 out 0 3000
+.op
+.end

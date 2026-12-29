@@ -1,0 +1,7 @@
+* the quasi-saturation of the IXTH80N20L card of ngspice's example vdmos/IXTH80N20L-IXTH48P20P-quasisat.sp (with rq = 0.5): the drain swept to 100 V at a gate of 6 V
+V1 d 0 DC 0
+V2 g 0 DC 6
+M1 d g 0 mn
+.model mn vdmos (vto=4 kp=15 lambda=3m mtriode=0.4 ksubthres=120m subshift=160m rs=5m rd=10m rds=200e6 cgdmax=9000p cgdmin=300p a=0.25 cgs=5500p cjo=11000p is=10e-6 rb=8m bv=200 ibv=250e-6 nbv=4 tt=250e-9 vq=100 rq=0.5)
+.dc v1 0 100 0.5
+.end

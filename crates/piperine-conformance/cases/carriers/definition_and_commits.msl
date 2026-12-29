@@ -1,0 +1,12 @@
+//! items: 5.2.4
+//! expect: refuse E0221 at 10:9
+
+module Top() {
+    signal x: Bit;
+    x = true;
+}
+digital for Top {
+    on init() {
+        x <- false;
+    }
+}

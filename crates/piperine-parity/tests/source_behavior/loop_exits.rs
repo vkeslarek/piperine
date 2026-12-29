@@ -88,6 +88,34 @@ fn the_ddx_and_the_sens_of_a_value_after_a_conditional_exit_are_the_slope_of_the
 }
 
 #[test]
+fn a_break_and_a_continue_under_a_guarded_arm_give_the_slope_of_the_iterations_that_ran() {
+    // the exits of `Slopes` written as guards of `match` arms: 4 at 0.7 V (two doublings), 16 at 0.3 V (four)
+    for (top, slope) in [("GuardedExitsHigh", 4.0), ("GuardedExitsLow", 16.0)] {
+        let ddx = RUN.operating_point("loop_exits.msl", top, &["s1", "s2"]);
+        for (name, actual) in ["ddx after a guarded break", "ddx after a guarded continue"].into_iter().zip(ddx) {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, name, Coordinate::OperatingPoint), slope, actual);
+        }
+    }
+}
+
+#[test]
+fn an_exit_under_a_condition_that_reads_what_its_arm_assigns_is_taken_where_it_stands() {
+    // the arm assigns the `let` its own condition reads before it leaves: 2 after the `break`, 202 after the `continue` (two
+    // later iterations add 100), 12 with no exit, 2 after the `break` of a guarded arm, in a compiled and in an unrolled loop
+    for top in ["AssignedExitsRun", "AssignedExitsUnrolledRun"] {
+        let seen = RUN.operating_point("loop_exits.msl", top, &["o1", "o2", "o3", "o4"]);
+        for ((name, wanted), actual) in ["break", "continue", "no exit", "guarded break"].into_iter().zip([2.0, 202.0, 12.0, 2.0]).zip(seen) {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, name, Coordinate::OperatingPoint), wanted, actual);
+        }
+    }
+    // the `ddx` in the body unrolls the loop, and no iteration reaches it: the `break` leaves in the first one
+    let seen = RUN.operating_point("loop_exits.msl", "AssignedExitsUnrolledRun", &["o5", "s5"]);
+    for ((name, wanted), actual) in ["break before a ddx", "the sum of no ddx"].into_iter().zip([2.0, 0.0]).zip(seen) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("AssignedExitsUnrolledRun", name, Coordinate::OperatingPoint), wanted, actual);
+    }
+}
+
+#[test]
 fn the_ddx_through_a_fn_that_ends_in_a_loop_left_by_a_return_compiles_and_is_its_slope() {
     // SM-05 AC 1 (spice-models SC5, the surface-potential solves of HiSIM): `newton_root` ends in a `loop` left only by a
     // `return`; its tangent function compiles (`rustc` refused the `let` of its pair, typed as never returning) and gives the
@@ -125,6 +153,60 @@ fn an_exit_that_ends_the_body_of_an_unrolled_loop_leaves_the_later_iterations() 
     ] {
         let [actual] = RUN.operating_point("tail_exits.msl", bench, &["o"])[..] else { panic!("{bench}: one output") };
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(bench, "v(o)", Coordinate::OperatingPoint), wanted, actual);
+    }
+}
+
+#[test]
+fn an_exit_under_a_local_of_the_loop_is_held_for_the_later_iterations() {
+    // by hand at `v(x)` = 0.5: `z` is 0.5 and 1.4, each under its bound, and 2.3 over 4 - 2, so `w` is 1.15 and its
+    // derivative 0.5. At 1.3 the `match` takes the arm that breaks in the first iteration: 2.3
+    let [value, slope] = RUN.operating_point("exit_locals.msl", "LetBreakUBench", &["o", "d"])[..] else { panic!("two outputs") };
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("LetBreakUBench", "v(o)", Coordinate::OperatingPoint), 1.15, value);
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("LetBreakUBench", "v(d)", Coordinate::OperatingPoint), 0.5, slope);
+    let [value] = RUN.operating_point("exit_locals.msl", "MatchBreakUBench", &["o"])[..] else { panic!("one output") };
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("MatchBreakUBench", "v(o)", Coordinate::OperatingPoint), 2.3, value);
+}
+
+#[test]
+fn a_counter_a_loop_only_increments_is_declared_in_the_generated_code() {
+    // `w` doubles from 0.5 to 4, over 3: the loop gives 0.5 + 0.5 * 0.5
+    let [value] = RUN.operating_point("exit_locals.msl", "CountedBench", &["o"])[..] else { panic!("one output") };
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("CountedBench", "v(o)", Coordinate::OperatingPoint), 0.75, value);
+}
+
+#[test]
+fn a_break_under_an_if_let_leaves_an_unrolled_loop_and_keeps_its_derivative() {
+    // `w` doubles from 0.5 to 4, over 2: the fourth iteration gives 0.8 and leaves; the derivative is 2^3 * 0.2
+    let [value, slope] = RUN.operating_point("exit_locals.msl", "IfLetBreakUBench", &["o", "d"])[..] else { panic!("two outputs") };
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("IfLetBreakUBench", "v(o)", Coordinate::OperatingPoint), 0.8, value);
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("IfLetBreakUBench", "v(d)", Coordinate::OperatingPoint), 1.6, slope);
+}
+
+#[test]
+fn an_exit_in_an_operand_leaves_after_the_operands_before_it() {
+    // by hand at `v(x)` = 0.5. `w` goes 1.4, 2.3 and the third pass leaves: 2.3, slope 1, or the currents 1.4 + 2.3. `w` goes to
+    // 1.5 and the second pass leaves once it counted: 1.5 + 10 * 2. The argument continues from the second pass on: 1.5. The `match`
+    // and the `let .. else`: 1.5 + 2.5. The contribution: 0.5 twice. `settled` returns 2.5 * 10 (slope 10) and `straight` 1.5. The
+    // `loop` sums 1.5 + 2.5 and gives 3 * 0.5. The condition of the `while` leaves the `for` with `n` = 1 and `w` = 3.5
+    let wanted = [
+        ("sum", 2.3),
+        ("slope", 1.0),
+        ("sum_u", 3.7),
+        ("order", 21.5),
+        ("order_u", 21.5),
+        ("argument_u", 1.5),
+        ("match_u", 4.0),
+        ("let_else_u", 4.0),
+        ("current_u", 1.0),
+        ("returned", 26.5),
+        ("returned_slope", 10.0),
+        ("loop_value", 5.5),
+        ("condition", 4.5),
+        ("condition_u", 4.5),
+    ];
+    let seen = RUN.operating_point("operand_exits.msl", "OperandExitsBench", &wanted.map(|(name, _)| name));
+    for ((name, wanted), actual) in wanted.into_iter().zip(seen) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("OperandExitsBench", name, Coordinate::OperatingPoint), wanted, actual);
     }
 }
 

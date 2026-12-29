@@ -482,17 +482,17 @@ integer	dot	written	open	(H { a: 0.0 }).t(7)	1
 integer	dot	written	open_large	(H { a: 0.0 }).t(300)	1
 integer	dot	written	open_negative	(H { a: 0.0 }).t(-3)	1
 integer	dot	written	u8	(H { a: 0.0 }).t(7u8)	2
-integer	dot	written	i64	(H { a: 0.0 }).t(7i64)	E0180
+integer	dot	written	i64	(H { a: 0.0 }).t(7i64)	E0161
 integer	default_dot	default	open	(H { a: 0.0 }).td(7)	1
 integer	default_dot	default	open_large	(H { a: 0.0 }).td(300)	1
 integer	default_dot	default	open_negative	(H { a: 0.0 }).td(-3)	1
 integer	default_dot	default	u8	(H { a: 0.0 }).td(7u8)	2
-integer	default_dot	default	i64	(H { a: 0.0 }).td(7i64)	E0180
+integer	default_dot	default	i64	(H { a: 0.0 }).td(7i64)	E0161
 integer	path	written	open	Tk::t(H { a: 0.0 }, 7)	1
 integer	path	written	open_large	Tk::t(H { a: 0.0 }, 300)	1
 integer	path	written	open_negative	Tk::t(H { a: 0.0 }, -3)	1
 integer	path	written	u8	Tk::t(H { a: 0.0 }, 7u8)	2
-integer	path	written	i64	Tk::t(H { a: 0.0 }, 7i64)	E0180
+integer	path	written	i64	Tk::t(H { a: 0.0 }, 7i64)	E0187
 integer	generic_fn	written	open	f_t(H { a: 0.0 }, 7)	1
 integer	generic_fn	written	open_large	f_t(H { a: 0.0 }, 300)	1
 integer	generic_fn	written	open_negative	f_t(H { a: 0.0 }, -3)	1
@@ -512,17 +512,17 @@ integer_reversed	dot	written	open	(H { a: 0.0 }).t(7)	1
 integer_reversed	dot	written	open_large	(H { a: 0.0 }).t(300)	1
 integer_reversed	dot	written	open_negative	(H { a: 0.0 }).t(-3)	1
 integer_reversed	dot	written	u8	(H { a: 0.0 }).t(7u8)	2
-integer_reversed	dot	written	i64	(H { a: 0.0 }).t(7i64)	E0180
+integer_reversed	dot	written	i64	(H { a: 0.0 }).t(7i64)	E0161
 integer_reversed	default_dot	default	open	(H { a: 0.0 }).td(7)	1
 integer_reversed	default_dot	default	open_large	(H { a: 0.0 }).td(300)	1
 integer_reversed	default_dot	default	open_negative	(H { a: 0.0 }).td(-3)	1
 integer_reversed	default_dot	default	u8	(H { a: 0.0 }).td(7u8)	2
-integer_reversed	default_dot	default	i64	(H { a: 0.0 }).td(7i64)	E0180
+integer_reversed	default_dot	default	i64	(H { a: 0.0 }).td(7i64)	E0161
 integer_reversed	path	written	open	Tk::t(H { a: 0.0 }, 7)	1
 integer_reversed	path	written	open_large	Tk::t(H { a: 0.0 }, 300)	1
 integer_reversed	path	written	open_negative	Tk::t(H { a: 0.0 }, -3)	1
 integer_reversed	path	written	u8	Tk::t(H { a: 0.0 }, 7u8)	2
-integer_reversed	path	written	i64	Tk::t(H { a: 0.0 }, 7i64)	E0180
+integer_reversed	path	written	i64	Tk::t(H { a: 0.0 }, 7i64)	E0187
 integer_reversed	generic_fn	written	open	f_t(H { a: 0.0 }, 7)	1
 integer_reversed	generic_fn	written	open_large	f_t(H { a: 0.0 }, 300)	1
 integer_reversed	generic_fn	written	open_negative	f_t(H { a: 0.0 }, -3)	1
@@ -542,17 +542,17 @@ integer_unsigned	dot	written	open	(H { a: 0.0 }).t(7)	E0181
 integer_unsigned	dot	written	open_large	(H { a: 0.0 }).t(300)	1
 integer_unsigned	dot	written	open_negative	(H { a: 0.0 }).t(-3)	E0181
 integer_unsigned	dot	written	u8	(H { a: 0.0 }).t(7u8)	2
-integer_unsigned	dot	written	i64	(H { a: 0.0 }).t(7i64)	E0180
+integer_unsigned	dot	written	i64	(H { a: 0.0 }).t(7i64)	E0161
 integer_unsigned	default_dot	default	open	(H { a: 0.0 }).td(7)	E0181
 integer_unsigned	default_dot	default	open_large	(H { a: 0.0 }).td(300)	1
 integer_unsigned	default_dot	default	open_negative	(H { a: 0.0 }).td(-3)	E0181
 integer_unsigned	default_dot	default	u8	(H { a: 0.0 }).td(7u8)	2
-integer_unsigned	default_dot	default	i64	(H { a: 0.0 }).td(7i64)	E0180
+integer_unsigned	default_dot	default	i64	(H { a: 0.0 }).td(7i64)	E0161
 integer_unsigned	path	written	open	Tk::t(H { a: 0.0 }, 7)	E0181
 integer_unsigned	path	written	open_large	Tk::t(H { a: 0.0 }, 300)	1
 integer_unsigned	path	written	open_negative	Tk::t(H { a: 0.0 }, -3)	E0181
 integer_unsigned	path	written	u8	Tk::t(H { a: 0.0 }, 7u8)	2
-integer_unsigned	path	written	i64	Tk::t(H { a: 0.0 }, 7i64)	E0180
+integer_unsigned	path	written	i64	Tk::t(H { a: 0.0 }, 7i64)	E0187
 integer_unsigned	generic_fn	written	open	f_t(H { a: 0.0 }, 7)	E0181
 integer_unsigned	generic_fn	written	open_large	f_t(H { a: 0.0 }, 300)	1
 integer_unsigned	generic_fn	written	open_negative	f_t(H { a: 0.0 }, -3)	E0181

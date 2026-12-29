@@ -8,7 +8,7 @@ use piperine_ir_fixtures::devices;
 use devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Dependencies, ValueEnvironment, ExpressionId,
-    BuildFunctionSpec, Ir, IrBuilder, Local, MathFn, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole,
+    BuildFunctionSpec, Ir, IrBuilder, Local, ValueMethod, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole,
     AnalogSite, Statement, DependencyTarget, Terminal, UnaryOp, ValueType, Expression, Place,
 };
 
@@ -35,9 +35,7 @@ impl Want {
             environment: environment.to_vec(),
             limits: limits.to_vec(),
             stimuli: stimuli.to_vec(),
-            delays: Vec::new(),
-            convolutions: Vec::new(),
-            last_accepted: Vec::new(),
+            histories: Vec::new(),
             noise_sources: Vec::new(),
             session_parameters: Vec::new(),
         }
@@ -122,7 +120,8 @@ impl Row {
             default: None,
             check: None,
             check_label: None,
-            structural: false,
+            structure: Default::default(),
+            source: Default::default(),
             origin: Self::origin(),
         };
         let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Self::origin() };
@@ -307,7 +306,7 @@ fn affine_means_probes_meet_only_linear_operators() {
     assert!(!Row::affine(|b| {
         let mut e = Row::expression_builder(b);
         let v = Row::value(&mut e);
-        (vec![], e.math(MathFn::Exp, v))
+        (vec![], e.math(ValueMethod::Exp, v))
     }));
     // an `if` on a constant: if k0 > 0.0 { v } else { -v }
     assert!(Row::affine(|b| {
@@ -336,7 +335,7 @@ fn affine_means_probes_meet_only_linear_operators() {
     }));
 }
 
-/// `limit(v(p, n), |new, old| new, 0.0)` at `site`: the limited iterate of the branch potential.
+/// `limit(p, |new, old| new, 0.0, b: n)` at `site`: the limited iterate of the branch potential.
 struct Limited;
 
 impl Limited {
@@ -403,7 +402,7 @@ fn a_limit_read_and_a_constant_if_keep_the_class() {
         let (k, z) = (e.param(0), e.real(0.0));
         let cond = e.binary(BinaryOp::GreaterThan, k, z);
         let v = Row::value(&mut e);
-        let then = e.math(MathFn::Exp, v);
+        let then = e.math(ValueMethod::Exp, v);
         let other = Row::value(&mut e);
         (vec![], e.if_f64(cond, then, other))
     }));
@@ -539,6 +538,33 @@ impl ExitRow {
     }
 }
 
+/// `let x = v(p, n); if k0 > 1.0 { x = v(n, p); } while k1 > 0.0 { x = 1.0; }`, and the same with `x += 1.0` in the loop, `x`
+/// read nowhere else. The loop can fault (its trip bound), so the function that reports faults runs it, and with it the
+/// statements that wrote `x` before: it reads `k0`, the param of the condition of the `if`, besides the `k1` of the loop.
+#[test]
+fn a_faulting_statement_that_assigns_a_local_reads_what_the_writes_before_it_read() {
+    for operator in [None, Some(BinaryOp::Add)] {
+        let ir = Row::ir(|b| {
+            let mut e = Row::expression_builder(b);
+            let (start, other, value) = (Row::value(&mut e), e.probe(Terminal::Node(1), Terminal::Node(0)), Row::value(&mut e));
+            let (k0, one, k1, zero, step) = (e.param(0), e.real(1.0), e.param(1), e.real(0.0), e.real(1.0));
+            let condition = e.binary(BinaryOp::GreaterThan, k0, one);
+            let running = e.binary(BinaryOp::GreaterThan, k1, zero);
+            let unit = e.unit();
+            let declare = b.statement(Statement::Let { local: 0, initial_value: start });
+            let set = b.statement(Statement::Assign { place: Place { local: 0, path: vec![] }, operator: None, value: other });
+            let arm = Row::expression_builder(b).block(vec![set], None, ValueType::Unit);
+            let guarded = b.expression(Expression::If { condition, then: arm, otherwise: unit }, ValueType::Unit, Row::origin());
+            let guarded = b.statement(Statement::Expression(guarded));
+            let written = b.statement(Statement::Assign { place: Place { local: 0, path: vec![] }, operator, value: step });
+            let looped = b.expression(Expression::While { condition: running, body: vec![written] }, ValueType::Unit, Row::origin());
+            let looped = b.statement(Statement::Expression(looped));
+            (vec![declare, guarded, looped], value)
+        });
+        assert_eq!(ir.body(BodyId(0)).dependencies(DependencyTarget::Fault).params, vec![0, 1], "{operator:?}");
+    }
+}
+
 /// A body whose `analog` block is a chain of `let`s, each reading the one before it twice and a param of its own,
 /// and the direct scan of what its contribution reads, through the `let`s.
 struct LetChain;
@@ -570,7 +596,7 @@ impl LetChain {
         }
         let last = ExpressionBuilder::new(&mut b, Self::FILE, 1, 1).local(links - 1);
         statements.push(b.statement(Statement::Contribute { branch: 0, quantity: QuantityRole::Flow, addends: vec![Addend { operator: Operator::Direct, negated: false, value: last }] }));
-        let params = (0..links).map(|link| BodyParam { name: format!("k{link}"), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, origin: Self::origin() }).collect();
+        let params = (0..links).map(|link| BodyParam { name: format!("k{link}"), value_type: ValueType::F64, default: None, check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: Self::origin() }).collect();
         let port = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Self::origin() };
         let body = b.body(BodySpec {
             name: "Chain".into(),
@@ -653,4 +679,14 @@ fn the_dependencies_of_a_long_let_chain_are_those_of_the_scan() {
     assert_eq!(params.len(), links as usize, "the scan reads every param");
     let walked = ir.body(BodyId(0)).dependencies(DependencyTarget::Flow(0));
     assert_eq!(walked, Want::dependencies(&nodes.into_iter().collect::<Vec<_>>(), &params.into_iter().collect::<Vec<_>>(), &[], &[], &[]));
+}
+
+#[test]
+fn the_locals_an_expression_writes_are_walked_for_once() {
+    // a printer asks it of the same expressions once for each site whose inputs it writes
+    let ir = piperine_ir_fixtures::circuits::HandCircuits::diode();
+    assert_eq!(ir.written_local_walks(), 0);
+    let first = ir.written_locals(piperine_ir::ExpressionId(0));
+    assert_eq!(ir.written_locals(piperine_ir::ExpressionId(0)), first);
+    assert_eq!(ir.written_local_walks(), 1);
 }

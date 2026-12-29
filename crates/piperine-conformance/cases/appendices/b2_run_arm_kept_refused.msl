@@ -1,0 +1,10 @@
+//! items: B.2.2/4
+//! expect: refuse E0104 at 7:11
+
+module M(p: [Electrical; 2]) { }
+analog for M {
+    if v(p[0]) > 0.0 {
+        i(p[5]) +> 1.0;
+    }
+}
+module Top() { signal p: [Electrical; 2]; let m = M(p); }

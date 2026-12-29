@@ -1,0 +1,16 @@
+//! Twin of `capacitance_fc_clamped.cir`: fc = 0.98 above the clamp: jfet2temp.c takes 0.95, so the forward capacitance potential of the Statz charge is 0.95 vbi; the gate forward biased at 0.58 V through 1 kOhm.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet2;
+
+module CapacitanceFcClamped() {
+    signal vin: Electrical;
+    signal supply: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 0.58, ac: 1.0 }(vin, gnd);
+    let v2 = Source { dc: 10.0 }(supply, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, g);
+    let r2 = Resistor { r: 2000.0 }(supply, d);
+    let j1 = Jfet2 { beta: 0.00041, vt0: -3.5, lambda: 0.002, cgs: 10e-12, cgd: 5e-12, vbi: 0.6, is: 1e-16, fc: 0.98 }(d, g, gnd);
+}

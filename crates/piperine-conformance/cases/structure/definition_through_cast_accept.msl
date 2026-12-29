@@ -1,0 +1,8 @@
+//! items: 8.2.6
+//! expect: accept
+
+module Top() {
+    signal sh: [Bit; 8] = [false; 8];
+    signal byte: Bit<u8>;
+    byte = cast::<_, u8>(sh).unwrap();
+}

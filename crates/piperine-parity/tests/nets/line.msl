@@ -385,8 +385,8 @@ module Vsrc(p: Electrical) { dc: f64 = 1.8; }
 analog for Vsrc { v(p) +> dc; }
 
 /// A resistor `r` and a capacitor `c` from `p` to ground: what a pad drives.
-module RcLoad(p: Electrical) { r: f64 = 100k; c: f64 = 1p; }
-analog for RcLoad { i(p) +> v(p) / r + ddt(c * v(p)); }
+module RcLoad(p: Electrical) { signal q: Charge; r: f64 = 100k; c: f64 = 1p; }
+analog for RcLoad { charge(q) +> c * v(p); i(p) +> v(p) / r + ddt(q); }
 
 /// A tribuf driving the net high, a `Bidir` pad on it and an RC load on the pad's node: row 1 of the table of §22.4.3, the pad
 /// drives the node as `D2A` does from what the net holds.

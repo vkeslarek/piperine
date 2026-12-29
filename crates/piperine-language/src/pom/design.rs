@@ -2,16 +2,17 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Serialize};
 
 use super::Design;
-use super::body::{BodyArgument, BodyExpressionKind, ExpressionNode, Literal, LiteralKind, PatternNode, PathNode, PathSegment, StatementNode, TypeNode};
+use super::body::{BodyArgument, BodyExpressionKind, ExpressionNode, PatternNode, PathNode, PathSegment, StatementNode, TypeNode};
 use super::declaration::{DeclarationData, DeclarationKind, FnParamData, NamespaceData, NamespaceOrigin};
 use super::crates::{CrateData, CrateGraph, DependencyData};
 use super::ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
-use super::index::ImplementationIndex;
+use super::index::{ImplementationIndex, IndexBuilder, PomIndex};
 use super::language_items::{LanguageItem, LanguageItems};
 use super::resolution::PomResolution;
 use super::lower::Lowerer;
@@ -19,13 +20,10 @@ use super::source::{DiskSources, MemorySources, SourceProvider};
 use super::standard_library::StandardLibraryReach;
 use crate::msl::Span;
 use super::meta::PomMetadata;
-use crate::msl::{self, Diagnostic, ast};
+use crate::msl::{self, Diagnostic};
 
-/// A source file as the design stores it: its text and the retained syntax
-/// tree. The tree is not part of the serialized form; it is rebuilt from the
-/// text (see [`SourceFileRepr`]).
+/// A source file as the design stores it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(from = "SourceFileRepr", into = "SourceFileRepr")]
 pub struct SourceFileData {
     /// As registered, or the file name on disk.
     pub name: String,
@@ -35,47 +33,8 @@ pub struct SourceFileData {
     pub crate_id: CrateId,
     /// Source text as loaded.
     pub text: String,
-    /// Parsed syntax tree retained for this file.
-    pub ast: ast::File,
     /// The file's `Namespace` declaration.
     pub root: DeclarationId,
-}
-
-/// The serialized shape of a [`SourceFileData`]: every field but the tree.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SourceFileRepr {
-    /// Registered name or file name on disk.
-    pub name: String,
-    /// Virtual or disk path, if present.
-    pub path: Option<PathBuf>,
-    /// Crate containing the file.
-    pub crate_id: CrateId,
-    /// Source text used to rebuild the syntax tree.
-    pub text: String,
-    /// The file's namespace declaration.
-    pub root: DeclarationId,
-}
-
-impl SourceFileData {
-    /// The tree the parser returned, as a copy whose lists are as long as their contents: the parser's own tree holds
-    /// the capacity its lists grew by (a list of one path segment holds four), about twice the bytes of the copy for a
-    /// module of many short items. The parser's tree is dropped here, before the file is lowered.
-    pub(crate) fn compact(parsed: ast::File) -> ast::File {
-        parsed.clone()
-    }
-}
-
-impl From<SourceFileRepr> for SourceFileData {
-    fn from(r: SourceFileRepr) -> Self {
-        let ast = msl::parser::SourceParser::parse(&r.text).file;
-        SourceFileData { name: r.name, path: r.path, crate_id: r.crate_id, text: r.text, ast, root: r.root }
-    }
-}
-
-impl From<SourceFileData> for SourceFileRepr {
-    fn from(d: SourceFileData) -> Self {
-        SourceFileRepr { name: d.name, path: d.path, crate_id: d.crate_id, text: d.text, root: d.root }
-    }
 }
 
 /// A diagnostic and the file it was found in.
@@ -87,82 +46,53 @@ pub struct DesignDiagnostic {
     pub diagnostic: Diagnostic,
 }
 
-/// The sorted by-name tables behind `Design::module` and `Module::signal`:
-/// built from the finished arenas on first use, so a design read from JSON
-/// has them too, and never part of the serialized form or of equality.
-#[derive(Default)]
-pub(super) struct NameTables(OnceLock<Tables>);
+/// A table derived from the design: built on first use, so a design read from JSON has it too, and never part of the
+/// serialized form or of equality, as it follows from the declarations; a copy of a design builds its own.
+pub(super) struct Derived<T>(OnceLock<T>);
 
-/// Declaration ids in arena (source) order under each key.
+impl<T> Default for Derived<T> {
+    fn default() -> Self {
+        Derived(OnceLock::new())
+    }
+}
+
+impl<T> Clone for Derived<T> {
+    fn clone(&self) -> Self {
+        Derived::default()
+    }
+}
+
+impl<T> std::fmt::Debug for Derived<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Derived")
+    }
+}
+
+impl<T> PartialEq for Derived<T> {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+/// Declaration ids in arena (source) order under each key: the by-name tables behind `Design::module` and of the signals
+/// of a module.
 pub(super) struct Tables {
     /// Every named declaration, by its name.
     pub by_name: BTreeMap<String, Vec<DeclarationId>>,
     /// Ports, params and signals, by the module they belong to (through
     /// generation) and their name.
     pub members: BTreeMap<(DeclarationId, String), Vec<DeclarationId>>,
-}
-
-/// The [`LanguageItems`] of a design, found once: not part of the serialized form or of equality, as they follow
-/// from the declarations.
-#[derive(Default, Clone)]
-pub(super) struct LanguageItemCell(OnceLock<LanguageItems>);
-
-impl std::fmt::Debug for LanguageItemCell {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("LanguageItemCell")
-    }
-}
-
-impl PartialEq for LanguageItemCell {
-    fn eq(&self, _: &Self) -> bool {
-        true
-    }
-}
-
-/// The [`ImplementationIndex`] of a resolved design, built on first use after resolution: a side table, not part of the
-/// serialized form or of equality, as it follows from the declarations.
-#[derive(Default)]
-pub(super) struct ImplementationCell(OnceLock<ImplementationIndex>);
-
-impl Clone for ImplementationCell {
-    fn clone(&self) -> Self {
-        ImplementationCell::default()
-    }
-}
-
-impl std::fmt::Debug for ImplementationCell {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("ImplementationCell")
-    }
-}
-
-impl PartialEq for ImplementationCell {
-    fn eq(&self, _: &Self) -> bool {
-        true
-    }
-}
-
-impl Clone for NameTables {
-    fn clone(&self) -> Self {
-        NameTables::default()
-    }
-}
-
-impl std::fmt::Debug for NameTables {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("NameTables")
-    }
-}
-
-impl PartialEq for NameTables {
-    fn eq(&self, _: &Self) -> bool {
-        true
-    }
+    /// The params each declaration writes, and its generic parameters, each list in source order: a module with many
+    /// declarations is asked for them once for each instance it places, so they are not found by a walk of its
+    /// children each time. A declaration that writes none has no entry.
+    pub params: BTreeMap<DeclarationId, Vec<DeclarationId>>,
+    pub generic_params: BTreeMap<DeclarationId, Vec<DeclarationId>>,
 }
 
 impl Design {
-    /// The path literal of `expr` when it is a call of `std`'s `include_str` (§20): `include_str("path")`.
-    pub fn included_path(&self, expr: BodyExpressionId) -> Option<&Literal> {
+    /// The path argument of `expr` when it is a call of `std`'s `include_str` (§20): `include_str(path)`, the path any
+    /// expression of stage `const` (a literal, a `const`, ..), which the elaborator reads as a text.
+    pub fn include_str_argument(&self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &self.expression_node(expr).kind else { return None };
         let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return None };
         let Some(PomResolution::Declaration(function)) = self.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
@@ -170,10 +100,7 @@ impl Design {
             return None;
         }
         match args.as_slice() {
-            [BodyArgument { name: None, forward: false, value, .. }] => match &self.expression_node(*value).kind {
-                BodyExpressionKind::Literal(literal) if matches!(literal.kind, LiteralKind::Str { .. }) => Some(literal),
-                _ => None,
-            },
+            [BodyArgument { name: None, forward: false, value, .. }] => Some(*value),
             _ => None,
         }
     }
@@ -183,17 +110,19 @@ impl Design {
         self.language_items.0.get_or_init(|| LanguageItems::of(self))
     }
 
+    /// The reverse tables: who names, writes and places each declaration, built the first time a resolved design is asked.
+    pub(crate) fn index(&self) -> &PomIndex {
+        self.index.0.get_or_init(|| IndexBuilder::new(self).build())
+    }
+
+    /// The `let` statement of a block whose pattern binds the name `binding`; `None` for any other name.
+    pub(crate) fn let_statement(&self, binding: DeclarationId) -> Option<BodyStatementId> {
+        self.index().let_statement(binding)
+    }
+
     /// Whether `declaration` is written in the crate `std`.
     pub fn is_declared_in_std(&self, declaration: DeclarationId) -> bool {
         self.file_data(self.declaration_data(declaration).file).crate_id == self.std_crate
-    }
-
-    /// Whether `declaration` is a function of a trait `impl` written in `std`: when it is `extern "intrinsic"` the engine gives
-    /// its body, its signature being all there is to check (§3.7.7, P1.11).
-    pub fn is_function_of_a_trait_impl_in_std(&self, declaration: DeclarationId) -> bool {
-        let data = self.declaration_data(declaration);
-        let Some(parent) = data.parent.filter(|_| self.is_declared_in_std(declaration)) else { return false };
-        matches!(&self.declaration_data(parent).kind, DeclarationKind::Impl(implementation) if implementation.trait_.is_some())
     }
 
     /// Whether `declaration` is a core function or a core module of `std` (§14): one the compiler knows by the identity of its
@@ -232,7 +161,7 @@ impl Design {
     /// Forgets the index of the impls, so the next question builds it over the design as it stands: name resolution
     /// calls it once it has written the last resolution.
     pub(super) fn forget_implementations(&mut self) {
-        self.implementations = ImplementationCell::default();
+        self.implementations = Derived::default();
     }
 
     /// The by-name tables, built on first use.
@@ -254,8 +183,30 @@ impl Design {
                     }
                 }
             }
-            Tables { by_name, members }
+            let mut params: BTreeMap<DeclarationId, Vec<DeclarationId>> = BTreeMap::new();
+            let mut generic_params: BTreeMap<DeclarationId, Vec<DeclarationId>> = BTreeMap::new();
+            for (i, d) in self.declarations.iter().enumerate() {
+                for child in &d.children {
+                    let table = match self.declarations[child.index()].kind {
+                        DeclarationKind::Param(_) => &mut params,
+                        DeclarationKind::GenericParam(_) => &mut generic_params,
+                        _ => continue,
+                    };
+                    table.entry(DeclarationId(i as u32)).or_default().push(*child);
+                }
+            }
+            Tables { by_name, members, params, generic_params }
         })
+    }
+
+    /// The params `declaration` writes, in source order.
+    pub(crate) fn written_params(&self, declaration: DeclarationId) -> &[DeclarationId] {
+        self.tables().params.get(&declaration).map_or(&[], Vec::as_slice)
+    }
+
+    /// The generic parameters `declaration` writes, in source order.
+    pub(crate) fn written_generic_params(&self, declaration: DeclarationId) -> &[DeclarationId] {
+        self.tables().generic_params.get(&declaration).map_or(&[], Vec::as_slice)
     }
 
     /// Starts a builder for the source files and crates of a design.
@@ -292,6 +243,12 @@ impl Design {
         &self.diagnostics
     }
 
+    /// Whether the grammar refused one of the files: the diagnostics of a design whose files all parse are of names,
+    /// files and declarations.
+    pub fn syntax_refused(&self) -> bool {
+        self.syntax_refused
+    }
+
     /// Returns the stored source file for an id belonging to this design.
     pub(crate) fn file_data(&self, id: FileId) -> &SourceFileData {
         &self.files[id.index()]
@@ -308,16 +265,15 @@ impl Design {
         FileId(self.files.len() as u32 - 1)
     }
 
-    /// Stores the syntax tree of `file` once the file is lowered. A file is pushed with an empty tree and lowered from
-    /// its compact tree (`SourceFileData::compact`), which is then moved here: one tree of a file lives while the file
-    /// is lowered (the lowering reads nothing of a file's stored tree).
-    pub(crate) fn keep_syntax_tree(&mut self, file: FileId, tree: ast::File) {
-        self.files[file.index()].ast = tree;
-    }
-
     /// Records a diagnostic together with the file containing its spans.
     pub(crate) fn push_diagnostic(&mut self, file: FileId, diagnostic: Diagnostic) {
         self.diagnostics.push(DesignDiagnostic { file, diagnostic });
+    }
+
+    /// Records a diagnostic of the grammar, as [`Design::push_diagnostic`] does.
+    pub(crate) fn push_syntax_diagnostic(&mut self, file: FileId, diagnostic: Diagnostic) {
+        self.syntax_refused = true;
+        self.push_diagnostic(file, diagnostic);
     }
 
     /// Adds a declaration to the arena and returns its id.
@@ -362,6 +318,12 @@ impl Design {
         &self.expressions[id.index()]
     }
 
+    /// The source text of an expression of this design; empty for one no source writes.
+    pub(crate) fn written_text(&self, id: BodyExpressionId) -> &str {
+        let node = self.expression_node(id);
+        self.file_data(self.declaration_data(node.owner).file).text.get(node.span.range()).unwrap_or_default()
+    }
+
     /// Returns the statement with an id from this design.
     pub fn statement_node(&self, id: BodyStatementId) -> &StatementNode {
         &self.statements[id.index()]
@@ -380,6 +342,16 @@ impl Design {
     /// Returns the path with an id from this design.
     pub fn path_node(&self, id: PathId) -> &PathNode {
         &self.paths[id.index()]
+    }
+
+    /// The expression `expr` is a direct child of, `None` for one that is the own expression of a statement or a declaration.
+    pub fn parent_expression(&self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
+        self.expression_parent.get(expr.index()).copied().flatten()
+    }
+
+    /// The statement `expr` is an own expression of (the initial value of a `let`, the expression of an expression statement).
+    pub fn enclosing_statement(&self, expr: BodyExpressionId) -> Option<BodyStatementId> {
+        self.expression_statement.get(expr.index()).copied().flatten()
     }
 
     /// Returns the number of expressions in the design arena.
@@ -539,7 +511,16 @@ impl Design {
 
     /// The declaration with this id. Ids come from this design.
     pub fn declaration_data(&self, id: DeclarationId) -> &DeclarationData {
+        if cfg!(debug_assertions) {
+            self.reads.0.get_or_init(Default::default).fetch_add(1, Ordering::Relaxed);
+        }
         &self.declarations[id.index()]
+    }
+
+    /// How many times a declaration of this design was read so far, in a build with debug assertions; 0 in any other. A
+    /// count of the work the front end does, the same on every machine.
+    pub fn declaration_reads(&self) -> usize {
+        self.reads.0.get().map_or(0, |reads| reads.load(Ordering::Relaxed))
     }
 
     /// The named variadic parameter `function` declares (§3.2.11), `None` for a function that declares none.
@@ -604,6 +585,7 @@ pub struct DesignBuilder {
     std_sources: Vec<(String, String)>,
     sources: Vec<(String, String)>,
     root_file: Option<PathBuf>,
+    whole_library: bool,
 }
 
 impl DesignBuilder {
@@ -612,6 +594,14 @@ impl DesignBuilder {
     /// namespace `prelude` of the root are visible in every file.
     pub fn std_source(mut self, path: impl Into<String>, text: impl Into<String>) -> Self {
         self.std_sources.push((path.into(), text.into()));
+        self
+    }
+
+    /// Read every file of the standard library, whether or not a file names its namespace (§3.6.2): what a tool
+    /// that lists the library, or looks one of its items up by name, asks. A design read this way means what the same
+    /// design read on demand means, and costs the reading of the whole library.
+    pub fn whole_library(mut self) -> Self {
+        self.whole_library = true;
         self
     }
 
@@ -641,6 +631,12 @@ impl DesignBuilder {
     /// then the files it loads), then the standard library's. A parse error never stops the build:
     /// the recovered tree is kept and each diagnostic is listed with its file.
     pub fn build(self) -> Design {
+        piperine_ir::CompileStack::run(|| self.build_on_its_stack())
+    }
+
+    /// [`build`](Self::build), on the stack of a compile.
+    fn build_on_its_stack(self) -> Design {
+        let mut reach = if self.whole_library { StandardLibraryReach::whole() } else { StandardLibraryReach::new() };
         let mut design = Design {
             files: Vec::new(),
             crates: Vec::new(),
@@ -653,13 +649,16 @@ impl DesignBuilder {
             types: Vec::new(),
             paths: Vec::new(),
             diagnostics: Vec::new(),
-            index: Default::default(),
+            syntax_refused: false,
+            index: Derived::default(),
             expression_parent: Vec::new(),
             expression_statement: Vec::new(),
             bundle_leaves: Default::default(),
-            names: NameTables::default(),
-            language_items: LanguageItemCell::default(),
-            implementations: ImplementationCell::default(),
+            constant_names: Default::default(),
+            names: Derived::default(),
+            language_items: Derived::default(),
+            implementations: Derived::default(),
+            reads: Derived::default(),
         };
         if !self.graph.crates().is_empty() {
             let mut memory = MemorySources::new();
@@ -674,14 +673,13 @@ impl DesignBuilder {
                 } else {
                     node.root.file_name().map_or_else(|| node.root.display().to_string(), |n| n.to_string_lossy().into_owned())
                 };
-                design.add_crate(&node.name, &file_name, node.root.clone(), provider.read(&node.root), provider, node.dependencies.clone());
+                design.add_crate(&node.name, &file_name, node.root.clone(), provider.read(&node.root), provider, node.dependencies.clone(), &mut reach);
             }
         } else if let Some(path) = &self.root_file {
             let bytes = DiskSources.read(path);
             let file_name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-            let (name, reserved) = CrateGraph::crate_name_of(path);
-            let id = design.add_crate(&name, &file_name, path.clone(), bytes, &DiskSources, Vec::new());
-            design.report_reserved_stem(id, reserved);
+            let name = CrateGraph::crate_name_of(path);
+            design.add_crate(&name, &file_name, path.clone(), bytes, &DiskSources, Vec::new(), &mut reach);
         } else {
             let mut memory = MemorySources::new();
             for (path, text) in &self.sources {
@@ -689,11 +687,10 @@ impl DesignBuilder {
             }
             let empty = (String::new(), String::new());
             let (name, text) = self.sources.first().unwrap_or(&empty);
-            let (crate_name, reserved) = CrateGraph::crate_name_of(Path::new(name));
-            let id = design.add_crate(&crate_name, name, PathBuf::from(name), Some(text.clone().into_bytes()), &memory, Vec::new());
-            design.report_reserved_stem(id, reserved);
+            let crate_name = CrateGraph::crate_name_of(Path::new(name));
+            design.add_crate(&crate_name, name, PathBuf::from(name), Some(text.clone().into_bytes()), &memory, Vec::new(), &mut reach);
         }
-        design.add_std(&self.std_sources);
+        design.add_std(&self.std_sources, reach);
         super::resolve::NameResolution::new(&mut design).run();
         design.language_items();
         design
@@ -701,20 +698,11 @@ impl DesignBuilder {
 }
 
 impl Design {
-    /// `E0171` at the root file of `id` when its stem was reserved (see `CrateGraph::crate_name_of`).
-    fn report_reserved_stem(&mut self, id: CrateId, reserved: Option<String>) {
-        let Some(stem) = reserved else { return };
-        let file = self.crates[id.index()].root_file;
-        let name = self.crates[id.index()].name.clone();
-        let message = format!("the root file stem `{stem}` is no crate name: it is a keyword, `std` or `_`; the crate is named `{name}`");
-        self.push_diagnostic(file, Diagnostic::new("E0171", message, Span::new(0, 0), "rename the file"));
-    }
-
     /// Lower the standard library after every project file: `given` when not empty, else the
     /// embedded tree. Its own provider keeps its `mod` lookups apart from the project's. A file of
     /// it is read only when a file already read names its namespace (§3.6.2): the root, and the
     /// files [`StandardLibraryReach`] reaches from the project's files and the language items.
-    fn add_std(&mut self, given: &[(String, String)]) {
+    fn add_std(&mut self, given: &[(String, String)], mut reach: StandardLibraryReach) {
         let files: Vec<(&str, &str)> =
             if given.is_empty() { super::standard_library::EMBEDDED.to_vec() } else { given.iter().map(|(p, t)| (p.as_str(), t.as_str())).collect() };
         let mut memory = MemorySources::new();
@@ -722,10 +710,9 @@ impl Design {
             memory.insert(path, *text);
         }
         let (path, text) = files[0];
-        let mut reach = StandardLibraryReach::new(self.files.iter().map(|file| (&file.ast, file.text.as_str())));
         reach.open(Path::new(path), text.as_bytes(), &memory);
         let id = CrateId(self.crates.len() as u32);
-        let file = self.add_file(path, PathBuf::from(path), text.as_bytes(), id, &memory, Some(&mut reach));
+        let file = self.add_file(path, PathBuf::from(path), text.as_bytes(), id, &memory, &mut reach);
         let root = self.file_root(file);
         self.crates.push(CrateData { name: "std".to_string(), root_file: file, root, dependencies: Vec::new() });
         self.std_crate = id;
@@ -733,9 +720,9 @@ impl Design {
 
     /// Lower the crate whose root file is `path`, registered as `file_name` (`bytes` is none when it cannot be read: the
     /// crate is then empty, with one `E0161`) and store it. Returns its id.
-    fn add_crate(&mut self, name: &str, file_name: &str, path: PathBuf, bytes: Option<Vec<u8>>, provider: &dyn SourceProvider, dependencies: Vec<DependencyData>) -> CrateId {
+    fn add_crate(&mut self, name: &str, file_name: &str, path: PathBuf, bytes: Option<Vec<u8>>, provider: &dyn SourceProvider, dependencies: Vec<DependencyData>, reach: &mut StandardLibraryReach) -> CrateId {
         let id = CrateId(self.crates.len() as u32);
-        let file = self.add_file(file_name, path.clone(), bytes.as_deref().unwrap_or_default(), id, provider, None);
+        let file = self.add_file(file_name, path.clone(), bytes.as_deref().unwrap_or_default(), id, provider, reach);
         if bytes.is_none() {
             let message = format!("cannot read the root file `{}`", path.display());
             self.push_diagnostic(file, Diagnostic::new("E0161", message, Span::new(0, 0), "unreadable file"));
@@ -746,15 +733,16 @@ impl Design {
     }
 
     /// Parses and lowers a source file, records diagnostics and returns its id. A root of `std`
-    /// is taken as `standard_library` parsed it when it read it.
-    fn add_file(&mut self, name: &str, path: PathBuf, bytes: &[u8], crate_id: CrateId, provider: &dyn SourceProvider, mut standard_library: Option<&mut StandardLibraryReach>) -> FileId {
+    /// is taken as `reach` parsed it when it read it; the names of a project's file are told to `reach`.
+    fn add_file(&mut self, name: &str, path: PathBuf, bytes: &[u8], crate_id: CrateId, provider: &dyn SourceProvider, reach: &mut StandardLibraryReach) -> FileId {
         let id = FileId(self.files.len() as u32);
-        let read = standard_library.as_mut().and_then(|reach| reach.take_parsed(&path, provider));
-        let parsed = read.unwrap_or_else(|| msl::parser::SourceParser::parse_bytes(bytes));
-        for diagnostic in parsed.diagnostics {
-            self.diagnostics.push(DesignDiagnostic { file: id, diagnostic });
+        let parsed = reach.take_parsed(&path, provider).unwrap_or_else(|| Arc::new(msl::parser::SourceParser::parse_bytes(bytes)));
+        for diagnostic in &parsed.diagnostics {
+            self.push_syntax_diagnostic(id, diagnostic.clone());
         }
-        let tree = SourceFileData::compact(parsed.file);
+        let tree = &parsed.file;
+        let text = String::from_utf8_lossy(bytes).into_owned();
+        reach.note_project_file(tree, &text);
         let root = self.push_declaration(DeclarationData {
             kind: DeclarationKind::Namespace(NamespaceData { origin: NamespaceOrigin::Root }),
             name: None,
@@ -770,34 +758,10 @@ impl Design {
             name: name.to_string(),
             path: Some(path.clone()),
             crate_id,
-            text: String::from_utf8_lossy(bytes).into_owned(),
-            ast: ast::File { inner_docs: Vec::new(), items: Vec::new(), span: tree.span },
+            text,
             root,
         });
-        Lowerer::lower_file(self, id, root, &tree, provider, path, standard_library);
-        self.keep_syntax_tree(id, tree);
+        Lowerer::lower_file(self, id, root, tree, provider, path, reach);
         id
-    }
-}
-
-impl Design {
-    /// The values of the arguments of the call `call`, in the order written; none for any other expression.
-    pub(crate) fn written_arguments(&self, call: BodyExpressionId) -> Vec<BodyExpressionId> {
-        match &self.expression_node(call).kind {
-            BodyExpressionKind::Call { arguments, .. } | BodyExpressionKind::MethodCall { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// The slots of the call `call`, by position in `slots`, in the order they are evaluated (§3.2.17): one that no written argument
-    /// binds (the receiver of a method) first, then the written arguments as written; a slot left out evaluates nothing and is last.
-    pub(crate) fn evaluation_order(&self, call: BodyExpressionId, slots: &[Option<BodyExpressionId>]) -> Vec<usize> {
-        let written = self.written_arguments(call);
-        let mut order: Vec<usize> = (0..slots.len()).collect();
-        order.sort_by_key(|slot| match slots[*slot] {
-            Some(argument) => written.iter().position(|value| *value == argument).map_or(0, |position| position + 1),
-            None => usize::MAX,
-        });
-        order
     }
 }

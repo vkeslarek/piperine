@@ -1,36 +1,50 @@
 //! The aggregates of a const expression: tuples, arrays, structs and enum variants made and read by field and index (§3.2).
+//! A part is carried into the aggregate, not read: during a presence probe an unknown part is read only where a pattern, a
+//! comparison or another form reads it (`presence.rs`).
 
 use piperine_ir::TypeConstant;
 use crate::elaboration::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::{ConstantForm, StructureForm, ValueForm};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, LanguageItem, PomResolution};
-use crate::types::{Nominal, CheckedType};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, PomResolution};
+use crate::types::{Length, LogicPattern, Nominal, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// `(a, b, ..)`: its operands evaluated in the order written.
     pub(super) fn tuple_value(&mut self, items: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let parts = items.iter().map(|item| self.fold(*item, bindings)).collect::<Result<Vec<_>, _>>()?;
+        let parts = items.iter().map(|item| self.carried(*item, bindings)).collect::<Result<Vec<_>, _>>()?;
         Ok(self.make(CompositeKind::Tuple, parts))
     }
 
     /// `[a, b, ..]`.
     pub(super) fn array_value(&mut self, items: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let parts = items.iter().map(|item| self.fold(*item, bindings)).collect::<Result<Vec<_>, _>>()?;
+        let parts = items.iter().map(|item| self.carried(*item, bindings)).collect::<Result<Vec<_>, _>>()?;
         Ok(self.make(CompositeKind::Array, parts))
     }
 
     /// `[x; N]`: `x` evaluated once, `N` copies of it.
     pub(super) fn repeat_value(&mut self, expr: BodyExpressionId, element: BodyExpressionId, length: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let count = match self.integer(length) {
-            Some(count) => count as usize,
-            None => match self.fold(length, bindings)? {
-                TypeConstant::Integer(count) if count >= 0 => count as usize,
-                _ => return Err(ConstFault::refused(expr, ConstantForm::ArrayLengthThatIsNotNonNegative)),
-            },
-        };
-        let value = self.fold(element, bindings)?;
+        let count = self.repeat_count(expr, length, bindings)? as usize;
+        let value = self.carried(element, bindings)?;
         Ok(self.make(CompositeKind::Array, vec![value; count]))
+    }
+
+    /// The `K` of a written `[x; K]`, the expression `expr`, over `bindings`.
+    pub(in crate::elaboration) fn repeat_count(&mut self, expr: BodyExpressionId, length: BodyExpressionId, bindings: &Bindings) -> Result<u64, ConstFault> {
+        if let Some(count) = self.integer(length) {
+            return Self::array_count(expr, count).map(|count| count as u64);
+        }
+        match self.fold(length, bindings)? {
+            TypeConstant::Integer(count) if count >= 0 => Self::array_count(expr, count.unsigned_abs()).map(|count| count as u64),
+            _ => Err(ConstFault::panicked(expr, "an array length below zero")),
+        }
+    }
+
+    /// `count` as the number of elements of the array `expr` makes, the panic `E0104` past the limit of Appendix C.2.1.
+    pub(in crate::elaboration) fn array_count(expr: BodyExpressionId, count: u128) -> Result<usize, ConstFault> {
+        if let Some(message) = Length::past_limit(count) {
+            return Err(ConstFault::panicked(expr, &message));
+        }
+        usize::try_from(count).map_err(|_| ConstFault::past_bound(expr, "an array longer than this machine addresses"))
     }
 
     /// `Name { field: value, .. }` of a struct or an enum variant: its fields in declaration order,
@@ -40,7 +54,7 @@ impl ConstEval<'_, '_> {
             Some(CheckedType::Struct(Nominal { declaration: decl, .. })) => decl,
             _ => match self.design.path_node(path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(variant)) if matches!(self.design.declaration_data(variant).kind, DeclarationKind::Variant(_)) => variant,
-                _ => return Err(ConstFault::refused(expr, ValueForm::StructExpressionThatNamesNeitherStructNor)),
+                _ => return Err(ConstFault::internal(expr, "a struct expression that names neither a struct nor a variant reached lowering")),
             },
         };
         let layout: Vec<DeclarationId> = self.types.fields(owner).map(|fields| fields.iter().map(|f| f.declaration).collect()).unwrap_or_default();
@@ -51,19 +65,21 @@ impl ConstEval<'_, '_> {
                 _ => None,
             };
             let Some(at) = at else {
-                return Err(ConstFault::refused(expr, ConstantForm::FieldStructDoesNotHave));
+                return Err(ConstFault::mistyped(expr, "a field the struct does not have"));
             };
-            parts[at] = Some(self.fold(init.value, bindings)?);
+            // as an argument of a constructor: a probe reads no field until something reads it (`presence.rs`)
+            parts[at] = Some(self.payload_of(|this| this.carried(init.value, bindings))?);
         }
         let Some(parts) = parts.into_iter().collect::<Option<Vec<_>>>() else {
-            return Err(ConstFault::refused(expr, ConstantForm::StructExpressionThatLeavesFieldOut));
+            return Err(ConstFault::mistyped(expr, "a struct expression that leaves a field out"));
         };
         self.owned(expr, owner, parts)
     }
 
     /// `Name(a, b)` of a tuple struct or a variant with positional fields.
     pub(super) fn constructor_value(&mut self, expr: BodyExpressionId, owner: DeclarationId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let parts = args.iter().map(|arg| self.fold(*arg, bindings)).collect::<Result<Vec<_>, _>>()?;
+        // a probe reads no payload until something reads it (`presence.rs`)
+        let parts = args.iter().map(|arg| self.payload_of(|this| this.carried(*arg, bindings))).collect::<Result<Vec<_>, _>>()?;
         self.owned(expr, owner, parts)
     }
 
@@ -73,18 +89,15 @@ impl ConstEval<'_, '_> {
             DeclarationKind::Struct(_) => Ok(self.make(CompositeKind::Struct, parts)),
             DeclarationKind::Variant(_) => match EnumLayout::variant_tag(self.design, owner) {
                 Some(position) => Ok(self.make(CompositeKind::Variant(position as u32), parts)),
-                None => Err(ConstFault::refused(expr, ValueForm::VariantOutsideItsEnum)),
+                None => Err(ConstFault::internal(expr, "a variant outside its enum reached lowering")),
             },
-            _ => Err(ConstFault::refused(expr, ConstantForm::ValueBuiltFromNameThatIsNeither)),
+            _ => Err(ConstFault::mistyped(expr, "a value built from a name that is neither a struct nor a variant")),
         }
     }
 
     /// The declaration a callee names when the call builds a struct or a variant.
     pub(super) fn constructed(&self, callee: BodyExpressionId) -> Option<DeclarationId> {
-        let mut callee = callee;
-        while let BodyExpressionKind::Parenthesized(inner) = &self.design.expression_node(callee).kind {
-            callee = *inner;
-        }
+        let callee = self.design.inside_parentheses(callee);
         let BodyExpressionKind::Path(path) = &self.design.expression_node(callee).kind else { return None };
         match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
             Some(PomResolution::Declaration(d)) if matches!(self.design.declaration_data(d).kind, DeclarationKind::Struct(_) | DeclarationKind::Variant(_)) => Some(d),
@@ -112,20 +125,6 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// Whether a path resolves to the declaration of the language item `item`.
-    pub(super) fn names_item(&self, path: crate::pom::PathId, item: LanguageItem) -> bool {
-        self.design.path_node(path).segments.last().is_some_and(|segment| self.design.language_items().names(segment.resolution, item))
-    }
-
-    /// Whether a callee expression names the language item `item`, through parentheses.
-    pub(super) fn callee_names_item(&self, callee: BodyExpressionId, item: LanguageItem) -> bool {
-        match &self.design.expression_node(callee).kind {
-            BodyExpressionKind::Path(path) => self.names_item(*path, item),
-            BodyExpressionKind::Parenthesized(inner) => self.callee_names_item(*inner, item),
-            _ => false,
-        }
-    }
-
     /// `lo..hi`, `lo..=hi`, `lo..`, `..hi`: a range value.
     pub(super) fn range_value(&mut self, lo: Option<BodyExpressionId>, hi: Option<BodyExpressionId>, inclusive: bool, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let mut parts = Vec::new();
@@ -135,16 +134,13 @@ impl ConstEval<'_, '_> {
         Ok(self.make(CompositeKind::Range { low: lo.is_some(), high: hi.is_some(), inclusive }, parts))
     }
 
-    /// `logic("10xx")` (§22.1.4) written in a constant context: the `Logic<N>` struct whose two planes the literal pattern
-    /// names. A pattern that is no literal is a fault (it needs the text known where it is read).
-    pub(super) fn logic_literal(&mut self, expr: BodyExpressionId, args: &[BodyExpressionId]) -> Result<TypeConstant, ConstFault> {
-        let text = match args.first().map(|arg| &self.design.expression_node(*arg).kind) {
-            Some(BodyExpressionKind::Literal(lit)) => lit.str_value(),
-            _ => None,
-        };
-        let Some(text) = text else { return Err(ConstFault::refused(expr, ConstantForm::LogicPatternThatIsNoLiteral)) };
-        let pattern = crate::types::LogicPattern::parse(&text).map_err(|_| ConstFault::refused(expr, ConstantForm::LogicPatternWithCharacterThatNamesNo))?;
-        let (binary, value) = pattern.planes();
+    /// `logic(p)` (§22.1.4) in a constant context: the `Logic<N>` struct whose two planes the text `p` stands for names, or
+    /// `E0702` where the text is no pattern of `N` levels.
+    pub(super) fn logic_value(&mut self, expr: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let [pattern] = args else { return Err(ConstFault::mistyped(expr, "a `logic` called with other than one pattern")) };
+        let levels = self.typed(expr).and_then(|ty| LogicPattern::levels_of(&ty));
+        let (_, text) = self.text_of_expression(*pattern, bindings)?;
+        let (binary, value) = LogicPattern::judged(&text, levels).map_err(|refusal| ConstFault::Coded { expression: *pattern, code: "E0702", message: refusal.message, label: refusal.label })?.planes();
         Ok(self.make(CompositeKind::Struct, vec![TypeConstant::Integer(binary as i128), TypeConstant::Integer(value as i128)]))
     }
 
@@ -156,8 +152,8 @@ impl ConstEval<'_, '_> {
             return self.template_param(expr, whole, name);
         }
         let (_, parts) = self.parts_of(expr, whole, "a field read of a value")?;
-        let at = self.field_position(recv, name).ok_or(ConstFault::refused(expr, ConstantForm::FieldValueDoesNotHave))?;
-        parts.get(at).copied().ok_or(ConstFault::refused(expr, ConstantForm::FieldOutOfRange))
+        let at = self.field_position(recv, name).ok_or(ConstFault::mistyped(expr, "a field the value does not have"))?;
+        parts.get(at).copied().ok_or(ConstFault::mistyped(expr, "a field out of range"))
     }
 
     /// The position of the field `name` of the tuple or struct `recv` is.
@@ -178,18 +174,23 @@ impl ConstEval<'_, '_> {
     /// `a[i]` and `a[i..j]` over an array: an index out of range is a panic naming the expression
     /// (§1 rule 11, §1.5.25);
     pub(super) fn index_value(&mut self, expr: BodyExpressionId, base: BodyExpressionId, index: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        // one element of a `let` written in generation is the value of its iteration (`generated.rs`)
+        if let Some(element) = self.generated_element(expr, bindings) {
+            return element;
+        }
         let whole = self.fold(base, bindings)?;
         let (_, elements) = self.parts_of(expr, whole, "an index into a value")?;
         let index_node = self.design.expression_node(index).kind.clone();
         if let BodyExpressionKind::Range { low: lo, high: hi, inclusive } = index_node {
             return self.slice_value(expr, &elements, (lo, hi, inclusive), bindings);
         }
-        match self.fold(index, bindings)? {
-            TypeConstant::Integer(at) => match usize::try_from(at).ok().and_then(|at| elements.get(at)) {
+        let folded = self.fold(index, bindings)?;
+        match self.saturated_integer(index, folded) {
+            Some(at) => match usize::try_from(at).ok().and_then(|at| elements.get(at)) {
                 Some(element) => Ok(*element),
                 None => Err(ConstFault::Panic { expression: expr, what: format!("the index {at} is out of range for an array of {} elements (§1.5.25)", elements.len()) }),
             },
-            _ => Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)),
+            None => Err(ConstFault::mistyped(expr, "an index that is not an integer")),
         }
     }
 
@@ -200,10 +201,13 @@ impl ConstEval<'_, '_> {
                 None => Ok(default),
                 // a bound written as a literal or a const name has no type of its own (§1.2.5, as an array length)
                 Some(bound) if let Some(at) = this.integer(bound) => Ok(at as usize),
-                Some(bound) => match this.fold(bound, bindings)? {
-                    TypeConstant::Integer(at) if at >= 0 => Ok(at as usize),
-                    _ => Err(ConstFault::refused(expr, ConstantForm::RangeIndexBoundThatIsNotNon)),
-                },
+                Some(bound) => {
+                    let folded = this.fold(bound, bindings)?;
+                    match this.saturated_integer(bound, folded) {
+                        Some(at) if at >= 0 => Ok(usize::try_from(at).unwrap_or(usize::MAX)),
+                        _ => Err(ConstFault::panicked(expr, "a bound of a range index below zero")),
+                    }
+                }
             }
         };
         let start = bound(self, lo, 0)?;

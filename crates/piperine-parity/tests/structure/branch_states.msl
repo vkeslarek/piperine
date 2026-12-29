@@ -1,0 +1,40 @@
+//! The states of a `ddt` contributed to one branch (§17.2, where rule 1 is measured): one state, with the smallest tolerance of them.
+//! Each bench charges 1 nF through 1 kΩ from a source that is 1 V from the first step on; the benches differ in the tolerances of the charges alone.
+
+/// A charge kept to 1e-18 C.
+pub nature FineCharge;
+impl Potential<Coulomb> for FineCharge { const UNITS: str = "C"; const ABSTOL: f64 = 1e-18; }
+
+/// A charge kept to 1e-3 C.
+pub nature LooseCharge;
+impl Potential<Coulomb> for LooseCharge { const UNITS: str = "C"; const ABSTOL: f64 = 1e-3; }
+
+/// 1 V behind 1 kΩ once the transient runs.
+module Drive(p: Electrical) {}
+analog for Drive { i(p, gnd) +> (v(p, gnd) - if is_static() { 0.0 } else { 1.0 }) / 1k; }
+
+/// 1 nF whose one charge is fine.
+module FineCapacitor(p: Electrical, n: Electrical) { signal q: FineCharge; }
+analog for FineCapacitor {
+    potential(q) +> 1n * v(p, n);
+    i(p, n) +> ddt(q);
+}
+
+/// 1 nF whose one charge is loose.
+module LooseCapacitor(p: Electrical, n: Electrical) { signal q: LooseCharge; }
+analog for LooseCapacitor {
+    potential(q) +> 1n * v(p, n);
+    i(p, n) +> ddt(q);
+}
+
+/// 1 nF whose charge is loose, beside a fine charge that holds a part in 1e12 of it, on one branch.
+module MixedCapacitor(p: Electrical, n: Electrical) { signal q: LooseCharge; signal trace: FineCharge; }
+analog for MixedCapacitor {
+    potential(q) +> 1n * v(p, n);
+    potential(trace) +> 1e-21 * v(p, n);
+    i(p, n) +> ddt(q) + ddt(trace);
+}
+
+module FineBench() { signal top: Electrical; let drive = Drive(top); let store = FineCapacitor(top, gnd); }
+module LooseBench() { signal top: Electrical; let drive = Drive(top); let store = LooseCapacitor(top, gnd); }
+module MixedBench() { signal top: Electrical; let drive = Drive(top); let store = MixedCapacitor(top, gnd); }

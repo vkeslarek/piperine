@@ -1,0 +1,19 @@
+//! Twin of `instance_temperature.cir`: two n-channel transistors in one circuit, one at temp = 60 C and one 30 K above the run with dtemp, their gates forward biased through 100 kOhm from 1 V.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet2;
+
+module InstanceTemperature() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal e: Electrical;
+    signal a: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 10.0 }(vdd, gnd);
+    let r1 = Resistor { r: 2000.0 }(vdd, d);
+    let r3 = Resistor { r: 2000.0 }(vdd, e);
+    let v2 = Source { dc: 1.0 }(a, gnd);
+    let r2 = Resistor { r: 100000.0 }(a, g);
+    let j1 = Jfet2 { temp: Some(60.0), beta: 0.00041, vt0: -3.5, lambda: 0.002, rd: 200.0, rs: 50.0, is: 1e-12, vbi: 0.8, cgs: 2e-12, cgd: 1e-12 }(d, g, gnd);
+    let j2 = Jfet2 { dtemp: 30.0, beta: 0.00041, vt0: -3.5, lambda: 0.002, rd: 200.0, rs: 50.0, is: 1e-12, vbi: 0.8, cgs: 2e-12, cgd: 1e-12 }(e, g, gnd);
+}

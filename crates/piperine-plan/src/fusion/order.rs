@@ -1,13 +1,14 @@
 //! `FusedOrder`, `FusedSchedule` and `FusedSites` (design.md §8.3, §8.5): the definitions of a domain in the static
 //! topological order of `Dag::build` (every definition after the writers of what it reads, ties by the smallest
-//! `(instance, function)`), the schedule as runs of one kernel over consecutive members, and the site of each `emit`
-//! among the statements of the unit's reaction.
+//! `(instance, function)`), the schedule as runs of one kernel over consecutive members, and the site of each
+//! `emit` and of each commit to a boundary output among the statements of the unit's reaction.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap};
 
 use piperine_ir::{BodyId, InstanceId};
 
+use crate::digital::StatementPlan;
 use crate::fusion::grouping::FusedDomain;
 use crate::fusion::nets::{FusedNet, FusionInputs, NetUsage};
 use crate::fusion::state::{FusedBoundary, SlotWriter};
@@ -148,9 +149,29 @@ pub struct FusedSite {
     pub record_pin: String,
 }
 
-/// The sites of a domain's records, in statement order.
+/// Where a commit of a member to a boundary output is among the statements of the unit's reaction. One statement of the unit
+/// stands for one statement of one member, so the queue transports what the source statement committed and nothing else
+/// (part IV §12.1.4, ABI §9.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FusedCommitSite {
+    /// The statement of the unit's reaction the commit goes through.
+    pub statement: u32,
+    /// The boundary output it commits, by its position in `FusedBoundary::outputs`.
+    pub output: usize,
+    /// The member that commits.
+    pub member: InstanceId,
+    /// The member's reaction that holds the commit.
+    pub reaction: u32,
+    /// The statement of that reaction.
+    pub member_statement: u32,
+}
+
+/// The sites of a domain's commits to its boundary outputs and of its records, each in statement order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FusedSites {
+    /// One per member statement that commits a boundary output, in `(output, instance, reaction, statement)` order: the
+    /// statements of one output are consecutive, and in the order their commits apply (ABI §9.2).
+    pub commits: Vec<FusedCommitSite>,
     /// One per member `emit`, in `(instance, reaction, statement)` order.
     pub sites: Vec<FusedSite>,
 }
@@ -161,24 +182,54 @@ impl FusedSites {
     /// The statement that commits the ordinal of the member that faulted.
     pub const FAULT: u32 = 1;
 
-    /// The sites of `domain`: statements 0 and 1 are `registers` and `fault`, then one per boundary output a member
-    /// commits, in output order, then one per member `emit`.
+    /// The sites of `domain`: statements 0 and 1 are `registers` and `fault`, then one per member statement that commits
+    /// a boundary output, then one per member `emit`.
     pub fn of(inputs: &FusionInputs<'_>, domain: &FusedDomain, boundary: &FusedBoundary) -> FusedSites {
-        let committed = boundary.outputs.iter().filter(|o| o.writer == SlotWriter::Register).count() as u32;
-        let mut next = Self::FAULT + 1 + committed;
-        let mut sites = Vec::new();
-        for member in &domain.members {
-            let instance = inputs.ir.instance(*member);
-            let Some(plan) = inputs.plan_of(*member) else { continue };
-            for (reaction, held) in plan.reactions().iter().enumerate() {
-                for (member_statement, statement) in held.statements.iter().enumerate() {
-                    let PlanTarget::Record(stream) = statement.target else { continue };
-                    let name = instance.body().streams().get(stream as usize).map_or("?", |s| s.name.as_str());
-                    sites.push(FusedSite { statement: next, member: *member, path: instance.path().to_string(), reaction: reaction as u32, member_statement: member_statement as u32, record_pin: format!("{}.{name}", instance.path()) });
-                    next += 1;
-                }
-            }
+        let mut commits = Self::commits(inputs, domain, boundary);
+        // the sort is stable: the statements of one output keep their member, reaction and statement order
+        commits.sort_by_key(|site| site.output);
+        let mut next = Self::FAULT + 1;
+        for site in &mut commits {
+            site.statement = next;
+            next += 1;
         }
-        FusedSites { sites }
+        let mut sites = Vec::new();
+        for (member, reaction, member_statement, statement) in Self::statements(inputs, domain) {
+            let PlanTarget::Record(stream) = statement.target else { continue };
+            let instance = inputs.ir.instance(member);
+            let name = instance.body().streams().get(stream as usize).map_or("?", |s| s.name.as_str());
+            sites.push(FusedSite { statement: next, member, path: instance.path().to_string(), reaction, member_statement, record_pin: format!("{}.{name}", instance.path()) });
+            next += 1;
+        }
+        FusedSites { commits, sites }
+    }
+
+    /// The commits of the members of `domain` to the outputs of `boundary`, in `(instance, reaction, statement)` order,
+    /// not numbered yet.
+    fn commits(inputs: &FusionInputs<'_>, domain: &FusedDomain, boundary: &FusedBoundary) -> Vec<FusedCommitSite> {
+        let committed = boundary.outputs.iter().enumerate().filter(|(_, output)| output.writer == SlotWriter::Register);
+        let outputs: BTreeMap<FusedNet, usize> = committed.map(|(k, output)| (output.net, k)).collect();
+        let mut commits = Vec::new();
+        for (member, reaction, member_statement, statement) in Self::statements(inputs, domain) {
+            let PlanTarget::Carrier(carrier) = statement.target else { continue };
+            let Some(output) = outputs.get(&FusedNet::of(inputs.ir.instance(member), carrier)) else { continue };
+            commits.push(FusedCommitSite { statement: 0, output: *output, member, reaction, member_statement });
+        }
+        commits
+    }
+
+    /// Every statement of the reactions of the members of `domain`, as `(member, reaction, statement index, statement)`, in that
+    /// order.
+    fn statements<'a>(inputs: &'a FusionInputs<'_>, domain: &'a FusedDomain) -> impl Iterator<Item = (InstanceId, u32, u32, &'a StatementPlan)> {
+        let plans = domain.members.iter().filter_map(|member| inputs.plan_of(*member).map(|plan| (*member, plan)));
+        let reactions = plans.flat_map(|(member, plan)| plan.reactions().iter().enumerate().map(move |(reaction, held)| (member, reaction as u32, held)));
+        reactions.flat_map(|(member, reaction, held)| held.statements.iter().enumerate().map(move |(index, statement)| (member, reaction, index as u32, statement)))
+    }
+
+    /// The statements of the unit's reaction that commit boundary output `output`: the first, and how many.
+    pub fn of_output(&self, output: usize) -> (u32, u32) {
+        let first = self.commits.partition_point(|site| site.output < output);
+        let count = self.commits[first..].partition_point(|site| site.output == output);
+        (Self::FAULT + 1 + first as u32, count as u32)
     }
 }

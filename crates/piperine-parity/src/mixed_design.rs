@@ -27,6 +27,11 @@ impl Sink for SeenSink {
 }
 
 impl Seen {
+    /// A sink that appends what it observes to this `Seen`.
+    pub fn sink(&self) -> Box<dyn Sink> {
+        Box::new(SeenSink(self.clone()))
+    }
+
     /// The value changes of the net `Top.<name>`: instant in seconds and bytes, in order.
     pub fn changes(&self, name: &str) -> Vec<(f64, Vec<u8>)> {
         let path = format!("Top.{name}");
@@ -123,9 +128,10 @@ impl BuiltDesign {
     }
 
     /// Runs a transient to `stop` seconds, at most `step` between points, and returns what the
-    /// solver observed.
+    /// solver observed. The analog result, which nobody reads here, holds the last step alone: a run of the buck takes
+    /// hundreds of thousands of steps, and each one kept holds every unknown.
     pub fn run(&self, stop: f64, step: f64) -> Seen {
-        self.run_with(stop, step).0
+        self.solve(AnalysisContext::default(), TransientAnalysisOptions::new(stop, step).with_record_from(stop), step).0
     }
 
     /// The same, with the analog result of the transient.
@@ -135,14 +141,18 @@ impl BuiltDesign {
 
     /// The same, in the session `context` (its temperature, its `gmin`, ...).
     pub fn run_in(&self, context: AnalysisContext, stop: f64, step: f64) -> (Seen, TransientAnalysisResult) {
+        self.solve(context, TransientAnalysisOptions::new(stop, step), step)
+    }
+
+    /// Runs the transient `options` states, at most `step` between points.
+    fn solve(&self, context: AnalysisContext, mut options: TransientAnalysisOptions, step: f64) -> (Seen, TransientAnalysisResult) {
         let circuit = self.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
         let seen = Seen::default();
-        let mut options = TransientAnalysisOptions::new(stop, step);
         options.max_time_step = step;
         let mut solver = Solver::new(circuit)
             .with_context(context)
             .with_tran_opts(options)
-            .with_sink(Box::new(SeenSink(seen.clone())))
+            .with_sink(seen.sink())
             .build();
         let result = solver.tran().unwrap_or_else(|e| panic!("{e}")).solve().unwrap_or_else(|e| panic!("{e}"));
         (seen, result)

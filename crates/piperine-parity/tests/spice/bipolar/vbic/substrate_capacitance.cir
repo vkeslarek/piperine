@@ -1,0 +1,9 @@
+* the C-S depletion capacitance near forward bias: the substrate at 0.7 V against the collector, beyond fc ps, with the smoothing ajs, its current from 1 MHz to 1 GHz
+VS s 0 DC 0.7 AC 1
+VC c 0 DC 0
+VB b 0 DC 0
+Q1 c b 0 s n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 ibci=2e-17 ibcn=5e-15 rcx=10 rci=60 rbx=10
++ rbi=40 re=2 rbp=40 vef=10 ver=4 ikf=0.002 ikr=0.0002 cjcp=4e-13 ps=0.75 ms=0.33 ajs=0.1)
+.ac dec 5 1Meg 1G
+.end

@@ -14,7 +14,7 @@ use piperine::TableCell;
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::layout::{BIT, BYTE, F64};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
-use piperine_abi::shape::specification::{
+use piperine_abi::shape::specification::{LeastDelay, 
     CommitSiteSpecification, ContinuousPinSpecification, CrossingSpecification, DiscretePinFlag, DiscretePinSpecification, EventPinSpecification,
     FunctionSpecification, LimitSpecification, Linkage, OperatingPointVariableSpecification, Read, ReactionSpecification, ShapeTables,
     SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, TraceSpecification, Write,
@@ -255,12 +255,12 @@ impl AbiOutline {
 #[test]
 fn every_kind_and_catalogue_entry_is_defined() {
     // ABI-17 AC 2: the chapter defines the nine kinds and the entries of the four catalogues, each where the outline
-    // says; the outline holds the nine kinds, the sections of the phases, the three pins, the thirteen linkages and the six analog tables; the twenty-four aspects of the reference.
+    // says; the outline holds the nine kinds, the sections of the phases, the three pins, the fourteen linkages and the six analog tables; the twenty-nine aspects of the reference.
     // abi~ff1e7b28: nine kinds, and anything else is an entry of one of the four catalogues
     let outline = AbiOutline::read();
     let offences = outline.undefined(&AbiChapter::html());
     assert!(offences.is_empty(), "the chapter leaves entries undefined:\n  {}", offences.join("\n  "));
-    assert_eq!(outline.counts(), BTreeMap::from([("aspect", 24), ("kind", 9), ("linkage", 13), ("phase", 6), ("pin", 3), ("table", 6)]), "the entries of the outline by group");
+    assert_eq!(outline.counts(), BTreeMap::from([("aspect", 29), ("kind", 9), ("linkage", 14), ("phase", 6), ("pin", 3), ("table", 6)]), "the entries of the outline by group");
 
     // an entry the chapter lacks is found, and so is a line that is no entry
     let planted = AbiOutline::parse("kind\tShape\t3\theading\nkind\tPin\t5\theading\ncatalogue\tPORT\t2\trow\ncatalogue\tterm\t-\tstrong\nphase\tLoad\t-\tsection\nphase\tBind\t-\tsection\n").expect("a planted outline");
@@ -397,6 +397,8 @@ impl EverythingHasAPlace {
         let register = shape.discrete_pin(DiscretePinSpecification::new("register", &BYTE, Linkage::private()));
         shape.discrete_pin(DiscretePinSpecification::new("memory", &BYTE, Linkage::private()).element_count(16));
         let record = shape.discrete_pin(DiscretePinSpecification::new("record", &BYTE, Linkage::private()).flag(DiscretePinFlag::RecordStream));
+        let nanosecond = 1.0e-9_f64.to_le_bytes();
+        let delay = shape.discrete_pin(DiscretePinSpecification::new("timer_delay", &F64, Linkage::private()).initial_value(&nanosecond));
         let wake = shape.event_pin(EventPinSpecification::new("wake", Linkage::private()));
         let crossed = shape.event_pin(EventPinSpecification::new("crossed", Linkage::private()));
         let current = shape.term(TermSpecification::new("current", TermOperator::Direct, TermEnd::Pin(a), TermEnd::Pin(b)));
@@ -447,7 +449,7 @@ impl EverythingHasAPlace {
         react.read::<i64>(Read::horizon());
         react.commit_site(CommitSiteSpecification::discrete_pin(register, 0, 1));
         react.commit_site(CommitSiteSpecification::discrete_pin(record, 0, 1));
-        react.commit_site(CommitSiteSpecification::event_pin(wake).minimum_delay(1.0e-9));
+        react.commit_site(CommitSiteSpecification::event_pin(wake).minimum_delay(delay));
         shape.reaction(react);
         shape.freeze().unwrap_or_else(|refusal| panic!("the shape of the device that has a place for everything is refused: {refusal:?}"))
     }
@@ -469,7 +471,8 @@ fn the_table_of_places_has_a_place_for_everything() {
     assert_eq!(tables.continuous_pins[2].hold_potential, Some(0.0), "the initial condition of a node is the hold potential of its pin");
     assert!(tables.discrete_pins[0].has_flag(DiscretePinFlag::Structural) && tables.discrete_pins[1].has_flag(DiscretePinFlag::WhereCondition));
     assert_eq!(tables.discrete_pins[6].element_count, Some(16), "an array is a discrete pin with an element count");
-    assert_eq!(tables.reactions[0].commit_sites[2].minimum_delay, 1.0e-9, "a timer is a commit with a delay to a private event pin");
+    let LeastDelay::Pin(delay) = tables.reactions[0].commit_sites[2].minimum_delay else { panic!("a timer is a commit with a delay to a private event pin") };
+    assert_eq!(tables.discrete_pins[delay.position() as usize].name, "timer_delay", "whose delay a pin holds");
 }
 
 #[test]

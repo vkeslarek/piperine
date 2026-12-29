@@ -1,0 +1,8 @@
+* the noise of an n-channel transistor of multiplier m = 2 and half the width in saturation: the thermal noise of rd and rs over m, the channel noise of two thirds of gm and the flicker noise of m kf |id / m|^af over the area and cox^2
+VSUPPLY vdd 0 DC 5.0
+V1 g 0 DC 2.0 AC 1.0
+RD vdd d 6200.0
+M1 d g 0 0 nm1 w=2.5e-05 l=2e-06 m=2.0
+.model nm1 nmos (level=9 vto=0.7 kp=6e-05 gamma=0.45 phi=0.7 tox=2.5e-08 theta=0.1 eta=0.05 kappa=0.4 kf=1e-25 af=1.2 rd=50.0 rs=20.0)
+.noise v(d) v1 dec 10 10 100k
+.end

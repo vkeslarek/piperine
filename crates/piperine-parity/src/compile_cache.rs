@@ -5,9 +5,10 @@
 //! (`Transpiler::cache_keys`), so what is found is what `rustc` would build again.
 //!
 //! The cache is bounded by the rule of the user's compile cache and no other: its [`Settings`] carry a
-//! [`CacheLimit`], and when a design is stored and the entries hold more than [`CompileCache::LIMIT`] bytes the
-//! least recently used entries no running process holds are removed (`piperine_transpile::Cache`). Removing
-//! the directory by hand gives the next run an empty cache.
+//! [`CacheLimit`], and when a design is stored and the entries hold more than it the least recently used entries no
+//! running process holds are removed (`piperine_transpile::Cache`). The bound is `PIPERINE_CACHE_LIMIT`, read as the
+//! command line reads it, and [`CompileCache::LIMIT`] where it is unset. Removing the directory by hand gives the next
+//! run an empty cache.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -25,7 +26,7 @@ impl CompileCache {
     /// The name of the directory, under the target directory, that holds the cache.
     pub const DIRECTORY: &'static str = "piperine-compile-cache";
 
-    /// The bytes the entries may hold: 16 GiB. One full run of the suite and the buck stage builds about a
+    /// The bytes the entries may hold where `PIPERINE_CACHE_LIMIT` is unset: 16 GiB. One full run of the suite and the buck stage builds about a
     /// thousand libraries of 8 MiB, so the cache holds the designs of two states of the generated code.
     pub const LIMIT: CacheLimit = CacheLimit::of(16 * 1024 * 1024 * 1024);
 
@@ -38,7 +39,16 @@ impl CompileCache {
     /// The cache of the tests of this target directory, opened on first use.
     pub fn shared() -> &'static CompileCache {
         static SHARED: OnceLock<CompileCache> = OnceLock::new();
-        SHARED.get_or_init(|| CompileCache::open(&Self::target_directory().join(Self::DIRECTORY), Self::LIMIT))
+        SHARED.get_or_init(|| CompileCache::open(&Self::target_directory().join(Self::DIRECTORY), Self::limit_of(&|name| std::env::var(name).ok())))
+    }
+
+    /// The bound `lookup` gives: its `PIPERINE_CACHE_LIMIT` as `CacheLimit::parse` reads it, [`CompileCache::LIMIT`] where
+    /// that is unset or empty. A value that does not parse fails the test that opens the cache.
+    pub fn limit_of(lookup: &dyn Fn(&str) -> Option<String>) -> CacheLimit {
+        match lookup(CacheLimit::SETTING).filter(|text| !text.is_empty()) {
+            Some(text) => CacheLimit::parse(&text).unwrap_or_else(|error| panic!("{error}")),
+            None => Self::LIMIT,
+        }
     }
 
     /// Opens the cache at `path`, bounded by `limit`. Everything in it that is not the cache's own directory (the
@@ -61,7 +71,7 @@ impl CompileCache {
 
     /// The target directory the running test binary was built into: the nearest directory above it that holds
     /// cargo's `CACHEDIR.TAG`, wherever cargo's layout puts the binary.
-    fn target_directory() -> PathBuf {
+    pub fn target_directory() -> PathBuf {
         let executable = std::env::current_exe().expect("the path of the running test binary");
         executable
             .ancestors()

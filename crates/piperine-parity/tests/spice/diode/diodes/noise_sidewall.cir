@@ -1,0 +1,7 @@
+* the six noise sources of a diode with a separate sidewall
+V1 vin 0 DC 2.0 AC 1
+R1 vin out 1k noisy=0
+D1 out 0 dm pj=2
+.model dm D is=1e-14 rs=5 jsw=1e-14 rsw=3 kf=1e-14 af=0.8
+.noise v(out) V1 dec 10 10 100k
+.end

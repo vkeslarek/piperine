@@ -77,7 +77,7 @@ def test_pandas_preserves_column_order_dtypes_and_typed_objects(typed_table: pip
     assert dtypes["Top.mode"] == np.dtype("object")
     assert dtypes["Top.pair"] == np.dtype("object")
     assert dtypes["Top.opt"] == np.dtype("object")
-    assert dtypes["Top.opt.value"] == np.dtype("object")
+    assert dtypes["Top.opt.Some.0"] == np.dtype("object")
     assert dtypes["Top.nested"] == np.dtype("object")
     assert dtypes["Top.tx"] == np.dtype("object")
     assert dtypes["Top.tx.Data.n"] == np.dtype("object")
@@ -91,7 +91,7 @@ def test_pandas_preserves_column_order_dtypes_and_typed_objects(typed_table: pip
     assert frame["Top.mode"][0] == "Regulate"
     assert frame["Top.pair"][0] == {"a": 7, "b": True}
     assert frame["Top.opt"][0] is None
-    assert frame["Top.opt.value"][0] is piperine.ABSENT
+    assert frame["Top.opt.Some.0"][0] is piperine.ABSENT
     assert frame["Top.nested"][0] == piperine.Some(None)
     assert frame["Top.tx"][0] == "Idle"
     assert frame["Top.tx.Data.n"][0] is piperine.ABSENT
@@ -113,7 +113,7 @@ def test_polars_preserves_column_order_dtypes_and_typed_objects(typed_table: pip
     assert schema["Top.mode"] == pl.Object
     assert schema["Top.pair"] == pl.Object
     assert schema["Top.opt"] == pl.Object
-    assert schema["Top.opt.value"] == pl.Object
+    assert schema["Top.opt.Some.0"] == pl.Object
     assert schema["Top.nested"] == pl.Object
     assert schema["Top.tx"] == pl.Object
     assert schema["Top.tx.Data.n"] == pl.Object
@@ -126,7 +126,7 @@ def test_polars_preserves_column_order_dtypes_and_typed_objects(typed_table: pip
     assert math.isnan(frame["Top.nan"][0])
     assert frame["Top.pair"][0] == {"a": 7, "b": True}
     assert frame["Top.opt"][0] is None
-    assert frame["Top.opt.value"][0] is piperine.ABSENT
+    assert frame["Top.opt.Some.0"][0] is piperine.ABSENT
     assert frame["Top.nested"][0] == piperine.Some(None)
     assert frame["Top.text"][0] == "1010"
 

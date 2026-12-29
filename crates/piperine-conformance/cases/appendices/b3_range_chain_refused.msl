@@ -1,0 +1,5 @@
+//! items: B.3.7/1
+//! expect: refuse E0900 at 4:32
+
+fn f() -> u8 { let r = 1u8..2u8..3u8; 1 }
+module Top() { }

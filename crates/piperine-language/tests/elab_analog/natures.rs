@@ -69,7 +69,7 @@ fn others_lowers_to_the_bodys_others_read() {
     let source = format!("{TOTAL}module Echo(w: Total, in clk: Bit) {{ signal seen: Bit<f64> = 0.0; }}\ndigital for Echo {{ on clk.rise() {{ seen <- w.others(); }} }}\nmodule Top() {{ signal n: Total; signal c: Bit = false; let e = Echo(n, c); }}");
     let ir = SourceElaboration::run(&source, "Top").unwrap_or_else(|d| panic!("{d:?}"));
     let text = ir.print_structural();
-    assert!(text.contains("others(w)") || text.contains("others("), "{text}");
+    assert!(text.contains("seen <- w.others()"), "the read is the others of `w`, the port: {text}");
 }
 
 #[test]

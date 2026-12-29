@@ -1,0 +1,14 @@
+//! Twin of `nmos_noise.cir`: a BSIM4 nmos with its defaults as a common-source stage, the output noise of the channel and of the load.
+mod devices;
+use devices::*;
+use std::spice::bsim::{Bsim4, MosfetPolarity};
+
+module NmosNoise() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 1.0 }(vdd, gnd);
+    let r1 = NoisyResistor { r: 1000.0 }(vdd, d);
+    let v2 = Source { dc: 1.0, ac: 1.0 }(g, gnd);
+    let m1 = Bsim4 { polarity: MosfetPolarity::Nmos, l: 1e-6, w: 10e-6 }(d, g, gnd, gnd);
+}

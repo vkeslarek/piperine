@@ -111,11 +111,11 @@ impl Leaves {
 }
 
 /// The derived two-variant enum `enum Maybe { None, Some(payload) }`, the shape `std` declares `Option<T>` as.
-struct DerivedOption;
+pub(super) struct DerivedOption;
 
 impl DerivedOption {
     /// The arena entry of `enum Maybe<name> { None = 0, Some(payload) = 1 }` with the two tag levels the derive gives it.
-    fn add(b: &mut IrBuilder, name: &str, payload: ValueType) -> IrTypeId {
+    pub(super) fn add(b: &mut IrBuilder, name: &str, payload: ValueType) -> IrTypeId {
         let variants = vec![
             TypeVariantData { name: "None".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] },
             TypeVariantData { name: "Some".into(), discriminant: 1, form: TypeFieldsForm::Tuple, fields: vec![("0".into(), payload)] },
@@ -131,40 +131,44 @@ impl DerivedOption {
         })
     }
 
-    /// The leaves of `ty` after its tag as `(leaf, offset)`, the offset of the tag, and the width of the whole.
-    fn shape(ir: &Ir, ty: &ValueType) -> (Vec<(u32, u32)>, u32, u32) {
-        let layout = CompositeLayout::of(ir, ty).expect("a layout");
-        let leaves = layout.leaves();
-        (leaves[1..].iter().map(|l| (l.leaf, l.offset)).collect(), leaves[0].offset, layout.width())
-    }
 }
 
 #[test]
 fn name13_ac2_lay_option_t_out_derived_enum_rule() {
-    // NAME-13 AC 2, §2: `Option<T>` is laid out by the rule of every derived enum, one tag then the payload of `Some`: the same
-    // offsets and width as the two-variant enum written out, for a scalar, a narrow integer, a tuple, a struct and an option of one
-    let mut maybes = Vec::new();
+    // NAME-13 AC 2, §2, H.4: `Option<T>` is the enum `std` declares, `enum Option<T> { None, Some(T) }`, laid out by the rule of every
+    // derived enum: its one tag byte first, then the payload of `Some` from offset 1, for a scalar, a narrow integer, a tuple, a
+    // struct and an option of one; the width is the tag's byte and the payload's
+    let mut options = Vec::new();
     let (ir, _) = Design::of(|b, types| {
-        let payloads = [ValueType::F64, ValueType::UnsignedInteger(3), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), ValueType::Struct(types.pair), ValueType::Option(Box::new(ValueType::Bool))];
+        let nested = ValueType::Enum(DerivedOption::add(b, "Option_bool", ValueType::Bool));
+        let payloads = [ValueType::F64, ValueType::UnsignedInteger(3), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), ValueType::Struct(types.pair), nested];
         for (k, payload) in payloads.into_iter().enumerate() {
-            maybes.push((payload.clone(), DerivedOption::add(b, &format!("Maybe{k}"), payload)));
+            options.push((payload.clone(), DerivedOption::add(b, &format!("Option{k}"), payload)));
         }
     });
-    for (payload, enumeration) in maybes {
-        let option = ValueType::Option(Box::new(payload.clone()));
-        let derived = ValueType::Enum(enumeration);
-        assert_eq!(DerivedOption::shape(&ir, &option), DerivedOption::shape(&ir, &derived), "Option<{payload:?}> lays out as the derived enum");
+    for (payload, enumeration) in options {
+        let (leaves, width) = Leaves::of(&ir, &ValueType::Enum(enumeration));
+        let (tag, rest) = leaves.split_first().expect("a tag leaf");
+        assert_eq!(*tag, ("tag".to_string(), leaf::U8, 0), "Option<{payload:?}>: the tag byte first");
+        assert_eq!(rest.first().map(|leaf| leaf.2), Some(1), "Option<{payload:?}>: the payload of `Some` starts after the tag");
+        assert!(rest.iter().all(|leaf| leaf.0.starts_with("Some.")), "Option<{payload:?}>: every other leaf is of `Some`: {rest:?}");
+        let payload_width = width - 1;
+        assert!(rest.iter().all(|leaf| leaf.2 < 1 + payload_width), "Option<{payload:?}>: the payload fills the bytes after the tag");
     }
-    // the host's names and the tag's leaf are the host's reading of the same layout: `some` is a `BOOL`, `value` follows it
-    let option = ValueType::Option(Box::new(ValueType::F64));
-    assert_eq!(Leaves::of(&ir, &option), (Leaves::named(&[("some", leaf::BOOL, 0), ("value", leaf::F64, 1)]), 9));
+    // `Option<f64>`: the tag at 0 and the real at 1, nine bytes, as every derived enum of one `f64` field is
+    let (ir, option) = {
+        let mut id = None;
+        let (ir, _) = Design::of(|b, _| id = Some(DerivedOption::add(b, "Option_f64", ValueType::F64)));
+        (ir, ValueType::Enum(id.expect("the entry")))
+    };
+    assert_eq!(Leaves::of(&ir, &option), (Leaves::named(&[("tag", leaf::U8, 0), ("Some.0", leaf::F64, 1)]), 9));
 }
 
 #[test]
 fn composite_layouts_list_their_leaves() {
     // §2: a struct's fields first-lowest, nested fields dotted, a tuple's items numbered, an
-    // array's elements indexed, an enum's tag then the widest payload, an option's presence byte
-    // then the payload (CV-17 AC 1)
+    // array's elements indexed, an enum's tag then the widest payload (CV-17 AC 1); an `Option` is such an enum
+    // (`name13_ac2_lay_option_t_out_derived_enum_rule`)
     let (ir, t) = Design::of(|_, _| {});
     let pair = ValueType::Struct(t.pair);
     assert_eq!(Leaves::of(&ir, &pair), (Leaves::named(&[("a", leaf::F64, 0), ("b", leaf::BOOL, 8)]), 9), "struct Pair: a at 0, b at 8, nine bytes");
@@ -176,8 +180,6 @@ fn composite_layouts_list_their_leaves() {
     );
     let array = ValueType::Array(Box::new(ValueType::Integer(16)), 3);
     assert_eq!(Leaves::of(&ir, &array), (Leaves::named(&[("[0]", leaf::I16, 0), ("[1]", leaf::I16, 2), ("[2]", leaf::I16, 4)]), 6), "an array has one field per element");
-    let option = ValueType::Option(Box::new(ValueType::F64));
-    assert_eq!(Leaves::of(&ir, &option), (Leaves::named(&[("some", leaf::BOOL, 0), ("value", leaf::F64, 1)]), 9), "an option is its presence byte then its payload");
     let tx = ValueType::Enum(t.tagged_type);
     assert_eq!(
         Leaves::of(&ir, &tx),
@@ -264,8 +266,9 @@ impl Written {
             let body = b.expression(Expression::Bool(false), ValueType::Bool, Types::origin());
             let (x, l) = (Local { name: "x".into(), value_type: ValueType::Enum(one_hot), mutable: false }, Local { name: "l".into(), value_type: levels.clone(), mutable: false });
             let encode = b.function(BuildFunctionSpec { name: "OneHot::encode".into(), origin: Types::origin(), params: vec![x.clone()], return_type: levels.clone(), locals: vec![x], body });
-            let decode = b.function(BuildFunctionSpec { name: "OneHot::decode".into(), origin: Types::origin(), params: vec![l.clone()], return_type: ValueType::Option(Box::new(ValueType::Enum(one_hot))), locals: vec![l], body });
-            b.set_repr(one_hot, ReprForm::HandWritten { width, encode, decode });
+            let decoded = DerivedOption::add(b, "Option_OneHot", ValueType::Enum(one_hot));
+            let decode = b.function(BuildFunctionSpec { name: "OneHot::decode".into(), origin: Types::origin(), params: vec![l.clone()], return_type: ValueType::Enum(decoded), locals: vec![l], body });
+            b.set_repr(one_hot, ReprForm::HandWritten { width, encode, decode, present: 1 });
             let fields = vec![("h".to_string(), ValueType::Enum(one_hot)), ("n".to_string(), ValueType::Bool)];
             let cell = b.type_data(TypeData { name: "Cell".into(), path: "Cell".into(), origin: Types::origin(), kind: ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields }, derives: Types::derives(), instance: None, repr: ReprForm::Derived });
             ids.set((one_hot, cell));
@@ -294,4 +297,88 @@ fn a_hand_written_repr_is_one_leaf_of_its_width() {
     let (a, b) = (PinLayout::in_ir(&ir, &ty).expect("a layout"), PinLayout::in_ir(&ir, &ty).expect("a layout"));
     let (fa, fb) = (a.fields(), b.fields());
     assert!(ShapeLayout::equals(&a.layout(&fa), &b.layout(&fb)), "equal layouts for one hand-written type");
+}
+
+#[test]
+fn an_enum_without_repr_lays_each_variant_at_its_own_offsets() {
+    // ABI §1.7: `enum R { A { n: u8 }, B { x: f64 }, C }` without `Repr` is the tag at the value's own path (empty at the top), then
+    // `A.n` at 1 and `B.x` at 2, each at an offset of its own: 1 + 1 + 8 bytes. With `Repr` the two payloads would overlap at 1
+    let added = std::cell::Cell::new(None);
+    let (ir, _) = Design::of(|b, _| {
+        let variant = |name: &str, discriminant, fields: Vec<(String, ValueType)>| TypeVariantData { name: name.into(), discriminant, form: TypeFieldsForm::Named, fields };
+        added.set(Some(b.type_data(TypeData {
+            name: "R".into(),
+            path: "m::R".into(),
+            origin: Types::origin(),
+            kind: ModelTypeKind::Enum {
+                tag_levels: 2,
+                variants: vec![variant("A", 0, vec![("n".into(), ValueType::UnsignedInteger(8))]), variant("B", 1, vec![("x".into(), ValueType::F64)]), variant("C", 2, vec![])],
+            },
+            derives: Derives { repr: false, ..Types::derives() },
+            instance: None,
+            repr: Default::default(),
+        })));
+    });
+    let ty = ValueType::Enum(added.get().expect("the enum was added"));
+    assert_eq!(Leaves::of(&ir, &ty), (Leaves::named(&[("", leaf::U8, 0), ("A.n", leaf::U8, 1), ("B.x", leaf::F64, 2)]), 10));
+}
+
+/// Enums over the arena of `Types`, and the constants of their variants.
+struct WideTags;
+
+impl WideTags {
+    /// A design of one enum of `variants` under `tag_levels` levels, with the derived `Repr` or without one, and its type.
+    fn design(tag_levels: u32, repr: bool, variants: Vec<TypeVariantData>, constants: &[(u32, Vec<TypeConstant>)]) -> (Ir, ValueType, Vec<TypeConstant>) {
+        let mut added = None;
+        let (ir, _) = Design::of(|b, _| {
+            let id = b.type_data(TypeData {
+                name: "R".into(),
+                path: "m::R".into(),
+                origin: Types::origin(),
+                kind: ModelTypeKind::Enum { tag_levels, variants },
+                derives: Derives { repr, ..Types::derives() },
+                instance: None,
+                repr: Default::default(),
+            });
+            let ty = ValueType::Enum(id);
+            let values = constants.iter().map(|(variant, parts)| TypeConstant::Aggregate(b.aggregate(AggregateData { value_type: ty.clone(), variant: Some(*variant), parts: parts.clone() })));
+            added = Some((ty.clone(), values.collect()));
+        });
+        let (ty, values) = added.expect("the enum was added");
+        (ir, ty, values)
+    }
+
+    /// A variant with the discriminant `discriminant` and the fields `fields`.
+    fn variant(name: &str, discriminant: i128, fields: &[(&str, ValueType)]) -> TypeVariantData {
+        TypeVariantData { name: name.into(), discriminant, form: TypeFieldsForm::Named, fields: fields.iter().map(|(field, ty)| (field.to_string(), ty.clone())).collect() }
+    }
+}
+
+#[test]
+fn a_tag_of_more_than_64_levels_is_two_words_with_the_low_one_first() {
+    // ABI §1.7: a tag of `#[repr(u100)]` is one field of leaf `U64` and `count` 2, the low word first, which holds the low 100 bits of the
+    // discriminant; with `Repr` it is named `tag`, without it stands at the value's own path. Of 2⁷⁰ + 5 the low word is 5 and
+    // the high one 2⁶; of −1 the low word is all ones and the high one has the 36 bits left
+    for (repr, name) in [(true, "tag"), (false, "")] {
+        let variants = vec![WideTags::variant("Low", -1, &[]), WideTags::variant("High", (1 << 70) + 5, &[("n", ValueType::UnsignedInteger(8))])];
+        let (ir, ty, values) = WideTags::design(100, repr, variants, &[(0, vec![]), (1, vec![TypeConstant::Integer(7)])]);
+        assert_eq!(Leaves::of(&ir, &ty), (Leaves::named(&[(name, leaf::U64, 0), ("High.n", leaf::U8, 16)]), 17), "Repr: {repr}");
+        let layout = CompositeLayout::of(&ir, &ty).expect("a layout");
+        assert_eq!(layout.abi_fields().iter().map(|field| field.count).collect::<Vec<_>>(), [2, 1], "the words of the tag and the byte of `n`");
+        let bytes = |low: u64, high: u64, n: u8| [&low.to_le_bytes()[..], &high.to_le_bytes()[..], &[n]].concat();
+        assert_eq!(CompositeLayout::bytes(&ir, &ty, values[1]), Some(bytes(5, 1 << 6, 7)), "the low word comes first");
+        assert_eq!(CompositeLayout::bytes(&ir, &ty, values[0]), Some(bytes(u64::MAX, (1 << 36) - 1, 0)), "the low 100 bits of −1");
+    }
+}
+
+#[test]
+fn the_leaves_of_the_variants_a_value_does_not_hold_are_zero() {
+    // ABI §1.7: `enum R { A { n: u8 }, B { x: f64 }, C }` without `Repr`: the tag at 0, `A.n` at 1, `B.x` at 2
+    let variants = vec![WideTags::variant("A", 0, &[("n", ValueType::UnsignedInteger(8))]), WideTags::variant("B", 1, &[("x", ValueType::F64)]), WideTags::variant("C", 2, &[])];
+    let constants = [(0, vec![TypeConstant::Integer(7)]), (1, vec![TypeConstant::Real(IrReal::new(1.5))]), (2, vec![])];
+    let (ir, ty, values) = WideTags::design(2, false, variants, &constants);
+    let bytes = |tag: u8, n: u8, x: f64| Some([&[tag, n][..], &x.to_le_bytes()[..]].concat());
+    assert_eq!(CompositeLayout::bytes(&ir, &ty, values[0]), bytes(0, 7, 0.0), "`A` leaves `B.x` zero");
+    assert_eq!(CompositeLayout::bytes(&ir, &ty, values[1]), bytes(1, 0, 1.5), "`B` leaves `A.n` zero");
+    assert_eq!(CompositeLayout::bytes(&ir, &ty, values[2]), bytes(2, 0, 0.0), "a variant with no payload has the tag alone");
 }

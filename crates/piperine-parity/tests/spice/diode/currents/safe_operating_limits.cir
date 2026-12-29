@@ -1,0 +1,7 @@
+* every safe-operating-area limit given, derated by rth0 above tnom: records only, no result changes
+V1 vin 0 DC 5
+R1 vin out 1k
+D1 out 0 dm
+.model dm D is=1e-14 rs=2 fv_max=0.6 bv_max=4 id_max=2m pd_max=2m te_max=60 rth0=100 tnom=20
+.op
+.end

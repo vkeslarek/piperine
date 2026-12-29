@@ -1,0 +1,9 @@
+//! items: 8.3.4
+//! expect: refuse E0350 at 9:41
+
+module Twice(x: f64) -> f64 { 2.0 * x }
+module Top() {
+    signal c: Bit = false;
+    signal q: Bit<f64> = 0.0;
+}
+digital for Top { on c.changed() { q <- Twice(1.0); } }

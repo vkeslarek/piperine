@@ -1,0 +1,6 @@
+//! items: 3.7.1
+//! expect: refuse E0181 at 5:15
+
+trait Sides { const N: u8 = 1; }
+const K: u8 = Sides::N;
+module Top() {}

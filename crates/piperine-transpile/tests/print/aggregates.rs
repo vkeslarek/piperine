@@ -10,8 +10,8 @@ use crate::probe;
 
 use single_body::Alone;
 use digital::{DigitalExpressionBuilder, ValueAliases};
-use piperine_ir::{BinaryOp, Derives, Expression, ExpressionId, TypeFieldsForm, BuildFunctionSpec, Ir, IrBuilder, LevelPart, Local, IrOrigin, Place, Projection, Statement, StatementId, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
-use piperine_transpile::print::{TypeItems, ExpressionPrinter};
+use piperine_ir::{BinaryOp, Derives, Expression, ExpressionId, TypeFieldsForm, BuildFunctionSpec, Ir, IrBuilder, Local, IrOrigin, Place, Projection, Statement, StatementId, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
+use piperine_transpile::print::{PrintFacts, TypeItems, ExpressionPrinter};
 use probe::Probe;
 
 const FILE: &str = "aggregates.msl";
@@ -64,7 +64,7 @@ impl AggregateTypes {
 
     /// The type items of `ir` and the text of each of its functions: what a program is built from.
     fn texts(ir: &Ir) -> Vec<String> {
-        let mut texts = TypeItems::new(ir).items().unwrap_or_else(|e| panic!("{e}"));
+        let mut texts = TypeItems::new(ir).items(&PrintFacts::of(ir)).unwrap_or_else(|e| panic!("{e}"));
         texts.extend(ir.functions().map(|f| ExpressionPrinter::function(ir, f.id()).unwrap_or_else(|e| panic!("{e}"))));
         texts
     }
@@ -163,7 +163,10 @@ impl Library {
         let array3 = ValueType::Array(Box::new(u8t.clone()), 3);
         let array4 = ValueType::Array(Box::new(u8t.clone()), 4);
         let tuple = ValueType::Tuple(vec![u8t.clone(), boolean.clone()]);
-        let option_real = ValueType::Option(Box::new(ValueType::F64));
+        // `Option<f64>` is the enum `std` declares, `enum Option<T> { None, Some(T) }`, as the arena holds it (H.4, C148)
+        let option = vec![AggregateTypes::variant("None", 0, TypeFieldsForm::Unit, &[]), AggregateTypes::variant("Some", 1, TypeFieldsForm::Tuple, &[("0", ValueType::F64)])];
+        let option = AggregateTypes::entry(&mut b, "OptionReal", 6, ModelTypeKind::Enum { tag_levels: 1, variants: option }, Derives { clone: true, copy: true, ..Derives::default() });
+        let option_real = ValueType::Enum(option);
 
         // aggregates.msl:10  fn pick(a: [u8; 3], i: u8) -> u8 { a[i] }
         let (a, i) = (Library::expression(&mut b, Expression::Local(0), array3.clone(), 10), Library::expression(&mut b, Expression::Local(1), u8t.clone(), 10));
@@ -205,22 +208,29 @@ impl Library {
         // aggregates.msl:32  fn payload(t: Tx) -> u8 { if matches!(t, Tx::Data) { t.n as u8 } else { 255 } }
         let t = Library::expression(&mut b, Expression::Local(0), tx_t.clone(), 32);
         let test = Library::expression(&mut b, Expression::IsVariant { expression: t, variant: 1 }, boolean.clone(), 32);
+        let t = Library::expression(&mut b, Expression::Local(0), tx_t.clone(), 32);
         let n = Library::expression(&mut b, Expression::VariantField { expression: t, variant: 1, field: 0 }, ValueAliases::unsigned(3), 32);
         let widened = DigitalExpressionBuilder::new(&mut b, FILE, 32, 30).cast(n, u8t.clone(), u8t.clone());
         let none = DigitalExpressionBuilder::new(&mut b, FILE, 32, 40).integer(255, u8t.clone());
         let body = DigitalExpressionBuilder::new(&mut b, FILE, 32, 5).if_(test, widened, none, u8t.clone());
         Library::define(&mut b, "payload", 32, vec![Library::local("t", tx_t.clone(), false)], 1, u8t.clone(), body);
 
-        // aggregates.msl:40  fn maybe(x: f64, ok: bool) -> Option<f64> { option(ok, x) }
+        // aggregates.msl:40  fn maybe(x: f64, ok: bool) -> Option<f64> { if ok { Some(x) } else { None } }
         let (x, ok) = (DigitalExpressionBuilder::new(&mut b, FILE, 40, 5).local(0, ValueType::F64), DigitalExpressionBuilder::new(&mut b, FILE, 40, 5).local(1, boolean.clone()));
-        let body = Library::expression(&mut b, Expression::OptionPack { is: ok, value: x }, option_real.clone(), 40);
+        let some = Library::expression(&mut b, Expression::VariantOf { value_type: option, variant: 1, fields: vec![x] }, option_real.clone(), 40);
+        let none = Library::expression(&mut b, Expression::VariantOf { value_type: option, variant: 0, fields: vec![] }, option_real.clone(), 40);
+        let body = DigitalExpressionBuilder::new(&mut b, FILE, 40, 5).if_(ok, some, none, option_real.clone());
         Library::define(&mut b, "maybe", 40, vec![Library::local("x", ValueType::F64, false), Library::local("ok", boolean.clone(), false)], 2, option_real.clone(), body);
-        // aggregates.msl:41  fn has(o: Option<f64>) -> bool { o.is } and fn got(o: Option<f64>) -> f64 { o.value }
+        // aggregates.msl:41  fn has(o: Option<f64>) -> bool { o.is_some() } and fn got(o: Option<f64>) -> f64 { o.unwrap_or(0.0) }
         let o = Library::expression(&mut b, Expression::Local(0), option_real.clone(), 41);
-        let body = Library::expression(&mut b, Expression::OptionPart { option: o, part: LevelPart::Is }, boolean.clone(), 41);
+        let body = Library::expression(&mut b, Expression::IsVariant { expression: o, variant: 1 }, boolean.clone(), 41);
         Library::define(&mut b, "has", 41, vec![Library::local("o", option_real.clone(), false)], 1, boolean.clone(), body);
         let o = Library::expression(&mut b, Expression::Local(0), option_real.clone(), 42);
-        let body = Library::expression(&mut b, Expression::OptionPart { option: o, part: LevelPart::Value }, ValueType::F64, 42);
+        let test = Library::expression(&mut b, Expression::IsVariant { expression: o, variant: 1 }, boolean.clone(), 42);
+        let o = Library::expression(&mut b, Expression::Local(0), option_real.clone(), 42);
+        let held = Library::expression(&mut b, Expression::VariantField { expression: o, variant: 1, field: 0 }, ValueType::F64, 42);
+        let zero = DigitalExpressionBuilder::new(&mut b, FILE, 42, 5).real(0.0);
+        let body = DigitalExpressionBuilder::new(&mut b, FILE, 42, 5).if_(test, held, zero, ValueType::F64);
         Library::define(&mut b, "got", 42, vec![Library::local("o", option_real.clone(), false)], 1, ValueType::F64, body);
 
         // aggregates.msl:50  fn below(a: Level, b: Level) -> bool { a < b } and fn same(a: (u8, bool), b: (u8, bool)) -> bool { a == b }
@@ -231,9 +241,7 @@ impl Library {
         let body = DigitalExpressionBuilder::new(&mut b, FILE, 51, 5).bin(BinaryOp::Eq, l, r, boolean.clone());
         Library::define(&mut b, "same", 51, vec![Library::local("a", tuple.clone(), false), Library::local("b", tuple.clone(), false)], 2, boolean.clone(), body);
 
-        // aggregates.msl:60  fn zero() -> Pair { Pair::default() }  fn make(a: f64) -> Pair { Pair { a, b: true } }
-        let body = Library::expression(&mut b, Expression::Default(pair_t.clone()), pair_t.clone(), 60);
-        Library::define(&mut b, "zero", 60, vec![], 0, pair_t.clone(), body);
+        // aggregates.msl:61  fn make(a: f64) -> Pair { Pair { a, b: true } }
         let (a, yes) = (DigitalExpressionBuilder::new(&mut b, FILE, 61, 5).local(0, ValueType::F64), DigitalExpressionBuilder::new(&mut b, FILE, 61, 5).boolean(true));
         let body = Library::expression(&mut b, Expression::StructOf { value_type: pair, fields: vec![a, yes] }, pair_t.clone(), 61);
         Library::define(&mut b, "make", 61, vec![Library::local("a", ValueType::F64, false)], 1, pair_t.clone(), body);
@@ -263,10 +271,10 @@ impl RustReference {
 #[test]
 fn aggregate_expressions_compile_and_run() {
     // CV-13, CV-20: construction, field and element reads and writes, an array's length, a variant
-    // test and field, an option from its pair and back, `default`, comparison of aggregates the
-    // derives allow; each is compared with the same Rust.
+    // test and field, an option built and read as the enum it is, comparison of aggregates the derives
+    // allow; each is compared with the same Rust.
     let ir = Library::ir();
-    let mut texts = TypeItems::new(&ir).items().unwrap_or_else(|e| panic!("{e}"));
+    let mut texts = TypeItems::new(&ir).items(&PrintFacts::of(&ir)).unwrap_or_else(|e| panic!("{e}"));
     texts.extend(ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))));
     let text = texts.join("\n");
     for line in [
@@ -294,9 +302,8 @@ fn main() {{
     println!(\"payload {{}} {{}}\", payload(Tx::Data {{ n: runtime::UnsignedInteger::<3>::new(6) }}).get(), payload(Tx::Idle).get());
     println!(\"option {{}} {{}} {{}} {{}}\", has(maybe(2.5, true)), has(maybe(2.5, false)), got(maybe(2.5, true)), got(maybe(2.5, false)));
     println!(\"compare {{}} {{}} {{}} {{}}\", below(Level::Low, Level::High), below(Level::High, Level::High), same(({u1}, true), ({u1}, true)), same(({u1}, true), ({u2}, true)));
-    let z = zero::<f64>();
     let m = make(4.0);
-    println!(\"build {{}} {{}} {{}} {{}} {{}} {{}}\", z.a, z.b, m.a, m.b, first(pairup({u9})).get(), pairup({u9}).1);
+    println!(\"build {{}} {{}} {{}} {{}}\", m.a, m.b, first(pairup({u9})).get(), pairup({u9}).1);
     let caught = std::panic::catch_unwind(|| pick(a, {u3}));
     println!(\"{{}}\", caught.err().expect(\"the index panics\").downcast_ref::<String>().expect(\"text\"));
 }}
@@ -321,7 +328,7 @@ fn main() {{
         "payload 6 255".to_string(),
         format!("option {} {} {} {}", true, false, 2.5f64, 0.0f64),
         format!("compare {} {} {} {}", 0 < 1, 1 < 1, (1u8, true) == (1u8, true), (1u8, true) == (2u8, true)),
-        format!("build {} {} {} {} {} {}", 0.0f64, false, 4.0f64, true, 9, true),
+        format!("build {} {} {} {}", 4.0f64, true, 9, true),
         "aggregates.msl:10:1: the index 3 is out of range for a length of 3".to_string(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected);
@@ -358,7 +365,7 @@ impl Carried {
         let pair = vec![("0".to_string(), ValueAliases::unsigned(2)), ("1".to_string(), ValueType::Bool)];
         AggregateTypes::entry(&mut b, "Pair", 13, ModelTypeKind::Struct { form: TypeFieldsForm::Tuple, fields: pair }, repr);
         let ir = Alone::finish(b);
-        TypeItems::new(&ir).items().unwrap_or_else(|e| panic!("{e}"))
+        TypeItems::new(&ir).items(&PrintFacts::of(&ir)).unwrap_or_else(|e| panic!("{e}"))
     }
 }
 

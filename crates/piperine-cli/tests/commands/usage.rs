@@ -44,12 +44,13 @@ fn the_binary_is_named_piperine() {
 
 #[test]
 fn help_lists_exactly_the_commands() {
-    // CLI-01 AC 5, HII-11 and PYH-17: exactly `check`, `build`, `run`, `test`, `new`, `clean`, `fmt`, `info` and `py`, exit 0
+    // CLI-01 AC 5, HII-11 and PYH-17: exactly `check`, `build`, `run`, `test`, `new`, `clean`, `fmt`, `info`, `abi-check` and `py`, and
+    // CLP-12 AC 2: `add`, `remove`, `tree`, `update` and `repl`, exit 0
     let out = PiperineProcess::piperine(&["--help"]);
     assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
     let mut listed = HelpText::commands_listed(&PiperineProcess::text(&out.stdout));
     listed.sort();
-    let mut want = ["check", "build", "run", "test", "new", "clean", "fmt", "info", "py"].map(str::to_string).to_vec();
+    let mut want = ["check", "build", "run", "test", "new", "clean", "fmt", "info", "abi-check", "py", "add", "remove", "tree", "update", "repl"].map(str::to_string).to_vec();
     want.sort();
     assert_eq!(listed, want, "{}", PiperineProcess::text(&out.stdout));
 }
@@ -67,7 +68,8 @@ fn help_lists_the_commands_and_version_prints_the_version() {
     // the Book's cli~3cd92481: `piperine --help` lists the commands and `piperine --version` prints the version
     let help = PiperineProcess::piperine(&["--help"]);
     assert_eq!(help.status.code(), Some(0), "{}", PiperineProcess::text(&help.stderr));
-    assert_eq!(HelpText::commands_listed(&PiperineProcess::text(&help.stdout)).len(), 9, "{}", PiperineProcess::text(&help.stdout));
+    // ten commands, and the five of cli-packages
+    assert_eq!(HelpText::commands_listed(&PiperineProcess::text(&help.stdout)).len(), 15, "{}", PiperineProcess::text(&help.stdout));
     let version = PiperineProcess::piperine(&["--version"]);
     assert_eq!(version.status.code(), Some(0), "{}", PiperineProcess::text(&version.stderr));
     assert_eq!(PiperineProcess::text(&version.stdout), format!("piperine {}\n", WorkspaceManifest::workspace_version()));
@@ -84,4 +86,16 @@ fn an_unknown_command_or_flag_exits_2() {
         assert!(err.starts_with("error:") && err.contains("Usage:"), "{args:?}: the usage error on standard error:\n{err}");
         assert!(out.stdout.is_empty(), "{args:?}: nothing on standard output: {}", PiperineProcess::text(&out.stdout));
     }
+}
+
+#[test]
+fn smo02_the_batch_flags_are_listed() {
+    // SMO-02: `run` takes the four flags of a batch; an optimization is written as a key alone (U2 (a))
+    let help = PiperineProcess::piperine(&["run", "--help"]);
+    assert_eq!(help.status.code(), Some(0), "{}", PiperineProcess::text(&help.stderr));
+    let text = PiperineProcess::text(&help.stdout);
+    for flag in ["--sweeps <AXIS>", "--mc <KEY=VALUE,..>", "--vary <ENTRY>", "--jobs <N>"] {
+        assert!(text.contains(flag), "`{flag}` in\n{text}");
+    }
+    assert!(!text.contains("--optimize"), "{text}");
 }

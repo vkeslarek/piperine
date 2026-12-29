@@ -1,0 +1,86 @@
+// The constant of any trait is a length (§1.2.5, §3.7.1): `T::COUNT`, `Self::COUNT` in a trait and in a generic `impl`, and an
+// expression over them, `T::WIDTH` of a layout written by hand included. Rows `a<k>` and nets `lv<k>`.
+trait Layout {
+    const COUNT: usize;
+    fn levels(self) -> [bool; Self::COUNT];
+    fn back(levels: [bool; Self::COUNT]) -> Option<Self>;
+}
+struct Three { a: u3 }
+impl Layout for Three {
+    const COUNT: usize = 3;
+    fn levels(self) -> [bool; 3] { self.a.encode() }
+    fn back(levels: [bool; 3]) -> Option<Three> { match u3::decode(levels) { Some(a) => Some(Three { a: a }), None => None } }
+}
+struct Pair<T> { a: T, b: T }
+impl<T: Layout> Layout for Pair<T> {
+    const COUNT: usize = 2 * T::COUNT;
+    fn levels(self) -> [bool; Self::COUNT] {
+        let all = [false; Self::COUNT];
+        let first = self.a.levels();
+        let second = self.b.levels();
+        for k in 0..T::COUNT { all[k] = first[k]; all[T::COUNT + k] = second[k]; }
+        all
+    }
+    fn back(levels: [bool; Self::COUNT]) -> Option<Pair<T>> { None }
+}
+#[derive(PartialEq)]
+struct Hot { a: u2 }
+impl Repr for Hot {
+    const WIDTH: u32 = 7;
+    fn encode(self) -> [bool; 7] { [true; 7] }
+    fn decode(levels: [bool; 7]) -> Option<Hot> { None }
+}
+fn through<T: Layout>(x: T) -> [bool; T::COUNT] { x.levels() }
+fn turned<T: Layout>(x: T) -> Option<T> { T::back(x.levels()) }
+fn twice<T: Layout>(x: T) -> [bool; 2 * T::COUNT] { [true; 2 * T::COUNT] }
+fn twice_wide<T: Repr>(x: T) -> [bool; 2 * T::WIDTH] { [true; 2 * T::WIDTH] }
+/// The levels read as a number, level 0 the least significant.
+fn number<const N: usize>(l: [bool; N]) -> f64 { let s = 0.0; let w = 1.0; for k in 0..N { if l[k] { s = s + w; } w = 2.0 * w; } s }
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// 5
+fn row1() -> f64 { number(through(Three { a: 5 })) }
+// 5 + 8 * 3
+fn row2() -> f64 { number(through(Pair { a: Three { a: 5 }, b: Three { a: 3 } })) }
+// 2^6 - 1
+fn row3() -> f64 { number(twice(Three { a: 5 })) }
+// 6
+fn row4() -> f64 { match turned(Three { a: 6 }) { Some(x) => x.a as f64, None => -1.0 } }
+// 2^14 - 1
+fn row5() -> f64 { number(twice_wide(Hot { a: 1 })) }
+fn pick(which: u8) -> f64 { if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else if which == 4 { row4() } else { row5() } }
+module P(p: Electrical) { which: u8 = 1; level: f64 = pick(which); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> pick(which); }
+module BenchP() {
+    signal held: Bit<Hot> = Hot { a: 1 };
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = P { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = P { which: 4 }(a4);
+    signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let s5 = P { which: 5 }(a5);
+}
+module BenchB() {
+    signal held: Bit<Hot> = Hot { a: 1 };
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = B { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = B { which: 4 }(a4);
+    signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let s5 = B { which: 5 }(a5);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; }
+digital for Drive { on clk.rise() { lv <- pick(which); } }
+module BenchD() {
+    signal held: Bit<Hot> = Hot { a: 1 };
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+    signal lv3: Bit<f64>; let d3 = Drive { which: 3 }(clk, lv3);
+    signal lv4: Bit<f64>; let d4 = Drive { which: 4 }(clk, lv4);
+    signal lv5: Bit<f64>; let d5 = Drive { which: 5 }(clk, lv5);
+}

@@ -1,0 +1,21 @@
+//! `ddx` of a higher order through a closure that wraps itself, written in the `analog` block (§14.2.3): `g(x) = x^2`, wrapped twice by
+//! `y`, is `y^4` at `y`.
+
+module Src(p: Electrical) { dc: f64 = 0.7; }
+analog for Src { v(p) +> dc; }
+
+module Outputs(a: Electrical) {
+    signal o: [Electrical; 3];
+    n: u8 = 2;
+}
+analog for Outputs {
+    let y = v(a);
+    let g = |x: f64| x * x;
+    let i = 0u8;
+    while i < n { g = |x: f64| g(x) * y; i += 1; }
+    v(o[0]) +> ddx(g(y), v(a));
+    v(o[1]) +> ddx(ddx(g(y), v(a)), v(a));
+    v(o[2]) +> ddx(ddx(ddx(g(y), v(a)), v(a)), v(a));
+}
+
+module Top() { signal a: Electrical; let s = Src(a); let c = Outputs(a); }

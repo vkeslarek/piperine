@@ -1,0 +1,17 @@
+//! Twin of `pmos_qa_acfreq_coiigs_t27.cir`: pmos, tests/hisimhv2 acFreq_coiigs: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = -10.0, V(g) = -5.0, V(s) = 0.0, 27 C, as the admittances from the gate; W = 100 um, L = 8 um; coiigs = 1.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosQaAcfreqCoiigsT27() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: -10.0 }(d, gnd);
+    let vg = Source { dc: -5.0, ac: 1.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, l: 8e-06, w: 0.0001, coiigs: 1, coovlps: Some(0), nover: 1e+17, novers: Some(0.0), rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrqover: 0.0 }(d, g, s, b);
+}

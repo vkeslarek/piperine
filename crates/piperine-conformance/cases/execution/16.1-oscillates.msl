@@ -1,0 +1,19 @@
+//! items: 16.1/4
+//! expect: fail ac from=1k to=1M per_decade=1 E0506
+// The operating point of the sweep never goes quiet: the comparator's answer pulls its input back through the threshold in every round.
+
+module Top() {
+    signal a: Electrical;
+    signal over: Tracked;
+    signal under: Tracked;
+    signal high: Bit = false;
+}
+analog for Top {
+    v(a) +> if high { 0.0 } else { 1.0 };
+    potential(over) +> v(a) - 0.5;
+    potential(under) +> 0.5 - v(a);
+}
+digital for Top {
+    on above(over) { high <- true; }
+    on cross(under) { high <- false; }
+}

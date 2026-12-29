@@ -1,0 +1,132 @@
+//! items: 1.2.10, 1.2.1, 1.2.2, 1.2.4, 1.2.7, 1.2.8, 1.2.9, 1.2.11, 1.2.13, 1.2.14, 1.2.15, 1.2.6, 1.3.1, 1.3.4, 1.3.5, 1.3.7, 1.3.9, 1.3.11, 1.3.2, 1.3.3, 1.3.6, 1.3.8, 1.3.10
+//! expect: run op top=Top
+//! checks: 1.2.1, 1.2.2, 1.2.4, 1.2.7, 1.2.8, 1.2.9, 1.2.10, 1.2.11, 1.2.13, 1.2.14, 1.2.15, 1.2.6, 1.3.1, 1.3.4, 1.3.5, 1.3.7, 1.3.9, 1.3.11, 1.3.2, 1.3.3, 1.3.6, 1.3.8, 1.3.10
+// The composite values and the structs, a module for each section. They are one design, so the suite compiles it once.
+
+struct P { x: u8 }
+
+impl P {
+    fn twice(self) -> Self { Self { x: self.x + self.x } }
+}
+
+fn bump(p: P) -> P {
+    let q = p;
+    q.x += 1;
+    q
+}
+
+fn halve(k: u8) -> u8? {
+    if k % 2 == 0 { Some(k / 2) } else { None }
+}
+
+fn call(f: fn(u8) -> u8) -> u8 { f(4) }
+fn double(x: u8) -> u8 { x * 2 }
+
+module Composites() {
+    signal one: Bit<u8> = 1;
+}
+
+digital for Composites {
+    on init() {
+        let k: u8 = one;
+        let u: () = ();
+        let block = { let y = k; };
+        require("1.2.1", u == () && block == u);
+        let pair: (u8, bool) = (k, true);
+        let single: (u8,) = (k,);
+        let grouped: (u8) = k;
+        require("1.2.2", pair.0 == 1 && pair.1 && single.0 == 1 && grouped == 1 && pair == (1u8, true));
+        let n = 0u8;
+        let filled = [{ n += 1; n }; 3];
+        require("1.2.4", filled == [1u8, 1u8, 1u8] && n == 1 && [k, 2u8][1] == 2);
+        let a = P { x: k };
+        let b = bump(a);
+        let xs = [k, k];
+        let ys = xs;
+        ys[0] = 9;
+        require("1.2.7", a.x == 1 && b.x == 2 && xs[0] == 1 && ys[0] == 9);
+        let some: Option<u8> = Some(k);
+        let none: u8? = None;
+        require("1.2.8", some == Some(1u8) && none == None && halve(4u8 * k) == Some(2u8));
+        let s = if k == 1 { "abc" } else { "abd" };
+        require("1.2.9", s == "abc" && s != "abd" && s < "abd" && "ab" < s && "Z" < "a");
+        let scale = 3u8;
+        let f = if k == 1 { |y: u8| y * scale } else { |y: u8| y };
+        let fp: fn(u8) -> u8 = double;
+        require("1.2.10", call(fp) == 8 && call(double) == 8 && call(|x: u8| x + 1) == 5);
+        require("1.2.11", f(4u8) == 12);
+        require("1.2.13", a.twice().x == 2);
+        let m = 0u8;
+        let list = [{ m += 1; m }, { m += 1; m }, { m += 1; m }];
+        let tup = ({ m += 1; m }, { m += 1; m });
+        require("1.2.14", list == [1u8, 2u8, 3u8] && tup == (4u8, 5u8));
+        let t: Option<u8> = none;
+        require("1.2.15", t == none);
+        let held = a;
+        a.x = 9;
+        require("1.2.6", held.x == 1 && xs.first() == Some(1u8));
+    }
+}
+
+#[derive(PartialEq, PartialOrd)]
+struct Named { x: u8, y: u8 }
+#[derive(PartialEq)]
+struct Positional(u8, bool);
+#[derive(PartialEq)]
+struct Marker;
+
+#[derive(PartialEq, PartialOrd)]
+enum Msg { Idle, Data(u8), Frame { n: u3 } }
+
+enum Code { A = 2, B = 0, C }
+
+#[derive(PartialEq)]
+struct Holder<T> { value: T }
+
+#[derive(Repr, PartialEq)]
+#[repr(u8)]
+enum Sparse { Low = 3, High = 200 }
+
+struct Nest { inner: Positional, list: [(u8, Marker); 1] }
+fn bare() -> Msg { use Msg::Idle; Idle }
+
+module Structs() {
+    signal one: Bit<u8> = 1;
+}
+
+digital for Structs {
+    on init() {
+        let k: u8 = one;
+        let n = Named { y: k + 1, x: k };
+        let p = Positional(k, true);
+        require("1.3.1", n == Named { x: 1, y: 2 } && p == Positional(1, true) && Marker == Marker);
+        require("1.3.4", n.x == 1 && n.y == 2 && p.0 == 1 && p.1);
+        let m = if k == 1 { Msg::Data(3) } else { Msg::Idle };
+        let got = match m {
+            Msg::Idle => 0u8,
+            Msg::Data(d) => d,
+            Msg::Frame { n } => 9u8,
+        };
+        require("1.3.5", got == 3 && m != Msg::Idle && Msg::Frame { n: 3 } != m);
+        require("1.3.7", Code::A as u8 == 2 && Code::B as u8 == 0 && Code::C as u8 == 1 && Sparse::High as u8 == 200);
+        let h = Holder { value: k };
+        require("1.3.9", h == Holder { value: 1u8 });
+        let order = 0u8;
+        let q = Named { y: { order += 1; order }, x: { order += 1; order } };
+        require("1.3.11", q.y == 1 && q.x == 2);
+        let y = 4u8;
+        let x = 3u8;
+        let short = Named { y, x };
+        require("1.3.2", short.x == 3 && short.y == 4);
+        require("1.3.3", short == Named { x: 3, y: 4 });
+        require("1.3.6", bare() == Msg::Idle);
+        let nest = Nest { inner: Positional(k, false), list: [(k, Marker)] };
+        require("1.3.8", nest.inner.0 == 1 && nest.list[0].0 == 1);
+        require("1.3.10", n < Named { x: 2, y: 0 } && m > Msg::Idle);
+    }
+}
+
+module Top() {
+    let composites = Composites();
+    let structs = Structs();
+}

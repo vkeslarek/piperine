@@ -1,0 +1,17 @@
+// A write, a read, a write over the same word and a read.
+module Stimulus(out clk: Bit = false, out we: Bit = true, out addr: Bit<u8> = 3, out wdata: Bit<u32> = 0xDEADBEEF) {}
+digital for Stimulus {
+    on clk.changed() { clk <- !clk after 5n; }
+    on at(12n) { we <- false; }
+    on at(22n) { we <- true; wdata <- 7; }
+    on at(32n) { we <- false; }
+}
+module Gallery() {
+    signal clk: Bit;
+    signal we: Bit;
+    signal addr: Bit<u8>;
+    signal wdata: Bit<u32>;
+    signal rdata: Bit<u32>;
+    let stimulus = Stimulus(clk, we, addr, wdata);
+    let ram = Ram(clk, we, addr, wdata, rdata);
+}

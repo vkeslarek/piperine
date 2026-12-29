@@ -1,0 +1,16 @@
+//! Twin of `gate_ac_reverse.cir`: the overlap and Meyer capacitances of an n-channel level-3 transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, the reverse mode: the Meyer capacitances of the source and the drain interchanged.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos3, MosfetPolarity};
+
+module GateAcReverse() {
+    signal vin: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 3.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1e5 }(vin, g);
+    let v2 = Source { dc: -0.5 }(vdd, gnd);
+    let r2 = Resistor { r: 10000.0 }(vdd, d);
+    let m1 = Mos3 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 550.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07, cgso: 4e-10, cgdo: 3e-10, cgbo: 2e-10 }(d, g, gnd, gnd);
+}

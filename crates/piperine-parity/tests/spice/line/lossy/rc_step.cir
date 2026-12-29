@@ -1,0 +1,9 @@
+* an RC line: a 1 mm on-chip wire driven by a ramp through 100 ohms into a 10 fF load
+V1 s 0 PULSE(0 1 0.1n 1n 1n 5n 10n)
+Rs s a 100
+O1 a 0 b 0 rcline
+Cl b 0 10f
+.model rcline ltra r=1e5 c=1e-10 len=1e-3
+.options interp
+.tran 0.05n 3n 0 1p
+.end

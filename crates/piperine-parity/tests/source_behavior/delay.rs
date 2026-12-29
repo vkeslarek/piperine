@@ -91,7 +91,7 @@ fn an_operating_point_and_a_zero_delay_give_the_input() {
 
 #[test]
 fn a_varying_delay_reads_back_delay_and_max_while_delay_exceeds_it() {
-    // AO-02 AC 4: `delay(1000 t, 0.5 t, 0.1 ms)`: until 0.2 ms `td = 0.5 t` reads `x` as it was `0.5 t`
+    // AO-02 AC 4: a potential `1000 t` delayed by `0.5 t`, at most 0.1 ms: until 0.2 ms `td = 0.5 t` reads `x` as it was `0.5 t`
     // ago, `500 t`; from there `td` exceeds `max` and reads `max` ago, `1000 (t - 0.1 ms)`. At
     // exactly `td = max` (0.2 ms) both give 0.1 V.
     let points = Delayed::output("VaryingDelayBench", 0.6e-3, 5e-6);
@@ -119,7 +119,7 @@ fn a_negative_delay_or_a_non_positive_max_fails_with_e0453() {
 
 #[test]
 fn a_delayed_stimulus_is_the_phasor_turned_by_the_delay() {
-    // AO-02 AC 1 (§14.3.1, §11.1.5): `delay(ac_stim(2, 0.5), 1 us)` is `2 exp(j (0.5 - 2 pi f td))` in the sweep,
+    // AO-02 AC 1 (§14.3.1, §11.1.5): a signal that holds `ac_stim(2, 0.5)`, delayed by 1 us, is `2 exp(j (0.5 - 2 pi f td))` in the sweep,
     // closed form at each frequency; a stimulus the delay dropped would give 0, one it did not turn the phasor of
     // `2 exp(0.5 j)` at every frequency.
     for (frequency, (re, im)) in Delayed::sweep("DelayedStimulusBench", &[1e3, 1e5, 1e6]) {
@@ -127,6 +127,20 @@ fn a_delayed_stimulus_is_the_phasor_turned_by_the_delay() {
         let at = |quantity: &'static str| Point::new("delayed ac_stim", quantity, Coordinate::Frequency(frequency));
         ToleranceContract::AC_MAGNITUDE.assert(&at("re v(o)"), 2.0 * phase.cos(), re);
         ToleranceContract::AC_MAGNITUDE.assert(&at("im v(o)"), 2.0 * phase.sin(), im);
+    }
+}
+
+#[test]
+fn a_ddx_reads_a_delay_by_zero_as_its_operand_and_a_longer_one_as_a_constant() {
+    // §14.2.3: with `F = 1 + 1000 t`, `d(delay(F, 0) F)/dF` is `2 F`; with a delay of 1 ms it is the delayed value, `1 + 1000 (t - 1 ms)`
+    for (t, v) in Delayed::output("ZeroDelayDdxBench", 1e-3, 20e-6) {
+        ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("ddx of a delay by 0", "v(o)", Coordinate::Time(t)), 2.0 * (1.0 + 1000.0 * t), v);
+    }
+    let points = Delayed::output("LateDelayDdxBench", 2e-3, 20e-6);
+    assert!(points.iter().any(|(t, _)| *t < 1e-3) && points.iter().any(|(t, _)| *t > 1e-3), "both delays are met");
+    for (t, v) in points {
+        let wanted = if t < 1e-3 { 2.0 * (1.0 + 1000.0 * t) } else { 1.0 + 1000.0 * (t - 1e-3) };
+        ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("ddx of a late delay", "v(o)", Coordinate::Time(t)), wanted, v);
     }
 }
 

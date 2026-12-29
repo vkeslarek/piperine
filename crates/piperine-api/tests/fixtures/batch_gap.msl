@@ -1,0 +1,8 @@
+//! A `where` that is no box: the best `x` of `peak` lies beyond a gap the param may not enter.
+
+module Gap() {
+    x: f64 = 0.2 where x <= 0.4 || x >= 0.6;
+}
+digital for Gap {
+    on at(1u) { target("peak", 1.0 - (x - 0.7) * (x - 0.7)); }
+}

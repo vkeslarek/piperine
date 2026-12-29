@@ -2,10 +2,7 @@
 //! there), and the value there is the one the corner is written with, in a train whose corners fall together and in one that began before
 //! time 0. Every value is a closed form of the waveform, computed by hand beside its case.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Ignore;
@@ -35,9 +32,9 @@ impl Sources {
         let print = (0..self.count).map(|k| format!("s{k}")).collect();
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(stop), print, ..RequestOverrides::default() };
         let run = || {
-            let project = ApiProject::file(&file)?;
+            let project = Project::file(&file)?;
             let spec = project.request(None, &overrides)?;
-            Session::open(&project, &spec, &CompileCache::shared().settings())?.run(Rc::new(RefCell::new(Ignore)))
+            Session::open(&project, &spec, &CompileCache::shared().settings())?.run(&mut Ignore)
         };
         run().unwrap_or_else(|failure| panic!("{failure}\n{}", self.text))
     }

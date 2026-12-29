@@ -1,0 +1,9 @@
+//! items: 6/11
+//! expect: refuse E0243 at 8:20
+
+module Top() {
+    signal n: Electrical;
+}
+analog for Top {
+    i(n) +> v(n) - gnd.inflow();
+}

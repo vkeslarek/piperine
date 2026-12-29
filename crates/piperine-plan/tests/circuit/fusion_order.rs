@@ -170,3 +170,29 @@ fn each_emit_has_a_site_naming_its_member() {
         assert!(record.is_some(), "{}: the IR finds the emit at reaction {} statement {}", site.record_pin, site.reaction, site.member_statement);
     }
 }
+
+#[test]
+fn each_statement_that_commits_an_output_has_a_site_of_its_own() {
+    // `b` is committed by three statements of two reactions, `a` by one between them; the reader with a timer is not fused,
+    // so both are boundary outputs
+    let source = format!(
+        "{CLOCK}module Two(in clk: Bit, out a: Bit<u8> = 0, out b: Bit<[u8; 2]> = [0, 0]) {{}}\n\
+         digital for Two {{\n    on clk.rise() {{ b <- [1, 2]; a <- 1; b[1] <- 9; }}\n    on clk.fall() {{ b <- [3, 4]; }}\n}}\n\
+         module Late(in a: Bit<u8>, in b: Bit<[u8; 2]>) {{}}\ndigital for Late {{ on at(1n) {{ require(\"a\", a == b[0]); }} }}\n\
+         module Top() {{\n    signal clk: Bit;\n    signal a: Bit<u8>;\n    signal b: Bit<[u8; 2]>;\n    let osc = Osc(clk);\n    let two = Two(clk, a, b);\n    let late = Late(a, b);\n}}\n"
+    );
+    let design = FusionSource::of(&source, "Top");
+    let (domain, boundary, _) = design.only_domain();
+    let sites = FusedSites::of(&design.inputs(), &domain, &boundary);
+    let output = |name: &str| boundary.outputs.iter().position(|output| output.name == name).unwrap_or_else(|| panic!("the output {name}"));
+    let of = |k: usize| sites.commits.iter().filter(|site| site.output == k).map(|site| (site.reaction, site.member_statement)).collect::<Vec<_>>();
+    assert_eq!(of(output("Top.b")), [(0, 0), (0, 2), (1, 0)], "in the order the commits apply");
+    assert_eq!(of(output("Top.a")), [(0, 1)]);
+    let statements: Vec<u32> = sites.commits.iter().map(|site| site.statement).collect();
+    assert_eq!(statements, [2, 3, 4, 5], "one statement of the unit for each, after `registers` and `fault`");
+    for name in ["Top.a", "Top.b"] {
+        let (first, count) = sites.of_output(output(name));
+        let held: Vec<u32> = sites.commits.iter().filter(|site| site.output == output(name)).map(|site| site.statement).collect();
+        assert_eq!(held, (first..first + count).collect::<Vec<_>>(), "{name}: its statements are consecutive");
+    }
+}

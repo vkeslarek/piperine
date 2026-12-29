@@ -1,5 +1,5 @@
-//! `?` on a value of a model's own type: the call of its `impl Try`, `match Try::branch(x) { Continue(v) => v, Break(r) => return r }`
-//! (H.10), on the lowering a function with an early exit has.
+//! `?` on a value: the call of its type's `impl Try` (an `Option`'s among them), `match Try::branch(x) { Continue(v) => v, Break(r) =>
+//! return r }` (H.10), on the lowering a function with an early exit has.
 
 use super::ValueLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Statement, ValueType};
@@ -8,21 +8,15 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind};
 use crate::types::CheckedType;
-use crate::refusal::forms::ValueForm;
 
 
 impl ValueLowering<'_, '_, '_> {
     /// `operand?` where the checker chose the `impl` function `function` of `Try` (`Callee::Method`): the call of it, held in a local,
     /// then the payload of `Continue`, or the function returns the payload of `Break`. `None` after a diagnostic.
     pub(super) fn lower_try_impl(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, operand: BodyExpressionId, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
-        // a `?` in a closure leaves the closure, whose result `scope.values.result` holds while its body lowers (`closures.rs`); an inlined function leaves through the temporaries of its pair, and a function returning an `Option` returns two halves
-        let result = scope.values.result.clone().filter(|result| result.payload.is_none() && scope.values.inline_exits.is_empty());
-        let Some(result) = result else {
-            self.refuse(scope.values.file, span, ValueForm::OutsideFunctionThatReturnsOption);
-            return None;
-        };
+        let result = self.left_result(scope, span)?;
         let Some((continues_at, breaks_at)) = self.control_flow_variants(function) else {
-            self.refuse(scope.values.file, span, ValueForm::OutsideFunctionThatReturnsOption);
+            self.broken_invariant(scope.values.file, span, "`?` outside a function that returns an `Option` reached lowering");
             return None;
         };
         let flow = self.lower_method_call(scope, expr, function, operand, &[], origin.clone())?;
@@ -34,11 +28,25 @@ impl ValueLowering<'_, '_, '_> {
         let continues = self.emit(Expression::IsVariant { expression: held, variant: continues_at }, ValueType::Bool, origin.clone());
         let payload_type = self.typed(expr).and_then(|ty| self.value_type(&ty))?;
         let payload = self.emit(Expression::VariantField { expression: held, variant: continues_at, field: 0 }, payload_type.clone(), origin.clone());
-        let broken = self.emit(Expression::VariantField { expression: held, variant: breaks_at, field: 0 }, result.value_type.clone(), origin.clone());
-        let exit = self.emit_exit(Expression::Return(Some(broken)), origin.clone());
+        let broken = self.emit(Expression::VariantField { expression: held, variant: breaks_at, field: 0 }, result, origin.clone());
+        let exit = self.try_exit(scope, broken, origin.clone())?;
         let exit = self.fit_to(exit, &payload_type);
         let branch = self.emit(Expression::If { condition: continues, then: payload, otherwise: exit }, payload_type.clone(), origin.clone());
         Some(self.emit(Expression::Block { statements: vec![bound], value: Some(branch) }, payload_type, origin))
+    }
+
+    /// The type of what a `?` at `span` leaves with: the result of the innermost function or closure. `None` after a diagnostic.
+    pub(super) fn left_result(&mut self, scope: &ElaboratorScope, span: Span) -> Option<ValueType> {
+        // a `?` in a closure leaves the closure, whose result `scope.values.result` holds while its body lowers (`closures.rs`); one in an
+        // inlined function leaves through its result temporary (`returns.rs`)
+        let result = match scope.values.inline_exits.is_empty() {
+            true => scope.values.result.as_ref().map(|result| result.value_type.clone()),
+            false => self.inlined_result_type(scope),
+        };
+        if result.is_none() {
+            self.broken_invariant(scope.values.file, span, "`?` outside a function that returns an `Option` reached lowering");
+        }
+        result
     }
 
     /// The positions of `Continue` and `Break` among the variants of the enum `branch` returns, read from its declaration. `None` when

@@ -1,0 +1,10 @@
+* a diode with a transit time and a series resistance recovering behind an inductor: 10.8 V to -30 V at 200 ns, up to the snap
+V1 vin 0 PULSE(10.8 -30 200n 5n 5n 1u)
+R1 vin m 5
+L1 m a 1u
+D1 a 0 dd
+.model dd d(is=1e-9 n=1.6 rs=20m cjo=200p tt=100n)
+* the junction snaps off at 345 ns and rings to -160 V, where the instant of each peak follows the steps taken: the deck ends before it
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 2n 330n 0 50p
+.end

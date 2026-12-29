@@ -1,0 +1,14 @@
+//! Twin of `diode_series.cir`: diode_series: two diodes in series.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module DiodeSeries() {
+    signal vin: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(5.0) };
+    let r1 = Resistor(vin, a) { r: 1k };
+    let d1 = Diode(a, b) { is: 1e-14 };
+    let d2 = Diode(b, gnd) { is: 1e-14 };
+}

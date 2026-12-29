@@ -1,0 +1,13 @@
+//! items: 8.6.1, 8.6.13
+//! expect: accept
+
+module Cell(a: Electrical) { r: f64; }
+mod cards {
+    pub alias Kilo = super::Cell { r: 1k };
+}
+use cards::Kilo;
+module Top() {
+    signal n: Electrical;
+    let c = Kilo(n);
+    let d = cards::Kilo(n);
+}

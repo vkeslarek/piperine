@@ -1,0 +1,9 @@
+//! items: 22.1.2/5
+//! expect: accept
+// §22.1.2 rule 5: the derive is refused only for a `Logic` field.
+#[derive(Repr, PartialEq)]
+struct Pair { first: u4, second: u4 }
+module Top() {
+    signal p: Bit<Pair> = Pair { first: 1u4, second: 2u4 };
+    let same_pair = p == p;
+}

@@ -1,0 +1,17 @@
+//! Twin of `open_end.cir`: the lossy line of txl1_1_line with its far end open, every node at 1 V before the pulse.
+mod devices;
+use devices::*;
+use std::spice::line::SingleLossyTransmissionLine;
+use std::spice::source::{VoltageSource, pulse};
+
+module OpenEnd() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 1.0, v2: 2.0, td: 1n, tr: 4n, tf: 4n, pw: Some(10n), per: Some(40n) } };
+    let rs = Resistor { r: 50.0 }(s, a);
+    let y1 = SingleLossyTransmissionLine { r: 12.45, l: 8.972e-9, g: 0.0, c: 0.468e-12, length: 16.0 }(a, b);
+    let rl = Resistor { r: 1M }(b, c);
+    let vc = Source { dc: 1.0 }(c, gnd);
+}

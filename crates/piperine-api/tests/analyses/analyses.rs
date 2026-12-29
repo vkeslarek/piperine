@@ -4,11 +4,9 @@
 //! circuit each source writes; the tolerances are the spec's (1e-9 for exact arithmetic, 1e-3
 //! for the RC step). Sessions build into a cache directory of this target.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, Project, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -22,10 +20,10 @@ impl AnalysisRun {
 
     /// The run of the lone file `path` with `overrides`.
     fn run(path: &Path, overrides: RequestOverrides) -> Result<Table, Failure> {
-        let project = ApiProject::file(path).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(path).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// The lone file `text` run with `overrides`: a source over a divider, `Top`.
@@ -90,7 +88,7 @@ impl AnalysisOverrides {
     }
 
     fn with_params(overrides: RequestOverrides, params: &[(&str, f64)]) -> RequestOverrides {
-        RequestOverrides { params: params.iter().map(|(p, v)| (p.to_string(), *v)).collect(), ..overrides }
+        RequestOverrides { params: params.iter().map(|(p, v)| (p.to_string(), piperine_api::HostValue::Real(*v))).collect(), ..overrides }
     }
 
     fn small_signal(analysis: &str) -> RequestOverrides {
@@ -305,12 +303,38 @@ fn params_are_set_in_order_table_then_flags() {
 #[test]
 fn a_param_path_that_names_nothing_is_e0801() {
     // CLI-10 AC 2: E0801 naming the path, for a missing instance, a missing param and a path
-    // with no instance; a typo is found before anything compiles
+    // with no instance, which names no param of the top; a typo is found before anything compiles
     for path in ["r9.r", "r2.nothing", "r"] {
         match AnalysisRun::run(&AnalysisRun::twin("divider.msl"), AnalysisOverrides::with_params(AnalysisOverrides::op(&[]), &[(path, 1.0)])) {
             Err(Failure::Host { code: "E0801", message }) => assert!(message.contains(path), "{message}"),
             other => panic!("`{path}`: expected E0801, found {other:?}"),
         }
+    }
+}
+
+/// `Top`: 10 V over its own param `r` then 3 kOhm.
+const PARAM_OF_THE_TOP: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    r: f64 = 1k;\n    signal vin: Electrical;\n    signal mid: Electrical;\n    let v1 = Vsource(vin, gnd) { dc: 10.0 };\n    let r1 = Resistor(vin, mid) { r: r };\n    let r2 = Resistor(mid, gnd) { r: 3k };\n}\n";
+
+#[test]
+fn a_param_of_the_top_is_its_bare_name_or_its_full_path() {
+    // 23.1: `r` and `Top.r` are one param; `mid` is 10 * 3k / (r + 3k), so 5 V at 3 kOhm and 7.5 V at the default 1 kOhm
+    let near = |found: f64, want: f64, at: &str| assert!((found - want).abs() <= 1e-9, "{at}: {found}, not {want}");
+    for path in ["r", "Top.r"] {
+        let numbers = AnalysisOverrides::with_params(AnalysisOverrides::op(&["mid"]), &[(path, 3000.0)]);
+        let texts = RequestOverrides { params: vec![(path.into(), piperine_api::HostValue::Text("3000".into()))], ..AnalysisOverrides::op(&["mid"]) };
+        for overrides in [numbers, texts] {
+            let table = AnalysisRun::run_text(PARAM_OF_THE_TOP, overrides).unwrap_or_else(|f| panic!("{path}: {f}"));
+            near(TableReading::real(TableReading::value(&table, "Top.mid")), 5.0, path);
+        }
+        let swept = AnalysisRun::run_text(PARAM_OF_THE_TOP, AnalysisOverrides::dc(path, 1000.0, 3000.0, 2000.0, &["mid"])).unwrap_or_else(|f| panic!("{path}: {f}"));
+        let mid = TableReading::column_of(&swept, "Top.mid");
+        near(TableReading::real(&swept.rows[0][mid]), 7.5, path);
+        near(TableReading::real(&swept.rows[1][mid]), 5.0, path);
+    }
+    // a name that is nothing in the top
+    match AnalysisRun::run_text(PARAM_OF_THE_TOP, AnalysisOverrides::with_params(AnalysisOverrides::op(&["mid"]), &[("mid", 1.0)])) {
+        Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("`mid`"), "{message}"),
+        other => panic!("expected E0801, found {other:?}"),
     }
 }
 
@@ -399,14 +423,13 @@ fn sensitivity_of_a_discrete_net_is_refused() {
 }
 
 #[test]
-fn sensitivity_with_respect_to_a_derived_param_is_refused() {
-    // HII-18's edge: `Mid.rr` is the value its child's `r` derives from (the probe of GAPS S2), so
-    // a finite difference of `rr` alone would skip the child: P0010 naming both
+fn sensitivity_with_respect_to_a_param_others_derive_from_is_that_of_the_chain() {
+    // `Mid.rr` is the value its child's `r` derives from (the probe of GAPS S2): v(b) = 3k / (rr + 3k), so -3k / 16e6 at 1k
     let text = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Mid(a: Electrical, b: Electrical) {\n    rr: f64 = 1k;\n    let r = Resistor { r: rr }(a, b);\n}\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let m = Mid(a, b);\n    let r2 = Resistor(b, gnd) { r: 3k };\n}\n";
     let sens = RequestOverrides { with_respect_to: vec!["m.rr".into()], print: vec!["b".into()], ..AnalysisOverrides::small_signal("sens") };
-    let Err(Failure::Host { code, message }) = AnalysisRun::run_text(text, sens) else { panic!("a param a child derives from is refused") };
-    assert_eq!(code, "P0010");
-    assert!(message.contains("Top.m.rr") && message.contains("r.r"), "{message}");
+    let table = AnalysisRun::run_text(text, sens).unwrap_or_else(|f| panic!("{f}"));
+    let TableCell::Real(found) = table.rows[0][1] else { panic!("{table:?}") };
+    assert!((found / (-3e3 / 16e6) - 1.0).abs() < 1e-9, "{found}");
     // the child's own param is not derived from anything: it is accepted
     let own = RequestOverrides { with_respect_to: vec!["r2.r".into()], print: vec!["b".into()], ..AnalysisOverrides::small_signal("sens") };
     let table = AnalysisRun::run_text(text, own).unwrap_or_else(|f| panic!("{f}"));
@@ -415,7 +438,149 @@ fn sensitivity_with_respect_to_a_derived_param_is_refused() {
 
 /// `Top` of `PssRc`: the pulse source of the `pss_rc` twin (period 4 us, high for 2 us, 1 ps
 /// edges, reading `now()` and its params) over 1 kOhm and 1 nF, written here from its parts.
-const PSS_RC: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\nmodule Pulse(p: Electrical) { amp: f64 = 1.0; width: f64 = 2u; period: f64 = 4u; edge: f64 = 1p; }\nanalog for Pulse {\n    let ph = now() - period * (now() / period).floor();\n    let level = if ph < edge { ph / edge } else if ph < width { 1.0 } else if ph < width + edge { 1.0 - (ph - width) / edge } else { 0.0 };\n    v(p) +> amp * level;\n}\nmodule PssRc() {\n    signal vin: Electrical;\n    signal vout: Electrical;\n    let src = Pulse(vin);\n    let r1 = Resistor { r: 1k }(vin, vout);\n    let c1 = Capacitor { c: 1n }(vout, gnd);\n}\n";
+const PSS_RC: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\nmodule Pulse(p: Electrical) { amp: f64 = 1.0; width: f64 = 2u; period: f64 = 4u; edge: f64 = 1p; }\nanalog for Pulse {\n    let ph = now() - period * (now() / period).floor();\n    let level = if ph < edge { ph / edge } else if ph < width { 1.0 } else if ph < width + edge { 1.0 - (ph - width) / edge } else { 0.0 };\n    v(p) +> amp * level;\n}\nmodule PssRc() {\n    signal vin: Electrical;\n    signal vout: Electrical;\n    let src = Pulse(vin);\n    let r1 = Resistor { r: 1k }(vin, vout);\n    let c1 = Capacitor { c: 1n }(vout, gnd);\n}\n";
+
+/// A sine of 1 V into an RC with 2 pi f R C = 1, so the steady state is `sin(2 pi f t - pi/4) / sqrt 2`.
+struct SineRc;
+
+impl SineRc {
+    fn source(frequency: f64) -> String {
+        let omega = 2.0 * std::f64::consts::PI * frequency;
+        let capacitance = 1.0 / (omega * 1e3);
+        format!("pub module Resistor(p: Electrical, n: Electrical) {{ r: f64 where r > 0.0; }}\nanalog for Resistor {{ i(p, n) +> v(p, n) / r; }}\npub module Capacitor(p: Electrical, n: Electrical) {{ signal q: Charge; c: f64 where c >= 0.0; }}\nanalog for Capacitor {{ charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }}\nmodule Sine(p: Electrical) {{ }}\nanalog for Sine {{ v(p) +> ({omega:e} * now()).sin(); }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let s = Sine(a);\n    let r1 = Resistor {{ r: 1k }}(a, b);\n    let c1 = Capacitor {{ c: {capacitance:e} }}(b, gnd);\n}}\n")
+    }
+}
+
+#[test]
+fn pss_solves_a_period_that_is_no_whole_number_of_ticks_and_ends_at_it() {
+    // §16.3: the period is exact, not a tick. The orbit of the RC is the analytic one
+    for frequency in [300e3, 3e6, 7e6, 13.56e6, 30e6, 300e6, 1e9, 2.4e9] {
+        let period = 1.0 / frequency;
+        // one frequency shoots after a warm-up that is no whole number of ticks either
+        let tstab = if frequency == 13.56e6 { 10.0 * period } else { 0.0 };
+        let overrides = RequestOverrides {
+            analysis: Some("pss".into()),
+            top: Some("Top".into()),
+            period: Some(period),
+            tstab: Some(tstab),
+            print: vec!["b".into()],
+            ..RequestOverrides::default()
+        };
+        let table = AnalysisRun::run_text(&SineRc::source(frequency), overrides).unwrap_or_else(|failure| panic!("{frequency:e} Hz: {failure}"));
+        let times = TableReading::times(&table);
+        let last = *times.last().expect("rows");
+        assert!((last - tstab - period).abs() <= period * 1e-12, "{frequency:e} Hz: the period from {tstab:e} ends at {last:e}");
+        for (time, value) in times.iter().zip(table.rows.iter().map(|row| TableReading::real(&row[1]))) {
+            let expected = (2.0 * std::f64::consts::PI * frequency * time - std::f64::consts::FRAC_PI_4).sin() / 2f64.sqrt();
+            assert!((value - expected).abs() < 2e-3, "{frequency:e} Hz at {time:e}: {value} is not {expected}");
+        }
+    }
+}
+
+/// A clock that toggles a bit every `T / divisions`, `divisions` even, beside the sine of `SineRc` or driving its RC.
+struct ClockedRc;
+
+impl ClockedRc {
+    /// The modules of the clock, of the source the clock drives, and of the reader of the sine at each edge: `near`
+    /// says whether the sine was within 0.1 uV of zero there.
+    const MODULES: &str = "module Clock(out q: Bit = false) { half: f64; }\ndigital for Clock { on init() || q.changed() { q <- !q after half; } }\nmodule Driver(p: Electrical, in q: Bit) {}\nanalog for Driver { v(p) +> if q { 1.0 } else { 0.0 }; }\nmodule Reader(a: Electrical, in q: Bit, out near: Bit = true) {}\ndigital for Reader { on q.changed() { near <- v(a) < 1e-7 && v(a) > -1e-7; } }\n";
+
+    /// `SineRc` with a clock beside it, driving nothing.
+    fn beside(frequency: f64, divisions: f64) -> String {
+        Self::with(&SineRc::source(frequency), &format!("signal q: Bit;\n    let k = Clock(q) {{ half: {:e} }};", 1.0 / frequency / divisions))
+    }
+
+    /// `beside`, with a reader of the sine at each edge.
+    fn read(frequency: f64, divisions: f64) -> String {
+        Self::beside(frequency, divisions).replace("signal q: Bit;", "signal q: Bit;\n    signal near: Bit;\n    let m = Reader(a, q, near);")
+    }
+
+    /// The RC of `SineRc` driven by the clock in place of the sine.
+    fn driving(frequency: f64, divisions: f64) -> String {
+        Self::beside(frequency, divisions).replace("let s = Sine(a);", "let s = Driver(a, q);")
+    }
+
+    /// `source` with `MODULES`, and with `parts` first in `Top`.
+    fn with(source: &str, parts: &str) -> String {
+        format!("{}{}", Self::MODULES, source.replace("module Top() {", &format!("module Top() {{\n    {parts}")))
+    }
+
+    /// The steady state of `driving` at `time`: an exponential from edge to edge, the source at 0 V first.
+    fn driven_orbit(frequency: f64, divisions: f64, time: f64) -> f64 {
+        let (half, tau) = (1.0 / frequency / divisions, 1.0 / (2.0 * std::f64::consts::PI * frequency));
+        let edges = (time / half * (1.0 + 1e-12)).floor();
+        let decay = (-(time - edges * half) / tau).exp();
+        let high = 1.0 / (1.0 + (-half / tau).exp());
+        if edges % 2.0 == 0.0 { high * decay } else { 1.0 - high * decay }
+    }
+
+    /// One period of `source` after `tstab`, `prints` in its columns; it ends at `tstab + 1 / frequency` itself.
+    fn period(source: &str, frequency: f64, tstab: f64, prints: &[&str]) -> Table {
+        let period = 1.0 / frequency;
+        let overrides = RequestOverrides {
+            analysis: Some("pss".into()),
+            top: Some("Top".into()),
+            period: Some(period),
+            tstab: Some(tstab),
+            print: prints.iter().map(|name| name.to_string()).collect(),
+            ..RequestOverrides::default()
+        };
+        let table = AnalysisRun::run_text(source, overrides).unwrap_or_else(|failure| panic!("{frequency:e} Hz after {tstab:e} s: {failure}"));
+        assert_eq!(TableReading::times(&table).last(), Some(&(tstab + period)), "{frequency:e} Hz after {tstab:e} s");
+        table
+    }
+}
+
+#[test]
+fn pss_keeps_its_period_with_a_clock_edge_on_the_last_tick() {
+    // §15 T8, §16.3: with a clock of T/2 or T/4 the last edge of the period is due on the tick nearest T, or on one
+    // before it, wherever T lies between two ticks. The clock drives nothing: the orbit is the RC's own
+    let cases = [
+        (7e6, 2.0), (13.56e6, 2.0), (15e6, 2.0), (21e6, 2.0), (27.12e6, 2.0), (33e6, 2.0), (70e6, 2.0), (130e6, 2.0), (433.92e6, 2.0),
+        (13.56e6, 4.0), (21e6, 4.0), (27.12e6, 4.0), (130e6, 4.0), (433.92e6, 4.0),
+    ];
+    for (frequency, divisions) in cases {
+        for tstab in [0.0, 1.0 / frequency, 4.0 / frequency] {
+            let table = ClockedRc::period(&ClockedRc::beside(frequency, divisions), frequency, tstab, &["b"]);
+            for row in &table.rows {
+                let (time, value) = (TableReading::real(&row[0]), TableReading::real(&row[1]));
+                let expected = (2.0 * std::f64::consts::PI * frequency * time - std::f64::consts::FRAC_PI_4).sin() / 2f64.sqrt();
+                assert!((value - expected).abs() < 2e-3, "{frequency:e} Hz, T/{divisions}, at {time:e}: {value} is not {expected}");
+            }
+        }
+    }
+}
+
+#[test]
+fn pss_of_an_rc_a_clock_drives_is_the_analytic_orbit() {
+    // §16.3: the clock's edges move the orbit. At 27.12 and 433.92 MHz two periods round to one tick more than twice
+    // one: the edge at the end of the second period is still its last tick, so both ends hold the value before it
+    for (frequency, divisions) in [(7e6, 2.0), (13.56e6, 2.0), (15e6, 2.0), (13.56e6, 4.0), (21e6, 4.0), (27.12e6, 4.0), (130e6, 4.0), (433.92e6, 4.0)] {
+        for tstab in [0.0, 1.0 / frequency, 4.0 / frequency] {
+            let table = ClockedRc::period(&ClockedRc::driving(frequency, divisions), frequency, tstab, &["b"]);
+            for row in &table.rows {
+                let (time, value) = (TableReading::real(&row[0]), TableReading::real(&row[1]));
+                let expected = ClockedRc::driven_orbit(frequency, divisions, time);
+                assert!((value - expected).abs() < 3e-3, "{frequency:e} Hz, T/{divisions}, at {time:e}: {value} is not {expected}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_reaction_on_the_last_tick_of_a_period_reads_the_solution_at_the_period_itself() {
+    // §15 T8 at 433.92 MHz: T is 2304572.271 ticks and the sine is zero there, 0.74 uV off at the tick nearest T, where
+    // the clock's second edge is due. The first edge, at half of that tick, reads 0.37 uV
+    let frequency = 433.92e6;
+    let table = ClockedRc::period(&ClockedRc::read(frequency, 2.0), frequency, 0.0, &["near", "q"]);
+    let bits = |row: &[TableCell]| (row[1].clone(), row[2].clone());
+    let (low, high) = (bits(&table.rows[0]).1, bits(&table.rows[0]).0);
+    assert_ne!(low, high, "the clock starts low and `near` starts true");
+    let last = table.rows.last().expect("rows");
+    assert_eq!(bits(last), (high, low.clone()), "the second edge ran at T, where the sine is zero");
+    let before = &table.rows[table.rows.len() - 2];
+    assert_eq!(bits(before).0, low, "the first edge read the sine off its zero");
+}
 
 #[test]
 fn pss_gives_one_period_of_rows() {
@@ -486,11 +651,11 @@ fn a_pss_orbit_that_does_not_close_at_the_step_says_so() {
 fn a_pss_plot_draws_its_rows() {
     // HII-07 AC 7: the plot of a pss run is drawn from its table, as a transient's
     let (_dir, file) = AnalysisRun::pss_file();
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { plot: Some("p.svg".into()), ..AnalysisOverrides::pss(4e-6, 8e-6, Some(4e-8)) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let plot = session.plot().unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows.len(), 101);
     let points: usize = plot.panels.iter().flat_map(|p| &p.series).map(|s| s.runs.iter().map(Vec::len).sum::<usize>()).sum();
@@ -510,20 +675,221 @@ fn pss_takes_the_sessions_step_budget() {
 #[test]
 fn a_where_holds_at_equality_and_reads_the_other_params() {
     // Part III 8.1 and §0.3: `x >= 0.0` takes 0; `v_release < v_pick` is checked against the
-    // pick's value now. Each entry of a table is one host `set`, applied in order, and §8.1.23
-    // re-checks every dependent `where` at each: a table that passes through an invalid state is
-    // refused even when its end state is valid
+    // pick's value now. The entries of a table are one write (§23.1 rule 6): every value is in place
+    // before each dependent `where` is judged, once
     // `fixtures/bounded_params.msl`: a `Thresh` with a param bounded below by a constant
     // (`x >= 0.0`) and one bounded by another param (`v_release < v_pick`); the CLI tests share it
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/bounded_params.msl");
     let overrides = |params: &[(&str, f64)]| AnalysisOverrides::with_params(RequestOverrides { top: Some("Top".into()), ..AnalysisOverrides::op(&["a"]) }, params);
-    for accepted in [&[("Top.t.x", 0.0)][..], &[("Top.t.v_release", 1.5)], &[("Top.t.v_release", 1.2)], &[("Top.t.v_release", 0.5), ("Top.t.v_pick", 1.0)]] {
+    for accepted in [&[("Top.t.x", 0.0)][..], &[("Top.t.v_release", 1.5)], &[("Top.t.v_release", 1.2)], &[("Top.t.v_release", 0.5), ("Top.t.v_pick", 1.0)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 0.5)]] {
         AnalysisRun::run(&file, overrides(accepted)).unwrap_or_else(|f| panic!("{accepted:?}: {f}"));
     }
-    for refused in [&[("Top.t.x", -1.0)][..], &[("Top.t.v_release", 2.0)], &[("Top.t.v_release", 2.5)], &[("Top.t.v_pick", 1.0)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 0.5)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 1.5)]] {
+    for refused in [&[("Top.t.x", -1.0)][..], &[("Top.t.v_release", 2.0)], &[("Top.t.v_release", 2.5)], &[("Top.t.v_pick", 1.0)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 1.5)], &[("Top.t.v_release", 1.5), ("Top.t.v_pick", 1.0)]] {
         match AnalysisRun::run(&file, overrides(refused)) {
             Err(Failure::Host { code: "E0802", .. }) => {}
             other => panic!("{refused:?}: expected E0802, found {other:?}"),
         }
     }
+}
+
+/// 1 V behind 1 kohm into 1 uF, with every step capped at 100 us by `bound_step`.
+const BOUNDED: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+module Top() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let r = Resistor { r: 1k }(a, b);
+    let c = Capacitor { c: 1u }(b, gnd);
+}
+analog for Top { v(a, gnd) +> 1.0; bound_step(1.0e-4); }
+";
+
+#[test]
+fn a_bound_step_is_no_jump() {
+    // Part IV §14.10.3: the cap holds (every step is at most 100 us) and no accepted step reads a jump, whose step the
+    // integrator would restart short (Part V §15.2.6)
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, BOUNDED).expect("write");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { top: Some("Top".into()), ..AnalysisOverrides::transient(1e-3, &["b"]) };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let times: Vec<f64> = table.rows.iter().map(|row| TableReading::real(&row[0])).collect();
+    assert!(times.len() > 10, "{times:?}");
+    assert!(times.windows(2).all(|pair| pair[1] - pair[0] <= 1.0e-4 * (1.0 + 1.0e-9)), "the cap holds: {times:?}");
+    let statistics = session.outcome().statistics.clone().expect("a transient leaves its statistics");
+    assert_eq!(statistics.analog().jump_steps, 0, "a cap is no jump");
+}
+
+/// A divider whose two resistances sit on a bound of their `where`: `r1` on its lower one, `r2` on its upper one.
+const ON_ITS_BOUND: &str = "module Src(a: Electrical) { dc: f64 = 1.0; }\n\
+analog for Src { v(a) +> dc; }\n\
+module Low(a: Electrical, b: Electrical) { r: f64 = 1.0 where r >= 1.0; }\n\
+analog for Low { i(a, b) +> v(a, b) / r; }\n\
+module High(a: Electrical, b: Electrical) { r: f64 = 3.0 where r <= 3.0; }\n\
+analog for High { i(a, b) +> v(a, b) / r; }\n\
+module Top() { signal a: Electrical; signal b: Electrical; let s = Src(a); let r1 = Low(a, b); let r2 = High(b, gnd); }\n";
+
+#[test]
+fn sens_of_a_param_on_the_bound_of_its_where_is_the_derivative_there() {
+    // v(b) = r2 / (r1 + r2) at r1 = 1, r2 = 3: d/dr1 = -r2 / 16 and d/dr2 = r1 / 16; the other side of each is refused by its
+    // `where`, which a derivative does not ask
+    let overrides = RequestOverrides { analysis: Some("sens".into()), print: vec!["b".into()], with_respect_to: vec!["r1.r".into(), "r2.r".into()], ..RequestOverrides::default() };
+    let table = AnalysisRun::run_text(ON_ITS_BOUND, overrides).unwrap_or_else(|f| panic!("{f}"));
+    for (row, wanted) in [-3.0 / 16.0, 1.0 / 16.0].into_iter().enumerate() {
+        let TableCell::Real(found) = table.rows[row][1] else { panic!("{table:?}") };
+        assert!(((found - wanted) / wanted).abs() < 1e-5, "row {row}: {found} against {wanted}");
+    }
+}
+
+/// A diode behind a resistor, and a node on a corner of `Top.k` beside one that is not.
+const NONLINEAR: &str = "module Vs(p: Electrical) { dc: f64 = 1.0; }\n\
+analog for Vs { v(p) +> dc; }\n\
+module Res(a: Electrical, b: Electrical) { r: f64 = 1e3; }\n\
+analog for Res { i(a, b) +> v(a, b) / r; }\n\
+module Dio(a: Electrical) { is: f64 = 1e-14; }\n\
+analog for Dio { i(a) +> is * ((v(a) / vt(300.15)).exp() - 1.0); }\n\
+module Top() { k: f64 = 2.0; signal x: Electrical; signal d: Electrical; signal corner: Electrical; signal beside: Electrical; let s = Vs(x); let r = Res(x, d); let dd = Dio(d); }\n\
+analog for Top { v(corner) +> (k - 2.0).abs(); v(beside) +> 3.0 * k; }\n";
+
+#[test]
+fn sens_gives_the_derivatives_and_the_codes_of_gradients() {
+    let wrt = ["s.dc", "r.r", "dd.is", "k"];
+    let print = ["d", "corner", "beside"];
+    let texts = |entries: &[&str]| entries.iter().map(|entry| entry.to_string()).collect::<Vec<String>>();
+    let of = |analysis: &str| RequestOverrides { analysis: Some(analysis.into()), print: texts(&print), ..RequestOverrides::default() };
+    let sens = AnalysisRun::run_text(NONLINEAR, RequestOverrides { with_respect_to: texts(&wrt), ..of("sens") }).unwrap_or_else(|f| panic!("{f}"));
+    let point = AnalysisRun::run_text(NONLINEAR, RequestOverrides { gradients: texts(&wrt), ..of("op") }).unwrap_or_else(|f| panic!("{f}"));
+    for param in 0..wrt.len() {
+        for signal in 0..print.len() {
+            assert_eq!(sens.rows[param][signal + 1], point.rows[signal][param + 2], "d({})/d({})", print[signal], wrt[param]);
+        }
+    }
+    assert_eq!(sens.rows[3][2], TableCell::Text("P0010".into()), "the corner");
+    // (dc - v) / r = is (exp(v / vt) - 1), solved here by bisection
+    let vt = 1.380649e-23 * 300.15 / 1.602176634e-19;
+    let (mut low, mut high) = (0.0_f64, 1.0_f64);
+    for _ in 0..200 {
+        let middle = 0.5 * (low + high);
+        if (1.0 - middle) / 1e3 > 1e-14 * ((middle / vt).exp() - 1.0) { low = middle } else { high = middle }
+    }
+    let slope = 1e-14 * (low / vt).exp() / vt;
+    let expected = 1e-3 / (1e-3 + slope);
+    let TableCell::Real(found) = sens.rows[0][1] else { panic!("{sens:?}") };
+    assert!((found / expected - 1.0).abs() < 1e-3, "{found} against {expected}");
+}
+
+/// Two derivatives of calls that emit, one of which takes a text the run chooses: `ddx(2x^2)` and `ddx(3x^2)` at `x` 0.75.
+const DIFFERENTIATED_RECORDS: &str = "fn seen(x: f64) -> f64 { emit(\"seen\", x: x); 2.0 * x * x }\n\
+fn tagged(tag: str, x: f64) -> f64 { emit(\"seen\", tag: tag, x: x); 3.0 * x * x }\n\
+module S(a: Electrical) { }\n\
+analog for S { v(a) +> 0.75; }\n\
+module D(a: Electrical, b: Electrical, c: Electrical) { }\n\
+analog for D { v(b) +> ddx(seen(v(a)), v(a)); v(c) +> ddx(tagged(if v(a) > 0.5 { \"high\" } else { \"low\" }, v(a)), v(a)); }\n\
+module Top() { signal a: Electrical; signal b: Electrical; signal c: Electrical; let s = S(a); let d = D(a, b, c); }\n";
+
+#[test]
+fn a_call_that_emits_or_takes_a_text_of_the_run_has_its_derivative() {
+    // §14.2, §14.5: `ddx(2 v^2, v)` is `4 v` = 3 and `ddx(3 v^2, v)` is `6 v` = 4.5 at `v` = 0.75
+    let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["b".into(), "c".into()], ..RequestOverrides::default() };
+    let table = AnalysisRun::run_text(DIFFERENTIATED_RECORDS, overrides).unwrap_or_else(|f| panic!("{f}"));
+    for (row, wanted) in [3.0, 4.5].into_iter().enumerate() {
+        let TableCell::Real(found) = table.rows[row][1] else { panic!("{table:?}") };
+        assert!((found - wanted).abs() < 1e-9, "row {row}: {found} against {wanted}");
+    }
+}
+
+/// Programs of the compatibility ledger that run: see the tests below.
+struct CompatibilityRun;
+
+impl CompatibilityRun {
+    /// The reals of the operating point of `text` at each of `printed`.
+    fn operating_point(text: &str, printed: &[&str]) -> Vec<f64> {
+        let print = printed.iter().map(|path| path.to_string()).collect();
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print, ..RequestOverrides::default() };
+        let table = AnalysisRun::run_text(text, overrides).unwrap_or_else(|f| panic!("{f}"));
+        table.rows.iter().map(|row| match row[1] {
+            TableCell::Real(value) => value,
+            _ => panic!("a real: {table:?}"),
+        }).collect()
+    }
+}
+
+#[test]
+fn a_ddx_is_an_operand_and_goes_through_f32() {
+    // COMPAT-02, §14.2: at `v(a)` = 2, `1 + ddx(v^2, v)` is `1 + 4` = 5; the derivative of a conversion between floats is
+    // that of its operand (§14.2.3, decided 2026-12-24: it was 0, which left a device that computes in `f32` with no slope), so 1
+    let text = "module S(a: Electrical) { }\nanalog for S { v(a) +> 2.0; }\nmodule D(a: Electrical, b: Electrical, c: Electrical) { }\n\
+                analog for D { v(b) +> 1.0 + ddx(v(a) * v(a), v(a)); v(c) +> ddx((v(a) as f32) as f64, v(a)); }\n\
+                module Top() { signal a: Electrical; signal b: Electrical; signal c: Electrical; let s = S(a); let d = D(a, b, c); }\n";
+    let found = CompatibilityRun::operating_point(text, &["b", "c"]);
+    assert!((found[0] - 5.0).abs() < 1e-9 && (found[1] - 1.0).abs() < 1e-12, "{found:?}");
+}
+
+#[test]
+fn a_carrier_an_undelayed_definition_drives_needs_no_initial_value() {
+    // COMPAT-02: `x` has no initial value and `x = a` drives it: it is `a`, 5, from the start
+    let text = "module Top() { signal a: Bit<u8> = 5; signal x: Bit<u8>; x = a; }\n";
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-9), print: vec!["x".into()], ..RequestOverrides::default() };
+    let table = AnalysisRun::run_text(text, overrides).unwrap_or_else(|f| panic!("{f}"));
+    assert!(table.rows.iter().all(|row| row[1] == TableCell::Integer(5)) && !table.rows.is_empty(), "{table:?}");
+}
+
+/// A quantity, a nature with a potential and a flow of the model, a discrete nature, the model's own probe function, a param of
+/// closure type and a closure of the `analog` block that probe the carriers they take, and a module of two copies.
+const MODEL_CAPABILITIES: &str = "pub struct Height;\n\
+nature Level;\n\
+impl Potential<Height> for Level { const UNITS: str = \"m\"; const ABSTOL: f64 = 1n; }\n\
+impl Flow<Current> for Level { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
+fn height<N: Potential<Height>>(a: N) -> f64 { potential(a) }\n\
+nature Flag;\n\
+impl Discrete<bool> for Flag {}\n\
+fn call_it(f: fn(Electrical) -> f64, a: Electrical) -> f64 { f(a) }\n\
+module Cell(a: Electrical, o: Electrical) { p: fn(Electrical) -> f64 = |x: Electrical| v(x); }\n\
+analog for Cell { let twice = |x: Electrical| 2.0 * v(x); v(o) +> p(a) + call_it(twice, a); }\n\
+module Stack(h: Level) {}\n\
+impl InstanceMultiplicity for Stack { fn count(self) -> f64 { 2.0 } }\n\
+analog for Stack { flow(h, gnd) +> height(h); }\n\
+module Top() {\n\
+    signal a: Electrical;\n\
+    signal o: Electrical;\n\
+    signal h: Level;\n\
+    signal f: Flag = false;\n\
+    let c = Cell(a, o);\n\
+    let s = Stack(h);\n\
+}\n\
+analog for Top { v(a) +> 1.0; flow(gnd, h) +> 4.0; }\n\
+";
+
+#[test]
+fn a_closure_over_carriers_and_a_models_own_impls_run() {
+    // COMPAT-01: at `v(a)` = 1, `p(a) + twice(a)` is `1 + 2 v(a)` = 3; `Stack` is two copies (`count`), so 4 A into `h` is
+    // `2 height(h)` and `h` = 2
+    let found = CompatibilityRun::operating_point(MODEL_CAPABILITIES, &["o", "h"]);
+    assert!((found[0] - 3.0).abs() < 1e-9 && (found[1] - 2.0).abs() < 1e-9, "{found:?}");
+}
+
+/// The operators that hold their own state, each called as written before amendment A4.
+const STATEFUL_OPERATORS: &str = "module Top() {\n\
+    signal a: Electrical;\n\
+    signal o: Electrical;\n\
+    let ramp = transition(1.0, Some(0.0), Some(1n), Some(1n));\n\
+    let filtered = laplace_nd::<1, 2>(v(a)) { num: [1.0], den: [1.0, 1u] };\n\
+}\n\
+analog for Top {\n\
+    v(a) +> 1.0;\n\
+    v(o) +> idt(v(a), 0.0) + idtmod(v(a), Some(0.0), 1.0, Some(0.0)) + slew(v(a), 1M, 1M) + ramp + filtered;\n\
+}\n\
+";
+
+#[test]
+fn the_operators_that_hold_their_own_state_are_written_and_run_as_before() {
+    // COMPAT-02: at the operating point `idt` and `idtmod` hold their initial value 0, `slew` and `transition` follow their
+    // constant input 1, and the low-pass `laplace_nd` of `v(a)` = 1 has unit gain: 3
+    let found = CompatibilityRun::operating_point(STATEFUL_OPERATORS, &["o"]);
+    assert!((found[0] - 3.0).abs() < 1e-9, "{found:?}");
 }

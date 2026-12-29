@@ -1,0 +1,5 @@
+//! items: 0.4/4
+//! expect: refuse E0161 at 4:19
+
+const X: u8 = 1u8.no_such_method();
+module Top() { }

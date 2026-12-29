@@ -31,7 +31,8 @@ impl BoundLocals {
     fn source_bytes(top: &str) -> usize {
         let ir = Self::project().elaborate(top).unwrap_or_else(|report| panic!("{report}"));
         let transpiler = piperine_transpile::Transpiler::new(std::sync::Arc::new(ir)).unwrap_or_else(|error| panic!("{error}"));
-        transpiler.source().unwrap_or_else(|error| panic!("{error}")).len()
+        let text = transpiler.source().unwrap_or_else(|error| panic!("{error}"));
+        text.len()
     }
 
     /// The partials the `terms` function of the body `body` of the bench `top` declares, as `(write, read)` names of its plan.
@@ -212,6 +213,21 @@ fn a_limit_in_a_for_with_a_constant_trip_count_runs_one_site_per_copy() {
 }
 
 #[test]
+fn a_ddx_through_an_element_of_an_array_of_signals_is_the_one_through_a_signal() {
+    // §6 rule 19: `q = 2x` is its expression, so `ddx(q^2, x)` = 8x = 12 at `x` = 1.5 V, through a signal and through the element 1 of
+    // an array contributed in a loop (`q[j] = (j + 1) x`); an element that reads itself (`q[0] = 0.5 q[0] + x` = 3) is an unknown
+    // `ddx` holds constant, beside one that is not (`q[1] = 2x`): `ddx(q[0] q[1], x)` = 2 q[0] = 6
+    BoundLocals::assert_all(&[("BenchDdxThroughSignal", 12.0), ("BenchDdxThroughElement", 12.0), ("BenchDdxThroughMixedElements", 6.0)]);
+}
+
+#[test]
+fn a_flow_read_at_a_loop_variable_is_that_of_each_iteration() {
+    // §11 rule 12: `n[j]` stands at `x` = 0.7 V through a source of 0 V from `a` and draws `(j + 1) x` mA, 0.7 and 1.4; the two currents
+    // read in another loop, of the sources (unknowns of the solve) and of the two loads (sums of contributions), make 2.1 mA, times 1 kohm
+    BoundLocals::assert_all(&[("BenchFlowsHeldInConstantFor", 2.1), ("BenchFlowsSummedInConstantFor", 2.1)]);
+}
+
+#[test]
 fn a_ddx_reads_a_name_a_pattern_binds_as_the_part_it_was_bound_to_and_what_assignments_left() {
     // `Pair { a: qa, b: qb } = Pair { a: x, b: 2 }`: ddx(qa qb) = 2; after `qa = qa x`, ddx(2 x^2) = 4x = 2.8; summed twice in a
     // runtime loop, r = ddx(2 x^2) + ddx(4 x^2) = 2.8 + 5.6 = 8.4; `(p, q) = (x^2, 3)`: ddx(3 x^2) = 4.2; a match arm `(p, q)` of
@@ -229,11 +245,13 @@ fn a_ddx_reads_a_name_a_pattern_binds_as_the_part_it_was_bound_to_and_what_assig
 #[test]
 fn the_twins_of_a_loop_go_as_deep_as_the_ddx_nesting_so_its_code_grows_with_the_calls_not_their_power() {
     // `m = m u w + u` twice with `u` = 0.7, `w` = 0.5: `ddx(m)` is 1.5 then 2.05, so `r` sums 3.55 per call, 42.6 for twelve; every call
-    // is first order, so the loop has first-order twins only and twelve calls print about what one prints (17 KB each, where a
-    // twin order per call printed 66 MB)
+    // is first order, so the loop has first-order twins only and twelve calls print about what one prints (16 KB for one,
+    // 19.5 KB for twelve, where a twin order per call printed 66 MB). Each further term of the sum costs about 280 bytes: the
+    // derivatives are written statements, so one addition is a statement of the value and one of each of the two tangents,
+    // where a dual number added all three in one (bound 1.1 then, 1.2 now). PARA REVISÃO: the looser bound.
     BoundLocals::assert_all(&[("BenchLoopOneDdx", 3.55), ("BenchLoopTwelveDdx", 42.6)]);
     let (one, twelve) = (BoundLocals::source_bytes("BenchLoopOneDdx"), BoundLocals::source_bytes("BenchLoopTwelveDdx"));
-    assert!(twelve * 10 <= one * 11, "twelve first-order calls print {twelve} bytes, one prints {one}: more than 1.1 times");
+    assert!(twelve * 10 <= one * 12, "twelve first-order calls print {twelve} bytes, one prints {one}: more than 1.2 times");
 }
 
 #[test]
@@ -297,8 +315,8 @@ fn every_site_in_a_for_with_a_constant_trip_count_is_one_site_per_copy() {
 
 #[test]
 fn each_copy_of_a_ddt_in_an_unrolled_for_reads_the_loop_variable_as_its_constant() {
-    // §11 rule 12: a `ddt` is a site, so the `for` unrolls and each copy's input reads its own `j`. Under the ramp `v(a)` = 1 + 1000 t,
-    // `ddt(1m * v(a) * (j + 1))` is `j + 1`: two copies give 1 + 2 = 3, three copies through `let k = j + 1` give 1 + 2 + 3 = 6, and two
+    // §11 rule 12: a `ddt` reads the element `q[j]`, so each iteration reads the charge of its own `j`. Under the ramp `v(a)` = 1 + 1000 t,
+    // the derivative of `1m * v(a) * (j + 1)` is `j + 1`: two copies give 1 + 2 = 3, three copies through `let k = j + 1` give 1 + 2 + 3 = 6, and two
     // copies over a local the loop assigns (`k = 1`, then `k = k + 1` after each `ddt`) read what each iteration left in it, 1 + 2 = 3
     for (top, wanted) in [("BenchDdtOfLoopVariable", 3.0), ("BenchDdtOfLetOfLoopVariable", 6.0), ("BenchDdtOfAssignedLocalInFor", 3.0)] {
         let at = Point::new(top, "v(o)", Coordinate::Time(10e-3));

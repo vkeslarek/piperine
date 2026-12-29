@@ -1,0 +1,14 @@
+//! Twin of `smoke_njf.cir`: an n-channel transistor in saturation with its drain loaded by 2 kOhm.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet2;
+
+module SmokeNjf() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 10.0 }(vdd, gnd);
+    let r1 = Resistor { r: 2000.0 }(vdd, d);
+    let v2 = Source { dc: -1.0 }(g, gnd);
+    let j1 = Jfet2 { beta: 4.1e-4, vt0: -3.5, lambda: 0.002, rd: 200.0, rs: 50.0 }(d, g, gnd);
+}

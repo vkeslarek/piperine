@@ -1,0 +1,14 @@
+//! Twin of `deck_mesa14.cir`: ngspice's deck tests/mesa/mesa14.cir: a DCFL gate of an enhancement driver and a depletion load.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+
+module DeckMesa14() {
+    signal supply: Electrical;
+    signal input: Electrical;
+    signal r#out: Electrical;
+    let vdd = Source { dc: 3.0 }(supply, gnd);
+    let vin = Source { dc: 0.0 }(input, gnd);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, rd: 31.0, rs: 31.0, vto: 0.1, l: 1e-06, w: 1e-05 }(r#out, input, gnd);
+    let z2 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, rd: 31.0, rs: 31.0, vto: -1.0, l: 1e-06, w: 1e-05 }(supply, r#out, r#out);
+}

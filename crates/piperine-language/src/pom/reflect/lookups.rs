@@ -11,7 +11,7 @@ impl Design {
     }
 
     /// The declaration with this id, as a handle: the way from a
-    /// `Resolution::Declaration(id)` to the declaration. Ids come from this design.
+    /// `PomResolution::Declaration(id)` to the declaration. Ids come from this design.
     pub fn declaration(&self, id: DeclarationId) -> Declaration<'_> {
         Declaration::new(self, id)
     }
@@ -138,6 +138,6 @@ impl Design {
     pub fn find(&self, path: &str) -> Option<Declaration<'_>> {
         let walked = path.split("::").try_fold(self.root(), |at, segment| at.children().into_iter().find(|c| c.name() == Some(segment)));
         // The other form is a name `qualified_name` printed: the first declaration with exactly it.
-        walked.or_else(|| self.first_project_first(|d| d.qualified_name() == path))
+        walked.or_else(|| self.first_project_first(|d| d.is_printed_as(path)))
     }
 }

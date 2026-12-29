@@ -1,0 +1,7 @@
+* the diode variant (urc_isperl), operating point
+V1 in 0 DC 5
+U1 in out 0 um l=1m n=5
+Rload out 0 1k
+.model um urc rperl=1e6 cperl=1e-5 isperl=1e-10
+.op
+.end

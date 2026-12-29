@@ -1,0 +1,8 @@
+* the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor of l = 50 um and w = 2 um
+V1 g 0 DC 0.0
+V2 d 0 DC 3.0
+V3 b 0 DC 0.0
+M1 d g 0 b test_nmos l=5e-05 w=2e-06 ad=1e-10 as=1e-10 pd=4e-05 ps=4e-05
+.model test_nmos nmos (level=4 tox=0.03 vdd=5.0 temp=27.0 dl=0.797991 dw=0.477402 vfb=-1.0087 phi=0.796434 k1=1.31191 k2=0.14664 eta=-0.0010027 muz=534.334 u0=0.0438497 u1=-0.057332 x2e=-0.00076911 x3e=0.000786777 x2mz=8.25434 mus=540.612 x2ms=-12.992 x3ms=-9.4035 x2u0=0.00106821 x2u1=-0.019209 x3u1=0.00776925 lvfb=-0.21402 wvfb=0.344354 lk1=0.323395 wk1=-0.57698 lk2=0.168585 wk2=-0.18796 leta=-0.0094847 weta=0.0147316 lu0=0.0638105 wu0=-0.061053 lu1=1.01174 wu1=0.0162706 lx2e=0.00962411 wx2e=-0.0037951 lx3e=0.000735448 wx3e=-0.0017796 lx2mz=-24.197 wx2mz=19.5696 lmus=621.401 wmus=-191.9 lx2ms=-64.9 wx2ms=42.9043 lx3ms=118.239 wx3ms=-29.747 lx2u0=-0.0080958 wx2u0=0.00403379 lx2u1=-0.074573 wx2u1=0.014752 lx3u1=-0.1094 wx3u1=-0.0083353 n0=1.55 nb=0.09 nd=0.0 ln0=0.0 wn0=0.0 lnb=0.0 wnb=0.0 lnd=0.0 wnd=0.0 cgdo=2.7e-10 cgso=2.7e-10 cgbo=1.4e-10 xpart=1.0 rsh=35.0 cj=0.000275 cjsw=1.9e-10 js=1e-08 pb=0.7 pbsw=0.8 mj=0.5 mjsw=0.33 wdf=0.0)
+.dc v1 0 5 0.05
+.end

@@ -33,6 +33,8 @@ impl McuFixtureLibrary {
     pub const SMALL_SIZE: &'static str = "cosim_small_size";
     /// The library `cosim_newer_minor`: a `Library.minor` newer than this crate's.
     pub const NEWER_MINOR: &'static str = "cosim_newer_minor";
+    /// The library `cosim_level`: the device with real ports, which doubles a level.
+    pub const LEVEL: &'static str = "cosim_level";
     /// The firmware library `mcu_blink`: toggles GPIO 0 every 1 ms.
     pub const BLINK: &'static str = "mcu_blink";
     /// The firmware library `mcu_reader`: toggles GPIO 0, reads GPIO 1 and ADC 0 and prints both.
@@ -53,9 +55,11 @@ impl McuFixtureLibrary {
     pub const ABORT: &'static str = "mcu_abort";
     /// The firmware library `mcu_heartbeat`: the firmware written against the `embedded-hal` traits alone.
     pub const HEARTBEAT: &'static str = "mcu_heartbeat";
+    /// The firmware library `mcu_live`: prints how many firmwares of the library are alive in the process.
+    pub const LIVE: &'static str = "mcu_live";
     /// Every firmware library.
-    pub const FIRMWARES: [&'static str; 10] =
-        [Self::BLINK, Self::READER, Self::PWM, Self::SERIAL, Self::FLEX, Self::DAC, Self::PANIC, Self::SPIN, Self::ABORT, Self::HEARTBEAT];
+    pub const FIRMWARES: [&'static str; 11] =
+        [Self::BLINK, Self::READER, Self::PWM, Self::SERIAL, Self::FLEX, Self::DAC, Self::PANIC, Self::SPIN, Self::ABORT, Self::HEARTBEAT, Self::LIVE];
 
     /// The built file of the library `name` (an example of this package), built once per process. A build that fails
     /// panics with cargo's output: the fixture is broken, and a test of it cannot run.

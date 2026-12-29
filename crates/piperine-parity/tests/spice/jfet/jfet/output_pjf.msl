@@ -1,0 +1,12 @@
+//! Twin of `output_pjf.cir`: the output curve of a p-channel jfet at vgs = 1 V: the linear region and saturation, with the doping tail b.
+mod devices;
+use devices::*;
+use std::spice::jfet::{Jfet, JfetPolarity};
+
+module OutputPjf() {
+    signal g: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 1.0 }(g, gnd);
+    let v2 = Source { dc: 0.0 }(d, gnd);
+    let j1 = Jfet { polarity: JfetPolarity::Pjf, vt0: -2.0, beta: 1e-3, lambda: 0.02, b: 0.8 }(d, g, gnd);
+}

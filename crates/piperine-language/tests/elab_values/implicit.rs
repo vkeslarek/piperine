@@ -1,5 +1,5 @@
 //! Scope: the run settings of `piperine_language::elaboration`: `temperature()` lowers to
-//! the two environment reads of the `Option` pair (whether the run set it, and the run's kelvin) and nothing scales or
+//! `Some` of the run's kelvin when the run set it, else `None`, built of the two environment reads, and nothing scales or
 //! offsets a model; the stdlib `multiplicity()` lowers to the session parameter `multiplicity`.
 
 

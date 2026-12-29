@@ -1,0 +1,9 @@
+* the thermal noise of a closed current-controlled switch (noise_csw)
+Vin in 0 DC 1 AC 1
+Iw 0 s DC 0.1
+Vsense s 0 DC 0
+R1 in a 1k noisy=0
+W1 a 0 Vsense wmod
+.model wmod csw it=0.05 ron=1 roff=10k
+.noise v(a) Vin dec 10 1k 10k
+.end

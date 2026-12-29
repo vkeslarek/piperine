@@ -1,0 +1,5 @@
+//! items: 3/9
+//! expect: refuse E0180 at 4:28
+
+fn f<T>(x: T, y: T) -> T { x + y }
+module Top() {}

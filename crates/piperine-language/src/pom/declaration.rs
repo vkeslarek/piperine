@@ -247,8 +247,6 @@ pub struct ConstData {
 /// `fn name<..>(params) -> ret where cond { body }`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FnData {
-    /// Whether the function is declared `const`.
-    pub is_const: bool,
     /// `extern "C" fn`: the ABI string.
     pub abi: Option<Literal>,
     /// Written return type, if present.
@@ -458,6 +456,8 @@ pub struct SignalData {
     pub value_type: BodyTypeId,
     /// Initializer, if present.
     pub initial_value: Option<BodyExpressionId>,
+    /// `where` condition on every committed value, if written (§5.1.11).
+    pub where_: Option<BodyExpressionId>,
 }
 
 /// `let pat = value;` in a module body; the bindings of the pattern are

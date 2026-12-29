@@ -59,5 +59,12 @@ name = "buck_closed_loop"
 path = "tests/buck_closed_loop.rs"
 test = false
 
+# The measurements, run by name: every cell of every matrix against ngspice (hours; the gate walks each large matrix's
+# covering set) and the counts of the analog solve on three decks.
+[[test]]
+name = "measurements"
+path = "tests/measurements/main.rs"
+test = false
+
 [lints]
 workspace = true

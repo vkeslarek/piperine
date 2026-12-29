@@ -8,12 +8,14 @@ use crate::{Clock, Resistor, Switch, Vdc};
 
 /// An ideal inductor.
 pub module Inductor(p: Electrical, n: Electrical) {
+    signal phi: Flux;
     /// Inductance, in henries.
     l: f64 where l > 0.0;
 }
 
 analog for Inductor {
-    v(p, n) +> ddt(l * i(p, n));
+    flux(phi) +> l * i(p, n);
+    v(p, n) +> ddt(phi);
 }
 
 /// A gate driver: `gate` follows `cmd` `delay` later. `armed` is the command as the driver received it.

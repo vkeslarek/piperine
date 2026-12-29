@@ -275,7 +275,7 @@ impl Book {
     fn elements(html: &str) -> Vec<String> {
         let mut found = Vec::new();
         let mut rest = html;
-        while let Some((name, open)) = ["p", "li", "td"].iter().filter_map(|name| Self::opening(rest, name).map(|at| (*name, at))).min_by_key(|(_, at)| *at) {
+        while let Some((name, open)) = Self::next_element(rest) {
             let Some((_, inner)) = rest[open..].split_once('>') else { break };
             let Some((content, after)) = inner.split_once(&format!("</{name}>")) else { break };
             found.push(content.to_string());
@@ -284,17 +284,13 @@ impl Book {
         found
     }
 
-    /// The offset of the first `<name>` or `<name ...>` tag of `html`.
-    fn opening(html: &str, name: &str) -> Option<usize> {
-        let mut from = 0;
-        while let Some(found) = html[from..].find(&format!("<{name}")) {
-            let at = from + found;
-            if matches!(html[at + 1 + name.len()..].chars().next(), Some('>' | ' ')) {
-                return Some(at);
-            }
-            from = at + 1;
-        }
-        None
+    /// The name and offset of the first `<p>`, `<li>` or `<td>` tag of `html` (with or without attributes). One
+    /// forward scan, so a chapter is read in time linear in its size.
+    fn next_element(html: &str) -> Option<(&'static str, usize)> {
+        html.match_indices('<').find_map(|(at, _)| {
+            let tag = &html[at + 1..];
+            ["p", "li", "td"].into_iter().find(|name| tag.strip_prefix(name).is_some_and(|after| after.starts_with(['>', ' ']))).map(|name| (name, at))
+        })
     }
 
     /// `html` with its tags removed, entities decoded (a non-breaking space is a space) and whitespace

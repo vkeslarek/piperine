@@ -11,7 +11,7 @@ use std::process::Command;
 
 use single_body::Alone;
 use digital::DigitalExpressionBuilder;
-use piperine_ir::{BinaryOp, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, Local, MathFn, ValueMethod, IrOrigin, UnaryOp, ValueType, WideData};
+use piperine_ir::{BinaryOp, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, Local, ValueMethod, IrOrigin, UnaryOp, ValueType, WideData};
 use piperine_transpile::print::ExpressionPrinter;
 use piperine_transpile::runtime::integer::{Integer, UnsignedInteger};
 use piperine_transpile::runtime::numbers::half::Float16;
@@ -34,22 +34,23 @@ impl EmbeddedPaths {
 #[test]
 fn every_design_gets_the_whole_runtime() {
     // the round 4 ruling (R4-2): one rule, the whole runtime for every design, so no printed form names a part the design was not
-    // given; the root first, then the files of `runtime`, `runtime/numbers.rs`, every library file, `runtime/widths.rs` and
-    // `runtime/fused.rs`, and a root that re-exports the types the printer spells
+    // given; the root first, then the files of `runtime` (the rows of a shape among them), `runtime/numbers.rs`, every library file, `runtime/widths.rs`,
+    // `runtime/float_width.rs` (a float of another width with its tangent) and `runtime/fused.rs`, and a root that re-exports the types the printer spells (`IndexPosition`, the saturated read of a wide
+    // index, since T716)
     let files = Runtime::files();
     let paths = EmbeddedPaths::paths(files.clone());
     assert_eq!(
-        paths[..8],
-        ["runtime.rs", "runtime/real.rs", "runtime/integer.rs", "runtime/pin.rs", "runtime/control.rs", "runtime/commits.rs", "runtime/array.rs", "runtime/table.rs"],
+        paths[..10],
+        ["runtime.rs", "runtime/real.rs", "runtime/integer.rs", "runtime/pin.rs", "runtime/control.rs", "runtime/commits.rs", "runtime/array.rs", "runtime/table.rs", "runtime/prepared.rs", "runtime/shape_table.rs"],
         "the root, then the files of `runtime`"
     );
-    assert_eq!(paths.len(), 8 + 1 + NUMBER_FILES.len() + 2, "{paths:?}");
-    assert!(paths.contains(&"runtime/numbers.rs") && paths.contains(&"runtime/widths.rs") && paths.contains(&"runtime/fused.rs"), "{paths:?}");
+    assert_eq!(paths.len(), 10 + 1 + NUMBER_FILES.len() + 3, "{paths:?}");
+    assert!(paths.contains(&"runtime/numbers.rs") && paths.contains(&"runtime/widths.rs") && paths.contains(&"runtime/float_width.rs") && paths.contains(&"runtime/fused.rs"), "{paths:?}");
     for (path, text) in NUMBER_FILES {
         assert!(files.iter().any(|(file, body)| *file == path && *body == text), "{path} is embedded verbatim");
     }
     let root = files[0].1;
-    for spelled in ["pub use control::{ControlDepth, ControlIndex, Panic, Trips};", "pub use integer::{Integer, UnsignedInteger, Unwrap};", "pub use numbers::half::Float16;", "pub use numbers::quad::Float128;", "pub use numbers::wide::{WideInteger, WideUnsignedInteger};", "pub use widths::{Convert, FloatRepr, IntegerRepr};", "pub mod fused;"] {
+    for spelled in ["pub use control::{ControlDepth, ControlIndex, Panic, Trips};", "pub use integer::{Integer, UnsignedInteger};", "pub use numbers::half::Float16;", "pub use numbers::quad::Float128;", "pub use numbers::wide::{WideInteger, WideUnsignedInteger};", "pub use widths::{Convert, FloatRepr, IndexPosition, IntegerRepr};", "pub mod fused;"] {
         assert!(root.contains(spelled), "the root re-exports `{spelled}`:\n{root}");
     }
     // the library's own files are what the leaf crate holds on disk: verbatim, not a copy that can drift
@@ -65,6 +66,7 @@ fn every_design_gets_the_whole_runtime() {
 /// The root of the probe's runtime: the files that need no ABI crate, and the numeric library.
 const PROBE_ROOT: &str = "\
 pub mod control;
+pub mod float_width;
 pub mod integer;
 pub mod pin;
 pub mod real;
@@ -76,9 +78,11 @@ pub use control::{ControlDepth, ControlIndex, Panic, Trips};
 #[allow(unused_imports)]
 pub use pin::{Carried, LevelWords};
 #[allow(unused_imports)]
-pub use integer::{Integer, UnsignedInteger, Unwrap};
+pub use integer::{Integer, UnsignedInteger};
 #[allow(unused_imports)]
 pub use real::{RealDual, RuntimeReal};
+#[allow(unused_imports)]
+pub use float_width::{FloatFunction, FloatOperation, PlainFloat, WidthDual, WidthReal};
 #[allow(unused_imports)]
 pub use numbers::half::Float16;
 #[allow(unused_imports)]
@@ -329,8 +333,13 @@ impl Library {
     /// The printed text of every function, and the `main` that runs the calls.
     fn program(self) -> (Vec<String>, String, Vec<String>) {
         let ir: Ir = Alone::finish(self.builder);
-        let texts = ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))).collect();
-        (texts, format!("fn main() {{\n{}\n}}", self.main.join("\n")), self.expected)
+        let texts: Vec<String> = ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))).collect();
+        let mut main = format!("fn main() {{\n{}\n}}", self.main.join("\n"));
+        // a function over a float is generic in the real its derivatives are carried by: called here with none, `f64`
+        for name in texts.iter().filter_map(|text| text.split_once("<R: RuntimeReal>")?.0.rsplit("fn ").next()) {
+            main = main.replace(&format!("({name}("), &format!("({name}::<f64>("));
+        }
+        (texts, main, self.expected)
     }
 
     /// Builds and runs the program, comparing every printed line with the oracle's.
@@ -493,7 +502,7 @@ impl Library {
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone()], ty_a.clone(), |x, p| x.method(method, p[0], vec![], ty_a));
             self.expect(&format!("{prefix}_{name}({ct})"), &ty, want.bits().to_string());
         }
-        for (name, f, want) in [("sqrt", MathFn::Sqrt, a.sqrt()), ("exp", MathFn::Exp, a.exp()), ("abs", MathFn::Abs, c.abs())] {
+        for (name, f, want) in [("sqrt", ValueMethod::Sqrt, a.sqrt()), ("exp", ValueMethod::Exp, a.exp()), ("abs", ValueMethod::Abs, c.abs())] {
             let ty_a = ty.clone();
             let arg = if name == "abs" { &ct } else { &at };
             self.function(&format!("{prefix}_{name}"), &[ty_a.clone()], ty_a.clone(), |x, p| x.math(f, p[0], ty_a));

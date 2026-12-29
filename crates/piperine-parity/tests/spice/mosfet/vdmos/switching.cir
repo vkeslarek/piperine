@@ -1,0 +1,10 @@
+* a switching transient of an n-channel device: the gate driven from 0 V to 10 V through 10 Ohm and rg, the drain loaded by 10 Ohm from 20 V, the nonlinear gate-drain capacitance carrying the Miller plateau
+V1 vdd 0 DC 20
+R1 vdd d 10
+V2 vin 0 PULSE(0 10 100n 20n 20n 500n 1u)
+R2 vin g 10
+M1 d g 0 mn
+.model mn vdmos (vto=4 kp=25 rg=1.77 rd=10m rs=5m rb=3.75m cgdmax=2.1n cgdmin=0.05n a=0.3 cgs=1.8n cjo=0.55n is=2.5p tt=20n)
+.options interp reltol=1e-6 abstol=1e-9 vntol=1e-9 trtol=1
+.tran 1n 1u 0 50p
+.end

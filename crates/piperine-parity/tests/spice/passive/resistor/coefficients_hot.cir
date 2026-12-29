@@ -1,0 +1,7 @@
+* tc1 and tc2 at 75 C (temp_res)
+V1 vin 0 DC 10
+R1 vin out 1k
+R2 out 0 3k tc1=0.002 tc2=0.00001
+.options temp=75
+.op
+.end

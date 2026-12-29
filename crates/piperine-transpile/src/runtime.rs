@@ -1,15 +1,19 @@
 //! The runtime source: the few types generated code needs and Rust lacks. Each file is a module
 //! of this crate, so its unit tests run under `cargo test` with no `rustc` call, and is embedded
-//! as text to be written into every cache entry: `runtime.rs` and the files beside it, the same for
-//! every design.
+//! as text: written into every cache entry, `runtime.rs` and the files beside it, the same for
+//! every design, and built once per cache as the `rlib` `piperine_runtime` every design links
+//! (`Runtime::write_crate`).
 
 pub mod array;
 pub mod commits;
 pub mod control;
+pub mod float_width;
 pub mod fused;
 pub mod pin;
+pub mod prepared;
 pub mod integer;
 pub mod real;
+pub mod shape_table;
 pub mod numbers;
 pub mod table;
 pub mod tables;
@@ -31,11 +35,16 @@ pub const FUSED: &str = include_str!("runtime/fused.rs");
 pub const CONTROL: &str = include_str!("runtime/control.rs");
 /// The text of `runtime/pin.rs`, as generated code compiles it.
 pub const PIN: &str = include_str!("runtime/pin.rs");
+/// The text of `runtime/prepared.rs`, as generated code compiles it.
+pub const PREPARED: &str = include_str!("runtime/prepared.rs");
 /// The text of `runtime/table.rs`, as generated code compiles it.
 pub const TABLE: &str = include_str!("runtime/table.rs");
 /// The text of `runtime/tables.rs`, the readers of the library's table file, as every design compiles it: inline, as
 /// the module `tables` of its root `runtime.rs`, so the files of an entry are what they were.
 pub const TABLES: &str = include_str!("runtime/tables.rs");
+
+/// The text of `runtime/shape_table.rs`, the reader of a shape's rows.
+pub const SHAPE_TABLE: &str = include_str!("runtime/shape_table.rs");
 
 /// The files of `piperine-numbers`, as `runtime/numbers/<file>.rs`: embedded verbatim, so a design's runtime holds the
 /// one implementation of every operation that elaboration, the host and the generated code share.
@@ -56,6 +65,8 @@ pub const NUMBER_FILES: [(&str, &str); 15] = [
     ("runtime/numbers/wide.rs", include_str!("../../piperine-numbers/src/wide.rs")),
     ("runtime/numbers/ziv.rs", include_str!("../../piperine-numbers/src/ziv.rs")),
 ];
+/// The text of `runtime/float_width.rs`, as generated code compiles it.
+pub const FLOAT_WIDTH: &str = include_str!("runtime/float_width.rs");
 /// The text of `runtime/widths.rs`, as generated code compiles it.
 pub const WIDTHS: &str = include_str!("runtime/widths.rs");
 
@@ -65,35 +76,40 @@ pub const WIDTHS: &str = include_str!("runtime/widths.rs");
 const ROOT: &str = "\
 //! The runtime of every design: reals and their derivatives (real.rs), integers
 //! that wrap at their width (integer.rs), the types a pin carries (pin.rs), raising a panic and the
-//! bounds of a model's own values (control.rs), the commits of a reaction (commits.rs), the
-//! interpolant of a `table_model` (table.rs) and, inline below, the readers of the library's table file.
+//! bounds of a model's own values (control.rs), the values the params alone give (prepared.rs), the commits of a reaction (commits.rs), the
+//! interpolant of a `table_model` (table.rs), the rows of a shape (shape_table.rs) and, inline below, the readers of the library's table file.
 
 pub mod array;
 pub mod commits;
 pub mod control;
 pub mod pin;
+pub mod prepared;
 pub mod integer;
 pub mod real;
+pub mod shape_table;
 pub mod table;
 
 pub use array::{CarrierArray, ElementIndex};
-pub use commits::{Commits, SharedCommits};
+pub use commits::{Commits, SharedCommits, TimerClock};
 pub use control::{ControlDepth, ControlIndex, Panic, Trips};
 pub use pin::{Carried, LevelWords};
-pub use integer::{Integer, UnsignedInteger, Unwrap};
+pub use prepared::{Attempt, HeldReads, PreparedFaults, PreparedPin, PreparedStop};
+pub use integer::{Integer, UnsignedInteger};
 pub use real::{RealDual, RuntimeReal};
 pub use table::TableModel;
 ";
 
 /// The lines of the root `runtime.rs` that re-export the number widths.
 const NUMBERS_FORMS: &str = "\
+pub mod float_width;
 pub mod numbers;
 pub mod widths;
 
+pub use float_width::{FloatFunction, FloatOperation, PlainFloat, WidthDual, WidthReal};
 pub use numbers::half::Float16;
 pub use numbers::quad::Float128;
 pub use numbers::wide::{WideInteger, WideUnsignedInteger};
-pub use widths::{Convert, FloatRepr, IntegerRepr};
+pub use widths::{Convert, FloatRepr, IndexPosition, IntegerRepr};
 ";
 
 /// The lines of the root `runtime.rs` that re-export the fused units' state.
@@ -131,16 +147,37 @@ pub struct Runtime;
 impl Runtime {
     /// The runtime files of every design, `(path under the entry, text)`, the root `runtime.rs` first: the whole runtime,
     /// whatever forms the design holds, so no printed form can name a part of it the design was not given (an enum payload's
-    /// `runtime::Panic`, an `Option`'s `runtime::Unwrap`). The same files for every design, so they cost one cache key.
+    /// `runtime::Panic`). The same files for every design, so they cost one cache key.
     pub fn files() -> Vec<(&'static str, &'static str)> {
         let mut files = vec![("runtime.rs", Self::root())];
-        files.extend([("runtime/real.rs", REAL), ("runtime/integer.rs", INT), ("runtime/pin.rs", PIN), ("runtime/control.rs", CONTROL), ("runtime/commits.rs", COMMITS), ("runtime/array.rs", ARRAY), ("runtime/table.rs", TABLE)]);
+        files.extend([("runtime/real.rs", REAL), ("runtime/integer.rs", INT), ("runtime/pin.rs", PIN), ("runtime/control.rs", CONTROL), ("runtime/commits.rs", COMMITS), ("runtime/array.rs", ARRAY), ("runtime/table.rs", TABLE), ("runtime/prepared.rs", PREPARED), ("runtime/shape_table.rs", SHAPE_TABLE)]);
         files.push(("runtime/numbers.rs", NUMBERS_ROOT));
         files.extend(NUMBER_FILES);
         files.push(("runtime/widths.rs", WIDTHS));
+        files.push(("runtime/float_width.rs", FLOAT_WIDTH));
         files.push(("runtime/fused.rs", FUSED));
         files
     }
+
+    /// The crate root of the runtime's `rlib` under the directory [`Runtime::write_crate`] writes.
+    pub const CRATE_ROOT: &'static str = "runtime/mod.rs";
+
+    /// Writes the runtime as the crate `piperine_runtime` into `dir`: every file of [`Runtime::files`], the root at
+    /// [`Runtime::CRATE_ROOT`] with the module `tuples`, whose text is `tuples`.
+    pub fn write_crate(dir: &std::path::Path, tuples: &str) -> std::io::Result<()> {
+        for (path, text) in Self::files().into_iter().skip(1) {
+            let file = dir.join(path);
+            if let Some(parent) = file.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(file, text)?;
+        }
+        std::fs::write(dir.join(Self::CRATE_ROOT), format!("{}\npub mod tuples;\n", Self::root()))?;
+        std::fs::write(dir.join(Self::TUPLES), tuples)
+    }
+
+    /// The path of the module `tuples`, one design's own part of the runtime.
+    pub const TUPLES: &'static str = "runtime/tuples.rs";
 
     /// The root `runtime.rs`: `ROOT`, then the lines of `NUMBERS_FORMS` and of `FUSED_FORMS`, then the module of the table
     /// file's readers.

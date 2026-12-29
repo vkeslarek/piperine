@@ -7,7 +7,7 @@
 use piperine_parity::source::network::UnitBranchNetwork;
 use piperine_parity::source::run;
 
-use piperine_api::{ApiRecordField, Record};
+use piperine_api::{RecordField, Record};
 use run::SourceRun;
 
 /// The model files of `tests/nested_reach/`.
@@ -53,7 +53,7 @@ impl NestedReads {
         records
             .iter()
             .map(|record| match record.fields.iter().find(|(name, _)| name == "value") {
-                Some((_, ApiRecordField::Bool(value))) => *value,
+                Some((_, RecordField::Bool(value))) => *value,
                 other => panic!("`value` is a bool: {other:?}"),
             })
             .collect()

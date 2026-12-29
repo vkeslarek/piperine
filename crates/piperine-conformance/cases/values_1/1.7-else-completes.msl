@@ -1,0 +1,11 @@
+//! items: 1.7.6
+//! expect: refuse E0185 at 5:26
+
+fn f(a: u8?) -> u8 {
+    let Some(x) = a else { };
+    x
+}
+
+module Top() {
+    signal one: Bit<u8> = 1;
+}

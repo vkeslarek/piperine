@@ -6,10 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{TableCell, Failure, ApiRecordField, NodeSource, RequestOverrides, ApiProject as HostProject, Record, RecordSink, Session, Streams};
+use piperine_api::{TableCell, Failure, RecordField, NodeSource, RequestOverrides, Project as HostProject, Record, RunSink, Session, Streams};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier};
@@ -24,7 +21,7 @@ use piperine_parity::compile_cache::CompileCache;
 /// A sink that keeps nothing: a sweep reads its table.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -102,7 +99,7 @@ impl Model {
     /// host runs it: the swept value and `v(<name>)` at each point.
     fn dc_sweep(file: &str, top: &str, sweep: &str, (from, to, step): (f64, f64, f64), name: &str) -> Vec<(f64, f64)> {
         let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("dc".into()), sweep: Some(sweep.into()), from: Some(from), to: Some(to), step: Some(step), print: vec![name.into()], ..RequestOverrides::default() };
-        let table = Model::open_host(file, overrides).run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        let table = Model::open_host(file, overrides).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         let real = |cell: &TableCell| match cell {
             TableCell::Real(value) => *value,
             other => panic!("a real, found {other:?}"),
@@ -120,7 +117,7 @@ impl Model {
             .map(|r| r.unwrap_or_else(|f| panic!("{f}")))
             .filter(|r| r.stream == name)
             .map(|r| r.fields.into_iter().map(|(field, value)| match value {
-                ApiRecordField::Integer(value) => (field, value),
+                RecordField::Integer(value) => (field, value),
                 other => panic!("no integer field `{field}`: {other:?}"),
             }).collect())
             .collect()
@@ -153,7 +150,7 @@ fn a_counter_over_a_project_byte_nature_commits_and_records() {
         .map(|r| r.unwrap_or_else(|f| panic!("{f}")))
         .filter(|r| r.stream == "seen")
         .map(|r| match r.fields.iter().find(|(name, _)| name == "count") {
-            Some((_, ApiRecordField::Integer(value))) => *value,
+            Some((_, RecordField::Integer(value))) => *value,
             other => panic!("no integer field `count`: {other:?}"),
         })
         .collect();
@@ -240,7 +237,7 @@ fn an_undriven_top_signal_flow_port_is_driven_by_the_host_or_refused_at_the_run(
     // design drives elaborates, since the host drives the top's node ports; a run with no host
     // source on it is `E0810` naming the port, and with one the chain gives 6 times the source.
     let mut session = Model::host_session("gain_chain.msl", "OpenChain", "c");
-    match session.run(Rc::new(RefCell::new(Ignore))) {
+    match session.run(&mut Ignore) {
         Err(Failure::Host { code, message }) => {
             assert_eq!(code, "E0810");
             assert!(message.contains("`a`"), "{message}");
@@ -248,7 +245,7 @@ fn an_undriven_top_signal_flow_port_is_driven_by_the_host_or_refused_at_the_run(
         other => panic!("E0810, found {other:?}"),
     }
     session.source("a", NodeSource::dc(1.5)).expect("a source on `a`");
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let TableCell::Real(volts) = table.rows[0][1] else { panic!("a real, found {:?}", table.rows[0][1]) };
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("open chain", "v(c)", Coordinate::OperatingPoint), 9.0, volts);
 }

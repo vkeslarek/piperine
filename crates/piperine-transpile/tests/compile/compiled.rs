@@ -4,11 +4,12 @@
 //! the shape of every golden body and of the digital bodies of two bench cases, their discrete pins read from the
 //! table file, equals its plan's table by table;
 //! a panic in compiled code comes back as a fault with its message and the instance answers the
-//! next call; and the compiled divider solves to the divider ratio.
+//! next call; the compiled divider solves to the divider ratio; and one compiled design is shared by two threads that each
+//! build a circuit of it.
 #![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{List, RawDeviceType, RawRead, RawShape, RawWrite, status};
@@ -198,8 +199,8 @@ fn the_loaded_shape_of_every_golden_body_equals_its_plan() {
 }
 
 // RS-05 AC 2: a library whose shape differs from the plan's is refused with the body and the
-// entry named. The compiler here is a wrapper that renames the pin `p` in the generated source
-// before building it, a printing defect the check exists to catch.
+// entry named. The compiler here is a wrapper that renames the pin `p` in the generated table file
+// (a run of one byte of the byte area) before building it, a printing defect the check exists to catch.
 #[test]
 fn a_shape_that_differs_from_its_plan_is_refused() {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
@@ -208,8 +209,8 @@ fn a_shape_that_differs_from_its_plan_is_refused() {
     let script = "#!/bin/sh\nREAL=$(command -v rustc)\n\
         if [ \"$1\" = \"-vV\" ]; then exec \"$REAL\" -vV; fi\n\
         for a in \"$@\"; do shift; case \"$a\" in\n\
-          *design.rs) sed 's/ContinuousPinSpecification::new(\"p\", /ContinuousPinSpecification::new(\"pp\", /' \"$a\" > \"$(dirname \"$a\")/mutated.rs\"\n\
-                      set -- \"$@\" \"$(dirname \"$a\")/mutated.rs\";;\n\
+          *design.rs) sed -i 's/\\x01\\x00\\x00\\x00p/\\x01\\x00\\x00\\x00q/' \"$(dirname \"$a\")/tables.bin\"\n\
+                      set -- \"$@\" \"$a\";;\n\
           *) set -- \"$@\" \"$a\";; esac; done\nexec \"$REAL\" \"$@\"\n";
     std::fs::write(&wrapper, script).unwrap();
     std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -223,7 +224,7 @@ fn a_shape_that_differs_from_its_plan_is_refused() {
     let TranspileError::ShapeMismatch { body, entry } = &err else { panic!("{err:?}") };
     assert_eq!(body, "Resistor");
     assert!(entry.starts_with("continuous_pins 0:"), "the entry is named: {entry}");
-    assert!(entry.contains("\"p\"") && entry.contains("\"pp\""), "both sides are shown: {entry}");
+    assert!(entry.contains("\"p\"") && entry.contains("\"q\""), "both sides are shown: {entry}");
     assert!(err.to_string().contains("transpiler defect"), "{err}");
 }
 
@@ -342,4 +343,72 @@ fn the_netlist_binds_whatever_supplies_the_modules() {
     // a body the supplier does not supply gets no device: only the source is bound
     let (paths, _) = CircuitInstances::bound(&ir, &supplier(&["Resistor"]));
     assert_eq!(paths, ["Divider.v1"]);
+}
+
+/// The thread marks of a type, held when the target compiles.
+struct ThreadMarks;
+
+impl ThreadMarks {
+    /// Compiles only for a type that threads may share and that may move to another thread.
+    fn send_and_sync<T: Send + Sync>() {}
+
+    /// Compiles only for a type each thread may take a copy of.
+    fn send_sync_and_clone<T: Send + Sync + Clone>() {}
+}
+
+// SMO-17: a compiled design crosses threads, and so do the settings it was built under. The marks follow from the fields:
+// a field that is not `Send + Sync` stops this target from compiling.
+#[test]
+fn smo17_a_compiled_design_is_send_and_sync() {
+    ThreadMarks::send_and_sync::<Compiled>();
+    ThreadMarks::send_sync_and_clone::<Settings>();
+}
+
+// SMO-17, ABI §12.2 and §12.6: two threads instantiate one compiled design at the same time, each getting a circuit of
+// the three instances `RcLowpass` places.
+#[test]
+fn smo17_two_threads_instantiate_one_compiled_design() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let settings = CompileTarget::shared();
+    let compiled = CompileTarget::compile(&HandCircuits::rc_lowpass(), &settings);
+    let together = Barrier::new(2);
+    let instantiate = || {
+        together.wait();
+        compiled.circuit().map(|circuit| {
+            let mut paths = circuit.bound().names.instances.clone();
+            paths.sort();
+            paths
+        }).map_err(|error| error.to_string())
+    };
+    let built = std::thread::scope(|scope| {
+        let threads = [scope.spawn(instantiate), scope.spawn(instantiate)];
+        threads.map(|thread| thread.join().expect("the thread ends"))
+    });
+    for paths in built {
+        assert_eq!(paths, Ok(["RcLowpass.c1", "RcLowpass.r1", "RcLowpass.v1"].map(String::from).to_vec()));
+    }
+}
+
+/// A design whose body name and noise group hold braces.
+struct BracedNames;
+
+impl BracedNames {
+    /// `Mid` takes a struct key param, so its body is `Mid~p={1.0,1}`.
+    const SOURCE: &str = "#[derive(Repr)]\n\
+struct P { g: f64, n: i8 }\n\
+module Res(a: Electrical, b: Electrical) { g: f64 = 1.0; }\n\
+analog for Res { i(a, b) +> v(a, b) * g; }\n\
+module Mid(a: Electrical, b: Electrical) { p: P = P { g: 1.0, n: 1 }; for k in 0..(p.n as usize) { let r = Res(a, b); } }\n\
+analog for Mid { i(a, b) +> v(a, b) * p.g + white_noise(1e-18, \"{n}\"); }\n\
+module Top() { signal a: Electrical; let m = Mid(a, gnd); }\n";
+}
+
+#[test]
+fn a_name_with_braces_is_text_in_the_generated_code() {
+    // the name of a body and of a noise group are written into the messages of the faults, never read as a format
+    let ir = SourceElaboration::ir(BracedNames::SOURCE, "Top");
+    let body = ir.bodies().find(|body| body.name().starts_with("Mid~p={")).expect("the body of `Mid` is named by its key").id();
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let compiled = CompileTarget::compile(&ir, &CompileTarget::shared());
+    assert!(Modules::module(&compiled, body).is_some(), "the library gives the module of the body");
 }

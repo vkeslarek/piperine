@@ -1,0 +1,15 @@
+//! Twin of `rg_step.cir`: the RG line of rg_divider, a pulse through 10 ohms into it, a 1 kOhm load: the RG case is memoryless, so the ends follow the pulse at once.
+mod devices;
+use devices::*;
+use std::spice::line::LossyTransmissionLine;
+use std::spice::source::{VoltageSource, pulse};
+
+module RgStep() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 0.2n, tf: 0.2n, pw: Some(5n), per: Some(20n) } };
+    let rs = Resistor { r: 10.0 }(s, a);
+    let o1 = LossyTransmissionLine { r: 5.0, g: 1e-3, len: 10.0 }(a, gnd, b, gnd);
+    let rl = Resistor { r: 1k }(b, gnd);
+}

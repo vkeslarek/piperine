@@ -50,7 +50,7 @@ impl Float16 {
     pub fn clamp(self, lowest: Float16, highest: Float16) -> Float16 {
         match self.clamp_checked(lowest, highest) {
             Some(value) => value,
-            None => Panic::raise(format!("`clamp` on f16 with a lower bound {} above the upper bound {}, or a NaN bound", lowest.to_f32(), highest.to_f32())),
+            None => Panic::raise(format!("`clamp` with a lower bound {:?} above the upper bound {:?}, or a NaN bound", lowest.to_f32(), highest.to_f32())),
         }
     }
 }
@@ -60,7 +60,7 @@ impl Float128 {
     pub fn clamp(self, lowest: Float128, highest: Float128) -> Float128 {
         match self.clamp_checked(lowest, highest) {
             Some(value) => value,
-            None => Panic::raise(format!("`clamp` on f128 with a lower bound 0x{:x} above the upper bound 0x{:x}, or a NaN bound", lowest.to_bits(), highest.to_bits())),
+            None => Panic::raise(format!("`clamp` with a lower bound 0x{:x} above the upper bound 0x{:x}, or a NaN bound", lowest.to_bits(), highest.to_bits())),
         }
     }
 }
@@ -70,7 +70,7 @@ impl<const N: u32, const L: usize> WideUnsignedInteger<N, L> {
     pub fn clamp(self, lowest: Self, highest: Self) -> Self {
         match self.clamp_checked(lowest, highest) {
             Some(value) => value,
-            None => Panic::raise(format!("`clamp` on UInt<{N}> with a lower bound {} above the upper bound {}", lowest.to_decimal_string(), highest.to_decimal_string())),
+            None => Panic::raise(format!("`clamp` with a lower bound {} above the upper bound {}", lowest.to_decimal_string(), highest.to_decimal_string())),
         }
     }
 
@@ -121,7 +121,7 @@ impl<const N: u32, const L: usize> WideInteger<N, L> {
     pub fn clamp(self, lowest: Self, highest: Self) -> Self {
         match self.clamp_checked(lowest, highest) {
             Some(value) => value,
-            None => Panic::raise(format!("`clamp` on Int<{N}> with a lower bound {} above the upper bound {}", lowest.to_decimal_string(), highest.to_decimal_string())),
+            None => Panic::raise(format!("`clamp` with a lower bound {} above the upper bound {}", lowest.to_decimal_string(), highest.to_decimal_string())),
         }
     }
 
@@ -207,6 +207,31 @@ impl<const N: u32, const L: usize> Rem for WideInteger<N, L> {
         match self.checked_remainder(rhs) {
             Some(value) => value,
             None => Panic::raise(format!("integer remainder by zero: Int<{N}> {} % 0", self.to_decimal_string())),
+        }
+    }
+}
+
+/// An integer wider than 64 bits as the position of an element (§1.5.25): its value saturated to the `i128`
+/// range, so a value past it is still past every length and `ControlIndex` panics on it as on a narrow index out of range.
+pub trait IndexPosition: Copy {
+    /// The value, or the nearest end of the `i128` range when it lies past one.
+    fn position(self) -> i128;
+}
+
+impl<const N: u32, const L: usize> IndexPosition for WideUnsignedInteger<N, L> {
+    fn position(self) -> i128 {
+        self.to_u128().and_then(|value| i128::try_from(value).ok()).unwrap_or(i128::MAX)
+    }
+}
+
+impl<const N: u32, const L: usize> IndexPosition for WideInteger<N, L> {
+    fn position(self) -> i128 {
+        let magnitude = WideInteger::<N, L>::magnitude(&self).to_u128();
+        match (self.is_negative(), magnitude) {
+            (false, Some(value)) => i128::try_from(value).unwrap_or(i128::MAX),
+            (false, None) => i128::MAX,
+            (true, Some(value)) if value <= i128::MIN.unsigned_abs() => 0i128.wrapping_sub_unsigned(value),
+            (true, _) => i128::MIN,
         }
     }
 }
@@ -660,17 +685,17 @@ mod tests {
             let _ = WideInteger::<70, 2>::from_i64(0).clamp(WideInteger::from_i64(2), WideInteger::from_i64(1));
         })
         .expect("crossed bounds panic");
-        assert!(crossed.contains("`clamp`") && crossed.contains("Int<70>"), "{crossed}");
+        assert!(crossed.contains("`clamp` with a lower bound 2 above the upper bound 1"), "{crossed}");
         let nan_bound = PanicText::panic_of(|| {
             let _ = Float16::from_f32(1.0).clamp(Float16::NAN, Float16::from_f32(2.0));
         })
         .expect("a NaN bound panics");
-        assert!(nan_bound.contains("`clamp` on f16"), "{nan_bound}");
+        assert!(nan_bound.contains("`clamp` with a lower bound NaN above the upper bound 2.0, or a NaN bound"), "{nan_bound}");
         let quad_crossed = PanicText::panic_of(|| {
             let _ = Float128::ONE.clamp(Float128::ONE + Float128::ONE, Float128::ONE);
         })
         .expect("crossed bounds panic");
-        assert!(quad_crossed.contains("`clamp` on f128"), "{quad_crossed}");
+        assert!(quad_crossed.contains("`clamp` with a lower bound 0x40000000000000000000000000000000 above the upper bound 0x3fff0000000000000000000000000000, or a NaN bound"), "{quad_crossed}");
         assert_eq!(WideUnsignedInteger::<200, 4>::from_u64(17) / WideUnsignedInteger::from_u64(5), WideUnsignedInteger::from_u64(3));
         assert_eq!(WideInteger::<100, 2>::from_i64(-17) % WideInteger::from_i64(5), WideInteger::from_i64(-2));
         assert_eq!(WideInteger::<100, 2>::from_i64(-17).rem_euclid(WideInteger::from_i64(5)), WideInteger::from_i64(3));

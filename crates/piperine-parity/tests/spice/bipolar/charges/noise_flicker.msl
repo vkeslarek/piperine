@@ -1,0 +1,14 @@
+//! Twin of `noise_flicker.cir`: the flicker noise 1overf of the base current beside its shot noise: kf and af, at 10 Hz and 10 kHz.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module NoiseFlicker() {
+    signal vin: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: 2.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 100k }(vin, b);
+    let v2 = Source { dc: 3.0 }(c, gnd);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, kf: 1e-14, af: 1.2 }(c, b, gnd, gnd);
+}

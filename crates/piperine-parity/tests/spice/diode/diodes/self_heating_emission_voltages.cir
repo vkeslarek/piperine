@@ -1,0 +1,7 @@
+* self-heating with a sidewall of its own emission and recombination: vtesw and vterec stay at the instance temperature (dioload.c)
+V1 vin 0 DC 2
+R1 vin out 10
+D1 out 0 tj dm pj=5 thermal
+.model dm D is=1e-14 rs=1 jsw=1e-12 ns=1.4 isr=1e-10 nr=2.2 rth0=300
+.op
+.end

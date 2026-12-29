@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use piperine_ir::{BinaryOp, BodyId, BodySpec, Child, ChildValue, TypeConstant, Expression, InstanceSpec, Ir, IrBuilder, IrOrigin, BodyParam, IrReal, ValueType};
 use piperine_transpile::Transpiler;
+use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_parity::compile_cache::CompileCache;
 
 /// The chain of instances whose placements derive their params.
@@ -20,7 +21,7 @@ impl ChainDesign {
     }
 
     fn param(name: &str) -> BodyParam {
-        BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.0))), check: None, check_label: None, structural: false, origin: ChainDesign::origin() }
+        BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.0))), check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: ChainDesign::origin() }
     }
 
     fn body(b: &mut IrBuilder, name: &str, params: Vec<BodyParam>, children: Vec<Child>) -> BodyId {
@@ -122,4 +123,86 @@ fn one_derive_plan_serves_the_print_the_load_and_the_bind() {
     assert_eq!(compiled.derive_plan().bindings().len(), 2);
     assert_eq!(compiled.derive(0, &2.0f64.to_le_bytes(), 8), Some(6.0f64.to_le_bytes().to_vec()));
     assert!(circuit.is_ok(), "the circuit binds");
+}
+
+/// Designs that place derived params in `count` instances, one for each way a source writes them.
+pub struct RepeatedDesign;
+
+impl RepeatedDesign {
+    /// A device of three params.
+    const LEAF: &str = "module Leaf(p: Electrical, n: Electrical) { a: f64 = 1.0; b: f64 = 1.0; c: f64 = 1.0; }\nanalog for Leaf { i(p, n) +> v(p, n) / (a + b + c); }\n";
+
+    /// What a placement gives the three params of `Leaf`: a product, a sum and a block that binds a local.
+    const GIVEN: &str = "{ a: g * 2.0, b: g + 1.0, c: { let x = g; x * 3.0 } }";
+
+    /// `Top` with the param `g` and the placements `placed`, over `Leaf` and the items `items`.
+    fn top(items: &str, placed: &str) -> String {
+        format!("{}{items}module Top() {{\n    g: f64 = 2.0;\n    signal s: Electrical;\n{placed}\n}}\n", RepeatedDesign::LEAF)
+    }
+
+    /// One `let` written for each instance.
+    fn written(count: usize) -> String {
+        let placed: String = (0..count).map(|k| format!("    let r{k} = Leaf(s, gnd) {};\n", RepeatedDesign::GIVEN)).collect();
+        RepeatedDesign::top("", &placed)
+    }
+
+    /// One placement a `for` unrolls.
+    fn looped(count: usize) -> String {
+        RepeatedDesign::top("", &format!("    for k in 0..{count} {{ let r = Leaf(s, gnd) {}; }}", RepeatedDesign::GIVEN))
+    }
+
+    /// An array of instances.
+    fn array_form(count: usize) -> String {
+        RepeatedDesign::top("", &format!("    for k in 0..{count} {{ pub let cells = Leaf(s, gnd) {}; }}", RepeatedDesign::GIVEN))
+    }
+
+    /// An alias card of every param of a module that passes them down to its device.
+    fn alias_card(count: usize) -> String {
+        let names: Vec<String> = (0..40).map(|k| format!("q{k}")).collect();
+        let declared: String = names.iter().map(|name| format!("{name}: f64 = 1.0; ")).collect();
+        let passed: Vec<String> = names.iter().map(|name| format!("{name}: {name}")).collect();
+        let summed = names.join(" + ");
+        let card: Vec<String> = names.iter().map(|name| format!("{name}: 2.0")).collect();
+        let items = format!(
+            "module Many(p: Electrical, n: Electrical) {{ {declared}}}\nanalog for Many {{ i(p, n) +> v(p, n) / ({summed}); }}\nmodule Wrap(p: Electrical, n: Electrical) {{ {declared}let d = Many(p, n) {{ {} }}; }}\nalias Card = Wrap {{ {} }};\n",
+            passed.join(", "),
+            card.join(", "),
+        );
+        let placed: String = (0..count).map(|k| format!("    let w{k} = Card(s, gnd);\n")).collect();
+        RepeatedDesign::top(&items, &placed)
+    }
+
+    /// Two levels, the params passed down.
+    fn nested(count: usize) -> String {
+        let items = "module Mid(p: Electrical, n: Electrical) { a: f64 = 1.0; let x = Leaf(p, n) { a: a * 2.0 }; let y = Leaf(p, n) { a: a * 2.0, b: a }; }\n";
+        let placed: String = (0..count).map(|k| format!("    let m{k} = Mid(s, gnd) {{ a: g * 4.0 }};\n")).collect();
+        RepeatedDesign::top(items, &placed)
+    }
+
+    /// The source printed for `text`, and how many derive functions it holds.
+    fn printed(text: &str) -> (usize, usize) {
+        let source = DerivedSource::source(SourceElaboration::ir(text, "Top"));
+        (source.len(), source.matches("fn derive_").count())
+    }
+}
+
+#[test]
+fn the_source_does_not_grow_with_the_instances_that_derive_alike() {
+    // the source holds one function for what the design says, however many instances it places: twice the instances
+    // print a source of the same length
+    let forms: [(&str, fn(usize) -> String, usize); 5] =
+        [("written", RepeatedDesign::written, 3), ("for", RepeatedDesign::looped, 3), ("array", RepeatedDesign::array_form, 3), ("card", RepeatedDesign::alias_card, 40), ("nested", RepeatedDesign::nested, 0)];
+    let mut found = Vec::new();
+    for (form, design, functions) in forms {
+        let (few, many) = (RepeatedDesign::printed(&design(4)), RepeatedDesign::printed(&design(8)));
+        found.push((form, few, many, functions));
+    }
+    for (form, few, many, functions) in &found {
+        assert_eq!(few, many, "{form}: {found:?}");
+        if *functions > 0 {
+            assert_eq!(few.1, *functions, "{form}: {found:?}");
+        }
+    }
+    // `Mid` gives `a * 2.0` to both its leaves (one function), `a` to `y`'s `b`, and `Top` `g * 4.0` to each `Mid`
+    assert_eq!(found[4].1.1, 3, "{found:?}");
 }

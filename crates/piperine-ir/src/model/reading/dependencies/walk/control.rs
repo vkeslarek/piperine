@@ -20,9 +20,9 @@ use crate::model::{BinaryOp, Expression, Operator};
 
 /// One closure whose body is being walked: its `return`s are its own exits (§1.5.15), and what they carry joins its value.
 pub(super) struct ClosureExitFrame {
-    /// The depth of `Walk::scopes` the closure sits at: a `return` walked at another depth leaves a function the closure calls.
+    /// The depth of the walk's `scopes` the closure sits at: a `return` walked at another depth leaves a function the closure calls.
     depth: usize,
-    /// How many of `Walk::enclosing`'s conditions held when the closure began: a `return` reads only the conditions inside it.
+    /// How many of the walk's `enclosing` conditions held when the closure began: a `return` reads only the conditions inside it.
     outer_conditions: usize,
     /// The join of what the closure's `return`s carry.
     returned: Option<SourceValue>,
@@ -32,12 +32,14 @@ pub(super) struct ClosureExitFrame {
 pub(super) struct DependencyLoopFrame {
     /// The loop expression this frame walks.
     id: ExpressionId,
-    /// The depth of `Walk::scopes` the loop sits at: an assignment names a local of this owner
+    /// The depth of the walk's `scopes` the loop sits at: an assignment names a local of this owner
     /// only when it is walked at the same depth.
     depth: usize,
-    /// How many of `Walk::enclosing`'s conditions held when the loop began: an exit reads only
+    /// How many of the walk's `enclosing` conditions held when the loop began: an exit reads only
     /// the conditions it sits under inside the loop.
     outer_conditions: usize,
+    /// Whether the bounds of its range or its condition are being walked: an exit there leaves the loop around it.
+    at_its_head: bool,
     /// What decides how many times the body runs, and so whether the code after an exit runs: the
     /// bounds of a range, the condition of a `while`, and the conditions a `break` or a `continue`
     /// sits under. Its class is not `Constant` when one of them reads a potential.
@@ -55,7 +57,7 @@ pub(super) struct DependencyLoopFrame {
 impl DependencyLoopFrame {
     /// The frame of loop `id`, entered at scope depth `depth` under `outer_conditions` conditions.
     fn new(id: ExpressionId, depth: usize, outer_conditions: usize) -> Self {
-        DependencyLoopFrame { id, depth, outer_conditions, exits: SourceValue::constant(), broken: None, variable: SourceValue::constant(), assigned: BTreeSet::new(), contributed: BTreeSet::new() }
+        DependencyLoopFrame { id, depth, outer_conditions, at_its_head: false, exits: SourceValue::constant(), broken: None, variable: SourceValue::constant(), assigned: BTreeSet::new(), contributed: BTreeSet::new() }
     }
 }
 
@@ -84,11 +86,17 @@ impl<'a> DependencyWalk<'a> {
     /// `local = value` or `local op= value` at `at`, the value on the stack: the local's value
     /// joins the assigned one, and the conditions the assignment sits under inside this owner.
     /// A place with projections (`s.f`, `a[i]`) writes part of the local: the old value stays joined
-    /// in, and what the index expressions (`indices` of them, above the value on the stack) read
+    /// in, and what the index expressions (`indices` of them, above the value on the stack, or under it for an `op=`) read
     /// joins the assigned value, for they choose which part changes.
     pub(super) fn assign(&mut self, local: u32, op: Option<BinaryOp>, at: ExpressionId, indices: usize) {
-        let chosen = self.pop_count(indices);
-        let mut assigned = self.pop();
+        // the operands stand on the stack in the order they are evaluated ([`Statement::operands`])
+        let (chosen, mut assigned) = if op.is_some() {
+            let assigned = self.pop();
+            (self.pop_count(indices), assigned)
+        } else {
+            let chosen = self.pop_count(indices);
+            (chosen, self.pop())
+        };
         for index in &chosen {
             assigned.sources.join(&index.sources);
             if index.class != Class::Constant {
@@ -101,6 +109,9 @@ impl<'a> DependencyWalk<'a> {
             None => self.refuse(at, &format!("local {local} out of range")),
         };
         self.evaluate(&assigned.sources);
+        // the statement that writes the local is run with those that wrote it before (§1.5.12), so the function that runs
+        // it reads what they read, whether `op=` reads the old value or the assignment replaces it
+        self.evaluate(&old.sources);
         let mut value = match op {
             None => assigned,
             Some(op) => DependencyWalk::binary(op, old.clone(), assigned),
@@ -121,6 +132,7 @@ impl<'a> DependencyWalk<'a> {
         self.frames.push(DependencyLoopFrame::new(id, self.scopes.len(), self.enclosing.len()));
         if let Expression::ForRange { low, high, .. } = &self.ir.expressions[id.index()].kind {
             next.extend([Task::Expression(*low), Task::Expression(*high), Task::LoopBounds(id)]);
+            self.frame(id).at_its_head = true;
         }
         next.push(Task::LoopPass { id, before: None });
     }
@@ -141,6 +153,7 @@ impl<'a> DependencyWalk<'a> {
         let variable = SourceValue::nonlinear([&low, &high]);
         self.evaluate(&variable.sources);
         let frame = self.frame(id);
+        frame.at_its_head = false;
         frame.exits.join(&variable);
         frame.variable = variable;
     }
@@ -150,6 +163,7 @@ impl<'a> DependencyWalk<'a> {
         let condition = self.pop();
         self.evaluate(&condition.sources);
         let frame = self.frame(id);
+        frame.at_its_head = false;
         frame.exits.join(&condition);
     }
 
@@ -174,7 +188,10 @@ impl<'a> DependencyWalk<'a> {
                 let variable = self.frame(id).variable.clone();
                 self.bind(*local, variable, id);
             }
-            Expression::While { condition: cond, .. } => next.extend([Task::Expression(*cond), Task::LoopCondition(id)]),
+            Expression::While { condition: cond, .. } => {
+                next.extend([Task::Expression(*cond), Task::LoopCondition(id)]);
+                self.frame(id).at_its_head = true;
+            }
             _ => {}
         }
         next.extend(kind.statements().iter().map(|&statement| Task::Statement(statement)));
@@ -236,7 +253,7 @@ impl<'a> DependencyWalk<'a> {
     pub(super) fn escape(&mut self, at: ExpressionId, valued: bool) {
         let value = valued.then(|| self.pop());
         let depth = self.scopes.len();
-        let Some(position) = self.frames.iter().rposition(|frame| frame.depth == depth) else {
+        let Some(position) = self.frames.iter().rposition(|frame| frame.depth == depth && !frame.at_its_head) else {
             self.refuse(at, "a `break` or `continue` outside a loop");
         };
         let from = self.frames[position].outer_conditions;

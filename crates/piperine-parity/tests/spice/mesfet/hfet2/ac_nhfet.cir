@@ -1,0 +1,9 @@
+* the small-signal response of an nhfet in saturation driven through 10 kOhm with a 1 kOhm load: the gate capacitances (mc, p, eta1, d1, vt1, epsi) and the conductances
+VG a 0 DC 0.4 AC 1.0
+RG a g 10000.0
+VD b 0 DC 1.5
+RL b d 1000.0
+Z1 d g 0 hm l=1e-6 w=10e-6
+.model hm nhfet level=6 vt0=0.13 lambda=0.17 m=2.57 vs=150000.0 mu=0.385 eta=1.32 sigma0=0.04 nmax=6000000000000000.0 mc=2.5 p=0.8 eta1=1.8 d1=2.5e-08 vt1=0.5 epsi=1.1e-10 cf=1e-15 rd=10.0 rs=10.0
+.ac dec 10 1meg 100g
+.end

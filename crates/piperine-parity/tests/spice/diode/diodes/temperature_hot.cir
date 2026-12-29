@@ -1,0 +1,8 @@
+* the SPICE law of the currents at 125 C, tlev 1
+V1 vin 0 DC 1
+R1 vin out 100
+D1 out 0 dm 
+.model dm D is=1e-14 tlev=1 bv=8 tcv=2m
+.options temp=125
+.op
+.end

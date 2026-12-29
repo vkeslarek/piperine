@@ -1,0 +1,21 @@
+// Two sources of the typed bus: none, one and two of them driving.
+module Source(bus: DataBus, in enable: Bit, in byte: Bit<u8>) {
+    bus = if enable {
+        Some(byte)
+    } else {
+        None
+    };
+}
+module Stimulus(out a: Bit = false, out b: Bit = false) {}
+digital for Stimulus {
+    on at(1n) { a <- true; }
+    on at(2n) { b <- true; }
+}
+module Gallery() {
+    signal a: Bit;
+    signal b: Bit;
+    signal bus: DataBus;
+    let stimulus = Stimulus(a, b);
+    let first = Source(bus, a, 7);
+    let second = Source(bus, b, 9);
+}

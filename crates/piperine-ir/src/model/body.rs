@@ -1,5 +1,7 @@
 //! The structure of one body: its params, nodes, branches, children and the records that tie them together.
 
+use crate::differentiate::BodyPartials;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -7,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{BodyId, ExpressionId, NatureId, StatementId};
 use crate::real::IrReal;
-use crate::model::{Carrier, CarrierWindow, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
+use crate::model::{Carrier, CarrierWindow, TypeConstant, Drive, ElementNames, EmptyArray, Event, EventSource, GenericInstance, HistorySites, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
 
 /// A module body and the analog, digital and structural records it owns.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -34,6 +36,12 @@ pub struct BodyData {
     /// The arrays declared with no element, each by its name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) empty_arrays: Vec<EmptyArray>,
+    /// The names of the elements of each array of carriers whose element `k` is not `name[k]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) element_names: Vec<ElementNames>,
+    /// The carriers whose initial value holds whoever drives them (`Body::keeps_initial_value`), by index.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(crate) kept_initial_values: BTreeSet<u32>,
     /// The window of an array of carriers each child's port is given, parallel to `child_carriers`: `None` for a port
     /// bound whole or to a scalar carrier.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -41,6 +49,12 @@ pub struct BodyData {
     /// The definitions `c = value;` and `c = value after d;`, in source order.
     #[serde(default)]
     pub(crate) drives: Vec<Drive>,
+    /// The table of locals the drives and the events read and bind (a loop, or a closure's parameter, in the value of a
+    /// definition or the argument of an event), which all of them share; empty when none binds a local of its own, and they
+    /// read `locals`.
+    /// See `Body::drive_locals`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) drive_locals: Vec<Local>,
     /// The events the body's reactions wait on, by index.
     #[serde(default)]
     pub(crate) events: Vec<Event>,
@@ -50,19 +64,10 @@ pub struct BodyData {
     /// The record streams the body's `emit` sites write, by index.
     #[serde(default)]
     pub(crate) streams: Vec<Stream>,
-    /// The derivative sites: each `ddt` that is not a whole addend of an unconditional
-    /// contribution, by index (`Expression::Derivative`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) derivatives: Vec<Derivative>,
-    /// The delay sites: each `delay(x, td, max)` (§14.6), by index (`Expression::Delay`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) delays: Vec<DelaySite>,
-    /// The convolution sites: each `convolve(..)` (§14.14), by index (`Expression::Convolution`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) convolutions: Vec<ConvolutionSite>,
-    /// The last-accepted sites: each `last_accepted(x)` (§14.15), by index (`Expression::LastAccepted`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) last_accepted: Vec<LastAcceptedSite>,
+    /// The history sites: each `ddt` that is not a whole addend of an unconditional contribution, `delay`, `convolve` and
+    /// `last_accepted`, by identity (`Expression::History`).
+    #[serde(default, skip_serializing_if = "HistorySites::is_empty")]
+    pub(crate) history_sites: HistorySites,
     /// The noise sources: each `noise(psd, name)` (§14.8), by index (`Expression::Noise`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) noise_sources: Vec<NoiseSource>,
@@ -77,6 +82,10 @@ pub struct BodyData {
     /// The named `let`s of the body and of its `analog` block the host reads by path (§21 rule 5): one per name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) observables: Vec<Observable>,
+    /// The statements run after the `analog` block, at an accepted solution only, for the values the observables of the body
+    /// read: the `let`s that no `analog` statement reads. They write no branch and no site.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) observation: Vec<StatementId>,
     /// The named `let`s of the body the host cannot read by path, because their value places a primitive: named, so the refusal names them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) unlisted_observables: Vec<UnlistedObservable>,
@@ -84,6 +93,10 @@ pub struct BodyData {
     /// sees where one was.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) partial_derivatives: Vec<PartialDerivative>,
+    /// The `analog` block written again with the tangents of its roots, and the table of them (`differentiate::body_partials`);
+    /// `None` for a body without a block, and before the partials are written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) partials: Option<BodyPartials>,
     /// The `ddt`s that are whole addends of a contribution, each by its addend's value, kept so a
     /// report names where the `ddt` was written.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -98,6 +111,13 @@ pub struct BodyData {
     /// The `pub` nodes and carriers of children this body reads (`inst.name`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) reaches: Vec<Reach>,
+    /// The params of children whose value a read of this body took at elaboration.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) frozen_params: Vec<FrozenParam>,
+    /// The names of the params an initial value of this body reads and that are not `structural` (§8.1.2): the initial value holds the
+    /// one they had at elaboration, so another value before a run is another body, and a write during a run changes no initial value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) initial_params: Vec<String>,
     /// The ammeters `p.inflow()` adds, one per port read so.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) inflows: Vec<Inflow>,
@@ -129,6 +149,22 @@ impl Child {
 }
 
 impl BodyData {
+    /// The table of locals the code of a drive and of an event indexes: their own, or the body's when none binds a local.
+    pub(crate) fn locals_of_drives(&self) -> &[Local] {
+        if self.drive_locals.is_empty() { &self.locals } else { &self.drive_locals }
+    }
+
+    /// The values of the crossings that index the body's own table of locals: none when the drives and the events have a table
+    /// of their own ([`Self::locals_of_drives`]). The number of a local says nothing without its table, so a reader of the body's
+    /// code, which keeps, renames and prints locals by their numbers, takes no code of the other.
+    pub(crate) fn crossings_over_body_locals(&self) -> impl Iterator<Item = ExpressionId> + '_ {
+        let events = if self.drive_locals.is_empty() { self.events.as_slice() } else { &[] };
+        events.iter().filter_map(|event| match event.source {
+            EventSource::Cross { expression, .. } => Some(expression),
+            _ => None,
+        })
+    }
+
     /// Releases the spare capacity of the lists that grow with the size of the body (its params, nodes, children and
     /// each child's own lists, carriers, windows and drives) once the body is built.
     pub(crate) fn release_spare_capacity(&mut self) {
@@ -155,13 +191,58 @@ pub struct BodyParam {
     /// param (a value over the placer's param, §8.1.1) is joined into it.
     pub check: Option<ExpressionId>,
     /// What the check judges when it is more than the param's own `where`: the params whose `where` it holds, by their path in the
-    /// body (`laplace_nd$0.den`), the param's own name first when it has a `where` of its own. `None` when the check is the param's own.
+    /// body (`laplace_nd#[0].den`), the param's own name first when it has a `where` of its own. `None` when the check is the param's own.
     #[serde(default)]
     pub check_label: Option<String>,
-    /// Whether the parameter affects the body's elaborated structure.
-    pub structural: bool,
+    /// What of the parameter's value the body's elaborated structure depends on.
+    pub structure: ParamStructure,
+    /// Who made the param.
+    #[serde(default)]
+    pub source: ParamProvenance,
     /// The parameter's source origin.
     pub origin: IrOrigin,
+}
+
+impl BodyParam {
+    /// Whether some part of this param selects the body at elaboration.
+    pub fn is_structural(&self) -> bool {
+        self.structure != ParamStructure::Free
+    }
+}
+
+/// The part of a param's value that selects the body at elaboration (MSL §8.1.2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParamStructure {
+    /// Nothing: a write of the param during a run keeps the body.
+    #[default]
+    Free,
+    /// Which variant of its enum it holds, and nothing the variant carries: a write that keeps the variant keeps the body.
+    Variant,
+    /// The whole value: a write makes another body.
+    Whole,
+}
+
+impl ParamStructure {
+    /// The word of the printed form; none for [`ParamStructure::Free`].
+    pub fn word(self) -> Option<&'static str> {
+        match self {
+            ParamStructure::Free => None,
+            ParamStructure::Variant => Some("variant-structural"),
+            ParamStructure::Whole => Some("structural"),
+        }
+    }
+}
+
+/// Who made a param of a body. A host sees the params of the design, and none the compiler made.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParamProvenance {
+    /// A param of the design: the author's, or one of the source the compiler places on a port of the top.
+    #[default]
+    Declared,
+    /// A value a function value captured (§8.1.19), given to the instance that holds it.
+    Captured,
+    /// A param the body takes from an instance above it, to count its copies (§8.5.6).
+    Multiplier,
 }
 
 /// A node slot declared by a body, before instance bindings are applied.
@@ -193,7 +274,7 @@ pub enum NodeRole {
 }
 
 /// An end of a probe or a branch: a node of the body (by index) or ground.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Terminal {
     /// A node slot of the body, by index.
     Node(u32),
@@ -217,6 +298,17 @@ pub struct Branch {
 }
 
 impl BodyParam {
+    /// The name of the param number `param` a body takes from the instance number `above` of those above it that stand for more than one
+    /// copy (§8.5.6). It holds a `$`, so it is the name of no param of the module.
+    pub fn inherited_name(above: usize, param: usize) -> String {
+        format!("copies{above}$param{param}")
+    }
+
+    /// Whether the param is one of the design, which a host lists, reads and writes; one the compiler made is not.
+    pub fn is_declared(&self) -> bool {
+        self.source == ParamProvenance::Declared
+    }
+
     /// The name of the check pin and function of this param's `where`: `check:` and what the check judges, the param's own name
     /// unless a placed module's `where` is joined into it (`check_label`).
     pub fn check_name(&self) -> String {
@@ -256,6 +348,16 @@ pub struct Reach {
     pub child: u32,
     /// The local slot and child item it represents.
     pub item: ReachedItem,
+}
+
+/// A param of a child that a read of this body took the value of while the design was elaborated (§8.2.8): a later write
+/// of it would reach the child and not the read, so a host refuses it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FrozenParam {
+    /// The path of the child below the instance of this body, `load` or `p.mid.c0`.
+    pub instance: String,
+    /// The name of the param in the child.
+    pub param: String,
 }
 
 /// What a `Reach` names: the body's own node or carrier of role `Reached` or `Resolved` (`node`, `carrier`),

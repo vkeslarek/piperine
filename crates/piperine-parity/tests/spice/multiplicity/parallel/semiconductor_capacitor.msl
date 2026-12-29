@@ -1,0 +1,12 @@
+//! Twin of `semiconductor_capacitor.cir`: three capacitors by a model in parallel by `m`.
+mod devices;
+use devices::*;
+use std::spice::passive::SemiconductorCapacitor;
+
+module SemiconductorCapacitorThree() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, r#out);
+    let c1 = SemiconductorCapacitor { c: Some(1n), m: Some(3.0) }(r#out, gnd);
+}

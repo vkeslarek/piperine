@@ -1,0 +1,10 @@
+* a control swept up and down through an inverted band
+V1 c 0 PWL(0 0 5u 2 10u 0)
+V2 vin 0 DC 5
+R1 vin out 1k
+C1 out 0 1n
+S1 out 0 c 0 sm
+.model sm sw vt=1 vh=-0.3 ron=10 roff=100k
+.options interp reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.tran 0.05u 10u 0 0.02n
+.end

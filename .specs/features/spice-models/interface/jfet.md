@@ -37,7 +37,7 @@ ngspice: element `J`, `.model ... njf|pjf`, level 1 (`jfet/`). Shichman-Hodges c
 | `eg` | `eg` | `f64 = 1.11` | eV | Bandgap voltage. | default | none |
 | `kf` | `kf` | `f64 = 0.0` | — | Flicker Noise Coefficient. | default | none |
 | `af` | `af` | `f64 = 1.0` | — | Flicker Noise Exponent. | default | none |
-| `nlev` | `nlev` | `i32 = 2` | — | Noise equation selector. | default | the values the model accepts (the model task writes the range) |
+| `nlev` | `nlev` | `i32 = 2` | — | Noise equation selector: below 3 the channel noise of `2/3 gm`, 3 and above the channel-charge noise with `gdsnoi`; ngspice accepts any integer (`jfetnoi.c` tests only `nlev < 3`). | default | none (ngspice raises no error; ruling 2026-12-22) |
 | `gdsnoi` | `gdsnoi` | `f64 = 1.0` | — | Channel noise coefficient. | default | none |
 
 ## `Jfet2(d, g, s)`
@@ -55,19 +55,19 @@ ngspice: element `J`, `.model ... njf|pjf level=2` (`jfet2/`). The Parker-Skelle
 | `temp` | `temp` | `Option<f64>` | °C | Instance temperature. | option | none |
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | Instance temperature difference. | default | none |
 | `tnom` | `tnom` | `f64 = 27.0` | °C | Parameter measurement temperature. | computed (ngspice: the run's nominal temperature, design 3.4 rule 6) | none |
-| `acgam` | `acgam` | `f64 = 0.0` | 1/V | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
+| `acgam` | `acgam` | `f64 = 0.0` | — | Capacitance vds modulation (`psmodel.h` 92; `jfet2parm.h` has no description): the share of the drain voltage in the effective gate voltage of the gate charge, a pure number (`gac` of `psmodel.c` 274). | default | none |
 | `af` | `af` | `f64 = 1.0` | — | Flicker Noise Exponent. | default | none |
 | `beta` | `beta` | `f64 = 0.0001` | A/V^2 | Transconductance parameter. | default | none |
 | `cds` | `cds` | `f64 = 0.0` | F | D-S junction capacitance. | default | none |
 | `cgd` | `cgd` | `f64 = 0.0` | F | G-D junction capacitance. | default | none |
 | `cgs` | `cgs` | `f64 = 0.0` | F | G-S junction capacitance. | default | none |
-| `delta` | `delta` | `f64 = 0.0` | — | Coef of thermal current reduction. | default | none |
-| `hfeta` | `hfeta` | `f64 = 0.0` | — | Drain feedback modulation. | default | none |
-| `hfe1` | `hfe1` | `f64 = 0.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
-| `hfe2` | `hfe2` | `f64 = 0.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
-| `hfg1` | `hfg1` | `f64 = 0.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
-| `hfg2` | `hfg2` | `f64 = 0.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
-| `mvst` | `mvst` | `f64 = 0.0` | — | Modulation index for subthreshold current. | default | none |
+| `delta` | `delta` | `f64 = 0.0` | 1/W | Coef of thermal current reduction: the drain current is divided by `1 + delta/area · P`, `P` the averaged power in W (`psmodel.c` 191). | default | none |
+| `hfeta` | `hfeta` | `f64 = 0.0` | — | Drain feedback modulation: the ac source feedback (`psmodel.h` 95, `eta` of `psmodel.c` 129). | default | none |
+| `hfe1` | `hfe1` | `f64 = 0.0` | 1/V | Ac source feedback vgd modulation (`psmodel.h` 96): multiplies the trapped `vgd` in `eta` (`psmodel.c` 129). | default | none |
+| `hfe2` | `hfe2` | `f64 = 0.0` | 1/V | Ac source feedback vgs modulation (`psmodel.h` 97): multiplies the trapped `vgs` in `eta` (`psmodel.c` 129). | default | none |
+| `hfg1` | `hfg1` | `f64 = 0.0` | 1/V | Ac drain feedback vgs modulation (`psmodel.h` 99): multiplies the trapped `vgs` in `gam` (`psmodel.c` 130). | default | none |
+| `hfg2` | `hfg2` | `f64 = 0.0` | 1/V | Ac drain feedback vgd modulation (`psmodel.h` 100): multiplies the trapped `vgd` in `gam` (`psmodel.c` 130). | default | none |
+| `mvst` | `mvst` | `f64 = 0.0` | 1/V | Modulation index for subthreshold current: `vst (1 + mvst vds)` (`psmodel.c` 134). | default | none |
 | `mxi` | `mxi` | `f64 = 0.0` | — | Saturation potential modulation parameter. | default | none |
 | `fc` | `fc` | `f64 = 0.5` | — | Forward bias junction fit parm. | default | none |
 | `ibd` | `ibd` | `f64 = 0.0` | A | Breakdown current of diode jnc. | default | none |
@@ -75,8 +75,8 @@ ngspice: element `J`, `.model ... njf|pjf level=2` (`jfet2/`). The Parker-Skelle
 | `kf` | `kf` | `f64 = 0.0` | — | Flicker Noise Coefficient. | default | none |
 | `lambda` | `lambda` | `f64 = 0.0` | 1/V | Channel length modulation param. | default | none |
 | `lfgam` | `lfgam` | `f64 = 0.0` | — | Drain feedback parameter. | default | none |
-| `lfg1` | `lfg1` | `f64 = 0.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
-| `lfg2` | `lfg2` | `f64 = 0.0` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
+| `lfg1` | `lfg1` | `f64 = 0.0` | 1/V | Dc drain feedback vgs modulation (`psmodel.h` 78): multiplies the trapped `vgs` in the dc feedback (`psmodel.c` 128). | default | none |
+| `lfg2` | `lfg2` | `f64 = 0.0` | 1/V | Dc drain feedback vgd modulation (`psmodel.h` 79): multiplies the trapped `vgd` in the dc feedback (`psmodel.c` 128). | default | none |
 | `n` | `n` | `f64 = 1.0` | — | Gate junction ideality factor. | default | none |
 | `p` | `p` | `f64 = 2.0` | — | Power law (triode region). | default | none |
 | `vbi` | `vbi` | `f64 = 1.0` | V | Gate junction potential. | default | none |
@@ -114,5 +114,5 @@ ngspice: element `J`, `.model ... njf|pjf level=2` (`jfet2/`). The Parker-Skelle
 5. **`ic` and its vectors** are the scalar params `icvds`, `icvgs` of the table: given, the branch is held at the value in the operating point of a transient (section 16 H7).
 6. **The `where` column is `none` where ngspice's setup and temperature functions return no error for the parameter**; the model task adds the `where`s of the errors it finds when it reads the setup (design 3.5 rule 1) and lists them in its notes.
 7. **Units** come from ngspice's manual and the load function: where ngspice's parameter table gives no description, the row says so and the unit is the one the quantity has in the equation that reads it.
-8. **`Jfet2` is a module of its own** (design 3.1 rule 1: `level=2` selects another table). The Parker-Skellern equations are `Jfet2`'s; its params `hfe1`, `hfe2`, `hfg1`, `hfg2`, `lfg1`, `lfg2`, `acgam` have no description in ngspice's table and are the coefficients of `jfet2load.c` that the model task names.
+8. **`Jfet2` is a module of its own** (design 3.1 rule 1: `level=2` selects another table). The Parker-Skellern equations are `Jfet2`'s; its params `hfe1`, `hfe2`, `hfg1`, `hfg2`, `lfg1`, `lfg2`, `acgam` have no description in ngspice's table (`jfet2parm.h`); their meanings and units are those of `psmodel.h` 70-103 and the equations of `psmodel.c` that read them.
 9. **`vtotc`, `betatce` and `xti` are `Option<f64>`**: `jfettemp.c` reads their given-ness (`vtotc` given selects `vto + vtotc ΔT` over `vto - tcv ΔT`; `betatce` given selects `beta 1.01^(betatce ΔT)` over `beta (T / tnom)^bex`; `xti` given adds the `pow` term).

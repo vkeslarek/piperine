@@ -1,6 +1,7 @@
 //! Scope: crates in the POM (feature `msl-packages`): the crate graph as plain data,
 //! and, as later tasks land, the embedded `std` and its prelude, crates in the design, name resolution across crates and reflection over crates.
 
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
 use piperine_language::pom::{CrateGraph, CrateId, Design, DeclarationId, FileId, GraphError, PathId, Reflect, PomResolution};
 
 /// Builds designs over graphs of crates.
@@ -320,6 +321,17 @@ fn std_files_are_numbered_last() {
 }
 
 #[test]
+fn a_module_file_that_is_not_loaded_is_named_from_the_file_that_declares_it() {
+    // a diagnostic names the two candidates by the way from the declaring file, so it reads the same wherever the
+    // project stands
+    let messages = |design: Design| design.diagnostics().iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>();
+    let missing = Design::builder().source("/somewhere/deep/top.msl", "mod filters;\n").build();
+    assert_eq!(messages(missing), ["cannot find module `filters`: neither `filters.msl` nor `filters/mod.msl` exists"]);
+    let doubled = Design::builder().source("/somewhere/deep/top.msl", "mod filters;\n").source("/somewhere/deep/filters.msl", "").source("/somewhere/deep/filters/mod.msl", "").build();
+    assert_eq!(messages(doubled), ["module `filters` is ambiguous: both `filters.msl` and `filters/mod.msl` exist"]);
+}
+
+#[test]
 fn std_files_see_the_prelude() {
     let std = format!("pub mod prelude {{ pub const P: u32 = 1; }}\npub mod other {{ pub const Z: u32 = P; }}\n{CORE_UINT}");
     let design = Design::builder().std_source("lib.msl", &std).source("top.msl", "").build();
@@ -359,15 +371,12 @@ fn single_source_design_has_a_root_crate_named_by_its_file() {
 
 #[test]
 fn a_reserved_root_file_stem_is_reported_and_never_names_std() {
+    // §3.6.4 (H18): no diagnostic; the name keeps the sentence "never names std" (the proofs cite the test)
     for (file, name) in [("std.msl", "std_"), ("fn.msl", "fn_"), ("module.msl", "module_"), ("_.msl", "__")] {
         let design = Design::builder().source(file, "").build();
         let names: Vec<_> = design.crates().iter().map(|c| c.name().to_string()).collect();
         assert_eq!(names, [name, "std"], "{file}");
-        assert_eq!(CrateResolutions::codes(&design), ["E0171"], "{file}");
-        let stem = file.trim_end_matches(".msl");
-        let found = &design.diagnostics()[0];
-        assert!(found.diagnostic.message.contains(&format!("`{stem}`")), "{}", found.diagnostic.message);
-        assert_eq!(found.file, design.root_crate().root().file().id());
+        assert!(CrateResolutions::codes(&design).is_empty(), "{file}");
         // `crate_named("std")` is the standard library.
         assert!(design.crate_named("std").unwrap().is_std(), "{file}");
         assert!(CrateGraph::is_crate_name(name));
@@ -808,7 +817,7 @@ fn a_crate_lists_its_declared_dependencies() {
     assert!(design.std_crate().dependencies().is_empty());
 }
 
-const KINDS: &str = "pub module {M}() {}\npub fn {F}() -> u32 { 1 }\npub struct {S} { x: u32 }\npub enum {E} { A }\npub trait {T} {}\npub const {K}: u32 = 1;\nimpl {S} { pub const Z: u32 = 2; }\npub mod {N} {}\npub nature {Nat} { value: f64 }\n";
+const KINDS: &str = "pub module {M}() {}\npub fn {F}() -> u32 { 1 }\npub struct {S} { x: u32 }\npub enum {E} { A }\npub trait {T} {}\npub const {K}: u32 = 1;\nimpl {S} { pub const Z: u32 = 2; }\npub mod {N} {}\npub nature {Nat};\n";
 
 #[test]
 fn collections_list_the_root_crate_and_a_crate_lists_its_own() {

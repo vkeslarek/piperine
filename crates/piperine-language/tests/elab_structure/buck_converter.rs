@@ -66,8 +66,10 @@ impl FixtureComparison {
     }
 }
 
-/// The second: `Pid` folds `DUTY_MAX as i32` where the fixture writes the cast.
-const PID_FOLD: (&str, &str) = ("(2880u12 as i32)", "2880i32");
+/// The second: `Dpwm` lowers `N_PERIOD - 1` and `N_PERIOD - DEAD_COUNTS` as written over the constants' values, where the
+/// fixture writes the folded numbers. A reaction asks no known value, so no value the elaborator could compute takes the
+/// place of an operator (P3.3); `Pid`'s `DUTY_MAX as i32`, once folded, is the fixture's cast since.
+const DPWM_RESIDUALS: [(&str, &str); 2] = [("(count == 399u9)", "(count == (400u9 - 1u9))"), ("(next < 396u9)", "(next < (400u9 - 4u9))")];
 
 /// The one difference of `GateDriver`: its delayed definitions give no value to its `out` ports, so each writes its
 /// initial value (§3.3.4) and the fixture, the earlier transcription, has none.
@@ -76,10 +78,12 @@ const GATE_DRIVER_INITIAL_VALUES: [(&str, &str); 2] = [("carrier hs_gate: bool o
 #[test]
 fn six_slice_bodies_equal_their_hand_built_fixtures() {
     // DIG-14 AC 1, C128. Osc prints exactly and GateDriver by its two initial values; the others differ by the rise guard
-    // (SetpointReg `wr`, RefRamp `tick`, Adc `sample`, Pid `tick`) and Pid also by the fold.
+    // (SetpointReg `wr`, RefRamp `tick`, Adc `sample`, Pid `tick`).
     let ir = BuckElaboration::buck_ir();
     let print = ir.print_structural();
-    let pid = vec![FixtureComparison::standard_library_rise_guard("tick"), FixtureComparison::pair(PID_FOLD)];
+    let pid = vec![FixtureComparison::standard_library_rise_guard("tick")];
+    let integer_pid_source = format!("{}\n{}", BuckSource::spec(), BuckSource::module_with_digital(BuckSource::INTEGER_CONTROL, "Pid"));
+    let integer_pid = SourceElaboration::ir(&integer_pid_source, "Pid").print_structural();
     let cases: [(&str, &str, Vec<(String, String)>); 6] = [
         ("osc", "Osc", vec![]),
         ("gate_driver", "GateDriver", GATE_DRIVER_INITIAL_VALUES.map(FixtureComparison::pair).to_vec()),
@@ -91,10 +95,12 @@ fn six_slice_bodies_equal_their_hand_built_fixtures() {
     for (file, body, differences) in cases {
         let header = format!("body {body}");
         let mut expected = FixtureComparison::item(&BuckSource::golden(file), &header);
+        // the fixture of `Pid` is the integer compensator, which the package writes in fixed point (FIX-01)
+        let elaborated = if body == "Pid" { &integer_pid } else { &print };
         for difference in &differences {
             expected = FixtureComparison::replace_once(&expected, difference);
         }
-        FixtureComparison::assert_same(body, &expected, &FixtureComparison::item(&print, &header));
+        FixtureComparison::assert_same(body, &expected, &FixtureComparison::item(elaborated, &header));
     }
 }
 
@@ -108,29 +114,44 @@ fn dpwm_and_analog_to_digital_differ_only_as_listed() {
     let print = ir.print_structural();
 
     // Dpwm adds the `Never` monitor the source places (child, its carrier, the drive of that
-    // carrier); its reaction equals the fixture's, the rise guard of `clk` apart.
+    // carrier); its reaction equals the fixture's, the rise guard of `clk` and the two residuals of `DPWM_RESIDUALS` apart.
     let dpwm_extras = [
         Extra("  carrier no_shoot_through.bad: bool signal"),
         Extra("  child no_shoot_through: Never  nodes ()  params ()  carriers (clk, no_shoot_through.bad)"),
         Extra("  drive no_shoot_through.bad = (hs & ls)"),
     ];
     let elaborated = FixtureComparison::item(&print, "body Dpwm");
-    let expected = FixtureComparison::replace_once(&FixtureComparison::item(&BuckSource::golden("dpwm"), "body Dpwm"), &FixtureComparison::standard_library_rise_guard("clk"));
+    let mut expected = FixtureComparison::replace_once(&FixtureComparison::item(&BuckSource::golden("dpwm"), "body Dpwm"), &FixtureComparison::standard_library_rise_guard("clk"));
+    for difference in DPWM_RESIDUALS {
+        expected = FixtureComparison::replace_once(&expected, &FixtureComparison::pair(difference));
+    }
     FixtureComparison::assert_same("Dpwm", &expected, &FixtureComparison::without(&elaborated, &dpwm_extras));
     // Its two functions are the fixture's.
     FixtureComparison::assert_same("dithered_width", &FixtureComparison::item(&BuckSource::golden("dpwm"), "fn dithered_width"), &FixtureComparison::item(&print, "fn dithered_width"));
     FixtureComparison::assert_same("rev3", &FixtureComparison::item(&BuckSource::golden("dpwm"), "fn rev3"), &FixtureComparison::item(&print, "fn rev3"));
 
-    // A2D (the fixture `comparator`) adds the `init` of each `above`: two signals and an event for
+    // A2D (the fixture `comparator`) adds the four operators and the `init` of each `above`: two signals and an event for
     // each, numbered after the cross, so the second cross is E2 where the fixture has E1. Each
     // `above` is one reaction on both its events (FIX-13: `cross(e) || (init() && e > 0.0)` is a
     // head split per disjunct), its body under the `fired` guard, where the fixture has one
-    // reaction per cross and no `init`.
+    // reaction per cross and no `init`. The two values the crossings watch are explicit nodes the host reads by name,
+    // each bound once (T777) by the `analog` block, which every solve evaluates (§10 rule 10).
     let a2d_extras = [
-        Extra("  carrier above$0.init$0.up: bool signal init true"),
-        Extra("  carrier above$1.init$0.up: bool signal init true"),
-        Extra("  event E1 changed above$0.init$0.up"),
-        Extra("  event E3 changed above$1.init$0.up"),
+        Extra("  observable \"rising\" Signal Tracked = rising"),
+        Extra("  observable \"falling\" Signal Tracked = falling"),
+        Extra("  local falling: f64"),
+        Extra("  local rising: f64"),
+        Extra("  analog"),
+        Extra("    let rising = ((probe(a, gnd) - vth) - (hyst / 2.0))"),
+        Extra("    let falling = ((vth - (hyst / 2.0)) - probe(a, gnd))"),
+        Extra("  carrier above#[0].init#[0].up: bool signal init true"),
+        Extra("  carrier above#[1].init#[0].up: bool signal init true"),
+        Extra("  hoisted above#[0]: above"),
+        Extra("  hoisted above#[0].init#[0]: init"),
+        Extra("  hoisted above#[1]: above"),
+        Extra("  hoisted above#[1].init#[0]: init"),
+        Extra("  event E1 changed above#[0].init#[0].up"),
+        Extra("  event E3 changed above#[1].init#[0].up"),
         Extra("  reaction R0 on (E0, E1)"),
         Extra("    if (fired(E0) || (fired(E1) && (((probe(a, gnd) - vth) - (hyst / 2.0)) > 0.0))) { d <- true } else { () }"),
         Extra("  reaction R1 on (E2, E3)"),

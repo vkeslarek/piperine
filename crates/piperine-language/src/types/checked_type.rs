@@ -1,6 +1,12 @@
 //! The types of the supported subset, as data.
 
-use crate::pom::{BodyExpressionId, CalleeMethod, DeclarationId, Design, NumberFamily, PrimitiveType, Reflect};
+mod given_expression;
+mod placed_term;
+
+use std::cell::RefCell;
+
+use crate::pom::{BodyExpressionId, CalleeMethod, DeclarationId, DeclarationKind, Design, NumberFamily, PrimitiveType, Reflect};
+use super::{GivenExpression, PlacedTerm};
 
 /// A type of the subset. There is no inference variable but the capture of a function type ([`Capture`]): what is outside
 /// the subset is refused by the checker, never given a `CheckedType`. The one open type is [`CheckedType::Param`], a generic parameter of the
@@ -183,14 +189,14 @@ impl Ord for Capture {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RecordType {
     /// The fields written at the call, each with the type of its value.
-    pub fields: Vec<RecordField>,
+    pub fields: Vec<RecordTypeField>,
     /// The type parameter of the named variadic the call forwards, `None` for a call that forwards none.
     pub forward: Option<DeclarationId>,
 }
 
 /// One field of an anonymous record type: its name and the type of its value.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct RecordField {
+pub struct RecordTypeField {
     /// The field's name, as written (`level` of `level: 1`).
     pub name: String,
     /// The type of the field's value.
@@ -214,12 +220,47 @@ impl TypeSpelling {
         let name = data.name.as_ref()?;
         match self {
             TypeSpelling::Message => Some(name.text.clone()),
-            TypeSpelling::Path => {
-                let declared = design.declaration(declaration);
-                let qualified = declared.qualified_name();
-                Some(if declared.owning_crate().is_std() { format!("std::{qualified}") } else { qualified })
-            }
+            TypeSpelling::Path => Some(self.qualified(design, declaration)),
         }
+    }
+
+    /// The path of `declaration`, one with no name of its own (a block of behavior) included: `std::` first for one the library
+    /// declares, and `crate$name::` first where another crate holds an item of the same path, so `fir::gain` of the root and of a
+    /// dependency are two names. No name of a source holds a `$`.
+    pub fn qualified(self, design: &Design, declaration: DeclarationId) -> String {
+        let declared = design.declaration(declaration);
+        let qualified = declared.qualified_name();
+        let owner = declared.owning_crate();
+        if owner.is_std() {
+            format!("std::{qualified}")
+        } else if Self::is_held_by_another_crate(design, declaration) {
+            format!("crate${}::{qualified}", owner.name())
+        } else {
+            qualified
+        }
+    }
+
+    /// Whether a crate other than that of `declaration`, the library apart, holds an item at the path of the item of a
+    /// namespace that is or holds `declaration`.
+    fn is_held_by_another_crate(design: &Design, declaration: DeclarationId) -> bool {
+        let owner = design.declaration(declaration).owning_crate();
+        let mut others = design.crates().into_iter().filter(|other| *other != owner && !other.is_std()).peekable();
+        if others.peek().is_none() {
+            return false;
+        }
+        let mut path = Vec::new();
+        let mut at = Some(design.declaration(declaration));
+        while let Some(declared) = at {
+            // what is below an item of a namespace is in it: the path starts at that item
+            if matches!(declared.declared_in().map(|holder| holder.kind()), Some(DeclarationKind::Namespace(_))) {
+                path.push(declared);
+            }
+            at = declared.declared_in();
+        }
+        others.any(|other| {
+            let found = path.iter().rev().try_fold(other.root().declaration(), |holder, declared| holder.children().into_iter().find(|child| child.name().is_some() && child.name() == declared.name()));
+            found.is_some() && !path.is_empty()
+        })
     }
 }
 
@@ -239,6 +280,51 @@ impl RecordType {
     }
 }
 
+/// Instances of generic structs and enums, each once, in the order met. A check meets an instance at every expression
+/// of its type, so whether one is held is asked of an index.
+#[derive(Default)]
+pub struct GenericInstances {
+    /// The instances in the order met.
+    ordered: Vec<Nominal>,
+    /// The same instances, by their order as values.
+    held: std::collections::BTreeSet<Nominal>,
+}
+
+impl GenericInstances {
+    /// Whether `nominal` is one of them.
+    pub fn holds(&self, nominal: &Nominal) -> bool {
+        self.held.contains(nominal)
+    }
+
+    /// Adds `nominal` after the ones held, when it is none of them.
+    pub fn push(&mut self, nominal: Nominal) {
+        if self.held.insert(nominal.clone()) {
+            self.ordered.push(nominal);
+        }
+    }
+
+    /// The instance met after `position` others.
+    pub fn at(&self, position: usize) -> Option<&Nominal> {
+        self.ordered.get(position)
+    }
+
+    /// Keeps the instances `keeps` accepts, in their order.
+    pub fn keep(&mut self, mut keeps: impl FnMut(&Nominal) -> bool) {
+        self.ordered.retain(|nominal| keeps(nominal));
+        self.held.retain(|nominal| keeps(nominal));
+    }
+
+    /// Whether there is none.
+    pub fn is_empty(&self) -> bool {
+        self.ordered.is_empty()
+    }
+
+    /// The instances in the order met.
+    pub fn into_ordered(self) -> Vec<Nominal> {
+        self.ordered
+    }
+}
+
 /// A struct or an enum by its declaration and the generic arguments it is written with: `Pair<f64>`
 /// is `Nominal { decl: Pair, arguments: [f64] }`. The arguments of a type that is not generic are
 /// empty, and two uses are one type exactly when their `Nominal`s are equal.
@@ -252,11 +338,6 @@ pub struct Nominal {
 }
 
 impl Nominal {
-    /// The generic arguments as written, `<f64, 4>`, or nothing for a type that has none.
-    pub fn arguments_name(&self, design: &Design) -> String {
-        self.arguments_spelled(design, TypeSpelling::Message)
-    }
-
     /// The generic arguments, `<f64, 4>`, each spelled as `spelling` says, or nothing for a type that has none.
     pub fn arguments_spelled(&self, design: &Design, spelling: TypeSpelling) -> String {
         if self.arguments.is_empty() {
@@ -266,19 +347,63 @@ impl Nominal {
         format!("<{}>", names.join(", "))
     }
 
+    /// The use with the const terms its arguments are or hold replaced by what `replace` gives for them
+    /// ([`CheckedType::replacing_terms`]).
+    pub fn replacing_terms(&self, replace: &dyn Fn(&ConstTerm) -> Option<ConstTerm>) -> Nominal {
+        Nominal { declaration: self.declaration, arguments: self.arguments.iter().map(|argument| argument.replacing_terms(replace)).collect() }
+    }
+
     /// The type `decl` names with no generic argument.
     pub fn plain(decl: DeclarationId) -> Nominal {
         Nominal { declaration: decl, arguments: Vec::new() }
     }
 }
 
+/// What a const term of a type counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LengthMeasure {
+    /// The elements of an array, or a const argument of a generic type.
+    Elements,
+    /// The bits of a number (`UInt<{ n }>`, `Float<{ n * 16 }>`).
+    Bits,
+}
+
+/// Two lengths, or two widths, that a definition can only accept: they are compared by value where they have one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeferredLength {
+    /// The one found.
+    pub found: Length,
+    /// The one wanted.
+    pub expected: Length,
+    /// What the two count.
+    pub measure: LengthMeasure,
+}
+
 impl CheckedType {
+    /// What a message calls the type of an expression that never gives a value (§1.5.16).
+    pub(in crate::types) const NEVER_NAME: &'static str = "!";
+
+    /// Whether a value of this type is one of the elaboration alone, which no carrier holds (§1 rule 9, §13 rule 8): a
+    /// text, a range, an iterator, a module template or an `Event`.
+    pub fn is_elaboration_value(&self) -> bool {
+        matches!(self, CheckedType::Str | CheckedType::Range { .. } | CheckedType::Iterator { .. } | CheckedType::Module(_) | CheckedType::Event)
+    }
+
     /// Whether a value of this type may stand where `expected` is wanted: equal types, where an array
     /// length built from const parameters agrees with any other length until the item is instantiated
     /// ([`Length::fits`]); the arguments of a generic type are compared the same way.
     pub fn fits(&self, expected: &CheckedType) -> bool {
+        self.fits_by(expected, &|_| false)
+    }
+
+    /// [`CheckedType::fits`] where a const argument `is_open` says has its value only in a body may be any other: the two are
+    /// compared there ([`CheckedType::deferred_lengths`]).
+    pub(in crate::types) fn fits_by(&self, expected: &CheckedType, is_open: &dyn Fn(&ConstTerm) -> bool) -> bool {
+        let all_fit = |found: &[CheckedType], wanted: &[CheckedType]| found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits_by(wanted, is_open));
         match (self, expected) {
-            (CheckedType::Array(found, found_length), CheckedType::Array(wanted, wanted_length)) => found.fits(wanted) && found_length.fits(wanted_length),
+            (CheckedType::Array(found, found_length), CheckedType::Array(wanted, wanted_length)) => found.fits_by(wanted, is_open) && found_length.fits(wanted_length),
+            // one discrete nature is of one value type (§6.1.3)
+            (CheckedType::Carrier { nature: found, value: found_value }, CheckedType::Carrier { nature: wanted, value: wanted_value }) => found == wanted && found_value.fits_by(wanted_value, is_open),
             // `gnd` is a node of every continuous nature (§6 rule 1): it stands where a node of a nature is wanted, and one such
             // node where any node is (the arms of a node chosen at elaboration, §1.4.7)
             (CheckedType::AnyNode, CheckedType::Node(_)) | (CheckedType::Node(_), CheckedType::AnyNode) => true,
@@ -290,16 +415,19 @@ impl CheckedType {
             (CheckedType::OpenInteger(_), other) | (other, CheckedType::OpenInteger(_)) => other.is_integer(),
             // a width an instantiation has not given yet agrees with every float; a number that is no float width with none
             (CheckedType::GenericFloat { width }, other) | (other, CheckedType::GenericFloat { width }) if !matches!(width, ConstTerm::Value(_)) => other.is_float(),
-            (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)),
-            // a range and an iterator fit by their elements, as an array does, with the same flags
-            (CheckedType::Range { element: found, iterable: found_iterable }, CheckedType::Range { element: wanted, iterable: wanted_iterable }) => found_iterable == wanted_iterable && found.fits(wanted),
-            (CheckedType::Iterator { element: found, reversible: found_reversible }, CheckedType::Iterator { element: wanted, reversible: wanted_reversible }) => found_reversible == wanted_reversible && found.fits(wanted),
-            (CheckedType::Fn(found, found_result, _), CheckedType::Fn(wanted, wanted_result, _)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)) && found_result.fits(wanted_result),
+            (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => all_fit(found, wanted),
+            // a range fits by its elements, whichever bounds it has: they are one type (H.9), and an iteration over one with
+            // no end stops the run; an iterator fits by its elements where it runs backwards when that is wanted
+            (CheckedType::Range { element: found, .. }, CheckedType::Range { element: wanted, .. }) => found.fits_by(wanted, is_open),
+            (CheckedType::Iterator { element: found, reversible: found_reversible }, CheckedType::Iterator { element: wanted, reversible: wanted_reversible }) => (*found_reversible || !*wanted_reversible) && found.fits_by(wanted, is_open),
+            (CheckedType::Fn(found, found_result, _), CheckedType::Fn(wanted, wanted_result, _)) => all_fit(found, wanted) && found_result.fits_by(wanted_result, is_open),
             (CheckedType::Struct(found), CheckedType::Struct(wanted)) | (CheckedType::Enum(found), CheckedType::Enum(wanted)) | (CheckedType::Module(found), CheckedType::Module(wanted)) => {
                 found.declaration == wanted.declaration
                     && found.arguments.len() == wanted.arguments.len()
                     && found.arguments.iter().zip(&wanted.arguments).all(|pair| match pair {
-                        (GenericValue::Type(found), GenericValue::Type(wanted)) => found.fits(wanted),
+                        (GenericValue::Type(found), GenericValue::Type(wanted)) => found.fits_by(wanted, is_open),
+                        // an argument of a placed module has its value where the module is placed
+                        (GenericValue::Const(found), GenericValue::Const(wanted)) => found == wanted || [found, wanted].into_iter().any(|term| !term.placed_terms().is_empty() || is_open(term)),
                         (found, wanted) => found == wanted,
                     })
             }
@@ -314,7 +442,7 @@ impl CheckedType {
     pub fn fixes_an_opaque_width(&self, expected: &CheckedType, opaque: &dyn Fn(DeclarationId) -> bool) -> bool {
         match (self, expected) {
             (CheckedType::GenericInteger { width: ConstTerm::Param(parameter), .. }, CheckedType::Integer(_) | CheckedType::UnsignedInteger(_)) | (CheckedType::Integer(_) | CheckedType::UnsignedInteger(_), CheckedType::GenericInteger { width: ConstTerm::Param(parameter), .. }) => opaque(*parameter),
-            (CheckedType::Array(found, _), CheckedType::Array(wanted, _)) | (CheckedType::Range { element: found, .. }, CheckedType::Range { element: wanted, .. }) | (CheckedType::Iterator { element: found, .. }, CheckedType::Iterator { element: wanted, .. }) => found.fixes_an_opaque_width(wanted, opaque),
+            (CheckedType::Array(found, _), CheckedType::Array(wanted, _)) | (CheckedType::Range { element: found, .. }, CheckedType::Range { element: wanted, .. }) | (CheckedType::Iterator { element: found, .. }, CheckedType::Iterator { element: wanted, .. }) | (CheckedType::Carrier { value: found, .. }, CheckedType::Carrier { value: wanted, .. }) => found.fixes_an_opaque_width(wanted, opaque),
             (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => found.iter().zip(wanted).any(|(found, wanted)| found.fixes_an_opaque_width(wanted, opaque)),
             (CheckedType::Struct(found), CheckedType::Struct(wanted)) | (CheckedType::Enum(found), CheckedType::Enum(wanted)) => found.arguments.iter().zip(&wanted.arguments).any(|pair| match pair {
                 (GenericValue::Type(found), GenericValue::Type(wanted)) => found.fixes_an_opaque_width(wanted, opaque),
@@ -334,34 +462,48 @@ impl CheckedType {
         }
     }
 
-    /// The iterator an integer range with both bounds is (H.6 rule 3), reversible (H.7 rule 3); `None` for any other type.
-    pub fn range_iterator(&self) -> Option<CheckedType> {
+    /// The width of a number type as a const term, `None` for a literal's open width and for a type that is no number of a width.
+    pub(in crate::types) fn written_width(&self) -> Option<ConstTerm> {
         match self {
-            CheckedType::Range { element, iterable: true } => Some(CheckedType::Iterator { element: element.clone(), reversible: true }),
-            _ => None,
+            CheckedType::GenericInteger { width: ConstTerm::Inferred(_), .. } | CheckedType::GenericFloat { width: ConstTerm::Inferred(_) } => None,
+            CheckedType::GenericInteger { width, .. } | CheckedType::GenericFloat { width } => Some(width.clone()),
+            number => number.integer_shape().map(|(width, _)| width).or_else(|| number.float_width()).map(|width| ConstTerm::Value(i128::from(width))),
         }
     }
 
-    /// The pairs of lengths [`CheckedType::fits`] accepted without deciding them: where `self` and `expected`
-    /// have arrays whose lengths are not the same number and not the same parameter, because one is
+    /// The pairs of lengths and of widths [`CheckedType::fits`] accepted without deciding them: where `self` and `expected`
+    /// have arrays whose lengths, or numbers whose widths, are not the same number and not the same parameter, because one is
     /// built from const parameters. The instantiation compares each pair by value.
-    pub fn deferred_lengths(&self, expected: &CheckedType) -> Vec<(Length, Length)> {
+    pub fn deferred_lengths(&self, expected: &CheckedType) -> Vec<DeferredLength> {
         match (self, expected) {
             (CheckedType::Array(found, found_length), CheckedType::Array(wanted, wanted_length)) => {
                 let mut pairs = found.deferred_lengths(wanted);
                 if found_length != wanted_length {
-                    pairs.push((found_length.clone(), wanted_length.clone()));
+                    pairs.push(DeferredLength { found: found_length.clone(), expected: wanted_length.clone(), measure: LengthMeasure::Elements });
                 }
                 pairs
             }
             (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => found.iter().zip(wanted).flat_map(|(found, wanted)| found.deferred_lengths(wanted)).collect(),
-            _ => Vec::new(),
+            (CheckedType::Range { element: found, .. }, CheckedType::Range { element: wanted, .. }) | (CheckedType::Iterator { element: found, .. }, CheckedType::Iterator { element: wanted, .. }) | (CheckedType::Carrier { value: found, .. }, CheckedType::Carrier { value: wanted, .. }) => found.deferred_lengths(wanted),
+            (CheckedType::Fn(found, found_result, _), CheckedType::Fn(wanted, wanted_result, _)) => found.iter().zip(wanted).flat_map(|(found, wanted)| found.deferred_lengths(wanted)).chain(found_result.deferred_lengths(wanted_result)).collect(),
+            // the type arguments of one generic item: `Option<[f64; N]>` where `Option<[f64; 2]>` is wanted
+            (CheckedType::Struct(found), CheckedType::Struct(wanted)) | (CheckedType::Enum(found), CheckedType::Enum(wanted)) | (CheckedType::Module(found), CheckedType::Module(wanted)) => {
+                found.arguments.iter().zip(&wanted.arguments).flat_map(|pair| match pair {
+                    (GenericValue::Type(found), GenericValue::Type(wanted)) => found.deferred_lengths(wanted),
+                    (GenericValue::Const(found), GenericValue::Const(wanted)) if found != wanted => vec![DeferredLength { found: Length::Generic(found.clone()), expected: Length::Generic(wanted.clone()), measure: LengthMeasure::Elements }],
+                    _ => Vec::new(),
+                }).collect()
+            }
+            (found, wanted) => match (found.written_width(), wanted.written_width()) {
+                (Some(found), Some(wanted)) if found != wanted => vec![DeferredLength { found: Length::Generic(found), expected: Length::Generic(wanted), measure: LengthMeasure::Bits }],
+                _ => Vec::new(),
+            },
         }
     }
 
     /// Every instance of a generic struct or enum the type holds, each with all its arguments given (no parameter in
     /// them), an instance's own arguments before it: what the elaborator gives an arena entry.
-    pub fn generic_instances(&self, out: &mut Vec<Nominal>) {
+    pub fn generic_instances(&self, out: &mut GenericInstances) {
         match self {
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
                 nominal.arguments.iter().for_each(|argument| {
@@ -369,7 +511,7 @@ impl CheckedType {
                         ty.generic_instances(out);
                     }
                 });
-                if !nominal.arguments.is_empty() && !self.has_param() && !out.contains(nominal) {
+                if !nominal.arguments.is_empty() && !out.holds(nominal) && !self.has_param() {
                     out.push(nominal.clone());
                 }
             }
@@ -411,6 +553,53 @@ impl CheckedType {
         }
     }
 
+    /// The type with each const term it holds, the length of an array, the width of a number or a const argument of a struct or an enum at any
+    /// depth, in what a carrier carries too, replaced by the number `read` gives for it; one `read` gives nothing for stays as it is.
+    pub fn reading_terms(&self, read: &dyn Fn(&ConstTerm) -> Option<i128>) -> CheckedType {
+        self.replacing_terms(&|term| read(term).map(ConstTerm::Value))
+    }
+
+    /// The type with each const term it holds, at the places [`CheckedType::reading_terms`] names, replaced by the term
+    /// `replace` gives for it; one `replace` gives nothing for stays as it is.
+    pub fn replacing_terms(&self, replace: &dyn Fn(&ConstTerm) -> Option<ConstTerm>) -> CheckedType {
+        let within = |ty: &CheckedType| Box::new(ty.replacing_terms(replace));
+        match self {
+            CheckedType::Array(element, length) => CheckedType::Array(within(element), length.replacing_terms(replace)),
+            CheckedType::Struct(nominal) => CheckedType::Struct(nominal.replacing_terms(replace)),
+            CheckedType::Enum(nominal) => CheckedType::Enum(nominal.replacing_terms(replace)),
+            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| item.replacing_terms(replace)).collect()),
+            CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| param.replacing_terms(replace)).collect(), within(ret), capture.clone()),
+            CheckedType::Carrier { nature, value } => CheckedType::Carrier { nature: *nature, value: within(value) },
+            CheckedType::Range { element, iterable } => CheckedType::Range { element: within(element), iterable: *iterable },
+            CheckedType::Iterator { element, reversible } => CheckedType::Iterator { element: within(element), reversible: *reversible },
+            CheckedType::GenericInteger { signed, width } => match replace(width) {
+                Some(ConstTerm::Value(bits)) => match u32::try_from(bits).ok().filter(|bits| *bits > 0) {
+                    Some(bits) if *signed => CheckedType::Integer(bits),
+                    Some(bits) => CheckedType::UnsignedInteger(bits),
+                    None => self.clone(),
+                },
+                Some(replaced) => CheckedType::GenericInteger { signed: *signed, width: replaced },
+                None => self.clone(),
+            },
+            CheckedType::GenericFloat { width } => match replace(width) {
+                Some(ConstTerm::Value(bits)) => u32::try_from(bits).ok().and_then(CheckedType::float).unwrap_or_else(|| self.clone()),
+                Some(replaced) => CheckedType::GenericFloat { width: replaced },
+                None => self.clone(),
+            },
+            other => other.clone(),
+        }
+    }
+
+    /// Every const term the type holds, at the places [`CheckedType::reading_terms`] names.
+    pub fn const_terms(&self) -> Vec<ConstTerm> {
+        let found = RefCell::new(Vec::new());
+        self.replacing_terms(&|term| {
+            found.borrow_mut().push(term.clone());
+            None
+        });
+        found.into_inner()
+    }
+
     /// Whether a type parameter is mentioned anywhere in the type, an argument and a length included.
     pub fn has_param(&self) -> bool {
         match self {
@@ -422,11 +611,7 @@ impl CheckedType {
             CheckedType::Tuple(items) => items.iter().any(CheckedType::has_param),
             CheckedType::Record(record) => record.forward.is_some() || record.fields.iter().any(|field| field.value_type.has_param()),
             CheckedType::Array(element, length) => element.has_param() || matches!(length, Length::Generic(_)),
-            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal) => nominal.arguments.iter().any(|argument| match argument {
-                GenericValue::Type(ty) => ty.has_param(),
-                GenericValue::Const(ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Expression(_)) => true,
-                _ => false,
-            }),
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal) => nominal.arguments.iter().any(GenericValue::has_param),
             _ => false,
         }
     }
@@ -447,9 +632,33 @@ impl CheckedType {
     pub fn iterator_result_can_run_backward(&self, row: CalleeMethod) -> Option<bool> {
         match row {
             CalleeMethod::ArrayIter | CalleeMethod::IteratorRev => Some(true),
-            CalleeMethod::IteratorMap | CalleeMethod::IteratorEnumerate => Some(matches!(self, CheckedType::Iterator { reversible: true, .. })),
+            CalleeMethod::IteratorMap | CalleeMethod::IteratorEnumerate => Some(self.is_reversible_source()),
             CalleeMethod::IteratorFilter => Some(false),
             _ => None,
+        }
+    }
+
+    /// Whether the engine's row `row` applies to this receiver: `rev` to a reversible source alone (H.7 rule 3), and no method of an
+    /// iterator to a range without both bounds (H.6 rule 3). `Iterator<T>` and `Range<T>` do not write either condition.
+    pub fn admits_row(&self, row: CalleeMethod) -> bool {
+        match self {
+            CheckedType::Iterator { reversible, .. } => *reversible || row != CalleeMethod::IteratorRev,
+            CheckedType::Range { iterable, .. } => *iterable || !row.is_iterator_row(),
+            _ => true,
+        }
+    }
+
+    /// Whether this is a source `rev` applies to (H.7 rule 3): an iterator known to be reversible, or an integer range with both bounds.
+    pub fn is_reversible_source(&self) -> bool {
+        matches!(self, CheckedType::Iterator { reversible: true, .. } | CheckedType::Range { iterable: true, .. })
+    }
+
+    /// The type of a choice whose first value has this type: an iterator a choice gives is no source H.7 rule 3 lists, so it
+    /// cannot run backwards, whichever its values could; any other type is itself.
+    pub fn of_a_choice(self) -> CheckedType {
+        match self {
+            CheckedType::Iterator { element, .. } => CheckedType::Iterator { element, reversible: false },
+            other => other,
         }
     }
 
@@ -494,6 +703,14 @@ pub enum Length {
 }
 
 impl Length {
+    /// The most elements an array holds (Appendix C.2.1): 2^32.
+    pub const LIMIT: u64 = 1 << 32;
+
+    /// Why an array of `count` elements is refused (`E0104`), `None` for a count within [`Length::LIMIT`].
+    pub fn past_limit(count: u128) -> Option<String> {
+        (count > u128::from(Self::LIMIT)).then(|| format!("an array of {count} elements is longer than the limit of 2^32 ({}) elements (Appendix C.2.1)", Self::LIMIT))
+    }
+
     /// Whether some length is both `self` and `other`, a length built from const parameters standing for any number.
     pub fn overlaps(&self, other: &Length) -> bool {
         match (self, other) {
@@ -516,6 +733,32 @@ impl Length {
         }
     }
 
+    /// The length with the term it is replaced by what `replace` gives for it; a number no length is leaves it as it is.
+    pub fn replacing_terms(&self, replace: &dyn Fn(&ConstTerm) -> Option<ConstTerm>) -> Length {
+        let Length::Generic(term) = self else { return self.clone() };
+        match replace(term) {
+            Some(ConstTerm::Value(count)) => u64::try_from(count).map_or_else(|_| self.clone(), Length::Fixed),
+            Some(replaced) => Length::Generic(replaced),
+            None => self.clone(),
+        }
+    }
+
+    /// The const term of a length built from const parameters, `None` for a number.
+    pub fn term(&self) -> Option<&ConstTerm> {
+        match self {
+            Length::Fixed(_) => None,
+            Length::Generic(term) => Some(term),
+        }
+    }
+
+    /// The length as a const term: a number is its value.
+    pub fn into_term(self) -> ConstTerm {
+        match self {
+            Length::Fixed(count) => ConstTerm::Value(i128::from(count)),
+            Length::Generic(term) => term,
+        }
+    }
+
     /// The length as a number, `None` for a generic one.
     pub fn fixed(&self) -> Option<u64> {
         match self {
@@ -532,7 +775,12 @@ impl Length {
             Length::Generic(ConstTerm::Bool(b)) => b.to_string(),
             Length::Generic(ConstTerm::Param(param)) => design.declaration_data(*param).name.as_ref().map_or_else(|| "N".to_string(), |n| n.text.clone()),
             Length::Generic(ConstTerm::Expression(expr)) => format!("{{{}}}", design.expression(*expr).text()),
-            Length::Generic(ConstTerm::Width(param)) => format!("{}::WIDTH", design.declaration_data(*param).name.as_ref().map_or("T", |n| n.text.as_str())),
+            Length::Generic(ConstTerm::Given(given)) => format!("{{{}}}", given.name(design)),
+            Length::Generic(ConstTerm::Placed(placed)) => Length::Generic(placed.term().clone()).name(design),
+            Length::Generic(ConstTerm::Width(ty)) => match &**ty {
+                CheckedType::Param(param) => format!("{}::WIDTH", design.declaration_data(*param).name.as_ref().map_or("T", |n| n.text.as_str())),
+                open => format!("{}::WIDTH", open.source_name(design)),
+            },
             Length::Generic(ConstTerm::Inferred(_)) => "_".to_string(),
         }
     }
@@ -561,6 +809,25 @@ pub enum GenericValue {
 }
 
 impl GenericValue {
+    /// Whether a parameter is mentioned anywhere in the argument, one the use of it has still to give.
+    pub fn has_param(&self) -> bool {
+        match self {
+            GenericValue::Type(ty) => ty.has_param(),
+            GenericValue::Const(ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Expression(_) | ConstTerm::Given(_) | ConstTerm::Placed(_)) => true,
+            _ => false,
+        }
+    }
+
+    /// The argument with the const terms it is or holds replaced by what `replace` gives for them
+    /// ([`CheckedType::replacing_terms`]).
+    pub fn replacing_terms(&self, replace: &dyn Fn(&ConstTerm) -> Option<ConstTerm>) -> GenericValue {
+        match self {
+            GenericValue::Type(held) => GenericValue::Type(held.replacing_terms(replace)),
+            GenericValue::Const(term) => GenericValue::Const(replace(term).unwrap_or_else(|| term.clone())),
+            GenericValue::Function(_) | GenericValue::Closure(_) => self.clone(),
+        }
+    }
+
     /// The argument as a model author writes it, for messages.
     pub fn name(&self, design: &Design) -> String {
         self.spell(design, TypeSpelling::Message)
@@ -579,7 +846,7 @@ impl GenericValue {
 
 /// A const generic argument as the checker knows it: folded where it can be, else a name or an
 /// expression the elaborator folds per instantiation (§3.8.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ConstTerm {
     /// An integer value.
     Value(i128),
@@ -589,9 +856,15 @@ pub enum ConstTerm {
     Param(DeclarationId),
     /// An expression over const parameters, folded when the item is instantiated.
     Expression(BodyExpressionId),
-    /// `T::WIDTH` of a type parameter bound by `Repr` (§2): the number of levels of whatever `T` is
-    /// instantiated with.
-    Width(DeclarationId),
+    /// An expression over the const parameters of another generic item, with what the use of that item gives them: the length
+    /// `N + 1` of a field of `Tail<N>` read from a `Tail<M>`. Folded as an expression is, over its arguments' values.
+    Given(Box<GivenExpression>),
+    /// A term of a placed module read through the placement: the `n` of `t: [f64; n]` in `c.t`. It has the value the params of that
+    /// instance give it, in the body that places it.
+    Placed(Box<PlacedTerm>),
+    /// The `WIDTH` of the `Repr` of a type (§2) that reads a parameter, `T::WIDTH` or `Option::<T>::WIDTH`: the number of levels the
+    /// type has once its parameters are instantiated.
+    Width(Box<CheckedType>),
     /// The width of the float type of an unsuffixed float literal (§1.4.2), by its number: an inference variable of the
     /// body (§1.4.4) that the first use that fixes it settles, `64` when nothing does. `Float<_>` with this width is the type
     /// of such a literal while it is open.
@@ -599,6 +872,18 @@ pub enum ConstTerm {
 }
 
 impl ConstTerm {
+    /// The expressions the term folds: its own, and those of the arguments it is given.
+    pub fn expressions(&self) -> Vec<BodyExpressionId> {
+        match self {
+            ConstTerm::Expression(expression) => vec![*expression],
+            ConstTerm::Given(given) => std::iter::once(given.expression()).chain(given.arguments().flat_map(|argument| match argument {
+                GenericValue::Const(term) => term.expressions(),
+                _ => Vec::new(),
+            })).collect(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Whether some value is both `self` and `other`: a term built from const parameters stands for any value, a value for
     /// itself alone.
     pub fn overlaps(&self, other: &ConstTerm) -> bool {
@@ -633,7 +918,7 @@ impl CheckedType {
     /// expression has the length it is written with, which an instantiation can fold, not the callee's expression, which it cannot
     /// (`Obligation::SameLength` compares the two there).
     pub fn has_a_length_the_expected_expression_hides(&self, expected: &CheckedType) -> bool {
-        matches!((self, expected), (CheckedType::Array(_, found), CheckedType::Array(_, wanted @ Length::Generic(ConstTerm::Expression(_)))) if found != wanted && !matches!(found, Length::Generic(ConstTerm::Expression(_) | ConstTerm::Width(_))))
+        matches!((self, expected), (CheckedType::Array(_, found), CheckedType::Array(_, wanted @ Length::Generic(ConstTerm::Expression(_) | ConstTerm::Given(_)))) if found != wanted && !matches!(found, Length::Generic(ConstTerm::Expression(_) | ConstTerm::Given(_) | ConstTerm::Width(_))))
     }
 
     /// Whether this is a carrier, a node, or an array of them: what an array of carriers is made of.
@@ -642,6 +927,20 @@ impl CheckedType {
             CheckedType::Carrier { .. } | CheckedType::Node(_) => true,
             CheckedType::Array(element, _) => element.is_carrier_element(),
             _ => false,
+        }
+    }
+
+    /// Why the first array this type holds that is past [`Length::LIMIT`] is refused (`E0104`), itself or through its
+    /// elements, its items or its type arguments; `None` when each is within the limit.
+    pub fn array_past_limit(&self) -> Option<String> {
+        match self {
+            CheckedType::Array(element, length) => length.fixed().and_then(|count| Length::past_limit(u128::from(count))).or_else(|| element.array_past_limit()),
+            CheckedType::Tuple(items) => items.iter().find_map(CheckedType::array_past_limit),
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => nominal.arguments.iter().find_map(|argument| match argument {
+                GenericValue::Type(held) => held.array_past_limit(),
+                _ => None,
+            }),
+            _ => None,
         }
     }
 
@@ -658,6 +957,23 @@ impl CheckedType {
         match self {
             CheckedType::Array(element, _) => element.innermost(),
             other => other,
+        }
+    }
+
+    /// The number of array levels around the innermost element: 2 for `[[Bit; 4]; 2]`.
+    pub fn array_levels(&self) -> usize {
+        match self {
+            CheckedType::Array(element, _) => 1 + element.array_levels(),
+            _ => 0,
+        }
+    }
+
+    /// This type with what its first `levels` array levels hold replaced by `element`: the array of drives of an array of
+    /// resolved carriers.
+    pub fn with_element(&self, levels: usize, element: &CheckedType) -> CheckedType {
+        match self {
+            CheckedType::Array(inner, length) if levels > 0 => CheckedType::Array(Box::new(inner.with_element(levels - 1, element)), length.clone()),
+            _ => element.clone(),
         }
     }
 
@@ -681,6 +997,15 @@ impl CheckedType {
                 CheckedType::Array(Box::new(element.read_value()), length.clone())
             }
             other => other.clone(),
+        }
+    }
+
+    /// What a parameter of this type holds when the call leaves it out: of a reference to a carrier that may be left out, the
+    /// optional of the value the carrier reads (§3.2.8); of any other type, the type.
+    pub(crate) fn optional_read(&self, design: &Design) -> CheckedType {
+        match self.optional_payload(design) {
+            Some(carrier @ CheckedType::Carrier { .. }) => Self::optional(design, carrier.read_value()).unwrap_or_else(|| self.clone()),
+            _ => self.clone(),
         }
     }
 
@@ -808,6 +1133,17 @@ impl CheckedType {
         }
     }
 
+    /// Whether a value of this type may be held by a field of a struct, a tuple or an array: a value, an `Event` (§13 rule 8) or a
+    /// template (§8.4.1), which are elaboration values that may be stored like any other.
+    pub fn may_be_held(&self) -> bool {
+        match self {
+            CheckedType::Event | CheckedType::Module(_) => true,
+            CheckedType::Array(element, _) | CheckedType::Range { element, .. } | CheckedType::Iterator { element, .. } => element.may_be_held(),
+            CheckedType::Tuple(items) => items.iter().all(CheckedType::may_be_held),
+            other => other.is_value(),
+        }
+    }
+
     /// The largest magnitude an integer literal of this type may have; with `negated`, the
     /// literal is the operand of a unary `-` (`-128` is an `i8`). `None` for a type that is not
     /// an integer type.
@@ -882,6 +1218,16 @@ impl CheckedType {
         self.spell(design, TypeSpelling::Message)
     }
 
+    /// [`CheckedType::name`] as a message quotes it: between backticks, the word that says what a name is (`struct`, `module`)
+    /// left outside them, so that no quote stands inside another.
+    pub fn quoted(&self, design: &Design) -> String {
+        let name = self.name(design);
+        match self {
+            CheckedType::Struct(_) | CheckedType::Module(_) if name.ends_with('`') => name,
+            _ => format!("`{}`", name.replace('`', "")),
+        }
+    }
+
     /// The type with the declarations in it spelled as `spelling` says.
     pub fn spell(&self, design: &Design, spelling: TypeSpelling) -> String {
         match self {
@@ -919,7 +1265,7 @@ impl CheckedType {
             }
             CheckedType::Event => "Event".to_string(),
             CheckedType::Str => "str".to_string(),
-            CheckedType::Never => "!".to_string(),
+            CheckedType::Never => Self::NEVER_NAME.to_string(),
             CheckedType::Struct(nominal) => match &design.declaration_data(nominal.declaration).name {
                 Some(_) => format!("struct `{}`", self.spell_source(design, spelling)),
                 None => "struct".to_string(),

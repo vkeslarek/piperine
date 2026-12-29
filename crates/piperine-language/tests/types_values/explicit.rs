@@ -122,6 +122,15 @@ fn the_intrinsics_are_typed_at_the_concrete_type() {
 }
 
 #[test]
+fn the_target_of_an_unwrapped_cast_is_written() {
+    // §1.4.4: the receiver of `unwrap` has no expected type, so nothing but the turbofish gives `B` (§8.2.6); `_` leaves `A` to the argument
+    let found = CheckedSource::standard_outcome(&CheckedSource::source("", "let a: u2 = cast([true, false]).unwrap();"));
+    assert!(matches!(found.as_slice(), [(code, message)] if code == "E0181" && message.contains("cannot infer the type parameter `B` of `cast`")), "{found:?}");
+    let written = CheckedSource::standard_outcome(&CheckedSource::source("", "let a: u2 = cast::<_, u2>([true, false]).unwrap();"));
+    assert_eq!(written, Vec::new());
+}
+
+#[test]
 fn a_cast_into_a_sequence_that_holds_an_enum_is_typed() {
     // GAPS L58 closed (generics T55): `cast` is the generic function of `std/values.msl`, so a target that is a tuple or an
     // array holding an enum type-checks as an `Option` of it, like any other target (§22.1.3 rule 1)

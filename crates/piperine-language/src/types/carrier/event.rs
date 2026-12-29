@@ -7,17 +7,33 @@
 //! a reaction body it reads as a `bool` that says whether it fired in the microstep (part IV §13
 //! rules 2 and 9), recorded as an event read for the elaborator.
 
-use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, DeclarationId, DeclarationKind};
+use crate::types::OperatorTrait;
+use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, LanguageItem};
 
 use crate::types::check::TypeCheckContext;
 use super::CarrierTyping;
-use crate::types::{Builtin, CheckedType};
+use crate::types::{Builtin, Callee, CheckedType};
 
 impl CarrierTyping<'_, '_> {
     /// `infer` of an expression written in an event position: an `Event` is allowed there.
     pub(in crate::types) fn infer_event_position(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         self.state.values.set_event_slot(expr);
-        self.expressions().infer(expr)
+        let found = self.expressions().infer(expr);
+        if found == Some(CheckedType::Event) {
+            self.note_event_element(expr);
+        }
+        found
+    }
+
+    /// Records the element of an array of carriers whose event the method call `event` is (`lines[k].rise()`) as chosen at elaboration
+    /// (Appendix B.2.1, row 4), outside a reaction body, whose reads of an event name an element in the run.
+    fn note_event_element(&mut self, event: BodyExpressionId) {
+        let call = self.state.design.inside_parentheses(event);
+        if let BodyExpressionKind::MethodCall { receiver, .. } = self.state.design.expression_node(call).kind
+            && self.state.values.context() != TypeCheckContext::Reaction
+        {
+            self.note_chosen_elements(receiver, "the index of the element of an event");
+        }
     }
 
     /// An `Event` typed where `expr` stands, outside an event position: where an event is read
@@ -45,6 +61,9 @@ impl CarrierTyping<'_, '_> {
     /// read is recorded for the elaborator (`Types::event_read`).
     pub(in crate::types) fn event_read_as_bool(&mut self, expr: BodyExpressionId) -> CheckedType {
         self.state.result.event_reads.insert(expr);
+        // what the read places is judged once every call has its callee (`E0350`, §13 rule 10, Appendix B.2.1, row 22)
+        self.state.positions.note_reaction_event(expr);
+        self.note_event_element(expr);
         CheckedType::Bool
     }
 
@@ -84,11 +103,11 @@ impl CarrierTyping<'_, '_> {
         };
         let outer = self.state.values.enter_operand_closure(result);
         let typed = self.logical_right(whole, (is_and, in_event_position), (lhs, rhs), left);
-        let returned = self.state.values.leave_operand_closure(outer);
+        let frame = self.state.values.leave_operand_closure(outer);
         self.state.values.places.leave_closure();
         if let Some(body) = self.state.result.expressions[rhs.index()].clone() {
             let (file, span) = (self.file_of_expression(rhs), self.state.design.expression_node(rhs).span);
-            self.expressions().settle_result(file, span, body, returned);
+            self.expressions().settle_frame((rhs, file, span), body, frame);
         }
         typed
     }
@@ -102,6 +121,7 @@ impl CarrierTyping<'_, '_> {
                 let outer = self.state.values.replace_in_guard(true);
                 self.expressions().check(rhs, &CheckedType::Bool);
                 self.state.values.replace_in_guard(outer);
+                self.state.positions.note(rhs, 22, "the guard of a reaction");
                 Some(CheckedType::Event)
             }
             (false, Some(CheckedType::Event)) => {
@@ -111,8 +131,9 @@ impl CarrierTyping<'_, '_> {
                 }
                 Some(CheckedType::Event)
             }
-            // `bool && Event` in an event position says where the event goes (§13 rule 1).
-            (_, Some(CheckedType::Bool)) if in_event_position => match self.infer_event_position(rhs) {
+            // `bool && Event` in an event position says where the event goes (§13 rule 1); an operand that always leaves is no
+            // event: it is an exit where the closure gives a `bool`, below (§1.5.16)
+            (_, Some(CheckedType::Bool)) if in_event_position && !BodyWalk::new(self.state.design).always_leaves(rhs) => match self.infer_event_position(rhs) {
                 Some(CheckedType::Event) if is_and => {
                     let message = "mismatched types: `bool` has no `LogicalAnd<Event>`, so `&&` does not apply to a `bool` and an `Event`: the event goes on the left, `ev && guard` (§13 rule 1, Appendix H.10)".to_string();
                     self.coded(file, "E0180", span, message, "an operator no `impl` gives");
@@ -133,15 +154,13 @@ impl CarrierTyping<'_, '_> {
                 self.infer_event_position(rhs);
                 None
             }
-            // a struct, an enum or a type parameter takes `||` and `&&` from its `impl` of `LogicalOr` or `LogicalAnd` (H.10)
-            (_, Some(ty)) if matches!(ty, CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Param(_)) => self.expressions().logical_operator_call(whole, is_and, &ty, rhs),
-            (_, left) => {
-                if let Some(other) = left.filter(|t| *t != CheckedType::Bool) {
-                    self.checker.mismatch(file, self.checker.state.design.expression_node(lhs).span, &CheckedType::Bool, &other);
-                }
+            // the right operand of a `bool` is a `bool`, run only when the left asks for it; an exit runs nothing after it
+            (_, Some(CheckedType::Bool | CheckedType::Never)) => {
                 self.expressions().check(rhs, &CheckedType::Bool);
                 Some(CheckedType::Bool)
             }
+            // every other type takes `||` and `&&` from its `impl` of `LogicalOr` or `LogicalAnd` (H.10)
+            (_, Some(ty)) => self.expressions().logical_operator_call(whole, if is_and { OperatorTrait::LogicalAnd } else { OperatorTrait::LogicalOr }, &ty, rhs),
         }
     }
 
@@ -165,38 +184,51 @@ impl CarrierTyping<'_, '_> {
     pub(in crate::types) fn changed_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
-        match self.declared_port(recv) {
-            Some((_, CheckedType::Carrier { .. })) => {
+        match self.history_value(recv) {
+            Ok(_) => {
                 self.expressions().apply(expr, &[], args)?;
-                self.expressions().infer(recv);
+                self.expressions().receiver_once(recv);
                 self.state.result.builtins.insert(expr, Builtin::Changed);
                 Some(CheckedType::Event)
             }
-            Some((_, CheckedType::Node(_))) => {
+            Err(Some(CheckedType::Node(_))) => {
                 self.coded(file, "E0230", span, "`changed()` applies to a discrete carrier: a node has no change (§5.3.2)".to_string(), "`changed()` on a node");
                 None
             }
-            other => self.no_carrier_impl((file, span), "changed", "Changes<V>", "E0230", other.map(|(_, ty)| ty)),
+            Err(other) => self.no_carrier_impl((file, span), "changed", "Changes<V>", "E0230", other),
         }
     }
 
-    /// The argument of `at`: a position of row 14 of T1, so one later than `discrete` is `E0442` (§13 rule 11), which the judge
-    /// reports.
-    pub(in crate::types) fn scheduled_time(&mut self, args: &[BodyArgument]) {
-        if let Some(arg) = args.first() {
-            self.state.positions.note(arg.value, 14, "the argument of `at`");
+    /// Whether `expr`, through parentheses, is an `at` placed in an `analog` block, or a call of a `fn` that gives a `cross` or
+    /// an `at`, which stands there as they do (§13 rule 10), or a `cross` a statement of one holds or a `let` of one names (§13 rule 8): its
+    /// `Event` is no value out of place. A `cross` in any other expression of the block is judged as an edge is (§13 rule 22). A call
+    /// the instance dispatches is one when some instance gives one: the elaborator judges the instance (`judge_unwatched_event`).
+    pub(in crate::types) fn is_analog_event_placement(&self, expr: BodyExpressionId) -> bool {
+        if self.state.values.context() != TypeCheckContext::Analog {
+            return false;
+        }
+        let placed = self.state.design.inside_parentheses(expr);
+        match self.state.result.callees.get(&placed) {
+            Some(Callee::Core(LanguageItem::Cross)) => self.stands_whole_in_a_statement(placed),
+            _ => self.state.result.event_sources().may_give(placed),
         }
     }
 
-    /// `cross` and `at` outside an event position: `E0443` (§13 rule 10).
-    pub(in crate::types) fn core_event_out_of_place(&mut self, expr: BodyExpressionId, name: &str, args: &[BodyArgument]) {
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
-        let message = format!("`{name}` is a core module with an `Event` result: it is placed in an event position only (§13 rule 10)");
-        self.coded(file, "E0443", span, message, "not in an event position");
-        for arg in args {
-            self.expressions().infer(arg.value);
+    /// Whether nothing but parentheses is written around `expr` in the statement that holds it, one of the block or of a loop or a
+    /// branch in it, where it is not the value the inner block gives.
+    fn stands_whole_in_a_statement(&self, expr: BodyExpressionId) -> bool {
+        let design = self.state.design;
+        let mut at = expr;
+        while let Some(outer) = design.parent_expression(at) {
+            if let Some(statement) = design.enclosing_statement(at) {
+                return !matches!(design.statement_node(statement).kind, BodyStatementKind::Expression { semi: false, .. });
+            }
+            if !matches!(design.expression_node(outer).kind, BodyExpressionKind::Parenthesized(_)) {
+                return false;
+            }
+            at = outer;
         }
+        true
     }
 
     /// The `digital` block `behavior`: the head of each reaction is an `Event` (`E0430`), and a generation `for`/`if` around

@@ -53,15 +53,15 @@ entry was declared (ABI §1.5), and then the methods of its own table:
 | --- | --- |
 | `ContinuousPinSpecification` | `unit`, `hold_potential`, `potential_tolerance`, `flow_tolerance` |
 | `DiscretePinSpecification` | `unit`, `flag(DiscretePinFlag)`, `initial_value(bytes)`, `element_count` |
-| `TermSpecification` | `state_tolerance(ToleranceSource)`, `maximum_delay(ToleranceSource)`, `compaction_relative_tolerance(ToleranceSource)`, `compaction_absolute_tolerance(ToleranceSource)` |
+| `TermSpecification` | `state_tolerance(ToleranceSource)`, `maximum_delay(ToleranceSource)`, `compaction_relative_tolerance(ToleranceSource)`, `compaction_absolute_tolerance(ToleranceSource)`, `interpolation(DelayInterpolation)` |
 | `CrossingSpecification` | `time_tolerance(ToleranceSource)`, `value_tolerance(ToleranceSource)` |
 | `FunctionSpecification` | `read::<T>`, `read_array`, `read_bytes`, `write::<T>`, `write_bytes`, `partial`, `partial_at`, `owns_limit_correction` |
 | `ReactionSpecification` | `triggered_by`, `read::<T>`, `read_array`, `read_bytes`, `commit_site`, `irreversible` |
 
 The other specifications have no method beyond `origin`. A **linkage** is a constructor of
-`Linkage`: `private()`, `port(position)`, `parameter()`, the ten session nets (`temperature()`,
+`Linkage`: `private()`, `port(position)`, `parameter()`, the eleven session nets (`temperature()`,
 `temperature_given()`, `resolution()`, `analysis_dc()`, `analysis_transient()`, `analysis_ac()`,
-`analysis_noise()`, `start()`, `settle()`, `session_parameter()`), and the method `optional()`
+`analysis_noise()`, `start()`, `settle()`, `session_parameter()`, `analysis_dc_sweep()`), and the method `optional()`
 after any of them (ABI §5). A **term operator** is `TermOperator::Direct`, `TimeDerivative`, `Delay` or `Convolution`
 (ABI §6.1). A **term end** is `TermEnd::Pin(index)` or `TermEnd::Ground`; a
 **tolerance source** is `ToleranceSource::SessionDefault` or `ToleranceSource::Pin(index)`.
@@ -76,7 +76,7 @@ and written with `Write::term_kernel_value(term)`, `Write::term_steady_gain(term
 read and `write::<T>` the `WritePosition` of the write; `partial(write, read)` declares one entry of
 `partials` (ABI §7.4), and `partial_at` the same between bytes inside a layout. A commit site is a
 `CommitSiteSpecification` (`new(target, offset, length)`, `discrete_pin(pin, offset, length)`,
-`event_pin(pin)`, then `replaces_pending()` and `minimum_delay(seconds)`; ABI §7.5), and
+`event_pin(pin)`, then `replaces_pending()` and `minimum_delay(pin)`, the discrete pin that holds the least delay; ABI §7.5), and
 `ReactionSpecification::commit_site` returns its `CommitSiteIndex`.
 
 The type of a typed read or write is `PlainOldData`: a value of fixed size and no pointer, copied
@@ -88,12 +88,13 @@ by value because a frame gives no alignment (ABI §8.1.3). The shipped layouts a
 `DeviceImplementation` is a device that has its own type: `default_shape()` is the shape at default
 values, frozen once; `create(values)` makes an instance and its shape for the `ParameterValues` the
 caller gave (ABI §8.2); `evaluate(function, frame)` runs the function at an index (ABI §8.4);
-`react(reaction, frame)` runs a reaction (ABI §8.5) and, by default, continues. `DeviceFactory` is
+`react(reaction, frame)` runs a reaction (ABI §8.5) and, by default, returns `FAULT`. `DeviceFactory` is
 the same contract over a `&'static` value instead of a type, so that one Rust type serves many
 device types: its `create`, `evaluate` and `react` take the factory or the instance it made.
 `Thunk::implemented::<D>(name)` and `Thunk::made(name, &factory)` turn either into the
-`RawDeviceType` whose four entries are the `extern "C"` thunks, and `RawLibrary::of` collects the
-device types into the library that exports `piperine_abi_1` (ABI §2).
+`RawDeviceType` whose four entries are the `extern "C"` thunks, and `RawLibrary::revised` collects the
+device types into the library that exports `piperine_abi_1` (ABI §2), naming the revision a loader requires
+(ABI §11.5).
 
 A device reports an error as a `Fault`: `Fault::new(code, message)` is a `FAULT`, and
 `Fault::reshape(message)` (also `needs_another_shape`) is the status `RESHAPE` (ABI §9.3).
@@ -147,7 +148,7 @@ expression of the table's typed index. A key that is not in the set is error E10
 | `continuous_pin` | helper | a field `ContinuousPinIndex` | `name = …`, `linkage = …`, `unit = …`, `hold_potential = …`, `potential_tolerance = …`, `flow_tolerance = …` | one `ShapeBuilder::continuous_pin` in `declare` |
 | `discrete_pin` | helper | a field `DiscretePinIndex` | `name = …`, `linkage = …`, `layout = …`, `unit = …`, `initial_value = …`, `element_count = …`, `untracked`, `record_stream`, `relaxed_loop_allowed`, `structural`, `where_condition` | one `ShapeBuilder::discrete_pin`; each flag is a `DiscretePinFlag` |
 | `event_pin` | helper | a field `EventPinIndex` | `name = …`, `linkage = …` | one `ShapeBuilder::event_pin` |
-| `term` | helper | a field `TermIndex` | `name = …`, `operator = …`, `positive = …`, `negative = …`, `state_tolerance = …`, `maximum_delay = …`, `compaction_relative_tolerance = …`, `compaction_absolute_tolerance = …` | one `ShapeBuilder::term` |
+| `term` | helper | a field `TermIndex` | `name = …`, `operator = …`, `positive = …`, `negative = …`, `state_tolerance = …`, `maximum_delay = …`, `compaction_relative_tolerance = …`, `compaction_absolute_tolerance = …`, `interpolation = …` | one `ShapeBuilder::term` |
 | `limit` | helper | a field `LimitIndex` | `name = …` | one `ShapeBuilder::limit` |
 | `small_signal_source` | helper | a field `SmallSignalSourceIndex` | `name = …`, `kind = …` | one `ShapeBuilder::small_signal_source` |
 | `crossing` | helper | a field `CrossingIndex` | `name = …`, `event_pin = …`, `time_tolerance = …`, `value_tolerance = …` | one `ShapeBuilder::crossing` |
@@ -223,7 +224,7 @@ write all (ABI §8.4).
 **`#[commit_site(<aspect>(<index>), …)]`** is on a `CommitSiteHandle` parameter. The reaction
 commits by calling `commit` (after `element(n)` for an array target) or `fire` on it. A site on a
 `discrete_pin_value` names `length = n`, the bytes it commits; `offset` is 0 by default.
-`minimum_delay` and `replaces_pending` are the promises of the site (ABI §7.5).
+`minimum_delay = <pin>` (the `DiscretePinIndex` of a pin holding the least delay in seconds) and `replaces_pending` are the promises of the site (ABI §7.5).
 
 ### E.4.4 The ten errors
 

@@ -1,0 +1,14 @@
+//! Twin of `noise_emitter_resistance.cir`: the thermal noise re of the emitter resistance under degeneration beside the shot noise: a 2 kOhm re, a noiseless load, at 1 kHz and 1 MHz.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module NoiseEmitterResistance() {
+    signal b: Electrical;
+    signal vcc: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 1.2, ac: 1.0 }(b, gnd);
+    let v2 = Source { dc: 5.0 }(vcc, gnd);
+    let r1 = Resistor { r: 10k }(vcc, r#out);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, re: Some(2k), cje: 1p }(r#out, b, gnd, gnd);
+}

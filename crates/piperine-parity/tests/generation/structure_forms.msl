@@ -1,0 +1,142 @@
+//! The forms of structure that run since `spec-closure` T326: a generation `for` over an array, a named range and an iterator, nested
+//! arrays of templates, a param whose type holds a `str` or a module in a part, a param value with a `let` of its own, a recursion of an
+//! `analog` block that returns early, and an `out` port given part of an array of carriers. Every rig feeds its node `mid` from 1 V
+//! through 1 kohm, so the expected voltage is the divider of the load the test computes.
+
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+module Vdc(p: Electrical) { dc: f64 = 1.0; }
+analog for Vdc { v(p) +> dc; }
+
+// 1 V behind 1 kohm
+module Feed(mid: Electrical) {
+    signal top: Electrical;
+    let source = Vdc(top);
+    let series = Resistor(top, mid) { r: 1k };
+}
+
+// 2k, 3k and 6k in parallel: 1k
+module ArrayRig() {
+    signal mid: Electrical;
+    let feed = Feed(mid);
+    for r in [2k, 3k, 6k] {
+        pub let load = Resistor(mid, gnd) { r };
+    }
+}
+
+// 6k / 1, 6k / 2 and 6k / 3 in parallel: 1k
+module NamedRangeRig() {
+    signal mid: Electrical;
+    let feed = Feed(mid);
+    let steps = 1usize..4;
+    for k in steps {
+        let load = Resistor(mid, gnd) { r: 6k / (k as f64) };
+    }
+}
+
+// 4k * 1 and 2k * 2 in parallel: 2k
+module EnumerateRig() {
+    signal mid: Electrical;
+    let feed = Feed(mid);
+    for (k, r) in [4k, 2k].iter().enumerate() {
+        let load = Resistor(mid, gnd) { r: r * ((k + 1) as f64) };
+    }
+}
+
+// `r` and `3 r`, as templates a function gives
+fn pick(r: f64) -> [Resistor; 2] { [Resistor { r }, Resistor { r: 3.0 * r }] }
+
+module Each(a: Electrical, b: Electrical) {
+    cells: [Resistor; 2];
+    for cell in cells {
+        let part = cell(a, b);
+    }
+}
+
+// 2k and 6k in parallel: 1.5k
+module TemplatesRig() {
+    signal mid: Electrical;
+    let feed = Feed(mid);
+    let load = Each(mid, gnd) { cells: pick(2k) };
+}
+
+module Stages(a: Electrical, b: Electrical) {
+    stages: [[Resistor; 2]; 2];
+    let part = stages[1][0](a, b);
+}
+
+// the element [1][0]: 3k
+module NestedRig() {
+    signal mid: Electrical;
+    let feed = Feed(mid);
+    let load = Stages(mid, gnd) { stages: [pick(1k), pick(3k)] };
+}
+
+module Labeled(a: Electrical, b: Electrical) {
+    row: (str, f64);
+    let part = Resistor(a, b) { r: row.1 };
+}
+
+// the number beside the text: 4k
+module HeldRig() {
+    signal mid: Electrical;
+    let feed = Feed(mid);
+    let load = Labeled(mid, gnd) { row: ("load", 4k) };
+}
+
+module Maybe(a: Electrical, b: Electrical) {
+    cell: Resistor? = None;
+    let part = Resistor(a, b) { r: match cell { Some(_) => 2k, None => 9k } };
+}
+
+// no template given: 9k
+module AbsentRig() {
+    signal mid: Electrical;
+    let feed = Feed(mid);
+    let load = Maybe(mid, gnd);
+}
+
+// a template given: 2k
+module PresentRig() {
+    signal mid: Electrical;
+    let feed = Feed(mid);
+    let load = Maybe(mid, gnd) { cell: Resistor { r: 5.0 } };
+}
+
+module Scaled(a: Electrical, b: Electrical) {
+    k: f64 = 3.0;
+    let part = Resistor(a, b) { r: { let half = k / 2.0; half * 2k } };
+}
+
+// a param value with a `let`: 3k
+module BlockRig() {
+    signal mid: Electrical;
+    let feed = Feed(mid);
+    let load = Scaled(mid, gnd);
+}
+
+fn grown(x: f64, n: i32) -> f64 {
+    if n == 0 { return x; }
+    grown(2.0 * x, n - 1)
+}
+
+// 4 v / 4k: 1k
+module RecursionRig() {
+    signal mid: Electrical;
+    let feed = Feed(mid);
+}
+analog for RecursionRig { i(mid, gnd) +> grown(v(mid, gnd), 2) / 4k; }
+
+// one element and a row of two of an array of carriers at the `out` ports of two modules with a result
+module One(at_time: f64, out s: Bit = false) -> f64 { at_time }
+digital for One { on at(1n) { s <- true; } }
+module Pair(at_time: f64, out s: [Bit; 2] = [false, true]) -> f64 { at_time }
+digital for Pair { on at(2n) { s[1] <- false; } on at(3n) { s[0] <- true; } }
+
+module WindowRig() {
+    pub signal lines: [Bit; 2] = [true; 2];
+    pub signal grid: [[Bit; 2]; 2] = [[true; 2]; 2];
+    let first = One(1.0, lines[0]);
+    let row = Pair(2.0, grid[1]);
+}

@@ -10,8 +10,8 @@ use super::aspect_facts::{AspectBytes, AspectFacts};
 use super::entries::{AspectUse, Entry};
 use super::{ValidationRefusal, Rule};
 use crate::raw::{
-    RawLinkage, RawShape, SESSION_DEFAULT, ShapeField, ShapeLayout, WHOLE_ARRAY, GROUND, commit_site_flag, discrete_pin_flag, function_flag,
-    leaf, linkage_flag, linkage_kind, reaction_flag, small_signal_source_kind, term_operator,
+    RawLinkage, RawShape, NO_LEAST_DELAY, SESSION_DEFAULT, ShapeField, ShapeLayout, WHOLE_ARRAY, GROUND, commit_site_flag, discrete_pin_flag, function_flag,
+    delay_interpolation, leaf, linkage_flag, linkage_kind, reaction_flag, small_signal_source_kind, term_operator,
 };
 
 /// The validator: checks one shape against every rule of ABI §10 that needs no net.
@@ -25,6 +25,7 @@ impl<'s> Validator<'s> {
     /// Checks `shape` against V1 to V9 in order; the first rule broken is the refusal.
     pub fn check(shape: &'s RawShape<'s>) -> Result<(), ValidationRefusal> {
         let validator = Validator { shape };
+        validator.short_descriptor()?;
         validator.unreadable_lists()?;
         validator.undefined_constants()?;
         validator.indices_out_of_range()?;
@@ -52,6 +53,16 @@ impl<'s> Validator<'s> {
     }
 
     // ─── V1 ────────────────────────────────────────────────────────────────
+
+    /// Before V1's lists: a descriptor whose `size` is under the one read here has no tables to walk, so it is
+    /// refused as unreadable.
+    fn short_descriptor(&self) -> Result<(), ValidationRefusal> {
+        let read = size_of::<RawShape<'_>>();
+        if (self.shape.size as usize) < read {
+            return Err(Self::refuse_list(Rule::UnreadableList, "size", format!("the shape's size {} is under the {read} bytes this reader knows", self.shape.size)));
+        }
+        Ok(())
+    }
 
     /// V1: every list of the shape can be read.
     fn unreadable_lists(&self) -> Result<(), ValidationRefusal> {
@@ -98,7 +109,8 @@ impl<'s> Validator<'s> {
             Entry::Continuous(pin) => Self::unknown_bits("present", pin.present, 0b111),
             Entry::Discrete(pin) => Self::unknown_bits("present", pin.present, 0b11)
                 .or_else(|| Self::unknown_bits("flags", pin.flags, Self::all_discrete_pin_flags())),
-            Entry::Term(term) => Self::unknown_value("operator", term.operator, term_operator::DIRECT, term_operator::LAST_ACCEPTED),
+            Entry::Term(term) => Self::unknown_value("operator", term.operator, term_operator::DIRECT, term_operator::LAST_ACCEPTED)
+                .or_else(|| Self::unknown_value("interpolation", term.interpolation, delay_interpolation::LINEAR, delay_interpolation::MIXED)),
             Entry::Source(source) => Self::unknown_value(
                 "small_signal_source_kind",
                 source.small_signal_source_kind,
@@ -136,7 +148,7 @@ impl<'s> Validator<'s> {
 
     /// An undefined kind or flag of a linkage.
     fn unknown_linkage(linkage: &RawLinkage) -> Option<String> {
-        Self::unknown_value("linkage_kind", linkage.linkage_kind, linkage_kind::PRIVATE, linkage_kind::SESSION_PARAMETER)
+        Self::unknown_value("linkage_kind", linkage.linkage_kind, linkage_kind::PRIVATE, linkage_kind::ANALYSIS_DC_SWEEP)
             .or_else(|| Self::unknown_bits("linkage flags", linkage.flags, linkage_flag::OPTIONAL))
     }
 
@@ -222,7 +234,15 @@ impl<'s> Validator<'s> {
     /// A triggering event of `reaction` that is not an event pin, or a commit site range outside its target.
     fn reaction_out_of_range(&self, reaction: &crate::raw::RawReaction<'_>) -> Option<String> {
         let events = reaction.triggering_events.iter().enumerate().find_map(|(at, event)| Self::beyond(&format!("triggering event {at}"), *event, self.shape.event_pins.len()));
-        events.or_else(|| self.site_range_out_of_range(reaction))
+        events.or_else(|| self.site_range_out_of_range(reaction)).or_else(|| self.least_delay_out_of_range(reaction))
+    }
+
+    /// A commit site whose least delay is neither `NO_LEAST_DELAY` nor a discrete pin.
+    fn least_delay_out_of_range(&self, reaction: &crate::raw::RawReaction<'_>) -> Option<String> {
+        let pins = self.shape.discrete_pins.len();
+        reaction.commit_sites.iter().enumerate().find_map(|(at, site)| {
+            if site.minimum_delay == NO_LEAST_DELAY { None } else { Self::beyond(&format!("commit site {at} minimum_delay"), site.minimum_delay, pins) }
+        })
     }
 
     /// A commit site whose byte range is not inside the bytes of its target.
@@ -243,9 +263,12 @@ impl<'s> Validator<'s> {
         }
     }
 
-    /// A field of `layout` whose bytes run past the layout's size.
+    /// A field of `layout` whose bytes run past the layout's size, or a text index that is not one value (§1.7).
     fn field_out_of_range(layout: &ShapeLayout<'_>) -> Option<String> {
         layout.fields.iter().find_map(|field| {
+            if field.leaf == leaf::TEXT_INDEX && field.count != 1 {
+                return Some(format!("field {} is a text index of count {}, not 1", field.name.as_str(), field.count));
+            }
             let end = u64::from(field.offset) + ShapeField::leaf_size(field.leaf)? as u64 * u64::from(field.count);
             (end > u64::from(layout.size)).then(|| format!("field {} ends at byte {end} of {}", field.name.as_str(), layout.size))
         })
@@ -324,6 +347,9 @@ impl<'s> Validator<'s> {
     /// A use that gives an element to an aspect that takes none, or an index to an aspect with no table.
     fn use_where_zero_is_required(entry: &Entry<'s>) -> Option<String> {
         entry.uses().iter().find_map(|used| {
+            if used.element == WHOLE_ARRAY && used.aspect == crate::raw::aspect::DISCRETE_PIN_CHANGED {
+                return Some(format!("{} asks for `WHOLE_ARRAY` of a discrete pin's change, which the view of its value answers", used.what));
+            }
             if used.element != 0 && !AspectFacts::takes_element(used.aspect) {
                 return Some(format!("{} gives an element to an aspect of no discrete pin", used.what));
             }
@@ -416,6 +442,7 @@ impl<'s> Validator<'s> {
                 .or_else(|| self.bound_not_real("compaction_absolute_tolerance", term.compaction_absolute_tolerance)),
             Entry::Crossing(crossing) => self.bound_not_real("time_tolerance", crossing.time_tolerance).or_else(|| self.bound_not_real("value_tolerance", crossing.value_tolerance)),
             Entry::Function(function) => self.partial_not_real(function),
+            Entry::Reaction(reaction) => reaction.commit_sites.iter().enumerate().find_map(|(at, site)| self.bound_not_real(&format!("commit site {at} minimum_delay"), site.minimum_delay)),
             _ => None,
         }
     }
@@ -431,16 +458,24 @@ impl<'s> Validator<'s> {
         (!Self::leaf_at_start(&pin.layout, leaf::F64)).then(|| format!("{what} names pin {}, which holds no real at byte 0", pin.name.as_str()))
     }
 
-    /// A where condition without a boolean at byte 0, an array's initial value of the wrong length, or an element count of 0.
+    /// A where condition without a boolean at byte 0, an initial value of the wrong length, or an element count of 0.
     fn discrete_pin_value_wrong(pin: &crate::raw::RawDiscretePin<'_>) -> Option<String> {
         if pin.flags & discrete_pin_flag::WHERE_CONDITION != 0 && !Self::leaf_at_start(&pin.layout, leaf::BOOL) {
             return Some("a where condition holds no boolean at byte 0".into());
         }
-        let count = Self::element_count(pin)?;
+        let Some(count) = Self::element_count(pin) else {
+            return Self::initial_value_of_one_element_wrong(pin);
+        };
         if count == 0 {
             return Some("element_count is 0".into());
         }
         Self::initial_value_length_wrong(pin, count)
+    }
+
+    /// An initial value of a single-valued pin that is not its layout long.
+    fn initial_value_of_one_element_wrong(pin: &crate::raw::RawDiscretePin<'_>) -> Option<String> {
+        let length = pin.initial_value.len();
+        (pin.present & 1 != 0 && length != pin.layout.size as usize).then(|| format!("initial_value of {length} bytes is not one element of {} bytes", pin.layout.size))
     }
 
     /// An initial value of an array that is neither one element nor every element long.

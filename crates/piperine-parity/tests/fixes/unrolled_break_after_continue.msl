@@ -1,0 +1,18 @@
+// A `break` written after a `continue` the run decides (§1.8.10): only the runs that did not continue leave the loop there.
+module Level(p: Electrical) { level: f64; }
+analog for Level { v(p, gnd) +> level; }
+module Load(o: Electrical, x: Electrical) {}
+analog for Load {
+    i(o, gnd) +> v(o, gnd);
+    for k in 0..3 {
+        if v(x) > (k as f64) + 0.2 { continue; }
+        i(gnd, o) +> 1.0 + (k as f64);
+        break;
+    }
+}
+module Bench() {
+    signal x1: Electrical; signal a1: Electrical; let s1 = Level { level: 0.0 }(x1); let d1 = Load(a1, x1);
+    signal x2: Electrical; signal a2: Electrical; let s2 = Level { level: 0.5 }(x2); let d2 = Load(a2, x2);
+    signal x3: Electrical; signal a3: Electrical; let s3 = Level { level: 1.5 }(x3); let d3 = Load(a3, x3);
+    signal x4: Electrical; signal a4: Electrical; let s4 = Level { level: 5.0 }(x4); let d4 = Load(a4, x4);
+}

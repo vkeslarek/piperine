@@ -12,7 +12,7 @@ Use it to understand what the data *is*. To read it, prefer the handles of
 
 ```text
 Design
- ├─ files:  Vec<SourceFileData>      text, retained syntax tree, root namespace
+ ├─ files:  Vec<SourceFileData>      text, root namespace
  ├─ declarations:  Vec<DeclarationData>            every item/port/param/signal/binding; the authored tree
  │            └─ kind: DeclarationKind      one variant per handle, with its payload (ModuleData, ..)
  ├─ expressions / statements / pats / types / paths      body nodes, addressed by BodyExpressionId, BodyStatementId, ..
@@ -36,8 +36,8 @@ Design
 * **A `ReflectedInstance` is not stored.** It is a view over a `Call` expression classified as an
   instance, so classifying a call creates no node. Its name is the binding of the module-body
   `let` whose whole value is that call, when the pattern is one identifier.
-* **Serialization.** Every storage type is `Serialize + Deserialize`. The retained syntax tree
-  is not serialized: it is rebuilt from the file text on load. The derived `Deserialize` is unvalidated; `Design::from_json` is the entry point for text that did not come from `build`.
+* **Serialization.** Every storage type is `Serialize + Deserialize`. Tables that follow from the
+  declarations are built on first use and are not serialized. The derived `Deserialize` is unvalidated; `Design::from_json` is the entry point for text that did not come from `build`.
 
 ## Identifiers
 
@@ -131,7 +131,7 @@ A path node.
 
 *struct* in `src/pom/design.rs`.
 
-A source file as the design stores it: its text and the retained syntax tree. The tree is not part of the serialized form; it is rebuilt from the text (see `SourceFileRepr`).
+A source file as the design stores it: its name, its place and its text.
 
 Read through the handle `SourceFile` (see [Reflection](reflection.md#sourcefile)).
 
@@ -141,22 +141,7 @@ Read through the handle `SourceFile` (see [Reflection](reflection.md#sourcefile)
 | `path` | `Option<PathBuf>` | The path it was read from (virtual or on disk). |
 | `crate_id` | `CrateId` | The crate the file belongs to. |
 | `text` | `String` | The text, verbatim. |
-| `ast` | `ast::File` | The retained syntax tree; not serialized, rebuilt from `text`. |
 | `root` | `DeclarationId` | The file's `Namespace` declaration. |
-
-### `SourceFileRepr`
-
-*struct* in `src/pom/design.rs`.
-
-The serialized shape of a `SourceFileData`: every field but the tree.
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `name` | `String` | As in `SourceFileData`. |
-| `path` | `Option<PathBuf>` | As in `SourceFileData`. |
-| `crate_id` | `CrateId` | As in `SourceFileData`. |
-| `text` | `String` | As in `SourceFileData`. |
-| `root` | `DeclarationId` | As in `SourceFileData`. |
 
 ### `DesignDiagnostic`
 
@@ -183,7 +168,7 @@ The owning, immutable object model of one set of sources. Build it with `Design:
 | `declarations` | `Vec<DeclarationData>` | The declaration arena. Read with `declaration_data`, `declarations`, `Declaration`. |
 | `expressions / statements / patterns / types / paths` | `Vec<..Node>` | The body arenas. Read with `expression_node`, `statement_node`, `pattern_node`, `type_node`, `path_node` or the handles `expression`, `statement`, `pattern`, `value_type`, `path`. |
 | `diagnostics` | `Vec<DesignDiagnostic>` | Parse, loading and resolution diagnostics, in file then source order. Read with `diagnostics()`. |
-| `index` | `PomIndex` | The reverse tables. |
+| `index` | `PomIndex` | The reverse tables. Built on first use of a resolved design, never serialized, never part of equality. |
 | `names` | by-name tables | Sorted maps (name to declaration ids in source order; module and name to ports, params and signals) behind `Design::module`, `nature`, `struct_named`, `function` and `ReflectedModule::port`, `param`, `signal`. Built on first use from the finished arenas, never serialized, never part of equality, so a design read from JSON has them too. |
 | `implementations` | `ImplementationIndex` | The `impl` blocks of each type, by the declaration their self type resolved to, in declaration order. Built by one pass over the declarations on first use after resolution, never serialized, never part of equality. Read with `Design::implementations()`. |
 | `expression_parent / expression_statement` | `Vec<Option<BodyExpressionId>>`, `Vec<Option<BodyStatementId>>` | Side tables by `BodyExpressionId`, filled once after lowering from the one child enumeration: the expression that contains each one, and the statement that holds it directly. Read with `ReflectedExpression::parent` and `ReflectedExpression::statement`; `check()` verifies them against `ReflectedExpression::children`. |
@@ -332,7 +317,7 @@ An identifier as written, with its range.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `text` | `String` | The identifier text, without any `r#` prefix. |
-| `raw` | `bool` | Written `r#text` (one of the seven added keywords); `to_ast` restores the prefix. |
+| `raw` | `bool` | Written `r#text` (one of the added keywords); a rebuilt tree restores the prefix. |
 | `span` | `Span` | Byte range in the file text. |
 
 ### `DeclarationData`
@@ -485,7 +470,6 @@ Read through the handle `Function` (see [Reflection](reflection.md#function)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `is_const` | `bool` | Whether the function is `const`. |
 | `abi` | `Option<Literal>` | `extern "C" fn`: the ABI string. |
 | `return_type` | `Option<BodyTypeId>` | The `-> ty`. |
 | `where_` | `Option<BodyExpressionId>` | The `where` condition. |
@@ -951,7 +935,7 @@ An argument: positional, or `name: value` after the positional ones. The name li
 | --- | --- | --- |
 | `name` | `Name` | The field, param or port name. |
 | `value` | `BodyExpressionId` | The value expression. |
-| `shorthand` | `bool` | Written `{ r }` for `{ r: r }` (`is_shorthand()`); `to_ast` restores the form. |
+| `shorthand` | `bool` | Written `{ r }` for `{ r: r }` (`is_shorthand()`); a rebuilt tree restores the form. |
 | `resolution` | `PomResolution` | What the name refers to (`Unresolved` until name resolution). |
 | `span` | `Span` | Byte range in the file text. |
 
@@ -1075,7 +1059,7 @@ What a name refers to.
 | `Unresolved` | — | Not looked at yet, or nothing has that name (then `E0161`). |
 | `Declaration` | `(DeclarationId)` | A declaration of this design. |
 | `PreludeFamily` | `{ declaration: DeclarationId, width: u8 }` | A prelude name of a family of numbers (`u8`, `i32`, `f64`, `usize`, `isize`; exception 7): the intrinsic struct `UInt`, `Int` or `Float` of `std::core`, with the width the name gives. |
-| `Ground` | — | The contextual keyword `gnd` (Appendix A rule 7), the one name that is no declaration. `PomResolution::GROUND_KEYWORD` is its spelling. |
+| `Ground` | — | The keyword `gnd` (§6 rule 1), the reference node, which is no declaration. `PomResolution::GROUND_KEYWORD` is its spelling. |
 | `Deferred` | `(DeferReason)` | Needs type inference; no diagnostic. |
 
 ### `DeferReason`
@@ -1274,7 +1258,7 @@ writes the self types, never builds it.
 
 ## Language items
 
-Some declarations of the standard library mean something to the compiler: the functions whose types it checks by their contract (`parse_table`, `logic`, ..), the core functions of `std::core` the simulator gives a value (`now`, `potential`, `ddx`, ..) and the enum `Analysis`, the struct `Logic` whose width it reads, and the library traits of `std::traits` (`Repr`, `PartialEq`, the operator traits, ..) whose implementations it gives the built-in types and whose functions an operator calls. The compiler finds each of them once, by its path from the root of `std`, when the design is built, and from then on compares declaration ids, never names. A model's own item of the same name is another declaration, so a call of it is an ordinary call. Read them through `Design::language_items()`.
+Some declarations of the standard library mean something to the compiler: the functions whose types it checks by their contract (`parse_table`, `logic`, ..), the core functions of `std::core` the simulator gives a value (`now`, `potential`, `ddx`, ..) and the variants of the analysis kinds, and the library traits of `std::traits` (`Repr`, `PartialEq`, the operator traits, ..) whose implementations it gives the built-in types and whose functions an operator calls. The compiler finds each of them once, by its path from the root of `std`, when the design is built, and from then on compares declaration ids, never names. A model's own item of the same name is another declaration, so a call of it is an ordinary call. Read them through `Design::language_items()`.
 
 ### `LanguageItem`
 
@@ -1287,9 +1271,15 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `ParseTable` | — | `std::io::parse_table`, the table reader of §22.6.4. |
 | `ParseHex` | — | `std::io::parse_hex`, the hex image reader of §22.6.4. |
 | `TableModel` | — | `std::analog::table_model`, the interpolated table of §22.2.15. |
-| `LogicFunction` | — | `std::values::logic`, which makes a `Logic<N>` from a pattern (§22.1.4). |
+| `LogicFunction` | — | `std::values::logic`, the function that makes a four-state value from a pattern (§22.1.4). |
 | `MatchesBits` | — | `std::values::matches_bits`, the pattern test of §22.1.4. |
-| `Logic` | — | `std::logic::Logic`, the four-state struct of §22.1. |
+| `RecordValue` | — | `std::records::RecordValue`, the trait of a type a record field can carry (§3.2.13). |
+| `RecordFields` | — | `std::core::RecordFields`, the trait of the anonymous record type of a call's fields (§3.2.13). |
+| `EnumWithoutFields` | — | `std::core::EnumWithoutFields`, the trait of an enum none of whose variants has fields (§1.3.7), which the `As` impls to the integer types are written over. |
+| `Emit` | — | `std::records::emit`, the function that writes a record (§19). |
+| `Finish` | — | `std::io::finish`, the function that writes the reserved stream `sim` (§19 rule 4). |
+| `Check` | — | `std::io::check`, the function that writes the reserved stream `checks` (§19 rule 4). |
+| `IncludeStr` | — | `std::io::include_str`, the text of a file read at elaboration (§20). |
 | `Repr` | — | `std::traits::Repr`, the layout of a value on levels (§2). |
 | `ReprWidth` | — | `std::traits::Repr::WIDTH`, the level count of a type (§2). |
 | `ReprEncode` | — | `std::traits::Repr::encode`, the levels of a value (§2). |
@@ -1301,36 +1291,52 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `Default` | — | `std::traits::Default`, the value with no initial value (H.8 rule 4). |
 | `Debug` | — | `std::traits::Debug` (H.8 rule 5). |
 | `Hash` | — | `std::traits::Hash` (H.8 rule 5). |
-| `From` | — | `std::traits::From`, a total conversion (H.8 rule 8). |
-| `BitAnd` | — | `std::traits::BitAnd`, `a & b` (H.10). |
-| `BitOr` | — | `std::traits::BitOr`, `a | b` (H.10). |
-| `BitXor` | — | `std::traits::BitXor`, `a ^ b` (H.10). |
-| `Not` | — | `std::traits::Not`, `!a` (H.10). |
-| `Shl` | — | `std::traits::Shl`, `a << k` (H.10). |
-| `Shr` | — | `std::traits::Shr`, `a >> k` (H.10). |
 | `Resolve` | — | `std::traits::Resolve`, the drives of a discrete nature combined (§4 rule 8). |
+| `DiscreteCapability` | — | `std::core::Discrete`, the capability of a nature whose carriers hold a value (§4 rule 2). |
+| `PotentialCapability` | — | `std::core::Potential`, the capability of a nature whose carriers have a potential (§4 rule 2). |
+| `FlowCapability` | — | `std::core::Flow`, the capability of a nature whose carriers have a flow (§4 rule 2). |
+| `TableRow` | — | `std::io::TableRow`, the rows `parse_table` reads: an `f64` or a tuple of `f64` (§22.6.4). |
+| `Integer` | — | `std::io::Integer`, the elements `parse_hex` reads: the integer types (§22.6.4). |
 | `DefaultFunction` | — | `std::traits::Default::default`, the default value (H.8 rule 4). |
+| `OmittableOmitted` | — | `std::traits::Omittable::omitted`, the value of a left-out parameter (§3.2.2). |
+| `LiftLift` | — | `std::traits::Lift::lift`, the parameter value an argument becomes (§3.2.3). |
 | `ResolveFunction` | — | `std::traits::Resolve::resolve`, the function that combines the drives of a discrete net (§4 rule 8). |
 | `Prelude` | — | `std::prelude`, the namespace whose `pub` items every file sees without a `use` (§3.4). |
-| `FromFunction` | — | `std::traits::From::from`, the conversion (H.8 rule 8). |
 | `EqualFunction` | — | `std::traits::PartialEq::eq`, the function of `==` (H.8 rule 2). |
 | `NotEqualFunction` | — | `std::traits::PartialEq::ne`, the function of `!=` (H.8 rule 2). |
 | `BitAndFunction` | — | `std::traits::BitAnd::bitand`, the function of `&` (H.10). |
-| `BitOrFunction` | — | `std::traits::BitOr::bitor`, the function of `|` (H.10). |
+| `BitOrFunction` | — | `std::traits::BitOr::bitor`, the function of `\|` (H.10). |
 | `BitXorFunction` | — | `std::traits::BitXor::bitxor`, the function of `^` (H.10). |
 | `NotFunction` | — | `std::traits::Not::not`, the function of `!` (H.10). |
 | `ShlFunction` | — | `std::traits::Shl::shl`, the function of `<<` (H.10). |
 | `ShrFunction` | — | `std::traits::Shr::shr`, the function of `>>` (H.10). |
-| `Analysis` | — | `std::core::Analysis`, the kinds of analysis (§11.1.1). |
+| `TryBranchFunction` | — | `std::traits::Try::branch`, the function of `?` (H.10). |
+| `AsCastFunction` | — | `std::core::As::cast`, the function of `x as T` (§1.4.5). |
+| `LogicalOrFunction` | — | `std::traits::LogicalOr::logical_or`, the function of `\|\|` (H.10). |
+| `LogicalAndFunction` | — | `std::traits::LogicalAnd::logical_and`, the function of `&&` (H.10). |
+| `AddFunction` | — | `std::traits::Add::add`, the function of `a + b` (H.10). |
+| `ZeroConstant` | — | `std::traits::Zero::ZERO`, the value `sum` starts from (H.7). |
+| `IntoIterator` | — | `std::traits::IntoIterator`, what `zip` takes: a source of elements (H.7). |
+| `SubFunction` | — | `std::traits::Sub::sub`, the function of `a - b` (H.10). |
+| `MulFunction` | — | `std::traits::Mul::mul`, the function of `a * b` (H.10). |
+| `DivFunction` | — | `std::traits::Div::div`, the function of `a / b` (H.10). |
+| `RemFunction` | — | `std::traits::Rem::rem`, the function of `a % b` (H.10). |
+| `NegFunction` | — | `std::traits::Neg::neg`, the function of `-a` (H.10). |
+| `LessThanFunction` | — | `std::traits::PartialOrd::lt`, the function of `<` (H.10). |
+| `LessEqualFunction` | — | `std::traits::PartialOrd::le`, the function of `<=` (H.10). |
+| `GreaterThanFunction` | — | `std::traits::PartialOrd::gt`, the function of `>` (H.10). |
+| `GreaterEqualFunction` | — | `std::traits::PartialOrd::ge`, the function of `>=` (H.10). |
 | `AnalysisDc` | — | `std::core::Analysis::Dc`, an operating point or a DC sweep (§11.1.1). |
 | `AnalysisTransient` | — | `std::core::Analysis::Transient`, a transient (§11.1.1). |
 | `AnalysisAc` | — | `std::core::Analysis::Ac`, a small-signal sweep (§11.1.1). |
 | `AnalysisNoise` | — | `std::core::Analysis::Noise`, a noise sweep (§11.1.1). |
+| `DelayInterpolationLinear` | — | `std::core::DelayInterpolation::Linear`, the line through the two neighbouring points (§14.6). |
+| `DelayInterpolationQuadratic` | — | `std::core::DelayInterpolation::Quadratic`, the quadratic through them and the point before them (§14.6). |
+| `DelayInterpolationMixed` | — | `std::core::DelayInterpolation::Mixed`, the quadratic unless it leaves the range of the three values (§14.6). |
 | `Probe` | — | `std::core::Probe`, what the second argument of `ddx` is (§14.2.2). |
 | `Temperature` | — | `std::core::temperature`, the run's temperature (§14.4). |
 | `Simparam` | — | `std::core::simparam`, a session parameter (§14.4.6). |
 | `AnalysisFunction` | — | `std::core::analysis`, whether the analysis is of a kind (§14.4). |
-| `CoreSolve` | — | `std::core::solve`, the namespace of the functions that read the solve (§3, §14.4.2). |
 | `Potential` | — | `std::core::solve::potential`, the potential probe (§14.1). |
 | `Flow` | — | `std::core::solve::flow`, the flow probe (§14.1). |
 | `Now` | — | `std::core::solve::now`, the time of the solve (§14.4). |
@@ -1338,12 +1344,25 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `Gmin` | — | `std::core::solve::gmin`, the shunt conductance (§14.4.7). |
 | `SourceScale` | — | `std::core::solve::source_scale`, the source factor (§14.4.7). |
 | `IsStatic` | — | `std::core::solve::is_static`, whether the solve is an equilibrium solve (§11.1.1). |
-| `CoreAnalog` | — | `std::core::analog`, the namespace of the functions allowed in `analog` alone (§14.2.1, §14.3.1). |
+| `IsOperatingPoint` | — | `std::core::solve::is_operating_point`, whether the solve is one of an operating point (§11.1.1). |
 | `Ddx` | — | `std::core::analog::ddx`, the partial derivative (§14.2). |
 | `AcStim` | — | `std::core::analog::ac_stim`, the small-signal stimulus (§14.3). |
+| `BoundStep` | — | `std::core::analog::bound_step`, the cap on the next transient step (§14.10). |
+| `Cross` | — | `std::core::cross`, the located event (§13, §14.9). |
+| `At` | — | `std::core::at`, the scheduled event (§13, §14.9). |
+| `Settle` | — | `std::core::settle`, the event of the settle phase (§13 rule 17, §14.9). |
+| `Panic` | — | `core::panic`: the failure of the path that runs (§1 rule 11). |
+| `Ddt` | — | `std::core::solve::ddt`, the time derivative (§14.5). |
+| `Delay` | — | `std::core::solve::delay`, the delayed value (§14.6). |
+| `DelayWithin` | — | `std::core::solve::delay_within`, the delayed value of a delay time limited to a maximum (§14.6). |
+| `Limit` | — | `std::core::solve::limit`, the potential of a branch with its Newton step limited (§14.7). |
+| `Noise` | — | `std::core::structure::noise`, a noise source (§14.8). |
+| `Convolve` | — | `std::core::solve::convolve`, a convolution with a kernel over the accepted history (§14.14). |
+| `LastAccepted` | — | `std::core::solve::last_accepted`, the value at the last accepted time point (§14.15). |
 | `Range` | — | `std::sequences::Range`, the type of a range expression (§1.5.11, H.6). |
-| `FloatAbs` … `BoolThenSome` | — | The intrinsic methods of `std/numbers.msl`, one variant per declaration (`FloatSqrt` is `std::numbers::Float::sqrt`, `SignedAbs` is `std::numbers::Int::abs`): the methods of Appendix H.1 to H.3, each lowered through `IntrinsicBinding` (`pom/intrinsic_binding.rs`). |
-| `OptionIsSome` … `IteratorAll` | — | The intrinsic methods of `std/option.msl` and `std/sequences.msl`, one variant per declaration (`OptionMap` is `std::option::Option::map`, `ArrayLen` is `std::sequences::[T; N]::len`): the methods of Appendix H.4 to H.7, each lowered through `IntrinsicBinding`. |
+| `Option` | — | `std::option::Option`, the optional value (§1, §3.2, H.4). |
+| `OptionNone` | — | `std::option::Option::None`, no value (§3.3). |
+| `OptionSome` | — | `std::option::Option::Some`, a value (§3.3). |
 | `Bool` | — | `std::core::bool`, the intrinsic struct of the truth value (§1.1.1). |
 | `Str` | — | `std::core::str`, the intrinsic struct of the string (§1.2). |
 | `Event` | — | `std::core::Event`, the intrinsic struct of the event (§13). |
@@ -1356,6 +1375,7 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 | `ChangesPrevious` | — | `std::core::Changes::prev`, the other method of `std::core::Changes` (§14.1). |
 | `SharedOthers` | — | `std::core::Shared::others`, the method of the carrier trait `std::core::Shared` (§14.9). |
 | `ConservedInflow` | — | `std::core::Conserved::inflow`, the method of the carrier trait `std::core::Conserved` (§14.12). |
+| `InstanceMultiplicityCount` | — | `std::core::InstanceMultiplicity::count`, the number of copies an instance stands for (§8.5.6). |
 | `Iterator` | — | `std::sequences::Iterator`, the type of an iterator (H.7). |
 
 `number_family()` gives the `NumberFamily` of `UnsignedFamily`, `SignedFamily` and `FloatFamily`, `primitive_type()` the `PrimitiveType` of the six intrinsic structs, and `is_carrier_method()` tells the four carrier methods.
@@ -1364,13 +1384,8 @@ A `std` item the compiler gives meaning to. `LanguageItem::all()` lists them; `p
 
 *enum* in `src/pom/intrinsic_binding.rs`.
 
-The row a call of an intrinsic method of `std` records and the elaborator lowers: one variant per method of Appendix H.1 to H.7.
-
-### `IntrinsicBinding`
-
-*struct* in `src/pom/intrinsic_binding.rs`.
-
-The one table from the language item of an intrinsic method to its `CalleeMethod` row (`IntrinsicBinding::method`).
+The row a call of an intrinsic method of `std` records and the elaborator lowers: one variant per method of Appendix H.1 to H.7. An intrinsic
+method is no language item: one table gives the row of each from the path of its declaration, and `LanguageItems::method` reads it.
 
 ### `LanguageItems`
 
@@ -1385,12 +1400,12 @@ The declarations of the language items of one design, found once from `std`'s ow
 | `resolved(resolution)` | The language item a name resolved to, `None` for any other resolution. |
 | `names(resolution, item)` | Whether a name resolved to the declaration of `item`. |
 | `core_function(resolution)` | The core function of `std::core` a name resolved to, `None` for any other resolution. |
-| `names_probe_function(resolution)` | Whether a name resolved to `potential` or `flow`. |
-| `call_is_probe(expression)` | Whether a call's callee path (any spelling) names `potential`, `flow` or a function that forwards to one. |
+| `core_module(resolution)` | The core module of `std::core` a name resolved to, `None` for any other resolution. |
+| `method(declaration)` | The `CalleeMethod` row a call of the intrinsic method `declaration` records, `None` for any other declaration. |
+| `method_declaration(row)` | The first method of `std` that records `row`, `None` when it declares none. |
+| `optional_type_declaration()` | The declaration the type form `T?` stands for. |
 | `probe_role(resolution)` | The quantity a call of `potential` or `flow` reads (`ProbeRole::Potential`, `ProbeRole::Flow`), `None` for any other name. |
 | `primitive(resolution)` | The `PrimitiveType` a name resolved to: one of the six intrinsic structs of `std::core`, or a prelude family name with its width; `None` for any other resolution. |
-| `prelude_family(name)` | What a prelude name of a family resolves to (`u8` is `PreludeFamily` of `UInt` with the width 8), `None` for any other name or when `std` declares no such family. |
-| `carrier_method(design, name)` | The declaration of the method `name` of the carrier traits (`changed`, `prev`, `others`, `inflow`), `None` for any other name. |
 
 `Design::is_library_member(segment, item)` says whether a path segment names a member of a library trait (`T::WIDTH`), and `Design::is_library_name(name, item)` whether a method name is the name of one (`x.encode()`). `Design::is_core_primitive(declaration)` says whether a declaration is a core function or a core module of `std`; what it declares of stages is read from its `#[stage]` (`Design::written_stage`), never from the namespace that declares it.
 
@@ -1410,7 +1425,6 @@ The kind of declaration a language item is in `std`, the third column of `Langua
 | `Enum` | — | An `enum`. |
 | `Variant` | — | A variant of an `enum`. |
 | `Namespace` | — | A namespace (`mod`). |
-| `Method` | — | A `fn` of an inherent `impl`; its path is the namespace of the `impl`, the head of the type it is written for, then the method (`numbers::Float::sqrt`). |
 
 ### `Design::written_stage`
 
@@ -1461,7 +1475,7 @@ The reflection handles are `Copy` views over a `&Design`: a pair of the design a
 
 ### `SourceFile`
 
-*struct* in `src/pom/reflect/body.rs`. A source file of a `Design`: its name, text and retained syntax tree.
+*struct* in `src/pom/reflect/body.rs`. A source file of a `Design`: its name and text.
 
 Methods: [Reflection](reflection.md#sourcefile).
 

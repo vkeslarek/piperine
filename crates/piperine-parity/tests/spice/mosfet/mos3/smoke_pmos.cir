@@ -1,0 +1,7 @@
+* a p-channel level-3 transistor at -3 V on the gate, the drain swept from 0 to -5 V through the linear region into saturation
+V1 g 0 DC -3.0
+V2 d 0 DC 0.0
+M1 d g 0 0 pm w=20u l=2u
+.model pm PMOS (level=3 vto=-0.7 kp=6e-5 gamma=0.45 phi=0.7 nsub=1e16 tox=2.5e-8 u0=550 theta=0.1 eta=0.05 kappa=0.4 delta=0.3 vmax=1.5e5 xj=2e-7 nfs=1e11 ld=1e-7 rd=10 rs=10)
+.dc v2 0 -5 -0.1
+.end

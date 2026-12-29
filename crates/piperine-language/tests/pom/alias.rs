@@ -2,6 +2,7 @@
 //! bindings; an alias of an alias of a module is three items, each reached from the one before; a placement keeps the
 //! head it was written with; the design rebuilds its tree and its JSON with aliases present.
 
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
 use piperine_language::msl::parser::SourceParser;
 use piperine_language::pom::{Design, Reflect};
 
@@ -108,4 +109,17 @@ fn a_design_with_aliases_rebuilds_its_tree_and_its_json() {
         assert_eq!(back.dump(), design.dump());
         assert_eq!(back.alias("NchLong").map(|a| a.bindings().len()), design.alias("NchLong").map(|a| a.bindings().len()));
     }
+}
+
+#[test]
+fn call05_ac6_store_pom_only_bindings_alias_wrote_chain() {
+    // CALL-05 AC 6 (§8.6.5): each alias stores the bindings of its own block; what a placement through it binds is a walk of
+    // the chain, the innermost block first
+    let design = AliasDesigns::design(AliasDesigns::CHAIN);
+    let (nch, long) = (design.alias("Nch").unwrap(), design.alias("NchLong").unwrap());
+    assert_eq!(long.bindings().iter().map(|b| b.name()).collect::<Vec<_>>(), ["l"], "the target's binding is not copied into the alias");
+    assert_eq!(nch.bindings().iter().map(|b| b.name()).collect::<Vec<_>>(), ["model"]);
+    let walked: Vec<&str> = design.alias_bindings(long.declaration().id()).iter().map(|field| field.name.text.as_str()).collect();
+    assert_eq!(walked, ["model", "l"]);
+    assert_eq!(long.chain(), vec![long, nch]);
 }

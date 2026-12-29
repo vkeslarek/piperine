@@ -1,8 +1,9 @@
 //! The builders the `tf`, `pz` and `sp` unit tests place their circuits' devices with: each adds one device of
 //! the `piperine-device-fixtures` crate (the `circuit` resistor, capacitor, voltage source and inductor, the
-//! `analyses` bias, wire and quadratic doubles) to a `CircuitBuilder`.
+//! `analyses` bias, wire and quadratic doubles, the `analog` current source) to a `CircuitBuilder`.
 
 use piperine_analog_solver::netlist::AnalogReference;
+use piperine_device_fixtures::analog::FixtureModules;
 use piperine_device_fixtures::analyses::{Bias, Quadratic, Wire};
 use piperine_device_fixtures::circuit::{Capacitor, Inductor, Resistor, VoltageSource};
 
@@ -42,6 +43,11 @@ impl AnalysisDevices {
     /// An ideal DC voltage source between `p` and `n`.
     pub(crate) fn voltage_source(b: &mut CircuitBuilder, path: &str, p: &AnalogReference, n: &AnalogReference, dc: f64) {
         b.device(VoltageSource::module(), path, &[("dc", ParamValue::Real(dc))], &Self::nodes(p, n));
+    }
+
+    /// A DC current source driving `i` amperes from `p` to `n` through itself.
+    pub(crate) fn current_source(b: &mut CircuitBuilder, path: &str, p: &AnalogReference, n: &AnalogReference, i: f64) {
+        b.device(FixtureModules::all().source, path, &[("tag", ParamValue::Real(0.0)), ("idc", ParamValue::Real(i))], &Self::nodes(p, n));
     }
 
     /// An ideal inductor between `p` and `n`: a DC short whose AC branch row adds `-jωL`.

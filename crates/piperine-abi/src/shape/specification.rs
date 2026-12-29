@@ -38,11 +38,13 @@ pub enum LinkageKind {
     Settle,
     /// The session parameter whose name is the pin's name.
     SessionParameter,
+    /// The analysis in course is a DC sweep.
+    AnalysisDcSweep,
 }
 
 impl LinkageKind {
     /// Every kind, in the order of their constants.
-    pub(crate) const ALL: [LinkageKind; 13] = [
+    pub(crate) const ALL: [LinkageKind; 14] = [
         LinkageKind::Private,
         LinkageKind::Port,
         LinkageKind::Parameter,
@@ -55,7 +57,8 @@ impl LinkageKind {
         LinkageKind::AnalysisNoise,
         LinkageKind::Start,
         LinkageKind::Settle,
-        LinkageKind::SessionParameter
+        LinkageKind::SessionParameter,
+        LinkageKind::AnalysisDcSweep
     ];
 
     /// The kind whose constant is `value`; `None` for a value the contract does not have.
@@ -79,6 +82,7 @@ impl LinkageKind {
             LinkageKind::Start => 11,
             LinkageKind::Settle => 12,
             LinkageKind::SessionParameter => 13,
+            LinkageKind::AnalysisDcSweep => 14,
         }
     }
 }
@@ -178,6 +182,11 @@ impl Linkage {
     /// The analysis in course is a noise analysis.
     pub const fn analysis_noise() -> Self {
         Self::of(LinkageKind::AnalysisNoise)
+    }
+
+    /// The analysis in course is a DC sweep.
+    pub const fn analysis_dc_sweep() -> Self {
+        Self::of(LinkageKind::AnalysisDcSweep)
     }
 
     /// Fires once when an analysis starts from initial values.
@@ -406,6 +415,37 @@ impl TermOperator {
     }
 }
 
+/// How a `DELAY` term reads its history between two accepted points (ABI §6.1, `delay_interpolation::*`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DelayInterpolation {
+    /// The line through the two neighbouring points.
+    #[default]
+    Linear,
+    /// The quadratic through the two neighbouring points and the point before them.
+    Quadratic,
+    /// The quadratic, or the line where the quadratic value leaves the range of the three points.
+    Mixed,
+}
+
+impl DelayInterpolation {
+    /// Every interpolation, in the order of their constants.
+    const ALL: [DelayInterpolation; 3] = [DelayInterpolation::Linear, DelayInterpolation::Quadratic, DelayInterpolation::Mixed];
+
+    /// The interpolation whose constant is `value`; `None` for a value the contract does not have.
+    pub(crate) fn of(value: u32) -> Option<DelayInterpolation> {
+        Self::ALL.into_iter().find(|interpolation| interpolation.value() == value)
+    }
+
+    /// The contract's `delay_interpolation::*` constant.
+    pub const fn value(self) -> u32 {
+        match self {
+            DelayInterpolation::Linear => 1,
+            DelayInterpolation::Quadratic => 2,
+            DelayInterpolation::Mixed => 3,
+        }
+    }
+}
+
 /// One end of a term: a continuous pin, or the reference node (ABI §6, `GROUND`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TermEnd {
@@ -450,6 +490,28 @@ impl ToleranceSource {
     }
 }
 
+/// The promise of a commit site about the delay of every commit through it (ABI §7.5, `NO_LEAST_DELAY`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeastDelay {
+    /// A discrete pin holding a real at byte 0, the least delay in seconds.
+    Pin(DiscretePinIndex),
+    /// No promise.
+    NotPromised,
+}
+
+impl LeastDelay {
+    /// The contract's `NO_LEAST_DELAY`.
+    pub const NO_LEAST_DELAY: u32 = u32::MAX - 2;
+
+    /// The field value: the pin's position, or `NO_LEAST_DELAY`.
+    pub const fn value(self) -> u32 {
+        match self {
+            LeastDelay::Pin(pin) => pin.position(),
+            LeastDelay::NotPromised => Self::NO_LEAST_DELAY,
+        }
+    }
+}
+
 /// A row of the term table (ABI §6.1).
 #[derive(Clone, Debug, PartialEq)]
 pub struct TermSpecification<'a> {
@@ -471,6 +533,8 @@ pub struct TermSpecification<'a> {
     pub compaction_relative_tolerance: ToleranceSource,
     /// The absolute tolerance of the compaction of a convolution's history.
     pub compaction_absolute_tolerance: ToleranceSource,
+    /// How a delay reads its history between accepted points; `Linear` for every other operator.
+    pub interpolation: DelayInterpolation,
 }
 
 impl<'a> TermSpecification<'a> {
@@ -486,6 +550,7 @@ impl<'a> TermSpecification<'a> {
             maximum_delay: ToleranceSource::SessionDefault,
             compaction_relative_tolerance: ToleranceSource::SessionDefault,
             compaction_absolute_tolerance: ToleranceSource::SessionDefault,
+            interpolation: DelayInterpolation::Linear,
         }
     }
 
@@ -516,6 +581,12 @@ impl<'a> TermSpecification<'a> {
     /// The same term with the pin that gives the absolute tolerance of its history's compaction.
     pub fn compaction_absolute_tolerance(mut self, source: ToleranceSource) -> Self {
         self.compaction_absolute_tolerance = source;
+        self
+    }
+
+    /// The same term with the interpolation by which a delay reads its history.
+    pub fn interpolation(mut self, interpolation: DelayInterpolation) -> Self {
+        self.interpolation = interpolation;
         self
     }
 }
@@ -768,11 +839,13 @@ pub enum Aspect {
     TermSteadyGain,
     /// Aspect 28.
     TermResponse,
+    /// Aspect 29.
+    TermOutput,
 }
 
 impl Aspect {
     /// Every aspect, in the order of their constants.
-    const ALL: [Aspect; 28] = [
+    const ALL: [Aspect; 29] = [
         Aspect::ContinuousPinValue,
         Aspect::DiscretePinValue,
         Aspect::DiscretePinPrevious,
@@ -801,6 +874,7 @@ impl Aspect {
         Aspect::TermKernelValue,
         Aspect::TermSteadyGain,
         Aspect::TermResponse,
+        Aspect::TermOutput,
     ];
 
     /// The aspect whose constant is `value`; `None` for a value the contract does not have.
@@ -839,6 +913,7 @@ impl Aspect {
             Aspect::TermKernelValue => 26,
             Aspect::TermSteadyGain => 27,
             Aspect::TermResponse => 28,
+            Aspect::TermOutput => 29,
         }
     }
 }
@@ -909,6 +984,12 @@ impl Read {
     /// `CONVOLUTION` term.
     pub const fn term_kernel_lag(index: TermIndex) -> Self {
         Self::of(Aspect::TermKernelLag, index.position())
+    }
+
+    /// Reads the `TermOutput` aspect of the entry: what a term that names no pin, and whose operator keeps a history, gives at the
+    /// solution read.
+    pub const fn term_output(index: TermIndex) -> Self {
+        Self::of(Aspect::TermOutput, index.position())
     }
 
     /// Reads the `Time` aspect of the call.
@@ -1189,25 +1270,25 @@ pub struct CommitSiteSpecification {
     pub length: u32,
     /// Whether each commit removes every pending commit of the site.
     pub replaces_pending: bool,
-    /// The promised least delay of every commit, in seconds; 0 promises nothing.
-    pub minimum_delay: f64,
+    /// The pin of the promised least delay of every commit.
+    pub minimum_delay: LeastDelay,
 }
 
 impl CommitSiteSpecification {
     /// A site on `target`, committing `length` bytes from `offset`: the form the attributes write, which name the
     /// target by its aspect.
     pub const fn new(target: Write, offset: u32, length: u32) -> Self {
-        Self { target, offset, length, replaces_pending: false, minimum_delay: 0.0 }
+        Self { target, offset, length, replaces_pending: false, minimum_delay: LeastDelay::NotPromised }
     }
 
     /// A site that commits `length` bytes from `offset` of a discrete pin.
     pub const fn discrete_pin(pin: DiscretePinIndex, offset: u32, length: u32) -> Self {
-        Self { target: Write::discrete_pin_value(pin), offset, length, replaces_pending: false, minimum_delay: 0.0 }
+        Self { target: Write::discrete_pin_value(pin), offset, length, replaces_pending: false, minimum_delay: LeastDelay::NotPromised }
     }
 
     /// A site that fires an event pin.
     pub const fn event_pin(pin: EventPinIndex) -> Self {
-        Self { target: Write::event_pin_fired(pin), offset: 0, length: 0, replaces_pending: false, minimum_delay: 0.0 }
+        Self { target: Write::event_pin_fired(pin), offset: 0, length: 0, replaces_pending: false, minimum_delay: LeastDelay::NotPromised }
     }
 
     /// The same site, each commit replacing the pending commits of the site.
@@ -1215,9 +1296,9 @@ impl CommitSiteSpecification {
         Self { replaces_pending: true, ..self }
     }
 
-    /// The same site, promising a least delay in seconds.
-    pub const fn minimum_delay(self, seconds: f64) -> Self {
-        Self { minimum_delay: seconds, ..self }
+    /// The same site, promising as least delay the seconds the real at byte 0 of `pin` holds.
+    pub const fn minimum_delay(self, pin: DiscretePinIndex) -> Self {
+        Self { minimum_delay: LeastDelay::Pin(pin), ..self }
     }
 }
 
@@ -1340,6 +1421,7 @@ mod tests {
                 (Linkage::start(), LinkageKind::Start, 11),
                 (Linkage::settle(), LinkageKind::Settle, 12),
                 (Linkage::session_parameter(), LinkageKind::SessionParameter, 13),
+                (Linkage::analysis_dc_sweep(), LinkageKind::AnalysisDcSweep, 14),
             ]
         }
     }
@@ -1347,7 +1429,7 @@ mod tests {
     #[test]
     fn each_linkage_kind_has_a_constructor_and_its_constant() {
         let cases = LinkageCases::all();
-        assert_eq!(cases.len(), 13);
+        assert_eq!(cases.len(), 14);
         for (linkage, kind, value) in cases {
             assert_eq!(linkage.kind(), kind);
             assert_eq!(kind.value(), value);
@@ -1829,8 +1911,9 @@ mod tests {
     #[test]
     fn a_commit_site_keeps_its_minimum_delay() {
         let site = CommitSiteSpecification::event_pin(EventPinIndex::at(0));
-        assert_eq!(site.minimum_delay, 0.0);
-        assert_eq!(site.minimum_delay(1e-9).minimum_delay, 1e-9);
+        assert_eq!(site.minimum_delay, LeastDelay::NotPromised);
+        assert_eq!(site.minimum_delay(DiscretePinIndex::at(3)).minimum_delay, LeastDelay::Pin(DiscretePinIndex::at(3)));
+        assert_eq!(LeastDelay::NO_LEAST_DELAY, crate::raw::NO_LEAST_DELAY);
     }
 
     #[test]

@@ -15,7 +15,7 @@ pub enum PlacementClass {
     Constant,
     /// A function whose result reads the solve: continuous and solve-reading.
     Solve,
-    /// A result of stage `linearized`: allowed in `analog` alone.
+    /// A result of stage `linearized`: allowed wherever the module computes a run-time value, a reaction excepted (§14.2.1).
     Analog,
     /// A module whose result reads the solve: placed where instances go and an `analog` block reads them.
     Structure,

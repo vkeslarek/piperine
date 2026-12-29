@@ -1,0 +1,16 @@
+//! Twin of `smoke_njf.cir`: an n-channel jfet of area 2 with its drain and source resistances, in saturation through a load.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet;
+
+module SmokeNjf() {
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal s: Electrical;
+    let v1 = Source { dc: -0.5 }(g, gnd);
+    let v2 = Source { dc: 10.0 }(vdd, gnd);
+    let r1 = Resistor { r: 2000.0 }(vdd, d);
+    let r2 = Resistor { r: 100.0 }(s, gnd);
+    let j1 = Jfet { area: 2.0, vt0: -2.0, beta: 1e-3, lambda: 0.02, b: 0.8, rd: 20.0, rs: 10.0, is: 1e-14 }(d, g, s);
+}

@@ -1,0 +1,12 @@
+//! Twin of `output_grove_frohman.cir`: the output curve of an n-channel transistor at a gate of 3 V through the Grove-Frohman saturation voltage, the channel shortened by the depletion width (lambda left out).
+mod devices;
+use devices::*;
+use std::spice::mosfet::Mos2;
+
+module OutputGroveFrohman() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.0 }(d, gnd);
+    let v2 = Source { dc: 3.0 }(g, gnd);
+    let m1 = Mos2 { w: Some(20e-6), l: Some(4e-6), vto: Some(0.8), kp: Some(4e-5), gamma: Some(0.5), phi: Some(0.65), tox: 5e-8, nsub: Some(1e16), ucrit: 2e4, uexp: 0.1, delta: 0.3, xj: 3e-7, ld: 0.2e-6 }(d, g, gnd, gnd);
+}

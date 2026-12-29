@@ -15,17 +15,17 @@ A name that cannot be resolved is a hole in the navigation, not a failure: the s
 | --- | --- | --- |
 | 0. Load | finds and reads the files of the source tree (`mod b;` follows Rust's layout) | files, `E0161` for a missing, ambiguous or cyclic `mod` file |
 | 1. Lower | builds the declaration tree and the body arenas from the syntax tree, with every slot unset | all nodes |
-| 2. Scopes | per-namespace type and value tables, per-module member tables | `E0457`, `E0330`, `E0162` |
+| 2. Scopes | per-namespace type and value tables, per-module member tables | `E0330`, `E0162` |
 | 3. Imports | `use` items, `self`/`super`/`crate`, visibility, `std::prelude` | import resolution |
 | 4. Behaviors | binds each `analog`/`digital` block to its module | `BehaviorData::module`, `ModuleData::behaviors`, `E0401`, `E0402`, `E0403` |
 | 5. Names | every path with its lexical scope stack; then the chains of the aliases | `PathSegment::resolution`, `E0161`, `E0380`, `E0381`, `E0382` |
 | 6. Classification | calls, struct expressions, ports, bundles, probe calls | `CallClass`, `StructClass`, `PortKind`, `StructData::bundle` |
 | 7. Members | `e.name` and `e.m()` through declared types | `BodyExpressionKind::Field::resolution`, `BodyExpressionKind::MethodCall::resolution`, `E0343` |
-| 8. Shape | the structural checks that read declarations only: `extern` modules and their ABI strings, function bodies, the capability impls of a nature, bundle fields | `E0370`, `E0371`, `E0125`, `E0201`, `E0260`, `E0261`, `E0262`, `E0264` |
-| 9. Index | `references`, `writers`, `instantiated_by` | the [`Index`](model.md#index) |
+| 8. Shape | the structural checks that read declarations only: `extern` modules and their ABI strings, function bodies, the capability impls of a nature, bundle fields | `E0370`, `E0371`, `E0125`, `E0201`, `E0260`, `E0261`, `E0262`, `E0264`, `E0321` |
 
 Diagnostics are sorted by file, then span start, then code after the last stage, so their order
-does not depend on the stage that found them.
+does not depend on the stage that found them. The reverse tables (`references`, `writers`,
+`instantiated_by`, the [`PomIndex`](model.md#pomindex)) are no stage: they are built the first time a design is asked.
 
 ## Scope order
 
@@ -43,7 +43,7 @@ A single-segment name is looked up in this order; the first hit wins.
 3. **The dependency names of the crate** that holds the path (`std` among them): the name resolves to the root namespace of that crate, so `util::cells::Cell` reads a module of the dependency `util`. In an ordinary path an item or an import of step 2 wins over a dependency of the same name, when it is in the type namespace (a `mod`, `struct`, `enum`, `nature`, `module` or `trait`, or an import of one): the first segment of a longer path is looked up there only, so a `fn` or `const` of that name hides nothing; the first segment of a `use` path that names both is `E0163`. `crate` is the root namespace of the crate that holds the path.
 4. **The prelude**: the `pub` items of the namespace `prelude` of the standard library (`std::prelude`) are visible in every file; a dependency name hides a prelude item.
 5. **The prelude families and `gnd`** (below): a name of a family of numbers (`u8`, `i32`, `f64`, `usize`, `isize`)
-   resolves to `PomResolution::PreludeFamily`, and the contextual keyword `gnd` to `PomResolution::Ground`.
+   resolves to `PomResolution::PreludeFamily`, and the keyword `gnd` to `PomResolution::Ground`.
 
 A multi-segment path resolves one segment at a time: the first as above (or `crate`, `self`,
 `super`), each next one inside what the previous named (a namespace's items, a module's
@@ -69,7 +69,7 @@ declaration stays in the tree, its name is in no scope, and no module lists it.
 const, a unit variant, a unit struct or a variant of `std` but `Some` is a path to it: `BodyPatternKind::Identifier::res`
 holds the target, `ReflectedBinding::is_binding()` is `false`, the name enters no scope, and the pattern is
 listed in the target's `references()`. Every other identifier pattern is a binding. The `Binding`
-declaration and the pattern node stay, and `to_ast` still gives `BodyPatternKind::Identifier`.
+declaration and the pattern node stay, and the pattern is still `BodyPatternKind::Identifier`.
 
 **Repeated names.** A lookup of a name declared twice returns the first declaration. Both stay
 in the tree; a repeated member name of a module is reported as `E0330`. A namespace has one type
@@ -82,7 +82,7 @@ functions of one name stay the parser's `E0143`. An item or an explicit `use` sh
 nature Bit; impl Discrete<bool> for Bit {}
 const K: f64 = 1.0;
 module Top(a: Bit) {
-    let K = 2.0;            // a body `let` shadows the namespace item
+    signal K: Bit;          // a signal of the body shadows the namespace item
     signal s: Bit;
     s = a;                  // `a`: a port of the enclosing module
 }
@@ -95,7 +95,7 @@ let src = r#"
 nature Bit; impl Discrete<bool> for Bit {}
 const K: f64 = 1.0;
 module Top(a: Bit) {
-    let K = 2.0;
+    signal K: Bit;
     signal s: Bit;
     s = a;
 }
@@ -105,7 +105,7 @@ assert!(design.diagnostics().is_empty());
 let top = design.module("Top").unwrap();
 // `a` resolved to the port of the enclosing module.
 assert_eq!(top.port("a").unwrap().references().len(), 1);
-// The namespace-level `K` is not referenced: the body `let K` shadows it in `Top`.
+// The namespace-level `K` is not referenced: the signal `K` shadows it in `Top`.
 let k = design.root().children().into_iter().find_map(|d| d.as_const()).unwrap();
 assert!(k.declaration().references().is_empty());
 ```
@@ -164,8 +164,8 @@ through the prelude like any library item. Standard-library modules such as `idt
 the standard library (Part VII of the specification), and a design that does not load them leaves them `Unresolved`. The
 library traits (`Repr`, the traits of H.8 and H.10, `Resolve`) are declared in `std::traits`, the core functions of §14
 (`potential`, `flow`, `ddx`, `ac_stim`, `bound_step`, `temperature`, `simparam`, `analysis`, `settle`, `is_static`,
-`now`, `freq`, `gmin`, `source_scale`), the core modules (`ddt`, `delay`, `limit`, `noise`, `cross`, `at`, each an
-`extern "intrinsic" module`) and the enum `Analysis` in `std::core`; each resolves through the prelude to its declaration.
+`now`, `freq`, `gmin`, `source_scale`, and the ones over a carrier `ddt`, `delay`, `convolve`, `last_accepted`, `limit` and
+`cross`), the core modules (`noise` and `at`, each an `extern "intrinsic" module`) and the enum `Analysis` in `std::core`; each resolves through the prelude to its declaration.
 The variants of `Analysis` are written with their enum (`Analysis::Dc`), so a bare `Dc` names nothing, and `Static` is
 `is_static()`. `Option` and its variants `Some` and `None` are declared in `std::option`, and the prelude re-exports the
 enum and its variants, so `Some(x)` and `None` resolve to the variants' declarations. A method on a value needs its
@@ -174,8 +174,8 @@ associated name written through a generic (`A::WIDTH`) resolves through its boun
 (`Repr::WIDTH` of `std::traits` for `A: Repr`), `E0161` when no bound has it and none leaves it to the checker, and
 `Deferred(BuiltinTraitMember)` (silently) through a library trait whose items the core gives each type (`Default`,
 `PartialOrd`, ..), `Nature` or `Fn`. `Mode::WIDTH` on a struct or an enum reads the item of `Repr` the same way. A namespace
-item named `gnd`, `Nature` or `str` is `E0457`; one named like a core function or module of `std::core` shadows it like any
-imported item.
+item named like a core function or module of `std::core` shadows it like any imported item; `gnd` is a keyword, so no item
+takes the name.
 
 ```rust
 use piperine_language::pom::{Design, LanguageItem, NumberFamily, PomResolution, PrimitiveType};
@@ -221,6 +221,11 @@ its authored shape.
 | | | `PortKind::Unknown` | `T` does not resolve, or is a generic with a bound that does not resolve |
 | `struct S { .. }` | `StructData::bundle` | `Some(true)` | a field is a carrier, an array of carriers or a bundle |
 | | | `Some(false)` | no field is: a plain value struct |
+
+A call whose head is a module only by the type of the expression (a name a tuple pattern or a generic function's result binds,
+a method's result, `Some(t).unwrap()`) is a `CallClass::Function` in the POM: no declaration says it places. The checker
+places it (§8.4.1) and keeps it beside the POM, so a tool that reads the POM alone does not list it among the instances. So
+is a block applied to such a value (`one { r: 1k }`): the POM leaves it `StructClass::Unclassified` with its params unlinked.
 
 `StructData::bundle` is `None` only on a design that has not been resolved; after `build()`
 every struct carries `Some(_)`. A named argument of an instance (`n: b`) links to the port it
@@ -349,8 +354,9 @@ parser, such as `E0900`) are copied into `Design::diagnostics()` first, with the
 | `E0261` | 8 | `§7` | a field of a bundle whose nature is one-driver (a discrete nature with no `impl Resolve`) and has no `in` or `out`, or whose nature is any other (a resolved nature, `Electrical`, a signal-flow nature) and has a direction (§7 rule 2); a field of a generic nature is not judged; a field with an initial value (`= value`) that is no `in` or `out` carrier field of a bundle: a field of a value `struct`, a nested bundle field, a field with no direction (§7 rule 10) | the field's name |
 | `E0262` | 8 | `§7` | `flip` on a type that is no bundle (§7 rule 6); `out` on a bundle port (§7 rule 6); `in` or `out` on a field whose type is a bundle (§7 rule 5); a generic or unresolved type is not judged | the field, the port or the `flip` type |
 | `E0263` | 6 | `§7` | a bundle literal that names a field the bundle lacks, or names one twice | the name (the second, when repeated) |
-| `E0264` | 8 | `§7` | a bundle at a declaration that makes it a value: a param type, a type argument of a nature (`Bit<Stream>`), a function result (§7 rule 9), or a bundle signal or port with an initial value (§7 rule 10); the operand and literal positions are the checker's | the param, the type or the initial value |
+| `E0264` | 8 | `§7` | a bundle at a declaration that makes it a value: a type argument of a nature (`Bit<Stream>`), a function result (§7 rule 9), or a bundle signal or port with an initial value (§7 rule 10); the operand and literal positions are the checker's | the type or the initial value |
 | `E0320` | 6 | `§8.1` | a param block or a template field list that names no param of the module, or names one twice | the name (the second, when repeated) |
+| `E0321` | 8 | `§8.1` | a param of bundle type: a bundle is no param value, it is passed by a port (§7 rule 9) | the param |
 | `E0330` | 2 | `§8.2` | a name defined more than once in a module (the second is reported, with a label on the first) | the repeated name |
 | `E0343` | 7 | `§8.2` | a member of an instance that is missing or not `pub`, named from outside its module (§8.4.8) | the member name |
 | `E0370` | 8 | `§8.5` | an `extern` module with a body item that is not a param, with a result type, or with a value input | the item, the result type or the port |
@@ -361,7 +367,6 @@ parser, such as `E0900`) are copied into `Design::diagnostics()` first, with the
 | `E0401` | 4 | `§10` | a behavior block with no usable module | the target path |
 | `E0402` | 4 | `§10` | a behavior block for an `extern` module | the target path |
 | `E0403` | 4 | `§10` | the generic names of a behavior block differ from its module's | the head of the block |
-| `E0457` | 2 | `§14` | a namespace item named `gnd`, `Nature` or `str` | the item's name |
 
 ```msl
 module M() { signal s: Bit; signal s: Bit; }     // E0330
@@ -379,7 +384,7 @@ fn codes(src: &str) -> Vec<String> {
 assert_eq!(codes("const K: f64 = missing;"), ["E0161"]);
 assert_eq!(codes("mod a { fn hidden() {} }\nconst K: f64 = a::hidden;"), ["E0161"]);
 assert_eq!(codes("nature Bit; impl Discrete<bool> for Bit {}\nmodule M() { signal s: Bit; signal s: Bit; }"), ["E0330"]);
-assert_eq!(codes("fn gnd() {}"), ["E0457"]);
+assert_eq!(codes("fn gnd() {}"), ["E0903"]);
 assert_eq!(codes("fn ddt() {}"), Vec::<String>::new());
 assert_eq!(codes("analog for Nowhere {}"), ["E0401"]);
 assert_eq!(codes("extern \"osdi\" module D() {}\nanalog for D {}"), ["E0402"]);

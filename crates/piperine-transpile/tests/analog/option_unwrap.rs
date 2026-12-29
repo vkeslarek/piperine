@@ -12,7 +12,7 @@
 use piperine_abi::caller::{CallError, DeviceHandle};
 use piperine_abi::raw::{List, RawRead, aspect};
 use piperine_ir::{
-    Addend, BodyId, BodyNode, BodySpec, Branch, BranchKind, BinaryOp, Expression, IrBuilder, Local, NodeRole, Operator, QuantityRole, Statement, Terminal, ValueType,
+    Addend, BodyId, BodyNode, BodySpec, Branch, BranchKind, BinaryOp, Derives, Expression, GenericInstance, IrBuilder, Local, ModelTypeKind, NodeRole, Operator, QuantityRole, ReprForm, Statement, Terminal, TypeData, TypeFieldsForm, TypeVariantData, ValueType,
 };
 use piperine_plan::Modules;
 use piperine_transpile::Transpiler;
@@ -43,7 +43,13 @@ impl UnwrapBody {
     fn gate(b: &mut IrBuilder, source: Source) -> BodyId {
         let el = Buck::electrical(b);
         let node = |name: &str, col: u32| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: Buck::origin(F, 1, col) };
-        let option = ValueType::Option(Box::new(ValueType::F64));
+        // `f64?`, the enum `std` declares (`enum Option<T> { None, Some(T) }`, H.4, C148), as the arena holds it
+        let variants = vec![
+            TypeVariantData { name: "None".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] },
+            TypeVariantData { name: "Some".into(), discriminant: 1, form: TypeFieldsForm::Tuple, fields: vec![("0".into(), ValueType::F64)] },
+        ];
+        let derives = Derives { clone: true, copy: true, ..Derives::default() };
+        let option = ValueType::Enum(b.type_data(TypeData { name: "Option<f64>".into(), path: "std::option::Option<f64>".into(), origin: Buck::origin(F, 1, 1), kind: ModelTypeKind::Enum { tag_levels: 1, variants }, derives, instance: Some(GenericInstance { item: "Option".into(), arguments: vec!["f64".into()] }), repr: ReprForm::Derived }));
         let mut x = DigitalExpressionBuilder::new(b, F, 2, 30);
         let volts = x.probe(Terminal::Node(0), Terminal::Node(1));
         let param = x.param(0, option.clone());
@@ -55,9 +61,8 @@ impl UnwrapBody {
             Source::Param => held,
             Source::Local => x.local(0, option.clone()),
         };
-        let is = x.builder.expression(Expression::OptionPart { option: option_read, part: piperine_ir::LevelPart::Is }, ValueType::Bool, x.origin());
-        let payload = x.option_value(option_read, ValueType::F64);
-        let unwrapped = x.builder.expression(Expression::Unwrap { is, value: payload, message: None }, ValueType::F64, x.origin());
+        let message = "called `Option::unwrap()` on a `None` value".to_string();
+        let unwrapped = x.builder.expression(Expression::Unwrap { expression: option_read, variant: 1, field: 0, message }, ValueType::F64, x.origin());
         let gain = match source {
             Source::Param => unwrapped,
             Source::Local => {
@@ -89,17 +94,28 @@ impl UnwrapBody {
         assert_eq!(compiled.report().warnings, "", "the generated source compiles with no warning");
         let module = Modules::module(&compiled, body).expect("the gate's module");
         let handle = DeviceHandle::create(module, &[]).unwrap_or_else(|e| panic!("create: {e}"));
+        // the values the params alone give are computed first, into their private pin, as a solver does before the terms
+        let prepared = Self::call(&handle, "prepared:values", gain, &[]).transpose()?.unwrap_or_default();
+        let out = Self::call(&handle, "terms", gain, &prepared).expect("the gate has terms")?;
+        Ok(f64::from_le_bytes(out.try_into().expect("a flow term is one f64")))
+    }
+
+    /// The bytes the function `name` of the gate writes, its prepared pin reading `prepared`; `None` for a shape with no such
+    /// function.
+    fn call(handle: &DeviceHandle, name: &str, gain: Option<f64>, prepared: &[u8]) -> Option<Result<Vec<u8>, CallError>> {
         let shape = handle.shape();
-        let k = ListedItems::items(&shape.functions).iter().position(|f| f.name.as_str() == "terms").expect("terms");
+        let k = ListedItems::items(&shape.functions).iter().position(|f| f.name.as_str() == name)?;
         let function = ListedItems::items(&shape.functions)[k];
+        let pins = ListedItems::items(&shape.discrete_pins);
         let reads: Vec<Vec<u8>> = ListedItems::items(&function.reads)
             .iter()
             .map(|c: &RawRead| match c.aspect {
                 aspect::CONTINUOUS_PIN_VALUE => {
-                    let name = ListedItems::items(&shape.continuous_pins)[c.index as usize].name;
-                    (if name.as_str() == "p" { 2.0f64 } else { 0.0 }).to_le_bytes().to_vec()
+                    let pin = ListedItems::items(&shape.continuous_pins)[c.index as usize].name;
+                    (if pin.as_str() == "p" { 2.0f64 } else { 0.0 }).to_le_bytes().to_vec()
                 }
-                // the param `gain`: the presence byte, then its value (the encoding of an `Option` pin)
+                _ if pins[c.index as usize].name.as_str() == "prepared:values" => prepared.to_vec(),
+                // the param `gain`: the tag byte (`Some` is 1), then its value (the derived-enum layout of an `Option` pin)
                 _ => {
                     let mut bytes = vec![u8::from(gain.is_some())];
                     bytes.extend(gain.unwrap_or(0.0).to_le_bytes());
@@ -108,11 +124,13 @@ impl UnwrapBody {
             })
             .collect();
         let reads: Vec<&[u8]> = reads.iter().map(Vec::as_slice).collect();
+        // one write each: the prepared pin of the computation, the flow term of the gate
+        let written = ListedItems::items(&function.writes)[0];
+        let size = if name == "prepared:values" { pins[written.index as usize].layout.size as usize } else { 8 };
         let partials = function.partials.len();
-        let mut out = [0u8; 8];
+        let mut out = vec![0u8; size];
         let mut jac = vec![0.0; partials];
-        handle.evaluate(k as u32, &reads, &mut [&mut out[..]], &vec![1; partials], &mut jac)?;
-        Ok(f64::from_le_bytes(out))
+        Some(handle.evaluate(k as u32, &reads, &mut [&mut out[..]], &vec![1; partials], &mut jac).map(|_| out))
     }
 }
 

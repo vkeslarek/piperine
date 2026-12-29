@@ -3,7 +3,7 @@
 use crate::msl::Span;
 use crate::msl::ast::Literal;
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BehaviorKind, DeclarationData, DeclarationId, DeclarationKind, FileId, PortKind};
+use crate::pom::{BehaviorKind, BodyExpressionId, DeclarationData, DeclarationId, DeclarationKind, FileId, GenericArgumentNode, GenericParamData, LanguageItem, PortKind};
 use crate::types::analog::nature_rules::NatureRules;
 
 use super::ModuleTyping;
@@ -39,6 +39,18 @@ impl ModuleTyping<'_, '_> {
         let item = self.state.design.declaration_data(child).clone();
         // a bundle is no value, carrier or node: its fields are the items (`pom/bundles.rs`)
         if self.state.design.is_bundle_owner(child) || self.state.design.is_bundle_group(child) {
+            if let (DeclarationKind::Signal(signal), ItemPhase::Declarations) = (&item.kind, phase)
+                && let Some(condition) = signal.where_
+            {
+                self.carriers().where_on_another_signal(condition, "a `where` stands on a signal of one carrier, not on a bundle (§5.1.11)");
+            }
+            if phase == ItemPhase::Declarations {
+                self.bundle_item(child);
+            }
+            return;
+        }
+        // nothing more is said of the fields of a bundle whose own type is refused
+        if self.state.design.leaf_owner(child).is_some_and(|owner| self.state.modules.refused_bundles.contains(&owner)) {
             return;
         }
         match (&item.kind, phase) {
@@ -53,8 +65,57 @@ impl ModuleTyping<'_, '_> {
             // module that holds the closure, typed with it, not module items (design D9).
             (DeclarationKind::Binding(_), _) => {}
             (DeclarationKind::Generation(_), _) => self.modules().generation(child, phase == ItemPhase::Declarations, |this, inner| this.module_item(inner, phase)),
-            (other, ItemPhase::Declarations) => self.refuse_with(item.file, item.span, ValueForm::InsideModule, [other.label().to_lowercase().to_string()]),
+            (other, ItemPhase::Declarations) => self.broken_invariant(item.file, item.span, &format!("a {} inside a module passed the parser", other.label().to_lowercase())),
             (_, _) => {}
+        }
+    }
+
+    /// The type the bundle port or signal `bundle` is declared with (§3.8.7), and the arguments the initial values of its fields read.
+    fn bundle_item(&mut self, bundle: DeclarationId) {
+        if self.state.design.is_bundle_owner(bundle) {
+            let Some(declared) = self.declared_bundle_type(bundle) else {
+                self.state.modules.refused_bundles.insert(bundle);
+                return;
+            };
+            if let DeclarationKind::Signal(signal) = &self.state.design.declaration_data(bundle).kind {
+                self.refuse_type_over_an_index(bundle, signal.value_type, &declared);
+            }
+        }
+        self.arguments_of_initial_values(bundle);
+    }
+
+    /// The arguments of the bundle port or signal `bundle` that the initial values of its fields read (§7 rule 10): a const one is a
+    /// const generic argument where it is written, so a param it reads fixes structure (§8.1.2).
+    fn arguments_of_initial_values(&mut self, bundle: DeclarationId) {
+        let mut typed = Vec::new();
+        for (parameter, argument) in self.state.design.bundle_leaves(bundle).iter().flat_map(|leaf| leaf.arguments.iter()) {
+            if typed.contains(&argument) {
+                continue;
+            }
+            typed.push(argument);
+            // a refusal is reported where the argument is written
+            match argument {
+                GenericArgumentNode::Const(expression) => {
+                    let file = self.state.design.declaration_data(self.state.design.expression_node(*expression).owner).file;
+                    if self.generics().const_term(*expression, file).is_some() {
+                        self.type_of_argument(*parameter, *expression);
+                    }
+                }
+                GenericArgumentNode::Type(ty) => {
+                    let _ = self.expressions().lower_type(*ty);
+                }
+            }
+        }
+    }
+
+    /// Types `argument`, given to the const parameter `parameter`, at the type of the parameter, where the fold of it read no type of it
+    /// (`P<2>`): the elaborator evaluates it for the initial values that read the parameter.
+    fn type_of_argument(&mut self, parameter: DeclarationId, argument: BodyExpressionId) {
+        let DeclarationKind::GenericParam(GenericParamData::Const { value_type, .. }) = self.state.design.declaration_data(parameter).kind else { return };
+        if self.state.result.value_type(argument).is_none()
+            && let Some(ty) = self.expressions().lower_type(value_type)
+        {
+            self.within(TypeCheckContext::Const, |this| this.expressions().check(argument, &ty));
         }
     }
 
@@ -72,8 +133,23 @@ impl ModuleTyping<'_, '_> {
     pub(in crate::types) fn module(&mut self, decl: DeclarationId) {
         let generic_item = self.state.design.declaration_data(decl).generics_span.map(|_| decl);
         let outer = self.state.generics.replace_generic_item(generic_item);
+        let (outer_module, outer_given) = (self.state.generics.replace_module(Some(decl)), self.state.generics.replace_given(None));
         self.module_of(decl);
+        self.instance_multiplicity(decl);
+        self.state.generics.replace_given(outer_given);
+        self.state.generics.replace_module(outer_module);
         self.state.generics.replace_generic_item(outer);
+    }
+
+    /// Checks the `count` of the `impl InstanceMultiplicity` of the module `decl`, when it has one: the simulator calls it at each
+    /// placement, with no call written (§8.5.6).
+    fn instance_multiplicity(&mut self, decl: DeclarationId) {
+        for count in self.state.traits.library_functions(LanguageItem::InstanceMultiplicityCount, &CheckedType::module(decl)) {
+            self.reach(count);
+            let name = self.state.design.declaration_data(decl).name.as_ref().map_or("", |name| name.text.as_str());
+            let head = format!("impl InstanceMultiplicity for {name}");
+            self.state.positions.note_count(count, &head);
+        }
     }
 
     /// [`ModuleTyping::module`] with the generic item set: a generic module is typed once at its definition, its type and
@@ -81,7 +157,7 @@ impl ModuleTyping<'_, '_> {
     fn module_of(&mut self, decl: DeclarationId) {
         let data = self.state.design.declaration_data(decl).clone();
         let DeclarationKind::Module(m) = &data.kind else { return };
-        // a core module (§8.5.17): its body is the simulator's, and its ports are bound at each placement (`core_module_call`)
+        // a core module (§8.5.17): its body is the simulator's, and its ports are bound at each placement (`connections`)
         if m.is_intrinsic() {
             return;
         }
@@ -114,6 +190,8 @@ impl ModuleTyping<'_, '_> {
                     self.state.values.set_context(TypeCheckContext::Analog);
                     self.expressions().statements(&bd.body, None);
                     self.state.values.set_context(TypeCheckContext::Module);
+                    // judged once what the block calls is typed too
+                    self.state.analog.note_block(behavior);
                 }
                 BehaviorKind::Digital => self.carriers().digital_block(behavior),
             }
@@ -202,7 +280,7 @@ impl ModuleTyping<'_, '_> {
             None => return Some(CosimPortFault::NotACarrier),
         };
         match element {
-            CheckedType::Carrier { nature, .. } if !NatureRules::of(self.state.design, *nature).one_driver => Some(CosimPortFault::NotOneDriver),
+            CheckedType::Carrier { nature, value } if !NatureRules::of_carrier(&self.state.traits, *nature, value).one_driver => Some(CosimPortFault::NotOneDriver),
             CheckedType::Carrier { .. } => None,
             CheckedType::Array(..) => Some(CosimPortFault::NestedArray),
             _ => Some(CosimPortFault::NotACarrier),

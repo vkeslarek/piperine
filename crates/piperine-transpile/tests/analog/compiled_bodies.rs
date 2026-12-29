@@ -12,6 +12,7 @@ use piperine_transpile::{Compiled, Transpiler};
 
 use piperine_ir_fixtures::devices::Devices;
 use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::compiled::PreparedReads;
 
 /// The five bodies, compiled. The cache directory lives as long as this does.
 pub struct CompiledBodies {
@@ -81,8 +82,10 @@ impl CompiledBodies {
 }
 
 impl Written {
-    /// Runs function `k` of `h` on `input`; every partial is seeded unless `seed` says otherwise.
+    /// Runs function `k` of `h` on `input`, its reads but the pin of the prepared values (`PreparedReads`); every partial is seeded
+    /// unless `seed` says otherwise.
     pub fn eval(h: &DeviceHandle, k: u32, input: &[Vec<u8>], seed: Option<&[u8]>) -> Result<Written, CallError> {
+        let input = PreparedReads::complete(h, k, input)?;
         let shape = h.shape();
         let f = shape.functions.get(k as usize).unwrap_or_else(|| panic!("no function {k}"));
         let view = piperine_abi::shape::view::ShapeView::of(shape).unwrap_or_else(|refused| panic!("{refused}"));

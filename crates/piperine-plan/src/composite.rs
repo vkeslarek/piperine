@@ -7,14 +7,13 @@
 //! An array has one field per element (`num[2]`). A struct, tuple or array of nothing has no
 //! field and a size of 0. An enum lays its tag first (`tag`, none for a one-variant enum:
 //! §2 rule 5), then the widest payload, each variant's fields overlapping at the payload's start
-//! as `Variant.field`; an `Option<T>` is laid out by that same rule (`tagged`): a `BOOL` tag the host reads as `some`, then
-//! `T`'s leaves as `value`. The layout is a function of the IR type alone, so two pins of one net get equal
+//! as `Variant.field`; the source's `Option<T>` is such an enum. The layout is a function of the IR type alone, so two pins of one net get equal
 //! layouts (ABI §10). A type whose `Repr` the author wrote (`ReprForm::HandWritten`, §2: the
 //! encoding is the type's) is one leaf of its `width` levels, the narrowest unsigned integer that
 //! holds them, whatever its fields are.
 
 use piperine_abi::raw::{ShapeField, Str, leaf};
-use piperine_ir::{TypeConstant, Ir, ReprForm, ModelTypeKind, ValueType};
+use piperine_ir::{TagWidth, TypeConstant, Ir, ModelTypeKind, ValueType, TypeVariantData};
 
 use crate::widths::NumberLayout;
 
@@ -31,6 +30,13 @@ pub struct CompositeLeaf {
     /// How many elements of the leaf the field holds: 1 for a scalar, 2 for an `f128`,
     /// `ceil(N/64)` for an integer wider than 64 bits.
     pub count: u32,
+}
+
+impl CompositeLeaf {
+    /// The ABI field of the leaf: its value bytes at its offset.
+    pub(crate) fn field(&self) -> ShapeField<'_> {
+        ShapeField { name: Str::from_str(&self.name), leaf: self.leaf, offset: self.offset, count: self.count }
+    }
 }
 
 /// The layout of a composite pin: its leaves and the width of its value bytes.
@@ -62,10 +68,7 @@ impl CompositeLayout {
 
     /// The ABI fields of the layout, one per leaf, each holding its value bytes at `offset`.
     pub fn abi_fields(&self) -> Vec<ShapeField<'_>> {
-        self.leaves
-            .iter()
-            .map(|l| ShapeField { name: Str::from_str(&l.name), leaf: l.leaf, offset: l.offset, count: l.count })
-            .collect()
+        self.leaves.iter().map(CompositeLeaf::field).collect()
     }
 
     /// The bytes of `value` held as `ty` (ABI §4.2): as the runtime's `Carried::encode` writes
@@ -80,26 +83,12 @@ impl CompositeLayout {
     }
 }
 
-/// The tag levels of `Option<T>` as the derived-enum rule counts them: `None` and `Some`.
-const OPTION_TAG_LEVELS: u32 = 2;
+/// The narrowest form that holds an integer: 1, 2, 4 or 8 bytes.
+struct IntegerBytes;
 
-/// The byte widths of tags and integers: 0, 1, 2, 4 or 8 (the runtime's `Tag` and `Word`).
-struct TagWidth;
-
-impl TagWidth {
-    /// The width of the tag of an enum of `levels` tag levels.
-    fn of(levels: u32) -> u32 {
-        match levels {
-            0 => 0,
-            1..=8 => 1,
-            9..=16 => 2,
-            17..=32 => 4,
-            _ => 8,
-        }
-    }
-
+impl IntegerBytes {
     /// The width in bytes of an `N`-bit integer: the narrowest of 1, 2, 4 and 8.
-    fn bytes_of_bits(bits: u32) -> u32 {
+    fn of_bits(bits: u32) -> u32 {
         match bits {
             0..=8 => 1,
             9..=16 => 2,
@@ -115,20 +104,6 @@ impl TagWidth {
             2 => leaf::U16,
             4 => leaf::U32,
             _ => leaf::U64,
-        }
-    }
-}
-
-/// The types whose `Repr` the author wrote.
-struct HandWritten;
-
-impl HandWritten {
-    /// The `width` of the hand-written `Repr` of `ty`, `None` for any other type.
-    fn width(ir: &Ir, ty: &ValueType) -> Option<u32> {
-        let (ValueType::Struct(id) | ValueType::Enum(id)) = ty else { return None };
-        match ir.type_data(*id).repr {
-            ReprForm::HandWritten { width, .. } => Some(width),
-            ReprForm::Derived => None,
         }
     }
 }
@@ -163,7 +138,7 @@ struct LeafWalk<'ir> {
 impl LeafWalk<'_> {
     /// Places the leaves of `ty` named under `name`; `None` for a type no pin holds.
     fn place(&mut self, ty: &ValueType, name: &str) -> Option<()> {
-        if let Some(width) = HandWritten::width(self.ir, ty) {
+        if let Some(width) = self.ir.hand_written_levels(ty) {
             // the ABI's leaves end at 64 bits: a wider encoding is a type no pin holds
             if width > 64 {
                 return None;
@@ -194,7 +169,7 @@ impl LeafWalk<'_> {
                 }
             }
             ValueType::Enum(id) => self.enumeration(*id, name)?,
-            ValueType::Option(inner) => self.optional(inner, name)?,
+            ValueType::Text => self.scalar(leaf::TEXT_INDEX, 4, name),
             ValueType::Unit => {}
             ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Fn(..) => return None,
         }
@@ -218,9 +193,9 @@ impl LeafWalk<'_> {
 
     /// An `N`-bit integer: the narrowest of 1, 2, 4 and 8 bytes, signed or not.
     fn integer(&mut self, bits: u32, signed: bool, name: &str) {
-        let width = TagWidth::bytes_of_bits(bits);
+        let width = IntegerBytes::of_bits(bits);
         let leaf = match (signed, width) {
-            (false, w) => TagWidth::leaf(w),
+            (false, w) => IntegerBytes::leaf(w),
             (true, 1) => leaf::I8,
             (true, 2) => leaf::I16,
             (true, 4) => leaf::I32,
@@ -229,12 +204,15 @@ impl LeafWalk<'_> {
         self.scalar(leaf, width, name);
     }
 
-    /// An enum: the tag, then the widest payload, the variants' fields overlapping.
+    /// An enum: the tag, then the widest payload, the variants' fields overlapping; an enum without `Repr` is laid out by
+    /// ABI §1.7, its tag named by the field itself and each variant's fields at offsets of their own.
     fn enumeration(&mut self, id: piperine_ir::IrTypeId, name: &str) -> Option<()> {
         let ir = self.ir;
         let ModelTypeKind::Enum { tag_levels, variants } = &ir.type_data(id).kind else { return None };
         let tag_width = TagWidth::of(*tag_levels);
-        let tag = (tag_width > 0).then(|| (TagWidth::leaf(tag_width), tag_width, LeafName::join(name, "tag")));
+        let disjoint = ir.lays_variants_apart(id);
+        let tag_name = if disjoint { name.to_string() } else { LeafName::join(name, "tag") };
+        let tag = (tag_width > 0).then_some((tag_width, tag_name));
         let unit_only = variants.iter().all(|v| v.fields.is_empty());
         let payloads: Vec<Vec<(String, &ValueType)>> = variants
             .iter()
@@ -243,23 +221,35 @@ impl LeafWalk<'_> {
                 variant.fields.iter().filter(|_| !unit_only).map(|(field, field_ty)| (LeafName::join(&variant_name, field), field_ty)).collect()
             })
             .collect();
+        if disjoint {
+            if let Some((tag_width, tag_name)) = tag {
+                self.tag_leaf(tag_width, &tag_name);
+            }
+            for (field_name, field_ty) in payloads.iter().flatten() {
+                self.place(field_ty, field_name)?;
+            }
+            return Some(());
+        }
         self.tagged(tag, &payloads)
     }
 
-    /// An `Option<T>`, the enum `std` declares for it laid out by the derived-enum rule of §2: the tag (a `BOOL`, true for `Some`),
-    /// then the payload of `Some`, `T`'s leaves as `value`. The host reads the tag as `some`.
-    fn optional(&mut self, inner: &ValueType, name: &str) -> Option<()> {
-        let tag = Some((leaf::BOOL, TagWidth::of(OPTION_TAG_LEVELS), LeafName::join(name, "some")));
-        let payloads = [Vec::new(), vec![(LeafName::join(name, "value"), inner)]];
-        self.tagged(tag, &payloads)
+    /// The leaf of a tag of `width` bytes: the unsigned integer of that width, or two `U64` words, low word first, for the
+    /// 16 bytes of a tag over 64 levels, as a wide integer is laid out (ABI §1.7).
+    fn tag_leaf(&mut self, width: u32, name: &str) {
+        if width <= 8 {
+            self.scalar(IntegerBytes::leaf(width), width, name);
+            return;
+        }
+        self.leaves.push(CompositeLeaf { name: name.to_string(), leaf: leaf::U64, offset: self.at, count: width / 8 });
+        self.at += width;
     }
 
-    /// The derived-enum rule of §2 (one rule for every enum, `Option` included): the `tag` leaf, none for a one-variant enum,
+    /// The derived-enum rule of §2 (one rule for every enum): the `tag` leaf, none for a one-variant enum,
     /// then the widest payload, each variant's fields starting at the payload's first byte.
-    fn tagged(&mut self, tag: Option<(u32, u32, String)>, payloads: &[Vec<(String, &ValueType)>]) -> Option<()> {
+    fn tagged(&mut self, tag: Option<(u32, String)>, payloads: &[Vec<(String, &ValueType)>]) -> Option<()> {
         let start = self.at;
-        if let Some((tag_leaf, tag_width, tag_name)) = tag {
-            self.scalar(tag_leaf, tag_width, &tag_name);
+        if let Some((tag_width, tag_name)) = tag {
+            self.tag_leaf(tag_width, &tag_name);
         }
         let payload = self.at;
         let mut end = payload;
@@ -287,12 +277,12 @@ impl ConstantBytes<'_> {
     /// is not a value of `ty`.
     fn write(&mut self, ty: &ValueType, value: TypeConstant, at: &mut usize) -> Option<()> {
         // a hand-written `Repr` is a constant only as its levels word, which the elaborator computed by running `encode`
-        if let Some(width) = HandWritten::width(self.ir, ty) {
+        if let Some(width) = self.ir.hand_written_levels(ty) {
             let TypeConstant::Integer(levels) = value else { return None };
             if width > 64 || levels < 0 || levels >= 1i128 << width {
                 return None;
             }
-            return self.put(&levels.to_le_bytes()[..TagWidth::bytes_of_bits(width) as usize], at);
+            return self.put(&levels.to_le_bytes()[..IntegerBytes::of_bits(width) as usize], at);
         }
         match (ty, value) {
             (ValueType::Bool, TypeConstant::Bool(b)) => self.put(&[u8::from(b)], at),
@@ -304,8 +294,10 @@ impl ConstantBytes<'_> {
                 if v < low || v > high {
                     return None;
                 }
-                self.put(&v.to_le_bytes()[..TagWidth::bytes_of_bits(*n) as usize], at)
+                self.put(&v.to_le_bytes()[..IntegerBytes::of_bits(*n) as usize], at)
             }
+            // a text is held as its index in the table of texts (`leaf::TEXT_INDEX`)
+            (ValueType::Text, TypeConstant::Integer(index)) => self.put(&u32::try_from(index).ok()?.to_le_bytes(), at),
             (ValueType::Tuple(items), TypeConstant::Aggregate(id)) => self.parts(items.iter(), id, at),
             // `()` has no bytes: its constant is the aggregate of no parts
             (ValueType::Unit, TypeConstant::Aggregate(id)) => self.parts(std::iter::empty(), id, at),
@@ -316,18 +308,6 @@ impl ConstantBytes<'_> {
             }
             (ValueType::Enum(type_id), TypeConstant::Integer(tag)) => self.tag(*type_id, tag, at),
             (ValueType::Enum(type_id), TypeConstant::Aggregate(id)) => self.variant(*type_id, id, at),
-            (ValueType::Option(inner), TypeConstant::Aggregate(id)) => {
-                let parts = &self.ir.aggregate(id).parts;
-                let start = *at;
-                *at += TagWidth::of(OPTION_TAG_LEVELS) as usize + CompositeLayout::of(self.ir, inner)?.width() as usize;
-                let payload = parts.first().copied();
-                if let Some(part) = payload {
-                    self.out[start] = 1;
-                    let mut inner_at = start + TagWidth::of(OPTION_TAG_LEVELS) as usize;
-                    self.write(inner, part, &mut inner_at)?;
-                }
-                Some(())
-            }
             _ => None,
         }
     }
@@ -356,9 +336,10 @@ impl ConstantBytes<'_> {
     fn tag(&mut self, id: piperine_ir::IrTypeId, tag: i128, at: &mut usize) -> Option<()> {
         let ModelTypeKind::Enum { tag_levels, .. } = &self.ir.type_data(id).kind else { return None };
         let width = TagWidth::of(*tag_levels) as usize;
+        let pattern = TypeVariantData::pattern_of(tag, *tag_levels);
         let start = *at;
         *at += width;
-        self.out.get_mut(start..start + width)?.copy_from_slice(&tag.to_le_bytes()[..width]);
+        self.out.get_mut(start..start + width)?.copy_from_slice(&pattern.to_le_bytes()[..width]);
         Some(())
     }
 
@@ -370,15 +351,22 @@ impl ConstantBytes<'_> {
         let start = *at;
         let mut field_at = start;
         self.tag(id, variant.discriminant, &mut field_at)?;
+        if self.ir.lays_variants_apart(id) {
+            // the fields of the variants before this one lie between the tag and its own
+            let before = variants.iter().take(data.variant? as usize).flat_map(|v| &v.fields);
+            field_at += before.filter_map(|(_, t)| CompositeLayout::of(self.ir, t).map(|l| l.width() as usize)).sum::<usize>();
+        }
         if data.parts.len() != variant.fields.len() {
             return None;
         }
         for ((_, field_ty), part) in variant.fields.iter().zip(data.parts) {
             self.write(field_ty, part, &mut field_at)?;
         }
-        // the payload is as wide as the widest variant's: the rest stays zero
-        let widest = variants.iter().map(|v| v.fields.iter().filter_map(|(_, t)| CompositeLayout::of(self.ir, t).map(|l| l.width())).sum::<u32>()).max().unwrap_or(0);
-        *at = start + (TagWidth::of(*tag_levels) + widest) as usize;
+        // the payload is as wide as the widest variant's, or as every variant's together where they lie apart: the rest
+        // stays zero
+        let widths = variants.iter().map(|v| v.fields.iter().filter_map(|(_, t)| CompositeLayout::of(self.ir, t).map(|l| l.width())).sum::<u32>());
+        let payload = if self.ir.lays_variants_apart(id) { widths.sum() } else { widths.max().unwrap_or(0) };
+        *at = start + (TagWidth::of(*tag_levels) + payload) as usize;
         Some(())
     }
 }

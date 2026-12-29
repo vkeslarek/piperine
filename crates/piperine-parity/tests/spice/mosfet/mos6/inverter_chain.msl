@@ -1,0 +1,67 @@
+//! Twin of `inverter_chain.cir`: ngspice's deck tests/mos6/mos6inv.cir: four level-6 NDINV gates in a chain under a 2 ns input edge (its numbered nodes written with an n).
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos6, MosfetPolarity};
+use std::spice::passive::Capacitor;
+use std::spice::source::{VoltageSource, piecewise_linear};
+
+/// The subcircuit NDINV of the deck, its nodes as the deck numbers them.
+module Ndinv(n10: Electrical, n11: Electrical, n21: Electrical, n31: Electrical, n41: Electrical, n100: Electrical) {
+    signal n12: Electrical;
+    signal n13: Electrical;
+    signal n14: Electrical;
+    signal n22: Electrical;
+    signal n23: Electrical;
+    signal n32: Electrical;
+    let mp11 = Mos6 { polarity: MosfetPolarity::Pmos, tpg: -1, kc: Some(6.42696e-06), nc: 1.6536, kv: 0.92145, nv: 0.88345, lambda0: Some(0.018966), lambda1: 0.0084012, vto: Some(-0.60865), gamma: Some(0.89213), phi: Some(1.0), tox: Some(1.98e-08), ld: 2.8e-07, nsub: Some(4.9999999e+17), nss: 0.0, cj: Some(0.0006852), mj: 0.429, pb: 1.0, cjsw: Some(5.217e-10), mjsw: 0.351, cgso: 7.29e-10, cgdo: 7.29e-10, l: Some(1.2e-06), w: Some(5e-06) }(n11, n100, n100, n100);
+    let mp12 = Mos6 { polarity: MosfetPolarity::Pmos, tpg: -1, kc: Some(6.42696e-06), nc: 1.6536, kv: 0.92145, nv: 0.88345, lambda0: Some(0.018966), lambda1: 0.0084012, vto: Some(-0.60865), gamma: Some(0.89213), phi: Some(1.0), tox: Some(1.98e-08), ld: 2.8e-07, nsub: Some(4.9999999e+17), nss: 0.0, cj: Some(0.0006852), mj: 0.429, pb: 1.0, cjsw: Some(5.217e-10), mjsw: 0.351, cgso: 7.29e-10, cgdo: 7.29e-10, l: Some(1.2e-06), w: Some(5e-06) }(n11, n100, n100, n100);
+    let mp13 = Mos6 { polarity: MosfetPolarity::Pmos, tpg: -1, kc: Some(6.42696e-06), nc: 1.6536, kv: 0.92145, nv: 0.88345, lambda0: Some(0.018966), lambda1: 0.0084012, vto: Some(-0.60865), gamma: Some(0.89213), phi: Some(1.0), tox: Some(1.98e-08), ld: 2.8e-07, nsub: Some(4.9999999e+17), nss: 0.0, cj: Some(0.0006852), mj: 0.429, pb: 1.0, cjsw: Some(5.217e-10), mjsw: 0.351, cgso: 7.29e-10, cgdo: 7.29e-10, l: Some(1.2e-06), w: Some(5e-06) }(n11, n100, n100, n100);
+    let mp14 = Mos6 { polarity: MosfetPolarity::Pmos, tpg: -1, kc: Some(6.42696e-06), nc: 1.6536, kv: 0.92145, nv: 0.88345, lambda0: Some(0.018966), lambda1: 0.0084012, vto: Some(-0.60865), gamma: Some(0.89213), phi: Some(1.0), tox: Some(1.98e-08), ld: 2.8e-07, nsub: Some(4.9999999e+17), nss: 0.0, cj: Some(0.0006852), mj: 0.429, pb: 1.0, cjsw: Some(5.217e-10), mjsw: 0.351, cgso: 7.29e-10, cgdo: 7.29e-10, l: Some(1.2e-06), w: Some(5e-06) }(n11, n10, n100, n100);
+    let mn11 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, kc: Some(3.8921e-05), nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, vto: Some(0.69486), gamma: Some(0.60309), phi: Some(1.0), tox: Some(1.98e-08), ld: 1e-07, nsub: Some(4.9999999e+16), nss: 0.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, l: Some(1e-06), w: Some(5e-06) }(n11, n100, n12, gnd);
+    let mn12 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, kc: Some(3.8921e-05), nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, vto: Some(0.69486), gamma: Some(0.60309), phi: Some(1.0), tox: Some(1.98e-08), ld: 1e-07, nsub: Some(4.9999999e+16), nss: 0.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, l: Some(1e-06), w: Some(5e-06) }(n12, n100, n13, gnd);
+    let mn13 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, kc: Some(3.8921e-05), nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, vto: Some(0.69486), gamma: Some(0.60309), phi: Some(1.0), tox: Some(1.98e-08), ld: 1e-07, nsub: Some(4.9999999e+16), nss: 0.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, l: Some(1e-06), w: Some(5e-06) }(n13, n100, n14, gnd);
+    let mn14 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, kc: Some(3.8921e-05), nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, vto: Some(0.69486), gamma: Some(0.60309), phi: Some(1.0), tox: Some(1.98e-08), ld: 1e-07, nsub: Some(4.9999999e+16), nss: 0.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, l: Some(1e-06), w: Some(5e-06) }(n14, n10, gnd, gnd);
+    let mp21 = Mos6 { polarity: MosfetPolarity::Pmos, tpg: -1, kc: Some(6.42696e-06), nc: 1.6536, kv: 0.92145, nv: 0.88345, lambda0: Some(0.018966), lambda1: 0.0084012, vto: Some(-0.60865), gamma: Some(0.89213), phi: Some(1.0), tox: Some(1.98e-08), ld: 2.8e-07, nsub: Some(4.9999999e+17), nss: 0.0, cj: Some(0.0006852), mj: 0.429, pb: 1.0, cjsw: Some(5.217e-10), mjsw: 0.351, cgso: 7.29e-10, cgdo: 7.29e-10, l: Some(1.2e-06), w: Some(2e-05) }(n23, gnd, n100, n100);
+    let mp22 = Mos6 { polarity: MosfetPolarity::Pmos, tpg: -1, kc: Some(6.42696e-06), nc: 1.6536, kv: 0.92145, nv: 0.88345, lambda0: Some(0.018966), lambda1: 0.0084012, vto: Some(-0.60865), gamma: Some(0.89213), phi: Some(1.0), tox: Some(1.98e-08), ld: 2.8e-07, nsub: Some(4.9999999e+17), nss: 0.0, cj: Some(0.0006852), mj: 0.429, pb: 1.0, cjsw: Some(5.217e-10), mjsw: 0.351, cgso: 7.29e-10, cgdo: 7.29e-10, l: Some(1.2e-06), w: Some(2e-05) }(n22, n11, n23, n100);
+    let mp23 = Mos6 { polarity: MosfetPolarity::Pmos, tpg: -1, kc: Some(6.42696e-06), nc: 1.6536, kv: 0.92145, nv: 0.88345, lambda0: Some(0.018966), lambda1: 0.0084012, vto: Some(-0.60865), gamma: Some(0.89213), phi: Some(1.0), tox: Some(1.98e-08), ld: 2.8e-07, nsub: Some(4.9999999e+17), nss: 0.0, cj: Some(0.0006852), mj: 0.429, pb: 1.0, cjsw: Some(5.217e-10), mjsw: 0.351, cgso: 7.29e-10, cgdo: 7.29e-10, l: Some(1.2e-06), w: Some(2e-05) }(n21, gnd, n22, n100);
+    let mn21 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, kc: Some(3.8921e-05), nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, vto: Some(0.69486), gamma: Some(0.60309), phi: Some(1.0), tox: Some(1.98e-08), ld: 1e-07, nsub: Some(4.9999999e+16), nss: 0.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, l: Some(1e-06), w: Some(5e-06) }(n21, gnd, gnd, gnd);
+    let mn22 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, kc: Some(3.8921e-05), nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, vto: Some(0.69486), gamma: Some(0.60309), phi: Some(1.0), tox: Some(1.98e-08), ld: 1e-07, nsub: Some(4.9999999e+16), nss: 0.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, l: Some(1e-06), w: Some(5e-06) }(n21, n11, gnd, gnd);
+    let mn23 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, kc: Some(3.8921e-05), nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, vto: Some(0.69486), gamma: Some(0.60309), phi: Some(1.0), tox: Some(1.98e-08), ld: 1e-07, nsub: Some(4.9999999e+16), nss: 0.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, l: Some(1e-06), w: Some(5e-06) }(n21, gnd, gnd, gnd);
+    let mp31 = Mos6 { polarity: MosfetPolarity::Pmos, tpg: -1, kc: Some(6.42696e-06), nc: 1.6536, kv: 0.92145, nv: 0.88345, lambda0: Some(0.018966), lambda1: 0.0084012, vto: Some(-0.60865), gamma: Some(0.89213), phi: Some(1.0), tox: Some(1.98e-08), ld: 2.8e-07, nsub: Some(4.9999999e+17), nss: 0.0, cj: Some(0.0006852), mj: 0.429, pb: 1.0, cjsw: Some(5.217e-10), mjsw: 0.351, cgso: 7.29e-10, cgdo: 7.29e-10, l: Some(1.2e-06), w: Some(1e-05) }(n31, n21, n100, n100);
+    let mp32 = Mos6 { polarity: MosfetPolarity::Pmos, tpg: -1, kc: Some(6.42696e-06), nc: 1.6536, kv: 0.92145, nv: 0.88345, lambda0: Some(0.018966), lambda1: 0.0084012, vto: Some(-0.60865), gamma: Some(0.89213), phi: Some(1.0), tox: Some(1.98e-08), ld: 2.8e-07, nsub: Some(4.9999999e+17), nss: 0.0, cj: Some(0.0006852), mj: 0.429, pb: 1.0, cjsw: Some(5.217e-10), mjsw: 0.351, cgso: 7.29e-10, cgdo: 7.29e-10, l: Some(1.2e-06), w: Some(1e-05) }(n31, n100, n100, n100);
+    let mn31 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, kc: Some(3.8921e-05), nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, vto: Some(0.69486), gamma: Some(0.60309), phi: Some(1.0), tox: Some(1.98e-08), ld: 1e-07, nsub: Some(4.9999999e+16), nss: 0.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, l: Some(1e-06), w: Some(5e-06) }(n31, n21, n32, gnd);
+    let mn32 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, kc: Some(3.8921e-05), nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, vto: Some(0.69486), gamma: Some(0.60309), phi: Some(1.0), tox: Some(1.98e-08), ld: 1e-07, nsub: Some(4.9999999e+16), nss: 0.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, l: Some(1e-06), w: Some(5e-06) }(n32, n100, gnd, gnd);
+    let mp41 = Mos6 { polarity: MosfetPolarity::Pmos, tpg: -1, kc: Some(6.42696e-06), nc: 1.6536, kv: 0.92145, nv: 0.88345, lambda0: Some(0.018966), lambda1: 0.0084012, vto: Some(-0.60865), gamma: Some(0.89213), phi: Some(1.0), tox: Some(1.98e-08), ld: 2.8e-07, nsub: Some(4.9999999e+17), nss: 0.0, cj: Some(0.0006852), mj: 0.429, pb: 1.0, cjsw: Some(5.217e-10), mjsw: 0.351, cgso: 7.29e-10, cgdo: 7.29e-10, l: Some(1.2e-06), w: Some(1e-05) }(n41, n31, n100, n100);
+    let mn41 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, kc: Some(3.8921e-05), nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, vto: Some(0.69486), gamma: Some(0.60309), phi: Some(1.0), tox: Some(1.98e-08), ld: 1e-07, nsub: Some(4.9999999e+16), nss: 0.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, l: Some(1e-06), w: Some(5e-06) }(n41, n31, gnd, gnd);
+    let c11 = Capacitor { c: 1e-12 }(n11, gnd);
+    let c21 = Capacitor { c: 1e-12 }(n21, gnd);
+    let c31 = Capacitor { c: 1e-12 }(n31, gnd);
+    let c41 = Capacitor { c: 1e-12 }(n41, gnd);
+}
+
+module InverterChain() {
+    signal n1: Electrical;
+    signal n2: Electrical;
+    signal n3: Electrical;
+    signal n4: Electrical;
+    signal n5: Electrical;
+    signal n11: Electrical;
+    signal n12: Electrical;
+    signal n13: Electrical;
+    signal n21: Electrical;
+    signal n22: Electrical;
+    signal n23: Electrical;
+    signal n31: Electrical;
+    signal n32: Electrical;
+    signal n33: Electrical;
+    signal n41: Electrical;
+    signal n42: Electrical;
+    signal n43: Electrical;
+    signal n100: Electrical;
+    let xndinv1 = Ndinv(n1, n11, n12, n13, n2, n100);
+    let xndinv2 = Ndinv(n2, n21, n22, n23, n3, n100);
+    let xndinv3 = Ndinv(n3, n31, n32, n33, n4, n100);
+    let xndinv4 = Ndinv(n4, n41, n42, n43, n5, n100);
+    let vdd = Source { dc: 5.0 }(n100, gnd);
+    let vin = VoltageSource(n1, gnd) { waveform: piecewise_linear::<2> { points: [(0.0, 0.0), (2e-9, 5.0)] } };
+}

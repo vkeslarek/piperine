@@ -1,0 +1,10 @@
+* the six noise sources of two npn in parallel (m) at 100 C: the thermal noise at the device's temperature and the multiplicity in every density, at 100 Hz and 100 kHz
+V1 vin 0 DC 2 AC 1
+R1 vin b 50k noisy=0
+V2 vcc 0 DC 5
+R2 vcc out 5k noisy=0
+Q1 out b 0 0 qn m=2
+.model qn NPN (is=1e-16 bf=100 rb=300 re=30 rc=20 kf=1e-15 af=1.3)
+.options temp=100
+.noise v(out) V1 lin 2 100 100k
+.end

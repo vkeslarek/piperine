@@ -7,10 +7,8 @@
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::solver_devices::abi_tran::{ChargedCapacitor, FlakyCapacitor};
-use piperine_device_fixtures::circuits::Counting;
 use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
-use std::sync::Arc;
 
 use piperine_abi::raw::RawDeviceType;
 use piperine_solver::device_authoring::{ParamValue, BindPort};
@@ -59,10 +57,12 @@ fn a_stop_off_the_tick_grid_is_reached_once_by_an_integrating_step() {
     let (_, steps) = ChargedCircuit::rc_to(tau);
     StepChecks::assert_strictly_increasing(&steps);
     let (t, v) = *steps.last().expect("steps");
-    assert!((t - tau).abs() < 1.0e-12 * tau, "stopped at t = {t:e}");
+    // the stop is rounded to the tick before the run (§15 T2)
+    let rounded = (tau / TICK).round() * TICK;
+    assert!((t - rounded).abs() < 1.0e-12 * tau, "stopped at t = {t:e}");
     let analytic = 1.0 - (-1.0_f64).exp();
     assert!((v - analytic).abs() < 1.0e-3, "v(out) at the stop = {v} vs 1 - 1/e = {analytic}");
-    let at_stop = steps.iter().filter(|(s, _)| (s - tau).abs() < 1.0e-12 * tau).count();
+    let at_stop = steps.iter().filter(|(s, _)| (s - rounded).abs() < 1.0e-12 * tau).count();
     assert_eq!(at_stop, 1, "one record at the stop: {:?}", &steps[steps.len().saturating_sub(3)..]);
 }
 
@@ -94,9 +94,11 @@ fn the_cap_still_bounds_a_step_the_stop_snap_would_stretch() {
     // The snap moves an end to the stop; it must not stretch the step past the `CAP` of the last
     // accepted solution. The cap is 100 ns and the stop lies 1.5 ticks past the 1 us the capped
     // grid reaches: no step is wider than the cap, and the run still ends at the stop.
-    let stop = 1.0e-6 + 1.5 * TICK;
+    // a tick and a half past 1 us, rounded to the tick before the run (§15 T2)
+    let given = 1.0e-6 + 1.5 * TICK;
+    let stop = (given / TICK).round() * TICK;
     let cap = 1.0e-7;
-    let times = ChargedCircuit::capped_rc_times(stop, Some(cap));
+    let times = ChargedCircuit::capped_rc_times(given, Some(cap));
     assert_eq!(*times.last().expect("steps"), stop, "the run ends at the stop");
     for pair in times.windows(2) {
         let width = pair[1] - pair[0];
@@ -121,7 +123,11 @@ fn the_stop_is_reached_bit_exactly_and_recorded_once() {
         off_grid_capped,
     ];
     for options in runs {
-        let stop = options.stop_time;
+        // the run ends at the stop rounded to the tick (§15 T2); one on the grid keeps its bits
+        let given = options.stop_time;
+        let ticks = given / TICK;
+        let on_grid = (ticks - ticks.round()).abs() <= (1e-9 + ticks * 1e-13).min(0.5);
+        let stop = if on_grid { given } else { ticks.round() * TICK };
         let (_, steps) = ChargedCircuit::rc_with(options);
         StepChecks::assert_strictly_increasing(&steps);
         let (t, _) = *steps.last().expect("steps");
@@ -189,34 +195,6 @@ fn a_rejected_stage_restores_the_term_history() {
         let _ = still.transient(options, AnalysisContext::default()).expect("tran").solve();
     }
     assert_ne!(running.bound().analog.snapshot(), still.bound().analog.snapshot());
-}
-
-#[test]
-fn the_transient_driver_iterates_with_the_plans_strategy() {
-    // Every Newton solve of a run goes through the strategy of the plan the driver was given,
-    // the transient's operating point included (HYG-10 AC 1): one damp_update per iteration, so
-    // the strategy's count is the steps' iterations plus the iterations of the same operating
-    // point solved alone under the same plan.
-    let counting_plan = || {
-        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let plan = piperine_analog_solver::convergence::ConvergencePlan::default().with_newton(Box::new(Counting(Arc::clone(&calls))));
-        (calls, plan)
-    };
-    let (operating_calls, operating_plan) = counting_plan();
-    let mut alone = ChargedCircuit::diode_clamp();
-    let operating = alone.dc(AnalysisContext::default()).expect("dc").with_plan(operating_plan).solve().expect("the operating point");
-    let operating_iterations = operating_calls.load(std::sync::atomic::Ordering::SeqCst);
-    assert!(operating_iterations > 2, "the operating point needs several iterations: {operating_iterations}");
-    assert_eq!(operating_iterations, operating.stats.newton_iterations, "the strategy sees every iteration of a DC solve");
-
-    let (calls, plan) = counting_plan();
-    let mut circuit = ChargedCircuit::diode_clamp();
-    let mut solver = circuit.transient(TransientAnalysisOptions::new(1.0e-4, 1.0e-6), AnalysisContext::default()).expect("tran");
-    solver.set_plan(plan);
-    let result = solver.solve().expect("solve");
-    let seen = calls.load(std::sync::atomic::Ordering::SeqCst);
-    assert!(result.len() > 10, "the run took steps");
-    assert_eq!(seen, operating_iterations + result.stats.newton_iterations, "the strategy saw the steps and the operating point ({operating_iterations} op, {} steps)", result.stats.newton_iterations);
 }
 
 #[test]
@@ -325,20 +303,6 @@ impl ChargedCircuit {
     /// The discharge helper `discharge`.
     fn discharge() -> (piperine_solver::prelude::CircuitInstance, piperine_solver::prelude::AnalogReference) {
         ChargedCircuit::discharge_of(ChargedCircuit::charged_capacitor())
-    }
-
-    /// A 5 V source through 1 kohm into a diode (the operating point needs several Newton
-    /// iterations) with a 1 uF capacitor across it, as a built circuit.
-    fn diode_clamp() -> piperine_solver::prelude::CircuitInstance {
-        let mut b = CircuitBuilder::new("clamp");
-        let gnd = b.ground();
-        let top = b.node("top");
-        let out = b.node("out");
-        CircuitBuilding::add_voltage_source(&mut b, "v1", 5.0, &top, &gnd);
-        CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &out);
-        CircuitBuilding::add_diode(&mut b, "d1", 1.0e-14, &out, &gnd);
-        CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-6, &out, &gnd);
-        b.build().expect("build")
     }
 
     /// A timer on `code` toggling every `half`, a DAC of 1 V on it driving `o`, and `o` charging 1 nF

@@ -1,0 +1,6 @@
+//! items: B.3.3/8
+//! expect: refuse E0142 at 5:23
+
+fn f(a: u8, b: u8) -> u8 { a + b }
+const C: u8 = f(a: 1, 2);
+module Top() { }

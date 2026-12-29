@@ -1,0 +1,14 @@
+//! Twin of `gate_sweep.cir`: an n-channel level-3 transistor at 2 V on the drain and -1 V on the bulk, the gate swept from 0 to 4 V through weak inversion into strong inversion.
+mod devices;
+use devices::*;
+use std::spice::mosfet::mos3::Mos3;
+
+module GateSweep() {
+    signal g: Electrical;
+    signal d: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 0.0 }(g, gnd);
+    let v2 = Source { dc: 2.0 }(d, gnd);
+    let v3 = Source { dc: -1.0 }(b, gnd);
+    let m1 = Mos3 { vto: Some(0.7), kp: Some(6e-5), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-8, u0: 550.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-7, nfs: 1e11, ld: 1e-7, rd: Some(10.0), rs: Some(10.0), w: Some(20e-6), l: Some(2e-6) }(d, g, gnd, b);
+}

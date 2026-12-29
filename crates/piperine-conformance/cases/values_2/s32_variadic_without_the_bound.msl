@@ -1,0 +1,5 @@
+//! items: 3.2.11
+//! expect: refuse E0144 at 4:9
+
+fn f<F>(..a: F) { }
+module Top() {}

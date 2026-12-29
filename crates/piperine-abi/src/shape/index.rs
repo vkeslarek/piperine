@@ -1,4 +1,4 @@
-//! Typed indices (ABI §2): one index type per table of a shape, so an index
+//! Typed indices (ABI §1.3): one index type per table of a shape, so an index
 //! into one table does not compile where another table's index is wanted.
 //! Each is a struct of one field, the position in its table.
 

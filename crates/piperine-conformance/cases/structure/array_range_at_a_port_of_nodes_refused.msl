@@ -1,0 +1,8 @@
+//! items: 8.1.11
+//! expect: refuse E0315 at 7:19
+
+module Nodes(a: [Electrical; 2]) { }
+module Top() {
+    signal s: [Electrical; 4];
+    let r = Nodes(s[1..3]);
+}

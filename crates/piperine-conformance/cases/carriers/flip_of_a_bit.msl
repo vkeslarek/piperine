@@ -1,0 +1,6 @@
+//! items: 7/6
+//! expect: refuse E0262 at 4:16
+
+module Sink(a: flip Bit) { }
+
+module Top() { }

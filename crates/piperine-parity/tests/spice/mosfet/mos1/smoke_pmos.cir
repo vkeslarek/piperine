@@ -1,0 +1,8 @@
+* a p-channel level-1 transistor of multiplier 2, its drain and source resistances from the sheet resistance and its bulk junctions from the current density and the areas, in saturation through a load
+V1 g 0 DC -2.0
+V2 vss 0 DC -5.0
+R1 d vss 10000
+M1 d g 0 0 pm w=20u l=4u m=2 ad=40p as=40p nrd=2 nrs=1.5
+.model pm pmos (level=1 vto=-0.8 kp=2e-5 gamma=0.5 phi=0.7 lambda=0.03 rsh=15 js=1e-4)
+.op
+.end

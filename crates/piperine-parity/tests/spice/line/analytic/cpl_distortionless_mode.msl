@@ -1,0 +1,29 @@
+//! A coupled loss with one distortionless mode: `R` = 2e7 `L` + `Tv` [[0, 1], [1, 2]] `Tv^T` and `G` = 2e7 `C`, `Tv` the
+//! voltage modes of the pair, so mode 1 has `G/C = R/L` and no Padé form, the loss couples it to mode 2, and it lends the fit
+//! the substitute poles 0.6, 1 and 1.6 times its loss rate (deviation CPL-6).
+//! `a_distortionless_mode_inside_a_coupled_loss_equals_the_exact_line` holds the four end voltages to the exact line from
+//! 100 Hz to 3 GHz (`cpl_distortionless_mode.tsv`, from `golden.py distortionless_mode` of
+//! `.specs/features/spice-models/tools/cpl/`) and the operating point to the two-port at s = 0.
+mod devices;
+use devices::*;
+use std::spice::line::CoupledTransmissionLines;
+
+module CplDistortionlessMode() {
+    signal s: Electrical;
+    signal a1: Electrical;
+    signal a2: Electrical;
+    signal b1: Electrical;
+    signal b2: Electrical;
+    let v1 = Source { dc: 1.0, ac: 1.0 }(s, gnd);
+    let rs = Resistor { r: 50.0 }(s, a1);
+    let r2 = Resistor { r: 50.0 }(a2, gnd);
+    let rl1 = Resistor { r: 50.0 }(b1, gnd);
+    let rl2 = Resistor { r: 50.0 }(b2, gnd);
+    let p1 = CoupledTransmissionLines::<2> {
+        r: [[6.0, 2.195859195463938], [2.195859195463938, 6.8181818181818175]],
+        l: [[3e-7, 6e-8], [6e-8, 2.5e-7]],
+        g: [[2e-3, -2e-4], [-2e-4, 2.4e-3]],
+        c: [[1e-10, -1e-11], [-1e-11, 1.2e-10]],
+        length: 0.3,
+    }([a1, a2], [b1, b2]);
+}

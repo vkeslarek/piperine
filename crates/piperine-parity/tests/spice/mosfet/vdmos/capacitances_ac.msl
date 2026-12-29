@@ -1,0 +1,16 @@
+//! Twin of `capacitances_ac.cir`: the gate-source, gate-drain and body-diode capacitances in AC: a transistor held off, its gate driven through 1 kOhm and its drain fed from 10 V through 1 kOhm.
+mod devices;
+use devices::*;
+use std::spice::mosfet::Vdmos;
+
+module CapacitancesAc() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal vin: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 10.0 }(vdd, gnd);
+    let r1 = Resistor { r: 1000.0 }(vdd, d);
+    let v2 = Source { dc: 2.0, ac: 1.0 }(vin, gnd);
+    let r2 = Resistor { r: 1000.0 }(vin, g);
+    let m1 = Vdmos { vto: Some(4.0), kp: Some(25.0), cgdmax: 2.1e-9, cgdmin: 0.05e-9, a: 0.5, cgs: 1.8e-9, cjo: 0.55e-9, mj: 0.4, vj: 0.7, fc: 0.5, is: 2.5e-12 }(d, g, gnd);
+}

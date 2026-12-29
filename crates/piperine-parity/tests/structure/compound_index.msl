@@ -1,0 +1,23 @@
+//! A compound assignment through an index (Part I §1.5.12), run: each index runs once, and the names a place reads are never
+//! hidden by the names the printed code makes (`operand`, `slot`).
+
+/// The parameters are named as the printer's own locals could be: `b[operand] += slot` with `operand` 0 and `slot` 2 adds 2 to the
+/// element 0, `[3, 2, 3]`: 3 + 10 * 2 + 100 * 3 = 323.
+fn shadow(a: [u8; 3], operand: u8, slot: u8) -> f64 {
+    let b = a;
+    b[operand] += slot;
+    (b[0] as f64) + 10.0 * (b[1] as f64) + 100.0 * (b[2] as f64)
+}
+
+/// `b[{ n += 1 }][{ n += 1 }] *= 3` runs each index once: the element `[1][2]` is 6 * 3 = 18 and `n` is 2: 18 + 100 * 2 = 218.
+fn nested() -> f64 {
+    let n = 0u8;
+    let b = [[1u8, 2u8, 3u8], [4u8, 5u8, 6u8]];
+    b[{ n = n + 1; n }][{ n = n + 1; n }] *= 3;
+    (b[1][2] as f64) + 100.0 * (n as f64)
+}
+
+module Source(o: Electrical) {}
+analog for Source { v(o, gnd) +> shadow([1, 2, 3], 0, 2) + 1000.0 * nested(); }
+
+module Top() { signal o: Electrical; let s = Source(o); }

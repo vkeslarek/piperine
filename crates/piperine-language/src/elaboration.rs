@@ -27,8 +27,12 @@ mod elaborator;
 
 
 
-pub use constants::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree, FaultExit};
+pub use constants::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree, FaultExit, GivenInput, ProbedTag};
 pub use {value::files::{FileFault, IncludedFiles}, value::link::{ExternalLinkFault, LinkTarget}, value::tables::{HexText, TableFault, TableText}};
-pub use elaborator::{Elaborator, RunStatistics};
+pub use elaborator::{DocumentedItem, Elaborator, RunStatistics, WrittenCarrierType};
 pub use analog::host_sources::HostSourceParam;
+pub(crate) use analog::core_sites::CoreSite;
+pub(crate) use structure::function_reads::{FunctionReads, ReadStep};
+pub(crate) use analog::probe_choices::ProbeChoices;
+pub(crate) use digital::components::ReadGraph;
 pub use {structure::override_text::LiteralText, structure::structural::StructuralOverrides};

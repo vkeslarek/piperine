@@ -1,0 +1,16 @@
+//! Twin of `nmos_stress_mobility.cir`: nmos, the STI stress of the mobility (muesti1, muesti2, muesti3 with their l, w, p coefficients, saref, sbref, sa, sb, sd, nf = 2), no drain resistance (corsrd 0, cordrift 0): id-vgs from 0 V to 10 V at vds = 0.1 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+
+module NmosStressMobility() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.1 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { l: 5e-06, w: 5e-05, sa: 1e-06, sb: 2e-06, sd: 1e-06, nf: 2.0, corsrd: 0, coovlps: Some(0), cordrift: 0, nover: 1e+17, novers: Some(0.0), saref: 2e-05, sbref: 4e-05, rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, muesti1: 0.0005, muesti2: 0.3, muesti3: 1.2, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0, lmuesti1: 0.00025, wmuesti1: 0.0025, pmuesti1: 0.0125, lmuesti2: 1.5, wmuesti2: 15.0, pmuesti2: 75.0, lmuesti3: 2.0, wmuesti3: 20.0, pmuesti3: 100.0 }(d, g, s, b);
+}

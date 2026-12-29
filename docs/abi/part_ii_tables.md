@@ -86,15 +86,15 @@ dependency loop passes through it.
 }
 ```
 
-The linkage of a pin names the net it is on. Thirteen nets can be named: one that belongs to the
-instance, one that the netlist chooses, one that the host addresses by name, and the ten that the
+The linkage of a pin names the net it is on. Fourteen nets can be named: one that belongs to the
+instance, one that the netlist chooses, one that the host addresses by name, and the eleven that the
 session provides for the whole design, which are the **session nets**.
 
 | `linkage_kind::` | Value | The net | Allowed in |
 | --- | --- | --- | --- |
 | `PRIVATE` | 1 | a net of the instance's own, which no other instance and no host write reaches | the three pin tables |
 | `PORT` | 2 | the net of the netlist's connection number `port_position`: a **port**. The netlist may wire a port to a node of its own, as it does for the internal node of an MSL body | the three pin tables |
-| `PARAMETER` | 3 | a net that the host writes under the pin's name, one per instance or one shared by several (a model card): a **parameter** | `discrete_pins` |
+| `PARAMETER` | 3 | a value that the host writes under the pin's name, one per instance: a **parameter**. The solver MAY keep the parameters of an instance in one net and one copy of the bytes for instances whose parameters are equal; no read can tell | `discrete_pins` |
 | `TEMPERATURE` | 4 | the run's temperature | `discrete_pins` |
 | `TEMPERATURE_GIVEN` | 5 | whether the run set its temperature | `discrete_pins` |
 | `RESOLUTION` | 6 | the time resolution, in seconds | `discrete_pins` |
@@ -105,6 +105,7 @@ session provides for the whole design, which are the **session nets**.
 | `START` | 11 | fires once when an analysis starts from initial values | `event_pins` |
 | `SETTLE` | 12 | fires in the settle phase of a time point | `event_pins` |
 | `SESSION_PARAMETER` | 13 | the session parameter whose name is the pin's name | `discrete_pins` |
+| `ANALYSIS_DC_SWEEP` | 14 | … a DC sweep: true at every point of it, beside `ANALYSIS_DC`, and false in an operating point that is not a point of a sweep | `discrete_pins` |
 
 `Linkage` is a tagged union and is specified as one: `port_position` belongs to the kind `PORT` and
 MUST be 0 under every other kind. Two kinds use the pin's `name` as data: `PARAMETER` and
@@ -130,7 +131,10 @@ layout of the pin MUST be one into which the owner can encode the net's value, a
   follows the rule of the `ANALYSIS_*` nets: true when the run set its temperature;
 - for `SESSION_PARAMETER`, the value the session gave, in the first field, of the type the pin's layout gives it.
 
-A `SESSION_PARAMETER` that the session does not provide is an error at bind.
+The first field of the layout of a `SESSION_PARAMETER` pin is the value; a second field of leaf `BOOL`, where the
+layout has one, is set to 1 by the owner when the session gave the value, and left at 0 otherwise. The fields are read
+by position, their names mean nothing, and on a pin of another kind a second field is an ordinary one. A `SESSION_PARAMETER` that the session does not provide is an error at bind,
+unless the pin is `OPTIONAL` (5.4).
 
 **5.4 `OPTIONAL`.** The flag says what happens when nothing provides the net: the pin is then
 **absent**, and reads as zero bytes, in place of the outcome above (a net of its own for an unconnected
@@ -150,7 +154,8 @@ nothing.
     pub state_tolerance: u32,   // @44  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
     pub maximum_delay: u32,     // @48  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
     pub compaction_relative_tolerance: u32, // @52  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
-    pub compaction_absolute_tolerance: u32, // @56  a discrete pin holding a real at byte 0, or SESSION_DEFAULT  size 64
+    pub compaction_absolute_tolerance: u32, // @56  a discrete pin holding a real at byte 0, or SESSION_DEFAULT
+    pub interpolation: u32,     // @60  delay_interpolation::LINEAR 1 | QUADRATIC 2 | MIXED 3  size 64
 }
 
 #[repr(C)] pub struct Limit { pub name: Str /* @0 */, pub origin: Str /* @16 */ }   // size 32
@@ -191,12 +196,17 @@ the pin as `positive` and a minus sign where it names it as `negative`.
 | --- | --- | --- |
 | `DIRECT` | adds the value | — |
 | `TIME_DERIVATIVE` | differentiates the value in time, keeps its history, and tests truncation against `state_tolerance` | `state_tolerance` |
-| `DELAY` | uses the value as it was `TERM_DELAY` seconds earlier, from a history it keeps up to `maximum_delay` | `maximum_delay` |
+| `DELAY` | uses the value as it was `TERM_DELAY` seconds earlier, from a history it keeps up to `maximum_delay`, read between accepted points by `interpolation` | `maximum_delay`, `interpolation` |
 | `CONVOLUTION` | keeps the accepted history of the value and adds its convolution with the device's kernel | `compaction_relative_tolerance`, `compaction_absolute_tolerance` |
 | `LAST_ACCEPTED` | uses the value the term's function wrote at the last accepted solution, kept from there on (6.1.2) | — |
 
 The four index fields are validated whatever the operator, and each is read only by the operator that the
 table gives; `LAST_ACCEPTED` reads none of them. A delay greater than `maximum_delay` fails the solve.
+`interpolation` is one of `delay_interpolation::*`, whatever the operator, and is read by `DELAY` alone: at a
+time between two accepted points, `LINEAR` reads the line through them, `QUADRATIC` the quadratic through them
+and the point before them (the line where no point is before them), and `MIXED` the quadratic unless its value
+leaves the range of the three values, the line then. A time inside the present step takes the last two accepted
+points and the present value as the three; the weight of the present value is the partial the term carries.
 
 **6.1.1 Convolution terms.** A `CONVOLUTION` term adds `y(t) = ∫₀^∞ k(τ)·x(t − τ) dτ`, where *x* is the
 value the term's function writes (`TERM_VALUE`) and *k* is a kernel the device describes three ways,
@@ -204,8 +214,8 @@ each written by a function of its own for that term (7.3, condition 4):
 
 | Aspect | What the device writes | Read by the solver in |
 | --- | --- | --- |
-| `TERM_KERNEL_VALUE` | `K(τ)` at the lag `TERM_KERNEL_LAG`, where `K'' = k` and `K(0) = K'(0) = 0` | a transient step or a jump solve |
-| `TERM_STEADY_GAIN` | `∫₀^∞ k` | an equilibrium solve, and the history before the operating point |
+| `TERM_KERNEL_VALUE` | `K(τ)` at the lag `TERM_KERNEL_LAG`, where `K'' = k`, `K` is continuous with `K(0) = 0` and `K'` is integrable at 0 (it may be unbounded there) | a transient step or a jump solve |
+| `TERM_STEADY_GAIN` | `∫₀^∞ k = K'(∞)` | an equilibrium solve, and the history before the operating point |
 | `TERM_RESPONSE` | the kernel's frequency response at `FREQUENCY`, as two reals: the real part, then the imaginary | a small-signal sweep |
 
 The history is the accepted pairs (*tⱼ*, *xⱼ*) since the operating point; before it *x* is the
@@ -242,6 +252,26 @@ where no solution has been accepted, which the call environment tells (rule 2). 
 4. *Who writes it.* The function that writes `TERM_VALUE` of a `LAST_ACCEPTED` term is an analog function
    (7.2) like any, and reads the same aspects (7.3); its value goes to `TERM_VALUE` and has one writer
    (V8, bind). A term of another operator is unchanged.
+5. *Along a trajectory.* A solver that differentiates a transient against a param (MSL §23.3) gives the
+   term of a `LAST_ACCEPTED` the sensitivity of the value it keeps: that of the term's function at the
+   previous accepted solution, taken with the motion of that solution's time where it was an event. It
+   keeps one real per instance of the term and per param, stored and restored with the value (rule 1).
+   Rule 3 is unchanged: within one solve the term has no partial.
+
+**6.1.3 Terms that name no pin.** A term whose `positive` and `negative` are both `GROUND` is in no equation of a
+pin. It gives the operator's result as `TERM_OUTPUT`; for a `DIRECT` term that is its value. The output is an
+unknown of the solve that the solver gives itself: its equation is `output - operator(value) = 0`. A function a solve
+calls may read it, and declares a partial against that read; the solver then calls the term's function in that solve
+and tests the truncation of its state. An output that no function of a solve reads is computed after a solution is
+found and at every stage of an accepted step, changes no solution, step or time point, and its state is no part of the
+truncation test. In a small-signal analysis the output is the operator's phasor. A term may read the output of
+another. A term whose value reads its own output, directly or through others, is refused at bind.
+
+> **Amendment.** (question 43, decided 2026-12-24 by delegation) Before, a term that names no pin kept its history and was tested
+> against the truncation tolerance, and what it gave could be read only through an unknown of its own. *(PARA REVISÃO)*
+
+> **Amendment.** (2026-12-27, the user's design of unknowns that define themselves) Before, a function of a solve read no
+> output, and a definition a solve reads had a private pin, a `DIRECT` term and a term of its operator. *(PARA REVISÃO)*
 
 **6.2 Limits.** A limit has four aspects (section 7): the value `x̂` held for the present iteration,
 the value held before it, its age, and the proposed value `x`. A function that limits reads the
@@ -275,7 +305,7 @@ A strength that no function writes is 0.
 **6.4 Crossings.** A crossing has a real value. When it goes from non-positive at one accepted
 solution to positive at the next, the solver commits a firing of `event_pin` at microstep 0 of the
 accepted tick, having located the crossing in time within `time_tolerance` and in value within
-`value_tolerance`. A value that is not a number does not fire.
+`value_tolerance`. A value that is not finite does not fire.
 
 **6.5 Operating-point variables.** At each accepted solution the solver stores the value that the
 variable's function wrote, and the host reads it by instance path and name.
@@ -288,5 +318,6 @@ variable's function wrote, and the host reads it by instance path and name.
    number of the Newton iteration. A producer SHOULD begin the layout with a boolean that it sets.
 3. A trace record is not part of a checkpoint. A restore keeps it, and the host receives the records of
    rejected attempts too, once an acceptance reaches their time.
-4. A trace never causes a call. A function is called because a solve needs another of its writes; a
-   function whose only writes are traces is never called.
+4. A trace beside another write never causes a call: the function is called because a solve needs that
+   write. A function whose only writes are traces is called as one that writes nothing is: at most once
+   per Newton iteration, when the bytes it reads differ from those of its last call (7.2).

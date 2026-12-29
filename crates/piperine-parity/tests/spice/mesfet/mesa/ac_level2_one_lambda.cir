@@ -1,0 +1,9 @@
+* level 2 amplifier through rd, rs, rg, ri and rf with lambda at every frequency: the gate charges (their knee mc) and the conductances; ac_level2 without lambdahf, whose small-signal conductances ngspice does not take from one current (ledger MESA-3); ggr=0 leaves out the gate recombination leakage (ledger MESA-2)
+V1 vin 0 DC -0.3 AC 1
+R1 vin g 1000
+V2 vdd 0 DC 3.0
+R2 vdd d 1000
+Z1 d g 0 mm l=1u w=20u
+.model mm nmf level=2 mc=2 rd=10 rs=10 rg=5 ri=5 rf=5 ggr=0
+.ac dec 10 1k 10G
+.end

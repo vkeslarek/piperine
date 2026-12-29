@@ -19,29 +19,36 @@
 //! (`STATIC`, then `TIME`, the readings of `is_static()` and `now()`: never a partial). A
 //! `limit` function also reads its site's `LAST` and `AGE` and the ambient `STATIC`. Partials are
 //! declared write by write, each against the differentiable reads of its own set, in read
-//! order: the order the assembly folds `Σ g·x` in.
+//! order: the order the assembly folds `Σ g·x` in. In a build with gradients the terms, the inputs of the limits and the
+//! crossings declare after them one partial against each real a request reads (`gradient`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::digital::{PlanDigital, ReactionPlan};
+use crate::digital::{PlanDigital, ReactionPlan, TimerCause};
 use crate::error::PlanError;
+use crate::gradient::{BodyGradientReads, GradientPartials};
+use crate::prepared::PreparedValues;
 use piperine_abi::raw::{RawShape, SESSION_DEFAULT, ShapeField, GROUND, ShapeLayout, List, Str, WHOLE_ARRAY, aspect, leaf};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
-use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
+use piperine_abi::shape::specification::{DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, Write};
 use piperine_abi::shape::index::{TermIndex, WritePosition};
-use piperine_ir::{ValueAnalysisKind, Body, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, Statement, DependencyTarget as Query, Terminal};
+use piperine_ir::{ValueAnalysisKind, Body, EventSource, Branch, BranchKind, Dependencies, ValueEnvironment, HistoryRole, HistorySiteId, Operator, ExpressionId, IrOrigin, IrReal, Statement, DependencyTarget as Query, Terminal};
 
 mod authored;
 mod builder;
-mod convolutions;
+mod histories;
 mod interface;
-mod last_accepted;
 mod observables;
+mod outputs;
+mod structure;
 
 pub(crate) use authored::PlanShape;
 
 use builder::BodyPlanBuilder;
+use structure::TermStructure;
+pub use histories::{HistoryFunction, HistoryNames};
 pub use interface::{InterfaceDirection, InterfacePort};
+pub use outputs::OutputSites;
 
 const SESSION_VALUE: Str = Str::from_static("v");
 const SESSION_KNOWN: Str = Str::from_static("known");
@@ -65,32 +72,14 @@ pub enum PlanTerm {
     /// its direct addends. A switch branch's takes, per solve, the equation of the kind enabled
     /// in it (a potential source, the flow sum, or zero flow, §11 rule 2).
     Eq(u32),
-    /// A derivative site's `FLOW {u, GROUND}` term, `u` being its rate pin `d<k>.rate` (ABI §6.1:
-    /// the row `u - op(x) = 0`).
-    DerivativeRate(u32),
-    /// A derivative site's `DDT {u, GROUND}` term of value `-x`, `x` being the site's state; it
-    /// names the site's `abstol` pin when the site has one.
-    DerivativeState(u32),
-    /// A delay site's `FLOW {u, GROUND}` term, `u` being its output pin `delay<k>.value` (ABI
-    /// §6.1: the row `u - op(x) = 0`).
-    DelayOutput(u32),
-    /// A delay site's `DELAY {u, GROUND}` term of value `-x`, `x` being the site's input; its
-    /// `TIME` is written by `terms` (`Target::DelayTime`) and its `max` is the pin
-    /// `delay<k>.max`.
-    DelayHistory(u32),
-    /// A convolution site's `FLOW {u, GROUND}` term, `u` being its output pin `convolution<k>.value` (ABI
-    /// §6.1: the row `u - op(x) = 0`).
-    ConvolutionOutput(u32),
-    /// A convolution site's `CONVOLUTION {u, GROUND}` term of value `-x`, `x` being the site's input; its
-    /// kernel is written by the site's three kernel functions, its compaction tolerances are the pins
-    /// `convolution<k>.reltol` and `convolution<k>.abstol` or the session's (ABI §6.1.1).
-    ConvolutionHistory(u32),
-    /// A last-accepted site's `FLOW {u, GROUND}` term, `u` being its output pin `last_accepted<k>.value` (ABI
-    /// §6.1: the row `u - op(x) = 0`).
-    LastAcceptedOutput(u32),
-    /// A last-accepted site's `LAST_ACCEPTED {u, GROUND}` term of value `-x`, `x` being the site's input
-    /// (ABI §6.1.2).
-    LastAcceptedHistory(u32),
+    /// A history site's `FLOW {u, GROUND}` term, `u` being its output pin (ABI §6.1: the row `u - op(x) = 0`).
+    HistoryOutput(HistorySiteId),
+    /// A history site's term of its operator, `{u, GROUND}` of value `-x`, `x` being the site's input; it names the pins of what the
+    /// operator takes (`PlanPins::history_argument`), and `terms` writes the time of a delay.
+    History(HistorySiteId),
+    /// The readout of observable `k` of the body, an explicit node the host reads (`BodyPlan::signal_term`): a `FLOW {GROUND, GROUND}`
+    /// term, which adds to no row, of the value of the node.
+    Signal(u32),
 }
 
 /// What a function computes: one walk of the `analog` block in one mode.
@@ -102,9 +91,15 @@ pub enum PlanMode {
     Stimulus(u32),
     /// Every term of the body.
     Terms,
-    /// Every operating-point variable of the body (§21 rule 5, ABI §6.5): the value of each observable `let`, which the
+    /// The operating-point variables of the body that panic together (§21 rules 5 and 6, ABI §6.5): the value of each observable `let`, which the
     /// solver evaluates at an accepted solution only (ABI Annex D), never in a Newton iteration.
     OperatingPoint,
+    /// The readout of every explicit node the host reads (`PlanTerm::Signal`), with the partials a small-signal analysis takes its
+    /// phasor and its noise from: no term of it has a row, so no solve needs it (ABI §7.2).
+    Signals,
+    /// The history term of a site only the host reads (`OutputSites`): the site's input with its partials, and the time of a delay. It
+    /// names no pin, so no solve needs it: the solver evaluates it at a solution and gives the output (ABI §6.1).
+    Output(HistorySiteId),
     /// The `where` of param `p`: its check pin.
     Check(u32),
     /// Drive `k`: the value of its carrier, or of its undelayed pin when it has an `after`.
@@ -116,33 +111,28 @@ pub enum PlanMode {
     Cross(u32),
     /// `bound_step` site `k`: the value of its `CAP` watch.
     Cap(u32),
-    /// The `abstol` of derivative site `k`: its tolerance pin.
-    DerivativeAbstol(u32),
-    /// The density of noise source `k`: its `PSD`, read only by a noise sweep.
-    Noise(u32),
-    /// The `max` of delay site `k`: its bound pin (`td` itself when the site gives none).
-    DelayMaximum(u32),
-    /// The second integral of the kernel of convolution site `k`, at the lag the solver asks for.
-    ConvolutionKernel(u32),
-    /// The steady gain of the kernel of convolution site `k`.
-    ConvolutionSteady(u32),
-    /// The frequency response of the kernel of convolution site `k`, at the analysis frequency.
-    ConvolutionResponse(u32),
-    /// The compaction tolerances of convolution site `k` that it gives: its tolerance pins.
-    ConvolutionTolerances(u32),
+    /// Some arguments of a history site: their pins, or the kernel of its term.
+    History(HistorySiteId, &'static HistoryFunction),
+    /// The densities of the noise sources: the strength of each, read only by a noise sweep. One function, so what the sources share
+    /// of the block is computed once.
+    Noise,
     /// The `ttol` of `cross` event `k`: its tolerance pin.
     Ttol(u32),
     /// The `etol` of `cross` event `k`: its tolerance pin.
     Etol(u32),
+    /// The values that params alone give, computed once per change of them (`PreparedValues`): the pin `prepared:values`.
+    Prepared,
+    /// The least delay the commit sites of this `after` expression promise: its pin.
+    LeastDelay(ExpressionId),
     /// The `changed` event of drive `k`'s undelayed pin.
     DelayedEvent(u32),
-    /// The `changed` event of `carrier`, which the time of `at` event `event` reads: it fires
+    /// The `changed` event of `cause`, which the time of `at` event `event` reads: it fires
     /// that timer's arming reaction (ABI §8.5).
     Rearm {
         /// The `at` event to re-arm.
         event: u32,
-        /// The carrier whose change triggers re-arming.
-        carrier: u32,
+        /// What changes.
+        cause: TimerCause,
     },
 }
 
@@ -150,7 +140,30 @@ impl PlanMode {
     /// Whether a function of this mode is a function of the digital half (a definition, an event head, the event of a
     /// delayed drive or the re-arming of a timer), which the engine orders and calls.
     pub fn is_digital(self) -> bool {
-        matches!(self, PlanMode::Drive(_) | PlanMode::Event(_) | PlanMode::DelayedEvent(_) | PlanMode::Rearm { .. })
+        matches!(self, PlanMode::Drive(_) | PlanMode::Event(_) | PlanMode::DelayedEvent(_) | PlanMode::Rearm { .. } | PlanMode::LeastDelay(_))
+    }
+
+    /// Whether a function of this mode is evaluated at a solution alone, never in a Newton iteration: a `limit` read there
+    /// is its input (§14.7.4, §18), so the function reads no `limit` site and evaluates the input in its place.
+    pub fn is_at_solution(self) -> bool {
+        matches!(self, PlanMode::Noise | PlanMode::OperatingPoint | PlanMode::Signals)
+    }
+
+    /// Whether a function of this mode reads the values the host observes, which the statements of `Body::observation` bind after
+    /// those of the `analog` block.
+    pub fn is_observation(self) -> bool {
+        matches!(self, PlanMode::OperatingPoint | PlanMode::Signals | PlanMode::Output(_))
+    }
+
+    /// Whether a function of this mode reads the prepared values of its body: the analog functions an analysis evaluates at a
+    /// solution or in an iteration. The functions of the parameter cone (a check, a tolerance, a bound) run as seldom as the
+    /// values change and compute what they need.
+    pub fn reads_prepared(self) -> bool {
+        match self {
+            PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::OperatingPoint | PlanMode::Signals | PlanMode::Output(_) | PlanMode::Cap(_) | PlanMode::Noise => true,
+            PlanMode::History(_, function) => function.is_kernel(),
+            _ => false,
+        }
     }
 }
 
@@ -161,18 +174,9 @@ pub enum PlanSource {
     Node(u32),
     /// A potential branch's private flow pin.
     BranchFlow(u32),
-    /// A derivative site's rate pin `d<k>.rate` (ABI §6.1's private pin `u`): a continuous
-    /// unknown that is 0 in an equilibrium solve.
-    Derivative(u32),
-    /// A delay site's output pin `delay<k>.value` (ABI §6.1's private pin `u`): a continuous
-    /// unknown that is `x` in an equilibrium solve.
-    Delay(u32),
-    /// A convolution site's output pin `convolution<k>.value` (ABI §6.1's private pin `u`): a continuous
-    /// unknown that is `steady·x` in an equilibrium solve.
-    Convolution(u32),
-    /// A last-accepted site's output pin `last_accepted<k>.value` (ABI §6.1's private pin `u`): a continuous
-    /// unknown that is the value the site's input had at the last accepted solution.
-    LastAccepted(u32),
+    /// The output pin of a history site (ABI §6.1's private pin `u`), a continuous unknown, or the output of the term of one only the
+    /// host reads.
+    History(HistorySiteId),
     /// A `limit` site's input `VALUE`.
     LimitValue(u32),
     /// An `ac_stim` site's input `VALUE`.
@@ -205,6 +209,8 @@ pub enum PlanSource {
     Crossed(u32),
     /// The `CHANGED` byte of the pin the timer of guarded `at` event `k` fires.
     Timer(u32),
+    /// The time the timer of `at` event `k` last fired for (`PlanPins::reached`): its arming reaction reads it.
+    Reached(u32),
     /// The value of the global temperature pin.
     Temperature,
     /// Whether the run set its temperature: a `bool`, the `GLOBAL` pin the body reads beside `Temperature`.
@@ -221,6 +227,8 @@ pub enum PlanSource {
     Static,
     /// The ambient `TIME`: the time of the solve or of the instant (ABI §7.1).
     Time,
+    /// The `VALUE` of the `GLOBAL` `RESOLUTION` pin: the seconds of a tick (§15 T1).
+    Resolution,
     /// The `KERNEL_LAG` of the `CONVOLUTION` term at this index of the shape: the lag the solver asks the
     /// kernel at (ABI §7.1).
     KernelLag(u32),
@@ -246,6 +254,9 @@ pub enum PlanSource {
     /// One constant element of an array carrier: `(carrier, element, aspect)`, the aspect one of
     /// `aspect::DISCRETE_PIN_VALUE`, `DISCRETE_PIN_PREVIOUS` or `DISCRETE_PIN_CHANGED`: a read naming the element.
     Element(u32, u64, u32),
+    /// The private pin of the prepared values (`PreparedValues`). It comes after every read a dependency gives, so after what a
+    /// function that finds a fault held computes the values from; what a `limit` site adds of its own (`LAST`, `AGE`) follows it.
+    Prepared,
 }
 
 impl PlanSource {
@@ -261,12 +272,12 @@ impl PlanSource {
 
     /// A continuous pin: read as 0 by the affine rule.
     pub fn is_pin(self) -> bool {
-        matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::Derivative(_) | PlanSource::Delay(_) | PlanSource::Convolution(_) | PlanSource::LastAccepted(_))
+        matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::History(_))
     }
 
     /// A read the walk carries a tangent for.
     pub fn is_differentiable(self) -> bool {
-        matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::Derivative(_) | PlanSource::Delay(_) | PlanSource::Convolution(_) | PlanSource::LastAccepted(_) | PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_))
+        matches!(self, PlanSource::Node(_) | PlanSource::BranchFlow(_) | PlanSource::History(_) | PlanSource::LimitValue(_) | PlanSource::StimulusValue(_) | PlanSource::NoiseValue(_))
     }
 }
 
@@ -301,12 +312,14 @@ pub enum PlanTarget {
     Watch(u32),
     /// The pin the timer of guarded `at` event `k` fires (a statement of its arming reaction).
     Timer(u32),
-    /// The event pin of the `changed` event of `carrier` that re-arms `at` event `event`.
+    /// The pin of the time the timer of `at` event `k` last fired for (a statement of its arming reaction).
+    Reached(u32),
+    /// The event pin of the `changed` event of `cause` that re-arms `at` event `event`.
     Rearm {
         /// The `at` event to re-arm.
         event: u32,
-        /// The carrier whose change triggers re-arming.
-        carrier: u32,
+        /// What changes.
+        cause: TimerCause,
     },
     /// The `CAP` watch of `bound_step` site `k`.
     Cap(u32),
@@ -314,30 +327,21 @@ pub enum PlanTarget {
     Ttol(u32),
     /// The `etol` pin of `cross` event `k`.
     Etol(u32),
-    /// The `abstol` pin of derivative site `k`.
-    DerivativeAbstol(u32),
+    /// An argument of a history site: its pin, or an aspect of the site's history term (the time of a delay, a write of `terms`; a part
+    /// of a kernel).
+    HistoryArgument(HistorySiteId, HistoryRole),
     /// The `PSD` of noise source `k`'s input.
     NoiseDensity(u32),
     /// The `TRACE` watch of trace site `k` (a write of `terms`).
     Trace(u32),
-    /// The `TIME` of the `DELAY` term of delay site `k` (a write of `terms`).
-    DelayTime(u32),
-    /// The `max` pin of delay site `k`.
-    DelayMaximum(u32),
-    /// The second integral of the kernel of convolution site `k` (`KERNEL_VALUE` of its `CONVOLUTION` term).
-    KernelValue(u32),
-    /// The steady gain of the kernel of convolution site `k` (`STEADY_GAIN` of its `CONVOLUTION` term).
-    SteadyGain(u32),
-    /// The frequency response of the kernel of convolution site `k` (`RESPONSE` of its `CONVOLUTION` term).
-    Response(u32),
-    /// The `reltol` pin of convolution site `k`.
-    ConvolutionRelativeTolerance(u32),
-    /// The `abstol` pin of convolution site `k`.
-    ConvolutionAbsoluteTolerance(u32),
     /// The `RECORD` pin of stream `s` (a statement of a reaction that emits).
     Record(u32),
     /// The operating-point variable of observable `k` of the body (`Body::observables`; a write of `operating_point`).
     OperatingPointVariable(u32),
+    /// The private pin of the least delay of the `after` expression.
+    LeastDelay(ExpressionId),
+    /// The private pin of the prepared values.
+    Prepared,
 }
 
 /// What one function of the shape computes, entry by entry parallel to the shape.
@@ -355,6 +359,20 @@ pub struct FunctionPlan {
     pub partials: Vec<(usize, usize)>,
     /// Per write: a `FLOW` term affine in the node potentials.
     pub affine: Vec<bool>,
+    /// The partials against the reads of a gradient request, which follow `partials` in the shape: grouped by read, then by the
+    /// real of it, each group in the order of the writes. None in a build with no request.
+    pub read_partials: Vec<ReadPartial>,
+}
+
+/// A partial against one real of a param, of a carrier or of the time (ABI §7.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadPartial {
+    /// The write, by its place in the function's writes.
+    pub write: usize,
+    /// The read, by its place in the function's reads.
+    pub read: usize,
+    /// The byte of the read's value the real starts at.
+    pub byte: u32,
 }
 
 /// A set of reads, kept in read order by `Source`'s order.
@@ -372,6 +390,7 @@ impl ReadSet {
     /// Adds the sources named by the dependencies to this read set.
     fn add(&mut self, deps: &Dependencies) {
         self.0.extend(deps.nodes.iter().map(|i| PlanSource::Node(*i)));
+        self.0.extend(deps.histories.iter().map(|site| PlanSource::History(*site)));
         self.0.extend(deps.limits.iter().map(|i| PlanSource::LimitValue(*i)));
         self.0.extend(deps.stimuli.iter().map(|i| PlanSource::StimulusValue(*i)));
         self.0.extend(deps.params.iter().map(|i| PlanSource::Param(*i)));
@@ -400,10 +419,6 @@ impl ReadSet {
         let flowing = body.partial_dependencies(target);
         let mut set = ReadSet::of(&flowing);
         set.0.extend(body.partial_flow_reads(target).into_iter().map(PlanSource::BranchFlow));
-        set.0.extend(body.partial_derivative_reads(target).into_iter().map(PlanSource::Derivative));
-        set.0.extend(flowing.delays.iter().map(|k| PlanSource::Delay(*k)));
-        set.0.extend(flowing.convolutions.iter().map(|k| PlanSource::Convolution(*k)));
-        set.0.extend(flowing.last_accepted.iter().map(|k| PlanSource::LastAccepted(*k)));
         set.0.extend(flowing.noise_sources.iter().map(|k| PlanSource::NoiseValue(*k)));
         set
     }
@@ -425,13 +440,9 @@ impl ReadSet {
         set.0.extend(body.element_previous_reads(target).into_iter().map(|(c, k)| PlanSource::Element(c, k, aspect::DISCRETE_PIN_PREVIOUS)));
         set.0.extend(body.element_changed_reads(target).into_iter().map(|(c, k)| PlanSource::Element(c, k, aspect::DISCRETE_PIN_CHANGED)));
         set.0.extend(body.fired_reads(target).into_iter().map(PlanSource::Fired));
-        set.0.extend(body.derivative_reads(target).into_iter().map(PlanSource::Derivative));
-        set.0.extend(body.delay_reads(target).into_iter().map(PlanSource::Delay));
-        set.0.extend(body.convolution_reads(target).into_iter().map(PlanSource::Convolution));
-        set.0.extend(body.last_accepted_reads(target).into_iter().map(PlanSource::LastAccepted));
         // A noise source's input is read by the analog evaluation alone (ABI §7.1): a check, an
         // event, a drive or a reaction reads 0 there, which is the value at every accepted solution.
-        if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::Derivative(_) | Query::DelayInput(_) | Query::DelayTime(_) | Query::DelayMaximum(_) | Query::ConvolutionInput(_) | Query::LastAcceptedInput(_) | Query::NoiseDensity(_) | Query::Trace(_) | Query::Observable(_)) {
+        if matches!(target, Query::Flow(_) | Query::Charge(_) | Query::Limit(_) | Query::Stimulus(_) | Query::History(..) | Query::NoiseDensity(_) | Query::Trace(_) | Query::BoundStep(_) | Query::Observable(_) | Query::Fault) {
             set.0.extend(body.noise_reads(target).into_iter().map(PlanSource::NoiseValue));
         }
         set.0.extend(body.session_parameter_reads(target).into_iter().map(PlanSource::SessionParameter));
@@ -448,6 +459,8 @@ struct PlanReceived {
     ddt: bool,
     origin: Option<IrOrigin>,
     ddt_origin: Option<IrOrigin>,
+    /// The tolerance of the sum of its `ddt` addends: the smallest they give; `None` once one takes the session's.
+    ddt_abstol: Option<IrReal>,
 }
 
 /// The pin indices of a body's shape.
@@ -457,10 +470,8 @@ pub struct PlanPins {
     pub nodes: u32,
     /// The private flow pin of each branch; `None` for a flow branch.
     pub branches: Vec<Option<u32>>,
-    /// The rate pin `d<k>.rate` of each derivative site, after the branch flow pins.
-    pub derivatives: Vec<u32>,
-    /// The output pin `delay<k>.value` of each delay site, after the derivative rate pins.
-    pub delays: Vec<u32>,
+    /// The output pin of each history site that is none of `outputs`, after the branch flow pins.
+    pub histories: BTreeMap<HistorySiteId, u32>,
     /// The global temperature pin, when the body reads it.
     pub temperature: Option<u32>,
     /// The `GLOBAL` `BIT` pin saying whether the run set its temperature, after the temperature pin.
@@ -489,9 +500,16 @@ pub struct PlanPins {
     /// The `GLOBAL` `START` pin, after the timer pins, when the body has an `at` event: every
     /// timer is armed at the first instant (ABI §8.5).
     pub start: Option<u32>,
-    /// Per event, `(carrier, pin)` for each carrier the time of an `at` event reads: the event
-    /// pin `at:<k>.<carrier>` its `changed` event fires, after the `START` pin.
-    pub rearms: Vec<Vec<(u32, u32)>>,
+    /// Per event, `(cause, pin)` for each carrier, element and param the time of an `at` event reads: the event
+    /// pin `at:<k>.<name>` its `changed` event fires, after the `START` pin.
+    pub rearms: Vec<Vec<(TimerCause, u32)>>,
+    /// Per event, the private `F64` pin `at:<k>:reached` of an `at` whose time reads a carrier or a param, after every pin but the prepared
+    /// one: the time its timer last fired for. A time is armed once (§13 rule 4), and the arming reaction knows from it whether the
+    /// time of the instant is one the timer fired for already. `None` for every other event: a time that nothing moves is armed at
+    /// the start alone.
+    pub reached: Vec<Option<u32>>,
+    /// The `GLOBAL` `RESOLUTION` pin, after the pins of `reached`, when the body has one of them.
+    pub resolution: Option<u32>,
     /// The `RECORD` pin of each stream of the body, in stream order, after the re-arming pins.
     pub records: Vec<u32>,
     /// Per event, the `ttol` and `etol` pins of its `cross` (`ttol:<k>`, `etol:<k>`), after the
@@ -499,18 +517,13 @@ pub struct PlanPins {
     pub tolerances: Vec<(Option<u32>, Option<u32>)>,
     /// The `CAP` watch of each `bound_step` site, as `(site, watch)`, after the `CROSS` watches.
     pub caps: Vec<(u32, u32)>,
-    /// The private `abstol` pin `d<k>.abstol` of each derivative site that gives one, after the
-    /// tolerance pins; `None` for a site with the default tolerance.
-    pub derivative_abstols: Vec<Option<u32>>,
-    /// The private `F64` pin `delay<k>.max` of each delay site, after the derivative abstol pins.
-    pub delay_maxima: Vec<u32>,
-    /// The output pin `convolution<k>.value` of each convolution site, after the delay output pins.
-    pub convolutions: Vec<u32>,
-    /// Per convolution site, its private `F64` pins `convolution<k>.reltol` and `convolution<k>.abstol`, after
-    /// the delay `max` pins; `None` for a tolerance the site does not give.
-    pub convolution_tolerances: Vec<(Option<u32>, Option<u32>)>,
-    /// The output pin `last_accepted<k>.value` of each last-accepted site, after the convolution output pins.
-    pub last_accepted: Vec<u32>,
+    /// The private `F64` pin of each argument of a history site that the solver keeps for the analysis: `d<k>.abstol` after the tolerance
+    /// pins, then `delay<k>.max`, `convolution<k>.reltol` and `convolution<k>.abstol` after the branch tolerance pins. A site has none for
+    /// what it leaves to the session.
+    pub history_arguments: BTreeMap<(HistorySiteId, HistoryRole), u32>,
+    /// The private pin `b<k>.charge.abstol` of each branch whose `ddt` addends give a tolerance, after the `d<k>.abstol`
+    /// pins; `None` for a branch with the default tolerance. Its initial value is the tolerance: nothing writes it.
+    pub charge_abstols: Vec<Option<u32>>,
     /// The `GLOBAL` `SETTLE` pin, after the delay `max` pins, when the body has a `settle`
     /// event (§13 rule 17): the engine fires it in the settle phase (§15 step 4).
     pub settle: Option<u32>,
@@ -521,11 +534,21 @@ pub struct PlanPins {
     /// The drive pin and the others pin of each carrier of a resolved nature, parallel to the carriers, after the element
     /// drive pins; `None` for any other carrier.
     pub resolved: Vec<Option<ResolvedPins>>,
-    /// The `TRACE` watch of each trace site, after the `CAP` watches.
+    /// The `TRACE` watch of each trace site, or the one log of them all (`TraceLog`), after the `CAP` watches.
     pub traces: Vec<u32>,
     /// The `GLOBAL NAMED` pin of each session parameter the body reads, named the parameter,
-    /// after every other pin.
+    /// after every pin but those of `reached`, the resolution and the prepared one.
     pub session_parameters: Vec<u32>,
+    /// The private `F64` pin of each promised `after` expression, after every pin but the prepared one: a literal's holds
+    /// its value from the start, and a computed one's is written by its function.
+    pub least_delays: Vec<(ExpressionId, u32)>,
+    /// The private pin `prepared:values` of the values params alone give, after every other pin; `None` for a body that
+    /// prepares none.
+    pub prepared: Option<u32>,
+    /// How the history sites are given: which have an output pin and which only the host reads.
+    pub outputs: OutputSites,
+    /// The position in the shape of the history term of each site with no pin.
+    pub output_terms: BTreeMap<HistorySiteId, u32>,
 }
 
 /// The pins a carrier of a resolved nature has besides its value pin (`PlanPins::carrier`).
@@ -548,6 +571,11 @@ pub struct DelayedPins {
 }
 
 impl PlanPins {
+    /// The pin holding the least delay the sites of `after` promise; `None` when they promise none.
+    pub fn least_delay(&self, after: ExpressionId) -> Option<u32> {
+        self.least_delays.iter().find(|(held, _)| *held == after).map(|(_, pin)| *pin)
+    }
+
     /// The pin of body node `i`.
     pub fn node(&self, i: u32) -> u32 {
         self.nodes + i
@@ -578,10 +606,15 @@ impl PlanPins {
         self.timers.get(k as usize).copied().flatten().unwrap_or(GROUND)
     }
 
-    /// The event pin of the `changed` event of `carrier` that re-arms `at` event `event`;
+    /// The pin of the time the timer of `at` event `k` last fired for; `GROUND` for any other event and for an `at` nothing re-arms.
+    pub fn reached(&self, k: u32) -> u32 {
+        self.reached.get(k as usize).copied().flatten().unwrap_or(GROUND)
+    }
+
+    /// The event pin of the `changed` event of `cause` that re-arms `at` event `event`;
     /// `GROUND` when there is none.
-    pub fn rearm(&self, event: u32, carrier: u32) -> u32 {
-        self.rearms.get(event as usize).and_then(|r| r.iter().find(|(c, _)| *c == carrier)).map_or(GROUND, |(_, p)| *p)
+    pub fn rearm(&self, event: u32, cause: TimerCause) -> u32 {
+        self.rearms.get(event as usize).and_then(|r| r.iter().find(|(held, _)| *held == cause)).map_or(GROUND, |(_, p)| *p)
     }
 
     /// The `CAP` watch of `bound_step` site `k`; `GROUND` for a site the body does not have.
@@ -589,12 +622,7 @@ impl PlanPins {
         self.caps.iter().find(|(site, _)| *site == k).map_or(GROUND, |(_, watch)| *watch)
     }
 
-    /// The rate pin of derivative site `k`; `GROUND` for a site the body does not have.
-    pub fn derivative(&self, k: u32) -> u32 {
-        self.derivatives.get(k as usize).copied().unwrap_or(GROUND)
-    }
-
-    /// The `TRACE` watch of trace site `k`; `GROUND` for a site the body does not have.
+    /// `TRACE` watch `k`: that of trace site `k`, or the log at 0; `GROUND` for a watch the body does not have.
     pub fn trace(&self, k: u32) -> u32 {
         self.traces.get(k as usize).copied().unwrap_or(GROUND)
     }
@@ -604,44 +632,14 @@ impl PlanPins {
         self.session_parameters.get(k as usize).copied().unwrap_or(GROUND)
     }
 
-    /// The output pin of delay site `k`; `GROUND` for a site the body does not have.
-    pub fn delay(&self, k: u32) -> u32 {
-        self.delays.get(k as usize).copied().unwrap_or(GROUND)
-    }
-
-    /// The `max` pin of delay site `k`; `SESSION_DEFAULT` for a site the body does not have.
-    pub fn delay_maximum(&self, k: u32) -> u32 {
-        self.delay_maxima.get(k as usize).copied().unwrap_or(SESSION_DEFAULT)
-    }
-
     /// The pin drive `k` of one element writes; `GROUND` for a drive of a whole carrier.
     pub fn element_drive(&self, k: u32) -> u32 {
         self.element_drives.get(k as usize).copied().flatten().unwrap_or(GROUND)
     }
 
-    /// The output pin of convolution site `k`; `GROUND` out of range.
-    pub fn convolution(&self, k: u32) -> u32 {
-        self.convolutions.get(k as usize).copied().unwrap_or(GROUND)
-    }
-
-    /// The output pin of last-accepted site `k`; `GROUND` out of range.
-    pub fn last_accepted(&self, k: u32) -> u32 {
-        self.last_accepted.get(k as usize).copied().unwrap_or(GROUND)
-    }
-
-    /// The `reltol` pin of convolution site `k`; `SESSION_DEFAULT` when it gives none.
-    pub fn convolution_relative_tolerance(&self, k: u32) -> u32 {
-        self.convolution_tolerances.get(k as usize).and_then(|t| t.0).unwrap_or(SESSION_DEFAULT)
-    }
-
-    /// The `abstol` pin of convolution site `k`; `SESSION_DEFAULT` when it gives none.
-    pub fn convolution_absolute_tolerance(&self, k: u32) -> u32 {
-        self.convolution_tolerances.get(k as usize).and_then(|t| t.1).unwrap_or(SESSION_DEFAULT)
-    }
-
-    /// The `abstol` pin of derivative site `k`; `SESSION_DEFAULT` when it has none.
-    pub fn derivative_abstol(&self, k: u32) -> u32 {
-        self.derivative_abstols.get(k as usize).copied().flatten().unwrap_or(SESSION_DEFAULT)
+    /// The tolerance pin of the `ddt` addends of branch `b`; `SESSION_DEFAULT` when they give none.
+    pub fn charge_abstol(&self, b: u32) -> u32 {
+        self.charge_abstols.get(b as usize).copied().flatten().unwrap_or(SESSION_DEFAULT)
     }
 
     /// The `ttol` pin of `cross` event `k`; `GROUND` when it has none.
@@ -680,11 +678,20 @@ pub struct BodyPlan {
     functions: Vec<FunctionPlan>,
     /// What each reaction of the shape does, in the shape's order.
     reactions: Vec<ReactionPlan>,
+    /// The values params alone give, which the analog functions read from one pin.
+    prepared: PreparedValues,
     /// The position and direction of each port of an external body's interface, in port order; empty for every other body.
     ports: Vec<InterfacePort>,
+    /// How the history sites of the body are given.
+    sites: OutputSites,
 }
 
 impl BodyPlan {
+    /// How the history sites of the body are given: which have an output pin and which only the host reads.
+    pub fn history_outputs(&self) -> &OutputSites {
+        &self.sites
+    }
+
     /// The bytes of an `f64` the pin holds: a NaN is always the library's own, `f64::NAN` (`0x7ff8..`), so the plan and the
     /// generated library agree on the bits of a param that folded to NaN (`0.0 / 0.0` folds to `0xfff8..`).
     fn real_bytes(value: f64) -> Vec<u8> {
@@ -693,39 +700,25 @@ impl BodyPlan {
 
     /// Plans `body`, or names what it holds that has no layout.
     pub fn build(body: Body<'_>) -> Result<BodyPlan, PlanError> {
-        BodyPlanBuilder::new(body).build()
+        Self::differentiated(body, &BodyGradientReads::default())
+    }
+
+    /// [`BodyPlan::build`] for a build with gradients: the terms, the inputs of the limits and the crossings declare partials against
+    /// `reads` too, and nothing that reads one of its params is prepared. With no read it is `build`. A read whose derivative the
+    /// body loses on the way is refused by name.
+    pub fn differentiated(body: Body<'_>, reads: &BodyGradientReads) -> Result<BodyPlan, PlanError> {
+        BodyPlanBuilder::new(body, reads)?.build()
+    }
+
+    /// [`BodyPlan::differentiated`] with every partial of what a term reads declared, those its structure does not have
+    /// too (they are written 0): the shape an oracle compares the narrowed one with.
+    pub fn every_partial(body: Body<'_>, reads: &BodyGradientReads) -> Result<BodyPlan, PlanError> {
+        BodyPlanBuilder::new(body, reads)?.declaring_every_partial().build()
     }
 
     /// The `file:line:col` text of `origin`, as a shape names where a pin, term or function comes from.
     fn origin_text(origin: &IrOrigin) -> String {
         format!("{}:{}:{}", origin.file, origin.line, origin.column)
-    }
-
-    /// One private output pin per delay site, after the rate pins (ABI §6.1).
-    fn delay_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<u32> {
-        body
-            .delays()
-            .iter()
-            .enumerate()
-            .map(|(k, site)| {
-                let at = Self::origin_text(&site.origin);
-                s.continuous_pin(ContinuousPinSpecification::new(&format!("delay{k}.value"), Linkage::private()).origin(&at))
-            })
-            .collect()
-    }
-
-    /// Delay sites: the output term `u` and the history term `-x` that carries `TIME` and `max`, after the derivative terms.
-    fn delay_terms(s: &mut PlanShape, body: Body<'_>, pins: &PlanPins, terms: &mut Vec<PlanTerm>) {
-        for (k, site) in body.delays().iter().enumerate() {
-            let (k, at) = (k as u32, Self::origin_text(&site.origin));
-            let output = s.term_end(pins.delay(k));
-            let maximum = s.tolerance(pins.delay_maximum(k));
-            let (value, history) = (format!("delay{k}.value"), format!("delay{k}.history"));
-            s.term(TermSpecification::new(&value, TermOperator::Direct, output, TermEnd::Ground).origin(&at));
-            terms.push(PlanTerm::DelayOutput(k));
-            s.term(TermSpecification::new(&history, TermOperator::Delay, output, TermEnd::Ground).origin(&at).maximum_delay(maximum));
-            terms.push(PlanTerm::DelayHistory(k));
-        }
     }
 
     /// One `NOISE` input per noise source, named by its group.
@@ -739,75 +732,75 @@ impl BodyPlan {
         }
     }
 
-    /// One density function per noise source.
-    fn noise_functions(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
-        for (k, source) in body.noise_sources().iter().enumerate() {
-            let k = k as u32;
-            // the density is read at a frequency of the sweep: the function always reads `FREQ`, so
-            // a fault names it
-            let mut set = ReadSet::target(body, Query::NoiseDensity(k));
-            set.0.insert(PlanSource::Frequency);
-            let plan = Self::function(PlanMode::Noise(k), &set, vec![(PlanTarget::NoiseDensity(k), None)]);
-            Self::declare(s, pins, terms, body, &format!("noise:{k}"), &Self::origin_text(&source.origin), &plan);
-            functions.push(plan);
+    /// The one function that writes the density of every noise source, when the body has any.
+    fn noise_functions(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
+        let Some(first) = body.noise_sources().first() else { return };
+        // a density is read at a frequency of the sweep: the function always reads `FREQ`, so a fault names it
+        let mut set = ReadSet(BTreeSet::from([PlanSource::Frequency]));
+        let sources = 0..body.noise_sources().len() as u32;
+        for source in sources.clone() {
+            set.union(&ReadSet::target(body, Query::NoiseDensity(source)));
         }
+        let writes = sources.map(|source| (PlanTarget::NoiseDensity(source), None)).collect();
+        let plan = Self::function(PlanMode::Noise, &prepared.read_by(PlanMode::Noise, set), writes);
+        Self::declare(s, pins, terms, body, "noise", &Self::origin_text(&first.origin), &plan);
+        functions.push(plan);
     }
 
-    /// One bound function per delay site, for the history the solver keeps.
-    fn delay_functions(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
-        for (k, site) in body.delays().iter().enumerate() {
-            let k = k as u32;
-            // without a `max` the bound is `td` itself (D4)
-            let set = ReadSet::target(body, if site.maximum.is_some() { Query::DelayMaximum(k) } else { Query::DelayTime(k) });
-            let plan = Self::function(PlanMode::DelayMaximum(k), &set, vec![(PlanTarget::DelayMaximum(k), None)]);
-            Self::declare(s, pins, terms, body, &format!("delay{k}.max"), &Self::origin_text(&site.origin), &plan);
-            functions.push(plan);
-        }
-    }
-
-    /// The one function that writes every term, the delay times and the trace records, when the body has any.
-    fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, functions: &mut Vec<FunctionPlan>) {
-        if terms.is_empty() && body.traces().is_empty() {
+    /// The one function that writes every term, the delay times and the trace records, when the body has any, and that
+    /// runs the statements that can fault.
+    fn terms_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, gradient: &GradientPartials<'_>, structure: Option<TermStructure<'_>>, functions: &mut Vec<FunctionPlan>) {
+        // the readouts of the explicit nodes the host reads are the business of `signals`, and the sites it reads that of their own
+        // functions
+        let solved: Vec<PlanTerm> = terms.iter().copied().filter(|term| !matches!(term, PlanTerm::Signal(_)) && !pins.is_output(*term)).collect();
+        if solved.is_empty() && body.traces().is_empty() && !body.can_fault() {
             return;
         }
         // a term takes partials against what flows into it, and the function reads all it runs (`ReadSet::partials`)
-        let sets: Vec<ReadSet> = terms.iter().map(|t| Self::term_set(body, *t, ReadSet::partials)).collect();
+        let sets: Vec<ReadSet> = solved.iter().map(|t| Self::term_set(body, *t, ReadSet::partials)).collect();
         let mut all = ReadSet::default();
-        for term in terms {
+        for term in &solved {
             all.union(&Self::term_set(body, *term, ReadSet::target));
         }
         // `terms` also writes the `TIME` of each delay, `min(td, max)`: it reads what `td` and
         // `max` read, like any other input
-        let times: Vec<ReadSet> = (0..body.delays().len() as u32)
-            .map(|k| {
-                let mut set = ReadSet::target(body, Query::DelayTime(k));
-                set.union(&ReadSet::target(body, Query::DelayMaximum(k)));
-                set
-            })
-            .collect();
-        for set in &times {
-            all.union(set);
+        let times: Vec<HistorySiteId> = body.history_sites().iter().filter(|(id, site)| site.argument(HistoryRole::Time).is_some() && !pins.outputs.is_host_only(*id)).map(|(id, _)| id).collect();
+        for site in &times {
+            all.union(&Self::delay_time_set(body, *site));
         }
-        // and the record of each trace site, which reads what its fields read
+        // and the record of each trace site, which reads what its fields and the conditions it stands under read
         let traced: Vec<ReadSet> = (0..body.traces().len() as u32).map(|k| ReadSet::target(body, Query::Trace(k))).collect();
         for set in &traced {
             all.union(set);
         }
-        let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = terms.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
-        writes.extend((0..times.len() as u32).map(|k| (PlanTarget::DelayTime(k), None)));
-        writes.extend((0..traced.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
-        let mut plan = Self::function(PlanMode::Terms, &all, writes);
-        plan.affine = terms
+        // and the statements that can fault, which run whatever reads them
+        let faults = ReadSet::target(body, Query::Fault);
+        all.union(&faults);
+        // a term affine in the pins is computed with every pin read as 0, where a statement that faults by what a pin holds would
+        // answer for a point the circuit is not at: such a body is evaluated at the iterate alone
+        let faults_by_pins = faults.0.iter().any(|source| source.is_pin());
+        let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = solved.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
+        writes.extend(times.iter().map(|site| (PlanTarget::HistoryArgument(*site, HistoryRole::Time), None)));
+        writes.extend((0..pins.traces.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
+        let mut plan = Self::function(PlanMode::Terms, &prepared.read_by(PlanMode::Terms, all), writes);
+        // a partial the structure does not have is 0 at every iterate: it is not declared
+        if let Some(structure) = structure {
+            let reads = &plan.reads;
+            plan.partials.retain(|(write, slot)| solved.get(*write).is_none_or(|term| structure.moves(*term, reads[*slot])));
+        }
+        plan.affine = solved
             .iter()
             .map(|t| match t {
+                _ if faults_by_pins => false,
                 PlanTerm::Flow(b) => body.is_affine(*b),
                 // which kind a switch branch's equation takes is decided per solve (§11 rule 2)
                 PlanTerm::Eq(b) => body.branches()[*b as usize].kind != BranchKind::Switch && body.is_affine(*b),
-                PlanTerm::Current(_) | PlanTerm::DerivativeRate(_) | PlanTerm::DelayOutput(_) | PlanTerm::ConvolutionOutput(_) | PlanTerm::LastAcceptedOutput(_) => true,
-                PlanTerm::Charge(_) | PlanTerm::DerivativeState(_) | PlanTerm::DelayHistory(_) | PlanTerm::ConvolutionHistory(_) | PlanTerm::LastAcceptedHistory(_) => false,
+                PlanTerm::Current(_) | PlanTerm::HistoryOutput(_) => true,
+                PlanTerm::Charge(_) | PlanTerm::History(_) | PlanTerm::Signal(_) => false,
             })
-            .chain(std::iter::repeat_n(false, times.len() + traced.len()))
+            .chain(std::iter::repeat_n(false, times.len() + pins.traces.len()))
             .collect();
+        gradient.declare(&mut plan);
         Self::declare(s, pins, terms, body, "terms", &Self::origin_text(body.origin()), &plan);
         functions.push(plan);
     }
@@ -827,20 +820,22 @@ impl BodyPlan {
             .collect()
     }
 
+    /// What the delay of `site`, `min(td, max)`, reads.
+    fn delay_time_set(body: Body<'_>, site: HistorySiteId) -> ReadSet {
+        let mut set = ReadSet::target(body, Query::History(site, HistoryRole::Time));
+        set.union(&ReadSet::target(body, Query::History(site, HistoryRole::Maximum)));
+        set
+    }
+
     /// What term `t` reads, each target's reads given by `reads` (`ReadSet::target`, or `ReadSet::partials` for what flows into it).
     fn term_set(body: Body<'_>, t: PlanTerm, reads: fn(Body<'_>, Query) -> ReadSet) -> ReadSet {
         match t {
             PlanTerm::Flow(b) => reads(body, Query::Flow(b)),
             PlanTerm::Charge(b) => reads(body, Query::Charge(b)),
             PlanTerm::Current(b) => ReadSet([PlanSource::BranchFlow(b)].into_iter().collect()),
-            PlanTerm::DerivativeRate(k) => ReadSet([PlanSource::Derivative(k)].into_iter().collect()),
-            PlanTerm::DerivativeState(k) => reads(body, Query::Derivative(k)),
-            PlanTerm::DelayOutput(k) => ReadSet([PlanSource::Delay(k)].into_iter().collect()),
-            PlanTerm::DelayHistory(k) => reads(body, Query::DelayInput(k)),
-            PlanTerm::ConvolutionOutput(k) => ReadSet([PlanSource::Convolution(k)].into_iter().collect()),
-            PlanTerm::ConvolutionHistory(k) => reads(body, Query::ConvolutionInput(k)),
-            PlanTerm::LastAcceptedOutput(k) => ReadSet([PlanSource::LastAccepted(k)].into_iter().collect()),
-            PlanTerm::LastAcceptedHistory(k) => reads(body, Query::LastAcceptedInput(k)),
+            PlanTerm::HistoryOutput(site) => ReadSet([PlanSource::History(site)].into_iter().collect()),
+            PlanTerm::History(site) => reads(body, Query::History(site, HistoryRole::Input)),
+            PlanTerm::Signal(k) => reads(body, Query::Observable(k)),
             PlanTerm::Eq(b) => {
                 let mut set = reads(body, Query::Flow(b));
                 let branch = &body.branches()[b as usize];
@@ -873,7 +868,7 @@ impl BodyPlan {
             }
         }
         let affine = vec![false; writes.len()];
-        FunctionPlan { mode, reads, slots, writes: writes.into_iter().map(|(t, _)| t).collect(), partials, affine }
+        FunctionPlan { mode, reads, slots, writes: writes.into_iter().map(|(t, _)| t).collect(), partials, affine, read_partials: Vec::new() }
     }
 
     /// Adds `plan` to the shape as function `name`: each read and write names the cell the plan computes for it,
@@ -904,13 +899,16 @@ impl BodyPlan {
         for (w, slot) in &plan.partials {
             function.partial(writes[*w], reads[*slot]);
         }
+        for partial in &plan.read_partials {
+            function.partial_at(writes[partial.write], 0, reads[partial.read], partial.byte);
+        }
         s.function(function);
     }
 
     /// The write a target names, in the authoring surface's terms.
     fn write(s: &PlanShape, pins: &PlanPins, terms: &[PlanTerm], limits: u32, stims: u32, w: PlanTarget) -> Write {
         match w {
-            PlanTarget::Term(t) => s.term_write(terms.iter().position(|x| *x == t).unwrap_or(usize::MAX) as u32, aspect::TERM_VALUE),
+            PlanTarget::Term(t) => s.term_write(Self::term_position(terms, t), aspect::TERM_VALUE),
             PlanTarget::Proposed(k) => s.input_write(k, aspect::LIMIT_PROPOSED),
             PlanTarget::Limited(k) => s.input_write(k, aspect::LIMIT_VALUE),
             PlanTarget::StimulusReal(k) => s.input_write(limits + k, aspect::SMALL_SIGNAL_SOURCE_STRENGTH),
@@ -925,40 +923,43 @@ impl BodyPlan {
             PlanTarget::DelayedEventPin(k) => s.pin_write(pins.delayed(k).map_or(GROUND, |d| d.event), aspect::EVENT_PIN_FIRED),
             PlanTarget::Watch(k) => s.watch_write(pins.watches.get(k as usize).copied().flatten().unwrap_or(GROUND)),
             PlanTarget::Timer(k) => s.pin_write(pins.timer(k), aspect::EVENT_PIN_FIRED),
-            PlanTarget::Rearm { event, carrier } => s.pin_write(pins.rearm(event, carrier), aspect::EVENT_PIN_FIRED),
+            PlanTarget::Reached(k) => s.pin_write(pins.reached(k), aspect::DISCRETE_PIN_VALUE),
+            PlanTarget::Rearm { event, cause } => s.pin_write(pins.rearm(event, cause), aspect::EVENT_PIN_FIRED),
             PlanTarget::Record(stream) => s.pin_write(pins.record(stream), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::Cap(site) => s.watch_write(pins.cap(site)),
             PlanTarget::Ttol(k) => s.pin_write(pins.ttol(k), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::Etol(k) => s.pin_write(pins.etol(k), aspect::DISCRETE_PIN_VALUE),
-            PlanTarget::DerivativeAbstol(k) => s.pin_write(pins.derivative_abstol(k), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::Trace(k) => s.watch_write(pins.trace(k)),
             PlanTarget::OperatingPointVariable(k) => s.variable_write(k),
+            PlanTarget::Prepared => s.pin_write(pins.prepared.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
+            PlanTarget::LeastDelay(after) => s.pin_write(pins.least_delay(after).unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
             PlanTarget::NoiseDensity(k) => s.input_write(limits + stims + k, aspect::SMALL_SIGNAL_SOURCE_STRENGTH),
-            PlanTarget::DelayTime(k) => s.term_write(terms.iter().position(|x| *x == PlanTerm::DelayHistory(k)).unwrap_or(usize::MAX) as u32, aspect::TERM_DELAY),
-            PlanTarget::DelayMaximum(k) => s.pin_write(pins.delay_maximum(k), aspect::DISCRETE_PIN_VALUE),
-            PlanTarget::KernelValue(k) => s.term_write(Self::convolution_term(terms, k), aspect::TERM_KERNEL_VALUE),
-            PlanTarget::SteadyGain(k) => s.term_write(Self::convolution_term(terms, k), aspect::TERM_STEADY_GAIN),
-            PlanTarget::Response(k) => s.term_write(Self::convolution_term(terms, k), aspect::TERM_RESPONSE),
-            PlanTarget::ConvolutionRelativeTolerance(k) => s.pin_write(pins.convolution_relative_tolerance(k), aspect::DISCRETE_PIN_VALUE),
-            PlanTarget::ConvolutionAbsoluteTolerance(k) => s.pin_write(pins.convolution_absolute_tolerance(k), aspect::DISCRETE_PIN_VALUE),
+            PlanTarget::HistoryArgument(site, role) => {
+                let term = |aspect: u32| s.term_write(Self::term_position(terms, PlanTerm::History(site)), aspect);
+                match role {
+                    HistoryRole::Input => term(aspect::TERM_VALUE),
+                    HistoryRole::SecondIntegral => term(aspect::TERM_KERNEL_VALUE),
+                    HistoryRole::Steady => term(aspect::TERM_STEADY_GAIN),
+                    HistoryRole::Response => term(aspect::TERM_RESPONSE),
+                    HistoryRole::Time => term(aspect::TERM_DELAY),
+                    HistoryRole::Maximum | HistoryRole::RelativeTolerance | HistoryRole::AbsoluteTolerance => {
+                        s.pin_write(pins.history_argument(site, role).unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE)
+                    }
+                }
+            }
         }
-    }
-
-    /// The index in the shape of the `CONVOLUTION` term of convolution site `k`; out of range when the body has none.
-    pub(crate) fn convolution_term(terms: &[PlanTerm], k: u32) -> u32 {
-        terms.iter().position(|x| *x == PlanTerm::ConvolutionHistory(k)).unwrap_or(usize::MAX) as u32
     }
 
     /// The read a source names, in the authoring surface's terms; `limits` is the body's count of `limit` sites (the
     /// `STIM` inputs follow them) and `stims` its count of `ac_stim` sites (the `NOISE` inputs follow those).
     pub(crate) fn read(s: &PlanShape, pins: &PlanPins, limits: u32, stims: u32, r: PlanSource) -> Read {
+        if let Some(term) = pins.output_term(r) {
+            return Read::term_output(TermIndex::at(term));
+        }
         match r {
             PlanSource::Node(i) => s.pin_read(pins.node(i), aspect::DISCRETE_PIN_VALUE),
             PlanSource::BranchFlow(b) => s.pin_read(pins.branches[b as usize].unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
-            PlanSource::Derivative(k) => s.pin_read(pins.derivative(k), aspect::DISCRETE_PIN_VALUE),
-            PlanSource::Delay(k) => s.pin_read(pins.delay(k), aspect::DISCRETE_PIN_VALUE),
-            PlanSource::Convolution(k) => s.pin_read(pins.convolution(k), aspect::DISCRETE_PIN_VALUE),
-            PlanSource::LastAccepted(k) => s.pin_read(pins.last_accepted(k), aspect::DISCRETE_PIN_VALUE),
+            PlanSource::History(site) => s.pin_read(pins.history(site), aspect::DISCRETE_PIN_VALUE),
             PlanSource::KernelLag(term) => Read::term_kernel_lag(TermIndex::at(term)),
             PlanSource::LimitValue(k) => s.input_read(k, aspect::LIMIT_VALUE),
             PlanSource::StimulusValue(k) => s.input_read(limits + k, aspect::LIMIT_VALUE),
@@ -974,6 +975,7 @@ impl BodyPlan {
             PlanSource::DelayedChanged(k) => s.pin_read(pins.delayed(k).map_or(GROUND, |d| d.value), aspect::DISCRETE_PIN_CHANGED),
             PlanSource::Crossed(k) => s.pin_read(pins.crossed.get(k as usize).copied().flatten().unwrap_or(GROUND), aspect::DISCRETE_PIN_CHANGED),
             PlanSource::Timer(k) => s.pin_read(pins.timer(k), aspect::DISCRETE_PIN_CHANGED),
+            PlanSource::Reached(k) => s.pin_read(pins.reached(k), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Temperature => s.pin_read(pins.temperature.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
             PlanSource::TemperatureGiven => s.pin_read(pins.temperature_given.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Gmin => Read::minimum_conductance(),
@@ -982,6 +984,7 @@ impl BodyPlan {
             PlanSource::LimitAge(k) => s.input_read(k, aspect::LIMIT_AGE),
             PlanSource::Static => Read::equilibrium(),
             PlanSource::Time => Read::time(),
+            PlanSource::Resolution => s.pin_read(pins.resolution.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Frequency => Read::frequency(),
             PlanSource::Analysis(kind) => s.pin_read(pins.analysis.iter().find(|(k, _)| *k == kind).map_or(GROUND, |(_, pin)| *pin), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Fired(k) => s.pin_read(pins.events.get(k as usize).copied().unwrap_or(GROUND), aspect::DISCRETE_PIN_CHANGED),
@@ -989,6 +992,7 @@ impl BodyPlan {
             PlanSource::SessionParameter(k) => s.pin_read(pins.session_parameter(k), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Whole(c) => s.pin_read(pins.carrier(c), aspect::DISCRETE_PIN_VALUE),
             PlanSource::Element(c, _, part) => s.pin_read(pins.carrier(c), part),
+            PlanSource::Prepared => s.pin_read(pins.prepared.unwrap_or(GROUND), aspect::DISCRETE_PIN_VALUE),
         }
     }
 
@@ -1006,7 +1010,15 @@ impl BodyPlan {
                 match a.operator {
                     Operator::Direct => r.direct = true,
                     Operator::Ddt => {
-                        r.ddt |= !switch || contribution.conditions.is_empty();
+                        if !switch || contribution.conditions.is_empty() {
+                            let whole = body.whole_derivatives().iter().find(|w| w.value == a.value).and_then(|w| w.abstol);
+                            r.ddt_abstol = match (r.ddt, r.ddt_abstol, whole) {
+                                (false, _, whole) => whole,
+                                (true, Some(held), Some(whole)) => Some(if whole.get() < held.get() { whole } else { held }),
+                                (true, ..) => None,
+                            };
+                            r.ddt = true;
+                        }
                         if r.ddt && r.ddt_origin.is_none() {
                             r.ddt_origin = body.whole_derivatives().iter().find(|w| w.value == a.value).map(|w| w.origin.clone());
                         }
@@ -1063,9 +1075,10 @@ impl BodyPlan {
         Self::queries(body).iter().any(|q| body.dependencies(*q).environment.contains(&ValueEnvironment::TemperatureGiven))
     }
 
-    /// The analysis kinds some target of the body reads, in `ValueAnalysisKind` order.
+    /// The analysis kinds some target of the body reads, and `Transient` for a body with an `at`, in `ValueAnalysisKind`
+    /// order.
     fn reads_analysis(body: Body<'_>) -> Vec<ValueAnalysisKind> {
-        let kinds: BTreeSet<ValueAnalysisKind> = Self::queries(body)
+        let mut kinds: BTreeSet<ValueAnalysisKind> = Self::queries(body)
             .iter()
             .flat_map(|q| body.dependencies(*q).environment)
             .filter_map(|e| match e {
@@ -1073,6 +1086,10 @@ impl BodyPlan {
                 _ => None,
             })
             .collect();
+        // an `at` is armed in a transient alone (§16.1 rule 3), so its arming reaction reads whether one is running
+        if body.events().iter().any(|e| matches!(e.source, EventSource::At(_))) {
+            kinds.insert(ValueAnalysisKind::Transient);
+        }
         kinds.into_iter().collect()
     }
 
@@ -1083,40 +1100,19 @@ impl BodyPlan {
             ValueAnalysisKind::Transient => (Linkage::analysis_transient(), "analysis:tran"),
             ValueAnalysisKind::Ac => (Linkage::analysis_ac(), "analysis:ac"),
             ValueAnalysisKind::Noise => (Linkage::analysis_noise(), "analysis:noise"),
+            ValueAnalysisKind::DcSweep => (Linkage::analysis_dc_sweep(), "analysis:dc_sweep"),
         }
     }
 
-    /// Every dependency query of a body: each branch's two parts, each site, each param, and
-    /// each drive, delay, guard, crossed expression, tolerance, `bound_step` site and reaction, and each observable the
-    /// shape carries.
+    /// Every dependency query of a body the shape computes: all it has (`Body::targets`) but the observables the shape does not carry.
     fn queries(body: Body<'_>) -> Vec<Query> {
-        let n = |len: usize| 0..len as u32;
-        n(body.branches().len())
-            .flat_map(|b| [Query::Flow(b), Query::Charge(b)])
-            .chain(n(body.limits().len()).map(Query::Limit))
-            .chain(n(body.stimuli().len()).map(Query::Stimulus))
-            .chain(n(body.params().len()).map(Query::Check))
-            .chain(n(body.drives().len()).flat_map(|k| [Query::Drive(k), Query::DriveAfter(k)]))
-            .chain(n(body.events().len()).flat_map(|k| [Query::Guard(k), Query::Cross(k), Query::Ttol(k), Query::Etol(k)]))
-            .chain(n(body.reactions().len()).map(Query::Reaction))
-            .chain(Self::bound_steps(body).into_iter().map(Query::BoundStep))
-            .chain(n(body.derivatives().len()).flat_map(|k| [Query::Derivative(k), Query::DerivativeAbstol(k)]))
-            .chain(n(body.noise_sources().len()).map(Query::NoiseDensity))
-            .chain(n(body.traces().len()).map(Query::Trace))
-            .chain(Self::carried_observables(body).into_iter().map(Query::Observable))
-            .chain(n(body.delays().len()).flat_map(|k| [Query::DelayInput(k), Query::DelayTime(k), Query::DelayMaximum(k)]))
-            .chain(n(body.last_accepted().len()).map(Query::LastAcceptedInput))
-            .chain(n(body.convolutions().len()).flat_map(|k| {
-                [
-                    Query::ConvolutionInput(k),
-                    Query::ConvolutionSecondIntegral(k),
-                    Query::ConvolutionSteady(k),
-                    Query::ConvolutionResponse(k),
-                    Query::ConvolutionRelativeTolerance(k),
-                    Query::ConvolutionAbsoluteTolerance(k),
-                ]
-            }))
-            .collect()
+        let carried = Self::carried_observables(body);
+        body.targets().into_iter().filter(|query| !matches!(query, Query::Observable(k) if !carried.contains(k))).collect()
+    }
+
+    /// Whether the shape of `body` computes something that reads `others()` of resolved carrier `carrier`, and so has its others pin.
+    pub(crate) fn reads_others(body: Body<'_>, carrier: u32) -> bool {
+        Self::queries(body).into_iter().any(|query| body.others_reads(query).contains(&carrier))
     }
 
     /// Whether carrier `c` of `body` is a `PORT` pin of its shape, bound by the netlist to the
@@ -1145,9 +1141,24 @@ impl BodyPlan {
         &self.functions
     }
 
+    /// The carriers some function has a partial against, by index in the body: those whose value is one of the reals of generic
+    /// code. None in a build with no gradient request.
+    pub fn differentiated_carriers(&self) -> BTreeSet<u32> {
+        let carrier = |function: &FunctionPlan, partial: &ReadPartial| match function.reads.get(partial.read) {
+            Some(PlanSource::Carrier(carrier)) => Some(*carrier),
+            _ => None,
+        };
+        self.functions.iter().flat_map(|function| function.read_partials.iter().filter_map(move |partial| carrier(function, partial))).collect()
+    }
+
     /// What each reaction of the shape does, in the shape's order.
     pub fn reactions(&self) -> &[ReactionPlan] {
         &self.reactions
+    }
+
+    /// The values params alone give, computed once per change of them.
+    pub fn prepared(&self) -> &PreparedValues {
+        &self.prepared
     }
 
     /// Every read of a function of the digital half, in function order.

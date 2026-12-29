@@ -200,6 +200,13 @@ impl TapCalls {
         ([real, imaginary, f64::from_le_bytes(term)], jacobian)
     }
 
+    /// The written term of `current` called over `frame`, which holds `p`, `n` and the parameter net already.
+    fn term_over(handle: &DeviceHandle, frame: &piperine_abi::caller::ReadFrame) -> Result<f64, piperine_abi::caller::CallError> {
+        let mut writes = vec![vec![0u8; 16], vec![0u8; 8]];
+        handle.evaluate_frame(frame, &mut writes, &[1, 1], &mut [0.0; 2])?;
+        Ok(f64::from_le_bytes(writes[1][..8].try_into().expect("8 bytes")))
+    }
+
     /// Evaluates a function that reads and writes nothing.
     fn call(handle: &DeviceHandle, function: u32) -> Result<(), piperine_abi::caller::CallError> {
         handle.evaluate(function, &[], &mut [], &[], &mut [])
@@ -299,4 +306,67 @@ fn an_element_given_for_a_single_value_is_refused_by_name_and_reaches_no_commit_
         .expect_err("the misrouted commit is refused");
     assert_eq!((refused.status, refused.message.as_str()), (status::FAULT, "commit site 0 targets a single value, and element 1 was given"));
     assert_eq!(seen, 0, "the commit queue was not called");
+}
+
+/// A device that declares a reaction and writes no `react`.
+struct Unwritten;
+
+impl Unwritten {
+    /// One reaction, on one event pin.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let event = builder.event_pin(EventPinSpecification::new("e", Linkage::private()));
+        let mut reaction = ReactionSpecification::new("edge");
+        reaction.triggered_by(event);
+        builder.reaction(reaction);
+        builder.freeze().expect("the shape freezes")
+    }
+
+    /// The device type.
+    fn device_type() -> &'static RawDeviceType {
+        static DEVICE_TYPE: OnceLock<RawDeviceType> = OnceLock::new();
+        DEVICE_TYPE.get_or_init(|| RawDeviceType::implemented_by::<Unwritten>("unwritten"))
+    }
+}
+
+impl DeviceImplementation for Unwritten {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        SHAPE.get_or_init(Unwritten::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Unwritten, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        Ok(())
+    }
+}
+
+#[test]
+fn core04_ac3_device_has_no_reactions_default_react_trait() {
+    // CORE-04 AC 3: the default `react` of the trait returns `FAULT`, naming the position
+    let mut handle = DeviceHandle::create(Unwritten::device_type(), &[]).expect("created");
+    let refused = handle.react(0, &[], &mut |_: RequestedCommit<'_>| status::OK).expect_err("the default faults");
+    assert_eq!(refused.status, status::FAULT);
+    assert!(refused.message.contains("the device has no reaction at position 0"), "{}", refused.message);
+}
+
+#[test]
+fn a_frame_of_reads_laid_down_once_is_called_with_the_values_written_into_it() {
+    let parameters: [(u32, &[u8]); 2] = [(1, &5.0f64.to_le_bytes()), (2, &7.0f64.to_le_bytes())];
+    let handle = DeviceHandle::create(Tap::device_type(), &parameters).expect("the tap is created");
+    let mut frame = handle.read_frame(0);
+    for (cell, value) in frame.bytes_mut().chunks_mut(8).zip([2.0f64, 0.5, 5.0]) {
+        cell.copy_from_slice(&value.to_le_bytes());
+    }
+    assert_eq!(TapCalls::term_over(&handle, &frame).expect("the call runs"), 7.5);
+    let copy = frame.clone();
+    frame.bytes_mut()[..8].copy_from_slice(&4.0f64.to_le_bytes());
+    assert_eq!(TapCalls::term_over(&handle, &frame).expect("a second call reads the new value"), 17.5);
+    assert_eq!(TapCalls::term_over(&handle, &copy).expect("a copy has cells of its own"), 7.5);
+    let other = DeviceHandle::create(Tap::device_type(), &parameters).expect("another tap");
+    let refused = TapCalls::term_over(&other, &frame).expect_err("a frame of another instance");
+    assert!(refused.to_string().contains("another instance"), "{refused}");
 }

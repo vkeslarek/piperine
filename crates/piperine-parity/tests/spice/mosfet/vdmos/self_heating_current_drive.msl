@@ -1,0 +1,13 @@
+//! Twin of `self_heating_current_drive.cir`: a strong device heated by a current source, an iterate of which runs to a temperature at which the diode charge is no number.
+use std::spice::mosfet::VdmosSelfHeating;
+use std::spice::source::{CurrentSource, VoltageSource};
+
+module SelfHeatingCurrentDrive() {
+    signal g: Electrical;
+    signal d: Electrical;
+    signal tj: Thermal;
+    signal tc: Thermal;
+    let v1 = VoltageSource(g, gnd) { dc: 10.0 };
+    let i1 = CurrentSource(gnd, d) { dc: 8.0 };
+    let m1 = VdmosSelfHeating(d, g, gnd, tj, tc) { vto: 3.5, kp: 25.0, rd: 30m, rs: 5m, rthjc: 1.0, rthca: 20.0 };
+}

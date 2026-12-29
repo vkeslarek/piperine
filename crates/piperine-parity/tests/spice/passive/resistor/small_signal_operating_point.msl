@@ -1,0 +1,12 @@
+//! Twin of `small_signal_operating_point.cir`: the ac resistance leaves the operating point of an AC run.
+use std::spice::passive::{Capacitor, Resistor};
+use std::spice::source::VoltageSource;
+
+module SmallSignalOperatingPoint() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(1.0), acmag: Some(1.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k, ac: Some(4k) };
+    let r2 = Resistor(r#out, gnd) { r: 1k };
+    let c1 = Capacitor(r#out, gnd) { c: 1n };
+}

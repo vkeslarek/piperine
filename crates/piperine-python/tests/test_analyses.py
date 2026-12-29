@@ -76,10 +76,10 @@ def test_noise_has_its_table_and_the_rust_report(repository: Path) -> None:
         per_decade=100,
         temp=27,
     )
-    assert session.noise_report is None, "no report before the run"
+    assert session.outcome.noise is None, "no report before the run"
     table = session.run()
     assert table.columns == ("freq", "onoise", "inoise")
-    report = session.noise_report
+    report = session.outcome.noise
     assert isinstance(report, piperine.NoiseReport)
     assert report.frequencies[0] == pytest.approx(1e3, rel=1e-12) and report.frequencies[-1] == pytest.approx(1e6, rel=1e-12)
     assert len(report.frequencies) == 301

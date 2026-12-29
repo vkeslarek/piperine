@@ -1,0 +1,12 @@
+//! items: 11/12
+//! expect: refuse E0416 at 9:5
+
+module Top() {
+    signal a: Electrical;
+    signal n: Bit<u8> = 2;
+}
+analog for Top {
+    for k in 0..n {
+        v(a) +> 1.0;
+    }
+}

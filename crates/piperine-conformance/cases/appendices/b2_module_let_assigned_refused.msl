@@ -1,0 +1,11 @@
+//! items: B.2.3/1
+//! expect: refuse E0183 at 9:9
+
+module Top() {
+    let z = 1u8;
+}
+digital for Top {
+    on init() {
+        z = 2u8;
+    }
+}

@@ -151,7 +151,7 @@ impl Mcu {
 mod tests {
     use super::Mcu;
     use crate::digital::{PinError, Pull};
-    use crate::link::{Effect, LinkFault, PIN_COUNT, Wait, Yield};
+    use crate::link::{Effect, LinkFault, PIN_COUNT, FirmwareWait, Yield};
     use crate::scripted::ScriptedSolver;
     use crate::tick::Tick;
     use crate::analog::{AnalogInput, AnalogOutput};
@@ -256,9 +256,9 @@ mod tests {
             Expect::drive(0, 1, 80),
             Expect::drive(2, 1, 90),
         ];
-        assert_eq!(first, Yield { effects, wait: Wait::Digital { at: Tick(100) } });
+        assert_eq!(first, Yield { effects, wait: FirmwareWait::Digital { at: Tick(100) } });
         let second = solver.resume_with(solver.resume_at(100, Expect::levels(1), None)).expect("the firmware yields");
-        assert_eq!(second.wait, Wait::Digital { at: Tick(110) });
+        assert_eq!(second.wait, FirmwareWait::Digital { at: Tick(110) });
         solver.resume_with(solver.resume_at(110, Expect::levels(0), None)).expect("the firmware yields");
         assert_eq!(*reads.lock().expect("one writer"), vec![([true, true], [Ok(true), Ok(false)])]);
         let codes = Arc::new(Mutex::new(Vec::new()));
@@ -280,12 +280,12 @@ mod tests {
             Effect::Pwm { pin: 3, period: 100.0, duty: 0.0, at: Tick(0) },
             Effect::Pwm { pin: 3, period: 100.0, duty: 32767.0 / 65535.0, at: Tick(30) },
         ];
-        assert_eq!(first, Yield { effects, wait: Wait::Time { at: Tick(1_040) } });
-        assert_eq!(solver.resume(1_040), Ok(Yield { effects: Vec::new(), wait: Wait::Time { at: Tick(2_040) } }));
+        assert_eq!(first, Yield { effects, wait: FirmwareWait::Time { at: Tick(1_040) } });
+        assert_eq!(solver.resume(1_040), Ok(Yield { effects: Vec::new(), wait: FirmwareWait::Time { at: Tick(2_040) } }));
         // The largest DAC code of 8 bits at 2040; the read at 2050.
         let second = solver.resume(2_040).expect("the firmware yields");
         let effects = vec![Effect::Dac { channel: 1, code: 255, at: Tick(2_040) }];
-        assert_eq!(second, Yield { effects, wait: Wait::Analog { channel: 2, at: Tick(2_050) } });
+        assert_eq!(second, Yield { effects, wait: FirmwareWait::Analog { channel: 2, at: Tick(2_050) } });
         let reading = Some(AdcReading { channel: 2, code: 4095 });
         solver.resume_with(solver.resume_at(2_050, Expect::levels(0), reading)).expect("the firmware yields");
         assert_eq!(*codes.lock().expect("one writer"), vec![(4095, 4095)]);
@@ -384,7 +384,7 @@ mod tests {
             }
         });
         // Pads 0 and 1 are taken at 0 and 10; the delay passes the horizon: the firmware parks at 1020.
-        assert_eq!(solver.resume(0).map(|answer| answer.wait), Ok(Wait::Time { at: Tick(1_020) }));
+        assert_eq!(solver.resume(0).map(|answer| answer.wait), Ok(FirmwareWait::Time { at: Tick(1_020) }));
         drop(solver);
         assert!(done.load(Ordering::SeqCst), "the stop unwound the guard, whose calls returned, and the thread was joined");
     }
@@ -400,7 +400,7 @@ mod tests {
         });
         // The unwinding firmware's guard still reaches the circuit: its write at 50, then its read waits at 60.
         let unwinding = solver.resume(0).expect("the guard's read yields");
-        assert_eq!(unwinding.wait, Wait::Digital { at: Tick(60) });
+        assert_eq!(unwinding.wait, FirmwareWait::Digital { at: Tick(60) });
         assert_eq!(unwinding.effects.last(), Some(&Expect::drive(0, 0, 50)), "the guard's write is delivered");
         assert_eq!(solver.resume(60), Err(LinkFault::Panicked { message: "boom at 50".to_string(), at: Tick(50) }));
         assert!(done.load(Ordering::SeqCst), "the guard's calls returned during the unwind");
@@ -423,7 +423,7 @@ mod tests {
                 mcu.delay_us(1);
             }
         });
-        assert_eq!(solver.resume(0).map(|answer| answer.wait), Ok(Wait::Time { at: Tick(1_000_000_000_000) }));
+        assert_eq!(solver.resume(0).map(|answer| answer.wait), Ok(FirmwareWait::Time { at: Tick(1_000_000_000_000) }));
         solver.resume(1_000_000_000_000).expect("the firmware delays again");
         assert_eq!(*reads.lock().expect("one thread"), vec![1_127]);
     }
@@ -455,7 +455,7 @@ mod tests {
                 let _guard = ReadOnDrop { adc: mcu.adc(0) };
                 panic!("boom at 10");
             });
-            assert_eq!(solver.resume(0).map(|answer| answer.wait), Ok(Wait::Analog { channel: 0, at: Tick(10) }));
+            assert_eq!(solver.resume(0).map(|answer| answer.wait), Ok(FirmwareWait::Analog { channel: 0, at: Tick(10) }));
             let answer = solver.resume_with(solver.resume_at(now, [0; PIN_COUNT], adc));
             assert_eq!(answer, Err(LinkFault::Panicked { message: "boom at 10".to_string(), at: Tick(10) }), "answered at {now} with {adc:?}");
         }
@@ -470,7 +470,7 @@ mod tests {
             panic!("boom at 20");
         });
         // The guard's read waits at 30, during the unwind; the device stops the firmware there.
-        assert_eq!(solver.resume(0).map(|answer| answer.wait), Ok(Wait::Digital { at: Tick(30) }));
+        assert_eq!(solver.resume(0).map(|answer| answer.wait), Ok(FirmwareWait::Digital { at: Tick(30) }));
         drop(solver);
         assert!(done.load(Ordering::SeqCst), "the stop released the port, the read returned and the thread was joined");
     }
@@ -495,13 +495,13 @@ mod tests {
         });
         // Pad 2 taken at 0 and driven high at 10; the guard takes pads 0 and 1 at 20 and 30, the panic is at 40.
         let guard = solver.resume(0).expect("the guard's read yields");
-        assert_eq!(guard.wait, Wait::Digital { at: Tick(50) }, "the guard reads the circuit during the unwind");
+        assert_eq!(guard.wait, FirmwareWait::Digital { at: Tick(50) }, "the guard reads the circuit during the unwind");
         assert_eq!(guard.effects.last(), Some(&Expect::drive(0, 0, 40)), "the guard's write reaches the circuit");
         // After the catch: pad 3 taken at 60, read at 70 against the levels the solver gives.
         let read = solver.resume_with(solver.resume_at(50, Expect::levels(1), None)).expect("the firmware's read yields");
-        assert_eq!(read.wait, Wait::Digital { at: Tick(70) });
+        assert_eq!(read.wait, FirmwareWait::Digital { at: Tick(70) });
         let parked = solver.resume_with(solver.resume_at(70, Expect::levels(1), None)).expect("the firmware delays");
-        assert_eq!(parked.wait, Wait::Time { at: Tick(1_080) }, "the horizon is the solver's, so the delay yields at its end");
+        assert_eq!(parked.wait, FirmwareWait::Time { at: Tick(1_080) }, "the horizon is the solver's, so the delay yields at its end");
         assert_eq!(*reads.lock().expect("one thread"), vec![true], "the read after the catch is the circuit's level");
     }
 
@@ -542,9 +542,9 @@ mod tests {
             // Open drain with the level high is released; the call ends at 110, past the horizon 100.
             Expect::drive(7, 2, 100),
         ];
-        assert_eq!(first, Yield { effects, wait: Wait::Time { at: Tick(110) } });
+        assert_eq!(first, Yield { effects, wait: FirmwareWait::Time { at: Tick(110) } });
         // Open drain at low drives low.
         let second = solver.resume(110).expect("the firmware yields");
-        assert_eq!(second, Yield { effects: vec![Expect::drive(7, 0, 110)], wait: Wait::Digital { at: Tick(120) } });
+        assert_eq!(second, Yield { effects: vec![Expect::drive(7, 0, 110)], wait: FirmwareWait::Digital { at: Tick(120) } });
     }
 }

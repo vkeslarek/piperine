@@ -1,4 +1,4 @@
-//! Closures that capture stored where a field is a function pointer, refused by name (§1.2.10, §1.2.11, GAPS L85). Its own
+//! Closures that capture stored where a field is a function pointer, a type mismatch (§1.2.10, §1.2.11, `E0180`). Its own
 //! file: the refusal stops the whole design, so the benches of `derivative.msl` would not build beside it.
 
 /// A struct whose field is a function pointer.

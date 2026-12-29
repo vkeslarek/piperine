@@ -1,0 +1,17 @@
+//! Twin of `pmos_ac_junction_capacitance_room.cir`: pmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the bulk at vgs = 0 V, vds = 5 V, vbs = -1 V (both junctions reverse biased).
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosAcJunctionCapacitanceRoom() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: -5.0 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 1.0, ac: 1.0 }(b, gnd);
+    let m1 = HisimHv1 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, ad: 2.5e-11, as_: 2.5e-11, pd: 0.00012, ps: 0.00012, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.0, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(9000.0), muesr1: 600000000000000.0, bb: Some(1.0), fn1: 0.0, npext: 5e+17, cj: 0.00055, cjsw: 5.5e-10, cjswg: 5.5e-10, mj: 0.55, mjsw: 0.363, mjswg: 0.363, pb: 1.1, pbsw: 1.1, pbswg: 1.1, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0, tcjbd: 0.001, tcjbs: 0.001, tcjbdsw: 0.001, tcjbssw: 0.001, tcjbdswg: 0.001, tcjbsswg: 0.001 }(d, g, s, b);
+}

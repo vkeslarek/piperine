@@ -1,0 +1,10 @@
+//! items: 7/9
+//! expect: refuse E0321 at 7:5
+
+struct Link { out valid: Bit = false, in ready: Bit = false }
+
+module Holder() {
+    link: Link;
+}
+
+module Top() { }

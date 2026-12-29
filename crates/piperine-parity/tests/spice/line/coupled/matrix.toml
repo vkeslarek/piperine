@@ -1,0 +1,67 @@
+# The parity matrix of the coupled lossy lines (design §6.2): the library's CoupledTransmissionLines against ngspice-47.
+
+[[cell]]
+condition = "ngspice's cpl3_4_line deck: four coupled lines, a pulse into line 1 through 1 kohm, the other ends to ground through 1 kohm and 1 Mohm"
+analysis = "tran"
+reason = "ngspice-47's cpl setup is neither the line nor its series at its loss (deviation CPL-1: cplsetup.c 1211, the polynomials in y = Scaling_F / s read as if in 1/s and fitted through samples 8 length apart): the loss of these lines (R length / 2 Z0 near 6e-3) is dropped by ngspice; the library runs each mode as the txl line (the loss here is diagonal in the modes of L and C, equal lines with equal couplings); the twin is kept for an ngspice that computes the series"
+
+[[cell]]
+condition = "a nearly lossless coupled pair (R at the 1e-4 ohm/m floor of cpl, G = 0, where deviation CPL-1 moves nothing), a pulse into line 1, 50 ohm terminations: the near- and far-end crosstalk on line 2; at the deck's 1 ps step cap ngspice-47 is within 0.43 of TRAN_VOLTAGE of the exact lossless modal solution on every row, where at 0.02 ns it is 825 times the bound off at the arrivals of the edges (measured in the review of round 4; the error is not monotone in the cap)"
+analysis = "tran"
+case = "pair_crosstalk"
+quantities = ["v(a1)", "v(b1)", "v(a2)", "v(b2)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "one line of the cpl model, the line of the single_lossy step"
+analysis = "tran"
+reason = "ngspice-47's cpl setup reads its polynomials in y = Scaling_F / s as if in 1/s and fits them through samples 8 length apart (deviation CPL-1: cplsetup.c 1211, 1625-1626, 509-511; cplload.c 445), so this line runs nearly lossless in ngspice: v(b) 0.49996 at 15 ns against 0.16246 for the same line as txl, the DC value 0.167; the library runs the one mode as the txl line, and the test one_coupled_line_equals_the_single_lossy_line holds it to SingleLossyTransmissionLine; the twin is that test's"
+
+[[cell]]
+condition = "ngspice's cpl_ibm2 deck: a coupled pair, a pulse into line 1 through 50 ohms, line 2 held by 10 ohms, 100 ohm loads"
+analysis = "tran"
+reason = "ngspice-47's cpl setup is neither the line nor its series at its loss (deviation CPL-1: cplsetup.c 1211, the polynomials in y = Scaling_F / s read as if in 1/s and fitted through samples 8 length apart): the loss of this pair (R length / 2 Z0 near 1e-3) is dropped by ngspice; the library runs its even and odd modes as txl lines, which a_symmetric_lossy_pair_equals_its_even_and_odd_lines holds; the twin is kept for an ngspice that computes the series"
+
+[[cell]]
+condition = "the coupled pair of pair_crosstalk with both far ends open, the pulse at 1.01 ns; at the deck's 1 ps step cap ngspice-47 is within 0.04 of TRAN_VOLTAGE of the exact lossless modal solution on every row (0.80 with the pulse at 1 ns), where at 2 ps it is far off at the arrivals of the edges; cpl keeps its time in whole picoseconds (cplload.c 64-67), so a cap below 1 ps is no refinement"
+analysis = "tran"
+case = "pair_open"
+quantities = ["v(b1)", "v(b2)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the coupled pair of pair_crosstalk with both far ends shorted through 1 ohm; at the deck's 1 ps step cap ngspice-47 is within 0.20 of TRAN_VOLTAGE of the exact lossless modal solution on every row, where at 0.02 ns it is 144 times the bound off at the arrivals of the edges (measured in the review of round 4; the error is not monotone in the cap)"
+analysis = "tran"
+case = "pair_shorted"
+quantities = ["v(a1)", "v(a2)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "AC of the coupled lines"
+analysis = "ac"
+reason = "ngspice-47's cpl has no AC routine (cplinit.c 43: DEVacLoad = NULL): measured, an .ac over a cpl aborts with a singular matrix; deviation CPL-2 (ngspice's bugs): the library's AC is held to the closed form of a matched lossless line by the_small_signal_lines_equal_the_matched_line_in_closed_form"
+
+[[cell]]
+condition = "three temperatures and a nominal temperature other than 27 C"
+analysis = "op"
+reason = "the cpl lines have no temperature parameter: cpl/ has no temperature routine"
+
+[[cell]]
+condition = "noise"
+analysis = "noise"
+reason = "the cpl lines have no noise source"
+
+[[cell]]
+condition = "the coupled pair of pair_crosstalk, a 200 MHz sine into line 1, 50 ohm terminations: both ends of both lines"
+analysis = "tran"
+reason = "ngspice-47's cpl does not start its transient from its own operating point (deviation CPL-8: cplload.c 179-268 holds the delayed currents at zero): the cosine source starts the circuit at a1 = b1 = 0.5 V, and ngspice's first step jumps to v(a1) = 0.7617, v(b1) = 0.2409, v(a2) = 0.0174, v(b2) = -0.0203 (measured at the deck's 0.02 ns cap; 0.76168, 0.2409 at 1 ps), then runs about 1.4 mV from the exact line; the library starts from it and the_coupled_sine_starts_from_its_operating_point_and_follows_the_exact_line holds it to the exact line, by Fourier synthesis, at every 0.1 ns (analytic/pair_sine_tran.tsv)"
+
+[[cell]]
+condition = "a coupled pair whose loss couples its modes (R = 0.5 0.1 0.8 ohm/m on unequal lines: the modal R is not diagonal), a pulse into line 1, 50 ohm terminations: both ends of both lines"
+analysis = "tran"
+reason = "ngspice-47's cpl setup is neither the line nor its series at its loss (deviation CPL-1: cplsetup.c 1211, the polynomials in y = Scaling_F / s read as if in 1/s): measured against the exact line by Fourier synthesis (.specs/features/spice-models/tools/cpl/transient.py), ngspice is off by a median 4e-4 V at v(a1) and 7e-4 V at v(b1), 80 to 87 % of its samples outside TRAN_VOLTAGE, where on pair_crosstalk (R at the floor) 3 to 7 % are at the same 0.02 ns cap, all at the edges, and none at a 1 ps cap; the library runs the fitted terms of a coupled loss, which the_coupled_loss_transient_equals_the_exact_line holds to that exact line on this twin; the twin is kept for an ngspice that computes the series"
+
+[[cell]]
+condition = "the operating point of a pair whose R has a mutual entry"
+analysis = "op"
+reason = "ngspice-47's cpl solves the equilibrium with each line's own series resistance alone (cplload.c 155-170, MODEDC: g = Rm[resindex] length, resindex walking the diagonal of the upper triangle), dropping the mutual resistance: deviation CPL-4 (ngspice's bugs); the library's v_far = v_near - R length i with the whole R is held by the_coupled_loss_equals_the_exact_line on analytic/cpl_mixed_ac, against the closed form of the series resistance"

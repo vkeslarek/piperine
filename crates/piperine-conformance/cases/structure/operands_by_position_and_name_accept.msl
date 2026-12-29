@@ -1,0 +1,9 @@
+//! items: 8.3.7
+//! expect: accept
+
+module Mix(x: f64, y: f64, a: Option<f64>, b: Option<f64>) -> f64 { x + y + a.unwrap_or(0.0) + b.unwrap_or(0.0) }
+module Top() {
+    let p = Mix(1.0, 2.0);
+    let q = Mix(1.0, 2.0, 3.0);
+    let r = Mix(1.0, 2.0, b: 4.0);
+}

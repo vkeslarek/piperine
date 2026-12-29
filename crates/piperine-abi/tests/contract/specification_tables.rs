@@ -230,24 +230,27 @@ impl ConstantReader {
     }
 
     /// A prose sentence that starts with `lead` and lists `` `NAME` value `` pairs, as the group `group`.
+    /// The value of a name is the number written directly after it; a name that anything else follows has none there.
     fn sentence_group(text: &str, lead: &str, group: &str, groups: &mut BTreeMap<String, BTreeMap<String, u64>>) {
         let at = text.find(lead).unwrap_or_else(|| panic!("no sentence starts with {lead}"));
         let sentence = text[at + lead.len()..].split(". ").next().unwrap_or("");
         let entry = groups.entry(group.to_string()).or_default();
         let parts: Vec<&str> = sentence.split('`').collect();
         for i in (1..parts.len()).step_by(2) {
-            let value: String = parts.get(i + 1).map(|after| after.chars().filter(char::is_ascii_digit).collect()).unwrap_or_default();
+            // the value stands right after the name; a number further on is a citation
+            let value: String = parts.get(i + 1).map(|after| after.trim_start().chars().take_while(char::is_ascii_digit).collect()).unwrap_or_default();
             if let Ok(value) = value.parse::<u64>() {
                 entry.insert(parts[i].to_string(), value);
             }
         }
     }
 
-    /// `GROUND`, `SESSION_DEFAULT` and `WHOLE_ARRAY` as the text defines them.
+    /// `GROUND`, `SESSION_DEFAULT`, `NO_LEAST_DELAY` and `WHOLE_ARRAY` as the text defines them.
     fn named_values(parts: &[String]) -> BTreeMap<String, u64> {
         let mut found = BTreeMap::new();
         found.insert("GROUND".to_string(), Self::defined(&parts[1], "`GROUND` is `"));
         found.insert("SESSION_DEFAULT".to_string(), Self::defined(&parts[1], "`SESSION_DEFAULT` is `"));
+        found.insert("NO_LEAST_DELAY".to_string(), Self::defined(&parts[2], "`NO_LEAST_DELAY`, which is `"));
         found.insert("WHOLE_ARRAY".to_string(), Self::defined(&parts[2], "`WHOLE_ARRAY` (`"));
         found
     }

@@ -16,16 +16,20 @@
 //! any variant stays its tag (§2 rule 5), as everywhere else in this evaluator.
 
 
+pub(in crate::elaboration) mod nodes;
+
 use piperine_ir::{AggregateId, TypeConstant};
 
 use super::control::{ControlArgument};
 use super::kept_region::KeptRegion;
 use super::{Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::{ConstantForm};
-use crate::pom::{DeclarationId, BodyExpressionId};
+use crate::elaboration::constants::HeldVariant;
+use crate::elaboration::value::compound::EnumLayout;
+use crate::pom::{BodyExpressionId, DeclarationId, Design, LanguageItem};
+use crate::types::CheckedType;
 
 /// What a composite value is made of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CompositeKind {
     /// A tuple: one part per component.
     Tuple,
@@ -35,11 +39,15 @@ pub enum CompositeKind {
     Struct,
     /// The variant at this position of an enum with fields: one part per field of the variant.
     Variant(u32),
-    /// An `Option`: no part for `None`, one for `Some`.
-    Option,
     /// A function value: its entry in the evaluator's arena of functions, no part. It is the evaluator's own and never a
     /// constant: [`ConstEval::tree`] refuses a value that holds one.
     Function(u32),
+    /// A `str` value (§1.2.9): its entry in the evaluator's arena of texts, no part. A run reads no character: a function that
+    /// reads them reads the text here (`parsed.rs`), and a value of the IR that holds a `str` holds the index of its text in the
+    /// design's table (`imported.rs`).
+    Text(u32),
+    /// A node: the expression that names it where the evaluation began, no part. It is a value of the elaboration alone (`nodes.rs`).
+    Node(BodyExpressionId),
     /// A range: the bounds it has (low, then high), whether `hi` is included.
     Range {
         /// Whether the range has a low bound.
@@ -49,6 +57,15 @@ pub enum CompositeKind {
         /// Whether the high bound is included.
         inclusive: bool,
     },
+}
+
+impl CompositeKind {
+    /// The variant of the library's enum `Option` (`std/option.msl`) a value is, `Some` when it holds a payload, at the position
+    /// the declaration gives it.
+    pub fn optional(design: &Design, is_present: bool) -> CompositeKind {
+        let item = if is_present { LanguageItem::OptionSome } else { LanguageItem::OptionNone };
+        CompositeKind::Variant(EnumLayout::item_tag(design, item).expect("every design reads `std::option`, which declares `Some` and `None`"))
+    }
 }
 
 /// One composite the evaluator holds.
@@ -61,7 +78,7 @@ pub(super) struct Composite {
 }
 
 /// A folded value with its composites taken apart, for the elaborator to turn into IR constants.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub enum ConstTree {
     /// A scalar.
     Scalar(TypeConstant),
@@ -72,6 +89,22 @@ pub enum ConstTree {
         /// Its parts, each a tree.
         parts: Vec<ConstTree>,
     },
+}
+
+impl ConstTree {
+    /// Whether the value names no entry of the evaluator that folded it, so any other reads the same value.
+    pub(in crate::elaboration) fn is_self_contained(&self) -> bool {
+        match self {
+            ConstTree::Scalar(value) => matches!(value, TypeConstant::Integer(_) | TypeConstant::Real(_) | TypeConstant::Bool(_) | TypeConstant::FloatBits(_)),
+            ConstTree::Composite { kind: CompositeKind::Function(_) | CompositeKind::Text(_) | CompositeKind::Node(_), .. } => false,
+            ConstTree::Composite { parts, .. } => parts.iter().all(ConstTree::is_self_contained),
+        }
+    }
+
+    /// The value of the library's enum `Option` that holds `payload`: `Some` of it, `None` of none.
+    pub fn optional(design: &Design, payload: Option<ConstTree>) -> ConstTree {
+        ConstTree::Composite { kind: CompositeKind::optional(design, payload.is_some()), parts: payload.into_iter().collect() }
+    }
 }
 
 impl ConstEval<'_, '_> {
@@ -110,7 +143,7 @@ impl ConstEval<'_, '_> {
         let (_, parts) = self.parts_of(init, levels, "the levels of an `encode`")?;
         let mut word: i128 = 0;
         for (level, part) in parts.iter().enumerate() {
-            let TypeConstant::Bool(high) = part else { return Err(ConstFault::refused(init, ConstantForm::EncodeThatGivesLevelThatIsNot)) };
+            let TypeConstant::Bool(high) = part else { return Err(ConstFault::mistyped(init, "an `encode` that gives a level that is not a `bool`")) };
             word |= i128::from(*high) << level;
         }
         Ok(TypeConstant::Integer(word))
@@ -120,7 +153,7 @@ impl ConstEval<'_, '_> {
     pub(super) fn parts_of(&self, expr: BodyExpressionId, value: TypeConstant, what: &str) -> Result<(CompositeKind, Vec<TypeConstant>), ConstFault> {
         match self.composite_of(value) {
             Some(composite) => Ok((composite.kind, composite.parts.clone())),
-            None => Err(ConstFault::refused_with(expr, ConstantForm::ThatIsNotCompositeValue, [what.to_string()])),
+            None => Err(ConstFault::mistyped(expr, &format!("{} that is not a composite value", what))),
         }
     }
 
@@ -143,22 +176,42 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// The tree of the value of `expr` over `bindings`; a value that holds a function value has none.
+    /// The tree of the value of `expr` over `bindings`, a `str` in it an entry of this evaluator's texts (`held_text_at`). A value
+    /// that holds a function value has none.
     pub fn tree(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<ConstTree, ConstFault> {
         let value = self.fold(expr, bindings)?;
         if self.holds_function(value) {
-            return Err(ConstFault::refused(expr, ConstantForm::FormInConstExpression));
+            return Err(ConstFault::without_row(expr, "this form in a const expression"));
         }
         Ok(self.export(value))
+    }
+
+    /// Which variant of an enum with fields `expr` gives over `bindings`, whatever the variant carries; `None` when the
+    /// bindings do not decide it.
+    pub(in crate::elaboration) fn held_variant(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<HeldVariant> {
+        self.past_unbound(|constants| {
+            let value = constants.fold(expr, bindings).ok()?;
+            let composite = constants.composite_of(value)?;
+            match composite.kind {
+                CompositeKind::Variant(position) => Some(HeldVariant { position, fields: composite.parts.len() }),
+                _ => None,
+            }
+        })
     }
 
     /// The tree of the value the function `function` of no parameter returns, called as at `at`, the expression a fault names.
     pub(in crate::elaboration) fn returned_tree(&mut self, at: BodyExpressionId, function: DeclarationId) -> Result<ConstTree, ConstFault> {
         let value = self.apply_function(at, function, Vec::new())?;
         if self.holds_function(value) {
-            return Err(ConstFault::refused(at, ConstantForm::FormInConstExpression));
+            return Err(ConstFault::without_row(at, "this form in a const expression"));
         }
         Ok(self.export(value))
+    }
+
+    /// The tree of the default of `own` (`default_of_type`), which no expression of the source asks for: what a carrier with no
+    /// initial value starts at. `None` for a type that has none.
+    pub(in crate::elaboration) fn default_tree(&mut self, own: &CheckedType) -> Result<Option<ConstTree>, ConstFault> {
+        Ok(self.default_of_type(None, own)?.map(|value| self.export(value)))
     }
 
     /// The tree of the value of the `const` item `decl`. A value that holds a function value has no constant form: a body

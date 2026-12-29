@@ -1,0 +1,17 @@
+//! Twin of `full_card_temperature.cir`: the temperature coefficients off their defaults at 100 C: id against vgs at vds = 1.8 V, vbs = -0.5 V.
+mod devices;
+use devices::*;
+use std::spice::bsim::Bsim3;
+
+/// The card `ncard` of `full_card_temperature.cir`.
+alias Card = Bsim3 { paramchk: 1, nch: Some(1.7e17), toxm: Some(1.5e-08), xl: -3e-08, vth0: Some(0.7), k1: Some(0.5), k2: Some(-0.02), k3: 60.0, k3b: 2.0, w0: 3e-06, dvt0: 2.8, dvt1: 0.6, dvt2: -0.05, nlx: 2e-07, dvt0w: 0.5, dvt1w: 4000000.0, dvt2w: -0.2, dsub: Some(0.56), xj: 2e-07, ngate: 5e19, cdsc: 0.0003, cdscb: -5e-05, cdscd: 0.0001, cit: 0.0001, voff: -0.1, nfactor: 1.3, eta0: 0.1, etab: -0.09, vfb: Some(-0.5), u0: Some(670.0), ua: 2.8e-09, ub: 7e-19, uc: Some(-4.65e-11), vsat: 90000.0, a0: 1.3, ags: 0.5, a1: 0.02, a2: 0.6, b0: 2e-07, b1: 3e-07, keta: -0.03, dwg: -5e-09, dwb: 5e-09, pclm: 1.6, pdiblc1: 0.45, pdiblc2: 0.012, pdiblcb: -0.05, drout: 0.7, pvag: 0.5, delta: 0.015, pscbe1: 100000000.0, pscbe2: 5e-05, rsh: 10.0, rdsw: 500.0, prwg: 0.2, prwb: -0.5, wr: 0.9, alpha0: 4e-07, alpha1: 2.0, beta0: 8.0, cgbo: Some(0.0), cgdl: 2e-10, cgsl: 2e-10, noff: 0.9, voffcv: 0.02, kt1: -0.15, kt1l: 1e-08, kt2: -0.03, ute: -1.7, ua1: 5e-09, ub1: -9e-18, uc1: Some(-4e-10), prt: 500.0, at: 40000.0, pbswg: Some(1.0), cjswg: Some(5e-10), mjswg: Some(0.33), tpb: 0.005, tcj: 0.001, tpbsw: 0.005, tcjsw: 0.001, tpbswg: 0.005, tcjswg: 0.001, nsub: 8e16 };
+
+module FullCardTemperature() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.0 }(g, gnd);
+    let v2 = Source { dc: 1.8 }(d, gnd);
+    let v3 = Source { dc: -0.5 }(b, gnd);
+    let m1 = Card { w: 6e-07, l: 2.5e-07 }(d, g, gnd, b);
+}

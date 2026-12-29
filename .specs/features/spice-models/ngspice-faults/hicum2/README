@@ -1,0 +1,29 @@
+The seven red cells of bipolar/hicum2: two derivatives of ngspice-47. PARA O USUARIO: nothing here is accepted.
+
+Two faults of src/spicelib/devices/hicum2/hicumL2.cpp (line numbers of ngspice-47):
+ 1. slopes-of-rbi.patch: calc_rbi (about 890) captures Qjci and ibei as doubles, not dual numbers, so rbi_Vbiei lacks
+    dibei/dVbiei and rbi_Vbici lacks dQjci/dVbici.
+ 2. capacitance-qjci.patch: under MODEINITSMSIG cqjci takes Cjci, the formula of QJMOD, whose middle term is not the
+    slope of the charge Qjci of the same function. Transients take the slope, Qjci_Vbici; ac takes Cjci.
+both.patch holds the two.
+
+Phase of v(c) [rad] and the noise of rcx at 1 kHz. ngspice columns: the decks here (ac: reltol 1e-9; noise: as in the cell).
+"ours" is the figure of the round-5 run in /var/tmp/sc-join-logs/open-cells.md, not a run of the build made for this folder.
+
+cell                                 point      ngspice          corrected (both)  ours
+ac_lateral_spreading                 1.585e9 Hz 2.810207065351   2.810087042457    2.8100870424
+ac_lateral_spreading_length          1.585e9 Hz 2.811986466795   2.811865969401    2.8118659694
+ac_lateral_spreading_legacy          1.585e9 Hz 2.788596950013   2.788479709529    2.7884797095
+ac_lateral_spreading_length_legacy   1.585e9 Hz 2.790335077766   2.790217458581    2.7902174586
+ac_vertical_nqs                      6.310e10   2.984741549715   2.984848296051    2.9848482961
+ac_lateral_nqs                       3.981e10   2.937666851988   2.937781223233    2.9377812232
+noise_full, onoise(q1.rcx)           1 kHz      2.202824963e-13  2.182291671e-13   2.18229167e-13
+
+One patch alone: slopes-of-rbi closes the four spreading cells and the noise; capacitance-qjci closes ac_vertical_nqs, and
+brings ac_lateral_nqs to 2.937787250715 (6.0e-6 from ours, inside its bound), the rest of which is slopes-of-rbi.
+
+Without any patch: decks/output_resistance.cir, the noise circuit driven from V2. The ac of ngspice gives
+1 - dv(c)/dVcc = 1.08581e-3 at 1 kHz; the central difference of its own dc (1.999 V, 2.001 V) gives 1.07570e-3. The
+ratio is 1.00940; that of the rcx cell, ngspice over ours, is 1.00941.
+
+To repeat: in an empty directory, `build.sh both`, then `ngspice -b decks/<cell>.cir` and `./ngspice-both -b decks/<cell>.cir`.

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use piperine_ir::{AggregateData, TypeConstant, Derives, TypeFieldsForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 
 use crate::pom::{DeclarationId, DeclarationKind, DeclaredFieldsForm as SourceForm, LanguageItem};
-use crate::types::{FieldType, Length, Nominal, CheckedType, TypeSpelling};
+use crate::types::{CheckedType, FieldType, GenericInstances, GenericSignature, Length, Nominal, Substitution, TypeSpelling};
 use crate::elaboration::constants::EqualityPlan;
 
 /// The entry of the IR's type arena each reached struct and enum declaration has.
@@ -31,6 +31,11 @@ impl TypeArena {
     /// The arena over `decls`, numbered in their order.
     fn over(decls: &[DeclarationId]) -> TypeArena {
         TypeArena { ids: decls.iter().enumerate().map(|(index, decl)| (*decl, IrTypeId(index as u32))).collect(), instances: BTreeMap::new(), shapes: Vec::new() }
+    }
+
+    /// How many entries the arena holds, which names the next one apart from them all.
+    pub(super) fn entry_count(&self) -> usize {
+        self.shapes.len()
     }
 
     /// The entry of the instance `nominal` of a generic struct or enum, `None` before it is registered.
@@ -71,8 +76,7 @@ impl TypeArena {
     }
 
     /// The IR type of `ty` where it is built of arena entries and scalars: a struct, an enum, a tuple
-    /// or an array of them. `None` for an `Option` (a pair of values in value code, §2 of
-    /// `compound.rs`) and for a type no value has.
+    /// or an array of them. `None` for a type no value has.
     pub(in crate::elaboration) fn of(&self, ty: &CheckedType, scalar: impl Fn(&CheckedType) -> Option<ValueType> + Copy) -> Option<ValueType> {
         match ty {
             CheckedType::Struct(nominal) => self.nominal_id(nominal).map(ValueType::Struct),
@@ -104,44 +108,54 @@ impl ValueLowering<'_, '_, '_> {
         self.state.values.type_arena = TypeArena::over(&decls);
         // every instance has its number before any entry is built, so a field of a struct (or of another instance) that
         // holds one, `struct Cell { v: Logic<2> }`, finds the entry of its type
-        let instances = self.reached_instances(&decls);
+        let mut found = self.state.types.generic_instances();
+        // a bundle is its carriers, and no value
+        found.keep(|nominal| !self.state.design.is_bundle_struct(nominal.declaration));
+        for decl in &decls {
+            self.add_field_instances(&Nominal::plain(*decl), &mut found);
+        }
+        let instances = self.with_field_instances(found);
         for (position, nominal) in instances.iter().enumerate() {
             self.state.values.type_arena.instances.insert(nominal.clone(), IrTypeId((decls.len() + position) as u32));
         }
         for decl in decls {
-            let data = self.type_data(decl, &crate::types::Substitution::new());
+            let data = self.type_data(&Nominal::plain(decl));
             self.add_type_entry(data);
         }
         for nominal in &instances {
+            self.refuse_mistyped_constant(nominal);
+            self.refuse_fields_past_limit(nominal);
             let data = self.instance_data(nominal);
             self.add_type_entry(data);
         }
     }
 
-    /// Every instance of a generic struct or enum the check reached: the ones a type of the check holds, the ones the
-    /// fields of `decls` hold, and the ones the fields of an instance hold, each once.
-    fn reached_instances(&self, decls: &[DeclarationId]) -> Vec<Nominal> {
-        let mut found = self.state.types.generic_instances();
-        for decl in decls {
-            for owner in self.field_owners(*decl) {
-                self.state.types.fields(owner).unwrap_or(&[]).iter().for_each(|field| field.value_type.generic_instances(&mut found));
-            }
-        }
+    /// `found`, instances of generic structs and enums, and after them the ones the fields of an instance hold, each once.
+    fn with_field_instances(&self, mut found: GenericInstances) -> Vec<Nominal> {
         let mut next = 0;
-        while let Some(nominal) = found.get(next).cloned() {
-            for owner in self.field_owners(nominal.declaration) {
-                self.state.types.instance_fields(owner, &nominal).iter().for_each(|field| field.value_type.generic_instances(&mut found));
-            }
+        while let Some(nominal) = found.at(next).cloned() {
+            self.add_field_instances(&nominal, &mut found);
             next += 1;
         }
-        // the enum `T?` is lowered as a presence and a payload, never as an entry of the arena
-        let design = self.state.design;
-        found.retain(|nominal| !CheckedType::Enum(nominal.clone()).is_optional(design));
-        found
+        found.into_ordered()
+    }
+
+    /// Adds to `found` the instances of generic structs and enums the fields of the type `nominal` hold, each once.
+    fn add_field_instances(&self, nominal: &Nominal, found: &mut GenericInstances) {
+        for owner in self.field_owners(nominal.declaration) {
+            self.fields_of_instance(owner, nominal).iter().for_each(|field| field.value_type.generic_instances(found));
+        }
+    }
+
+    /// The fields of `owner` (the struct `nominal` names, or a variant of the enum it names) with the arguments of `nominal` in the
+    /// place of the parameters: every length and const argument they decide is a number, `T::WIDTH` included.
+    pub(in crate::elaboration) fn fields_of_instance(&self, owner: DeclarationId, nominal: &Nominal) -> Vec<FieldType> {
+        let substitution = Substitution::of(&GenericSignature::of(self.state.design, nominal.declaration), &nominal.arguments);
+        self.state.types.instance_fields(owner, nominal).into_iter().map(|field| FieldType { value_type: self.with_widths_of(&substitution, &field.value_type), ..field }).collect()
     }
 
     /// The declarations whose fields make the type `decl`: the struct itself, or each variant of an enum.
-    fn field_owners(&self, decl: DeclarationId) -> Vec<DeclarationId> {
+    pub(in crate::elaboration) fn field_owners(&self, decl: DeclarationId) -> Vec<DeclarationId> {
         match self.state.design.declaration_data(decl).kind {
             DeclarationKind::Struct(_) => vec![decl],
             _ => self.state.design.declaration_data(decl).children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::Variant(_))).collect(),
@@ -149,7 +163,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Adds the arena entry `data`, after the ones before it.
-    fn add_type_entry(&mut self, data: TypeData) -> IrTypeId {
+    pub(super) fn add_type_entry(&mut self, data: TypeData) -> IrTypeId {
         let shape = match &data.kind {
             ModelTypeKind::Struct { fields, .. } => vec![fields.iter().map(|(_, ty)| ty.clone()).collect()],
             ModelTypeKind::Enum { variants, .. } => variants.iter().map(|v| v.fields.iter().map(|(_, ty)| ty.clone()).collect()).collect(),
@@ -158,32 +172,64 @@ impl ValueLowering<'_, '_, '_> {
         self.state.builder.type_data(data)
     }
 
-    /// The arena entry of every instance of a generic struct or enum the type `ty` holds, an instance's arguments
-    /// before it, so a field of an instance finds its own type. A type that still mentions a parameter has none.
+    /// [`Self::value_type`] of the type `ty` of what a body declares, whose instances of generic types that only the arguments and the
+    /// params of its module name (`S<n>`, `A<N>` under `M<2>`) are entered in the IR's types first.
+    pub(in crate::elaboration) fn held_value_type(&mut self, ty: &CheckedType) -> Option<ValueType> {
+        self.register_instances(ty);
+        self.value_type(ty)
+    }
+
+    /// The arena entry of every instance of a generic struct or enum the type `ty` holds, and of every one the fields of
+    /// those hold (`Outer<2>` holds an `Inner<2>`). A type that still mentions a parameter has none. Every new instance has
+    /// its number before any entry is built, as in [`ValueLowering::build_type_arena`], so a field finds the entry of its type.
     pub(in crate::elaboration) fn register_instances(&mut self, ty: &CheckedType) {
-        let mut found = Vec::new();
+        let mut found = GenericInstances::default();
         ty.generic_instances(&mut found);
-        let design = self.state.design;
-        for nominal in found.into_iter().filter(|nominal| !CheckedType::Enum(nominal.clone()).is_optional(design)) {
-            self.register_instance(&nominal);
+        // the fields of a registered instance are registered: only a new one is opened
+        found.keep(|nominal| self.state.values.type_arena.instance_id(nominal).is_none());
+        if found.is_empty() {
+            return;
+        }
+        let mut added = self.with_field_instances(found);
+        added.retain(|nominal| self.state.values.type_arena.instance_id(nominal).is_none());
+        let first = self.state.values.type_arena.entry_count();
+        for (position, nominal) in added.iter().enumerate() {
+            self.state.values.type_arena.instances.insert(nominal.clone(), IrTypeId((first + position) as u32));
+        }
+        for nominal in &added {
+            self.refuse_mistyped_constant(nominal);
+            self.refuse_fields_past_limit(nominal);
+            let data = self.instance_data(nominal);
+            self.add_type_entry(data);
         }
     }
 
-    /// The arena entry of the instance `nominal` (nothing when it is registered), added after the ones before it.
-    fn register_instance(&mut self, nominal: &Nominal) {
-        if self.state.values.type_arena.instance_id(nominal).is_some() {
-            return;
+    /// `E0180` at the const parameter the instance `nominal` gives a value its type does not take (`W<{ n }>` of `struct W<const N: u8>` with
+    /// `n` 300, §3.8.3): one written over a param has its value here alone.
+    fn refuse_mistyped_constant(&mut self, nominal: &Nominal) {
+        let signature = GenericSignature::of(self.state.design, nominal.declaration);
+        let Some((index, message)) = signature.refused_constant(&nominal.arguments) else { return };
+        let declared = self.state.design.declaration_data(signature.parameters()[index].declaration);
+        let (file, span) = (declared.file, declared.span);
+        self.report(file, crate::msl::Diagnostic::new("E0180", message, span, "a const argument of another type"));
+    }
+
+    /// `E0104` at each field of the instance `nominal` that holds an array past the limit of Appendix C.2.1 for its arguments
+    /// (`Buffer<8589934592>` of `struct Buffer<const N: usize> { words: [u8; N] }`).
+    fn refuse_fields_past_limit(&mut self, nominal: &Nominal) {
+        for owner in self.field_owners(nominal.declaration) {
+            for field in self.state.types.instance_fields(owner, nominal) {
+                let declared = self.state.design.declaration_data(field.declaration);
+                let (file, span) = (declared.file, declared.span);
+                self.refuse_array_past_limit(file, span, &field.value_type);
+            }
         }
-        let data = self.instance_data(nominal);
-        let id = self.add_type_entry(data);
-        self.state.values.type_arena.instances.insert(nominal.clone(), id);
     }
 
     /// The entry of the instance `nominal`, named `Pair<f64>` and recording `instance`, its fields the declaration's with
     /// the arguments put in the place of the parameters.
     fn instance_data(&self, nominal: &Nominal) -> TypeData {
-        let substitution = crate::types::Substitution::of(&crate::types::GenericSignature::of(self.state.design, nominal.declaration), &nominal.arguments);
-        let mut data = self.type_data(nominal.declaration, &substitution);
+        let mut data = self.type_data(nominal);
         let arguments = nominal.arguments_spelled(self.state.design, TypeSpelling::Path);
         data.name = format!("{}{arguments}", data.name);
         data.path = format!("{}{arguments}", data.path);
@@ -191,16 +237,17 @@ impl ValueLowering<'_, '_, '_> {
         data
     }
 
-    /// The arena entry of the declaration `decl`: its name, path, origin, fields or variants and the
-    /// traits it derives.
-    fn type_data(&self, decl: DeclarationId, substitution: &crate::types::Substitution) -> TypeData {
+    /// The arena entry of the declaration `nominal` names: its name, path, origin, fields or variants (with the arguments of
+    /// `nominal`) and the traits it derives.
+    fn type_data(&self, nominal: &Nominal) -> TypeData {
+        let decl = nominal.declaration;
         let data = self.state.design.declaration_data(decl);
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let kind = match &data.kind {
-            DeclarationKind::Struct(s) => ModelTypeKind::Struct { form: Self::fields_form(s.form), fields: self.field_list(decl, substitution) },
-            _ => self.enum_kind(decl, substitution),
+            DeclarationKind::Struct(s) => ModelTypeKind::Struct { form: Self::fields_form(s.form), fields: self.field_list(decl, nominal) },
+            _ => self.enum_kind(nominal),
         };
-        TypeData { name, path: TypeSpelling::Path.declaration(self.state.design, decl).unwrap_or_default(), origin: self.state.locator.declaration(decl), kind, derives: self.derives_of(decl, substitution), instance: None, repr: Default::default() }
+        TypeData { name, path: TypeSpelling::Path.declaration(self.state.design, decl).unwrap_or_default(), origin: self.state.locator.declaration(decl), kind, derives: self.derives_of(nominal), instance: None, repr: Default::default() }
     }
 
     /// The source's way of writing fields as the IR's.
@@ -214,35 +261,21 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The fields of the struct or variant `owner` with their IR types; a positional field is named by
     /// its index.
-    fn field_list(&self, owner: DeclarationId, substitution: &crate::types::Substitution) -> Vec<(String, ValueType)> {
-        let fields: &[FieldType] = self.state.types.fields(owner).unwrap_or(&[]);
-        fields.iter().enumerate().map(|(index, field)| (field.name.clone().unwrap_or_else(|| index.to_string()), self.field_type(&substitution.apply(&field.value_type)))).collect()
+    fn field_list(&self, owner: DeclarationId, nominal: &Nominal) -> Vec<(String, ValueType)> {
+        self.fields_of_instance(owner, nominal).into_iter().enumerate().map(|(index, field)| (field.name.unwrap_or_else(|| index.to_string()), self.field_type(&field.value_type))).collect()
     }
 
-    /// The IR type of a field: the type a value of it has, `Option` held as one value.
+    /// The IR type of a field: the type a value of it has.
     fn field_type(&self, ty: &CheckedType) -> ValueType {
-        match ty.optional_payload(self.state.design) {
-            Some(inner) => ValueType::Option(Box::new(self.field_type(inner))),
-            None => self.value_type(ty).unwrap_or(ValueType::Unit),
-        }
-    }
-
-    /// The IR type of a value held as one value, which a carrier, a param or a record field is: as
-    /// `value_type`, with an `Option` kept as `ValueType::Option` (the pair of value code is for
-    /// code that reads its halves) at any depth of a tuple or an array. `None` for a type no
-    /// value has.
-    pub(in crate::elaboration) fn stored_type(&self, ty: &CheckedType) -> Option<ValueType> {
         match ty {
-            CheckedType::Unit => Some(ValueType::Unit),
-            CheckedType::Enum(_) if let Some(inner) = ty.optional_payload(self.state.design) => self.stored_type(inner).map(|inner| ValueType::Option(Box::new(inner))),
-            CheckedType::Tuple(items) => items.iter().map(|item| self.stored_type(item)).collect::<Option<Vec<_>>>().map(ValueType::Tuple),
-            CheckedType::Array(element, Length::Fixed(length)) => self.stored_type(element).map(|element| ValueType::Array(Box::new(element), *length)),
-            other => self.value_type(other),
+            CheckedType::Str => ValueType::Text,
+            other => self.value_type(other).unwrap_or(ValueType::Unit),
         }
     }
 
-    /// The tag and the variants of the enum `decl`.
-    fn enum_kind(&self, decl: DeclarationId, substitution: &crate::types::Substitution) -> ModelTypeKind {
+    /// The tag and the variants of the enum `nominal`.
+    fn enum_kind(&self, nominal: &Nominal) -> ModelTypeKind {
+        let decl = nominal.declaration;
         let tag = self.state.types.enum_tag(decl);
         let variants = self.state.design.declaration_data(decl).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Variant(_)));
         let variants = variants
@@ -254,7 +287,7 @@ impl ValueLowering<'_, '_, '_> {
                     _ => TypeFieldsForm::Unit,
                 };
                 let discriminant = tag.and_then(|t| t.discriminants.get(index).copied()).unwrap_or(index as i128);
-                TypeVariantData { name: data.name.as_ref().map_or_else(String::new, |n| n.text.clone()), discriminant, form, fields: self.field_list(variant, substitution) }
+                TypeVariantData { name: data.name.as_ref().map_or_else(String::new, |n| n.text.clone()), discriminant, form, fields: self.field_list(variant, nominal) }
             })
             .collect();
         ModelTypeKind::Enum { tag_levels: tag.map_or(0, |t| t.tag_levels), variants }
@@ -266,9 +299,7 @@ impl ValueLowering<'_, '_, '_> {
     fn default_is_derived(&self, ty: &CheckedType) -> bool {
         match ty {
             CheckedType::Tuple(items) => items.iter().all(|item| self.default_is_derived(item)),
-            // the IR reads an `Option` by its payload, as it reads an array by its element
             CheckedType::Array(element, _) => self.default_is_derived(element),
-            CheckedType::Enum(_) if let Some(inner) = ty.optional_payload(self.state.design) => self.default_is_derived(inner),
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
                 self.state.types.derives(nominal.declaration, LanguageItem::Default)
                     && self.state.types.instance_fields(nominal.declaration, nominal).iter().all(|field| self.default_is_derived(&field.value_type))
@@ -277,16 +308,17 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// The traits `decl`, its parameters given by `substitution`, derives. Every value of the language is copied where it is
+    /// The traits the type `nominal` derives. Every value of the language is copied where it is
     /// used (§1.4.6), so the generated Rust type always is `Clone` and `Copy`; a carried type needs `PartialEq` for its
     /// encoding, so `Repr` implies it. `Default` is derived in the IR only when the default of every field is derived too: a
     /// field whose type writes its own `impl Default` has a default only the elaborator builds (H.8 rule 4, `methods.rs`).
-    fn derives_of(&self, decl: DeclarationId, substitution: &crate::types::Substitution) -> Derives {
+    fn derives_of(&self, nominal: &Nominal) -> Derives {
+        let decl = nominal.declaration;
         let listed = |item: LanguageItem| self.state.types.derives(decl, item);
         let repr = listed(LanguageItem::Repr);
         // a derived `==` over a part some written impl compares runs part by part (`derived_equality.rs`), never as the IR's `==`,
         // and so do the derives that require it
-        let partial_eq = (listed(LanguageItem::PartialEq) && self.parts_compare_by_structure(decl, substitution)) || repr;
+        let partial_eq = (listed(LanguageItem::PartialEq) && self.parts_compare_by_structure(nominal)) || repr;
         Derives {
             clone: true,
             copy: true,
@@ -294,20 +326,17 @@ impl ValueLowering<'_, '_, '_> {
             eq: listed(LanguageItem::Eq) && partial_eq,
             partial_ord: listed(LanguageItem::PartialOrd) && partial_eq,
             ord: listed(LanguageItem::Ord) && partial_eq,
-            default: listed(LanguageItem::Default) && self.state.types.fields(decl).unwrap_or(&[]).iter().all(|field| self.default_is_derived(&substitution.apply(&field.value_type))),
+            default: listed(LanguageItem::Default) && self.fields_of_instance(decl, nominal).iter().all(|field| self.default_is_derived(&field.value_type)),
             debug: listed(LanguageItem::Debug),
             hash: listed(LanguageItem::Hash),
             repr,
         }
     }
 
-    /// Whether every field of `decl` (of each variant of an enum), its parameters given by `substitution`, compares by the IR's
+    /// Whether every field of the type `nominal` (of each variant of an enum) compares by the IR's
     /// structural `==`: none reaches a written `impl PartialEq`.
-    fn parts_compare_by_structure(&self, decl: DeclarationId, substitution: &crate::types::Substitution) -> bool {
-        let owners: Vec<DeclarationId> = match self.state.design.declaration_data(decl).kind {
-            DeclarationKind::Enum(_) => self.state.constants.variants_of(decl),
-            _ => vec![decl],
-        };
-        owners.iter().flat_map(|owner| self.state.types.fields(*owner).unwrap_or(&[]).iter()).all(|field| matches!(self.state.constants.equality_plan(&substitution.apply(&field.value_type)), EqualityPlan::Structural))
+    fn parts_compare_by_structure(&self, nominal: &Nominal) -> bool {
+        let owners = self.field_owners(nominal.declaration);
+        owners.into_iter().flat_map(|owner| self.fields_of_instance(owner, nominal)).all(|field| matches!(self.state.constants.equality_plan(&field.value_type), EqualityPlan::Structural))
     }
 }

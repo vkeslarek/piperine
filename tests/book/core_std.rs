@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::{ApiRecordField, RequestOverrides};
+use piperine::{RecordField, RequestOverrides};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -60,6 +60,16 @@ impl Commands {
     fn transient(stop: f64, print_step: Option<f64>) -> RequestOverrides {
         RequestOverrides { print_step, ..Faulty::transient_of_top(stop, None) }
     }
+}
+
+#[test]
+fn a_panic_fails_the_run_with_its_message() {
+    // core-std~dcd47b1a, core-std~a1e1672e: `panic(message)` ends the run with the message it was given; one not reached does nothing
+    let design = |limit: &str| format!("module Top() {{}}\ndigital for Top {{ on at(1u) {{ if 2.0 > {limit} {{ panic(\"the supply is over its limit\"); }} }} }}\n");
+    let failure = Model::written("over.msl", &design("1.5")).run(Commands::transient(3e-6, None)).err().expect("the panic is reached");
+    let said = format!("{failure:#}");
+    assert!(said.contains("E0105") && said.contains("the supply is over its limit"), "{said}");
+    Model::written("under.msl", &design("2.5")).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
 }
 
 #[test]
@@ -160,9 +170,9 @@ fn the_register_with_a_setup_check_runs() {
         let ran = chapter.wrapped("reg.msl", "", "core-std#8", &after).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "core-std#8")));
         let checks = ran.stream("checks");
         assert_eq!(checks.len(), 1, "the check runs at the one rising edge: {text}");
-        assert_eq!(Fields::of(checks[0], "name"), &ApiRecordField::Text("setup".to_string()));
+        assert_eq!(Fields::of(checks[0], "name"), &RecordField::Text("setup".to_string()));
         let age = 1e-6 - changed_at;
-        assert_eq!(Fields::of(checks[0], "pass"), &ApiRecordField::Bool(age >= ts), "`d` was stable {age:e} s before the edge: {text}");
+        assert_eq!(Fields::of(checks[0], "pass"), &RecordField::Bool(age >= ts), "`d` was stable {age:e} s before the edge: {text}");
     }
 }
 
@@ -175,23 +185,29 @@ fn the_probe_writes_a_check_and_a_log_record() {
     let ran = chapter.wrapped("probe.msl", "", "core-std#9", after).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     let checks = ran.stream("checks");
     assert_eq!(checks.len(), 1);
-    assert_eq!(Fields::of(checks[0], "name"), &ApiRecordField::Text("ok_at_edge".to_string()));
-    assert_eq!(Fields::of(checks[0], "pass"), &ApiRecordField::Bool(true));
+    assert_eq!(Fields::of(checks[0], "name"), &RecordField::Text("ok_at_edge".to_string()));
+    assert_eq!(Fields::of(checks[0], "pass"), &RecordField::Bool(true));
     let logs = ran.stream("log");
     assert_eq!(logs.len(), 1);
-    assert_eq!(Fields::of(logs[0], "msg"), &ApiRecordField::Text("edge".to_string()));
-    assert_eq!(Fields::of(logs[0], "severity"), &ApiRecordField::Variant("Info".to_string()), "Severity::Info is read by its name (CV-22)");
+    assert_eq!(Fields::of(logs[0], "msg"), &RecordField::Text("edge".to_string()));
+    assert_eq!(Fields::of(logs[0], "severity"), &RecordField::Variant("Info".to_string()), "Severity::Info is read by its name (CV-22)");
 }
 
 #[test]
 fn the_watchdog_builds_with_its_u16_param() {
     // core-std#10 (run, L28 closed by params-and-io PI-01): `Watchdog`, with `limit: u16 = 1000`, builds from the
-    // Book's own text and runs; the button is held and the clock has not reached 1000 edges in a microsecond, so it
-    // ends no run
+    // Book's own text and runs. The button is held and a 100 MHz clock rises at 5 ns and every 10 ns after: the first 1000
+    // edges count and the 1001st, at 10.005 us, finds `run` at the limit
     let chapter = Chapter::read();
-    let after = "module Top() { signal clk: Bit = false; signal busy: Bit = true; let w = Watchdog(clk, busy); }\n";
-    let ran = chapter.wrapped("watchdog.msl", "", "core-std#10", after).run(Commands::transient(1e-6, None)).unwrap_or_else(|failure| panic!("the watchdog builds with its integer param: {failure:#}"));
-    assert!(ran.stream("stuck").is_empty(), "no `stuck` record before the limit");
+    let watchdog = chapter.text("core-std#10");
+    let clock = chapter.text("values#1");
+    let clock = clock.split_once("/// Counts rising edges").expect("the clock comes first").0;
+    let source = format!("{watchdog}\n{clock}\nmodule Top() {{ signal clk: Bit; signal busy: Bit = true; let o = Osc(clk) {{ f: 100M }}; let w = Watchdog(clk, busy); }}\n");
+    let ran = Model::written("watchdog.msl", &source).run(Commands::transient(11e-6, None)).unwrap_or_else(|failure| panic!("the watchdog builds with its integer param: {failure:#}"));
+    let stuck = ran.stream("stuck");
+    assert_eq!(stuck.len(), 1, "the limit of 1000 edges trips");
+    Printed::holds("1.000500e-5", stuck[0].time.expect("a time"), "the 1001st rising edge");
+    assert_eq!(Fields::of(stuck[0], "edges"), &RecordField::Integer(1000), "the count");
 }
 
 #[test]
@@ -209,12 +225,12 @@ fn the_watchdog_ends_the_run_at_the_fourth_edge_with_the_button_held() {
     let ran = Model::written("watchdog.msl", &source).run(Commands::transient(10e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     let stuck = ran.stream("stuck");
     assert_eq!(stuck.len(), 1);
-    Printed::holds("3.500000e-6", stuck[0].time, "the fourth rising edge of a 1 MHz clock");
-    assert_eq!(Fields::of(stuck[0], "edges"), &ApiRecordField::Integer(3), "the count");
+    Printed::holds("3.500000e-6", stuck[0].time.expect("a time"), "the fourth rising edge of a 1 MHz clock");
+    assert_eq!(Fields::of(stuck[0], "edges"), &RecordField::Integer(3), "the count");
     let fatal = ran.stream("sim");
     assert_eq!(fatal.len(), 1, "one `sim` record");
-    assert_eq!(Fields::of(fatal[0], "failed"), &ApiRecordField::Bool(true), "fatal marks the end as failed");
-    assert_eq!(Fields::of(fatal[0], "msg"), &ApiRecordField::Text("busy was never released".to_string()));
+    assert_eq!(Fields::of(fatal[0], "failed"), &RecordField::Bool(true), "fatal marks the end as failed");
+    assert_eq!(Fields::of(fatal[0], "msg"), &RecordField::Text("busy was never released".to_string()));
     Printed::holds("3.500000e-6", ran.real(ran.table.rows.len() - 1, "time"), "the run ends at that instant");
 }
 
@@ -240,18 +256,18 @@ fn the_convolve_low_pass_follows_its_ramp_and_its_rc_response() {
 }
 
 #[test]
-fn a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag() {
-    // core-std~54d7bc1d: "E0458 convolve(x, |lag| lag + now(), 1.0, r)", and core-std~8a52b690: "A closure that reads
-    // now(), or a steady that reads a voltage, is error E0458. convolve adds no time point of its own: a kernel that is
+fn a_varying_convolve_is_e0188_and_a_late_kernel_looks_back_its_lag() {
+    // core-std~39ba3d1d: "E0188 convolve(a, |lag| lag + now(), 1.0, r)", and core-std~a8c5d464: "A closure that reads
+    // now(), or a steady that reads a voltage, is error E0188. convolve adds no time point of its own: a kernel that is
     // zero until a lag T looks back exactly T": each refused at its argument; `K(lag) = max(lag - T, 0)` with `T` 0.25 ms
     // on the ramp `1000 * now()` reads 0.75 V at 1 ms, the ramp as it was 0.25 ms before
-    let design = |kernel: &str, steady: &str| format!("module Top() {{ signal a: Electrical; signal b: Electrical; let y = convolve(v(a), {kernel}, {steady}, |f| (1.0, 0.0)); }}\nanalog for Top {{ v(a) +> 1000.0 * now(); v(b) +> y; }}\n");
-    let timed = Faulty::elaborating("core-std~54d7bc1d", &design("|lag| lag + now()", "1.0"), "Top");
-    // re-pinned by T227: the checker's position judge says it (row 19, by the content stage), its message naming the position,
+    let design = |kernel: &str, steady: &str| format!("module Top() {{ signal a: Electrical; signal b: Electrical; let y = convolve(a, {kernel}, {steady}, |f| (1.0, 0.0)); }}\nanalog for Top {{ v(a) +> 1000.0 * now(); v(b) +> y; }}\n");
+    let timed = Faulty::elaborating("core-std~39ba3d1d", &design("|lag| lag + now()", "1.0"), "Top");
+    // re-pinned by T227: the checker's position judge says it (by the content stage), its message naming the position,
     // the stage admitted, the stage read and what is read, in place of the elaborator's message naming the input and the module
-    assert_eq!(timed.first("E0458").message, "an input of `convolve` fixed once per analysis admits at most `analysis`, and this expression is `solve`: it reads `now` (Appendix B.2.1, row 19)");
-    let probed = Faulty::elaborating("core-std~8a52b690", &design("|lag| lag", "v(a)"), "Top");
-    assert_eq!(probed.first("E0458").message, "an input of `convolve` fixed once per analysis admits at most `analysis`, and this expression is `continuous`: it reads `potential` through `v` (Appendix B.2.1, row 19)");
+    assert_eq!(timed.first("E0188").message, "the argument of the parameter `second_integral` admits at most `analysis`, and this expression is `solve`: it reads `now` (Appendix B.2.1, row 5)");
+    let probed = Faulty::elaborating("core-std~a8c5d464", &design("|lag| lag", "v(a)"), "Top");
+    assert_eq!(probed.first("E0188").message, "the argument of the parameter `steady` admits at most `analysis`, and this expression is `continuous`: it reads `potential` through `v` (Appendix B.2.1, row 5)");
     let late = Model::written("late.msl", &design("|lag| (lag - 0.25m).max(0.0)", "1.0")).run(Commands::transient(1e-3, Some(0.25e-3))).unwrap_or_else(|failure| panic!("{failure}"));
     let last = late.table.rows.len() - 1;
     Printed::holds("1.000000e-3", late.real(last, "time"), "the run ends at 1 ms");
@@ -299,16 +315,16 @@ fn the_library_declares_the_noise_sources_and_the_monitors_only_report() {
     let ran = Model::written("never.msl", source).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     let checks = ran.stream("checks");
     assert_eq!(checks.len(), 1);
-    assert_eq!(Fields::of(checks[0], "pass"), &ApiRecordField::Bool(false), "the property failed and the monitor reports it");
+    assert_eq!(Fields::of(checks[0], "pass"), &RecordField::Bool(false), "the property failed and the monitor reports it");
 }
 
 #[test]
-fn e0457_a_core_name_cannot_be_redefined() {
-    // core-std~7ba6d22f and core-std~54d7c51d: "It needs no import and cannot be redefined: an
-    // item or a binding with that name is error E0457"; "E0457 fn gnd() { ... }"
-    // re-pinned by T145: `gnd` is the one reserved name, so its message names the reference node, not a core primitive
-    let faulty = Faulty::elaborating("core-std~54d7c51d", "fn gnd() {}\nmodule Top() { }\n", "Top");
-    assert_eq!(faulty.first("E0457").message, "`gnd` is the reference node and cannot be redefined (§14 rule 1)");
+fn e0903_a_core_name_cannot_be_redefined() {
+    // core-std~cc5ffcb4 and core-std~80317e1d: "It needs no import and cannot be redefined: an
+    // item or a binding with that name is error E0903"; "E0903 fn gnd() { ... }"
+    // re-pinned (simplification wave, finding 32): `gnd` is a keyword, so the parser says it as of any reserved word
+    let faulty = Faulty::elaborating("core-std~80317e1d", "fn gnd() {}\nmodule Top() { }\n", "Top");
+    assert_eq!(faulty.first("E0903").message, "`gnd` is a reserved keyword and cannot be used as an identifier");
 }
 
 #[test]

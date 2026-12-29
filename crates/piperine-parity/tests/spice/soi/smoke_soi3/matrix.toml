@@ -1,0 +1,87 @@
+# The smoke matrix of the SOI3 transistor (ngspice level 60, STAG): one operating point per polarity and terminal list,
+# the library's Soi3 variants against ngspice-47. ngspice takes all six nodes; a case of a shorter list leaves its
+# missing nodes unconnected in the deck, where the twin's variant holds them as signals of its own.
+
+[[cell]]
+condition = "nsoi, four terminals, the body floating, the default self-heating: the drain voltage"
+analysis = "op"
+case = "nsoi_floating_body"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "nsoi, four terminals, the body floating, the default self-heating: the source currents"
+analysis = "op"
+case = "nsoi_floating_body"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nsoi, five terminals, the body held at the source: the drain voltage"
+analysis = "op"
+case = "nsoi_body"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "nsoi, five terminals, the body held at the source: the source currents"
+analysis = "op"
+case = "nsoi_body"
+quantities = ["i(v1)", "i(v4)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nsoi, six terminals, the thermal network of two stages: the drain voltage"
+analysis = "op"
+case = "nsoi_body_self_heating"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "nsoi, six terminals, the thermal network of two stages: the source currents"
+analysis = "op"
+case = "nsoi_body_self_heating"
+quantities = ["i(v1)", "i(v4)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "psoi, four terminals, the body floating, the default self-heating: the drain voltage"
+analysis = "op"
+case = "psoi_floating_body"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "psoi, four terminals, the body floating, the default self-heating: the source currents"
+analysis = "op"
+case = "psoi_floating_body"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "psoi, five terminals, the body held at the source: the drain voltage"
+analysis = "op"
+case = "psoi_body"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "psoi, five terminals, the body held at the source: the source currents"
+analysis = "op"
+case = "psoi_body"
+quantities = ["i(v1)", "i(v4)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "psoi, six terminals, the thermal network of two stages: the drain voltage"
+analysis = "op"
+case = "psoi_body_self_heating"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "psoi, six terminals, the thermal network of two stages: the source currents"
+analysis = "op"
+case = "psoi_body_self_heating"
+quantities = ["i(v1)", "i(v4)"]
+contract = "DC_CURRENT"

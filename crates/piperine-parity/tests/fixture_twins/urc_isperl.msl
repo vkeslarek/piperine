@@ -1,0 +1,26 @@
+//! Twin of `tests/e2e/twins/urc_isperl.cir`: the tapered resistor ladder of a lossy RC line with a diode at every tap, its `area` doubling toward the
+//! output, placed element for element.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module UrcIsperl() {
+    signal input: Electrical;
+    signal t1: Electrical;
+    signal t2: Electrical;
+    signal t3: Electrical;
+    signal t4: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(input, gnd) { dc: Some(5.0) };
+    let rs1 = Resistor(input, t1) { r: 32.25806451612903 };
+    let rs2 = Resistor(t1, t2) { r: 64.51612903225806 };
+    let rs3 = Resistor(t2, t3) { r: 129.03225806451613 };
+    let rs4 = Resistor(t3, t4) { r: 258.06451612903226 };
+    let rs5 = Resistor(t4, r#out) { r: 516.1290322580645 };
+    let d1 = Diode(t1, gnd) { is: 3.225806451612903e-14, cjo: 3.225806451612903e-10, area: 1.0 };
+    let d2 = Diode(t2, gnd) { is: 3.225806451612903e-14, cjo: 3.225806451612903e-10, area: 2.0 };
+    let d3 = Diode(t3, gnd) { is: 3.225806451612903e-14, cjo: 3.225806451612903e-10, area: 4.0 };
+    let d4 = Diode(t4, gnd) { is: 3.225806451612903e-14, cjo: 3.225806451612903e-10, area: 8.0 };
+    let d5 = Diode(r#out, gnd) { is: 3.225806451612903e-14, cjo: 3.225806451612903e-10, area: 16.0 };
+    let load = Resistor(r#out, gnd) { r: 1000.0 };
+}

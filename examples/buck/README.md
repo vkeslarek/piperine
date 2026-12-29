@@ -62,16 +62,15 @@ cargo test -p piperine-parity --test buck_closed_loop # starts and regulates at 
 Each block also runs alone from source against the SPEC's own numbers: `buck_dpwm`,
 `buck_control`, `buck_boundary`, `buck_power`, `buck_supervisor`, `buck_records`, `buck_time` and
 `buck_commits` in `crates/piperine-parity/tests/`. The closed loop is proven at one operating
-point (setpoint 0.8 V, Vin 12 V, 6.6 Ω) by `piperine-parity`; the bench scenarios S2 to S10 of
+point (setpoint 0.8 V, Vin 12 V, 6.6 Ω) by `piperine-parity`; the bench scenarios S1 to S10 of
 `SPEC.md` §10 run from a Rust host, `tests/buck_scenarios.rs`, over the scenario package
 `tests/e2e/buck/` (the converter under a `Bench` whose ports the host drives), through
-`Session::drive` and `Session::set_at`:
+`Session::drive` and `Session::set`; S1 also waits on the running design (`Session::run_until`):
 
 ```sh
-cargo test -p piperine --test buck_scenarios -- --nocapture   # five families at once; about 20 to 30 minutes
+cargo test -p piperine --test buck_scenarios -- --nocapture   # six families and S1 on its own; about 20 to 30 minutes
+cargo test -p piperine --test buck_scenarios startup -- --nocapture   # the sequenced S1 alone, 1.3 ms of converter time
 ```
-
-S1 at 3.3 V and S1b are not run there (`GAPS.md` U3).
 
 ## Driving it from a host
 
@@ -92,40 +91,17 @@ during a run, and reads `pgood`, `fault`, `mode` and any node or carrier by path
 | `vout`, `vin`, `isense`, `power.sw`, `power.lx` | nodes to probe | all |
 | `ctl.reference`, `ctl.duty`, `ctl.setpoint`, `mode`, `fault`, `pgood` | carriers to read | all |
 
-The Rust host of `tests/buck_scenarios.rs` does this today with `Session::drive` and
-`Session::set_at` of `piperine-api`, and judges what each run prints against `SPEC.md` §10. A
-sketch in Python of three scenarios of §10. The Python host binds the current `piperine-api`
-(`drive`, `set_at`), but this sketch needs `await`, a read at an instant and `until`, which neither
-host has: it is deferred to `host-iii` and is not runnable. The names are illustrative, in the
-style of the spec's own sketches:
+The Rust host of `tests/buck_scenarios.rs` does this with `Session::drive` and `Session::set` of
+`piperine-api`, and judges what each run prints against `SPEC.md` §10. A host can also decide while
+the run is going: `Session::run_until` runs to the first wait that fires and suspends the run there,
+where `Session::read` gives any signal. S1 is written that way (the module `startup`):
 
-```python
-import piperine as pp
-
-sim = pp.Session("examples/buck", top="Buck")
-sim.drive("en", 0); sim.drive("sp_wr", 0); sim.drive("sp_data", 100)
-sim.drive("load_step", 0); sim.drive("inject", 0)
-
-async def s1_startup():
-    sim.drive("en", 1, at=100e-6)
-    await sim.until(lambda: sim.read("mode") == "Regulate")
-    t_reg = sim.now()
-    assert abs(t_reg - 100e-6 - 1.056e-3) < 50e-6           # ramp of 528 codes at 2 µs each
-    await sim.rise("pgood")
-    assert abs(sim.now() - t_reg - 128e-6) < 4e-6          # 64 in-window samples
-    assert abs(sim.probe("vout") - 3.3) < 0.033
-
-async def s3_load_step():
-    sim.drive("load_step", 1)
-    dip = await sim.min_over("vout", 300e-6)
-    assert 3.3 - dip <= 0.165                              # 5 %
-    assert sim.read("pgood") == 1                          # the ±6.25 % window holds
-
-async def s5_overcurrent():
-    sim.set("load.r_step", 0.3)                            # 11 A demand
-    sim.drive("load_step", 1)
-    await sim.until(lambda: sim.read("fault") == "OverCurrent", timeout=25e-6)
-    assert sim.read("mode") == "Hiccup"
+```rust
+session.drive("en", HostValue::Bool(true), At::Time(1e-6))?;
+let regulate = Wait::Equals("mode".into(), HostValue::Text("Regulate".into()));
+let regulating = session.run_until(&[regulate], None, &mut sink)?;
+let power_good = session.run_until(&[Wait::Rise("pgood".into())], None, &mut sink)?;
+let table = session.run(&mut sink)?; // on to the stop of the run, 1.3 ms
 ```
 
 The `checks` stream carries the `Never` monitor of `Dpwm`: a bench passes only if it holds no
@@ -148,7 +124,7 @@ cargo test -p piperine --test buck_scenarios --test book_buck
 ```
 
 They take about six minutes in a debug build on a 12-thread machine (`buck_scenarios` alone a little over three;
-all of its 61 tests passed on the last run). To check that they still compile without running them (`cargo build --workspace --all-targets` skips a
+all of the 61 tests of S2 to S10 passed on their last run). To check that they still compile without running them (`cargo build --workspace --all-targets` skips a
 `test = false` target), run these lines; the build gate of a task that renames or removes an item runs them:
 
 ```sh
@@ -157,9 +133,15 @@ cargo test -p piperine-api --test buck_long --test buck_accuracy --test digital_
 cargo test -p piperine-cli --test buck --test book_buck --no-run
 cargo test -p piperine --test buck_scenarios --test book_buck --no-run
 cargo test -p piperine-numbers --test floats_exhaustive --no-run
+cargo test -p piperine-transpile --test evaluation_bench --no-run
+cargo test -p piperine-parity --test measurements --no-run
 ```
 
 Four on-demand targets are not about the buck but follow the same rule, and none is a stage of the full gate.
+
+The `full_matrices` module of the `measurements` target of `piperine-parity` follows it too: every cell of every SPICE matrix against ngspice, hours of runs.
+The gate walks the covering set of each large matrix (`spice::covering`); the whole matrices are a measurement, run by
+name after a change of the models or of what compiles them: `cargo test -p piperine-parity --test measurements full_matrices`.
 
 The large tiers are opt-in measurements, outside the gate of every feature (user, 2026-12-11): the 100 000-element
 cases (`DIGITAL_BENCH_HEAVY=1`, `COMPILE_BENCH_HEAVY=1`), the 1 000 000-element cases (`COMPILE_BENCH_MILLION=1`), the
@@ -174,6 +156,9 @@ processor time; the default run checks one input in 61 with the same oracle). It
 ```sh
 cargo test -p piperine-numbers --test floats_exhaustive
 ```
+
+`evaluation_bench` (the time of one `terms` and `limit` call of the `Mos2` and `Vbic` devices, frame traffic included;
+prints `GATE` lines) runs alone on the machine, as `cargo test -p piperine-transpile --test evaluation_bench -- --nocapture`.
 
 `digital_bench` (the timed bench of digital-only designs beside its Verilator twins) and `digital_bench_heap`
 (memory and allocation gates under the counting allocator) are those of `.specs/features/digital-performance/`.

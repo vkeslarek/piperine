@@ -1,20 +1,22 @@
 //! The documentation guards: every type, trait, function and method of product code carries a
 //! doc comment, and every crate root denies missing docs. Ratchets over `allowances/<crate>/<guard>.tsv`.
 
+mod batches;
+mod gradients;
 mod spice;
 
 use piperine_repository_guards::{AbiCiteRules, AbiSections, CitingFile, DocumentationRules, ItemScan, SectionMap, SourceTree};
 
 #[test]
 fn every_item_is_documented() {
-    let scan = ItemScan::of(&SourceTree::of_workspace());
+    let scan = ItemScan::of_workspace();
     DocumentationRules::undocumented_items(&scan).judge("undocumented_items").assert_clean("undocumented_items");
 }
 
 #[test]
 fn every_crate_denies_missing_docs() {
     let tree = SourceTree::of_workspace();
-    let scan = ItemScan::of(&tree);
+    let scan = ItemScan::of_workspace();
     DocumentationRules::crates_without_the_deny(&tree, &scan).judge("missing_docs_deny").assert_clean("missing_docs_deny");
 }
 

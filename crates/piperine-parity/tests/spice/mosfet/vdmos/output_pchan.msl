@@ -1,0 +1,12 @@
+//! Twin of `output_pchan.cir`: the output curve of a p-channel VDMOS with its quasi-saturation: the drain swept from 0 V to -10 V, the gate at -5 V.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Vdmos, VdmosPolarity};
+
+module OutputPchan() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.0 }(d, gnd);
+    let v2 = Source { dc: -5.0 }(g, gnd);
+    let m1 = Vdmos { polarity: VdmosPolarity::Vdmosp, vto: Some(-2.0), kp: Some(10.0), lambda: 0.005, mtriode: 0.3, ksubthres: 0.12, rs: 0.01, rd: 0.02, rq: Some(0.5), vq: Some(50.0), rds: Some(2e8) }(d, g, gnd);
+}

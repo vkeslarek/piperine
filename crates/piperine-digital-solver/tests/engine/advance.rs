@@ -2,6 +2,9 @@
 //! stops before the first one that touches the analog side, restoring that
 //! instant whole; `HORIZON` and `TICK`; times that round to one tick.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use super::engine_binding::EngineBinding;
 use piperine_device_fixtures::digital::{And2, ClockWatch, DataFlipFlop, LaterDelayed, Inverter, Lagged, Odd, Sampler, Setter, Settler, Stub, Timer};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
@@ -11,11 +14,12 @@ use piperine_abi::shape::view::ShapeView;
 use piperine_digital_solver::pin_tables::PinPlace;
 use piperine_digital_solver::plan::DigitalBinding;
 use piperine_digital_solver::advance::{AdvanceStep, DigitalAdvance};
+use piperine_digital_solver::host_watch::{HostWatch, WatchCondition};
 use piperine_digital_solver::landing::{DigitalLandingCause, LandingTest, TimePointRule};
 use piperine_digital_solver::run::{Firing, Phase};
 use piperine_digital_solver::store::Store;
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
-use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
+use piperine_digital_solver::net::DigitalNetSpec;
 use piperine_digital_solver::observe::ObserveObservation;
 use piperine_digital_solver::tick::{TickResolution, DigitalTick};
 use piperine_digital_solver::limits::DigitalLimits;
@@ -98,6 +102,30 @@ fn a_landing_instant_is_rewound_and_reported_once() {
     assert_eq!(d.checkpoint(), before, "the landing instant is untouched");
     d.run_instant(DigitalTick(5), &[], EngineHorizon::uniform(DigitalTick(20)), EngineMode::default()).unwrap();
     assert_eq!(d.advance_instant(DigitalTick(20)).unwrap(), AdvanceStep::Reached, "once run, the landing is not reported again");
+}
+
+#[test]
+fn a_cancel_lands_the_next_instant_and_a_time_point_stays_one() {
+    let flag = Arc::new(AtomicBool::new(false));
+    let mut d = EngineBinding::started(Landings::engine_with(vec![("clock", Timer::handle(), vec![("out", "clk")])], &[]));
+    d.heed_cancel(Some(Arc::from([Arc::new(AtomicBool::new(false)), Arc::clone(&flag)])));
+    let to = DigitalTick(100 * NS);
+    assert_eq!(d.advance_instant(to).unwrap(), AdvanceStep::Ran(DigitalTick(10 * NS)));
+    flag.store(true, Ordering::Relaxed);
+    let before = d.checkpoint();
+    let landing = AdvanceStep::Landing { tick: DigitalTick(20 * NS), cause: DigitalLandingCause::HostCancel };
+    assert_eq!(d.advance_instant(to).unwrap(), landing);
+    assert_eq!(d.checkpoint(), before, "the landing instant is untouched");
+    assert!(!DigitalLandingCause::HostCancel.is_time_point());
+    d.heed_cancel(None);
+    assert_eq!(d.advance_instant(to).unwrap(), AdvanceStep::Ran(DigitalTick(20 * NS)), "without the flag the run goes on");
+
+    // an instant that is a landing of its own keeps its cause
+    let mut d = EngineBinding::started(Landings::engine_with(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])], &["y"]));
+    d.host_commit(EngineBinding::net(&d, "a"), 0, &HIGH, DigitalTick(5)).unwrap();
+    d.heed_cancel(Some(Arc::from([flag])));
+    let own = AdvanceStep::Landing { tick: DigitalTick(5), cause: DigitalLandingCause::AnalogReadChanged };
+    assert_eq!(d.advance_instant(DigitalTick(20)).unwrap(), own);
 }
 
 #[test]
@@ -226,6 +254,24 @@ fn horizon_is_before_the_earliest_pending_commit_and_the_limit() {
 }
 
 #[test]
+fn a_look_ahead_bounds_the_horizon_at_what_the_host_waits_for() {
+    // the host acts where a wait fires, so nothing is issued past it: the time waited for, and with a watch, which may
+    // fire at any instant, the instant itself
+    let horizon = |watched: bool, stop: Option<i64>| {
+        let mut d = EngineBinding::started(Landings::engine_with(vec![("w", ClockWatch::handle(), vec![("go", "go"), ("seen", "seen")])], &[]));
+        let place = (EngineBinding::net(&d, "seen"), None);
+        let watches = watched.then(|| (0, HostWatch { place, condition: WatchCondition::Equals(vec![0xff; 16]) }));
+        d.watch_host(watches.into_iter().collect(), stop.map(DigitalTick));
+        d.fire(EngineBinding::net(&d, "go"), DigitalTick(10)).unwrap();
+        assert_eq!(d.advance_instant(DigitalTick(1000)).unwrap(), AdvanceStep::Ran(DigitalTick(10)));
+        i64::from_le_bytes(d.read(place.0)[8..].try_into().unwrap())
+    };
+    assert_eq!(horizon(false, None), 999, "the end of the look-ahead");
+    assert_eq!(horizon(false, Some(300)), 299, "the time waited for");
+    assert_eq!(horizon(true, None), 10, "a watch may fire at any instant");
+}
+
+#[test]
 fn a_reaction_a_crossing_can_reach_gets_the_crossing_horizon() {
     // ABI §7.1, Annex D: `crossing` bounds a reaction a CROSS watch can reach, `stop` the others
     let horizon = |crossing_net: bool| {
@@ -315,7 +361,7 @@ fn a_reaction_reaching_the_analog_side_lands_by_declared_reach() {
 fn a_host_waiter_lands_by_host_waiter() {
     let mut d = EngineBinding::started(Landings::engine_with(vec![("set", Setter::handle(), vec![("up", "up"), ("out", "out")])], &[]));
     let up = EngineBinding::net(&d, "up");
-    d.wait(up);
+    EngineBinding::watch(&mut d, &[up]);
     d.fire(up, DigitalTick(4)).unwrap();
     assert_eq!(d.advance(DigitalTick(10)).unwrap(), DigitalAdvance::Landing { tick: DigitalTick(4), cause: DigitalLandingCause::HostWaiter });
 }
@@ -361,10 +407,10 @@ fn a_reaction_that_reaches_nothing_neither_probes_nor_samples() {
 #[test]
 fn the_landing_test_names_the_first_cause_that_holds() {
     let sampler_design = || vec![("sm", Sampler::handle(), vec![("v", "node"), ("go", "g"), ("s", "out")])];
-    assert_eq!(Landings::cause_after_functions(sampler_design(), &[], "g", &[], true), Some(DigitalLandingCause::AnalogReadChanged), "a changed carrier outranks a continuous read");
-    assert_eq!(Landings::cause_after_functions(sampler_design(), &[], "g", &[], false), Some(DigitalLandingCause::ContinuousRead));
+    assert_eq!(Landings::cause_after_functions(sampler_design(), &[], "g", true), Some(DigitalLandingCause::AnalogReadChanged), "a changed carrier outranks a continuous read");
+    assert_eq!(Landings::cause_after_functions(sampler_design(), &[], "g", false), Some(DigitalLandingCause::ContinuousRead));
     let stub_design = || vec![("st", Stub::handle(), vec![("go", "g"), ("out", "out")])];
-    assert_eq!(Landings::cause_after_functions(stub_design(), &[], "g", &["g"], false), Some(DigitalLandingCause::Irreversible), "an irreversible reaction outranks a host waiter");
+    assert_eq!(Landings::cause_after_functions(stub_design(), &[], "g", false), Some(DigitalLandingCause::Irreversible), "an irreversible reaction lands");
 }
 
 #[test]
@@ -390,8 +436,7 @@ fn the_reactions_listed_from_the_fired_nets_are_those_a_scan_of_every_reaction_f
 #[test]
 fn the_landing_test_gives_no_cause_when_nothing_observable_fires() {
     let design = || vec![("cmp", Setter::handle(), vec![("up", "cross"), ("out", "above")])];
-    assert_eq!(Landings::cause_after_functions(design(), &[], "cross", &[], false), None);
-    assert_eq!(Landings::cause_after_functions(design(), &[], "cross", &["cross"], false), Some(DigitalLandingCause::HostWaiter));
+    assert_eq!(Landings::cause_after_functions(design(), &[], "cross", false), None);
 }
 
 const BOTH_RULES: [TimePointRule; 2] = [TimePointRule::Observable, TimePointRule::Declared];
@@ -481,18 +526,6 @@ fn a_reaction_on_settle_keeps_every_declared_landing() {
     d.fire(EngineBinding::net(&d, "cross"), DigitalTick(4)).unwrap();
     d.run_instant(DigitalTick(4), &[], EngineHorizon::uniform(DigitalTick(10)), EngineMode::default()).unwrap();
     d.fire(EngineBinding::net(&d, "cross"), DigitalTick(8)).unwrap();
-    assert_eq!(d.advance(DigitalTick(10)).unwrap(), DigitalAdvance::Landing { tick: DigitalTick(8), cause: DigitalLandingCause::DeclaredReach });
-}
-
-#[test]
-fn a_host_waiter_keeps_every_declared_landing() {
-    // TP-03 AC 3: the waiter listens to another net; its presence is what keeps the rule
-    let mut d = EngineBinding::started(Landings::engine_under(Landings::setter_into_analog(), &["d"], TimePointRule::Observable));
-    d.fire(EngineBinding::net(&d, "cross"), DigitalTick(4)).unwrap();
-    d.run_instant(DigitalTick(4), &[], EngineHorizon::uniform(DigitalTick(10)), EngineMode::default()).unwrap();
-    d.fire(EngineBinding::net(&d, "cross"), DigitalTick(8)).unwrap();
-    let elsewhere = EngineBinding::net(&d, "above");
-    d.wait(elsewhere);
     assert_eq!(d.advance(DigitalTick(10)).unwrap(), DigitalAdvance::Landing { tick: DigitalTick(8), cause: DigitalLandingCause::DeclaredReach });
 }
 
@@ -612,17 +645,16 @@ impl Landings {
         (analysis.probes(instance, 0), analysis.samples(instance, 0))
     }
 
-    /// The cause `LandingTest` gives for `fire` fired in a fresh store of the design, with `waited`
-    /// listened to by a host waiter and `analog_read_changed` as the caller says.
-    fn cause_after_functions(devices: Vec<Placed<'_>>, analog: &[&str], fire: &str, waited: &[&str], analog_read_changed: bool) -> Option<DigitalLandingCause> {
+    /// The cause `LandingTest` gives for `fire` fired in a fresh store of the design, with `analog_read_changed` as the
+    /// caller says.
+    fn cause_after_functions(devices: Vec<Placed<'_>>, analog: &[&str], fire: &str, analog_read_changed: bool) -> Option<DigitalLandingCause> {
         let d = Landings::engine_with(devices, analog);
-        let waited: Vec<DigitalNetId> = waited.iter().map(|name| EngineBinding::net(&d, name)).collect();
         let mut store = Store::new(&d.plan().nets);
         store.begin_microstep();
         store.fire(EngineBinding::net(&d, fire));
         let firing = Firing::fired(d.plan(), Phase::Microstep, &store);
         assert_eq!(firing, Landings::reactions_on_fired_nets(&d, &store), "the engine's listing is the scan of every reaction");
-        LandingTest::new(TimePointRule::Declared, d.plan(), &waited).after_functions(&store, &firing, analog_read_changed)
+        LandingTest::new(TimePointRule::Declared, d.plan()).after_functions(&firing, analog_read_changed)
     }
 
     /// R1 as a scan written apart from the engine: every reaction of every instance of `d`, in (instance, reaction)

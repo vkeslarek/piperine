@@ -1,0 +1,25 @@
+* ngspice's deck tests/mesa/mesosc.cir: a ring of eleven level 2 inverters started by a pulse, the output of the seventh stage
+.subckt mesinv 10 20 3
+rdl 10 1 20
+bl1 1 2 i=0.00025*tanh(v(1,2)/0.00025/2240)*(1+v(1,2)*0.027)
+rsl 2 3 20
+zd 3 20 0 driver l=0.7u w=20u
+ci 3 0 20f
+.ends mesinv
+VDD supply 0 DC 1.6
+XINV01 supply n2 n3 mesinv
+XINV02 supply n3 n4 mesinv
+XINV03 supply n4 n5 mesinv
+XINV04 supply n5 n6 mesinv
+XINV05 supply n6 n7 mesinv
+XINV06 supply n7 n8 mesinv
+XINV07 supply n8 n9 mesinv
+XINV08 supply n9 n10 mesinv
+XINV09 supply n10 n11 mesinv
+XINV10 supply n11 n12 mesinv
+XINV11 supply n12 kick mesinv
+VNOISE kick n2 DC 0 PWL(0 0 0.2n 0 0.3n 0.1 0.4n 0)
+.model driver nmf level=2 n=1.44 rd=20 rs=20 vs=1.9e5 mu=0.25 d=1e-7 vto=0.15 m=2 lambda=0.15 sigma0=0.02 vsigmat=0.5
+.options reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 1p 2n 0 20f
+.end

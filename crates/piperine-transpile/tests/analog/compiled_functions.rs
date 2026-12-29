@@ -4,6 +4,7 @@
 //! read, duplicate locals beside `<name>_<index>`) print as written, compile and pass `verify_partials` the same way.
 #![cfg(unix)]
 
+use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{RawRead, RawShape, aspect, linkage_kind};
 use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::frame_lengths::FrameLengths;
@@ -11,8 +12,9 @@ use piperine_abi::shape::view::ShapeView;
 use piperine_abi::verify::VerifyVerdict;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, TypeConstant, ValueEnvironment, FunctionId, BuildFunctionSpec, IrBuilder,
-    Local, MathFn, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, IrReal, AnalogSite, Statement, Terminal, ValueType,
+    Local, ValueMethod, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, IrReal, AnalogSite, Statement, Terminal, ValueType,
 };
+use piperine_parity::compiled::PreparedReads;
 use piperine_transpile::Transpiler;
 use piperine_transpile::print::Text;
 
@@ -109,13 +111,16 @@ impl Bias {
         }
     }
 
-    /// The input of a function: one byte buffer per read.
-    fn input(&self, shape: &RawShape<'_>, k: usize, age: u8, is_static: bool) -> Vec<Vec<u8>> {
+    /// The input of function `k` of `handle`: one byte buffer per read, the pin of the prepared values as the run computes it.
+    fn input(&self, handle: &DeviceHandle, k: usize, age: u8, is_static: bool) -> Vec<Vec<u8>> {
+        let shape = handle.shape();
+        let prepared = PreparedReads::position(handle, k as u32);
         let f = shape.functions.get(k).expect("a function");
         let view = ShapeView::of(shape).unwrap_or_else(|refused| panic!("{refused}"));
         let frames = FrameLengths::of(&view);
         let lens = frames.read_lengths_of(FunctionIndex::at(k as u32)).expect("read lens").to_vec();
-        f.reads.iter().zip(&lens).map(|(c, len)| self.bytes(shape, c, *len, age, is_static)).collect()
+        let given: Vec<Vec<u8>> = f.reads.iter().zip(&lens).enumerate().filter(|(i, _)| Some(*i) != prepared).map(|(_, (c, len))| self.bytes(shape, c, *len, age, is_static)).collect();
+        PreparedReads::complete(handle, k as u32, &given).unwrap_or_else(|e| panic!("the prepared values: {e}"))
     }
 }
 
@@ -136,7 +141,7 @@ impl PartialsCheck {
                 for bias in &Bias::POINTS {
                     // LAST held at the proposed value so pnjlim returns it: LIMITED = PROPOSED.
                     let held = Bias { last: bias.first - bias.second, ..*bias };
-                    let input = held.input(shape, k, 2, false);
+                    let input = held.input(&handle, k, 2, false);
                     points += 1;
                     match VerifyVerdict::of_partials(&handle, k as u32, &input, 1e-6) {
                         Ok(VerifyVerdict::Exact) => exact += 1,
@@ -155,7 +160,7 @@ impl PartialsCheck {
 #[test]
 fn every_compiled_function_passes_verify_partials() {
     let bodies = CompiledBodies::five();
-    assert_eq!(PartialsCheck::functions_passing(&bodies), 13, "resistor 2, capacitor 2, vsource 2, isource 2, diode 5");
+    assert_eq!(PartialsCheck::functions_passing(&bodies), 14, "resistor 2, capacitor 2, vsource 2, isource 2, diode 6");
 }
 
 #[test]
@@ -167,7 +172,8 @@ fn a_non_finite_value_is_written_as_is() {
     let shape = compiled.shape();
     let k = shape.functions.iter().position(|f| f.name.as_str() == "terms").expect("a terms function");
     let reads = |vd: f64, is: f64| -> Vec<Vec<u8>> {
-        // terms reads [vd, is, n, cj0, temperature, temperature given, GMIN]; the run set its temperature
+        // terms reads [vd, is, n, cj0, temperature, temperature given, GMIN] and the prepared pin `eval` computes; the run set
+        // its temperature
         let mut reads: Vec<Vec<u8>> = [vd, is, 1.0, 1e-12, 300.0].iter().map(|v| v.to_le_bytes().to_vec()).collect();
         reads.push(vec![1u8]);
         reads.push(1e-12_f64.to_le_bytes().to_vec());
@@ -200,7 +206,7 @@ impl Names {
     }
 
     fn param(name: &str, default: f64, line: u32) -> BodyParam {
-        BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(default))), check: None, check_label: None, structural: false, origin: Self::at(line) }
+        BodyParam { name: name.into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(default))), check: None, check_label: None, structure: Default::default(), source: Default::default(), origin: Self::at(line) }
     }
 
     fn port(name: &str, nature: piperine_ir::NatureId) -> BodyNode {
@@ -273,7 +279,7 @@ impl Names {
         let s3 = e.builder.statement(Statement::Let { local: 3, initial_value: init });
         let (l, milli) = (e.local(3), e.real(1e-3));
         let m = e.binary(BinaryOp::Mul, l, milli);
-        let ex = e.math(MathFn::Exp, m);
+        let ex = e.math(ValueMethod::Exp, m);
         let p = e.param(2);
         let init = e.binary(BinaryOp::Mul, ex, p);
         let s4 = e.builder.statement(Statement::Let { local: 4, initial_value: init });
@@ -324,11 +330,11 @@ impl Names {
         let init = e.binary(BinaryOp::Mul, p, call);
         let let_nvt = e.builder.statement(Statement::Let { local: nvt, initial_value: init });
         let (l, l2, two) = (e.local(nvt), e.local(nvt), e.real(2.0));
-        let root = e.math(MathFn::Sqrt, two);
+        let root = e.math(ValueMethod::Sqrt, two);
         let p = e.param(is);
         let denom = e.binary(BinaryOp::Mul, root, p);
         let ratio = e.binary(BinaryOp::Div, l2, denom);
-        let ln = e.math(MathFn::Ln, ratio);
+        let ln = e.math(ValueMethod::Ln, ratio);
         let init = e.binary(BinaryOp::Mul, l, ln);
         let let_vcrit = e.builder.statement(Statement::Let { local: vcrit, initial_value: init });
         let x = e.probe(Terminal::Node(0), Terminal::Node(1));
@@ -340,7 +346,7 @@ impl Names {
         let let_vd = e.builder.statement(Statement::Let { local: vd, initial_value: init });
         let (p, v, nv) = (e.param(is), e.local(vd), e.local(nvt));
         let ratio = e.binary(BinaryOp::Div, v, nv);
-        let ex = e.math(MathFn::Exp, ratio);
+        let ex = e.math(ValueMethod::Exp, ratio);
         let one = e.real(1.0);
         let minus = e.binary(BinaryOp::Sub, ex, one);
         let init = e.binary(BinaryOp::Mul, p, minus);
@@ -380,7 +386,8 @@ fn msl_names_that_equal_generated_names_compile_and_pass_verify_partials() {
     Names::limiter(&mut b);
     let top = Devices::alone(&mut b, rt, "R", 1, vec![1000.0, 2.0, 0.5, 7.0, 0.25, 3.0]);
     let ir = b.finish(top);
-    let source = Transpiler::new(std::sync::Arc::new(ir.clone())).and_then(|t| t.source()).unwrap_or_else(|e| panic!("{e}"));
+    // the lines below are the dual numbers' printer's, which has the two evaluations the printer's names name
+    let source = Transpiler::new(std::sync::Arc::new(ir.clone())).and_then(|t| t.with_dual_partials().source()).unwrap_or_else(|e| panic!("{e}"));
 
     // the MSL names print as written, a name ending in `_` or reserved takes one more `_`, and the
     // printer's own names end in one `_`: `self`/`self_`, `cx`/`cx_`, the param `temperature`
@@ -421,5 +428,5 @@ fn msl_names_that_equal_generated_names_compile_and_pass_verify_partials() {
 
     // and both bodies compile and pass the partials verifier, function by function
     let bodies = CompiledBodies::of(ir);
-    assert_eq!(PartialsCheck::functions_passing(&bodies), 3, "Runtime: terms; Limiter: limit:vd, terms");
+    assert_eq!(PartialsCheck::functions_passing(&bodies), 5, "Runtime: terms, prepared:values; Limiter: limit:vd, terms, prepared:values");
 }

@@ -1,0 +1,7 @@
+* level 2 output curve at vgs = -0.3 V with every param of its channel set
+V1 d 0 DC 0.0
+V2 g 0 DC -0.3
+Z1 d g 0 mm l=1u w=20u
+.model mm nmf level=2 vs=1.6e5 d=1.1e-7 nd=1.5e23 zeta=1.2 alpha=0.05 theta=0.01 mc=2.8 delta=4 tc=0.02 rdi=3 rsi=3 mu1=0.5 mu2=0.8 m=2.2 sigma0=0.06 vsigmat=0.8 vsigma=0.12
+.dc v1 0.1 2.0 0.05
+.end

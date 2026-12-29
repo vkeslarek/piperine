@@ -14,6 +14,7 @@ use piperine_device_fixtures::digital;
 
 use piperine_abi::layout::HIGH;
 use piperine_digital_solver::tick::DigitalTick;
+use piperine_solver::prelude::NetKey;
 use piperine_solver::device_authoring::{AnalogReference, BindBound, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, CircuitInstance, AnalysisContext, TransientAnalysisOptions, TransientAnalysisResult};
 
@@ -37,8 +38,12 @@ fn a_clock_nothing_analog_reads_adds_no_step() {
     };
     assert_eq!(clocked.stats.steps_accepted, plain.stats.steps_accepted);
     assert_eq!(clocked.len(), plain.len());
+    // §15 T7: a step on whose tick an instant is due lands on the tick itself; no accepted time changes its tick.
+    let tick = 1.0e-15;
     for (a, b) in clocked.iter().zip(plain.iter()) {
-        assert_eq!(a.time(), b.time(), "the clock moved an accepted time");
+        let own = (b.time() / tick).round();
+        assert_eq!((a.time() / tick).round(), own, "the clock moved an accepted time");
+        assert!(a.time() == b.time() || a.time() == own * tick, "{:e} is neither {:e} nor its tick", a.time(), b.time());
     }
 }
 
@@ -162,7 +167,7 @@ impl RealCircuit {
 
     /// The bytes of helper `bytes_of`.
     fn bytes_of(bound: &BindBound, name: &str) -> Vec<u8> {
-        bound.digital.read(bound.names.nets[&format!("net:{name}")]).to_vec()
+        bound.digital.read(bound.names.nets[&NetKey::Wire(name.to_string())]).to_vec()
     }
 
     /// The run helper `run`.

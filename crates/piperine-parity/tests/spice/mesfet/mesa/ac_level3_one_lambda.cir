@@ -1,0 +1,9 @@
+* level 3 amplifier with ri and rf, with lambda at every frequency: its gate charges and conductances; ac_level3 without lambdahf (ledger MESA-3)
+V1 vin 0 DC -0.5 AC 1
+R1 vin g 1000
+V2 vdd 0 DC 3.0
+R2 vdd d 1000
+Z1 d g 0 mm l=1u w=20u
+.model mm nmf level=3 du=4e-8 ndu=1.2e22 th=1.2e-8 ndelta=5e24 beta=0.01 delta=4 tc=0.01 rdi=2 rsi=2 vto=-1.5 mc=2.5 m=2.0 eta=1.6 mu=0.25 mu1=0.6 mu2=0.9 ri=3 rf=3
+.ac dec 10 1k 10G
+.end

@@ -1,0 +1,9 @@
+//! items: 8/2
+//! expect: accept
+
+module Cell(a: Electrical) { }
+module Top() {
+    cell: Cell = Cell { };
+    signal a: Electrical;
+    let c = cell(a);
+}

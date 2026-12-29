@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::ExpressionId;
+use crate::ids::{ExpressionId, FunctionId};
 use crate::model::{Local, IrOrigin, ValueType};
 
 /// A function's signature, local slots, body and source origin in the IR arena.
@@ -17,6 +17,10 @@ pub struct FunctionData {
     /// The generic item this function is one instantiation of; `None` for a function as written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) instance: Option<GenericInstance>,
+    /// The function this one is the tangent function of (§14.2.3): its params are that function's params, then the
+    /// tangent params, and the first half of what it returns is what that function returns. `None` for any other function.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) tangent_of: Option<FunctionId>,
 }
 
 /// One instantiation of a generic item: the item and the arguments, each printed as the source
@@ -46,12 +50,5 @@ impl GenericInstance {
     pub fn names_body(&self, name: &str) -> bool {
         let own = self.name();
         name.strip_prefix(&own).is_some_and(|rest| rest.is_empty() || rest.starts_with('~'))
-    }
-
-    /// Whether `name` is this instance's name, or that name followed by the half of an `Option`
-    /// result the function computes (`.is` or `.val`, `elab/variants.rs`).
-    pub fn names(&self, name: &str) -> bool {
-        let own = self.name();
-        name.strip_prefix(&own).is_some_and(|rest| matches!(rest, "" | ".is" | ".val"))
     }
 }

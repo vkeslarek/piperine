@@ -14,10 +14,11 @@
 //! pin holds to the carrier after the delay.
 //! The arming reaction of an `at(t)` event (msl-digital A3) evaluates `t` and hands it to
 //! `Commits::arm` with the instant's `TIME`: one `REPLACE` firing of the timer's pin, `t - now`
-//! later, at the next microstep when `t` is now, never when `t` is past.
+//! later, at the next microstep when `t` is now, never when `t` is past. One whose time reads a carrier goes to
+//! `Commits::rearm` instead, which arms no time its timer fired for already and keeps the time it fires for.
 
-use piperine_ir::{ValueEnvironment, EventSource};
-use piperine_plan::{ReactionMode, ReactionPlan, PlanSource, StatementPlan};
+use piperine_ir::{ValueAnalysisKind, ValueEnvironment, EventSource};
+use piperine_plan::{ReactionMode, ReactionPlan, PlanSource, PlanTarget, StatementPlan};
 
 use crate::TranspileError;
 use crate::print::{DigitalPrinter, Text, ExpressionPrinter};
@@ -39,11 +40,7 @@ impl<'a> DigitalPrinter<'a> {
     pub fn reaction_name(&self, plan: &ReactionPlan) -> String {
         match plan.mode {
             ReactionMode::Reaction(k) => format!("reaction{k}"),
-            ReactionMode::Delayed(k) => {
-                let c = self.body.drives().get(k as usize).map_or(u32::MAX, |d| d.carrier);
-                let name = self.body.carriers().get(c as usize).map_or_else(|| format!("drive{k}"), |x| Text::identifier(&x.name));
-                format!("{name}_drive_after")
-            }
+            ReactionMode::Delayed(k) => format!("{}_drive_after", Text::identifier(&self.names.driven_name(k))),
             ReactionMode::Arm(k) => format!("at{k}_arm"),
         }
     }
@@ -71,9 +68,9 @@ impl<'a> DigitalPrinter<'a> {
             for line in &binds {
                 t.line(line);
             }
-            t.comment(&format!("{} of body {}: the commits are made here and flushed after the last statement", name, self.body.name()), &origin);
+            t.comment(&format!("{} of body {}: the commits are made here and flushed after the last statement", name, Text::body_label(self.body.name())), &origin);
             // a closure that makes commits holds a handle to the reaction's, which the commits are then made through
-            let shared = lines.iter().any(|line| line.contains(ExpressionPrinter::SHARE_COMMITS));
+            let shared = values.records().shares();
             let mutable = !shared && (!committed.is_empty() || values.records().finishes());
             let kind = if shared { "SharedCommits" } else { "Commits" };
             t.line(&format!("let {}commits_ = runtime::{kind}::new();", if mutable { "mut " } else { "" }));
@@ -107,7 +104,7 @@ impl<'a> DigitalPrinter<'a> {
         let Some(reaction) = self.body.reactions().get(r as usize) else {
             return Err(self.reaction_unsupported(&format!("reaction {r}")));
         };
-        let values = ExpressionPrinter::of_reaction(self.ir, self.body, r as usize).with_reads(self.reads());
+        let values = ExpressionPrinter::of_reaction(self.names.values.facts.clone(), self.body, r as usize, self.body_names.clone()).with_reads(self.reads.clone());
         let mut lines = Vec::with_capacity(reaction.statements.len());
         for s in &reaction.statements {
             lines.push(values.statement(*s)?);
@@ -121,14 +118,21 @@ impl<'a> DigitalPrinter<'a> {
         let Some(drive) = self.body.drives().get(d as usize) else {
             return Err(self.reaction_unsupported(&format!("drive {d}")));
         };
-        let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
+        let values = ExpressionPrinter::of_drive(self.names.values.facts.clone(), self.body, self.body_names.clone()).with_reads(self.reads.clone());
         let delay = match drive.after {
             Some(after) => values.expression(after)?,
             None => return Err(self.reaction_unsupported(&format!("drive {d} without an `after`"))),
         };
         // the undelayed value is read from the `.now` pin and committed as it is
         let now = self.names.read_name(PlanSource::Delayed(d));
-        Ok(ReactionLines { values, lines: vec![format!("commits_.commit(0, {now}, {delay});")], origin: drive.origin.clone() })
+        let held = self.body.carriers().get(drive.carrier as usize);
+        let commit = match (drive.element, held) {
+            (Some(element), Some(held)) => format!("commits_.commit_element(0, {element}i128, {}, {:?}, {now}, {delay});", held.count.unwrap_or(0), format!("{}.{}", self.body.name(), held.name)),
+            // a drive of a resolved carrier commits the drive net's bytes: the value, then `driving` set to 1 (ABI §9.1)
+            (None, Some(held)) if matches!(held.role, piperine_ir::CarrierRole::Resolved { .. }) => format!("commits_.commit_drive(0, {now}, {delay});"),
+            _ => format!("commits_.commit(0, {now}, {delay});"),
+        };
+        Ok(ReactionLines { values, lines: vec![commit], origin: drive.origin.clone() })
     }
 
     /// The one `arm` of the reaction of the `at(t)` event `e`.
@@ -139,22 +143,33 @@ impl<'a> DigitalPrinter<'a> {
         let EventSource::At(time) = event.source else {
             return Err(self.reaction_unsupported(&format!("event {e} as a timer")));
         };
-        let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
+        let values = ExpressionPrinter::of_drive(self.names.values.facts.clone(), self.body, self.body_names.clone()).with_reads(self.reads.clone());
         let at = values.expression(time)?;
-        // the time is compared with the instant's own `TIME` (ABI §7.1)
+        // the time is compared with the instant's own `TIME` (ABI §7.1); outside a transient nothing is armed (§16.1)
         let now = self.names.read_name(PlanSource::Time);
-        Ok(ReactionLines { values, lines: vec![format!("commits_.arm(0, {at}, {now});")], origin: event.origin.clone() })
+        let timed = self.names.read_name(PlanSource::Analysis(ValueAnalysisKind::Transient));
+        // a time a carrier or a param moves is armed once for each value (§13 rule 4): the timer's own pin holds the one it fired for
+        let line = if self.is_rearmed(e) {
+            let (reached, resolution) = (self.names.read_name(PlanSource::Reached(e)), self.names.read_name(PlanSource::Resolution));
+            format!("commits_.rearm({at}, runtime::TimerClock {{ now: {now}, resolution: {resolution}, reached: {reached} }}, {timed});")
+        } else {
+            let resolution = self.names.read_name(PlanSource::Resolution);
+            format!("commits_.arm(0, {at}, runtime::TimerClock {{ now: {now}, resolution: {resolution}, reached: f64::NEG_INFINITY }}, {timed});")
+        };
+        Ok(ReactionLines { values, lines: vec![line], origin: event.origin.clone() })
+    }
+
+    /// Whether something re-arms the timer of `at` event `e`: its arming reaction commits the time it fires for.
+    fn is_rearmed(&self, e: u32) -> bool {
+        StatementPlan::arm(self.body, e).iter().any(|statement| statement.target == PlanTarget::Reached(e))
     }
 
     /// The statements `plan`'s reaction commits through, as the printer numbered them.
     pub(crate) fn committed(&self, plan: &ReactionPlan, values: &ExpressionPrinter<'_>) -> Vec<StatementPlan> {
         match plan.mode {
             ReactionMode::Reaction(_) => values.records().committed(),
-            ReactionMode::Delayed(d) => {
-                let drive = self.body.drives().get(d as usize);
-                vec![StatementPlan::commit(self.ir, drive.map_or(u32::MAX, |x| x.carrier), drive.and_then(|x| x.after))]
-            }
-            ReactionMode::Arm(e) => vec![StatementPlan::arm(self.body, e)],
+            ReactionMode::Delayed(d) => vec![StatementPlan::of_delayed(self.body, d)],
+            ReactionMode::Arm(e) => StatementPlan::arm(self.body, e),
         }
     }
 
@@ -172,11 +187,11 @@ impl<'a> DigitalPrinter<'a> {
     }
 
     /// The sources the reaction binds whatever its statements read: a drive's `.now` pin, an
-    /// arming's `TIME`.
+    /// arming's `TIME` and whether a transient is running, and the time its timer fired for and the tick.
     pub(crate) fn forced_sources(plan: &ReactionPlan) -> Vec<PlanSource> {
         match plan.mode {
             ReactionMode::Delayed(d) => vec![PlanSource::Delayed(d)],
-            ReactionMode::Arm(_) => vec![PlanSource::Time],
+            ReactionMode::Arm(e) => vec![PlanSource::Time, PlanSource::Analysis(ValueAnalysisKind::Transient), PlanSource::Reached(e), PlanSource::Resolution],
             ReactionMode::Reaction(_) => Vec::new(),
         }
     }

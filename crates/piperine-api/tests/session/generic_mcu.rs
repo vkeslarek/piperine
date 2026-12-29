@@ -1,11 +1,8 @@
-//! `std::mcu::GenericMcu` through `Session` (§22.14): a firmware library of `piperine-mcu-fixtures` placed in the generic
-//! MCU drives and reads its pads, pulls, ADC channels and DACs as the formulas of §22.14 give them, at the
+//! `std::mcu::GenericMcu` through `Session` (§22.15): a firmware library of `piperine-mcu-fixtures` placed in the generic
+//! MCU drives and reads its pads, pulls, ADC channels and DACs as the formulas of §22.15 give them, at the
 //! firmware's instants. The instants follow the firmware's costs (1 µs a call and a pass of the loop, the defaults).
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RequestOverrides, Session, Table, TableCell};
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -22,8 +19,8 @@ impl McuBench {
     const PARTS: &'static str = "\
 module Resistor(p: Electrical, n: Electrical) { r: f64; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
-module Capacitor(p: Electrical, n: Electrical) { c: f64; }
-analog for Capacitor { i(p, n) +> c * ddt(v(p, n)); }
+module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 module Supply(p: Electrical) { volts: f64; }
 analog for Supply { v(p) +> volts; }
 module Steps(p: Electrical) { v0: f64; v1: f64; v2: f64; t1: f64; t2: f64; signal first: Bit = false; signal second: Bit = false; }
@@ -54,7 +51,7 @@ analog for Triangle { v(p) +> peak * (1.0 - (now() / half - 1.0).abs()); }
     /// A transient to `stop` printing `print`, run to its table.
     fn run(&self, stop: f64, print: &[&str]) -> McuTable {
         let file = self.directory.path().join("top.msl");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             top: Some("Top".into()),
             analysis: Some("transient".into()),
@@ -64,7 +61,7 @@ analog for Triangle { v(p) +> peak * (1.0 - (now() / half - 1.0).abs()); }
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{}", f.report()));
-        McuTable(session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("the transient runs: {}", f.report())))
+        McuTable(session.run(&mut Ignore).unwrap_or_else(|f| panic!("the transient runs: {}", f.report())))
     }
 }
 
@@ -111,7 +108,7 @@ impl McuTable {
     }
 }
 
-/// The formulas of the pins (§22.14) at the default params.
+/// The formulas of the pins (§22.15) at the default params.
 struct Formula;
 
 impl Formula {

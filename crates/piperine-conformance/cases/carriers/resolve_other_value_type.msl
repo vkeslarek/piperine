@@ -1,0 +1,10 @@
+//! items: 4/8
+//! expect: refuse E0203 at 6:1
+
+nature Wired;
+impl Discrete<bool> for Wired {}
+impl Resolve<u8> for Wired {
+    fn resolve<const N: usize>(drives: [u8; N]) -> u8 { 0 }
+}
+
+module Top(a: Wired) { }

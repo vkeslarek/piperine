@@ -1,0 +1,9 @@
+//! items: 10/8
+//! expect: refuse E0404 at 8:5
+
+module Top() {
+    signal d: Bit<u8> = 0;
+}
+analog for Top {
+    d <- 1;
+}

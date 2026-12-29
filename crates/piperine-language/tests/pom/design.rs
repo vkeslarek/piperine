@@ -3,6 +3,7 @@
 //! file, determinism, and thread safety.
 
 
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
 use piperine_language::msl::parser::SourceParser;
 use piperine_language::pom::{Design, FileId, Reflect, SourceFile};
 use piperine_language_fixtures::pom::PomSource;
@@ -15,7 +16,7 @@ fn build_retains_name_text_and_ast() {
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].name(), "top.msl");
     assert_eq!(files[0].text(), text);
-    assert_eq!(files[0].ast(), &SourceParser::parse(text).file);
+    assert_eq!(files[0].to_ast(), SourceParser::parse(text).file);
 }
 
 #[test]
@@ -254,10 +255,10 @@ fn mod_cycle_is_e0161_and_not_reloaded() {
     let design = Design::load(dir.path().join("mod.msl"));
     let cycles: Vec<_> = design.diagnostics().iter().filter(|d| d.diagnostic.code == "E0161").collect();
     assert_eq!(cycles.len(), 1, "{:?}", design.diagnostics());
-    // The root file is `mod.msl`: `mod` is a keyword, so its stem is a reserved crate name (E0171).
+    // The root file is `mod.msl`: `mod` is a keyword, so the crate is `mod_`, with no diagnostic (§3.6.4).
     let mut all: Vec<_> = design.diagnostics().iter().map(|d| d.diagnostic.code.to_string()).collect();
     all.sort();
-    assert_eq!(all, ["E0161", "E0171"]);
+    assert_eq!(all, ["E0161"]);
     assert!(cycles[0].diagnostic.message.contains("cycle"), "{}", cycles[0].diagnostic.message);
     assert_eq!(cycles[0].file, FileId(1), "reported in the file that holds `mod back;`");
     assert_eq!(cycles[0].diagnostic.span(), design.find("a::back").unwrap().span());

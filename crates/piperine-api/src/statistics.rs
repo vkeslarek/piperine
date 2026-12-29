@@ -1,6 +1,6 @@
 //! How a transient's steps were spent, as a host reads it: the protocol's count of what ended
 //! each accepted step and the analog side's count of its rejections and jump steps. No run key
-//! and no flag names it; a session returns it after its transient (`Session::statistics`).
+//! and no flag names it; a session returns it after its transient (`RunOutcome::statistics`).
 
 use piperine_solver::prelude::SolverStats;
 use piperine_solver::protocol::StepStatistics;

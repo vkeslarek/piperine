@@ -1,0 +1,12 @@
+//! Twin of `forward_multiplier.cir`: a multiplier of three with series resistance and a knee.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module ForwardMultiplier() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(5.0) };
+    let r1 = Resistor(vin, r#out) { r: 10.0 };
+    let d1 = Diode(r#out, gnd) { rs: 20.0, ikf: Some(2m), m: Some(3.0) };
+}

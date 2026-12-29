@@ -1,0 +1,9 @@
+//! items: 14.10.1
+//! expect: refuse E0450 at 7:9
+
+module Top(in clk: Bit) {}
+digital for Top {
+    on clk.rise() {
+        bound_step(1.0e-9);
+    }
+}

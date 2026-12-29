@@ -1,0 +1,7 @@
+//! items: B.3.7/2
+//! expect: accept
+
+fn id<T>(x: T) -> T { x }
+const A: u8 = id::<u8>(1u8);
+const B: Int<8> = 1i8;
+module Top() { }

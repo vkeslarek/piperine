@@ -1,0 +1,7 @@
+//! items: 3.8.2, 3.8.7
+//! expect: refuse E0187 at 6:16
+
+struct S {}
+fn f<T: Repr>(x: T) -> u8 { 0 }
+fn g() -> u8 { f(S {}) }
+module Top() {}

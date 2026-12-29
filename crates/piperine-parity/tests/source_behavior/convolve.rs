@@ -2,15 +2,16 @@
 //! `tests/operators/convolve.msl`, elaborated by the front end, compiled on the transpiled backend and run on
 //! the solver. The low-pass is held to the RC network it stands for and to the closed form of a ramp through
 //! it; the late impulse to `delay`; the elaborated design round-trips through the IR's serialized form; a param's
-//! derivative through it is the closed form, by `sens` and by the adjoint, which names the instance it differenced.
+//! derivative through it is the closed form.
 #![cfg(unix)]
 
+use piperine_ir::HistoryOperator;
 use std::path::{Path, PathBuf};
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::project::ParityProject;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, AdjointOptions, AnalogVariable, AnalysisContext, NodeIdentifier, ParamValue, SensitivityAnalysisOptions};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier, ParamValue, SensitivityAnalysisOptions};
 
 /// The project of `tests/operators/convolve.msl`, and the runs the tests make of it.
 struct Convolved;
@@ -81,6 +82,31 @@ fn a_convolve_low_pass_equals_its_rc_network_in_a_transient() {
 }
 
 #[test]
+fn a_jump_elsewhere_in_the_design_leaves_a_convolution_as_it_is() {
+    // §14.14.6: the ramp does not jump where the clock does, so the piecewise linear history is the ramp and the closed form
+    // is exact at every point, those the clock makes among them
+    let tau = 1e-3;
+    let points = Convolved::transient("ClockedLowpassBench", ["o", "src"], 3e-3, 20e-6);
+    assert!(points.len() > 100, "the transient takes steps");
+    for (t, convolved, input) in points {
+        let exact = 1000.0 * (t - tau * (1.0 - (-t / tau).exp()));
+        assert!((convolved - exact).abs() <= 1e-9 * (1.0 + input), "{convolved} against {exact} at {t}");
+    }
+}
+
+#[test]
+fn a_convolution_steps_where_its_own_input_jumps() {
+    // §14.14.6: 1 V from 100 us on, through the low-pass: 1 - exp(-(t - 100 us) / tau). The slope of the kernel at a jump is a
+    // central difference of relative width 1e-4, so the value is good to 1e-7
+    let points = Convolved::transient("SteppedLowpassBench", ["o", "o"], 190e-6, 10e-6);
+    assert!(points.iter().filter(|(t, ..)| *t > 101e-6).count() > 3);
+    for (t, convolved, _) in points {
+        let exact = 1.0 - (-(t - 100e-6).max(0.0) / 1e-3).exp();
+        assert!((convolved - exact).abs() <= 1e-7, "{convolved} against {exact} at {t}");
+    }
+}
+
+#[test]
 fn a_convolve_low_pass_equals_its_rc_network_in_a_sweep() {
     // §14.14.8: in a sweep the result is `response(f) · x`, `1/(1 + j w tau)` of the unit stimulus, as the RC network's
     for (frequency, (re, im), (rc_re, rc_im)) in Convolved::sweep("LowpassBench", ["o", "rc"], &[10.0, 159.15494309189535, 1e3, 1e5]) {
@@ -125,7 +151,7 @@ fn a_design_with_a_convolution_round_trips_through_the_serialized_ir() {
     assert_eq!(serde_json::to_string(&read).expect("serialize again"), text);
     assert_eq!(read.to_string(), ir.to_string());
     assert!(read.check().is_empty(), "{:?}", read.check());
-    assert!(ir.bodies().any(|b| b.convolutions().len() == 1));
+    assert!(ir.bodies().any(|b| b.history_sites().of(HistoryOperator::Convolution).len() == 1));
 }
 
 #[test]
@@ -144,23 +170,6 @@ fn sm07_ac1_sens_asks_derivative_param_through_instance_convolution() {
     let at = Point::new("convolve gained low-pass", "d v(o) / d gain", Coordinate::OperatingPoint);
     ToleranceContract::SENSITIVITY.assert(&at, difference, actual);
     ToleranceContract::SENSITIVITY.assert(&at, 12.0, actual);
-}
-
-#[test]
-fn the_adjoint_through_a_convolution_names_the_instance_whose_steady_gain_it_steps() {
-    // the adjoint takes `∂F/∂gain` from the instance's own stamps: the kernel functions declare no partial (ABI §7.3,
-    // condition 4), so the steady gain is a central difference, and the instance is named among the fallback users
-    // rather than reported analytic; the derivative is the same 12
-    let mut running = Convolved::project().compile("GainBench").unwrap_or_else(|r| panic!("{r}"));
-    let node = AnalogVariable::Node(Convolved::node(&running.ir, "GainBench", "o"));
-    let output = running.circuit.nets().into_iter().find(|net| net.analog_variable().is_some_and(|variable| **variable == node)).expect("a net for v(o)");
-    let label = output.label().to_string();
-    let options = AdjointOptions::new(output, vec![("GainBench.low".to_string(), "gain".to_string())]);
-    let result = running.circuit.adjoint(options, AnalysisContext::default()).and_then(|solver| solver.solve()).unwrap_or_else(|error| panic!("the adjoint does not solve: {error}"));
-    let actual = result.get(&label, "GainBench.low", "gain").expect("d v(o) / d gain");
-    let at = Point::new("convolve gained low-pass, adjoint", "d v(o) / d gain", Coordinate::OperatingPoint);
-    ToleranceContract::SENSITIVITY.assert(&at, 12.0, actual);
-    assert!(result.fallback_users.contains("GainBench.low"), "the differenced instance is named: {:?}", result.fallback_users);
 }
 
 #[test]

@@ -1,0 +1,20 @@
+//! items: 22.7/5
+//! expect: refuse E0181 at 19:9
+
+nature Line;
+impl Discrete<u16> for Line {}
+impl Resolve<u8, u16> for Line {
+    fn resolve<const N: usize>(drives: [u8; N]) -> u16 {
+        drives[0] as u16
+    }
+}
+impl Resolve<u16> for Line {
+    fn resolve<const N: usize>(drives: [u16; N]) -> u16 {
+        drives[0]
+    }
+}
+
+module Top() {
+    signal w: Line;
+    w = 1;
+}

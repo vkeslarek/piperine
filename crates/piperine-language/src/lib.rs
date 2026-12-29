@@ -14,6 +14,8 @@
 //! * [`types`]: the type checker of the supported subset, a side table over POM ids.
 //! * [`elaboration`]: elaboration of the supported subset, a `Design` and a top module in, an
 //!   [`piperine_ir::Ir`] out. It is built *from* a `Design`, never into it.
+//! * [`evaluation`]: the one evaluator of the value language (P3), which the checker and the elaborator both call: the
+//!   known value of a required position, read from a `Design` and its `Types` and written into neither.
 //! * [`refusal`]: the one owner of `P0001`, the refusal of a form the front end does not support yet.
 //!
 //! `stack` is the one stack-growing helper the recursive walkers of the crate share.
@@ -37,6 +39,7 @@
 #![deny(missing_docs)]
 
 pub mod elaboration;
+pub mod evaluation;
 pub mod msl;
 pub mod pom;
 pub mod refusal;

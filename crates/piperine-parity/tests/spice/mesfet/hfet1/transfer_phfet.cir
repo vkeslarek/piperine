@@ -1,0 +1,7 @@
+* the transfer curve of a phfet from below pinch-off to gate conduction, with the gate junctions and their recombination current
+V1 g 0 DC 0.0
+V2 d 0 DC -1.0
+Z1 d g 0 hm l=1e-6 w=10e-6
+.model hm phfet level=5 rgs=50.0 rgd=60.0 js2s=1000000.0 js2d=900000.0 m1s=1.4 m2s=6.5 m1d=1.25 m2d=7.2 ggr=25.0 del=0.05
+.dc v1 0.3 -0.8 -0.05
+.end

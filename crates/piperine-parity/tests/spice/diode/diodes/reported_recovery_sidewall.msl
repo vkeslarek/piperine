@@ -1,0 +1,12 @@
+//! Twin of `reported_recovery_sidewall.cir`: the reported capacitance with soft recovery and a separate sidewall: cd holds the sidewall capacitance (dioload.c line 572).
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module ReportedRecoverySidewall() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(-1.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let d1 = Diode(r#out, gnd) { pj: 4.0, rs: 5.0, cjo: 2n, tt: 5n, vp: 0.7, jsw: 1e-14, rsw: Some(3.0), cjp: 1n };
+}

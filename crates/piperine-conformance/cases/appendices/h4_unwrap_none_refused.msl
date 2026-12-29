@@ -1,0 +1,8 @@
+//! items: H.4/2
+//! expect: refuse E0104 at 7:13
+
+const NOTHING: Option<u8> = None;
+
+module Top() {
+    k: u8 = NOTHING.unwrap();
+}

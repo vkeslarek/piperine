@@ -1,0 +1,115 @@
+// A length is any const expression (§1.2.3, §3.8.5, §3.9.2), and two are one type only when they are the same expression: the labels
+// of the arguments and the type a constant is read through are part of it. Rows `a<k>` and nets `lv<k>`.
+fn area(a: Option<usize>, b: Option<usize>) -> usize { a.unwrap_or(1) * 10 + b.unwrap_or(2) }
+fn both<const N: usize>(p: [f64; {area(a: Some(N))}], q: [f64; {area(b: Some(N))}]) -> usize { p.len() * 1000 + q.len() }
+fn two<T: Repr, U: Repr>(p: [u8; {T::WIDTH + 1}], q: [u8; {U::WIDTH + 1}]) -> usize { p.len() * 1000 + q.len() }
+struct Widths<T: Repr, U: Repr> { p: [u8; {T::WIDTH + 1}], q: [u8; {U::WIDTH + 1}] }
+fn sized<const N: usize>() -> usize { let a = [0u8; {if N > 2 { N } else { 2 }}]; a.len() }
+trait Counted { const COUNT: usize; }
+struct Three { a: u3 }
+impl Counted for Three { const COUNT: usize = 3; }
+fn counted<T: Counted, const N: usize>() -> usize { let a = [0u8; {T::COUNT + N}]; let b = [0u8; {T::COUNT + 1}]; a.len() * 10 + b.len() }
+fn width_of<T: Repr>() -> usize { T::WIDTH as usize }
+fn measured<T: Repr>() -> usize { let a = [1.0; width_of::<T>()]; a.len() }
+fn blocks<const N: usize>() -> usize { let a = [1.0; {let m = N + 1; m * 2}]; a.len() }
+struct Sized<const N: usize> { x: [f64; N] }
+impl<const N: usize> Sized<N> {
+    fn doubled() -> usize { N * 2 }
+    fn grown(self) -> [f64; {Self::doubled() + 1}] { [1.0; {Self::doubled() + 1}] }
+}
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// 32013: `p` has 3 * 10 + 2 = 32 elements and `q` 1 * 10 + 3 = 13
+fn row1() -> usize { both::<3>([0.0; 32], [0.0; 13]) }
+// 9017: 8 + 1 and 16 + 1
+fn row2() -> usize { two::<u8, u16>([0u8; 9], [0u8; 17]) }
+// 9017: the same two lengths as fields
+fn row3() -> usize { { let held = Widths::<u8, u16> { p: [0u8; 9], q: [0u8; 17] }; held.p.len() * 1000 + held.q.len() } }
+// 25: 2 where N is 1, and 5
+fn row4() -> usize { sized::<1>() * 10 + sized::<5>() }
+// 44: 3 + 1 twice
+fn row5() -> usize { counted::<Three, 1>() }
+// 816: 8 and 16
+fn row6() -> usize { measured::<u8>() * 100 + measured::<u16>() }
+// 8: (3 + 1) * 2
+fn row7() -> usize { blocks::<3>() }
+// 5: 2 * 2 + 1
+fn row8() -> usize { Sized::<2> { x: [0.0; 2] }.grown().len() }
+// 5083: a lone parameter, a lone `T::WIDTH` and a sum of literals as the count of a repeat, 5, 8 and 3
+fn filled<T: Repr, const N: usize>() -> usize { let a = [1.0; N]; let b = [false; T::WIDTH]; let c: [f64; 2 + 1] = [1.0; 2 + 1]; a.len() * 1000 + b.len() * 10 + c.len() }
+fn row9() -> usize { filled::<u8, 5>() }
+fn pick(which: u8) -> f64 { let row = if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else if which == 4 { row4() } else if which == 5 { row5() } else if which == 6 { row6() } else if which == 7 { row7() } else if which == 8 { row8() } else { row9() }; row as f64 }
+module P(p: Electrical) { which: u8 = 1; level: f64 = pick(which); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> pick(which); }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = P { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = P { which: 4 }(a4);
+    signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let s5 = P { which: 5 }(a5);
+    signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); let s6 = P { which: 6 }(a6);
+    signal a7: Electrical; let load7 = Resistor { r: 1k }(a7, gnd); let s7 = P { which: 7 }(a7);
+    signal a8: Electrical; let load8 = Resistor { r: 1k }(a8, gnd); let s8 = P { which: 8 }(a8);
+    signal a9: Electrical; let load9 = Resistor { r: 1k }(a9, gnd); let s9 = P { which: 9 }(a9);
+}
+module BenchB() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = B { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = B { which: 4 }(a4);
+    signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let s5 = B { which: 5 }(a5);
+    signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); let s6 = B { which: 6 }(a6);
+    signal a7: Electrical; let load7 = Resistor { r: 1k }(a7, gnd); let s7 = B { which: 7 }(a7);
+    signal a8: Electrical; let load8 = Resistor { r: 1k }(a8, gnd); let s8 = B { which: 8 }(a8);
+    signal a9: Electrical; let load9 = Resistor { r: 1k }(a9, gnd); let s9 = B { which: 9 }(a9);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; }
+digital for Drive { on clk.rise() { lv <- pick(which); } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+    signal lv3: Bit<f64>; let d3 = Drive { which: 3 }(clk, lv3);
+    signal lv4: Bit<f64>; let d4 = Drive { which: 4 }(clk, lv4);
+    signal lv5: Bit<f64>; let d5 = Drive { which: 5 }(clk, lv5);
+    signal lv6: Bit<f64>; let d6 = Drive { which: 6 }(clk, lv6);
+    signal lv7: Bit<f64>; let d7 = Drive { which: 7 }(clk, lv7);
+    signal lv8: Bit<f64>; let d8 = Drive { which: 8 }(clk, lv8);
+    signal lv9: Bit<f64>; let d9 = Drive { which: 9 }(clk, lv9);
+}
+// 4 elements beside 6 where `k` is 3, 6 beside 10 where it is 5
+fn twice(n: usize) -> usize { n * 2 }
+module Held(p: Electrical) { k: usize = 3; let a = [1.0; {k + 1}]; let b = [1.0; twice(k)]; }
+analog for Held { v(p, gnd) +> (a.len() * 100 + b.len()) as f64; }
+module Bench() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let h1 = Held(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let h2 = Held { k: 5 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let h3 = Named(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let h4 = Named { k: 5 }(a4);
+    signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let h5 = Reader(a5);
+    signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); let h6 = Reader { k: 2 }(a6);
+}
+// a `let` of the module by its name alone and in an expression: 2, 4 and 7 elements where `k` is 3, 2, 6 and 11 where it is 5
+module Named(p: Electrical) { k: usize = 3; let fixed = 2; let m = k + 1; let a = [1.0; fixed]; let b = [1.0; m]; let c = [1.0; m + k]; }
+analog for Named { v(p, gnd) +> (a.len() * 10000 + b.len() * 100 + c.len()) as f64; }
+// the items of an instance (§8.2.8): `h` is written before `g`, whose `m` it is given. Where `k` is 1, `g.n` is 3, `g.m` 6 and `h.n` 6: 3, 4, 6
+// and 9 elements; where it is 2, 4, 8 and 8: 4, 6, 8 and 12
+module Count(p: Electrical) { pub n: usize = 3; pub let m = n * 2; }
+analog for Count { i(p, gnd) +> 0.0 * v(p, gnd); }
+module Reader(p: Electrical) {
+    k: usize = 1;
+    let h = Count { n: g.m }(p);
+    let g = Count { n: k + 2 }(p);
+    let q = g.n;
+    let a = [1.0; q];
+    let b = [1.0; {g.n + k}];
+    let c = [1.0; {g.m}];
+    let d = [1.0; {h.n + g.n}];
+}
+analog for Reader { v(p, gnd) +> (a.len() * 1000000 + b.len() * 10000 + c.len() * 100 + d.len()) as f64; }

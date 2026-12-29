@@ -1,0 +1,8 @@
+* the drain current in reverse mode: a p-channel transistor at vgs = -2 V with its bulk at 3 V, the drain swept above the source
+V1 g 0 DC -2.0
+V2 d 0 DC 0
+V3 b 0 DC 3.0
+M1 d g 0 b pm w=10u l=2u
+.model pm pmos (level=1 vto=-0.7 kp=2e-5 gamma=0.45 phi=0.6 lambda=0.03)
+.dc v2 0 2 0.05
+.end

@@ -1,0 +1,7 @@
+* the transconductance of an n-channel transistor derived from tox with the default u0, its threshold given, with a lateral diffusion: the transfer curve in saturation
+V1 g 0 DC 0
+V2 d 0 DC 3.0
+M1 d g 0 0 nm w=10u l=3u
+.model nm nmos (level=1 vto=0.7 tox=5e-8 gamma=0.3 ld=0.2u)
+.dc v1 0 3 0.05
+.end

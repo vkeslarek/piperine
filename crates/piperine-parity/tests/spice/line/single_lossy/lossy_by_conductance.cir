@@ -1,0 +1,9 @@
+* a raised cosine of 5 MHz from 0 V into a line with R/L = 4e5, below 5e5, but G = 10 mS/m: lossy by ReadTxL's test of G, a 50 ohm load
+V1 s 0 SIN(0.5 0.5 5Meg 0 0 -90)
+Rs s a 50
+Y1 a 0 b 0 ymod
+Rl b 0 50
+.model ymod txl R=0.1 L=2.5e-7 G=0.01 C=1e-10 length=1
+.options interp
+.tran 0.1n 120n 0 10p
+.end

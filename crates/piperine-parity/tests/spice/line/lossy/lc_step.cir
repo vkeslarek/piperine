@@ -1,0 +1,9 @@
+* an LC line, matched: the pulse arrives after one delay
+V1 s 0 PULSE(0 1 1.02n 0.2n 0.2n 5n 20n)
+Rs s a 50
+O1 a 0 b 0 lcline
+Rl b 0 50
+.model lcline ltra l=2.5e-7 c=1e-10 len=1 nosteplimit lininterp
+.options interp
+.tran 0.05n 30n 0 5p
+.end

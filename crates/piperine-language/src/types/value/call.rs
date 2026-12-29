@@ -13,10 +13,11 @@ use crate::pom::{BodyArgument, BodyTypeKind, CallClass, DeclarationId, Declarati
 use crate::types::generics::GenericsSolver;
 
 use crate::types::check::TypeCheckContext;
-use crate::types::stage::FunctionBodyPositions;
+use crate::types::module::tables::OpenPlacement;
+use crate::types::stage::{FunctionBodyPositions, StagedArguments};
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
-use crate::types::{Builtin, Callee, Capture, IntrinsicBinding, CheckedType, Instantiation, MethodCandidates};
+use crate::types::{Builtin, Callee, CalleeMethod, Capture, CheckedType, Instantiation, MethodCandidates};
 
 impl ExpressionTyping<'_, '_> {
     /// What a callee path names, if the callee is a plain path.
@@ -42,13 +43,21 @@ impl ExpressionTyping<'_, '_> {
         self.state.design.call_is_probe(expr).then(|| self.analog().probe(expr, false))
     }
 
-    /// The call `expr`: a call of a function, or of a name whose type is a function type.
+    /// The call `expr`: a call of a function, or of a name whose type is a function type. A call that returns a reference has
+    /// the type a read of it gives (`references.rs`).
     pub(super) fn call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
+        let found = self.call_of(expr)?;
+        Some(self.read_of_returned_reference(expr, found))
+    }
+
+    /// [`ExpressionTyping::call`], before a returned reference is read.
+    fn call_of(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, params, class } = &node.kind else { return None };
-        if params.is_some() && !matches!(class, CallClass::Instance { module: Some(_), .. }) {
-            self.refuse(file, node.span, ValueForm::ParamBlockOnCall);
+        // a param block binds a module or a template: one the POM names, or a head whose type is a module's (§8.4.4)
+        if params.is_some() && !matches!(class, CallClass::Instance { module: Some(_), .. }) && !matches!(self.infer(*callee), Some(CheckedType::Module(_))) {
+            self.mismatch_text(file, node.span, "a module or a template, whose params a block binds (§8.4.4)", "a call with a param block");
             return None;
         }
         if self.refuse_forward(file, *callee, args) { return None; }
@@ -58,7 +67,7 @@ impl ExpressionTyping<'_, '_> {
         match class {
             CallClass::Function => {}
             CallClass::Instance { module: Some(module), .. } => return self.modules().placement(expr, *module),
-            CallClass::Instance { module: None, via: None } if let Some(found) = self.intrinsic_placement(expr, *callee, args) => return found,
+            CallClass::Instance { module: None, via: None } if let Some(found) = self.intrinsic_placement(expr, *callee) => return found,
             // §3.8.6: a value of a type parameter bound by `Fn(A) -> R` is called as a function; the POM
             // reads the call as a placement because a module parameter has the same bound
             CallClass::Instance { module: None, .. } if let Some(parameter) = self.generics().callable_parameter(*callee) => return self.generics().call_through_bound(expr, parameter, args),
@@ -73,7 +82,7 @@ impl ExpressionTyping<'_, '_> {
             // any other head is a value called by its type: a function, else `E0180` (§1.5)
             CallClass::Instance { module: None, .. } => return self.value_call(expr, *callee, args),
             CallClass::Unclassified => {
-                self.refuse(file, node.span, ValueForm::CallThatIsNotFunctionCall);
+                self.broken_invariant(file, node.span, "a call the resolver did not classify reached the checker");
                 return None;
             }
         }
@@ -83,18 +92,43 @@ impl ExpressionTyping<'_, '_> {
                 DeclarationKind::Fn(_) => self.function_call(expr, *callee, decl, args),
                 // A local that is no function and hides the function of its name is `E0180` (§3.5.4); a closure still waiting
                 // for its first call is a function, and this call types it.
-                DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) if self.hidden_function(decl).is_some() && !self.state.values.pending_closures.contains_key(&decl) && matches!(self.infer(*callee), Some(ty) if !matches!(ty, CheckedType::Fn(..))) => self.hidden_function_call(expr, *callee, decl, args),
+                DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) if self.hidden_function(decl).is_some() && !self.state.values.pending_closures.contains_key(&decl) && !self.state.values.pending_functions.contains_key(&decl) && matches!(self.infer(*callee), Some(ty) if !matches!(ty, CheckedType::Fn(..))) => self.hidden_function_call(expr, *callee, decl, args),
                 DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_call(expr, decl, args),
                 DeclarationKind::Struct(_) | DeclarationKind::Variant(_) => self.constructor_call(expr, decl, args),
                 DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Let(_) if self.hidden_function(decl).is_some() => self.hidden_function_call(expr, *callee, decl, args),
-                _ => {
-                    self.refuse(file, node.span, ValueForm::CallOfThisDeclaration);
-                    None
+                // a `const`, a `let` item or a param that holds a function value is called as any value is, by its type: calling it
+                // calls the function it holds (§1.2.10, §3.9); a value of another type is `E0180` (§1.5)
+                DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Let(_) => self.value_call(expr, *callee, args),
+                other => {
+                    let what = RefusedForm::declaration_name(other);
+                    let names_nothing = matches!(other, DeclarationKind::Namespace(_) | DeclarationKind::Use(_) | DeclarationKind::Trait(_));
+                    self.not_callable(expr, *callee, args, what, names_nothing)
                 }
             },
             // the callee is an expression, not a name (Part III `callee ::= path | call | '(' expr ')'`)
             _ => self.value_call(expr, *callee, args),
         }
+    }
+
+    /// A call of the path `callee` that names a declaration nothing calls, `what` in words: `E0161` when the path names no
+    /// thing a value position takes (`names_nothing`: a namespace, a trait), else `E0180`, a value that is no function (§1.5).
+    /// The arguments are typed all the same.
+    fn not_callable(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument], what: &str, names_nothing: bool) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
+        let span = self.state.design.expression_node(callee).span;
+        let written = match &self.state.design.expression_node(callee).kind {
+            BodyExpressionKind::Path(path) => self.state.design.path_node(*path).segments.iter().map(|segment| segment.name.text.as_str()).collect::<Vec<_>>().join("::"),
+            _ => String::new(),
+        };
+        if names_nothing {
+            self.coded(file, "E0161", span, format!("`{written}` names no function: it is a {what} (§1.5)"), "names no function");
+        } else {
+            self.coded(file, "E0180", span, format!("mismatched types: expected a function, found `{written}`, a {what}"), "a call of what is no function");
+        }
+        for argument in args {
+            self.infer(argument.value);
+        }
+        None
     }
 
     /// Whether a callee resolved to a type the checker holds as its own (`bool`, `u8`, `UInt`) or to `gnd`: no function.
@@ -120,15 +154,15 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// A placement of an `extern "intrinsic"` module (§8.5.17), `None` when the callee names no such module: a core module of
-    /// `std/core.msl` (§14), whose body the simulator provides, is typed against its ports; any other is `P0001`, the
+    /// `std/core.msl` (§14), whose body the simulator provides, is placed as any module is; any other is `P0001`, the
     /// simulator giving it no body.
-    fn intrinsic_placement(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<Option<CheckedType>> {
+    fn intrinsic_placement(&mut self, expr: BodyExpressionId, callee: BodyExpressionId) -> Option<Option<CheckedType>> {
         let Some(PomResolution::Declaration(module)) = self.callee_resolution(callee) else { return None };
         if !matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(data) if data.is_intrinsic()) {
             return None;
         }
         match self.state.design.language_items().item(module).filter(|item| item.is_core_module()) {
-            Some(item) => Some(self.analog().core_module_call(expr, module, item, args)),
+            Some(_) => Some(self.modules().placement(expr, module)),
             None => {
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
                 self.refuse_with(file, span, ValueForm::ExternModule, [format!("\"{}\"", Literal::INTRINSIC_ABI)]);
@@ -141,14 +175,21 @@ impl ExpressionTyping<'_, '_> {
     /// `(if c { f } else { g })(x)`): its value is called by the type it has (§1.5). A function type takes the arguments; any other
     /// type is `E0180`. A callee that did not type has its own diagnostic.
     fn value_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
-        if let Some(closure) = self.closure_expression(callee).filter(|closure| self.has_open_parameter(*closure)) {
-            return self.closure_called_where_written(callee, closure, args);
+        if self.closure_expression(callee).is_some_and(|closure| self.has_open_parameter(closure)) {
+            return self.closure_called_where_written(callee, args);
         }
-        match self.infer(callee) {
+        let callee_type = match self.infer(callee) {
+            // a value of a type parameter bound by `Fn(A) -> R` is called through the bound, a field or a local alike (§3.8.6)
+            Some(CheckedType::Param(param)) => self.generics().callable_of(param).inspect(|callable| self.record_callable(callee, callable)).or(Some(CheckedType::Param(param))),
+            other => other,
+        };
+        match callee_type {
             Some(CheckedType::Fn(params, result, _)) => {
                 self.apply_function_value(expr, "the function value".to_string(), &params, args)?;
                 Some(*result)
             }
+            // a template places its module, whatever expression gives it (§8.4.1, §8.4.4)
+            Some(CheckedType::Module(module)) => self.modules().placement(expr, module.declaration),
             found => {
                 if let Some(found) = found {
                     let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(callee).span);
@@ -163,17 +204,23 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// The callee `callee`, a value of a type parameter bounded by `Fn`, has the function type `callable` its bound gives where it
+    /// is called, through parentheses: the elaborator reads the value that holds the function by that type.
+    fn record_callable(&mut self, callee: BodyExpressionId, callable: &CheckedType) {
+        self.state.result.expressions[callee.index()] = Some(callable.clone());
+        if let BodyExpressionKind::Parenthesized(inner) = self.state.design.expression_node(callee).kind {
+            self.record_callable(inner, callable);
+        }
+    }
+
     /// `(|x| q(x))(a)`: a closure called where it is written, a parameter of it with no written type, takes its parameters'
     /// types from the arguments of this call, as a closure bound by `let` takes them from its first call (§1.4.4): the
     /// arguments are typed first, then the closure's body against them. The callee `callee`, the closure through parentheses
     /// or a block, has the closure's type; the call has its result.
-    fn closure_called_where_written(&mut self, callee: BodyExpressionId, closure: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
+    fn closure_called_where_written(&mut self, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let given: Vec<Option<CheckedType>> = args.iter().map(|argument| self.infer(argument.value)).collect();
         let declared: Vec<CheckedType> = given.into_iter().collect::<Option<_>>()?;
-        let result = self.closure_typed(closure, &declared, None)?;
-        let typed = self.state.result.expressions[closure.index()].clone();
-        self.state.result.expressions[callee.index()] = typed;
-        Some(result)
+        self.closure_typed_in_place(callee, &declared, None)
     }
 
     /// A call of a function of the reachable set: arguments against the declared parameters,
@@ -187,21 +234,24 @@ impl ExpressionTyping<'_, '_> {
         };
         self.require_visible_at(callee, function);
         self.function_arguments_fit(callee, function)?;
-        // `include_str` is typed by its own rules, not as a call of its declaration (§20)
-        if self.state.design.language_items().item(function) == Some(LanguageItem::IncludeStr) {
-            return self.include_str(expr, args);
+        if let Some(typed) = self.method_as_the_dot(expr, callee, function, args) {
+            return typed;
         }
-        if let Some(item) = self.state.design.language_items().item(function).filter(|item| item.is_core_function()) {
-            return self.analog().core_function_call(expr, function, item, args);
+        if let Some(item) = self.state.design.language_items().item(function).filter(|item| item.reads_a_carrier()) {
+            return self.analog().carrier_call(expr, function, item, args);
+        }
+        // a core function is typed by its declared signature, its bounds held by its arguments (`ddx<P: Probe>`)
+        if self.core_function(function).is_some() {
+            return self.declared_call(expr, callee, function, args);
         }
         // the function a path to a trait function reaches is the impl's own, chosen by the receiver (`trait_path_call`), not
         // the trait's, whose signature may name `Self::WIDTH`
-        if !self.is_trait_function(function) {
+        if !self.state.design.is_trait_function(function) {
             self.reach(function);
         }
         self.modules().emitting_call(expr, function);
-        if self.is_trait_function(function) {
-            return self.trait_path_call(expr, function, args);
+        if self.state.design.is_trait_function(function) {
+            return self.trait_path_call(expr, callee, function, args);
         }
         // `emit` is typed as any function with a named variadic, then held to the rules of a record site (§19)
         if self.state.design.language_items().item(function) == Some(LanguageItem::Emit) {
@@ -211,7 +261,7 @@ impl ExpressionTyping<'_, '_> {
         }
         if self.state.design.declaration_data(function).generics_span.is_some() {
             let typed = self.generics().generic_call(expr, callee, function, args);
-            self.check_text_reader_call(expr, function, args, typed.as_ref());
+            self.check_text_reader_call(function, args, typed.as_ref());
             return typed;
         }
         if let Some(owner) = self.generic_impl_of(function) {
@@ -219,6 +269,20 @@ impl ExpressionTyping<'_, '_> {
         }
         let (params, ret) = self.signature(function)?;
         self.finish_call(expr, callee, function, params, ret, args)
+    }
+
+    /// The core function of `std/core.msl` (§14) the declaration `function` is, `None` for any other function.
+    fn core_function(&self, function: DeclarationId) -> Option<LanguageItem> {
+        self.state.design.language_items().item(function).filter(|item| item.is_core_function())
+    }
+
+    /// The call `expr` of a function typed by the signature it declares, with no argument of its type parameters looked for. A
+    /// result of a type parameter no parameter writes is a value the function never gives (`panic<T>`).
+    fn declared_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
+        let (params, result) = self.declared_signature(function)?;
+        let diverges = matches!(result, CheckedType::Param(_)) && !params.contains(&result);
+        let typed = self.finish_call(expr, callee, function, params, result, args)?;
+        if diverges { self.generics().diverging_result(expr, function, &typed) } else { Some(typed) }
     }
 
     /// Whether the generic arguments a call writes after the function's name (`f::<..>(x)`) fit its list: more than it takes,
@@ -235,10 +299,24 @@ impl ExpressionTyping<'_, '_> {
     /// function's are the substituted ones): the callee recorded, the arguments bound to the
     /// parameters by the one binder (§3.2), the result the call's type.
     pub(in crate::types) fn finish_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, function: DeclarationId, params: Vec<CheckedType>, ret: CheckedType, args: &[BodyArgument]) -> Option<CheckedType> {
-        self.state.result.callees.insert(expr, Callee::Function(function));
-        self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), Box::new(ret.clone()), Capture::nothing()));
+        let core = self.core_function(function);
+        self.state.result.callees.insert(expr, core.map_or(Callee::Function(function), Callee::Core));
+        if core.is_none() {
+            self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), Box::new(ret.clone()), Capture::nothing()));
+        }
         let parameters = CallParameters::declared(self, function, 0, &params);
-        self.bind_and_check(expr, &parameters, &params, args, None)?;
+        // a core function's result depends directly on its arguments: a `let` that reads itself in one is judged by §8.3.6
+        if core.is_some() {
+            self.state.modules.begin_placement(OpenPlacement::DirectCore);
+        }
+        let bound = self.bind_and_check(expr, &parameters, &params, args, None);
+        if core.is_some() {
+            self.state.modules.end_placement();
+        }
+        let bound = bound?;
+        // an argument at a parameter `std` declares `#[stage(const)]` (the text `parse_table` reads, ..) is a position of row 5
+        let design = self.state.design;
+        StagedArguments::note(&mut self.state.positions, design, function, &bound);
         Some(ret)
     }
 
@@ -248,9 +326,13 @@ impl ExpressionTyping<'_, '_> {
     pub(in crate::types) fn bind_and_check(&mut self, expr: BodyExpressionId, parameters: &CallParameters, types: &[CheckedType], args: &[BodyArgument], receiver: Option<BodyExpressionId>) -> Option<Vec<Option<BodyExpressionId>>> {
         let binding = self.bind_arguments(expr, parameters, args);
         for (value, slot) in &binding.bound {
+            // an argument checked against a `P: Probe` bound is the reference to its branch, and anywhere else a probe call is
+            // its `f64` value (§14.2.2)
+            if matches!(types[*slot], CheckedType::Param(parameter) if self.generics().is_probe_bounded(parameter)) {
+                self.analog().probe_bound_argument(*value);
             // an argument binds a bare type parameter as it is: nothing is lifted into it (§3.2.3)
-            if parameters.bare[*slot] && !matches!(types[*slot], CheckedType::Carrier { .. }) {
-                self.check(*value, &types[*slot]);
+            } else if parameters.bare[*slot] && !matches!(types[*slot], CheckedType::Carrier { .. }) {
+                self.check_without_lift(*value, &types[*slot]);
             } else {
                 self.check_argument(*value, &types[*slot]);
             }
@@ -412,9 +494,13 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn method_call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
-        let BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } = &node.kind else { return None };
+        let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } = &node.kind else { return None };
         if self.refuse_forward(file, *recv, args) {
             return None;
+        }
+        // a call that returns a reference is known for one once it is typed, so a receiver of a carrier method is typed first
+        if self.is_call(*recv) && self.carrier_trait_declaring(expr, method.text.as_str()).is_some() {
+            self.receiver_once(*recv)?;
         }
         // §3.7.8: the carrier methods are trait functions of `std`, found by the one lookup beside every other candidate; the
         // engine that reads one is chosen by the identity of the declaration the lookup gave
@@ -428,7 +514,7 @@ impl ExpressionTyping<'_, '_> {
         if self.modules().untyped_template_receiver(*recv, args) {
             return None;
         }
-        let builtin = match self.method_builtin(expr, &node, file, carrier_method) {
+        let builtin = match self.method_builtin(expr, &node, carrier_method) {
             ControlFlow::Continue(builtin) => builtin,
             ControlFlow::Break(ty) => return ty,
         };
@@ -446,12 +532,33 @@ impl ExpressionTyping<'_, '_> {
             return self.bundle_method_call(expr, &node, bundle, file);
         }
         // §3.1.7: a method of a carrier is looked up as the carrier, then as the value it reads (§3.7.8)
-        let recv_ty = self.method_receiver(*recv)?;
+        let recv_ty = match self.full_range_receiver(&node) {
+            Some(found) => found?,
+            None => self.method_receiver(*recv)?,
+        };
         let declared = self.modules().carrier_named(*recv).unwrap_or_else(|| recv_ty.clone());
         self.method_on_value(expr, &node, declared, recv_ty, file)
     }
 
-    /// §7 rule 13: a function of a bundle, called on a bundle carrier or on a bundle handle (`bundle_handles.rs`): the bundle's
+    /// The type of the receiver of `(..).contains(x)`, the range with neither bound: it holds every value of the type of the
+    /// value sought, which is its element type (§1.5.11). `None` for any other call; `Some(None)` after a diagnostic.
+    fn full_range_receiver(&mut self, node: &ExpressionNode) -> Option<Option<CheckedType>> {
+        let BodyExpressionKind::MethodCall { receiver, method, arguments, .. } = &node.kind else { return None };
+        let [sought] = arguments.as_slice() else { return None };
+        let range = self.state.design.inside_parentheses(*receiver);
+        let contains = self.state.design.language_items().method_declaration(CalleeMethod::RangeContains).and_then(|declaration| self.state.design.declaration_data(declaration).name.as_ref());
+        if contains.is_none_or(|contains| contains.text != method.text) || !matches!(self.state.design.expression_node(range).kind, BodyExpressionKind::Range { low: None, high: None, .. }) {
+            return None;
+        }
+        Some(self.infer(sought.value).map(|element| {
+            let found = CheckedType::Range { element: Box::new(element), iterable: false };
+            self.state.result.expressions[range.index()] = Some(found.clone());
+            self.state.result.expressions[receiver.index()] = Some(found.clone());
+            found
+        }))
+    }
+
+    /// §7 rule 13: a function of a bundle, called on a bundle carrier or on a bundle handle (`references.rs`): the bundle's
     /// own `impl` functions and no others (`E0161`).
     fn bundle_method_call(&mut self, expr: BodyExpressionId, node: &ExpressionNode, bundle: CheckedType, file: FileId) -> Option<CheckedType> {
         let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } = &node.kind else { return None };
@@ -479,7 +586,9 @@ impl ExpressionTyping<'_, '_> {
     fn carrier_lookup(&mut self, expr: BodyExpressionId, node: &ExpressionNode) -> ControlFlow<(), CarrierCall> {
         let BodyExpressionKind::MethodCall { receiver: recv, method, .. } = &node.kind else { return ControlFlow::Continue(CarrierCall::NoCarrier) };
         let name = method.text.as_str();
-        if self.modules().param_receiver(*recv).is_some() {
+        // §5.1.7: a part of a carrier's value has the history of `Changes` too, which the engine gives it
+        let is_history = self.state.design.language_items().declaration(LanguageItem::ChangesChanged).and_then(|function| self.state.design.declaration_data(function).parent).is_some_and(|changes| self.state.traits.item(changes, name).is_some());
+        if self.modules().param_receiver(*recv).is_some() || (is_history && self.modules().is_carrier_part(*recv)) {
             let changes = self.state.design.language_items().declaration(LanguageItem::ChangesChanged).and_then(|function| self.state.design.declaration_data(function).parent);
             let found = changes.and_then(|changes| self.state.traits.item(changes, name)).and_then(|function| self.carrier_builtin_of(function));
             return ControlFlow::Continue(found.map_or(CarrierCall::NoCarrier, CarrierCall::Found));
@@ -487,7 +596,9 @@ impl ExpressionTyping<'_, '_> {
         if self.modules().bundle_named_type(*recv).is_some() {
             return ControlFlow::Continue(CarrierCall::NoCarrier);
         }
-        let Some(mut carrier) = self.modules().carrier_named(*recv) else { return ControlFlow::Continue(CarrierCall::NoCarrier) };
+        // `gnd` is a node and no port: a method of the carrier traits on it is refused by its own row (`gnd.inflow()` is `E0243`)
+        let ground = matches!(self.callee_resolution(*recv), Some(PomResolution::Ground)).then_some(CheckedType::AnyNode);
+        let Some(mut carrier) = self.modules().carrier_named(*recv).or(ground) else { return ControlFlow::Continue(CarrierCall::NoCarrier) };
         let mut on_array = false;
         while let CheckedType::Array(element, _) = carrier {
             carrier = *element;
@@ -514,7 +625,13 @@ impl ExpressionTyping<'_, '_> {
             self.array_of_carriers_method(expr, method);
             return ControlFlow::Break(());
         }
-        ControlFlow::Continue(missed.map_or(CarrierCall::NoCarrier, CarrierCall::Missed))
+        // a parameter bounded by `Changes<V>` alone has the two methods of its history, one by `Shared<V>` alone `others()` (§3 rule 9)
+        ControlFlow::Continue(match missed {
+            Some(builtin @ (Builtin::Changed | Builtin::Prev)) if self.carriers().history_of_parameter(&carrier).is_some() => CarrierCall::Found(builtin),
+            Some(Builtin::Others) if self.carriers().shared_value(&carrier).is_some() => CarrierCall::Found(Builtin::Others),
+            Some(builtin) => CarrierCall::Missed(builtin),
+            None => CarrierCall::NoCarrier,
+        })
     }
 
     /// The engine of the carrier trait that declares `name` among the traits the code of the call `expr` sees: on a miss of
@@ -580,11 +697,14 @@ impl ExpressionTyping<'_, '_> {
         let name = method.text.as_str();
         // §3 rule 9: a value of a type parameter has the methods its bounds give
         if let CheckedType::Param(param) = recv_ty {
+            // the ranks of the reference that reads it come first (§3.7.8)
+            if declared != recv_ty && let Some(function) = self.method_on(expr, &declared, name) {
+                return self.found_method_call(expr, (*recv, &declared), function, args);
+            }
             return self.generics().parameter_method(param, name, method.span, args, file, (expr, *recv));
         }
         // §3.1.7, §3.7.8: the methods of an inherent `impl` or a trait for the receiver's type: the project's on a struct or an
-        // enum, and the intrinsic methods `std` declares (Appendix H); an integer range with both bounds also has the methods
-        // of the iterator it is (H.6 rule 3)
+        // enum, and the methods `std` declares (Appendix H, the iterator methods of a range among them)
         // a float literal's width in the receiver is read as every choice reads it, and the one float type that has the method
         // settles it (`method_of_open_float`); the methods every float has (`impl<const N: usize> Float<N>`) leave it open
         // the receiver as found, before a choice reads its widths: a `let`-defaulted width is still a variable in it
@@ -595,10 +715,7 @@ impl ExpressionTyping<'_, '_> {
             }
             return None;
         };
-        let found = match self.method_of(expr, &declared, name) {
-            found @ Some(_) => found,
-            None => recv_ty.range_iterator().and_then(|iterator| self.method_of(expr, &iterator, name)),
-        };
+        let found = self.param_name_method(expr, *recv, name, None).or_else(|| self.method_of(expr, &declared, name));
         let Some((function, receiver)) = found else {
             // a method the receiver's `let`-defaulted width keeps out is a later use that needs another float type
             if self.refused_by_a_let_default(*recv, &as_found, |this| this.method_taking(expr, &as_found, name)) {
@@ -607,22 +724,22 @@ impl ExpressionTyping<'_, '_> {
                 }
                 return None;
             }
-            return self.method_not_found(node, &declared, file);
+            return self.method_not_found(expr, &declared);
         };
         // an `Event` whose method `bool` gave is read as that `bool` (§13 rule 2)
         if declared == CheckedType::Event && receiver == CheckedType::Bool {
             let read = self.carriers().event_read_as_bool(*recv);
             self.state.result.expressions[recv.index()] = Some(read);
         }
-        match self.state.design.language_items().item(function).and_then(IntrinsicBinding::method) {
-            Some(row) => self.intrinsic_method_call(expr, *recv, &receiver, function, row, args),
-            None => self.method_call_of(expr, *recv, &receiver, function, args),
-        }
+        self.found_method_call(expr, (*recv, &receiver), function, args)
     }
 
     /// The type of the receiver `recv` of a method call. An `Event` where events are read (a guard, a reaction body) stays
     /// an `Event` here, so the lookup tries its own ranks before those of the `bool` it reads as (§3.7.8, §13 rule 2).
     fn method_receiver(&mut self, recv: BodyExpressionId) -> Option<CheckedType> {
+        if let Some(found) = self.typed_reference_call(recv) {
+            return Some(found);
+        }
         if !self.carriers().reads_events() {
             return self.infer(recv);
         }
@@ -633,11 +750,33 @@ impl ExpressionTyping<'_, '_> {
         found
     }
 
+    /// The type of `recv`, typed here unless it is a call that returns a reference and was typed already: a call is typed once.
+    pub(in crate::types) fn receiver_once(&mut self, recv: BodyExpressionId) -> Option<CheckedType> {
+        self.typed_reference_call(recv).or_else(|| self.infer(recv))
+    }
+
+    /// The type a read of `recv` gives, when it is a call, through parentheses, that returns a reference and has been typed.
+    fn typed_reference_call(&self, recv: BodyExpressionId) -> Option<CheckedType> {
+        match self.state.design.expression_node(recv).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.typed_reference_call(inner),
+            _ if self.state.values.reference_calls.contains_key(&recv) => self.state.result.expressions[recv.index()].clone(),
+            _ => None,
+        }
+    }
+
+    /// Whether `expr`, through parentheses, is a call.
+    fn is_call(&self, expr: BodyExpressionId) -> bool {
+        match self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.is_call(inner),
+            ref kind => matches!(kind, BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. }),
+        }
+    }
+
     /// The built-in a stdlib item resolved to, or the built-in row of the language: `Continue` with it (`None` for a method
     /// typed from a signature or from the catalogue), or `Break` with the type of a call that is read or refused here.
-    fn method_builtin(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId, carrier_method: Option<Builtin>) -> ControlFlow<Option<CheckedType>, Option<Builtin>> {
+    fn method_builtin(&mut self, expr: BodyExpressionId, node: &ExpressionNode, carrier_method: Option<Builtin>) -> ControlFlow<Option<CheckedType>, Option<Builtin>> {
         let BodyExpressionKind::MethodCall { receiver: recv, arguments: args, resolution: res, .. } = &node.kind else { return ControlFlow::Continue(None) };
-        let (recv, span) = (*recv, node.span);
+        let recv = *recv;
         let builtin = match res {
             // a method of the carrier traits of `std::core`: its value is read from what the receiver is declared as
             _ if let Some(method) = carrier_method.filter(|_| self.modules().param_receiver(recv).is_none()) => match method {
@@ -648,13 +787,12 @@ impl ExpressionTyping<'_, '_> {
             },
             // a method written in an `impl` or a trait, the project's or `std`'s, is typed from its signature
             PomResolution::Declaration(f) if self.is_project_method(*f) => None,
-            PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground => {
-                self.refuse(file, span, ValueForm::MethodOutsideCatalogue);
-                return ControlFlow::Break(None);
-            }
             PomResolution::Deferred(DeferReason::ReceiverTypeUnknown) | PomResolution::Unresolved => None,
-            PomResolution::Deferred(_) => {
-                self.refuse(file, span, ValueForm::MethodOutsideCatalogue);
+            // what the name resolved to is no method
+            PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground | PomResolution::Deferred(_) => {
+                if let Some(receiver) = self.infer(recv) {
+                    self.method_not_found(expr, &receiver);
+                }
                 return ControlFlow::Break(None);
             }
         };
@@ -681,16 +819,16 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// A method no rank of the lookup (§3.7.8) gives the type of its receiver, whatever the type: `E0161` naming it, with the
-    /// arguments typed all the same.
-    pub(super) fn method_not_found(&mut self, node: &ExpressionNode, recv_ty: &CheckedType, file: FileId) -> Option<CheckedType> {
-        let BodyExpressionKind::MethodCall { method, arguments: args, .. } = &node.kind else { return None };
-        let name = method.text.as_str();
+    /// arguments typed all the same. The call `expr` is written by the dot or by the method's path.
+    pub(super) fn method_not_found(&mut self, expr: BodyExpressionId, recv_ty: &CheckedType) -> Option<CheckedType> {
+        let (name, span, args) = self.called_name(expr)?;
+        let (name, file) = (name.as_str(), self.file_of_expression(expr));
         // the type as its source writes it (`P`, `G<f32>`), quoted once
         let type_name = recv_ty.source_name(self.state.design);
         // a method the language took out (§1.4.6, §3.3) is no method of any type: the help names what replaced it
         let removed_help = if self.state.lookup.project_defines(name) { None } else { crate::msl::diagnostic::RemovedNames::method_help(name) };
         let message = format!("no method `{name}` on `{type_name}`");
-        let diagnostic = crate::msl::Diagnostic::new("E0161", message, method.span, format!("`{type_name}` has no such method (Appendix H)"));
+        let diagnostic = crate::msl::Diagnostic::new("E0161", message, span, format!("`{type_name}` has no such method (Appendix H)"));
         self.report(file, removed_help.map_or(diagnostic.clone(), |help| diagnostic.with_help(help)));
         for arg in args {
             self.infer_refused_argument(arg.value);
@@ -720,20 +858,23 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         for (param, ty) in params.iter().zip(declared) {
-            let pat = self.state.design.pattern_node(param.pattern).clone();
-            let BodyPatternKind::Identifier { sub: None, binding, resolution: PomResolution::Unresolved, .. } = &pat.kind else {
-                // §1.6.11: a closure parameter takes an irrefutable pattern
-                self.patterns().irrefutable_pattern(file, param.pattern, ty, "a closure parameter");
-                continue;
-            };
             if let Some((annotation, written)) = self.written_closure_type(param.value_type, Some(ty))
                 && !self.state.literals.takes(&written, ty)
             {
                 let span = self.state.design.type_node(annotation).span;
                 self.mismatch(file, span, ty, &written);
             }
+            let pat = self.state.design.pattern_node(param.pattern).clone();
+            let BodyPatternKind::Identifier { sub: None, binding, resolution: PomResolution::Unresolved, .. } = &pat.kind else {
+                // §1.6.11: a closure parameter takes an irrefutable pattern
+                self.patterns().irrefutable_pattern(file, param.pattern, ty, "a closure parameter");
+                self.note_closure_handles(param.pattern);
+                continue;
+            };
             let ty = self.resolved(ty);
+            let ty = self.parameter_in_the_body(*binding, ty);
             self.state.result.locals.insert(*binding, ty);
+            self.note_closure_handles(param.pattern);
         }
         let written = self.written_closure_type(*ret, result);
         if let (Some(result), Some((annotation, written))) = (result, &written)
@@ -754,10 +895,10 @@ impl ExpressionTyping<'_, '_> {
             }
             None => self.infer(*body),
         };
-        let returned = self.state.values.flow.leave_body(enclosing).and_then(|frame| frame.returned);
+        let frame = self.state.values.flow.leave_body(enclosing);
         self.state.values.context = outer;
         self.state.values.places.leave_closure();
-        let found = self.settle_result(file, node.span, found?, returned);
+        let found = self.settle_frame((*body, file, node.span), found?, frame);
         self.settle_open_annotation(file, *ret, result, &found);
         self.record_closure(expr);
         let captures = self.state.values.closures.get(&expr).is_some_and(|info| !info.captures.is_empty());
@@ -765,17 +906,43 @@ impl ExpressionTyping<'_, '_> {
         Some(found)
     }
 
-    /// The result type of a closure whose result was inferred: its body's, or, when the body
-    /// never completes, the type of its first `return`; a `return` of another type than the body's
-    /// is a mismatch.
-    pub(in crate::types) fn settle_result(&mut self, file: crate::pom::FileId, span: crate::msl::Span, body: CheckedType, returned: Option<CheckedType>) -> CheckedType {
-        match returned {
-            Some(returned) if body == CheckedType::Never => returned,
-            Some(returned) if body != returned => {
-                self.mismatch(file, span, &returned, &body);
-                returned
+    /// Records each name the closure parameter `pattern` binds to a node or a carrier as a handle, as a function's parameter is
+    /// (§3 rule 7).
+    fn note_closure_handles(&mut self, pattern: crate::pom::PatternId) {
+        for binding in self.state.design.pattern_bindings(pattern) {
+            if let Some(ty) = self.state.result.locals.get(&binding).cloned() {
+                self.modules().note_handle(binding, &ty);
             }
-            _ => body,
+        }
+    }
+
+    /// The result type of the closure written at `closure`, its body, file and span, whose body gave `found`, settled from its exit
+    /// `frame` (`settle_result`), with each `?` the body met while the result was inferred given the `impl` it calls for that result.
+    pub(in crate::types) fn settle_frame(&mut self, closure: (BodyExpressionId, FileId, Span), found: CheckedType, frame: Option<super::flow::ExitFrame>) -> CheckedType {
+        let (returned, deferred) = frame.map_or((None, Vec::new()), |frame| (frame.returned, frame.deferred));
+        let found = self.settle_result(closure, found, returned);
+        for pending in deferred {
+            self.record_try(&pending, Some(&found));
+        }
+        found
+    }
+
+    /// The result type of a closure whose result was inferred: its body's, `found`, or, when a `return` gave one, the type of the first
+    /// `return`, which the value of the body takes as every other `return` does: a literal of either is of the type of the other
+    /// (§1.4.4), and another type is a mismatch. A body that never completes gives none of its own (§1.5.16).
+    fn settle_result(&mut self, (body, file, span): (BodyExpressionId, FileId, Span), found: CheckedType, returned: Option<CheckedType>) -> CheckedType {
+        match returned {
+            Some(returned) if found == CheckedType::Never => self.resolved(&returned),
+            Some(returned) => {
+                let returned = self.resolved(&returned);
+                if self.generics().compatible(body, &found, &returned) {
+                    self.settle_checked(body, Some(found), &returned);
+                } else {
+                    self.mismatch(file, span, &returned, &found);
+                }
+                self.resolved(&returned)
+            }
+            None => found,
         }
     }
 }
@@ -806,7 +973,7 @@ impl CallParameters {
     /// `offset`-th parameter or port on, one per type of `types`: each named as it is declared, the trailing run of those
     /// whose type implements `Omittable` optional (§3.2.2), a wrong count `E0141`.
     pub(in crate::types) fn declared(typing: &mut ExpressionTyping<'_, '_>, declaration: DeclarationId, offset: usize, types: &[CheckedType]) -> CallParameters {
-        let omitted: Vec<Option<Instantiation>> = types.iter().map(|ty| typing.omission(ty)).collect();
+        let omitted: Vec<Option<Instantiation>> = types.iter().map(|ty| typing.omission(&ty.optional_read(typing.state.design))).collect();
         Self::declared_with(typing.state.design, declaration, offset, omitted)
     }
 

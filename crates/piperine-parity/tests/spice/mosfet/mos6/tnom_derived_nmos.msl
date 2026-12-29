@@ -1,0 +1,12 @@
+//! Twin of `tnom_derived_nmos.cir`: the derived vto, gamma and phi at a tnom of 0 C, run at 85 C.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos6, MosfetPolarity};
+
+module TnomDerivedNmos() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 2.0 }(d, gnd);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let m1 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, tox: Some(2e-08), ld: 1e-07, nsub: Some(1e+16), nss: 10000000000.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, tnom: 0.0, l: Some(1e-06), w: Some(5e-06) }(d, g, gnd, gnd);
+}

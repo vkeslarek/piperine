@@ -1,0 +1,407 @@
+[package]
+name = "gradients"
+version = "0.1.0"
+description = "The designs of the gradient tests: small circuits whose derivatives are known"
+
+# Each run is the design of src/gradient_<run>.msl, whose header states its derivatives (`divider_sweep`, `rc_rows`, `previous_block`, `pwm_reversed` and the five
+# `cast_*` are further runs of `gradient_divider`, `gradient_rc`, `gradient_previous`, `gradient_pwm` and `gradient_cast`). A test adds the key `gradients`. The largest
+# step is the stop over 200 or finer, the step ToleranceContract::GRADIENT is stated for.
+
+[run.divider]
+top = "GradientDivider"
+analysis = "op"
+print = ["GradientDivider.mid"]
+streams = ["ratio"]
+
+# The divider at three values of `r2`: 1k, 2k and 3k.
+[run.divider_sweep]
+top = "GradientDivider"
+analysis = "dc"
+sweep = "GradientDivider.r2.r"
+from = 1e3
+to = 3e3
+step = 1e3
+print = ["GradientDivider.mid"]
+streams = ["ratio"]
+
+[run.derived]
+top = "GradientDerived"
+analysis = "op"
+print = ["GradientDerived.mid"]
+
+[run.edge]
+top = "GradientEdge"
+analysis = "transient"
+stop = 1e-3
+max_step = 5e-6
+print_step = 1e-4
+print = ["GradientEdge.rail"]
+streams = ["edge", "stamp"]
+
+[run.rc]
+top = "GradientRc"
+analysis = "transient"
+stop = 2.2e-3
+max_step = 1e-5
+print_step = 1e-4
+print = ["GradientRc.cap"]
+streams = ["edge", "end"]
+
+# No print_step: a row per accepted point, the one right after the jump among them.
+[run.rc_rows]
+top = "GradientRc"
+analysis = "transient"
+stop = 2.2e-3
+max_step = 5e-6
+print = ["GradientRc.cap"]
+streams = ["edge", "end"]
+
+[run.sample]
+top = "GradientSample"
+analysis = "transient"
+stop = 2e-3
+max_step = 1e-5
+print_step = 1e-4
+print = ["GradientSample.cap"]
+streams = ["held"]
+
+[run.timer]
+top = "GradientTimer"
+analysis = "transient"
+stop = 1e-3
+max_step = 5e-6
+print = ["GradientTimer.count"]
+streams = ["timer", "later"]
+
+# No print_step: a row per accepted point, whose derivative is the time of the point before it.
+[run.last_accepted]
+top = "GradientLastAccepted"
+analysis = "transient"
+stop = 1e-3
+max_step = 5e-6
+print = ["GradientLastAccepted.follower"]
+
+[run.parabola]
+top = "GradientParabola"
+analysis = "transient"
+stop = 1e-4
+max_step = 5e-7
+print = ["GradientParabola.wave"]
+streams = ["edge", "seen"]
+
+[run.swap]
+top = "GradientSwap"
+analysis = "transient"
+stop = 2.2e-3
+max_step = 1e-5
+print_step = 1e-4
+print = ["GradientSwap.cap"]
+streams = ["end"]
+
+[run.close]
+top = "GradientClose"
+analysis = "transient"
+stop = 2.2e-3
+max_step = 1e-6
+print_step = 1e-4
+print = ["GradientClose.cap"]
+streams = ["end", "second"]
+
+[run.sine]
+top = "GradientSine"
+analysis = "transient"
+stop = 2.2e-3
+max_step = 2e-6
+print_step = 1e-4
+print = ["GradientSine.cap"]
+streams = ["rail", "cap", "end"]
+
+[run.tie]
+top = "GradientTie"
+analysis = "transient"
+stop = 1e-3
+max_step = 5e-6
+print = ["GradientTie.one"]
+streams = ["left", "right"]
+
+[run.transition]
+top = "GradientTransition"
+analysis = "transient"
+stop = 2e-3
+max_step = 5e-6
+print_step = 1e-4
+print = ["GradientTransition.cap"]
+streams = ["on_ramp", "after_ramp"]
+
+[run.array]
+top = "GradientArray"
+analysis = "transient"
+stop = 2e-3
+max_step = 5e-6
+print_step = 1e-4
+print = ["GradientArray.cap"]
+streams = ["before", "after"]
+
+[run.others]
+top = "GradientOthers"
+analysis = "transient"
+stop = 1.5e-3
+max_step = 5e-6
+print_step = 1e-4
+print = ["GradientOthers.cap"]
+streams = ["end"]
+
+[run.integrator]
+top = "GradientIntegrator"
+analysis = "transient"
+stop = 1.5e-3
+max_step = 5e-6
+print_step = 1e-4
+print = ["GradientIntegrator.direct_cap"]
+streams = ["direct", "restated", "prior"]
+
+[run.previous]
+top = "GradientPrevious"
+analysis = "transient"
+stop = 2e-3
+max_step = 1e-5
+print = ["GradientPrevious.plain"]
+streams = ["before", "after"]
+
+[run.previous_block]
+top = "GradientPreviousBlock"
+analysis = "transient"
+stop = 2e-3
+max_step = 1e-5
+print = ["GradientPreviousBlock.plain"]
+streams = ["after"]
+
+[run.jump]
+top = "GradientJump"
+analysis = "transient"
+stop = 4e-6
+max_step = 2e-8
+print = ["GradientJump.read"]
+streams = ["read", "side", "corner"]
+
+# The step before the jump is of 4 us, which the largest step has to allow.
+[run.graze]
+top = "GradientGraze"
+analysis = "transient"
+stop = 5.1e-4
+max_step = 5e-6
+print = ["GradientGraze.wave"]
+streams = ["seen"]
+
+[run.touches]
+top = "GradientTouches"
+analysis = "transient"
+stop = 5.1e-4
+max_step = 5e-6
+print = ["GradientTouches.wave"]
+streams = ["seen"]
+
+# The largest step is a fiftieth of a period: the first record is inside the first one.
+[run.pwm]
+top = "GradientPwm"
+analysis = "transient"
+stop = 1e-4
+max_step = 4e-8
+print_step = 1e-6
+print = ["GradientPwm.cap"]
+streams = ["period_1", "period_5", "period_25", "period_50"]
+
+[run.pwm_reversed]
+top = "GradientPwmReversed"
+analysis = "transient"
+stop = 1e-4
+max_step = 4e-8
+print_step = 1e-6
+print = ["GradientPwmReversed.cap"]
+streams = ["period_1", "period_5", "period_25", "period_50"]
+
+[run.zero]
+top = "GradientZero"
+analysis = "transient"
+stop = 1.2e-3
+max_step = 5e-6
+print_step = 1e-4
+print = ["GradientZero.node"]
+streams = ["edge", "cube", "sum", "late", "tied"]
+
+[run.cast_block]
+top = "GradientCastBlock"
+analysis = "op"
+print = ["GradientCastBlock.mid"]
+
+[run.cast_callable]
+top = "GradientCastCallable"
+analysis = "transient"
+stop = 3e-6
+max_step = 1e-7
+print = ["GradientCastCallable.plain"]
+streams = ["held", "closure", "function"]
+
+[run.cast_probe]
+top = "GradientCastProbe"
+analysis = "op"
+print = ["GradientCastProbe.plain"]
+streams = ["point", "cast", "together"]
+
+[run.cast_carrier]
+top = "GradientCastCarrier"
+analysis = "transient"
+stop = 3e-6
+max_step = 1e-7
+print = ["GradientCastCarrier.mid"]
+streams = ["held"]
+
+[run.cast_integer]
+top = "GradientCastInteger"
+analysis = "op"
+print = ["GradientCastInteger.out_node"]
+
+[run.buck]
+top = "GradientBuck"
+analysis = "transient"
+stop = 51e-6
+max_step = 2e-9
+print_step = 1e-6
+print = ["GradientBuck.output"]
+streams = ["output"]
+
+[run.switched]
+top = "GradientSwitched"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 5e-6
+print = ["GradientSwitched.cap"]
+streams = ["end"]
+
+[run.passed]
+top = "GradientPassed"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 5e-6
+print = ["GradientPassed.cap"]
+streams = ["end"]
+
+[run.reset]
+top = "GradientReset"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 5e-6
+print = ["GradientReset.held_out"]
+streams = ["end"]
+
+[run.delayed]
+top = "GradientDelayed"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 5e-6
+print = ["GradientDelayed.cap"]
+streams = ["end"]
+
+[run.discharge]
+top = "GradientDischarge"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientDischarge.cap"]
+streams = ["end"]
+
+[run.junction]
+top = "GradientJunction"
+analysis = "transient"
+stop = 3.5e-4
+max_step = 5e-7
+print = ["GradientJunction.node"]
+streams = ["end"]
+
+[run.edges]
+top = "GradientEdges"
+analysis = "transient"
+stop = 2.2e-3
+max_step = 1e-6
+print = ["GradientEdges.cap"]
+streams = ["one", "two", "three", "end"]
+
+[run.chained]
+top = "GradientChained"
+analysis = "transient"
+stop = 2.2e-3
+max_step = 1e-6
+print = ["GradientChained.cap"]
+streams = ["one", "two", "three", "end"]
+
+[run.turning]
+top = "GradientTurning"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 4e-5
+print = ["GradientTurning.cap"]
+streams = ["seen"]
+
+[run.wave]
+top = "GradientWave"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 4e-5
+print = ["GradientWave.cap"]
+streams = ["seen"]
+
+[run.settled]
+top = "GradientSettled"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientSettled.cap"]
+streams = ["end"]
+
+[run.lagged]
+top = "GradientLagged"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientLagged.later"]
+streams = ["end"]
+
+[run.slewed]
+top = "GradientSlewed"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientSlewed.slow"]
+streams = ["before", "end"]
+
+[run.limited]
+top = "GradientLimited"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientLimited.node"]
+streams = ["end"]
+
+[run.wrapped]
+top = "GradientWrapped"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientWrapped.rail"]
+streams = ["held", "chosen"]
+
+[run.narrow]
+top = "GradientNarrow"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientNarrow.cap"]
+streams = ["end", "rail"]
+
+[run.wide]
+top = "GradientWide"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientWide.cap"]
+streams = ["end", "rail"]

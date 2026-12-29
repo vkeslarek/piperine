@@ -1,0 +1,16 @@
+//! Twin of `nmos_sti_edge.cir`: nmos, the STI edge current (coisti 1, wsti 1e-7, nsti, vthsti, scsti1, scsti2 with their l, w, p coefficients, wl1, wl1p with wstil), no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7), W = 5 um: id-vgs from -1 V to 3 V at vds = 5 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+
+module NmosStiEdge() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 5.0 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { l: 1e-06, corsrd: 0, coovlps: Some(0), coisti: 1, cordrift: 0, nover: 1e+17, novers: Some(0.0), wl1: 2e-06, wl1p: 1.2, rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, wsti: 1e-07, wstil: 1.0, scsti1: 5.0, scsti2: 1.0, vthsti: 0.1, qme2: 1.0, dlyov: Some(0.0), xldld: 1e-07, rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0, lnsti: 1e+16, wnsti: 5e+16, pnsti: 5e+16, lvthsti: 0.05, wvthsti: 0.25, pvthsti: 0.25, lscsti1: 1.0, wscsti1: 5.0, pscsti1: 5.0, lscsti2: 0.2, wscsti2: 1.0, pscsti2: 1.0 }(d, g, s, b);
+}

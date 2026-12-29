@@ -1,7 +1,7 @@
 //! Handles over modules: their ports, params, signals, `let` names, definitions and generation.
 
 use super::{Behavior, Declaration, ReflectedExpression, ReflectedInstance, ReflectedNature, ReflectedPattern, Reflect, ReflectedType};
-use crate::pom::body::{BehaviorKind, BodyTypeKind};
+use crate::pom::body::BehaviorKind;
 use crate::pom::declaration::{
     BindingData, BindingOrigin, DeclarationKind, DefinitionData, Direction, GenerationElseNode, GenerationData, LetData,
     ModuleData, ParamData, PortData, SignalData,
@@ -11,7 +11,6 @@ use crate::pom::Design;
 use crate::pom::ids::DeclarationId;
 use crate::pom::resolution::{PortKind, PomResolution};
 use crate::pom::body::LiteralKind;
-use crate::pom::language_items::LanguageItem;
 
 
 
@@ -79,6 +78,12 @@ impl<'d> ReflectedModule<'d> {
         self.declaration.children().into_iter().filter_map(|c| c.as_port()).collect()
     }
 
+    /// Whether the module can be a run's top with nothing said of it: it has no port and no result, so nothing outside it
+    /// connects to it or reads it (§23.1 rule 1).
+    pub fn stands_alone(self) -> bool {
+        self.ports().is_empty() && self.result_type().is_none()
+    }
+
     /// The first port named `name` in the member table, if present.
     pub fn port(self, name: &str) -> Option<ReflectedPort<'d>> {
         self.first_declared(name, Declaration::as_port)
@@ -128,9 +133,12 @@ impl<'d> ReflectedModule<'d> {
         self.deep().into_iter().filter_map(|c| c.as_let()).collect()
     }
 
-    /// The named expression `name` introduced by a body `let`.
+    /// The named expression `name` introduced by a body `let`: of a name the alternatives of an or-pattern bind, the declaration
+    /// a read of it resolves to.
     pub fn named(self, name: &str) -> Option<ReflectedBinding<'d>> {
-        self.lets().into_iter().flat_map(|l| l.bindings()).find(|b| b.name() == Some(name))
+        let design = self.declaration.design();
+        let (_, binding) = self.lets().into_iter().flat_map(|l| design.names_defined_by(l.data().pattern)).find(|(bound, _)| bound == name)?;
+        Declaration::new(design, binding).as_binding()
     }
 
     /// The definitions in source order, including those inside generation.
@@ -188,7 +196,7 @@ impl<'d> ReflectedModule<'d> {
     }
 
     /// Is this an `extern "intrinsic" module`: a core module whose body the simulator provides, declared only in the crate
-    /// `std` (`ddt`, `cross`, §14)?
+    /// `std` (`noise`, `at`, §14)?
     pub fn is_intrinsic(self) -> bool {
         self.data().abi.as_ref().is_some_and(crate::pom::body::Literal::is_intrinsic_abi)
     }
@@ -285,19 +293,7 @@ impl<'d> ReflectedParam<'d> {
         self.data().where_.map(|e| self.declaration.design().expression(e))
     }
 
-    /// No default, and a type that is neither `Option<t>` nor `t?` of `std/option.msl` (§3.2.7).
-    pub fn is_required(self) -> bool {
-        if self.data().default.is_some() {
-            return false;
-        }
-        let design = self.declaration.design();
-        match &design.type_node(self.data().value_type).kind {
-            BodyTypeKind::Path(p) => design.path_node(*p).segments.last().is_none_or(|s| !design.language_items().names(s.resolution, LanguageItem::Option)),
-            // `t?` is the same type as `Option<t>`: omitting it is allowed
-            BodyTypeKind::Optional(_) => false,
-            _ => true,
-        }
-    }
+
 }
 
 
@@ -325,6 +321,11 @@ impl<'d> Signal<'d> {
     /// The signal's initial-value expression, if written.
     pub fn initial_value(self) -> Option<ReflectedExpression<'d>> {
         self.data().initial_value.map(|e| self.declaration.design().expression(e))
+    }
+
+    /// The `where` the signal's committed values meet, if written.
+    pub fn where_clause(self) -> Option<ReflectedExpression<'d>> {
+        self.data().where_.map(|e| self.declaration.design().expression(e))
     }
 
     /// The nature of the signal's type, through arrays and `flip`.
@@ -366,7 +367,7 @@ impl<'d> Let<'d> {
         self.declaration.design().expression(self.data().value)
     }
 
-    /// The names the pattern introduces, in source order.
+    /// The names the pattern introduces as written, in source order: one for each alternative of an or-pattern.
     pub fn bindings(self) -> Vec<ReflectedBinding<'d>> {
         self.declaration.children().into_iter().filter_map(|c| c.as_binding()).collect()
     }
@@ -786,6 +787,6 @@ impl<'d> ReflectedModule<'d> {
     /// in source order.
     pub fn instantiated_by(self) -> Vec<super::ReflectedInstance<'d>> {
         let design = self.declaration().design();
-        design.index.instantiated_by(self.declaration().id()).iter().map(|e| super::ReflectedInstance::new(design, *e)).collect()
+        design.index().instantiated_by(self.declaration().id()).iter().map(|e| super::ReflectedInstance::new(design, *e)).collect()
     }
 }

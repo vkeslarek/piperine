@@ -27,6 +27,9 @@ pub struct RawTerm<'a> {
     /// The absolute tolerance of the compaction of a `CONVOLUTION` term's history: a discrete pin holding a real at
     /// byte 0, or `SESSION_DEFAULT` (ABI §6.1.1).
     pub compaction_absolute_tolerance: u32,
+    /// How a `DELAY` term reads its history between accepted points: a `delay_interpolation::*` constant (ABI §6.1). Every
+    /// other operator writes `LINEAR`.
+    pub interpolation: u32,
 }
 
 /// A limit: a value held between Newton iterations (ABI §6.2).

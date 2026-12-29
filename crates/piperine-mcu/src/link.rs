@@ -126,7 +126,7 @@ pub enum Effect {
 
 /// What the firmware waits for when it yields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Wait {
+pub enum FirmwareWait {
     /// A digital read at `at`: the levels of the microstep the wake at `at` fires in.
     Digital {
         /// The instant of the read.
@@ -152,7 +152,7 @@ pub struct Yield {
     /// The outputs written since the last yield, in firmware order, so their instants never decrease.
     pub effects: Vec<Effect>,
     /// What the firmware waits for.
-    pub wait: Wait,
+    pub wait: FirmwareWait,
 }
 
 /// What the device sends the firmware thread.
@@ -491,7 +491,7 @@ impl FirmwareThread {
 
 #[cfg(test)]
 mod tests {
-    use super::{ConverterBits, FirmwareLink, FirmwarePort, LinkFault, PIN_COUNT, Resume, Wait, Yield};
+    use super::{ConverterBits, FirmwareLink, FirmwarePort, LinkFault, PIN_COUNT, Resume, FirmwareWait, Yield};
     use crate::tick::Tick;
     use std::rc::Rc;
     use std::sync::Arc;
@@ -514,7 +514,7 @@ mod tests {
 
         /// A yield with no effects that waits for the instant `at`.
         fn wait_until(at: u64) -> Yield {
-            Yield { effects: Vec::new(), wait: Wait::Time { at: Tick(at) } }
+            Yield { effects: Vec::new(), wait: FirmwareWait::Time { at: Tick(at) } }
         }
 
         /// Sleeps long enough for a thread that could run to have run.

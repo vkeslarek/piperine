@@ -150,22 +150,19 @@ impl CrateGraph {
 
     /// The name of the crate whose root file is `path`: the file stem, with every character that is
     /// no ASCII letter, digit or `_` replaced by `_` and a `_` before a leading digit. A stem that is
-    /// then a keyword, `std` or `_` gets a `_` appended, and is returned as the second value so that the
-    /// design can report it (`E0171`).
-    pub(super) fn crate_name_of(path: &Path) -> (String, Option<String>) {
+    /// then a keyword, `std` or `_` gets a `_` appended (§3.6.4).
+    pub(super) fn crate_name_of(path: &Path) -> String {
         let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let mut name: String = stem.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' }).collect();
         if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
             name.insert(0, '_');
         }
-        // A file with no stem at all (the empty design's synthetic root) is `_` by construction and
-        // reports nothing; a stem that is itself `_` is reserved like any other.
-        if Self::is_crate_name(&name) || stem.is_empty() {
-            return (name, None);
+        // A file with no stem at all (the empty design's synthetic root) is `_` by construction;
+        // a stem that is itself `_` is reserved like any other.
+        if !stem.is_empty() && !Self::is_crate_name(&name) {
+            name.push('_');
         }
-        let reserved = name.clone();
-        name.push('_');
-        (name, Some(reserved))
+        name
     }
 
     /// `name` when it is a crate name, else the error that says so.

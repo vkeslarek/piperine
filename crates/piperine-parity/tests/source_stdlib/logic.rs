@@ -6,7 +6,7 @@
 
 use piperine_parity::source::run;
 
-use piperine_api::ApiRecordField;
+use piperine_api::RecordField;
 use run::SourceRun;
 
 /// The model files of `tests/logic/`.
@@ -25,6 +25,17 @@ fn logic_lays_out_two_planes() {
     // §22.1.1 rule 1 (EU-07 AC 1, 2): `Logic<4>` is `binary` then `value`, one byte each. `Logic::from(0b1010u4)` is
     // all-binary (`binary` 1111) over `value` 1010; the literal `{ binary: 3, value: 5 }` is itself
     RUN.assert_commits("planes.msl", &["m0", "m1"], &[vec![15, 10], vec![3, 5]]);
+}
+
+#[test]
+fn a_pattern_call_and_a_logic_call_in_a_function_give_their_values() {
+    // §22.1.4: 3 matches `0000001x` wherever the call stands (`arm` takes its `false` arm, 3 holding no X), and
+    // `logic("0000001x")` is `binary` 11111110 over `value` 00000010
+    let bit = |value: u8| vec![value];
+    RUN.assert_commits("positions_reaction.msl", &["d0", "d1", "d2", "d3", "d4", "w"], &[bit(1), bit(0), bit(1), bit(1), bit(1), vec![254, 2]]);
+    let nodes = ["n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7"];
+    let found = RUN.operating_point("positions_nodes.msl", "NodesBench", &nodes);
+    assert!(found.iter().all(|volts| (volts - 1.0).abs() < 1e-9), "{found:?}");
 }
 
 #[test]
@@ -69,11 +80,11 @@ fn a_logic_bit_rises_into_one_and_falls_into_zero() {
     // started. `l` steps through 1, 0, Z, 1, X, 0, 1, Z, 0 from X: it rises at steps 1 (from X), 4 (from Z) and 7 (from
     // 0) and falls at steps 2 (from 1), 6 (from X) and 9 (from Z); 0 to Z, 1 to X and 1 to Z are changes that are no edge
     let records = RUN.records_of("edges.msl", "Bench");
-    let edges: Vec<(String, Vec<ApiRecordField>)> = records
+    let edges: Vec<(String, Vec<RecordField>)> = records
         .into_iter()
         .map(|record| (record.stream.to_string(), record.fields.iter().map(|(_, field)| field.clone()).collect()))
         .collect();
-    let step = |kind: &str, at: i128| (kind.to_string(), vec![ApiRecordField::Integer(at)]);
+    let step = |kind: &str, at: i128| (kind.to_string(), vec![RecordField::Integer(at)]);
     let wanted = [step("rise", 1), step("fall", 2), step("rise", 4), step("fall", 6), step("rise", 7), step("fall", 9)];
     assert_eq!(edges, wanted);
 }
@@ -285,11 +296,11 @@ fn an_option_of_logic_is_none_or_a_whole_vector() {
     // §3.3.3, §3.3.4 (EU-06 AC 3, C22): a carrier of `Option<Logic<4>>` starts at `None` and holds `Some` of four four-state
     // levels once committed. `o` is never driven, so it reads `None` (1) at every edge; `p` reads `None` at the edge of its own
     // commit and `Some` (2) at every later one, with `unwrap_or` giving `10xz`: `binary` 1100, `value` 1001
-    let seen: Vec<Vec<ApiRecordField>> = RUN.records_of("options.msl", "Bench").into_iter().filter(|record| record.stream == "seen").map(|record| record.fields.iter().map(|(_, field)| field.clone()).collect()).collect();
+    let seen: Vec<Vec<RecordField>> = RUN.records_of("options.msl", "Bench").into_iter().filter(|record| record.stream == "seen").map(|record| record.fields.iter().map(|(_, field)| field.clone()).collect()).collect();
     assert!(seen.len() > 1, "more than one rising edge");
-    assert_eq!(seen[0], [ApiRecordField::Integer(1), ApiRecordField::Integer(1), ApiRecordField::Integer(0b0000), ApiRecordField::Integer(0b1111)], "`None` of `p` reads the fallback `zzzz`");
+    assert_eq!(seen[0], [RecordField::Integer(1), RecordField::Integer(1), RecordField::Integer(0b0000), RecordField::Integer(0b1111)], "`None` of `p` reads the fallback `zzzz`");
     for record in &seen[1..] {
-        assert_eq!(*record, [ApiRecordField::Integer(1), ApiRecordField::Integer(2), ApiRecordField::Integer(0b1100), ApiRecordField::Integer(0b1001)], "`Some(10xz)` after the commit");
+        assert_eq!(*record, [RecordField::Integer(1), RecordField::Integer(2), RecordField::Integer(0b1100), RecordField::Integer(0b1001)], "`Some(10xz)` after the commit");
     }
 }
 

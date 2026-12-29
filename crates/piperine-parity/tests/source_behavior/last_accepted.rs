@@ -71,6 +71,15 @@ fn sm18_ac8_mos1_s_meyer_charge_written_q_q() {
     }
 }
 
+#[test]
+fn the_six_signals_of_the_meyer_charges_are_no_unknown() {
+    // Part II §6 rule 19: each charge and each held capacitance is contributed once from values of the block and from `last_accepted` of
+    // itself, which is no read within the solve: the body keeps the four nodes of its ports, as the transistor of the deck does
+    let ir = ParityProject::new(&MeyerCharge::path("meyer_charge.msl")).elaborate(MeyerCharge::TOP).unwrap_or_else(|rejection| panic!("{rejection}"));
+    let gate = ir.bodies().find(|body| body.name() == "MeyerGate").expect("the body MeyerGate");
+    assert_eq!(gate.nodes().iter().map(|node| node.name.as_str()).collect::<Vec<_>>(), ["g", "d", "s", "b"]);
+}
+
 /// The design of `tests/operators/last_accepted_jump.msl`, run for 100 ns.
 struct JumpRun {
     /// `(time, v(m), v(q))` at every point of the transient: the input of `last_accepted` and what `Hold` wrote from it.

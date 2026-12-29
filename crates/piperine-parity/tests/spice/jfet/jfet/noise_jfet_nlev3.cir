@@ -1,0 +1,8 @@
+* JFET channel noise in the linear region, nlev=3 (tests/e2e/twins/noise_jfet_nlev3.cir, with Rd noiseless: the twins' resistor has no noise)
+Vdd supply 0 DC 5
+Vg g 0 DC 0 AC 1
+Rd supply d 5k noisy=0
+J1 d g 0 JMOD
+.model JMOD NJF (vto=-2 beta=1e-3 lambda=0 kf=0 nlev=3)
+.noise v(d) Vg dec 10 1k 100k
+.end

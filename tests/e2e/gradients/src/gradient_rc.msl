@@ -1,0 +1,48 @@
+//! `gradient_rc`: a capacitor charged from 0 to a threshold; the source then drops to 0. The numbers of
+//! `.specs/features/gradients/reference/saltation.py`, at `R = 1k`, `C = 1u`, `dc = 1 V`, `vth = 0.6 V`:
+//!
+//! ```text
+//! t*        = -R C ln(1 - vth / dc)                     =  9.162907319e-4 s
+//! dt*/dR    = t* / R                                    =  9.162907319e-7 s/ohm
+//! x(T)      = vth dc / (dc - vth) exp(-T / (R C))
+//! dx(T)/dR  = x(T) T / (R^2 C)                          =  4.060058497e-4 V/ohm      at T = 2 ms
+//! ```
+//!
+//! The record `edge` holds `t*`, the record `end` holds `x(2 ms)`. A solver that leaves out the motion of the event is 76 % off
+//! in the last line.
+
+use crate::{Capacitor, Detector, Resistor};
+
+/// A source of `dc` until `off` rises, and of 0 after it.
+pub module DroppingSource(p: Electrical, in off: Bit) {
+    /// The voltage before the drop.
+    dc: f64 = 1.0;
+}
+
+analog for DroppingSource {
+    v(p) +> if off {
+        0.0
+    } else {
+        dc
+    };
+}
+
+/// The RC, its detector, and the source the detector drops.
+pub module GradientRc() {
+    signal drive: Electrical;
+    signal cap: Electrical = 0.0;
+    signal over: Bit;
+    pub let source = DroppingSource(drive, over) { dc: 1.0 };
+    pub let series = Resistor(drive, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
+    pub let comparator = Detector(cap, over) { vth: 0.6 };
+}
+
+digital for GradientRc {
+    on over.rise() {
+        emit("edge", t: now());
+    }
+    on at(2m) {
+        emit("end", x: v(cap));
+    }
+}

@@ -1,0 +1,12 @@
+* behavioral_rate: a B source over `ddt` of a net that rises 5 V in 200 ns, rests and falls 5 V in 100 ns: 25 mV, 0 and -50 mV.
+* The twin is behavioral_rate.msl. On a straight line every difference formula is exact, so the comparison holds the operator and not
+* the formula of either integrator. `.options interp` prints on the grid of multiples of tstep.
+V1 a 0 PULSE(0 5 50n 200n 100n 100n 1)
+B1 y 0 V=1n*ddt(v(a))
+R1 y 0 1k
+.options interp reltol=1e-6
+.control
+tran 1n 500n 0 0.1n
+wrdata behavioral_rate_tran v(y)
+.endc
+.end

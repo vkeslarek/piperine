@@ -75,14 +75,16 @@ impl SvgPlot {
     }
 
     /// A step path: the value holds until the next abscissa. A bool is low or high; an integer
-    /// is placed between the lane's smallest and largest; an unknown breaks the path.
+    /// is placed between the lane's smallest and largest; an unknown breaks the path, which starts
+    /// again at the next known value.
     fn steps(lane: Rectangle, x: &Axis, steps: &[(f64, TableCell)], area: &Rectangle) -> String {
         let ints: Vec<i128> = steps.iter().filter_map(|(_, c)| if let TableCell::Integer(v) = c { Some(*v) } else { None }).collect();
         let (lo, hi) = (ints.iter().min().copied().unwrap_or(0), ints.iter().max().copied().unwrap_or(1));
         let level = |cell: &TableCell| -> Option<f64> {
             let unit = match cell {
                 TableCell::Bool(b) => f64::from(u8::from(*b)),
-                TableCell::Integer(v) if hi > lo => (*v - lo) as f64 / (hi - lo) as f64,
+                // the distances from the smallest, which `u128` holds however wide the lane
+                TableCell::Integer(v) if hi > lo => v.abs_diff(lo) as f64 / hi.abs_diff(lo) as f64,
                 TableCell::Integer(_) => 0.5,
                 _ => return None,
             };
@@ -92,12 +94,15 @@ impl SvgPlot {
         let mut previous: Option<f64> = None;
         for (at, cell) in steps {
             let px = x.place(*at, area.left, area.left + area.width);
-            match (level(cell), previous) {
-                (Some(y), Some(before)) => d.push_str(&format!("L{px:.2} {before:.2} L{px:.2} {y:.2} ")),
-                (Some(y), None) => d.push_str(&format!("M{px:.2} {y:.2} ")),
-                (None, _) => {}
+            let current = level(cell);
+            // the value before holds up to here, whatever follows it
+            if let Some(before) = previous {
+                d.push_str(&format!("L{px:.2} {before:.2} "));
             }
-            previous = level(cell);
+            if let Some(y) = current {
+                d.push_str(&format!("{}{px:.2} {y:.2} ", if previous.is_some() { "L" } else { "M" }));
+            }
+            previous = current;
         }
         d.trim_end().to_string()
     }
@@ -120,7 +125,7 @@ mod tests {
         /// time 0..4 and two real signals `a` (0..8) and `b` (8..0).
         fn two_signals() -> Table {
             let rows = (0..5).map(|k| vec![TableCell::Real(f64::from(k)), TableCell::Real(f64::from(2 * k)), TableCell::Real(f64::from(8 - 2 * k))]).collect();
-            Table { columns: vec!["time".into(), "Top.a".into(), "Top.b".into()], rows }
+            Table::new(vec!["time".into(), "Top.a".into(), "Top.b".into()], rows)
         }
 
         fn transient() -> RequestAnalysis {
@@ -168,12 +173,43 @@ mod tests {
         assert!(text.contains(">time</text>"));
         // an ac plot has two panels, so two of each axis, `freq` titling both x axes
         let row = |f: f64, m: f64, p: f64| vec![TableCell::Real(f), TableCell::Real(m), TableCell::Real(p)];
-        let table = Table { columns: vec!["freq".into(), "mag(T.o)".into(), "phase(T.o)".into()], rows: vec![row(1e3, 1.0, 0.0), row(1e5, 0.5, -45.0), row(1e7, 0.1, -90.0)] };
+        let table = Table::of(vec!["freq".into(), piperine_api::TableColumn::magnitude("T.o", Some(0)), piperine_api::TableColumn::phase("T.o", Some(0))], vec![row(1e3, 1.0, 0.0), row(1e5, 0.5, -45.0), row(1e7, 0.1, -90.0)].into());
         let ac = SamplePlot::svg(&table, &RequestAnalysis::Ac { from: 1e3, to: 1e7, grid: RequestGrid::PerDecade(1) });
         assert_eq!(ac.matches("<rect class=\"panel\"").count(), 2);
         assert_eq!(ac.matches("class=\"axis-title x\"").count(), 2);
         assert_eq!(ac.matches(">freq</text>").count(), 2);
         assert!(ac.contains(">magnitude (dB)</text>") && ac.contains(">phase (degrees)</text>"));
+    }
+
+    /// The path of the one lane of a transient whose discrete column holds `cells` at the times 0, 1, 2, ..
+    struct SampleLane;
+
+    impl SampleLane {
+        fn path(cells: Vec<TableCell>) -> String {
+            let rows: Vec<Vec<TableCell>> = cells.into_iter().enumerate().map(|(k, cell)| vec![TableCell::Real(k as f64), cell]).collect();
+            let table = Table::new(vec!["time".into(), "n".into()], rows.into());
+            let text = SamplePlot::svg(&table, &SamplePlot::transient());
+            let line = text.lines().find(|l| l.starts_with("<path class=\"lane\"")).expect("a lane");
+            let from = line.find(" d=\"").expect("a path") + 4;
+            line[from..from + line[from..].find('"').expect("its end")].to_string()
+        }
+    }
+
+    #[test]
+    fn a_lane_value_holds_until_the_next_abscissa_even_an_unknown_one() {
+        // one lane leaves the panel 410 - 28 = 382 high, so the lane is y 402..430, low at 426 and high at 406. Times 0
+        // to 3 are x = 70, 306.67, 543.33, 780. 0 holds to t = 1, 10 from there to t = 2 although nothing is known
+        // then, and the path starts again at t = 3
+        let cells = vec![TableCell::Integer(0), TableCell::Integer(10), TableCell::Text("x".into()), TableCell::Integer(5)];
+        assert_eq!(SampleLane::path(cells), "M70.00 426.00 L306.67 426.00 L306.67 406.00 L543.33 406.00 M780.00 416.00");
+    }
+
+    #[test]
+    fn a_lane_of_the_widest_integers_is_drawn() {
+        // the span from the smallest to the largest `i128` is past `i128::MAX`: the ends are the lane's low and high, and
+        // 0 is half way, at 416
+        let cells = vec![TableCell::Integer(i128::MIN), TableCell::Integer(i128::MAX), TableCell::Integer(0)];
+        assert_eq!(SampleLane::path(cells), "M70.00 426.00 L425.00 426.00 L425.00 406.00 L780.00 406.00 L780.00 416.00");
     }
 
     #[test]
@@ -182,7 +218,7 @@ mod tests {
         assert_eq!(SamplePlot::svg(&SamplePlot::two_signals(), &SamplePlot::transient()), SamplePlot::svg(&SamplePlot::two_signals(), &SamplePlot::transient()));
         // a name with markup is escaped, never written raw
         let rows = vec![vec![TableCell::Real(0.0), TableCell::Real(1.0)], vec![TableCell::Real(1.0), TableCell::Real(2.0)]];
-        let table = Table { columns: vec!["time".into(), "a<b&\"c\"".into()], rows };
+        let table = Table::new(vec!["time".into(), "a<b&\"c\"".into()], rows.into());
         let text = SamplePlot::svg(&table, &SamplePlot::transient());
         assert!(text.contains("data-signal=\"a&lt;b&amp;&quot;c&quot;\""), "{text}");
     }

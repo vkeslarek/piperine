@@ -1,0 +1,59 @@
+//! items: 11/17, 12.1.22, 13/5, 14.5.3, 14.5.4, 14/9
+//! expect: run transient top=Top stop=6u max_step=100n
+//! checks: 11/17, 12.1.22 left, 12.1.22 restart, 13/5, 14.5.3, 14.5.4, 14/9
+
+// At 1 us `high` commits. The step that arrives there solved on the left value; the first step after it reads the change, and it is at
+// most a tenth of the step before. Over that step `ddt` is the change divided by the step: 1 V over h for the node that stepped, and
+// 1 V/us still for the ramp, whose history the jump leaves. The switch takes its kind from the new value, and the crossing of the step
+// fires at that time point, not at 1 us. The delay stands in an arm that is off until 4 us: the history of the ramp advanced all the
+// same, so at 5 us it gives the 3 V of 3 us.
+module Top() {
+    signal ramp: Electrical;
+    signal rate: Electrical;
+    signal level: Electrical;
+    signal slope: Electrical;
+    signal src: Electrical;
+    signal sw: Electrical;
+    signal late: Electrical;
+    signal over: Tracked;
+    signal high: Bit = false;
+    signal on_late: Bit = false;
+    signal read: Bit = false;
+    signal crossed_at: Bit<f64> = 0.0;
+    signal left_step: Bit<f64> = 0.0;
+    signal previous: Bit<f64> = 0.0;
+}
+analog for Top {
+    v(ramp) +> 1.0e6 * now();
+    v(rate) +> ddt(ramp);
+    v(level) +> if high { 1.0 } else { 0.0 };
+    v(slope) +> ddt(level);
+    v(src) +> 1.0;
+    i(src, sw) +> v(src, sw) / 1k;
+    if high { v(sw) +> 0.0; } else { i(sw) +> v(sw) / 1k; }
+    potential(over) +> v(level) - 0.5;
+    v(late) +> if on_late { delay(ramp, 2u) } else { 0.0 };
+}
+digital for Top {
+    on at(1u) {
+        high <- true;
+    }
+    on settle() && (now() - 1.0u).abs() < 1.0e-15 {
+        require("12.1.22 left", high && v(level) == 0.0 && (v(sw) - 0.5).abs() < 1.0e-9);
+        left_step <- now() - previous;
+    }
+    on cross(over) { crossed_at <- now(); }
+    on settle() && high && now() > 1.0u + 1.0e-15 && !read {
+        require("12.1.22 restart", now() - 1.0u <= 0.1 * left_step * 1.000001);
+        require("14.5.4", (v(slope) * (now() - 1.0u) - 1.0).abs() < 1.0e-6);
+        require("11/17", v(sw).abs() < 1.0e-9 && v(level) == 1.0);
+        require("13/5", crossed_at == now());
+        read <- true;
+    }
+    on settle() && now() > 200n {
+        require("14.5.3", (v(rate) - 1.0e6).abs() < 1.0);
+    }
+    on settle() { previous <- now(); }
+    on at(4u) { on_late <- true; }
+    on at(5u) { require("14/9", (v(late) - 3.0).abs() < 1.0e-6); }
+}

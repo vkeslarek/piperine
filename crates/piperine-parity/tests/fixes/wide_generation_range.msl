@@ -1,0 +1,14 @@
+// A generation `for` goes over a range of any integer type (§8.2.23, §1.8.9): one resistor for each integer, its value read from the
+// loop variable. Each `a<k>` takes 1 A.
+module Resistor(p: Electrical, n: Electrical) { r: f64; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Source(p: Electrical) {}
+analog for Source { i(gnd, p) +> 1.0; }
+module Bench() {
+    signal a1: Electrical; let s1 = Source(a1);
+    for k in 0u128..3u128 { let r = Resistor { r: 1.0 / (k as f64 + 1.0) }(a1, gnd); }
+    signal a2: Electrical; let s2 = Source(a2);
+    for k in (1u128 << 100)..=((1u128 << 100) + 1u128) { let q = Resistor { r: 1.0 / ((k - (1u128 << 100)) as f64 + 1.0) }(a2, gnd); }
+    signal a3: Electrical; let s3 = Source(a3); let load3 = Resistor { r: 2.0 }(a3, gnd);
+    for k in 3u128..3u128 { let e = Resistor { r: 1.0 }(a3, gnd); }
+}

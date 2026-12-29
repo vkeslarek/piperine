@@ -1,0 +1,8 @@
+* ngspice's deck tests/mesa/mesa15.cir: the subthreshold current of a level 2 device at ts = td = 400 C
+VDS supply 0 DC 0.1
+VIDS supply d DC 0
+VGS g 0 DC 0
+Z1 d g 0 mesmod l=1u w=20u ts=400 td=400
+.model mesmod nmf level=2 rd=31 rs=31
+.dc vgs -3 0 0.05
+.end

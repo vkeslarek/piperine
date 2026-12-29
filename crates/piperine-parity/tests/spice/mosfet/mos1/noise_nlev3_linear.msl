@@ -1,0 +1,14 @@
+//! Twin of `noise_nlev3_linear.cir`: the channel noise of nlev=3 in the linear region, where it reads the saturation voltage.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module NoiseNlev3Linear() {
+    signal vdd: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    let vsupply = Source { dc: 5.0 }(vdd, gnd);
+    let v1 = Source { dc: 3.0, ac: 1.0 }(g, gnd);
+    let rd = NoisyResistor { r: 6200.0 }(vdd, d);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(0.0001), l: Some(1e-06), vto: Some(1.0), kp: Some(2e-05), nlev: 3, gdsnoi: 0.8 }(d, g, gnd, gnd);
+}

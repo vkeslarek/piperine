@@ -1,0 +1,6 @@
+//! items: 3/12, note 3/4
+//! expect: refuse E0126 at 4:67
+
+fn again(x: Electrical, n: u8) -> f64 { if n == 0 { v(x) } else { again(x, n - 1) } }
+module Top() { signal o: Electrical; signal a: Electrical; }
+analog for Top { v(o) +> again(a, v(a) as u8); }

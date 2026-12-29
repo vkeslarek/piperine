@@ -1,68 +1,65 @@
-//! The body of a `fn` called inside a differentiated value, run symbolically (Part IV §14.2.3).
+//! The steps of a body that runs at elaboration: a `fn` that returns an `Event` (§13 rule 7), whose value is the events it
+//! names (`functions/events.rs`). The body is a list of steps, run in order over an environment that maps each parameter and each
+//! `let` to what it holds (`AnalogScope::values`): a `let`, a pattern and an assignment set a name to the value of their right side
+//! and, when it folds, to its constant.
 //!
-//! The call is expanded where it stands (`expansion.rs`) into one expression, so the derivative is built over it as
-//! over any other. The body is a list of steps, run in order over an environment that maps each parameter and each
-//! `let` to the expression it holds (`AnalogScope::values`):
-//!
-//! * a `let` and an assignment (`=` and `+=`) set a name to the expression of their right side;
-//! * an `if` whose condition folds takes its branch; one that does not forks the run: each branch runs on to the end
-//!   of the body, and the value is `if cond { first } else { second }`. So an early `return` inside an `if`, and
-//!   assignments in one branch only, need no merge: the code after the `if` runs in each branch;
-//! * a `for` over a range whose bounds fold is unrolled, its variable the constant of each iteration;
-//! * a `return` ends the run with its value; the last expression of the body without a `;` is the value too.
-//!
-//! A form with no finite symbolic reading (a `while`, a `loop`, a `break`, a `match` statement, a `let` that takes
-//! a pattern, a call made for its effect) ends the run with no value and no diagnostic: the call is left to the
-//! differentiator (`expansion.rs`), which differentiates the body as it runs, never a wrong value.
+//! A statement that only computes (a loop over numbers, an assignment to a field) and does not fold is lowered as the code it is:
+//! each name it assigns then holds a block that runs it and gives the name's value (`ValueLowering::values_after`).
 
 use super::AnalogLowering;
 use crate::elaboration::value::ValueLowering;
 use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr};
 
-use super::expansion::Environment;
+use crate::elaboration::constants::{Bindings, ConstFault};
+use crate::elaboration::digital::event_values::{EventPart, EventSourceBinding};
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::AnalogForm;
-use crate::msl::Span;
-use crate::pom::{BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind};
+use crate::elaboration::value::patterns::PatternSubject;
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution, BodyStatementId, BodyStatementKind};
 use crate::types::CheckedType;
 
-/// The most forks one expansion makes: each `if` that does not fold doubles the paths still to run.
-const FORKS: u32 = 1 << 12;
-
-/// The most iterations one loop of an expanded body is unrolled into.
-const ITERATIONS: i128 = 1 << 12;
+/// What takes the value of an expression of the body.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::elaboration) enum SymbolicTarget {
+    /// Nothing: the expression is a statement.
+    Statement,
+    /// The run: it is the event the body yields.
+    Result,
+    /// The names of the pattern of a `let`.
+    Pattern(PatternId),
+    /// The expression that reads it, of which it is the operand `.0`: held until that expression runs.
+    Operand(BodyExpressionId),
+}
 
 /// What an expanded body still has to run; the next step is the last of the list.
 #[derive(Clone)]
 pub(in crate::elaboration) enum SymbolicStep {
     /// A statement that is no expression: a `let`, a lone `;`.
     Statement(BodyStatementId),
-    /// An expression statement, and whether it is the value of the body.
-    Expression { expression: BodyExpressionId, value: bool },
-    /// A loop variable takes the constant of an iteration.
-    Iterate(DeclarationId, i128),
-    /// A loop variable goes out of scope.
-    Leave(DeclarationId),
+    /// An expression, and what takes its value.
+    Expression { expression: BodyExpressionId, target: SymbolicTarget },
+    /// The next pass of a loop, where a `continue` lands.
+    Pass(SymbolicPass),
+    /// The end of the operand `.0`, which gave `()` when nothing holds a value of it.
+    OperandEnd(BodyExpressionId),
+    /// The end of a loop, where a `break` lands, and what takes the value it carries.
+    LoopEnd(SymbolicTarget),
 }
 
-/// What a body is expanded for: it words the refusal of a form the expansion cannot run, so a diagnostic names the
-/// construct the author wrote.
-#[derive(Clone, Copy)]
-pub(in crate::elaboration) enum ExpandedBody {
-    /// A `fn` called inside a differentiated value (§14.2.3).
-    Differentiated,
-    /// A `fn` whose result is an `Event` (§13 rule 7).
-    EventFunction,
-}
-
-impl ExpandedBody {
-    /// The body as a diagnostic names it.
-    fn describes(self) -> &'static str {
-        match self {
-            ExpandedBody::Differentiated => "a `fn` called inside a `ddx`",
-            ExpandedBody::EventFunction => "a `fn` that returns an `Event`",
-        }
-    }
+/// The next pass of a loop.
+#[derive(Clone)]
+pub(in crate::elaboration) struct SymbolicPass {
+    /// The loop.
+    pub(in crate::elaboration) looped: BodyExpressionId,
+    /// How many passes ran before it.
+    pub(in crate::elaboration) position: usize,
+    /// How many passes a `for` has.
+    pub(in crate::elaboration) end: Option<usize>,
+    /// The integers a `for` over a range counts, one a pass.
+    pub(in crate::elaboration) counted: Option<std::rc::Rc<[TypeConstant]>>,
+    /// The array a `for` goes over, as it was where the loop began.
+    pub(in crate::elaboration) sequence: Option<EventSourceBinding>,
+    /// Whether what the condition of a `while` tests ran for this pass and is held. An exit in it leaves the loop around this one.
+    pub(in crate::elaboration) tested: bool,
 }
 
 /// Where a step leaves the run: the body is done with a value, or the next step runs.
@@ -73,248 +70,349 @@ pub(in crate::elaboration) enum SymbolicFlow<T = LoweredExpr> {
     Next,
 }
 
-impl AnalogLowering<'_, '_, '_> {
-    /// The value of the body `body` of a `fn` expanded at the call at `at`, its parameters bound in `scope`. `None`
-    /// after a diagnostic.
-    pub(super) fn run_body(&mut self, scope: &mut ElaboratorScope, body: &BlockNode, at: Span) -> Option<LoweredExpr> {
-        let mut steps = Vec::new();
-        self.push_block(&mut steps, &body.statements, true);
-        self.run_steps(scope, steps, at)
-    }
+/// What a choice of the body reads.
+#[derive(Clone, Copy)]
+pub(in crate::elaboration) enum SymbolicSelector {
+    /// A `bool`.
+    Condition(BodyExpressionId),
+    /// Whether `pattern` matches the value of `subject`.
+    Pattern { subject: BodyExpressionId, pattern: PatternId },
+}
 
-    /// Runs `steps` to the end of the body. `None` after a diagnostic.
-    fn run_steps(&mut self, scope: &mut ElaboratorScope, mut steps: Vec<SymbolicStep>, at: Span) -> Option<LoweredExpr> {
-        while let Some(step) = steps.pop() {
-            let flow = match step {
-                SymbolicStep::Iterate(variable, value) => {
-                    scope.values.unrolled.bind(variable, TypeConstant::Integer(value));
-                    SymbolicFlow::Next
-                }
-                SymbolicStep::Leave(variable) => {
-                    scope.values.unrolled.unbind(variable);
-                    SymbolicFlow::Next
-                }
-                SymbolicStep::Statement(stmt) => self.run_statement(scope, stmt)?,
-                SymbolicStep::Expression { expression: expr, value } => self.run_expression(scope, expr, value, &mut steps, at)?,
-            };
-            if let SymbolicFlow::Done(value) = flow {
-                return Some(value);
-            }
+impl SymbolicSelector {
+    /// The expression the choice reads.
+    pub(in crate::elaboration) fn expression(self) -> BodyExpressionId {
+        match self {
+            SymbolicSelector::Condition(expression) | SymbolicSelector::Pattern { subject: expression, .. } => expression,
         }
-        None
     }
+}
 
-    /// Pushes the statements `stmts` of a block on `steps`, the first to run last; the last of them, written with
-    /// no `;`, is the value when `value`.
-    pub(in crate::elaboration) fn push_block(&self, steps: &mut Vec<SymbolicStep>, stmts: &[BodyStatementId], value: bool) {
-        for (index, stmt) in stmts.iter().enumerate().rev() {
+/// Which way a choice of the body goes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::elaboration) enum SymbolicDecision {
+    /// The condition holds, or the pattern matches.
+    Taken,
+    /// It does not.
+    Skipped,
+    /// The run decides.
+    AtRun,
+}
+
+impl AnalogLowering<'_, '_, '_> {
+    /// Pushes the statements `stmts` of a block on `steps`, the first to run last; `target` takes the value of the last of them,
+    /// written with no `;`. A statement a parent's read of a `let` of an `analog` block does not need is left out (`analog_slice.rs`).
+    pub(in crate::elaboration) fn push_block(&self, scope: &ElaboratorScope, steps: &mut Vec<SymbolicStep>, stmts: &[BodyStatementId], target: SymbolicTarget) {
+        let is_left_out = |stmt: &BodyStatementId| scope.analog.slice.as_ref().is_some_and(|slice| slice.drops(*stmt));
+        for (index, stmt) in stmts.iter().enumerate().rev().filter(|(_, stmt)| !is_left_out(stmt)) {
             steps.push(match &self.state.design.statement_node(*stmt).kind {
-                BodyStatementKind::Expression { expression: expr, semi } => SymbolicStep::Expression { expression: *expr, value: value && !*semi && index + 1 == stmts.len() },
+                BodyStatementKind::Expression { expression, semi } => {
+                    let gives_value = !*semi && index + 1 == stmts.len();
+                    SymbolicStep::Expression { expression: *expression, target: if gives_value { target } else { SymbolicTarget::Statement } }
+                }
                 _ => SymbolicStep::Statement(*stmt),
             });
         }
     }
 
-    /// A statement that is no expression: a `let` of a name, or a lone `;`.
-    fn run_statement(&mut self, scope: &mut ElaboratorScope, stmt: BodyStatementId) -> Option<SymbolicFlow> {
-        let node = self.state.design.statement_node(stmt).clone();
-        match &node.kind {
-            BodyStatementKind::Empty => Some(SymbolicFlow::Next),
-            BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: None, .. } => {
-                self.bind_expanded_let(scope, *pat, *init, node.span, ExpandedBody::Differentiated)?;
-                Some(SymbolicFlow::Next)
-            }
-            _ => {
-                None
-            }
+    // ---- choices -----------------------------------------------------------------------------
+
+    /// What the condition `condition` of an `if` or a `while` reads.
+    pub(in crate::elaboration) fn selector_of(&self, condition: BodyExpressionId) -> SymbolicSelector {
+        match self.state.design.expression_node(self.state.design.inside_parentheses(condition)).kind {
+            BodyExpressionKind::Let { pattern, expression } => SymbolicSelector::Pattern { subject: expression, pattern },
+            _ => SymbolicSelector::Condition(condition),
         }
     }
 
-    /// `let name = init;`: the name holds the lowered initializer (an `Option` its pair, a `str` its text).
-    pub(in crate::elaboration) fn bind_expanded_let(&mut self, scope: &mut ElaboratorScope, pat: crate::pom::PatternId, init: BodyExpressionId, span: Span, body: ExpandedBody) -> Option<()> {
-        let BodyPatternKind::Identifier { binding, sub: None, .. } = self.state.design.pattern_node(pat).kind else {
-            self.refuse_with(scope.values.file, span, AnalogForm::LetOfPatternThatIsNoName, [body.describes().to_string()]);
-            return None;
+    /// Which way `selector` goes here.
+    pub(in crate::elaboration) fn decide(&mut self, scope: &ElaboratorScope, selector: SymbolicSelector) -> SymbolicDecision {
+        let holds = match selector {
+            SymbolicSelector::Condition(condition) => self.folded_choice(scope, condition),
+            SymbolicSelector::Pattern { pattern, .. } if self.takes_every_value(pattern) => Some(true),
+            SymbolicSelector::Pattern { subject, pattern } => {
+                let bindings = self.scope_bindings(scope);
+                self.state.constants.naming_nodes(|constants| constants.matched_names(pattern, subject, &bindings)).ok().map(|matched| matched.is_some())
+            }
         };
-        match self.typed_local(binding) {
-            Some(CheckedType::Str) => {
-                let text = self.digital().text_of(scope, init)?;
-                scope.digital.texts.insert(binding, text);
+        match holds {
+            Some(true) => SymbolicDecision::Taken,
+            Some(false) => SymbolicDecision::Skipped,
+            None => SymbolicDecision::AtRun,
+        }
+    }
+
+    /// Whether the condition `condition` of a choice between events holds, when it is known at elaboration: a constant one is, and
+    /// so is one over what the run holds.
+    pub(in crate::elaboration) fn folded_choice(&mut self, scope: &ElaboratorScope, condition: BodyExpressionId) -> Option<bool> {
+        if let Some(holds) = self.folded_decision(scope, condition) {
+            return Some(holds);
+        }
+        let bindings = self.scope_bindings(scope);
+        match self.state.constants.value(condition, &bindings) {
+            Ok(TypeConstant::Bool(holds)) => Some(holds),
+            _ => None,
+        }
+    }
+
+    /// Whether `pattern` tests nothing of the value it is matched with.
+    pub(in crate::elaboration) fn takes_every_value(&self, pattern: PatternId) -> bool {
+        match &self.state.design.pattern_node(pattern).kind {
+            BodyPatternKind::Wild | BodyPatternKind::Rest => true,
+            BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, sub, .. } => sub.is_none_or(|sub| self.takes_every_value(sub)),
+            BodyPatternKind::Identifier { resolution, .. } => self.names_struct(*resolution),
+            BodyPatternKind::Path(path) => self.names_struct(self.state.design.path_resolution(*path)),
+            BodyPatternKind::Tuple(items) | BodyPatternKind::Array(items) => items.iter().all(|item| self.takes_every_value(*item)),
+            BodyPatternKind::TupleStruct { path, patterns } => self.names_struct(self.state.design.path_resolution(*path)) && patterns.iter().all(|item| self.takes_every_value(*item)),
+            BodyPatternKind::Struct { path, fields, .. } => self.names_struct(self.state.design.path_resolution(*path)) && fields.iter().filter_map(|field| field.pattern).all(|item| self.takes_every_value(item)),
+            BodyPatternKind::Or(items) => items.iter().any(|item| self.takes_every_value(*item)),
+            BodyPatternKind::Literal(_) | BodyPatternKind::Range { .. } => false,
+        }
+    }
+
+    /// Whether `resolution` is a struct, whose pattern names its one form.
+    fn names_struct(&self, resolution: PomResolution) -> bool {
+        matches!(resolution, PomResolution::Declaration(named) if matches!(self.state.design.declaration_data(named).kind, DeclarationKind::Struct(_)))
+    }
+
+    // ---- names -------------------------------------------------------------------------------
+
+    /// `let pattern = source;`: each name of the pattern holds the part it takes. `None` after a diagnostic.
+    pub(in crate::elaboration) fn bind_pattern(&mut self, scope: &mut ElaboratorScope, pattern: PatternId, source: BodyExpressionId) -> Option<()> {
+        let source = self.state.design.inside_parentheses(source);
+        let kinds = (&self.state.design.pattern_node(pattern).kind, &self.state.design.expression_node(source).kind);
+        match kinds {
+            (BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, binding, sub: None, .. }, _) => {
+                let binding = *binding;
+                return self.bind_name(scope, binding, source);
             }
-            Some(ty) if ty.is_optional(self.state.design) => {
-                let pair = self.values().lower_option(scope, init)?;
-                scope.analog.option_values.insert(binding, (pair.is, pair.value));
+            // a tuple taken apart where it is written: each part is a source of its own
+            (BodyPatternKind::Tuple(parts), BodyExpressionKind::Tuple(values)) if parts.len() == values.len() && !parts.iter().any(|part| matches!(self.state.design.pattern_node(*part).kind, BodyPatternKind::Rest)) => {
+                let pairs: Vec<(PatternId, BodyExpressionId)> = parts.iter().copied().zip(values.iter().copied()).collect();
+                return pairs.into_iter().try_for_each(|(part, value)| self.bind_pattern(scope, part, value));
             }
-            _ => self.set_expanded_name(scope, binding, init)?,
+            _ => {}
+        }
+        let whole = self.typed(source);
+        if self.holds_optional_node(whole.as_ref()) {
+            return self.bind_matched(scope, pattern, source).map(|_| ());
+        }
+        // a value no name takes is read for what it computes, unless it is an event, which nothing reads
+        if matches!(self.state.design.pattern_node(pattern).kind, BodyPatternKind::Wild) {
+            let is_event = whole.is_some_and(|whole| self.digital().holds_event(&whole));
+            return if is_event { Some(()) } else { self.values().lower_expression(scope, source).map(|_| ()) };
+        }
+        let held = self.digital().event_bound_here(scope, source);
+        if self.bind_event_parts(scope, pattern, whole, &held)? {
+            return Some(());
+        }
+        let bindings = self.scope_bindings(scope);
+        let constants = self.state.constants.matched_names(pattern, source, &bindings).ok().flatten().unwrap_or_default();
+        self.bind_tested(scope, pattern, &PatternSubject::Reread(source), &constants)
+    }
+
+    /// Binds each name of `pattern` that takes an event, or a part that holds one, out of `held`, a value of type `whole`; whether
+    /// no other name is left to bind. `None` after a diagnostic.
+    fn bind_event_parts(&mut self, scope: &mut ElaboratorScope, pattern: PatternId, whole: Option<CheckedType>, held: &EventSourceBinding) -> Option<bool> {
+        let mut done = true;
+        for (name, path) in self.digital().pattern_parts(pattern, whole) {
+            if self.typed_local(name).is_some_and(|part| self.digital().holds_event(&part)) {
+                let Some(path) = path else {
+                    self.digital().refuse_event_of_an_alternative(scope, name);
+                    return None;
+                };
+                scope.digital.event_sources.insert(name, held.part(path));
+            } else {
+                done = false;
+            }
+        }
+        Some(done)
+    }
+
+    /// Binds each name of `pattern` that takes no event to the part of `subject` it takes, and to its constant among `constants`.
+    /// `None` after a diagnostic.
+    fn bind_tested(&mut self, scope: &mut ElaboratorScope, pattern: PatternId, subject: &PatternSubject, constants: &[(DeclarationId, TypeConstant)]) -> Option<()> {
+        let held = std::mem::replace(&mut scope.digital.no_locals, true);
+        let matched = self.values().test_pattern(scope, subject, pattern);
+        scope.digital.no_locals = held;
+        for (name, value) in matched?.bindings {
+            if scope.digital.event_sources.contains_key(&name) {
+                continue;
+            }
+            let constant = constants.iter().find(|(constant, _)| *constant == name).map(|(_, value)| *value);
+            Self::set_value(scope, name, value, constant);
         }
         Some(())
     }
 
-    /// The name `binding` holds the value of `source` from here on, and the constant it folds to, when it does.
-    fn set_expanded_name(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, source: BodyExpressionId) -> Option<()> {
-        let folded = self.fold_scalar(scope, source);
-        let value = self.values().lower_expression(scope, source)?;
-        scope.analog.values.insert(binding, value);
-        match folded {
-            Some(constant) => scope.values.unrolled.bind(binding, constant),
-            None => {
-                scope.values.unrolled.unbind(binding);
-            }
-        }
-        Some(())
-    }
-
-    /// An expression statement, or the value of the body when `value`.
-    fn run_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, value: bool, steps: &mut Vec<SymbolicStep>, at: Span) -> Option<SymbolicFlow> {
-        let expr = self.peel_parentheses(expr);
-        let node = self.state.design.expression_node(expr).clone();
-        match &node.kind {
-            BodyExpressionKind::Return(Some(returned)) => Some(SymbolicFlow::Done(self.values().lower_expression(scope, *returned)?)),
-            BodyExpressionKind::Assign { .. } => {
-                self.run_assignment(scope, expr, ExpandedBody::Differentiated)?;
-                Some(SymbolicFlow::Next)
-            }
-            BodyExpressionKind::If { condition: cond, then, else_ } => self.run_if(scope, *cond, then, *else_, value, steps, at),
-            BodyExpressionKind::Block(block) => {
-                self.push_block(steps, &block.statements, value);
-                Some(SymbolicFlow::Next)
-            }
-            BodyExpressionKind::For { pattern: pat, iter, body } => {
-                self.unroll_expanded(scope, *pat, *iter, body, steps, node.span, ExpandedBody::Differentiated)?;
-                Some(SymbolicFlow::Next)
-            }
-            BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } => {
-                None
-            }
-            BodyExpressionKind::Break(_) | BodyExpressionKind::Continue | BodyExpressionKind::Return(None) => {
-                None
-            }
-            _ if value => Some(SymbolicFlow::Done(self.values().lower_expression(scope, expr)?)),
+    /// `name` holds `value` from here on, and `constant` when it is a scalar one.
+    fn set_value(scope: &mut ElaboratorScope, name: DeclarationId, value: LoweredExpr, constant: Option<TypeConstant>) {
+        scope.digital.texts.remove(&name);
+        scope.analog.values.insert(name, value);
+        match constant {
+            Some(constant @ (TypeConstant::Integer(_) | TypeConstant::Bool(_) | TypeConstant::Real(_))) => scope.values.unrolled.bind(name, constant),
             _ => {
-                None
+                scope.values.unrolled.unbind(name);
             }
         }
     }
 
-    /// `name = value;` and `name op= value;`: the name of a parameter or a `let` holds the new expression.
-    pub(in crate::elaboration) fn run_assignment(&mut self, scope: &mut ElaboratorScope, assignment: BodyExpressionId, body: ExpandedBody) -> Option<()> {
-        let node = self.state.design.expression_node(assignment).clone();
-        let BodyExpressionKind::Assign { op, left: lhs, right: rhs } = node.kind else { return None };
-        let target = self.peel_parentheses(lhs);
-        let named = match &self.state.design.expression_node(target).kind {
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(decl)) if scope.analog.values.contains_key(&decl) => Some(decl),
+    /// `name` holds the value of `source` from here on (a `str` its text), and the constant it folds to, when it does.
+    pub(in crate::elaboration) fn bind_name(&mut self, scope: &mut ElaboratorScope, name: DeclarationId, source: BodyExpressionId) -> Option<()> {
+        match self.typed_local(name) {
+            Some(CheckedType::Str) if self.digital().is_text_known(scope, source) => {
+                let text = self.digital().text_of(scope, source)?;
+                scope.analog.values.remove(&name);
+                scope.digital.texts.insert(name, text);
+            }
+            Some(CheckedType::Node(_) | CheckedType::AnyNode) => {
+                let node = self.node_bound_to(scope, source)?;
+                scope.digital.handles.insert(name, node);
+            }
+            Some(held) if self.holds_optional_node(Some(&held)) => self.optional_argument(scope, name, source).bind(scope),
+            // a function or a closure that reaches a site stands for its source
+            _ if self.intrinsic_callable(scope, source).is_some() => {
+                let (source, environment) = self.held_callable(scope, source);
+                Self::name_callable(scope, name, source, environment);
+            }
+            // a name that holds an event stands for its source as it is here (§13 rule 8, `event_values.rs`)
+            Some(held) if self.digital().holds_event(&held) => {
+                let held = self.digital().event_bound_here(scope, source);
+                scope.digital.event_sources.insert(name, held);
+            }
+            _ => {
+                let folded = self.fold_scalar(scope, source);
+                let value = self.values().lower_expression(scope, source)?;
+                Self::set_value(scope, name, value, folded);
+            }
+        }
+        Some(())
+    }
+
+    /// `let name;`: the name holds the zero of its type until it is assigned, which is before it is read (§1.7.5). An event has none.
+    pub(in crate::elaboration) fn bind_deferred(&mut self, scope: &mut ElaboratorScope, pattern: PatternId) {
+        for name in self.state.design.pattern_bindings(pattern) {
+            let Some(value_type) = self.typed_local(name).filter(|held| !self.digital().holds_event(held)).and_then(|held| self.computed_value_type(&held)) else { continue };
+            let origin = self.state.locator.declaration(name);
+            if let Some(zero) = self.values().zero(&value_type, origin) {
+                Self::set_value(scope, name, zero, None);
+            }
+        }
+    }
+
+    /// `name` holds the constant `constant`, read at `at`.
+    fn hold_constant(&mut self, scope: &mut ElaboratorScope, name: DeclarationId, constant: TypeConstant, at: BodyExpressionId) {
+        let Some(value_type) = self.typed_local(name).and_then(|held| self.computed_value_type(&held)) else {
+            scope.values.unrolled.bind(name, constant);
+            return;
+        };
+        let origin = self.expression_origin(at);
+        let value = self.values().constant_expression(constant, value_type, origin);
+        Self::set_value(scope, name, value, Some(constant));
+    }
+
+    // ---- assignments -------------------------------------------------------------------------
+
+    /// `name = value;`, `name op= value;` and an assignment to a part of a name: the name holds the new value. `None` after a
+    /// diagnostic.
+    pub(in crate::elaboration) fn run_assignment(&mut self, scope: &mut ElaboratorScope, assignment: BodyExpressionId) -> Option<()> {
+        let BodyExpressionKind::Assign { op, left, right } = self.state.design.expression_node(assignment).kind else { return None };
+        let target = self.state.design.inside_parentheses(left);
+        let whole = match self.state.design.expression_node(target).kind {
+            BodyExpressionKind::Path(path) => match self.state.design.path_resolution(path) {
+                PomResolution::Declaration(name) => Some(name),
                 _ => None,
             },
             _ => None,
         };
-        let Some(decl) = named else {
-            self.refuse_with(scope.values.file, node.span, AnalogForm::AssignmentToSomethingThatIsNoName, [body.describes().to_string()]);
-            return None;
-        };
-        let Some(op) = op else { return self.set_expanded_name(scope, decl, rhs) };
-        if matches!(self.state.types.callee(assignment), Some(crate::types::Callee::Method(_))) {
-            self.refuse_with(scope.values.file, node.span, AnalogForm::CompoundAssignmentThroughOperatorOfTypeIn, [body.describes().to_string()]);
-            return None;
+        if let (Some(name), None) = (whole, op) {
+            return self.bind_name(scope, name, right);
         }
-        let old = scope.analog.values[&decl];
-        let operand = self.values().lower_expression(scope, rhs)?;
-        let (ty, origin) = (self.type_of(old), self.expression_origin(assignment));
-        let value = self.emit(Expression::Binary { operator: ValueLowering::binary_op(op), left: old, right: operand }, ty, origin);
-        scope.analog.values.insert(decl, value);
-        scope.values.unrolled.unbind(decl);
+        if whole.is_none() && let Some(assigned) = self.digital().assign_event_part(scope, assignment) {
+            return assigned;
+        }
+        if self.run_folded(scope, assignment)? {
+            return Some(());
+        }
+        // an operator the checker resolved to the `impl` of a type, and a part of a value, run as the statement they are
+        let held = whole.and_then(|name| scope.analog.values.get(&name).map(|value| (name, *value)));
+        let (Some(op), Some((name, value))) = (op, held.filter(|_| !matches!(self.state.types.callee(assignment), Some(crate::types::Callee::Method(_))))) else {
+            return self.run_as_code(scope, assignment);
+        };
+        let old = self.own_copy(value);
+        let operand = self.values().lower_expression(scope, right)?;
+        let (value_type, origin) = (self.type_of(old), self.expression_origin(assignment));
+        let value = self.emit(Expression::Binary { operator: ValueLowering::binary_op(op), left: old, right: operand }, value_type, origin);
+        Self::set_value(scope, name, value, None);
         Some(())
     }
 
-    /// `if cond { then } else { else_ }` in the body. A condition that folds takes its branch; one that does not forks
-    /// the run into the two branches, each followed by the rest of the body.
-    fn run_if(&mut self, scope: &mut ElaboratorScope, cond: BodyExpressionId, then: &BlockNode, else_: Option<BodyExpressionId>, value: bool, steps: &mut Vec<SymbolicStep>, at: Span) -> Option<SymbolicFlow> {
-        if matches!(self.state.design.expression_node(cond).kind, BodyExpressionKind::Let { .. }) {
-            return None;
-        }
-        if let Some(holds) = self.folded_decision(scope, cond) {
-            match (holds, else_) {
-                (true, _) => self.push_block(steps, &then.statements, value),
-                (false, Some(otherwise)) => self.push_else(scope, otherwise, value, steps, ExpandedBody::Differentiated)?,
-                (false, None) => {}
-            }
-            return Some(SymbolicFlow::Next);
-        }
-        scope.analog.forks += 1;
-        if scope.analog.forks > FORKS {
-            return None;
-        }
-        let test = self.values().lower_expression(scope, cond)?;
-        let origin = self.expression_origin(cond);
-        let before = Environment::of(scope);
-        scope.values.decisions += 1;
-        let mut taken = steps.clone();
-        self.push_block(&mut taken, &then.statements, value);
-        let first = self.run_steps(scope, taken, at);
-        before.clone().restore(scope);
-        let mut skipped = steps.clone();
-        let pushed = match else_ {
-            Some(otherwise) => self.push_else(scope, otherwise, value, &mut skipped, ExpandedBody::Differentiated),
-            None => Some(()),
-        };
-        let second = pushed.and_then(|()| self.run_steps(scope, skipped, at));
-        before.restore(scope);
-        scope.values.decisions -= 1;
-        let (first, second) = (first?, second?);
-        let ty = self.type_of(first);
-        Some(SymbolicFlow::Done(self.emit(Expression::If { condition: test, then: first, otherwise: second }, ty, origin)))
-    }
-
-    /// The `else` of an `if`: a block, or the `if` of an `else if`.
-    pub(in crate::elaboration) fn push_else(&mut self, scope: &ElaboratorScope, otherwise: BodyExpressionId, value: bool, steps: &mut Vec<SymbolicStep>, body: ExpandedBody) -> Option<()> {
-        match &self.state.design.expression_node(otherwise).kind {
-            BodyExpressionKind::Block(block) => self.push_block(steps, &block.statements, value),
-            BodyExpressionKind::If { .. } => steps.push(SymbolicStep::Expression { expression: otherwise, value }),
-            _ => {
-                self.elaboration.refuse_with(scope.values.file, self.state.design.expression_node(otherwise).span, AnalogForm::ElseThatIsNoBlockOrIf, [body.describes().to_string()]);
+    /// Runs `statement`, which only assigns names, at elaboration: whether it folds. `None` after a diagnostic, of a loop that never
+    /// ends (`E0106`). A statement that panics does not fold: it panics where it runs.
+    pub(in crate::elaboration) fn run_folded(&mut self, scope: &mut ElaboratorScope, statement: BodyExpressionId) -> Option<bool> {
+        let bindings: Bindings = self.scope_bindings(scope);
+        let assigned = match self.state.constants.assigned_by(statement, &bindings) {
+            Ok(assigned) => assigned,
+            Err(fault @ ConstFault::Coded { .. }) => {
+                self.const_fault(&fault, "the body of a function that returns an `Event`");
                 return None;
             }
+            Err(_) => return Some(false),
+        };
+        let held: Vec<(DeclarationId, TypeConstant)> = assigned.into_iter().filter(|(name, _)| scope.analog.values.contains_key(name) || scope.digital.texts.contains_key(name)).collect();
+        if held.iter().any(|(_, constant)| !matches!(constant, TypeConstant::Integer(_) | TypeConstant::Bool(_) | TypeConstant::Real(_))) {
+            return Some(false);
+        }
+        for (name, constant) in held {
+            self.hold_constant(scope, name, constant, statement);
+        }
+        Some(true)
+    }
+
+    /// Runs `statement`, which only assigns names, as the code it is: each name it assigns holds the value the code leaves in it.
+    /// `None` after a diagnostic.
+    pub(in crate::elaboration) fn run_as_code(&mut self, scope: &mut ElaboratorScope, statement: BodyExpressionId) -> Option<()> {
+        let written = self.state.constants.written_in(statement);
+        if written.iter().any(|name| scope.digital.texts.contains_key(name) || scope.digital.event_sources.contains_key(name)) {
+            let span = self.state.design.expression_node(statement).span;
+            let message = "a name that holds an event or a text is assigned in code only the run counts: an event is hardware, known before the run (§13 rule 8, §1.4.7)".to_string();
+            self.report(scope.values.file, crate::msl::Diagnostic::new("E0133", message, span, "an event chosen at run time"));
+            return None;
+        }
+        for (name, value) in self.values().values_after(scope, statement)? {
+            Self::set_value(scope, name, value, None);
         }
         Some(())
     }
 
-    /// `for i in lo..hi { body }` over bounds that fold: the body once per value of `i`, pushed on `steps`.
-    pub(in crate::elaboration) fn unroll_expanded(&mut self, scope: &mut ElaboratorScope, pat: crate::pom::PatternId, iter: BodyExpressionId, body: &BlockNode, steps: &mut Vec<SymbolicStep>, span: Span, context: ExpandedBody) -> Option<()> {
-        let iter = self.peel_parentheses(iter);
-        let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.state.design.expression_node(iter).kind else {
-            self.refuse_with(scope.values.file, span, AnalogForm::ForThatIsNotOverRangeWith, [context.describes().to_string()]);
-            return None;
-        };
-        let variable = match self.state.design.pattern_node(pat).kind {
-            BodyPatternKind::Identifier { binding, sub: None, .. } => Some(binding),
-            BodyPatternKind::Wild => None,
-            _ => {
-                self.refuse_with(scope.values.file, span, AnalogForm::ForWhoseVariableIsNoNameIn, [context.describes().to_string()]);
-                return None;
+    // ---- the variable of a `for` ---------------------------------------------------------------
+
+    /// Binds the pattern `pattern` of the `for` of `pass` to what this pass goes over: the number of a range, or the element of the
+    /// array as it was where the loop began. `None` after a diagnostic.
+    pub(in crate::elaboration) fn bind_pass(&mut self, scope: &mut ElaboratorScope, pattern: PatternId, pass: &SymbolicPass) -> Option<()> {
+        let place = pass.position;
+        if let Some(value) = pass.counted.as_deref().and_then(|counted| counted.get(place)) {
+            for name in self.state.design.pattern_bindings(pattern) {
+                self.hold_constant(scope, name, *value, pass.looped);
             }
-        };
-        let (Some(TypeConstant::Integer(first)), Some(TypeConstant::Integer(last))) = (self.fold_scalar(scope, lo), self.fold_scalar(scope, hi)) else {
-            self.refuse_with(scope.values.file, span, AnalogForm::ForWhoseBoundsDoNotFoldTo, [context.describes().to_string()]);
+            return Some(());
+        }
+        let Some(sequence) = &pass.sequence else {
+            self.internal_error("a pass of a `for` over neither a range nor an array");
             return None;
         };
-        let end = if inclusive { last + 1 } else { last };
-        if end - first > ITERATIONS {
-            self.refuse_with(scope.values.file, span, AnalogForm::ForOfMoreThanIterationsIn, [context.describes().to_string()]);
-            return None;
+        let element_type = match self.typed(sequence.source()) {
+            Some(CheckedType::Array(element, _)) => Some(*element),
+            _ => None,
+        };
+        if self.bind_event_parts(scope, pattern, element_type, &sequence.part(vec![EventPart::Element(place)]))? {
+            return Some(());
         }
-        if self.body_expressions(body).iter().any(|e| matches!(self.state.design.expression_node(*e).kind, BodyExpressionKind::Break(_) | BodyExpressionKind::Continue | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. })) {
-            self.refuse_with(scope.values.file, span, AnalogForm::BreakContinueOrNestedWhileInLoop, [context.describes().to_string()]);
-            return None;
-        }
-        if let Some(variable) = variable {
-            steps.push(SymbolicStep::Leave(variable));
-        }
-        for value in (first..end.max(first)).rev() {
-            self.push_block(steps, &body.statements, false);
-            if let Some(variable) = variable {
-                steps.push(SymbolicStep::Iterate(variable, value));
-            }
-        }
-        Some(())
+        let (element, folded) = self.digital().element_of(scope, sequence, place)?;
+        let constants: Vec<(DeclarationId, TypeConstant)> = match self.state.design.pattern_node(pattern).kind {
+            BodyPatternKind::Identifier { binding, sub: None, .. } => folded.map(|constant| (binding, constant)).into_iter().collect(),
+            _ => Vec::new(),
+        };
+        self.bind_tested(scope, pattern, &PatternSubject::Value(element), &constants)
     }
 }

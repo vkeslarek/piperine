@@ -89,6 +89,12 @@ module MeyerGate(g: Electrical, d: Electrical, s: Electrical, b: Electrical) {
     cgbo: f64;
     w: f64;
     l: f64;
+    signal charge_source: Charge;
+    signal charge_drain: Charge;
+    signal charge_bulk: Charge;
+    signal held_gate_source: Tracked; // the capacitance over time: the charge reads its last accepted value
+    signal held_gate_drain: Tracked;
+    signal held_gate_bulk: Tracked;
     let vgs = v(g, s);
     let vgd = v(g, d);
     let vgb = v(g, b);
@@ -99,20 +105,23 @@ module MeyerGate(g: Electrical, d: Electrical, s: Electrical, b: Electrical) {
     let gate_source = 2.0 * meyer_gate_source_half(vgs, vgd, von, vdsat, phi, oxide) + cgso * w;
     let gate_drain = 2.0 * meyer_gate_drain_half(vgs, vgd, von, vdsat, phi, oxide) + cgdo * w;
     let gate_bulk = 2.0 * meyer_gate_bulk_half(vgs, von, phi, oxide) + cgbo * l;
-    let charge_source = match (last_accepted(charge_source), last_accepted(vgs), last_accepted(gate_source)) {
+}
+analog for MeyerGate {
+    potential(held_gate_source) +> gate_source;
+    charge(charge_source) +> match (last_accepted(charge_source), last_accepted(g, s), last_accepted(held_gate_source)) {
         (Some(q0), Some(v0), Some(c0)) => q0 + (vgs - v0) * (gate_source + c0) / 2.0,
         _ => gate_source * vgs,
     };
-    let charge_drain = match (last_accepted(charge_drain), last_accepted(vgd), last_accepted(gate_drain)) {
+    potential(held_gate_drain) +> gate_drain;
+    charge(charge_drain) +> match (last_accepted(charge_drain), last_accepted(g, d), last_accepted(held_gate_drain)) {
         (Some(q0), Some(v0), Some(c0)) => q0 + (vgd - v0) * (gate_drain + c0) / 2.0,
         _ => gate_drain * vgd,
     };
-    let charge_bulk = match (last_accepted(charge_bulk), last_accepted(vgb), last_accepted(gate_bulk)) {
+    potential(held_gate_bulk) +> gate_bulk;
+    charge(charge_bulk) +> match (last_accepted(charge_bulk), last_accepted(g, b), last_accepted(held_gate_bulk)) {
         (Some(q0), Some(v0), Some(c0)) => q0 + (vgb - v0) * (gate_bulk + c0) / 2.0,
         _ => gate_bulk * vgb,
     };
-}
-analog for MeyerGate {
     i(g, s) +> ddt(charge_source);
     i(g, d) +> ddt(charge_drain);
     i(g, b) +> ddt(charge_bulk);

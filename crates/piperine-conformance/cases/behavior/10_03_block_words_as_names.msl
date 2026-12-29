@@ -1,0 +1,16 @@
+//! items: 10/3
+//! expect: accept
+
+module Top() {
+    signal analog: Electrical;
+    signal digital: Bit = false;
+}
+analog for Top {
+    let analog_drive = 1.0;
+    v(analog) +> analog_drive;
+}
+digital for Top {
+    on init() {
+        digital <- true;
+    }
+}

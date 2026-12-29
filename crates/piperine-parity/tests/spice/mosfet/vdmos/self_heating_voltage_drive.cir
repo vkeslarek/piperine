@@ -1,0 +1,8 @@
+* a strong device behind 1.5 Ohm: a partial of the drain current is infinite at a far iterate
+V1 g 0 DC 10
+V2 vdd 0 DC 12
+R1 vdd d 1.5
+M1 d g 0 tj tc mn thermal
+.model mn vdmos (vto=3.5 kp=25 rd=30m rs=5m rthjc=1 rthca=20)
+.op
+.end

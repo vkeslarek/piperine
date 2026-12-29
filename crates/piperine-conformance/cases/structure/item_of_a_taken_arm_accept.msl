@@ -1,0 +1,9 @@
+//! items: 8.2.24
+//! expect: accept
+
+module Top() {
+    fitted: bool = true;
+    if fitted { signal q: Bit = false; }
+    signal y: Bit;
+    y = q;
+}

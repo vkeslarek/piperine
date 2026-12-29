@@ -1,0 +1,20 @@
+//! Twin of `behavioral_rate.cir`: a behavioural source whose law is a closure that calls `ddt` of its control net (Part IV §14.5.1).
+
+use std::spice::source::{BehavioralVoltageSource, VoltageSource, pulse};
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+module BehavioralRateBench() {
+    signal a: Electrical;
+    signal y: Electrical;
+    let v1 = VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 5.0, td: 50n, tr: 200n, tf: 100n, pw: 100n } };
+    let b1 = BehavioralVoltageSource(y, gnd, [a]) { value: |[a], _| 1n * ddt(a) };
+    let r1 = Resistor(y, gnd) { r: 1k };
+}

@@ -3,6 +3,7 @@
 //! resolution of every path in types, signatures and bodies, with the
 //! binding errors `E0161`, `E0330` and `E0457`.
 
+use piperine_language_fixtures::source_rebuild::SourceRebuild;
 use piperine_language::pom::{DeclarationKind, LanguageItem, NumberFamily, PrimitiveType};
 use piperine_language::types::Stage;
 use piperine_language_fixtures::pom::PomSource;
@@ -140,7 +141,8 @@ analog for M { let r = gnd; }
 #[test]
 fn name01_ac2_item_provided_engine_std_declare_extern_intrinsic() {
     // NAME-01 AC 2: an item the engine provides is declared in `std` as `extern "intrinsic"` with its full signature: the
-    // primitive structs, the bounds, the core functions and modules, each found as its language item.
+    // primitive structs, the bounds, the core functions (`is_operating_point` among them) and modules, each found as its
+    // language item.
     let design = Design::builder().source("top.msl", "").build();
     let intrinsic = [
         LanguageItem::Bool,
@@ -171,7 +173,7 @@ fn name01_ac2_item_provided_engine_std_declare_extern_intrinsic() {
         assert!(is_intrinsic, "`{}` is `extern \"intrinsic\"`", item.path());
         count += 1;
     }
-    assert_eq!(count, 12 + 14 + 8, "the primitives and bounds, the 14 core functions and the 8 core modules");
+    assert_eq!(count, 12 + 17 + 8, "the primitives and bounds, the 17 core functions, `panic` among them, and the 8 core modules");
     // the methods of the carrier traits are the trait's own, implemented `extern "intrinsic"` by the impls of `std/core.msl`
     for item in [LanguageItem::ChangesChanged, LanguageItem::ChangesPrevious, LanguageItem::SharedOthers, LanguageItem::ConservedInflow] {
         let declaration = design.language_items().declaration(item).unwrap_or_else(|| panic!("`{}` is declared", item.path()));
@@ -386,6 +388,9 @@ impl LibraryCatalogue {
             .collect()
     }
 
+    /// The one trait of H.8 that `std::core` declares: the simulator reads it (§8.5.6).
+    const CORE_TRAIT: &str = "InstanceMultiplicity";
+
     /// The first cell of every row of the table under the heading starting `heading` in Appendix H,
     /// without its backticks and generic arguments (`UInt<N>` gives `UInt`).
     fn appendix_methods_names(heading: &str) -> Vec<String> {
@@ -455,6 +460,49 @@ fn a_continuation_variable_of_a_model_shadows_the_core_one() {
     let src = "fn gmin() -> f64 { 0.0 }\nmod inner { module source_scale() {} }\n";
     let design = PomSource::with_core(src);
     assert!(PreludeDesign::with_code(&design, "E0457").is_empty(), "{:?}", design.diagnostics());
+}
+
+#[test]
+fn a_name_the_alternatives_of_a_body_let_bind_is_one_name() {
+    // §1.6.8 with §8.2.11: each alternative binds the name, so it is defined once, by the declaration a read resolves to, that of the
+    // last alternative; the pattern keeps both as they are written
+    let design = PomSource::build("module M() { let ((a, _) | (_, a)) = (1, 2); let b = a; }");
+    assert!(PreludeDesign::with_code(&design, "E0330").is_empty(), "{:?}", design.diagnostics());
+    let module = design.module("M").expect("M");
+    let written: Vec<_> = module.lets()[0].bindings().iter().map(|binding| binding.declaration().id()).collect();
+    assert_eq!(written.len(), 2);
+    assert_eq!(module.named("a").map(|binding| binding.declaration().id()), Some(written[1]));
+    let PomResolution::Declaration(read) = NameResolutions::one(&design, "a")[0] else { panic!("`a` resolves to its declaration") };
+    assert_eq!(read, written[1]);
+    // a name twice in one alternative, whichever it is, and a name another item has stay `E0330`, reported once
+    for items in ["let ((a, a) | (a, _)) = (1, 2);", "let ((a, _) | (a, a)) = (1, 2);", "let a = 3; let ((a, _) | (_, a)) = (1, 2);", "let ((a, _) | (_, a)) = (1, 2); signal a: f64;"] {
+        let design = PomSource::build(&format!("module M() {{ {items} }}"));
+        assert_eq!(PreludeDesign::with_code(&design, "E0330").len(), 1, "{items}: {:?}", design.diagnostics());
+    }
+}
+
+#[test]
+fn a_path_in_the_pattern_of_a_body_let_is_no_member() {
+    // §1 rule 14: a plain identifier that names a unit struct, a unit variant or a constant is a path in a `let` of a module body too, so
+    // the module has no such name; `x @ p` and a name of no such item bind
+    let items = "struct U; enum E { A, B(u32) } use E::*; const ZERO: u32 = 0; fn g() {}\n";
+    let design = PomSource::build(&format!("{items}module M() {{ let (U, A, ZERO, g, B, x) = (1, 2, 3, 4, 5, 6); let (U, A) = (1, 2); let r = (U, A, ZERO, g, x); }}"));
+    assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+    let module = design.module("M").expect("M");
+    for (name, item) in [("U", "U"), ("A", "E::A"), ("ZERO", "ZERO")] {
+        assert!(module.named(name).is_none(), "{name} names the item");
+        assert!(NameResolutions::resolutions(&design, name).iter().all(|path| path == &[NameResolutions::declaration(&design, item)]), "{name}");
+    }
+    for name in ["g", "x"] {
+        let bound = module.named(name).expect("a name of the module").declaration().id();
+        assert_eq!(NameResolutions::one(&design, name), [PomResolution::Declaration(bound)], "{name}");
+    }
+    assert!(module.named("B").is_some(), "a variant with fields is no path pattern");
+    // a member of the module or a variable of the `for` around hides the item, so the pattern binds
+    let hidden = PomSource::build(&format!("{items}module M() {{ signal U: f64; let (U, x) = (1, 2); }}"));
+    assert_eq!(PreludeDesign::with_code(&hidden, "E0330").len(), 1, "{:?}", hidden.diagnostics());
+    let variable = PomSource::build(&format!("{items}module M() {{ for U in 0..2 {{ let (U, x) = (1, 2); }} }}"));
+    assert!(variable.module("M").expect("M").named("U").is_some());
 }
 
 #[test]
@@ -664,11 +712,11 @@ fn primitive_names_resolve_to_declarations_of_std_core() {
     }
     // A declaration shadows the prelude; so does an import.
     // Core primitives are names of expressions too.
-    let exprs = PomSource::with_core("fn g() -> f64 { ddt(temperature()) }");
+    let exprs = PomSource::with_core("fn g() -> f64 { noise(temperature()) }");
     assert!(PreludeDesign::with_code(&exprs, "E0161").is_empty(), "{:?}", exprs.diagnostics());
     // a core module is declared in `std::core::structure` (T107): the name resolves to its declaration
-    let PomResolution::Declaration(ddt) = NameResolutions::one(&exprs, "ddt")[0] else { panic!("`ddt` resolves to its declaration") };
-    assert_eq!(exprs.language_items().item(ddt), Some(LanguageItem::Ddt));
+    let PomResolution::Declaration(noise) = NameResolutions::one(&exprs, "noise")[0] else { panic!("`noise` resolves to its declaration") };
+    assert_eq!(exprs.language_items().item(noise), Some(LanguageItem::Noise));
     // a core function is declared in `std::core`: the name resolves to its declaration through the prelude
     let PomResolution::Declaration(temperature) = NameResolutions::one(&exprs, "temperature")[0] else { panic!("`temperature` resolves to its declaration") };
     assert_eq!(exprs.language_items().item(temperature), Some(LanguageItem::Temperature));
@@ -780,7 +828,7 @@ mod nofile;
     assert_eq!(found, sorted, "ordered by file, then offset, then code");
     // Nothing is lost by the ordering: the root's errors, then the library's, one of each code.
     let codes: Vec<&str> = found.iter().map(|(_, _, c)| c.as_str()).collect();
-    assert_eq!(codes, ["E0161", "E0330", "E0161", "E0457", "E0161", "E0161"]);
+    assert_eq!(codes, ["E0161", "E0330", "E0161", "E0903", "E0161", "E0161"]);
     assert!(found[..5].iter().all(|(f, _, _)| *f == 0));
     assert!(found[5].0 > 0, "the library's file is numbered after the project's");
 }
@@ -1037,71 +1085,62 @@ fn multiplicity_and_dtemp_are_ordinary_names() {
 
 #[test]
 fn core_names_cannot_be_redeclared() {
-    // §14 rule 1 (S16): `gnd` is the one name no item takes; `Nature` and `str` are declarations of `std::core` and shadow
-    // like any prelude name (this test pinned all three as `E0457` before the spec retired the two).
-    let src = "fn gnd() {}\ntrait Nature {}\nstruct str {}\n";
-    let design = PomSource::build(src);
-    let found = PreludeDesign::with_code(&design, "E0457");
+    // §14 rule 1 (S16): `gnd` is a keyword, so no item takes it; `Nature` and `str` are declarations of `std::core` and
+    // shadow like any prelude name.
+    let design = PomSource::build("trait Nature {}\nstruct str {}\n");
+    assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+    let design = PomSource::build("fn gnd() {}\n");
+    let found = PreludeDesign::with_code(&design, "E0903");
     let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
     assert_eq!(at, ["gnd"], "{:?}", design.diagnostics());
 }
 
 #[test]
 fn name05_ac2_item_any_kind_port_signal_let_param() {
-    // NAME-05 AC 2, §6 rule 1: an item of any kind, a port, a signal, a `let`, a param, a function or closure parameter,
-    // a loop variable, a pattern binding, an import whose local name is `gnd` and a const generic parameter named `gnd`
-    // are `E0457`; a field, an enum variant and a type generic parameter keep the name
-    let src = "\
-const gnd: f64 = 1.0;
-struct gnd {}
-enum gnd {}
-mod src { pub const K: f64 = 1.0; pub fn h() {} }
-use src::K as gnd;
-use src::h as gnd;
-fn generic<const gnd: usize>() {}
-module Generic<const gnd: usize>() {}
-fn type_generic<gnd>(x: gnd) {}
-trait gnd {}
-mod gnd;
-fn gnd() {}
-fn takes(gnd: f64) {}
-module gnd(gnd: f64) {}
-module M(p: f64, gnd: f64) { let gnd = 1.0; }
-module N(q: f64) { gnd: f64; }
-fn bodies() {
-    let gnd = 1.0;
-    for gnd in 0..3 {}
-    let f = |gnd: f64| gnd;
-    match 1 { gnd => {} }
-}
-struct Fields { gnd: f64 }
-enum Variants { gnd }
-";
-    let design = PomSource::build(src);
-    let found = PreludeDesign::with_code(&design, "E0457");
-    let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
-    // re-pinned 16 to 20: the two imports and the two const generics are new rows; the type generic is not one
-    assert_eq!(at.len(), 20, "{:?}", design.diagnostics());
-    assert!(at.iter().all(|text| *text == "gnd"), "{at:?}");
-    let last_field = src.find("struct Fields").unwrap();
-    assert!(found.iter().all(|d| d.diagnostic.span().start < last_field), "a field and a variant keep the name: {:?}", design.diagnostics());
+    // NAME-05 AC 2, §6 rule 1: `gnd` is a keyword, so an item of any kind, a port, a signal, a `let`, a function or
+    // closure parameter, a loop variable, a pattern binding, an import's local name and a generic parameter named `gnd`
+    // are `E0903` at the word; `r#gnd` is the name
+    let forms = [
+        "const gnd: f64 = 1.0;",
+        "struct gnd {}",
+        "enum gnd {}",
+        "use a::b as gnd;",
+        "fn f<const gnd: usize>() {}",
+        "module G<const gnd: usize>() {}",
+        "fn f<gnd>() {}",
+        "trait gnd {}",
+        "mod gnd;",
+        "fn gnd() {}",
+        "fn f(gnd: f64) {}",
+        "module gnd(p: f64) {}",
+        "module M(gnd: f64) {}",
+        "module M() { signal gnd: Bit = false; }",
+        "fn f() { let gnd = 1.0; }",
+        "fn f() { for gnd in 0..3 {} }",
+        "fn f() { let g = |gnd: f64| 1.0; }",
+        "fn f() { match 1 { gnd => {} } }",
+        "struct Fields { gnd: f64 }",
+        "enum Variants { gnd }",
+    ];
+    for src in forms {
+        let design = PomSource::build(src);
+        let found = PreludeDesign::with_code(&design, "E0903");
+        let at: Vec<&str> = found.iter().map(|d| PreludeDesign::primary_text(&design, d)).collect();
+        assert_eq!(at, ["gnd"], "{src}: {:?}", design.diagnostics());
+    }
+    let raw = PomSource::build("struct Fields { r#gnd: f64 }\nenum Variants { r#gnd }\nfn f(r#gnd: f64) -> f64 { r#gnd }\n");
+    assert!(raw.diagnostics().is_empty(), "{:?}", raw.diagnostics());
+    let read = NameResolutions::one(&raw, "gnd");
+    assert!(matches!(read.last(), Some(PomResolution::Declaration(_))), "`r#gnd` is a name, not the reference node: {read:?}");
 }
 
 #[test]
 fn name05_import_or_glob_never_shadows_the_reference_node() {
-    // §6 rule 1: an import named `gnd` is `E0457` at the name, and a glob over an enum with a variant `gnd` does not
-    // bring the variant in: a bare `gnd` stays the reference node
-    let import = PomSource::build("mod m { pub const K: f64 = 5.0; }\nuse m::K as gnd;\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> gnd; }\n");
-    let found = PreludeDesign::with_code(&import, "E0457");
-    assert_eq!(found.iter().map(|d| PreludeDesign::primary_text(&import, d)).collect::<Vec<_>>(), ["gnd"], "{:?}", import.diagnostics());
-    let glob = PomSource::build("enum E { gnd, b }\nuse E::*;\nfn r() { let x = gnd; }\n");
-    assert!(PreludeDesign::with_code(&glob, "E0457").is_empty(), "{:?}", glob.diagnostics());
-    let read = NameResolutions::one(&glob, "gnd");
-    assert!(matches!(read[0], PomResolution::Ground), "{read:?}");
-    // a block-level glob brings the variant in, and a type generic is named `gnd`: the value read is still the reference node
-    for source in ["enum E { gnd, b }\nfn r() -> E { use E::*; gnd }\n", "fn tg<gnd>() -> f64 { let y = gnd; 0.0 }\n"] {
+    // §6 rule 1: a glob over an enum with a variant `r#gnd` brings the variant in under its name, and a bare `gnd` stays
+    // the reference node
+    for source in ["enum E { r#gnd, b }\nuse E::*;\nfn r() { let x = gnd; }\n", "enum E { r#gnd, b }\nfn r() { use E::*; let x = gnd; }\n"] {
         let built = PomSource::build(source);
-        assert!(PreludeDesign::with_code(&built, "E0457").is_empty(), "{source}: {:?}", built.diagnostics());
+        assert!(built.diagnostics().is_empty(), "{source}: {:?}", built.diagnostics());
         let read = NameResolutions::one(&built, "gnd");
         assert!(matches!(read.last(), Some(PomResolution::Ground)), "{source}: {read:?}");
     }
@@ -1127,7 +1166,12 @@ const OPERATOR_TRAITS: [&str; 6] = ["BitAnd", "BitOr", "BitXor", "Not", "Shl", "
 
 #[test]
 fn catalogue_traits_and_types_resolve() {
-    let traits = LibraryCatalogue::appendix_methods_names("## H.8");
+    let mut traits = LibraryCatalogue::appendix_methods_names("## H.8");
+    // `InstanceMultiplicity` is a trait of `std::core`, resolved over the whole core
+    traits.retain(|name| name != LibraryCatalogue::CORE_TRAIT);
+    let over_core = PomSource::with_core(&format!("fn t<T: {}>(a: T) {{}}\n", LibraryCatalogue::CORE_TRAIT));
+    let declared = over_core.std_crate().find(&format!("core::{}", LibraryCatalogue::CORE_TRAIT)).expect("the trait is declared in `std::core`").id();
+    assert_eq!(NameResolutions::resolutions(&over_core, LibraryCatalogue::CORE_TRAIT).last().map(|segments| segments.to_vec()), Some(vec![PomResolution::Declaration(declared)]));
     let types = LibraryCatalogue::appendix_methods_names("## H.9");
     assert!(traits.len() >= 7 && types.len() >= 6, "{traits:?} {types:?}");
     // A derive name resolves like a bound: to the trait it names, a library trait of `std/traits.msl` or the model's own (D2).
@@ -1188,6 +1232,9 @@ fn the_library_traits_and_types_match_the_appendix() {
         assert_eq!(design.language_items().item(found.id()), Some(item), "{name}");
     }
     let mut declared: BTreeSet<String> = LibraryCatalogue::appendix_methods_names("## H.8").into_iter().collect();
+    assert!(declared.remove(LibraryCatalogue::CORE_TRAIT), "H.8 has the trait of `std::core`");
+    let core = PomSource::with_core("");
+    assert!(core.std_crate().find(&format!("core::{}", LibraryCatalogue::CORE_TRAIT)).is_some_and(|found| found.as_trait().is_some()), "a trait of `std::core`");
     declared.extend(own(&["Repr", "Resolve"]));
     declared.extend(own(&OPERATOR_TRAITS));
     for name in &declared {
@@ -1808,12 +1855,25 @@ fn a_body_let_gives_its_module_only_the_names_of_its_own_pattern() {
 
 #[test]
 fn name14_ac3_model_names_q_k_b_eps0_e() {
-    // NAME-14 AC 3: the four short names are no longer constants of the prelude; the unresolved name names its replacement.
+    // NAME-14 AC 3: the four short names are no longer constants of the prelude. Re-pinned (simplification wave, finding 55): the
+    // unresolved name has no help of its own that names the replacement.
     for (old, new) in [("Q", "ELEMENTARY_CHARGE"), ("K_B", "BOLTZMANN_CONSTANT"), ("EPS0", "ELECTRIC_CONSTANT"), ("E", "EULER_NUMBER")] {
         let design = Design::builder().source("top.msl", format!("const X: f64 = {old};\n")).build();
         let found: Vec<_> = design.diagnostics().iter().filter(|d| d.diagnostic.code == "E0161").collect();
         assert_eq!(found.len(), 1, "`{old}` is unresolved: {:?}", design.diagnostics());
         let help = found[0].diagnostic.help.clone().unwrap_or_default();
-        assert!(help.contains(new), "the help of `{old}` names `{new}`: {help}");
+        assert!(!help.contains(new), "the help of `{old}` does not name `{new}`: {help}");
     }
+}
+
+#[test]
+fn diag04_ac4_extern_declaration_has_wrong_abi_string_signature() {
+    // DIAG-04 AC 4 (§3 rule 10): an ABI string other than `"C"` and `"intrinsic"`, and a non-scalar type in the signature
+    // of an `extern "C" fn`, are `E0125`; a scalar signature is not
+    for src in ["extern \"D\" fn f(x: f64) -> f64;", "extern \"C\" fn g(x: [f64; 2]) -> f64;", "extern \"C\" fn h(x: f64) -> (f64, f64);"] {
+        let design = PomSource::with_core(&format!("{src}\nmodule Top() {{ }}\n"));
+        assert_eq!(PomSource::codes(&design), ["E0125"], "{src}");
+    }
+    let design = PomSource::with_core("extern \"C\" fn k(x: f64, n: u32, b: bool) -> f64;\nmodule Top() { }\n");
+    assert!(PomSource::codes(&design).is_empty(), "{:?}", PomSource::codes(&design));
 }

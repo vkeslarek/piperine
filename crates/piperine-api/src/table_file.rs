@@ -41,8 +41,9 @@ impl TableFile {
         Ok(())
     }
 
-    /// Writes out what is buffered and gives the number of rows the file holds (the header is not a row).
-    pub(crate) fn finish(mut self) -> Result<u64, Failure> {
+    /// Writes out what is buffered and gives the number of rows the file holds (the header is not a row). The file stays open:
+    /// a run that goes on after its stop appends to it.
+    pub(crate) fn write_out(&mut self) -> Result<u64, Failure> {
         self.out.flush().map_err(|error| self.fault(error))?;
         Ok(self.rows)
     }

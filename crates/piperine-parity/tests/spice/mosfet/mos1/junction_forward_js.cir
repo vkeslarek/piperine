@@ -1,0 +1,7 @@
+* the bulk junctions forward biased by the current density js over the drain and source areas, the drain junction larger
+V1 b 0 DC 0.0
+V2 d 0 DC 0.0
+M1 d 0 0 b nm1 w=1e-05 l=2e-06 ad=2e-10 as=5e-11
+.model nm1 nmos (level=1 vto=0.7 kp=4e-05 gamma=0.45 phi=0.6 lambda=0.03 js=0.001)
+.dc v1 0.0 0.75 0.01
+.end

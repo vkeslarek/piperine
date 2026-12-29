@@ -24,6 +24,23 @@ impl ParseDiagnostics {
         Rich::custom(span, Custom { code: f.code, message: f.message.into(), help: Some(f.help.into()) })
     }
 
+    /// The diagnostic of `a..=` or `..=` with no upper bound, which no production derives (B.3.3 item 10).
+    pub(crate) fn unbounded_inclusive_range() -> Custom {
+        Custom { code: "E0900", message: "`..=` takes an upper bound".into(), help: Some("write `a..=b`, or `a..` for a range with no end".into()) }
+    }
+
+    /// The `E0900` at `colon`, in the fields of a struct literal or of a param block written in the head of a form with a
+    /// body: the brace after a head opens the body (§1.5.17).
+    pub(crate) fn fields_in_a_head(colon: Span) -> Err<'static> {
+        let help = "the `{` after the head of an `if`, a `while`, a `for`, a `match` or an `on` opens its body: write the value in parentheses, `if (a == A { x: 1 }) { .. }`, or bind it by a `let` before";
+        Rich::custom(colon, Custom { code: "E0900", message: "a struct literal or a param block in the head of a form with a body".into(), help: Some(help.into()) })
+    }
+
+    /// The failure at `span` of a look ahead: it expects nothing, so it adds nothing to the message of the alternatives beside it.
+    pub(crate) fn nothing_expected<'a, I: In<'a>>(span: Span) -> Err<'a> {
+        <Err<'a> as chumsky::label::LabelError<'a, I, chumsky::DefaultExpected<'a, Token>>>::expected_found(std::iter::empty(), None, span)
+    }
+
     /// The diagnostic of a left side that is not a `place`.
     pub(crate) fn not_a_place() -> Custom {
         Custom {
@@ -31,15 +48,6 @@ impl ParseDiagnostics {
             message: "expected a place: a carrier, `x[i]` or `x.f`".into(),
             help: Some("a place takes no parentheses and no operators: write `q`, `q[i]` or `q.f`".into()),
         }
-    }
-
-    /// The `E0900` of a nature written with a body: a nature has no field (Part II §4), and the help names the `impl` that
-    /// replaces each field of the body.
-    pub(crate) fn nature_body(head: &RefusedNatureHead, fields: &[RefusedNatureField]) -> Custom {
-        let nature = &head.name;
-        let impls: Vec<String> = fields.iter().map(|field| format!("`{}`", field.replacement(head))).collect();
-        let help = if impls.is_empty() { format!("write `nature {nature};` and the impls of its capabilities") } else { format!("write `nature {nature};` and {}", impls.join(", ")) };
-        Custom { code: "E0900", message: "a nature has no body: its capabilities are impls (§4)".into(), help: Some(help) }
     }
 
     /// The `E0901` of a macro invocation or definition. Its help names what a macro was for: output is the function
@@ -354,12 +362,6 @@ impl ParseDiagnostics {
         )
     }
 
-    /// The seven keywords the language adds, the only words with a raw identifier (A.1 rule 5).
-    pub(crate) fn added_keyword(k: Keyword) -> bool {
-        use Keyword::*;
-        matches!(k, Module | Nature | Signal | On | Out | Flip | After)
-    }
-
     /// A keyword found where a name was expected.
     pub(crate) fn names_expected(e: &Err<'_>, found: &Token) -> bool {
         matches!(found, Token::Keyword(_))
@@ -379,8 +381,7 @@ impl ParseDiagnostics {
             .with_help("Part I §1 rule 2 lists the forms left out"),
             other => {
                 let help = match other {
-                    Token::Keyword(k) if ReservedMarker::of(*k).is_some() => ReservedMarker::of(*k).map_or_else(String::new, |m| m.help.to_string()),
-                    Token::Keyword(k) if ParseDiagnostics::added_keyword(*k) => format!("choose another name, or write the keyword as a raw identifier: `r#{}`", other.to_string().trim_matches('`')),
+                    Token::Keyword(word) => ReservedMarker::help(*word),
                     _ => "choose another name".to_string(),
                 };
                 Diagnostic::new(

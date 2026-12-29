@@ -1,0 +1,7 @@
+//! items: H.3/1, H.4/3
+//! expect: accept
+
+module Top() {
+    k: Option<u8> = false.then(|| 1u8 / 0u8);
+    m: u8 = Some(1u8).unwrap_or_else(|| 1u8 / 0u8);
+}

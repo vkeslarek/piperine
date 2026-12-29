@@ -7,10 +7,7 @@
 //! the operating points are `0` and `+-sqrt(4 - 1/R)`, and the small-signal conductance there is
 //! `1/R - 4` and `8 - 2/R`.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{TableCell, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, Project, Session, Table};
 use piperine_solver::prelude::AnalysisContext;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -30,7 +27,7 @@ impl Bistable {
     /// A tight tolerance, so a closed form is held to far less than the temperature's effect.
     const TIGHT: f64 = 1e-12;
 
-    const SOURCE: &'static str = "pub module Source(p: Electrical, n: Electrical) { dc: f64 = 0.0; }\nanalog for Source { v(p, n) +> dc + ac_stim(1.0); }\npub module Tcr(p: Electrical, n: Electrical) { r: f64 where r > 0.0; tc: f64 = 0.01; }\nanalog for Tcr { i(p, n) +> v(p, n) / (r * (1.0 + tc * (temperature().unwrap_or(AMBIENT_TEMPERATURE) - 300.15))); }\npub module Cap(p: Electrical, n: Electrical) { c: f64 = 1u; }\nanalog for Cap { i(p, n) +> ddt(c * v(p, n)); }\npub module Cubic(p: Electrical, n: Electrical) {}\nanalog for Cubic { i(p, n) +> v(p, n) * v(p, n) * v(p, n) - 4.0 * v(p, n); }\n";
+    const SOURCE: &'static str = "pub module Source(p: Electrical, n: Electrical) { dc: f64 = 0.0; }\nanalog for Source { v(p, n) +> dc + ac_stim(1.0); }\npub module Tcr(p: Electrical, n: Electrical) { r: f64 where r > 0.0; tc: f64 = 0.01; }\nanalog for Tcr { i(p, n) +> v(p, n) / (r * (1.0 + tc * (temperature().unwrap_or(AMBIENT_TEMPERATURE) - 300.15))); }\npub module Cap(p: Electrical, n: Electrical) { signal q: Charge; c: f64 = 1u; }\nanalog for Cap { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\npub module Cubic(p: Electrical, n: Electrical) {}\nanalog for Cubic { i(p, n) +> v(p, n) * v(p, n) * v(p, n) - 4.0 * v(p, n); }\n";
 
     fn text() -> String {
         format!(
@@ -74,11 +71,11 @@ impl Bistable {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, Bistable::text()).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), reltol: Some(Bistable::TIGHT), vntol: Some(Bistable::TIGHT), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     fn real(cell: &TableCell) -> f64 {

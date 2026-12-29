@@ -15,8 +15,10 @@ use piperine_abi::lens::FunctionFrameLens;
 use piperine_abi::raw::RawDeviceType;
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::index::ContinuousPinIndex;
 use piperine_abi::shape::specification::{
-    ContinuousPinSpecification, FunctionSpecification, LimitSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, Write,
+    ContinuousPinSpecification, CrossingSpecification, EventPinSpecification, FunctionSpecification, LimitSpecification, Linkage,
+    OperatingPointVariableSpecification, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write,
 };
 use piperine_device_fixtures::examples::ShapeParts;
 use std::sync::OnceLock;
@@ -29,7 +31,7 @@ use piperine_analog_solver::netlist::AnalogReference;
 #[test]
 fn the_pattern_is_terms_times_partials() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(4, &[]);
+    let (mut net, n) = Circuits::netlist(4, &[]);
     // The diode reaches its pins only through the limit's PROPOSED partials.
     let diode = Circuits::instance(
         "d1",
@@ -37,7 +39,7 @@ fn the_pattern_is_terms_times_partials() {
         vec![Circuits::at(&n[0]), Circuits::at(&n[1])],
         vec![Discrete(0), Discrete(1), Discrete(2), Discrete(3)],
     );
-    let plan = AnalogPlan::bind(vec![diode], &net).expect("bind");
+    let plan = AnalogPlan::bind(vec![diode], &mut net).expect("bind");
     let (a, k) = (PlanCircuits::index(&n[0]), PlanCircuits::index(&n[1]));
     let want = HashSet::from([(a, a), (a, k), (k, a), (k, k)]);
     assert_eq!(PlanCircuits::positions(&plan), want);
@@ -54,7 +56,7 @@ fn the_pattern_is_terms_times_partials() {
     // The cubic's partials vanish at zero bias; its positions are declared,
     // and an equilibrium solve stamps every one of them at any bias.
     let cubic = Circuits::instance("c1", m.cubic, vec![Circuits::at(&n[2]), Circuits::at(&n[3])], vec![Discrete(0)]);
-    let plan = AnalogPlan::bind(vec![cubic], &net).expect("bind");
+    let plan = AnalogPlan::bind(vec![cubic], &mut net).expect("bind");
     let (p, q) = (PlanCircuits::index(&n[2]), PlanCircuits::index(&n[3]));
     let want = HashSet::from([(p, p), (p, q), (q, p), (q, q)]);
     assert_eq!(PlanCircuits::positions(&plan), want);
@@ -71,11 +73,11 @@ fn the_pattern_is_terms_times_partials() {
 #[test]
 fn a_discrete_function_is_not_taken() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(2, &[]);
+    let (mut net, n) = Circuits::netlist(2, &[]);
     let ff = Circuits::instance("ff", m.flip_flop, vec![], vec![Discrete(0), Discrete(1), Discrete(2)]);
     let cmp = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(2)]);
     let diode = Circuits::instance("d1", m.diode, vec![Circuits::at(&n[0]), Ground], vec![Discrete(3), Discrete(4), Discrete(5), Discrete(6)]);
-    let plan = AnalogPlan::bind(vec![ff, cmp, diode], &net).expect("bind");
+    let plan = AnalogPlan::bind(vec![ff, cmp, diode], &mut net).expect("bind");
     assert_eq!(plan.instances(), 3);
     assert_eq!(plan.path(0), "ff");
     assert!(plan.analog_functions(0).is_empty(), "the flip-flop's edge function writes an event pin");
@@ -87,32 +89,32 @@ fn a_discrete_function_is_not_taken() {
 #[test]
 fn a_term_to_ground_has_one_row() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(1, &["dac.f"]);
+    let (mut net, n) = Circuits::netlist(1, &["dac.f"]);
     let (out, f) = (PlanCircuits::index(&n[0]), PlanCircuits::index(&n[1]));
     let dac = Circuits::instance("dac", m.digital_to_analog, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0), Discrete(1)]);
-    let plan = AnalogPlan::bind(vec![dac], &net).expect("bind");
+    let plan = AnalogPlan::bind(vec![dac], &mut net).expect("bind");
     // T0 FLOW {out, GROUND} ← f;  T1 FLOW {f, GROUND} ← out (and ← vref, a param).
     assert_eq!(PlanCircuits::positions(&plan), HashSet::from([(out, f), (f, out)]));
 
     // A resistor to ground: its rows are the anode's alone.
     let r = Circuits::instance("r1", m.resistor, vec![Circuits::at(&n[0]), Ground], vec![Discrete(0)]);
-    let plan = AnalogPlan::bind(vec![r], &net).expect("bind");
+    let plan = AnalogPlan::bind(vec![r], &mut net).expect("bind");
     assert_eq!(PlanCircuits::positions(&plan), HashSet::from([(out, out)]));
 }
 
 #[test]
 fn an_analog_bind_error_names_its_entry() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(1, &[]);
+    let (mut net, n) = Circuits::netlist(1, &[]);
     // A term target bound to a discrete net.
     let r = Circuits::instance("top.r1", m.resistor, vec![Discrete(1), Circuits::at(&n[0])], vec![Discrete(0)]);
-    let err = AnalogPlan::bind(vec![r], &net).expect_err("p is continuous").to_string();
+    let err = AnalogPlan::bind(vec![r], &mut net).expect_err("p is continuous").to_string();
     for part in ["top.r1", "term `i`", "ABI §11", "plus is pin `p`", "Discrete(1)"] {
         assert!(err.contains(part), "`{err}` does not name {part}");
     }
 
-    // A limit written with a term and no OWNS_LIMIT_CORRECTION (ABI §10, V9): the caller refuses the shape `create` returns
-    // (ABI §8.2), so no instance of it reaches the bind.
+    // A limit written with a term and no OWNS_LIMIT_CORRECTION (ABI §10, V9): the caller refuses the device type's default
+    // shape before it creates anything, so no instance of it reaches the bind.
     let err = DeviceHandle::create(m.bad_limit, &[]).expect_err("V9").to_string();
     for part in ["BadLimit", "functions `both`", "fixture:bad_limit:fn0", "OWNS_LIMIT_CORRECTION"] {
         assert!(err.contains(part), "`{err}` does not name {part}");
@@ -229,28 +231,83 @@ impl PlanCircuits {
     }
 }
 
-/// A device whose two analog functions both write the strength of its one stimulus source.
-struct DoubleWriter;
+/// A device whose two analog functions, `first` and `second`, both write one facet: which one `FACET` says, as the
+/// constants of the type name it.
+struct DoubleWriter<const FACET: usize>;
 
-impl DoubleWriter {
-    /// A pin, the source `drive`, and the functions `first` and `second`, each writing the strength of `drive`.
+/// The facets a `DoubleWriter` writes twice.
+struct Facet;
+
+impl Facet {
+    /// A limit's value.
+    const LIMIT_VALUE: usize = 0;
+    /// A limit's proposed value.
+    const LIMIT_PROPOSED: usize = 1;
+    /// A term's delay.
+    const TERM_DELAY: usize = 2;
+    /// A crossing's value.
+    const CROSSING_VALUE: usize = 3;
+    /// An operating-point variable.
+    const VARIABLE: usize = 4;
+    /// The strength of a small-signal source.
+    const STRENGTH: usize = 5;
+    /// How many facets there are.
+    const COUNT: usize = 6;
+}
+
+impl<const FACET: usize> DoubleWriter<FACET> {
+    /// A pin, the entry that holds the facet, and the functions `first` and `second`, each writing it.
     fn shape() -> SharedShape {
         let mut builder = ShapeBuilder::new();
-        builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
-        let drive = builder.small_signal_source(SmallSignalSourceSpecification::new("drive", SmallSignalSourceKind::Stimulus));
+        let pin = builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
+        let (written, bytes) = Self::entry(&mut builder, pin);
         for name in ["first", "second"] {
             let mut function = FunctionSpecification::new(name);
-            function.write_bytes(Write::small_signal_source_strength(drive), 16);
+            function.write_bytes(written, bytes);
             builder.function(function);
         }
         builder.freeze().expect("the double writer's shape is valid")
     }
+
+    /// Adds the entry that holds the facet; the write of the facet and its length.
+    fn entry(builder: &mut ShapeBuilder, pin: ContinuousPinIndex) -> (Write, u32) {
+        match FACET {
+            Facet::LIMIT_VALUE => (Write::limit_value(builder.limit(LimitSpecification::new("junction"))), 8),
+            Facet::LIMIT_PROPOSED => (Write::limit_proposed(builder.limit(LimitSpecification::new("junction"))), 8),
+            Facet::TERM_DELAY => {
+                let line = builder.term(TermSpecification::new("line", TermOperator::Delay, TermEnd::Pin(pin), TermEnd::Ground));
+                (Write::term_delay(line), 8)
+            }
+            Facet::CROSSING_VALUE => {
+                let fired = builder.event_pin(EventPinSpecification::new("fired", Linkage::private()));
+                (Write::crossing_value(builder.crossing(CrossingSpecification::new("edge", fired))), 8)
+            }
+            Facet::VARIABLE => {
+                let held = builder.operating_point_variable(OperatingPointVariableSpecification::new("gm", &piperine_abi::layout::F64));
+                (Write::operating_point_variable_value(held), 8)
+            }
+            _ => (Write::small_signal_source_strength(builder.small_signal_source(SmallSignalSourceSpecification::new("drive", SmallSignalSourceKind::Stimulus))), 16),
+        }
+    }
+
+    /// Binds one instance of the device: the plan refuses it, naming `entry`, the `facet` and both functions.
+    fn refused(entry: &str, facet: &str) {
+        static MODULES: [OnceLock<RawDeviceType>; Facet::COUNT] = [const { OnceLock::new() }; Facet::COUNT];
+        let module = ShapeParts::module_of::<Self>(&MODULES[FACET], "double_writer");
+        let (mut net, n) = Circuits::netlist(1, &[]);
+        let instance = Circuits::instance("top.double", module, vec![Circuits::at(&n[0])], vec![]);
+        let err = AnalogPlan::bind(vec![instance], &mut net).expect_err("one writer per written facet").to_string();
+        let said = format!("its {facet} is written by two functions, `first` and `second`");
+        for part in ["top.double", entry, said.as_str()] {
+            assert!(err.contains(part), "`{err}` does not name {part}");
+        }
+    }
 }
 
-impl DeviceImplementation for DoubleWriter {
+impl<const FACET: usize> DeviceImplementation for DoubleWriter<FACET> {
     fn default_shape() -> &'static SharedShape {
-        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
-        ShapeParts::shape_of(&SHAPE, DoubleWriter::shape)
+        static SHAPES: [OnceLock<SharedShape>; Facet::COUNT] = [const { OnceLock::new() }; Facet::COUNT];
+        ShapeParts::shape_of(&SHAPES[FACET], Self::shape)
     }
 
     fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
@@ -263,75 +320,42 @@ impl DeviceImplementation for DoubleWriter {
 }
 
 #[test]
-fn a_strength_written_by_two_functions_is_refused_naming_both() {
-    static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
-    let module = ShapeParts::module_of::<DoubleWriter>(&MODULE, "double_writer");
-    let (net, n) = Circuits::netlist(1, &[]);
-    let instance = Circuits::instance("top.double", module, vec![Circuits::at(&n[0])], vec![]);
-    let err = AnalogPlan::bind(vec![instance], &net).expect_err("one writer per strength").to_string();
-    for part in ["top.double", "small-signal source `drive`", "`first`", "`second`", "written by two functions"] {
-        assert!(err.contains(part), "`{err}` does not name {part}");
-    }
-}
-
-/// A device of two limits, the input of each read from the value of the other.
-struct LimitCycle;
-
-impl LimitCycle {
-    /// A pin, the limits `first` and `second`, and the functions `limit first` and `limit second`, each writing the limit it
-    /// names from the value of the other.
-    fn shape() -> SharedShape {
-        let mut builder = ShapeBuilder::new();
-        builder.continuous_pin(ContinuousPinSpecification::new("p", Linkage::port(0)));
-        let first = builder.limit(LimitSpecification::new("first"));
-        let second = builder.limit(LimitSpecification::new("second"));
-        for (name, written, other) in [("limit first", first, second), ("limit second", second, first)] {
-            let mut function = FunctionSpecification::new(name);
-            let read = function.read::<f64>(Read::limit_value(other));
-            let proposed = function.write::<f64>(Write::limit_proposed(written));
-            function.write::<f64>(Write::limit_value(written));
-            function.partial(proposed, read);
-            builder.function(function);
-        }
-        builder.freeze().expect("the limit cycle's shape is valid")
-    }
-}
-
-impl DeviceImplementation for LimitCycle {
-    fn default_shape() -> &'static SharedShape {
-        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
-        ShapeParts::shape_of(&SHAPE, LimitCycle::shape)
-    }
-
-    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
-        Ok((LimitCycle, Self::default_shape().clone()))
-    }
-
-    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
-        Ok(())
-    }
+fn a_limit_value_written_by_two_functions_is_refused_naming_both() {
+    DoubleWriter::<{ Facet::LIMIT_VALUE }>::refused("limit `junction`", "value");
 }
 
 #[test]
-fn limits_that_read_each_other_are_refused_naming_the_function() {
-    // ABI §6.2: no order of the two functions gives each the value of the other from the same iteration.
-    static MODULE: OnceLock<RawDeviceType> = OnceLock::new();
-    let module = ShapeParts::module_of::<LimitCycle>(&MODULE, "limit_cycle");
-    let (net, n) = Circuits::netlist(1, &[]);
-    let instance = Circuits::instance("top.cycle", module, vec![Circuits::at(&n[0])], vec![]);
-    let err = AnalogPlan::bind(vec![instance], &net).expect_err("limits that read each other").to_string();
-    for part in ["top.cycle", "function `limit first`", "ABI §6.2"] {
-        assert!(err.contains(part), "`{err}` does not name {part}");
-    }
+fn a_limit_proposal_written_by_two_functions_is_refused_naming_both() {
+    DoubleWriter::<{ Facet::LIMIT_PROPOSED }>::refused("limit `junction`", "proposed value");
+}
+
+#[test]
+fn a_term_delay_written_by_two_functions_is_refused_naming_both() {
+    DoubleWriter::<{ Facet::TERM_DELAY }>::refused("term `line`", "delay");
+}
+
+#[test]
+fn a_crossing_value_written_by_two_functions_is_refused_naming_both() {
+    DoubleWriter::<{ Facet::CROSSING_VALUE }>::refused("crossing `edge`", "value");
+}
+
+#[test]
+fn an_operating_point_variable_written_by_two_functions_is_refused_naming_both() {
+    DoubleWriter::<{ Facet::VARIABLE }>::refused("operating-point variable `gm`", "value");
+}
+
+#[test]
+fn a_strength_written_by_two_functions_is_refused_naming_both() {
+    DoubleWriter::<{ Facet::STRENGTH }>::refused("small-signal source `drive`", "strength");
 }
 
 #[test]
 fn a_step_bound_that_is_not_finite_and_positive_fails_naming_its_function() {
     // ABI §13: E0509 names the instance, the function that wrote the bound and its origin.
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(1, &[]);
+    let (mut net, n) = Circuits::netlist(1, &[]);
     let c = Circuits::instance("top.cap", m.cap_watch_device, vec![Circuits::at(&n[0])], vec![Discrete(0), Discrete(1)]);
-    let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &mut net).expect("bind"));
     assembly.set_discrete(0, &Circuits::real_bytes(2e-6));
     assembly.set_discrete(1, &Circuits::real_bytes(-1e-9));
     let err = assembly.accept(&[0.5], AssemblySolves::at_rest()).expect_err("a negative cap").to_string();

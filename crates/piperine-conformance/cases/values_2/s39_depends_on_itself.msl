@@ -1,0 +1,6 @@
+//! items: 3.9.5
+//! expect: refuse E0188 at 5:18
+
+const A: usize = B + 1;
+const B: usize = A + 1;
+module Top() { signal s: Bit<u32> = A as u32; }

@@ -1,0 +1,8 @@
+* the safe-operating-area warnings of a self-heating device: its power derated at the case temperature, and the case temperature itself
+VD d 0 DC 3
+VG g 0 DC 5
+M1 d g 0 tj tc hot thermal
+.model hot vdmos (vto=4 kp=2 rthjc=1 rthca=5 cthj=2e-3 pd_max=2.5 id_max=10 te_max=35 derating=0.02 tnom=27)
+.options warn=1
+.op
+.end

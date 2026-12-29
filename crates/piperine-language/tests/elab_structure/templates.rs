@@ -5,6 +5,7 @@
 
 
 use piperine_ir::{TypeConstant, Ir, IrReal};
+use piperine_language_fixtures::arena_paths::ArenaPaths;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// One module with a single param `cs`, its behavior reading it.
@@ -131,14 +132,15 @@ fn instance_name_through_a_template_param_reads_the_concrete_module() {
 
 #[test]
 fn a_missing_item_through_a_template_param_is_e0343() {
-    // §8.4.8: an item the concrete module lacks, or keeps private, is `E0343` at elaboration
-    for item in ["missing", "hidden"] {
+    // §8.2.8, §8.4.8: at elaboration, an item the concrete module lacks is `E0161` (re-pinned from `E0343` by GEN-02 AC 2), one it
+    // keeps private `E0343`
+    for (item, code) in [("missing", "E0161"), ("hidden", "E0343")] {
         let source = format!(
             "{BANK}module Top() {{ signal x: Electrical; let bank = Bank::<_>(x) {{ cell: Dram {{ cs: 2.0 }} }}; signal probe: Electrical; }}\n\
              analog for Top {{ i(probe, gnd) +> v(probe, gnd) - v(bank.c0.{item}); }}"
         );
         let diagnostics = SourceElaboration::run(&source, "Top").expect_err("the item is out of reach");
-        assert!(SourceElaboration::codes(&diagnostics).contains(&"E0343".to_string()), "{item}: {diagnostics:?}");
+        assert!(SourceElaboration::codes(&diagnostics).contains(&code.to_string()), "{item}: {diagnostics:?}");
     }
 }
 
@@ -337,10 +339,10 @@ fn two_templates_of_one_generic_module_with_different_arguments_are_two_values()
 
 #[test]
 fn a_template_of_a_generic_module_obeys_its_where_and_names_its_missing_arguments() {
-    // §8.4.3: the `where` of `G` is discharged for the template's arguments (`E0304`), and an argument nothing gives is `E0181`
+    // §8.4.3: the `where` of `G` is discharged for the template's arguments (false is `E0317`, §8.1.1), and an argument nothing gives is `E0181`
     let zero = TemplateSources::generic_cell("const T: G<0> = G::<0> { k: 3.0 };\nmodule Top() { signal x: Electrical; let c = T(x); }");
     let found = SourceElaboration::codes(&SourceElaboration::run(&zero, "Top").expect_err("N = 0 breaks the where"));
-    assert_eq!(found, ["E0304"]);
+    assert_eq!(found, ["E0317"]);
     let open = TemplateSources::generic_cell("module Top() { signal x: Electrical; let c = G { k: 3.0 }(x); }");
     let found = SourceElaboration::run(&open, "Top").expect_err("N is never given");
     assert_eq!(SourceElaboration::codes(&found), ["E0181"], "{found:?}");
@@ -557,7 +559,7 @@ fn an_array_of_templates_written_as_a_repeat_is_that_many_equal_templates() {
     let past = format!("{scale}module Top() {{ signal y: Bit<f64>; let fs = [Scale {{ r: 7.0 }}; 2]; let a = fs[2](1.0); y = a; }}");
     let refused = SourceElaboration::run(&past, "Top").expect_err("an index past the repeat");
     assert_eq!(SourceElaboration::codes(&refused), ["E0104"]);
-    assert!(refused[0].diagnostic.message.contains("the element 2 of an array of 2 templates"), "{}", refused[0].diagnostic.message);
+    assert!(refused[0].diagnostic.message.contains("the index 2 is out of range for an array of 2 elements"), "{}", refused[0].diagnostic.message);
 }
 
 /// A module placing the elements of its param `pair` (an array of templates of `Cell`) at the written index 1 and at every index of a generation `for`.
@@ -668,7 +670,9 @@ fn a_template_carrying_composite_params_places_with_and_without_a_result() {
     let ir = SourceElaboration::ir(&by_let, "Top");
     assert!(matches!(ir.instance_at("Top.c").and_then(|i| i.param(0).copied()), Some(TypeConstant::Aggregate(_))), "the instance holds the array");
     let option = "module Inner(x: f64) -> f64 { c: Option<f64> = Some(2.0); x * c.unwrap_or(5.0) }\nmodule Top() { signal y: Bit<f64>; let t = Inner { c: Some(4.0) }; let b = t(1.0); y = b; }";
-    assert!(SourceElaboration::ir(option, "Top").print_structural().contains("option(true, 4.0)"), "a template gives the param its own `Option`");
+    // re-pinned by T250 (C148): the param's constant is the variant `Some(4.0)` of the `Option<f64>` enum
+    let printed = ArenaPaths::named(&SourceElaboration::ir(option, "Top").print_structural());
+    assert!(printed.contains("(\"Option<f64>\"::Some(4.0) : type \"std::option::Option<f64>\")"), "a template gives the param its own `Option`:\n{printed}");
     let tuple = "module Cell(a: Electrical) { p: (f64, f64) = (1.0, 2.0); }\nanalog for Cell { i(a, gnd) +> v(a, gnd) * p.1; }\nmodule Top() { signal x: Electrical; let t = Cell { p: (5.0, 6.0) }; let c = t(x); }";
     SourceElaboration::ir(tuple, "Top");
     let record = "struct P { a: f64, b: f64 }\nmodule Cell(a: Electrical) { p: P = P { a: 1.0, b: 2.0 }; }\nanalog for Cell { i(a, gnd) +> v(a, gnd) * p.b; }\nmodule Top() { signal x: Electrical; let t = Cell { p: P { a: 5.0, b: 6.0 } }; let c = t(x); }";
@@ -719,4 +723,39 @@ fn a_template_param_of_a_module_with_a_result_places_the_templates_params() {
     let array = |declared: &str, over: &str| format!("module Inner(x: f64) -> f64 {{ c: [f64; 2] = [3.0, 4.0]; x * c[1] }}\nmodule Mid(x: f64) -> f64 {{ t: Inner = {declared}; let q = t(x); q }}\nmodule Top() {{ signal y: Bit<f64> = 0.0; let r = Mid(1.0){over}; }}\ndigital for Top {{ on at(1n) {{ y <- r; }} }}");
     assert!(read(array("Inner { c: [8.0, 9.0] }", "")).contains("([8.0, 9.0] : [f64; 2])[1i32]"));
     assert!(read(array("Inner { c: [8.0, 9.0] }", " { t: Inner { c: [1.0, 2.0] } }")).contains("([1.0, 2.0] : [f64; 2])[1i32]"));
+}
+
+/// A module with two params, each read by its behaviour, and an alias that binds the second.
+const TWO: &str = "module Two(a: Electrical) { cs: f64 = 1.0; g: f64 = 5.0; }\nanalog for Two { i(a, gnd) +> v(a, gnd) * cs * g; }\nalias Wide = Two { g: 7.0 };\n";
+
+#[test]
+fn call05_ac1_x_p_v_written_x_module_alias() {
+    // CALL-05 AC 1 (P5.5): `X { p: v }` binds a module, an alias or a template value, which may be bound again, a later
+    // binding replacing an earlier one; `X(conns) { block }` is `X { block }(conns)`
+    let body = "signal x: Electrical; let t = Two { cs: 30.0 }; let u = t { g: 2.0 }; let w = u { cs: 3.0 }; \
+                let a = w(x); let b = t(x) { g: 4.0 }; let c = Wide { cs: 9.0 }(x); let d = Wide(x) { cs: 8.0 }; \
+                let e = (Two { cs: 6.0 })(x) { g: 8.0 }; let f = (t { g: 11.0 })(x);";
+    let ir = SourceElaboration::ir(&format!("{TWO}module Top() {{ {body} }}"), "Top");
+    let expected = [("a", 3.0, 2.0), ("b", 30.0, 4.0), ("c", 9.0, 7.0), ("d", 8.0, 7.0), ("e", 6.0, 8.0), ("f", 30.0, 11.0)];
+    for (name, cs, g) in expected {
+        let instance = ir.instance_at(&format!("Top.{name}")).unwrap_or_else(|| panic!("no instance {name}"));
+        assert_eq!(instance.param(0), Some(&TypeConstant::Real(IrReal::new(cs))), "cs of {name}");
+        assert_eq!(instance.param(1), Some(&TypeConstant::Real(IrReal::new(g))), "g of {name}");
+    }
+}
+
+#[test]
+fn call05_ac3_generic_arguments_written_alias_module_no_generic() {
+    // CALL-05 AC 3: generic arguments on a module or an alias with no generic list, or that do not match its list, are `E0187`
+    let generic = "module Sized<const N: usize>(a: Electrical) { g: f64 = 1.0; }\nanalog<N> for Sized<N> { i(a, gnd) +> v(a, gnd) * g; }\n";
+    for placement in ["let a = Two::<u8>(x);", "let a = Wide::<u8>(x);", "let t = Two::<u8> { cs: 2.0 }; let a = t(x);", "let a = Sized::<1, 2>(x);"] {
+        let source = format!("{TWO}{generic}module Top() {{ signal x: Electrical; {placement} }}");
+        let design = piperine_language::pom::Design::builder().source("top.msl", source.as_str()).build();
+        let found = match design.diagnostics() {
+            [] => piperine_language::elaboration::Elaborator::new(&design).run("Top").err().unwrap_or_default(),
+            resolved => resolved.to_vec(),
+        };
+        let codes: Vec<String> = found.iter().map(|d| d.diagnostic.code.to_string()).collect();
+        assert!(!codes.is_empty() && codes.iter().all(|code| code == "E0187"), "{placement}: {codes:?}");
+    }
 }

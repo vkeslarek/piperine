@@ -1,0 +1,8 @@
+* the zero-bias junction capacitances cbd and cbs given in place of cj, with the sidewall of cjsw, both junctions reversed, the bulk driven through 10 kOhm
+V1 vin 0 DC -1.0 AC 1.0
+R1 vin b 10000.0
+V2 d 0 DC 1.0
+M1 d 0 0 b nm1 w=1e-05 l=2e-06 ad=1e-10 pd=4e-05 ps=3e-05
+.model nm1 nmos (level=9 vto=0.7 kp=6e-05 gamma=0.45 phi=0.7 tox=2.5e-08 cbd=2e-13 cbs=1e-13 cj=0.0003 cjsw=5e-10)
+.ac dec 10 1k 1G
+.end

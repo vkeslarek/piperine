@@ -6,15 +6,23 @@
 //! implements a trait. A blanket `impl` applies to the types its bounds admit, which the table
 //! cannot decide alone, so each question that reaches one takes the check of a bound.
 
-use crate::pom::{DeclarationId, DeclarationKind, Design, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, NumberFamily, PomResolution, PrimitiveType, BodyTypeId, BodyTypeKind};
+use std::collections::BTreeMap;
+
+use crate::pom::{AttributeArgumentNode, AttributeInputNode, BodyExpressionId, DeclarationId, DeclarationKind, Design, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, NumberFamily, PomResolution, PrimitiveType, BodyTypeId, BodyTypeKind};
 
 use super::carried_value::CarriedShape;
-use super::derives::DerivedTrait;
 use crate::types::generics::generics::{GenericBound, GenericSignature};
 use crate::types::CheckedType;
 
-/// Whether a type satisfies a bound: what a blanket `impl` asks of the type it may apply to.
-pub type BoundOracle<'a> = &'a mut dyn FnMut(&CheckedType, &GenericBound) -> bool;
+/// What the table asks of the types an `impl` may apply to, which it cannot decide alone.
+pub trait BoundOracle {
+    /// Whether `ty` satisfies `bound`: what a blanket `impl` asks of the type.
+    fn satisfies(&mut self, ty: &CheckedType, bound: &GenericBound) -> bool;
+
+    /// Whether every part of `ty` has the trait `trait_declaration`: what a derive asks of the fields, read at the arguments of
+    /// `ty`, and the structural types of their items (H.8 rules 6 and 7). A type with no parts has them all.
+    fn every_part_has(&mut self, ty: &CheckedType, trait_declaration: DeclarationId) -> bool;
+}
 
 /// What an `impl` is written for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +43,11 @@ pub enum ImplTarget {
     /// A tuple of this many items, of any types: `impl Sum2 for (f64, f64)`. Which item types the `impl` takes is its self
     /// type's to say, read as for an array.
     Tuple(usize),
+    /// Every array and tuple, `()` included, whose parts have the trait: the layouts §2 rule 1 gives them, which no `impl` over one
+    /// arity could write for a tuple of any.
+    Structural,
+    /// A function type, which has `Debug` (H.8 rule 7) and which no `impl` can name.
+    Function,
     /// Every type that satisfies these bounds (`impl<T: Repr> Known for T`).
     Blanket(Vec<GenericBound>),
     /// A type the table does not index (an unresolved name, a form no `impl` names).
@@ -59,8 +72,8 @@ pub struct ImplEntry {
     /// The value type the carriers are that the `impl` is written for, when it is written for a nature that takes one:
     /// `impl Bit` is `impl Bit<bool>` (§3.1.8), `impl Bit<[bool; 2]>` the carriers of two bools. `None` for every other `impl`.
     pub carried: Option<CarriedShape>,
-    /// Whether the entry is a `#[derive(..)]` and no `impl` block: `declaration` is then the struct or enum that writes
-    /// the derive, whose items are the trait's own (§2 rule 2).
+    /// Whether the entry is no `impl` block, so that its items are the trait's own: a `#[derive(..)]`, whose `declaration` is the
+    /// struct or enum that writes it (§2 rule 2), or what a structural type has by its parts, whose `declaration` is the trait.
     pub derived: bool,
 }
 
@@ -73,28 +86,50 @@ pub struct ImplTable<'d> {
 }
 
 impl<'d> ImplTable<'d> {
-    /// The library traits a `#[derive(..)]` gives an `impl` of. The traits of H.8 (`PartialEq`, `Default`, ..) are held by
-    /// the checker's own rules of H.8, which a derive of them switches on; `Repr` is the one whose functions a call reaches.
-    const DERIVABLE: [LanguageItem; 1] = [LanguageItem::Repr];
-
     /// The table of `design`: its `impl`s in declaration order.
     pub fn new(design: &'d Design) -> ImplTable<'d> {
         let written = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).filter_map(|decl| Self::entry(design, decl));
         let derived = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).flat_map(|decl| Self::derived_entries(design, decl));
-        let impls = written.chain(derived).collect();
+        let impls = written.chain(derived).chain(Self::structural_entries(design)).collect();
         let traits = (0..design.declaration_count()).map(|i| DeclarationId(i as u32)).filter(|decl| matches!(design.declaration_data(*decl).kind, DeclarationKind::Trait(_))).collect();
         ImplTable { design, impls, traits }
     }
 
-    /// The impls a struct or an enum gets from its `#[derive(..)]` (§2 rule 2): one entry for each derivable library trait
-    /// it lists, owned by the type, whose items are the trait's own. A derive writes no `impl` block, but it is an `impl`
+    /// What the types no `impl` can name have of the derivable traits (H.8 rule 7): an array and a tuple each trait their parts all
+    /// have, a function type `Debug`. Entries like any other, so a bound, `x.encode()`, `a.eq(b)`, `Repr::decode` and a carrier all
+    /// ask one table.
+    fn structural_entries(design: &Design) -> Vec<ImplEntry> {
+        let given = LanguageItem::DERIVABLE_TRAITS.into_iter().map(|item| (item, ImplTarget::Structural)).chain([(LanguageItem::Debug, ImplTarget::Function)]);
+        given.filter_map(|(item, target)| {
+            let declaration = design.language_items().declaration(item)?;
+            Some(Self::derived_entry(declaration, (item, declaration), target))
+        }).collect()
+    }
+
+    /// The impls a struct or an enum gets from its `#[derive(..)]` (§2 rule 2, H.8 rule 6): one entry for each derivable library
+    /// trait it lists, owned by the type, whose items are the trait's own. A derive writes no `impl` block, but it is an `impl`
     /// all the same, so lookup, bounds and coherence read it as any other.
     fn derived_entries(design: &Design, decl: DeclarationId) -> Vec<ImplEntry> {
         if !matches!(design.declaration_data(decl).kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_)) {
             return Vec::new();
         }
-        let listed = Self::DERIVABLE.into_iter().filter(|item| DerivedTrait::is_listed(design, decl, *item));
-        listed.filter_map(|item| design.language_items().declaration(item).map(|trait_decl| (item, trait_decl))).map(|(item, trait_decl)| ImplEntry { declaration: decl, trait_declaration: Some(trait_decl), trait_arguments: Vec::new(), language_trait: Some(item), target: ImplTarget::Declared(decl), carried: None, derived: true }).collect()
+        let listed = LanguageItem::DERIVABLE_TRAITS.into_iter().filter(|item| Self::is_derived(design, decl, *item));
+        listed.filter_map(|item| Some(Self::derived_entry(decl, (item, design.language_items().declaration(item)?), ImplTarget::Declared(decl)))).collect()
+    }
+
+    /// The entry of the library trait `item`, declared at `trait_declaration`, that no `impl` block writes: owned by `declaration`,
+    /// for the types of `target`.
+    fn derived_entry(declaration: DeclarationId, (item, trait_declaration): (LanguageItem, DeclarationId), target: ImplTarget) -> ImplEntry {
+        ImplEntry { declaration, trait_declaration: Some(trait_declaration), trait_arguments: Vec::new(), language_trait: Some(item), target, carried: None, derived: true }
+    }
+
+    /// Whether `decl` carries `#[derive(.., Tr, ..)]` where `Tr` resolves to the library trait `item`: a model's own trait of the
+    /// same name is another trait.
+    pub(in crate::types) fn is_derived(design: &Design, decl: DeclarationId, item: LanguageItem) -> bool {
+        design.declaration_data(decl).meta.attributes.iter().any(|attr| {
+            let is_derive = matches!(design.path_node(attr.path).segments.as_slice(), [only] if only.name.text == crate::msl::words::AttributeWord::DERIVE);
+            is_derive && matches!(&attr.input, AttributeInputNode::List(args) if args.iter().any(|arg| matches!(arg, AttributeArgumentNode::Path(p) if design.path_node(*p).segments.last().is_some_and(|s| design.language_items().names(s.resolution, item)))))
+        })
     }
 
     /// The `impl` blocks, in declaration order.
@@ -104,34 +139,13 @@ impl<'d> ImplTable<'d> {
 
     /// The functions that implement the function `function` of a library trait (`BitAnd::bitand`, the language item
     /// `item`) in the `impl`s written for `ty` (`impl BitAnd for Logic`), in declaration order: each `impl`'s item of the
-    /// function's name (§3.7.4). A blanket `impl` is not asked; none when `std` declares no such function.
+    /// function's name (§3.7.4). A blanket `impl` and a derive, which writes none, are not asked; none when `std` declares no such
+    /// function.
     pub fn library_functions(&self, item: LanguageItem, ty: &CheckedType) -> Vec<DeclarationId> {
         let Some(function) = self.design.language_items().declaration(item) else { return Vec::new() };
         let (Some(trait_decl), Some(name)) = (self.design.declaration_data(function).parent, self.design.declaration_data(function).name.as_ref()) else { return Vec::new() };
-        let entries = self.impls.iter().filter(|entry| entry.trait_declaration == Some(trait_decl) && !matches!(entry.target, ImplTarget::Blanket(_)) && self.targets(entry, ty));
+        let entries = self.impls.iter().filter(|entry| entry.trait_declaration == Some(trait_decl) && !entry.derived && !matches!(entry.target, ImplTarget::Blanket(_)) && self.targets(entry, ty));
         entries.filter_map(|entry| self.item(entry.declaration, &name.text)).collect()
-    }
-
-    /// Whether a project's `impl` of the trait of H.8 `item` for `ty` is the plain one a bound `T: Tr` asks (H.8):
-    /// `PartialEq<Self, bool>`, `PartialOrd<Self>`, a trait with no argument as written: its `Rhs` is the type itself (or left
-    /// out) and its `Out` is `bool` (or left out). The derived `==` of a struct holding `ty` is defined only then, and a
-    /// written impl satisfies the bound as a derive does.
-    pub fn has_plain_impl(&self, item: LanguageItem, ty: &CheckedType) -> bool {
-        let is_bool = |argument: &GenericArgumentNode| matches!(argument, GenericArgumentNode::Type(ty) if self.design.language_items().names(self.design.type_resolution(*ty), LanguageItem::Bool));
-        let is_self = |entry: &ImplEntry, argument: &GenericArgumentNode| match (&entry.target, argument) {
-            (ImplTarget::Declared(own), GenericArgumentNode::Type(ty)) => self.design.type_resolution(*ty) == PomResolution::Declaration(*own),
-            _ => false,
-        };
-        self.impls.iter().filter(|entry| entry.language_trait == Some(item) && self.targets(entry, ty)).any(|entry| {
-            let rhs_is_self = entry.trait_arguments.first().is_none_or(|rhs| is_self(entry, rhs));
-            let out_is_bool = entry.trait_arguments.get(1).is_none_or(|out| is_bool(out));
-            rhs_is_self && out_is_bool
-        })
-    }
-
-    /// Whether a project's `impl Default for ty` exists (H.8).
-    pub fn has_written_default(&self, ty: &CheckedType) -> bool {
-        !self.library_functions(LanguageItem::DefaultFunction, ty).is_empty()
     }
 
     /// The traits of the design, in declaration order.
@@ -157,25 +171,30 @@ impl<'d> ImplTable<'d> {
     /// The implementation of the trait item `trait_item` (a function or a constant of a trait) for
     /// `ty`: the item of the `impl` of that trait for `ty`, else the trait's own when it has a
     /// body or a value. `None` when `ty` does not implement the trait.
-    pub fn implementation(&self, trait_item: DeclarationId, ty: &CheckedType, oracle: BoundOracle<'_>) -> Option<DeclarationId> {
+    pub fn implementation(&self, trait_item: DeclarationId, ty: &CheckedType, oracle: &mut dyn BoundOracle) -> Option<DeclarationId> {
         self.implementations(trait_item, ty, oracle).into_iter().next().map(|(_, item)| item)
     }
 
     /// What each `impl` of the trait of `trait_item` that applies to `ty` gives for it, in declaration order, with the `impl`:
     /// its own item, else the trait's default (a derive's is the trait's own function). Two `impl`s of one trait with other
     /// arguments (`impl A<2, u8> for S`, `impl A<3, u8> for S`) give two, even when both take the default.
-    pub fn implementations(&self, trait_item: DeclarationId, ty: &CheckedType, oracle: BoundOracle<'_>) -> Vec<(DeclarationId, DeclarationId)> {
+    pub fn implementations(&self, trait_item: DeclarationId, ty: &CheckedType, oracle: &mut dyn BoundOracle) -> Vec<(DeclarationId, DeclarationId)> {
         let Some(trait_decl) = self.design.declaration_data(trait_item).parent.filter(|parent| matches!(self.design.declaration_data(*parent).kind, DeclarationKind::Trait(_))) else { return Vec::new() };
         let Some(name) = self.design.declaration_data(trait_item).name.as_ref().map(|name| name.text.clone()) else { return Vec::new() };
         let applying: Vec<&ImplEntry> = self.impls.iter().filter(|entry| entry.trait_declaration == Some(trait_decl) && self.applies(entry, ty, oracle)).collect();
-        let given = |entry: &ImplEntry| match self.item(entry.declaration, &name) {
-            // a derive has no items of its own: the trait's own function is the derived one
-            _ if entry.derived => Some(trait_item),
-            Some(own) => Some(own),
-            None if self.has_default(trait_item) => Some(trait_item),
-            None => None,
-        };
-        applying.into_iter().filter_map(|entry| given(entry).map(|item| (entry.declaration, item))).collect()
+        applying.into_iter().filter_map(|entry| self.item_given_by(entry.declaration, trait_item, &name).map(|item| (entry.declaration, item))).collect()
+    }
+
+    /// The item named `name` that the `impl` `owner` gives for the item `trait_item` of its trait: its own, else the trait's
+    /// default; for a derive, which has no items of its own, the trait's, whose body is the engine's.
+    fn item_given_by(&self, owner: DeclarationId, trait_item: DeclarationId, name: &str) -> Option<DeclarationId> {
+        let is_written = matches!(self.design.declaration_data(owner).kind, DeclarationKind::Impl(_));
+        self.item(owner, name).or_else(|| (!is_written || self.has_default(trait_item)).then_some(trait_item))
+    }
+
+    /// The item that runs for the trait item `trait_item` in the `impl` `owner`, a derive among them (`item_given_by`).
+    pub fn item_of_impl(&self, owner: DeclarationId, trait_item: DeclarationId) -> Option<DeclarationId> {
+        self.item_given_by(owner, trait_item, &self.design.declaration_data(trait_item).name.as_ref()?.text)
     }
 
     /// What every `impl` of the trait of `trait_item` gives for it: the `impl`s' own items. A call through a bound
@@ -183,7 +202,7 @@ impl<'d> ImplTable<'d> {
     pub fn implementations_of(&self, trait_item: DeclarationId) -> Vec<DeclarationId> {
         let Some(trait_decl) = self.design.declaration_data(trait_item).parent.filter(|parent| matches!(self.design.declaration_data(*parent).kind, DeclarationKind::Trait(_))) else { return Vec::new() };
         let Some(name) = self.design.declaration_data(trait_item).name.as_ref().map(|name| name.text.clone()) else { return Vec::new() };
-        self.impls.iter().filter(|entry| entry.trait_declaration == Some(trait_decl)).filter_map(|entry| self.item(entry.declaration, &name)).collect()
+        self.impls.iter().filter(|entry| entry.trait_declaration == Some(trait_decl) && !entry.derived).filter_map(|entry| self.item(entry.declaration, &name)).collect()
     }
 
     /// The trait the `impl` block `impl_decl` implements, `None` for an inherent `impl` and for anything else.
@@ -192,13 +211,13 @@ impl<'d> ImplTable<'d> {
     }
 
     /// Whether `ty` implements the trait `trait_decl`, through an `impl` for it or a blanket one.
-    pub fn implements(&self, ty: &CheckedType, trait_decl: DeclarationId, oracle: BoundOracle<'_>) -> bool {
+    pub fn implements(&self, ty: &CheckedType, trait_decl: DeclarationId, oracle: &mut dyn BoundOracle) -> bool {
         !self.implementing(ty, trait_decl, oracle).is_empty()
     }
 
     /// The `impl`s of the trait `trait_decl` that apply to `ty`, in declaration order: one for each
     /// list of trait arguments the type implements it with (`Resolve<A>` and `Resolve<B>`).
-    pub fn implementing(&self, ty: &CheckedType, trait_decl: DeclarationId, oracle: BoundOracle<'_>) -> Vec<&ImplEntry> {
+    pub fn implementing(&self, ty: &CheckedType, trait_decl: DeclarationId, oracle: &mut dyn BoundOracle) -> Vec<&ImplEntry> {
         self.impls.iter().filter(|entry| entry.trait_declaration == Some(trait_decl) && self.applies(entry, ty, oracle)).collect()
     }
 
@@ -223,15 +242,16 @@ impl<'d> ImplTable<'d> {
     /// Whether the two `impl`s of one trait are written for types that have a type in common: the
     /// same declaration or scalar, or a blanket `impl` whose bounds the other's type satisfies (two
     /// blanket `impl`s always have one, §3.7.6). Their trait arguments are compared by the caller.
-    pub fn overlap(&self, first: &ImplEntry, second: &ImplEntry, oracle: BoundOracle<'_>) -> bool {
+    pub fn overlap(&self, first: &ImplEntry, second: &ImplEntry, oracle: &mut dyn BoundOracle) -> bool {
         match (&first.target, &second.target) {
             (ImplTarget::Blanket(_), ImplTarget::Blanket(_)) => true,
-            (ImplTarget::Blanket(bounds), other) | (other, ImplTarget::Blanket(bounds)) => self.representative(other).is_some_and(|ty| bounds.iter().all(|bound| oracle(&ty, bound))),
+            (ImplTarget::Blanket(bounds), other) | (other, ImplTarget::Blanket(bounds)) => self.representative(other).is_some_and(|ty| bounds.iter().all(|bound| oracle.satisfies(&ty, bound))),
             (ImplTarget::Declared(first), ImplTarget::Declared(second)) => first == second,
             (ImplTarget::Primitive(first), ImplTarget::Primitive(second)) => first == second,
             (ImplTarget::Integer { signed: first }, ImplTarget::Integer { signed: second }) => first == second,
             (ImplTarget::Float, ImplTarget::Float) | (ImplTarget::Array, ImplTarget::Array) => true,
             (ImplTarget::Tuple(first), ImplTarget::Tuple(second)) => first == second,
+            (ImplTarget::Structural, ImplTarget::Array | ImplTarget::Tuple(_)) | (ImplTarget::Array | ImplTarget::Tuple(_), ImplTarget::Structural) => true,
             _ => false,
         }
     }
@@ -248,7 +268,7 @@ impl<'d> ImplTable<'d> {
             ImplTarget::Primitive(ty) => Some(ty.clone()),
             ImplTarget::Integer { signed } => Some(if *signed { CheckedType::Integer(1) } else { CheckedType::UnsignedInteger(1) }),
             ImplTarget::Float => Some(CheckedType::F64),
-            ImplTarget::Array | ImplTarget::Tuple(_) | ImplTarget::Blanket(_) | ImplTarget::Other => None,
+            ImplTarget::Array | ImplTarget::Tuple(_) | ImplTarget::Structural | ImplTarget::Function | ImplTarget::Blanket(_) | ImplTarget::Other => None,
         }
     }
 
@@ -279,6 +299,8 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Float, CheckedType::F16 | CheckedType::F32 | CheckedType::F64 | CheckedType::F128 | CheckedType::GenericFloat { .. }) => true,
             (ImplTarget::Array, CheckedType::Array(..)) => true,
             (ImplTarget::Tuple(arity), CheckedType::Tuple(items)) => items.len() == *arity,
+            (ImplTarget::Structural, CheckedType::Array(..) | CheckedType::Tuple(_) | CheckedType::Unit) => true,
+            (ImplTarget::Function, CheckedType::Fn(..)) => true,
             // `Range` and `Iterator` are declarations of `std` the checker holds as its own types
             (ImplTarget::Declared(decl), CheckedType::Range { .. }) => self.design.language_items().item(*decl) == Some(LanguageItem::Range),
             (ImplTarget::Declared(decl), CheckedType::Iterator { .. }) => self.design.language_items().item(*decl) == Some(LanguageItem::Iterator),
@@ -287,10 +309,12 @@ impl<'d> ImplTable<'d> {
         }
     }
 
-    /// Whether `entry` applies to `ty`: written for it, or blanket with every bound satisfied.
-    pub fn applies(&self, entry: &ImplEntry, ty: &CheckedType, oracle: BoundOracle<'_>) -> bool {
-        match &entry.target {
-            ImplTarget::Blanket(bounds) => bounds.iter().all(|bound| oracle(ty, bound)),
+    /// Whether `entry` applies to `ty`: written for it, blanket with every bound satisfied, or a derive whose trait every part of
+    /// `ty` has.
+    pub fn applies(&self, entry: &ImplEntry, ty: &CheckedType, oracle: &mut dyn BoundOracle) -> bool {
+        match (&entry.target, entry.trait_declaration) {
+            (ImplTarget::Blanket(bounds), _) => bounds.iter().all(|bound| oracle.satisfies(ty, bound)),
+            (_, Some(derived)) if entry.derived => self.targets(entry, ty) && oracle.every_part_has(ty, derived),
             _ => self.targets(entry, ty),
         }
     }
@@ -332,6 +356,32 @@ impl<'d> ImplTable<'d> {
         Some((nature, written))
     }
 
+    /// Whether the `impl` `implementation`, written for a nature, is written for the carriers of it that hold `value`: every
+    /// carrier of a nature with no parameter, those of the argument it writes for one that takes a type.
+    pub(in crate::types) fn carries(&self, implementation: DeclarationId, value: &CheckedType) -> bool {
+        let Some(entry) = self.impls.iter().find(|entry| entry.declaration == implementation && !entry.derived) else { return false };
+        entry.carried.as_ref().is_none_or(|carried| carried.holds(value))
+    }
+
+    /// The design the table is of.
+    pub(in crate::types) fn design(&self) -> &'d Design {
+        self.design
+    }
+
+    /// The array lengths the headers write as an expression, which [`ImplTable::with_lengths`] gives their numbers.
+    pub(in crate::types) fn written_lengths(&self) -> Vec<BodyExpressionId> {
+        let mut lengths = Vec::new();
+        self.impls.iter().filter_map(|entry| entry.carried.as_ref()).for_each(|carried| carried.written_lengths(&mut lengths));
+        lengths
+    }
+
+    /// This table with each array length a header writes as an expression read as the number `numbers` gives it.
+    pub(in crate::types) fn with_lengths(&self, numbers: &BTreeMap<BodyExpressionId, u128>) -> ImplTable<'d> {
+        let mut table = self.clone();
+        table.impls.iter_mut().filter_map(|entry| entry.carried.as_mut()).for_each(|carried| carried.give_lengths(numbers));
+        table
+    }
+
     /// The value type of the carriers an `impl` for the nature `self_ty` names is written for: the first type argument as
     /// written, `bool` when the nature takes one and none is written (§3.1.8). `None` for a type that is not a nature that
     /// takes one.
@@ -352,7 +402,12 @@ impl<'d> ImplTable<'d> {
             BodyTypeKind::Optional(_) => return design.language_items().optional_type_declaration().map_or(ImplTarget::Other, ImplTarget::Declared),
             _ => return ImplTarget::Other,
         };
-        match design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+        // an alias heading an `impl` is its module (§8.6.11)
+        let written = design.path_node(*path).segments.last().map(|segment| match segment.resolution {
+            PomResolution::Declaration(alias) if matches!(design.declaration_data(alias).kind, DeclarationKind::Alias(_)) => design.type_resolution(self_ty),
+            resolution => resolution,
+        });
+        match written {
             Some(resolution) if let Some(primitive) = design.language_items().primitive(resolution) => match primitive {
                 PrimitiveType::Number { family: NumberFamily::Unsigned, width: None } => ImplTarget::Integer { signed: false },
                 PrimitiveType::Number { family: NumberFamily::Signed, width: None } => ImplTarget::Integer { signed: true },

@@ -1,0 +1,10 @@
+//! items: B.2.2/2
+//! expect: accept
+
+module M(p: Electrical) { }
+module Top() { signal p: Electrical; let m = M(p); }
+analog for M {
+    let g = ddx(v(p) * v(p), v(p));
+    i(p) +> g;
+    bound_step(1n);
+}

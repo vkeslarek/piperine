@@ -23,6 +23,70 @@ impl SpiceLibrary {
     }
 }
 
+/// What `std::spice` does not provide, as the model map of the devices not written in MSL lists it
+/// (`.specs/features/spice-models/models/excluded.md`).
+struct ExcludedModels {
+    /// Each device not provided: its ngspice name and what it is.
+    devices: Vec<(String, String)>,
+    /// Each family of XSPICE code models not provided.
+    families: Vec<ExcludedFamily>,
+}
+
+/// One family of XSPICE code models.
+struct ExcludedFamily {
+    /// The name of the family.
+    name: String,
+    /// The code models of the family, as the map writes the list.
+    models: String,
+}
+
+impl ExcludedModels {
+    /// The models the map lists.
+    fn read() -> ExcludedModels {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.specs/features/spice-models/models/excluded.md");
+        let map = std::fs::read_to_string(path).expect("the map of the models not written");
+        let mut devices = Vec::new();
+        let mut families = Vec::new();
+        let mut device = None;
+        for line in map.lines() {
+            if let Some(heading) = line.strip_prefix("## ") {
+                device = heading.strip_prefix('`').and_then(|rest| rest.split_once('`')).map(|(name, _)| name.to_string());
+            } else if let Some(note) = line.strip_prefix("| Note | ").and_then(|rest| rest.strip_suffix(" |")) {
+                devices.extend(device.take().map(|name| (name, note.to_string())));
+            } else if let Some((name, rest)) = line.strip_prefix("**`").and_then(|rest| rest.split_once("`** (")) {
+                let (_, models) = rest.split_once("): ").expect("a family lists its models");
+                families.push(ExcludedFamily { name: name.to_string(), models: models.trim_end_matches('.').to_string() });
+            }
+        }
+        ExcludedModels { devices, families }
+    }
+
+    /// Appends section `number` of the appendix: every device and code model not provided, each by name.
+    fn section(&self, page: &mut String, number: usize) {
+        page.push_str(&format!("## I.{number} Not provided\n\n"));
+        page.push_str("Devices and code models of ngspice-47 that `std::spice` does not write, each by name. There is no follow-up planned for any of them and no owner: they are out of the language's scope, not deferred. A design that needs a behavior of the second kind writes the module (MSL expresses the same blocks); one that needs the first kind reaches an external simulator by `extern \"cosim\"` (§8.5).\n\n");
+        page.push_str(&format!("**Devices: {}, not provided.** A CIDER device solves drift-diffusion on a mesh and is a solver, not a compact model; `ndev` is a socket to an external simulator.\n\n", self.devices.len()));
+        page.push_str("| Name | What it is |\n| --- | --- |\n");
+        for (name, what) in &self.devices {
+            page.push_str(&format!("| `{name}` | {} |\n", AppendixI::cell(what)));
+        }
+        let count: usize = self.families.iter().map(ExcludedFamily::count).sum();
+        page.push_str(&format!("\n**XSPICE code models: {count}, not provided.** A behavioural block library, not device physics; MSL writes the same blocks as modules.\n\n"));
+        page.push_str("| Family | Code models |\n| --- | --- |\n");
+        for family in &self.families {
+            page.push_str(&format!("| {} ({}) | {} |\n", family.name, family.count(), family.models));
+        }
+        page.push('\n');
+    }
+}
+
+impl ExcludedFamily {
+    /// How many code models the family holds.
+    fn count(&self) -> usize {
+        self.models.split(", ").count()
+    }
+}
+
 /// Appendix I of the specification, `docs/spec/appendix_i_spice.md`, generated from the library's own sources: every
 /// namespace of `std::spice` with its constants and functions, and each module with its ports and params.
 pub(crate) struct AppendixI;
@@ -45,6 +109,7 @@ impl AppendixI {
         page.push('\n');
         let mut number = 0;
         AppendixI::namespace(&mut page, &mut number, "std::spice", SpiceLibrary::root(design));
+        ExcludedModels::read().section(&mut page, number + 1);
         page
     }
 
@@ -384,7 +449,7 @@ mod gates {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::PathBuf;
 
-    use piperine_language::pom::{Declaration, Reflect};
+    use piperine_language::pom::{Declaration, Namespace, Reflect};
 
     use super::SpiceLibrary;
 
@@ -392,6 +457,7 @@ mod gates {
     #[derive(Clone, Debug)]
     struct DeliveredModule {
         name: String,
+        public: bool,
         documented: bool,
         external: bool,
         params: Vec<DeliveredParam>,
@@ -445,11 +511,21 @@ mod gates {
     struct SpiceGates;
 
     impl SpiceGates {
-        /// The names the rename table gives (design §3.2): a param may carry one though no ngspice table does.
-        const RENAMED: [&'static str; 9] = ["as_", "pub_", "icvds", "icvgs", "mj", "m_knee", "ps_sat", "initial", "polarity"];
+        /// The names the rename table gives (design §3.2): a param may carry one though no ngspice table does (`tnom` is the
+        /// run's `.options tnom` of a device whose model table has none).
+        const RENAMED: [&'static str; 15] = ["tnom", "as_", "pub_", "icvds", "icvgs", "icvbs", "mj", "m_knee", "d_active", "ps_sat", "dtemp_model", "initial", "polarity", "interpolation", "step_control"];
 
-        /// Word parts a name must not use: the abbreviations of ngspice's own letters and the usual shortenings.
-        const ABBREVIATIONS: [&'static str; 24] = ["res", "cap", "ind", "dio", "bjt", "mos", "sw", "csw", "tra", "txl", "cpl", "ltra", "urc", "tmp", "num", "val", "cfg", "cnt", "idx", "vol", "cur", "src", "dst", "ctrl"];
+        /// The param that stands in the module for the rows a closed-list row of design §3.9 takes out of it: the waveform of
+        /// an independent source and the value of a behavioural one.
+        const STANDS_FOR: [(&'static str, &'static str); 2] = [("waveform", "waveform"), ("expression", "value")];
+
+        /// The waveform modules, whose params are the elements of a real vector of ngspice (`pulse`, `sin`, ..), which its
+        /// table names as a whole: no ngspice name is there to compare them with (design §3.9, `waveform`).
+        const WAVEFORMS: [&'static str; 9] = ["no_waveform", "pulse", "sine", "exponential", "piecewise_linear", "frequency_modulated", "amplitude_modulated", "transient_noise", "transient_random"];
+
+        /// Word parts a name must not use: the abbreviations of ngspice's own letters and the usual shortenings. `Bjt` is the
+        /// device's established name written as a word (design §3.2 rule 4).
+        const ABBREVIATIONS: [&'static str; 23] = ["res", "cap", "ind", "dio", "mos", "sw", "csw", "tra", "txl", "cpl", "ltra", "urc", "tmp", "num", "val", "cfg", "cnt", "idx", "vol", "cur", "src", "dst", "ctrl"];
 
         /// Each non-excluded row of `device` is a param of one of its delivered `modules`; a sentence names the model and the parameter.
         fn completeness(device: &str, rows: &[MapRow], modules: &[DeliveredModule]) -> Vec<String> {
@@ -463,9 +539,9 @@ mod gates {
 
         /// Each param of `modules` is the MSL name of a row of `device` or a name of the rename table.
         fn fidelity(device: &str, rows: &[MapRow], modules: &[DeliveredModule]) -> Vec<String> {
-            let known: BTreeSet<&str> = rows.iter().filter(|row| row.device == device).map(|row| row.msl_name.as_str()).chain(Self::RENAMED).collect();
+            let known: BTreeSet<&str> = rows.iter().filter(|row| row.device == device).map(|row| row.msl_name.as_str()).chain(Self::RENAMED).chain(Self::STANDS_FOR.into_iter().filter(|(exclusion, _)| rows.iter().any(|row| row.device == device && row.exclusion == *exclusion)).map(|(_, param)| param)).collect();
             let mut found = Vec::new();
-            for module in modules {
+            for module in modules.iter().filter(|module| !Self::WAVEFORMS.contains(&module.name.as_str())) {
                 for param in module.params.iter().filter(|param| !known.contains(param.name.as_str())) {
                     found.push(format!("{device}: `{}::{}` is neither an ngspice name of the device nor in the rename table", module.name, param.name));
                 }
@@ -534,10 +610,11 @@ mod gates {
             by_phase.into_iter().map(|(phase, names)| format!("not yet delivered, phase {phase}: {}", names.join(", "))).collect()
         }
 
-        /// A module of a family that no device row names: a phase delivers a module and the table in one commit.
+        /// A public module of a family that no device row names: a phase delivers a module and the table in one commit. A
+        /// private module is the body the public ones share (`Soi3Device`), which no design can name and no row delivers.
         fn unowned(family: &str, devices: &[DeviceRow], delivered: &[DeliveredModule]) -> Vec<String> {
             let owned: BTreeSet<&str> = devices.iter().filter(|device| device.family == family).flat_map(|device| device.modules.iter().map(String::as_str)).collect();
-            delivered.iter().filter(|module| !owned.contains(module.name.as_str())).map(|module| format!("`{family}::{}` is the module of no device of spice_devices.tsv", module.name)).collect()
+            delivered.iter().filter(|module| module.public && !owned.contains(module.name.as_str())).map(|module| format!("`{family}::{}` is the module of no device of spice_devices.tsv", module.name)).collect()
         }
     }
 
@@ -545,21 +622,31 @@ mod gates {
     struct DeliveredLibrary;
 
     impl DeliveredLibrary {
-        /// The modules of each family namespace of `std::spice`.
+        /// The modules of each family namespace of `std::spice`, those of its submodules included (`bsim::bsim4`).
         fn families() -> BTreeMap<String, Vec<DeliveredModule>> {
             let design = SpiceLibrary::design();
             let mut families = BTreeMap::new();
             for family in SpiceLibrary::root(&design).submodules() {
                 let name = family.name().expect("a family has a name").to_string();
-                let modules = family.items().into_iter().filter_map(Declaration::as_module).map(|module| DeliveredModule {
-                    name: module.name().expect("a module has a name").to_string(),
-                    documented: module.docs().iter().any(|doc| !doc.inner),
-                    external: module.is_extern() || module.is_intrinsic(),
-                    params: module.params().into_iter().map(|param| DeliveredParam { name: param.name().expect("a param has a name").to_string(), documented: param.docs().iter().any(|doc| !doc.inner) }).collect(),
-                });
-                families.insert(name, modules.collect());
+                let mut modules = Vec::new();
+                Self::collect(family, &mut modules);
+                families.insert(name, modules);
             }
             families
+        }
+
+        /// Adds the modules declared in `namespace` and in every namespace inside it to `modules`, in source order.
+        fn collect(namespace: Namespace<'_>, modules: &mut Vec<DeliveredModule>) {
+            modules.extend(namespace.items().into_iter().filter_map(Declaration::as_module).map(|module| DeliveredModule {
+                name: module.name().expect("a module has a name").to_string(),
+                public: module.is_pub(),
+                documented: module.docs().iter().any(|doc| !doc.inner),
+                external: module.is_extern() || module.is_intrinsic(),
+                params: module.params().into_iter().map(|param| DeliveredParam { name: param.name().expect("a param has a name").to_string(), documented: param.docs().iter().any(|doc| !doc.inner) }).collect(),
+            }));
+            for inner in namespace.submodules() {
+                Self::collect(inner, modules);
+            }
         }
     }
 
@@ -574,7 +661,7 @@ mod gates {
 
         /// A delivered module with documented params of the given names.
         fn module(name: &str, params: &[&str]) -> DeliveredModule {
-            DeliveredModule { name: name.to_string(), documented: true, external: false, params: params.iter().map(|param| DeliveredParam { name: param.to_string(), documented: true }).collect() }
+            DeliveredModule { name: name.to_string(), public: true, documented: true, external: false, params: params.iter().map(|param| DeliveredParam { name: param.to_string(), documented: true }).collect() }
         }
     }
 
@@ -594,6 +681,9 @@ mod gates {
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].contains("`Diode::saturation`"), "{found:?}");
         assert!(SpiceGates::fidelity("dio", &map, &[Inputs::module("Diode", &["is", "mj", "polarity"])]).is_empty());
+        assert_eq!(SpiceGates::fidelity("dio", &map, &[Inputs::module("Diode", &["waveform"])]).len(), 1, "a waveform stands for rows this device does not have");
+        let source = Inputs::rows("vsrc", &[("dc", "dc", ""), ("pulse", "", "waveform")]);
+        assert!(SpiceGates::fidelity("vsrc", &source, &[Inputs::module("VoltageSource", &["dc", "waveform"]), Inputs::module("pulse", &["v1"])]).is_empty());
     }
 
     #[test]
@@ -635,6 +725,9 @@ mod gates {
         let found = SpiceGates::unowned("passive", &devices, &[Inputs::module("Resistor", &[]), Inputs::module("Stray", &[])]);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].contains("`passive::Stray`"), "{found:?}");
+        let mut shared = Inputs::module("ResistorDevice", &[]);
+        shared.public = false;
+        assert!(SpiceGates::unowned("passive", &devices, &[Inputs::module("Resistor", &[]), shared]).is_empty(), "a private module is delivered by the public ones");
     }
 
     #[test]

@@ -1,0 +1,14 @@
+* the control of sweep_hysteresis through the inverted band of a negative hysteresis
+V1 x 0 DC 0
+B1 c 0 V=2-abs(v(x))
+B2 0 a I=2m-abs(v(x))*1m
+VS a 0 DC 0
+V2 vin 0 DC 5
+R1 vin out1 1k
+S1 out1 0 c 0 sm
+R2 vin out2 1k
+W1 out2 0 VS cm
+.model sm sw vt=1 vh=-0.25 ron=10 roff=100k
+.model cm csw it=1m ih=-0.25m ron=10 roff=100k
+.dc V1 -2 2 0.1
+.end

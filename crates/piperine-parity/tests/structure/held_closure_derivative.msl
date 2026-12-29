@@ -1,0 +1,42 @@
+//! `ddx` in the body of a closure held as a value (§1.5.14, §14.2.3): what the closure captured moves with the probe, so the derivative
+//! takes its tangent wherever the closure goes. `k = 2 v(a)`; each closure is the derivative of `k * x` against `v(a)`.
+
+/// A source of `dc` volts.
+pub module Src(p: Electrical, n: Electrical) { dc: f64 = 0.7; }
+analog for Src { v(p, n) +> dc; }
+
+/// The function given, held in a tuple before it is called with `x`.
+fn held_then_called<F: Fn(f64) -> f64>(f: F, x: f64) -> f64 { let held = (f, x); held.0(held.1) }
+
+/// The function given, given back.
+fn returned<F: Fn(f64) -> f64>(f: F) -> F { f }
+
+/// Each output holds one use of the closure, called with 3; `o6` with `v(a)`.
+module M(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, o6: Electrical) {}
+analog for M {
+    let k = 2.0 * v(a, gnd);
+    let f = |x: f64| ddx(k * x, v(a, gnd));
+    let stored = (f, 1.0);
+    let back = (returned(f), 1.0);
+    let chosen = if v(a, gnd) > 0.5 { |x: f64| ddx(k * x, v(a, gnd)) } else { |x: f64| ddx(k * k, v(a, gnd)) };
+    let assigned = chosen;
+    if v(a, gnd) > 0.6 { assigned = chosen; }
+    v(o1, gnd) +> stored.0(3.0);
+    v(o2, gnd) +> back.0(3.0);
+    v(o3, gnd) +> chosen(3.0);
+    v(o4, gnd) +> assigned(3.0);
+    v(o5, gnd) +> held_then_called(f, 3.0);
+    v(o6, gnd) +> stored.0(v(a, gnd));
+}
+
+module Top() {
+    signal a: Electrical;
+    signal o1: Electrical;
+    signal o2: Electrical;
+    signal o3: Electrical;
+    signal o4: Electrical;
+    signal o5: Electrical;
+    signal o6: Electrical;
+    let s = Src(a, gnd);
+    let m = M(a, o1, o2, o3, o4, o5, o6);
+}

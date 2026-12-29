@@ -1,0 +1,73 @@
+//! `ddx` through a closure chosen by the run that captured a function value (§14.2.3): the function captured is known wherever the closure
+//! goes, so a call of it has a tangent. `Outputs` holds the derivatives at 0.7 V (`High`) and at -0.7 V (`Low`), one for each arm of the
+//! choices.
+
+/// `3 x`.
+fn triple(x: f64) -> f64 { 3.0 * x }
+
+/// `2 x`.
+fn double(x: f64) -> f64 { 2.0 * x }
+
+/// `3 y^2` above 0, `y^2` below.
+fn over_a_name(y: f64) -> f64 { let q: fn(f64) -> f64 = triple; let g = if y > 0.0 { |x: f64| q(x) * x } else { |x: f64| x * y }; g(y) }
+
+/// `h(y) y` above 0, `y^2` below.
+fn over_a_param(y: f64, h: fn(f64) -> f64) -> f64 { let g = if y > 0.0 { |x: f64| h(x) * x } else { |x: f64| x * y }; g(y) }
+
+/// `3 y^2` above 0, `2 y^2` below: each closure captured a function of its own.
+fn over_two(y: f64) -> f64 { let p: fn(f64) -> f64 = triple; let q: fn(f64) -> f64 = double; let g = if y > 0.0 { |x: f64| p(x) * x } else { |x: f64| q(x) * y }; g(y) }
+
+/// `2 y^3` above 0, `y^2` below: the function captured is a closure, whose own capture moves.
+fn over_a_closure(y: f64) -> f64 { let k = 2.0 * y; let q = |x: f64| k * x; let g = if y > 0.0 { |x: f64| q(x) * x } else { |x: f64| x * y }; g(y) }
+
+/// `2 y^3`: what the choice was made by changes after it.
+fn chosen_before(y: f64) -> f64 { let c = 1.0; let k = 2.0 * y; let q = |x: f64| k * x; let g = if c > 0.0 { |x: f64| q(x) * x } else { |x: f64| x * y }; c = -1.0; g(y) }
+
+/// `h(y) y` times `y^n`, by a closure that wraps itself.
+fn wrapped(y: f64, h: fn(f64) -> f64, n: u8) -> f64 { let g = |x: f64| h(x) * x; let i = 0u8; while i < n { g = |x: f64| g(x) * y; i += 1; } g(y) }
+
+/// `h(r) x` over `r`, the same with one step less, and `x` at none: `h` goes down a function that calls itself.
+fn repeated(h: fn(f64) -> f64, x: f64, n: u8) -> f64 { if n == 0 { x } else { h(repeated(h, x, n - 1)) * x } }
+
+/// `h` is one of two functions the run chooses, with no closure among them.
+fn over_a_choice(y: f64) -> f64 { let q: fn(f64) -> f64 = if y > 0.0 { triple } else { double }; over_a_param(y, q) }
+
+/// The same through the closure that wraps itself.
+fn wrapped_over_a_choice(y: f64) -> f64 { let q: fn(f64) -> f64 = if y > 0.0 { triple } else { double }; wrapped(y, q, 2) }
+
+/// A source of `dc` volts.
+module Src(p: Electrical) { dc: f64 = 0.7; }
+analog for Src { v(p) +> dc; }
+
+/// Each node holds one derivative against `v(a)`.
+module Outputs(a: Electrical) {
+    signal o: [Electrical; 12];
+}
+analog for Outputs {
+    let y = v(a);
+    v(o[0]) +> ddx(over_a_name(y), v(a));
+    v(o[1]) +> ddx(over_a_param(y, triple), v(a));
+    v(o[2]) +> ddx(over_a_param(y, triple) + over_a_param(y, double), v(a));
+    v(o[3]) +> ddx(over_two(y), v(a));
+    v(o[4]) +> ddx(over_a_closure(y), v(a));
+    v(o[5]) +> ddx(chosen_before(y), v(a));
+    v(o[6]) +> ddx(ddx(over_a_name(y), v(a)), v(a));
+    v(o[7]) +> ddx(wrapped(y, triple, 2), v(a));
+    v(o[8]) +> ddx(wrapped(y, triple, 2) + wrapped(y, double, 2), v(a));
+    v(o[9]) +> ddx(ddx(wrapped(y, triple, 2), v(a)), v(a));
+    v(o[10]) +> ddx(repeated(triple, y, 2), v(a));
+    v(o[11]) +> ddx(repeated(triple, y, 1) + repeated(double, y, 1), v(a));
+}
+
+module High() { signal a: Electrical; let s = Src(a); let c = Outputs(a); }
+module Low() { signal a: Electrical; let s = Src(a) { dc: -0.7 }; let c = Outputs(a); }
+
+/// Refused: two functions reach the call, and no closure is among them.
+module Refused(a: Electrical) { signal o: Electrical; }
+analog for Refused { v(o) +> ddx(over_a_choice(v(a)), v(a)); }
+module RefusedTop() { signal a: Electrical; let s = Src(a); let c = Refused(a); }
+
+/// Refused through the closure that wraps itself.
+module RefusedWrapped(a: Electrical) { signal o: Electrical; }
+analog for RefusedWrapped { v(o) +> ddx(wrapped_over_a_choice(v(a)), v(a)); }
+module RefusedWrappedTop() { signal a: Electrical; let s = Src(a); let c = RefusedWrapped(a); }

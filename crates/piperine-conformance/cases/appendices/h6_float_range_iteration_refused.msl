@@ -1,0 +1,7 @@
+//! items: H.6/3
+//! expect: refuse E0180 at 5:14
+
+module Top() {
+    for x in 0.0..1.0 {
+    }
+}

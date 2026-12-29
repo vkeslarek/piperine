@@ -1,0 +1,38 @@
+// A producer and a consumer around the slice; the consumer stalls from 17 ns to 37 ns.
+module Producer(in clk: Bit, tx: Stream<Option<u8>>) {
+    signal valid: Bit = true;
+    signal data: Bit<Option<u8>> = Some(1);
+    tx.valid = valid;
+    tx.data = data;
+}
+digital for Producer {
+    on at(12n) { data <- Some(2); }
+    on at(22n) { data <- Some(3); }
+    on at(42n) { valid <- false; }
+}
+module Consumer(rx: flip Stream<Option<u8>>) {
+    signal ready: Bit = true;
+    rx.ready = ready;
+}
+digital for Consumer {
+    on at(17n) { ready <- false; }
+    on at(37n) { ready <- true; }
+}
+module Oscillator(out clk: Bit = false) {}
+digital for Oscillator { on clk.changed() { clk <- !clk after 5n; } }
+module Show(in x: Bit<Option<u8>>, out y: Bit<u8>) { y = x.unwrap_or(255); }
+module Gallery() {
+    signal clk: Bit;
+    signal up: Stream<Option<u8>>;
+    signal down: Stream<Option<u8>>;
+    signal shown: Bit<u8>;
+    signal valid: Bit;
+    signal ready: Bit;
+    valid = down.valid;
+    ready = up.ready;
+    let oscillator = Oscillator(clk);
+    let producer = Producer(clk, up);
+    let slice = Slice::<Option<u8>>(clk, up, down);
+    let consumer = Consumer(down);
+    let show = Show(down.data, shown);
+}

@@ -1,0 +1,5 @@
+//! items: B.3.7/3
+//! expect: accept
+
+const A: bool = (1u16 as u8) < 2u8;
+module Top() { }

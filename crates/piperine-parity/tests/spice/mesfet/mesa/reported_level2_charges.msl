@@ -1,0 +1,13 @@
+//! Twin of `reported_level2_charges.cir`: the gate charges and the charge currents ngspice reports for a level-2 MESA MESFET while its gate rises through the threshold, 1e+13 in parallel over seconds so that they stand far above the floor of the contract.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesfetPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module ReportedLevel2Charges() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 2.0 }(d, gnd);
+    let vg = VoltageSource(g, gnd) { waveform: pulse { v1: -1.8, v2: 0.3, td: 0.02, tr: 3.0, tf: 1.0, pw: Some(10.0), per: Some(20.0) } };
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, l: 1e-06, w: 2e-05, m: Some(10000000000000.0), ggr: 0.0 }(d, g, gnd);
+}

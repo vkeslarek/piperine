@@ -1,7 +1,7 @@
 //! An `analog` block over the bound of one function, printed in runs (`BlockChunks`): every statement once, in order,
 //! no function longer than the bound, and the bodies under the bound printed as before.
 
-use piperine_ir::Ir;
+use piperine_ir::{Ir, IrBuilder};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_plan::{BodyPlan, PlanMode};
 use piperine_transpile::print::{AnalogPrinter, BlockChunks};
@@ -43,6 +43,37 @@ impl LongBlock {
             arm("y", "0.25")
         );
         SourceElaboration::ir(&text, "Top")
+    }
+
+    /// A block whose first statement spells `level` as a field before the local `level` is bound, and whose last spells `gain` after
+    /// an `if` whose arms bind one.
+    fn spelled_fields() -> Ir {
+        SourceElaboration::ir(
+            "struct Bias { level: f64, gain: f64 }\nfn scaled(bias: Bias) -> f64 { bias.level * bias.gain }\nmodule Long(a: Electrical) {}\n\
+             analog for Long {\n    let start = scaled(Bias { level: v(a), gain: 2.0 });\n    let raised = start + 1.0;\n    let doubled = raised * 2.0;\n    \
+             let level = 0.0;\n    if v(a) > 0.5 { level = raised; }\n    \
+             if v(a) > 0.25 { let gain = v(a) * 4.0; level += gain; } else { let gain = 1.0; level -= gain; }\n    let kept = level + doubled;\n    \
+             let last = scaled(Bias { level: kept, gain: 0.5 });\n    i(a, gnd) +> last;\n}\nmodule Top() { signal a: Electrical; let long = Long(a); }",
+            "Top",
+        )
+    }
+
+    /// Asserts each run of `text` gives back only its parameters and what its own top-level `let`s bind; the count of names given.
+    fn gives_what_it_binds(text: &str) -> usize {
+        let mut given = 0;
+        for run in text.split("fn terms_block_").skip(1) {
+            let (header, body) = run.split_once('\n').expect("a body");
+            let indent = body.len() - body.trim_start().len();
+            let lines: Vec<&str> = body.lines().take_while(|line| line.trim().is_empty() || line.len() - line.trim_start().len() >= indent).collect();
+            let top: Vec<&str> = lines.iter().filter(|line| line.len() - line.trim_start().len() == indent).map(|line| line.trim()).collect();
+            let Some(names) = top.last().and_then(|line| line.strip_prefix('(')).and_then(|line| line.strip_suffix(",)")) else { continue };
+            for name in names.split(", ") {
+                let bound = top.iter().any(|line| line.contains(&format!("let {name} = ")) || line.contains(&format!("let mut {name} = ")));
+                assert!(bound || header.contains(&format!("{name}: ")), "a run gives `{name}`, which it neither takes nor binds:\n{text}");
+                given += 1;
+            }
+        }
+        given
     }
 
     /// The printed `terms` function of the body `Long` of `ir`, with the block printed at `bound`.
@@ -120,4 +151,57 @@ fn no_function_of_a_split_block_is_longer_than_the_bound() {
             assert!(code <= BlockChunks::BOUND + 1, "{form}: {name} holds {code} lines, over the bound {}", BlockChunks::BOUND);
         }
     }
+}
+
+#[test]
+fn a_run_gives_back_only_what_it_takes_or_binds() {
+    // the name of a field is no read of the local of that name: at a bound of 3 the first run spells `level` before the block binds
+    // it, and the last spells `gain`, which only the arms of an `if` written whole bind
+    let text = LongBlock::terms(&LongBlock::spelled_fields(), 3);
+    assert!(text.contains("fn terms_block_2<"), "the block is printed in runs:\n{text}");
+    assert!(LongBlock::gives_what_it_binds(&text) > 0, "the runs give back what the next ones read:\n{text}");
+}
+
+#[test]
+fn the_runs_of_a_written_block_are_inlined_and_only_called_in_f64() {
+    // step 1 of the writer of the derivatives: the block with partials is one function at run time; its runs are never
+    // called by a dual number, which would build a dual instance of the whole block
+    let text = LongBlock::terms(&IrBuilder::with_partials(LongBlock::design(400)), BlockChunks::BOUND);
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    let mut inlined = 0;
+    let mut outlined = 0;
+    for (at, line) in lines.iter().enumerate() {
+        let Some(rest) = line.strip_prefix("fn terms_") else { continue };
+        let written = rest.starts_with("partials_block_") || rest.starts_with("affine_block_");
+        if !written && !rest.starts_with("block_") {
+            continue;
+        }
+        let attribute = lines[..at].iter().rev().find(|line| line.starts_with("#[inline")).expect("an inline attribute");
+        assert_eq!(*attribute, if written { "#[inline(always)]" } else { "#[inline(never)]" }, "{line}");
+        *(if written { &mut inlined } else { &mut outlined }) += 1;
+    }
+    assert!(inlined > 1 && outlined > 1, "both blocks are printed in runs ({inlined} written, {outlined} generic):\n{text}");
+    for block in ["Self::terms_partials_block", "Self::terms_affine_block"] {
+        for call in text.split(block).skip(1) {
+            let generic = call.split('(').next().unwrap_or_default();
+            // a run is called inside its block, in that block's `R`
+            let run = generic.starts_with('_') && generic.ends_with("::<R>");
+            assert!(run || generic == "::<f64>", "{block}{generic}: a written block is called in f64 alone");
+        }
+    }
+}
+
+#[test]
+fn the_runs_of_a_large_written_block_stay_functions() {
+    // past the size `rustc` builds as one function in reasonable time, the runs of a written block are called
+    let attributes = |statements: usize| {
+        let text = LongBlock::terms(&IrBuilder::with_partials(LongBlock::design(statements)), 2);
+        let lines: Vec<String> = text.lines().map(|line| line.trim().to_string()).collect();
+        let written = |line: &String| line.starts_with("fn terms_partials_block_");
+        let inlines = lines.iter().enumerate().filter(|(_, line)| written(line));
+        inlines.filter_map(|(at, _)| lines[..at].iter().rev().find(|line| line.starts_with("#[inline")).cloned()).collect::<Vec<_>>()
+    };
+    let (few, many) = (attributes(20), attributes(400));
+    assert!(!few.is_empty() && few.len() <= 128 && few.iter().all(|attribute| attribute == "#[inline(always)]"), "{few:?}");
+    assert!(many.len() > 128 && many.iter().all(|attribute| attribute == "#[inline(never)]"), "{} runs: {many:?}", many.len());
 }

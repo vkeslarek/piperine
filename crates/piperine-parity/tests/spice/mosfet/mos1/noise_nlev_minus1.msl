@@ -1,0 +1,14 @@
+//! Twin of `noise_nlev_minus1.cir`: nlev=-1, outside the values ngspice documents: the channel noise of the transconductance form (mos1noi.c tests nlev < 3) and the flicker density left at its unit gain (mos1noi.c, no case of the switch), kf and af unread.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module NoiseNlevMinus1() {
+    signal vdd: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    let vsupply = Source { dc: 5.0 }(vdd, gnd);
+    let v1 = Source { dc: 2.0, ac: 1.0 }(g, gnd);
+    let rd = NoisyResistor { r: 6200.0 }(vdd, d);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(5e-05), l: Some(1e-06), vto: Some(0.7), kp: Some(4e-05), gamma: Some(0.45), phi: Some(0.6), lambda: 0.03, tox: Some(2e-08), kf: 1e-25, af: 1.2, nlev: -1, rd: Some(50.0), rs: Some(20.0) }(d, g, gnd, gnd);
+}

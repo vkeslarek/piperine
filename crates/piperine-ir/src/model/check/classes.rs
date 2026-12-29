@@ -49,7 +49,6 @@ impl ClassCheck<'_> {
             for (k, event) in body.events.iter().enumerate() {
                 self.event_source(&format!("{item} event {k}"), body, event);
             }
-            self.derivative_tolerances(&item, body);
             self.analysis_inputs(&item, body);
             self.writes_outside_reactions(&item, body);
         }
@@ -93,28 +92,12 @@ impl ClassCheck<'_> {
         }
     }
 
-    /// The `abstol` of a derivative site is a constant or a param expression, as the tolerances of a
-    /// `cross` are.
-    fn derivative_tolerances(&mut self, item: &str, body: &BodyData) {
-        for (k, site) in body.derivatives.iter().enumerate() {
-            let Some(abstol) = site.abstol else { continue };
-            self.constant_reads(&format!("{item} derivative {k}"), abstol, "the `abstol` of a derivative site reads an input: it is a constant or a param expression");
-        }
-    }
-
-    /// What a delay and a convolution fix once per analysis reads no input (§14.6.2, §14.14): the `time` of a delay with no
-    /// `maximum` and its `maximum`, the `steady`, kernel functions and tolerances of a convolution.
+    /// What a history site fixes once per analysis reads no input (`HistorySite::fixed_arguments`).
     fn analysis_inputs(&mut self, item: &str, body: &BodyData) {
-        for (k, site) in body.delays.iter().enumerate() {
-            let (root, name) = match site.maximum {
-                Some(maximum) => (maximum, "maximum"),
-                None => (site.time, "time"),
-            };
-            self.constant_reads(&format!("{item} delay {k}"), root, &format!("the `{name}` of a delay site reads an input: it is fixed once per analysis"));
-        }
-        for (k, site) in body.convolutions.iter().enumerate() {
-            for root in [site.steady, site.second_integral, site.response].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance) {
-                self.constant_reads(&format!("{item} convolution {k}"), root, "an input of a convolution site fixed once per analysis reads an input");
+        for (id, site) in body.history_sites.iter() {
+            let operator = id.operator.name();
+            for (role, argument) in site.fixed_arguments() {
+                self.constant_reads(&format!("{item} {operator} {}", id.index), argument, &format!("the `{}` of a {operator} site reads an input: it is fixed once per analysis", role.name()));
             }
         }
     }
@@ -134,11 +117,8 @@ impl ClassCheck<'_> {
     /// drive, an event.
     fn writes_outside_reactions(&mut self, item: &str, body: &BodyData) {
         let mut roots: Vec<ExpressionId> = body.params.iter().filter_map(|p| p.check).collect();
-        roots.extend(body.derivatives.iter().flat_map(|d| [d.state].into_iter().chain(d.abstol)));
+        roots.extend(body.history_sites.expressions());
         roots.extend(body.noise_sources.iter().map(|n| n.density));
-        roots.extend(body.last_accepted.iter().map(|site| site.input));
-        roots.extend(body.delays.iter().flat_map(|d| [d.input, d.time].into_iter().chain(d.maximum)));
-        roots.extend(body.convolutions.iter().flat_map(|c| [c.input, c.second_integral, c.steady, c.response].into_iter().chain(c.relative_tolerance).chain(c.absolute_tolerance)));
         roots.extend(body.drives.iter().flat_map(|d| [d.value].into_iter().chain(d.after)));
         roots.extend(body.events.iter().flat_map(|e| {
             let cross = match e.source {
@@ -333,30 +313,8 @@ impl ClassCheck<'_> {
                 continue;
             }
             out_e.push(e);
-            match &data.kind {
-                Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) => {}
-                Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => {}
-                Expression::Unwrap { is, value, .. } => stack_e.extend([*is, *value]),
-                Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => stack_e.push(*expression),
-                Expression::Binary { left: lhs, right: rhs, .. } => stack_e.extend([*lhs, *rhs]),
-                Expression::Same { first: a, second: b } => stack_e.extend([*a, *b]),
-                Expression::LevelCast { expression, .. } => stack_e.push(*expression),
-                Expression::If { condition: cond, then, otherwise } => stack_e.extend([*cond, *then, *otherwise]),
-                Expression::Block { statements, value } => {
-                    stack_s.extend(statements);
-                    stack_e.extend(value);
-                }
-                Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => stack_e.extend(args),
-                Expression::Method { receiver, arguments: args, .. } => stack_e.extend([*receiver].into_iter().chain(args.iter().copied())),
-                Expression::Closure { body, .. } => stack_e.push(*body),
-                Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
-                    stack_s.extend(data.kind.statements());
-                    stack_e.extend(data.kind.operands());
-                }
-                Expression::Limit { unlimited: x, limiter: f, seed, .. } => stack_e.extend([*x, *f].into_iter().chain(*seed)),
-                Expression::Stimulus { magnitude: mag, phase, .. } => stack_e.extend([*mag].into_iter().chain(*phase)),
-                Expression::SessionParameter { .. } => {}
-            }
+            stack_s.extend(data.kind.statements());
+            stack_e.extend(data.kind.operands());
         }
         (out_e, out_s)
     }

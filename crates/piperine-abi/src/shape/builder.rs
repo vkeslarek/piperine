@@ -15,6 +15,7 @@ use crate::shape::kept::{
     KeptTerm, TablePin,
 };
 use crate::shape::written::{ShapeStorage, WrittenShape};
+use crate::thunk::CheckedShape;
 use crate::shape::specification::{
     Aspect, ContinuousPinSpecification, CrossingSpecification, DiscretePinSpecification, EventPinSpecification, FunctionSpecification,
     LimitSpecification, OperatingPointVariableSpecification, Read, ReactionSpecification, ShapeTables, SmallSignalSourceKind, SmallSignalSourceSpecification, TermSpecification,
@@ -206,7 +207,7 @@ impl ShapeBuilder {
     /// The shape written as it is, without the checks of `freeze`: what a foreign producer could hand out. A device
     /// of the authoring surface never returns it; a test of what the consumers refuse does.
     pub fn written_unchecked(&self) -> SharedShape {
-        SharedShape { written: Arc::new(WrittenShape::of(self)) }
+        SharedShape { written: Arc::new(WrittenShape::of(self)), checked: Arc::default() }
     }
 
     /// Checks the shape and shares it: the rows are written in the raw layout and validated (ABI §10), and every
@@ -215,7 +216,7 @@ impl ShapeBuilder {
         let written = WrittenShape::of(self);
         Validator::check(written.raw()).map_err(ShapeRefused::Validation)?;
         AspectLengths { builder: self }.check()?;
-        Ok(SharedShape { written: Arc::new(written) })
+        Ok(SharedShape { written: Arc::new(written), checked: Arc::default() })
     }
 }
 
@@ -389,6 +390,8 @@ impl std::error::Error for ShapeRefused {}
 #[derive(Clone, Debug)]
 pub struct SharedShape {
     written: Arc<WrittenShape>,
+    /// What `create` found of the shape when it first made an instance with it (`SharedShape::checked`).
+    checked: Arc<std::sync::OnceLock<Result<Arc<CheckedShape>, String>>>,
 }
 
 impl SharedShape {
@@ -406,6 +409,12 @@ impl SharedShape {
     /// ```
     pub fn raw(&self) -> &RawShape<'_> {
         self.written.raw()
+    }
+
+    /// What `find` finds of the shape, found at the first call and kept for every clone: the instances of one shape
+    /// share it.
+    pub(crate) fn checked(&self, find: impl FnOnce(&RawShape<'_>) -> Result<CheckedShape, String>) -> Result<Arc<CheckedShape>, String> {
+        self.checked.get_or_init(|| find(self.raw()).map(Arc::new)).clone()
     }
 
     /// The raw shape as the pointer `create` and a device type hand out: valid until the last clone is dropped.

@@ -1,0 +1,7 @@
+//! items: 8.2.7
+//! expect: refuse E0340 at 6:14
+
+module Top() {
+    signal n: Bit<u32> = 3;
+    for i in 0..n { signal s: Bit = false; }
+}

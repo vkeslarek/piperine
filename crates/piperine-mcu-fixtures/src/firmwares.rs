@@ -11,8 +11,10 @@
 //! - `DacRamp`: DAC 0 ramps by 16 codes each 1 ms, wrapping at full scale.
 //! - `PanicAtPass`: panics in its third pass of the loop, at 2 ms.
 //! - `Spinner`: spins in `loop_once` without a HAL call, which the watchdog catches.
+//! - `LiveCount`: counts the firmwares of its library alive in the process, in a `static`, and prints `live=<n>` each 1 ms.
 
 use std::fmt::Write;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use piperine_mcu::analog::{AnalogInput, AnalogOutput};
 use piperine_mcu::channels::{AdcChannel, DacChannel, PwmPin};
@@ -201,5 +203,32 @@ impl Firmware for Spinner {
         loop {
             std::hint::spin_loop();
         }
+    }
+}
+
+/// The `LiveCount` firmwares alive: one count for each process that loads the library, as every `static` of a firmware is.
+static LIVE_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+/// Prints `live=<n>` each 1 ms, `n` the firmwares of this library alive in the process: 1 unless two cores run at once.
+pub struct LiveCount {
+    /// The serial line.
+    serial: Serial,
+}
+
+impl Firmware for LiveCount {
+    fn setup(mcu: &mut Mcu) -> LiveCount {
+        LIVE_COUNT.fetch_add(1, Ordering::SeqCst);
+        LiveCount { serial: mcu.serial() }
+    }
+
+    fn loop_once(&mut self, mcu: &mut Mcu) {
+        writeln!(self.serial, "live={}", LIVE_COUNT.load(Ordering::SeqCst)).expect("a serial line is written");
+        mcu.delay_ms(1);
+    }
+}
+
+impl Drop for LiveCount {
+    fn drop(&mut self) {
+        LIVE_COUNT.fetch_sub(1, Ordering::SeqCst);
     }
 }

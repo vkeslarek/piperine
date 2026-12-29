@@ -1,0 +1,27 @@
+//! An index of an integer wider than 64 bits at run time (EVAL-01 AC 3, §1.5.25): `a[i]` with `i: UInt<100>` reads the
+//! element at `i`, and an `i` past the length is the panic a narrow index out of range is. The index is computed in the
+//! run from two `u32` params, `at << shift`, so no fold sees it.
+
+/// The element of `a` at `i`, a `UInt<100>`.
+fn wide(a: [u8; 3], i: UInt<100>) -> u8 {
+    a[i]
+}
+
+/// A potential of the element of `[10, 20, 30]` at `(at as UInt<100>) << shift`, in volts.
+module WideIndex(p: Electrical) {
+    at: u32 = 1;
+    shift: u32 = 0;
+}
+analog for WideIndex { v(p, gnd) +> wide([10, 20, 30], (at as UInt<100>) << shift) as f64; }
+
+/// The index 1: the element 20.
+module InRangeBench() {
+    signal a: Electrical;
+    let s = WideIndex(a);
+}
+
+/// The index 2^90: past the length of 3.
+module PastBench() {
+    signal a: Electrical;
+    let s = WideIndex(a) { shift: 90 };
+}

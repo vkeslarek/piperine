@@ -47,14 +47,6 @@ fn py_init_help_names_its_flags() {
 }
 
 #[test]
-fn py_init_flags_parse() {
-    // PYH-17: every flag and the directory parse; the command then fails for its own reason, not
-    // as a usage error (exit 2 is the usage error)
-    let out = PiperineProcess::piperine(&["py", "init", "somewhere", "--source", "src", "--python", "python3", "--venv", "env", "--run", "step", "--force"]);
-    assert_ne!(out.status.code(), Some(2), "a usage error:\n{}", PiperineProcess::text(&out.stderr));
-}
-
-#[test]
 fn an_invalid_py_flag_is_a_usage_error() {
     // PYH-17: a flag `py init` does not define, a flag without its value and an empty name are
     // usage errors: exit 2, the error on standard error, nothing on standard output
@@ -186,6 +178,24 @@ fn py_init_run_writes_a_test_that_runs_it() {
     let test = std::fs::read_to_string(scaffold.test_file()).expect("the test is written");
     assert!(test.contains("piperine.Session(PROJECT, \"step\")") && test.contains("session.run()"), "{test}");
     assert!(fake.log().iter().all(|line| !line.contains("pytest ") || line.contains("pip install")), "pytest is installed, never run: {:?}", fake.log());
+}
+
+#[test]
+fn py_init_flags_parse() {
+    // PYH-17: the directory and each flag are read: `rc` is the project, `--source` what is installed, `--python` the
+    // interpreter (`init` gives it), `--venv` where the environment is made, `--run` what the test runs, and `--force`
+    // replaces the edited test
+    let (fake, scaffold) = (RecordingInterpreter::new(), ProjectCopy::new());
+    std::fs::create_dir_all(scaffold.project().join("tests")).expect("mkdir");
+    std::fs::write(scaffold.test_file(), "# mine\n").expect("an edit");
+    let out = fake.init(scaffold.temporary.path(), &["rc", "--source", &scaffold.source(), "--venv", "env", "--run", "step", "--force"], false);
+    assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
+    let log = fake.log();
+    assert!(log.iter().any(|line| line.ends_with("-m venv env")), "{log:?}");
+    assert!(log.iter().any(|line| line.starts_with("env/bin/python -m pip install ") && line.ends_with(&format!("{} pytest", scaffold.source()))), "{log:?}");
+    assert!(!scaffold.project().join(".venv").exists(), "`--venv` names the only environment");
+    let test = std::fs::read_to_string(scaffold.test_file()).expect("the test is written");
+    assert!(test.contains("piperine.Session(PROJECT, \"step\")"), "{test}");
 }
 
 #[test]

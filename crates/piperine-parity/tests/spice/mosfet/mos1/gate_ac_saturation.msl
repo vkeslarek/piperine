@@ -1,0 +1,16 @@
+//! Twin of `gate_ac_saturation.cir`: the overlap and Meyer capacitances of an n-channel transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, saturation: two thirds of cox to the source.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module GateAcSaturation() {
+    signal vin: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 1.5, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 100000.0 }(vin, g);
+    let v2 = Source { dc: 3.0 }(vdd, gnd);
+    let r2 = Resistor { r: 10000.0 }(vdd, d);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), vto: Some(0.7), kp: Some(4e-05), gamma: Some(0.45), phi: Some(0.6), lambda: 0.03, tox: Some(2e-08), cgso: 4e-10, cgdo: 3e-10, cgbo: 2e-10 }(d, g, gnd, gnd);
+}

@@ -11,12 +11,14 @@
 //! A form the kernels do not print (a read the flat state does not hold) is `TranspileError::Unsupported`, the fusion
 //! plan's `FusionExclusion::UnprintedForm` for every instance of the body.
 
+use std::rc::Rc;
+
 use piperine_ir::{Body, ValueEnvironment};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanTarget, ReactionMode, ReactionPlan};
 
 use crate::TranspileError;
 use crate::print::frame::{ReadAccess, SlotAccess};
-use crate::print::{DigitalPrinter, ExpressionPrinter, LibraryPrinter, Text};
+use crate::print::{DigitalPrinter, ExpressionPrinter, LibraryPrinter, PrintFacts, Text};
 
 /// Where each part of a kernel's row is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,8 +58,8 @@ pub struct KernelPrinter<'a> {
 
 impl<'a> KernelPrinter<'a> {
     /// The printer of the kernels of `body`, planned as `plan`.
-    pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> KernelPrinter<'a> {
-        KernelPrinter { digital: DigitalPrinter::new(body, plan) }
+    pub fn new(facts: Rc<PrintFacts<'a>>, body: Body<'a>, plan: &'a BodyPlan) -> KernelPrinter<'a> {
+        KernelPrinter { digital: DigitalPrinter::sharing(facts, body, plan) }
     }
 
     /// The name of the kernel of function `k` of the body: the body's module name and index, then the function's own
@@ -147,19 +149,19 @@ impl<'a> KernelPrinter<'a> {
         let columns = KernelColumns::reaction(plan.reads.len(), plan.statements.len());
         let access = ReadAccess::Slots(SlotAccess { base: columns.reads });
         let mut binds = self.digital.binds(&lines.values, &access, &plan.reads, &DigitalPrinter::forced_sources(plan))?;
+        let reads = !binds.is_empty();
         // `freq()` read through a function: no `FREQ` cell in a reaction, the value is 0 (§14.4.4)
         let freq = ExpressionPrinter::environment_name(ValueEnvironment::Frequency);
         if lines.values.uses(freq) {
             binds.push(format!("let {freq} = 0.0;"));
         }
-        let statements = lines.lines.join("\n");
-        if ["commits_.commit_element", "commits_.commit_drive", "commits_.arm"].iter().any(|form| statements.contains(form)) {
+        let records = lines.values.records();
+        if records.commits_beside_the_kernel() {
             return Err(self.digital.unsupported(&format!("reaction {k} with an element, drive or timer commit as a kernel")));
         }
-        let reads = binds.iter().any(|line| line.contains("work_"));
         let (work, row) = if reads { ("work_", "row_") } else { ("_work", "_row") };
-        let shared = statements.contains(ExpressionPrinter::SHARE_COMMITS);
-        let commits = if shared { "member_commits_" } else if statements.contains("commits_") { "commits_" } else { "_commits" };
+        let shared = records.shares();
+        let commits = if shared { "member_commits_" } else if committed.is_empty() { "_commits" } else { "commits_" };
         let mut t = Text::new();
         t.line(&self.digital.reaction_header(k, plan, &committed));
         t.line("#[inline]");
@@ -173,7 +175,7 @@ impl<'a> KernelPrinter<'a> {
                 t.line("let commits_ = runtime::SharedCommits::new();");
             }
             let name = self.digital.plan.shape().reactions.get(k).map_or("", |r| r.name.as_str());
-            t.comment(&format!("{name} of body {}: a kernel, its commits applied after every triggered member ran", self.digital.body.name()), &lines.origin);
+            t.comment(&format!("{name} of body {}: a kernel, its commits applied after every triggered member ran", Text::body_label(self.digital.body.name())), &lines.origin);
             for line in &lines.lines {
                 t.line(line);
             }

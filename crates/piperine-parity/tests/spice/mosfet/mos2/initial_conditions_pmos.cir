@@ -1,0 +1,12 @@
+* a p-channel transistor with icvds = -2 V, icvgs = -5 V and icvbs = 0.5 V held in the operating point of a transient and released: each hold is the node difference the param names, unsigned by the polarity (mos2load.c sets the device frame to type * icV); the drain capacitor discharges through the channel (ngspice: ic with uic and the nodes set by .ic)
+V1 vin 0 DC -5.0
+R1 vin g 1000.0
+C2 g 0 1e-11
+C1 vout 0 1e-07
+R2 b 0 1000.0
+M1 vout g 0 b pmod l=2e-06 w=1e-05 IC=-2.0,-5.0,0.5
+.model pmod PMOS (level=2 vto=-1.0 kp=2e-05 lambda=0.02 gamma=0.5 phi=0.65)
+.ic v(vout)=-2.0 v(g)=-5.0 v(b)=0.5
+.options interp
+.tran 0.05u 5u uic
+.end

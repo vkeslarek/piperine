@@ -147,7 +147,9 @@ fn a_held_node_starts_the_transient() {
         assert!(pair[1].0 > pair[0].0, "records at {:e} then {:e}", pair[0].0, pair[1].0);
     }
     let (t, v) = *steps.last().expect("steps");
-    assert!((t - rc).abs() < 1e-12 * rc, "the run ends at RC: {t:e}");
+    // the stop is rounded to the tick of the default 1 fs grid before the run (§15 T2)
+    let stop = (rc / 1e-15).round() * 1e-15;
+    assert!((t - stop).abs() < 1e-12 * rc, "the run ends at the tick of RC: {t:e}");
     assert!((v - (1.0 - (-1.0_f64).exp())).abs() < 1e-3, "out at RC: {v}");
 }
 
@@ -207,7 +209,7 @@ fn an_unset_param_keeps_its_default() {
     circuit.dc(piperine_solver::prelude::AnalysisContext::default()).expect("dc").solve().expect("solve");
     let bound = circuit.bound();
     let read = |param: &str| {
-        let net = bound.names.params[&("DiodeCircuit.d1".to_string(), param.to_string())];
+        let net = bound.names.param("DiodeCircuit.d1", param).expect("a param of the diode");
         let bytes = bound.digital.read(net);
         f64::from_le_bytes(bytes[..8].try_into().expect("an F64 pin"))
     };

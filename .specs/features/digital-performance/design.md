@@ -470,8 +470,9 @@ analog boundary, a port of the design and an unfused instance are outside.
   no `evaluate`; a combinational one has no `events`.
 - **One reaction** `react`, on `trigger`: reads what `events` reads (it finds the triggered member
   reactions itself) and `pass_limit`; its
-  statements are: 0 the whole `registers` pin, 1 `fault`, then one per boundary output a member
-  commits, then one per member `emit`, each with its `FusedSite`.
+  statements are: 0 the whole `registers` pin, 1 `fault`, then one per member statement that
+  commits a boundary output (`FusedCommitSite`: the queue transports per statement, part IV §12.1.4, so two
+  statements of the source never share one of the unit), then one per member `emit`, each with its `FusedSite`.
 
 ### 8.3 The generated code (`crates/piperine-transpile/src/print/fused/`)
 
@@ -681,8 +682,8 @@ Each is the cheapest option consistent with the spec and §8.1 to §8.7; the orc
   are acyclic. The engine refuses such a cycle at bind (ABI §9.1), and a unit would hide it, so the grouping leaves
   each member of one as `FalseLoop(net)` and the engine refuses it unfused. MSL refuses a combinational loop at
   check, so no source design reaches it; it guards hand-built IR.
-- **T41, the record sites.** Statements 0 and 1 are `registers` and `fault`, then one per boundary output a member
-  commits (in output order), then one per member `emit` in `(instance, reaction, statement)` order; a site keeps the
+- **T41, the record sites.** Statements 0 and 1 are `registers` and `fault`, then one per member statement that commits
+  a boundary output (in output, instance, reaction and statement order), then one per member `emit` in `(instance, reaction, statement)` order; a site keeps the
   member's own reaction and statement, so `Ir::record_at` finds the member's record from it.
 - **T42, which writer is stable.** A param input is stable (only a host write changes it). A net input is stable when
   every writer outside the domain is a `cross` function (the analog boundary) or commits it only through statements

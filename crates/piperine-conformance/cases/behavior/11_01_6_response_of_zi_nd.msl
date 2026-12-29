@@ -1,0 +1,16 @@
+//! items: 11.1.6
+//! expect: run ac top=Top from=2.5k to=25k per_decade=1 print=Top.y
+//! row: 11.1.6: mag(Top.y) at 2.5k is 0.6324555320336759 within AC_MAGNITUDE
+//! row: 11.1.6: phase(Top.y) at 2.5k is -71.56505117707799 within AC_PHASE
+//! row: 11.1.6: mag(Top.y) at 25k is 0 within AC_MAGNITUDE
+
+// H(z) = (0.5 + 0.5/z) / (1 - 0.5/z), T = 100 us: at 2.5 kHz z = j and H = 0.2 - 0.6j; at 25 kHz `ωT` is 5π, z = -1 and H = 0.
+module Top() {
+    signal x: Electrical;
+    signal y: Electrical;
+}
+analog for Top {
+    v(x) +> ac_stim(1.0);
+    let h = zi_nd::<2, 1>(v(x), 100u) { num: [0.5, 0.5], den: [-0.5] };
+    v(y) +> h;
+}

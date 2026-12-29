@@ -1,0 +1,20 @@
+//! Twin of `pmos_transient_nqs.cir`: pmos, the non-quasi-static model in a transient: the gate steps to 10 V in 1 ns, the drain behind 1 kOhm from 20 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+use std::spice::mosfet::MosfetPolarity;
+use std::spice::source::{VoltageSource, pulse};
+
+module PmosTransientNqs() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    signal supply: Electrical;
+    let vdd = Source { dc: -20.0 }(supply, gnd);
+    let vg = VoltageSource(g, gnd) { waveform: pulse { v1: 0.0, v2: -10.0, td: 1e-09, tr: 1e-09, tf: 1e-09, pw: Some(4e-09), per: Some(1.0) } };
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let r1 = Resistor { r: 1000.0 }(supply, d);
+    let m1 = HisimHv1 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, coovlps: Some(0), conqs: 1, tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.0, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(9000.0), muesr1: 600000000000000.0, bb: Some(1.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0, dly1: 1.1e-10, dly2: 0.77, dly3: 8.8e-07, dlyov: 1e-10 }(d, g, s, b);
+}

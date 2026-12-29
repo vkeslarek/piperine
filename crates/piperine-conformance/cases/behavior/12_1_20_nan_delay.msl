@@ -1,0 +1,12 @@
+//! items: 12.1.20
+//! expect: fail transient stop=5n max_step=1n E0435
+
+module Top() {
+    signal q: Bit = false;
+    zero: f64 = 0.0;
+}
+digital for Top {
+    on at(1n) {
+        q <- true after zero / zero;
+    }
+}

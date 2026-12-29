@@ -1,0 +1,14 @@
+//! Twin of `deck_mesa12_dc.cir`: ngspice's deck tests/mesa/mesa12.cir, its dc sweep of the gate, from -1.4 V and not the deck's -2 V, below which ngspice ends no operating point.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+
+module DeckMesa12Dc() {
+    signal supply: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let rd = Resistor { r: 10000.0 }(supply, d);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, rd: 31.0, rs: 31.0, l: 1e-06, w: 2e-05 }(d, g, gnd);
+    let vgs = Source { dc: 0.0 }(g, gnd);
+    let vdd = Source { dc: 5.0 }(supply, gnd);
+}

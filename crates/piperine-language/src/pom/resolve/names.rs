@@ -10,11 +10,13 @@
 use std::collections::BTreeSet;
 
 use super::super::body::{BehaviorKind, BlockNode, BodyExpressionKind, GenericArgumentNode, GenericArgumentsNode, BodyPatternKind, BodyStatementKind, BodyTypeKind};
-use super::super::declaration::{DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationData, GenericParamData};
+use super::super::declaration::{AliasData, DeclarationKind, FnParamData, GenerationData, GenericParamData};
 use super::super::declaration::BehaviorData;
 use super::super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::super::resolution::PomResolution;
 use super::behaviors::BehaviorBinding;
+use std::collections::HashMap;
+
 use super::imports::{Prefer, Visit, WalkError};
 use super::{ResolveContext, Output};
 
@@ -30,7 +32,7 @@ enum NameFrame {
     Module(DeclarationId),
     /// Names bound one after another (a block's `let`s, a binder's pattern,
     /// a function's parameters): the latest of a repeated name wins.
-    Locals(Vec<(String, DeclarationId)>),
+    Locals(LocalNames),
     /// The items written in one block: visible in the whole block.
     Items(Vec<(String, DeclarationId)>),
     /// The names the `use` items of one block bring in: visible in the whole
@@ -39,6 +41,34 @@ enum NameFrame {
     /// An item nested in a block does not see the locals and generics around
     /// it, only the items of the blocks it sits in.
     Barrier,
+}
+
+/// The names of one `Locals` frame, each with the declarations bound under it in the order they were bound: a name read costs
+/// the declarations of that name alone, whatever else the frame binds.
+#[derive(Debug, Clone, Default)]
+struct LocalNames {
+    by_name: HashMap<String, Vec<DeclarationId>>,
+}
+
+impl LocalNames {
+    /// The frame that binds `names`, in order.
+    fn of(names: Vec<(String, DeclarationId)>) -> Self {
+        let mut frame = LocalNames::default();
+        frame.bind(names);
+        frame
+    }
+
+    /// Binds `names` after what the frame binds, in order.
+    fn bind(&mut self, names: Vec<(String, DeclarationId)>) {
+        for (name, declaration) in names {
+            self.by_name.entry(name).or_default().push(declaration);
+        }
+    }
+
+    /// The declarations bound under `name`, the latest last: the latest one a reader accepts is the one `name` means.
+    fn bound(&self, name: &str) -> &[DeclarationId] {
+        self.by_name.get(name).map_or(&[], Vec::as_slice)
+    }
 }
 
 /// The walk that resolves the paths of one declaration tree.
@@ -53,6 +83,8 @@ pub(super) struct Names<'c, 'a> {
     quiet: u32,
     /// The identifier patterns that are paths (they bind nothing).
     path_patterns: BTreeSet<PatternId>,
+    /// The module whose params the block of the alias being walked binds, inside a value of that block.
+    bound_module: Option<DeclarationId>,
 }
 
 impl Names<'_, '_> {
@@ -62,7 +94,7 @@ impl Names<'_, '_> {
             let id = DeclarationId(i as u32);
             let data = ctx.design.declaration_data(id);
             if data.parent.is_none() {
-                let mut names = Names { context: ctx, out: &mut *out, frames: Vec::new(), namespace: id, quiet: 0, path_patterns: BTreeSet::new() };
+                let mut names = Names { context: ctx, out: &mut *out, frames: Vec::new(), namespace: id, quiet: 0, path_patterns: BTreeSet::new(), bound_module: None };
                 names.declaration(id);
             }
         }
@@ -100,7 +132,7 @@ impl Names<'_, '_> {
                 if let Some(ret) = f.return_type {
                     self.value_type(ret);
                 }
-                self.frames.push(NameFrame::Locals(params));
+                self.frames.push(NameFrame::Locals(LocalNames::of(params)));
                 if let Some(w) = f.where_ {
                     self.expression(w);
                 }
@@ -110,7 +142,10 @@ impl Names<'_, '_> {
                 self.frames.pop();
             }
             DeclarationKind::FnParam(FnParamData::Named { value_type: ty } | FnParamData::Variadic { value_type: ty }) => self.value_type(*ty),
-            DeclarationKind::Field(f) => self.value_type(f.value_type),
+            DeclarationKind::Field(f) => {
+                self.value_type(f.value_type);
+                self.optional_expression(f.initial_value);
+            }
             DeclarationKind::Trait(t) => {
                 for p in &t.supertraits {
                     self.path(*p, Prefer::Types);
@@ -122,12 +157,8 @@ impl Names<'_, '_> {
             DeclarationKind::Impl(i) => {
                 let implemented = i.trait_.map(|t| self.path(t, Prefer::Types));
                 let self_res = match &design.type_node(i.self_value_type).kind {
-                    // the type an `impl` is written for is a type position: an alias there is `E0382` (§8.6.11, §8.6.14)
-                    BodyTypeKind::Path(p) => {
-                        let named = self.path(*p, Prefer::Types);
-                        self.no_alias_as_type(*p, named);
-                        named
-                    }
+                    // an alias heads an `impl` as its module does (§8.6.11); in every other type position it is `E0382`
+                    BodyTypeKind::Path(p) => self.path(*p, Prefer::Types),
                     _ => {
                         self.value_type(i.self_value_type);
                         PomResolution::Unresolved
@@ -180,6 +211,7 @@ impl Names<'_, '_> {
             DeclarationKind::Signal(s) => {
                 self.value_type(s.value_type);
                 self.optional_expression(s.initial_value);
+                self.optional_expression(s.where_);
             }
             DeclarationKind::Let(l) => {
                 self.pattern(l.pattern);
@@ -195,7 +227,7 @@ impl Names<'_, '_> {
                 self.pattern(*pat);
                 let mut names = Vec::new();
                 self.bindings(*pat, &mut names);
-                self.frames.push(NameFrame::Locals(names));
+                self.frames.push(NameFrame::Locals(LocalNames::of(names)));
                 self.children(id);
                 self.frames.pop();
             }
@@ -208,14 +240,9 @@ impl Names<'_, '_> {
                 self.expression(r.event);
                 self.block(&r.body);
             }
-            // the target names a module or an alias in the type table; the values are expressions of the namespace (§8.6.1)
             DeclarationKind::Alias(a) => {
                 self.children(id);
-                let target = self.path(a.target, Prefer::Types);
-                self.alias_target(a.target, target);
-                for binding in a.bindings.iter().flatten() {
-                    self.expression(binding.value);
-                }
+                self.alias(id, a);
             }
             DeclarationKind::Struct(_) | DeclarationKind::Enum(_) => self.children(id),
             DeclarationKind::Use(_)
@@ -226,6 +253,18 @@ impl Names<'_, '_> {
         self.frames.pop();
     }
 
+    /// The paths of the alias `id`: its target names a module or an alias in the type table; the values of its block are expressions
+    /// of the namespace (§8.6.1), where a param of the module it binds is no name (§8.6.4).
+    fn alias(&mut self, id: DeclarationId, alias: &AliasData) {
+        let target = self.path(alias.target, Prefer::Types);
+        self.alias_target(alias.target, target);
+        self.bound_module = Some(self.context.module_behind(id));
+        for binding in alias.bindings.iter().flatten() {
+            self.expression(binding.value);
+        }
+        self.bound_module = None;
+    }
+
     /// The target of an alias names a module or another alias (§8.6.2): anything else it resolved to is `E0380` at the path.
     /// A target that did not resolve was reported where it was walked.
     fn alias_target(&mut self, path: PathId, target: PomResolution) {
@@ -233,7 +272,10 @@ impl Names<'_, '_> {
         let kind = match target {
             PomResolution::Unresolved => return,
             PomResolution::Declaration(d) => match &design.declaration_data(d).kind {
-                DeclarationKind::Module(_) | DeclarationKind::Alias(_) => return,
+                DeclarationKind::Module(module) if !module.is_intrinsic() => return,
+                DeclarationKind::Alias(_) => return,
+                // a core module is no target (§8.6.2): its body is the simulator's and it has no params a block binds
+                DeclarationKind::Module(_) => "core module".to_string(),
                 other => crate::refusal::RefusedForm::declaration_name(other).to_string(),
             },
             _ => "built-in name".to_string(),
@@ -346,12 +388,6 @@ impl Names<'_, '_> {
         }
     }
 
-    /// The reference node, when `name` read as a value is it. §6 rule 1: no declaration binds `gnd`, so a bare `gnd` read as
-    /// a value is the node, before any frame (block imports and globs, locals, module members, generics).
-    fn reference_node(name: &str, prefer: Prefer) -> Option<PomResolution> {
-        (prefer == Prefer::Values && name == PomResolution::GROUND_KEYWORD).then_some(PomResolution::Ground)
-    }
-
     /// The declaration `name` is through the globs of one block: `Err` when two globs bring different ones (ambiguous).
     fn glob_hit(&self, globs: &[DeclarationId], name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Result<Option<DeclarationId>, ()> {
         let mut found = None;
@@ -370,9 +406,6 @@ impl Names<'_, '_> {
 
     /// A single name seen from here.
     fn lookup(&self, name: &str, prefer: Prefer, visiting: &mut Vec<Visit>) -> Option<PomResolution> {
-        if let Some(reference_node) = Self::reference_node(name, prefer) {
-            return Some(reference_node);
-        }
         let mut hidden = false;
         for frame in self.frames.iter().rev() {
             match frame {
@@ -396,7 +429,7 @@ impl Names<'_, '_> {
                 // A local is a value, but for a generic parameter: only a generic starts a longer path.
                 NameFrame::Locals(names) => {
                     let head_ok = |d: &DeclarationId| prefer != Prefer::Head || matches!(self.context.design.declaration_data(*d).kind, DeclarationKind::GenericParam(_));
-                    if let Some((_, d)) = names.iter().rev().find(|(n, d)| n == name && head_ok(d)) {
+                    if let Some(d) = names.bound(name).iter().rev().find(|d| head_ok(d)) {
                         return Some(PomResolution::Declaration(*d));
                     }
                 }
@@ -463,7 +496,9 @@ impl Names<'_, '_> {
                 return PomResolution::Unresolved;
             }
             let file = ctx.design.declaration_data(node.owner).file;
-            self.out.diagnostics.push((file, error.diagnostic(self.context.design, &node.segments, node.span)));
+            let param = matches!(error, WalkError::Missing { at: 0 }).then(|| self.param_read_by_an_alias(&node.segments[0].name.text, node.span)).flatten();
+            let diagnostic = param.unwrap_or_else(|| error.diagnostic(self.context.design, &node.segments, node.span));
+            self.out.diagnostics.push((file, diagnostic));
         }
         for segment in &node.segments {
             if let Some(args) = &segment.arguments {
@@ -475,6 +510,16 @@ impl Names<'_, '_> {
 }
 
 impl Names<'_, '_> {
+    /// `E0321` for the name `name`, written at `span` in a value an alias binds and found nowhere in scope, when it is a param of the
+    /// module the alias binds: a namespace has no params, so a bound value never reads one (§8.6.4).
+    fn param_read_by_an_alias(&self, name: &str, span: crate::msl::Span) -> Option<crate::msl::Diagnostic> {
+        let design = self.context.design;
+        let module = design.declaration_data(self.bound_module?);
+        module.children.iter().map(|child| design.declaration_data(*child)).find(|child| matches!(child.kind, DeclarationKind::Param(_)) && child.name.as_ref().is_some_and(|written| written.text == name))?;
+        let message = format!("the value of an alias reads the param `{name}`: a namespace has no params, so a bound value is a const expression over constants and the alias's const generics (§8.6.4)");
+        Some(crate::msl::Diagnostic::new("E0321", message, span, "a param, not a constant"))
+    }
+
     /// The function or constant `name` the `impl` of a trait around writes itself: what `Self::NAME` names there before any item
     /// of the type (§3.7.2). `None` outside an `impl` of a trait.
     fn own_implementation_item(&self, name: &str) -> Option<DeclarationId> {
@@ -513,7 +558,7 @@ impl Names<'_, '_> {
             _ => None,
         });
         if let Some(v) = frame {
-            v.extend(names);
+            v.bind(names);
         }
     }
 
@@ -556,16 +601,7 @@ impl Names<'_, '_> {
         let design = self.context.design;
         let BodyPatternKind::Identifier { name, sub: None, .. } = &design.pattern_node(id).kind else { return None };
         let res = self.lookup(&name.text, Prefer::Values, &mut Vec::new())?;
-        let names_one = match res {
-            PomResolution::Declaration(d) => match &design.declaration_data(d).kind {
-                DeclarationKind::Const(_) => true,
-                DeclarationKind::Variant(v) => v.form == DeclaredFieldsForm::Unit,
-                DeclarationKind::Struct(s) => s.form == DeclaredFieldsForm::Unit,
-                _ => false,
-            },
-            _ => false,
-        };
-        names_one.then_some(res)
+        self.context.is_tested_by_a_pattern(res).then_some(res)
     }
 
     /// Resolve the paths a pattern mentions (constants, variants, struct
@@ -668,7 +704,7 @@ impl Names<'_, '_> {
         let imports_at = self.frames.len();
         self.frames.push(NameFrame::Imports { named: Vec::new(), globs: Vec::new(), errored: Vec::new() });
         self.block_uses(stmts, imports_at);
-        self.frames.push(NameFrame::Locals(Vec::new()));
+        self.frames.push(NameFrame::Locals(LocalNames::default()));
         for s in stmts {
             match &design.statement_node(*s).kind {
                 BodyStatementKind::Let { pattern: pat, value_type: ty, initial_value: init, else_ } => {
@@ -841,7 +877,7 @@ impl Names<'_, '_> {
             }
             BodyExpressionKind::Block(b) | BodyExpressionKind::Loop { body: b } => self.block(b),
             BodyExpressionKind::If { condition: cond, then, else_ } => {
-                self.frames.push(NameFrame::Locals(Vec::new()));
+                self.frames.push(NameFrame::Locals(LocalNames::default()));
                 self.expression(*cond);
                 self.block(then);
                 self.frames.pop();
@@ -854,7 +890,7 @@ impl Names<'_, '_> {
             BodyExpressionKind::Match { scrutinee, arms } => {
                 self.expression(*scrutinee);
                 for arm in arms {
-                    self.frames.push(NameFrame::Locals(Vec::new()));
+                    self.frames.push(NameFrame::Locals(LocalNames::default()));
                     self.binder(arm.pattern);
                     self.optional_expression(arm.guard);
                     self.expression(arm.body);
@@ -862,21 +898,21 @@ impl Names<'_, '_> {
                 }
             }
             BodyExpressionKind::While { condition: cond, body } => {
-                self.frames.push(NameFrame::Locals(Vec::new()));
+                self.frames.push(NameFrame::Locals(LocalNames::default()));
                 self.expression(*cond);
                 self.block(body);
                 self.frames.pop();
             }
             BodyExpressionKind::For { pattern: pat, iter, body } => {
                 self.expression(*iter);
-                self.frames.push(NameFrame::Locals(Vec::new()));
+                self.frames.push(NameFrame::Locals(LocalNames::default()));
                 self.binder(*pat);
                 self.block(body);
                 self.frames.pop();
             }
             BodyExpressionKind::Break(v) | BodyExpressionKind::Return(v) => self.optional_expression(*v),
             BodyExpressionKind::Closure { params, return_type: ret, body, .. } => {
-                self.frames.push(NameFrame::Locals(Vec::new()));
+                self.frames.push(NameFrame::Locals(LocalNames::default()));
                 for p in params {
                     self.binder(p.pattern);
                     if let Some(t) = p.value_type {
@@ -918,7 +954,7 @@ impl Names<'_, '_> {
                     generic.map(|g| (n.text.clone(), g))
                 })
                 .collect();
-            self.frames.push(NameFrame::Locals(names));
+            self.frames.push(NameFrame::Locals(LocalNames::of(names)));
             pushed = 2;
         }
         // A block with no module, or with names that are not the module's, has its error already.
@@ -947,5 +983,22 @@ impl Names<'_, '_> {
         for _ in 0..pushed {
             self.frames.pop();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LocalNames;
+    use crate::pom::DeclarationId;
+
+    #[test]
+    fn a_name_read_visits_the_declarations_of_that_name_alone() {
+        // 4000 `let`s of one block: a read of one of them examines one declaration, not the block
+        let mut frame = LocalNames::of((0..4000).map(|i| (format!("x{i}"), DeclarationId(i))).collect());
+        assert_eq!((0..4000).map(|i| frame.bound(&format!("x{i}")).len()).sum::<usize>(), 4000);
+        // a name bound again keeps both, the latest last, which is the one a read takes
+        frame.bind(vec![("x7".to_string(), DeclarationId(4000))]);
+        assert_eq!(frame.bound("x7"), [DeclarationId(7), DeclarationId(4000)]);
+        assert!(frame.bound("y").is_empty());
     }
 }

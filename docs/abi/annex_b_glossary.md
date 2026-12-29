@@ -24,7 +24,7 @@ word, different thing".
 | discrete pin | a *discrete carrier*, or a *param* | wider on purpose: also compiler-made state, where conditions and tolerances | `NetKind::Discrete` |
 | event pin, event | Part IV | same | `NetKind::Event` |
 | linkage | none | a new word: what the shape *declares* about a pin's net. *Binding* was not chosen because the tree owns it for what bind *made* of the declaration, and the language owns it for a pattern binding | no such identifier in `docs/spec` or `crates/*/src` |
-| port | *port*: a carrier, a bundle of carriers or a value input | one pin per carrier of a language port | the solver's `Port` is the other end: what the netlist hands to the pin |
+| port | *port*: a carrier, a bundle of carriers or an operand | one pin per carrier of a language port | the solver's `Port` is the other end: what the netlist hands to the pin |
 | parameter | *param* ([language specification](../spec/part_iii_structure.md)) | the keyword in full | `Param` |
 | session parameter | `simparam(name)` ([language specification](../spec/part_iv_behavior.md)) | same | "session parameter" |
 | session net | "environment, constant during an analysis"; a *session* is the host's handle ([language specification](../spec/part_viii_host.md)) | same class | replaces `GLOBAL` |

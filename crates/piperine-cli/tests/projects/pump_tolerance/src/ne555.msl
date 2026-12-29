@@ -24,6 +24,12 @@ pub module Ne555(
     thr: Electrical,
     dis: Electrical,
 ) {
+    signal below_third: Tracked;
+    signal above_third: Tracked;
+    signal above_control: Tracked;
+    signal below_control: Tracked;
+    signal in_reset: Tracked;
+    signal out_of_reset: Tracked;
     /// The internal divider, 15 k in all, and where its two taps sit as fractions of Vcc.
     /// Nominally 2/3 and 1/3; a real chip is a little off, which is the datasheet's "initial
     /// error of the timing interval" (the tolerance analysis samples `k_thr`).
@@ -77,26 +83,32 @@ analog for Ne555 {
     // The discharge transistor conducts while the output is low.
     i(dis) +> (1.0 - drive) * v(dis) / r_dis;
     i(thr) +> v(thr) / r_thr;
+    potential(out_of_reset) +> v(rst) - v_rst;
+    potential(in_reset) +> v_rst - v(rst);
+    potential(below_control) +> v(ctrl) - v(thr);
+    potential(above_control) +> v(thr) - v(ctrl);
+    potential(above_third) +> v(trig) - v(third);
+    potential(below_third) +> v(third) - v(trig);
 }
 
 digital for Ne555 {
     // The comparators: each direction is a crossing the solver locates in time.
-    on above(v(third) - v(trig)) {
+    on above(below_third) {
         trig_low <- true;
     }
-    on above(v(trig) - v(third)) {
+    on above(above_third) {
         trig_low <- false;
     }
-    on above(v(thr) - v(ctrl)) {
+    on above(above_control) {
         thr_high <- true;
     }
-    on above(v(ctrl) - v(thr)) {
+    on above(below_control) {
         thr_high <- false;
     }
-    on above(v_rst - v(rst)) {
+    on above(in_reset) {
         rst_low <- true;
     }
-    on above(v(rst) - v_rst) {
+    on above(out_of_reset) {
         rst_low <- false;
     }
     // The latch: reset, then trigger, then threshold; otherwise it holds.

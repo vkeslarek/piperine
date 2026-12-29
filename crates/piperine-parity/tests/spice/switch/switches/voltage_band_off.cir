@@ -1,0 +1,8 @@
+* a control inside the band with the switch left off
+V1 c 0 DC 1
+V2 vin 0 DC 5
+R1 vin out 1k
+S1 out 0 c 0 sm
+.model sm sw vt=1 vh=0.3 ron=10 roff=1meg
+.op
+.end

@@ -1,0 +1,6 @@
+//! items: 3.8.9
+//! expect: refuse E0180 at 5:33
+
+fn widen<const N: usize>(xs: [u8; N]) -> [u8; N + 1] { [0u8; N + 1] }
+fn g() -> u8 { let w: [u8; 2] = widen([1u8, 2]); w[0] }
+module Top() {}

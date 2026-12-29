@@ -192,6 +192,19 @@ impl Matrix {
         &self.cells
     }
 
+    /// The cases of the twins, each once, in the order of the cells.
+    pub fn cases(&self) -> Vec<&str> {
+        let mut cases: Vec<&str> = Vec::new();
+        for cell in &self.cells {
+            if let CellBody::Twin { case, .. } = &cell.body
+                && !cases.contains(&case.as_str())
+            {
+                cases.push(case);
+            }
+        }
+        cases
+    }
+
     /// The cells that break matrix completeness (a cell is a twin or a reason), one sentence each: a cell with no twin and no reason, and a cell
     /// whose twin is missing a file of `directory`.
     pub fn incomplete(&self, directory: &Path) -> Vec<String> {

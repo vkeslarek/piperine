@@ -1,0 +1,76 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// `..` stands for the parts it leaves out in every pattern (§8.3), in a param value, an analog body and a reaction: a
+// tuple (first, middle, last), a tuple struct, a variant, an array (with and without a name for the middle) and an `Option`.
+// Rows `a<k>` and nets `lv<k>`.
+struct T(u8, u8, u8);
+enum S { R(u8, u8, u8), N }
+// tuple: first, middle, last: 3 * 100 + 13 * 1000 + 1 = 13301
+fn row1() -> f64 {
+    let t = (1u8, 2u8, 3u8);
+    let first = match t { (.., c) => c as f64 };
+    let middle = match t { (a, .., c) => a as f64 * 10.0 + c as f64 };
+    let last = match t { (a, ..) => a as f64 };
+    first * 100.0 + middle * 1000.0 + last
+}
+// tuple struct: 13
+fn row2() -> f64 { match T(1u8, 2u8, 3u8) { T(a, .., c) => a as f64 * 10.0 + c as f64 } }
+// variant: 3 + 10 * 1 = 13
+fn row3() -> f64 {
+    let s = S::R(1u8, 2u8, 3u8);
+    let c = match s { S::R(.., c) => c as f64, S::N => 0.0 };
+    c + (match s { S::R(a, ..) => a as f64, S::N => 0.0 }) * 10.0
+}
+// array: 1 * 10 + 4 = 14
+fn ends(n: u8) -> f64 { match [1u8, 2u8, 3u8, n] { [a, .., d] => a as f64 * 10.0 + d as f64, _ => 77.0 } }
+fn row4() -> f64 { ends(4u8) }
+// array with the middle named: 1 * 100 + 3 * 10 + 4 = 134
+fn middle(n: u8) -> f64 { match [1u8, 2u8, 3u8, n] { [a, m @ .., d] => a as f64 * 100.0 + m[1] as f64 * 10.0 + d as f64, _ => 77.0 } }
+fn row5() -> f64 { middle(4u8) }
+// `let` over an array: 7
+fn head(n: u8) -> f64 { let [a, ..] = [n, 2u8, 3u8]; a as f64 }
+fn row6() -> f64 { head(7u8) }
+// an `Option` of a tuple, and as many elements as the pattern names: 3 + 12 * 10 = 123
+fn row7() -> f64 {
+    let o = Some((1u8, 2u8, 3u8));
+    let c = match o { Some((.., c)) => c as f64, None => 0.0 };
+    c + (match [1u8, 2u8] { [a, .., b] => a as f64 * 10.0 + b as f64 }) * 10.0
+}
+module P(p: Electrical) { which: u8 = 1; level: f64 = if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else if which == 4 { row4() } else if which == 5 { row5() } else if which == 6 { row6() } else { row7() }; }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else if which == 4 { row4() } else if which == 5 { row5() } else if which == 6 { row6() } else { row7() }; }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = P { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = P { which: 4 }(a4);
+    signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let s5 = P { which: 5 }(a5);
+    signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); let s6 = P { which: 6 }(a6);
+    signal a7: Electrical; let load7 = Resistor { r: 1k }(a7, gnd); let s7 = P { which: 7 }(a7);
+}
+module BenchB() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = B { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = B { which: 4 }(a4);
+    signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let s5 = B { which: 5 }(a5);
+    signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); let s6 = B { which: 6 }(a6);
+    signal a7: Electrical; let load7 = Resistor { r: 1k }(a7, gnd); let s7 = B { which: 7 }(a7);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; }
+digital for Drive { on clk.rise() { lv <- if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else if which == 4 { row4() } else if which == 5 { row5() } else if which == 6 { row6() } else { row7() }; } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+    signal lv3: Bit<f64>; let d3 = Drive { which: 3 }(clk, lv3);
+    signal lv4: Bit<f64>; let d4 = Drive { which: 4 }(clk, lv4);
+    signal lv5: Bit<f64>; let d5 = Drive { which: 5 }(clk, lv5);
+    signal lv6: Bit<f64>; let d6 = Drive { which: 6 }(clk, lv6);
+    signal lv7: Bit<f64>; let d7 = Drive { which: 7 }(clk, lv7);
+}

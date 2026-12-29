@@ -1,0 +1,9 @@
+//! items: 4/13
+//! expect: refuse E0251 at 8:18
+
+module Sink(in a: Bit<u8>) { }
+
+module Top() {
+    signal n: Bit<u16> = 0;
+    let s = Sink(n);
+}

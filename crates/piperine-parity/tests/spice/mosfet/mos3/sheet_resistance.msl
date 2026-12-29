@@ -1,0 +1,14 @@
+//! Twin of `sheet_resistance.cir`: a p-channel transistor of multiplier 2, its drain and source resistances from the sheet resistance rsh over nrd and nrs squares and its bulk junctions from the current density and the areas, in saturation through a load.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos3, MosfetPolarity};
+
+module SheetResistance() {
+    signal g: Electrical;
+    signal vss: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: -5.0 }(g, gnd);
+    let v2 = Source { dc: -5.0 }(vss, gnd);
+    let r1 = Resistor { r: 10000.0 }(d, vss);
+    let m1 = Mos3 { polarity: MosfetPolarity::Pmos, w: Some(2e-05), l: Some(4e-06), m: Some(2.0), ad: Some(4e-11), as_: Some(4e-11), nrd: 2.0, nrs: 1.5, vto: Some(-0.7), kp: Some(3e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 250.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07, rsh: Some(150.0), js: 0.0001 }(d, g, gnd, gnd);
+}

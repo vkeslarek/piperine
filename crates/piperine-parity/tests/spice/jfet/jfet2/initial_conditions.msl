@@ -1,0 +1,16 @@
+//! Twin of `initial_conditions.cir`: a transistor started from ic = 4 V, -0.5 V (its drain and gate voltages, the nodes set to the same values) and released: the gate charges through 100 kOhm into cgs and cgd.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet2;
+
+module InitialConditions() {
+    signal vin: Electrical;
+    signal supply: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 0.0 }(vin, gnd);
+    let v2 = Source { dc: 10.0 }(supply, gnd);
+    let r1 = Resistor { r: 100000.0 }(vin, g);
+    let r2 = Resistor { r: 1000.0 }(supply, d);
+    let j1 = Jfet2 { icvds: Some(4.0), icvgs: Some(-0.5), beta: 0.00041, vt0: -3.5, lambda: 0.002, rd: 200.0, rs: 50.0, cgs: 1e-11, cgd: 1e-11 }(d, g, gnd);
+}

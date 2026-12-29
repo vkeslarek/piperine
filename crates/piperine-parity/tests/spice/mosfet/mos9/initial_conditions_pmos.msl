@@ -1,0 +1,18 @@
+//! Twin of `initial_conditions_pmos.cir`: a p-channel transistor with icvds = -3 V, icvgs = -1 V and icvbs = 1 V held unsigned in the operating point of a transient and released: the gate charges through 100 kOhm, the drain through 10 kOhm and the bulk through 100 kOhm into the junction capacitances (ngspice: ic with uic and the nodes set by .ic; the device frame is type times ic).
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos9, MosfetPolarity};
+
+module InitialConditionsPmos() {
+    signal vin: Electrical;
+    signal vdd: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: -2.0 }(vin, gnd);
+    let v2 = Source { dc: -5.0 }(vdd, gnd);
+    let r1 = Resistor { r: 1e5 }(vin, g);
+    let r2 = Resistor { r: 10000.0 }(vdd, d);
+    let r3 = Resistor { r: 1e5 }(b, gnd);
+    let m1 = Mos9 { polarity: MosfetPolarity::Pmos, w: Some(1e-05), l: Some(2e-06), icvds: Some(-3.0), icvgs: Some(-1.0), icvbs: Some(1.0), vto: Some(-0.7), kp: Some(3e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 250.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07, cbd: Some(1e-12), cbs: Some(1e-12), cgso: 4e-10, cgdo: 3e-10, cgbo: 2e-10 }(d, g, gnd, b);
+}

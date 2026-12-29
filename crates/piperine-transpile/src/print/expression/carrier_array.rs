@@ -13,12 +13,12 @@ use piperine_ir::{Body, CarrierRole, Expression, ExpressionId, ValueType};
 
 use crate::TranspileError;
 use crate::print::expression::{ExpressionPiece, Precedence};
-use crate::print::{Text, ExpressionPrinter};
+use crate::print::{ExpressionPrinter, Text};
 
 /// The variables the reads of an array carrier bind, named once for the plan's reads and for the code that uses them.
-pub struct ElementNames;
+pub struct CarrierReadVariables;
 
-impl ElementNames {
+impl CarrierReadVariables {
     /// The `CarrierArray` variable of the carrier named `name`.
     pub fn whole(name: &str) -> String {
         Text::generated(&format!("{name}_whole"))
@@ -95,7 +95,7 @@ impl ElementRead {
 impl ExpressionPrinter<'_> {
     /// The facts of carrier `carrier`, or the refusal naming the expression `e`.
     fn carrier_facts(&self, e: ExpressionId, carrier: u32) -> Result<&CarrierFacts, TranspileError> {
-        match self.facts.get(carrier as usize) {
+        match self.names.facts.get(carrier as usize) {
             Some(facts) => Ok(facts),
             None => Err(self.unsupported(e, "an element of a carrier out of range")),
         }
@@ -114,8 +114,8 @@ impl ExpressionPrinter<'_> {
     pub(super) fn element_piece(&self, e: ExpressionId, carrier: u32, index: ExpressionId, read: ElementRead) -> Result<ExpressionPiece, TranspileError> {
         let facts = self.carrier_facts(e, carrier)?;
         let variable = match self.constant_element(index) {
-            Some(element) => self.read(&ElementNames::element(&facts.name, element, read.part())),
-            None => format!("{}.{}({})", self.read(&ElementNames::whole(&facts.name)), read.method(), self.index_value(index)?),
+            Some(element) => self.read(&CarrierReadVariables::element(&facts.name, element, read.part())),
+            None => format!("{}.{}({})", self.read(&CarrierReadVariables::whole(&facts.name)), read.method(), self.index_value(index)?),
         };
         Ok(match read {
             ElementRead::Changed => ExpressionPiece::new(variable, Precedence::Atom),
@@ -129,6 +129,11 @@ impl ExpressionPrinter<'_> {
         let Some(count) = facts.count else {
             return Err(self.unsupported(e, "a whole read of a carrier that is no array"));
         };
-        Ok(ExpressionPiece::new(format!("*{}.whole::<{count}>()", self.read(&ElementNames::whole(&facts.name))), Precedence::Unary))
+        let whole = format!("*{}.whole::<{count}>()", self.read(&CarrierReadVariables::whole(&facts.name)));
+        // in the code of a real each float of it is lifted
+        if !self.plain && self.facts.types().holds_real(self.ir.expression_type(e)) {
+            return Ok(self.carrier_value(e, format!("({whole})")));
+        }
+        Ok(ExpressionPiece::new(whole, Precedence::Unary))
     }
 }

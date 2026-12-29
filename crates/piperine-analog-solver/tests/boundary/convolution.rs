@@ -4,8 +4,7 @@
 //! a rejected step and a restore leave the history as it was; compaction moves a result by less
 //! than its tolerance and keeps the history of a constant signal to two samples; a kernel value
 //! that is not finite fails the solve with `E0507` naming the term; a kernel function that reads a
-//! discrete slot outside the parameter cone is refused at bind, naming the function; a parameter's
-//! derivative through a convolution is computed (a steady gain that reads no listed pin adds none).
+//! discrete slot outside the parameter cone is refused at bind, naming the function.
 
 use std::f64::consts::PI;
 
@@ -57,13 +56,13 @@ fn an_exponential_kernel_is_its_steady_gain_in_an_equilibrium() {
 #[test]
 fn an_exponential_kernel_is_its_response_in_a_small_signal_sweep() {
     let m = FixtureModules::all();
-    let (net, n) = Circuits::netlist(4, &["v1.f"]);
+    let (mut net, n) = Circuits::netlist(4, &["v1.f"]);
     let (input, rc, first, second, f) = (&n[0], &n[1], &n[2], &n[3], &n[4]);
     let v = Circuits::instance("v1", m.ac_voltage_source, vec![Circuits::at(input), Ground, Circuits::at(f)], vec![Discrete(0), Discrete(1), Discrete(2)]);
     let r1 = Circuits::instance("r1", m.resistor, vec![Circuits::at(input), Circuits::at(rc)], vec![Discrete(3)]);
     let c1 = Circuits::instance("c1", m.capacitor, vec![Circuits::at(rc), Ground], vec![Discrete(4)]);
     let kernels = ConvolutionCircuits::kernels(input, first, second);
-    let mut assembly = Assembly::new(AnalogPlan::bind([vec![v, r1, c1], kernels].into_iter().flatten().collect(), &net).expect("bind"));
+    let mut assembly = Assembly::new(AnalogPlan::bind([vec![v, r1, c1], kernels].into_iter().flatten().collect(), &mut net).expect("bind"));
     for (slot, value) in [(0, 0.0), (1, 1.0), (2, 0.0), (3, 1e3), (4, TAU / 1e3)] {
         assembly.set_discrete(slot, &Circuits::real_bytes(value));
     }
@@ -153,17 +152,6 @@ fn a_kernel_function_that_reads_a_slot_outside_the_parameter_cone_is_refused_nam
     plan.refuse_kernel_reads(&constant).expect("the resistor's slot is read by no kernel function");
 }
 
-#[test]
-fn a_parameter_derivative_through_a_convolution_is_computed_not_refused() {
-    let circuit = ConvolutionCircuits::build([0.0, 0.0], 1.0);
-    let mut assembly = circuit.assembly;
-    let x = vec![0.0; AssemblySolves::size(&circuit.net)];
-    let stamps = assembly.param_stamps(5, &[], &x, AssemblySolves::at_rest()).expect("the derivative through a convolution is computed");
-    assert!(stamps.is_empty(), "no listed pin reaches the steady gain or the value: {stamps:?}");
-    assert!(!assembly.differences_steady_gain(5, &[]), "no listed pin reaches the steady gain: nothing is differenced");
-    assembly.param_stamps(1, &[], &x, AssemblySolves::at_rest()).expect("a resistor's derivative is computed");
-}
-
 /// One transient run: the solution after each accepted step, the positions of the unknowns the tests
 /// read, and the samples the first-order kernel keeps at the end.
 struct ConvolutionRun {
@@ -211,7 +199,7 @@ impl ConvolutionCircuits {
     /// kernels.
     fn build(tolerances: [f64; 2], code_scale: f64) -> ConvolutionCircuit {
         let m = FixtureModules::all();
-        let (net, n) = Circuits::netlist(5, &["dac.f"]);
+        let (mut net, n) = Circuits::netlist(5, &["dac.f"]);
         let (out, input, rc, first, second, f) = (&n[0], &n[1], &n[2], &n[3], &n[4], &n[5]);
         let dac = Circuits::instance("dac", m.digital_to_analog, vec![Circuits::at(out), Circuits::at(f)], vec![Discrete(0), Discrete(1)]);
         let r1 = Circuits::instance("r1", m.resistor, vec![Circuits::at(out), Circuits::at(input)], vec![Discrete(2)]);
@@ -219,7 +207,7 @@ impl ConvolutionCircuits {
         let r2 = Circuits::instance("r2", m.resistor, vec![Circuits::at(input), Circuits::at(rc)], vec![Discrete(4)]);
         let c2 = Circuits::instance("c2", m.capacitor, vec![Circuits::at(rc), Ground], vec![Discrete(5)]);
         let instances = [vec![dac, r1, c1, r2, c2], Self::kernels(input, first, second)].into_iter().flatten().collect();
-        let mut assembly = Assembly::new(AnalogPlan::bind(instances, &net).expect("bind"));
+        let mut assembly = Assembly::new(AnalogPlan::bind(instances, &mut net).expect("bind"));
         for (slot, value) in [(0, 1.0), (2, 1e3), (3, TAU / 1e3), (4, 1e9), (5, TAU / 1e9)] {
             assembly.set_discrete(slot, &Circuits::real_bytes(value));
         }

@@ -2,16 +2,18 @@
 //! the module of each body, and with `FusionChoice::Units` the module of each fused unit.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use piperine_abi::raw::RawDeviceType;
-use piperine_ir::{BodyId, CarrierRole, InstanceHandle, InstanceId, TypeConstant, Holder, Ir, NodeRef};
-use piperine_solver::device_authoring::{AnalogError, FusedMemberPlace, SolverDomain};
+use piperine_ir::{BodyId, CarrierRole, InstanceHandle, InstanceId, TypeConstant, Holder, Ir, NetWindows, NodeRef, ValueType};
+use piperine_solver::device_authoring::{AnalogError, ChangeMeasure, FusedMemberPlace, SolverDomain};
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
 
 use crate::BodyPlan;
 use crate::bind_index::BindIndex;
 use crate::array::ArrayPin;
 use crate::fusion::{FusedUnitPlan, FusionMode, FusionModeRequest, FusionPlan};
+use crate::net_change::NetChange;
 use crate::pin::PinLayout;
 use crate::placement::FusedPlacement;
 
@@ -138,6 +140,7 @@ impl<'a> PlanNetlist<'a> {
     pub fn circuit(&self, modules: &impl Modules) -> Result<CircuitInstance> {
         let index = BindIndex::of(self.ir);
         self.refuse_unbound_forms(&index)?;
+        let windows = NetWindows::of(self.ir);
         let ir = self.ir;
         let mut builder = CircuitBuilder::new(ir.top().path());
         let nodes: Vec<_> = ir.nodes().map(|n| builder.node(n.path())).collect();
@@ -152,6 +155,8 @@ impl<'a> PlanNetlist<'a> {
             builder.time_point_rule(rule);
         }
         self.declare_array_nets(&mut builder);
+        self.keep_element_values(&windows, &mut builder);
+        self.declare_change_measures(&mut builder);
         for (name, value) in &self.session_parameters {
             builder.session_param(name, ParamValue::Real(*value));
         }
@@ -171,7 +176,7 @@ impl<'a> PlanNetlist<'a> {
             }
             let Some(module) = modules.module(instance.body().id()) else { continue };
             // a port on a unit's internal net is no reader of it (the fusion plan saw none): it is given a net of its own
-            let ports = self.instance_ports(instance, (&nodes, &ground), &index).into_iter().map(|port| match port {
+            let ports = self.instance_ports(instance, (&nodes, &ground), &windows).into_iter().map(|port| match port {
                 BindPort::Net(net) if detached.contains_key(&net) => BindPort::Net(detached[&net].clone()),
                 port => port,
             });
@@ -226,7 +231,7 @@ impl<'a> PlanNetlist<'a> {
 
     /// The ports of `instance`: its nodes by position (`ground` for the reference), then each carrier that is a port,
     /// each element drive's window and each resolved carrier's drive and others pins.
-    fn instance_ports(&self, instance: InstanceHandle<'_>, (nodes, ground): (&[AnalogReference], &AnalogReference), index: &BindIndex) -> Vec<BindPort> {
+    fn instance_ports(&self, instance: InstanceHandle<'_>, (nodes, ground): (&[AnalogReference], &AnalogReference), windows: &NetWindows) -> Vec<BindPort> {
         let body = instance.body();
         let mut ports: Vec<BindPort> = instance
             .bindings()
@@ -240,7 +245,7 @@ impl<'a> PlanNetlist<'a> {
             if !BodyPlan::carrier_is_port(body, c as u32) {
                 continue;
             }
-            ports.push(match (instance.net(c), Self::window_of(instance, c, index)) {
+            ports.push(match (instance.net(c), windows.window(instance, c)) {
                 (Some(net), Some(window)) => BindPort::Window { net: net.path().to_string(), first: window.first, length: window.length.unwrap_or(1) },
                 (Some(net), None) => BindPort::Net(net.path().to_string()),
                 (None, _) => BindPort::Open,
@@ -251,8 +256,8 @@ impl<'a> PlanNetlist<'a> {
             let window = match (instance.net(drive.carrier as usize), drive.element) {
                 (Some(net), Some(element)) => {
                     // the element counts from the first one the parent gives the carrier
-                    let start = Self::window_of(instance, drive.carrier as usize, index).map_or(0, |window| window.first);
-                    BindPort::Window { net: net.path().to_string(), first: start + element, length: 1 }
+                    let first = windows.element(instance, drive.carrier as usize, element).first;
+                    BindPort::Window { net: net.path().to_string(), first, length: 1 }
                 }
                 _ => BindPort::Open,
             };
@@ -275,6 +280,11 @@ impl<'a> PlanNetlist<'a> {
         let mut values: Vec<(&'a str, ParamValue)> = Vec::new();
         for (param, given) in body.params().iter().zip(instance.params()).filter(|(param, given)| every || param.default.as_ref() != Some(*given)) {
             let value = match given {
+                // a `str` param's `TEXT_INDEX` leaf is no integer leaf: its index is written as the pin's own bytes; so are the levels
+                // of a struct or an enum whose `Repr` the author wrote
+                TypeConstant::Integer(_) if matches!(param.value_type, ValueType::Text | ValueType::Struct(_) | ValueType::Enum(_)) => ParamValue::Bytes(PinLayout::bytes_in(self.ir, &param.value_type, *given).ok_or_else(|| {
+                    AnalogError::simple(SolverDomain::Device, format!("instance `{}`: param `{}` holds a constant that is no value of {}", instance.path(), param.name, param.value_type))
+                })?),
                 TypeConstant::Real(r) => ParamValue::Real(r.get()),
                 TypeConstant::Bool(b) => ParamValue::Bool(*b),
                 // The solver's integer leaf; an `N`-bit value fits its 64 bits.
@@ -303,12 +313,42 @@ impl<'a> PlanNetlist<'a> {
         }
     }
 
+    /// Declares what the elements of an array net start at whoever drives them: those of each carrier, in instance order, whose
+    /// initial value a bundle's field writes (`Body::keeps_initial_value`, part II §7 rule 10).
+    fn keep_element_values(&self, windows: &NetWindows, builder: &mut CircuitBuilder) {
+        for instance in self.ir.instances() {
+            let body = instance.body();
+            for (c, carrier) in body.carriers().iter().enumerate().filter(|(c, _)| body.keeps_initial_value(*c as u32)) {
+                let Some(net) = instance.net(c).filter(|net| windows.is_array(net.id())) else { continue };
+                let Some(value) = carrier.initial_value else { continue };
+                let bytes = ArrayPin::initial_value(self.ir, carrier, value).or_else(|| PinLayout::bytes_in(self.ir, &carrier.value_type, value));
+                let run = windows.window(instance, c).map(|window| (window.first, window.length.unwrap_or(1)));
+                builder.kept_elements(net.path(), run, &bytes.unwrap_or_default());
+            }
+        }
+    }
+
+    /// Declares how the change of each net is measured whose layout does not tell its type (part V §15 S3), one measure for the nets of
+    /// one type.
+    fn declare_change_measures(&self, builder: &mut CircuitBuilder) {
+        let mut types: Vec<(&ValueType, Option<Arc<ChangeMeasure>>)> = Vec::new();
+        for net in self.ir.nets() {
+            let known = types.iter().position(|(ty, _)| *ty == net.value_type()).unwrap_or_else(|| {
+                types.push((net.value_type(), NetChange::measure(self.ir, net.value_type()).map(Arc::new)));
+                types.len() - 1
+            });
+            if let Some(measure) = &types[known].1 {
+                builder.change_measure(net.path(), measure.clone());
+            }
+        }
+    }
+
     /// The ports of the pins of resolved carrier `c` of `instance` besides its value pin (`PlanPins::resolved`): the drive pin
     /// is bound to the drive net of this instance's drive, and the others pin, when the body calls `others()`, to the
     /// others net of that drive, or to the value net when the instance holds no drive (§5.2.11). A net that records no
     /// resolution leaves both pins open.
     fn resolved_ports(ir: &Ir, instance: piperine_ir::InstanceHandle<'_>, c: usize) -> Vec<BindPort> {
-        let reads_others = instance.body().reads_others(c as u32);
+        let reads_others = BodyPlan::reads_others(instance.body(), c as u32);
         // a carrier the body only reads has no driven type and no drive pin (`PlanPins::resolved`)
         let drives = matches!(instance.body().carriers()[c].role, CarrierRole::Resolved { driven: Some(_), .. });
         let resolution = instance.net(c).and_then(|net| net.resolution().map(|resolution| (net, resolution)));
@@ -325,25 +365,6 @@ impl<'a> PlanNetlist<'a> {
             });
         }
         ports
-    }
-
-    /// The window of its array net carrier `c` of `instance` stands for (an `in` or `out` port), `None` when it is the whole
-    /// net, or `c` is no port the parent binds. The parent gives it a window of a carrier of its own, which may itself stand for
-    /// a window its parent gives: the elements count from the start of that one.
-    fn window_of(instance: piperine_ir::InstanceHandle<'_>, c: usize, index: &BindIndex) -> Option<piperine_ir::CarrierWindow> {
-        let parent = instance.parent()?;
-        let child = index.child_position(instance.id())?;
-        if !matches!(instance.body().carriers().get(c)?.role, CarrierRole::In | CarrierRole::Out) {
-            return None;
-        }
-        let slot = index.port_slot(instance.body().id(), c)?;
-        let given = parent.body().child_windows(child).get(slot).copied().flatten();
-        let carrier = parent.body().child_carriers(child).get(slot).copied().flatten();
-        let outer = carrier.and_then(|carrier| Self::window_of(parent, carrier as usize, index));
-        match (outer, given) {
-            (Some(outer), Some(given)) => Some(piperine_ir::CarrierWindow { first: outer.first + given.first, length: given.length }),
-            (outer, given) => given.or(outer),
-        }
     }
 
     /// The wiring this netlist cannot give the solver, as an error naming it (see `circuit`).

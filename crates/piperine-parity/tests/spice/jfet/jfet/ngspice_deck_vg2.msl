@@ -1,0 +1,12 @@
+//! Twin of `ngspice_deck_vg2.cir`: ngspice's deck tests/jfet/jfet_vds-vgs.cir (the 2N4221 with rd), VD swept 0 to 25 V at VG = -2 V.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet;
+
+module NgspiceDeckVg2() {
+    signal n1: Electrical;
+    signal n2: Electrical;
+    let j1 = Jfet { vt0: -3.5, beta: 4.1e-4, lambda: 0.002, rd: 200.0 }(n2, n1, gnd);
+    let vd = Source { dc: 25.0 }(n2, gnd);
+    let vg = Source { dc: -2.0 }(n1, gnd);
+}

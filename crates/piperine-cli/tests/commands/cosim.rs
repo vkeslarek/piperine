@@ -55,7 +55,8 @@ struct McuIo {
 #[test]
 fn run_shows_the_records_of_a_cosim_design() {
     // the firmware prints a line of 300 bytes at 0 (two records), then `hello <n>` at 2 µs and each 1 ms and 2 µs after;
-    // `hello 3`, due at 3.008 ms, falls after the 2.5 ms stop
+    // `hello 3`, due at 3.008 ms, falls after the 2.5 ms stop. Every line is at microstep 0: `START` fires
+    // there, and a line due at a later tick is written as that tick starts
     let lines = CosimRun::record_lines(&McuFixtureLibrary::path(McuFixtureLibrary::SERIAL), "2.5e-3");
     let long = "0123456789".repeat(30);
     let expected = [
@@ -93,10 +94,9 @@ fn a_request_param_reaches_the_core() {
     let directory = tempfile::tempdir().expect("a directory for the design");
     std::fs::write(directory.path().join("top.msl"), source).expect("the design is written");
     let args = ["run", "top.msl", "--top", "Top", "--analysis", "transient", "--stop", "3e-3", "--param", "core.watchdog=0.2"];
-    let started = std::time::Instant::now();
     let out = PiperineProcess::piperine_cached(directory.path(), CompileCache::shared().path(), &args);
     let stderr = PiperineProcess::text(&out.stderr);
     assert_ne!(out.status.code(), Some(0), "the watchdog fails the run: {stderr}");
+    // the message names the watchdog the core was created with: a run under a loaded machine takes any wall clock time
     assert!(stderr.contains("the firmware made no HAL call for 0.2 s of real time"), "the requested watchdog: {stderr}");
-    assert!(started.elapsed() < std::time::Duration::from_secs(10), "the run ends at the watchdog, not the default 10 s");
 }

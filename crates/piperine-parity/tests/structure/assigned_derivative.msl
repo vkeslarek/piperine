@@ -90,13 +90,23 @@ fn part(x: f64) -> f64 { let y = (x, 1.0); y.0 += { y.0 *= 3.0; y.0 }; y.0 }
 /// `x`: the value of a plain assignment is read before its place writes.
 fn placed(x: f64) -> f64 { let y = [0.0, 0.0]; let w = x; y[{ w *= 3.0; 0 }] = w; y[0] }
 
+/// `3 x`: of a compound assignment the index is evaluated before the value, which reads what the index wrote.
+fn added(x: f64) -> f64 { let y = [0.0, 0.0]; let w = x; y[{ w *= 3.0; 0 }] += w; y[0] }
+
+/// `2 x`: the indexes of a place are read in the order written, the first before the second writes what it reads.
+fn crossed(x: f64) -> f64 { let y = [[x, 0.0], [0.0, 0.0]]; let i = 0; y[i][{ i = 1; 0 }] = y[0][0] + x; y[0][0] }
+
 /// Each function above at `v(a)`, and its derivative.
-module Compound(a: Electrical, o: [Electrical; 4], d: [Electrical; 4]) {}
+module Compound(a: Electrical, o: [Electrical; 6], d: [Electrical; 6]) {}
 analog for Compound {
     v(o[0], gnd) +> whole(v(a, gnd));
     v(o[1], gnd) +> element(v(a, gnd));
     v(o[2], gnd) +> part(v(a, gnd));
     v(o[3], gnd) +> placed(v(a, gnd));
+    v(o[4], gnd) +> added(v(a, gnd));
+    v(o[5], gnd) +> crossed(v(a, gnd));
+    v(d[4], gnd) +> ddx(added(v(a, gnd)), v(a, gnd));
+    v(d[5], gnd) +> ddx(crossed(v(a, gnd)), v(a, gnd));
     v(d[0], gnd) +> ddx(whole(v(a, gnd)), v(a, gnd));
     v(d[1], gnd) +> ddx(element(v(a, gnd)), v(a, gnd));
     v(d[2], gnd) +> ddx(part(v(a, gnd)), v(a, gnd));
@@ -105,8 +115,8 @@ analog for Compound {
 
 module CompoundTop() {
     signal a: Electrical;
-    signal o: [Electrical; 4];
-    signal d: [Electrical; 4];
+    signal o: [Electrical; 6];
+    signal d: [Electrical; 6];
     let s = Src(a, gnd);
     let c = Compound(a, o, d);
 }

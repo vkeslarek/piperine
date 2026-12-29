@@ -1,0 +1,14 @@
+//! Twin of `reported_drain_junction.cir`: the quantities ngspice reports for a level-3 transistor whose bulk-drain junction conducts in the reverse mode, a million p-channel transistors in parallel, so that the capacitances stand far above the floor of the contract: gbd, ibd, cbd and qbd above fc pb, with every other quantity but the conductances of the channel.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos3, MosfetPolarity};
+
+module ReportedDrainJunction() {
+    signal d: Electrical;
+    signal g: Electrical;
+    signal b: Electrical;
+    let vd = Source { dc: 1.0 }(d, gnd);
+    let vg = Source { dc: -2.5 }(g, gnd);
+    let vb = Source { dc: 0.7 }(b, gnd);
+    let m1 = Mos3 { polarity: MosfetPolarity::Pmos, w: Some(1e-05), l: Some(2e-06), m: Some(1000000.0), ad: Some(2e-11), pd: 1.4e-05, ps: 1.6e-05, as_: Some(3e-11), rd: Some(20.0), rs: Some(30.0), cj: Some(0.0003), mj: 0.4, cjsw: Some(3e-10), mjsw: 0.3, pb: 0.7, cgso: 4e-10, cgdo: 3e-10, cgbo: 2e-10, is: 1e-15, tox: 4e-08, nsub: Some(1e+16), nss: 40000000000.0, u0: 600.0, theta: 0.05, eta: 0.1, vmax: 150000.0, kappa: 0.3, delta: 0.4, xj: 3e-07, ld: 1e-07, wd: 5e-08 }(d, g, gnd, b);
+}

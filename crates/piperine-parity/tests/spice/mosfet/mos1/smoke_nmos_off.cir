@@ -1,0 +1,8 @@
+* the n-channel transistor of smoke_nmos started off: the same operating point by another Newton path
+V1 g 0 DC 2.0
+V2 vdd 0 DC 5.0
+R1 vdd d 10000.0
+M1 d g 0 0 nm1 w=2e-05 l=4e-06 off
+.model nm1 nmos (level=1 vto=0.8 kp=5e-05 gamma=0.4 phi=0.65 lambda=0.02 rd=20.0 rs=10.0)
+.op
+.end

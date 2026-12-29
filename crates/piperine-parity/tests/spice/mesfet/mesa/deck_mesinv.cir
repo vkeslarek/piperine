@@ -1,0 +1,16 @@
+* ngspice's deck tests/mesa/mesinv.cir: two level 2 inverters with ungated loads, the transfer curve of the first
+BL1 load_top_1 load_bottom_1 I=0.0005*tanh(v(load_top_1,load_bottom_1)/0.0005/1120)*(1+v(load_top_1,load_bottom_1)*0.027)
+BL2 load_top_2 load_bottom_2 I=0.0005*tanh(v(load_top_2,load_bottom_2)/0.0005/1120)*(1+v(load_top_2,load_bottom_2)*0.027)
+ZD1 out g 0 driver l=0.7u w=20u
+ZD2 stage out 0 driver l=0.7u w=20u
+RDL1 rail load_top_1 20
+RDL2 rail load_top_2 20
+RSL1 load_bottom_1 out 20
+RSL2 load_bottom_2 stage 20
+VIN input 0 DC 0
+VDD supply 0 DC 1.6
+VISRC supply rail DC 0
+VIG input g DC 0
+.model driver nmf level=2 n=1.44 rd=20 rs=20 ri=10 rf=10 vs=1.9e5 mu=0.25 d=1e-7 vto=0.15 m=2 lambda=0.15 sigma0=0.02 vsigmat=0.5
+.dc vin 0 1 0.01
+.end

@@ -78,7 +78,7 @@ fn records_come_before_the_table() {
     let trips: Vec<&&str> = records.iter().filter(|l| PiperineProcess::cells(l)[2] == "trip").collect();
     assert_eq!(trips.len(), 1, "one trip record:\n{out}");
     let trip = PiperineProcess::cells(trips[0]);
-    let at: f64 = trip[0].trim_start_matches('@').parse().expect("a time");
+    let at: f64 = trip[0].trim_start_matches('@').split('+').next().expect("a time before the microstep").parse().expect("a time");
     assert!(RelativeTolerance::close(at, 1e-6 * std::f64::consts::LN_2, 1e-3), "the crossing time {at}");
     assert_eq!(trip[1], "Step.mon", "the instance path of the site");
     let v: f64 = RecordLine::field(trips[0], "v").parse().expect("a value");
@@ -89,7 +89,7 @@ fn records_come_before_the_table() {
     assert_eq!(RecordLine::field(checks[0], "pass"), "true");
     assert_eq!(RecordLine::field(checks[0], "name"), "\"crossed_upward\"");
     // each record is no later than the next (CLI-06 AC 3)
-    let times: Vec<f64> = records.iter().map(|l| PiperineProcess::cells(l)[0].trim_start_matches('@').parse().expect("a time")).collect();
+    let times: Vec<f64> = records.iter().map(|l| PiperineProcess::cells(l)[0].trim_start_matches('@').split('+').next().expect("a time before the microstep").parse().expect("a time")).collect();
     assert!(times.windows(2).all(|w| w[0] <= w[1]), "{times:?}");
 }
 
@@ -314,11 +314,12 @@ fn a_named_compiler_that_cannot_run_is_a_backend_error() {
 
 #[test]
 fn a_solver_failure_prints_no_table_and_exits_1() {
-    // CLI-05 AC 9: the solver's error and the analysis on standard error, no table. Two ideal
-    // sources of 1 V and 2 V across the same node (`two_sources`) have no operating point.
+    // CLI-05 AC 9: the error on standard error, no table. Two ideal sources of 1 V and 2 V
+    // across the same node (`two_sources`) have no operating point; the loop they close is
+    // told before the first solve, by parts, so no analysis is named as having failed.
     let out = PiperineProcess::piperine_cached(&ProjectDirectory::fixture("two_sources"), CompileCache::shared().path(), &["run", "main"]);
     let err = PiperineProcess::failed(&out, 1);
-    assert!(err.contains("op analysis failed"), "the analysis:\n{err}");
+    assert!(err.contains("error: E0503: Top.v1, Top.v2 close a loop of voltage sources or shorts"), "the loop, by parts:\n{err}");
     let stdout = PiperineProcess::text(&out.stdout);
     assert_eq!(stdout.lines().collect::<Vec<_>>(), ["run main: op, top Top"], "the header and no table:\n{stdout}");
 }
@@ -360,7 +361,7 @@ fn records_stay_when_the_analysis_fails() {
     assert_eq!(lines.len(), 2, "the header and the one record, no table:\n{stdout}");
     let trip = PiperineProcess::cells(lines[1]);
     assert_eq!(&trip[1..3], ["Top.mon", "trip"], "{stdout}");
-    let at: f64 = trip[0].trim_start_matches('@').parse().expect("a time");
+    let at: f64 = trip[0].trim_start_matches('@').split('+').next().expect("a time before the microstep").parse().expect("a time");
     assert!(RelativeTolerance::close(at, 1e-6 * 5f64.ln(), 1e-2), "the crossing time {at}");
     assert!(err.contains("transient analysis failed"), "{err}");
 }
@@ -454,6 +455,35 @@ fn a_fatal_run_prints_its_message_and_exits_1() {
 }
 
 #[test]
+fn a_stream_filter_never_changes_the_exit_status() {
+    // §22.6.2 rule 3: `fatal` marks the run as failed whatever `--stream` shows. The run keeps `trip` alone, and it still
+    // prints the fatal line last on standard error and exits 1; `other` stays hidden
+    let design = "module Top() { signal a: Bit = false; }\ndigital for Top { on at(1u) { emit(\"trip\", x: 1u8); emit(\"other\", x: 1u8); } on at(2u) { fatal(\"boom\"); } }\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("trip.msl"), design).expect("trip.msl");
+    let args = ["run", "trip.msl", "--analysis", "transient", "--stop", "5e-6", "--stream", "trip"];
+    let out = PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &args);
+    let (stdout, stderr) = (PiperineProcess::text(&out.stdout), PiperineProcess::text(&out.stderr));
+    assert_eq!(out.status.code(), Some(1), "{stdout}\n{stderr}");
+    assert_eq!(stderr.lines().last(), Some("fatal at 2.000000e-6: boom"), "{stderr}");
+    assert!(stdout.contains(" trip ") && !stdout.contains(" other "), "{stdout}");
+}
+
+#[test]
+fn a_stream_filter_still_shows_a_check_that_fails_the_verdict() {
+    // the user's ruling (2026-12-25): what fails the verdict is shown whatever `--stream` keeps, as `fatal` is. The run
+    // keeps `trip` alone: the failing `require` still prints, and the passing one, the target and the cover stay hidden
+    let design = "module Top() { signal a: Bit = false; }\ndigital for Top { on at(1u) { emit(\"trip\", x: 1u8); require(\"broken\", false); require(\"held\", true); target(\"room\", -1.0); cover(\"seen\", false); } }\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("checks.msl"), design).expect("checks.msl");
+    let args = ["run", "checks.msl", "--analysis", "transient", "--stop", "5e-6", "--stream", "trip", "--all-checks"];
+    let out = PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &args);
+    let stdout = PiperineProcess::stdout_of(&out);
+    assert!(stdout.contains(" trip ") && stdout.contains(" name=\"broken\" pass=false"), "{stdout}");
+    assert_eq!(stdout.matches(" checks ").count(), 1, "{stdout}");
+}
+
+#[test]
 fn a_guarded_record_prints_when_its_guard_holds_and_no_record_carries_a_maybe() {
     // US-05 AC 1, 2 (explicit-unknowns T29): `d` starts false and is never driven, so `if d { emit(..) }` does
     // not run and writes no record; the `emit` outside the guard is a plain record: no line prints `maybe`
@@ -466,6 +496,20 @@ fn a_guarded_record_prints_when_its_guard_holds_and_no_record_carries_a_maybe() 
     let line = |stream: &str| stdout.lines().find(|l| l.contains(&format!(" {stream} "))).unwrap_or_else(|| panic!("no `{stream}` record in:\n{stdout}")).to_string();
     assert!(!stdout.contains(" unsure "), "the guard is false, so the record is not written:\n{stdout}");
     assert!(line("sure").ends_with(" n=1") && !stdout.contains(" maybe="), "{}", line("sure"));
+}
+
+#[test]
+fn strm01_ac4_stream_name_names_stream_also_name_signal() {
+    // STRM-01 AC 4 (§19 rule 16): `q` is a signal of `Top` and a stream its reaction writes. `--stream q` decodes and
+    // prints the stream, and `--print q` still reads the signal
+    let design = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\nmodule Top() {\n    signal a: Electrical; signal q: Bit<u8> = 0;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\ndigital for Top { on at(1u) { q <- 3; emit(\"q\", seen: q); emit(\"other\", x: 1); } }\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("same.msl"), design).expect("same.msl");
+    let args = ["run", "same.msl", "--analysis", "transient", "--stop", "2e-6", "--top", "Top", "--stream", "q", "--print", "q"];
+    let out = PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &args);
+    let stdout = PiperineProcess::stdout_of(&out);
+    assert!(stdout.lines().any(|l| l.ends_with(" Top q seen=0")), "the record of the stream `q`, read before the commit:\n{stdout}");
+    assert!(!stdout.contains(" other "), "only the stream named is printed:\n{stdout}");
 }
 
 #[test]
@@ -506,7 +550,7 @@ fn check_refuses_a_deferred_where_that_is_false_on_the_defaults_naming_its_param
     let file = files.path().join("bench.msl");
     let out = PiperineProcess::piperine_cached(files.path(), CompileCache::shared().path(), &["check", &file.to_string_lossy()]);
     let err = PiperineProcess::failed(&out, 1);
-    assert!(err.contains("E0317") && err.contains("laplace_nd$0.den"), "{err}");
+    assert!(err.contains("E0317") && err.contains("laplace_nd#[0].den"), "{err}");
     assert!(!err.contains("check:"), "{err}");
 }
 
@@ -658,7 +702,7 @@ module Top() {\n    signal clk: Bit;\n    signal o: Bit<Option<u8>>;\n    let os
 #[test]
 fn an_option_cell_prints_none_or_the_value() {
     // EU-15 AC 5 (explicit-unknowns T39): an absent `Option` is written `None`, a present one `Some(x)`,
-    // and no format has an unknown cell: the text table and CSV (one column per leaf, `some` and `value`);
+    // and no format has an unknown cell: the text table and CSV (one column per leaf, the variant and `Some.0`);
     // the record line and JSON Lines (`None` as `None` and `null`, `Some` as its payload) are held by an `emit`
     // field of type `Option` (§19 rule 11): the record before the commit is `None`, after it `Some(7)`
     let dir = ProjectDirectory::written(&[("bench.msl", OPTIONS)]);
@@ -673,9 +717,9 @@ fn an_option_cell_prints_none_or_the_value() {
     PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &["run", "bench.msl", "--analysis", "transient", "--stop", "1e-8", "--max-step", "1e-9", "--print", "o", "--csv", "out.csv"]);
     let csv = std::fs::read_to_string(dir.path().join("out.csv")).expect("out.csv");
     let mut rows = csv.lines();
-    assert_eq!(rows.next(), Some("time,Top.o.some,Top.o.value"), "one CSV column per leaf: {csv}");
-    assert_eq!(rows.next().map(|row| row.split(',').skip(1).collect::<Vec<_>>()), Some(vec!["false", ""]), "an absent Option has no `value` leaf: {csv}");
-    assert!(csv.lines().last().is_some_and(|row| row.ends_with(",true,7")), "the last row is `Some(7)`: {csv}");
+    assert_eq!(rows.next(), Some("time,Top.o,Top.o.Some.0"), "one CSV column per leaf: {csv}");
+    assert_eq!(rows.next().map(|row| row.split(',').skip(1).collect::<Vec<_>>()), Some(vec!["None", ""]), "an absent Option has no `Some.0` leaf: {csv}");
+    assert!(csv.lines().last().is_some_and(|row| row.ends_with(",Some,7")), "the last row is `Some(7)`: {csv}");
 }
 
 #[test]
@@ -847,4 +891,24 @@ fn print_names_an_operating_point_let() {
         let expected = 2e-3 * cells[1] * cells[1];
         assert!((cells[2] - expected).abs() <= 3e-6 * expected.abs() + 1e-15, "the CSV row {line}");
     }
+}
+
+#[test]
+fn gen03_ac5_run_prints_default_table_hide_items_anonymous() {
+    // GEN-03 AC 5 (§21 rule 3): the default table shows the signals of the top and no node of its anonymous `Lag`; a run that names
+    // the node prints it
+    let design = "module Vsource(p: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, gnd) +> dc; }\n\
+        module Lag(x: f64) -> f64 { signal y: State; potential(y) }\nanalog for Lag { flow(y) +> potential(y) - x; }\n\
+        module Top() {\n    signal a: Electrical;\n    signal o: Electrical;\n    let v1 = Vsource(a) { dc: 2.0 };\n}\nanalog for Top { v(o, gnd) +> 3.0 * Lag(v(a)); }\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("hidden.msl"), design).expect("hidden.msl");
+    let table = |print: &[&str]| {
+        let arguments: Vec<&str> = ["run", "hidden.msl", "--analysis", "op", "--top", "Top"].iter().chain(print).copied().collect();
+        PiperineProcess::stdout_of(&PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &arguments))
+    };
+    let shown = table(&[]);
+    assert!(shown.contains("Top.a") && shown.contains("Top.o"), "{shown}");
+    assert!(!shown.contains('#'), "an item of an anonymous instance is hidden: {shown}");
+    let named = table(&["--print", "Lag#[0].y"]);
+    assert!(named.contains("Top.Lag#[0].y") && named.contains("2.000000e0"), "{named}");
 }

@@ -1,0 +1,7 @@
+* the reported capacitance with soft recovery and a separate sidewall: cd holds the sidewall capacitance (dioload.c line 572)
+V1 vin 0 DC -1
+R1 vin out 1k
+D1 out 0 dm pj=4
+.model dm D is=1e-14 rs=5 cjo=2n tt=5n vp=0.7 jsw=1e-14 rsw=3 cjp=1n
+.op
+.end

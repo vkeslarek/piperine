@@ -1,0 +1,61 @@
+//! `ddx` through a function value given again before it is read (§14.2.3): where the code runs straight on, what is called is the function
+//! last given. `Outputs` holds the derivatives at 0.7 V (`High`) and at -0.7 V (`Low`), one for each arm of the choices.
+
+/// `3 x`.
+fn triple(x: f64) -> f64 { 3.0 * x }
+
+/// `2 x`.
+fn double(x: f64) -> f64 { 2.0 * x }
+
+/// `2 y^2` above 0, `y^2` below: the closure captured the function given last.
+fn captured(y: f64) -> f64 { let q: fn(f64) -> f64 = triple; q = double; let g = if y > 0.0 { |x: f64| q(x) * x } else { |x: f64| x * y }; g(y) }
+
+/// `3 y^2` above 0, `y^2` below: the function is given again after the closure captured it.
+fn captured_before(y: f64) -> f64 { let q: fn(f64) -> f64 = triple; let g = if y > 0.0 { |x: f64| q(x) * x } else { |x: f64| x * y }; q = double; g(y) }
+
+/// `2 y`: a name for the function of a tuple given again.
+fn of_a_tuple(y: f64) -> f64 { let t: (fn(f64) -> f64, f64) = (triple, 1.0); t = (double, 1.0); let q = t.0; q(y) }
+
+/// `3 y`: a part of the tuple given again after the whole.
+fn of_a_part(y: f64) -> f64 { let t: (fn(f64) -> f64, f64) = (double, 1.0); t = (double, 1.0); t.0 = triple; let q = t.0; q(y) }
+
+/// `2 y^2` above 0, `y^2` below: a tuple inside a tuple given again, whose other function is another.
+fn of_an_inner_tuple(y: f64) -> f64 {
+    let t: (f64, (fn(f64) -> f64, (fn(f64) -> f64, f64))) = (1.0, (triple, (triple, 1.0)));
+    t.1 = (double, (triple, 1.0));
+    let q = t.1.0;
+    let g = if y > 0.0 { |x: f64| q(x) * x } else { |x: f64| x * y };
+    g(y)
+}
+
+/// The closure captured `triple` at the first pass and `double` after it.
+fn captured_in_a_loop(y: f64, n: u8) -> f64 {
+    let q: fn(f64) -> f64 = triple;
+    let g = |x: f64| x * x;
+    let i = 0u8;
+    while i < n { g = |x: f64| g(x) * q(x); q = double; i += 1; }
+    g(y)
+}
+
+module Src(p: Electrical) { dc: f64 = 0.7; }
+analog for Src { v(p) +> dc; }
+
+module Outputs(a: Electrical) {
+    signal o: [Electrical; 5];
+}
+analog for Outputs {
+    let y = v(a);
+    v(o[0]) +> ddx(captured(y), v(a));
+    v(o[1]) +> ddx(captured_before(y), v(a));
+    v(o[2]) +> ddx(of_a_tuple(y), v(a));
+    v(o[3]) +> ddx(of_a_part(y), v(a));
+    v(o[4]) +> ddx(of_an_inner_tuple(y), v(a));
+}
+
+module High() { signal a: Electrical; let s = Src(a); let c = Outputs(a); }
+module Low() { signal a: Electrical; let s = Src(a) { dc: -0.7 }; let c = Outputs(a); }
+
+/// Refused: the passes of the loop captured two functions.
+module Refused(a: Electrical) { signal o: Electrical; n: u8 = 2; }
+analog for Refused { v(o) +> ddx(captured_in_a_loop(v(a), n), v(a)); }
+module RefusedTop() { signal a: Electrical; let s = Src(a); let c = Refused(a); }

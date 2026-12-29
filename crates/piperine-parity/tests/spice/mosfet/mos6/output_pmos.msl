@@ -1,0 +1,12 @@
+//! Twin of `output_pmos.cir`: the drain current of the p-channel transistor against vds at vgs -3 V: the linear region and saturation.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos6, MosfetPolarity};
+
+module OutputPmos() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.0 }(d, gnd);
+    let v2 = Source { dc: -3.0 }(g, gnd);
+    let m1 = Mos6 { polarity: MosfetPolarity::Pmos, tpg: -1, kc: Some(6.42696e-06), nc: 1.6536, kv: 0.92145, nv: 0.88345, lambda0: Some(0.018966), lambda1: 0.0084012, vto: Some(-0.60865), gamma: Some(0.89213), phi: Some(1.0), tox: Some(1.98e-8), ld: 2.8e-7, nsub: Some(4.9999999e17), nss: 0.0, cj: Some(6.852e-4), mj: 0.429, pb: 1.0, cjsw: Some(5.217e-10), mjsw: 0.351, cgso: 7.29e-10, cgdo: 7.29e-10, l: Some(1.2e-6), w: Some(5e-6) }(d, g, gnd, gnd);
+}

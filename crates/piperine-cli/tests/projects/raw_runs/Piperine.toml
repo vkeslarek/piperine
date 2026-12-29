@@ -1,0 +1,15 @@
+[package]
+name = "raw_runs"
+version = "0.1.0"
+
+[run.point]
+analysis = "op"
+print = ["load", "i(r1)", "level", "ready"]
+raw = "point.raw"
+raw_format = "ascii"
+
+[run.steps]
+analysis = "transient"
+stop = 2e-6
+print_step = 1e-6
+print = ["load", "level"]

@@ -1,0 +1,14 @@
+//! Twin of `current_default_tie.cir`: the default current model, it 0 and ih 0, with no control current: ngspice closes the switch at the tie.
+use std::spice::passive::Resistor;
+use std::spice::source::{CurrentSource, VoltageSource};
+use std::spice::switch::CurrentControlledSwitch;
+
+module CurrentDefaultTie() {
+    signal a: Electrical;
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let i1 = CurrentSource(gnd, a) { dc: Some(0.0) };
+    let v2 = VoltageSource(vin, gnd) { dc: Some(5.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let w1 = CurrentControlledSwitch(r#out, gnd, a, gnd) { ron: 10.0, roff: Some(1M) };
+}

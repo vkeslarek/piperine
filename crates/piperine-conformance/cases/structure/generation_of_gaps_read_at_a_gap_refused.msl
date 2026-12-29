@@ -1,0 +1,8 @@
+//! items: 8.2.7, 8.2.24
+//! expect: refuse E0342 at 7:9
+
+module Top() {
+    for k in 0..3 { if k != 1 { signal q: Bit = false; } }
+    signal y: Bit;
+    y = q[1];
+}

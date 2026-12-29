@@ -6,6 +6,8 @@
 //! can link a `cdylib`, and module `toolchain` downloads the pinned Rust compiler on first use.
 //!
 //! - `transpiler`, `print`, `runtime`, `abi_source`: the design printed as Rust, with the runtime and the ABI sources it links;
+//! - `written_design`: a design with its partials written and its units, made only on a miss;
+//! - `design_digest`: what decides a design's text, known without writing it: the key of the cache;
 //! - `rustc`, `toolchain`, `linker`, `settings`, `spawn_gate`: finding or downloading the compiler, linking, the environment it reads,
 //!   and starting a child process apart from the cache's checks of its locks;
 //! - `cache`, `load`, `shape_check`, `descriptor_check`, `error`: the cache of built libraries, loading one (or an external module's library, by content address) and holding it to the plan's shape (a foreign descriptor to its module's
@@ -19,6 +21,7 @@ mod abi_source;
 mod cache;
 mod compiled;
 mod descriptor_check;
+mod design_digest;
 mod error;
 mod linker;
 mod load;
@@ -29,12 +32,14 @@ mod shape_check;
 mod spawn_gate;
 mod settings;
 mod transpiler;
+mod written_design;
 mod toolchain;
 
 pub use abi_source::AbiSource;
-pub use cache::{AbiLibrary, Cache, CacheEntry, CacheLimit, CachedFile, Key, CacheManifest};
+pub use cache::{Cache, CacheEntry, CacheLimit, CachedFile, Key, CacheManifest};
 pub use compiled::{Compiled, CompiledReport};
 pub use descriptor_check::{DescriptorCheck, ExternalStructure};
+pub use design_digest::DesignDigest;
 pub use error::TranspileError;
 pub use load::{ExternalLibraries, ExternalLibrary, Loaded};
 pub use linker::Linker;

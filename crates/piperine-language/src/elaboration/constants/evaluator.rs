@@ -3,30 +3,42 @@
 
 mod aggregates;
 mod comparison;
-mod composite;
+pub(in crate::elaboration) mod composite;
 mod control;
 pub(in crate::elaboration) mod dispatch;
 mod floats;
+mod flow_reads;
 mod function_constants;
 mod function_results;
 mod generated;
+mod given_lengths;
+mod instance_reads;
 mod methods;
 mod names;
+pub(in crate::elaboration) mod nodes;
 mod numbers;
 pub(in crate::elaboration) mod operator_plan;
 mod options;
 mod parsed;
 mod patterns;
 mod places;
+mod open_branches;
+pub(in crate::elaboration) mod presence;
 mod arena_marks;
+mod callable_values;
 mod kept_region;
-mod sequences;
+mod let_memo;
+mod choice_memo;
+pub(in crate::elaboration) mod sequences;
 mod levels;
 mod table_cells;
 mod tables;
 mod templates;
 
 pub use composite::{CompositeKind, ConstTree};
+pub(in crate::elaboration) use control::ArmValue;
+pub use presence::{GivenInput, ProbedTag};
+pub(in crate::elaboration) use given_lengths::{GivenLength, GivenParams};
 
 use std::collections::BTreeMap;
 use piperine_ir::TypeConstant;
@@ -36,7 +48,7 @@ use crate::pom::{DeclarationId, Design};
 use crate::types::Types;
 use composite::Composite;
 use control::FnValue;
-use super::{Bindings, ConstFault, FaultExit};
+use super::{Bindings, ConstFault, FaultExit, PlacedLength};
 
 /// The evaluator: one per elaboration run, so a `const` item is folded once per run.
 pub struct ConstEval<'d, 't> {
@@ -48,6 +60,15 @@ pub struct ConstEval<'d, 't> {
     depth: usize,
     /// The module-body `let`s being evaluated, innermost last: a read of one of them is a cycle.
     open_lets: Vec<DeclarationId>,
+    /// The scalar values of the module-body `let`s the outermost read of one evaluated so far: under a presence probe,
+    /// which `let_memo` does not serve, every `let` of a chain is evaluated once within that read.
+    let_values: BTreeMap<generated::LetRead, TypeConstant>,
+    /// How deep the reads of module-body `let`s nest.
+    let_depth: u32,
+    /// The values of the module-body `let`s across reads, by instance (`let_memo.rs`).
+    let_memo: let_memo::LetMemo,
+    /// The values of the choosing conditions (`choice_memo.rs`).
+    choice_memo: choice_memo::ChoiceMemo,
     /// The function values the evaluation holds, each named by a composite of the kind `CompositeKind::Function` (`control.rs`).
     functions: Vec<FnValue>,
     /// The value that holds each named `fn` held as a value so far: a name is held by one entry of the kept region, however
@@ -58,37 +79,85 @@ pub struct ConstEval<'d, 't> {
     kept: kept_region::KeptRegion,
     /// The value a `break` or `return` on its way to its target carries; `None` for none.
     leaving: Option<TypeConstant>,
-    /// The `const` items being folded, innermost last: a read of one of them is a cycle (§3.9.2).
-    open_constants: Vec<DeclarationId>,
+    /// The `const` items being folded and the functions being applied inside them, innermost last: a read of a `const` among them is
+    /// a cycle (§3.9.2), and the functions are the links the chain names (§3.9.5).
+    open_demands: Vec<DeclarationId>,
     /// The files `include_str` has read, each once (§20 rule 3).
     files: IncludedFiles,
+    /// The text of each index of the design's table a `str` param was bound to (`remember_text`).
+    param_texts: BTreeMap<i128, Arc<str>>,
     /// The composite values the evaluation holds (`composite.rs`).
     composites: Vec<Composite>,
+    /// The `str` values the evaluation holds, each named by a composite of the kind `CompositeKind::Text` (`parsed.rs`).
+    texts: Vec<parsed::HeldText>,
     /// The integers wider than 64 bits the evaluation holds, by handle (`numbers.rs`).
     wides: Vec<piperine_ir::WideData>,
     /// How many of them the elaborator has copied into the IR (`take_new_wides`).
     wides_taken: usize,
+    /// The handle of each of them.
+    wide_handles: std::collections::HashMap<Vec<u64>, u32>,
     /// What the generic parameters of the function instance being lowered are replaced by: empty outside an instance. Every read of the type table goes through it.
     substitution: crate::types::Substitution,
+    /// The level count of each type parameter known by it alone (`over_numbers`): what its `T::WIDTH` reads.
+    given_levels: BTreeMap<DeclarationId, u32>,
     /// The values the module params of the frame being lowered take: an array length that reads a param (`[u8; n]`,
     /// §8.1.2) folds over them wherever a type of that frame is read.
     frame_params: Bindings,
     /// The templates the evaluation folded, interned by value: a template is a number, equal templates one (`templates.rs`).
     templates: crate::elaboration::structure::templates::Templates,
+    /// The values of the params whose type holds a template or a `str` in a part, interned by value.
+    held_trees: crate::elaboration::structure::templates::HeldTrees,
     /// The `impl`s of the design, for the calls through a bound (`dispatch.rs`).
-    impls: crate::types::ImplTable<'d>,
+    impls: std::rc::Rc<crate::types::ImplTable<'d>>,
+    /// The bounds that make an evaluation end (Appendix C.2).
+    limits: crate::evaluation::EvaluationLimits,
+    /// The steps of the required evaluation in progress.
+    steps: crate::evaluation::StepCounter,
+    /// The presence probe in progress, `None` outside one (`presence.rs`).
+    probe: Option<presence::PresenceProbe>,
 }
 
 use std::sync::Arc;
 
-use crate::refusal::forms::ConstantForm;
-use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
-use crate::types::{CheckedType, ConstTerm, GenericValue, Length, Nominal};
+use crate::pom::{ConstData, DeclarationKind, GenericArgumentNode, GenericParamData, BodyExpressionId, BodyExpressionKind, PomResolution, BodyTypeId};
+use crate::types::{CheckedType, ConstTerm, FoldValues, GenericValue, RangeLength, WrittenNumber};
 
 /// The most nested calls an evaluation follows: a call past it is a panic (§1 rule 11, Q5).
 const CALL_DEPTH: usize = 1024;
 
 impl<'d, 't> ConstEval<'d, 't> {
+    /// The bounds that make an evaluation end (Appendix C.2).
+    pub fn limits(&self) -> crate::evaluation::EvaluationLimits {
+        self.limits
+    }
+
+    /// Bounds the evaluations that follow by `limits`; the previous bounds come back.
+    pub fn set_limits(&mut self, limits: crate::evaluation::EvaluationLimits) -> crate::evaluation::EvaluationLimits {
+        std::mem::replace(&mut self.limits, limits)
+    }
+
+    /// Runs `evaluation` as one required evaluation: the steps it takes are counted from zero, unless it is nested in another,
+    /// whose steps it shares (Appendix C.2).
+    pub(super) fn required<T>(&mut self, evaluation: impl FnOnce(&mut Self) -> T) -> T {
+        self.steps.open();
+        let result = evaluation(self);
+        self.steps.close();
+        result
+    }
+
+    /// Takes one step of the evaluation at `expr` (a call or a loop iteration): past the step limit it is `E0106`, naming the
+    /// declaration the expression is written in.
+    pub(super) fn take_step(&mut self, expr: BodyExpressionId) -> Result<(), ConstFault> {
+        let taken = self.steps.step();
+        if !self.limits.passed_by_steps(taken) {
+            return Ok(());
+        }
+        let owner = self.design.declaration_data(self.design.expression_node(expr).owner);
+        let name = owner.name.as_ref().map_or_else(String::new, |written| written.text.clone());
+        let message = format!("the required evaluation in `{name}` passes the step limit of {} steps (Appendix C.2)", self.limits.steps);
+        Err(ConstFault::Coded { expression: expr, code: ConstFault::PAST_A_LIMIT, message, label: "past the step limit" })
+    }
+
     /// Reads the module params of the frame being lowered as `params` from here on; the previous ones come back.
     pub(in crate::elaboration) fn set_frame_params(&mut self, params: Bindings) -> Bindings {
         std::mem::replace(&mut self.frame_params, params)
@@ -101,74 +170,216 @@ impl<'d, 't> ConstEval<'d, 't> {
     }
 
     /// What the generic parameters of the instance being lowered are replaced by.
-    pub(in crate::elaboration) fn substitution(&self) -> &crate::types::Substitution {
+    pub(crate) fn substitution(&self) -> &crate::types::Substitution {
         &self.substitution
     }
 
     /// Reads the generic parameters as `substitution` replaces them from here on; the previous one comes back.
-    pub(in crate::elaboration) fn set_substitution(&mut self, substitution: crate::types::Substitution) -> crate::types::Substitution {
+    pub(crate) fn set_substitution(&mut self, substitution: crate::types::Substitution) -> crate::types::Substitution {
         std::mem::replace(&mut self.substitution, substitution)
+    }
+
+    /// Reads, from here on, each parameter of `arguments` as what it is given too, a const one folded over `params` and the ones before
+    /// it; the substitution before comes back. One that does not fold gives nothing: what reads it says so.
+    pub(in crate::elaboration) fn read_arguments(&mut self, arguments: &[(DeclarationId, GenericArgumentNode)], params: &Bindings) -> crate::types::Substitution {
+        let outer = self.substitution.clone();
+        for (parameter, argument) in arguments {
+            let given = match argument {
+                GenericArgumentNode::Type(ty) => self.typed_written(*ty).map(GenericValue::Type),
+                GenericArgumentNode::Const(expression) => match self.value(*expression, params) {
+                    Ok(TypeConstant::Integer(number)) => Some(GenericValue::Const(ConstTerm::Value(number))),
+                    Ok(TypeConstant::Bool(flag)) => Some(GenericValue::Const(ConstTerm::Bool(flag))),
+                    // a literal the check left without a width is held as wide as an integer may be
+                    Ok(wide @ TypeConstant::Wide(_)) => self.wide_argument(*expression, wide).map(|number| GenericValue::Const(ConstTerm::Value(number))),
+                    _ => None,
+                },
+            };
+            if let Some(given) = given {
+                self.substitution.bind(*parameter, given);
+            }
+        }
+        outer
+    }
+
+    /// The number the const argument `expression` is when `wide`, its value, is held as a wide integer; `None` out of the range of one.
+    fn wide_argument(&self, expression: BodyExpressionId, wide: TypeConstant) -> Option<i128> {
+        match self.wide_value(&self.typed(expression)?, wide)? {
+            Ok(number) => i128::try_from(number).ok(),
+            Err(negative) => Some(negative),
+        }
     }
 
     /// `ty` under the substitution of the instance being lowered, an array length written as an expression over the
     /// const parameters (`[f64; N + 1]`) folded to the number it is for these arguments (§3.8.3); one that does not
     /// fold stays generic, and the obligation of the instantiation reports it.
-    pub(super) fn resolved(&self, ty: &CheckedType) -> CheckedType {
+    pub(in crate::elaboration) fn resolved(&self, ty: &CheckedType) -> CheckedType {
         self.folded_lengths(&self.substitution.apply(ty))
     }
 
     /// The value of the integer const expression `expr` of the instance being lowered: its const parameters are
     /// the substitution's arguments. `None` when it does not fold.
     pub(in crate::elaboration) fn integer(&self, expr: BodyExpressionId) -> Option<u128> {
-        let values: BTreeMap<DeclarationId, u128> = self
-            .substitution
-            .entries()
-            .filter_map(|(parameter, value)| match value {
-                GenericValue::Const(ConstTerm::Value(count)) => u128::try_from(*count).ok().map(|count| (parameter, count)),
-                // a type argument stands for its level count, which `T::WIDTH` in a length reads (§2)
-                GenericValue::Type(_) => self.parameter_width(parameter).map(|levels| (parameter, u128::from(levels))),
-                _ => None,
-            })
-            .chain(self.frame_params.counts())
-            .collect();
-        self.types.fold_with(expr, values)
+        WrittenNumber::of(self.design, expr).or_else(|| self.evaluated_here(expr))
     }
 
-    /// `ty` with the lengths that are const expressions folded over the const arguments of the substitution.
+    /// The integer const expression `expr` evaluated by an evaluator of its own under what this instance binds: the types of the
+    /// instance are read while a value is being computed, and reading one leaves no trace in it. `None` for an expression the check
+    /// did not type and for one that has no value here.
+    fn evaluated_here(&self, expr: BodyExpressionId) -> Option<u128> {
+        if self.depth >= CALL_DEPTH {
+            return None;
+        }
+        self.types.value_type(expr)?;
+        self.types.folded_once(expr, |read| self.parameter_number(read), || self.apart()?.counted(expr))
+    }
+
+    /// An evaluator of its own under what this instance binds. `None` where this one is nested too deep for another.
+    fn apart(&self) -> Option<ConstEval<'d, 't>> {
+        if self.depth >= CALL_DEPTH {
+            return None;
+        }
+        let mut apart = ConstEval::new(self.design, self.types);
+        apart.set_limits(self.limits);
+        apart.depth = self.depth + 1;
+        apart.substitution = self.substitution.clone();
+        apart.given_levels = self.given_levels.clone();
+        apart.frame_params = self.frame_params.clone();
+        // a param wider than 64 bits is an entry of this evaluator
+        apart.wides = self.wides.clone();
+        Some(apart)
+    }
+
+    /// The integer the const parameter or the param `parameter` is here.
+    fn parameter_number(&self, parameter: DeclarationId) -> Option<i128> {
+        match (self.substitution.get(parameter), self.frame_params.get(parameter)) {
+            (Some(GenericValue::Const(ConstTerm::Value(number))), _) => Some(*number),
+            (None, Some(TypeConstant::Integer(number))) => Some(number),
+            _ => None,
+        }
+    }
+
+    /// The value of the const expression `expr` over the params of the frame, when it is a non-negative integer of up to 128 bits. The
+    /// range of an array, which stands where its length is asked (`GenericsSolver::canonical_range_length`), is its count of elements.
+    pub(crate) fn counted(&mut self, expr: BodyExpressionId) -> Option<u128> {
+        if let Some(range) = RangeLength::of(self.design, expr) {
+            return self.range_count(&range);
+        }
+        let params = self.frame_params.clone();
+        match self.value(expr, &params) {
+            Ok(TypeConstant::Integer(value)) => u128::try_from(value).ok(),
+            Ok(wide @ TypeConstant::Wide(_)) => self.wide_value(&self.typed(expr)?, wide)?.ok(),
+            _ => None,
+        }
+    }
+
+    /// The number of elements of `range`; `None` when a bound has no value here, or when it starts after its end.
+    fn range_count(&self, range: &RangeLength) -> Option<u128> {
+        let low = range.low.map_or(Some(0), |low| self.integer(low))?;
+        let high = match range.high {
+            Some(high) => self.integer(high)?.checked_add(u128::from(range.inclusive))?,
+            None => match self.typed(range.array)? {
+                CheckedType::Array(_, length) => u128::from(length.fixed()?),
+                _ => return None,
+            },
+        };
+        high.checked_sub(low)
+    }
+
+    /// An evaluator that knows only `values`: the number of each const parameter and each param of a module, and the type of each
+    /// type parameter, whose constants an expression reads, with the level count its `T::WIDTH` is (§2). The literal variables a check in progress left in `types` are read
+    /// as it settled them.
+    pub(crate) fn over_numbers(design: &'d Design, types: &'t Types<'d>, values: &FoldValues) -> Self {
+        let mut evaluator = ConstEval::new(design, types);
+        evaluator.frame_params = values.params().clone();
+        evaluator.substitution = types.settled_literals().clone();
+        for (parameter, given) in values.types() {
+            evaluator.substitution.bind(parameter, GenericValue::Type(given.clone()));
+        }
+        for (declaration, number) in values.numbers() {
+            let value = i128::try_from(number).ok();
+            match &design.declaration_data(declaration).kind {
+                DeclarationKind::GenericParam(GenericParamData::Const { .. }) => {
+                    value.into_iter().for_each(|value| evaluator.substitution.bind(declaration, GenericValue::Const(ConstTerm::Value(value))));
+                }
+                DeclarationKind::Param(_) => value.into_iter().for_each(|value| evaluator.frame_params.bind(declaration, TypeConstant::Integer(value))),
+                _ => evaluator.given_levels.extend(u32::try_from(number).ok().map(|levels| (declaration, levels))),
+            }
+        }
+        evaluator
+    }
+
+    /// `ty` with the const terms it holds, an array length, an integer width or an argument of a generic type, folded over the const
+    /// arguments of the substitution; `T::WIDTH` is the level count of the type `T` is given (§2).
     pub(super) fn folded_lengths(&self, ty: &CheckedType) -> CheckedType {
-        match ty {
-            CheckedType::Array(element, Length::Generic(ConstTerm::Expression(expr))) => {
-                let element = Box::new(self.folded_lengths(element));
-                match self.integer(*expr).and_then(|count| u64::try_from(count).ok()) {
-                    Some(count) => CheckedType::Array(element, Length::Fixed(count)),
-                    None => CheckedType::Array(element, Length::Generic(ConstTerm::Expression(*expr))),
-                }
+        ty.replacing_terms(&|term| self.number_of(term).map(ConstTerm::Value).or_else(|| self.argument_here(term)))
+    }
+
+    /// The const term `term`, an argument of a generic type, as the `bool` or the negative number it is here (`Flag<{ n }>` over a param
+    /// `n: bool`), which count nothing. `None` for a term of another type and for one that has no value here.
+    fn argument_here(&self, term: &ConstTerm) -> Option<ConstTerm> {
+        let ConstTerm::Expression(expression) = term else { return None };
+        if !matches!(self.types.value_type(*expression)?, CheckedType::Bool | CheckedType::Integer(_)) {
+            return None;
+        }
+        match self.apart()?.value(*expression, &self.frame_params) {
+            Ok(TypeConstant::Bool(flag)) => Some(ConstTerm::Bool(flag)),
+            Ok(TypeConstant::Integer(number)) => Some(ConstTerm::Value(number)),
+            _ => None,
+        }
+    }
+
+    /// The integer the const term `term` is in the instance being lowered, `None` for a parameter nothing gives and for an
+    /// expression that does not fold. One read from another generic item folds over the arguments it is given.
+    pub(in crate::elaboration) fn number_of(&self, term: &ConstTerm) -> Option<i128> {
+        match term {
+            ConstTerm::Value(number) => Some(*number),
+            ConstTerm::Param(parameter) => match self.substitution.get(*parameter) {
+                Some(GenericValue::Const(ConstTerm::Value(number))) => Some(*number),
+                _ => None,
+            },
+            ConstTerm::Expression(expression) => self.integer(*expression).and_then(|count| i128::try_from(count).ok()),
+            ConstTerm::Given(given) => {
+                let given_type = |ty: &CheckedType| {
+                    let ty = self.substitution.apply(ty);
+                    let levels = self.types.repr_levels(&ty).or_else(|| ty.levels());
+                    (ty, levels)
+                };
+                self.types.fold_with(given.expression(), given.values(&|argument| self.number_of(argument), &given_type)).and_then(|count| i128::try_from(count).ok())
             }
-            // `[bool; T::WIDTH]` of an instance is the level count of the type `T` is given (§2)
-            CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))) => {
-                let element = Box::new(self.folded_lengths(element));
-                match self.parameter_width(*parameter) {
-                    Some(levels) => CheckedType::Array(element, Length::Fixed(u64::from(levels))),
-                    None => CheckedType::Array(element, Length::Generic(ConstTerm::Width(*parameter))),
-                }
-            }
-            CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.folded_lengths(element)), length.clone()),
-            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.folded_lengths(item)).collect()),
-            CheckedType::Enum(nominal) => CheckedType::Enum(Nominal {
-                declaration: nominal.declaration,
-                arguments: nominal.arguments.iter().map(|argument| match argument {
-                    GenericValue::Type(held) => GenericValue::Type(self.folded_lengths(held)),
-                    other => other.clone(),
-                }).collect(),
-            }),
-            CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| self.folded_lengths(param)).collect(), Box::new(self.folded_lengths(ret)), capture.clone()),
-            other => other.clone(),
+            ConstTerm::Placed(placed) => match self.frame_params.placed(placed)? {
+                PlacedLength::One(number) => Some(number),
+                PlacedLength::Several => None,
+            },
+            ConstTerm::Width(ty) => self.levels_here(ty).map(i128::from),
+            ConstTerm::Bool(_) | ConstTerm::Inferred(_) => None,
+        }
+    }
+
+    /// The number the const term `term` is over `params`, a `bool` as 0 or 1: an expression has the value the evaluator gives it, which
+    /// wraps at the type it is written with (§1 rule 6), else the one it folds to.
+    pub(in crate::elaboration) fn term_value(&mut self, term: &ConstTerm, params: &Bindings) -> Option<i128> {
+        match term {
+            ConstTerm::Bool(flag) => Some(i128::from(*flag)),
+            ConstTerm::Expression(expression) => match self.value(*expression, params) {
+                Ok(TypeConstant::Integer(number)) => Some(number),
+                Ok(TypeConstant::Bool(flag)) => Some(i128::from(flag)),
+                _ => self.number_of(term),
+            },
+            _ => self.number_of(term),
         }
     }
 
     /// The type the checker gave `expr` under the substitution of the instance being lowered.
     pub(in crate::elaboration) fn typed(&self, expr: BodyExpressionId) -> Option<CheckedType> {
         self.types.value_type(expr).map(|ty| self.resolved(ty))
+    }
+
+    /// The type of what `expr` folds to ([`ConstEval::fold`]): the one its `lift` gives it (§3.2.3), else its own.
+    pub(in crate::elaboration) fn folded_type(&self, expr: BodyExpressionId) -> Option<CheckedType> {
+        match self.types.lifted_type(expr) {
+            Some(lifted) => Some(self.resolved(lifted)),
+            None => self.typed(expr),
+        }
     }
 
     /// The type of the port or signal `decl` when it is a carrier or an array of them, under the substitution.
@@ -207,9 +418,25 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.types.written(ty).map(|ty| self.resolved(ty))
     }
 
+    /// Whether the type written `ty` is an enum some variant of which carries a value. The answer is of the declaration as
+    /// written, with no instance's substitution, which is why it needs no evaluator.
+    pub(in crate::elaboration) fn writes_a_payload_enum(design: &Design, types: &Types<'_>, ty: BodyTypeId) -> bool {
+        matches!(types.written(ty), Some(CheckedType::Enum(nominal)) if design.enum_carries_a_payload(nominal.declaration))
+    }
+
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_constants: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design) }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, let_memo: let_memo::LetMemo::default(), choice_memo: choice_memo::ChoiceMemo::default(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, wide_handles: std::collections::HashMap::new(), substitution: crate::types::Substitution::new(), given_levels: BTreeMap::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), held_trees: crate::elaboration::structure::templates::HeldTrees::default(), impls: types.impl_table(), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
+    }
+
+    /// Remembers that a `str` param bound to `index` holds `text`.
+    pub(in crate::elaboration) fn remember_text(&mut self, index: i128, text: &str) {
+        self.param_texts.insert(index, Arc::from(text));
+    }
+
+    /// The text a `str` param bound to `index` holds; `None` for an index no param was bound to.
+    pub(in crate::elaboration) fn remembered_text(&self, index: i128) -> Option<Arc<str>> {
+        self.param_texts.get(&index).cloned()
     }
 
     /// How many `const` items this evaluator has folded, each counted once however many times
@@ -223,23 +450,16 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.files.reads()
     }
 
-    /// The text of the `const` item `decl` whose initializer is `include_str("path")`: the file
-    /// beside the source that holds the `const`, read the first time (§20 rules 1 to 4). An
-    /// initializer of another form is [`ConstFault::Refused`]: the subset has no other text.
+    /// The text of the `const` item `decl` of type `str`: the value its initializer evaluates to (§1.2.9), the file of an
+    /// `include_str` read beside the source that holds the call, the first time (§20 rules 1 to 4).
     pub fn text(&mut self, decl: DeclarationId) -> Result<Arc<str>, ConstFault> {
         let data = self.design.declaration_data(decl);
         let DeclarationKind::Const(ConstData { value: Some(expr), .. }) = &data.kind else {
             return Err(ConstFault::NoValue { declaration: decl });
         };
         let expr = *expr;
-        let Some(literal) = self.design.included_path(expr) else {
-            return Err(ConstFault::refused(expr, ConstantForm::TextValueOtherThanIncludeStr));
-        };
-        let Some(path) = literal.str_value() else {
-            return Err(ConstFault::refused(expr, ConstantForm::IncludeStrPathWithUndefinedEscape));
-        };
-        let source = self.design.file_data(data.file).path.clone();
-        self.files.text(source.as_deref(), &path).map_err(|fault| ConstFault::File { expression: expr, fault })
+        let value = self.fold_constant(decl)?;
+        self.held_text(expr, value).map(|(_, text)| text)
     }
 
     /// The value of a `const` item, folded the first time it is asked for.
@@ -247,7 +467,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         let value = self.fold_constant(decl)?;
         if self.composite_of(value).is_some() {
             return Err(match &self.design.declaration_data(decl).kind {
-                DeclarationKind::Const(ConstData { value: Some(expr), .. }) => ConstFault::refused(*expr, ConstantForm::CompositeValueWhereScalarIsRequired),
+                DeclarationKind::Const(ConstData { value: Some(expr), .. }) => ConstFault::mistyped(*expr, "a composite value where a scalar is required"),
                 _ => ConstFault::NoValue { declaration: decl },
             });
         }
@@ -256,7 +476,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// What a `const` item folds to, a composite included, folded the first time it is asked for (at each read when its value
     /// reads the instance, `reads_instance`).
-    pub(super) fn fold_constant(&mut self, decl: DeclarationId) -> Result<TypeConstant, ConstFault> {
+    pub(crate) fn fold_constant(&mut self, decl: DeclarationId) -> Result<TypeConstant, ConstFault> {
         let once = !self.reads_instance(decl);
         if let (true, Some(value)) = (once, self.constants.get(&decl)) {
             return Ok(*value);
@@ -266,9 +486,10 @@ impl<'d, 't> ConstEval<'d, 't> {
         };
         let expr = *expr;
         let outer = std::mem::take(&mut self.locals);
-        self.open_constants.push(decl);
-        let value = self.fold(expr, &Bindings::new());
-        self.open_constants.pop();
+        self.open_demands.push(decl);
+        // a `const` read by a `const` read by another is a chain nothing bounds
+        let value = crate::stack::Stack::wide(|| self.fold(expr, &Bindings::new()));
+        self.open_demands.pop();
         self.locals = outer;
         let value = value.map_err(|fault| match fault {
             ConstFault::Dynamic { expression: expr, what } => ConstFault::NotConstant { expression: expr, constant: decl, what },
@@ -286,7 +507,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// Whether the value of the `const` item `decl` reads the instance it is read for: a trait's default (`Self` and the
     /// trait's parameters are the `impl`'s it is read through) or a constant of a generic `impl`. Its value is folded at each
     /// read, never kept for another (§3.7.1).
-    fn reads_instance(&self, decl: DeclarationId) -> bool {
+    pub(crate) fn reads_instance(&self, decl: DeclarationId) -> bool {
         self.design.declaration_data(decl).parent.is_some_and(|parent| match self.design.declaration_data(parent).kind {
             DeclarationKind::Trait(_) => true,
             DeclarationKind::Impl(_) => self.design.declaration_data(parent).generics_span.is_some(),
@@ -298,7 +519,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// evaluator and means nothing outside it (`tree` gives a composite out).
     pub(super) fn scalar(&self, expr: BodyExpressionId, value: TypeConstant) -> Result<TypeConstant, ConstFault> {
         match self.composite_of(value) {
-            Some(_) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueWhereScalarIsRequired)),
+            Some(_) => Err(ConstFault::mistyped(expr, "a composite value where a scalar is required")),
             None => Ok(value),
         }
     }
@@ -312,57 +533,92 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// The value of `expr` as it is written, with the params of `bindings` bound: an argument the checker lifted is not passed through its
     /// `lift` (the lowering of a body lifts the value it lowered, `lower_lift`).
     pub fn written_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let value = self.fold_written(expr, bindings)?;
-        self.scalar(expr, value)
+        self.required(|this| {
+            let value = this.fold_written(expr, bindings)?;
+            this.scalar(expr, value)
+        })
     }
 
-    /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted by a model's
-    /// own `Lift` impl is that impl's `lift` of its value (§3.2.3); the `Some` of an `Option` is read where the argument is.
+    /// [`ConstEval::fold`] where a param is bound to its variant alone: what the variant carries is unknown, and a value
+    /// that reads it is the fault of that read.
+    fn over_variants(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        self.past_unbound(|constants| {
+            let value = constants.fold(expr, bindings)?;
+            let tree = constants.export(value);
+            constants.all_known(&tree).map(|()| value)
+        })
+    }
+
+    /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted is the
+    /// `lift` of its `Lift` impl applied to it (§3.2.3).
     pub(super) fn fold(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        // a function value is a value: the function `expr` is, held in this evaluator's arena (`control.rs`)
+        if bindings.holds_variants() && !self.probing() {
+            return self.over_variants(expr, bindings);
+        }
+        let carried = self.take_carry();
+        let value = self.required(|this| this.fold_lifted(expr, bindings))?;
+        // the one rule of a presence probe: an unknown leaves a fold only into a form that carries it (`presence.rs`)
+        if !carried {
+            self.read_known(expr, value)?;
+        }
+        Ok(value)
+    }
+
+    /// [`ConstEval::fold`] without the opening of an evaluation.
+    fn fold_lifted(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let Some(lift) = self.types.lifted(expr).cloned() else { return self.fold_before_lift(expr, bindings) };
+        // the argument of the `lift` is an argument of a call: a probe does not read it until something does (`presence.rs`)
+        let value = self.payload_of(|this| this.fold_before_lift(expr, bindings))?;
+        // the `lift` of a generic impl reads the impl's parameters as the check recorded them for this argument
+        let outer = self.lift_substitution(expr, &lift)?.map(|own| self.set_substitution(own));
+        let lifted = self.apply_function(expr, lift.item, vec![control::ControlArgument { value }]);
+        if let Some(outer) = outer {
+            self.set_substitution(outer);
+        }
+        lifted
+    }
+
+    /// What `expr` folds to before any lift: the function value it is (`control.rs`), else its value as written.
+    fn fold_before_lift(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         if matches!(self.types.value_type(expr), Some(CheckedType::Fn(..)))
             && let Some(function) = self.function_value(expr, bindings)?
         {
             return Ok(self.function_constant(function));
         }
-        match self.types.lifted(expr).filter(|_| !self.types.implicit_some(expr)).cloned() {
-            Some(lift) => {
-                let value = self.fold_written(expr, bindings)?;
-                // the `lift` of a generic impl reads the impl's parameters as the check recorded them for this argument
-                let outer = self.lift_substitution(&lift).map(|own| self.set_substitution(own));
-                let lifted = self.apply_function(expr, lift.item, vec![control::ControlArgument { value }]);
-                if let Some(outer) = outer {
-                    self.set_substitution(outer);
-                }
-                lifted
-            }
-            None => self.fold_written(expr, bindings),
-        }
+        self.fold_written(expr, bindings)
     }
 
-    /// What the body of the `lift` of the instantiation `lift` reads the parameters of its generic `impl` as: the arguments the
+    /// What the body of the `lift` of the instantiation `lift`, made at `site`, reads the parameters of its generic `impl` as: the arguments the
     /// check recorded (`M = 32` of `impl<const M: usize> Lift<Int<M>> for L` given `7`). `None` for an `impl` with none.
-    fn lift_substitution(&self, lift: &crate::types::Instantiation) -> Option<crate::types::Substitution> {
-        let owner = self.design.declaration_data(lift.item).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some())?;
-        Some(crate::types::Substitution::of(&crate::types::GenericSignature::of(self.design, owner), &lift.arguments))
+    fn lift_substitution(&mut self, site: BodyExpressionId, lift: &crate::types::Instantiation) -> Result<Option<crate::types::Substitution>, ConstFault> {
+        let Some(owner) = self.design.declaration_data(lift.item).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some()) else { return Ok(None) };
+        self.substitution_here(site, owner, &lift.arguments).map(Some)
     }
 
     /// What `expr` folds to as it is written, before any lift.
     fn fold_written(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        if let Some(held) = self.held_operand(expr, bindings) {
+            return held;
+        }
+        if let Some(node) = self.named_node(expr, bindings) {
+            return node;
+        }
         let kind = self.design.expression_node(expr).kind.clone();
         match &kind {
             BodyExpressionKind::Literal(lit) => self.literal(expr, &lit.kind),
             BodyExpressionKind::Parenthesized(inner) => self.fold(*inner, bindings),
-            BodyExpressionKind::Path(_) => match self.option_value(expr, bindings) {
-                Some(none) => none,
-                None => self.path(expr, bindings),
-            },
+            BodyExpressionKind::Path(_) => self.path(expr, bindings),
             BodyExpressionKind::Tuple(items) => self.tuple_value(items, bindings),
             BodyExpressionKind::Array(items) => self.array_value(items, bindings),
             BodyExpressionKind::ArrayRepeat { element: elem, len } => self.repeat_value(expr, *elem, *len, bindings),
             // `Alias { .. }`: the chain's bindings, then the fields written (§8.6.9)
-            BodyExpressionKind::Struct { class: StructClass::Template(module), fields, .. } => self.template_literal(expr, *module, &self.design.fields_through_alias(self.design.alias_named_by(expr), fields), bindings),
+            BodyExpressionKind::Struct { .. } if let Some((module, fields)) = self.types.template_expression(expr) => {
+                let fields = self.design.fields_through_alias(self.design.alias_named_by(expr), fields);
+                self.template_literal(expr, module, &fields, bindings)
+            }
             BodyExpressionKind::Struct { path, fields, .. } => self.struct_value(expr, *path, fields, bindings),
+            // an item of a placed instance (`instance_reads.rs`)
+            BodyExpressionKind::Field { .. } if let Some(item) = self.instance_item(expr, bindings) => item,
             BodyExpressionKind::Field { expression: recv, name, .. } => self.field_value(expr, *recv, &name.text, bindings),
             BodyExpressionKind::Index { expression: base, index } => self.index_value(expr, *base, *index, bindings),
             BodyExpressionKind::Range { low: lo, high: hi, inclusive } => self.range_value(*lo, *hi, *inclusive, bindings),
@@ -370,14 +626,13 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.binary(expr, *op, *lhs, *rhs, bindings),
             // the forms that may have no value, or that leave (`control.rs`)
             BodyExpressionKind::If { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::For { .. } | BodyExpressionKind::Assign { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Break(_) | BodyExpressionKind::Continue | BodyExpressionKind::Return(_) => self.exec_value(expr, bindings),
-            // `?` of a model's own `impl Try` and of an `Option`, which may leave (`control.rs`)
-            BodyExpressionKind::Try(operand) if matches!(self.types.callee(expr), Some(crate::types::Callee::Method(_))) || self.typed(*operand).is_some_and(|ty| ty.is_optional(self.design)) => self.exec_value(expr, bindings),
-            BodyExpressionKind::Call { .. } if let Some(some) = self.option_value(expr, bindings) => some,
+            // `?`, the call of an `impl` of `Try`, which may leave (`control.rs`)
+            BodyExpressionKind::Try(_) if matches!(self.types.callee(expr), Some(crate::types::Callee::Method(_))) => self.exec_value(expr, bindings),
             BodyExpressionKind::Call { callee, arguments: args, .. } if let Some(owner) = self.constructed(*callee) => self.constructor_value(expr, owner, &args.iter().map(|a| a.value).collect::<Vec<_>>(), bindings),
             BodyExpressionKind::Call { arguments: args, .. } => self.call(expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), bindings),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } => self.method(expr, *recv, &args.iter().map(|a| a.value).collect::<Vec<_>>(), bindings),
             BodyExpressionKind::Cast { expression: operand, .. } => self.cast(expr, *operand, bindings),
-            _ => Err(ConstFault::refused(expr, ConstantForm::FormInConstExpression)),
+            _ => Err(ConstFault::without_row(expr, "this form in a const expression")),
         }
     }
 
@@ -387,8 +642,12 @@ impl<'d, 't> ConstEval<'d, 't> {
     }
 
     /// The level count of `T::WIDTH` inside an instance: `T` is a type parameter the substitution replaces by a
-    /// type with a `Repr` (§2). `None` when `expr` is no such path or `T` has no argument here.
+    /// type with a `Repr` (§2), alone or in the type the path names (`Option::<T>::WIDTH`). `None` when `expr` is no such path or
+    /// `T` has no argument here.
     pub(in crate::elaboration) fn parameter_levels(&self, expr: BodyExpressionId) -> Option<u32> {
+        if let Some(open) = self.types.open_width(expr) {
+            return self.levels_here(open);
+        }
         let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else { return None };
         let segments = &self.design.path_node(*path).segments;
         let [owner, member] = segments.as_slice() else { return None };
@@ -399,8 +658,20 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.parameter_width(parameter)
     }
 
+    /// The level count of `ty` in the instance being lowered; `None` while it reads a parameter nothing gives.
+    fn levels_here(&self, ty: &CheckedType) -> Option<u32> {
+        if let CheckedType::Param(parameter) = ty {
+            return self.parameter_width(*parameter);
+        }
+        let given = self.substitution.instantiate(self.types, ty);
+        if given.has_param() { None } else { self.types.repr_levels(&given) }
+    }
+
     /// The level count of the type the substitution gives the type parameter `parameter`.
     pub(in crate::elaboration) fn parameter_width(&self, parameter: DeclarationId) -> Option<u32> {
+        if let Some(levels) = self.given_levels.get(&parameter) {
+            return Some(*levels);
+        }
         match self.substitution.get(parameter)? {
             GenericValue::Type(ty) => self.types.repr_levels(ty).or_else(|| ty.levels()),
             _ => None,

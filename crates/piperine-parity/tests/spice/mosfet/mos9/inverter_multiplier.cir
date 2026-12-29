@@ -1,0 +1,12 @@
+* a CMOS inverter of level-9 transistors of multiplier m = 2 driven by a pulse through 1 kOhm into a 200 fF load: the Meyer and junction charges and the currents scaled by m in transient
+VSUPPLY vdd 0 DC 3.0
+V1 vin 0 PULSE(0.0 3.0 1e-08 5e-09 5e-09 6e-08 1.2e-07)
+R1 vin g 1000.0
+CL out 0 2e-13
+MN out g 0 0 nmn w=1e-05 l=2e-06 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 m=2.0
+.model nmn nmos (level=9 vto=0.7 kp=6e-05 gamma=0.45 phi=0.7 nsub=1e16 tox=2.5e-08 u0=550.0 theta=0.1 eta=0.05 kappa=0.4 delta=0.3 vmax=1.5e5 xj=2e-07 nfs=1e11 ld=1e-07 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
+MP out g vdd vdd pmp w=2e-05 l=2e-06 ad=4e-11 as=4e-11 pd=2.4e-05 ps=2.4e-05 m=2.0
+.model pmp pmos (level=9 vto=-0.7 kp=3e-05 gamma=0.45 phi=0.7 nsub=1e16 tox=2.5e-08 u0=250.0 theta=0.1 eta=0.05 kappa=0.4 delta=0.3 vmax=1.5e5 xj=2e-07 nfs=1e11 ld=1e-07 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 0.5n 200n 0 5p
+.end

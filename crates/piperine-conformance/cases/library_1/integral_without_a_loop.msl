@@ -1,0 +1,5 @@
+//! items: 22.2.8/7
+//! expect: fail op E0503
+// §22.2.8 rule 7: with no `ic` and no feedback loop the row `x = 0` has no solution.
+module Top() { signal o: Electrical; let y = idt(1.0); }
+analog for Top { v(o) +> y; }

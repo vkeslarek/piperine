@@ -2,9 +2,10 @@
 //! MSL source: the function writes one record per site, and a user function with a named variadic
 //! forwards its caller's fields to it.
 
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
-use piperine_api::{ApiRecordField, Record};
+use piperine_api::{RecordField, Record};
 use piperine_ir::ReservedStream;
 use piperine_parity::source::run::SourceRun;
 
@@ -24,6 +25,29 @@ impl Written {
     fn generated(file: &str) -> String {
         let ir = std::sync::Arc::new(RUN.project(file).elaborate("Bench").unwrap_or_else(|rejection| panic!("{rejection}")));
         piperine_transpile::Transpiler::new(ir).expect("the model transpiles").source().expect("its source")
+    }
+
+    /// The directory of the workspace crate `name`.
+    fn crate_root(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(name)
+    }
+
+    /// The workspace crates a user runs: the command line, the Python host and the MCU, with every crate their
+    /// `[dependencies]` reach. A tool of the tests is none of them.
+    fn shipped_crates() -> BTreeSet<String> {
+        let mut shipped = BTreeSet::new();
+        let mut reached: Vec<String> = ["piperine-cli", "piperine-python", "piperine-mcu"].map(String::from).to_vec();
+        while let Some(name) = reached.pop() {
+            if shipped.contains(&name) {
+                continue;
+            }
+            let manifest = std::fs::read_to_string(Written::crate_root(&name).join("Cargo.toml")).unwrap_or_else(|error| panic!("{name}: {error}"));
+            let manifest: toml::Table = manifest.parse().unwrap_or_else(|error| panic!("{name}: {error}"));
+            let dependencies = manifest.get("dependencies").and_then(toml::Value::as_table);
+            reached.extend(dependencies.into_iter().flat_map(|table| table.keys()).filter(|key| Written::crate_root(key).is_dir()).cloned());
+            shipped.insert(name);
+        }
+        shipped
     }
 
     /// The sites under `directory` that spell `"sim"` or `"checks"` outside a comment and before the file's test module,
@@ -62,10 +86,11 @@ fn emit_writes_the_records_it_wrote_before() {
     for (index, record) in edges.iter().enumerate() {
         let names: Vec<&str> = record.fields.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, ["tag", "count", "odd", "half"], "{record:?}");
-        assert_eq!(record.fields[0].1, ApiRecordField::Text("rise".into()));
-        assert_eq!(record.fields[1].1, ApiRecordField::Integer(index as i128));
-        assert_eq!(record.fields[2].1, ApiRecordField::Bool(index % 2 == 1));
-        let half = if index > 1 { format!("Composite(Option(Some(Scalar(Integer({})))))", index / 2) } else { "Composite(Option(None))".to_string() };
+        assert_eq!(record.fields[0].1, RecordField::Text("rise".into()));
+        assert_eq!(record.fields[1].1, RecordField::Integer(index as i128));
+        assert_eq!(record.fields[2].1, RecordField::Bool(index % 2 == 1));
+        let (variant, form, payload) = if index > 1 { ("Some", "Tuple", format!("(\"0\", Scalar(Integer({})))", index / 2)) } else { ("None", "Unit", String::new()) };
+        let half = format!("Composite(Variant {{ enum_name: \"Option<u8>\", variant: \"{variant}\", form: {form}, optional: true, fields: [{payload}] }})");
         assert_eq!(format!("{:?}", record.fields[3].1), half, "half at edge {index}");
     }
     assert!(records.iter().any(|record| record.stream == "log"), "`log` writes its records: {records:?}");
@@ -83,9 +108,9 @@ fn a_user_wrapper_over_emit_writes_the_record() {
     for (edge, record) in notes.iter().enumerate() {
         let names: Vec<&str> = record.fields.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, ["level", "n", "kind"], "{record:?}");
-        assert_eq!(record.fields[0].1, ApiRecordField::Integer(2));
-        assert_eq!(record.fields[1].1, ApiRecordField::Integer(edge as i128));
-        assert_eq!(record.fields[2].1, ApiRecordField::Text("rise".into()));
+        assert_eq!(record.fields[0].1, RecordField::Integer(2));
+        assert_eq!(record.fields[1].1, RecordField::Integer(edge as i128));
+        assert_eq!(record.fields[2].1, RecordField::Text("rise".into()));
     }
 }
 
@@ -95,16 +120,16 @@ fn finish_and_check_are_the_writers_of_the_reserved_streams() {
     // writes `sim` through `finish`, each with the fields it was given and no other
     let records = Written::records("reserved.msl");
     let checks: Vec<&Record> = records.iter().filter(|record| ReservedStream::Checks.is(&record.stream)).collect();
-    let kinds: Vec<&ApiRecordField> = checks.iter().map(|record| &record.fields[0].1).collect();
-    assert!(checks.len() >= 6 && kinds.contains(&&ApiRecordField::Text("require".into())) && kinds.contains(&&ApiRecordField::Text("target".into())), "{checks:?}");
-    let first_edge: Vec<(&str, &ApiRecordField)> = checks[0].fields.iter().map(|(name, field)| (name.as_str(), field)).collect();
-    assert_eq!(first_edge, [("kind", &ApiRecordField::Text("require".into())), ("name", &ApiRecordField::Text("counting".into())), ("pass", &ApiRecordField::Bool(true))]);
+    let kinds: Vec<&RecordField> = checks.iter().map(|record| &record.fields[0].1).collect();
+    assert!(checks.len() >= 6 && kinds.contains(&&RecordField::Text("require".into())) && kinds.contains(&&RecordField::Text("target".into())), "{checks:?}");
+    let first_edge: Vec<(&str, &RecordField)> = checks[0].fields.iter().map(|(name, field)| (name.as_str(), field)).collect();
+    assert_eq!(first_edge, [("kind", &RecordField::Text("require".into())), ("name", &RecordField::Text("counting".into())), ("pass", &RecordField::Bool(true))]);
     let target: Vec<&str> = checks[2].fields.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(target, ["kind", "name", "margin"]);
     let ending: Vec<&Record> = records.iter().filter(|record| ReservedStream::Simulation.is(&record.stream)).collect();
     assert_eq!(ending.len(), 1, "{ending:?}");
-    let fields: Vec<(&str, &ApiRecordField)> = ending[0].fields.iter().map(|(name, field)| (name.as_str(), field)).collect();
-    assert_eq!(fields, [("finish", &ApiRecordField::Bool(true)), ("failed", &ApiRecordField::Bool(true)), ("msg", &ApiRecordField::Text("three edges".into()))]);
+    let fields: Vec<(&str, &RecordField)> = ending[0].fields.iter().map(|(name, field)| (name.as_str(), field)).collect();
+    assert_eq!(fields, [("finish", &RecordField::Bool(true)), ("failed", &RecordField::Bool(true)), ("msg", &RecordField::Text("three edges".into()))]);
 }
 
 #[test]
@@ -116,17 +141,13 @@ fn an_emit_given_a_reserved_stream_is_refused_at_elaboration() {
 
 #[test]
 fn the_texts_of_the_reserved_streams_are_in_one_file() {
-    // the names `sim` and `checks` are spelled once, in `piperine-ir`'s `ReservedStream`; every other source of the
-    // workspace finds the streams through it (a line of a test module or a comment is no source of the name)
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    // the names `sim` and `checks` are spelled once, in `piperine-ir`'s `ReservedStream`; every other source the hosts are
+    // built from finds the streams through it (a line of a test module or a comment is no source of the name)
     let mut found = Vec::new();
-    for entry in std::fs::read_dir(&crates).expect("the crates") {
-        let crate_root = entry.expect("a crate").path();
-        let source_root = crate_root.join("src");
-        // the repository guards name files called `checks`, not the stream
-        if source_root.is_dir() && !crate_root.ends_with("piperine-repository-guards") {
-            Written::spelling_sites(&source_root, &mut found);
-        }
+    let shipped = Written::shipped_crates();
+    assert!(["piperine-ir", "piperine-solver", "piperine-api"].iter().all(|name| shipped.contains(*name)), "the closure holds the pipeline: {shipped:?}");
+    for name in &shipped {
+        Written::spelling_sites(&Written::crate_root(name).join("src"), &mut found);
     }
     let spelled: Vec<String> = found.into_iter().filter(|site| !site.starts_with("piperine-ir/src/reserved.rs")).collect();
     assert!(spelled.is_empty(), "the reserved streams are named by `ReservedStream`, not by their texts: {spelled:?}");

@@ -1,0 +1,12 @@
+//! Twin of `transfer_pjf.cir`: the transfer curve of a p-channel transistor at a drain of -10 V, the gate swept through pinch-off, the subthreshold region (vst, mvst) and saturation.
+mod devices;
+use devices::*;
+use std::spice::jfet::{Jfet2, JfetPolarity};
+
+module TransferPjf() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: -10.0 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let j1 = Jfet2 { polarity: JfetPolarity::Pjf, beta: 0.00041, vt0: -3.5, lambda: 0.002, rd: 200.0, rs: 50.0, vst: 0.05, mvst: 0.02 }(d, g, gnd);
+}

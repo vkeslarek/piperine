@@ -1,0 +1,9 @@
+//! items: 5.3.12
+//! expect: refuse E0187 at 8:30
+
+module Top() {
+    signal n: Electrical;
+}
+analog for Top {
+    i(n) +> v(n) - potential(v(n) * 2.0);
+}

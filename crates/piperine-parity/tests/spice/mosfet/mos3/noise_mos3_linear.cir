@@ -1,0 +1,8 @@
+* the e2e fixture noise_mos3_linear: the channel noise deep in the linear region, gm = beta vds, kf = 0, with the thermal noise of the 6.2 kOhm load
+VSUPPLY vdd 0 DC 5.0
+VG g 0 DC 3.0 AC 1.0
+RD vdd d 6200.0
+M1 d g 0 0 nm1 w=0.0001 l=1e-06
+.model nm1 nmos (level=3 vto=1.0 kp=2e-05 kf=0.0)
+.noise v(d) vg dec 10 1k 100k
+.end

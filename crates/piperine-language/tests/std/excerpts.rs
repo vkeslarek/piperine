@@ -299,8 +299,7 @@ struct Unit {
 const AHEAD_OF_STD: [&str; 0] = [];
 
 /// The units of `std` (file, line, label) that have no fence: the earlier forms the specification rewrote or removed,
-/// which stay while something still reads them. Phase 4 of spec-closure puts three here: the `Option` enum and its impl and
-/// `PartialOrd`, whose text in Part VII is a fence marked `msl` until `std` holds the new form (phase 4c); each leaves with it.
+/// which stay while something still reads them: none.
 const BEHIND_SPEC: [(&str, usize, &str); 0] = [];
 
 #[test]

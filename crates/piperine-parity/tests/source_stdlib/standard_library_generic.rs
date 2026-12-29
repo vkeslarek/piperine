@@ -8,10 +8,7 @@ use piperine_parity::probe::NodeVoltages;
 use piperine_parity::source::fields::RecordFields;
 use std::path::{Path, PathBuf};
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiRecordField, RequestOverrides, ApiProject as HostProject, Record, RecordSink, Session, Streams};
+use piperine_api::{RecordField, RequestOverrides, Project as HostProject, Record, RunSink, Session, Streams};
 use piperine_parity::project::ParityProject;
 use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::compile_cache::CompileCache;
@@ -42,7 +39,7 @@ impl StdModels {
     /// The real field `name` of `record`.
     fn real(record: &Record, name: &str) -> f64 {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, ApiRecordField::Real(value))) => *value,
+            Some((_, RecordField::Real(value))) => *value,
             other => panic!("{name} is a real: {other:?}"),
         }
     }
@@ -50,7 +47,7 @@ impl StdModels {
     /// The integer field `name` of `record`.
     fn integer(record: &Record, name: &str) -> i128 {
         match record.fields.iter().find(|(field, _)| field == name) {
-            Some((_, ApiRecordField::Integer(value))) => (*value).into(),
+            Some((_, RecordField::Integer(value))) => (*value).into(),
             other => panic!("{name} is an integer: {other:?}"),
         }
     }
@@ -59,8 +56,8 @@ impl StdModels {
     fn checks_named(records: &[Record], name: &str) -> Vec<(f64, bool)> {
         Self::of_stream(records, "checks")
             .into_iter()
-            .filter(|record| matches!(record.fields.iter().find(|(field, _)| field == "name"), Some((_, ApiRecordField::Text(text))) if text == name))
-            .map(|record| (record.time, RecordFields::boolean(record, "pass")))
+            .filter(|record| matches!(record.fields.iter().find(|(field, _)| field == "name"), Some((_, RecordField::Text(text))) if text == name))
+            .map(|record| (record.time.expect("a time"), RecordFields::boolean(record, "pass")))
             .collect()
     }
 }
@@ -122,14 +119,14 @@ fn since_reads_the_time_from_the_last_change() {
     let at_change = StdModels::of_stream(&records, "at_change");
     assert_eq!(at_change.len(), changes.len(), "one reading per change: {records:?}");
     for (k, record) in at_change.iter().enumerate() {
-        assert!(Section22::same_reading(record.time, changes[k]), "the change {k} at {}", record.time);
+        assert!(Section22::same_reading(record.time.expect("a time"), changes[k]), "the change {k} at {}", record.time.expect("a time"));
         let (value, wanted) = (StdModels::real(record, "value"), Section22::since_before(&changes, k));
         assert!(Section22::same_reading(value, wanted), "since in the reaction of change {k}: {value} against {wanted}");
     }
     let read = StdModels::of_stream(&records, "age");
     assert_eq!(read.len(), probes.len(), "one reading per probe: {records:?}");
     for (record, probe) in read.iter().zip(probes) {
-        assert!(Section22::same_reading(record.time, probe), "read at {probe}: {}", record.time);
+        assert!(Section22::same_reading(record.time.expect("a time"), probe), "read at {probe}: {}", record.time.expect("a time"));
         let (value, wanted) = (StdModels::real(record, "value"), Section22::since(&changes, probe));
         assert!(Section22::same_reading(value, wanted), "since at {probe}: {value} against {wanted}");
     }
@@ -145,7 +142,7 @@ fn min_pulse_fails_exactly_for_a_narrow_pulse() {
     let wanted = Section22::min_pulse_passes(&changes, 1.5e-9);
     assert_eq!(checks.len(), changes.len(), "one check per change: {records:?}");
     for ((record, change), pass) in checks.iter().zip(changes).zip(&wanted) {
-        assert!(Section22::same_reading(record.time, change), "checked at {change}: {}", record.time);
+        assert!(Section22::same_reading(record.time.expect("a time"), change), "checked at {change}: {}", record.time.expect("a time"));
         assert_eq!(RecordFields::boolean(record, "pass"), *pass, "the check at {change}");
     }
     assert!(wanted.iter().any(|pass| !pass) && wanted.iter().any(|pass| *pass), "the table holds narrow and wide levels");
@@ -230,6 +227,32 @@ fn setup_hold_and_stable_fail_exactly_on_their_violations() {
     assert!(MonitorSchedule::hold_checks().iter().any(|(_, pass)| !pass) && MonitorSchedule::hold_checks().iter().any(|(_, pass)| *pass));
 }
 
+#[test]
+fn setup_hold_and_min_pulse_at_the_edges_of_their_rules() {
+    // §22.5.5 rule 2, §22.5.6 rule 2, §22.5.7 rule 2. By hand, with `ts` = `th` = 5 ns and `w` = 1.5 ns, `clk` rising at 20
+    // and 40 ns and `d` changing at 1, 20, 38 and 40 ns (20 and 40 in the microstep of a rise):
+    // `Setup`: at 20 `since(d)` has not recorded that change, so `d` was stable for 20 - 1 = 19 ns: a pass (recorded, it
+    // would be 0); at 40 it was stable for 40 - 38 = 2 ns: a failure.
+    // `Hold`: a change in the edge's own microstep is a violation, at 20 and at 40, although `since(clk)` there still reads
+    // 20 and 10 ns, both over `th`; the changes at 1 and 38 come while `clk` is low and are no check.
+    // `MinPulse`: the change at 1 ns is 1 ns after time 0, under `w`: a failure; the first commit passes (`since` is
+    // `inf`), and so do 19, 18 and 2 ns.
+    let records = StdModels::records("monitor_edges.msl", "EdgeBench", 60e-9, 1e-9);
+    let expected: [(&str, &[(f64, bool)]); 3] = [
+        ("setup", &[(20e-9, true), (40e-9, false)]),
+        ("hold", &[(20e-9, false), (40e-9, false)]),
+        ("min_pulse", &[(0.0, true), (1e-9, false), (20e-9, true), (38e-9, true), (40e-9, true)]),
+    ];
+    for (name, wanted) in expected {
+        let seen = StdModels::checks_named(&records, name);
+        assert_eq!(seen.len(), wanted.len(), "{name}: {seen:?}");
+        for ((time, pass), (instant, expected)) in seen.iter().zip(wanted) {
+            assert!(Section22::same_reading(*time, *instant), "{name} checked at {instant}: {time}");
+            assert_eq!(pass, expected, "{name} at {instant}");
+        }
+    }
+}
+
 /// What the benches of `inertial.msl` record, as the variant names Rust writes for its own values.
 struct InertialLabels;
 
@@ -242,7 +265,7 @@ impl InertialLabels {
     /// The variant name the `y` record holds.
     fn recorded(record: &Record) -> String {
         match record.fields.iter().find(|(field, _)| field == "value") {
-            Some((_, ApiRecordField::Variant(name))) => name.clone(),
+            Some((_, RecordField::Variant(name))) => name.clone(),
             other => panic!("a y record holds a variant: {other:?}"),
         }
     }
@@ -253,14 +276,15 @@ fn inertial_delays_and_swallows_short_pulses() {
     // §22.5.8 rules 1 and 2, at two enums with a `Default`: with `tpd` = 5 ns a level held 20 ns and one held 6 ns pass 5 ns
     // late, and the 3 ns pulse does not pass: `y`, read every ns, is what Rust's filter holds at that instant
     let tpd = 5e-9;
-    for (bench, first, table) in [("LevelBench", "Low", InertialLabels::LEVELS), ("ModeBench", "Idle", InertialLabels::MODES)] {
+    // one stream is one for the design (§19 rule 12), so each enum records on its own
+    for (bench, stream, first, table) in [("LevelBench", "y", "Low", InertialLabels::LEVELS), ("ModeBench", "mode", "Idle", InertialLabels::MODES)] {
         let held = Section22::inertial(first, &table, tpd);
         assert!(held.len() < table.len() + 1, "{bench}: the 3 ns pulse is swallowed");
         let records = StdModels::records("inertial.msl", bench, 100e-9, 1e-9);
-        let seen = StdModels::of_stream(&records, "y");
+        let seen = StdModels::of_stream(&records, stream);
         assert!(seen.len() >= 99, "{bench}: one reading per ns: {}", seen.len());
         for record in seen {
-            assert_eq!(InertialLabels::recorded(record), Section22::held_at(&held, record.time), "{bench}: y at {}", record.time);
+            assert_eq!(InertialLabels::recorded(record), Section22::held_at(&held, record.time.expect("a time")), "{bench}: y at {}", record.time.expect("a time"));
         }
     }
 }
@@ -302,7 +326,7 @@ fn the_water_model_boils_and_vaporizes() {
     let phases: Vec<(f64, String)> = StdModels::of_stream(&records, "phase")
         .iter()
         .map(|record| match record.fields.iter().find(|(field, _)| field == "value") {
-            Some((_, ApiRecordField::Variant(name))) => (record.time, name.clone()),
+            Some((_, RecordField::Variant(name))) => (record.time.expect("a time"), name.clone()),
             other => panic!("a phase record holds a variant: {other:?}"),
         })
         .collect();
@@ -354,7 +378,7 @@ fn idt_and_idtmod_integrate_against_section_22() {
     let read = StdModels::of_stream(&records, "integral");
     assert!(read.len() >= 11, "one reading per us: {}", read.len());
     for record in read {
-        let at = record.time;
+        let at = record.time.expect("a time");
         let value = |name: &str| StdModels::real(record, name);
         assert!((value("plain") - Integrals::plain(at)).abs() < 1e-3, "idt at {at}: {}", value("plain"));
         assert!((value("hot") - Integrals::plain(at)).abs() < 1e-3, "idt::<Thermal> at {at}: {}", value("hot"));
@@ -405,7 +429,7 @@ fn the_laplace_family_gives_the_closed_form_step_response() {
     let read = StdModels::of_stream(&records, "laplace");
     assert!(read.len() >= 14, "one reading per half us: {}", read.len());
     for record in read {
-        let at = record.time;
+        let at = record.time.expect("a time");
         for name in ["nd", "np", "zd", "zp"] {
             let seen = StdModels::real(record, name);
             assert!((seen - Laplace::first_order(at)).abs() < Laplace::FIRST_ORDER_TOLERANCE, "laplace_{name} at {at}: {seen} against {}", Laplace::first_order(at));
@@ -417,10 +441,10 @@ fn the_laplace_family_gives_the_closed_form_step_response() {
 
 #[test]
 fn an_improper_or_unpaired_laplace_is_refused() {
-    // §22.2.14: `N > D` fails the `where` of `laplace_nd` (E0304); a complex pole without its conjugate fails
+    // §22.2.14: `N > D` fails the `where` of `laplace_nd` (E0317, re-pinned by question 12: a false `where` has one code); a complex pole without its conjugate fails
     // `conjugate_closed` (E0317)
     let improper = StdModels::project("laplace_refused.msl").elaborate("ImproperBench").expect_err("N > D").to_string();
-    assert!(improper.contains("E0304"), "{improper}");
+    assert!(improper.contains("E0317"), "{improper}");
     let unpaired = StdModels::project("laplace_refused.msl").elaborate("UnpairedBench").expect_err("an unpaired pole").to_string();
     assert!(unpaired.contains("E0317"), "{unpaired}");
 }
@@ -479,7 +503,7 @@ fn an_unpaired_zi_pole_is_refused() {
 /// A record sink that keeps nothing: the noise test reads the report.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -512,8 +536,8 @@ fn noise_table_gives_the_interpolated_psd() {
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let settings = CompileCache::shared().settings();
     let mut session = Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
-    session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
-    let output = session.noise_report().expect("a report").output.clone();
+    session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let output = session.outcome().noise.as_ref().expect("a report").output.clone();
     let frequencies = [1e3, 1e4, 1e5, 1e6];
     assert_eq!(output.len(), frequencies.len());
     for (seen, f) in output.iter().zip(frequencies) {
@@ -532,8 +556,8 @@ fn inertial_over_an_option_reads_its_result_in_a_reaction() {
     let seen = StdModels::of_stream(&records, "y");
     assert!(seen.len() >= 99, "one reading per ns: {}", seen.len());
     for record in seen {
-        let expected = Section22::held_at(&held, record.time);
-        assert_eq!(RecordFields::boolean(record, "some"), expected.is_some(), "y.is_some() at {}", record.time);
-        assert_eq!(StdModels::integer(record, "n"), i128::from(expected.unwrap_or(0)), "y.unwrap_or(0) at {}", record.time);
+        let expected = Section22::held_at(&held, record.time.expect("a time"));
+        assert_eq!(RecordFields::boolean(record, "some"), expected.is_some(), "y.is_some() at {}", record.time.expect("a time"));
+        assert_eq!(StdModels::integer(record, "n"), i128::from(expected.unwrap_or(0)), "y.unwrap_or(0) at {}", record.time.expect("a time"));
     }
 }

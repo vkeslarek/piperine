@@ -1,11 +1,23 @@
 //! Names in a const expression: a path read as a param, a `const` item, a `let` of the body or a variant, and the trait items it reaches (§3.9).
 
+use super::generated::GeneratedRead;
 use super::{Bindings, ConstEval, ConstFault};
+use crate::elaboration::constants::{CompositeKind, HeldConstant};
 use piperine_ir::TypeConstant;
-use crate::refusal::forms::{ConstantForm, ValueForm};
-use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution};
+use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution};
 use crate::types::{ConstTerm, GenericValue};
 use crate::elaboration::value::compound::EnumLayout;
+
+/// A module-body `let` whose pattern takes its names out of one whole value.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TakenLet {
+    /// The `let` item, which every name of the pattern shares.
+    pub(crate) item: DeclarationId,
+    /// The pattern.
+    pub(crate) pattern: PatternId,
+    /// The whole value.
+    pub(crate) whole: BodyExpressionId,
+}
 
 impl ConstEval<'_, '_> {
     /// A name as the constant it is bound to (a `const`, a param, a binding of the call), or the
@@ -16,7 +28,7 @@ impl ConstEval<'_, '_> {
             return Ok(TypeConstant::Integer(i128::from(levels)));
         }
         let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else {
-            return Err(ConstFault::refused(expr, ConstantForm::Name));
+            return Err(ConstFault::without_row(expr, "a name"));
         };
         let res = self.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
         // `W::GIVEN`: the constant of the `impl` the type `W` stands for chooses, or its trait's default for that `impl` (§3.7.1);
@@ -38,21 +50,21 @@ impl ConstEval<'_, '_> {
             // A unit struct, and a unit variant of an enum with fields, are held with their parts (`composite.rs`).
             DeclarationKind::Struct(_) | DeclarationKind::Variant(_) if let Some(value) = self.unit_value(decl) => Ok(value),
             // A unit variant is its tag (§2 rule 5).
-            DeclarationKind::Variant(_) => EnumLayout::variant_tag(self.design, decl).map(|tag| TypeConstant::Integer(tag)).ok_or(ConstFault::refused(expr, ValueForm::VariantOutsideItsEnum)),
+            DeclarationKind::Variant(_) => EnumLayout::variant_tag(self.design, decl).map(|tag| TypeConstant::Integer(tag)).ok_or(ConstFault::internal(expr, "a variant outside its enum reached lowering")),
             DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_name(expr, decl, bindings),
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.port_or_signal_name(expr, decl, bindings),
-            _ => Err(ConstFault::refused(expr, ConstantForm::NameInConstExpression)),
+            _ => Err(ConstFault::mistyped(expr, "this name in a const expression")),
         }
     }
 
     /// A `const` item read at `expr`: its folded value, cyclic when it is being folded, `E0188` when a non-trait one has no value.
     fn constant_name(&mut self, expr: BodyExpressionId, decl: DeclarationId) -> Result<TypeConstant, ConstFault> {
-        if self.open_constants.contains(&decl) {
-            return Err(ConstFault::Cyclic { expression: expr, constant: decl });
+        if let Some(chain) = crate::evaluation::DemandChain::closed_by(&self.open_demands, decl) {
+            return Err(ConstFault::Cyclic { expression: expr, constant: decl, chain });
         }
         self.fold_constant(decl).map_err(|fault| match fault {
             // A trait's `const` without a value is outside the subset; anywhere else it is `E0188`.
-            ConstFault::NoValue { declaration: decl } if self.is_trait_item(decl) => ConstFault::refused(expr, ConstantForm::ConstWithoutValue),
+            ConstFault::NoValue { declaration: decl } if self.is_trait_item(decl) => ConstFault::mistyped(expr, "a `const` without a value"),
             other => other,
         })
     }
@@ -81,10 +93,33 @@ impl ConstEval<'_, '_> {
             // a composite param is an IR constant, which this evaluator's composites are not (`composite.rs`)
             Some(TypeConstant::Aggregate(_)) => match bindings.tree(decl).cloned() {
                 Some(tree) => Ok(self.adopt(&tree)),
-                None => Err(ConstFault::refused(expr, ConstantForm::CompositeParamInConstExpression)),
+                None => Err(ConstFault::without_row(expr, "a composite param in a const expression")),
             },
-            Some(value) => Ok(value),
+            Some(value) => Ok(self.passed_callable(decl, value)),
+            // of a param structural by its variant the variant is known, and what it carries is a value of the run
+            None if self.probing() && let Some(held) = bindings.variant(decl) => {
+                let carried = ConstFault::Dynamic { expression: expr, what: "a value the run gives".to_string() };
+                let parts = (0..held.fields).map(|_| self.unknown_from(carried.clone())).collect();
+                Ok(self.make(CompositeKind::Variant(held.position), parts))
+            }
+            // a probe reads an unbound param as an unknown, and reports it (`presence.rs`)
+            None if self.probing() => Ok(self.unknown_from(ConstFault::UnboundParam { expression: expr, param: decl })),
             None => Err(ConstFault::UnboundParam { expression: expr, param: decl }),
+        }
+    }
+
+    /// What the operand `expr` is when it ran before this evaluation (`Bindings::held`); `None` for one that did not.
+    pub(super) fn held_operand(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
+        let held = bindings.held(expr)?.clone();
+        Some(self.held_value(expr, held))
+    }
+
+    /// The value `held` is in this evaluation, for the read at `expr`.
+    pub(super) fn held_value(&mut self, expr: BodyExpressionId, held: HeldConstant) -> Result<TypeConstant, ConstFault> {
+        match held {
+            HeldConstant::Known(constant) => Ok(constant),
+            HeldConstant::Composite(tree) => Ok(self.adopt(&tree)),
+            HeldConstant::AtRun => Err(ConstFault::Dynamic { expression: expr, what: "a value the run gives".to_string() }),
         }
     }
 
@@ -94,18 +129,30 @@ impl ConstEval<'_, '_> {
             (Some(value), _) => Ok(value),
             // the loop variable of an unrolled analog loop, or the parameter of an unrolled
             // recursion, bound to its constant for this iteration or call (`unroll.rs`)
-            (None, Some(TypeConstant::Aggregate(_))) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueBoundFromOutsideEvaluation)),
+            // a composite bound from outside is an IR constant, which this evaluator's composites are not: it reads the tree bound
+            // with it (`bind_text`, a name of an arm taken at elaboration)
+            (None, Some(TypeConstant::Aggregate(_))) => match bindings.tree(decl).cloned() {
+                Some(tree) => Ok(self.adopt(&tree)),
+                None => Err(ConstFault::without_row(expr, "a composite value bound from outside the evaluation")),
+            },
             (None, Some(value)) => Ok(value),
+            // a parameter of a function expanded where it is called stands for the argument (`presence.rs`)
+            (None, None) if self.probing() && matches!(self.design.declaration_data(decl).kind, DeclarationKind::FnParam(_)) => Ok(self.unknown_input(expr, decl)),
+            // a probe reads a local of a body as the flow left it (`flow_reads.rs`)
+            (None, None) if self.probing() && Self::body_let_source(self.design, decl).is_none() => self.probed_local(expr, decl, bindings),
             (None, None) => self.body_let(expr, decl, bindings),
         }
     }
 
     /// A port or a signal read at `expr`: a value input the caller binds to a constant (`structural.rs`), else dynamic.
-    fn port_or_signal_name(&self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    fn port_or_signal_name(&mut self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let is_port = matches!(self.design.declaration_data(decl).kind, DeclarationKind::Port(_));
         match bindings.get(decl) {
-            Some(TypeConstant::Aggregate(_)) if is_port => Err(ConstFault::refused(expr, ConstantForm::CompositeValueInputInConstExpression)),
-            Some(value) if is_port => Ok(value),
+            Some(TypeConstant::Aggregate(_)) if is_port => Err(ConstFault::without_row(expr, "a composite value input in a const expression")),
+            // a signal is bound only where its `where` judges a value (§5.1.11)
+            Some(value) => Ok(value),
+            // a value input no caller bound is an unknown of a probe (`presence.rs`)
+            None if is_port && self.probing() && self.types.carrier(decl).is_none() => Ok(self.unknown_input(expr, decl)),
             _ if self.types.carrier(decl).is_some() => Err(ConstFault::Dynamic { expression: expr, what: "a carrier".to_string() }),
             _ => Err(ConstFault::Dynamic { expression: expr, what: "a node".to_string() }),
         }
@@ -116,19 +163,45 @@ impl ConstEval<'_, '_> {
     /// that reads a carrier, a probe, the environment or the result of an instance has no constant
     /// value: the fault names the `let`. A `let` that reads itself is one too.
     pub(super) fn body_let(&mut self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let Some(value) = Self::body_let_value(self.design, decl) else {
-            return Err(ConstFault::Dynamic { expression: expr, what: "a name with no value yet".to_string() });
+        self.body_let_element(expr, decl, &[], bindings)
+    }
+
+    /// [`Self::body_let`] of the element `indexes` name of a `let` written in generation (`generated.rs`); no index reads the whole.
+    pub(super) fn body_let_element(&mut self, expr: BodyExpressionId, decl: DeclarationId, indexes: &[i128], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let Some(value) = Self::body_let_source(self.design, decl) else {
+            // a `let` of a behaviour block is one of these: it may be assigned, so it is no constant
+            let what = self.design.declaration_data(decl).name.as_ref().map_or_else(|| "a name with no value yet".to_string(), |n| format!("the local `{}`, which is neither a param nor a constant", n.text));
+            return Err(ConstFault::Dynamic { expression: expr, what });
         };
         let name = self.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         if self.open_lets.contains(&decl) {
             return Err(ConstFault::Dynamic { expression: expr, what: format!("the `let` `{name}`, which reads itself") });
         }
+        let read = self.let_read(decl, indexes, bindings);
+        if self.let_depth == 0 {
+            self.let_values.clear();
+        } else if let Some(known) = self.let_values.get(&read) {
+            return Ok(*known);
+        }
+        if let Some(known) = self.remembered_let(&read, bindings) {
+            return Ok(known);
+        }
         self.open_lets.push(decl);
+        self.let_depth += 1;
         let outer = std::mem::take(&mut self.locals);
         // a `let` written in generation: the iteration's value, or the array of them outside its loops (`generated.rs`)
-        let result = self.generated_let(expr, decl, value, bindings);
+        // a link of a chain of `let`s is read inside the one after it, as deep as the chain is long
+        let result = crate::stack::Stack::deep(|| self.generated_let(&GeneratedRead { expression: expr, binding: decl, value, indexes }, bindings));
         self.locals = outer;
+        self.let_depth -= 1;
         self.open_lets.pop();
+        let result = result.map(|found| {
+            // a composite of this evaluation may belong to a region that ends inside the read: a probe builds it again
+            if self.composite_of(found).is_none() {
+                self.let_values.insert(read.clone(), found);
+            }
+            self.remember_let(read, bindings, found)
+        });
         result.map_err(|fault| match fault {
             ConstFault::Dynamic { what, .. } => ConstFault::Dynamic { expression: expr, what: format!("the `let` `{name}`, which reads {what}") },
             other => other,
@@ -137,7 +210,7 @@ impl ConstEval<'_, '_> {
 
     /// The value a module-body `let` binding stands for: the whole value of an identifier pattern,
     /// the matching component of a tuple pattern over a tuple expression.
-    pub(in crate::elaboration) fn body_let_value(design: &Design, binding: DeclarationId) -> Option<BodyExpressionId> {
+    pub(crate) fn body_let_value(design: &Design, binding: DeclarationId) -> Option<BodyExpressionId> {
         let data = design.declaration_data(binding);
         let DeclarationKind::Binding(b) = &data.kind else { return None };
         if b.origin != crate::pom::BindingOrigin::BodyLet {
@@ -148,16 +221,40 @@ impl ConstEval<'_, '_> {
             BodyPatternKind::Identifier { binding: bound, sub: None, .. } if *bound == binding => Some(l.value),
             BodyPatternKind::Tuple(items) => {
                 let at = items.iter().position(|p| matches!(&design.pattern_node(*p).kind, BodyPatternKind::Identifier { binding: bound, sub: None, .. } if *bound == binding))?;
-                let mut whole = l.value;
-                while let BodyExpressionKind::Parenthesized(inner) = &design.expression_node(whole).kind {
-                    whole = *inner;
-                }
+                let whole = design.inside_parentheses(l.value);
                 match &design.expression_node(whole).kind {
                     BodyExpressionKind::Tuple(values) if values.len() == items.len() => Some(values[at]),
                     _ => None,
                 }
             }
             _ => None,
+        }
+    }
+
+    /// The module-body `let` whose pattern takes `binding` out of a whole value: no component written in the `let` is its value
+    /// ([`Self::body_let_value`]), as in `let (r, f) = pair(x);`. `None` for any other name.
+    pub(crate) fn taken_from(design: &Design, binding: DeclarationId) -> Option<TakenLet> {
+        let data = design.declaration_data(binding);
+        let DeclarationKind::Binding(bound) = &data.kind else { return None };
+        if bound.origin != crate::pom::BindingOrigin::BodyLet || Self::body_let_value(design, binding).is_some() {
+            return None;
+        }
+        let item = data.parent?;
+        let DeclarationKind::Let(l) = &design.declaration_data(item).kind else { return None };
+        Some(TakenLet { item, pattern: l.pattern, whole: l.value })
+    }
+
+    /// The expression a module-body `let` name is computed from: its value, or the whole its pattern takes it out of.
+    pub(crate) fn body_let_source(design: &Design, binding: DeclarationId) -> Option<BodyExpressionId> {
+        Self::body_let_value(design, binding).or_else(|| Self::taken_from(design, binding).map(|taken| taken.whole))
+    }
+
+    /// The value the module-body `let` name `binding` has where `source`, its [`Self::body_let_source`], is evaluated over `bindings`.
+    pub(super) fn body_let_part(&mut self, binding: DeclarationId, source: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let folded = self.fold(source, bindings)?;
+        match Self::taken_from(self.design, binding) {
+            None => Ok(folded),
+            Some(taken) => self.taken_part(binding, taken.pattern, folded, source, bindings),
         }
     }
 

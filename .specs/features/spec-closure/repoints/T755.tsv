@@ -1,0 +1,2 @@
+# T755: a `str` the run chooses is a value (Part I, content stage const, the selector travels), so the message of `expect` chosen at run time is no longer `P0001`.
+replace piperine-language/elab_values::values::expect_with_a_message_elaboration_cannot_read_is_p0001 piperine-language/elab_values::values::a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison

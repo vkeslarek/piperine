@@ -1,0 +1,12 @@
+//! Twin of `level4_output.cir`: level 4 output curve at vgs = 0 V, the defaults of the table.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel};
+
+module Level4Output() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.0 }(d, gnd);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let z1 = Mesa { level: MesaLevel::Level4, l: 1e-6, w: 2e-5 }(d, g, gnd);
+}

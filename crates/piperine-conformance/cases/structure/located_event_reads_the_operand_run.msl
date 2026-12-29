@@ -1,0 +1,20 @@
+//! items: 8.3.13
+//! expect: run transient stop=20n max_step=1n
+//! checks: 8.3.13
+
+module Trip(ramp: Electrical, x: f64) -> f64 {
+    signal t: Bit<f64> = 0.0;
+    t
+}
+digital for Trip { on above(ramp) { t <- x; } }
+module Top() {
+    signal a: Electrical;
+    let tripped = Trip(a, 2.0 + v(a));
+}
+analog for Top {
+    // v(a) rises 1 V each 5 ns: it passes 0 V at 5 ns, where the operand is 2 V
+    v(a) +> now() / 5n - 1.0;
+}
+digital for Top {
+    on at(12n) { require("8.3.13", (tripped - 2.0).abs() < 1e-6); }
+}

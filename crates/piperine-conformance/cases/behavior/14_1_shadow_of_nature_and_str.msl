@@ -1,0 +1,14 @@
+//! items: 14/1
+//! expect: accept
+
+// `Nature` and `str` are declarations of `std::core`, not core names: a model's own items take them.
+struct Nature { level: f64 }
+struct str { length: f64 }
+
+module Top() {
+    k: f64 = 1.0;
+    let n = Nature { level: k };
+    let s = str { length: n.level };
+    signal o: Electrical;
+}
+analog for Top { v(o) +> s.length; }

@@ -34,6 +34,6 @@ pub(crate) struct Lowerer<'a> {
     pub(crate) inline: Vec<String>,
     /// The canonical paths of the files being loaded, outermost first.
     pub(crate) chain: Vec<PathBuf>,
-    /// For the crate `std`, which of its files the design reads, already parsed (§3.6.2); none for any other crate.
-    pub(crate) standard_library: Option<&'a mut StandardLibraryReach>,
+    /// Which files of the crate `std` the design reads (§3.6.2), told the names each file of the project writes.
+    pub(crate) reach: &'a mut StandardLibraryReach,
 }

@@ -1,0 +1,24 @@
+// Forms the evaluator gives a value that the run refuses by name: ranges and `for` over integers wider than 64 bits, and
+// `sum` through a written `impl Add` from its `impl Zero`. Each row is a node of BenchP alone.
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// 5 values, 0 + 1 + 2 + 3 = 6 twice, 2^100 past the last and `any`: 5 + 60 + 600 + 1000
+fn wide() -> f64 {
+    let count = (0..5u128).count() as f64;
+    let folded = (0..=3u128).fold(0u128, |sum, i| sum + i) as f64;
+    let looped = 0u128;
+    for i in (1u128 << 100)..((1u128 << 100) + 4u128) { looped += i - (1u128 << 100); }
+    let found = if (0..5u128).any(|i| i == 4u128) { 1000.0 } else { 0.0 };
+    count + folded * 10.0 + looped as f64 * 100.0 + found
+}
+struct G { v: f64 }
+impl Add for G { fn add(self, o: G) -> G { G { v: self.v + o.v } } }
+impl Zero for G { const ZERO: G = G { v: 0.5 }; }
+// 0.5 + 1 + 2
+fn structs() -> f64 { [G { v: 1.0 }, G { v: 2.0 }].iter().sum().v }
+module P(p: Electrical) { which: u8 = 1; level: f64 = if which == 1 { wide() } else { structs() }; }
+analog for P { v(p, gnd) +> level; }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+}

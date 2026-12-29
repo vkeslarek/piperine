@@ -15,7 +15,7 @@ use piperine_ir::{FunctionName, Addend, Branch, BranchKind, BodyId, BodyNode, Bo
 use piperine_transpile::Transpiler;
 use std::sync::Arc;
 use piperine_ir::{Derives, Expression, TypeFieldsForm, BuildFunctionSpec, GenericInstance, Ir, IrBuilder, Local, IrOrigin, ReprForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
-use piperine_transpile::print::{TypeItems, ExpressionPrinter, Text};
+use piperine_transpile::print::{PrintFacts, TypeItems, ExpressionPrinter, Text};
 use probe::Probe;
 use piperine_parity::compile_cache::CompileCache;
 
@@ -61,13 +61,14 @@ impl Instances {
 
 #[test]
 fn instance_names_compile_and_nested_arguments_spell_apart() {
-    // GN-02 AC 1, D8: a function instance prints under the marks `_g`, `_c`, `_e` and a type instance in upper camel case (`PairGu8E`); two instances whose
+    // GN-02 AC 1, D8: a function instance prints under the marks `_g`, `_c`, `_e` (lowercased, with `_k` and the places of the
+    // capitals it had: `Text::spelled`) and a type instance in upper camel case (`PairGu8E`); two instances whose
     // arguments nest differently are two Rust items, and the functions run
     let ir = Instances::design();
-    let mut texts = TypeItems::new(&ir).items().unwrap_or_else(|e| panic!("{e}"));
+    let mut texts = TypeItems::new(&ir).items(&PrintFacts::of(&ir)).unwrap_or_else(|e| panic!("{e}"));
     texts.extend(ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))));
     let text = texts.join("\n");
-    for name in ["PairGu8E", "PairGPairGu8ECu8E", "PairGPairGu8Cu8EE", "swap_gu8_e", "swap_gpair_gu8_e_e"] {
+    for name in ["PairGu8E", "PairGPairGu8ECu8E", "PairGPairGu8Cu8EE", "swap_gu8_e", "swap_gpair_gu8_e_e_k6"] {
         assert!(text.contains(name), "the text names `{name}`:\n{text}");
     }
     let main = "\
@@ -75,7 +76,7 @@ fn main() {
     let inner = PairGu8E(runtime::UnsignedInteger::<8>::new(3));
     let outer = PairGPairGu8ECu8E(inner, runtime::UnsignedInteger::<8>::new(4));
     let flat = PairGPairGu8Cu8EE(runtime::UnsignedInteger::<8>::new(5), runtime::UnsignedInteger::<8>::new(6));
-    println!(\"{} {} {}\", swap_gu8_e(runtime::UnsignedInteger::<8>::new(9)).get(), swap_gpair_gu8_e_e(inner).0.get(), outer.1.get() + flat.1.get());
+    println!(\"{} {} {}\", swap_gu8_e(runtime::UnsignedInteger::<8>::new(9)).get(), swap_gpair_gu8_e_e_k6(inner).0.get(), outer.1.get() + flat.1.get());
 }
 ";
     let out = Probe::run(&texts, main);
@@ -110,7 +111,21 @@ impl OneHot {
             repr: ReprForm::Derived,
         });
         let (value, levels) = (ValueType::Enum(one_hot), ValueType::Array(Box::new(ValueType::Bool), 4));
-        let option = ValueType::Option(Box::new(value.clone()));
+        // `Option<OneHot>`, the enum `std` declares (H.4, C148), the result of `decode`; `Some` is its variant 1
+        let option_variants = vec![
+            TypeVariantData { name: "None".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] },
+            TypeVariantData { name: "Some".into(), discriminant: 1, form: TypeFieldsForm::Tuple, fields: vec![("0".into(), value.clone())] },
+        ];
+        let option_id = b.type_data(TypeData {
+            name: "OptionOneHot".into(),
+            path: "m::OptionOneHot".into(),
+            origin: Instances::origin(1),
+            kind: ModelTypeKind::Enum { tag_levels: 1, variants: option_variants },
+            derives: Derives { clone: true, copy: true, ..Derives::default() },
+            instance: None,
+            repr: ReprForm::Derived,
+        });
+        let option = ValueType::Enum(option_id);
         let tests: Vec<_> = (0..4)
             .map(|k| {
                 let x = DigitalExpressionBuilder::new(&mut b, FILE, 3, 5).local(0, value.clone());
@@ -120,22 +135,19 @@ impl OneHot {
         let written = b.expression(Expression::Array(tests), levels.clone(), Instances::origin(3));
         let x = Local { name: "x".into(), value_type: value.clone(), mutable: false };
         let encode = b.function(BuildFunctionSpec { name: "onehot_encode".into(), origin: Instances::origin(3), params: vec![x.clone()], return_type: levels.clone(), locals: vec![x], body: written });
-        let none = {
-            let (no, payload) = (DigitalExpressionBuilder::new(&mut b, FILE, 7, 40).boolean(false), b.expression(Expression::VariantOf { value_type: one_hot, variant: 0, fields: vec![] }, value.clone(), Instances::origin(7)));
-            b.expression(Expression::OptionPack { is: no, value: payload }, option.clone(), Instances::origin(7))
-        };
+        let none = b.expression(Expression::VariantOf { value_type: option_id, variant: 0, fields: vec![] }, option.clone(), Instances::origin(7));
         let mut chain = none;
         for k in (0..4).rev() {
             let l = DigitalExpressionBuilder::new(&mut b, FILE, 6, 5).local(0, levels.clone());
             let index = DigitalExpressionBuilder::new(&mut b, FILE, 6, 8).integer(i128::from(k), ValueAliases::unsigned(8));
             let level = b.expression(Expression::Index { expression: l, index }, ValueType::Bool, Instances::origin(6));
-            let (yes, payload) = (DigitalExpressionBuilder::new(&mut b, FILE, 6, 12).boolean(true), b.expression(Expression::VariantOf { value_type: one_hot, variant: k, fields: vec![] }, value.clone(), Instances::origin(6)));
-            let some = b.expression(Expression::OptionPack { is: yes, value: payload }, option.clone(), Instances::origin(6));
+            let payload = b.expression(Expression::VariantOf { value_type: one_hot, variant: k, fields: vec![] }, value.clone(), Instances::origin(6));
+            let some = b.expression(Expression::VariantOf { value_type: option_id, variant: 1, fields: vec![payload] }, option.clone(), Instances::origin(6));
             chain = DigitalExpressionBuilder::new(&mut b, FILE, 6, 20).if_(level, some, chain, option.clone());
         }
         let l = Local { name: "l".into(), value_type: levels.clone(), mutable: false };
         let decode = b.function(BuildFunctionSpec { name: "onehot_decode".into(), origin: Instances::origin(6), params: vec![l.clone()], return_type: option, locals: vec![l], body: chain });
-        b.set_repr(one_hot, ReprForm::HandWritten { width: 4, encode, decode });
+        b.set_repr(one_hot, ReprForm::HandWritten { width: 4, encode, decode, present: 1 });
         Alone::finish(b)
     }
 }
@@ -146,7 +158,7 @@ fn a_hand_written_repr_round_trips_and_none_is_returned_to_the_caller() {
     // `None` is returned by `try_from_levels` (§2 rule 9 as MD-78 amends it); `from_levels` and the
     // pin's `decode`, which cannot fail, give the type's default, as an enum does for a bad tag
     let ir = OneHot::design();
-    let mut texts = TypeItems::new(&ir).items().unwrap_or_else(|e| panic!("{e}"));
+    let mut texts = TypeItems::new(&ir).items(&PrintFacts::of(&ir)).unwrap_or_else(|e| panic!("{e}"));
     texts.extend(ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))));
     let main = "\
 fn main() {
@@ -223,7 +235,7 @@ fn module_instance_names_compile_and_list_in_the_library() {
     assert_eq!(compiled.loaded().names(), vec!["Ladder::<3>", "idt::<State>~r=1k", "idt::<State>~r=2k"]);
 }
 
-/// A compiled body that reads the run's temperature as the `Option` pair `temperature()` is.
+/// A compiled body that reads the run's temperature by the two reads `temperature()` is built of.
 struct RunTemperature;
 
 impl RunTemperature {
@@ -281,7 +293,7 @@ struct ChainedSpelling;
 impl ChainedSpelling {
     /// `name` spelled one mark at a time, then any other character that is not a Rust identifier's by its code point.
     fn of(name: &str) -> String {
-        let marks = [(" -> ", "_r"), ("module `", "_n"), ("`", ""), ("::<", "_g"), ("<", "_g"), (", ", "_c"), (">", "_e"), ("~", "_v"), (".", "_d"), ("$", "_s"), ("=", "_q"), (",", "_c"), ("-", "_m"), ("+", "_p"), ("; ", "_l"), ("(", "_t"), (")", "_z"), ("[", "_i"), ("]", "_j")];
+        let marks = [(" -> ", "_r"), ("module `", "_n"), ("`", ""), ("::<", "_g"), ("<", "_g"), (", ", "_c"), (">", "_e"), ("~", "_v"), (".", "_d"), ("$", "_s"), ("#[", "_s"), ("=", "_q"), (",", "_c"), ("-", "_m"), ("+", "_p"), ("; ", "_l"), ("(", "_t"), (")", "_z"), ("[", "_i"), ("]", "_j")];
         let spelled = marks.iter().fold(name.to_string(), |name, (mark, spelling)| name.replace(mark, spelling));
         spelled.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c.to_string() } else { format!("_u{:x}", c as u32) }).collect()
     }
@@ -295,7 +307,7 @@ impl ChainedSpelling {
             "rev3~1",
             "gate.x",
             "require.pass",
-            "above$0.init$0.up",
+            "above#[0].init#[0].up",
             "match$0",
             "swap::<f64>",
             "widen::<3, u8>",
@@ -396,4 +408,12 @@ fn functions_of_one_name_in_two_owners_print_distinct_rust_names() {
         (format!("{}::<u8>", FunctionName::of("U<T>", None, "get", "")), 6.0),
     ];
     assert_eq!(TraitItems::run(&items), ["1", "2", "3", "4", "5", "6"]);
+}
+
+#[test]
+fn functions_whose_names_differ_only_in_letter_case_print_distinct_rust_names() {
+    // T893: MSL names are case-sensitive, so `a::Gain` beside `a::gain`, and one function at `Mode` and at `mode`, are legal; the
+    // Rust items are snake case, and each still runs its own body
+    let items = [("a.Gain", 1.0), ("a.gain", 2.0), ("a.GAIN", 3.0), ("pick::<Mode>", 4.0), ("pick::<mode>", 5.0)].map(|(name, value)| (name.to_string(), value));
+    assert_eq!(TraitItems::run(&items), ["1", "2", "3", "4", "5"]);
 }

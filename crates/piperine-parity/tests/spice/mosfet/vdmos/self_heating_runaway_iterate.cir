@@ -1,0 +1,8 @@
+* the bench of quasi_saturation_ac heated by 70 K, whose first iterates run past every temperature
+V1 vdd 0 DC 20 AC 1
+R1 vdd d 2
+V2 g 0 DC 8
+M1 d g 0 tj tc mn thermal
+.model mn vdmos (vto=4 kp=2 rd=0.1 rq=4 vq=5 cgs=1n cgdmax=1n cgdmin=50p cjo=0.5n mu=-1.27 texp0=1.5 rthjc=0.5 cthj=1e-3 rthca=1)
+.op
+.end

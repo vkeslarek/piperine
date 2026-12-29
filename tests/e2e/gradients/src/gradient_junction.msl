@@ -1,0 +1,84 @@
+//! `gradient_junction`: transients of a nonlinear device, whose Jacobian is another one at every accepted point.
+//!
+//! `GradientDischarge`: a capacitor `C` at `v0` discharged by the current `is exp(v/vt)`. With `r = is exp(v0/vt)/(C vt)`:
+//!
+//! ```text
+//! v(T) = v0 - vt ln(1 + r T)        g = r T/(1 + r T)
+//! dv/d(is) = -vt g/is     dv/dC = vt g/C     dv/d(vt) = -ln(1 + r T) + g (1 + v0/vt)
+//! ```
+//!
+//! At `v0 = 0.6`, `is = 1e-14 A`, `C = 1u`, `vt = 25 mV`, `T = 1 ms`: `v = 5.3873425e-01`, -2.2844019e+12, 2.2844019e+04 and 2.0393389e+01.
+//!
+//! `GradientJunction`: a diode with a diffusion charge `tt is (exp(v/vt) - 1)` and a junction charge `cj (v + v^2/2)`, driven by a sine over a level through a
+//! resistor. It has no closed form: a finite difference of whole runs judges it.
+
+use crate::{Capacitor, Resistor};
+
+/// A current that grows as the exponential of the voltage.
+pub module ExponentialLoad(p: Electrical) {
+    /// Saturation current, in amperes.
+    is: f64 = 1e-14 where is > 0.0;
+    /// Thermal voltage, in volts.
+    vt: f64 = 25m where vt > 0.0;
+}
+
+analog for ExponentialLoad {
+    i(p, gnd) +> is * (v(p, gnd) / vt).exp();
+}
+
+/// The capacitor and its load.
+pub module GradientDischarge() {
+    signal cap: Electrical = 0.6;
+    pub let load = ExponentialLoad(cap);
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
+}
+
+digital for GradientDischarge {
+    on at(1m) {
+        emit("end", v: v(cap));
+    }
+}
+
+/// A level with a sine over it.
+pub module BiasedSine(p: Electrical) {
+    /// The level, in volts.
+    level: f64 = 0.5;
+    /// The amplitude, in volts.
+    amplitude: f64 = 0.4;
+}
+
+analog for BiasedSine {
+    v(p) +> level + amplitude * (31415.926535897932 * now()).sin();
+}
+
+/// A diode to ground with its two charges.
+pub module ChargedDiode(p: Electrical) {
+    signal q: Charge;
+    /// Saturation current, in amperes.
+    is: f64 = 1e-14 where is > 0.0;
+    /// Transit time, in seconds.
+    tt: f64 = 5u where tt >= 0.0;
+    /// Junction capacitance at 0 V, in farads.
+    cj: f64 = 20n where cj >= 0.0;
+}
+
+analog for ChargedDiode {
+    let forward = is * ((v(p, gnd) / 25m).exp() - 1.0);
+    charge(q) +> tt * forward + cj * (v(p, gnd) + 0.5 * v(p, gnd) * v(p, gnd));
+    i(p, gnd) +> forward + ddt(q);
+}
+
+/// The source, the resistor and the diode.
+pub module GradientJunction() {
+    signal drive: Electrical;
+    signal node: Electrical;
+    pub let source = BiasedSine(drive);
+    pub let series = Resistor(drive, node) { r: 1k };
+    pub let diode = ChargedDiode(node);
+}
+
+digital for GradientJunction {
+    on at(330u) {
+        emit("end", v: v(node));
+    }
+}

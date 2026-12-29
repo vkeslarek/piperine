@@ -32,6 +32,8 @@ pub use crate::option::Option::*;
 
 pub use crate::numbers::*;
 
+pub use crate::complex::*;
+
 pub use crate::core::solve::*;
 
 pub use crate::core::analog::*;

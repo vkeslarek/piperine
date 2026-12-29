@@ -6,10 +6,10 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }
 pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc; }
 
-/// Requires `v(a)` to be at or below 0.1 at time 0.
+/// Requires `v(a)` to be at or below 0.1 at every time point; a point of a sweep is one.
 pub module Zero(a: Electrical) { }
 digital for Zero {
-    on at(0.0) {
+    on settle() {
         require("at_zero", v(a) <= 0.1);
     }
 }

@@ -1,0 +1,9 @@
+* the bench of ac_output_conductance with no gate conduction (js1s, js1d and ggr zero), so that the rise of the output conductance alone is compared
+VG a 0 DC 0.4 AC 1.0
+RG a g 10000.0
+VD b 0 DC 1.5
+RL b d 1000.0
+Z1 d g 0 hm l=1e-6 w=10e-6
+.model hm nhfet level=5 vt0=0.13 lambda=0.17 m=2.57 vs=150000.0 mu=0.385 eta=1.32 sigma0=0.04 nmax=6000000000000000.0 js1s=0 js1d=0 ggr=0 mc=2.5 p=0.8 eta1=1.8 d1=2.5e-08 vt1=0.5 epsi=1.1e-10 cds=3e-15 rg=5.0 ri=2.0 rf=2.0 kappa=0.5 delf=3e8 fgds=1e9 tf=600.0
+.ac dec 10 1meg 100g
+.end

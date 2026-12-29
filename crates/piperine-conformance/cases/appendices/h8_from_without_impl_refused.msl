@@ -1,0 +1,8 @@
+//! items: H.8/8
+//! expect: refuse E0161 at 7:13
+
+struct Volts { level: u8 }
+
+module Top() {
+    k: u8 = Volts::from(1u8).level;
+}

@@ -1,62 +1,58 @@
 //! The code pass of the type check: every root of code in the IR (a param's `where`, a placement's
 //! param value, the `analog` block, a drive, an event, a guarded `limit`, a primitive's value input, a
-//! reaction, a function body) is walked once, with the owner that bounds it, and the functions the
-//! `analog` blocks reach are checked for recursion.
+//! reaction, a function body) is walked once, with the owner that bounds it. A function may call
+//! itself wherever it is reached from, `analog` included (§3 rule 12): it makes no structure.
 
-use std::collections::BTreeSet;
-
-use super::walk::{CodeWalk, Owner, WalkPosition, WalkStep};
+use crate::differentiate::{BodyPartials, PartialCode};
+use super::walk::{BodyOwners, CodeWalk, LocalTable, Owner, WalkPosition, WalkStep};
 use super::{ClassCheck, TypeCheck};
-use crate::ids::{ExpressionId, FunctionId};
-use crate::model::{BodyData, CarrierRole, ChildValue, ConvolutionSite, EventSource, Expression, Local, ObservableScope, Projection, ValueType};
+use crate::model::{BodyData, CarrierRole, ChildValue, EventSource, Expression, HistorySite, HistorySiteId, Local, ObservableScope, ParamStructure, Projection, ValueType};
 
 impl TypeCheck<'_> {
-    /// Walks the code of every body, then of every function, then checks the recursion `analog`
-    /// reaches.
+    /// Walks the code of every body, then of every function.
     pub(super) fn code(&mut self) {
         let ir = self.reader.ir;
-        // The functions the `analog` blocks call, directly.
-        let mut analog_calls: BTreeSet<FunctionId> = BTreeSet::new();
         for body in &ir.bodies {
-            self.body_code(body, &mut analog_calls);
+            self.body_code(body);
         }
-        let mut graph: Vec<BTreeSet<FunctionId>> = Vec::new();
         for function in &ir.functions {
             let mut walk = CodeWalk::new(Owner::of_function(function), function.params.len());
             self.require_type(&walk, function.body, &function.return_type);
             self.walk_from(&mut walk, WalkStep::Expression(function.body, WalkPosition::top()));
-            graph.push(walk.calls);
         }
-        self.recursion(&graph, &analog_calls);
     }
 
-    /// The code of one body, position by position; the functions its `analog` block calls join
-    /// `analog_calls`.
-    fn body_code(&mut self, body: &BodyData, analog_calls: &mut BTreeSet<FunctionId>) {
-        let ir = self.reader.ir;
+    /// The code of one body, position by position.
+    fn body_code(&mut self, body: &BodyData) {
+        let owners = BodyOwners::of(self.reader.ir, body);
         for param in &body.params {
+            if param.structure == ParamStructure::Variant && !matches!(param.value_type, ValueType::Enum(_)) {
+                let item = format!("body {} param {}", body.name, param.name);
+                self.findings.report(item, param.origin.clone(), "structural by the variant it holds, and its type is no enum".to_string());
+            }
             let Some(check) = param.check else { continue };
-            let mut walk = CodeWalk::new(Owner::of_body(ir, body, false, format!("body {} param {}", body.name, param.name)), 0);
+            let mut walk = CodeWalk::new(owners.owner(false, format!("body {} param {}", body.name, param.name)), 0);
             self.require_type(&walk, check, &ValueType::Bool);
             self.walk_from(&mut walk, WalkStep::Expression(check, WalkPosition::top()));
         }
-        self.child_param_values(body);
+        self.child_param_values(&owners);
+        let mut block_locals = vec![false; body.locals.len()];
         if let Some(analog) = &body.analog {
-            let mut walk = CodeWalk::new(Owner::of_body(ir, body, true, format!("body {}", body.name)), 0);
+            let mut walk = CodeWalk::new(owners.owner(true, format!("body {}", body.name)), 0);
             for &statement in analog {
                 self.walk_from(&mut walk, WalkStep::Statement(statement, WalkPosition::top(), true));
             }
             self.site_claims(&walk);
-            analog_calls.extend(walk.calls);
+            block_locals = walk.bound.slots();
         }
-        self.observables(body);
-        self.drives(body);
-        self.events(body);
-        self.primitive_inputs(body);
+        self.partials_code(&owners);
+        self.observables(&owners, &block_locals);
+        self.drives(&owners);
+        self.events(&owners);
+        self.primitive_inputs(&owners, &block_locals);
         for (k, reaction) in body.reactions.iter().enumerate() {
-            let mut owner = Owner::of_body(ir, body, false, format!("body {} reaction {k}", body.name));
-            owner.locals = reaction.locals.iter().map(|l| l.value_type.clone()).collect();
-            owner.mutable = reaction.locals.iter().map(|l| l.mutable).collect();
+            let mut owner = owners.owner(false, format!("body {} reaction {k}", body.name));
+            owner.locals = LocalTable::of(&reaction.locals);
             owner.reaction = true;
             let mut walk = CodeWalk::new(owner, 0);
             for &statement in &reaction.statements {
@@ -65,26 +61,69 @@ impl TypeCheck<'_> {
         }
     }
 
+    /// The written partials of a body are code of its `analog` block over their own locals; every entry is the value of a
+    /// root by a read, and its tangent is a float of that code.
+    fn partials_code(&mut self, owners: &BodyOwners<'_>) {
+        let body = owners.body;
+        let Some(BodyPartials::Written { terms, explicit_node_values }) = &body.partials else { return };
+        for code in std::iter::once(terms).chain(explicit_node_values) {
+            self.partial_code(owners, code);
+        }
+    }
+
+    /// One of the written codes of a body: its statements over its own locals, and its tables.
+    fn partial_code(&mut self, owners: &BodyOwners<'_>, code: &PartialCode) {
+        let body = owners.body;
+        let item = format!("body {} partials", body.name);
+        let mut owner = owners.owner(true, item.clone());
+        owner.locals = LocalTable::of(&code.locals);
+        owner.value_input = true;
+        let mut walk = CodeWalk::new(owner, 0);
+        for &statement in &code.statements {
+            self.walk_from(&mut walk, WalkStep::Statement(statement, WalkPosition::top(), true));
+        }
+        for (root, tangents) in &code.partials {
+            if !code.roots.contains_key(root) {
+                self.findings.report(item.clone(), body.origin.clone(), format!("a partial of e{}, which is no root", root.0));
+            }
+            for (column, tangent) in tangents {
+                if !self.reader.ir.expressions.get(tangent.index()).is_some_and(|data| data.value_type.is_float()) {
+                    self.findings.report(item.clone(), body.origin.clone(), format!("the partial of e{} by {column} is not a float", root.0));
+                }
+            }
+        }
+    }
+
     /// The observables of a body: the expression of each is well formed where the host reads it (at the accepted
     /// solution), has a type a `Repr` can hold, and an `analog` one reads one local of the body.
-    /// One walk serves every observable of a kind (an `analog` one, one of the body), so an expression two observables share
-    /// is checked once.
-    fn observables(&mut self, body: &BodyData) {
+    /// Those of the body, its explicit nodes included, read what the `analog` block bound (`block_locals`) and what the statements run for them bind; one walk
+    /// serves every observable of a kind (an `analog` one, one of the body).
+    fn observables(&mut self, owners: &BodyOwners<'_>, block_locals: &[bool]) {
         let ir = self.reader.ir;
-        let mut walks: [Option<CodeWalk>; 2] = [None, None];
+        let body = owners.body;
+        let mut owner = owners.owner(false, format!("body {} observation", body.name));
+        owner.value_input = true;
+        let mut of_body = CodeWalk::at_block_end(owner, block_locals);
+        for &statement in &body.observation {
+            self.walk_from(&mut of_body, WalkStep::Statement(statement, WalkPosition::top(), true));
+        }
+        let mut of_analog: Option<CodeWalk> = None;
         for observable in &body.observables {
             let item = format!("body {} observable {}", body.name, observable.name);
             let Some(data) = ir.expressions.get(observable.expression.index()) else { continue };
             let analog = observable.scope == ObservableScope::Analog;
-            let reads_locals = analog && body.analog.is_some();
-            let walk = walks[usize::from(reads_locals)].get_or_insert_with(|| {
-                let mut owner = Owner::of_body(ir, body, reads_locals, item.clone());
-                owner.value_input = true;
-                CodeWalk::new(owner, body.locals.len())
-            });
+            let walk = if analog {
+                of_analog.get_or_insert_with(|| {
+                    let mut owner = owners.owner(body.analog.is_some(), item.clone());
+                    owner.value_input = true;
+                    CodeWalk::new(owner, body.locals.len())
+                })
+            } else {
+                &mut of_body
+            };
             walk.owner.item = item.clone();
             if analog && !self.reads_locals_only(&data.kind) {
-                self.findings.report(item.clone(), observable.origin.clone(), "an `analog` observable reads a local of the body, or the pair of locals an `Option` is held by".to_string());
+                self.findings.report(item.clone(), observable.origin.clone(), "an `analog` observable reads a local of the body".to_string());
             }
             if matches!(data.value_type, ValueType::Unit | ValueType::Fn(..)) {
                 self.findings.report(item, observable.origin.clone(), format!("a value of type {} has no `Repr`", data.value_type));
@@ -93,20 +132,16 @@ impl TypeCheck<'_> {
         }
     }
 
-    /// Whether `kind` is one local, or the `OptionPack` of two locals (the flag and the payload an `Option` `let` is held by).
+    /// Whether `kind` is one local.
     fn reads_locals_only(&self, kind: &Expression) -> bool {
-        let is_local = |id: &crate::ids::ExpressionId| self.reader.ir.expressions.get(id.index()).is_some_and(|data| matches!(data.kind, Expression::Local(_)));
-        match kind {
-            Expression::Local(_) => true,
-            Expression::OptionPack { is, value } => is_local(is) && is_local(value),
-            _ => false,
-        }
+        matches!(kind, Expression::Local(_))
     }
 
     /// The param values a body gives its children: each has the param's type and reads only the
     /// parent's params.
-    fn child_param_values(&mut self, body: &BodyData) {
+    fn child_param_values(&mut self, owners: &BodyOwners<'_>) {
         let ir = self.reader.ir;
+        let body = owners.body;
         for (ci, list) in body.child_params.iter().enumerate() {
             let Some(child) = body.children.get(ci) else { continue };
             let callee = ir.bodies.get(child.body.index());
@@ -114,7 +149,7 @@ impl TypeCheck<'_> {
                 let ChildValue::Expression(e) = value else { continue };
                 let Some(param) = callee.and_then(|b| b.params.get(*p as usize)) else { continue };
                 let item = format!("body {} child {} param {}", body.name, child.name, param.name);
-                let mut walk = CodeWalk::new(Owner::of_body(ir, body, false, item.clone()), 0);
+                let mut walk = CodeWalk::new(owners.owner(false, item.clone()), 0);
                 self.require_type(&walk, *e, &param.value_type);
                 self.walk_from(&mut walk, WalkStep::Expression(*e, WalkPosition::top()));
                 ClassCheck { reader: self.reader, findings: &mut *self.findings }.parent_reads(&item, *e);
@@ -123,11 +158,11 @@ impl TypeCheck<'_> {
     }
 
     /// The drives of a body: the value has the type the target writes, the delay is an `f64`.
-    fn drives(&mut self, body: &BodyData) {
-        let ir = self.reader.ir;
+    fn drives(&mut self, owners: &BodyOwners<'_>) {
+        let body = owners.body;
         for drive in &body.drives {
             let name = body.carriers.get(drive.carrier as usize).map_or("<bad carrier>", |c| c.name.as_str());
-            let mut walk = CodeWalk::new(Owner::of_body(ir, body, false, format!("body {} drive {name}", body.name)), 0);
+            let mut walk = CodeWalk::new(owners.drive_owner(format!("body {} drive {name}", body.name)), 0);
             if let Some(c) = body.carriers.get(drive.carrier as usize) {
                 let held = match &c.role {
                     CarrierRole::Resolved { driven, .. } => driven.as_ref(),
@@ -157,10 +192,10 @@ impl TypeCheck<'_> {
     }
 
     /// The events of a body: the expressions of its source, and its guard, a `bool`.
-    fn events(&mut self, body: &BodyData) {
-        let ir = self.reader.ir;
+    fn events(&mut self, owners: &BodyOwners<'_>) {
+        let body = owners.body;
         for (k, event) in body.events.iter().enumerate() {
-            let mut guarded = Owner::of_body(ir, body, false, format!("body {} event {k}", body.name));
+            let mut guarded = owners.drive_owner(format!("body {} event {k}", body.name));
             guarded.event = Some(k as u32);
             let mut walk = CodeWalk::new(guarded, 0);
             match event.source {
@@ -182,101 +217,56 @@ impl TypeCheck<'_> {
         }
     }
 
-    /// What the primitives of a body evaluate on their own: a `limit`'s `enabled` (a `bool`), a
-    /// derivative's state and `abstol`, a delay's input, time and maximum, a noise density (`f64`s).
-    fn primitive_inputs(&mut self, body: &BodyData) {
-        let ir = self.reader.ir;
+    /// What the primitives of a body evaluate on their own: a `limit`'s `enabled` (a `bool`), the
+    /// arguments of a history site, a noise density (an `f64`). Each is read where
+    /// the `analog` block ends: it may read the locals `block_locals` marks, those a top-level `let` of the block binds.
+    fn primitive_inputs(&mut self, owners: &BodyOwners<'_>, block_locals: &[bool]) {
+        let body = owners.body;
         for (k, site) in body.limits.iter().enumerate() {
             let Some(enabled) = site.enabled else { continue };
-            let mut walk = CodeWalk::new(Owner::of_body(ir, body, false, format!("body {} limit {k}", body.name)), 0);
+            let mut walk = CodeWalk::at_block_end(owners.owner(false, format!("body {} limit {k}", body.name)), block_locals);
             self.require_type(&walk, enabled, &ValueType::Bool);
             self.walk_from(&mut walk, WalkStep::Expression(enabled, WalkPosition::top()));
         }
-        for (k, site) in body.derivatives.iter().enumerate() {
-            let roots: Vec<ExpressionId> = [site.state].into_iter().chain(site.abstol).collect();
-            self.value_input(body, format!("body {} derivative {k}", body.name), &roots);
-        }
-        for (k, site) in body.delays.iter().enumerate() {
-            let roots: Vec<ExpressionId> = [site.input, site.time].into_iter().chain(site.maximum).collect();
-            self.value_input_over(body, format!("body {} delay {k}", body.name), &roots, &site.locals);
-        }
-        for (k, site) in body.last_accepted.iter().enumerate() {
-            self.value_input(body, format!("body {} last_accepted {k}", body.name), &[site.input]);
+        for (id, site) in body.history_sites.iter() {
+            self.history_arguments(owners, id, site, block_locals);
         }
         for (k, source) in body.noise_sources.iter().enumerate() {
-            self.value_input(body, format!("body {} noise source {k}", body.name), &[source.density]);
-        }
-        for (k, site) in body.convolutions.iter().enumerate() {
-            let roots: Vec<ExpressionId> = [site.input, site.steady].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance).collect();
-            let item = format!("body {} convolution {k}", body.name);
-            self.value_input_over(body, item.clone(), &roots, &site.locals);
-            self.kernel_closures(body, item, site);
+            let mut walk = self.input_walk(owners, format!("body {} noise source {k}", body.name), &[], block_locals);
+            self.require_type(&walk, source.density, &ValueType::F64);
+            self.walk_from(&mut walk, WalkStep::Expression(source.density, WalkPosition::top()));
         }
     }
 
-    /// The two closures of convolution site `site` of `body`, named `item`: walked as one owner's code over the
-    /// site's own locals, with no type of their own required here (their call sites in the backends give the lag
-    /// and the frequency).
-    fn kernel_closures(&mut self, body: &BodyData, item: String, site: &ConvolutionSite) {
-        let mut owner = Owner { value_input: true, ..Owner::of_body(self.reader.ir, body, false, item) };
-        owner.locals = site.locals.iter().map(|l| l.value_type.clone()).collect();
-        owner.mutable = site.locals.iter().map(|l| l.mutable).collect();
-        let mut walk = CodeWalk::new(owner, 0);
-        for root in [site.second_integral, site.response] {
-            self.walk_from(&mut walk, WalkStep::Expression(root, WalkPosition::top()));
+    /// The arguments of the history site `id` of the body: each one its operator requires is there, and all are walked as one
+    /// owner's code over the site's locals. A closure has no type of its own required here (its call sites in the backends give the
+    /// lag and the frequency); every other argument is an `f64`.
+    fn history_arguments(&mut self, owners: &BodyOwners<'_>, id: HistorySiteId, site: &HistorySite, block_locals: &[bool]) {
+        let item = format!("body {} {} {}", owners.body.name, id.operator.name(), id.index);
+        for (role, _) in id.operator.roles().iter().filter(|(role, is_required)| *is_required && site.argument(*role).is_none()) {
+            self.findings.report(item.clone(), site.origin.clone(), format!("a {} site has no `{}`", id.operator.name(), role.name()));
         }
-    }
-
-    /// The `f64` values of one primitive of `body`, named `item`, walked as one owner's code that
-    /// may read an `ac_stim` site.
-    fn value_input(&mut self, body: &BodyData, item: String, roots: &[ExpressionId]) {
-        let owner = Owner { value_input: true, ..Owner::of_body(self.reader.ir, body, false, item) };
-        self.walk_value_roots(owner, roots);
-    }
-
-    /// As `value_input`, over the site's own table of `locals` in place of the body's.
-    fn value_input_over(&mut self, body: &BodyData, item: String, roots: &[ExpressionId], locals: &[Local]) {
-        let mut owner = Owner { value_input: true, ..Owner::of_body(self.reader.ir, body, false, item) };
-        owner.locals = locals.iter().map(|l| l.value_type.clone()).collect();
-        owner.mutable = locals.iter().map(|l| l.mutable).collect();
-        self.walk_value_roots(owner, roots);
-    }
-
-    /// The `f64` roots walked as one owner's code.
-    fn walk_value_roots(&mut self, owner: Owner, roots: &[ExpressionId]) {
-        let mut walk = CodeWalk::new(owner, 0);
-        for &root in roots {
-            self.require_type(&walk, root, &ValueType::F64);
-            self.walk_from(&mut walk, WalkStep::Expression(root, WalkPosition::top()));
+        for (role, _) in site.arguments().filter(|(role, _)| !id.operator.roles().iter().any(|(taken, _)| taken == role)) {
+            self.findings.report(item.clone(), site.origin.clone(), format!("a {} site takes no `{}`", id.operator.name(), role.name()));
         }
-    }
-
-    /// Every function that reaches itself through calls and is reached from an `analog` body
-    /// (`analog_calls`, the functions that code calls, directly). Recursion elsewhere is allowed
-    /// (§3 rule 12): the elaborator unrolls the recursion `analog` reaches, since a solve needs
-    /// a bounded contribution.
-    fn recursion(&mut self, graph: &[BTreeSet<FunctionId>], analog_calls: &BTreeSet<FunctionId>) {
-        let reaches = |from: Vec<usize>| -> BTreeSet<usize> {
-            let mut seen: BTreeSet<usize> = BTreeSet::new();
-            let mut stack = from;
-            while let Some(f) = stack.pop() {
-                if f < graph.len() && seen.insert(f) {
-                    stack.extend(graph[f].iter().map(|g| g.index()));
-                }
+        let mut walk = self.input_walk(owners, item, &site.locals, block_locals);
+        for (role, argument) in site.arguments() {
+            if !role.is_function() {
+                self.require_type(&walk, argument, &ValueType::F64);
             }
-            seen
-        };
-        let from_analog = reaches(analog_calls.iter().map(|f| f.index()).collect());
-        for (i, function) in self.reader.ir.functions.iter().enumerate() {
-            let recursive = reaches(graph[i].iter().map(|f| f.index()).collect()).contains(&i);
-            if recursive && from_analog.contains(&i) {
-                self.findings.report(
-                    format!("function {}", function.name),
-                    function.origin.clone(),
-                    format!("function {} calls itself, directly or through other functions, and `analog` reaches it (§3 rule 12)", function.name),
-                );
-            }
+            self.walk_from(&mut walk, WalkStep::Expression(argument, WalkPosition::top()));
         }
+    }
+
+    /// The walk of what a primitive of the body, named `item`, evaluates on its own: one owner's code that may read an `ac_stim`
+    /// site, over the primitive's locals `own` when it has any, else over those the `analog` block binds (`block_locals`).
+    fn input_walk(&self, owners: &BodyOwners<'_>, item: String, own: &[Local], block_locals: &[bool]) -> CodeWalk {
+        let mut owner = Owner { value_input: true, ..owners.owner(false, item) };
+        if own.is_empty() {
+            return CodeWalk::at_block_end(owner, block_locals);
+        }
+        owner.locals = LocalTable::of(own);
+        CodeWalk::new(owner, 0)
     }
 
     /// Each `limit` and `ac_stim` site of the walked `analog` block is one expression: any number of parents read
@@ -300,15 +290,9 @@ impl TypeCheck<'_> {
                     walk.on_stack.remove(&id);
                 }
                 WalkStep::Bind(local) => {
-                    if let Some(slot) = walk.bound.get_mut(local as usize) {
-                        *slot = true;
-                    }
-                    walk.intern_scope();
+                    walk.bound.bind(local);
                 }
-                WalkStep::Restore(bound) => {
-                    walk.bound = bound;
-                    walk.intern_scope();
-                }
+                WalkStep::Restore(bound) => walk.bound.restore(bound),
                 WalkStep::Statement(id, position, top) => self.statement(walk, id, position, top),
                 WalkStep::Expression(id, position) => self.expression(walk, id, position),
             }

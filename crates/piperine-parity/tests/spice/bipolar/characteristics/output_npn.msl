@@ -1,0 +1,12 @@
+//! Twin of `output_npn.cir`: the output curves of an npn with the Early effect: saturation, the knee and forward active, the collector current against vce.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module OutputNpn() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: 0.72 }(b, gnd);
+    let v2 = Source { dc: 0.0 }(c, gnd);
+    let q1 = Bjt { is: 1e-16, bf: 150.0, vaf: Some(40.0), var: Some(15.0), ikf: Some(0.05), br: 3.0, rb: 20.0, re: Some(0.5), rc: Some(5.0) }(c, b, gnd, gnd);
+}

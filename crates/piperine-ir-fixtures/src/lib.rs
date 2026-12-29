@@ -10,6 +10,7 @@
 //!   the source, by their aliases).
 //! - `mixed_design`: `TopDesign`, the top instance a hand-built mixed design is placed under.
 //! - `single_body`: `Alone`, a body (or the builder's bodies) placed under an empty `Top`, checked.
+//! - `machine`: `Machine`, a reference evaluator of the value forms a tangent is built from.
 //! - `circuits`: the M1 circuits over the device bodies (the divider, a diode behind a source, two RC low-passes).
 //! - `sources`: `RustSources`, the source text of a crate under test, for the static checks over it.
 //! - `operators`: the body `Op(a)` of the analog-operator tests (`Operators`); `structure`: the bodies of the
@@ -23,6 +24,7 @@ pub mod single_body;
 pub mod circuits;
 pub mod devices;
 pub mod digital;
+pub mod machine;
 pub mod mixed_design;
 pub mod operators;
 pub mod sources;

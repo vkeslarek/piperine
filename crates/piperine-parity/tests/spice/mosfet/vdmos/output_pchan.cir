@@ -1,0 +1,7 @@
+* the output curve of a p-channel VDMOS with its quasi-saturation: the drain swept from 0 V to -10 V, the gate at -5 V
+V1 d 0 DC 0
+V2 g 0 DC -5
+M1 d g 0 mp
+.model mp vdmos pchan vto=-2 kp=10 lambda=0.005 mtriode=0.3 ksubthres=0.12 rs=0.01 rd=0.02 rq=0.5 vq=50 rds=2e8
+.dc v1 0 -10 -0.25
+.end

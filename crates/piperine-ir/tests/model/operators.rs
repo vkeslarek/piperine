@@ -20,32 +20,32 @@ impl RoundTrip {
 
 use devices::Devices;
 
-use crate::machine::{Machine, Point};
+use crate::machine::{Machine, EvaluationPoint};
+use crate::tangents::Bench;
 use piperine_ir::{
-    BodySpec, Branch, BranchKind, ConvolutionSite, TypeConstant, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, BodyParam, IrReal, Statement, DependencyTarget, Terminal, ValueType,
-    BodyNode, BodyId, PartialDerivative, TableControl, TableDegree, ValueExtrapolation, BinaryOp as Op2, Differentiation, ValueEnvironment, MathFn, ValueMethod, NotDifferentiable, Variable, UnaryOp, Local,
+    BodySpec, Branch, BranchKind, EmitField, Expression, ExpressionId, BuildFunctionSpec, Ir, IrBuilder, InstanceSpec, NodeRef, NodeRole, IrReal, Statement, DependencyTarget, Terminal, ValueType, BodyNode, PartialDerivative, TableControl, TableDegree, ValueExtrapolation, BinaryOp as Op2, ValueEnvironment, ValueMethod, NotDifferentiable, Variable, UnaryOp, Local, HistoryOperator, HistoryRole,
 };
 
 #[test]
 fn a_delay_site_is_built_checked_printed_and_round_tripped() {
-    // `i(a, gnd) +> 0.5 * delay(v(a), td, 2e-9)`: one site D0 read once.
+    // `i(a, gnd) +> 0.5 * delay_within(a, td, 2e-9)`: one site read once.
     let ir = Operators::ir(|b| {
         let site = Operators::delay_site(b, Some(2e-9));
-        OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![site], ..OperatorWrites::default() }
+        OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], histories: vec![site], ..OperatorWrites::default() }
     });
     assert_eq!(ir.check(), vec![], "{}", ir);
     let text = ir.to_string();
     assert!(text.contains("delay0(probe(a, gnd), td, 2e-9) \"d\""), "{text}");
     assert!(text.contains("(0.5 * delay0.value)"), "{text}");
     let body = ir.bodies().next().expect("a body");
-    assert_eq!(body.delays().len(), 1);
+    assert_eq!(body.history_sites().of(HistoryOperator::Delay).len(), 1);
     assert_eq!(RoundTrip::of(&ir), ir);
     // The site's three parts and the read are dependencies, as a derivative's are.
-    assert_eq!(body.dependencies(DependencyTarget::DelayInput(0)).nodes, vec![0]);
-    assert_eq!(body.dependencies(DependencyTarget::DelayTime(0)).params, vec![0]);
-    assert!(body.dependencies(DependencyTarget::DelayMaximum(0)).nodes.is_empty());
-    assert_eq!(body.delay_reads(DependencyTarget::Flow(0)), vec![0]);
-    assert_eq!(body.dependencies(DependencyTarget::Flow(0)).delays, vec![0]);
+    assert_eq!(body.dependencies(DependencyTarget::History(HistoryOperator::Delay.site(0), HistoryRole::Input)).nodes, vec![0]);
+    assert_eq!(body.dependencies(DependencyTarget::History(HistoryOperator::Delay.site(0), HistoryRole::Time)).params, vec![0]);
+    assert!(body.dependencies(DependencyTarget::History(HistoryOperator::Delay.site(0), HistoryRole::Maximum)).nodes.is_empty());
+    assert_eq!(body.history_reads(DependencyTarget::Flow(0)), vec![HistoryOperator::Delay.site(0)]);
+    assert_eq!(body.dependencies(DependencyTarget::Flow(0)).histories, vec![HistoryOperator::Delay.site(0)]);
     // The output is an unknown of the system: it reaches a sum affinely.
     assert!(body.is_affine(0));
 }
@@ -57,7 +57,7 @@ fn a_delay_input_that_reads_a_site_local_prints_over_the_site_locals_and_round_t
         let mut site = Operators::delay_site(b, Some(2e-9));
         site.input = b.expression(Expression::Local(0), ValueType::F64, Operators::at());
         site.locals = vec![Local { name: "held".into(), value_type: ValueType::F64, mutable: false }];
-        OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![site], ..OperatorWrites::default() }
+        OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], histories: vec![site], ..OperatorWrites::default() }
     });
     let text = ir.to_string();
     assert!(text.contains("delay0(held, td, 2e-9) \"d\""), "{text}");
@@ -72,7 +72,7 @@ fn a_convolution_input_prints_over_the_site_locals() {
     let ir = Operators::ir(|b| {
         let mut site = Operators::convolution_site(b, None);
         site.input = b.expression(Expression::Local(0), ValueType::F64, Operators::at());
-        OperatorWrites { analog: vec![Operators::contribute_the_convolution(b, 0)], convolutions: vec![site], ..OperatorWrites::default() }
+        OperatorWrites { analog: vec![Operators::contribute_the_convolution(b, 0)], histories: vec![site], ..OperatorWrites::default() }
     });
     let text = ir.to_string();
     assert!(text.contains("convolution0(lag, |lag| (lag * td)"), "{text}");
@@ -85,17 +85,17 @@ fn a_delay_read_out_of_range_or_in_a_function_is_broken() {
     // `delay1` with one site, and `delay0` in a body with none.
     let one_site = Operators::ir(|b| {
         let site = Operators::delay_site(b, None);
-        OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 1)], delays: vec![site], ..OperatorWrites::default() }
+        OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 1)], histories: vec![site], ..OperatorWrites::default() }
     });
     assert!(Operators::names(&one_site.check(), "delay read of site 1, out of range (1 sites)"), "{:?}", one_site.check());
-    let none = Operators::ir(|b| OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![], ..OperatorWrites::default() });
+    let none = Operators::ir(|b| OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], histories: vec![], ..OperatorWrites::default() });
     assert!(Operators::names(&none.check(), "delay read of site 0, out of range (0 sites)"), "{:?}", none.check());
     // A function that reads a delay: a function has no body to own the site.
     let in_function = Operators::ir(|b| {
-        let read = b.expression(Expression::Delay(0), ValueType::F64, Operators::at());
+        let read = b.expression(Expression::History(HistoryOperator::Delay.site(0)), ValueType::F64, Operators::at());
         b.function(BuildFunctionSpec { name: "late".into(), origin: Operators::at(), params: vec![], return_type: ValueType::F64, locals: vec![], body: read });
         let site = Operators::delay_site(b, None);
-        OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], delays: vec![site], ..OperatorWrites::default() }
+        OperatorWrites { analog: vec![Operators::contribute_half_the_delay(b, 0)], histories: vec![site], ..OperatorWrites::default() }
     });
     assert!(Operators::names(&in_function.check(), "a delay read outside a body"), "{:?}", in_function.check());
 }
@@ -103,27 +103,27 @@ fn a_delay_read_out_of_range_or_in_a_function_is_broken() {
 
 #[test]
 fn a_convolution_site_is_built_checked_printed_and_round_tripped() {
-    // `i(a, gnd) +> convolve(v(a), |lag| lag * td, 1.0, |f| (1.0, f * td), 1e-4)`: one site read once, whose
+    // `i(a, gnd) +> convolve(a, |lag| lag * td, 1.0, |f| (1.0, f * td), 1e-4)`: one site read once, whose
     // closures read the site's own locals
     let ir = Operators::ir(|b| {
         let site = Operators::convolution_site(b, Some(1e-4));
-        OperatorWrites { analog: vec![Operators::contribute_the_convolution(b, 0)], convolutions: vec![site], ..OperatorWrites::default() }
+        OperatorWrites { analog: vec![Operators::contribute_the_convolution(b, 0)], histories: vec![site], ..OperatorWrites::default() }
     });
     assert_eq!(ir.check(), vec![], "{}", ir);
     let text = ir.to_string();
-    assert!(text.contains("convolution0(probe(a, gnd), |lag| (lag * td), 1.0, |f| (1.0, (f * td)), 0.0001, _) \"c\""), "{text}");
+    assert!(text.contains("convolution0(probe(a, gnd), |lag| (lag * td), 1.0, |f| (1.0, (f * td)), 0.0001) \"c\""), "{text}");
     assert!(text.contains("convolution0.value"), "{text}");
     let body = ir.bodies().next().expect("a body");
-    assert_eq!(body.convolutions().len(), 1);
+    assert_eq!(body.history_sites().of(HistoryOperator::Convolution).len(), 1);
     assert_eq!(RoundTrip::of(&ir), ir);
     // each part is a dependency of its own; the closures read the param through their own locals
-    assert_eq!(body.dependencies(DependencyTarget::ConvolutionInput(0)).nodes, vec![0]);
-    assert_eq!(body.dependencies(DependencyTarget::ConvolutionSecondIntegral(0)).params, vec![0]);
-    assert_eq!(body.dependencies(DependencyTarget::ConvolutionResponse(0)).params, vec![0]);
-    assert!(body.dependencies(DependencyTarget::ConvolutionSteady(0)).params.is_empty());
-    assert!(body.dependencies(DependencyTarget::ConvolutionAbsoluteTolerance(0)).params.is_empty());
-    assert_eq!(body.convolution_reads(DependencyTarget::Flow(0)), vec![0]);
-    assert_eq!(body.dependencies(DependencyTarget::Flow(0)).convolutions, vec![0]);
+    assert_eq!(body.dependencies(DependencyTarget::History(HistoryOperator::Convolution.site(0), HistoryRole::Input)).nodes, vec![0]);
+    assert_eq!(body.dependencies(DependencyTarget::History(HistoryOperator::Convolution.site(0), HistoryRole::SecondIntegral)).params, vec![0]);
+    assert_eq!(body.dependencies(DependencyTarget::History(HistoryOperator::Convolution.site(0), HistoryRole::Response)).params, vec![0]);
+    assert!(body.dependencies(DependencyTarget::History(HistoryOperator::Convolution.site(0), HistoryRole::Steady)).params.is_empty());
+    assert!(body.dependencies(DependencyTarget::History(HistoryOperator::Convolution.site(0), HistoryRole::AbsoluteTolerance)).params.is_empty());
+    assert_eq!(body.history_reads(DependencyTarget::Flow(0)), vec![HistoryOperator::Convolution.site(0)]);
+    assert_eq!(body.dependencies(DependencyTarget::Flow(0)).histories, vec![HistoryOperator::Convolution.site(0)]);
     // the output is an unknown of the system: it reaches a sum affinely
     assert!(body.is_affine(0));
 }
@@ -133,12 +133,13 @@ fn a_convolution_read_out_of_range_or_a_closure_local_out_of_its_table_is_broken
     // `convolution1` with one site; a site whose closures read locals its table does not hold
     let one_site = Operators::ir(|b| {
         let site = Operators::convolution_site(b, None);
-        OperatorWrites { analog: vec![Operators::contribute_the_convolution(b, 1)], convolutions: vec![site], ..OperatorWrites::default() }
+        OperatorWrites { analog: vec![Operators::contribute_the_convolution(b, 1)], histories: vec![site], ..OperatorWrites::default() }
     });
     assert!(Operators::names(&one_site.check(), "convolution read of site 1, out of range (1 sites)"), "{:?}", one_site.check());
     let no_locals = Operators::ir(|b| {
-        let site = ConvolutionSite { locals: vec![], ..Operators::convolution_site(b, None) };
-        OperatorWrites { analog: vec![Operators::contribute_the_convolution(b, 0)], convolutions: vec![site], ..OperatorWrites::default() }
+        let mut site = Operators::convolution_site(b, None);
+        site.locals.clear();
+        OperatorWrites { analog: vec![Operators::contribute_the_convolution(b, 0)], histories: vec![site], ..OperatorWrites::default() }
     });
     assert!(no_locals.check().iter().any(|b| b.item == "body Op convolution 0" && b.what == "closure parameter local 0 out of range"), "{:?}", no_locals.check());
 }
@@ -205,9 +206,10 @@ fn a_session_parameter_is_built_checked_printed_and_round_tripped() {
 fn a_session_parameter_read_out_of_range_or_typed_as_a_real_is_broken() {
     let none = Operators::ir(|b| OperatorWrites { analog: vec![Operators::contribute_the_session_parameter(b, 0)], ..OperatorWrites::default() });
     assert!(Operators::names(&none.check(), "session parameter read 0, out of range (0 parameters)"), "{:?}", none.check());
-    // the read is an `Option<f64>`: an `f64` type on it is a mismatch
+    // the read of whether the run gave the parameter is a `bool`: an `f64` type on it is a mismatch (T250, C148: the read is
+    // of one part, the presence or the value, where it was the `Option<f64>` pair)
     let typed = Operators::ir(|b| {
-        let read = b.expression(Expression::SessionParameter { parameter: 0 }, ValueType::F64, Operators::at());
+        let read = b.expression(Expression::SessionParameter { parameter: 0, part: piperine_ir::PresencePart::Present }, ValueType::F64, Operators::at());
         OperatorWrites { analog: vec![Operators::contribute(b, read)], session_parameters: vec![Operators::gmin()], ..OperatorWrites::default() }
     });
     assert!(!typed.check().is_empty(), "{typed}");
@@ -225,6 +227,31 @@ fn a_trace_site_is_built_checked_printed_and_round_tripped() {
     assert_eq!(RoundTrip::of(&ir), ir);
     // A trace reads what its fields read, and writes no row.
     assert_eq!(body.dependencies(DependencyTarget::Trace(0)).nodes, vec![0]);
+}
+
+#[test]
+fn a_trace_of_no_value_reads_the_condition_it_stands_under() {
+    // whether the record is written is all it has: with no field and with a text alone, its site reads the time
+    for text in [false, true] {
+        let ir = Operators::tracing_no_value(text);
+        assert_eq!(ir.check(), vec![], "{ir}");
+        let body = ir.bodies().next().expect("a body");
+        let read = body.dependencies(DependencyTarget::Trace(0));
+        assert_eq!((read.environment, read.nodes), (vec![ValueEnvironment::Time], vec![]), "{ir}");
+    }
+}
+
+#[test]
+fn the_queries_of_a_body_hold_its_traces_and_its_noise_densities() {
+    // a value only one of them reads has a pin because its query is among those of the body
+    let traced = Operators::tracing();
+    assert!(traced.bodies().next().expect("a body").targets().contains(&DependencyTarget::Trace(0)), "{traced}");
+    let noisy = Operators::ir(|b| {
+        let source = Operators::noise_site(b, None);
+        OperatorWrites { analog: vec![Operators::contribute_the_noise(b, 0)], noise_sources: vec![source], ..OperatorWrites::default() }
+    });
+    let targets = noisy.bodies().next().expect("a body").targets();
+    assert!(targets.contains(&DependencyTarget::NoiseDensity(0)) && targets.contains(&DependencyTarget::Fault), "{noisy}");
 }
 
 #[test]
@@ -255,46 +282,15 @@ fn a_trace_out_of_range_in_a_function_or_mistyped_is_broken() {
 struct Calculus;
 
 impl Calculus {
-    /// The design with `expression` as the value of a contribution, so `ir.check()` reads it, plus the
-    /// evaluator's reading of `expression` at `point`.
-    fn value_of(b: IrBuilder, expression: ExpressionId, point: Point) -> f64 {
-        let ir = Calculus::finished(b, expression);
-        Machine::new(&ir, point).value(expression).real()
-    }
-
-    /// Finishes `b` with one body whose `analog` block contributes `expression`.
-    fn finished(mut b: IrBuilder, expression: ExpressionId) -> Ir {
-        let el = Devices::electrical(&mut b);
-        let origin = Operators::at();
-        let k = BodyParam { name: "k".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1.5))), check: None, check_label: None, structural: false, origin: origin.clone() };
-        let contribute = Operators::contribute(&mut b, expression);
-        let node = |name: &str| BodyNode { name: name.into(), nature: el, role: NodeRole::Port, initial_value: None, origin: origin.clone() };
-        let body = b.body(BodySpec {
-            name: "Calculus".into(),
-            origin: origin.clone(),
-            params: vec![k],
-            nodes: vec![node("a"), node("b")],
-            branches: vec![Branch { plus: Terminal::Node(0), minus: Terminal::Ground, kind: BranchKind::Flow }],
-            limits: vec![],
-            stimuli: vec![],
-            locals: vec![],
-            analog: Some(vec![contribute]),
-            children: vec![],
-        });
-        let params = vec![TypeConstant::Real(IrReal::new(1.5))];
-        let top = b.instance(InstanceSpec { path: "Calculus".into(), name: "Calculus".into(), body, parent: None, nodes: vec![NodeRef::Ground, NodeRef::Ground], params, origin });
-        b.finish(top)
-    }
-
     /// `∂(build)/∂v(a, gnd)` evaluated at `point`: the derivative, and `ir.check()` of the design
     /// that contains it.
-    fn derivative_at(variable: Variable, point: Point, build: impl FnOnce(&mut IrBuilder) -> ExpressionId) -> f64 {
+    fn derivative_at(variable: Variable, point: EvaluationPoint, build: impl FnOnce(&mut IrBuilder) -> ExpressionId) -> f64 {
         let mut b = IrBuilder::new();
         let expression = build(&mut b);
-        let derivative = Differentiation::new(&mut b, BodyId(0), variable).of(expression).expect("differentiable");
-        let ir = Calculus::finished(b, derivative);
-        assert_eq!(ir.check(), vec![], "{ir}");
-        Machine::new(&ir, point).value(derivative).real()
+        let (derivative, locals) = Bench::resolved(&mut b, expression, variable).expect("differentiable");
+        let count = locals.len();
+        let ir = Bench::finished_in(b, derivative, locals, vec![]);
+        Machine::new(&ir, point).value_in_block(derivative, count).real()
     }
 
     /// The potential variable of the probe `v(a, gnd)`.
@@ -302,8 +298,8 @@ impl Calculus {
         Variable::Potential { plus: Terminal::Node(0), minus: Terminal::Ground }
     }
 
-    fn at(x: f64) -> Point {
-        Point { abscissa: x, other: 0.3, factor: 1.5, flow: 0.0 }
+    fn at(x: f64) -> EvaluationPoint {
+        EvaluationPoint { abscissa: x, other: 0.3, factor: 1.5, flow: 0.0 }
     }
 
     /// The probe `v(a, gnd)`.
@@ -320,7 +316,7 @@ impl Calculus {
         Operators::expression_builder(b).real(v)
     }
 
-    fn math(b: &mut IrBuilder, f: MathFn, arg: ExpressionId) -> ExpressionId {
+    fn math(b: &mut IrBuilder, f: ValueMethod, arg: ExpressionId) -> ExpressionId {
         Operators::expression_builder(b).math(f, arg)
     }
 
@@ -352,11 +348,11 @@ fn each_form_differentiates_by_the_rule_of_its_row() {
         ("k / x", 0.7, |b| { let (k, x) = (Calculus::gain(b), Calculus::variable(b)); Calculus::binary(b, Op2::Div, k, x) }, |x, k| -k / (x * x)),
         ("x / (x + k)", 0.7, |b| { let (x, y, k) = (Calculus::variable(b), Calculus::variable(b), Calculus::gain(b)); let s = Calculus::binary(b, Op2::Add, y, k); Calculus::binary(b, Op2::Div, x, s) }, |x, k| k / ((x + k) * (x + k))),
         ("-x", 0.7, |b| { let x = Calculus::variable(b); b.expression(Expression::Unary { operator: UnaryOp::Neg, expression: x }, ValueType::F64, Operators::at()) }, |_, _| -1.0),
-        ("exp(k*x)", 0.7, |b| { let (k, x) = (Calculus::gain(b), Calculus::variable(b)); let p = Calculus::binary(b, Op2::Mul, k, x); Calculus::math(b, MathFn::Exp, p) }, |x, k| k * (k * x).exp()),
-        ("ln(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, MathFn::Ln, x) }, |x, _| 1.0 / x),
-        ("sqrt(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, MathFn::Sqrt, x) }, |x, _| 0.5 / x.sqrt()),
-        ("abs(x), x > 0", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, MathFn::Abs, x) }, |_, _| 1.0),
-        ("abs(x), x < 0", -0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, MathFn::Abs, x) }, |_, _| -1.0),
+        ("exp(k*x)", 0.7, |b| { let (k, x) = (Calculus::gain(b), Calculus::variable(b)); let p = Calculus::binary(b, Op2::Mul, k, x); Calculus::math(b, ValueMethod::Exp, p) }, |x, k| k * (k * x).exp()),
+        ("ln(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, ValueMethod::Ln, x) }, |x, _| 1.0 / x),
+        ("sqrt(x)", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, ValueMethod::Sqrt, x) }, |x, _| 0.5 / x.sqrt()),
+        ("abs(x), x > 0", 0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, ValueMethod::Abs, x) }, |_, _| 1.0),
+        ("abs(x), x < 0", -0.7, |b| { let x = Calculus::variable(b); Calculus::math(b, ValueMethod::Abs, x) }, |_, _| -1.0),
         ("sin", 0.7, |b| { let x = Calculus::variable(b); Calculus::method(b, ValueMethod::Sin, x, vec![]) }, |x, _| x.cos()),
         ("cos", 0.7, |b| { let x = Calculus::variable(b); Calculus::method(b, ValueMethod::Cos, x, vec![]) }, |x, _| -x.sin()),
         ("tan", 0.7, |b| { let x = Calculus::variable(b); Calculus::method(b, ValueMethod::Tan, x, vec![]) }, |x, _| 1.0 / (x.cos() * x.cos())),
@@ -443,15 +439,15 @@ fn limit_is_transparent_to_ddx() {
 fn results_of_other_instances_are_held_constant() {
     // a site's result, an environment read and a session parameter do not move with v(a, gnd)
     for (row, make) in [
-        ("delay", Expression::Delay(0)),
+        ("delay", Expression::History(HistoryOperator::Delay.site(0))),
         ("noise", Expression::Noise(0)),
-        ("rate", Expression::Derivative(0)),
+        ("rate", Expression::History(HistoryOperator::Derivative.site(0))),
         ("env", Expression::Environment(ValueEnvironment::Temperature)),
-        ("simparam", Expression::SessionParameter { parameter: 0 }),
+        ("simparam", Expression::SessionParameter { parameter: 0, part: piperine_ir::PresencePart::Value }),
     ] {
         let mut b = IrBuilder::new();
         let read = b.expression(make, ValueType::F64, Operators::at());
-        let derivative = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(read).expect("differentiable");
+        let derivative = Bench::resolved(&mut b, read, Calculus::with_respect_to_a()).expect("differentiable").0;
         assert!(matches!(b.expression_kind(derivative), Some(Expression::Real(r)) if r.get() == 0.0), "{row}");
     }
 }
@@ -486,13 +482,13 @@ fn a_call_a_block_with_lets_and_a_second_derivative_differentiate() {
     });
     Calculus::agree("h(x)", block, 4.0 * 0.7f64.powi(3));
     // a second derivative needs no rule of its own: d²(x³)/dx² = 6x
-    let mut b = IrBuilder::new();
-    let (p, q, r) = (Calculus::variable(&mut b), Calculus::variable(&mut b), Calculus::variable(&mut b));
-    let square = Calculus::binary(&mut b, Op2::Mul, p, q);
-    let cube = Calculus::binary(&mut b, Op2::Mul, square, r);
-    let first = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(cube).expect("first");
-    let second = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(first).expect("second");
-    Calculus::agree("x^3''", Calculus::value_of(b, second, Calculus::at(0.7)), 6.0 * 0.7);
+    let curvature = Calculus::derivative_at(Calculus::with_respect_to_a(), Calculus::at(0.7), |b| {
+        let (p, q, r) = (Calculus::variable(b), Calculus::variable(b), Calculus::variable(b));
+        let square = Calculus::binary(b, Op2::Mul, p, q);
+        let value = Calculus::binary(b, Op2::Mul, square, r);
+        b.expression(Expression::Ddx { value, variable: Calculus::with_respect_to_a() }, ValueType::F64, Operators::at())
+    });
+    Calculus::agree("x^3''", curvature, 6.0 * 0.7);
 }
 
 #[test]
@@ -500,7 +496,7 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
     let refused = |build: &dyn Fn(&mut IrBuilder) -> ExpressionId| -> NotDifferentiable {
         let mut b = IrBuilder::new();
         let expression = build(&mut b);
-        Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(expression).expect_err("refused")
+        Bench::resolved(&mut b, expression, Calculus::with_respect_to_a()).expect_err("refused")
     };
     // a call through a `fn` pointer, a value that is neither a named function nor a closure written in the block, whose
     // argument moves with the leaf
@@ -514,9 +510,9 @@ fn a_form_with_no_rule_is_not_differentiable_by_name() {
     // a form with no row is a named error, never a silent 0: the levels of a value cast where an `f64` is read
     let cast = refused(&|b| {
         let expression = Calculus::variable(b);
-        b.expression(Expression::LevelCast { expression, to: ValueType::F64, tags: None }, ValueType::F64, Operators::at())
+        b.expression(Expression::LevelCast { expression, to: ValueType::F64, tags: None, part: piperine_ir::PresencePart::Value }, ValueType::F64, Operators::at())
     });
-    assert_eq!(cast.form, "an `unwrap`, `same` or `cast::<..>`");
+    assert_eq!(cast.form, "an `unwrap` or a `cast::<..>`");
     assert_eq!(cast.origin, Operators::at());
 }
 
@@ -528,14 +524,14 @@ fn a_closure_has_the_tangent_of_what_it_captured_a_function_of_its_own_type() {
     let function_type = ValueType::Fn(Vec::new(), Box::new(ValueType::F64));
     let body = Calculus::variable(&mut b);
     let closure = b.expression(Expression::Closure { params: vec![], body }, function_type.clone(), Operators::at());
-    let tangent = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(closure).expect("a closure differentiates");
+    let tangent = Bench::resolved(&mut b, closure, Calculus::with_respect_to_a()).expect("a closure differentiates").0;
     assert_eq!(b.expression_type(tangent), Some(&function_type));
     let Some(Expression::Closure { params, body }) = b.expression_kind(tangent).cloned() else { panic!("the tangent is not a closure: {:?}", b.expression_kind(tangent)) };
     assert!(params.is_empty());
     assert!(matches!(b.expression_kind(body), Some(Expression::Real(r)) if r.get() == 1.0), "{:?}", b.expression_kind(body));
     let fixed = Calculus::gain(&mut b);
     let still = b.expression(Expression::Closure { params: vec![], body: fixed }, function_type.clone(), Operators::at());
-    let zero = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(still).expect("a closure of a constant");
+    let zero = Bench::resolved(&mut b, still, Calculus::with_respect_to_a()).expect("a closure of a constant").0;
     let Some(Expression::Closure { body, .. }) = b.expression_kind(zero).cloned() else { panic!("the zero tangent is not a closure: {:?}", b.expression_kind(zero)) };
     assert!(matches!(b.expression_kind(body), Some(Expression::Real(r)) if r.get() == 0.0), "{:?}", b.expression_kind(body));
 }
@@ -548,22 +544,21 @@ fn the_derivative_of_a_table_is_its_slope_then_each_next_derivative() {
     let abscissa = Calculus::variable(&mut b);
     let control = TableControl { degree: TableDegree::Cubic, low: ValueExtrapolation::Constant, high: ValueExtrapolation::Constant };
     let table = vec![(IrReal::new(0.0), IrReal::new(0.0)), (IrReal::new(1.0), IrReal::new(2.0)), (IrReal::new(2.0), IrReal::new(3.0))];
-    let value = b.expression(Expression::Table { abscissa, table: table.clone(), control }, ValueType::F64, Operators::at());
+    let value = b.expression(Expression::Table { abscissa, order: 0, table: table.clone(), control }, ValueType::F64, Operators::at());
     let mut current = value;
     let mut orders = Vec::new();
     for _ in 0..3 {
-        current = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(current).expect("a table differentiates");
+        current = Bench::resolved(&mut b, current, Calculus::with_respect_to_a()).expect("a table differentiates").0;
         orders.push(match b.expression_kind(current) {
-            Some(Expression::TableSlope { .. }) => 1,
-            Some(Expression::TableDerivative { order, .. }) => *order,
+            Some(Expression::Table { order, .. }) => *order,
             other => panic!("the derivative is not an interpolant derivative: {other:?}"),
         });
     }
     assert_eq!(orders, [1, 2, 3]);
     // the abscissa that does not move with the variable has the derivative 0
     let fixed = Calculus::gain(&mut b);
-    let still = b.expression(Expression::Table { abscissa: fixed, table, control }, ValueType::F64, Operators::at());
-    let zero = Differentiation::new(&mut b, BodyId(0), Calculus::with_respect_to_a()).of(still).expect("a fixed table");
+    let still = b.expression(Expression::Table { abscissa: fixed, order: 0, table, control }, ValueType::F64, Operators::at());
+    let zero = Bench::resolved(&mut b, still, Calculus::with_respect_to_a()).expect("a fixed table").0;
     assert!(matches!(b.expression_kind(zero), Some(Expression::Real(r)) if r.get() == 0.0));
 }
 

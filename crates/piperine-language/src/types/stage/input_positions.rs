@@ -3,17 +3,16 @@
 //! `continuous`, the stage the argument of a value input admits (row 20); a value input that such a position of the callee
 //! reads, written there or through a `let`, a function's argument or a closure, makes each argument a caller gives it a
 //! position of that row, with that row's code. One rule for every row: the argument of `at` (row 14), a definition (row 12),
-//! the `td` or `max` of `delay` (row 15), the tolerances of `cross` (row 17), the kernel inputs of `convolve` (row 19), an
-//! argument of an `in` port (row 13), and any other row that reads a value input.
+//! a staged argument (row 5), an argument of an `in` port (row 13), and any other row that reads a value input.
 //!
 //! The callee may be typed after its caller, and an argument that is itself a value input of the caller leads on to the
 //! caller's callers, so the positions are matched once every declaration is typed, until no argument takes a new one.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, Design, PomResolution};
 
-use super::judge::{PositionJudge, PositionSite, PositionSites};
+use super::judge::{JudgedInput, PositionJudge, PositionSite, PositionSites};
 use super::{BindingValues, Stage};
 
 /// The reads of the value inputs of a design: which inputs the expression at a position reads.
@@ -32,14 +31,16 @@ impl<'s> InputPositions<'s> {
 
     /// Make each argument given to a value input that a limited position reads a position of that position's row, the
     /// earliest-limited one when several read it, until no argument takes a new position.
-    pub(super) fn note_arguments(&self, positions: &mut PositionSites, given: &[(DeclarationId, BodyExpressionId)]) {
-        let inputs: BTreeSet<DeclarationId> = given.iter().map(|(input, _)| *input).collect();
+    pub(super) fn note_arguments(&self, positions: &mut PositionSites, given: &[JudgedInput]) {
+        let inputs: BTreeSet<DeclarationId> = given.iter().map(|entry| entry.input).collect();
         loop {
             let read = self.limited_reads(positions, &inputs);
             let mut changed = false;
-            for (input, argument) in given {
-                let Some(position) = read.get(input) else { continue };
-                changed |= positions.note_input_argument(*argument, *input, position);
+            for entry in given {
+                let Some(argument) = entry.argument else { continue };
+                for (_, position) in read.iter().filter(|(input, _)| *input == entry.input) {
+                    changed |= positions.note_input_argument(argument, entry.input, position);
+                }
             }
             if !changed {
                 return;
@@ -47,21 +48,19 @@ impl<'s> InputPositions<'s> {
         }
     }
 
-    /// For each of `inputs` that a limited position reads, the position whose row admits least (the lower row on a tie).
-    fn limited_reads(&self, positions: &PositionSites, inputs: &BTreeSet<DeclarationId>) -> BTreeMap<DeclarationId, PositionSite> {
-        let mut read: BTreeMap<DeclarationId, PositionSite> = BTreeMap::new();
+    /// Each of `inputs` that a limited position reads, with that position, the position whose row admits least first (the lower
+    /// row on a tie).
+    fn limited_reads(&self, positions: &PositionSites, inputs: &BTreeSet<DeclarationId>) -> Vec<(DeclarationId, PositionSite)> {
+        let mut read: Vec<(DeclarationId, PositionSite)> = Vec::new();
         for site in positions.sites() {
-            let Some(limit) = PositionJudge::limit(site.row).filter(|limit| *limit < Stage::Continuous) else { continue };
+            if PositionJudge::limit(site.row).is_none_or(|limit| limit >= Stage::Continuous) {
+                continue;
+            }
             for input in self.inputs_read(site.expression, inputs) {
-                let earlier = match read.get(&input) {
-                    Some(known) => PositionJudge::limit(known.row).is_none_or(|known_limit| (limit, site.row.number) < (known_limit, known.row.number)),
-                    None => true,
-                };
-                if earlier {
-                    read.insert(input, *site);
-                }
+                read.push((input, *site));
             }
         }
+        read.sort_by_key(|(_, site)| (PositionJudge::limit(site.row), site.row.number));
         read
     }
 

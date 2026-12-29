@@ -1,0 +1,7 @@
+* a geometric resistor with the default width of 10 um
+V1 vin 0 DC 1
+R1 vin out rm l=30u
+R2 out 0 3000
+.model rm R rsh=1000
+.op
+.end

@@ -30,6 +30,14 @@ pub enum DigitalError {
         code: &'static str,
         /// The time in seconds that cannot be represented as ticks.
         seconds: f64,
+        /// The path of the instance whose commit or `at` asked for the time; empty when none did.
+        instance: String,
+        /// The statement index, of the commit or of the `at` arming, in the calling reaction.
+        statement: u32,
+        /// The tick of the instant the statement ran at.
+        tick: i64,
+        /// Whether the statement is an `at` arming its time; else it is a commit.
+        arms: bool,
     },
     /// E0435: a commit made with a NaN delay.
     NanDelay {
@@ -83,6 +91,16 @@ pub enum DigitalError {
         /// The construct the engine cannot run.
         what: &'static str,
     },
+    /// P0010: something of the design that a derivative reaches and that can carry none, refused by name.
+    NoGradient {
+        /// What it is, by its name in the design, and why.
+        what: String,
+    },
+    /// A defect in how a run with gradients is driven, which no design causes.
+    BrokenGradients {
+        /// What was not given or not kept.
+        what: String,
+    },
     /// A host write the engine refuses; nothing changed.
     HostWrite {
         /// The name of the destination net.
@@ -93,6 +111,16 @@ pub enum DigitalError {
 }
 
 impl DigitalError {
+    /// The refusal of what a run with gradients cannot carry: `what` names it.
+    pub(crate) fn gradients(what: String) -> DigitalError {
+        DigitalError::NoGradient { what }
+    }
+
+    /// What no design can cause in a run with gradients: `what` says what was not given or not kept.
+    pub(crate) fn broken_gradients(what: String) -> DigitalError {
+        DigitalError::BrokenGradients { what }
+    }
+
     /// The `Fault` of a device call that failed with `error` at `tick`, in the instance at path `instance`.
     pub(crate) fn device_fault(error: CallError, tick: DigitalTick, instance: &str) -> DigitalError {
         DigitalError::Fault { code: error.code, message: error.message, tick: tick.0, instance: instance.to_string() }
@@ -110,8 +138,13 @@ impl fmt::Display for DigitalError {
                 f,
                 "DAG digital eval: back-edge loop did not converge in {iterations} iters at t={time}"
             ),
-            DigitalError::TickRange { code, seconds } => {
-                write!(f, "{code}: {seconds} s is outside the range of the tick count")
+            DigitalError::TickRange { code, seconds, instance, statement, tick, arms } => {
+                write!(f, "{code}: {seconds} s is outside the range of the tick count")?;
+                if instance.is_empty() {
+                    return Ok(());
+                }
+                let what = if *arms { "`at`" } else { "commit" };
+                write!(f, " in the {what} (statement {statement}) of `{instance}` at tick {tick}")
             }
             DigitalError::NanDelay { code, instance, statement } => {
                 write!(f, "{code}: NaN delay in statement {statement} of `{instance}`")
@@ -127,6 +160,8 @@ impl fmt::Display for DigitalError {
             }
             DigitalError::Bind { rule, what } => write!(f, "bind rule {rule} broken: {}", what.join("; ")),
             DigitalError::Unsupported { what } => write!(f, "unsupported: {what}"),
+            DigitalError::NoGradient { what } => write!(f, "P0010: {what}"),
+            DigitalError::BrokenGradients { what } => write!(f, "internal error in the gradients of the digital side: {what}"),
             DigitalError::HostWrite { net, reason } => write!(f, "host write to net `{net}` refused: {reason}"),
         }
     }

@@ -4,10 +4,12 @@
 //! the carriers of a discrete nature hold is the `V` of its `impl Discrete<V>`, and the quantities of a continuous
 //! nature are the types `Q` of its impls of `Potential<Q>` and `Flow<Q>`.
 
+use std::collections::BTreeMap;
+
 use super::Design;
-use super::body::{BodyExpressionKind, BodyStatementKind, BodyTypeKind, ProbeRole};
-use super::declaration::{DeclarationKind, FnParamData, GenericParamData};
-use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId};
+use super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind, ProbeRole};
+use super::declaration::{DeclarationKind, DeclaredFieldsForm, FnParamData, GenerationData, GenericParamData};
+use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId, PatternId};
 use super::language_items::LanguageItem;
 use super::resolution::PomResolution;
 use super::{GenericArgumentNode, GenericArgumentsNode};
@@ -62,6 +64,59 @@ impl Design {
         }
     }
 
+    /// The slots of the parameters of `function`, a function over a carrier (§14 rule 3a), that name its branch: the first, and
+    /// the second node, whose type is an option of the type of the first, as `potential` declares them.
+    pub fn carrier_parameters(&self, function: DeclarationId) -> Vec<usize> {
+        let types = self.parameter_types(function);
+        let Some(first) = types.first().map(|written| self.type_resolution(*written)) else { return Vec::new() };
+        types.iter().enumerate().filter(|(slot, written)| *slot == 0 || self.optional_type(**written).is_some_and(|held| self.type_resolution(held) == first)).map(|(slot, _)| slot).collect()
+    }
+
+    /// The written type of each named parameter of `function`, in order.
+    fn parameter_types(&self, function: DeclarationId) -> Vec<BodyTypeId> {
+        let written = |child: &DeclarationId| match &self.declaration_data(*child).kind {
+            DeclarationKind::FnParam(FnParamData::Named { value_type }) => Some(*value_type),
+            _ => None,
+        };
+        self.declaration_data(function).children.iter().filter_map(written).collect()
+    }
+
+    /// The type `T` of a written `T?` or `Option<T>`; `None` for any other type.
+    fn optional_type(&self, written: BodyTypeId) -> Option<BodyTypeId> {
+        match &self.type_node(written).kind {
+            BodyTypeKind::Optional(held) => Some(*held),
+            BodyTypeKind::Path(path) if self.language_items().names(self.path_resolution(*path), LanguageItem::Option) => self.first_type_argument(*path),
+            _ => None,
+        }
+    }
+
+    /// The slot of the parameter of `function` named `name`.
+    fn parameter_slot(&self, function: DeclarationId, name: &str) -> Option<usize> {
+        let mut parameters = self.declaration_data(function).children.iter().filter(|child| matches!(self.declaration_data(**child).kind, DeclarationKind::FnParam(_)));
+        parameters.position(|parameter| self.declaration_data(*parameter).name.as_ref().is_some_and(|declared| declared.text == name))
+    }
+
+    /// The function over a carrier the call `expression` calls by the name of its declaration (§14 rule 3a),
+    /// `None` for any other expression.
+    pub fn called_carrier_function(&self, expression: BodyExpressionId) -> Option<LanguageItem> {
+        let BodyExpressionKind::Call { callee, .. } = &self.expression_node(expression).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return None };
+        self.language_items().resolved(self.path_resolution(*path)).filter(|item| item.reads_a_carrier())
+    }
+
+    /// The arguments of the call `expression` of a function over a carrier that name its branch, as written: the first one, and the one
+    /// that binds the second node. Empty for any other expression.
+    pub fn carrier_arguments(&self, expression: BodyExpressionId) -> Vec<BodyExpressionId> {
+        let Some(function) = self.called_carrier_function(expression).and_then(|item| self.language_items().declaration(item)) else { return Vec::new() };
+        let BodyExpressionKind::Call { arguments, .. } = &self.expression_node(expression).kind else { return Vec::new() };
+        let carriers = self.carrier_parameters(function);
+        let names_carrier = |(at, argument): &(usize, &crate::pom::BodyArgument)| match &argument.name {
+            Some(name) => self.parameter_slot(function, &name.text).is_some_and(|slot| carriers.contains(&slot)),
+            None => carriers.contains(at),
+        };
+        arguments.iter().enumerate().filter(names_carrier).map(|(_, argument)| argument.value).collect()
+    }
+
     /// Whether a call of what `resolution` names is a probe: `potential`, `flow` or a probe function.
     pub fn names_probe(&self, resolution: PomResolution) -> bool {
         self.probe_role(resolution).is_some()
@@ -82,8 +137,7 @@ impl Design {
     }
 
     /// What the callee of the one call the body of `function` is names, when `function` forwards its parameters to it:
-    /// one or two parameters, the call's arguments those parameters in order, a second argument `None` or left out where
-    /// the function has one parameter.
+    /// one or two parameters, the call's arguments those parameters in order.
     fn passed_on_probe(&self, function: DeclarationId) -> Option<PomResolution> {
         let DeclarationKind::Fn(data) = &self.declaration_data(function).kind else { return None };
         let [statement] = data.body.as_ref()?.statements.as_slice() else { return None };
@@ -95,12 +149,11 @@ impl Design {
         }
         let forwards = match (parameters.as_slice(), arguments.as_slice()) {
             ([first], [a]) => self.names_declaration(a.value, *first),
-            ([first], [a, b]) => self.names_declaration(a.value, *first) && self.names_none(b.value),
             ([first, second], [a, b]) => self.names_declaration(a.value, *first) && self.names_declaration(b.value, *second),
             _ => false,
         };
         let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return None };
-        forwards.then(|| self.last_resolution(*path))
+        forwards.then(|| self.path_resolution(*path))
     }
 
     /// The named parameters of `function` in order; `None` when it has `self` or a variadic one.
@@ -116,25 +169,219 @@ impl Design {
         Some(found)
     }
 
+    /// How many references a reference is followed through (`let s = r;`, a function that returns its argument): what a chain longer
+    /// than this names is not known, for the reverse tables, the checker and the elaborator alike.
+    pub(crate) const DEEPEST_REFERENCE: usize = 32;
+
+    /// The generation `for`s around the declaration `declaration` in its module, outermost first.
+    pub(crate) fn generation_loops(&self, declaration: DeclarationId) -> Vec<DeclarationId> {
+        let mut loops = Vec::new();
+        let mut at = self.declaration_data(declaration).parent;
+        while let Some(current) = at {
+            let data = self.declaration_data(current);
+            match data.kind {
+                DeclarationKind::Generation(GenerationData::For { .. }) => loops.push(current),
+                DeclarationKind::Module(_) => break,
+                _ => {}
+            }
+            at = data.parent;
+        }
+        loops.reverse();
+        loops
+    }
+
+    /// Whether `function` is declared in a trait.
+    pub(crate) fn is_trait_function(&self, function: DeclarationId) -> bool {
+        self.declaration_data(function).parent.is_some_and(|parent| matches!(self.declaration_data(parent).kind, DeclarationKind::Trait(_)))
+    }
+
+    /// Whether `module` declares a result (`-> T`): the value an instance of it feeds back (§8.3.5). A placement of it is then an
+    /// operator, its code lowered in the body that places it (Appendix C.1.1); every other module has a body of its own.
+    pub(crate) fn declares_result(&self, module: DeclarationId) -> bool {
+        matches!(&self.declaration_data(module).kind, DeclarationKind::Module(data) if data.return_type.is_some())
+    }
+
+    /// Whether `pattern` is the rest of an array pattern: `..` or `name @ ..`.
+    pub(crate) fn is_rest_pattern(&self, pattern: PatternId) -> bool {
+        match self.pattern_node(pattern).kind {
+            BodyPatternKind::Rest => true,
+            BodyPatternKind::Identifier { sub: Some(sub), .. } => matches!(self.pattern_node(sub).kind, BodyPatternKind::Rest),
+            _ => false,
+        }
+    }
+
+    /// Whether `pattern` reads no more of an enum value than which variant it holds (§8.1.2): `_`, a variant with nothing of
+    /// its fields bound or tested, or an or-pattern of these.
+    pub(crate) fn reads_the_variant_alone(&self, pattern: PatternId) -> bool {
+        let is_variant = |resolution: PomResolution| matches!(resolution, PomResolution::Declaration(declaration) if matches!(self.declaration_data(declaration).kind, DeclarationKind::Variant(_)));
+        let ignored = |part: PatternId| matches!(self.pattern_node(part).kind, BodyPatternKind::Wild | BodyPatternKind::Rest);
+        match &self.pattern_node(pattern).kind {
+            BodyPatternKind::Wild => true,
+            BodyPatternKind::Path(path) => is_variant(self.path_resolution(*path)),
+            BodyPatternKind::Identifier { sub: None, resolution, .. } => is_variant(*resolution),
+            BodyPatternKind::TupleStruct { path, patterns } => is_variant(self.path_resolution(*path)) && patterns.iter().all(|part| ignored(*part)),
+            BodyPatternKind::Struct { path, fields, .. } => is_variant(self.path_resolution(*path)) && fields.iter().all(|field| field.binding.is_none() && field.pattern.is_some_and(ignored)),
+            BodyPatternKind::Or(alternatives) => alternatives.iter().all(|alternative| self.reads_the_variant_alone(*alternative)),
+            _ => false,
+        }
+    }
+
+    /// Whether some variant of the enum `declaration` has fields, so that which variant a value holds is less than the value.
+    pub(crate) fn enum_carries_a_payload(&self, declaration: DeclarationId) -> bool {
+        self.declaration_data(declaration).children.iter().any(|child| matches!(&self.declaration_data(*child).kind, DeclarationKind::Variant(variant) if variant.form != DeclaredFieldsForm::Unit))
+    }
+
     /// Whether `expr` is a path that names the declaration `wanted`.
     fn names_declaration(&self, expr: BodyExpressionId, wanted: DeclarationId) -> bool {
-        matches!(&self.expression_node(expr).kind, BodyExpressionKind::Path(path) if self.last_resolution(*path) == PomResolution::Declaration(wanted))
+        matches!(&self.expression_node(expr).kind, BodyExpressionKind::Path(path) if self.path_resolution(*path) == PomResolution::Declaration(wanted))
     }
 
-    /// Whether `expr` is a path that names `Option::None`: a probe's second node left out.
+    /// The expression that carries the value of `expr` when `expr` only passes it on: through parentheses and through a block
+    /// whose one statement is its value (`(m)`, `{ m }`). What an expression is read as, not how it is written.
+    pub fn same_value(&self, expr: BodyExpressionId) -> BodyExpressionId {
+        let mut at = expr;
+        loop {
+            match &self.expression_node(at).kind {
+                BodyExpressionKind::Parenthesized(inner) => at = *inner,
+                BodyExpressionKind::Block(block) => match block.statements.as_slice() {
+                    [only] => match &self.statement_node(*only).kind {
+                        BodyStatementKind::Expression { expression, semi: false } => at = *expression,
+                        _ => return at,
+                    },
+                    _ => return at,
+                },
+                _ => return at,
+            }
+        }
+    }
+
+    /// Whether `expr` is the value `Option::None`: a `max` left out.
     pub fn names_none(&self, expr: BodyExpressionId) -> bool {
-        matches!(&self.expression_node(expr).kind, BodyExpressionKind::Path(path) if self.language_items().names(self.last_resolution(*path), LanguageItem::OptionNone))
+        let value = self.same_value(expr);
+        matches!(&self.expression_node(value).kind, BodyExpressionKind::Path(path) if self.language_items().names(self.path_resolution(*path), LanguageItem::OptionNone))
     }
 
-    /// What the last segment of `path` resolved to.
-    fn last_resolution(&self, path: PathId) -> PomResolution {
-        self.path_node(path).segments.last().map_or(PomResolution::Unresolved, |segment| segment.resolution)
+    /// Whether `resolution` names the constructor of the present value of the optional enum (`Some`).
+    pub fn names_some_constructor(&self, resolution: PomResolution) -> bool {
+        self.language_items().names(resolution, LanguageItem::OptionSome)
+    }
+
+    /// What `expr` gives `Some`, when it is the present value of an optional written in place (`Some(a)`).
+    pub fn given_to_some(&self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
+        let BodyExpressionKind::Call { callee, arguments, .. } = &self.expression_node(self.same_value(expr)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return None };
+        let [argument] = arguments.as_slice() else { return None };
+        self.names_some_constructor(self.path_resolution(*path)).then_some(argument.value)
+    }
+
+    /// The value input of the enclosing module that `expr` forwards: a port of a value type that `expr` is, once what only
+    /// passes a value on is looked through. A param, a `let` or a `const` is no value input.
+    pub fn input_it_forwards(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        let value = self.same_value(expr);
+        let BodyExpressionKind::Path(path) = &self.expression_node(value).kind else { return None };
+        let PomResolution::Declaration(declaration) = self.path_resolution(*path) else { return None };
+        let DeclarationKind::Port(port) = &self.declaration_data(declaration).kind else { return None };
+        (self.nature_of(port.value_type).is_none() && !self.is_bundle_owner(declaration)).then_some(declaration)
+    }
+
+    /// The value inputs of the enclosing module read anywhere in `expr` (itself included), each once: what a caller's
+    /// argument stands for there (the argument map of the placements).
+    pub fn inputs_read_in(&self, expr: BodyExpressionId) -> std::collections::BTreeSet<DeclarationId> {
+        let mut below = Vec::new();
+        crate::pom::BodyWalk::new(self).descendants_depth_first(expr, &mut below);
+        below.into_iter().filter_map(|at| self.input_it_forwards(at)).collect()
+    }
+
+    /// The names the pattern `pattern` binds.
+    pub fn pattern_bindings(&self, pattern: PatternId) -> Vec<DeclarationId> {
+        let mut bound = Vec::new();
+        let mut open = vec![pattern];
+        while let Some(at) = open.pop() {
+            match &self.pattern_node(at).kind {
+                BodyPatternKind::Identifier { sub, binding, .. } => {
+                    bound.push(*binding);
+                    open.extend(sub);
+                }
+                BodyPatternKind::Tuple(items) | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) | BodyPatternKind::TupleStruct { patterns: items, .. } => open.extend(items),
+                BodyPatternKind::Struct { fields, .. } => {
+                    bound.extend(fields.iter().filter_map(|field| field.binding));
+                    open.extend(fields.iter().filter_map(|field| field.pattern));
+                }
+                BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => {}
+            }
+        }
+        bound
+    }
+
+    /// The names the pattern `pattern` binds, each with the declaration a read of it resolves to. The alternatives of an
+    /// or-pattern bind the same names (§1.6.8), each with a declaration of its own: a read resolves to that of the last one.
+    pub fn names_read_from(&self, pattern: PatternId) -> BTreeMap<String, DeclarationId> {
+        let mut read = BTreeMap::new();
+        let mut open = vec![pattern];
+        // the last pattern pushed is the first taken, so the first declaration found of a name is the last one written
+        while let Some(at) = open.pop() {
+            match &self.pattern_node(at).kind {
+                BodyPatternKind::Identifier { name, sub, binding, resolution } => {
+                    open.extend(sub);
+                    if matches!(resolution, PomResolution::Unresolved) {
+                        read.entry(name.text.clone()).or_insert(*binding);
+                    }
+                }
+                BodyPatternKind::Tuple(items) | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) | BodyPatternKind::TupleStruct { patterns: items, .. } => open.extend(items),
+                BodyPatternKind::Struct { fields, .. } => {
+                    for field in fields {
+                        if let Some(binding) = field.binding {
+                            read.entry(field.name.text.clone()).or_insert(binding);
+                        }
+                        open.extend(field.pattern);
+                    }
+                }
+                BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => {}
+            }
+        }
+        read
+    }
+
+    /// The names the pattern `pattern` defines, in source order, each with the declaration a read of it resolves to: a name that is
+    /// the path of a constant, a unit variant or a unit struct defines none (§1 rule 14), and one the alternatives of an or-pattern
+    /// all bind is one name (§1.6.8), that of the last alternative. A name bound twice where no alternative stands between
+    /// (§1.6.10), or by some alternatives alone, stays as often as it is written there.
+    pub fn names_defined_by(&self, pattern: PatternId) -> Vec<(String, DeclarationId)> {
+        match &self.pattern_node(pattern).kind {
+            BodyPatternKind::Identifier { name, sub, binding, resolution: PomResolution::Unresolved } => {
+                let inside = sub.iter().flat_map(|sub| self.names_defined_by(*sub));
+                std::iter::once((name.text.clone(), *binding)).chain(inside).collect()
+            }
+            BodyPatternKind::Tuple(items) | BodyPatternKind::Array(items) | BodyPatternKind::TupleStruct { patterns: items, .. } => items.iter().flat_map(|item| self.names_defined_by(*item)).collect(),
+            BodyPatternKind::Struct { fields, .. } => fields
+                .iter()
+                .flat_map(|field| {
+                    let own = field.binding.map(|binding| (field.name.text.clone(), binding));
+                    own.into_iter().chain(field.pattern.iter().flat_map(|inner| self.names_defined_by(*inner)))
+                })
+                .collect(),
+            BodyPatternKind::Or(alternatives) => self.names_of_alternatives(alternatives),
+            BodyPatternKind::Identifier { .. } | BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => Vec::new(),
+        }
+    }
+
+    /// The names the or-pattern of `alternatives` defines: those of the last one, then each an earlier one binds that no later one
+    /// does, or binds more often.
+    fn names_of_alternatives(&self, alternatives: &[PatternId]) -> Vec<(String, DeclarationId)> {
+        let mut defined: Vec<(String, DeclarationId)> = Vec::new();
+        for alternative in alternatives.iter().rev() {
+            let bound = self.names_defined_by(*alternative);
+            let times = |names: &[(String, DeclarationId)], name: &str| names.iter().filter(|(other, _)| other == name).count();
+            let more: Vec<(String, DeclarationId)> = bound.iter().enumerate().filter(|(at, (name, _))| times(&bound[..*at], name) >= times(&defined, name)).map(|(_, entry)| entry.clone()).collect();
+            defined.extend(more);
+        }
+        defined
     }
 
     /// Whether the bound `path` names a trait that is `Nature` or reaches it through its supertraits, however far
     /// (`Continuous: Nature`, `Flow<Q>: Continuous`): the parameter it bounds stands for a nature (§3.7.3, §4).
     pub fn bound_gives_nature(&self, path: PathId) -> bool {
-        let mut pending = vec![self.last_resolution(path)];
+        let mut pending = vec![self.path_resolution(path)];
         let mut seen = Vec::new();
         while let Some(resolution) = pending.pop() {
             match resolution {
@@ -142,7 +389,7 @@ impl Design {
                 PomResolution::Declaration(declaration) if !seen.contains(&declaration) => {
                     seen.push(declaration);
                     if let DeclarationKind::Trait(data) = &self.declaration_data(declaration).kind {
-                        pending.extend(data.supertraits.iter().map(|supertrait| self.last_resolution(*supertrait)));
+                        pending.extend(data.supertraits.iter().map(|supertrait| self.path_resolution(*supertrait)));
                     }
                 }
                 _ => {}
@@ -220,7 +467,7 @@ impl Design {
         let PomResolution::Declaration(parameter) = self.type_resolution(ty) else { return false };
         let DeclarationKind::GenericParam(GenericParamData::Type { bounds, .. }) = &self.declaration_data(parameter).kind else { return false };
         bounds.iter().any(|bound| {
-            self.language_items().names(self.last_resolution(*bound), capability)
+            self.language_items().names(self.path_resolution(*bound), capability)
                 && self.first_type_argument(*bound).is_some_and(|argument| self.type_resolution(argument) == PomResolution::Declaration(quantity))
         })
     }
@@ -230,7 +477,7 @@ impl Design {
         impls.iter().find_map(|candidate| {
             let DeclarationKind::Impl(data) = &self.declaration_data(*candidate).kind else { return None };
             let path = data.trait_?;
-            self.language_items().names(self.last_resolution(path), item).then_some((*candidate, path))
+            self.language_items().names(self.path_resolution(path), item).then_some((*candidate, path))
         })
     }
 

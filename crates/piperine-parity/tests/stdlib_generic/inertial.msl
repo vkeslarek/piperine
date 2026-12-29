@@ -35,7 +35,7 @@ digital for ModeBench {
     on at(53n) { x <- Mode::Idle; }
     on at(70n) { x <- Mode::Run; }
     on at(76n) { x <- Mode::Idle; }
-    on every(0.5n, 1n) { emit("y", value: y); }
+    on every(0.5n, 1n) { emit("mode", value: y); }
 }
 
 // `inertial` at `Option<u8>` (GAPS L89: the result of a module read as an `Option`): `None` until `Some(3)` holds for 20 ns

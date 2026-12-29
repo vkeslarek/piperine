@@ -1,0 +1,9 @@
+//! items: 14.2.3
+//! expect: refuse E0459 at 8:13
+module Top() {
+    signal p: Electrical;
+    signal q: Electrical;
+}
+analog for Top {
+    v(q) +> ddx(ddt(p), v(p));
+}

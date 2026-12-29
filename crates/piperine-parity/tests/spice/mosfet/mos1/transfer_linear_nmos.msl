@@ -1,0 +1,12 @@
+//! Twin of `transfer_linear_nmos.cir`: the drain current in cutoff and in the linear region: the transfer curve of an n-channel transistor at vds = 0.1 V.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module TransferLinearNmos() {
+    signal g: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 0.0 }(g, gnd);
+    let v2 = Source { dc: 0.1 }(d, gnd);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(10e-6), l: Some(2e-6), vto: Some(0.7), kp: Some(4e-5), gamma: Some(0.45), phi: Some(0.6), lambda: 0.03 }(d, g, gnd, gnd);
+}

@@ -1,0 +1,8 @@
+* the quantities ngspice reports for an n-channel level-1 JFET whose gate-source junction conducts, area 2.5 and m 3
+VD d 0 DC 1.5
+VG g 0 DC 0.65
+J1 d g 0 ncard area=2.5 m=3
+.model ncard njf (vt0=-2 beta=2e-4 b=0.9 cgs=10p cgd=5p pb=0.6 rd=20 rs=10 lambda=0.02 is=1e-14)
+.options reltol=1e-6
+.op
+.end

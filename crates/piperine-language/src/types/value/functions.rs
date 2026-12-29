@@ -2,7 +2,7 @@
 //! the initializer of a `const`.
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BlockNode, DeclarationData, DeclarationId, DeclarationKind, FileId, FnParamData, LanguageItem};
+use crate::pom::{BlockNode, DeclarationData, DeclarationId, DeclarationKind, FileId, FnParamData};
 
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
@@ -41,16 +41,9 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// The declared parameter types and result of a function, or `None` after a `P0001`.
+    /// The declared parameter types and result of a function with no generic parameter, or `None` after a diagnostic. A
+    /// generic one has no signature until a use instantiates it (`generic_call`, `generic_function_value`).
     pub(in crate::types) fn signature(&mut self, decl: DeclarationId) -> Option<(Vec<CheckedType>, CheckedType)> {
-        let data = self.state.design.declaration_data(decl);
-        if data.generics_span.is_some() {
-            // a use of a generic function binds its arguments after inference (T20, T21): until then
-            // a call or a function value of one is outside the subset
-            let (file, span) = (data.file, data.span);
-            self.refuse(file, span, ValueForm::GenericFunction);
-            return None;
-        }
         let parts = self.signature_parts(decl)?;
         let params: Option<Vec<CheckedType>> = parts.params.iter().map(|(_, ty)| ty.clone()).collect();
         match (parts.ok, params, parts.return_type) {
@@ -92,14 +85,9 @@ impl ExpressionTyping<'_, '_> {
             // is checked once at its definition (Q1 (c))
             self.generics().generic_signature(decl);
         }
-        // a generic `extern "intrinsic"` function (the library's `logic`, `matches_bits`, `parse_table`) is typed through
-        // the generic path like any generic function; a core function of `std/core.msl` (§14) by its declared signature;
-        // `finish`, `check` and `include_str`, which the engine runs, are typed as any function (§19 rule 4, §20), and so is
-        // an `extern "intrinsic"` function of a trait `impl` in `std`, whose body the engine gives; the
-        // other `extern` functions keep their refusal
-        let typed_as_declared = self.state.design.language_items().item(decl).is_some_and(LanguageItem::is_typed_as_declared);
-        let intrinsic_of_std = f.is_intrinsic() && self.state.design.is_function_of_a_trait_impl_in_std(decl);
-        if f.abi.is_some() && data.generics_span.is_none() && !typed_as_declared && !intrinsic_of_std && !self.state.design.is_core_primitive(decl) {
+        // an `extern "intrinsic"` function is the engine's, typed by its declared signature; outside `std` it is `E0125`, and a
+        // guard holds that each one of `std` has what runs it. Any other `extern` function is refused.
+        if f.abi.is_some() && !f.is_intrinsic() {
             self.refuse(data.file, data.span, ValueForm::ExternFunction);
             ok = false;
         }
@@ -107,23 +95,20 @@ impl ExpressionTyping<'_, '_> {
         for child in data.children.iter().copied() {
             let DeclarationKind::FnParam(p) = &self.state.design.declaration_data(child).kind else { continue };
             let ty = match p {
-                FnParamData::Named { value_type: ty } => self.lower_type(*ty),
+                FnParamData::Named { value_type: ty } => self.lower_signature_type(*ty),
                 FnParamData::SelfValue => self.self_parameter(decl, child),
                 FnParamData::Variadic { value_type: ty } => {
                     let written = self.lower_type(*ty);
                     self.named_variadic_type(decl, child, written)
                 }
-                FnParamData::Error => {
-                    let d = self.state.design.declaration_data(child);
-                    self.refuse(d.file, d.span, ValueForm::SelfParameter);
-                    None
-                }
+                // a malformed parameter has the parser's diagnostic
+                FnParamData::Error => None,
             };
             ok &= ty.is_some();
             params.push((child, ty));
         }
         let ret = match f.return_type {
-            Some(r) => self.lower_type(r),
+            Some(r) => self.lower_signature_type(r),
             None => Some(CheckedType::Unit),
         };
         ok &= ret.is_some();
@@ -160,15 +145,12 @@ impl ExpressionTyping<'_, '_> {
             self.state.values.set_fn_where(false);
         }
         for (param, ty) in parts.params {
-            match ty {
-                // QC3: §3 rule 7 makes a nature parameter a handle and says nothing of an array of them
-                Some(array @ CheckedType::Array(..)) if array.is_carrier_element() => {
-                    let (file, span) = (self.state.design.declaration_data(param).file, self.state.design.declaration_data(param).span);
-                    self.refuse(file, span, ValueForm::ArrayOfCarriersAsFunctionParameter);
-                    self.state.values.poison(param);
-                }
+            // the `self` of an `impl` for `N: Discrete<T>` is the carrier a parameter of that bound is; its signature keeps the type the
+            // `impl` is written for, which the receiver is matched with
+            match ty.and_then(|ty| if f.body.is_some() { self.carriers().carrier_of_parameter(ty) } else { Some(ty) }) {
                 Some(ty) => {
                     self.modules().note_handle(param, &ty);
+                    let ty = self.parameter_in_the_body(param, ty);
                     self.state.result.locals.insert(param, ty);
                 }
                 None => {
@@ -176,9 +158,8 @@ impl ExpressionTyping<'_, '_> {
                 }
             }
         }
-        // before the body: a handle kept is `E0133`, not the mismatch the same span would also report
-        self.modules().check_handle_result(decl, parts.return_type.as_ref());
-        self.modules().check_handle_uses(decl);
+        // before the body: a handle kept is `E0133` and one handed back `E0112`, not the mismatch the same span would also report
+        self.modules().check_handle_uses(decl, parts.return_type.as_ref());
         self.state.values.begin_function(ExitFrame::new(parts.return_type.clone(), false));
         if let Some(body) = &f.body {
             let design = self.state.design;
@@ -193,7 +174,8 @@ impl ExpressionTyping<'_, '_> {
             (None, _) if data.parent.is_some_and(|parent| matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Trait(_))) => {}
             // an `extern` function is implemented outside the language: its signature is all there is to check
             (None, _) if f.abi.is_some() => {}
-            (None, _) => self.refuse(data.file, data.span, ValueForm::FunctionWithoutBody),
+            // the resolver refused any other function that has none (`E0125`, §3 rule 2)
+            (None, _) => {}
         }
         self.state.values.set_context(TypeCheckContext::Module);
     }

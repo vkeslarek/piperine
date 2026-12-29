@@ -6,23 +6,29 @@
 
 use piperine_abi::caller::{CallError, DeviceHandle};
 use piperine_abi::raw::{ShapeLayout, RawShape};
-use piperine_abi::shape::specification::LinkageKind;
+use piperine_abi::shape::specification::{Aspect, LinkageKind};
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
 
+use std::cmp::Ordering;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::call_plan::{CallPlans, DeviceCalls, SharedScratch};
+use crate::change_measure::ChangeMeasure;
 use crate::dag::Dag;
+use crate::engine::crossing_gate::CrossingGate;
 use crate::run::{MicrostepScratch, Phase};
 use crate::store::Store;
 use crate::observe::{ObservationNames, ObservedEvent};
 use crate::net::{DigitalNetId, DigitalNetKind, DigitalNetSpec};
+use crate::param_block::ParamBlocks;
 use crate::tick::TickResolution;
 use crate::error::DigitalError;
 use crate::fused::{FusedPasses, FusedTable, FusedUnit, NetSlice};
 use crate::pin_tables::{PinPlace, PinTables};
-use crate::reading::{CellReading, InstanceReading, PinKind};
+use crate::reading::{CellReading, InstanceReading, PinKind, StatementReading};
 use crate::writers::NetWriters;
 
 /// What one pin of an instance is bound to.
@@ -46,6 +52,13 @@ pub enum DigitalBinding {
         /// The number of elements in the window.
         length: u64,
     },
+    /// A scalar discrete pin on a param of its instance's param net: the bytes of the pin's size from `offset`.
+    Field {
+        /// The param net.
+        net: DigitalNetId,
+        /// The first byte of the param.
+        offset: u32,
+    },
     /// A continuous pin a reaction reads: an index into the owner's sample vector.
     Sample(u32),
     /// An unbound `OPTIONAL` pin: it reads as zero bytes.
@@ -56,7 +69,7 @@ impl DigitalBinding {
     /// The net a pin is on, whatever part of it.
     pub fn net(&self) -> Option<DigitalNetId> {
         match self {
-            DigitalBinding::Net(net) | DigitalBinding::ArrayElement { net, .. } | DigitalBinding::ArrayWindow { net, .. } => Some(*net),
+            DigitalBinding::Net(net) | DigitalBinding::ArrayElement { net, .. } | DigitalBinding::ArrayWindow { net, .. } | DigitalBinding::Field { net, .. } => Some(*net),
             DigitalBinding::Sample(_) | DigitalBinding::Absent => None,
         }
     }
@@ -178,7 +191,7 @@ impl NetPart {
             let element = with_elements.then_some(cell.element).filter(|e| *e != piperine_abi::raw::WHOLE_ARRAY);
             let part = match input.pins.get(pin) {
                 Some(DigitalBinding::Net(net)) if nets.get(net.0 as usize).is_some_and(|n| n.count >= 1) => NetPart { net: *net, elements: element.map(|e| (e, 1)) },
-                Some(DigitalBinding::Net(net)) => NetPart::whole(*net),
+                Some(DigitalBinding::Net(net) | DigitalBinding::Field { net, .. }) => NetPart::whole(*net),
                 Some(DigitalBinding::ArrayElement { net, element: at }) => NetPart { net: *net, elements: Some((*at, 1)) },
                 Some(DigitalBinding::ArrayWindow { net, first, length }) => NetPart { net: *net, elements: Some(element.map_or((*first, *length), |e| (first + e, 1))) },
                 _ => continue,
@@ -218,8 +231,12 @@ pub struct PlanAnalysis {
     /// Per net: the `(first, length)` runs of elements a function writes (the whole net for a pin not in a window).
     function_runs: Vec<Vec<(u64, u64)>>,
     functions: Vec<FnNode>,
-    /// `[instance][reaction][statement]`: whether the statement keeps `LATER`.
+    /// `[instance][reaction][statement]`: where the promised least delay of the statement is read from.
+    bounds: Vec<Vec<Vec<Option<DelayBound>>>>,
+    /// `[instance][reaction][statement]`: whether the statement keeps `LATER`, by the values the pins of `bounds` hold.
     later: Vec<Vec<Vec<bool>>>,
+    /// The session's tick: a promise under it promises nothing.
+    resolution: TickResolution,
     start_nets: Vec<DigitalNetId>,
     settle_nets: Vec<DigitalNetId>,
     /// Per net: some pin on it has role `PARAM` or `GLOBAL`.
@@ -232,6 +249,13 @@ pub struct PlanAnalysis {
     crossing: Vec<Vec<bool>>,
     /// Per event net, the reactions it triggers.
     event_readers: EventReaders,
+    /// The crossings under a guard made only of discrete carriers.
+    crossing_gates: Vec<CrossingGate>,
+    /// The nets only a variable of the host reads on the analog side.
+    observed_nets: Vec<DigitalNetId>,
+    /// The nets with those marked as the ones the analog side reads, so that the held settle commits are read for them as they are
+    /// for the others; empty when there is none.
+    observed_specifications: Vec<DigitalNetSpec>,
 }
 
 /// Per event net, the `(instance, reaction)` pairs with an event pin on it in their head (`on`), in
@@ -300,9 +324,9 @@ impl PlanAnalysis {
         self.samples[instance as usize][reaction as usize]
     }
 
-    /// Whether a `PARAM` or `GLOBAL` pin is bound to `net`.
+    /// Whether a `PARAM` or `GLOBAL` pin is bound to `net`; a param of a param net is one.
     pub fn is_param_net(&self, net: DigitalNetId) -> bool {
-        self.param_nets[net.0 as usize]
+        net.is_param_field() || self.param_nets[net.0 as usize]
     }
 
     /// The nets of the global event `START`.
@@ -336,7 +360,36 @@ impl PlanAnalysis {
         &self.event_readers
     }
 
-    /// Whether a statement still carries `LATER` after bind (C1, C18).
+    /// The crossings under a guard made only of discrete carriers (docs/spec §13 rule 5).
+    pub(crate) fn crossing_gates(&self) -> &[CrossingGate] {
+        &self.crossing_gates
+    }
+
+    /// The nets only a variable of the host reads on the analog side, in id order.
+    pub(crate) fn observed_nets(&self) -> &[DigitalNetId] {
+        &self.observed_nets
+    }
+
+    /// The nets of the design with the ones only a variable of the host reads marked as the ones the analog side reads: empty when
+    /// there is none.
+    pub(crate) fn observed_specifications(&self) -> &[DigitalNetSpec] {
+        &self.observed_specifications
+    }
+
+    /// `nets` as `observed_specifications` gives them.
+    fn as_observed(nets: &[DigitalNetSpec]) -> Vec<DigitalNetSpec> {
+        if !nets.iter().any(DigitalNetSpec::is_only_observed) {
+            return Vec::new();
+        }
+        nets.iter().map(|net| DigitalNetSpec { analog_reads: net.is_only_observed(), ..net.clone() }).collect()
+    }
+
+    /// Where the promised least delay of a statement is read from, when its site promises one.
+    pub(crate) fn bound(&self, instance: u32, reaction: u32, statement: u32) -> Option<DelayBound> {
+        *self.bounds.get(instance as usize)?.get(reaction as usize)?.get(statement as usize)?
+    }
+
+    /// Whether a statement carries `LATER` (C1, C18): its promise is a tick or more now.
     pub fn later(&self, instance: u32, reaction: u32, statement: u32) -> bool {
         self.later
             .get(instance as usize)
@@ -344,6 +397,37 @@ impl PlanAnalysis {
             .and_then(|s| s.get(statement as usize))
             .copied()
             .unwrap_or(false)
+    }
+}
+
+/// The net a commit site's promised least delay is read from, a real at byte 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct DelayBound {
+    /// The net.
+    pub net: DigitalNetId,
+    /// The element of an array net the pin is bound to.
+    pub element: Option<u64>,
+}
+
+impl DelayBound {
+    /// The bound of the pin bound as `binding`, when it is one carrier or one element.
+    fn of(binding: DigitalBinding, nets: &[DigitalNetSpec]) -> Option<DelayBound> {
+        match binding {
+            DigitalBinding::Net(net) if nets[net.0 as usize].count == 0 => Some(DelayBound { net, element: None }),
+            DigitalBinding::ArrayElement { net, element } => Some(DelayBound { net, element: Some(element) }),
+            _ => None,
+        }
+    }
+
+    /// The least delay `bytes` promise at `resolution`: none under one tick, zero and NaN included (ABI §7.5).
+    fn promised(bytes: &[u8], resolution: &TickResolution) -> Option<f64> {
+        let seconds = f64::from_le_bytes(bytes.get(..8)?.try_into().ok()?);
+        (seconds > 0.0 && seconds >= resolution.seconds_per_tick).then_some(seconds)
+    }
+
+    /// The least delay `store` promises at `resolution`.
+    pub(crate) fn kept(&self, store: &Store, resolution: &TickResolution) -> Option<f64> {
+        Self::promised(store.value_at(self.net, self.element), resolution)
     }
 }
 
@@ -453,6 +537,38 @@ impl Reachability<'_> {
     }
 }
 
+/// The terms whose output the reactions of a shape read (ABI §6.1.3), in the order of their first read: the plan binds each as
+/// a continuous pin after those of the shape, a [`DigitalBinding::Sample`] of the owner's.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OutputPins {
+    /// The index of each term.
+    terms: Vec<usize>,
+}
+
+impl OutputPins {
+    /// Those of the shape `view`.
+    pub fn of(view: &ShapeView<'_>) -> OutputPins {
+        let mut terms: Vec<usize> = Vec::new();
+        let reads = view.reactions().flat_map(|(_, reaction)| &reaction.reads).filter(|typed| typed.read.aspect() == Aspect::TermOutput);
+        for term in reads.map(|typed| typed.read.index() as usize) {
+            if !terms.contains(&term) {
+                terms.push(term);
+            }
+        }
+        OutputPins { terms }
+    }
+
+    /// The index of each term, in the order of the pins.
+    pub fn terms(&self) -> &[usize] {
+        &self.terms
+    }
+
+    /// The place of `term` among them.
+    pub fn position(&self, term: usize) -> Option<usize> {
+        self.terms.iter().position(|held| *held == term)
+    }
+}
+
 /// One instance of the plan: a live device and where its pins are.
 #[derive(Debug)]
 pub struct DigitalInstancePlan {
@@ -473,49 +589,98 @@ impl DigitalInstancePlan {
     }
 }
 
-/// The rank of every name an observation is ordered by, in text order, computed once at bind: each net name, each
-/// instance path and each record stream path (`instance.pin`, for every pin of every instance). Equal texts have equal
-/// ranks, and a smaller rank is a smaller text, so comparing ranks is comparing names.
+/// The order of hierarchical paths (§4 rule 2): segment by segment, names by code point and indexes as numbers, so
+/// `cells[2]` comes before `cells[10]` and an instance before those in it.
+pub(crate) struct PathOrder;
+
+impl PathOrder {
+    /// `a` against `b`, segment by segment; two paths that differ are never equal.
+    pub(crate) fn compare(a: &str, b: &str) -> Ordering {
+        // the segments before the one that holds the first differing byte are the same
+        let common = a.bytes().zip(b.bytes()).take_while(|(mine, theirs)| mine == theirs).count();
+        let start = a.as_bytes()[..common].iter().rposition(|byte| *byte == b'.').map_or(0, |dot| dot + 1);
+        let (mine, theirs) = (a[start..].split('.').map(PathOrder::segment), b[start..].split('.').map(PathOrder::segment));
+        mine.cmp(theirs).then_with(|| a.cmp(b))
+    }
+
+    /// The name of `segment`, the subscripts after it, and what follows them.
+    fn segment(segment: &str) -> (&str, Vec<u64>, &str) {
+        let (name, mut rest) = segment.split_at(segment.find('[').unwrap_or(segment.len()));
+        let mut indexes = Vec::new();
+        while let Some((index, after)) = rest.strip_prefix('[').and_then(|open| open.split_once(']')) {
+            let Ok(index) = index.parse() else { break };
+            indexes.push(index);
+            rest = after;
+        }
+        (name, indexes, rest)
+    }
+}
+
+/// A record stream of a fused unit, named by the net its pin is bound to: the member's stream, as the member's own pin would
+/// name it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnitStream {
+    /// The position of the unit among the instances.
+    pub instance: u32,
+    /// The unit's pin.
+    pub pin: PinPlace,
+    /// The member's stream, `<member path>.<pin>`.
+    pub name: String,
+    /// The length of the member's path in `name`.
+    pub site: usize,
+}
+
+/// The rank of every name an observation is ordered by, computed once at bind: each net name and each instance path in the
+/// order of `PathOrder::compare`, and each record stream (for every pin of every instance) by the path of the instance that
+/// writes it, so that the records of one instance keep the order they were written in (§19 rules 3 and 8). Equal names of
+/// one kind have equal ranks, so comparing ranks is comparing names.
 #[derive(Debug, Default)]
 pub struct NameRanks {
     /// The rank of each net's name, by id.
     nets: Vec<u32>,
     /// The rank of each instance's path, by position.
     instances: Vec<u32>,
-    /// The rank of each stream path `instance.pin`, by instance position and pin place.
+    /// The rank of the path that writes each stream, by instance position and pin place.
     streams: Vec<PinTables<u32>>,
 }
 
 impl NameRanks {
-    /// The ranks of the names of `nets`, of `instances` and of the streams of their `pins`, a stream of `renamed`
-    /// (instance position, pin, name) by the name given.
-    pub fn of(nets: &[String], instances: &[String], pins: &[PinTables<String>], renamed: &[(u32, PinPlace, String)]) -> NameRanks {
-        let mut streams: Vec<PinTables<String>> =
-            instances.iter().zip(pins).map(|(path, table)| table.map(|pin| format!("{path}.{pin}"))).collect();
-        for (instance, pin, name) in renamed {
-            if let Some(text) = streams.get_mut(*instance as usize).and_then(|table| table.get_mut(*pin)) {
-                text.clone_from(name);
+    /// The ranks of the names of `nets`, of `instances` and of the streams of their `pins`, a stream of `renamed` by the
+    /// path of its member.
+    pub fn of(nets: &[String], instances: &[String], pins: &[PinTables<String>], renamed: &[UnitStream]) -> NameRanks {
+        let mut streams: Vec<PinTables<&str>> = instances.iter().zip(pins).map(|(path, table)| table.map(|_| path.as_str())).collect();
+        for stream in renamed {
+            if let Some(site) = streams.get_mut(stream.instance as usize).and_then(|table| table.get_mut(stream.pin)) {
+                *site = &stream.name[..stream.site];
             }
         }
-        let mut texts: Vec<&str> = nets.iter().chain(instances).map(String::as_str).collect();
-        for table in &streams {
-            texts.extend(table.continuous.iter().chain(&table.discrete).chain(&table.event).map(String::as_str));
-        }
-        texts.sort_unstable();
-        texts.dedup();
-        let rank = |text: &str| texts.binary_search(&text).map_or(u32::MAX, |at| at as u32);
+        let sites = streams.iter().flat_map(|table| table.continuous.iter().chain(&table.discrete).chain(&table.event)).copied();
+        // the streams name the path of their instance once for each of its pins, so each name is taken once before the
+        // names are ordered, and a rank is looked up by the name and not searched for by comparing paths
+        let paths = NameRanks::sorted(nets.iter().chain(instances).map(String::as_str).chain(sites));
+        let rank = |name: &str| paths.get(name).copied().unwrap_or(u32::MAX);
         NameRanks {
             nets: nets.iter().map(|name| rank(name)).collect(),
             instances: instances.iter().map(|path| rank(path)).collect(),
-            streams: streams.iter().map(|table| table.map(|path| rank(path))).collect(),
+            streams: streams.iter().map(|table| table.map(|site| rank(site))).collect(),
         }
     }
 
-    /// The rank of the name `event` is ordered by; none for a change of an element of an array net (`name[element]`).
+    /// The place of each of `names` among them all, each taken once, in the order of `PathOrder::compare`.
+    fn sorted<'n>(names: impl Iterator<Item = &'n str>) -> HashMap<&'n str, u32> {
+        let mut unique: Vec<&str> = names.collect::<HashSet<&str>>().into_iter().collect();
+        unique.sort_unstable_by(|a, b| PathOrder::compare(a, b));
+        unique.into_iter().zip(0..).collect()
+    }
+
+    /// The rank of the name `event` is ordered by; none for a change, a force or a release of an element of an array net (`name[element]`).
     pub(crate) fn of_event<Bytes>(&self, event: &ObservedEvent<Bytes>) -> Option<u32> {
         match event {
-            ObservedEvent::Change { net, element: None, .. } | ObservedEvent::Fire { net, .. } => self.nets.get(net.0 as usize).copied(),
-            ObservedEvent::Change { element: Some(_), .. } => None,
+            ObservedEvent::Change { net, element: None, .. }
+            | ObservedEvent::Fire { net, .. }
+            | ObservedEvent::Force { net, element: None, .. }
+            | ObservedEvent::Release { net, element: None, .. } => self.nets.get(net.0 as usize).copied(),
+            ObservedEvent::Change { element: Some(_), .. } | ObservedEvent::Force { element: Some(_), .. } | ObservedEvent::Release { element: Some(_), .. } => None,
             ObservedEvent::Commit { instance, .. } => self.instances.get(*instance as usize).copied(),
             ObservedEvent::Record { instance, pin, .. } => self.streams.get(*instance as usize).and_then(|table| table.get(*pin)).copied(),
         }
@@ -534,14 +699,18 @@ pub struct DigitalPlan {
     pub(crate) analysis: PlanAnalysis,
     pub(crate) dag: Dag,
     /// What the view says of each instance's shape, in instance order.
-    pub(crate) readings: Vec<InstanceReading>,
+    pub(crate) readings: Vec<Arc<InstanceReading>>,
     cone: Vec<bool>,
     /// The names an observation is named and ordered by, taken once at bind.
     pub(crate) names: Arc<ObservationNames>,
     /// The net of each name, taken once at bind.
     net_names: NetNames,
+    /// The param nets of the instances and where each param lies.
+    params: Arc<ParamBlocks>,
     /// Where the layout of each net is read from, taken once at bind.
     net_layouts: NetLayouts,
+    /// The measures the circuit declares for nets whose layout does not tell their type (§15 S3).
+    change_measures: HashMap<DigitalNetId, Arc<ChangeMeasure>>,
     /// The plan of each function's call, taken once at bind.
     pub(crate) call_plans: CallPlans,
     /// The buffers of a function call, reused from call to call, and the shares the engine calls the instances
@@ -606,6 +775,7 @@ impl NetLayouts {
         let mut sources: Vec<Option<LayoutSource>> = vec![None; net_count];
         for (instance, plan) in instances.iter().enumerate() {
             for (place, binding) in plan.pins.iter() {
+                // a param net has no layout of its own: each param's is read by its id
                 let (DigitalBinding::Net(net) | DigitalBinding::ArrayElement { net, .. } | DigitalBinding::ArrayWindow { net, .. }) = binding else { continue };
                 let source = match place {
                     PinPlace::Discrete(pin) => LayoutSource::Pin { instance: instance as u32, position: pin.position() },
@@ -628,7 +798,7 @@ impl DigitalPlan {
 
     /// `bind`, with the table of each fused unit among `instances` (`units`: the instance's position and its table),
     /// each checked against the instance's shape (`FusedTable::bind`).
-    pub fn bind_fused(nets: Vec<DigitalNetSpec>, mut instances: Vec<DigitalInstancePlan>, resolution: TickResolution, units: Vec<(usize, FusedUnit)>) -> Result<DigitalPlan, DigitalError> {
+    pub fn bind_fused(mut nets: Vec<DigitalNetSpec>, mut instances: Vec<DigitalInstancePlan>, resolution: TickResolution, units: Vec<(usize, FusedUnit)>) -> Result<DigitalPlan, DigitalError> {
         let inputs: Vec<ShapeInput<'_>> =
             instances.iter().map(|i| ShapeInput { path: &i.path, shape: i.handle.shape(), pins: &i.pins }).collect();
         let readings = Self::read_shapes(&inputs)?;
@@ -636,6 +806,9 @@ impl DigitalPlan {
         let fused = FusedTable::bind(&nets, &instances, &readings, units)?;
         let dag = Dag::build(analysis.functions(), &nets)?;
         let (cone, parameter_nets) = Self::parameter_cone(&nets, &instances, &readings, &analysis, &dag);
+        for bound in analysis.bounds.iter().flatten().flatten().flatten() {
+            nets[bound.net.0 as usize].bounds_delay = true;
+        }
         let names = Arc::new(ObservationNames::with_streams(
             nets.iter().map(|net| net.name.clone()).collect(),
             instances.iter().map(|instance| instance.path.clone()).collect(),
@@ -648,7 +821,7 @@ impl DigitalPlan {
         let (call_plans, frames) = CallPlans::of(&readings, callers.iter())
             .map_err(|(instance, refusal)| Self::bind_error("frames", vec![format!("{}: {}", instances[instance].path, refusal.message)]))?;
         let call_scratch = SharedScratch::new(call_plans.scratch(DeviceCalls { frames, handles: callers }));
-        Ok(DigitalPlan {
+        let plan = DigitalPlan {
             nets,
             instances,
             resolution,
@@ -658,30 +831,42 @@ impl DigitalPlan {
             cone,
             names,
             net_names,
+            params: Arc::default(),
             net_layouts,
+            change_measures: HashMap::new(),
             call_plans,
             call_scratch,
             microstep: MicrostepScratch::default(),
             fused,
             passes: FusedPasses::default(),
             parameter_nets,
-        })
+        };
+        plan.refuse_moving_delays(&plan.readings, &plan.instances, &plan.parameter_nets)?;
+        Ok(plan)
     }
 
     /// The record streams of the fused units, each named by the record net its port is bound to: the member's stream,
     /// as the member's own pin would name it (design.md §8.5).
-    fn unit_streams(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], fused: &FusedTable) -> Vec<(u32, PinPlace, String)> {
+    fn unit_streams(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], fused: &FusedTable) -> Vec<UnitStream> {
         let mut streams = Vec::new();
-        for (position, _) in fused.units() {
-            for (place, binding) in instances[position].pins.iter() {
+        for (position, unit) in fused.units() {
+            for (pin, binding) in instances[position].pins.iter() {
                 if let DigitalBinding::Net(net) = binding
                     && nets[net.0 as usize].record
                 {
-                    streams.push((position as u32, place, nets[net.0 as usize].name.clone()));
+                    let name = nets[net.0 as usize].name.clone();
+                    let site = Self::member_path(&unit.members, &name).len();
+                    streams.push(UnitStream { instance: position as u32, pin, name, site });
                 }
             }
         }
         streams
+    }
+
+    /// The path of the innermost of `members` the net `name` is of; empty for none.
+    fn member_path<'a>(members: &'a [String], name: &str) -> &'a str {
+        let holds = |member: &&String| name.strip_prefix(member.as_str()).is_some_and(|rest| rest.starts_with('.'));
+        members.iter().filter(holds).max_by_key(|member| member.len()).map_or("", String::as_str)
     }
 
     /// The table of the fused unit at instance position `instance`, if the instance is one.
@@ -699,24 +884,108 @@ impl DigitalPlan {
         self.fused.holds_units()
     }
 
+    /// Whether a pin of some instance is on `net`, or `net` is a member's of a fused unit. The analog side alone reads one
+    /// that is neither.
+    pub fn is_on_a_pin(&self, net: DigitalNetId) -> bool {
+        let on_a_pin = |instance: &DigitalInstancePlan| instance.pins.discrete.iter().chain(&instance.pins.event).any(|binding| binding.net() == Some(net));
+        self.slice(net).is_some() || self.instances.iter().any(on_a_pin)
+    }
+
     /// The names an observation of this plan is named and ordered by.
     pub fn observation_names(&self) -> &Arc<ObservationNames> {
         &self.names
     }
 
-    /// The net named `name`, found by index.
+    /// The net or param named `name`, found by index; a record stream's net yields to a param of its name, as to a net.
     pub fn net_by_name(&self, name: &str) -> Option<DigitalNetId> {
-        self.net_names.net(name)
+        match self.net_names.net(name) {
+            Some(net) if !self.nets[net.0 as usize].record => Some(net),
+            found => self.params.find_named(name).or(found),
+        }
     }
 
-    /// The layout of the pins on `net` (P4 made them equal): the first pin's.
+    /// This plan with the measures `declared` by the names of their nets; a name no net has is one the circuit left out.
+    pub fn with_change_measures(self, declared: &HashMap<String, Arc<ChangeMeasure>>) -> DigitalPlan {
+        if declared.is_empty() {
+            return self;
+        }
+        // the only nets a settle commit is measured on
+        let nets = self.nets.iter().enumerate().filter(|(_, spec)| spec.analog_reads);
+        let change_measures = nets.filter_map(|(net, spec)| Some((DigitalNetId(net as u32), declared.get(&spec.name)?.clone()))).collect();
+        DigitalPlan { change_measures, ..self }
+    }
+
+    /// The measure the circuit declares for `net`.
+    pub(crate) fn change_measure(&self, net: DigitalNetId) -> Option<&Arc<ChangeMeasure>> {
+        self.change_measures.get(&net)
+    }
+
+    /// The layout of the pins on `net` (P4 made them equal): the first pin's. Of a param of a param net, its pin's.
     pub fn net_layout(&self, net: DigitalNetId) -> Option<&ShapeLayout<'_>> {
+        if let Some(place) = self.params.param(net) {
+            return self.pin_layout(place.block.instance, place.field.pin);
+        }
         match self.net_layouts.sources.get(net.0 as usize).copied().flatten()? {
-            LayoutSource::Pin { instance, position } => {
-                let shape = self.instances.get(instance as usize)?.handle.shape();
-                ShapeView::of(shape).ok()?.discrete_pins().nth(position as usize).map(|(_, spec)| spec.layout)
-            }
+            LayoutSource::Pin { instance, position } => self.pin_layout(instance, position),
             LayoutSource::Empty => Some(&piperine_abi::layout::NONE),
+        }
+    }
+
+    /// The layout of the discrete pin at `position` of instance `instance`.
+    pub(crate) fn pin_layout(&self, instance: u32, position: u32) -> Option<&ShapeLayout<'_>> {
+        let shape = self.instances.get(instance as usize)?.handle.shape();
+        ShapeView::of(shape).ok()?.discrete_pins().nth(position as usize).map(|(_, spec)| spec.layout)
+    }
+
+    /// This plan with the param nets `params`, which its pins on a `Field` are bound to: they are named and observed
+    /// by the names of their params.
+    pub fn with_params(mut self, params: Arc<ParamBlocks>) -> DigitalPlan {
+        match Arc::get_mut(&mut self.names) {
+            Some(names) => names.take_params(Arc::clone(&params)),
+            None => debug_assert!(params.is_empty(), "a plan just bound shares its names with no one"),
+        }
+        DigitalPlan { params, ..self }
+    }
+
+    /// The param nets of the instances.
+    pub fn param_blocks(&self) -> &Arc<ParamBlocks> {
+        &self.params
+    }
+
+    /// The net, the first byte and the length that `id` stands for: a param's run of its param net, else the whole net.
+    pub fn place_of(&self, id: DigitalNetId) -> (DigitalNetId, u32, u32) {
+        match self.params.param(id) {
+            Some(place) => (place.block.net, place.field.offset, place.field.size),
+            None => (id, 0, self.nets.get(id.0 as usize).map_or(0, |spec| spec.size)),
+        }
+    }
+
+    /// Whether `id` names a param: a param of a param net, or a net that is one.
+    pub fn is_param(&self, id: DigitalNetId) -> bool {
+        id.is_param_field() || self.nets.get(id.0 as usize).is_some_and(|spec| spec.param)
+    }
+
+    /// Whether `id` names a net a host write during a run is refused for (P5); no param of a param net is one.
+    pub fn is_structural(&self, id: DigitalNetId) -> bool {
+        self.nets.get(id.0 as usize).is_some_and(|spec| spec.structural)
+    }
+
+    /// The elements of the array net `id` names; 0 for one carrier.
+    pub fn element_count(&self, id: DigitalNetId) -> u64 {
+        self.nets.get(id.0 as usize).map_or(0, |spec| spec.count)
+    }
+
+    /// The name of the net or param `id` names, `#id` for one the plan does not have.
+    pub fn net_name(&self, id: DigitalNetId) -> String {
+        self.params.name(id).or_else(|| self.nets.get(id.0 as usize).map(|spec| spec.name.clone())).unwrap_or_else(|| format!("#{}", id.0))
+    }
+
+    /// The bytes the net or param `id` names starts with, empty for none.
+    pub fn initial_value(&self, id: DigitalNetId) -> Vec<u8> {
+        match self.params.param(id) {
+            Some(place) if place.block.is_seeded(place.position) => self.nets[place.block.net.0 as usize].initial()[place.field.range()].to_vec(),
+            Some(_) => Vec::new(),
+            None => self.nets.get(id.0 as usize).map_or_else(Vec::new, |spec| spec.initial().to_vec()),
         }
     }
 
@@ -791,16 +1060,27 @@ impl DigitalPlan {
     /// themselves, P4 and P1, and reads off the function list and the surviving
     /// `LATER` flags.
     pub fn analyze(nets: &[DigitalNetSpec], inputs: &[ShapeInput<'_>], resolution: TickResolution) -> Result<PlanAnalysis, DigitalError> {
+        // bare shapes, which no caller has validated: the handles `bind` takes were at their `create` (ABI §8.2)
+        for input in inputs {
+            Validator::check(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
+        }
         let readings = Self::read_shapes(inputs)?;
         Self::analyze_readings(nets, inputs, &readings, resolution)
     }
 
-    /// Validates every shape and reads it through the view: the reading of each instance, in order.
-    fn read_shapes(inputs: &[ShapeInput<'_>]) -> Result<Vec<InstanceReading>, DigitalError> {
+    /// Reads every shape, each already validated, through the view: the reading of each instance, in order. A shape is
+    /// read once, and the instances that have it share the reading.
+    fn read_shapes(inputs: &[ShapeInput<'_>]) -> Result<Vec<Arc<InstanceReading>>, DigitalError> {
         let mut readings = Vec::with_capacity(inputs.len());
+        let mut read: HashMap<usize, Arc<InstanceReading>> = HashMap::new();
         for input in inputs {
-            Validator::check(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
-            let reading = InstanceReading::of(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
+            let reading = match read.entry(std::ptr::from_ref(input.shape).addr()) {
+                Entry::Occupied(known) => Arc::clone(known.get()),
+                Entry::Vacant(new) => {
+                    let reading = InstanceReading::of(input.shape).map_err(|e| Self::bind_error("validate", vec![format!("{}: {e}", input.path)]))?;
+                    Arc::clone(new.insert(Arc::new(reading)))
+                }
+            };
             if !input.pins.has_the_rows_of(&reading.pins) {
                 let rows = |tables: (usize, usize, usize)| format!("{} continuous, {} discrete and {} event", tables.0, tables.1, tables.2);
                 let pins = rows((reading.pins.continuous.len(), reading.pins.discrete.len(), reading.pins.event.len()));
@@ -813,13 +1093,14 @@ impl DigitalPlan {
     }
 
     /// The bind rules over shapes already read.
-    fn analyze_readings(nets: &[DigitalNetSpec], inputs: &[ShapeInput<'_>], readings: &[InstanceReading], resolution: TickResolution) -> Result<PlanAnalysis, DigitalError> {
+    fn analyze_readings(nets: &[DigitalNetSpec], inputs: &[ShapeInput<'_>], readings: &[Arc<InstanceReading>], resolution: TickResolution) -> Result<PlanAnalysis, DigitalError> {
         let bound: Vec<BoundShape<'_>> = inputs.iter().zip(readings).map(|(input, reading)| BoundShape { path: input.path, pins: input.pins, reading }).collect();
         Self::check_bindings(nets, &bound)?;
         Self::check_layouts(nets, &bound)?;
         let (writers, function_runs) = Self::find_writers(nets, &bound)?;
         let functions = Self::function_nodes(nets, &bound);
-        let later = Self::deferred_flags(&bound, resolution);
+        let bounds = Self::delay_bounds(nets, &bound)?;
+        let later = Self::initial_flags(nets, &bounds, resolution);
         let samples = Self::sample_reads(&bound);
         let reachability = Reachability { nets, inputs: &bound, functions: &functions };
         let probes = reachability.probes(&later, &samples);
@@ -828,7 +1109,9 @@ impl DigitalPlan {
             writers,
             function_runs,
             functions,
+            bounds,
             later,
+            resolution,
             start_nets: Self::global_nets(&bound, LinkageKind::Start),
             settle_nets: Self::global_nets(&bound, LinkageKind::Settle),
             param_nets: Self::param_nets(nets, &bound),
@@ -836,6 +1119,9 @@ impl DigitalPlan {
             samples,
             crossing,
             event_readers: EventReaders::of(nets, &bound),
+            crossing_gates: CrossingGate::of(nets, &bound),
+            observed_nets: (0..nets.len() as u32).map(DigitalNetId).filter(|net| nets[net.0 as usize].is_only_observed()).collect(),
+            observed_specifications: PlanAnalysis::as_observed(nets),
         })
     }
 
@@ -860,19 +1146,76 @@ impl DigitalPlan {
         functions
     }
 
-    /// `[instance][reaction][statement]`: whether the statement still carries `LATER` at this resolution.
-    fn deferred_flags(inputs: &[BoundShape<'_>], resolution: TickResolution) -> Vec<Vec<Vec<bool>>> {
-        inputs
-            .iter()
-            .map(|input| {
-                input
-                    .reading
-                    .reactions
-                    .iter()
-                    .map(|r| r.statements.iter().map(|s| s.minimum_delay > 0.0 && s.minimum_delay >= resolution.seconds_per_tick).collect())
-                    .collect()
+    /// `[instance][reaction][statement]`: where each statement's promised least delay is read from. A site may name one
+    /// carrier or one element, on a net.
+    fn delay_bounds(nets: &[DigitalNetSpec], inputs: &[BoundShape<'_>]) -> Result<Vec<Vec<Vec<Option<DelayBound>>>>, DigitalError> {
+        let of_site = |input: &BoundShape<'_>, statement: &StatementReading| {
+            let Some(pin) = statement.minimum_delay else { return Ok(None) };
+            let found = DelayBound::of(input.pins[pin], nets);
+            found.map(Some).ok_or_else(|| Self::bind_error("delay", vec![format!("{}: a least delay is read from a pin on one value of a net", input.pin_name(pin))]))
+        };
+        let of_instance = |input: &BoundShape<'_>| input.reading.reactions.iter().map(|reaction| reaction.statements.iter().map(|statement| of_site(input, statement)).collect()).collect();
+        inputs.iter().map(of_instance).collect()
+    }
+
+    /// The `LATER` flags by the values the nets start with: a constant least delay is known at bind, a computed one is not
+    /// yet.
+    fn initial_flags(nets: &[DigitalNetSpec], bounds: &[Vec<Vec<Option<DelayBound>>>], resolution: TickResolution) -> Vec<Vec<Vec<bool>>> {
+        let initial = |bound: &Option<DelayBound>| {
+            bound.is_some_and(|bound| {
+                let net = &nets[bound.net.0 as usize];
+                bound.element.is_none() && DelayBound::promised(&net.initial_value, &resolution).is_some()
             })
-            .collect()
+        };
+        bounds.iter().map(|reactions| reactions.iter().map(|sites| sites.iter().map(initial).collect()).collect()).collect()
+    }
+
+    /// Refuses a site whose least delay is read from a net that may change during an analysis: it must be a parameter net,
+    /// a session net or one a function of the parameter cone writes, or be written by nothing and linked by no port (ABI
+    /// §7.5, Annex D).
+    fn refuse_moving_delays(&self, readings: &[Arc<InstanceReading>], instances: &[DigitalInstancePlan], parameter_nets: &[bool]) -> Result<(), DigitalError> {
+        let ports: std::collections::HashSet<DigitalNetId> = instances
+            .iter()
+            .zip(readings)
+            .flat_map(|(instance, reading)| reading.pins.iter().filter(|(_, pin)| pin.is_port()).filter_map(|(place, _)| instance.pins[place].net()))
+            .collect();
+        for (instance, reactions) in self.analysis.bounds.iter().enumerate() {
+            for (reaction, sites) in reactions.iter().enumerate() {
+                for (statement, bound) in sites.iter().enumerate() {
+                    let Some(bound) = bound else { continue };
+                    let constant = parameter_nets[bound.net.0 as usize] || (self.analysis.writer(bound.net) == NetWriter::Host && !ports.contains(&bound.net));
+                    if !constant {
+                        let name = &readings[instance].reactions[reaction].name;
+                        return Err(Self::bind_error("delay", vec![format!(
+                            "{}: commit site {statement} of reaction `{name}` reads its least delay from net `{}`, which is no parameter, session net or \
+                             net of the parameter cone (ABI §7.5)",
+                            instances[instance].path, self.nets[bound.net.0 as usize].name
+                        )]));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Takes the `LATER` flags from the values `store` holds now and, when one changed, works out again which reactions
+    /// touch the analog side (R4). A commit already pending keeps its due time.
+    pub(crate) fn follow_delays(&mut self, store: &Store) {
+        let mut changed = false;
+        for ((bounds, later), _) in self.analysis.bounds.iter().zip(&mut self.analysis.later).zip(&self.instances) {
+            for (bounds, later) in bounds.iter().zip(later) {
+                for (bound, later) in bounds.iter().zip(later) {
+                    let holds = bound.is_some_and(|bound| bound.kept(store, &self.analysis.resolution).is_some());
+                    changed |= std::mem::replace(later, holds) != holds;
+                }
+            }
+        }
+        if !changed {
+            return;
+        }
+        let inputs: Vec<BoundShape<'_>> = self.instances.iter().zip(&self.readings).map(|(instance, reading)| BoundShape { path: &instance.path, pins: &instance.pins, reading }).collect();
+        let reachability = Reachability { nets: &self.nets, inputs: &inputs, functions: &self.analysis.functions };
+        self.analysis.probes = reachability.probes(&self.analysis.later, &self.analysis.samples);
     }
 
     /// The nets of the global event `which`, each once.
@@ -937,6 +1280,12 @@ impl DigitalPlan {
                         return Err(Self::bind_error("unbound", vec![format!("{name}: {what}")]));
                     }
                     (DigitalBinding::Sample(_), PinKind::Continuous) => {}
+                    (DigitalBinding::Field { net, offset }, PinKind::Discrete) => {
+                        let held = nets.get(net.0 as usize).filter(|spec| spec.block.is_some());
+                        if pin.count != 0 || held.is_none_or(|spec| offset + pin.size > spec.size || offset % pin.align.max(1) != 0) {
+                            return Err(Self::bind_error("P4", vec![format!("{name}: bytes {offset}..+{} are no param of net {}", pin.size, net.0)]));
+                        }
+                    }
                     (DigitalBinding::Net(id), PinKind::Discrete | PinKind::Event) => {
                         let Some(spec) = nets.get(id.0 as usize) else {
                             return Err(Self::bind_error("net", vec![format!("{name}: net {} does not exist", id.0)]));
@@ -986,7 +1335,7 @@ impl DigitalPlan {
         let mut first: Vec<Option<(usize, PinPlace)>> = vec![None; nets.len()];
         for (n, input) in inputs.iter().enumerate() {
             for (i, pin) in input.reading.pins.iter() {
-                let Some(id) = input.pins[i].net() else { continue };
+                let Some(id) = input.pins[i].net().filter(|_| !matches!(input.pins[i], DigitalBinding::Field { .. })) else { continue };
                 match first[id.0 as usize] {
                     None => first[id.0 as usize] = Some((n, i)),
                     Some((m, j)) => {
@@ -1008,7 +1357,7 @@ impl DigitalPlan {
         }
         for (n, input) in inputs.iter().enumerate() {
             for (i, pin) in input.reading.pins.iter() {
-                let Some(id) = input.pins[i].net() else { continue };
+                let Some(id) = input.pins[i].net().filter(|_| !matches!(input.pins[i], DigitalBinding::Field { .. })) else { continue };
                 let spec = &nets[id.0 as usize];
                 if pin.size != spec.size || pin.align != spec.align {
                     return Err(Self::bind_error(
@@ -1076,7 +1425,7 @@ impl DigitalPlan {
     /// writes that carry a `PARAM` or `GLOBAL` pin and no `PORT` pin. A function fed by a reaction's
     /// statement, or by a port, is outside it. Least fixed point over the dag's functions. Also returns,
     /// per net, whether it derives from parameters only.
-    fn parameter_cone(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], readings: &[InstanceReading], analysis: &PlanAnalysis, dag: &Dag) -> (Vec<bool>, Vec<bool>) {
+    fn parameter_cone(nets: &[DigitalNetSpec], instances: &[DigitalInstancePlan], readings: &[Arc<InstanceReading>], analysis: &PlanAnalysis, dag: &Dag) -> (Vec<bool>, Vec<bool>) {
         let mut derived = vec![false; nets.len()];
         let mut param = vec![false; nets.len()];
         let mut port = vec![false; nets.len()];
@@ -1106,6 +1455,23 @@ impl DigitalPlan {
             }
             if !changed {
                 return (cone, derived);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PathOrder;
+
+    #[test]
+    fn a_name_that_extends_past_a_subscript_is_ordered_with_the_others_of_its_element() {
+        // §19 rule 8: subscripts in numeric order; a name with more after its subscripts comes after the element's own, so
+        // any three names compare one way round
+        let ordered = ["a", "a[1]", "a[1].x", "a[1]#x", "a[2]", "a[10]", "a[10].x", "b"];
+        for (at, one) in ordered.iter().enumerate() {
+            for (other_at, other) in ordered.iter().enumerate() {
+                assert_eq!(PathOrder::compare(one, other), at.cmp(&other_at), "{one} against {other}");
             }
         }
     }

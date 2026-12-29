@@ -1,0 +1,8 @@
+* the noise of an n-channel jfet in the linear region with nlev=4, outside the documented 0 to 3, and gdsnoi=1.5: jfetnoi.c tests only nlev < 3, so the noise of the channel charge
+V1 g 0 DC -0.5 AC 1
+V2 vdd 0 DC 5
+R1 vdd d 3000 noisy=0
+J1 d g 0 jm
+.model jm njf (vt0=-2 beta=1e-3 lambda=0.02 b=0.9 cgs=2p cgd=1p kf=1e-17 af=1.2 nlev=4 gdsnoi=1.5)
+.noise v(d) V1 dec 10 10 100k
+.end

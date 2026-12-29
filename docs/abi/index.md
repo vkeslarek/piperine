@@ -34,9 +34,9 @@ reader who holds the nine kinds is oriented and can place anything else by looki
 | Catalogue | Entries | Count |
 | --- | --- | --- |
 | Pins | continuous pin (on an *unknown*: a node potential or a branch flow), discrete pin (on a net of bytes), event pin (on an *event*) | 3 |
-| Linkages | private; port; parameter; and the ten *session nets*: temperature, temperature given, resolution, four analysis kinds, start, settle, session parameter | 13 |
+| Linkages | private; port; parameter; and the eleven *session nets*: temperature, temperature given, resolution, five analysis kinds, start, settle, session parameter | 14 |
 | Analog tables | term, limit, small-signal source (a noise source or a stimulus source), crossing, operating-point variable, trace | 6 |
-| Aspects | 20 facets of the eleven tables; the 7 values of the *call environment*; the *step bound* | 28 |
+| Aspects | 21 facets of the eleven tables; the 7 values of the *call environment*; the *step bound* | 29 |
 
 ## The map
 
@@ -61,7 +61,8 @@ Chapters 1 to 13 are normative and use MUST, MUST NOT, MAY and SHOULD as RFC 211
 
 A section is cited as `ABI §n` for a chapter or `ABI §n.m` (or `ABI §n.m.k`) for a section, by the
 number the text gives it: a heading `## n.`, `### n.m`, or a paragraph that begins with its number in
-bold (`**n.m**` or `**n.m Title.**`). A citation of a section that the text does not hold is a defect.
+bold (`**n.m**` or `**n.m Title.**`); `ABI §m, §n` and `ABI §m and §n` cite two sections, and each is a
+citation. A citation of a section that the text does not hold is a defect.
 Rule names V1 to V9 (chapter 10) are cited by name. The specification is also published as one
 page: [The Piperine device ABI](https://claude.ai/artifact/FHYayVm186xLUcgi1nvjsT), beside the
 [MSL Specification](https://claude.ai/artifact/7L3EzuR5pFFbN1iU5fDpzv) and

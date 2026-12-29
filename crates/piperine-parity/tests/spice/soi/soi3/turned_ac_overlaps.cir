@@ -1,0 +1,33 @@
+* the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with every overlap capacitance given, ld 50 nm, fmin 0.5, csf 0.6, nplus 5e19), the source, drain and body areas given, the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm; the drain and the source of the device exchanged, so the sources of the drain drive its source
+VIN vgate 0 DC 1.5 AC 1.0
+RG vgate g 100000.0
+VDD dd 0 DC 2.0
+RD dd d 10000.0
+VS s 0 DC 0.0
+VGB gb 0 DC 0.0
+M1 s g d gb m1_b m1_t NS l=1e-06 w=1e-05 as=2e-11 ad=2e-11 ab=1e-11
+.model NS nsoi level=60
++ tof=1e-08
++ tob=4e-07
++ tb=2e-07
++ nsub=1e+17
++ u0=500.0
++ vto=0.6
++ theta=0.05
++ lambda=2e-08
++ rd=10.0
++ rs=10.0
++ js=1e-10
++ cgfso=2e-10
++ cgfdo=3e-10
++ cgfbo=1e-10
++ cgbso=2e-05
++ cgbdo=1e-05
++ cgbbo=1e-05
++ ld=5e-08
++ fmin=0.5
++ csf=0.6
++ nplus=5e+19
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.ac dec 10 1k 10G
+.end

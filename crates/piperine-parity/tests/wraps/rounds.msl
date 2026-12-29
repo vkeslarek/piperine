@@ -1,8 +1,10 @@
 //! Two rounds of reading at one instant (docs/spec §15.2 rule 4), from source: `idtmod` of
-//! 0.3 MV/s wraps over the top at 1.667 us and then every 3.333 us. At each wrap the bench's own
-//! `cross(ph - 0.5)` fires with idtmod's, so round 1 counts `level` up once (and idtmod's `seat`
-//! pulses); the zero-width solve that seats the phase makes `cross(-0.25 - ph)`, whose reaction
-//! counts `level` up once more in round 2. `level` is read by the analog side through `v(count)`.
+//! 0.3 MV/s wraps over the top at 1.667 us and then every 3.333 us. §22.2.9 gives its result "wrapped into
+//! `[lo, lo + modulus)`", so the phase never reaches its top. The bench's first crossing is of `ramp`, the
+//! same integral unwrapped, rising at 0.5, 1.5 and 2.5, at idtmod's own instant: round 1 counts `level` up
+//! once (and idtmod's `seat` pulses). The zero-width solve for that change makes `cross(echo)`, which reads
+//! `level`, rise, and its reaction counts `level` up once more in round 2. `level` is read by the analog
+//! side through `v(count)`.
 
 /// Ideal resistor.
 module Resistor(p: Electrical, n: Electrical) {
@@ -11,22 +13,29 @@ module Resistor(p: Electrical, n: Electrical) {
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
 module Rounds() {
+    signal over: Tracked;
+    signal echo: Tracked;
     signal level: Bit<f64> = 0.0;
     signal phase: Electrical;
     signal count: Electrical;
     let phase_load = Resistor { r: 1k }(phase, gnd);
     let count_load = Resistor { r: 1k }(count, gnd);
     let ph = idtmod(0.3M, Some(0.0), 1.0, Some(-0.5));
+    let ramp = idt(0.3M, Some(0.0));
 }
 analog for Rounds {
     v(phase) +> ph;
     v(count) +> level;
+    // rises through zero at `ramp` = 0.5, 1.5, 2.5
+    potential(over) +> (6.283185307179586 * (ramp - 0.5)).sin();
+    // rises through zero each time `level` turns odd
+    potential(echo) +> (3.141592653589793 * (level - 0.5)).sin();
 }
 digital for Rounds {
-    on cross(ph - 0.5) {
+    on cross(over) {
         level <- level + 1.0;
     }
-    on cross(-0.25 - ph) {
+    on cross(echo) {
         level <- level + 1.0;
     }
 }

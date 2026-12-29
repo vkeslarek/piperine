@@ -1,0 +1,16 @@
+// The transmitter with its baud tick held and one byte, 0x53.
+module Stimulus(out clk: Bit = false, out tick: Bit = true, out start: Bit = true, out byte: Bit<u8> = 0x53) {}
+digital for Stimulus {
+    on clk.changed() { clk <- !clk after 5n; }
+    on at(12n) { start <- false; }
+}
+module Gallery() {
+    signal clk: Bit;
+    signal tick: Bit;
+    signal start: Bit;
+    signal byte: Bit<u8>;
+    signal txd: Bit;
+    signal busy: Bit;
+    let stimulus = Stimulus(clk, tick, start, byte);
+    let tx = UartTx(clk, tick, start, byte, txd, busy);
+}

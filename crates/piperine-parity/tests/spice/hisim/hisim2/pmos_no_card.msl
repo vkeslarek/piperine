@@ -1,0 +1,17 @@
+//! Twin of `pmos_no_card.cir`: pmos, no model card: every parameter at its default (W = 10 um, L = 100 nm): id-vds at vgs = 1.2 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::Hisim2;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosNoCard() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: -1.2 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = Hisim2 { polarity: MosfetPolarity::Pmos, l: 1e-07, w: 1e-05 }(d, g, s, b);
+}

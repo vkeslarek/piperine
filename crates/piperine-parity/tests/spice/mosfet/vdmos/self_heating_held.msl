@@ -1,0 +1,12 @@
+//! Twin of `self_heating_held.cir`: the self-heating module with its junction and case held at the ambient equals the plain device: the plain output curve, the gate at 6 V.
+mod devices;
+use devices::*;
+use std::spice::mosfet::VdmosSelfHeating;
+
+module SelfHeatingHeld() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.0 }(d, gnd);
+    let v2 = Source { dc: 6.0 }(g, gnd);
+    let m1 = VdmosSelfHeating { vto: Some(4.0), kp: Some(5.9), lambda: 0.001, theta: 0.015, ksubthres: 0.27, rd: 0.061, rs: 0.018, rg: 3.0, rds: Some(1e7), is: 60e-12, n: 1.1, rb: 0.014, tcvth: -0.0065, mu: -1.27, texp0: Some(1.5), rthjc: Some(0.02), cthj: 1e-3, rthca: 1000.0, mtriode: 0.8 }(d, g, gnd, gnd, gnd);
+}

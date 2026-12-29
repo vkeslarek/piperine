@@ -27,7 +27,8 @@ const ROWS: &[Row] = &[
     // `a generic module` left this table when generics T71 typed it (`types_generic_modules`).
     // `a generation for`, `a generation if` and `a generation in a digital block` left this table when generics T77 and T80 typed
     // and lowered generation (`types_generation`).
-    Row { construct: "a generic function", source: "fn g<T>(x: T) -> T { x }\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { let h = g; } }", names: "generic function" },
+    // a generic function held by a `let` left this table when phase 6 typed it as a function value: one no call instantiates
+    // is `E0181` (`types_values::an_unsupported_form_does_not_hide_an_independent_error`).
     // `a resolved nature` left this table when resolved-nets T16 typed it (`types_natures::an_impl_resolve_makes_a_discrete_nature_resolved`); the elaborator still refuses it by name (`elab_unlowered`) until T18.
     // `a bundle` left this table when resolved-nets-bundles T6 typed it (`types_bundles`).
     // `others()` on a one-driver carrier left this table when resolved-nets T3 typed it (`types_natures::others_on_a_one_driver_carrier_is_e0224`).
@@ -70,9 +71,9 @@ fn what_stays_outside_is_p0001_by_name() {
 fn the_buck_type_checks_with_no_diagnostic() {
     // DIG-07 AC 3: `Buck` of the flagship package, every module, function and constant it reaches,
     // the stdlib items among them, checks with no diagnostic.
-    // The inductor reads the flow of a branch it drives with a potential (`v(p, n) +> ddt(l * i(p, n))`),
+    // The inductor reads the flow of a branch it drives with a potential (`flux(phi) +> l * i(p, n)`),
     // which is a value; the flow of a branch the module does not drive so is a value to the checker, and the elaborator refuses it (GAPS L73).
-    let rl = format!("{NODE}module Top(p: E, n: E) {{ l: f64 = 1u; }}\nanalog for Top {{ v(p, n) +> ddt(l * i(p, n)) + 2.0 * i(p, n); }}");
+    let rl = format!("{NODE}module Top(p: E, n: E) {{ signal phi: Flux; l: f64 = 1u; }}\nanalog for Top {{ flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi) + 2.0 * i(p, n); }}");
     let design = Design::builder().source("top.msl", &rl).build();
     assert!(Types::check(&design, "Top").is_ok(), "the flow of a potential branch is a value");
     let other = format!("{NODE}module Top(p: E, n: E) {{ }}\nanalog for Top {{ v(p, n) +> 2.0 * i(p, gnd); }}");

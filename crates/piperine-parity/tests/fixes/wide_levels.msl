@@ -1,0 +1,52 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// The layout of a wide integer is its two's complement pattern, `encode` and `decode` (§2 rule 8), past 64 bits and with the
+// top bit set. Rows `a<k>` and nets `lv<k>`.
+fn level(b: bool) -> f64 { if b { 1.0 } else { 0.0 } }
+// `decode` of 128 ones is `u128::MAX`, above 2^127: 1 + 2
+fn row1() -> f64 {
+    let v = u128::decode([true; 128]).unwrap();
+    level(v > (1u128 << 127)) + level(v == u128::MAX) * 2.0
+}
+// the levels 0 and 100 of `1 + 2^100`, and level 1 clear: 1 + 2 + 0
+fn bits(v: u128) -> f64 { let l = v.encode(); level(l[0]) + level(l[100]) * 2.0 + level(l[1]) * 4.0 }
+fn row2() -> f64 { bits((1u128 << 100) + 1u128) }
+// a negative `Int<65>`: -2 has level 0 clear and levels 1 and 64 set, and reads back: 2 + 4 + 8
+fn signed(v: Int<65>) -> f64 {
+    let l = v.encode();
+    let back = Int::<65>::decode(l).unwrap();
+    level(l[0]) + level(l[1]) * 2.0 + level(l[64]) * 4.0 + level(back == v) * 8.0
+}
+fn row3() -> f64 { signed((-2) as Int<65>) }
+// the decoded value kept in a `const` item
+const EVERY: u128 = u128::decode([true; 128]).unwrap();
+fn row4() -> f64 { level(EVERY == u128::MAX) }
+module P(p: Electrical) { which: u8 = 1; level: f64 = if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else { row4() }; }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else { row4() }; }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = P { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = P { which: 4 }(a4);
+}
+module BenchB() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = B { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = B { which: 4 }(a4);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; }
+digital for Drive { on clk.rise() { lv <- if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else { row4() }; } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+    signal lv3: Bit<f64>; let d3 = Drive { which: 3 }(clk, lv3);
+    signal lv4: Bit<f64>; let d4 = Drive { which: 4 }(clk, lv4);
+}

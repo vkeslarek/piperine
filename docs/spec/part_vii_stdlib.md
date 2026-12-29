@@ -6,9 +6,9 @@
 
 The **standard library** is the crate `std`, shipped with the implementation; its source files are normative, and each `rust` fence of this part is an excerpt of one of them.
 
-1. The prelude (§3.4.2) re-exports every `pub` item of the namespaces of `std` but `std::spice` (§22.13) and `std::mcu` (§22.14). No `use` is needed for those.
+1. The prelude (§3.4.2) re-exports every `pub` item of the namespaces of `std` but `std::spice` (§22.13) and `std::mcu` (§22.15). No `use` is needed for those.
 2. A standard-library item has no semantics beyond its definition. Its behavior in each analysis follows from §16.2 applied to that definition.
-3. A project **MAY** replace any item of this section by declaring an item of the same name in scope: a prelude name is shadowed like any imported item (§3.4.8), `Nature`, `str`, `bool` and `u8` included. The replacement is an ordinary item, with no privilege of the item it replaces, and the compiler never finds a `std` item by its spelling: it finds it by the identity of its declaration (rule 7), so a replacement is never taken for the item it hides. `gnd` is not an item: it is a contextual keyword (Appendix A) and no item or binding of a value takes the name (`E0457`).
+3. A project **MAY** replace any item of this section by declaring an item of the same name in scope: a prelude name is shadowed like any imported item (§3.4.8), `Nature`, `str`, `bool` and `u8` included. The replacement is an ordinary item, with no privilege of the item it replaces, and the compiler never finds a `std` item by its spelling: it finds it by the identity of its declaration (rule 7), so a replacement is never taken for the item it hides. `gnd` is not an item: it is a keyword (Appendix A.1).
 4. Where this part gives a definition, the definition is normative. Where it gives only a signature and a contract, the item is declared `extern "intrinsic"` (§3 rule 10) and the contract is normative; the contract of an intrinsic item is its signature, with the stage attributes `#[stage(S)]` (§22.8). A `#[stage]` stands on an intrinsic item, on a parameter of one, and on a trait of `std` (rule 6 of §22.8); `extern "intrinsic"` and `#[stage]` outside `std` are `E0125`.
 5. The per-analysis tables in this part are derived from the definitions. If a table and a definition disagree, the definition governs.
 6. A file of `std` is read when a design reaches its namespace (§3.6.2): the prelude names every namespace it re-exports, so those files are read in every design, and a namespace the prelude does not reach (`std::spice`, `std::mcu`) is read only by a design that names it. The errors of a file no design reads are found by the library's own tests, which read every file.
@@ -34,7 +34,10 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.11 | `std::option` | `option.msl` |
 | §22.12 | `std::numbers` | `numbers.msl` |
 | §22.13 | `std::spice` | `spice/mod.msl`, `spice/*.msl` |
-| §22.14 | `std::mcu` | `mcu.msl` |
+| §22.14 | `std::complex` | `complex.msl` |
+| §22.15 | `std::mcu` | `mcu.msl` |
+
+`std::values` holds the fixed-point numbers `SFix` and `UFix` too (§22.1.9), beside the functions of values and the edges of `Bit`.
 
 **Implemented by the engine.**
 
@@ -56,18 +59,21 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `gmin` | §22.8.2 | a value only the simulator has (§14) |
 | `source_scale` | §22.8.2 | a value only the simulator has (§14) |
 | `is_static` | §22.8.2 | a value only the simulator has (§14) |
-| `cross` | §22.8.1 | a body only the simulator has (§14) |
+| `is_operating_point` | §22.8.2 | a value only the simulator has (§14) |
+| `cross` | §22.8.1 | the history of a carrier, which only the solver keeps (§14) |
 | `at` | §22.8.1 | a body only the simulator has (§14) |
 | `settle` | §22.8.1 | a value only the simulator has (§14) |
+| `panic` | §22.8.1 | the failure of the path that runs (§1 rule 11): no MSL text ends a path |
 | `ddx` | §22.8.3 | a value only the simulator has (§14) |
 | `ac_stim` | §22.8.3 | a value only the simulator has (§14) |
 | `bound_step` | §22.8.3 | a step only the simulator takes (§14) |
-| `ddt` | §22.8.4 | a body only the simulator has (§14) |
-| `delay` | §22.8.4 | a body only the simulator has (§14) |
-| `limit` | §22.8.4 | a body only the simulator has (§14) |
+| `ddt` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
+| `delay` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
+| `delay_within` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
+| `limit` | §22.8.2 | the last iterate of a carrier, which only the solver keeps (§14) |
 | `noise` | §22.8.4 | a body only the simulator has (§14) |
-| `convolve` | §22.8.4 | a body only the simulator has (§14) |
-| `last_accepted` | §22.8.4 | the value at the last accepted point, a state only the solver keeps (§14.15) |
+| `convolve` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
+| `last_accepted` | §22.8.2 | the value at the last accepted point, a state only the solver keeps (§14.15) |
 | `emit` | §22.9.2 | writes a record to a stream of the run |
 | `finish` | §22.6.2 | writes the reserved stream `sim` |
 | `check` | §22.6.3 | writes the reserved stream `checks` |
@@ -106,8 +112,9 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `same`, `matches_bits`, `logic` | `fn` | §22.1.4 | `encode`, `Logic` |
 | `Bit::rise`, `Bit::fall` | `fn` on a nature | §22.1.5 | `changed`, `prev` |
 | `init` | module, result `Event` | §22.1.6 | `changed` |
-| `every` | module, result `Event` | §22.1.7 | `at` |
+| `every` | module, result `Event` | §22.1.7 | `at`, `simparam`, `panic` |
 | `since` | module, result `f64` | §22.1.8 | `changed`, `now` |
+| `SFix`, `UFix` | value types | §22.1.9 | `Int`, `UInt`, `Add`, `Mul`, `From` |
 | `State` | nature | §22.2.1 | `Potential`, `Flow` |
 | `Value`, `Rate` | quantity struct | §22.2.1 | — |
 | `pos`, `rate` | `fn` | §22.2.1 | `potential`, `flow` |
@@ -128,6 +135,9 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `table_model` | `fn` | §22.2.15 | — |
 | `db10`, `db20` | `fn` | §22.2.16 | — |
 | `normal` | `fn` | §22.2.17 | — |
+| `Charge`, `Flux`, `Tracked` | nature | §22.2.18 | `Potential` |
+| `Coulomb`, `Weber` | quantity struct | §22.2.18 | — |
+| `charge`, `flux` | `fn` | §22.2.18 | `potential` |
 | `Strength`, `Driven` | value types | §22.3.1 | `Logic` |
 | `Driven::strongest` | `fn` | §22.3.2 | `same` |
 | `sum` | `fn` | §22.3.4 | — |
@@ -144,8 +154,8 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Severity`, `log` | value type, `fn` | §22.6.1 | `emit` |
 | `finish`, `fatal` | `fn` | §22.6.2 | `emit` |
 | `check`, `require`, `cover`, `target` | `fn` | §22.6.3 | `emit` |
-| `include_str`, `parse_table`, `parse_hex` | `const fn` | §22.6.4 | — |
-| `TableRow`, `Integer` | trait | §22.6.4 | `parse_table`, `parse_hex` |
+| `include_str`, `parse_table`, `parse_hex` | `fn` | §22.6.4 | — |
+| `TableRow`, `Integer` | intrinsic trait | §22.6.4 | `parse_table`, `parse_hex` |
 | `Repr` | trait | §22.7 | §2 |
 | `PartialEq`, `Eq`, `PartialOrd`, `Ord` | trait | §22.7 | H.8 |
 | `Default`, `Debug`, `Hash`, `From` | trait | §22.7 | H.8 |
@@ -159,28 +169,36 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Resolve` | trait | §22.7 | §4 rule 8 |
 | `bool`, `str`, `Event`, `UInt`, `Int`, `Float` | intrinsic struct | §22.8.1 | §1.2, §13 |
 | `Analysis` | value type | §22.8.1 | §11.1.1 |
+| `DelayInterpolation` | value type | §22.8.1 | §14.6 |
 | `Nature`, `Fn` | intrinsic trait | §22.8.1 | §3, §4 |
 | `Discrete`, `Potential`, `Flow`, `Continuous`, `Conservative` | trait | §22.8.1 | §4 |
 | `Probe` | intrinsic trait | §22.8.1 | §14.2.2 |
+| `InstanceMultiplicity` | trait | §22.8.1 | §8.5.6 |
 | `RecordFields` | intrinsic trait | §22.8.1 | §3.2.13 |
 | `EnumWithoutFields` | intrinsic trait | §22.8.1 | §1.3.7, §1.4.5 |
 | `Changes`, `Shared`, `Conserved` | intrinsic trait | §22.8.1 | §5.1.7, §5.2.7, §6 rule 10 |
 | `As` | intrinsic trait | §22.8.1 | §1.4.5 |
 | `temperature`, `simparam`, `analysis` | `fn` | §22.8.1 | §14.4 |
-| `cross`, `at` | core module, result `Event` | §22.8.1 | §13, §14.9 |
+| `at` | core module, result `Event` | §22.8.1 | §13, §14.9 |
 | `settle` | `fn`, result `Event` | §22.8.1 | §13, §14.9 |
+| `panic` | `fn` | §22.8.1 | §1 rule 11 |
 | `potential`, `flow` | `fn` | §22.8.2 | §14.1 |
-| `now`, `freq`, `gmin`, `source_scale`, `is_static` | `fn` | §22.8.2 | §14.4 |
+| `now`, `freq`, `gmin`, `source_scale`, `is_static`, `is_operating_point` | `fn` | §22.8.2 | §14.4 |
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
-| `ddt`, `delay`, `limit`, `noise`, `convolve` | core module, result `f64` | §22.8.4 | §14.5 to §14.8, §14.14 |
-| `last_accepted` | core module, result `Option<f64>` | §22.8.4 | §14.15 |
-| `RecordValue` | trait | §22.9.1 | — |
+| `ddt`, `delay`, `delay_within`, `convolve` | `fn` over a carrier, result `f64` | §22.8.2 | §14.5, §14.6, §14.14 |
+| `limit` | `fn` over a carrier, result `f64` | §22.8.2 | §14.7 |
+| `cross` | `fn` over a carrier, result `Event` | §22.8.1 | §13, §14.9 |
+| `noise` | core module, result `f64` | §22.8.4 | §14.8 |
+| `last_accepted` | `fn` over a carrier, result `Option<f64>` | §22.8.2, §22.8.5 | §14.15 |
+| `RecordValue` | intrinsic trait | §22.9.1 | — |
 | `emit` | `fn` | §22.9.2 | — |
 | `Range`, `Iterator` | intrinsic struct | §22.10 | §1.5.11, H.6, H.7 |
 | the methods of arrays, ranges and iterators (`Range::contains`, `Iterator::map`, `Iterator::fold`, …) | `extern "intrinsic"` methods | §22.10 | H.5 to H.7 |
 | `Option` | value type | §22.11 | §1.2.8, §3.3, H.4 |
 | the methods of the optional value (`Option::unwrap_or`, `Option::map`, …) | `extern "intrinsic"` methods | §22.11 | H.4 |
-| the methods of the numbers and the booleans (`Float::sqrt`, `UInt::checked_add`, `Int::abs`, `bool::then`, …) | `extern "intrinsic"` methods | §22.12 | H.1 to H.3 |
+| the methods of the numbers and the booleans (`Float::sqrt`, `UInt::checked_add`, `Int::abs`, …) | `extern "intrinsic"` methods | §22.12 | H.1 to H.3 |
+| `Complex` | value type, with `Add`, `Sub`, `Mul`, `Div`, `Neg` | §22.14 | §22.7 |
+| `matrix_product`, `matrix_inverse`, `matrix_square_root`, `matrix_exponential` | `fn` | §22.14 | `Complex` |
 
 ### Reading the per-analysis tables
 
@@ -208,7 +226,7 @@ Codes owned by this part. Conditions that are instances of another part's rule a
 
 `Logic<N>` is four-state logic on `N` levels: each level is 0, 1, X (not determined) or Z (not driven). It is an ordinary library struct; no rule of the language names it (§3.3.2). `Logic` alone is `Logic<1>`.
 
-```rust
+```rust,complete
 /// Four-state logic on N levels: 0, 1, X (not determined) and Z (not driven).
 #[derive(Repr)]
 pub struct Logic<const N: usize = 1> {
@@ -497,7 +515,7 @@ on clk.rise() {
 
 #### 22.1.3 `cast`
 
-```rust
+```rust,complete
 /// The same levels under another type of the same width, or `None` when `B` rejects them.
 pub fn cast<A: Repr, B: Repr>(a: A) -> Option<B> where A::WIDTH == B::WIDTH {
     B::decode(a.encode())
@@ -510,7 +528,7 @@ pub fn cast<A: Repr, B: Repr>(a: A) -> Option<B> where A::WIDTH == B::WIDTH {
 
 ```rust,fragment
 signal sh: [Bit; 8] = [false; 8];
-byte = cast(sh).unwrap();   // byte: Bit<u8>; sh[0] is the least significant level
+byte = cast::<_, u8>(sh).unwrap();   // byte: Bit<u8>; sh[0] is the least significant level
 ```
 
 #### 22.1.4 `same`, `matches_bits`, `logic`
@@ -521,9 +539,16 @@ pub fn same<T: Repr>(a: T, b: T) -> bool {
     a.encode() == b.encode()
 }
 
-pub extern "intrinsic" fn matches_bits<const N: usize>(s: Logic<N>, pattern: str) -> bool;
+pub extern "intrinsic" fn matches_bits<const N: usize>(
+    s: Logic<N>,
+    #[stage(const)]
+    pattern: str,
+) -> bool;
 
-pub extern "intrinsic" fn logic<const N: usize>(pattern: str) -> Logic<N>;
+pub extern "intrinsic" fn logic<const N: usize>(
+    #[stage(const)]
+    pattern: str,
+) -> Logic<N>;
 ```
 
 | Function | Result |
@@ -585,7 +610,7 @@ On a `Bit<Logic>`: a rise is a change that ends at 1 from 0, X or Z; a fall is a
 
 Fires once per analysis, at `(0, 0)`.
 
-```rust
+```rust,complete
 pub module init() -> Event {
     signal up: Bit = true;
     up.changed()
@@ -605,12 +630,23 @@ pub module init() -> Event {
 
 #### 22.1.7 `every`
 
-Fires at `t0` and every `period` after.
+Fires at `t0` and every `period` after, from the start of the run.
 
-```rust
+```rust,complete
 pub module every(t0: f64, period: f64) -> Event {
     signal k: Bit<u64> = 0;
-    let tick = at(t0 + k as f64 * period);
+    let resolution = simparam("resolution").unwrap_or(1f);
+    let step = if period > 0.0 && period < resolution {
+        panic("the period of an `every` is under one tick")
+    } else {
+        period
+    };
+    let first = if t0 < 0.0 && step > 0.0 {
+        ((-t0 - 0.5 * resolution) / step).ceil() as u64
+    } else {
+        0
+    };
+    let tick = at(t0 + (first + k) as f64 * step);
     tick
 }
 
@@ -621,18 +657,23 @@ digital for every {
 }
 ```
 
-1. The `n`-th firing is at `t0 + n · period`, rounded to a tick (§15), for `n = 0, 1, …`.
+1. The firings are at `t0 + n · period`, rounded to a tick (§15), for every `n = 0, 1, …` whose tick is not before the start of the
+   run: with `t0 < 0` and `period > 0` the first firing is the first such time that is zero or later.
 2. Each firing commits `k`, which re-arms the `at` (§13 rule 4).
-3. `t0` and `period` are value inputs. A change of a carrier or param they read re-arms the `at` with the current `k`.
+3. `t0` and `period` are operands. A change of a carrier or param they read re-arms the `at` with the current `k`.
 4. `every` never fires where time does not advance (§16.1.3).
 5. A continued transient keeps `k` and the armed time (§16.4). The sequence continues.
+6. The session parameter `resolution` is the seconds of a tick (§15 T1), which every host gives. A positive `period` under one tick
+   is refused where the event is armed: the run fails with `E0105`.
 
 Consequences of §13 rule 4, stated for reference:
 
 | Arguments | Behavior |
 | --- | --- |
 | `t0 == 0` | the first firing is at `(0, 1)` |
-| `t0 < 0` | the first time is past; the instance never fires |
+| `t0 < 0`, `period > 0` | the first firing is at the first `t0 + n · period` that is zero or later |
+| `t0 < 0`, `period <= 0` | every time is past; the instance never fires |
+| `0 < period <` one tick | refused where it is armed (`E0105`) |
 | `period < 0` | fires once at `t0`, then never |
 | `period == 0` | fires once at `t0`, then never, as `period < 0` does |
 
@@ -640,13 +681,15 @@ The rule of `at` (§13 rule 4) arms the next time only when it lies after the cu
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
-| `every(t0, period)` | never | at `t0 + n · period` | none |
+| `every(t0, period)` | never | at each `t0 + n · period` that is zero or later | none |
+
+> **Amendment.** (questions 5 and 60, decided 2026-12-24 by delegation) §22.1.7: with `t0 < 0` the firings not yet past are kept, where the instance never fired; a positive period under one tick is `E0105`, where it fired once. The session parameter `resolution` (§14.4) gives the tick. *(PARA REVISÃO)*
 
 #### 22.1.8 `since`
 
 Time since a carrier last changed.
 
-```rust
+```rust,complete
 pub module since<T: Repr>(in s: Bit<T>) -> f64 {
     signal t: Bit<f64> = -inf;
     now() - t // a plain real, so analog may read it (§3.3.6)
@@ -672,6 +715,110 @@ digital<T> for since<T> {
 
 In an analysis run at a transient's last instant `now()` is that instant (§16.2), in every column.
 
+#### 22.1.9 `SFix` and `UFix`
+
+Fixed-point numbers are a library of `std::values`, written in MSL. No intrinsic, no literal and no `as` rule is involved: the value is an integer, the scale is the const argument, and the operators are the `impl`s of the traits of §22.7.
+
+```rust,complete
+/// A signed fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct SFix<const N: usize, const F: usize> {
+    /// The integer that holds the number: the value times `2^F`.
+    pub raw: Int<N>,
+}
+
+/// An unsigned fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct UFix<const N: usize, const F: usize> {
+    /// The integer that holds the number: the value times `2^F`.
+    pub raw: UInt<N>,
+}
+
+impl<const N: usize, const F: usize> From<f64> for SFix<N, F> {
+    /// The fixed-point number nearest toward zero: `(x * 2^F)` truncated and clamped as `as` does (§1.4.5).
+    fn from(x: f64) -> SFix<N, F> {
+        SFix { raw: (x * 2.0.powi(F as i32)) as Int<N> }
+    }
+}
+
+impl<const N: usize, const F: usize> SFix<N, F> {
+    /// The value as a real: `raw / 2^F`.
+    pub fn to_f64(self) -> f64 {
+        (self.raw as f64) / 2.0.powi(F as i32)
+    }
+}
+
+impl<const N: usize, const F: usize> From<f64> for UFix<N, F> {
+    /// The fixed-point number nearest toward zero: `(x * 2^F)` truncated and clamped as `as` does, at zero below it
+    /// (§1.4.5).
+    fn from(x: f64) -> UFix<N, F> {
+        UFix { raw: (x * 2.0.powi(F as i32)) as UInt<N> }
+    }
+}
+
+impl<const N: usize, const F: usize> UFix<N, F> {
+    /// The value as a real: `raw / 2^F`.
+    pub fn to_f64(self) -> f64 {
+        (self.raw as f64) / 2.0.powi(F as i32)
+    }
+}
+
+impl<const N: usize, const F: usize> Add for SFix<N, F> {
+    /// The sum of the two integers, wrapping as they do.
+    fn add(self, rhs: SFix<N, F>) -> SFix<N, F> {
+        SFix { raw: self.raw + rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Sub for SFix<N, F> {
+    /// The difference of the two integers, wrapping as they do.
+    fn sub(self, rhs: SFix<N, F>) -> SFix<N, F> {
+        SFix { raw: self.raw - rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Add for UFix<N, F> {
+    /// The sum of the two integers, wrapping as they do.
+    fn add(self, rhs: UFix<N, F>) -> UFix<N, F> {
+        UFix { raw: self.raw + rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Sub for UFix<N, F> {
+    /// The difference of the two integers, wrapping as they do.
+    fn sub(self, rhs: UFix<N, F>) -> UFix<N, F> {
+        UFix { raw: self.raw - rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Neg for SFix<N, F> {
+    /// The negation of the integer, wrapping: the least value is its own negation.
+    fn neg(self) -> SFix<N, F> {
+        SFix { raw: -self.raw }
+    }
+}
+
+impl<const N: usize, const F: usize, const M: usize, const G: usize> Mul<SFix<M, G>, SFix<{ N + M }, { F + G }>> for SFix<N, F> {
+    /// The exact product: each integer is widened to `N + M` bits, which hold it.
+    fn mul(self, rhs: SFix<M, G>) -> SFix<{ N + M }, { F + G }> {
+        SFix { raw: (self.raw as Int<{ N + M }>) * (rhs.raw as Int<{ N + M }>) }
+    }
+}
+
+impl<const N: usize, const F: usize, const M: usize, const G: usize> Mul<UFix<M, G>, UFix<{ N + M }, { F + G }>> for UFix<N, F> {
+    /// The exact product: each integer is widened to `N + M` bits, which hold it.
+    fn mul(self, rhs: UFix<M, G>) -> UFix<{ N + M }, { F + G }> {
+        UFix { raw: (self.raw as UInt<{ N + M }>) * (rhs.raw as UInt<{ N + M }>) }
+    }
+}
+```
+
+1. `SFix` holds an `Int<N>` and `UFix` a `UInt<N>`; each derives `Repr`, the comparisons, `Hash`, `Debug` and `Default`, so it is a value type a carrier, a signal and a port take. Comparisons compare the integers, so only two values of equal `N` and `F` compare.
+2. `SFix::<16, 4>::from(2.5)` holds the bits of the `Int<16>` 40, and `to_f64()` gives 2.5. `From<f64>` truncates toward zero and clamps at the bounds of the integer, at zero for `UFix`.
+3. `+` and `-` of two values of equal `N` and `F` give the integer sum or difference, wrapping as `Int<N>` does (`UInt<N>` for `UFix`); `-` on one `SFix` negates its integer. Two values of different `F` added or compared have no impl and are `E0180`. `Div` is not declared.
+4. `SFix<N, F> * SFix<M, G>` is `SFix<{ N + M }, { F + G }>` and holds the exact product, because each operand is widened to `N + M` bits before the integer product, and the product of two values of `N` and `M` bits fits `N + M` bits (`UFix` alike).
+5. Nothing narrows a result: a model that wants `SFix<N, F>` back writes the narrowing it means (a shift of `raw`, then `as Int<N>`), where the loss is visible.
+
 ---
 
 ### 22.2 Analog functions and modules
@@ -680,7 +827,7 @@ In an analysis run at a transient's last instant `now()` is that instant (§16.2
 
 A unitless nature for states of order one.
 
-```rust
+```rust,complete
 /// The potential of a `State` node: the value an integrator or a filter keeps.
 pub struct Value;
 
@@ -710,13 +857,14 @@ pub fn rate<N: Flow<Rate>>(a: N, b: Option<N>) -> f64 {
 ```
 
 1. `pos(y)` is the potential probe and `rate(y)` the flow probe of a `State` node: two functions bounded by its quantities (§14.1).
-2. A row written as `rate(y) +> residual` carries an equation tested against `abstol` 1 n (§17.1).
+2. A row written as `rate(y) +> residual` carries an equation of the node `y`, tested as that node's row (§17.1 rule 2),
+   1 u by default.
 3. A user state **SHOULD** be normalized to order one before it is placed on a `State` node (§4 rule 4).
 4. `State` is the default nature of `idt`, `idtmod`, `slew`, `zi_nd` and `laplace_*`.
 
 #### 22.2.2 `vt` and `multiplicity`
 
-```rust
+```rust,complete
 /// The thermal voltage at the temperature `t`, in kelvin: a model passes the temperature it chose.
 pub fn vt(t: f64) -> f64 {
     BOLTZMANN_CONSTANT * t / ELEMENTARY_CHARGE
@@ -734,7 +882,7 @@ pub fn multiplicity() -> Option<f64> {
 
 #### 22.2.3 `white_noise`, `flicker_noise`, `noise_table`
 
-```rust
+```rust,complete
 pub module white_noise(psd: f64, name: Option<str>) -> f64 {
     noise(psd, name)
 }
@@ -758,7 +906,7 @@ pub module noise_table<const N: usize>(name: Option<str>) -> f64 {
 1. Each use is one instance, hence one noise source (§11.1). Two uses are independent. One instance read in two contributions is fully correlated.
 2. `name` groups sources in reports. It has no effect on correlation.
 3. `psd` is read only where the source is a source (§16.2). `flicker_noise` is never evaluated at `freq() == 0`.
-4. Nothing multiplies noise power: a model that wants a multiplicity scales `psd` itself (§8.5).
+4. `psd` is that of one copy: it is scaled by the multiplicity of the instance (§8.5.6), and by nothing else.
 
 > **Resolution.** `table` is a param, an array passed to `table_model` by value (§1.4.6). The definition is `noise(table_model(freq(), table, "1C"), name)`: linear interpolation, the end values held outside the table (Verilog-AMS LRM 2.4 §4.6.4.3).
 
@@ -768,9 +916,14 @@ pub module noise_table<const N: usize>(name: Option<str>) -> f64 {
 
 #### 22.2.4 `limexp` and the limiting functions
 
-```rust
+```rust,complete
 pub module limexp(x: f64) -> f64 {
-    limit(x, |new, old| deltalim(new, old, 1.0)).exp()
+    signal held: Tracked; // the operand, over time: `limit` reads its last iterate
+    limit(held, |new, old| deltalim(new, old, 1.0)).exp()
+}
+
+analog for limexp {
+    potential(held) +> x;
 }
 
 pub fn pnjlim(new: f64, old: f64, nvt: f64, vcrit: f64) -> f64 {
@@ -898,7 +1051,7 @@ pub fn deltalim(new: f64, old: f64, delta: f64) -> f64 {
 1. Each limiting function is a pure `fn(new, old) -> f64`, passed to `limit` directly or in a closure (§18).
 2. A limiting function changes the Newton path, never the answer (§18 rule 5).
 3. `limexp(x)` equals `x.exp()` at convergence. Per iteration its argument moves by at most 1.0.
-4. `limexp` is one `limit` instance per use. It vetoes convergence while active (§17.1.3).
+4. `limexp` is one instance per use, holding one limiting site over its own signal. It vetoes convergence while active (§17.1.3).
 5. For differentiation `limit` is transparent (§18 rule 3): the derivative of `limexp(x)` is `limexp(x)`.
 
 > **Resolution.** `deltalim(new, old, delta)` is `new.clamp(old − delta, old + delta)`. `pnjlim`, `fetlim` and `limvds` are the ngspice functions of the same names (Appendix C.2) written in MSL, branch by branch; `pnjlim` has the forward-bias step of `DEVpnjlim` (for `vold > 0`, with `arg = (vnew − vold)/vt`: `vold + vt·(2 + ln(arg − 2))` when `arg > 0`, else `vold − vt·(2 + ln(2 − arg))`; for `vold <= 0`, `vt·ln(vnew/vt)`) and its reverse-bias branch (a `vnew < 0` below `−vold − 1`, or below `2·vold − 1` when `vold <= 0`, is raised to that bound). Their exact step is not observable at convergence and is not normative.
@@ -911,62 +1064,74 @@ pub fn deltalim(new: f64, old: f64, delta: f64) -> f64 {
 
 A rising crossing that is also right at the operating point.
 
-```rust
-pub module above(e: f64, ttol: Option<f64>, etol: Option<f64>) -> Event {
-    cross(e, ttol, etol) || (init() && e > 0.0)
+```rust,complete
+/// A rising crossing of the potential of `a` that is also right at the operating point (§13 rule 5).
+pub module above<N: Continuous>(a: N, ttol: Option<f64>, etol: Option<f64>) -> Event {
+    cross(a, ttol: ttol, etol: etol) || (init() && potential(a) > 0.0)
 }
 ```
 
-1. `above(e)` fires when `cross(e)` fires (§13 rule 5).
-2. `above(e)` also fires at `(0, 0)` when `e > 0.0` in the first equilibrium solution.
-3. `ttol` and `etol` are those of `cross` (§17.3). Left out, they are `None`.
-4. A falling crossing is `above(-e)`.
-5. Each use is one instance, holding one `cross` and one `init`.
+1. `above(a)` fires when `cross(a)` fires (§13 rule 5).
+2. `above(a)` also fires at `(0, 0)` when the potential of `a` is positive in the first equilibrium solution.
+3. `ttol` and `etol` are those of `cross` (§17.3), passed by name. Left out, they are `None`.
+4. A falling crossing is `above` of a signal that holds `-e`.
+5. Each use is one instance, holding one `init`. It takes one carrier and no second: a branch or any other quantity is a signal first
+   (§13 rule 12).
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
-| `above(e)` | at `(0, 0)` of the first point when `e > 0`; then when `e` rises through 0 between successive solves or sweep points | at `(0, 0)` when `e > 0`; then located in time; also across a jump and across the rounds of the operating point | none |
+| `above(a)` | at `(0, 0)` of the first point when `potential(a) > 0`; then when it rises through 0 between successive solves or sweep points | at `(0, 0)` when `potential(a) > 0`; then located in time; also across a jump and across the rounds of the operating point | none |
 
 #### 22.2.6 `absdelta`
 
-Fires at the start, and each time `e` has moved by `delta` since it last fired.
+Fires at the start, and each time the potential of `a` has moved by `delta` since it last fired.
 
-```rust
-pub module absdelta(e: f64, delta: f64) -> Event {
+```rust,complete
+/// Fires at the start, and each time the potential of `a` has moved by `delta` since it last fired.
+pub module absdelta<N: Continuous>(a: N, delta: f64) -> Event {
     signal last: Bit<f64> = 0.0;
-    let moved = init() || cross(e - last - delta) || cross(last - delta - e);
+    signal rising: Tracked;
+    signal falling: Tracked;
+    let moved = init() || cross(rising) || cross(falling);
     moved
 }
 
-digital for absdelta {
+analog<N> for absdelta<N> {
+    potential(rising) +> potential(a) - last - delta;
+    potential(falling) +> last - delta - potential(a);
+}
+
+digital<N> for absdelta<N> {
     on moved {
-        last <- e;
+        last <- potential(a);
     }
 }
 ```
 
-1. The first firing is `init()`. Its reaction commits `last <- e`, read at the first solution.
-2. Later firings are located crossings of `e` through `last + delta` upward or `last − delta` downward.
-3. Each firing re-seats `last`, which re-forms both crossing expressions.
-4. `delta` **SHOULD** be positive. With `delta <= 0` each expression is positive once `e` has drifted from `last`. No rising crossing is then guaranteed.
-5. The reaction probes, so each firing is a time point (§17.2).
+1. The first firing is `init()`. Its reaction commits `last <- potential(a)`, read at the first solution.
+2. Later firings are located crossings of the potential of `a` through `last + delta` upward or `last − delta` downward.
+3. Each firing re-seats `last`, which re-forms both signals' contributions.
+4. `delta` **SHOULD** be positive. With `delta <= 0` each signal is positive once the potential has drifted from `last`. No rising crossing is then guaranteed.
+5. The reaction probes, so each firing is a time point (§17.2). Each use is one instance, holding one `init`; its two crossings are of
+   `Tracked` signals, so their default `etol` is the `ABSTOL` of `Tracked` (`1e-6`, §17.3).
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
-| `absdelta(e, d)` | at the first point; then when `e` has moved by `d` between successive solves or sweep points | at `(0, 0)`; then located in time | none |
+| `absdelta(a, d)` | at the first point; then when the potential of `a` has moved by `d` between successive solves or sweep points | at `(0, 0)`; then located in time | none |
 
 #### 22.2.7 `last_crossing`
 
-Time of the last rising crossing of `e`; `-1.0` before the first.
+Time of the last rising crossing of the potential of `a`; `-1.0` before the first.
 
-```rust
-pub module last_crossing(e: f64) -> f64 {
+```rust,complete
+/// Time of the last rising crossing of the potential of `a`; `-1.0` before the first.
+pub module last_crossing<N: Continuous>(a: N) -> f64 {
     signal t: Bit<f64> = -1.0;
     t // a plain real, so analog may read it (§3.3.6)
 }
 
-digital for last_crossing {
-    on cross(e) {
+digital<N> for last_crossing<N> {
+    on cross(a) {
         t <- now();
     }
 }
@@ -974,19 +1139,19 @@ digital for last_crossing {
 
 1. The result is a discrete value: piecewise constant, changing one microstep after each located crossing.
 2. The recorded time is the tick the crossing was rounded up to (§15).
-3. Only rising crossings are recorded. The falling ones are `last_crossing(-e)`.
+3. Only rising crossings are recorded. The falling ones are `last_crossing` of a signal that holds `-e`.
 4. A crossing at the operating point is not recorded: `cross` needs two solutions (§16).
 5. When `analog` reads the result, each update is a jump (§15.2). The jump moves no state.
 
 | Result | Equilibrium solve | Transient step | Jump solve | Small-signal sweep |
 | --- | --- | --- | --- | --- |
-| `last_crossing(e)` | constant; `-1.0`, or `0.0` after a crossing between solves | constant during the step | constant | constant: no response |
+| `last_crossing(a)` | constant; `-1.0`, or `0.0` after a crossing between solves | constant during the step | constant | constant: no response |
 
 #### 22.2.8 `idt`
 
 The time integral of `x`, on a node whose nature gives the state its tolerance.
 
-```rust
+```rust,complete
 pub module idt<S: Conservative = State>(x: f64, ic: Option<f64>, reset: Option<bool>) -> f64 {
     signal y: S;
     potential(y) // the result
@@ -997,7 +1162,7 @@ analog<S> for idt<S> {
     if hold {
         potential(y) +> ic.unwrap_or(0.0);
     } else {
-        flow(y) +> ddt(potential(y)) - x;
+        flow(y) +> ddt(y) - x;
     }
 }
 ```
@@ -1013,9 +1178,11 @@ Static semantics:
 1. The branch `(y, gnd)` is a switch branch (§11 rule 2). Its selector is `hold`.
 2. `reset` **MUST NOT** depend on a probe (§11 rule 3). It may read params, discrete carriers and the environment.
 3. A discrete carrier read in `reset` or `ic` passes through `level` (§3.3.5).
-4. `ic` and `x` are value inputs. They **MAY** probe and are differentiated (§8.3.1).
+4. `ic` and `x` are operands. They **MAY** probe and are differentiated (§8.3.1).
 5. An instance **MAY** read its own result in `x`: `let y = idt(f(y));` is `y' = f(y)` (§8.3.5).
-6. `S` selects the tolerances: the potential `abstol` of `S` for the state, its flow `abstol` for the row.
+6. `S` selects the tolerances: the potential `abstol` of `S` tests the state and its row (§17.1 rule 2).
+
+> **Amendment.** (question 50, decided 2026-12-24 by delegation) §22.2.1 rule 2 and §22.2.8 rule 6: the row of a state is the row of its node, so the potential `abstol` applies, not the flow `abstol`. *(PARA REVISÃO)*
 
 Dynamic semantics:
 
@@ -1041,22 +1208,34 @@ let absorbed = idt::<Heat>(pwr(t), 0.0, reset: ph != Phase::Boiling);
 
 The integral of `x` wrapped into `[lo, lo + modulus)`, with `lo = offset.unwrap_or(0.0)`.
 
-```rust
+```rust,complete
 pub module idtmod<S: Conservative = State>(x: f64, ic: Option<f64>, modulus: f64, offset: Option<f64>) -> f64 {
     signal base: Bit<Option<f64>>; // where the integral was last seated; None before the first wrap
     signal seat: Bit = false; // true for the one microstep that seats it
+    signal over: Tracked; // positive over the top of the interval
+    signal under: Tracked; // positive under its bottom
     let lo = offset.unwrap_or(0.0);
     let start = lo + (ic.unwrap_or(0.0) - lo).rem_euclid(modulus);
     let acc = idt::<S>(x, base.unwrap_or(start), reset: seat);
-    acc
+    // `acc` rests on the excluded top until the crossing of `over` passes it: both ends are one value of the range
+    if acc >= lo + modulus {
+        acc - modulus
+    } else {
+        acc
+    }
+}
+
+analog<S> for idtmod<S> {
+    potential(over) +> acc - lo - modulus;
+    potential(under) +> lo - acc;
 }
 
 digital<S> for idtmod<S> {
-    on cross(acc - lo - modulus) {
+    on cross(over) {
         base <- Some(acc - modulus);
         seat <- true;
     } // over the top
-    on cross(lo - acc) {
+    on cross(under) {
         base <- Some(acc + modulus);
         seat <- true;
     } // under the bottom
@@ -1093,7 +1272,7 @@ let ph = idtmod(f0 + kvco * v(vctl), 0.0, 1.0, -0.5);    // phase in [-0.5, 0.5)
 
 Follows `x` with a bounded rate of change.
 
-```rust
+```rust,complete
 #[derive(Repr, PartialEq)]
 enum Slewing {
     Track,
@@ -1104,33 +1283,51 @@ enum Slewing {
 pub module slew(x: f64, rise: Option<f64>, fall: Option<f64>) -> f64 {
     signal y: State;
     signal mode: Bit<Slewing> = Slewing::Track;
+    signal xin: Tracked; // the operand, over time
+    signal climb: Tracked; // positive while x runs away upward
+    signal fall_away: Tracked; // positive while x runs away downward
+    signal gap: Tracked; // the output less the operand
+    signal gap_back: Tracked;
     let (r, f) = (rise.unwrap_or(inf), fall.unwrap_or(inf));
-    let dx = ddt(x);
+    let dx = ddt(xin);
     pos(y)
 }
 
 analog for slew {
+    potential(xin) +> x;
+    potential(climb) +> if rise.is_some() {
+        dx - r
+    } else {
+        -1.0
+    };
+    potential(fall_away) +> if fall.is_some() {
+        -dx - f
+    } else {
+        -1.0
+    };
+    potential(gap) +> pos(y) - x;
+    potential(gap_back) +> x - pos(y);
     match mode {
         Slewing::Track => {
             pos(y) +> x;
         },
         Slewing::Up => {
-            rate(y) +> ddt(pos(y)) - r;
+            rate(y) +> ddt(y) - r;
         },
         Slewing::Down => {
-            rate(y) +> ddt(pos(y)) + f;
+            rate(y) +> ddt(y) + f;
         },
     }
 }
 
 digital for slew {
-    on above(dx - r) && mode == Slewing::Track {
+    on above(climb) && mode == Slewing::Track {
         mode <- Slewing::Up;
     } // x runs away upward
-    on above(-dx - f) && mode == Slewing::Track {
+    on above(fall_away) && mode == Slewing::Track {
         mode <- Slewing::Down;
     }
-    on (cross(pos(y) - x) || cross(x - pos(y))) && mode != Slewing::Track {   // caught up
+    on (cross(gap) || cross(gap_back)) && mode != Slewing::Track {   // caught up
         mode <- if dx > r { Slewing::Up } else if dx < -f { Slewing::Down } else { Slewing::Track };
     }
 }
@@ -1138,7 +1335,7 @@ digital for slew {
 
 | Argument | Meaning | Left out |
 | --- | --- | --- |
-| `x` | the input; a value input, so it **MAY** probe (§8.1) | required |
+| `x` | the input; an operand, so it **MAY** probe (§8.1) | required |
 | `rise` | the largest upward rate, a positive number | no bound |
 | `fall` | the largest downward rate, given as a positive number | no bound |
 
@@ -1156,7 +1353,7 @@ digital for slew {
 
 Ramps a piecewise-constant input: a delay `td`, then a straight edge of `tr` (up) or `tf` (down).
 
-```rust
+```rust,complete
 pub module transition(in x: Bit<f64>, td: Option<f64>, tr: Option<f64>, tf: Option<f64>) -> f64 {
     signal xd: Bit<f64> = 0.0; // x after the delay
     signal y0: Bit<f64> = 0.0; // output where the current edge began
@@ -1231,7 +1428,7 @@ let ramp = transition(vref * (code as f64) / 256.0, 0.0, tedge, tedge);
 A discrete-time filter sampled every `period`:
 `y[n] = Σ num[k]·x[n−k] − Σ den[k]·y[n−1−k]`.
 
-```rust
+```rust,complete
 pub module zi_nd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     num: [f64; N];
     den: [f64; D]; // den[k] is the coefficient of y[n−1−k]
@@ -1239,6 +1436,7 @@ pub module zi_nd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     signal ys: [Bit<f64>; D] = [0.0; D]; // ys[k] = y[n−1−k]
     signal vout: Bit<f64> = 0.0; // the current sample y[n]
     signal y: State;
+    signal xin: Tracked; // the operand, over time: `delay` reads its past
     let sampled = analysis(Analysis::Transient) && !is_static();
     pos(y)
 }
@@ -1262,7 +1460,9 @@ digital<N, D> for zi_nd<N, D> {
         for k in 1..N {
             xs[k] <- xs[k - 1];
         }
-        ys[0] <- acc;
+        if D > 0 {
+            ys[0] <- acc;
+        }
         for k in 1..D {
             ys[k] <- ys[k - 1];
         }
@@ -1270,15 +1470,16 @@ digital<N, D> for zi_nd<N, D> {
 }
 
 analog<N, D> for zi_nd<N, D> {
+    potential(xin) +> x;
     if sampled {
         pos(y) +> vout;
     } else {
         let acc = 0.0;
         for k in 0..N {
-            acc += num[k] * delay(x, k as f64 * period);
+            acc += num[k] * delay(xin, k as f64 * period);
         }
         for k in 0..D {
-            acc -= den[k] * delay(pos(y), (k + 1) as f64 * period);
+            acc -= den[k] * delay(y, (k + 1) as f64 * period);
         }
         rate(y) +> pos(y) - acc; // the row of y: y = Σ num·x(t−kT) − Σ den·y(t−(k+1)T)
     }
@@ -1287,7 +1488,7 @@ analog<N, D> for zi_nd<N, D> {
 
 > **Resolution.** The sample carrier is named `vout` here. The design names it `out`, which is a reserved word (Appendix A.1).
 
-> **Resolution.** At each placement, `period` **MUST** be a discrete expression that is constant during an analysis. `at` (§13 rule 11) and `delay` without `max` (§14.6.2) require it, per instance, after value inputs are substituted.
+> **Resolution.** At each placement, `period` **MUST** be a discrete expression that is constant during an analysis. `at` (§13 rule 11) and the `td` of `delay` (§14.6.2) require it, per instance, after operands are substituted.
 
 1. The transfer function is `H(z) = Σ num[k]·z^−k / (1 + Σ den[k]·z^−(k+1))`. The leading denominator coefficient is 1 and is not written.
 2. `num` and `den` are params, given in a param block: `zi_nd(v(inp), 1u) { num: [0.5, 0.5], den: [] }`.
@@ -1305,22 +1506,24 @@ analog<N, D> for zi_nd<N, D> {
 | --- | --- | --- | --- | --- |
 | `zi_nd(x, period)` | `H(1)·x`: every `delay` is identity | `vout`, piecewise constant | `vout`, after the sample is applied | `H(exp(jω·period))·x` |
 
-The behavior of `zi_nd` in a `Dc` analysis run at a transient's last instant is open (Appendix G.33).
+In an analysis run at a transient's last instant rule 7 holds and rule 8 does not: §16.4 rule 2.
+
+> **Amendment.** (question 8, decided 2026-12-24 by delegation) §22.2.12: a filter with no pole, `den: []`, is legal: the printed definition writes `ys[0]` only when `D > 0`. *(PARA REVISÃO)*
 
 #### 22.2.13 `zi_np`, `zi_zd`, `zi_zp`
 
 Discrete-time filters given by roots. Each converts its roots to coefficients at elaboration and places one `zi_nd`.
 
-```rust
+```rust,complete
 /// True when each complex root has its conjugate as often as itself.
-const fn conjugate_closed<const N: usize>(roots: [(f64, f64); N]) -> bool {
+fn conjugate_closed<const N: usize>(roots: [(f64, f64); N]) -> bool {
     roots.iter().all(
         |r| r.1 == 0.0 || roots.iter().filter(|c| c.0 == r.0 && c.1 == -r.1).count() == roots.iter().filter(|c| c.0 == r.0 && c.1 == r.1).count(),
     )
 }
 
 /// Coefficients, ascending in `q = z^−1`, of the product of `1 − ρ·q` over the roots.
-const fn poly_q<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
+fn poly_q<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
     let c = [(0.0, 0.0); N + 1];
     c[0] = (1.0, 0.0);
     for n in 0..N {
@@ -1338,7 +1541,7 @@ const fn poly_q<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
 }
 
 /// The same product without its leading 1: the `den` of `zi_nd` (§22.2.12 rule 1).
-const fn den_q<const D: usize>(poles: [(f64, f64); D]) -> [f64; D] {
+fn den_q<const D: usize>(poles: [(f64, f64); D]) -> [f64; D] {
     let c = poly_q(poles);
     let d = [0.0; D];
     for k in 0..D {
@@ -1350,17 +1553,13 @@ const fn den_q<const D: usize>(poles: [(f64, f64); D]) -> [f64; D] {
 pub module zi_zp<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    zi_nd::<{
-        N + 1
-    }, D>(x, period) { num: poly_q(zeros), den: den_q(poles) }
+    zi_nd::<{ N + 1 }, D>(x, period) { num: poly_q(zeros), den: den_q(poles) }
 }
 
 pub module zi_zd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     den: [f64; D];
-    zi_nd::<{
-        N + 1
-    }, D>(x, period) { num: poly_q(zeros), den }
+    zi_nd::<{ N + 1 }, D>(x, period) { num: poly_q(zeros), den }
 }
 
 pub module zi_np<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
@@ -1383,7 +1582,7 @@ Continuous-time filters `H(s)`, with one internal `State` node per pole.
 
 ```rust
 /// Coefficients, ascending in `s`, of the product of `1 − s/ρ`; a root at zero gives the factor `s`.
-const fn poly_s<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
+fn poly_s<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
     let c = [(0.0, 0.0); N + 1];
     c[0] = (1.0, 0.0);
     for n in 0..N {
@@ -1420,7 +1619,7 @@ pub module laplace_nd<const N: usize, const D: usize>(x: f64) -> f64 where D >= 
     signal w: [State; D - 1]; // w[k]: the k-th derivative of W, where den(s)·W = x
     signal y: State; // the output num(s)·W, a node: a closure reads no carrier (§3 rule 7)
     let top = if D > 1 {
-        ddt(pos(w[D - 2]))
+        ddt(w[D - 2])
     } else {
         x / den[0]
     };
@@ -1439,7 +1638,7 @@ analog<N, D> for laplace_nd<N, D> {
     pos(y) +> sum;
     for k in 0..D - 1 {
         if k + 2 < D {
-            rate(w[k]) +> ddt(pos(w[k])) - pos(w[k + 1]);
+            rate(w[k]) +> ddt(w[k]) - pos(w[k + 1]);
         }
     }
     if D > 1 {
@@ -1454,36 +1653,28 @@ analog<N, D> for laplace_nd<N, D> {
 pub module laplace_zp<const N: usize, const D: usize>(x: f64) -> f64 where N <= D {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    laplace_nd::<{
-        N + 1
-    }, {
-        D + 1
-    }>(x) { num: poly_s(zeros), den: poly_s(poles) }
+    laplace_nd::<{ N + 1 }, { D + 1 }>(x) { num: poly_s(zeros), den: poly_s(poles) }
 }
 
 pub module laplace_zd<const N: usize, const D: usize>(x: f64) -> f64 where N < D {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     den: [f64; D];
-    laplace_nd::<{
-        N + 1
-    }, D>(x) { num: poly_s(zeros), den }
+    laplace_nd::<{ N + 1 }, D>(x) { num: poly_s(zeros), den }
 }
 
 pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= D + 1 {
     num: [f64; N];
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    laplace_nd::<N, {
-        D + 1
-    }>(x) { num, den: poly_s(poles) }
+    laplace_nd::<N, { D + 1 }>(x) { num, den: poly_s(poles) }
 }
 ```
 
 1. In the `nd` form, `H(s) = Σ num[k]·s^k / Σ den[k]·s^k`, coefficients in ascending powers of `s`.
 2. A root `ρ` contributes the factor `1 − s/ρ`. A root at zero contributes the factor `s` (Verilog-AMS LRM 2.4 §4.5.11).
 3. A complex root **MUST** appear with its conjugate. The leading denominator coefficient of `laplace_nd` **MUST** be non-zero (`den[D - 1] != 0.0`): `den: [1.0, 0.0]` would give `H(s) = s`, improper, with fewer poles than the `D - 1` states of rule 5. A zero leading coefficient (so also a denominator that is identically zero) is an error. Each is a false `where` of the param: `E0317`.
-4. `laplace_nd` requires `D >= 1` and `N <= D`: a proper transfer function. A placement that breaks it is `E0304`.
+4. `laplace_nd` requires `D >= 1` and `N <= D`: a proper transfer function. A placement that breaks it is `E0317`.
 5. The filter is realized with `ddt` on internal `State` nodes, in the controllable canonical form. Its states obey the jump rule (§15.2.1). With `D == 1` there is no state and the result is `num[0] * x / den[0]`.
-6. `x` is a value input: it **MAY** probe and is differentiated.
+6. `x` is an operand: it **MAY** probe and is differentiated.
 7. Applied to a noise result, the filter is `H(jω)·n` (§11.1).
 
 > **Resolution.** The transfer function and the number of states are normative; the controllable canonical form is the definition above.
@@ -1497,7 +1688,13 @@ pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= 
 Interpolates a table of samples.
 
 ```rust
-pub extern "intrinsic" fn table_model<const N: usize>(x: f64, table: [(f64, f64); N], control: str) -> f64;
+pub extern "intrinsic" fn table_model<const N: usize>(
+    x: f64,
+    #[stage(const)]
+    table: [(f64, f64); N],
+    #[stage(const)]
+    control: str,
+) -> f64;
 ```
 
 1. `table` holds `(abscissa, value)` pairs with strictly increasing abscissae. Otherwise `E0704`.
@@ -1529,7 +1726,7 @@ analog for MeasuredDiode { i(a, k) +> table_model(v(a, k), IV, "3E"); }   // cub
 
 #### 22.2.16 `db10`, `db20`
 
-```rust
+```rust,complete
 pub fn db10(x: f64) -> f64 {
     10.0 * x.log10()
 } // a power ratio
@@ -1548,7 +1745,7 @@ pub fn db20(x: f64) -> f64 {
 
 One step of a pseudo-random generator with a normal distribution.
 
-```rust
+```rust,complete
 /// One step of SplitMix64: a uniform real in [0, 1) and the next state.
 fn uniform(rng: u64) -> (f64, u64) {
     let s = rng + 0x9E3779B97F4A7C15;
@@ -1583,13 +1780,71 @@ on clk.changed() {
 
 ---
 
+#### 22.2.18 `Charge`, `Flux`, `Tracked`
+
+The natures of a value kept over time: a value has no memory, a carrier has, and these are the carriers of a charge, of a flux
+linkage and of any other value.
+
+```rust,complete
+/// The quantity of a charge.
+pub struct Coulomb;
+
+/// The quantity of a flux linkage.
+pub struct Weber;
+
+/// A charge, a signal-flow nature: one potential, no flow. A capacitor declares `signal q: Charge`, contributes its charge once,
+/// and reads the rate of that node (§6 rule 19).
+pub nature Charge;
+
+impl Potential<Coulomb> for Charge {
+    const UNITS: str = "C";
+    const ABSTOL: f64 = 1e-14;
+}
+
+/// A flux linkage, a signal-flow nature, for an inductor.
+pub nature Flux;
+
+impl Potential<Weber> for Flux {
+    const UNITS: str = "Wb";
+    const ABSTOL: f64 = 1e-14;
+}
+
+/// Any value kept over time: a threshold crossed, a limited junction voltage, a past kept for a model. `Value` is the quantity of
+/// `State` (§22.2.1).
+pub nature Tracked;
+
+impl Potential<Value> for Tracked {
+    const ABSTOL: f64 = 1u;
+}
+
+/// The charge of the node `a`, against `b` or, `b` left out, the reference (§14.1).
+pub fn charge<N: Potential<Coulomb>>(a: N, b: Option<N>) -> f64 {
+    potential(a, b)
+}
+
+/// The flux linkage of the node `a`, against `b` or, `b` left out, the reference (§14.1).
+pub fn flux<N: Potential<Weber>>(a: N, b: Option<N>) -> f64 {
+    potential(a, b)
+}
+```
+
+1. A node of these natures is a signal-flow node (§6 rule 2): `impl Flow` for them is absent, so `flow(q)` and `i(q)` are an
+   unsatisfied bound (`E0187`, §6 rule 10). It has one potential driver, and a contribution to it is `charge(q) +> expr;`,
+   `flux(phi) +> expr;` or `potential(t) +> expr;`.
+2. A node of these natures is explicit (§6 rule 19) whenever its expression does not read it: the usual case, so none of the
+   three adds an unknown.
+3. A model declares its own such natures and probes the same way (§22 rule 3): a `signal q: Charge` of a capacitor is nothing
+   `std` alone can write.
+4. `Tracked` is the nature of "the value of an expression kept over time": `signal over: Tracked; potential(over) +> v(inp) -
+   threshold;`. A `let` names a value at an instant; a `signal` names a value over time.
+
 ### 22.3 Strengths and ready-made net modules
 
 High impedance, strengths and resolution by strength are a value type and an `impl Resolve` (§4 rule 8, §5.2). None is a language feature, and the library declares **no net nature**: a model declares the nature of its net and gives it the capability (§3.7.13). This section holds what such a nature needs, a type for what is driven, a resolution function, and the modules that drive.
 
 #### 22.3.1 `Strength`, `Driven`
 
-```rust
+```rust,complete
 /// How hard a drive holds its level. Verilog's drive strengths (IEEE 1364), without charge storage.
 #[derive(Repr, PartialEq, PartialOrd)]
 pub enum Strength {
@@ -1688,7 +1943,7 @@ Of these, only Verilog passes two real levels, and its extra three exist for cha
 
 A real-valued net whose drivers add: the function of the `impl Resolve<f64>` of a summing nature the model declares.
 
-```rust
+```rust,complete
 pub fn sum<const N: usize>(d: [f64; N]) -> f64 {
     d.iter().sum()
 }
@@ -1701,7 +1956,7 @@ pub fn sum<const N: usize>(d: [f64; N]) -> f64 {
 
 Each module takes a net of any nature that implements `Resolve<Driven>`: `W: Nature + Resolve<Driven>`.
 
-```rust
+```rust,complete
 pub module Tribuf<W: Nature + Resolve<Driven>>(w: W, in d: Bit, in oe: Bit) {
     w = if oe {
         Driven::strong(d)
@@ -1733,7 +1988,7 @@ pub module Pulldown<W: Nature + Resolve<Driven>>(w: W) {
 
 A bus keeper (Verilog `trireg`): holds the last driven level, weakly.
 
-```rust
+```rust,complete
 pub module Keeper<W: Nature + Resolve<Driven>>(w: W) {
     signal last: Bit<Logic> = Logic::X;
     w = Driven { v: last, s: Strength::Weak };
@@ -1758,7 +2013,7 @@ digital<W> for Keeper<W> {
 
 A bidirectional pass gate (Verilog `tranif1`).
 
-```rust
+```rust,complete
 pub module Tran<W: Nature + Resolve<Driven>>(a: W, b: W, in en: Bit) {
     a = if en {
         b.others()
@@ -1783,7 +2038,7 @@ pub module Tran<W: Nature + Resolve<Driven>>(a: W, b: W, in en: Bit) {
 
 A CMOS transmission gate at switch level: `tranif1` and `tranif0` in parallel.
 
-```rust
+```rust,complete
 pub module Tgate<W: Nature + Resolve<Driven>>(a: W, y: W, in s: Bit, in sn: Bit) {
     let n = Tran(a, y, s);
     let p = Tran(a, y, !sn);
@@ -1814,7 +2069,7 @@ Discrete carriers and nodes never connect, and no converter is inserted implicit
 
 `Bit` to node: a level through a resistance, with finite edges.
 
-```rust
+```rust,complete
 pub module D2A(in d: Bit, a: Electrical, vdd: Electrical) {
     rout: f64 = 100.0;
     tr: f64 = 20p;
@@ -1857,17 +2112,24 @@ A model whose input is a `Logic` writes its own converter with `to_volts` (§22.
 
 Node to `Bit`, with hysteresis; right from the operating point.
 
-```rust
+```rust,complete
 pub module A2D(a: Electrical, out d: Bit = false) {
     vth: f64 = 0.6;
     hyst: f64 = 50m;
+    signal rising: Tracked;
+    signal falling: Tracked;
+}
+
+analog for A2D {
+    potential(rising) +> v(a) - vth - hyst / 2.0;
+    potential(falling) +> vth - hyst / 2.0 - v(a);
 }
 
 digital for A2D {
-    on above(v(a) - vth - hyst / 2.0) {
+    on above(rising) {
         d <- true;
     }
-    on above(vth - hyst / 2.0 - v(a)) {
+    on above(falling) {
         d <- false;
     }
 }
@@ -1875,7 +2137,7 @@ digital for A2D {
 
 1. `d` goes high when `v(a)` rises through `vth + hyst/2`, and low when it falls through `vth − hyst/2`.
 2. `d` starts `false`. `above` corrects it at `(0, 0)` when `v(a)` already exceeds the upper threshold.
-3. `A2D` has no `analog` block. It loads the node with nothing.
+3. The `analog` block of `A2D` drives two explicit nodes ([§6 rule 19](part_ii_carriers.md#6-continuous-carriers)): it loads `a` with nothing.
 4. Each crossing is located (§17.3) and is a time point.
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
@@ -1886,13 +2148,15 @@ digital for A2D {
 
 A pad: one resolved net, one node.
 
-```rust
+```rust,complete
 pub module Bidir<W: Nature + Resolve<Driven>>(d: W, a: Electrical, vdd: Electrical) {
     rout: f64 = 100.0;
     tr: f64 = 20p;
     vth: f64 = 0.6;
     hyst: f64 = 50m;
     signal seen: Bit = false; // the node, thresholded
+    signal rising: Tracked;
+    signal falling: Tracked;
     let driving = d.others().s != Strength::HighZ;
     d = if driving {
         Driven::Z
@@ -1903,16 +2167,18 @@ pub module Bidir<W: Nature + Resolve<Driven>>(d: W, a: Electrical, vdd: Electric
 }
 
 analog<W> for Bidir<W> {
+    potential(rising) +> v(a) - vth - hyst / 2.0;
+    potential(falling) +> vth - hyst / 2.0 - v(a);
     if driving {
         i(a) +> (v(a) - ramp * v(vdd)) / rout;
     } // released: no contribution, zero flow
 }
 
 digital<W> for Bidir<W> {
-    on above(v(a) - vth - hyst / 2.0) {
+    on above(rising) {
         seen <- true;
     }
-    on above(vth - hyst / 2.0 - v(a)) {
+    on above(falling) {
         seen <- false;
     }
 }
@@ -1958,7 +2224,7 @@ A **monitor** is a module that watches carriers and reports a temporal property 
 
 #### 22.5.2 `AckWithin`
 
-```rust
+```rust,complete
 pub module AckWithin(in clk: Bit, in req: Bit, in ack: Bit) {
     n: u32 = 4;
     signal waiting: Bit<u32> = 0; // cycles since an unanswered req; 0 is idle
@@ -1981,7 +2247,7 @@ digital for AckWithin {
 
 #### 22.5.3 `Never`
 
-```rust
+```rust,complete
 pub module Never(in clk: Bit, in bad: Bit) {}
 
 digital for Never {
@@ -1995,7 +2261,7 @@ digital for Never {
 
 #### 22.5.4 `Stable`
 
-```rust
+```rust,complete
 pub module Stable<T: Repr>(in en: Bit, in d: Bit<T>) {}
 
 digital<T> for Stable<T> {
@@ -2010,7 +2276,7 @@ digital<T> for Stable<T> {
 
 #### 22.5.5 `Setup`
 
-```rust
+```rust,complete
 pub module Setup<T: Repr>(in clk: Bit, in d: Bit<T>, out viol: Bit = false) {
     ts: f64 where ts > 0.0;
     let age = since(d);
@@ -2030,7 +2296,7 @@ digital<T> for Setup<T> {
 
 #### 22.5.6 `Hold`
 
-```rust
+```rust,complete
 pub module Hold<T: Repr>(in clk: Bit, in d: Bit<T>) {
     th: f64 where th > 0.0;
     let high_for = since(clk); // clk high: its last change was a rise
@@ -2050,7 +2316,7 @@ digital<T> for Hold<T> {
 
 #### 22.5.7 `MinPulse`
 
-```rust
+```rust,complete
 pub module MinPulse(in d: Bit) {
     w: f64 where w > 0.0;
     let width = since(d);
@@ -2070,7 +2336,7 @@ digital for MinPulse {
 
 An **inertial delay** passes a change of its input only once the input has been stable for the delay.
 
-```rust
+```rust,complete
 pub module inertial<T: Repr + Default>(in x: Bit<T>, tpd: f64) -> T {
     signal y: Bit<T>;
     signal seen: Bit<f64> = 0.0;
@@ -2092,7 +2358,7 @@ digital<T> for inertial<T> {
 
 1. The result follows `x` once `x` has been stable for `tpd`. A pulse shorter than `tpd` does not pass.
 2. Every change of `x` re-arms the `at` (§13 rule 4). Only the last pending change survives.
-3. `tpd` is a value input. It **MAY** depend on the value being delayed.
+3. `tpd` is an operand. It **MAY** depend on the value being delayed.
 4. The result is generic over `T`. It delays a `Bit` or the drive of a resolved net alike.
 5. The result reads a discrete carrier only. It **MAY** be read in a definition (§8.2.5).
 6. In an operating point there is no "before" to wait out: the result follows `x` at the next microstep.
@@ -2108,7 +2374,7 @@ This is the delay to use for logic that must follow a sweep (Appendix G.32).
 
 A tristate buffer with Verilog's inertial gate delay, slower to release than to drive.
 
-```rust
+```rust,complete
 pub module TribufDelayed<W: Nature + Resolve<Driven>>(y: W, in d: Bit, in oe: Bit) {
     ton: f64 = 100p;
     toff: f64 = 300p;
@@ -2138,7 +2404,7 @@ Functions over `emit` (§19, §22.9) and `include_str` (§20). None is core, and
 
 #### 22.6.1 `Severity`, `log`
 
-```rust
+```rust,complete
 #[derive(Repr, PartialEq)]
 pub enum Severity {
     Info,
@@ -2151,11 +2417,13 @@ pub fn log(severity: Severity, msg: str) {
 }
 ```
 
-1. `log` writes a record to the `log` stream of the calling instance (§19 rule 2).
+1. `log` writes a record to the stream `log`, one for the design, with the path of the calling instance (§19 rule 2).
 2. `log` is callable wherever `emit` is: reactions and `analog` (§3).
 3. From `analog`, a `log` record is a trace. It is written at every evaluation, rejected iterations included (§19 rule 3).
 4. A message with values in it is a record: `emit("log", msg: "overrange", vin: v(inp));`. There is no format-string syntax.
-5. The simulator's own records go to the same stream (§19 rule 2).
+5. The simulator's own records go to the stream `sim`, not to `log` (§19 rule 2).
+
+> **Amendment.** (question 21, decided 2026-12-24 by delegation) §22.6.1 rule 5: the simulator writes `sim`. *(PARA REVISÃO)*
 
 #### 22.6.2 `finish`, `fatal`
 
@@ -2172,7 +2440,7 @@ pub fn fatal(msg: str) {
 2. That instant is the last time point (§17.2.2).
 3. `finish` writes the field `finish: true`, then the fields `failed` and `msg` it is given. `fatal` marks the run as failed, with a message.
 4. Both are callable from reactions only. A call from `analog` is an elaboration error (§19 rule 4), and so is an `emit` whose stream is `sim`.
-5. Whether a run ended by `finish` can be continued is open (Appendix G.35).
+5. A run ended by `finish` is not continued (§16.4 rule 5).
 
 #### 22.6.3 `check`, `require`, `cover`, `target`
 
@@ -2208,19 +2476,25 @@ pub fn target(name: str, margin: f64) {
 4. A reduction over an analysis is an explicit signal. Its `target` is re-emitted as it goes; the host keeps the last record (§19).
 5. `target` margins are the objectives and constraints of an optimization (§23.2).
 6. In a small-signal sweep no reaction runs, so no check is written (§16.2).
+7. A margin that is not finite (`NaN` or an infinity) meets nothing. In a search of §23.2 the candidate fails, and the failure names the target.
+
+> **Amendment.** (question 6, decided 2026-12-24 by delegation) §22.6.3 rule 7: a margin that is not finite meets nothing, so a division by zero is never an optimum. *(PARA REVISÃO)*
 
 #### 22.6.4 `include_str`, `parse_table`, `parse_hex`
 
 ```rust
 /// The text of the file at `path`, read at elaboration (§20).
-pub const extern "intrinsic" fn include_str(path: str) -> str;
+pub extern "intrinsic" fn include_str(
+    #[stage(const)]
+    path: str,
+) -> str;
 
 /// The rows `parse_table` reads: the number types, `bool` and `Option<T>` by the impls below, and structurally (P1.12) a
 /// tuple, an array and a struct whose every part has it.
-pub trait TableRow {}
+pub extern "intrinsic" trait TableRow {}
 
 /// The elements `parse_hex` reads: the integer types, by the impls below.
-pub trait Integer {}
+pub extern "intrinsic" trait Integer {}
 
 /// An unsigned integer cell of a table row.
 impl<const N: usize> TableRow for UInt<N> {}
@@ -2243,21 +2517,27 @@ impl<const N: usize> Integer for UInt<N> {}
 /// A signed integer is an element of `parse_hex`.
 impl<const N: usize> Integer for Int<N> {}
 
-pub const extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(text: str) -> [Row; N];
+pub extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(
+    #[stage(const)]
+    text: str,
+) -> [Row; N];
 
-pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str) -> [T; N];
+pub extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(
+    #[stage(const)]
+    text: str,
+) -> [T; N];
 ```
 
 
-1. `include_str` is the `const fn` from a path to the text of the file (§20). `parse_table` and `parse_hex` are `const fn`s from text to an array. They run at elaboration; a run never reads a file (§20).
-2. The array's element type and length are those of the `const` being initialized.
+1. `include_str` is the `fn` from a path to the text of the file (§20). `parse_table` and `parse_hex` are `fn`s from text to an array. They run at elaboration; a run never reads a file (§20). Their text is of stage `const` (Appendix B.2.1, row 5), so a call stands wherever an expression does, in an `analog` or a `digital` body as in a `const`, and is the array it reads.
+2. The array's element type and length are those of the type the call is read at: the `const` being initialized, a `let`'s annotation, a parameter (§1.4.4).
 3. `parse_table` reads one row per line, columns separated by whitespace. Each row has one number per component of `Row`.
 4. `parse_hex` reads the `$readmemh` format: hexadecimal words separated by whitespace.
-5. Text that does not fit the `const`'s type, in its rows or in their number, is the elaboration error of §20.
+5. Text that does not fit that type, in its rows or in their number, is the elaboration error of §20.
 6. Text that is not in the format at all is `E0706`.
 7. `TableRow` and `Integer` are the bounds of the two functions. They are intrinsic traits (P1.4), declared here and implemented in `std` text: `Integer` for `UInt<N>` and `Int<N>`; `TableRow` for the number types, `bool` and `Option<T>`, and structurally (P1.12) for a tuple, an array and a struct whose every part has it. `()` has no leaf and does not implement it. An `Option<T>` whose `T` has no leaf (`Option<[f64; 0]>`, `Option` of a struct with no field) does not implement it: its `None`, `none` in each of no column, could never be written. A `const` whose element type does not implement the bound is `E0180`.
 
-> **Resolution.** The signatures are schematic: the design gives only "from text to an array whose length is the `const`'s type". The element type is taken from the `const` as well.
+> **Resolution.** The signatures are schematic: the design gives only "from text to an array whose length is the `const`'s type". The element type is taken from the type the call is read at as well.
 
 > **Resolution.** In `parse_table`, blank lines are skipped and `#` starts a comment that runs to the end of the line. A number is an optional sign followed by a decimal integer, or by a real literal with no type suffix, with an SI suffix when it has one; `.5` and `1.` are accepted. So `1`, `-1`, `+1.0`, `.5` and `1.` are numbers, as a table exported from a spreadsheet or from ngspice writes them.
 
@@ -2276,7 +2556,7 @@ The library traits are declared in `std::traits`, file `traits.msl`, and re-expo
 
 1. `Repr` lays a value type out on levels (§2). The table of §2 gives the built-in layouts; `#[derive(Repr)]` gives a struct's and an enum's; a hand-written `impl Repr` gives any other (§2 rule 2).
 
-```rust
+```rust,complete
 /// Lays a value type out on levels (§2): the only bridge from values to carriers.
 pub trait Repr {
     /// The number of levels a value occupies.
@@ -2290,7 +2570,7 @@ pub trait Repr {
 
 2. `PartialEq`, `Eq`, `PartialOrd` and `Ord` are the comparisons of H.8 rules 2 and 3. A trait written after `:` is a supertrait (§3.7.3).
 
-```rust
+```rust,complete
 /// `==` and `!=` (H.8 rule 2): written alone, `PartialEq<Self, bool>`.
 pub trait PartialEq<Rhs = Self, Out = bool> {
     /// `self == other`.
@@ -2306,7 +2586,7 @@ pub trait Eq: PartialEq {}
 
 `PartialOrd` has the four functions below:
 
-```rust
+```rust,complete
 /// `<`, `<=`, `>` and `>=` (H.8 rule 3, H.10).
 pub trait PartialOrd<Rhs = Self>: PartialEq<Rhs> {
     /// `self < other`.
@@ -2320,14 +2600,14 @@ pub trait PartialOrd<Rhs = Self>: PartialEq<Rhs> {
 }
 ```
 
-```rust
+```rust,complete
 /// Any two values are ordered (H.8 rule 3); it adds nothing a model calls.
 pub trait Ord: Eq + PartialOrd {}
 ```
 
 3. `Default`, `Debug`, `Hash` and `From` are the traits of H.8 rules 4, 5 and 8.
 
-```rust
+```rust,complete
 /// The value a carrier, a drive or a param starts at when it has no initial value (H.8 rule 4).
 pub trait Default {
     /// The default value.
@@ -2349,7 +2629,7 @@ pub trait From<T> {
 
 4. The operator traits are those of H.10. Each names the type of its result, and its parameters have defaults: an `impl` that writes none (`impl BitAnd for Logic<N>`) is `BitAnd<Logic<N>, Logic<N>>`: a left-out argument takes its default (§3.8.7), and `Self` in a default is the type the trait is implemented for (§3.7.2). The block gains the six arithmetic traits `Add`, `Sub`, `Mul`, `Div`, `Rem` and `Neg`, each naming the type of its result; an operator is typed as the path form `Add::add(a, b)` (P1.10).
 
-```rust
+```rust,complete
 /// `a & b` (H.10).
 pub trait BitAnd<Rhs = Self, Out = Self> {
     /// `self & rhs`.
@@ -2389,7 +2669,7 @@ pub trait Shr<Rhs = usize, Out = Self> {
 
 `std` declares the six arithmetic traits too; they have the same form:
 
-```rust
+```rust,complete
 /// `a + b` (H.10).
 pub trait Add<Rhs = Self, Out = Self> {
     /// `self + rhs`.
@@ -2427,7 +2707,7 @@ pub trait Neg<Out = Self> {
 }
 ```
 
-The number types get their operators from `impl`s in `std/numbers.msl` whose bodies are `extern "intrinsic"` (P1.11): `Add`, `Sub`, `Mul`, `Div` for `UInt<N>`, `Int<N>` and `Float<N>`, `Rem` for the four float widths as well as the integers (SM-16), `Neg` for `Int<N>` and `Float<N>`, `PartialEq` and `PartialOrd` for the numbers and for `str` (lexicographic by code point), `PartialEq` for `bool`. What a type lacks it lacks by having no impl: floats have no `Eq`, `Ord` or `Hash`; `bool` has no `PartialOrd`; `bool`, the integers, the floats and `str` have no `Default`.
+The number types get their operators from `impl`s in `std/numbers.msl` whose bodies are `extern "intrinsic"` (P1.11): `Add`, `Sub`, `Mul`, `Div` for `UInt<N>`, `Int<N>` and `Float<N>`, `Rem` for the four float widths as well as the integers (SM-16), `Neg` for `UInt<N>`, `Int<N>` and `Float<N>`, `PartialEq` and `PartialOrd` for the numbers and for `str` (lexicographic by code point), `PartialEq` for `bool`. What a type lacks it lacks by having no impl: floats have no `Eq`, `Ord` or `Hash`; `bool` has no `PartialOrd`; `bool`, the integers, the floats and `str` have no `Default`.
 
 `||` and `&&` are the functions of two traits whose right operand is a closure, so a body written in MSL evaluates it only when the left operand does not decide (§13 rule 1):
 
@@ -2481,7 +2761,7 @@ impl LogicalAnd<bool> for Event {
 
 5. `Resolve` is the capability of a discrete nature to take several drives (§4 rule 8).
 
-```rust
+```rust,complete
 /// The capability of a discrete nature to take several drives (§4 rule 8): `X` is the type a module drives, `V` the
 /// nature's value type.
 pub trait Resolve<X: Repr, V: Repr = X>: Discrete<V> {
@@ -2494,7 +2774,7 @@ A nature may have several `impl Resolve<X, V>`, one per driven type (§5.2.15); 
 
 6. `Zero`, `Reversible` and `IntoIterator` are the traits of the iterators; `As`, the trait of `x as T`, is declared in `std::core` (§22.8.1).
 
-```rust
+```rust,complete
 /// The additive identity of a number type, for `sum` (H.7).
 pub trait Zero {
     /// The zero of the type.
@@ -2512,7 +2792,7 @@ pub trait IntoIterator<T> {
 
 7. `Try` is how `?` leaves a value: `x?` is `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`, `R` being the result type of the enclosing function or closure (P5.2).
 
-```rust
+```rust,complete
 /// How `?` leaves a value: `x?` is `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`,
 /// `R` being the result type of the enclosing function or closure (P5.2).
 pub trait Try<T, R> {
@@ -2533,7 +2813,7 @@ pub enum ControlFlow<C, B> {
 
 8. `Omittable` marks a type whose parameter may be left out (§3.2.2).
 
-```rust
+```rust,complete
 /// A type whose parameter may be left out (§3.2.2): the maximal trailing run of parameters whose type implements `Omittable`
 /// are the optional ones, and a left-out one is `Omittable::omitted()`.
 pub trait Omittable {
@@ -2544,7 +2824,7 @@ pub trait Omittable {
 
 9. `Lift` is the one implicit conversion (§3.2.3).
 
-```rust
+```rust,complete
 /// The one implicit conversion (§3.2.3): an argument that does not unify with its parameter type `Self` is passed through the
 /// one impl of `Lift<U>` that accepts it, one step, at an argument position alone.
 pub trait Lift<U> {
@@ -2553,18 +2833,20 @@ pub trait Lift<U> {
 }
 ```
 
-`Option` is the one `std` type that implements `Omittable` (`omitted()` is `None`) and `impl<T> Lift<T> for Option<T>` is the one `std` impl of `Lift`. `Lift` is consulted only at the argument of a call, a connection and a param-block value, after unification fails, one step, never at a bare type parameter; two impls that accept one argument are `E0181`; it does not enter method lookup. A model may implement either trait.
+`Option` is the one `std` type that implements `Omittable` (`omitted()` is `None`) and `impl<T> Lift<T> for Option<T>` is the one `std` impl of `Lift`. `Lift` is consulted only at the argument of a call, a connection, a param-block value and a param's default, after unification fails, one step, never at a bare type parameter; two impls that accept one argument are `E0181`; it does not enter method lookup. A model may implement either trait.
 
 ### 22.8 Core primitives
 
-The core primitives of §14 are declared in `std::core`, file `core.msl`, and re-exported by the prelude with the enum `Analysis` (its variants are not: a model writes `Analysis::Dc`). Only the simulator can give their value or their body, so each is `extern "intrinsic"`: a function (§3 rule 10) or a module (§8.5.17), whose declaration is its signature with the **stage** of its result and the limit of each argument (§14, P4.5).
+The core primitives of §14 are declared in `std::core`, file `core.msl`, and re-exported by the prelude with the enums `Analysis` and `DelayInterpolation` (their variants are not: a model writes `Analysis::Dc`, `DelayInterpolation::Quadratic`). Only the simulator can give their value or their body, so each is `extern "intrinsic"`: a function (§3 rule 10) or a module (§8.5.17), whose declaration is its signature with the **stage** of its result and the limit of each argument (§14, P4.5).
 
 1. An intrinsic item states its contract in one attribute, `#[stage(S)]`: on the item the earliest stage of its result, on a parameter the latest stage that argument admits, with the code of the position (Appendix B.2.1). The stage of a call is the later of `S` and the stage of each input whose parameter writes no `#[stage]` limit, the receiver of a method included (left out on the item, the latest stage of those inputs). An input with a limit is judged against it and is not folded into the result: a parameter's `#[stage]` never sets the stage of the result. The stage is one of the order `const` < `param` < `analysis` < `discrete` < `solve` < `continuous` < `linearized` (§3 rule 0).
-2. A call stands where its stage fits the position (Appendix B.2.1): `now()` reads at most the position that admits `solve`, a probe where `continuous` is admitted, `ddx` in `analog` alone. The namespaces `solve`, `analog` and `structure` are kept as names and mean nothing: the modules `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are placed where instances go and an `analog` block reads them (§8.3.4); placed in a `fn`, a closure or a reaction body it is `E0350`, in a const context `E0352`.
-3. `cross`, `at` and `settle` have an `Event` result, so they stand in an event position only (§13 rule 10). The event of the settle phase is the call `settle()`; the bare name is the function.
+2. A call stands where its stage fits the position (Appendix B.2.1): `now()` reads at most the position that admits `solve`, a probe or a function over a carrier where `continuous` is admitted, `ddx` where `linearized` is: everywhere a run-time value of the module is computed, a reaction excepted (§14.2.1). The namespaces `solve`, `analog` and `structure` are kept as names and mean nothing: the module `noise` is placed where instances go and an `analog` block reads it (§8.3.4); placed in a `fn`, a closure or a reaction body it is `E0350`, in a const context `E0352`.
+3. `cross`, `at` and `settle` have an `Event` result, so they stand where an `Event` does (§13 rules 8, 10 and 22). The event of the settle phase is the call `settle()`; the bare name is the function.
 4. The second argument of `ddx` is a `Probe`: the core gives the trait to a probe call of a potential or a flow of a branch of the module (§14.2.2), and to nothing else.
 5. The argument of `analysis` is a variant of `Analysis`, written with its enum (`Analysis::Dc`); a bare `Dc` names nothing unless the model writes `use std::core::Analysis::*;`. `Static` is no analysis: the equilibrium solve is `is_static()`.
 6. A trait of `std` may carry `#[stage(S)]`: a read of a carrier whose nature implements the trait is of stage `S` (the latest, when several of its traits carry one, a supertrait included). `Discrete` is `#[stage(discrete)]`, so a read of a discrete carrier is `discrete`; the compiler names no nature and no carrier for it. The methods `changed`, `prev` and `others` are `discrete` over a discrete receiver, and `inflow` is `continuous`, each by its own declaration; the receiver is an input with no limit (rule 1), so `lines[k].changed()` with `k` read from `now()` is `solve`.
+7. `panic` carries no `#[stage]` and has no effect: it may stand wherever an expression may, a `fn`, a closure, an `analog` block, a reaction and a const context included, and its stage is that of its argument. Its parameter `T` is written by no parameter, so the call never gives a value, and `T` is what `::<..>` writes, else the type its position expects (the other operand's, for an operator), else `!`, which fits wherever a value is expected, as `return`'s does (§1.5.16): a branch that ends in such a call needs no value. A `let` that writes neither a type nor `::<..>` has nothing to take `T` from (`E0181`). The message is a `str` of any stage: a text the run chooses is the text the fault names. A body runs a statement that holds a `panic` whether or not anything reads what the statement computes.
+8. `InstanceMultiplicity` is an ordinary trait of `std::core`: a module implements it with `impl`, and the simulator consults it at the instance boundary by the identity of its declaration, as the binder consults `Omittable`. `self` is the template of the module (§3.1.4). `count` is judged at stage `analysis`. §8.5.6 says what the simulator does with it.
 
 #### 22.8.1 `std::core`
 
@@ -2576,7 +2858,7 @@ pub extern "intrinsic" struct bool;
 pub extern "intrinsic" struct str;
 
 /// The event type (§13): a value that fires at an instant, written by `cross`, `at`, `settle`, `above` and the other
-/// event modules.
+/// functions and modules of an `Event` result.
 pub extern "intrinsic" struct Event;
 
 /// The unsigned integer of `N` bits (§1.2), `u8` to `u128` and `usize` its spellings.
@@ -2594,6 +2876,15 @@ pub enum Analysis {
     Transient,
     Ac,
     Noise,
+}
+
+/// How a `delay` reads its history between two accepted points (§14.6): the line through the two neighbouring points, the
+/// quadratic through them and the point before them, or that quadratic unless its value leaves the range of the three
+/// values, the line then.
+pub enum DelayInterpolation {
+    Linear,
+    Quadratic,
+    Mixed,
 }
 
 /// What a carrier's type is declared as (§4): the bound of a generic parameter that stands for a nature. The engine
@@ -2714,17 +3005,23 @@ pub extern "intrinsic" fn simparam(
 
 /// Whether the analysis is of the kind `kind` (§11.1.1).
 #[stage(analysis)]
-pub extern "intrinsic" fn analysis(kind: Analysis) -> bool;
+pub extern "intrinsic" fn analysis(
+    #[stage(const)]
+    kind: Analysis,
+) -> bool;
 
-/// The located event: fires when `e` goes from `<= 0` to `> 0` between two successive solutions, `ttol` and `etol` its
-/// tolerances (§13, §14.9). Placed in an event position only.
-pub extern "intrinsic" module cross(
-    e: f64,
+/// The located event: fires when the potential of the branch from `a` to `b`, `b` left out the reference, goes from `<= 0` to
+/// `> 0` between two successive solutions, `ttol` and `etol` its tolerances (§13, §14.9). `etol` left out is the `ABSTOL` of the
+/// nature of `a`.
+#[stage(continuous)]
+pub extern "intrinsic" fn cross<N: Continuous>(
+    a: N,
+    b: Option<N>,
     #[stage(param)]
     ttol: Option<f64>,
     #[stage(param)]
     etol: Option<f64>,
-) -> Event {}
+) -> Event;
 
 /// The scheduled event: fires when time reaches `t`, a discrete expression (§13 rule 11, §14.9). Placed in an event
 /// position only.
@@ -2736,6 +3033,10 @@ pub extern "intrinsic" module at(
 /// The event of the settle phase: fires once per time point, after the instant has gone quiet (§13 rule 17, §14.9).
 #[stage(discrete)]
 pub extern "intrinsic" fn settle() -> Event;
+
+/// The panic of §1 rule 11: the path that runs fails with `msg` (`E0104` at elaboration, `E0105` in a run). It never
+/// returns, so its result is any `T` the position expects.
+pub extern "intrinsic" fn panic<T>(msg: str) -> T;
 
 /// `x as UInt<M>` for `x: UInt<N>` (an integer type to an integer type, §1.4.5).
 impl<const N: usize, const M: usize> As<UInt<M>> for UInt<N> {
@@ -2801,12 +3102,20 @@ impl<T: EnumWithoutFields, const M: usize> As<UInt<M>> for T {
 impl<T: EnumWithoutFields, const M: usize> As<Int<M>> for T {
     extern "intrinsic" fn cast(self) -> Int<M>;
 }
+
+/// A module whose instance stands for `count` identical copies side by side, their matching nodes joined (§8.5.6): the
+/// simulator multiplies what the instance and everything under it adds to a flow, and the model writes one copy.
+pub trait InstanceMultiplicity {
+    /// The number of copies: finite and positive in a run (`E0105`). It reads the params of the module and `simparam`.
+    fn count(self) -> f64;
+}
 ```
 
 #### 22.8.2 `std::core::solve`
 
 ```rust
-/// The functions that read the solve (§3, §14.4.2): continuous, so never in a definition.
+/// The functions that read the solve (§3, §14.4.2) and the ones over a carrier that read its history (§14 rule 3a): continuous,
+/// so never in a definition.
 pub mod solve {
     /// The potential of the branch from `a` to `b`, `b` left out the reference (§14.1).
     #[stage(continuous)]
@@ -2815,6 +3124,64 @@ pub mod solve {
     /// The flow of the branch from `a` to `b`, `b` left out the reference (§14.1).
     #[stage(continuous)]
     pub extern "intrinsic" fn flow<N: Conservative>(a: N, b: Option<N>) -> f64;
+
+    /// The time derivative of the potential of the branch from `a` to `b`, `b` left out the reference (§14.5). The tolerance
+    /// of the state is the `ABSTOL` of the nature of `a`.
+    #[stage(continuous)]
+    pub extern "intrinsic" fn ddt<N: Continuous>(a: N, b: Option<N>) -> f64;
+
+    /// The potential of the branch as it was `td` ago, its history read between accepted points by `order`, `Linear` when
+    /// left out; the line kept is as long as `td` (§14.6).
+    #[stage(continuous)]
+    pub extern "intrinsic" fn delay<N: Continuous>(
+        a: N,
+        #[stage(analysis)]
+        td: f64,
+        #[stage(const)]
+        order: Option<DelayInterpolation>,
+        b: Option<N>,
+    ) -> f64;
+
+    /// The potential of the branch as it was `td` ago, `td` limited to `max`, which is the length of the line kept (§14.6).
+    #[stage(continuous)]
+    pub extern "intrinsic" fn delay_within<N: Continuous>(
+        a: N,
+        td: f64,
+        #[stage(analysis)]
+        max: f64,
+        #[stage(const)]
+        order: Option<DelayInterpolation>,
+        b: Option<N>,
+    ) -> f64;
+
+    /// The potential of the branch convolved with a kernel over its accepted history: the kernel's second integral `K(lag)`
+    /// in a transient step, its gain `steady` in an equilibrium solve, its frequency response `response(f)` as (real,
+    /// imaginary) in a small-signal sweep; `reltol` and `abstol` bound the compaction of the history (§14.14).
+    #[stage(continuous)]
+    pub extern "intrinsic" fn convolve<N: Continuous, K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
+        a: N,
+        #[stage(analysis)]
+        second_integral: K,
+        #[stage(analysis)]
+        steady: f64,
+        #[stage(analysis)]
+        response: R,
+        #[stage(analysis)]
+        reltol: Option<f64>,
+        #[stage(analysis)]
+        abstol: Option<f64>,
+        b: Option<N>,
+    ) -> f64;
+
+    /// The potential of the branch at the last accepted time point (§14.15): `None` where no time point precedes. The result
+    /// is at stage `solve`, so it has no direct dependence on `a` (§8.3.5), and its tangent is 0.
+    #[stage(solve)]
+    pub extern "intrinsic" fn last_accepted<N: Continuous>(a: N, b: Option<N>) -> Option<f64>;
+
+    /// The potential limited per Newton iteration (§14.7, §18): `f(new, old)` bounds the step, `seed` the first value; `b` is the
+    /// second node of a branch.
+    #[stage(continuous)]
+    pub extern "intrinsic" fn limit<N: Continuous, F: Fn(f64, f64) -> f64>(a: N, f: F, seed: Option<f64>, b: Option<N>) -> f64;
 
     /// The time of the solve (§14.4).
     #[stage(solve)]
@@ -2835,13 +3202,18 @@ pub mod solve {
     /// Whether the solve is an equilibrium solve (§11.1.1).
     #[stage(solve)]
     pub extern "intrinsic" fn is_static() -> bool;
+
+    /// Whether the solve is one of an operating point: of `op`, or the one a transient, an AC or a noise analysis starts
+    /// from; not a point of a DC sweep (§11.1.1).
+    #[stage(solve)]
+    pub extern "intrinsic" fn is_operating_point() -> bool;
 }
 ```
 
 #### 22.8.3 `std::core::analog`
 
 ```rust
-/// The functions allowed in `analog` alone (§14.2.1, §14.3.1).
+/// The functions of stage `linearized`: allowed wherever the module computes a run-time value, a reaction excepted (§14.2.1).
 pub mod analog {
     /// The partial derivative of `e` with respect to the branch quantity `probe` reads (§14.2).
     #[stage(linearized)]
@@ -2861,21 +3233,9 @@ pub mod analog {
 #### 22.8.4 `std::core::structure`
 
 ```rust
-/// The core modules with state the solver reads (§14.5 to §14.8, §14.14): placed where instances go and an `analog` block reads
-/// them (§8.3.4), never in a `fn`, a closure, a reaction body or a const context.
+/// The core module the solver reads a source from (§14.8): placed where instances go and an `analog` block reads it (§8.3.4),
+/// never in a `fn`, a closure, a reaction body or a const context.
 pub mod structure {
-    /// The time derivative of `x`, `abstol` the tolerance of the state `x` (§14.5).
-    #[stage(continuous)]
-    pub extern "intrinsic" module ddt(x: f64, abstol: Option<f64>) -> f64 {}
-
-    /// `x` as it was `td` ago, `td` at most `max` when `max` is given (§14.6).
-    #[stage(continuous)]
-    pub extern "intrinsic" module delay(x: f64, td: f64, max: Option<f64>) -> f64 {}
-
-    /// `x` with the Newton step from the last value bounded by `f(new, old)` (§14.7, §18).
-    #[stage(continuous)]
-    pub extern "intrinsic" module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: Option<f64>) -> f64 {}
-
     /// A noise source of one-sided power spectral density `psd`, grouped in reports under `name` (§14.8).
     #[stage(continuous)]
     pub extern "intrinsic" module noise(
@@ -2883,43 +3243,14 @@ pub mod structure {
         #[stage(const)]
         name: Option<str>,
     ) -> f64 {}
-
-    /// `x` convolved with a kernel over its accepted history: the kernel's second integral `K(lag)` in a transient
-    /// step, its gain `steady` in an equilibrium solve, its frequency response `response(f)` as (real, imaginary) in a
-    /// small-signal sweep; `reltol` and `abstol` bound the compaction of the history (§14.14).
-    #[stage(continuous)]
-    pub extern "intrinsic" module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
-        x: f64,
-        #[stage(analysis)]
-        second_integral: K,
-        #[stage(analysis)]
-        steady: f64,
-        #[stage(analysis)]
-        response: R,
-        #[stage(analysis)]
-        reltol: Option<f64>,
-        #[stage(analysis)]
-        abstol: Option<f64>,
-    ) -> f64 {}
-
-    /// The value `x` had at the last accepted time point (§14.15): `None` where no time point precedes. The result is at
-    /// stage `solve`, so it has no direct dependence on `x` (§8.3.5), and its tangent is 0.
-    #[stage(solve)]
-    pub extern "intrinsic" module last_accepted(
-        #[stage(continuous)]
-        x: f64,
-    ) -> Option<f64> {}
 }
 ```
 
 #### 22.8.5 `last_accepted`
 
-`last_accepted(x)` is the intrinsic module declared above: `x` at the last accepted time point of a transient, `None` where no time
-point precedes. Its rules are §14.15, stated there once; the solver keeps it as a term of its own kind (ABI §6.1.2, Annex C).
-
-```rust,fragment
-let q = if last_accepted(q).is_some() { last_accepted(q).unwrap() + (v - v_prev) * (c + c_prev) / 2.0 } else { c * v };
-```
+`last_accepted(a)` is the intrinsic function declared in §22.8.2: the potential at the last accepted time point of a transient,
+`None` where no time point precedes. Its rules are §14.15, stated there once; the solver keeps it as a term of its own kind (ABI
+§6.1.2, Annex C).
 
 ### 22.9 Records
 
@@ -2932,7 +3263,7 @@ The traits of the named variadic (§3.2.11 to §3.2.15), with which a function t
 ```rust
 /// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: `std` implements it for every type
 /// with `Repr` and for `str`, and the structural impls give it to a tuple, an array, a struct and an enum made of them, `()` included.
-pub trait RecordValue {}
+pub extern "intrinsic" trait RecordValue {}
 
 /// An unsigned integer is a record field (§3.2.13).
 impl<const N: usize> RecordValue for UInt<N> {}
@@ -2952,7 +3283,7 @@ impl RecordValue for str {}
 
 1. `RecordValue` holds for every type with `Repr` (§2), for `str`, and **structurally**, by P1.12, for a tuple, an array, a struct and an enum whose every part has it: a struct with a text field, `(u8, str)`, `[str; 2]` and `Option<str>` are record values, and so are `()`, a unit struct, a single-variant enum and `[T; 0]`. A field of type `()` is printed `()`. No blanket impl is written, so nothing overlaps. A type parameter bounded by it has it.
 2. `RecordFields` holds for the anonymous record type of the fields of one call (§3.2.13), and for a type parameter bounded by it. Its forwarded fields (§3.2.15) are a type parameter's until the call is instantiated.
-3. `RecordValue` is an **intrinsic trait** (P1.4): its impls for the number types, `bool` and `str` are written in `std`, the structural ones are given by P1.12, and a written `impl` elsewhere is `E0187`. A struct or an enum is a `RecordValue` without a `#[derive]`; `RecordValue` is never written in a `#[derive]` (`E0904`). `RecordFields` is no written `impl` either; both are found by the compiler as declarations of `std`, never by their spelling.
+3. `RecordValue` is an **intrinsic trait** (P1.4): its impls for the number types, `bool` and `str` are written in `std`, the structural ones are given by P1.12, and a written `impl` elsewhere is `E0187`. A struct or an enum is a `RecordValue` without a `#[derive]`; `RecordValue` is never written in a `#[derive]` (`E0904`). `RecordFields` is no written `impl` either; both are found by the compiler as declarations of `std`, never by their spelling. A text chosen at run time is a legal field: what travels is the selector, and the record writer prints the text of the leaf (a **text leaf**, ABI §1.7).
 
 #### 22.9.2 `emit`
 
@@ -2967,16 +3298,16 @@ pub extern "intrinsic" fn emit<F: RecordFields>(
 ```
 
 1. `emit` writes one record to the stream `stream` (§19): a site. Its fields are the named variadic's, written or forwarded (§3.2.15), in the order written.
-2. The stream is a text known at elaboration (§1.2.9): its parameter is declared `#[stage(const)]` (§22.8), and a stream that is not is `E0602` (Appendix B.2.1, row 5). Calling `emit` is the effect *emits* (§3 table), which a call carries through the functions it reaches; where `emit` may not stand it is `E0601` (§19 rule 10).
-3. Every rule of §19 holds for it: where it may stand (rule 10), its field types (rule 11, `RecordValue`), and the reserved streams (rules 4, 14, 15).
+2. The stream is a text known at elaboration (§1.2.9): its parameter is declared `#[stage(const)]` (§22.8), and a stream that is not is `E0188` (Appendix B.2.1, row 5), one that is not identifiers joined by `.` is `E0607` (§19 rule 16). Calling `emit` is the effect *emits* (§3 table), which a call carries through the functions it reaches; where `emit` may not stand it is `E0601` (§19 rule 10).
+3. Every rule of §19 holds for it: where it may stand (rule 10), its field types (rule 11, `RecordValue`), and the reserved streams (rules 4, 14, 15). The streams are global: a name is one stream for the design (§19).
 
 ### 22.10 Arrays, ranges and iterators
 
-The types of a range and of an iterator are declared in `std::sequences`, file `sequences.msl`, and re-exported by the prelude. Only the engine holds their values, so each is an `extern "intrinsic"` struct (§3 rule 10): no field, and no struct expression makes one (`E0186`). They name what a signature of the library takes and yields (H.5 to H.7); a range or an iterator lives where it is used or bound by a `let`, so a model writes neither type (H.9).
+The types of a range and of an iterator are declared in `std::sequences`, file `sequences.msl`, and re-exported by the prelude. Only the engine holds their values, so each is an `extern "intrinsic"` struct (§3 rule 10): no field, and no struct expression makes one (`E0186`). They name what a signature of the library takes and yields (H.5 to H.7); a model may name them as well, where H.9 says.
 
-The methods of Appendix H.5 to H.7 are declared in the same file: one inherent `impl` each for `[T; N]`, `Range<T>` and `Iterator<T>`, every method `extern "intrinsic"`. A call finds them by the ordinary method lookup (§3.7.8), and an integer range with both bounds finds those of the iterator it is in rank 1 like any inherent function (H.6 rule 3). A method that takes a closure is generic with an `Fn` bound (§3.8.6), and the engine inlines a closure literal and calls any other argument (a function's name, a closure variable) as a function value; `and_then` alone wants a closure literal, because a function whose result is an `Option` is no value. `iter`, `enumerate`, `rev` and the adaptors keep the reversibility H.7 rule 3 gives, which the engine tracks: `Iterator<T>` names one type.
+The methods of Appendix H.5 to H.7 are declared in the same file: one inherent `impl` each for `[T; N]`, `Range<T>` and `Iterator<T>`, every method `extern "intrinsic"`. A call finds them by the ordinary method lookup (§3.7.8), and an integer range with both bounds finds those of the iterator it is in rank 1 like any inherent function (H.6 rule 3). A method that takes a closure is generic with an `Fn` bound (§3.8.6), and the engine inlines a closure literal and calls any other argument (a function's name, a closure variable) as a function value. `iter`, `enumerate`, `rev` and the adaptors keep the reversibility H.7 rule 3 gives, which the engine tracks: `Iterator<T>` names one type.
 
-`sum` is declared in its own `impl<T: Add + Zero> Iterator<T>`, so it is a method of an iterator over a type that has `Add` and `Zero` only; `fold` types its accumulator by the expected type (P5.2); `zip` takes any `IntoIterator<T>`; `rev` is declared on the trait the reversible sources implement (`Reversible`, §22.7). `impl<T> Range<T>` (the integer ranges with both bounds) implements `IntoIterator<T>` and `Reversible<T>`, and declares the methods of `Iterator<T>` that H.6 gives a range, each written in MSL as `self.into_iter().f(..)`.
+`sum` is declared in its own `impl<T: Add + Zero> Iterator<T>`, so it is a method of an iterator over a type that has `Add` and `Zero` only; `fold` types its accumulator by the expected type (P5.2); `zip` takes any `IntoIterator<T>`; `rev` is declared on the trait the reversible sources implement (`Reversible`, §22.7). `impl<T> Range<T>` (the integer ranges with both bounds) implements `IntoIterator<T>` and `Reversible<T>`, and declares the methods of `Iterator<T>` that H.6 gives a range, each `extern "intrinsic"` like those of `Iterator<T>`: the core lowers a method of a range as the loop of the same method of an iterator, and tracks the reversibility of its result (H.7 rule 3).
 
 ```rust
 /// The type of a range expression, `a..b`, `a..=b`, `a..`, `..b` and `..=b`, over one integer or float type `T`
@@ -3016,8 +3347,7 @@ impl<T: PartialEq, const N: usize> [T; N] {
     pub extern "intrinsic" fn contains(self, x: T) -> bool;
 }
 
-/// The methods of a range (Appendix H.6), whose bodies the core gives. An integer range with both bounds is also an
-/// iterator, and has the methods of `Iterator<T>` too (H.6 rule 3).
+/// The methods of a range over any integer or float type (Appendix H.6), whose bodies the core gives.
 impl<T> Range<T> {
     /// Whether `x` lies between the bounds the range has.
     pub extern "intrinsic" fn contains(self, x: T) -> bool;
@@ -3026,8 +3356,47 @@ impl<T> Range<T> {
     pub extern "intrinsic" fn is_empty(self) -> bool;
 }
 
+/// The methods of `Iterator<T>` a range over an integer type has (H.6 rule 3, the types of a total order: floats have none): an integer range with both bounds is also an
+/// iterator, each `extern "intrinsic"` like those of `Iterator<T>`: the core lowers a method of a range as the loop of the
+/// same method of an iterator, and tracks the reversibility of its result (H.7 rule 3). A range over a float type
+/// has none of them.
+impl<T: Ord> Range<T> {
+    /// The elements from the last to the first, on a range with both bounds (H.6 rule 3, H.7 rule 3).
+    pub extern "intrinsic" fn rev(self) -> Iterator<T>;
+
+    /// `f(x)` for each element `x`; it stays reversible (H.7 rule 3).
+    pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Iterator<U>;
+
+    /// The elements for which `f` is true (H.7).
+    pub extern "intrinsic" fn filter<F: Fn(T) -> bool>(self, f: F) -> Iterator<T>;
+
+    /// `init` replaced by `f(acc, x)` for each element, the last `acc` (H.7).
+    pub extern "intrinsic" fn fold<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A;
+
+    /// The number of elements (H.7).
+    pub extern "intrinsic" fn count(self) -> usize;
+
+    /// The pairs of the elements at the same position, ending when either ends; reversible when both sources are (H.7 rule 3).
+    pub extern "intrinsic" fn zip<U, I: IntoIterator<U>>(self, o: I) -> Iterator<(T, U)>;
+
+    /// `(k, x)` with `k` counting from 0; it stays reversible (H.7 rule 3).
+    pub extern "intrinsic" fn enumerate(self) -> Iterator<(usize, T)>;
+
+    /// Whether `f` is true for some element (H.7).
+    pub extern "intrinsic" fn any<F: Fn(T) -> bool>(self, f: F) -> bool;
+
+    /// Whether `f` is true for every element (H.7).
+    pub extern "intrinsic" fn all<F: Fn(T) -> bool>(self, f: F) -> bool;
+}
+
+/// The consumer of a range whose elements are integers that can be added (H.7).
+impl<T: Ord + Add + Zero> Range<T> {
+    /// The elements added with `+` from `T::ZERO`.
+    pub extern "intrinsic" fn sum(self) -> T;
+}
+
 /// The adaptors and consumers of an iterator (Appendix H.7), whose bodies the core gives. `rev` applies where H.7 rule 3
-/// allows it, which the core keeps track of, and a closure literal argument is inlined, any other argument (a function's name, a closure variable) is called as a function value, except for `and_then`, which wants a closure literal.
+/// allows it, which the core keeps track of, and a closure literal argument is inlined, any other argument (a function's name, a closure variable) is called as a function value.
 impl<T> Iterator<T> {
     /// `f(x)` for each element `x`.
     pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Iterator<U>;
@@ -3058,7 +3427,7 @@ impl<T> Iterator<T> {
 }
 ```
 
-`Reversible` is declared with the iterators, in `std::sequences`, and implemented for the type `Iterator<T>`: the adaptors that keep reversibility (the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those) are that one type, so the checker tracks which iterators are reversible and a `rev` on any other is `E0180`. The fence below opens with the `impl` of `sum`, then declares `Reversible` and the iterable sources:
+`Reversible` is declared with the iterators, in `std::sequences`, and implemented for the type `Iterator<T>`: the adaptors that keep reversibility (the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those) are that one type, so the checker tracks which iterators are reversible and a `rev` on any other is `E0161`. The fence below opens with the `impl` of `sum`, then declares `Reversible` and the iterable sources:
 
 ```rust
 /// The consumer of an iterator whose elements can be added (Appendix H.7): the bounds are those of the `impl`, so `sum` is no
@@ -3069,7 +3438,7 @@ impl<T: Add + Zero> Iterator<T> {
 }
 
 /// What `rev` needs (H.7 rule 3): implemented by the reversible sources, the iterator of an array, an integer range, and a `map`,
-/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0180`).
+/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0161`).
 pub trait Reversible<T> {
     /// The elements in reverse order.
     fn rev(self) -> Iterator<T>;
@@ -3077,21 +3446,32 @@ pub trait Reversible<T> {
 
 /// An array is an iterable source (H.5, H.7).
 impl<T, const N: usize> IntoIterator<T> for [T; N] {
-    extern "intrinsic" fn into_iter(self) -> Iterator<T>;
+    fn into_iter(self) -> Iterator<T> {
+        self.iter()
+    }
 }
 
-/// A range is an iterable source (H.6, H.7).
-impl<T> IntoIterator<T> for Range<T> {
-    extern "intrinsic" fn into_iter(self) -> Iterator<T>;
+/// A range over an integer type is an iterable source (H.6 rule 3, H.7).
+impl<T: Ord> IntoIterator<T> for Range<T> {
+    fn into_iter(self) -> Iterator<T> {
+        self.map(|x| x)
+    }
 }
 
 /// An iterator is its own iterable source (H.7).
 impl<T> IntoIterator<T> for Iterator<T> {
-    extern "intrinsic" fn into_iter(self) -> Iterator<T>;
+    fn into_iter(self) -> Iterator<T> {
+        self
+    }
+}
+
+/// A range over an integer type is reversible (H.6 rule 3, H.7 rule 3).
+impl<T> Reversible<T> for Range<T> {
+    extern "intrinsic" fn rev(self) -> Iterator<T>;
 }
 
 /// The reversible iterators (H.7 rule 3): which iterator is reversible is tracked by the core, and `rev` on any other is
-/// `E0180`.
+/// `E0161`.
 impl<T> Reversible<T> for Iterator<T> {
     extern "intrinsic" fn rev(self) -> Iterator<T>;
 }
@@ -3166,9 +3546,6 @@ impl<T> Option<T> {
     /// The payload of a `Some`; panics on `None` (§1 rule 11).
     pub extern "intrinsic" fn unwrap(self) -> T;
 
-    /// The payload of a `Some`; panics on `None` with `msg`.
-    pub extern "intrinsic" fn expect(self, msg: str) -> T;
-
     /// The payload of a `Some`, `d` on `None`; `d` is always evaluated.
     pub fn unwrap_or(self, d: T) -> T {
         match self {
@@ -3214,6 +3591,7 @@ impl<T> Option<T> {
 1. `Option<u8>` is ordered by the derive (`None` below every `Some`); `Option<bool>` is not, because `bool` has no `PartialOrd`. `() == ()` holds.
 2. `Option` carries `RecordValue` and `TableRow` by the structural impls of P1.4 (a record field or a table cell of type `T?` whose `T` has them), not by a rule that names it.
 3. `x as T?` is `(x as T)?`. The POM keeps `T?` as written.
+4. `Option::expect` is no method of the library: a call is `E0161`. `unwrap` stays; a param that must hold a condition says so in a `where` (§8.1.1).
 
 ### 22.12 The methods of the numbers and `bool`
 
@@ -3486,10 +3864,22 @@ impl<const N: usize> Int<N> {
 /// `bool` (H.3): an `Option` made from a condition.
 impl bool {
     /// `Some(f())` when true, `None` otherwise; `f` is called only when true.
-    pub extern "intrinsic" fn then<T, F: Fn() -> T>(self, f: F) -> Option<T>;
+    pub fn then<T, F: Fn() -> T>(self, f: F) -> Option<T> {
+        if self {
+            Some(f())
+        } else {
+            None
+        }
+    }
 
     /// `Some(v)` when true, `None` otherwise.
-    pub extern "intrinsic" fn then_some<T>(self, v: T) -> Option<T>;
+    pub fn then_some<T>(self, v: T) -> Option<T> {
+        if self {
+            Some(v)
+        } else {
+            None
+        }
+    }
 }
 ```
 
@@ -3517,6 +3907,11 @@ impl<const N: usize> Div for UInt<N> {
 /// `a % b` on `UInt<N>` (H.10): the arithmetic of the format.
 impl<const N: usize> Rem for UInt<N> {
     extern "intrinsic" fn rem(self, rhs: Self) -> Self;
+}
+
+/// `-a` on `UInt<N>` (H.10, §1.5.20): `0 - a` modulo `2^N`.
+impl<const N: usize> Neg for UInt<N> {
+    extern "intrinsic" fn neg(self) -> Self;
 }
 
 /// `==` and `!=` on `UInt<N>` (H.8 rule 2).
@@ -3813,8 +4208,8 @@ impl<const N: usize> UInt<N> {
 
 /// The associated constants of the signed integers (H.1).
 impl<const N: usize> Int<N> {
-    pub const MIN: Self = 1 << (N - 1);
-    pub const MAX: Self = !(1 << (N - 1));
+    pub const MIN: Self = -1 << (N - 1);
+    pub const MAX: Self = !(-1 << (N - 1));
     pub const BITS: u32 = N as u32;
 }
 
@@ -3927,6 +4322,8 @@ impl<const N: usize> Repr for Float<N> {
 }
 ```
 
+> **Amendment.** (question 37, decided 2026-12-24 by delegation) H.1: `Int<N>::MIN` is `-1 << (N - 1)`, which holds at `N = 1`. *(PARA REVISÃO)*
+
 ### 22.13 The SPICE model library
 
 `std::spice` is the namespace of the models of ngspice-47 written as ordinary modules of the language. It is outside the prelude: no item of it is visible without its path (`use std::spice::passive::Resistor;`), because names such as `Diode` and `Resistor` are common in a design's own code, and the path says where a model comes from. Its files are read only when a design names `std::spice` (§22 rule 6). Appendix I is the catalogue of record: every namespace, constant, function and module with its ports and params, generated from the library's sources; a test fails when the two differ.
@@ -3936,17 +4333,665 @@ impl<const N: usize> Repr for Float<N> {
 3. **What the library is.** Each module is a module like any other: it has an `analog` block, and a `digital` block where the device has events; it is elaborated, planned and run by the ordinary pipeline. The library holds no `extern` module, no intrinsic and no construct a design's own package could not use (§22 rule 3 applies: a design may replace any item).
 4. **The behavior.** A module of `std::spice` computes what the model of the same name computes in ngspice-47: its currents, charges, temperature update and noise, from the same equations, in the same order, with `std::spice::constants`. Where ngspice's source and its manual differ, the source is the reference. The equations are not restated here; the proof is the library's parity matrix against ngspice-47.
 5. **Constants.** `std::spice::constants` holds the ten physical constants whose ngspice-47 digits differ from `std::constants` in the last places (`CHARGE = 1.6021766208e-19`, `BOLTZMANN = 1.38064852e-23`, `PLANCK`, `VACUUM_PERMEABILITY`, `VACUUM_PERMITTIVITY`, the two silicon dioxide constants, `REFERENCE_TEMPERATURE`, `BOLTZMANN_OVER_CHARGE` and `VT0`). The constants that equal the prelude's to the bit (`PI`, `EULER_NUMBER`, `SPEED_OF_LIGHT`, `CELSIUS_TO_KELVIN`) are read from `std::constants`, so no name is in both the prelude and `std::spice::constants`; a model of the library reads these ten and never the prelude's `ELEMENTARY_CHARGE` or `BOLTZMANN_CONSTANT`.
-6. **Names.** A param is named as the first entry of ngspice's table for that quantity, in lower case; a keyword takes a trailing `_` (`as_`). The renames are a closed table: `ic-vds` and `ic-vgs` are `icvds` and `icvgs`, the diode's and the VDMOS's model `m` is `mj`, the MESA's and the HFETs' is `m_knee`, the level-6 MOS model's `ps` is `ps_sat`, the switches' `on` and `off` are `initial`, and a transistor's type keyword is the param `polarity`. Module, port, namespace, enum, variant and function names are full words.
-7. **Modules, not levels.** A device whose `level` or `version` selects a separate parameter table is a module per table; `level` and `version` are not params. A device that accepts two sets of required params is two modules. A list of terminals the device accepts is a module (`DiodeSelfHeating`), because a port is never optional (§8.1.8).
+6. **Names.** A param is named as the first entry of ngspice's table for that quantity, in lower case; a keyword takes a trailing `_` (`as_`). The renames are a closed table: `ic-vds` and `ic-vgs` are `icvds` and `icvgs`, the diode's and the VDMOS's model `m` is `mj`, the MESA's and the HFETs' is `m_knee`, the level-6 MOS model's `ps` is `ps_sat`, the VBIC model's `dtemp` is `dtemp_model` (the instance has a `dtemp` of another meaning), the MESA's model `d` (the depth, which would take the name of its port `d`) is `d_active` *(PARA REVISÃO, pending user review)*, the switches' `on` and `off` are `initial`, and a transistor's type keyword is the param `polarity`. Module, port, namespace, enum, variant and function names are full words.
+7. **Modules, not levels.** A device whose `level` or `version` selects a separate parameter table is a module per table; `level` and `version` are not params, except a `version` that selects among releases sharing one table, which is an enum param of the module (`Bsim3V32`'s `version`, the releases 3.2 to 3.2.4). A device that accepts two sets of required params is two modules. A list of terminals the device accepts is a module (`DiodeSelfHeating`), because a port is never optional (§8.1.8).
 8. **Types and defaults.** A real is `f64`, or `Option<f64>` where ngspice reads whether it was given or computes its default from other params. A count is `u32`; a selector is `i32` with a `where` listing the values the model accepts; a flag is `bool`; a group of exclusive flags is an enum. A `where` is written where ngspice's setup refuses the value. Every param has a `///` text: the meaning, the unit in brackets and, where the name differs, ngspice's.
 9. **Polarity.** The type of a transistor is the param `polarity`, an enum of ngspice's keywords with ngspice's default (`BjtPolarity::Npn`, `MosfetPolarity::Nmos`).
-10. **Temperature.** A device has the params `temp` (`Option<f64>`, degrees Celsius), `dtemp` (`f64 = 0.0`, kelvin) and `tnom` (`f64 = 27.0`, degrees Celsius). `std::spice::temperature::device_kelvin(temp, dtemp)` is the device's temperature in kelvin: `temp + CELSIUS_TO_KELVIN` when `temp` is given, else `temperature().unwrap_or(REFERENCE_TEMPERATURE) + dtemp`. Every model calls it and none reads `temperature()` itself.
-11. **Multiplicity.** The effective multiplicity of a device is its `m` param, else `multiplicity()`, else `DEFAULT_MULTIPLICITY` (§8.5.5); the model scales its currents, charges and noise by it.
-12. **Initial conditions.** `off` starts the Newton iteration with a device's junctions at 0 V and changes the path to the operating point, never the answer. A param `ic…` is `Option<f64>`: given, the branch is held at the value in the operating point of a transient (§16) and released at the first step.
+10. **Temperature.** A device has those of `temp`, `dtemp` that its ngspice model has, and `tnom` where its model has it or reads the circuit's nominal temperature (the option's built-in 27 °C is the default). A device that reads a temperature and has no instance temperature (the Statz MESFET's noise) reads `device_kelvin(None, 0.0)`. A model that reads a temperature calls `device_kelvin` and never `temperature()`. *(PARA REVISÃO, pending user review)* The params are `temp` (`Option<f64>`, degrees Celsius), `dtemp` (`f64 = 0.0`, kelvin) and `tnom` (`f64 = 27.0`, degrees Celsius). `std::spice::temperature::device_kelvin(temp, dtemp)` is the device's temperature in kelvin: `temp + CELSIUS_TO_KELVIN` when `temp` is given, else `temperature().unwrap_or(REFERENCE_TEMPERATURE) + dtemp`. Two models add the offset to a given `temp` too, as ngspice does: VBIC (`vbictemp.c` 39-41), so `Vbic` reads `device_kelvin(temp, dtemp)` plus `dtemp` when `temp` is given; and HICUM, whose instance param is `dt`, ngspice's name (`hicumL2temp.cpp` 129-131), so `Hicum2` reads `device_kelvin(temp, 0.0) + dt`.
+11. **Multiplicity.** The effective multiplicity of a device is its `m` param, else `multiplicity()`, else `DEFAULT_MULTIPLICITY` (§8.5.5): `std::spice::multiplicity::parallel_count(m)`. A device that implements `InstanceMultiplicity` with that count writes one copy, and the simulator applies the copies (§8.5.6); any other scales its currents, charges and noise itself. A device that adopts it reports the quantities of ngspice's instance table for all of its copies, as ngspice does.
+
+    | Device | Adopts `InstanceMultiplicity` | Why |
+    | --- | --- | --- |
+    | `Bjt`, `Capacitor`, `SemiconductorCapacitor`, `VoltageControlledCurrentSource`, `CurrentSource`, `Resistor`, `SemiconductorResistor` | yes | ngspice's code is the parallel rule |
+    | `Diode`, `DiodeSelfHeating`, `GeometricDiode`, `GeometricDiodeSelfHeating` | no | ngspice folds `area * m` into the model: the answers agree but for `gmin` and the Newton path, and rule 4 asks for ngspice's equations in ngspice's order |
+    | `Inductor`, `GeometricInductor` | no | `L / m` with the mutual term unscaled is ngspice's own rule |
+    | `BehavioralVoltageSource`, `BehavioralCurrentSource`, `SensingBehavioralVoltageSource`, `SensingBehavioralCurrentSource` | no | `m` scales the expression, a voltage too, and `reciprocm` divides |
+    | `CurrentControlledCurrentSource` | no | its sensing branch is its own, and the parallel rule would read one copy's share of the control |
+    | `Bsim1`, `Bsim2`, `Bsim3`, `Bsim3SoiDd`, `Bsim3SoiDdBodyContact`, `Bsim3SoiDdBodyContactSelfHeating`, `Bsim3SoiDdBodyNode`, `Bsim3SoiDdBodyNodeSelfHeating`, `Bsim3SoiDdSelfHeating`, `Bsim3SoiFd`, `Bsim3SoiFdBodyContact`, `Bsim3SoiFdBodyContactSelfHeating`, `Bsim3SoiFdBodyNode`, `Bsim3SoiFdBodyNodeSelfHeating`, `Bsim3SoiFdSelfHeating`, `Bsim3SoiPd`, `Bsim3SoiPdBodyContact`, `Bsim3SoiPdBodyContactSelfHeating`, `Bsim3SoiPdBodyNode`, `Bsim3SoiPdBodyNodeSelfHeating`, `Bsim3SoiPdSelfHeating`, `Bsim3V0`, `Bsim3V1`, `Bsim3V32`, `Bsim4`, `Bsim4Soi`, `Bsim4SoiBodyContact`, `Bsim4SoiBodyContactSelfHeating`, `Bsim4SoiBodyNode`, `Bsim4SoiBodyNodeSelfHeating`, `Bsim4SoiSelfHeating`, `Bsim4V5`, `Bsim4V6`, `Bsim4V7`, `Hfet1`, `Hfet2`, `Hicum2`, `Hicum2SelfHeating`, `Hisim2`, `HisimHv1`, `HisimHv1SelfHeating`, `HisimHv1Substrate`, `HisimHv1SubstrateSelfHeating`, `HisimHv2`, `HisimHv2SelfHeating`, `HisimHv2Substrate`, `HisimHv2SubstrateSelfHeating`, `Jfet`, `Jfet2`, `Mesa`, `Mesfet`, `Mos1`, `Mos2`, `Mos3`, `Mos6`, `Mos9`, `Soi3`, `Soi3Body`, `Soi3BodySelfHeating`, `Vbic`, `VbicSelfHeating`, `Vdmos`, `VdmosSelfHeating` | no | the model folds `m` into its own equations and its reported quantities, in ngspice's order (rule 4) *(PARA REVISÃO, spec-closure: each may adopt it when its twins at `m` other than 1 hold)* |
+12. **Initial conditions.** `off` starts the Newton iteration with a device's junctions at 0 V and changes the path to the operating point, never the answer. A param `ic…` is `Option<f64>`, and where ngspice's table has only the vector `ic`, the param is `ic: [Option<f64>; N] = [None, …]` in ngspice's order, a card that gives k values giving the first k: each given value holds its branch at the value in the operating point of a transient (§16), released at the first step.
 13. **Notice.** The files that restate ngspice carry ngspice's notice (`std/spice/NOTICE`), and each module's description names the ngspice files it derives from.
+14. **An expression is a closure param over the control ports.** A device that takes an expression takes a param of closure type, `F: Fn(..) -> f64`, and calls it in its `analog` block with its own ports (§8.4). The behavioural sources are `BehavioralVoltageSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>(p, n, controls)` and `BehavioralCurrentSource`, written `BehavioralVoltageSource(y, gnd, [a, b]) { value: |[a, b], _| 2.0 * v(a, b) }`; `BehavioralEnvironment { time, temper, hertz }` carries what ngspice's expression reads besides the controls, as an argument, because a closure may not read `now()` or `temperature()` (`E0323`). `temper` is the run's temperature in degrees Celsius, not the instance's. A device that reads a current owns a sensing branch, a short between two ports, and is a module of its own, `SensingBehavioralVoltageSource` and `SensingBehavioralCurrentSource` with `sense_p` and `sense_n` (rule 7: a port is never optional), whose closure takes `[Electrical; I], [Electrical; I]` and reads `i(sp, sn)`.
 15. **A waveform is a template param.** A thing with state and events is not a closure: the independent sources `VoltageSource` and `CurrentSource` take a template param `waveform: W` with `W: Waveform + Fn() -> f64`, defaulting to `no_waveform`, placed in the `analog` block. `Waveform` is a trait of `std::spice::source` with the constant `GIVEN: bool`, so the source knows whether to fall back to `dc`. The waveform is written `VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n } }`, and a source with no waveform is written `VoltageSource(a, gnd) { dc: Some(1.0) }`; `dc`, `acmag` and `acphase` are params as before.
 
-### 22.14 The generic MCU
+> **Amendment.** (question 11, decided 2026-12-24 by delegation) §22.13 rule 14: the closure that may not read `now()` or `temperature()` is one given as a param value, judged at the param stage: `now()` is `E0321` there and `temperature()` `E0323`. A closure of an `analog` block reads what its call site admits (Appendix B.2.1, row 24). *(PARA REVISÃO)*
+
+### 22.14 Complex numbers
+
+> PARA REVISÃO (SC27, 2026-12-22): the namespace, the names of its items and the choice to leave the `(f64, f64)` pairs of `convolve`'s `response` and of the roots of `laplace_zp` and its family as they are.
+
+`std::complex`, file `complex.msl`, declares the complex number `Complex { re: f64, im: f64 }` and the functions of square complex matrices `[[Complex; N]; N]`; the prelude re-exports them, and its file is read only when a file names it or one of its items (`#[on_demand]`, §3.6.2). Everything in it is ordinary MSL, with no intrinsic and no privilege (§22 rule 3).
+
+1. **The operators.** `Complex` implements the operator traits of §22.7 a complex number has: `+`, `-`, `*`, `/` between two `Complex` and the unary `-`. Equality is the structural `==` of a struct (P1.12). A product with a real is `z.scale(x)` or `z * Complex::new(x, 0.0)`; a `Complex` meets no `f64` operand.
+2. **The methods.** `new(re, im)` and `from_polar(modulus, argument)` make one; `conj`, `abs` (the modulus), `arg` (the argument, in `[-pi, pi]`), `exp`, `ln` and `sqrt` are the principal values: `ln` is the logarithm of the modulus and the argument, `sqrt` has a real part at least 0 and an imaginary part of the sign of `im`, and neither part loses its digits to a cancellation. A quotient takes no square of a part (Smith's algorithm), so it is in range where the result is; a quotient by zero is the quotient of each part of the dividend by the real part of the zero divisor, as for `f64` (§1.4).
+3. **The matrices.** `matrix_product(a, b)` is `a b`. `matrix_inverse(a)` is the inverse by Gauss-Jordan elimination with partial pivoting of the matrix equilibrated by powers of 2, so entries near either end of the range of `f64` invert where the inverse is in range; `None` where a pivot's modulus, of the equilibrated matrix, is under `1e-300`, and where an entry of the matrix or of the inverse is not finite. `matrix_square_root(a)` is the **principal** square root, from the Schur decomposition of `a`: each eigenvalue takes the root `sqrt` of rule 2 gives it, and one on the negative real axis, within the rounding of its computation, takes the root of its limit from above, `+j` times the root of its modulus, equal eigenvalues the same; `None` where `a` has no square root (a defective eigenvalue 0), where an entry of `a` or of the root is not finite, and where the decomposition does not settle. `matrix_exponential(a)` is the exponential by scaling and squaring over a Taylor series of 18 terms. They are evaluated where they are called, as every `fn` (§3): folded when their arguments are constant, run otherwise.
+
+> PARA REVISÃO (SC27, sub-phase 6i, the coordinator's ruling of 2026-12-23): the root on the negative real axis. The `Z Y` of a lossless line has every eigenvalue there, and the function exists for lines, so it gives a root rather than `None`; the limit from above makes scalar and matrix agree. An imaginary part of `-0.0` or of the size of the rounding is on the axis too, so the matrix root takes `+j` where the scalar `sqrt` of a `-0.0` gives `-j`.
+
+4. **The pairs of the core.** The response of `convolve` (§14.14) and the roots of `laplace_zp`, `laplace_np`, `laplace_zd`, `zi_zp`, `zi_np` and `zi_zd` (§22.2.13, §22.2.14) stay `(f64, f64)`, the real and the imaginary part: they are a signature the elaborator and the transpiler read by position, and the corpora of the twins write them.
+
+```rust,complete
+/// The least modulus of a pivot of `matrix_inverse`, of the matrix it equilibrates: below it the matrix is singular.
+const SINGULAR_PIVOT: f64 = 1.0e-300;
+
+/// The rounding of an eigenvalue `matrix_square_root` computes, relative to the norm of the matrix.
+const ROUNDING: f64 = 1.0e-15;
+
+/// The size of a subdiagonal entry, relative to the diagonal entries beside it, under which it is 0.
+const DEFLATION: f64 = 2.2e-16;
+
+/// The most QR steps `matrix_square_root` takes for one eigenvalue.
+const QR_STEPS: u32 = 60;
+
+/// The norm under which `matrix_exponential` sums the scaled matrix as a Taylor series.
+const SCALED_NORM: f64 = 0.5;
+
+/// The terms of the Taylor series of `matrix_exponential` on a matrix of norm at most `SCALED_NORM`: the eighteenth is
+/// under 1e-21 of the first.
+const TAYLOR_TERMS: u32 = 18;
+
+/// A complex number `re + j im`.
+pub struct Complex {
+    /// The real part.
+    pub re: f64,
+    /// The imaginary part.
+    pub im: f64,
+}
+
+impl Complex {
+    /// The number `re + j im`.
+    pub fn new(re: f64, im: f64) -> Complex {
+        Complex { re: re, im: im }
+    }
+
+    /// The number of modulus `modulus` and argument `argument`, radians.
+    pub fn from_polar(modulus: f64, argument: f64) -> Complex {
+        Complex { re: modulus * argument.cos(), im: modulus * argument.sin() }
+    }
+
+    /// The conjugate, `re - j im`.
+    pub fn conj(self) -> Complex {
+        Complex { re: self.re, im: -self.im }
+    }
+
+    /// The modulus.
+    pub fn abs(self) -> f64 {
+        self.re.hypot(self.im)
+    }
+
+    /// The argument, radians, in `[-pi, pi]`, the `atan2` of the imaginary and the real part.
+    pub fn arg(self) -> f64 {
+        self.im.atan2(self.re)
+    }
+
+    /// The product with the real number `factor`.
+    pub fn scale(self, factor: f64) -> Complex {
+        Complex { re: self.re * factor, im: self.im * factor }
+    }
+
+    /// `e` to the power `self`.
+    pub fn exp(self) -> Complex {
+        Complex::from_polar(self.re.exp(), self.im)
+    }
+
+    /// The principal natural logarithm: the logarithm of the modulus, and the argument.
+    pub fn ln(self) -> Complex {
+        Complex { re: self.abs().ln(), im: self.arg() }
+    }
+
+    /// The principal square root: a real part at least 0, and an imaginary part of the sign of `self.im`. The part of
+    /// the larger magnitude is the root of a sum that cancels nothing, and the other is `self.im` over twice it.
+    pub fn sqrt(self) -> Complex {
+        let modulus = self.abs();
+        if modulus == 0.0 {
+            Complex { re: 0.0, im: self.im }
+        } else {
+            let larger = (0.5 * modulus + 0.5 * self.re.abs()).sqrt();
+            if self.re >= 0.0 {
+                Complex { re: larger, im: 0.5 * self.im / larger }
+            } else {
+                Complex { re: 0.5 * self.im.abs() / larger, im: larger.copysign(self.im) }
+            }
+        }
+    }
+}
+
+/// `a + b` on `Complex`: the sum of the parts.
+impl Add for Complex {
+    fn add(self, rhs: Complex) -> Complex {
+        Complex { re: self.re + rhs.re, im: self.im + rhs.im }
+    }
+}
+
+/// `a - b` on `Complex`: the difference of the parts.
+impl Sub for Complex {
+    fn sub(self, rhs: Complex) -> Complex {
+        Complex { re: self.re - rhs.re, im: self.im - rhs.im }
+    }
+}
+
+/// `a * b` on `Complex`: `(ac - bd) + j(ad + bc)`.
+impl Mul for Complex {
+    fn mul(self, rhs: Complex) -> Complex {
+        Complex {
+            re: self.re * rhs.re - self.im * rhs.im,
+            im: self.re * rhs.im + self.im * rhs.re,
+        }
+    }
+}
+
+/// `a / b` on `Complex`, by Smith's algorithm: both sides divided by the part of `b` of the larger magnitude, so that no
+/// square of a part is taken; a zero `b` gives the quotients of the parts of `a` by its real part.
+impl Div for Complex {
+    fn div(self, rhs: Complex) -> Complex {
+        if rhs.re == 0.0 && rhs.im == 0.0 {
+            Complex { re: self.re / rhs.re, im: self.im / rhs.re }
+        } else if rhs.re.abs() >= rhs.im.abs() {
+            let ratio = rhs.im / rhs.re;
+            let denominator = rhs.re + rhs.im * ratio;
+            Complex {
+                re: (self.re + self.im * ratio) / denominator,
+                im: (self.im - self.re * ratio) / denominator,
+            }
+        } else {
+            let ratio = rhs.re / rhs.im;
+            let denominator = rhs.re * ratio + rhs.im;
+            Complex {
+                re: (self.re * ratio + self.im) / denominator,
+                im: (self.im * ratio - self.re) / denominator,
+            }
+        }
+    }
+}
+
+/// `-a` on `Complex`: both parts negated.
+impl Neg for Complex {
+    fn neg(self) -> Complex {
+        Complex { re: -self.re, im: -self.im }
+    }
+}
+
+/// The identity of the size of `matrix`.
+fn identity_of<const N: usize>(matrix: [[Complex; N]; N]) -> [[Complex; N]; N] {
+    let identity = [[Complex::new(0.0, 0.0); N]; N];
+    for i in 0..N {
+        identity[i][i] = Complex::new(1.0, 0.0);
+    }
+    identity
+}
+
+/// `left + factor right`, entry by entry.
+fn combination<const N: usize>(left: [[Complex; N]; N], right: [[Complex; N]; N], factor: Complex) -> [[Complex; N]; N] {
+    let result = left;
+    for i in 0..N {
+        for j in 0..N {
+            result[i][j] = left[i][j] + right[i][j] * factor;
+        }
+    }
+    result
+}
+
+/// Every entry multiplied by `factor`.
+fn scaled<const N: usize>(matrix: [[Complex; N]; N], factor: Complex) -> [[Complex; N]; N] {
+    let result = matrix;
+    for i in 0..N {
+        for j in 0..N {
+            result[i][j] = matrix[i][j] * factor;
+        }
+    }
+    result
+}
+
+/// The largest sum of the moduli of a row.
+fn row_norm<const N: usize>(matrix: [[Complex; N]; N]) -> f64 {
+    let largest = 0.0;
+    for i in 0..N {
+        let sum = 0.0;
+        for j in 0..N {
+            sum = sum + matrix[i][j].abs();
+        }
+        largest = largest.max(sum);
+    }
+    largest
+}
+
+/// The exponent of 2 of the positive finite number `magnitude`, rounded down; 0 for any other number.
+fn binary_exponent(magnitude: f64) -> i32 {
+    if magnitude > 0.0 && magnitude.is_finite() {
+        magnitude.log2().floor() as i32
+    } else {
+        0
+    }
+}
+
+/// `value` times 2 to the power `exponent`, in steps that leave the range of `f64` only where the result does.
+fn shifted(value: f64, exponent: i32) -> f64 {
+    let result = value;
+    let left = exponent;
+    while left > 500 {
+        result = result * 2.0.powi(500);
+        left -= 500;
+    }
+    while left < -500 {
+        result = result * 2.0.powi(-500);
+        left += 500;
+    }
+    result * 2.0.powi(left)
+}
+
+/// The larger magnitude of the two parts of `value`.
+fn largest_part(value: Complex) -> f64 {
+    value.re.abs().max(value.im.abs())
+}
+
+/// Whether both parts of `value` are finite numbers.
+fn finite(value: Complex) -> bool {
+    value.re.is_finite() && value.im.is_finite()
+}
+
+/// A plane rotation `[[cosine, sine], [-conj(sine), cosine]]` of two rows.
+struct Rotation {
+    /// The cosine, real.
+    pub cosine: f64,
+    /// The sine.
+    pub sine: Complex,
+}
+
+/// The rotation that takes the pair `(upper, lower)` to a pair whose second entry is 0.
+fn rotation_zeroing(upper: Complex, lower: Complex) -> Rotation {
+    if lower.re == 0.0 && lower.im == 0.0 {
+        Rotation { cosine: 1.0, sine: Complex::new(0.0, 0.0) }
+    } else if upper.re == 0.0 && upper.im == 0.0 {
+        Rotation { cosine: 0.0, sine: lower.conj().scale(1.0 / lower.abs()) }
+    } else {
+        let magnitude = upper.abs();
+        let length = magnitude.hypot(lower.abs());
+        Rotation {
+            cosine: magnitude / length,
+            sine: upper.scale(1.0 / magnitude) * lower.conj().scale(1.0 / length),
+        }
+    }
+}
+
+/// `rotation` applied to the rows `first` and `first + 1` of `matrix`.
+fn rotated_rows<const N: usize>(matrix: [[Complex; N]; N], rotation: Rotation, first: usize) -> [[Complex; N]; N] {
+    let result = matrix;
+    for j in 0..N {
+        let upper = matrix[first][j];
+        let lower = matrix[first + 1][j];
+        result[first][j] = upper.scale(rotation.cosine) + rotation.sine * lower;
+        result[first + 1][j] = lower.scale(rotation.cosine) - rotation.sine.conj() * upper;
+    }
+    result
+}
+
+/// The conjugate transpose of `rotation` applied to the columns `first` and `first + 1` of `matrix`.
+fn rotated_columns<const N: usize>(matrix: [[Complex; N]; N], rotation: Rotation, first: usize) -> [[Complex; N]; N] {
+    let result = matrix;
+    for i in 0..N {
+        let left = matrix[i][first];
+        let right = matrix[i][first + 1];
+        result[i][first] = left.scale(rotation.cosine) + right * rotation.sine.conj();
+        result[i][first + 1] = right.scale(rotation.cosine) - left * rotation.sine;
+    }
+    result
+}
+
+/// A Schur decomposition `basis triangle basis^H` of a matrix, `basis` unitary and `triangle` upper triangular.
+struct Schur<const N: usize> {
+    /// The triangle, its diagonal the eigenvalues.
+    pub triangle: [[Complex; N]; N],
+    /// The unitary basis.
+    pub basis: [[Complex; N]; N],
+    /// Whether a rotation was taken: a matrix that is triangular as given has its eigenvalues exactly.
+    pub rotated: bool,
+}
+
+/// The eigenvalue of `[[a, b], [c, d]]` nearer to `d`, the shift of a QR step.
+fn nearer_eigenvalue(a: Complex, b: Complex, c: Complex, d: Complex) -> Complex {
+    let half = (a - d).scale(0.5);
+    let product = b * c;
+    let root = (half * half + product).sqrt();
+    let plus = half + root;
+    let minus = half - root;
+    let denominator = if plus.abs() >= minus.abs() {
+        plus
+    } else {
+        minus
+    };
+    if denominator.re == 0.0 && denominator.im == 0.0 {
+        d
+    } else {
+        d - product / denominator
+    }
+}
+
+/// The Schur decomposition of `matrix`: the matrix brought to Hessenberg form by rotations, then by shifted QR steps to
+/// a triangle. `None` where an eigenvalue does not settle in `QR_STEPS` steps.
+fn schur_of<const N: usize>(matrix: [[Complex; N]; N]) -> Option<Schur<N>> {
+    let t = matrix;
+    let basis = identity_of(matrix);
+    let rotated = false;
+    for column in 0..N {
+        let row: usize = N - 1;
+        while row > column + 1 {
+            if t[row][column].abs() > 0.0 {
+                let rotation = rotation_zeroing(t[row - 1][column], t[row][column]);
+                t = rotated_columns(rotated_rows(t, rotation, row - 1), rotation, row - 1);
+                basis = rotated_columns(basis, rotation, row - 1);
+                t[row][column] = Complex::new(0.0, 0.0);
+                rotated = true;
+            }
+            row -= 1;
+        }
+    }
+    let norm = row_norm(matrix);
+    let last: usize = N - 1;
+    let steps: u32 = 0;
+    while last > 0 {
+        let first: usize = last;
+        let searching = true;
+        while searching {
+            let beside = t[first][first].abs() + t[first - 1][first - 1].abs();
+            let reference = if beside > 0.0 {
+                beside
+            } else {
+                norm
+            };
+            if t[first][first - 1].abs() <= DEFLATION * reference {
+                t[first][first - 1] = Complex::new(0.0, 0.0);
+                searching = false;
+            } else {
+                first -= 1;
+                searching = first > 0;
+            }
+        }
+        if first == last {
+            last -= 1;
+            steps = 0;
+        } else {
+            steps += 1;
+            if steps > QR_STEPS {
+                return None;
+            }
+            let shift = if steps % 10 == 0 {
+                t[last][last] + Complex::new(t[last][last - 1].abs(), 0.0)
+            } else {
+                nearer_eigenvalue(t[last - 1][last - 1], t[last - 1][last], t[last][last - 1], t[last][last])
+            };
+            for k in first..last + 1 {
+                t[k][k] = t[k][k] - shift;
+            }
+            let taken = [rotation_zeroing(Complex::new(1.0, 0.0), Complex::new(0.0, 0.0)); N];
+            for k in first..last {
+                taken[k] = rotation_zeroing(t[k][k], t[k + 1][k]);
+                t = rotated_rows(t, taken[k], k);
+            }
+            for k in first..last {
+                t = rotated_columns(t, taken[k], k);
+                basis = rotated_columns(basis, taken[k], k);
+            }
+            for k in first..last + 1 {
+                t[k][k] = t[k][k] + shift;
+            }
+            rotated = true;
+        }
+    }
+    Some(Schur { triangle: t, basis: basis, rotated: rotated })
+}
+
+/// The rounding of the eigenvalue at `i` of the triangle, of a matrix whose computation rounds by `tolerance`: more where
+/// it is coupled to another within what the coupling gives them, the two of a defective one, whose rounding is the square
+/// root of the matrix's.
+fn eigenvalue_rounding<const N: usize>(triangle: [[Complex; N]; N], i: usize, tolerance: f64) -> f64 {
+    let rounding = tolerance;
+    for j in 0..N {
+        if j != i {
+            let coupling = if i < j {
+                triangle[i][j].abs()
+            } else {
+                triangle[j][i].abs()
+            };
+            let spread = (tolerance * coupling).sqrt();
+            if (triangle[i][i] - triangle[j][j]).abs() <= 4.0 * spread {
+                rounding = rounding.max(spread);
+            }
+        }
+    }
+    rounding
+}
+
+/// The square root of the eigenvalue `eigenvalue`, known to `rounding`: 0 for one that is 0 within it, else the root
+/// `Complex.sqrt` gives, and for one on the negative real axis the one of its limit from above, so that eigenvalues that
+/// differ by their rounding take one root.
+fn eigenvalue_root(eigenvalue: Complex, rounding: f64) -> Complex {
+    if eigenvalue.abs() <= rounding {
+        Complex::new(0.0, 0.0)
+    } else {
+        let root = eigenvalue.sqrt();
+        if eigenvalue.re < 0.0 && eigenvalue.im.abs() <= rounding && root.im < 0.0 {
+            -root
+        } else {
+            root
+        }
+    }
+}
+
+/// The square root of the triangle of `schur`, of a matrix of norm `norm`, column by column (Björck and Hammarling), the
+/// root of each eigenvalue from `eigenvalue_root`. Where two roots sum to 0, both of an eigenvalue 0, the entry between
+/// them is 0 when nothing couples them, and there is no square root when something does: a defective eigenvalue 0.
+fn triangle_square_root<const N: usize>(schur: Schur<N>, norm: f64) -> Option<[[Complex; N]; N]> {
+    let tolerance = if schur.rotated {
+        ROUNDING * norm
+    } else {
+        0.0
+    };
+    let root = [[Complex::new(0.0, 0.0); N]; N];
+    for j in 0..N {
+        root[j][j] = eigenvalue_root(schur.triangle[j][j], eigenvalue_rounding(schur.triangle, j, tolerance));
+        let below: usize = j;
+        while below > 0 {
+            let i: usize = below - 1;
+            let sum = Complex::new(0.0, 0.0);
+            for k in i + 1..j {
+                sum = sum + root[i][k] * root[k][j];
+            }
+            let rest = schur.triangle[i][j] - sum;
+            let denominator = root[i][i] + root[j][j];
+            if denominator.re != 0.0 || denominator.im != 0.0 {
+                root[i][j] = rest / denominator;
+            } else if rest.abs() > tolerance {
+                return None;
+            }
+            below -= 1;
+        }
+    }
+    Some(root)
+}
+
+/// The conjugate transpose of `matrix`.
+fn adjoint<const N: usize>(matrix: [[Complex; N]; N]) -> [[Complex; N]; N] {
+    let result = matrix;
+    for i in 0..N {
+        for j in 0..N {
+            result[i][j] = matrix[j][i].conj();
+        }
+    }
+    result
+}
+
+/// The product `left right` of two complex matrices.
+pub fn matrix_product<const N: usize>(left: [[Complex; N]; N], right: [[Complex; N]; N]) -> [[Complex; N]; N] {
+    let product = left;
+    for i in 0..N {
+        for j in 0..N {
+            let sum = Complex::new(0.0, 0.0);
+            for k in 0..N {
+                sum = sum + left[i][k] * right[k][j];
+            }
+            product[i][j] = sum;
+        }
+    }
+    product
+}
+
+/// The inverse, by Gauss-Jordan elimination with partial pivoting of the matrix equilibrated by powers of 2 (each row,
+/// then each column, scaled to a largest part in `[1, 2)`), so that no step leaves the range of `f64` while the entries
+/// and those of the inverse are in it. `None` where a pivot's modulus is under `SINGULAR_PIVOT`, a singular matrix, and
+/// where an entry of the matrix or of the inverse is no finite number.
+pub fn matrix_inverse<const N: usize>(matrix: [[Complex; N]; N]) -> Option<[[Complex; N]; N]> {
+    let rows = [0i32; N];
+    let columns = [0i32; N];
+    for i in 0..N {
+        let largest = 0.0;
+        for j in 0..N {
+            if !finite(matrix[i][j]) {
+                return None;
+            }
+            largest = largest.max(largest_part(matrix[i][j]));
+        }
+        rows[i] = binary_exponent(largest);
+    }
+    for j in 0..N {
+        let found = false;
+        for i in 0..N {
+            if largest_part(matrix[i][j]) > 0.0 {
+                let exponent = binary_exponent(largest_part(matrix[i][j])) - rows[i];
+                if !found || exponent > columns[j] {
+                    columns[j] = exponent;
+                    found = true;
+                }
+            }
+        }
+    }
+    let a = matrix;
+    for i in 0..N {
+        for j in 0..N {
+            let exponent = 0i32 - rows[i] - columns[j];
+            a[i][j] = Complex::new(shifted(matrix[i][j].re, exponent), shifted(matrix[i][j].im, exponent));
+        }
+    }
+    let b = identity_of(matrix);
+    for i in 0..N {
+        let pivot_row = i;
+        let largest = a[i][i].abs();
+        for j in i + 1..N {
+            if a[j][i].abs() > largest {
+                pivot_row = j;
+                largest = a[j][i].abs();
+            }
+        }
+        if largest < SINGULAR_PIVOT {
+            return None;
+        }
+        if pivot_row != i {
+            for k in 0..N {
+                let held = a[i][k];
+                a[i][k] = a[pivot_row][k];
+                a[pivot_row][k] = held;
+                let held_inverse = b[i][k];
+                b[i][k] = b[pivot_row][k];
+                b[pivot_row][k] = held_inverse;
+            }
+        }
+        let factor = Complex::new(1.0, 0.0) / a[i][i];
+        for k in 0..N {
+            a[i][k] = a[i][k] * factor;
+            b[i][k] = b[i][k] * factor;
+        }
+        for j in 0..N {
+            if j != i {
+                let scale = a[j][i];
+                for k in 0..N {
+                    a[j][k] = a[j][k] - scale * a[i][k];
+                    b[j][k] = b[j][k] - scale * b[i][k];
+                }
+            }
+        }
+    }
+    let inverse = b;
+    for i in 0..N {
+        for j in 0..N {
+            let exponent = 0i32 - columns[i] - rows[j];
+            inverse[i][j] = Complex::new(shifted(b[i][j].re, exponent), shifted(b[i][j].im, exponent));
+            if !finite(inverse[i][j]) {
+                return None;
+            }
+        }
+    }
+    Some(inverse)
+}
+
+/// The principal square root of `matrix`, from its Schur decomposition: the root of the triangle, turned back to the
+/// basis. Each eigenvalue takes the root `Complex.sqrt` gives it, one on the negative real axis the root of its limit from
+/// above, `j` times the root of its modulus: a lossless line's `Z Y` has every eigenvalue there. `None` for a matrix with
+/// no square root (a defective eigenvalue 0), for one whose root is not of finite numbers, and where the decomposition
+/// does not settle. The matrix is first scaled by a power of 4, whose root scales the result back.
+pub fn matrix_square_root<const N: usize>(matrix: [[Complex; N]; N]) -> Option<[[Complex; N]; N]> {
+    let largest = 0.0;
+    for i in 0..N {
+        for j in 0..N {
+            if !finite(matrix[i][j]) {
+                return None;
+            }
+            largest = largest.max(largest_part(matrix[i][j]));
+        }
+    }
+    let half: i32 = binary_exponent(largest) / 2;
+    let balanced = matrix;
+    for i in 0..N {
+        for j in 0..N {
+            let entry = matrix[i][j];
+            balanced[i][j] = Complex::new(shifted(entry.re, -2 * half), shifted(entry.im, -2 * half));
+        }
+    }
+    let schur = match schur_of(balanced) {
+        Some(found) => found,
+        None => return None,
+    };
+    let triangle = match triangle_square_root(schur, row_norm(balanced)) {
+        Some(found) => found,
+        None => return None,
+    };
+    let turned = matrix_product(matrix_product(schur.basis, triangle), adjoint(schur.basis));
+    let root = turned;
+    for i in 0..N {
+        for j in 0..N {
+            root[i][j] = Complex::new(shifted(turned[i][j].re, half), shifted(turned[i][j].im, half));
+            if !finite(root[i][j]) {
+                return None;
+            }
+        }
+    }
+    Some(root)
+}
+
+/// The exponential of `matrix`, by scaling and squaring: halved until its norm is at most `SCALED_NORM`, summed as a
+/// Taylor series of `TAYLOR_TERMS` terms, and squared back.
+pub fn matrix_exponential<const N: usize>(matrix: [[Complex; N]; N]) -> [[Complex; N]; N] {
+    let squarings: u32 = 0;
+    let norm = row_norm(matrix);
+    let scale = 1.0;
+    while norm > SCALED_NORM {
+        norm = norm * 0.5;
+        scale = scale * 0.5;
+        squarings += 1;
+    }
+    let reduced = scaled(matrix, Complex::new(scale, 0.0));
+    let result = identity_of(matrix);
+    let term = identity_of(matrix);
+    for k in 1..TAYLOR_TERMS {
+        term = scaled(matrix_product(term, reduced), Complex::new(1.0 / (k as f64), 0.0));
+        result = combination(result, term, Complex::new(1.0, 0.0));
+    }
+    while squarings > 0 {
+        result = matrix_product(result, result);
+        squarings -= 1;
+    }
+    result
+}
+```
+
+### 22.15 The generic MCU
 
 *(PARA REVISÃO, pending user review)*
 
@@ -3962,7 +5007,7 @@ impl<const N: usize> Repr for Float<N> {
 8. **A DAC.** While `dac_code[k]` is `c`, `dac[k]` is a source of `c / (2^dac_bits − 1) · vref` over `vss` behind `rdac`, moving in `tr`.
 9. **Behind the pins.** The ranges, the PWM schedule and the timing of the firmware's calls are the firmware library's, not the language's: what the core commits on `McuIo` is all the design sees.
 
-```rust
+```rust,complete
 /// The one-driver bundle between a firmware core and `GenericMcu`, seen from the core.
 pub struct McuIo {
     /// The drive of each GPIO pad: 0 low, 1 high, 2 released.
@@ -3986,7 +5031,7 @@ pub struct McuIo {
 }
 ```
 
-```rust
+```rust,complete
 /// The net of one GPIO pad: the core's drive and the pad's own (`Bidir`), resolved by strength.
 nature McuPad;
 
@@ -3999,7 +5044,7 @@ impl Resolve<Driven> for McuPad {
 }
 ```
 
-```rust
+```rust,complete
 /// The byte codes of `McuIo` and the values they stand for.
 pub struct McuDrive {}
 

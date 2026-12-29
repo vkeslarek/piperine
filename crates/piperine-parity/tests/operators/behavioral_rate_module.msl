@@ -1,0 +1,25 @@
+//! The law of `behavioral_rate.msl` as a module with a result: `ddt` of an element of the controls the source passes.
+
+use std::spice::source::{BehavioralEnvironment, BehavioralVoltageSource, VoltageSource, pulse};
+
+/// The law `1n * ddt(a)` over the control `[a]`.
+pub module rate(c: [Electrical; 1], _environment: BehavioralEnvironment) -> f64 {
+    1n * ddt(c[0])
+}
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+
+analog for Resistor {
+    i(p, n) +> v(p, n) / r;
+}
+
+module BehavioralRateBench() {
+    signal a: Electrical;
+    signal y: Electrical;
+    let v1 = VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 5.0, td: 50n, tr: 200n, tf: 100n, pw: 100n } };
+    let b1 = BehavioralVoltageSource(y, gnd, [a]) { value: rate };
+    let r1 = Resistor(y, gnd) { r: 1k };
+}

@@ -1,0 +1,9 @@
+* the gate charge of Statz and the drain-source capacitance in the ohmic region (1 V supply) at a gate voltage of -2 V: the gate driven through 100 kOhm, the drain loaded by 1 kOhm
+VG a 0 DC -2 AC 1
+RG a g 100k
+VD b 0 DC 1
+RL b d 1k
+J1 d g 0 mj
+.model mj njf level=2 beta=4.1e-4 vt0=-3.5 lambda=0.002 rd=200 rs=50 is=1e-14 n=1.2 vbi=0.8 q=2.2 xi=10 z=0.5 mxi=0.05 vst=0.1 mvst=0.01 delta=1.0 lfgam=0.01 lfg1=0.002 lfg2=0.0001 ibd=1e-12 vbd=2.0 cgs=2p cgd=1p cds=0.5p acgam=0.05 xc=0.2
+.ac dec 10 10k 100meg
+.end

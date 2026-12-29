@@ -1,0 +1,32 @@
+//! `ddx` through a closure chosen by the run that captures a value moving with the probe (§1.4.7, §14.2.3): the captured value's
+//! tangent goes with the choice. `k = v(a)^2`; above 0.5 V the closure is `y * k`, below it `y + k`, each called with 2.
+
+/// A source of `dc` volts.
+pub module Src(p: Electrical, n: Electrical) { dc: f64 = 0.7; }
+analog for Src { v(p, n) +> dc; }
+
+/// `o1` holds the value of the call, `o2` its derivative against `v(a)`.
+module M(a: Electrical, o1: Electrical, o2: Electrical) {}
+analog for M {
+    let k = v(a, gnd) * v(a, gnd);
+    let f = if v(a, gnd) > 0.5 { |y: f64| y * k } else { |y: f64| y + k };
+    let r = f(2.0);
+    v(o1, gnd) +> r;
+    v(o2, gnd) +> ddx(r, v(a, gnd));
+}
+
+module High() {
+    signal a: Electrical;
+    signal o1: Electrical;
+    signal o2: Electrical;
+    let s = Src(a, gnd);
+    let m = M(a, o1, o2);
+}
+
+module Low() {
+    signal a: Electrical;
+    signal o1: Electrical;
+    signal o2: Electrical;
+    let s = Src(a, gnd) { dc: 0.3 };
+    let m = M(a, o1, o2);
+}

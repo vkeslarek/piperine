@@ -1,0 +1,28 @@
+// The multiply-accumulate pipeline and a three-stage delay line of `Option<u8>`, one clock for both.
+module Stimulus(out clk: Bit = false, out a: Bit<i16> = 3, out b: Bit<i16> = 4, out valid: Bit = true, out d: Bit<Option<u8>> = Some(1)) {
+    signal edges: Bit<u8> = 0;
+}
+digital for Stimulus {
+    on clk.changed() { clk <- !clk after 5n; }
+    on clk.fall() {
+        edges <- edges + 1;
+        if edges == 0 { a <- -2; b <- 5; d <- Some(2); }
+        if edges == 1 { valid <- false; d <- Some(3); }
+    }
+}
+module Show(in x: Bit<Option<u8>>, out y: Bit<u8>) { y = x.unwrap_or(255); }
+module Gallery() {
+    signal clk: Bit;
+    signal a: Bit<i16>;
+    signal b: Bit<i16>;
+    signal valid: Bit;
+    signal d: Bit<Option<u8>>;
+    signal acc: Bit<i40>;
+    signal valid_out: Bit;
+    signal q: Bit<Option<u8>>;
+    signal shown: Bit<u8>;
+    let stimulus = Stimulus(clk, a, b, valid, d);
+    let pipe = MacPipe(clk, a, b, valid, acc, valid_out);
+    let delay = Delay::<Option<u8>, 3>(clk, d, q);
+    let show = Show(q, shown);
+}

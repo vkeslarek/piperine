@@ -1,0 +1,13 @@
+//! Twin of `self_heating_held.cir`: a self-heating diode with a negligible thermal resistance equals the plain one.
+use std::spice::diode::DiodeSelfHeating;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module SelfHeatingHeld() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    signal tj: Thermal;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(2.0) };
+    let r1 = Resistor(vin, r#out) { r: 10.0 };
+    let d1 = DiodeSelfHeating(r#out, gnd, tj) { is: 3e-14, rs: 1.0, rth0: Some(1e-9) };
+}

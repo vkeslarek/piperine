@@ -1,0 +1,24 @@
+//! An event function whose outer choice divides by zero under an inner choice that does not hold: the run fails with `E0105`.
+
+/// The outer choice divides by `k`, the inner one reads `flag`.
+fn lost(c: Bit, d: Bit, flag: bool, k: i32) -> Event {
+    if 10 / k > 1 { if flag { c.rise() } else { d.rise() } } else { d.fall() }
+}
+
+/// A line that rises at 5 ns, beside three values that never change.
+module Rise(out c: Bit = false, out d: Bit = false, out flag: Bit = false, out k: Bit<i32> = 0) {}
+digital for Rise { on at(5n) { c <- true; } }
+
+/// The reaction over the choice.
+module Reader(in c: Bit, in d: Bit, in flag: Bit, in k: Bit<i32>) {}
+digital for Reader { on lost(c, d, flag, k) { emit("lost", t: now()); } }
+
+/// `flag` stays false and `k` 0; `c` rises and `d` never changes.
+module EventChoice() {
+    signal c: Bit;
+    signal d: Bit;
+    signal flag: Bit;
+    signal k: Bit<i32>;
+    let rise = Rise(c, d, flag, k);
+    let x1 = Reader(c, d, flag, k);
+}

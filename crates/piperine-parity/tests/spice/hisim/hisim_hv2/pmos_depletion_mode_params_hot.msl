@@ -1,0 +1,17 @@
+//! Twin of `pmos_depletion_mode_params_hot.cir`: pmos, the depletion-mode device with the dep* parameters at 150 C: id-vgs at vds = 10 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosDepletionModeParamsHot() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: -10.0 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, coovlps: Some(0), nover: 1e+17, novers: Some(0.0), rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrqover: 0.0, ndepm: 1.1e+17, tndep: 2.2e-07, depmue0: 1100.0, depmue1: 100.0, depmueback0: 110.0, depmueback1: 50.0, depleak: 0.55, depeta: 0.1, depvmax: 33000000.0, depvdsef1: 2.2, depvdsef2: 0.55, depmueph0: 0.33, depmueph1: 5500.0, depbb: 1.1, depvtmp: 0.5, depmuetmp: 1.65, codep: 1 }(d, g, s, b);
+}

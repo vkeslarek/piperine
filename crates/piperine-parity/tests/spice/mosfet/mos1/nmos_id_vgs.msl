@@ -1,0 +1,14 @@
+//! Twin of `nmos_id_vgs.cir`: the e2e fixture nmos_id_vgs: the transfer curve at vds = 2 V with the bulk at -1 V.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module NmosIdVgs() {
+    signal d: Electrical;
+    signal g: Electrical;
+    signal b: Electrical;
+    let vd = Source { dc: 2.0 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vb = Source { dc: -1.0 }(b, gnd);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), vto: Some(1.0), kp: Some(2e-05), lambda: 0.02, gamma: Some(0.5), phi: Some(0.65) }(d, g, gnd, b);
+}

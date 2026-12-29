@@ -1,0 +1,12 @@
+//! Twin of `reported_reverse.cir`: the reported quantities of a reverse diode: depletion charge only.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module ReportedReverse() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(-2.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let d1 = Diode(r#out, gnd) { is: 2e-14, rs: 5.0, cjo: 2n, vj: 0.7, mj: 0.4, tt: 5n };
+}

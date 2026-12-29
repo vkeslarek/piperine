@@ -1,8 +1,10 @@
 //! The `body`, `function` and `instance` sections of the printed tree.
 
+use crate::differentiate::{BodyPartials, PartialCode};
 use std::fmt::Write;
 
-use crate::model::{BodyData, BranchKind, CarrierRole, ChildValue, EventSource, Expression, ExpressionData, FunctionData, InstanceData, NodeRef, Projection, Terminal, UnlistedPlacement};
+use crate::ids::ExpressionId;
+use crate::model::{BodyData, BranchKind, HistoryInterpolation, CarrierRole, ChildValue, EventSource, Expression, ExpressionData, FunctionData, InstanceData, NodeRef, ObservableScope, Projection, Terminal, UnlistedPlacement};
 
 use super::{PrintPiece, IrPrinter, PrintScope};
 
@@ -23,8 +25,8 @@ impl<'a> IrPrinter<'a> {
         self.structure(scope, body);
         self.locals(1, &body.locals);
         self.children(scope, body);
-        self.drives(scope, body);
-        self.events(scope, body);
+        self.drives(PrintScope { locals: body.locals_of_drives(), ..scope }, body);
+        self.events(PrintScope { locals: body.locals_of_drives(), ..scope }, body);
         self.behavior(scope, body);
     }
 
@@ -38,7 +40,7 @@ impl<'a> IrPrinter<'a> {
         self.line(1, &format!("extern \"{}\" link {library}{model}{at}", external.abi.text()));
     }
 
-    /// The `param` lines: type, default, `where` check and `structural` mark.
+    /// The `param` lines: type, default, `where` check and the structure mark.
     fn params(&mut self, scope: PrintScope<'_>, body: &BodyData) {
         for param in &body.params {
             let mut text = format!("param {}: {}", IrPrinter::name(&param.name), param.value_type);
@@ -51,8 +53,8 @@ impl<'a> IrPrinter<'a> {
                     let _ = write!(text, " judges {}", IrPrinter::name(label));
                 }
             }
-            if param.structural {
-                text.push_str(" structural");
+            if let Some(word) = param.structure.word() {
+                let _ = write!(text, " {word}");
             }
             text.push_str(&self.at(&param.origin));
             self.line(1, &text);
@@ -72,7 +74,7 @@ impl<'a> IrPrinter<'a> {
             let at = self.at(&node.origin);
             self.line(1, &format!("node {}: {nature} {role}{initial_value}{at}", IrPrinter::name(&node.name)));
         }
-        for carrier in &body.carriers {
+        for (index, carrier) in body.carriers.iter().enumerate() {
             let role = match &carrier.role {
                 CarrierRole::In => "in".to_string(),
                 CarrierRole::Out => "out".to_string(),
@@ -82,13 +84,14 @@ impl<'a> IrPrinter<'a> {
                 CarrierRole::Resolved { driven: None, .. } => "resolved".to_string(),
                 CarrierRole::Internal => "internal".to_string(),
             };
-            let initial_value = carrier.initial_value.map_or(String::new(), |c| format!(" init {c}"));
+            let kept = if body.kept_initial_values.contains(&(index as u32)) { " kept" } else { "" };
+            let initial_value = carrier.initial_value.map_or(String::new(), |c| format!(" init {c}{kept}"));
             let at = self.at(&carrier.origin);
             self.line(1, &format!("carrier {}: {} {role}{initial_value}{at}", IrPrinter::name(&carrier.name), carrier.value_type));
         }
         for stream in &body.streams {
             let fields: Vec<String> = stream.fields.iter().map(|f| format!("{}: {}", IrPrinter::name(&f.name), f.value_type)).collect();
-            self.line(1, &format!("stream {} ({})", IrPrinter::name(&stream.name), fields.join(", ")));
+            self.line(1, &format!("stream {} ({})", IrPrinter::name(&stream.pin()), fields.join(", ")));
         }
     }
 
@@ -111,7 +114,12 @@ impl<'a> IrPrinter<'a> {
         for observable in &body.observables {
             let at = self.at(&observable.origin);
             let value = self.render(scope, PrintPiece::Expression(observable.expression));
-            self.line(1, &format!("observable {:?} {:?} = {value}{at}", observable.name, observable.scope));
+            let place = match observable.scope {
+                ObservableScope::Signal(nature) => format!("Signal {}", self.nature_name(nature.index())),
+                ObservableScope::Body => "Body".to_string(),
+                ObservableScope::Analog => "Analog".to_string(),
+            };
+            self.line(1, &format!("observable {:?} {place} = {value}{at}", observable.host_name()));
         }
     }
 
@@ -128,7 +136,7 @@ impl<'a> IrPrinter<'a> {
         }
     }
 
-    /// The sites the code of the body refers to by index: `limit`, `stim`, `derivative`, `delay`, `ddx`, `trace`, `session`, `noise` and `hoisted`.
+    /// The sites the code of the body refers to by index: `limit`, `stim`, the history sites, `ddx`, `trace`, `session`, `noise` and `hoisted`.
     fn sites(&mut self, scope: PrintScope<'_>, body: &BodyData) {
         for (i, site) in body.limits.iter().enumerate() {
             let enabled = site.enabled.map_or(String::new(), |e| format!(" enabled {}", self.render(scope, PrintPiece::Expression(e))));
@@ -139,27 +147,23 @@ impl<'a> IrPrinter<'a> {
             let at = self.at(&site.origin);
             self.line(1, &format!("stim S{i} {:?}{at}", site.name));
         }
-        for (i, site) in body.derivatives.iter().enumerate() {
-            let mut text = format!("derivative D{i} {:?} state {}", site.name, self.render(scope, PrintPiece::Expression(site.state)));
-            if let Some(abstol) = site.abstol {
-                let _ = write!(text, " abstol {}", self.render(scope, PrintPiece::Expression(abstol)));
-            }
-            text.push_str(&self.at(&site.origin));
-            self.line(1, &text);
-        }
-        self.operator_sites(scope, body);
+        self.history_sites(scope, body);
+        self.partials(scope, body);
         for (i, partial) in body.partial_derivatives.iter().enumerate() {
             let at = self.at(&partial.origin);
             self.line(1, &format!("ddx{i} {:?}{at}", partial.name));
         }
-        // A whole `ddt` records only where it was written: the structural form prints no origin.
-        if !self.structural {
-            for (i, whole) in body.whole_derivatives.iter().enumerate() {
-                self.line(1, &format!("whole ddt{i} e{}{}", whole.value.0, self.at(&whole.origin)));
+        // A whole `ddt` with the session's tolerance records only where it was written: the structural form prints no origin.
+        for (i, whole) in body.whole_derivatives.iter().enumerate() {
+            let tolerance = whole.abstol.map_or_else(String::new, |abstol| format!(" abstol {:?}", abstol.get()));
+            if !self.structural {
+                self.line(1, &format!("whole ddt{i} e{}{tolerance}{}", whole.value.0, self.at(&whole.origin)));
+            } else if whole.abstol.is_some() {
+                self.line(1, &format!("whole ddt{i}{tolerance}"));
             }
         }
         for (i, site) in body.traces.iter().enumerate() {
-            let stream = body.streams.get(site.stream as usize).map_or(format!("<bad stream {}>", site.stream), |s| format!("{:?}", s.name));
+            let stream = body.streams.get(site.stream as usize).map_or(format!("<bad stream {}>", site.stream), |s| format!("{:?}", s.pin()));
             let at = self.at(&site.origin);
             self.line(1, &format!("trace{i} {stream}{at}"));
         }
@@ -179,30 +183,55 @@ impl<'a> IrPrinter<'a> {
         }
     }
 
-    /// The sites of the core operators the code refers to by index: `delay`, `last_accepted` and `convolution`.
-    fn operator_sites(&mut self, scope: PrintScope<'_>, body: &BodyData) {
-        for (i, site) in body.delays.iter().enumerate() {
-            // the input, the time and the maximum read the site's own locals
-            let own = PrintScope { locals: &site.locals, ..scope };
-            let maximum = site.maximum.map_or(String::new(), |m| format!(", {}", self.render(own, PrintPiece::Expression(m))));
-            let mut text = format!("delay{i}({}, {}{maximum}) {:?}", self.render(own, PrintPiece::Expression(site.input)), self.render(own, PrintPiece::Expression(site.time)), site.name);
-            text.push_str(&self.at(&site.origin));
-            self.line(1, &text);
-            self.locals(2, &site.locals);
+    /// The table of the written partials: for each root and column it depends on, `partial <root> by <column> = <tangent>`,
+    /// or the form that refused them.
+    fn partials(&mut self, scope: PrintScope<'_>, body: &BodyData) {
+        match &body.partials {
+            None => {}
+            Some(BodyPartials::Refused(form)) => self.line(1, &format!("partials refused: {form}")),
+            Some(BodyPartials::Written { terms, explicit_node_values }) => {
+                self.partial_table(scope, terms, "partial");
+                if let Some(explicit_node_values) = explicit_node_values {
+                    self.partial_table(scope, explicit_node_values, "readout partial");
+                }
+            }
         }
-        for (i, site) in body.last_accepted.iter().enumerate() {
-            let mut text = format!("last_accepted{i}({}) {:?}", self.render(scope, PrintPiece::Expression(site.input)), site.name);
-            text.push_str(&self.at(&site.origin));
-            self.line(1, &text);
+    }
+
+    /// The table of one written code, each line opened by `label`.
+    fn partial_table(&mut self, scope: PrintScope<'_>, code: &PartialCode, label: &str) {
+        let written = PrintScope { locals: &code.locals, ..scope };
+        // the table's lines are their own: what they print first, the body after them still prints in full
+        let (printed, numbers) = (self.printed.clone(), self.numbers.clone());
+        for (root, tangents) in &code.partials {
+            let root = self.render(scope, PrintPiece::Expression(*root));
+            for (column, tangent) in tangents {
+                let tangent = self.render(written, PrintPiece::Expression(*tangent));
+                self.line(1, &format!("{label} {root} by {column} = {tangent}"));
+            }
         }
-        for (i, site) in body.convolutions.iter().enumerate() {
-            // the input, the steady gain and the closures read the site's own locals
-            let closures = PrintScope { locals: &site.locals, ..scope };
-            let roots = [(Some(site.input), closures), (Some(site.second_integral), closures), (Some(site.steady), closures), (Some(site.response), closures), (site.relative_tolerance, scope), (site.absolute_tolerance, scope)];
-            let parts: Vec<String> = roots.iter().map(|(root, at)| root.map_or_else(|| "_".to_string(), |id| self.render(*at, PrintPiece::Expression(id)))).collect();
-            let mut text = format!("convolution{i}({}) {:?}", parts.join(", "), site.name);
-            text.push_str(&self.at(&site.origin));
-            self.line(1, &text);
+        (self.printed, self.numbers) = (printed, numbers);
+        for site in &code.quiet {
+            self.line(1, &format!("partials read {site} as 0"));
+        }
+    }
+
+    /// The history sites, `delay0(input, 1e-9) "delay0"`: the arguments in the order of the operator's roles, `_` for one left out
+    /// before one that is given.
+    fn history_sites(&mut self, scope: PrintScope<'_>, body: &BodyData) {
+        for (id, site) in body.history_sites.iter() {
+            let own = if site.locals.is_empty() { scope } else { PrintScope { locals: &site.locals, ..scope } };
+            let mut arguments: Vec<Option<ExpressionId>> = id.operator.roles().iter().map(|(role, _)| site.argument(*role)).collect();
+            while arguments.last().is_some_and(Option::is_none) {
+                arguments.pop();
+            }
+            let arguments: Vec<String> = arguments.into_iter().map(|argument| argument.map_or_else(|| "_".to_string(), |id| self.render(own, PrintPiece::Expression(id)))).collect();
+            let order = match site.interpolation {
+                HistoryInterpolation::Linear => String::new(),
+                other => format!(" {other:?}"),
+            };
+            let at = self.at(&site.origin);
+            self.line(1, &format!("{id}({}){order} {:?}{at}", arguments.join(", "), site.name));
             self.locals(2, &site.locals);
         }
     }
@@ -229,6 +258,12 @@ impl<'a> IrPrinter<'a> {
                 }
             };
             self.line(1, &text);
+        }
+        for frozen in &body.frozen_params {
+            self.line(1, &format!("frozen {}.{}", frozen.instance, IrPrinter::name(&frozen.param)));
+        }
+        for param in &body.initial_params {
+            self.line(1, &format!("initial {}", IrPrinter::name(param)));
         }
         for inflow in &body.inflows {
             let port = scope.nodes.get(inflow.port as usize).map_or(format!("<bad node {}>", inflow.port), |n| IrPrinter::name(&n.name));
@@ -281,6 +316,10 @@ impl<'a> IrPrinter<'a> {
 
     /// The `drive` lines.
     fn drives(&mut self, scope: PrintScope<'_>, body: &BodyData) {
+        if !body.drive_locals.is_empty() {
+            self.line(1, "drive locals");
+            self.locals(2, &body.drive_locals);
+        }
         for drive in &body.drives {
             let mut text = format!("drive {}", IrPrinter::carrier(scope, drive.carrier));
             if let Some(element) = drive.element {
@@ -341,11 +380,18 @@ impl<'a> IrPrinter<'a> {
         }
     }
 
-    /// The `analog` block and the reactions.
+    /// The `analog` block, the statements run for the observables and the reactions.
     fn behavior(&mut self, scope: PrintScope<'_>, body: &BodyData) {
         if let Some(analog) = &body.analog {
             self.line(1, "analog");
             for &statement in analog {
+                let text = self.render(scope, PrintPiece::Statement(statement));
+                self.line(2, &text);
+            }
+        }
+        if !body.observation.is_empty() {
+            self.line(1, "observation");
+            for &statement in &body.observation {
                 let text = self.render(scope, PrintPiece::Statement(statement));
                 self.line(2, &text);
             }
@@ -375,8 +421,9 @@ impl<'a> IrPrinter<'a> {
     pub(super) fn function(&mut self, function: &FunctionData) {
         let params: Vec<String> = function.params.iter().map(|p| format!("{}: {}", IrPrinter::name(&p.name), p.value_type)).collect();
         let at = self.at(&function.origin);
+        let tangent = function.tangent_of.map(|of| format!("  // tangent of fn{}", of.index())).unwrap_or_default();
         let instance = function.instance.as_ref().map(|instance| format!("  // instance of {}", instance.item)).unwrap_or_default();
-        self.line(0, &format!("fn {}({}) -> {}{at}{instance}", IrPrinter::name(&function.name), params.join(", "), function.return_type));
+        self.line(0, &format!("fn {}({}) -> {}{at}{instance}{tangent}", IrPrinter::name(&function.name), params.join(", "), function.return_type));
         self.locals(1, &function.locals);
         let scope = PrintScope { locals: &function.locals, params: &[], nodes: &[], carriers: &[], streams: &[], session_parameters: &[] };
         let body = function.body;

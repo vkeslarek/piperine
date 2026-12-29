@@ -1,0 +1,7 @@
+* a level-3 diode given area and pj, breakdown current per unit of area
+V1 vin 0 DC -12
+R1 vin out 10
+D1 out 0 dm area=2 pj=3
+.model dm D level=3 is=3e-14 jsw=1e-13 bv=10 ibv=1m
+.op
+.end

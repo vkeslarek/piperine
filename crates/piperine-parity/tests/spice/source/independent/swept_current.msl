@@ -1,0 +1,10 @@
+//! Twin of `swept_current.cir`: the library's current source is the source the sweep moves.
+mod devices;
+use devices::*;
+use std::spice::source::CurrentSource;
+
+module SweptCurrent() {
+    signal r#out: Electrical;
+    let i1 = CurrentSource(gnd, r#out) { dc: Some(1m), m: Some(2.0) };
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

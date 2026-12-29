@@ -1,0 +1,13 @@
+//! items: 8.2.8
+//! expect: accept
+// §8.2.8: the name reads the member of the result, whose type it has, whatever the type of the `pub` item it hides.
+
+struct Reading { level: u8 }
+module Meter() -> Reading {
+    pub let level = 2.5;
+    Reading { level: 3 }
+}
+module Top() {
+    let m = Meter();
+    let a = m.level + 1u8;
+}

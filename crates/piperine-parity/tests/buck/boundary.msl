@@ -9,8 +9,8 @@ module Vsrc(p: Electrical) { dc: f64 = 1.0; }
 analog for Vsrc { v(p) +> dc; }
 
 /// A capacitor.
-module Cap(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
-analog for Cap { i(p, n) +> ddt(c * v(p, n)); }
+module Cap(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }
+analog for Cap { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 
 /// Five held voltages (SPEC §4.1): 0, one LSB, mid-scale, full scale and above full scale, each
 /// into an ADC sampled once per microsecond (the oscillator rises at 0.5 us and 1.5 us).

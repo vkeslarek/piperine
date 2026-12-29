@@ -1,0 +1,6 @@
+* a voltage-controlled current source of 2 mS with a multiplier of three
+V1 vin 0 DC 1
+G1 0 out vin 0 2m m=3
+RL out 0 1000
+.op
+.end

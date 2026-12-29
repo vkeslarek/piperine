@@ -4,7 +4,7 @@
 //! model.
 #![cfg(unix)]
 
-use piperine_api::ApiRecordField;
+use piperine_api::RecordField;
 
 use piperine_parity::source::bytes;
 use piperine_parity::source::operators;
@@ -110,13 +110,13 @@ fn the_reporting_functions_emit_the_same_records() {
     // standard library gave them: the text fields stay on the site, the values are the call's.
     let records = RUN.records_of("reports.msl", "ReportBench");
     let first = |stream: &str| records.iter().filter(|r| r.stream == stream).map(|r| r.fields.clone()).collect::<Vec<_>>();
-    let text = |value: &str| ApiRecordField::Text(value.to_string());
-    let field = |name: &str, value: ApiRecordField| (name.to_string(), value);
-    assert_eq!(first("log")[0], vec![field("severity", ApiRecordField::Variant("Warning".to_string())), field("msg", text("hello"))], "log: Severity::Warning is read by its name (CV-22)");
+    let text = |value: &str| RecordField::Text(value.to_string());
+    let field = |name: &str, value: RecordField| (name.to_string(), value);
+    assert_eq!(first("log")[0], vec![field("severity", RecordField::Variant("Warning".to_string())), field("msg", text("hello"))], "log: Severity::Warning is read by its name (CV-22)");
     let checks = first("checks");
-    assert_eq!(checks[0], vec![field("kind", text("require")), field("name", text("held")), field("pass", ApiRecordField::Bool(true))]);
-    assert_eq!(checks[1], vec![field("kind", text("cover")), field("name", text("seen")), field("pass", ApiRecordField::Bool(true))]);
-    assert_eq!(checks[2], vec![field("kind", text("target")), field("name", text("margin")), field("margin", ApiRecordField::Real(0.25))]);
+    assert_eq!(checks[0], vec![field("kind", text("require")), field("name", text("held")), field("pass", RecordField::Bool(true))]);
+    assert_eq!(checks[1], vec![field("kind", text("cover")), field("name", text("seen")), field("pass", RecordField::Bool(true))]);
+    assert_eq!(checks[2], vec![field("kind", text("target")), field("name", text("margin")), field("margin", RecordField::Real(0.25))]);
 }
 
 
@@ -197,10 +197,9 @@ fn every_surveyed_method_equals_its_rust_original() {
 fn the_arguments_of_a_call_run_in_the_order_written() {
     // §3.2.17. `n` starts at 1: `a` makes it 2 and gives 1, `c` adds one (3), `b` triples it (9), so `a` 1, `b` 9 and `c` 3
     // (run in the order of the parameters, `b` would be 6 and `c` 7). With two arguments, `c` then `b` give 2 and 6 (the other
-    // way 4 and 3). The inlined call gives 7 and leaves its local at 6 (else 4), written `600 + 7`; the statement call and the
-    // variadic call, whose `o` is named after the field `x`, leave theirs at 6 (else 4).
+    // way 4 and 3); the statement leaves `s` at 6 (else 4), and `o`, named after the field `x`, is 6 (else 3).
     let names = ["called", "inlined", "method", "statement", "variadic", "constant"];
-    let wanted = [10903.0, 607.0, 602.0, 6.0, 6.0, 10903.0].map(CarrierBytes::real);
+    let wanted = [10903.0, 602.0, 602.0, 6.0, 6.0, 10903.0].map(CarrierBytes::real);
     RUN.assert_commits("argument_order.msl", &names, &wanted);
 }
 
@@ -211,4 +210,12 @@ fn a_call_runs_each_of_its_operands_once_however_its_value_is_read() {
     let names = ["bound", "asked", "unwrapped", "matched", "tested", "nested", "method", "mapped", "either", "parts"];
     let wanted = [11, 11, 11, 11, 11, 11, 11, 12, 11, 11].map(CarrierBytes::byte);
     RUN.assert_commits("operands_once.msl", &names, &wanted);
+}
+
+#[test]
+fn a_method_on_a_real_made_of_literals_builds_and_gives_its_value() {
+    // the ceilings of 1.5, 2.25, 2.5 (`n` never is 200), 6.25 and 6.25
+    let names = ["divided", "local", "chosen", "element", "part"];
+    let wanted = [2.0, 3.0, 3.0, 7.0, 7.0].map(CarrierBytes::real);
+    RUN.assert_commits("untyped_reals.msl", &names, &wanted);
 }

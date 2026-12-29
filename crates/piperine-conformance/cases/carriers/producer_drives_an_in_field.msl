@@ -1,0 +1,13 @@
+//! items: 7/3
+//! expect: refuse E0222 at 7:5
+
+struct Link { out valid: Bit = false, in ready: Bit = false }
+
+module Producer(tx: Link) {
+    tx.ready = true;
+}
+
+module Top() {
+    signal s: Link;
+    let p = Producer(s);
+}

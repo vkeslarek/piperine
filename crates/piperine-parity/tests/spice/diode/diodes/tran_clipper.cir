@@ -1,0 +1,9 @@
+* tran_clipper: two antiparallel diodes clip a sine
+V1 vin 0 SIN(0 2 1k)
+R1 vin vout 1000
+D1 vout 0 dm
+D2 0 vout dm
+.model dm D is=1e-14 n=1 rs=0
+.options interp
+.tran 20u 2m 0 2u
+.end

@@ -1,10 +1,11 @@
-//! Rule V8 (ABI §10): who may use an aspect, as the table of ABI §7.3 held as data, its five conditions, and the
-//! sentence of §7.2 that a function writes pins or analog tables and not both.
+//! Rule V8 (ABI §10): who may use an aspect, as the table of ABI §7.3 held as data, its six conditions, the
+//! sentence of §7.2 that a function writes pins or analog tables and not both, and that of §5.2 that nothing but the host
+//! writes a parameter.
 
 use super::aspect_facts::{AspectFacts, AspectTable};
 use super::entries::{AspectUse, Entry};
 use super::{ValidationRefusal, Rule, Validator};
-use crate::raw::{RawFunction, RawShape, aspect, discrete_pin_flag, term_operator};
+use crate::raw::{GROUND, RawFunction, RawShape, aspect, discrete_pin_flag, linkage_kind, term_operator};
 
 /// Who uses an aspect: the three columns of the table of ABI §7.3.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,13 +75,13 @@ pub struct AccessRow {
     pub reaction: AccessCell,
 }
 
-/// The table of ABI §7.3 as data: fifteen rows.
+/// The table of ABI §7.3 as data: sixteen rows.
 #[derive(Debug)]
 pub struct AccessTable;
 
 impl AccessTable {
-    /// The fifteen rows, in the order of the specification.
-    pub const ROWS: [AccessRow; 15] = [
+    /// The sixteen rows, in the order of the specification.
+    pub const ROWS: [AccessRow; 16] = [
         Self::row(&[aspect::CONTINUOUS_PIN_VALUE], AccessCell::READ, AccessCell::NONE, AccessCell::READ),
         Self::row(&[aspect::DISCRETE_PIN_VALUE], AccessCell::READ, AccessCell::READ_WRITE, AccessCell::READ_COMMIT),
         Self::row(&[aspect::DISCRETE_PIN_PREVIOUS], AccessCell::READ, AccessCell::READ, AccessCell::READ),
@@ -103,6 +104,7 @@ impl AccessTable {
         Self::row(&[aspect::TERM_DELAY], AccessCell::WRITE, AccessCell::NONE, AccessCell::NONE),
         Self::row(&[aspect::TERM_KERNEL_LAG], AccessCell::READ, AccessCell::NONE, AccessCell::NONE),
         Self::row(&[aspect::TERM_KERNEL_VALUE, aspect::TERM_STEADY_GAIN, aspect::TERM_RESPONSE], AccessCell::WRITE, AccessCell::NONE, AccessCell::NONE),
+        Self::row(&[aspect::TERM_OUTPUT], AccessCell::READ, AccessCell::NONE, AccessCell::READ),
         Self::row(&[aspect::LIMIT_VALUE], AccessCell::READ_WRITE, AccessCell::NONE, AccessCell::NONE),
         Self::row(&[aspect::LIMIT_PREVIOUS, aspect::LIMIT_AGE, aspect::SMALL_SIGNAL_SOURCE_VALUE], AccessCell::READ, AccessCell::NONE, AccessCell::NONE),
         Self::row(&[aspect::TIME, aspect::EQUILIBRIUM], AccessCell::READ, AccessCell::NONE, AccessCell::READ),
@@ -132,14 +134,12 @@ impl AccessTable {
     }
 }
 
-/// How a function writes: pins, analog tables, both, or nothing.
+/// How a function writes: pins, analog tables, or both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum WriteSort {
-    /// No write: neither solver calls the function.
-    Nothing,
     /// Only pins: a digital function.
     Pins,
-    /// Only analog tables, step bounds or aspects nothing may write: an analog function.
+    /// No pin: an analog function, which writes analog tables, step bounds, aspects nothing may write, or nothing.
     Analog,
     /// Pins and something else (ABI §7.2).
     Both,
@@ -151,9 +151,8 @@ impl WriteSort {
         let pins = function.writes.iter().any(|write| matches!(write.aspect, aspect::DISCRETE_PIN_VALUE | aspect::EVENT_PIN_FIRED));
         let others = function.writes.iter().any(|write| !matches!(write.aspect, aspect::DISCRETE_PIN_VALUE | aspect::EVENT_PIN_FIRED));
         match (pins, others) {
-            (false, false) => WriteSort::Nothing,
             (true, false) => WriteSort::Pins,
-            (false, true) => WriteSort::Analog,
+            (false, _) => WriteSort::Analog,
             (true, true) => WriteSort::Both,
         }
     }
@@ -172,8 +171,8 @@ impl<'s> AccessCheck<'s> {
         AccessCheck { shape }
     }
 
-    /// V8: every read, write and commit target is in the table of ABI §7.3 and meets its five conditions, and no
-    /// function writes both a pin and an analog table.
+    /// V8: every read, write and commit target is in the table of ABI §7.3 and meets its six conditions, no
+    /// function writes both a pin and an analog table, and none writes or commits to a parameter.
     pub(super) fn run(&self) -> Result<(), ValidationRefusal> {
         for entry in Entry::all(self.shape) {
             let detail = match entry {
@@ -192,19 +191,27 @@ impl<'s> AccessCheck<'s> {
     /// The first way `function` uses what it may not.
     fn function_access_wrong(&self, function: &RawFunction<'_>, entry: &Entry<'s>) -> Option<String> {
         let user = match WriteSort::of(function) {
-            WriteSort::Nothing => return None,
             WriteSort::Both => return Some("writes both a pin and an analog table".into()),
             WriteSort::Pins => AccessUser::DigitalFunction,
             WriteSort::Analog => AccessUser::AnalogFunction,
         };
         let uses = entry.uses();
         Self::cell_refused(user, &uses)
+            .or_else(|| self.parameter_written(&uses))
             .or_else(|| Self::condition_one(user, function, &uses))
             .or_else(|| self.untracked_read(user, &uses))
             .or_else(|| self.array_read_by_analog(user, &uses))
             .or_else(|| self.delay_of_term_without_delay(&uses))
             .or_else(|| self.kernel_function_wrong(function, &uses))
             .or_else(|| Self::lag_read_without_kernel(function, &uses))
+            .or_else(|| self.output_of_a_term_with_a_pin(&uses))
+    }
+
+    /// Condition 6: `TERM_OUTPUT` is read of a term that names no pin.
+    fn output_of_a_term_with_a_pin(&self, uses: &[AspectUse]) -> Option<String> {
+        let named = |index: u32| self.shape.terms.get(index as usize).is_none_or(|term| term.positive != GROUND || term.negative != GROUND);
+        let output = uses.iter().find(|used| used.mode == AccessMode::Read && used.aspect == aspect::TERM_OUTPUT && named(used.index))?;
+        Some(format!("{} reads TERM_OUTPUT of a term that names a pin (condition 6)", output.what))
     }
 
     /// Condition 4: only a function that writes `TERM_KERNEL_VALUE` reads `TERM_KERNEL_LAG`.
@@ -217,6 +224,14 @@ impl<'s> AccessCheck<'s> {
     /// The first use that the table gives `user` no cell for.
     fn cell_refused(user: AccessUser, uses: &[AspectUse]) -> Option<String> {
         uses.iter().find(|used| !AccessTable::allows(user, used.aspect, used.mode)).map(|used| format!("{} of aspect {} is not allowed to {user:?}", used.what, used.aspect))
+    }
+
+    /// The write or the commit target that is a parameter, which only the host writes (ABI §5.2).
+    fn parameter_written(&self, uses: &[AspectUse]) -> Option<String> {
+        uses.iter().filter(|used| used.mode != AccessMode::Read && AspectFacts::table(used.aspect) == Some(AspectTable::DiscretePins)).find_map(|used| {
+            let pin = self.shape.discrete_pins.get(used.index as usize)?;
+            (pin.linkage.linkage_kind == linkage_kind::PARAMETER).then(|| format!("{} is the parameter {}, which only the host writes (5.2)", used.what, pin.name.as_str()))
+        })
     }
 
     /// Condition 1: a digital function that reads a change or a firing writes nothing but firings.
@@ -291,7 +306,7 @@ impl<'s> AccessCheck<'s> {
     /// The first way `reaction` uses what it may not.
     fn reaction_access_wrong(&self, entry: &Entry<'s>) -> Option<String> {
         let uses = entry.uses();
-        Self::cell_refused(AccessUser::Reaction, &uses).or_else(|| self.untracked_read(AccessUser::Reaction, &uses))
+        Self::cell_refused(AccessUser::Reaction, &uses).or_else(|| self.parameter_written(&uses)).or_else(|| self.untracked_read(AccessUser::Reaction, &uses))
     }
 }
 

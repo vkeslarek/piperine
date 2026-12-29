@@ -37,7 +37,7 @@ analog for MeyerGate {
     let gate_source = 2.0 * meyer_gate_source_capacitance(vgs, vgd, von, vdsat, phi, oxide) + overlap_capacitance(cgso, w, 1.0);
     let gate_drain = 2.0 * meyer_gate_drain_capacitance(vgs, vgd, von, vdsat, phi, oxide) + overlap_capacitance(cgdo, w, 1.0);
     let gate_bulk = 2.0 * meyer_gate_bulk_capacitance(vgs, von, phi, oxide) + overlap_capacitance(cgbo, l, 1.0);
-    i(g, s) +> gate_source * ddt(v(g, s));
-    i(g, d) +> gate_drain * ddt(v(g, d));
-    i(g, b) +> gate_bulk * ddt(v(g, b));
+    i(g, s) +> gate_source * ddt(g, s);
+    i(g, d) +> gate_drain * ddt(g, d);
+    i(g, b) +> gate_bulk * ddt(g, b);
 }

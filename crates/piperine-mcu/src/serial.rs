@@ -136,7 +136,7 @@ impl DelayNs for Mcu {
 
 #[cfg(test)]
 mod tests {
-    use crate::link::{Effect, Wait};
+    use crate::link::{Effect, FirmwareWait};
     use crate::mcu::Mcu;
     use crate::scripted::ScriptedSolver;
     use crate::tick::Tick;
@@ -231,7 +231,7 @@ mod tests {
         // seconds returns at 3_005_060, where the flex pin is taken; it is released at 3_005_070.
         let mut waits = Vec::new();
         let mut answer = solver.resume(0).expect("the firmware yields");
-        while let (true, Wait::Time { at }) = (answer.effects.is_empty(), answer.wait) {
+        while let (true, FirmwareWait::Time { at }) = (answer.effects.is_empty(), answer.wait) {
             waits.push(at.0);
             answer = solver.resume(at.0).expect("the firmware yields");
         }

@@ -130,7 +130,7 @@ impl<'d> ReflectedInstance<'d> {
         self.expression().fields()
     }
 
-    /// The core module this call places (`cross(x)`, `ddt(x)`): the `extern "intrinsic"` module of `std` its callee names,
+    /// The core module this call places (`at(t)`, `noise(psd)`): the `extern "intrinsic"` module of `std` its callee names,
     /// whose body the simulator provides. None for a module of the design and for a call the classifier could not place.
     pub fn core_module(self) -> Option<ReflectedModule<'d>> {
         let PomResolution::Declaration(declaration) = self.callee().resolution() else { return None };

@@ -1,0 +1,5 @@
+//! items: 10/5
+//! expect: refuse E0401 at 5:15
+
+module Top() {}
+analog<N> for Short<N> {}

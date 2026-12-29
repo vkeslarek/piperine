@@ -1,0 +1,8 @@
+* the level-9 card of the e2e fixture nmos3_fixed: an n-channel transistor at a fixed gate bias of 2 V through a 100 kOhm load, vto and kp alone
+VSUPPLY vdd 0 DC 10.0
+VG g 0 DC 2.0
+RD vdd d 1e5
+M1 d g 0 0 nm1 w=1e-05 l=2e-06
+.model nm1 nmos (level=9 vto=1.0 kp=2e-05)
+.op
+.end

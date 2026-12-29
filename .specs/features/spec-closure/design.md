@@ -84,7 +84,7 @@ a shell.
 | --- | --- |
 | `docs/spec/` | Amended per phase (see "Spec amendment plan"); `spec/` never states a rule the branch's code lacks by more than the phase in progress |
 | `docs/abi/` | Part I gains the text leaf of a record field and the layout of an enum without `Repr` as a record field; §2.5, §5.3, §7.1, §9.2, §10, §13 amended as decided |
-| `piperine-ir` | `Option` becomes an ordinary enum type; an elaboration value lowers to an enum over its leaves; `EmitField::Text` takes a leaf index; the "a site is used once" check goes (`model/check/code.rs:221`) |
+| `piperine-ir` | `Option` becomes an ordinary enum type; an elaboration value lowers to an enum over its leaves; a `str` chosen at run time is an `EmitField::Value` of `ValueType::Text`, the index into the design's text table, and `EmitField::Text` stays the fixed text (PARA REVISAO, 2026-12-22); the "a site is used once" check goes (`model/check/code.rs:221`) |
 | `piperine-transpile` | Prints the new IR forms; the text leaf of a record; the IR function name carries its trait (CD-18) |
 | Solvers and `piperine-api` | The F9 fixes; `ttol` and `dt_min` run keys; warnings as `sim` records |
 | `spice-models` (`~/Git/piperine-spice`) | Consumes phases 1 to 3 at the merge point (see "Phase plan") |
@@ -486,28 +486,29 @@ rounds 2 and 9; `W0301` was in the model as the code of open question 18). SM-18
 
 ---
 
-## Exceptions that remain (12)
+## Exceptions that remain (8)
 
 Everything the amended spec states that is not a consequence of P1 to P5 or a row of T1 to T3. Four stand only
 because a decision was kept (1, 3, 12, 13); the user kept them on 2026-12-11 (open question 2), with 10, which
-amendment A4 deleted the same day (twelve remain; the numbers are kept, so the list has no row 10 in force). Numbering
+amendment A4 deleted the same day, and SM-23 deleted 12 on 2026-12-22 (eleven remain; the numbers are kept, so the
+list has no row 10 and no row 12 in force). Numbering
 changed on 2026-12-11: the draft's exceptions 1 and 2 left the list (below) and the others moved up by two.
 
 | # | Exception | Why no principle absorbs it |
 | --- | --- | --- |
-| 1 | An `Option<H>` of a reference has no expression, so a carrier port is never optional | Decided (CD-102); P2 alone would accept `None` and `Some(n)` |
+| 1 | **Deleted by the simplification wave** (user decision on finding 31): an optional reference takes `None` and `Some(n)` (it was: it has no expression) | P2 and §3.2.10 cover it |
 | 2 | Two natures connect when they are one type; two continuous natures also when both implement `Potential<Q>` for one `Q` and, where both implement `Flow`, `Flow<Q>` for one `Q` (amendment A4 restates it on the traits) | Two notions of "same nature"; a definition of the carriers |
 | 3 | An alias cannot target an intrinsic module, a function, a type or a nature (`E0380`) | Decided (CD-33); P5.5 alone would allow `alias A = ddt {}` |
 | 4 | The `std` privilege: `extern "intrinsic"` and `#[stage]` in `std` alone; intrinsic traits take impls in `std` alone; no crate is named `std`; arrays and tuples count as `std`'s for inherent impls; one link table to engine bodies, of which one fact is semantic (the body of `emit` is what "emits") | Something must say where the engine's items are declared |
 | 5 | The named variadic `..name: F` with `F: RecordFields` | The one signature form of `emit` |
 | 6 | Four traits whose impls are not MSL text: `Fn`, `RecordFields`, `Probe`; `Nature` from a `nature` declaration (amendment A4: `Discrete<V>`, `Potential<Q>`, `Flow<Q>` are impls a model writes, `Continuous` and `Conservative` blanket impls of `std`). Also `Changes<V>` for a param name and a field or element of a carrier, `As<uN>` for an enum without fields, and `RecordValue` for a struct or enum with no `#[derive]`. The `Probe` impl carries one fact: a probe call against a `Probe` bound is the reference to its branch | No MSL text can write them |
 | 7 | What `std::core` cannot say about its own integers: the prelude answers a family of names (`uN`, `iN`, `fN`), and the header of `UInt` names itself (`const N: usize`, `usize` being `UInt<64>`) | A declaration cannot quantify over names |
-| 8 | `delay` without `max` needs a `td` constant during an analysis (`E0452`) | The bound on one argument depends on whether another is given |
+| 8 | **Deleted by the simplification wave**: `delay` and `delay_within` declare the stage of each time (it was: `delay` without `max` needs a `td` constant during an analysis, `E0452`) | No bound depends on whether another argument is given |
 | 9 | `inflow()` needs a port (`E0243`) | The one condition of a carrier method its trait bound cannot state |
 | 10 | **Deleted by amendment A4 (2026-12-11).** It read: a generic over `N: Nature` is checked at each instantiation for probes and carrier methods (CD-2). `potential` and `flow` now carry the bounds `Continuous` and `Conservative`, so such a generic is checked in its definition like every other. The numbers of the other exceptions are kept | The user's sentence of 2026-12-11, later than CD-2: "Pq não ter o tipo Electrical e poder aplicar apenas em impl AnalogNature ou algo assim?" |
 | 11 | A param that alone selects the kind of a branch is structural (§11 rule 3) | No `const` position reads it; kept as today |
-| 12 | `ddx`, `ac_stim`, `bound_step` are written in the `analog` block | Decided (CD-64); the stage order alone would let a `fn` called there hold them. The user, on open question 27: "ddx é operador analógico" |
-| 13 | `gnd` is a contextual keyword that no item and no binding can take | Decided (SC-9); the one name reserved in one name space only |
+| 12 | **Deleted by SM-23 (user-approved 2026-12-22).** It read: `ddx`, `ac_stim`, `bound_step` are written in the `analog` block. The numbers of the other exceptions are kept | Decided (CD-64); the stage order alone would let a `fn` called there hold them. The user, on open question 27: "ddx é operador analógico" |
+| 13 | **Deleted by the simplification wave** (finding 32): `gnd` is a keyword like any added one (it was: a contextual keyword that no item and no binding can take) | The keyword rule covers it |
 
 ### What left the list on 2026-12-11, and why
 
@@ -602,7 +603,7 @@ body (the no-body cases of `Call*InsideDdx` and of the recursion rows). A row is
 | --- | --- | --- | --- |
 | Constant (99) | all | P3.5 | implemented; type errors `E0180`, failures `E0104`, past the bound `E0106`; table deleted |
 | Pattern (24) | all | P3.6 | implemented; a pattern over a type it cannot match `E0180`, a second `..` `E0184` |
-| EventFunction (11) | all (L75) | P2.2, P2.6, P3.4 | implemented; an `on` head with more than one leaf set at run time `E0133` |
+| EventFunction (11) | all (L75) | P2.2, P2.6, P3.4 | implemented (T278); an `on` head whose carrier the run chooses `E0133`, a loop that gives the event with no constant trip count `E0416` |
 | Value (212) | syntax kinds "not typed here" (about 75 rows) | P3.6, T1 | unreachable, deleted |
 | | `Option` as a pair | P3 (`Option` an IR enum) | implemented |
 | | control flow and `let` forms | P3.6 | implemented; `break`/`continue`/`return` outside its target `E0185` |
@@ -740,6 +741,73 @@ of landing P1 before it.
 
 About 40 to 65 tasks in all: 25 to 40 in phases 1 to 3, 10 to 15 in phase 4, 5 to 10 for the reader of phase 5, the
 family table of phase 6 and the re-pins.
+
+### T559. Every operator is the call of its impl: the plan
+
+Written 2026-12-24 from the source at `28a5b0613`, before any code. As the task was written it made the code larger (finding 1). What
+follows is what was found, the smaller form, which is the one built, and the two decisions behind it.
+
+**What an operator was.** `binary` and `infer_kind` (`types/value/expression.rs`) and `operator_by_trait` (`types/value/operators.rs`)
+chose by the category of the left type. A struct, an enum or a type parameter is typed by `operator_call`, the call of the `impl`, and
+the callee is recorded. Any other type is typed by the built-in rule (`operands_of`, `shift_amount`), and no callee is recorded. The
+choice among `impl`s already reads the table for a primitive, once for each operator (`has_composite_right_operand`).
+
+**Findings.**
+
+1. *Recording a callee for a primitive adds code.* "This operator has no callee" is how the readers know that the engine runs it. At
+   least four act wrongly on a recorded engine function: `lower_expression` and `compound_value` lower a call of a function with no body,
+   `has_effect` (`argument_order.rs`) holds every arithmetic argument in a local, and the compound assignment of `symbolic.rs` leaves
+   the tangent pass. Each would need the test "and the engine does not run it", which `None` states today. The traversals that follow
+   callees (`call_graph.rs`, `intrinsic_reach.rs`, `stage/inference.rs`) would visit one more function for each operator.
+2. *An open literal has no `impl` where it is typed.* `let n = 1 + 2;` waits for a use (§1.4.9), and `UInt<N>` and `Int<N>` both take it.
+   A recorded callee needs a second pass once the literals settle, which the recorded type does not.
+3. *The built-in rule is not only a category test.* `1 + x` and `x + 1` give one type because the operands meet in either order
+   (`in_typing_order`), and an expected type reaches both operands (`operand_of_an_impl`, `E0432` in a commit). For an `impl` whose
+   `Rhs` is `Self` that is the inference of the call (§1.4.4), so it stays whatever the entry is.
+4. *The messages for a missing `impl` do not follow H.10 rule 1 for a type that is no struct and no enum.* `true + false` says "expected
+   `f64`, found `bool`" twice, `"a" + "b"` and `(1u8, 2u8) + (1u8, 2u8)` too, `-true` and `!1.5` name `f64` and `bool`, and `1.0 & 2.0`
+   names no trait. The rule, and NAME-07 AC 3, ask for the missing `impl`, as `Some(1u8) + Some(2u8)` says it. This is a divergence.
+
+**What goes away, in the smaller form.** `takes_operator_traits` and `OperatorTyping`; the two cases of `==` that ask for the category; the
+arms of `-`, `!`, `<<` and `>>` that ask for it. One entry takes the operator, the operands and the type expected, asks the table for the
+`impl`s of the left type (its derive among them) and has three ends: the `impl` runs a body, and it is `operator_call`; the engine or a
+derive runs it, and the operands meet by the rule of finding 3; there is none, and it is the one refusal, `operator_refused`.
+
+**What stays, and why.** `operands_of` and `shift_amount`, as the inference of an engine `impl` (finding 3). `None` in `Types::callee` for an
+operator the engine runs (findings 1 and 2): its meaning becomes the rule "the `impl` has no body", not "the type is a number". `Event`,
+carriers, natures and values read through a template keep their own entry before this one.
+
+**Codes.** Every refusal stays `E0180`, `E0181` for two `impl`s and `E0432` in a commit. `1u8 + 2u16` keeps its message and its place: the
+operand is refused by the `Rhs` of the one `impl`. The six forms of finding 4 change their message, and those of `+`, `-` and `!` move
+from the operand to the operator, two diagnostics becoming one.
+
+**Cost.** Measured with the lane binary of `main` before this branch, on a loaded machine, 20 functions of 100 `f64` operators each: the
+check goes from 0.38 s to 0.57 s, near 0.1 ms for each operator, and 1000 more `impl`s in the project do not change that difference
+(0.76 s to 0.92 s). The walk over the table is not what an operator costs, so the plan asks for no new index. A body is checked once,
+not once per instance, so the cost follows the source and not the size of the design. Recording a callee would add an entry of a
+`BTreeMap` for each operator and buy nothing.
+
+**Decisions** (PARA REVISÃO, 2026-12-24).
+
+1. The criterion is: no test of the category of a type chooses how an operator is typed; an operator whose `impl` has a body, or that goes
+   through a bound, is recorded as the call; one the engine runs has no callee.
+2. A refusal follows H.10 rule 1: one `E0180`, at the operation, naming the missing `impl`.
+
+**What was built.** `binary_operation` and `unary_operation` (`types/value/operators.rs`) are the one entry. `engine_runs` asks the table
+whether an `impl` with an intrinsic body, or a derive, gives the operator for the type; `engine_takes` adds the right operand where the type
+has a written `impl` as well (`impl BitAnd<Logic> for bool`). What it does not take is `operator_call`, which calls or refuses. `operands_of`
+went too: with one rule, "the second operand is checked against the first" is one line. `||` and `&&` on any type but `bool` and
+`Event` take the same refusal, by `LogicalOr` and `LogicalAnd`.
+
+Three things the table does not say, and what was done:
+
+- `std` has no `impl Neg for UInt<N>`, and §1.5.2, §1.5.20 and the paragraph before §1.5.1 give an unsigned integer a `-`; §22.7 lists
+  `Neg` for `Int` and `Float` only. §1.5.20 defines it as `0 - x`, so `engine_runs` takes `-` where the engine runs `Sub`. The rule is
+  better written as the missing `impl`, which needs the text of §22.7 changed: an open question.
+- `impl LogicalOr for bool` has a body in MSL and no callee is recorded: a `bool` keeps its entry in `logical`, whose lowering is the
+  short circuit.
+- A bare integer literal on the left of a written `impl` (`3 & l`, `l: Logic<4>`) is weighed as an argument is (§1.4.9): the right operand
+  gives the `impl`'s parameters first, and the literal takes the self type they make (`u4`); one that does not fit is `E0909` at the literal.
 
 ---
 

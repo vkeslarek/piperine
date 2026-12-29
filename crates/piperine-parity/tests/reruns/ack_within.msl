@@ -1,0 +1,23 @@
+//! L58, first half: `AckWithin` with its `u32` param placed from source (§22.5.2). `Unanswered` holds `req` high and never
+//! acknowledges; `Acknowledged` acknowledges at every edge.
+
+module Osc(out clk: Bit = false) {
+    f: f64 = 200M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+module Unanswered() {
+    signal clk: Bit;
+    signal req: Bit = true;
+    signal ack: Bit = false;
+    let osc = Osc(clk) { f: 200M };
+    let monitor = AckWithin { n: 2 }(clk, req, ack);
+}
+
+module Acknowledged() {
+    signal clk: Bit;
+    signal req: Bit = true;
+    signal ack: Bit = true;
+    let osc = Osc(clk) { f: 200M };
+    let monitor = AckWithin { n: 2 }(clk, req, ack);
+}

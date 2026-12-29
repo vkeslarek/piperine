@@ -27,9 +27,8 @@ pub trait NumberScalar:
     fn abs(self) -> f64;
     /// Returns whether the scalar has no infinite or non-finite components.
     fn is_finite(&self) -> bool;
-    /// The real number a diagnostic sees in place of this entry: the value
-    /// itself for a real scalar, the magnitude for a complex one.
-    fn diagnostic_value(self) -> f64;
+    /// The scalar times the real `factor`.
+    fn scaled(self, factor: f64) -> Self;
 }
 
 impl NumberScalar for f64 {
@@ -41,8 +40,8 @@ impl NumberScalar for f64 {
         f64::is_finite(*self)
     }
 
-    fn diagnostic_value(self) -> f64 {
-        self
+    fn scaled(self, factor: f64) -> Self {
+        self * factor
     }
 }
 
@@ -55,7 +54,7 @@ impl NumberScalar for Complex<f64> {
         Complex::is_finite(*self)
     }
 
-    fn diagnostic_value(self) -> f64 {
-        self.norm()
+    fn scaled(self, factor: f64) -> Self {
+        self * factor
     }
 }

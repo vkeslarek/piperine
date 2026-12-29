@@ -1,0 +1,12 @@
+//! Twin of `reported_quasi_saturation.cir`: the quantities ngspice reports for an n-channel power transistor in saturation with the quasi-saturation of its drift region, m 3.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Vdmos, VdmosPolarity};
+
+module ReportedQuasiSaturation() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 20.0 }(d, gnd);
+    let vg = Source { dc: 6.0 }(g, gnd);
+    let m1 = Vdmos { polarity: VdmosPolarity::Vdmosn, m: Some(3.0), vto: Some(4.0), kp: Some(15.0), mtriode: 0.4, ksubthres: 0.12, subshift: 0.16, theta: 0.01, rs: 0.005, rd: 0.01, rg: 3.0, rds: Some(1000000.0), cgdmax: 9e-09, cgdmin: 3e-10, a: 0.25, cgs: 5.5e-09, cjo: 1.1e-08, vj: 0.6, fc: 0.3, rb: 0.008, bv: Some(200.0), n: 1.1, tt: 2.5e-07, vq: Some(100.0), rq: Some(0.5), lambda: 0.003, is: 1e-10 }(d, g, gnd);
+}

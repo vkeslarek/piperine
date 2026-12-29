@@ -8,4 +8,5 @@ pub mod index;
 mod kept;
 pub mod specification;
 pub mod view;
+pub mod write_floats;
 mod written;

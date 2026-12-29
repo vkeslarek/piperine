@@ -4,11 +4,9 @@
 //! every accepted step would break (ten times the steps).
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 
-use piperine_api::{RequestOverrides, ApiProject, Session};
+use piperine_api::{RequestOverrides, Project, Session};
 use piperine_transpile::Settings;
 use piperine_parity::sinks::Ignore;
 
@@ -21,7 +19,7 @@ impl PeakHeap {
     /// The rows and the peak live heap of `examples/rc`'s `step` run to `stop` on `print_step`.
     fn measured(stop: f64, print_step: f64, cache: &Path) -> (usize, usize) {
         let rc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rc");
-        let project = ApiProject::at(&rc).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::at(&rc).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             stop: Some(stop),
             print_step: Some(print_step),
@@ -32,7 +30,7 @@ impl PeakHeap {
         let spec = project.request(Some("step"), &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Settings::new(None, cache.to_path_buf())).unwrap_or_else(|f| panic!("{f}"));
         let base = HEAP.begin();
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         let peak = HEAP.peak_since(base);
         (table.rows.len(), peak)
     }

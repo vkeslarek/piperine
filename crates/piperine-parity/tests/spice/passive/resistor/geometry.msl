@@ -1,0 +1,11 @@
+//! Twin of `geometry.cir`: a resistor by its sheet resistance and geometry, with narrow and short.
+use std::spice::passive::{Resistor, SemiconductorResistor};
+use std::spice::source::VoltageSource;
+
+module Geometry() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(1.0) };
+    let r1 = SemiconductorResistor(vin, r#out) { rsh: 150.0, l: 40u, w: 4u, narrow: 0.2u, short: 0.5u };
+    let r2 = Resistor(r#out, gnd) { r: 3000.0 };
+}

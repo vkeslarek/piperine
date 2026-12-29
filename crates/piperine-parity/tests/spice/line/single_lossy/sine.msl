@@ -1,0 +1,15 @@
+//! Twin of `sine.cir`: a 50 MHz sine into the lossy line, a 50 ohm load.
+mod devices;
+use devices::*;
+use std::spice::line::SingleLossyTransmissionLine;
+use std::spice::source::{VoltageSource, sine};
+
+module Sine() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = VoltageSource(s, gnd) { waveform: sine { vo: 0.0, va: 1.0, freq: 50M, phase: 90.0 } };
+    let rs = Resistor { r: 50.0 }(s, a);
+    let y1 = SingleLossyTransmissionLine { r: 12.45, l: 8.972e-9, g: 0.0, c: 0.468e-12, length: 16.0 }(a, b);
+    let rl = Resistor { r: 50.0 }(b, gnd);
+}

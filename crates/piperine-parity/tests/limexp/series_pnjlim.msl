@@ -21,7 +21,7 @@ module DiodePnjlim(a: Electrical, k: Electrical) {
 analog for DiodePnjlim {
     let nvt   = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
     let vcrit = nvt * (nvt / (2.0_f64.sqrt() * is)).ln();
-    let vd    = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
+    let vd    = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);
     i(a, k) +> is * ((vd / nvt).exp() - 1.0) + gmin() * vd;
 }
 

@@ -1,0 +1,14 @@
+//! Twin of `smoke_nmos_off.cir`: an n-channel transistor started off, through a 10 kOhm load: the operating point by the Newton path from zero junction voltages.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos9, MosfetPolarity};
+
+module SmokeNmosOff() {
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 2.0 }(g, gnd);
+    let v2 = Source { dc: 5.0 }(vdd, gnd);
+    let r1 = Resistor { r: 10000.0 }(vdd, d);
+    let m1 = Mos9 { polarity: MosfetPolarity::Nmos, w: Some(2e-05), l: Some(2e-06), off: true, vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), nsub: Some(1e16), tox: 2.5e-08, u0: 550.0, theta: 0.1, eta: 0.05, kappa: 0.4, delta: 0.3, vmax: 1.5e5, xj: 2e-07, nfs: 1e11, ld: 1e-07, rd: Some(20.0), rs: Some(10.0) }(d, g, gnd, gnd);
+}

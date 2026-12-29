@@ -29,6 +29,10 @@ impl AttributeWord {
     pub const DERIVE: &'static str = "derive";
     /// `#[repr(uN)]`.
     pub const REPR: &'static str = "repr";
+    /// `#[stage(S)]`, on an item of `std` or a parameter of one.
+    pub const STAGE: &'static str = "stage";
+    /// `#[on_demand]`, on a `mod` item of `std` (§3.6.2).
+    pub const ON_DEMAND: &'static str = "on_demand";
 }
 
 /// The names of the files and crates the source tree gives meaning to.
@@ -67,6 +71,15 @@ impl LiteralWord {
             "true" => Some(true),
             "false" => Some(false),
             _ => None,
+        }
+    }
+
+    /// The `bool` a host's text spells: `true` or `false`, and `1` or `0` as a command line writes a flag.
+    pub fn flag(text: &str) -> Option<bool> {
+        match text {
+            "0" => Some(false),
+            "1" => Some(true),
+            _ => Self::boolean(text),
         }
     }
 

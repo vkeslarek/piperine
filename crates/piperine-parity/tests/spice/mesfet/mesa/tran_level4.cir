@@ -1,0 +1,10 @@
+* level 4 switched by a gate pulse through 10 kOhm: its gate charges with cas and cbs stepped from the last accepted point
+V1 vin 0 DC -2.0 PULSE(-2 0 1n 0.5n 0.5n 3n 10n)
+R1 vin g 10000
+V2 vdd 0 DC 3.0
+R2 vdd d 1000
+Z1 d g 0 mm l=1u w=20u
+.model mm nmf level=4 nmax=1.5e16 gamma=2.5 epsi=1.1e-10 rdi=2 rsi=2 vs=1.8e5 mu=0.3 d=1e-7 vto=-1.0 mc=2.5 m=2.0 cas=1.2 cbs=0.9 ri=3 rf=3
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 0.01n 10n 0 10f
+.end

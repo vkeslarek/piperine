@@ -25,3 +25,13 @@ module BenchD() {
     let o = Osc(clk);
     let d = Drive(clk, lv);
 }
+
+/// The table is a param (§22.2.15): each instance reads its own, 1 for the default and 2 for the one it is given, at 0.5.
+module Mapped(p: Electrical) { samples: [(f64, f64); 2] = [(0.0, 0.0), (1.0, 2.0)]; }
+analog for Mapped { v(p, gnd) +> table_model(0.5, samples, "1L"); }
+module BenchT() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let first = Mapped(a);
+    let second = Mapped { samples: [(0.0, 0.0), (1.0, 4.0)] }(b);
+}
