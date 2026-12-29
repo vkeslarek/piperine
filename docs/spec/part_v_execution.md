@@ -868,14 +868,16 @@ three hold:
    advances only on accepted steps.
 5. `bound_step(dt)` caps the step that follows the time point at which it was evaluated. The
    cap is the smallest `dt` among the calls executed in that time point's final evaluation of
-   `analog`. It is re-evaluated at every time point. A call not executed imposes no cap.
+   `analog`. It is re-evaluated at every time point. A call not executed imposes no cap. A
+   `delay` or `delay_within` whose delay is above 0 at that time point caps the step at that
+   delay the same way: a longer step would read the potential inside itself (§14.6.6).
 6. A host `set`, drive, read or probe at a scheduled time is a host action in the sense of
    rule 2. A host action that probes makes its time a time point.
 
 **Advance procedure** (step 5 of §15). From the accepted time point `t`:
 
 - **A1.** Choose a candidate `t_c > t`, no later than the next scheduled time that is a time
-  point, the stop time, and `t` plus the cap of rule 5.
+  point, the stop time, and `t` plus the cap of rule 5 (`bound_step` and the delays).
 - **A2.** Perform the transient step to `t_c` (step 1 of §15). It reads the discrete state as
   it stood before `t_c`, the settle commits of `t` included (§15 S2); once it is accepted the
   instant `t_c` runs (§15 step 3).

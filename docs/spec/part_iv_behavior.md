@@ -1232,6 +1232,9 @@ operating point.
 - **§14.6.4** `td == 0` returns the potential. With `max`, a `td` above `max` reads as `max`. A negative
   `td` is a run error.
 - **§14.6.5** `delay` adds no time point. A corner of the potential reappears `td` later without one.
+- **§14.6.6** A `delay` caps the step (§17.2 rule 5): the step that follows a time point is at most the `td` above 0 the
+  delay has there, so what a step reads is accepted history. Read on the line to its own end instead, the potential of a
+  longer step would lose its delay with no error the truncation test measures. `td == 0` caps nothing. *(PARA REVISÃO)*
 
 > **Resolution.** §14.6.2 and §14.6.4 complete "with `max`, `td` may vary up to it" in the way
 > Verilog-AMS LRM 2.4 §4.5.7 does for `absdelay`.

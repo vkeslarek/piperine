@@ -1033,3 +1033,15 @@ fn the_operators_that_hold_their_own_state_are_written_and_run_as_before() {
     let found = CompatibilityRun::operating_point(STATEFUL_OPERATORS, &["o"]);
     assert!((found[0] - 3.0).abs() < 1e-9, "{found:?}");
 }
+
+#[test]
+fn a_delayed_feedback_keeps_its_amplitude_in_the_default_largest_step() {
+    // §17.2 rule 5: the default largest step, 4 us, is four delays; a step that long reads the delay inside itself, on a line
+    // to its own end, and the oscillation that starts from 1 nV dies (2e-44 V by 300 us). It swings by 0.54 V
+    let loop_back = "module Resistor(p: Electrical, n: Electrical) { }\nanalog for Resistor { i(p, n) +> v(p, n) / 1e3; }\nmodule Capacitor(p: Electrical) { signal q: Charge; }\nanalog for Capacitor { charge(q) +> 1e-9 * v(p); i(p) +> ddt(q); }\nmodule Inverter(a: Electrical, x: Electrical) { }\nanalog for Inverter { v(x) +> (1e-9 * (-now() / 1u).exp() - 5.0 * delay(a, 1u)).tanh(); }\nmodule Top() {\n    signal x: Electrical;\n    signal a: Electrical;\n    let t = Inverter(a, x);\n    let r = Resistor(x, a);\n    let c = Capacitor(a);\n}\n";
+    let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(400e-6), print: vec!["a".into()], ..RequestOverrides::default() };
+    let table = AnalysisRun::run_text(loop_back, overrides).unwrap_or_else(|f| panic!("{f}"));
+    let late = table.rows.iter().filter(|row| TableReading::real(&row[0]) > 300e-6).map(|row| TableReading::real(&row[1]).abs());
+    let swing = late.fold(0.0, f64::max);
+    assert!((0.5..0.6).contains(&swing), "{swing} V");
+}
