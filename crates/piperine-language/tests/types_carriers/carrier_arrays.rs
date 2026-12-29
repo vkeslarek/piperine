@@ -348,6 +348,13 @@ fn every_element_written_at_an_array_port_meets_the_nature_of_the_port() {
         wrong(&format!("let p = Nest({written});"), "E0313");
     }
     wrong("let n = [e, e]; let p = Nest(n);", "E0313");
+    // a repeat is the same elements written out, and is judged as they are
+    for (repeat, code) in [("[[hot; 2], [hot; 2]]", "E0251"), ("[[hot; 2]; 2]", "E0251"), ("[[two; 3], [two; 3]]", "E0313"), ("[[two; 2]; 3]", "E0313")] {
+        wrong(&format!("let p = Nest({repeat});"), code);
+    }
+    for connected in ["Nest([[cap; 2], vv])", "Nest([[gnd; 2], [cap; 2]])", "Nest([[cap, two]; 2])", "Nest([[cap; 2]; 2])", "Pull([cap; 2])", "Pull([gnd; 2])"] {
+        StandardTopCheck::assert_clean(&top(&format!("let p = {connected};")));
+    }
 }
 
 #[test]
