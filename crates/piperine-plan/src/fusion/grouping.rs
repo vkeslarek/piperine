@@ -35,14 +35,14 @@ impl FusedDomain {
 
 /// A partition of `0..n` by union, each class named by its root; a class is marked when one of its elements is.
 #[derive(Clone, Debug)]
-pub(crate) struct Partition {
+struct Partition {
     parent: Vec<usize>,
     marked: Vec<bool>,
 }
 
 impl Partition {
     /// Every element alone.
-    pub(crate) fn new(n: usize) -> Partition {
+    fn new(n: usize) -> Partition {
         Partition { parent: (0..n).collect(), marked: vec![false; n] }
     }
 
@@ -59,7 +59,7 @@ impl Partition {
     }
 
     /// The root of `x`'s class.
-    pub(crate) fn find(&mut self, x: usize) -> usize {
+    fn find(&mut self, x: usize) -> usize {
         let mut root = x;
         while self.parent[root] != root {
             root = self.parent[root];
@@ -74,7 +74,7 @@ impl Partition {
     }
 
     /// Joins the classes of `a` and `b`; the smaller root names the class.
-    pub(crate) fn union(&mut self, a: usize, b: usize) {
+    fn union(&mut self, a: usize, b: usize) {
         let (a, b) = (self.find(a), self.find(b));
         if a != b {
             let (low, high) = (a.min(b), a.max(b));

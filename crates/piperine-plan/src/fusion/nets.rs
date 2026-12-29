@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{CarrierRole, EventSource, InstanceHandle, InstanceId, Ir, IrNetId, TypeConstant};
 
-use crate::fusion::grouping::{FusedDomain, Partition};
+use crate::fusion::grouping::FusedDomain;
 use crate::fusion::stability::LiteralDelay;
 use crate::plan::{BodyPlan, PlanMode, PlanSource, PlanTarget};
 
@@ -204,16 +204,12 @@ pub struct DesignNets {
     unstable: BTreeSet<FusedNet>,
     /// The shortest literal delay, in seconds, of a commit to each net committed with one.
     delays: BTreeMap<FusedNet, LiteralDelay>,
-    /// Per instance, the first instance, in order, of those a chain of shared nets joins it to.
-    components: Vec<usize>,
 }
 
 impl DesignNets {
     /// The tables of `ir`, its bodies planned by `plans`, whose nets are used as `usage` says.
     pub fn of(ir: &Ir, plans: &[Option<BodyPlan>], usage: &NetUsage) -> DesignNets {
-        let mut nets = DesignNets { seeds: BTreeMap::new(), users: BTreeMap::new(), ports: BTreeSet::new(), unstable: BTreeSet::new(), delays: BTreeMap::new(), components: Vec::new() };
-        let mut partition = Partition::new(usage.len());
-        let mut first_user: BTreeMap<FusedNet, usize> = BTreeMap::new();
+        let mut nets = DesignNets { seeds: BTreeMap::new(), users: BTreeMap::new(), ports: BTreeSet::new(), unstable: BTreeSet::new(), delays: BTreeMap::new() };
         for instance in ir.instances() {
             let Some(plan) = plans.get(instance.body().id().index()).and_then(Option::as_ref) else { continue };
             let held = usage.instance(instance.id());
@@ -223,17 +219,12 @@ impl DesignNets {
                     users.push(instance.id());
                 }
             }
-            let written = held.functions.iter().flat_map(|function| function.writes.iter());
-            for net in held.reads.iter().chain(&held.analog_reads).chain(&held.commits).chain(&held.watches).chain(written) {
-                partition.union(*first_user.entry(*net).or_insert(instance.id().index()), instance.id().index());
-            }
             nets.seed(instance);
             nets.note_writes(instance, plan, held);
         }
         let top = ir.top();
         let ports = top.body().carriers().iter().enumerate().filter(|(_, c)| matches!(c.role, CarrierRole::In | CarrierRole::Out));
         nets.ports = ports.map(|(c, _)| FusedNet::of(top, c as u32)).collect();
-        nets.components = (0..usage.len()).map(|i| partition.find(i)).collect();
         nets
     }
 
@@ -287,11 +278,6 @@ impl DesignNets {
     /// The shortest literal delay of a commit to `net`.
     pub(crate) fn least_delay(&self, net: &FusedNet) -> Option<LiteralDelay> {
         self.delays.get(net).copied()
-    }
-
-    /// The set of instances a chain of shared nets joins `instance` to, named by its first one.
-    pub(crate) fn component(&self, instance: InstanceId) -> usize {
-        self.components[instance.index()]
     }
 }
 
