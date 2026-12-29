@@ -10995,7 +10995,7 @@ flowchart TB
 
 <p>For an instance called <code>x</code>, the refusal reads like this; <code>ok</code> is the name of the pin of the condition:</p>
 
-<pre data-lang="text" data-held="tests/book/listings/host_write_refusal.txt">Device: `x.r`: the write is refused, where condition x.ok is false</pre>
+<pre data-lang="text" data-held="tests/book/listings/host_write_refusal.txt">`x.r`: the write is refused, where condition x.ok is false</pre>
 
 <p>Two more outcomes exist for devices whose structure depends on a parameter. A parameter may be marked <code>STRUCTURAL</code>: every change of it needs another shape, so the owner destroys and creates the instances again on each accepted write, and refuses such a write during a run. And a digital function of the parameter cone may return the status <code>RESHAPE</code> when one particular value does not fit the present shape; only the device can know this. Between analyses the owner then creates the instance again with the new value; inside a transient the write is refused.</p>
 
