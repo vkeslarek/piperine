@@ -26,11 +26,13 @@ impl Interrupt {
     pub(crate) fn handled() -> Result<&'static Interrupt, Failure> {
         let installed = HANDLED.get_or_init(|| {
             let token = CancelToken::new();
-            let installed = ctrlc::set_handler(|| {
+            let installed = ctrlc::try_set_handler(|| {
                 if let Some(Ok(interrupt)) = HANDLED.get() {
                     interrupt.receive();
                 }
             });
+            // a shell starts a job in the background with the interrupt ignored: it stays so
+            let installed = if let Err(ctrlc::Error::MultipleHandlers) = installed { Ok(()) } else { installed };
             installed.map(|()| Interrupt { token, is_running: AtomicBool::new(false) }).map_err(|error| error.to_string())
         });
         let interrupt = installed.as_ref().map_err(|why| Failure::Backend(format!("no interrupt handler can be installed: {why}")))?;

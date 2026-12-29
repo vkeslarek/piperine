@@ -58,24 +58,63 @@ impl PartialEq for SharedBytes {
 ///
 /// It is an index of what its holders hold and adds nothing to compare, so any two are equal.
 #[derive(Clone, Debug, Default)]
-pub struct EqualBytes(HashMap<u64, Vec<Weak<Aligned>>>);
+pub struct EqualBytes {
+    /// The known bytes, by the hash of their content.
+    known: HashMap<u64, Vec<Weak<Aligned>>>,
+    /// How many hashes `known` may hold before the ones nothing holds any more are dropped.
+    room: usize,
+}
 
 impl EqualBytes {
+    /// The hashes kept before the first look for unheld ones.
+    const LEAST_ROOM: usize = 64;
+
     /// Makes `bytes` the copy already known of their content, when there is one; else they are known them from here on.
     pub fn join(&mut self, bytes: &mut SharedBytes) {
         let mut hasher = DefaultHasher::new();
         bytes.0.bytes().hash(&mut hasher);
-        let held = self.0.entry(hasher.finish()).or_default();
+        self.drop_unheld();
+        let held = self.known.entry(hasher.finish()).or_default();
         held.retain(|known| known.strong_count() > 0);
         match held.iter().filter_map(Weak::upgrade).find(|known| known.bytes() == bytes.0.bytes()) {
             Some(known) => bytes.0 = known,
             None => held.push(Arc::downgrade(&bytes.0)),
         }
     }
+
+    /// Drops the hashes whose bytes nothing holds any more, once they may be half of those known: a param written a new
+    /// value at each point of a sweep leaves one a point.
+    fn drop_unheld(&mut self) {
+        if self.known.len() <= self.room {
+            return;
+        }
+        self.known.retain(|_, held| held.iter().any(|known| known.strong_count() > 0));
+        self.room = (2 * self.known.len()).max(EqualBytes::LEAST_ROOM);
+    }
 }
 
 impl PartialEq for EqualBytes {
     fn eq(&self, _: &EqualBytes) -> bool {
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn values_nothing_holds_any_more_are_dropped() {
+        // a sweep writes one param a new value at each point, and the holder of a value given twice still shares it
+        let mut known = EqualBytes::default();
+        let mut kept = SharedBytes::from(vec![7; 8]);
+        known.join(&mut kept);
+        for value in 0..10_000_u64 {
+            known.join(&mut SharedBytes::from(value.to_le_bytes().to_vec()));
+        }
+        assert!(known.known.len() <= EqualBytes::LEAST_ROOM + 1, "{} values", known.known.len());
+        let mut again = SharedBytes::from(vec![7; 8]);
+        known.join(&mut again);
+        assert_eq!(again.address(), kept.address());
     }
 }

@@ -114,6 +114,15 @@ impl Running {
         panic!("the child outlived every interrupt");
     }
 
+    /// Closes the child's standard output unread and waits for its end: the exit code, the standard error and the directory.
+    pub(crate) fn end_unread(self) -> (Option<i32>, String, tempfile::TempDir) {
+        let Running { directory, mut child, out, mut errors } = self;
+        drop(out);
+        let mut text = String::new();
+        errors.read_to_string(&mut text).expect("standard error");
+        (child.wait().expect("the child").code(), text, directory)
+    }
+
     /// The rest of the outputs and the exit code. `read` is what `read_until` has taken already.
     pub(crate) fn end(mut self, read: String) -> (Left, tempfile::TempDir) {
         drop(self.child.stdin.take());
@@ -227,6 +236,17 @@ fn an_interrupted_sweep_says_its_last_point_and_a_second_interrupt_ends_the_proc
     let mut read = String::new();
     run.read_until(",", &mut read);
     assert_eq!(run.interrupt_until_it_ends(), Some(130));
+}
+
+#[test]
+fn a_run_ends_once_the_reader_of_its_output_is_gone() {
+    // LF-L7: `piperine run --csv - | head` does not run on to its stop for nobody
+    let run = Running::start(&LongRun::arguments(&["--csv", "-", "--records", "r.jsonl"]));
+    let (code, errors, directory) = run.end_unread();
+    assert_eq!(code, Some(1), "{errors}");
+    assert!(errors.contains("cannot write to standard output"), "{errors}");
+    let edges = std::fs::read_to_string(directory.path().join("r.jsonl")).expect("the records file").lines().count();
+    assert!(edges < 10_000, "an edge each 200 ns: the run went on to 2 ms");
 }
 
 #[test]

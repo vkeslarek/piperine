@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
-use piperine_api::{BuildStep, Progress, RenderNumber, RunStatus, RunSummary, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, SessionState, Settings, Table, TableCell, Verdict};
+use piperine_api::{BuildStep, CancelToken, Progress, RenderNumber, RunStatus, RunSummary, Resolution, Batch, CsvTable, FourierTable, JsonRecord, Failure, OutputDestination, RawDate, RawPlot, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, SessionState, Settings, Table, TableCell, Verdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
@@ -89,6 +89,8 @@ struct LiveRecords {
     fatal: Option<Record>,
     /// The CSV on standard output, when `csv` is `-`.
     csv: Option<LiveCsv>,
+    /// The token of the run, cancelled at a write that fails: nobody reads what the rest of the run would give.
+    run: CancelToken,
 }
 
 impl RunSink for LiveRecords {
@@ -110,6 +112,9 @@ impl RunSink for LiveRecords {
         let line = self.line.as_ref().filter(|_| self.output_on_screen);
         if let Some(csv) = &mut self.csv {
             RunCommand::around(line, || csv.row(row));
+            if csv.is_closed() {
+                self.run.cancel();
+            }
         }
     }
 
@@ -135,6 +140,7 @@ impl RunSink for LiveRecords {
         };
         if let Err(error) = written {
             self.closed = Some(error);
+            self.run.cancel();
         }
     }
 }
@@ -341,7 +347,7 @@ impl RunOutputs<'_> {
     /// Runs the open session, watched by `interrupt`, and writes what it made: to its outputs as it goes and at its end,
     /// or where an interrupt stopped it. `line` says where the run is until then.
     fn run(&self, interrupt: &'static Interrupt, session: &mut Session, line: Option<StatusLine>, err: &mut dyn Write) -> Result<CliExit, CommandRunStop> {
-        let mut live = self.live(line)?;
+        let mut live = self.live(interrupt, line)?;
         self.head(session, live.line.as_ref())?;
         let running = Instant::now();
         let ran = {
@@ -367,7 +373,7 @@ impl RunOutputs<'_> {
     }
 
     /// What the run writes as it goes.
-    fn live(&self, line: Option<StatusLine>) -> Result<LiveRecords, CommandRunStop> {
+    fn live(&self, interrupt: &Interrupt, line: Option<StatusLine>) -> Result<LiveRecords, CommandRunStop> {
         let csv = match &self.spec.csv {
             Some(path) if OutputDestination::read(path) == OutputDestination::StandardOutput => Some(LiveCsv::new(self.delivery.stream(path)?)),
             _ => None,
@@ -376,7 +382,7 @@ impl RunOutputs<'_> {
             Some(path) => Destination::Lines { to: self.delivery.stream(path)?, path: path.clone() },
             None => Destination::Terminal { out: self.report.clone(), all_checks: self.spec.all_checks },
         };
-        Ok(LiveRecords { to, line, output_on_screen: io::stdout().is_terminal(), closed: None, fatal: None, csv })
+        Ok(LiveRecords { to, line, output_on_screen: io::stdout().is_terminal(), closed: None, fatal: None, csv, run: interrupt.token() })
     }
 
     /// The line of the report that says what runs, after which the status line says it runs.

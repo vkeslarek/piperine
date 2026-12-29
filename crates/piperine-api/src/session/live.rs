@@ -193,7 +193,11 @@ impl Session {
         let refused = || Failure::Host { code: "P0012", message: "`end_here` ends a suspended transient, and this session holds none".to_string() };
         let RunStage::Live(run) = &mut self.stage else { return Err(refused()) };
         let SessionState::Suspended(at) = run.state else { return Err(refused()) };
-        self.table_rows = run.recorder.write_out_made(sink)?;
+        // a table of composite values is no file yet: only the whole table names its columns (`Recorder::can_stream`)
+        self.table_rows = match (run.recorder.write_out_made(sink)?, &self.spec.options.table_file) {
+            (None, Some(path)) => Some(TableFile::write_table(path, run.recorder.table())?),
+            (written, _) => written,
+        };
         run.state = SessionState::Finished(at);
         run.ended_here = true;
         Ok(())

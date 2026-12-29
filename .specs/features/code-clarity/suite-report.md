@@ -59,7 +59,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-api` | 6 | 1408 | 279 | 0 | 40400 | 172 |
 | `piperine-cli` | 3 | 293 | 82 | 0 | 7225 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 575 | 0 |
-| `piperine-digital-solver` | 3 | 288 | 29 | 0 | 9317 | 0 |
+| `piperine-digital-solver` | 3 | 288 | 30 | 0 | 9317 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 1 | 0 | 0 | 0 |
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-ir` | 2 | 268 | 8 | 0 | 12883 | 0 |
