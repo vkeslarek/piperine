@@ -51,12 +51,12 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | Crate | Integration targets | Tests in them | Unit tests (in `src/`) | Targets with 3 tests or fewer | Test lines (`tests/`) | Run s |
 |---|---|---|---|---|---|---|
 | `piperine` | 4 | 575 | 0 | 1 | 20750 | 135 |
-| `piperine-abi` | 2 | 117 | 120 | 0 | 5540 | 0 |
+| `piperine-abi` | 2 | 117 | 121 | 0 | 5540 | 0 |
 | `piperine-abi-conformance` | 1 | 19 | 46 | 0 | 249 | 0 |
 | `piperine-conformance` | 1 | 152 | 67 | 0 | 3179 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 77 | 0 | 2817 | 0 |
-| `piperine-analog-solver` | 3 | 122 | 106 | 0 | 3973 | 0 |
-| `piperine-api` | 6 | 1397 | 280 | 0 | 39675 | 172 |
+| `piperine-analog-solver` | 3 | 122 | 105 | 0 | 3973 | 0 |
+| `piperine-api` | 6 | 1397 | 280 | 0 | 39680 | 172 |
 | `piperine-cli` | 3 | 290 | 83 | 0 | 6975 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 575 | 0 |
 | `piperine-digital-solver` | 3 | 288 | 29 | 0 | 9317 | 0 |
@@ -64,7 +64,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-ir` | 2 | 268 | 8 | 0 | 12883 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
-| `piperine-language` | 17 | 2621 | 28 | 0 | 62639 | 249 |
+| `piperine-language` | 17 | 2621 | 28 | 0 | 62645 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-mcu` | 1 | 21 | 57 | 0 | 1021 | 0 |
 | `piperine-mcu-fixtures` | 0 | 0 | 7 | 0 | 0 | 0 |
@@ -77,7 +77,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-solver` | 7 | 463 | 72 | 1 | 15104 | 1 |
 | `piperine-transpile` | 6 | 322 | 104 | 1 | 16413 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **86** | **8431** | **1281** | **5** | **251358** | **1377** |
+| **total** | **86** | **8431** | **1281** | **5** | **251369** | **1377** |
 
 ## Difference
 
